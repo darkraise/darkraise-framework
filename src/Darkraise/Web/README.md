@@ -498,29 +498,39 @@ Save(network.ExportCookies());                                         // record
 
 `SendAsync` gives an answer once its headers are there; the body arrives while it is read, and a failure is a
 `NetworkFailure` with a sentence for the user, never an exception but that of a cancel. It speaks HTTP/1.1 and HTTP/2, undoes
-gzip, deflate and brotli, uses the system's proxy servers and tries a server's IPv6 and IPv4 addresses in turn. Each redirect is
-a step of its own, with the checks, cookies, cache and `Referer` of the server that it leads to.
+gzip, deflate and brotli in up to 5 layers, leaves lines out of an HTTP/1.1 head that are no headers, uses the system's proxy
+servers (never for this computer) and tries a server's IPv6 and IPv4 addresses in turn. Each redirect is a step of its own, with
+the checks, cookies, cache and `Referer` of the server that it leads to. A body that is cut off gives a failure together with the
+bytes that came (`NetworkContent.Bytes`).
 
 **Refused**, at each step:
 
 - addresses that are not http or https, and the ports of other protocols (the Fetch standard's list);
-- http parts of an https page (`RefusedInsecure`); a link may lead from https to http;
+- http parts of an https page (`RefusedInsecure`), but its images are asked for over https instead; a link may lead from https to
+  http, unless the server has said `Strict-Transport-Security`, which counts until the network is disposed;
 - this computer and the local network, for a page of the internet (`RefusedLocalNetwork`). The address that the socket
-  connects to decides, not the name, and connections there are never shared with such pages. The user's own requests and local
-  pages reach it, and so does an origin that the host has passed to `AllowLocalNetwork` at the user's word;
-- a certificate that the system does not trust (`Certificate`). Nothing gets past it;
+  connects to decides, not the name, and connections there are never shared with such pages. This computer's own addresses of the
+  internet count, and with IPv6 those beside them. Behind a proxy the name decides, and a lookup can only add to the refusals.
+  The user's own requests and local pages reach it, and so does an origin that the host has passed to `AllowLocalNetwork` at the
+  user's word;
+- a certificate that the system does not trust (`Certificate`), and TLS before 1.2. Nothing gets past it. Nothing is fetched to
+  check one, because the certificate says from where: a server that forgets to send its intermediate certificate fails, and
+  revocation is not checked;
 - the methods `CONNECT`, `TRACE` and `TRACK`, and headers that only a browser writes (`Host`, `Cookie`, `Origin`, `Sec-*` ...).
 
 **Cookies** (`CookieJar`) follow RFC 6265bis: `Secure`, `HttpOnly`, `SameSite` (`Lax` when nothing is said; `None` needs
 `Secure`), the `__Host-` and `__Secure-` names, 400 days at most, and no cookie for a public suffix such as `co.uk`. What a
 redirect gets depends on the page that asks and the server it leads to, as in Chrome, not on the servers between. `Set-Cookie`
-is not among an answer's headers. Cookies are in memory alone; the host saves those with an expiry, which sign the user in and
-so need the care of passwords. `GetScriptCookies` does not know of frames and treats each script as one of the window's page.
+is not among an answer's headers. A cookie that says no `SameSite` also goes with another site's form in its first two minutes.
+When there are too many in all, those that pages of other sites have set go first, and then those of the site with the most.
+Cookies are in memory alone; the host saves those with an expiry, which sign the user in and so need the care of passwords.
+`GetScriptCookies` does not know of frames and treats each script as one of the window's page.
 
 **The cache** (`AnswerCache`) keeps answers to GET in memory (RFC 9111, as a private cache): for the site in the window alone, so
 that no site learns what another has loaded, and apart for requests without cookies. An answer is kept once its body was read
 to its end, a redirect at once; `Vary`, `Age`, `Expires`, `no-store`, `immutable` and the usual guess from `Last-Modified` count,
-an old answer is asked about with its `ETag` or date, and a POST makes its address forgotten. `NetworkCacheMode` has the
+an old answer is asked about with its `ETag` or date, and a POST makes its address forgotten, with the answers that are still on
+their way. `NetworkCacheMode` has the
 four ways to use it: `Default`, `PreferKept` for back and forward, `Revalidate` and `Reload`.
 
 **Limits** (`PageNetworkOptions`, read when the network is made):
@@ -528,18 +538,22 @@ four ways to use it: `Default`, `PreferKept` for back and forward, `Revalidate` 
 | | Default |
 |---|---|
 | To connect; from the request to the answer's headers; between two parts of a body | 15 s, 30 s, 30 s |
+| The last two for a request of a script | 5 min |
 | Redirects | 20 |
 | Connections to one server | 6 |
 | Headers of an answer | 300 KiB |
 | Cache; one body in it | 64 MiB, 8 MiB |
 | Cookies of a site; in all | 180, 3,000 |
 
-Fixed are 5 minutes of waiting for a free connection, 65,000 characters of an address, 200 headers or 128 KiB of them from a
-page, and 4,096 bytes of a cookie. The size of a body is the reader's to limit (`NetworkResponse.ReadAsync`), and a body that
-keeps arriving slowly is ended only by that or by a cancel.
+Fixed are 256 open requests (128 for the page in one window and its parts, 32 kept for the user), 512 connections, 32 name
+lookups at a time (8 for a page, 8 kept for the user), 5 minutes of waiting for a request's place, 65,000 characters of an
+address, 200 headers or 128 KiB of them from a page, and 4,096 bytes of a cookie. The size of a body is the reader's to limit
+(`NetworkResponse.ReadAsync`), and a body that keeps arriving slowly is ended only by that or by a cancel.
 
 `WebTextDecoder` reads text as the web does: a byte order mark comes before the server's `charset`, and labels mean what the
 Encoding standard says. Hong Kong's characters in Big5, JIS X 0212 in EUC-JP and a few rare Japanese ones become U+FFFD.
 `public_suffixes.bin` is the Public Suffix List with its private part; `tools/webview/public_suffixes.py` writes a new one.
+
+Not there: HTTP sign-in (a 401 is shown, and a name and password in an address are dropped).
 
 Tests use `PageSites` (`tests/Darkraise.Core.Tests/Web/Networking`): names, public addresses, TLS and a proxy, all on 127.0.0.1.

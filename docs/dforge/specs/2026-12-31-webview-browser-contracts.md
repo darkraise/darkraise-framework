@@ -20,7 +20,7 @@ Browser window -> WebView -> WebPage -> IPageNetwork   http and https (null by d
 |---|---|
 | Redirects, cookies, cache, compression, time limits | network |
 | Certificates: a bad one fails, with no way past it | network |
-| http parts of an https page fail, at each redirect too; `Document` is exempt | network, `RefusedInsecure` |
+| http parts of an https page fail, at each redirect too; `Document` is exempt, and an `Image` is asked for over https instead | network, `RefusedInsecure` |
 | The local network: decided from the address the socket connects to, not from the name | network, `RefusedLocalNetwork` |
 | Schemes and ports it does not open, at each redirect too | network, `RefusedAddress` |
 | Cutting the referrer for its receiver | network |
@@ -30,7 +30,8 @@ Browser window -> WebView -> WebPage -> IPageNetwork   http and https (null by d
 | Other schemes (`mailto:`, `tel:`) | browser asks, then gives them to the system |
 
 **Local network** means loopback, private, link-local, unique-local, carrier-grade NAT, unspecified, multicast and
-broadcast addresses, also when an IPv6 address carries an IPv4 one (mapped, 6to4, NAT64). Allowed: a request without an
+broadcast addresses, also when an IPv6 address carries an IPv4 one (mapped, 6to4, NAT64), and the addresses that this
+computer itself has, with the IPv6 ones beside them. Allowed: a request without an
 initiator, one whose initiator has `IsLocalNetwork`, and an origin the host has allowed with
 `HttpPageNetwork.AllowLocalNetwork(WebOrigin)`, which lasts as long as the network object. Everything else fails.
 
@@ -86,7 +87,7 @@ event EventHandler? HistoryChanged;
 A contract file changes only through the session that runs the lanes.
 
 `HttpPageNetwork(PageNetworkOptions)` options: user agent, languages, `Do Not Track` off, connect, answer and idle time
-limits (15, 30 and 30 seconds), 20 redirects, 6 connections a server for HTTP/1.1, cache size (64 MiB, 8 MiB an answer),
+limits (15, 30 and 30 seconds; 5 minutes in place of the last two for a script's requests), 20 redirects, 6 connections a server for HTTP/1.1, cache size (64 MiB, 8 MiB an answer),
 300 KiB of answer headers, 180 cookies a site and 3,000 in all, and where cookies are kept (memory alone by default; the
 browser saves those with an expiry in the profile).
 
