@@ -163,7 +163,10 @@ internal sealed class TypedClip
         (Double3 upper, Double3 lower) = (Rest(shin) - Rest(thigh), Rest(foot) - Rest(shin));
         (double one, double two) = (upper.Length(), lower.Length());
         DoubleTurn hips = _turned[_bones[FigureBones.Hips]];
-        Double3 front = hips.Turned(new(side == "Left" ? Outwards : -Outwards, -1, 0)) + whole.Turned(s_front);
+        // Where the toes look counts without their pitch: a foot that hangs with its toes down looks along the leg, and the knee
+        // would go sideways.
+        Double3 front =
+            hips.Turned(new(side == "Left" ? Outwards : -Outwards, -1, 0)) + Turn(side + FigureBones.Foot, at).Turned(s_front);
         // The skin of a sole may go with the shin too, which turns as the foot is put: so it is put a few times.
         for (int round = 0; round < Rounds; round++)
         {

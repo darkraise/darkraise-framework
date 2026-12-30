@@ -232,6 +232,40 @@ public sealed class AnimateStepTests
         Assert.InRange(left[0].X - Way(mesh, clip, "LeftLeg")[0].X, -0.06, 0.001);
     }
 
+    /// <summary>Toes that hang down look along the leg: they say nothing about where the knee goes.</summary>
+    [Fact]
+    public void AKneeStaysBeforeItsLeg_HoweverFarTheToesHangDown()
+    {
+        PolygonMesh mesh = Mesh(new TwoLegs());
+        var step = new AnimateStep("made", 1, [Hanging(0, 0.6f), Hanging(1, -0.6f)]);
+
+        PolygonClip clip = step.Run(mesh).Clips.Single();
+
+        double leg = 0.45 + 0.4205;
+        foreach (string side in FigureBones.Sides)
+        {
+            Double3[] hips = Way(mesh, clip, side + "UpLeg");
+            Double3[] knees = Way(mesh, clip, side + "Leg");
+            Double3[] ankles = Way(mesh, clip, side + "Foot");
+            for (int frame = 0; frame < clip.Frames; frame++)
+            {
+                double beside = knees[frame].X - ((hips[frame].X + ankles[frame].X) / 2);
+                Assert.True(Math.Abs(beside) < 0.1 * leg, $"{side}, frame {frame}: {beside / leg:0.00} leg lengths");
+            }
+        }
+
+        static PoseKey Hanging(double at, float back) =>
+            new(at)
+            {
+                Feet =
+                [
+                    .. FigureBones.Sides.Select(side =>
+                        KeyValuePair.Create(side, new PoseFoot(new Vector3(0, back, 0.4f), 80) { Under = 1 })
+                    ),
+                ],
+            };
+    }
+
     [Theory]
     [InlineData(1, 30, "LeftToeBase")]
     [InlineData(1, 60, "LeftToeBase")]
