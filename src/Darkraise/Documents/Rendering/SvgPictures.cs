@@ -9,18 +9,21 @@ namespace Darkraise.Documents.Rendering;
 /// </summary>
 internal static class SvgPictures
 {
-    private const int MaxPicture = 8 << 20;
+    // For all that is read for the drawings of a document and written into them.
     private const int MaxTotal = 32 << 20;
 
     /// <summary>Changes the drawings of a document.</summary>
     /// <param name="root">The document.</param>
     /// <param name="html">The namespace of its elements.</param>
     /// <param name="read">Gives the bytes of the file that a reference in the document names; null for none.</param>
-    internal static void Settle(XElement root, XNamespace html, Func<string, byte[]?> read)
+    /// <param name="cancellationToken">Ends the work.</param>
+    internal static void Settle(XElement root, XNamespace html, Func<string, byte[]?> read, CancellationToken cancellationToken)
     {
-        int total = 0;
+        int left = MaxTotal;
+        var known = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (XElement svg in root.Descendants().Where(element => IsNamed(element, "svg")).ToArray())
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (svg.Ancestors().Any(above => IsNamed(above, "svg")))
                 continue;
             if (AsPicture(svg, html) is { } picture)
@@ -31,15 +34,24 @@ internal static class SvgPictures
 
             foreach (XElement image in svg.Descendants().Where(element => IsNamed(element, "image")))
             {
-                if (
-                    ReferenceOf(image) is not { } href
-                    || IsPart(href.Value)
-                    || read(href.Value) is not { Length: <= MaxPicture } bytes
-                )
+                cancellationToken.ThrowIfCancellationRequested();
+                if (ReferenceOf(image) is not { } href || IsPart(href.Value))
                     continue;
-                if (KindOf(bytes) is not { } kind || (total += bytes.Length) > MaxTotal)
+                if (!known.TryGetValue(href.Value, out string? data))
+                {
+                    if (left == 0)
+                        continue;
+                    byte[]? bytes = read(href.Value);
+                    left -= Math.Min(left, bytes?.Length ?? 0);
+                    if (left > 0 && bytes is not null && KindOf(bytes) is { } kind)
+                        data = $"data:{kind};base64,{Convert.ToBase64String(bytes)}";
+                    known.Add(href.Value, data);
+                }
+
+                if (data is null || data.Length > left)
                     continue;
-                href.Value = $"data:{kind};base64,{Convert.ToBase64String(bytes)}";
+                left -= data.Length;
+                href.Value = data;
             }
         }
     }

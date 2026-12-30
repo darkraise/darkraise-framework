@@ -450,6 +450,9 @@ internal sealed class CascadeRuleSet
 
         // An offset and its block, in a list that doubles.
         private const long FrameBytes = 32;
+
+        // Four margins of a declaration, each an entry of a table.
+        private const long PageSettingBytes = 512;
         private const int LayerBytes = 512;
 
         // The layer the rules being read are in.
@@ -587,7 +590,9 @@ internal sealed class CascadeRuleSet
                 case "charset":
                     break;
                 case "page" when media.IsPrint:
-                    if (Take(CssMemory.Object + FrameBytes * rule.Declarations.Count) && !set._pages.Add(rule, _layer))
+                    foreach (CssDeclaration declaration in rule.Declarations)
+                        budget.Step(4 + declaration.Value.Count);
+                    if (Take(CssMemory.Object + PageSettingBytes * rule.Declarations.Count) && !set._pages.Add(rule, _layer))
                         Report(
                             CssIssueKind.IgnoredAtRule,
                             "@page " + CssComponentWriter.Write(rule.Prelude, 60).Trim(),

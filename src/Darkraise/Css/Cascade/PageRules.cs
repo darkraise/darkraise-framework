@@ -20,30 +20,52 @@ internal sealed class PageRules
     // Relative lengths are of the initial font, as in browsers.
     private static readonly CssLengthContext Lengths = new(16, 16, 8, 8, 0, 0);
 
-    private readonly List<(CascadeLayer Layer, bool IsImportant, string Pages, Action<PageBoxBuilder> Set)> _settings = [];
+    // The last value of each property for each kind of page in each layer; which layer goes first is known once all are read.
+    private readonly Dictionary<
+        (PageKind Pages, PageProperty Property, CascadeLayer Layer, bool IsImportant),
+        PageValue
+    > _settings = [];
+    private readonly Dictionary<(bool IsFirst, bool IsLeft, double Width, double Height), PageBox> _boxes = [];
 
-    private sealed class PageBoxBuilder
+    // In the order in which they give way to each other.
+    private enum PageKind : byte
     {
-        internal (double, double)? Size;
-        internal bool? IsLandscape;
-        internal readonly (double Value, bool IsPercent)?[] Margins = new (double, bool)?[4];
+        All,
+        Left,
+        Right,
+        First,
     }
 
-    internal bool IsEmpty => _settings.Count == 0;
+    private enum PageProperty : byte
+    {
+        MarginTop,
+        MarginRight,
+        MarginBottom,
+        MarginLeft,
+        Size,
+    }
+
+    // A margin or a size; none for one that is given back to the reader.
+    private readonly record struct PageValue(
+        double? Margin = null,
+        bool IsPercent = false,
+        (double Width, double Height)? Size = null,
+        bool? IsLandscape = null
+    );
 
     /// <summary>Reads a rule; false when it is for pages this module does not tell apart.</summary>
     internal bool Add(CssAtRule rule, CascadeLayer layer)
     {
-        string? pages = PagesOf(rule.Prelude);
-        if (pages is null)
+        if (PagesOf(rule.Prelude) is not { } pages)
             return false;
+        _boxes.Clear();
         foreach (CssDeclaration declaration in rule.Declarations)
         {
             string name = declaration.Name.ToLowerInvariant();
             if (name == "size")
             {
                 if (ReadSize(declaration.Value) is { } size)
-                    Set(box => (box.Size, box.IsLandscape) = size);
+                    Set(PageProperty.Size, new PageValue(Size: size.Size, IsLandscape: size.IsLandscape));
                 continue;
             }
 
@@ -52,20 +74,17 @@ internal sealed class PageRules
             foreach ((CssProperty property, CssValue value) in CssDeclarationParser.Parse(name, declaration.Value).Values)
             {
                 int side = Array.IndexOf(MarginNames, property.Name);
-                if (side < 0)
-                    continue;
-                if (value is CssNumeric length)
-                {
-                    (double, bool) margin = length.HasPercent
-                        ? (length.Resolve(Lengths, 100) / 100, true)
-                        : (length.Resolve(Lengths, 0), false);
-                    Set(box => box.Margins[side] = margin);
-                }
-                else
-                    Set(box => box.Margins[side] = null);
+                if (side >= 0)
+                    Set(
+                        (PageProperty)side,
+                        value is not CssNumeric length ? default
+                            : length.HasPercent ? new PageValue(length.Resolve(Lengths, 100) / 100, IsPercent: true)
+                            : new PageValue(length.Resolve(Lengths, 0))
+                    );
             }
 
-            void Set(Action<PageBoxBuilder> set) => _settings.Add((layer, declaration.Important, pages, set));
+            void Set(PageProperty property, PageValue value) =>
+                _settings[(pages, property, layer, declaration.Important)] = value;
         }
 
         return true;
@@ -74,56 +93,59 @@ internal sealed class PageRules
     /// <summary>The box of a page: the rules for its kind go before those for all pages, the first page's before a side's.</summary>
     internal PageBox BoxOf(bool isFirst, bool isLeft, (double Width, double Height) size)
     {
-        var box = new PageBoxBuilder();
-        foreach (
-            (_, _, _, Action<PageBoxBuilder> set) in _settings
-                .Where(setting =>
-                    setting.Pages switch
-                    {
-                        "" => true,
-                        ":first" => isFirst,
-                        ":left" => isLeft,
-                        ":right" => !isLeft,
-                        _ => false,
-                    }
-                )
-                .OrderBy(setting => setting.IsImportant)
-                .ThenBy(setting => setting.IsImportant ? -setting.Layer.Rank : setting.Layer.Rank)
-                .ThenBy(setting =>
-                    setting.Pages switch
-                    {
-                        "" => 0,
-                        ":first" => 2,
-                        _ => 1,
-                    }
-                )
-        )
-            set(box);
-        (double Width, double Height) used = box.Size ?? size;
-        if (box.Size is null && box.IsLandscape is { } wide && wide != used.Width > used.Height)
+        if (_boxes.TryGetValue((isFirst, isLeft, size.Width, size.Height), out PageBox known))
+            return known;
+        PageValue sheet = ValueOf(PageProperty.Size);
+        (double Width, double Height) used = sheet.Size ?? size;
+        if (sheet.Size is null && sheet.IsLandscape is { } wide && wide != used.Width > used.Height)
             used = (used.Height, used.Width);
         var margins = new double?[4];
         for (int side = 0; side < 4; side++)
-            if (box.Margins[side] is { } margin)
-                margins[side] = margin.IsPercent ? margin.Value * (side % 2 == 0 ? used.Height : used.Width) : margin.Value;
-        return new PageBox(box.Size is null && box.IsLandscape is null ? null : used, box.IsLandscape, margins);
+            if (ValueOf((PageProperty)side) is { Margin: { } margin, IsPercent: var isPercent })
+                margins[side] = isPercent ? margin * (side % 2 == 0 ? used.Height : used.Width) : margin;
+        var box = new PageBox(sheet.Size is null && sheet.IsLandscape is null ? null : used, sheet.IsLandscape, margins);
+        return _boxes[(isFirst, isLeft, size.Width, size.Height)] = box;
+
+        PageValue ValueOf(PageProperty property) =>
+            _settings
+                .Where(setting =>
+                    setting.Key.Property == property
+                    && setting.Key.Pages switch
+                    {
+                        PageKind.First => isFirst,
+                        PageKind.Left => isLeft,
+                        PageKind.Right => !isLeft,
+                        _ => true,
+                    }
+                )
+                .OrderBy(setting => setting.Key.IsImportant)
+                .ThenBy(setting => setting.Key.IsImportant ? -setting.Key.Layer.Rank : setting.Key.Layer.Rank)
+                .ThenBy(setting => setting.Key.Pages)
+                .Select(setting => setting.Value)
+                .LastOrDefault();
     }
 
-    // The empty text, or the one pseudo-class; null for a name or more than one.
-    private static string? PagesOf(IReadOnlyList<CssComponentValue> prelude)
+    // Null for pages with a name and for more than one pseudo-class.
+    private static PageKind? PagesOf(IReadOnlyList<CssComponentValue> prelude)
     {
         CssComponentValue[] parts = [.. prelude.Where(part => part is not CssToken { Kind: CssTokenKind.Whitespace })];
         return parts switch
         {
-            [] => "",
-            [CssToken { Kind: CssTokenKind.Colon }, CssToken { Kind: CssTokenKind.Ident } name]
-                when name.Value.ToLowerInvariant() is "first" or "left" or "right" => ":" + name.Value.ToLowerInvariant(),
+            [] => PageKind.All,
+            [CssToken { Kind: CssTokenKind.Colon }, CssToken { Kind: CssTokenKind.Ident } name] =>
+                name.Value.ToLowerInvariant() switch
+                {
+                    "first" => PageKind.First,
+                    "left" => PageKind.Left,
+                    "right" => PageKind.Right,
+                    _ => null,
+                },
             _ => null,
         };
     }
 
     // <length>{1,2} | auto | [ <page-size> || [ portrait | landscape ] ]
-    private static ((double, double)?, bool?)? ReadSize(IReadOnlyList<CssComponentValue> value)
+    private static ((double Width, double Height)? Size, bool? IsLandscape)? ReadSize(IReadOnlyList<CssComponentValue> value)
     {
         var reader = new CssValueReader(value);
         if (CssPropertyGrammars.NonNegativeLength(reader) is CssNumeric width)

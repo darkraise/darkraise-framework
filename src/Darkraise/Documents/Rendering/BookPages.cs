@@ -28,6 +28,9 @@ public sealed class BookPages : IDisposable
     private const int MaxFonts = 64;
     private const double MinContent = 20;
 
+    // More than the longer side of A0.
+    private const double MaxAskedSide = 5_000;
+
     private readonly BookHost _host = new();
     private readonly BookPageOptions _options;
     private readonly BookFiles _files;
@@ -289,7 +292,10 @@ public sealed class BookPages : IDisposable
 
     private PlacedBox BoxOf(PageBox rules)
     {
-        (double width, double height) = rules.Size ?? (_options.Width, _options.Height);
+        // A book may not ask for sheets that nobody could draw.
+        (double width, double height) = rules.Size is { } asked
+            ? (Math.Min(asked.Width, MaxAskedSide), Math.Min(asked.Height, MaxAskedSide))
+            : (_options.Width, _options.Height);
         width = Math.Clamp(width, 50, 20_000);
         height = Math.Clamp(height, 50, 20_000);
         if (_fixedSize is { } size)

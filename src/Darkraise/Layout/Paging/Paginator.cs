@@ -92,7 +92,11 @@ internal sealed class Paginator
 
         foreach (LayoutBox child in box.Children)
             if (child.IsOutOfFlow && child.Style.PositionScheme() != "fixed")
+            {
+                _context.Step(1);
                 child.Y += ShiftAt(child.Y);
+            }
+
         if (children.Count == 0 && box.Height > 0 && box.Border != default)
             Place(top + box.Height);
         if (rowTops is not null)
@@ -101,11 +105,18 @@ internal sealed class Paginator
 
         float ShiftAt(float y)
         {
-            float shift = 0;
-            foreach ((float from, float by) in shifts)
-                if (from <= y)
-                    shift = by;
-            return shift;
+            int low = 0,
+                high = shifts.Count;
+            while (low < high)
+            {
+                int middle = (low + high) / 2;
+                if (shifts[middle].From <= y)
+                    low = middle + 1;
+                else
+                    high = middle;
+            }
+
+            return low == 0 ? 0 : shifts[low - 1].Shift;
         }
 
         float TopOfRow(TableRow row) => row.Box.Y + (ReferenceEquals(row.Section, box) ? 0 : row.Section.Y);

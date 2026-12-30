@@ -34,7 +34,7 @@ internal static class SectionHtml
     {
         XElement? root = LooseXml.Read(text, s_html, isHtml: true, out _, cancellationToken);
         if (root is not null)
-            SvgPictures.Settle(root, s_html, read);
+            SvgPictures.Settle(root, s_html, read, cancellationToken);
         var html = new StringBuilder(text.Length + before.Length + after.Length + 256).Append("<!DOCTYPE html>\n");
         XElement? head = root?.Elements().FirstOrDefault(child => NameOf(child) == "head"),
             body = root?.Elements().FirstOrDefault(child => NameOf(child) == "body");

@@ -34,6 +34,7 @@ public sealed record BookPageOptions
 
     /// <summary>
     /// Whether the size and the margins that the book's <c>@page</c> rules ask for go before these. Few books mean paper by them.
+    /// A side is at most 5,000 long then.
     /// </summary>
     public bool UsesPageRules { get; init; }
 
