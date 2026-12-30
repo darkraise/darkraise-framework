@@ -270,6 +270,9 @@ the small files that `tools/conformance/djvu_generate.py` writes with `--seeds`.
 (`SvgDrawTarget.cs`, `svg-draw.ttf`: a subset of Noto Sans, OFL-1.1), under tight limits. No colour of the picture may be above
 its alpha. `seeds/` holds one short document of each folder of resvg's tests (`conformance/svg`).
 
+The campaigns' inputs are too many to be kept for `svg-draw`, `djvu-read`, `graphics-glyphs`, `markdown-read`, `ocr-read` and
+`video-decode`: their `corpus/` holds the first 16 seeds of at most 4,096 bytes in the ordinal order of their names.
+
 ## The text targets
 
 `text-shaping` takes the whole input as a font, with no selector byte, as HarfBuzz's `hb-shape-fuzzer.cc` does, and

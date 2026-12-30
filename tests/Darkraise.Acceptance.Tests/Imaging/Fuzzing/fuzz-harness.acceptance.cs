@@ -356,10 +356,12 @@ public sealed class FuzzHarnessAcceptanceTests
                 continue;
             }
 
-            // The audio decoder targets instrument the audio module; AudioDecodeTargetTests pins the rest.
+            // The audio decoder targets instrument the audio module, and Vorbis the container it comes in too;
+            // AudioDecodeTargetTests pins the rest.
             if (id is "wav-decode" or "vorbis-decode")
             {
-                Assert.Equal(new[] { "Darkraise.Audio" }, prefixes);
+                string[] expected = id == "wav-decode" ? ["Darkraise.Audio"] : ["Darkraise.Audio", "Darkraise.Media"];
+                Assert.Equal(expected, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }
