@@ -34,6 +34,7 @@
   - `office-read`: control characters that XML does not have were read from Office files and could not be written back;
   - `pdf-draw`: the dashes of lines were not counted as work, in SVG neither, and a pattern tile of great height threw an
     undocumented exception;
+  - `pdf-read`: a damaged file whose catalog calls itself an object stream lost its pages when it was written anew;
   - `vorbis-decode`: a packet behind a gap was blended with the one before the gap, and a repeated page let the next part of a
     chained file begin too early.
 - Vorbis files had a decoder path of their own beside the one of media files, and the two disagreed on damaged files. There is one now.
