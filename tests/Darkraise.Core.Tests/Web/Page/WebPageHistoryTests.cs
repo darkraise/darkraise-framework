@@ -226,6 +226,21 @@ public sealed class WebPageHistoryTests
         }
     }
 
+    [Fact]
+    public void A_form_that_is_not_kept_any_more_is_not_asked_about()
+    {
+        using NetworkPage page = Site()
+            .Html("https://site.test/form", "x")
+            .Page(limits: new WebLimits { MaxResourceBytes = 2000 });
+        page.Load(To("/form") with { Method = "POST", Body = new byte[3000] });
+        page.Load(To("/a"));
+
+        page.Host.AllowsResend = true;
+        Assert.Null(page.View.NavigationTo(-1));
+        Assert.Equal(ResourceFailure.Refused, page.View.GoAsync(-1)!.Result.Failure);
+        Assert.Empty(page.Host.Resends);
+    }
+
     [Theory]
     [InlineData("https://site.test/done", null)]
     [InlineData("https://site.test/form", "GET")]

@@ -36,7 +36,10 @@ public sealed partial class WebPage
                 .. _history.Entries.Select(entry => new WebHistoryEntry(
                     entry.Address,
                     ReferenceEquals(entry, _current?.Entry) ? Title : entry.Title
-                )),
+                )
+                {
+                    CanLoad = !entry.IsSpent,
+                }),
             ];
         }
     }
@@ -137,13 +140,13 @@ public sealed partial class WebPage
     /// sent for, the host is asked here whether it may be sent again (<see cref="IWebHost.ConfirmResend"/>), and by no load.
     /// </summary>
     /// <param name="by">Entries forward or, when negative, back; 0 is the entry of <see cref="HistoryIndex"/>.</param>
-    /// <returns>What to give <see cref="LoadAsync(WebNavigation, CancellationToken)"/>; null when there is no such entry or the host does not agree.</returns>
+    /// <returns>What to give <see cref="LoadAsync(WebNavigation, CancellationToken)"/>; null when there is no such entry, what it was made with is not kept any more (<see cref="WebHistoryEntry.CanLoad"/>), of which the host is not asked, or the host does not agree.</returns>
     /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
     /// <exception cref="ObjectDisposedException">The page was disposed.</exception>
     public WebNavigation? NavigationTo(int by)
     {
         CheckAccess();
-        if (_history.At(by) is not { } entry || entry.Posted is not null && (!_host.ConfirmResend(entry.Address) || _disposed))
+        if (_history.At(by) is not { IsSpent: false } entry || entry.Posted is not null && !MayResend(entry.Address, act: null))
             return null;
         if (_current is { } page && ReferenceEquals(page.Entry.Document, entry.Document))
         {

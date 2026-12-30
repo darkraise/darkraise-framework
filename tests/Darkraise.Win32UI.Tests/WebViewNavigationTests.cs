@@ -314,6 +314,23 @@ public sealed class WebViewNavigationTests : IDisposable
     }
 
     [Fact]
+    public void A_form_that_is_not_kept_any_more_leaves_the_page_after_another_option()
+    {
+        using WebViewHarness web = Open(Site(), "/b");
+        // Past what a page keeps of all its history.
+        Go(web, Led("/b") with { Method = "POST", Body = new byte[WebLimits.Default.MaxResourceBytes + 1] });
+        Go(web, To("/a"));
+        web.View.LoadFailed += (_, e) => Assert.Fail(e.Reason);
+        web.Host.AllowsResend = true;
+        web.View.RunsScripts = !web.View.RunsScripts;
+
+        Assert.False(web.View.GoBack());
+        web.Settle();
+        Assert.Equal(("A", 3), (web.View.Title, web.View.History.Count));
+        Assert.Empty(web.Host.Resends);
+    }
+
+    [Fact]
     public void A_file_to_save_that_is_not_there_leaves_the_page()
     {
         using WebViewHarness web = Open(Site(), "/a");
