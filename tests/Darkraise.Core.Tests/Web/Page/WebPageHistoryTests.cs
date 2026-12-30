@@ -237,7 +237,15 @@ public sealed class WebPageHistoryTests
 
         page.Host.AllowsResend = true;
         Assert.Null(page.View.NavigationTo(-1));
+        Assert.False(page.View.History[0].CanLoad);
+        Assert.False(page.View.CanGo(-1));
         Assert.Equal(ResourceFailure.Refused, page.View.GoAsync(-1)!.Result.Failure);
+        // Nor by the page itself, which would lose what it shows.
+        page.Eval("history.back()");
+        page.Settle();
+        Assert.Empty(page.Asked);
+        Assert.Contains(page.View.Report.Items, item => item.Message.Contains("not kept any more", StringComparison.Ordinal));
+        Assert.Equal(("/form [/a]", "a"), (page.Places, page.View.Title));
         Assert.Empty(page.Host.Resends);
     }
 

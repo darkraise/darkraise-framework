@@ -191,6 +191,10 @@ drawn form controls, zoom, and the page's classic scripts with the DOM of `src/D
   history has local files and markup too, and `Source` follows it. An address that gives a file raises `DownloadRequested`
   with the open answer, which the listener saves and disposes, while the page stays. The user is asked before a form is sent
   again. `Reload` asks a web server whether the kept page still holds.
+- `IsLoading` says whether a load is under way, `HasStopped` whether the page gave its scripts up, and `ReadIconAsync` reads the
+  site's icon as the bytes of a picture. `HoveredLink` is the address under the pointer, and `ContextMenuRequested` asks the host
+  for a menu, with the link it was opened on. `InBackground` of `NavigationRequested` tells a link the user opened beside the page
+  from a window the page asked for.
 - A link with `download` to bytes of the page's own (`blob:`, `data:`) saves them, for a click or a key press only and one file
   for each: the view always shows the system's save dialog, with the page's suggestion made a safe name, writes the file
   beside its place, marks it as from the web and renames it, and tells the user when that fails. The dialog opens once

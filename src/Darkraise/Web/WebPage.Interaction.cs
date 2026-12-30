@@ -2054,7 +2054,8 @@ public sealed partial class WebPage
                     FollowLink(page, link, newWindow: true);
                 break;
             case WebPointerButton.Secondary:
-                FirePointer(page, clicked, "contextmenu", pointer);
+                if (FirePointer(page, clicked, "contextmenu", pointer) && IsLive(page))
+                    AskForMenu(page, clicked);
                 break;
             case WebPointerButton.Primary:
                 var source = new ClickSource(

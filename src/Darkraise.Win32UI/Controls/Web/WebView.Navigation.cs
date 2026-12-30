@@ -86,21 +86,34 @@ public sealed partial class WebView
     }
 
     /// <summary>
+    /// Gets whether a load is under way. After <see cref="Navigate"/> or <see cref="Go"/> it is false when the address was a place
+    /// in the page shown; when it turns false without <see cref="Loaded"/>, <see cref="LoadFailed"/> or
+    /// <see cref="DownloadRequested"/>, the page shown stays, as after an answer without content.
+    /// </summary>
+    public bool IsLoading => _loading is not null;
+
+    /// <summary>Gets what <see cref="GoBack"/> gives <see cref="Go"/>; 0 when it leads nowhere.</summary>
+    public int BackOffset => _page?.BackOffset ?? 0;
+
+    /// <summary>Gets what <see cref="GoForward"/> gives <see cref="Go"/>; 0 when it leads nowhere.</summary>
+    public int ForwardOffset => _page?.ForwardOffset ?? 0;
+
+    /// <summary>
     /// Goes to the page before in the <see cref="History"/>, to where it was scrolled to. Places that a page left by itself
     /// before the user did anything on it are passed over; <see cref="Go"/> leads to them.
     /// </summary>
     /// <returns>Whether there is one.</returns>
-    public bool GoBack() => _page?.BackOffset is < 0 and var by && Go(by);
+    public bool GoBack() => BackOffset is < 0 and var by && Go(by);
 
     /// <summary>Goes to the page after in the <see cref="History"/>, as <see cref="GoBack"/> goes to the one before.</summary>
     /// <returns>Whether there is one.</returns>
-    public bool GoForward() => _page?.ForwardOffset is > 0 and var by && Go(by);
+    public bool GoForward() => ForwardOffset is > 0 and var by && Go(by);
 
     /// <summary>
     /// Goes some places back or, with a positive number, forward in the <see cref="History"/>. A page that a form was sent
     /// for is asked for again only when the user agrees. After a change of <see cref="Network"/> or of another option that is
-    /// used from the next load, the page is shown with that, and <see cref="History"/> begins with it; a page that cannot be
-    /// loaded again (<see cref="WebHistoryEntry.CanLoad"/>) then leaves the one shown.
+    /// used from the next load, the page is shown with that, and <see cref="History"/> begins with it. A page that cannot be
+    /// loaded again (<see cref="WebHistoryEntry.CanLoad"/>) leaves the one shown.
     /// </summary>
     /// <param name="by">How far; 0 loads the page again.</param>
     /// <returns>Whether there is such a place, and one that can be gone to.</returns>
@@ -108,10 +121,10 @@ public sealed partial class WebView
     {
         if (_page is not { } page || (long)page.HistoryIndex + by is var at && (at < 0 || at >= page.History.Count))
             return false;
+        if (IsPageCurrent ? !page.CanGo(by) : !page.History[(int)at].CanLoad)
+            return false;
         if (IsPageCurrent)
             Start(page.History[(int)at].Address, shown => shown.GoAsync(by), isDownload: false);
-        else if (!page.History[(int)at].CanLoad)
-            return false;
         else if (page.NavigationTo(by) is { } navigation)
             Navigate(navigation);
         return true;

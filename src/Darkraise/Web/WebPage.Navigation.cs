@@ -70,10 +70,7 @@ public sealed partial class WebPage
         {
             if (entry.IsSpent)
                 return Task.FromResult(
-                    WebLoadResult.Failed(
-                        ResourceFailure.Refused,
-                        "The page cannot be shown again: what it was made with is not kept any more."
-                    )
+                    WebLoadResult.Failed(ResourceFailure.Refused, $"The page cannot be shown again: {NotKept}")
                 );
             if (entry.Document.Markup is var (html, folder))
                 return LoadMarkup(html, folder, navigation, cancellationToken);
@@ -106,6 +103,8 @@ public sealed partial class WebPage
         path = path.Length == 0 ? null : FullPathOf(path);
         return path is null ? Task.FromResult(InvalidPath) : LoadFile(path, fragment, navigation, cancellationToken);
     }
+
+    private const string NotKept = "what it was made with is not kept any more.";
 
     private Task<WebLoadResult> LoadWeb(WebNavigation navigation, WebAddress address, CancellationToken cancellationToken)
     {
@@ -407,7 +406,11 @@ public sealed partial class WebPage
     }
 
     // What the element that leads somewhere, or else the call that does, says of it.
-    private readonly record struct LinkTerms(HtmlElement? Link, bool NewWindow, string? DownloadName, ReferrerPolicy? Referrer);
+    private readonly record struct LinkTerms(HtmlElement? Link, bool NewWindow, string? DownloadName, ReferrerPolicy? Referrer)
+    {
+        // The user's own wish for another window, whatever the page says.
+        public bool InBackground { get; init; }
+    }
 
     private LinkTerms TermsOf(Load page, HtmlElement? link)
     {
@@ -515,6 +518,7 @@ public sealed partial class WebPage
         return new WebNavigationEventArgs(href, to.Location, terms.NewWindow)
         {
             Navigation = navigation,
+            InBackground = terms.InBackground,
             Program = NeedsUser(to.Kind) ? trimmed : null,
         };
     }
@@ -524,9 +528,14 @@ public sealed partial class WebPage
 
     // To an entry of the history that is of another document. The page asks for it, whoever led there first: else it could
     // have the address of a page that the user once opened asked for as if the user did. A web page leads to no local file
-    // this way either: null, which is reported.
+    // this way either, and none to what is not kept any more: null, which is reported.
     private static WebNavigationEventArgs? WayTo(Load page, HistoryEntry entry)
     {
+        if (entry.IsSpent)
+        {
+            page.Runtime.Add(PageIssueKind.Limit, $"A step in the history was refused: {NotKept}", page.FileName);
+            return null;
+        }
         if (page.Identity.IsWeb && entry.Document.FilePath is not null)
         {
             page.Runtime.Add(
@@ -648,7 +657,7 @@ public sealed partial class WebPage
     private void FollowLink(Load page, HtmlElement link, bool newWindow)
     {
         LinkTerms terms = TermsOf(page, link);
-        terms = terms with { NewWindow = terms.NewWindow || newWindow };
+        terms = terms with { NewWindow = terms.NewWindow || newWindow, InBackground = newWindow };
         if (terms.DownloadName is not null)
         {
             if (!MaySave(page, byScript: false))

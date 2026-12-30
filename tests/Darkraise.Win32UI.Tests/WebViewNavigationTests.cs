@@ -1,5 +1,6 @@
 using Darkraise.Web;
 using Darkraise.Web.Networking;
+using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Web;
 using Darkraise.Win32UI.Theming;
 
@@ -328,6 +329,43 @@ public sealed class WebViewNavigationTests : IDisposable
         web.Settle();
         Assert.Equal(("A", 3), (web.View.Title, web.View.History.Count));
         Assert.Empty(web.Host.Resends);
+
+        // With the options of before the page itself would go there.
+        web.View.RunsScripts = !web.View.RunsScripts;
+        Assert.False(web.View.GoBack());
+        web.Settle();
+        Assert.Equal(("A", 3, 2), (web.View.Title, web.View.History.Count, web.View.HistoryIndex));
+        Assert.True(web.View.Go(-2));
+        web.Settle();
+        Assert.Equal("B", web.View.Title);
+    }
+
+    [Fact]
+    public void The_host_hears_of_the_link_under_the_pointer_and_of_a_menu_on_it()
+    {
+        using WebViewHarness web = Open(Site(), "/a");
+        var links = new List<string?>();
+        WebContextMenuEventArgs? menu = null;
+        WebNavigationEventArgs? led = null;
+        web.View.HoveredLinkChanged += (_, _) => links.Add(web.View.HoveredLink);
+        web.View.ContextMenuRequested += (_, e) => menu = e;
+        web.View.NavigationRequested += (_, e) => led = e;
+        Assert.True(web.View.HoverElement("#l"));
+        var box = web.View.BoxOf("#l")!.Value;
+        web.View.OnMouseDown(MouseButton.Right, box.X + 2, box.Y + 2);
+        web.View.OnMouseUp(MouseButton.Right, box.X + 2, box.Y + 2);
+        web.View.OnMouseLeave();
+        Assert.Equal(["https://site.test/b", null], links);
+        Assert.Equal("https://site.test/b", menu!.Link);
+        Assert.Null(led);
+
+        menu.OpenLink();
+        Assert.Equal(("https://site.test/b", true, true), (led!.Location, led.NewWindow, led.InBackground));
+        Assert.Equal("https://site.test", led.Navigation!.Initiator!.Origin.ToString());
+        led = null;
+        Go(web, To("/b"));
+        menu.OpenLink();
+        Assert.Null(led);
     }
 
     [Fact]

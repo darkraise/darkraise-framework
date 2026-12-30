@@ -185,6 +185,12 @@ public sealed class WebNavigationEventArgs : EventArgs
     public bool NewWindow { get; }
 
     /// <summary>
+    /// Gets whether the user asked for the other window beside this one, with Ctrl+click, Ctrl+Enter, a middle click or a menu: a
+    /// host opens it and keeps showing this one. False where the page asks for it.
+    /// </summary>
+    public bool InBackground { get; internal init; }
+
+    /// <summary>
     /// What a host gives to the page's load to go there, with a form's body and who asks; null where it leads to neither a
     /// web address the page's network can open nor a local file.
     /// </summary>
