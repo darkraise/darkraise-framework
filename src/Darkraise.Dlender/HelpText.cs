@@ -93,8 +93,10 @@ internal static class HelpText
                                  its skeleton under an empty node, the weights, the bind pose and its clips
             --clips <file>       one FBX for each clip, with the skeleton alone, as Unity takes them: guard.fbx gives
                                  guard@walk.fbx for the clip walk
-            --humanoid           with --clips: puts a speck of skin at each bone into them. Unity needs it for a Humanoid whose
-                                 avatar is made from the clip's own file; without it legs and hands come out bent
+            --humanoid           with --clips: puts a speck of skin at each bone into them, which Unity needs for a Humanoid. Write
+                                 each character files of its own, and import them there with that character's avatar (Copy From
+                                 Other Avatar): made from the clip's own file, it lifts or sinks the feet a little, and
+                                 files of another character by far more
             --glb <file>         the same as GLB, with the pictures of its materials in the file; corners that are alike share a
                                  vertex, and of the colour layers the first alone is written; with bones and clips
             --picture <file>     a PNG of it, seen from above at an angle; or one for each of the file's "views", from any side,
