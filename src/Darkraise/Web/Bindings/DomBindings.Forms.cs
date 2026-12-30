@@ -1381,6 +1381,18 @@ internal sealed partial class DomBindings
         Address(p, "src");
         foreach (string name in new[] { "alt", "loading", "decoding" })
             Reflect(p, name);
+        // Scripts that find these leave src out, which a page without a network shows alone.
+        if (Page.Identity.HasNetwork)
+        {
+            foreach (string name in new[] { "srcset", "sizes" })
+                Reflect(p, name);
+            Getter(
+                p,
+                "currentSrc",
+                static (realm, self, _) =>
+                    Of(realm).Page.Images.SourceOf(ElementThis(self)) is { Length: > 0 } source ? Of(realm).Absolute(source) : ""
+            );
+        }
         ImageSide(p, "width", static size => size.Width);
         ImageSide(p, "height", static size => size.Height);
         Getter(

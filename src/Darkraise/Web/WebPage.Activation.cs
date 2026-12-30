@@ -201,6 +201,14 @@ public sealed partial class WebPage
             FieldStatesChanged(field);
     }
 
+    private static void ImageChoiceChanged(Load page, HtmlElement element)
+    {
+        if (element.LocalName == "source" && element.ParentNode is HtmlElement { LocalName: "picture" } picture)
+            element = picture.ChildNodes.OfType<HtmlElement>().FirstOrDefault(child => child.LocalName == "img") ?? element;
+        if (element.LocalName == "img")
+            page.Images.Ask(element, again: true);
+    }
+
     private void ReadMarkup(Load page, HtmlElement element, string? attribute)
     {
         if (attribute is null)
@@ -209,6 +217,8 @@ public sealed partial class WebPage
             RadioCame(element);
         if (attribute == "src" && element.LocalName is "img" or "input")
             page.Images.Ask(element, again: true);
+        if (HasNetwork && attribute is "srcset" or "sizes" or "media" or "type")
+            ImageChoiceChanged(page, element);
         if (attribute == "popover")
             PopoverModeChanged(page, element);
         HtmlElement? owner = element.LocalName is "option" or "optgroup" ? SelectOptions.SelectOf(element) : element;

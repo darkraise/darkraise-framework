@@ -95,6 +95,10 @@ a form's answer (it is asked for with GET) and lazy loading (every image is read
 
 ## Images
 
+With a network, `srcset`, `sizes` and the `source` elements of a `picture` choose the file for the window's width and pixel
+ratio when the image is asked for (`ImageCandidates`); a later resize does not choose again. Without one the `src` is
+shown, because a page saved to disk has only that beside it.
+
 `WebPage.Images` (a `WebImageStore`) holds the page's images. While the page loads, each `img` and `input type=image`
 source is read once in the background for its header, which gives layout its natural size (width and height swapped
 for EXIF orientations 5-8); the load completes when the sheets and the headers are read. Pixels are decoded only once
@@ -341,7 +345,7 @@ Left out, so undefined for a script, which can only test for them (a call or `ne
   `fullscreenElement`, `startViewTransition`, `lastModified`, `dir`, `designMode`;
 - of elements: `attributes`, `getAttributeNode`, `getClientRects`, `getElementsByTagNameNS`, `attachShadow`, `animate`,
   `getAnimations`, `requestFullscreen`, `contentEditable`, `draggable`, `role` and the `aria` properties
-  (their attributes can be set), `setRangeText`, `valueAsDate`, `files`, `list`, `getContext` of a `canvas`, `play` of a video, `currentSrc`, `srcset` and
+  (their attributes can be set), `setRangeText`, `valueAsDate`, `files`, `list`, `getContext` of a `canvas`, `play` of a video, `currentSrc`, `srcset` and `sizes` without a network and
   `decode` of an image, `sheet` of a `style`;
 - of the selection and of ranges: `modify`, `containsNode`, `deleteFromDocument`, `getClientRects`, `comparePoint`,
   `compareBoundaryPoints`, `isPointInRange`, `intersectsNode` and everything that changes the document (`deleteContents`,

@@ -191,7 +191,9 @@ public sealed class WebImageStore
     // The images in the document that name a source, an empty one too.
     private IEnumerable<HtmlElement> ConnectedImages() =>
         _document?.DocumentElement is { } root
-            ? root.DescendantElements().Prepend(root).Where(element => IsImage(element) && element.HasAttribute("src"))
+            ? root.DescendantElements()
+                .Prepend(root)
+                .Where(element => IsImage(element) && (element.HasAttribute("src") || SourceOf(element) is not null))
             : [];
 
     // Past these an image's source is not looked up any more until older ones are given back: a script can name another
@@ -247,6 +249,7 @@ public sealed class WebImageStore
     {
         if (_closed || !IsImage(element))
             return;
+        _choices.Remove(element);
         if (SourceOf(element) is not { } source)
             return;
         if (_requested.TryGetValue(element, out Request? known) && known.Source == source && !(again && known.IsSettled))
@@ -300,10 +303,26 @@ public sealed class WebImageStore
         SourceOf(element) is not { Length: > 0 } || Known(element) is { } entry && entry.Status != Status.Reading;
 
     // The natural size layout gives an img or input type=image element, upright, in CSS pixels.
-    internal ImageSize? SizeOf(HtmlElement element) => Known(element)?.Size;
+    internal ImageSize? SizeOf(HtmlElement element) =>
+        Known(element)?.Size is not { } size ? null
+        : ChoiceOf(element).Density is > 0 and not 1 and var density ? new(size.Width / density, size.Height / density)
+        : size;
+
+    // Which of its files each image shows, chosen when it is first asked for and again when a script changes it.
+    private readonly ConditionalWeakTable<HtmlElement, StrongBox<ImageChoice>> _choices = [];
+
+    // A page without a network shows an image's src: a page saved to disk has that beside it, and its srcset on the web.
+    private ImageChoice ChoiceOf(HtmlElement element)
+    {
+        if (_options.Network is null)
+            return new ImageChoice(element.GetAttributeValue("src"));
+        if (!_choices.TryGetValue(element, out StrongBox<ImageChoice>? choice))
+            _choices.Add(element, choice = new StrongBox<ImageChoice>(ImageCandidates.Choose(element, _styles.Media)));
+        return choice.Value;
+    }
 
     // The reference to the file an image shows; empty for a src that is, null for an image that names none.
-    internal static string? SourceOf(HtmlElement element) => element.GetAttributeValue("src");
+    internal string? SourceOf(HtmlElement element) => ChoiceOf(element).Source;
 
     // The natural size of a background layer's image: its header is read when a paint first meets it, which brings a new layout.
     internal ImageSize? BackgroundSize(CssUrl url, HtmlElement? element) =>
@@ -520,6 +539,8 @@ public sealed class WebImageStore
     {
         if (item.Source.Length == 0)
             return item.Element is { } element ? _inline.GetValueOrDefault(element) : null;
+        if (_options.Network is not null && !item.IsBackground && item.Element is { } image)
+            return Known(image);
         return _bySource.GetValueOrDefault(Key(item.Source, item.Sheet));
     }
 
