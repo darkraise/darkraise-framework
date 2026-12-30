@@ -139,6 +139,7 @@ public sealed class WebTextDecoderTests
     [InlineData("41FF", "shift_jis", "A\uFFFD")]
     [InlineData("41FF42", "euc-jp", "A\uFFFDB")]
     [InlineData("41FF42", "gbk", "A\uFFFDB")]
+    [InlineData("41803542", "gbk", "A\u20AC5B")]
     [InlineData("41FF42", "big5", "A\uFFFDB")]
     [InlineData("41FF42", "euc-kr", "A\uFFFDB")]
     [InlineData("41FF42", "windows-874", "A\uFFFDB")]

@@ -6,8 +6,7 @@ namespace Darkraise.Text.Html.Parsing;
 /// The encodings of the web by their labels (https://encoding.spec.whatwg.org/#names-and-labels), which are not .NET's: a page
 /// that says <c>iso-8859-1</c> or <c>gb2312</c> is read as <c>windows-1252</c> or <c>gb18030</c>. Nothing is registered for
 /// the process. What cannot be read becomes U+FFFD, and so do the characters that .NET has no table for: those of Hong Kong
-/// in Big5, of JIS X 0212 in EUC-JP and some of the rows that NEC and IBM added in Japan, and the euro sign that
-/// is one byte in GBK.
+/// in Big5, of JIS X 0212 in EUC-JP and some of the rows that NEC and IBM added in Japan.
 /// </summary>
 internal static class EncodingLabels
 {
@@ -159,7 +158,7 @@ internal static class EncodingLabels
             CodePagesEncodingProvider.Instance.GetEncoding(
                 codePage,
                 EncoderFallback.ReplacementFallback,
-                new DecoderReplacementFallback("\uFFFD")
+                codePage == 54936 ? new GbkFallback() : new DecoderReplacementFallback("\uFFFD")
             )!,
             // Those of GB 18030 are its own, and those of Shift_JIS below U+F000 the user's. EUC-KR has none, and in Big5 they
             // stand for Hong Kong's.
@@ -255,6 +254,45 @@ internal static class EncodingLabels
         public override int GetMaxByteCount(int charCount) => encoding.GetMaxByteCount(charCount);
 
         public override int GetMaxCharCount(int byteCount) => encoding.GetMaxCharCount(byteCount);
+    }
+
+    // The euro sign of GBK is a byte that .NET knows nothing of.
+    private sealed class GbkFallback : DecoderFallback
+    {
+        public override int MaxCharCount => 1;
+
+        public override DecoderFallbackBuffer CreateFallbackBuffer() => new Character();
+
+        private sealed class Character : DecoderFallbackBuffer
+        {
+            private char _character;
+            private bool _isLeft;
+            private bool _isRead;
+
+            public override int Remaining => _isLeft ? 1 : 0;
+
+            public override bool Fallback(byte[] bytesUnknown, int index)
+            {
+                _character = bytesUnknown is [0x80] ? '\u20AC' : '\uFFFD';
+                (_isLeft, _isRead) = (true, false);
+                return true;
+            }
+
+            public override char GetNextChar()
+            {
+                (_isRead, _isLeft) = (_isLeft, false);
+                return _isRead ? _character : '\0';
+            }
+
+            public override bool MovePrevious()
+            {
+                bool isBack = _isRead;
+                (_isLeft, _isRead) = (_isLeft || isBack, false);
+                return isBack;
+            }
+
+            public override void Reset() => (_isLeft, _isRead) = (false, false);
+        }
     }
 
     // For encodings that hide markup from a filter: the whole text becomes one U+FFFD. What is written is UTF-8.
