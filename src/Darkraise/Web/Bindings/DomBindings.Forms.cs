@@ -275,7 +275,7 @@ internal sealed partial class DomBindings
     }
 
     // HTML's listed elements: those a form counts among its own.
-    private static bool IsListed(HtmlElement element) =>
+    internal static bool IsListed(HtmlElement element) =>
         element.LocalName is "button" or "fieldset" or "input" or "object" or "output" or "select" or "textarea";
 
     // What every form control has.
@@ -1191,7 +1191,7 @@ internal sealed partial class DomBindings
         return null;
     }
 
-    internal static bool IsFormControl(HtmlElement e) => IsListed(e) && !(e.LocalName == "input" && InputType(e) == "image");
+    internal static bool IsFormControl(HtmlElement e) => IsListed(e) && !FormControls.IsImageButton(e);
 
     internal static List<HtmlNode> Controls(HtmlElement form) =>
         [.. Elements(RootOf(form)).Where(IsFormControl).Where(e => ReferenceEquals(FormOf(e), form))];

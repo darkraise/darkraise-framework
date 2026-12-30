@@ -1,0 +1,175 @@
+using System.Text;
+using Darkraise.Scripting.Runtime;
+using Darkraise.Text.Html.Core;
+using Darkraise.Web.Bindings;
+
+namespace Darkraise.Web;
+
+/// <summary>What a form's submission takes of its page.</summary>
+/// <param name="Address">The document's address, where a form without an action goes; null for markup without one.</param>
+/// <param name="Base">What the form's action is resolved against; null for nothing.</param>
+/// <param name="Encoding">The document's encoding.</param>
+internal readonly record struct FormPage(WebAddress? Address, WebAddress? Base, Encoding Encoding);
+
+/// <summary>
+/// Where a form goes and what it sends there (HTML §4.10.22.3), from its attributes and those of the button that submits it.
+/// </summary>
+internal sealed record FormSubmission
+{
+    // As in Chrome, which opens no longer address.
+    internal const int MaxAddressLength = 2 * 1024 * 1024;
+
+    // The action as the document gives it. A javascript: or blob: one is a link's to follow: the rest stays empty.
+    internal required string Href { get; init; }
+
+    // As WebNavigationEventArgs.Location.
+    internal string Location { get; init; } = "";
+
+    // Null where the form leads neither to a web address nor to a local file.
+    internal WebNavigation? Navigation { get; init; }
+
+    // Whether the form's target asks for another window.
+    internal bool NewWindow { get; init; }
+
+    // Why nothing is sent; null when it is.
+    internal (PageIssueKind Kind, string Message)? Refusal { get; init; }
+
+    internal static bool IsDialog(HtmlElement form, HtmlElement? submitter) =>
+        AttributeOf(form, submitter, "method").Equals("dialog", StringComparison.OrdinalIgnoreCase);
+
+    // The entries are the form's, in the encoding that FormSubmissionEncoding gives.
+    internal static FormSubmission Create(
+        HtmlElement form,
+        HtmlElement? submitter,
+        IReadOnlyList<FormEntry> entries,
+        in FormPage page,
+        Action<Span<byte>> fillRandom,
+        int maxBytes
+    )
+    {
+        string action = AttributeOf(form, submitter, "action").Trim(DomBindings.AsciiWhitespace);
+        var made = new FormSubmission { Href = action, NewWindow = OpensWindow(form, submitter) };
+        if (WebReference.ScriptOf(action) is not null || WebReference.ObjectOf(action) is not null)
+            return made;
+        if ((action.Length == 0 ? page.Address : WebAddress.Parse(action, page.Base)) is not { } address)
+            return action.Length == 0
+                ? made with
+                {
+                    Location = "about:blank",
+                }
+                : made.Refused(PageIssueKind.Html, $"{WebReference.Shown(action)} is not an address.");
+        bool isWeb = address.Scheme is "http" or "https";
+        if (address.Scheme == "file")
+            return made.ToFile(address, page);
+        Encoding encoding = FormSubmissionEncoding.Of(form, page.Encoding);
+        if (!AttributeOf(form, submitter, "method").Equals("post", StringComparison.OrdinalIgnoreCase))
+        {
+            var query = new FormSubmissionBody(encoding, Math.Min(maxBytes, MaxAddressLength));
+            query.WriteUrlEncoded(entries);
+            return query.IsTooLarge ? made.TooLarge() : made.To(address.WithQuery(TextOf(query)), isWeb);
+        }
+        string type = AttributeOf(form, submitter, "enctype").ToLowerInvariant();
+        if (address.Scheme == "mailto")
+        {
+            var text = new FormSubmissionBody(encoding, Math.Min(maxBytes, MaxAddressLength));
+            if (type == "text/plain")
+                text.WritePlainText(entries);
+            else
+                text.WriteUrlEncoded(entries);
+            var mail = new FormSubmissionBody(Encoding.UTF8, Math.Min(maxBytes, MaxAddressLength));
+            mail.WriteEscaped(encoding.GetString(text.Bytes.Span));
+            if (text.IsTooLarge || mail.IsTooLarge)
+                return made.TooLarge();
+            string before = address.Query is { Length: > 0 } given ? given + "&" : "";
+            return made.To(
+                address.WithQuery($"{before}body={TextOf(mail).Replace("+", "%20", StringComparison.Ordinal)}"),
+                isWeb
+            );
+        }
+        if (!isWeb)
+            return made.To(address, isWeb);
+        var body = new FormSubmissionBody(encoding, maxBytes);
+        switch (type)
+        {
+            case "multipart/form-data":
+                string boundary = FormSubmissionBody.NewBoundary(fillRandom);
+                body.WriteMultipart(entries, boundary);
+                type = $"{type}; boundary={boundary}";
+                break;
+            case "text/plain":
+                body.WritePlainText(entries);
+                break;
+            default:
+                body.WriteUrlEncoded(entries);
+                type = "application/x-www-form-urlencoded";
+                break;
+        }
+        if (body.IsTooLarge)
+            return made.TooLarge();
+        string location = address.ToString();
+        return made with
+        {
+            Location = location,
+            Navigation = new WebNavigation
+            {
+                Address = location,
+                Method = "POST",
+                Body = body.Bytes,
+                ContentType = type,
+            },
+        };
+    }
+
+    // The button's own attribute comes first, also an empty one.
+    private static string AttributeOf(HtmlElement form, HtmlElement? submitter, string name) =>
+        submitter?.GetAttributeValue("form" + name) ?? form.GetAttributeValue(name) ?? "";
+
+    private static bool OpensWindow(HtmlElement form, HtmlElement? submitter)
+    {
+        string? target =
+            submitter?.GetAttributeValue("formtarget")
+            ?? form.GetAttributeValue("target")
+            ?? DomBindings
+                .Elements(DomBindings.RootOf(form))
+                .FirstOrDefault(element => element.LocalName == "base" && element.HasAttribute("target"))
+                ?.GetAttributeValue("target");
+        // A page has no frames, so that a name is another window's.
+        return target?.ToLowerInvariant() is not (null or "" or "_self" or "_parent" or "_top");
+    }
+
+    private static string TextOf(FormSubmissionBody body)
+    {
+        Heap.Allocate(Heap.StringBytes(body.Bytes.Length));
+        return Encoding.ASCII.GetString(body.Bytes.Span);
+    }
+
+    private FormSubmission To(WebAddress address, bool isWeb)
+    {
+        string location = address.ToString();
+        return this with { Location = location, Navigation = isWeb ? new WebNavigation { Address = location } : null };
+    }
+
+    // A file takes neither a query nor a body.
+    private FormSubmission ToFile(WebAddress address, in FormPage page)
+    {
+        if (page.Address is { Scheme: "http" or "https" })
+            return Refused(PageIssueKind.Html, "a web page does not open a local file.");
+        WebReference file = WebReference.Resolve((address with { Fragment = null }).WithQuery(null).ToString(), "");
+        if (file.Kind != WebReferenceKind.Local)
+            return Refused(PageIssueKind.File, file.Reason ?? "its action names no file.");
+        string location = address.Fragment is { } fragment ? $"{file.Location}#{fragment}" : file.Location;
+        return this with
+        {
+            Location = location,
+            Navigation = new WebNavigation { Address = location },
+        };
+    }
+
+    private FormSubmission TooLarge() => Refused(PageIssueKind.Limit, "it is larger than a page may send.");
+
+    private FormSubmission Refused(PageIssueKind kind, string reason) =>
+        this with
+        {
+            Refusal = (kind, RuntimeIssues.Cut($"The form was not sent: {reason}")),
+        };
+}
