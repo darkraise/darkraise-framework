@@ -32,3 +32,11 @@ To fix with a failing test each when `feat/webview-browser-net` is merged, unles
    cookies. `NetworkRequest.UsesCookies` becomes part of the match, in `Match` and `Store`, before `fetch` is built.
 5. `AnswerCache`, accepted as it is: pages from local files share the partition `null`, as Chrome's `file:` pages share
    one. A local page could tell by time what another one loaded. No page of a web server is ever in that partition.
+6. Behind a system proxy alone (`HttpPageNetwork.Transport.cs`, `PageDialer.PlaceAsync`): an answer counts as local when
+   this computer resolves the name to a local address, but the proxy resolves it anew. A server of the internet that
+   answers the two lookups differently gets a page with `IsLocalNetwork`, which may then reach the local network. Through
+   a proxy only a literal local address, a localhost name and a name without a dot count as local; the lookup only refuses.
+7. Same place: `intranet.` with its closing dot passes as a name of the internet when it cannot be resolved. Take the dot
+   off first. A lookup that ran out of time refuses a page that may not reach the local network. One that finds no such
+   name goes on, because behind many proxies a computer resolves no outside name. What stays, for the README: a proxy that
+   resolves names itself can be led to a local address, and only the proxy can prevent that.
