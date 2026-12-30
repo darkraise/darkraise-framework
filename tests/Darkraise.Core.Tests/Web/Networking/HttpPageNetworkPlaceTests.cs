@@ -1,4 +1,8 @@
+using System.Collections.Concurrent;
 using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using Darkraise.Tests.Net;
 using Darkraise.Web.Networking;
 
 namespace Darkraise.Tests.Web.Networking;
@@ -217,6 +221,61 @@ public sealed class HttpPageNetworkPlaceTests
             (NetworkFailure.ConnectionFailed, "The proxy server gave no connection to wiki.example."),
             (answer.Failure, answer.Reason)
         );
+    }
+
+    [Theory]
+    [InlineData("http", "https")]
+    [InlineData("socks5", "https")]
+    [InlineData("socks5", "http")]
+    public async Task A_tunnel_through_a_proxy_leads_to_the_server_that_was_named(string kind, string scheme)
+    {
+        await using var sites = new PageSites { Proxy = new WebProxy($"{kind}://proxy.example:3128") };
+        LoopbackServer wiki = sites.Serve("wiki.example", _ => PageSites.Reply(200, "text"), tls: scheme == "https");
+        var named = new ConcurrentQueue<string>();
+        sites.Serve(
+            "proxy.example",
+            async connection =>
+            {
+                named.Enqueue(kind == "http" ? await OpenTunnelAsync(connection) : await OpenSocksAsync(connection.Stream));
+                using var server = new TcpClient();
+                await server.ConnectAsync(IPAddress.Loopback, wiki.Port);
+                await using NetworkStream there = server.GetStream();
+                await Task.WhenAny(connection.Stream.CopyToAsync(there), there.CopyToAsync(connection.Stream));
+            },
+            address: "10.1.1.1"
+        );
+        sites.Names["router.example"] = [IPAddress.Parse("192.168.0.1")];
+
+        using NetworkResponse answer = await sites.GetAsync($"{scheme}://wiki.example/a", PageSites.Page(Page));
+        using NetworkResponse local = await sites.GetAsync($"{scheme}://router.example/", PageSites.Page(Page));
+
+        Assert.Equal((200, false), (answer.Status, answer.IsLocalNetwork));
+        Assert.Equal("text", Encoding.UTF8.GetString((await answer.ReadAsync(100)).Bytes.Span));
+        // A server that does not speak HTTP/2 may get a second connection.
+        Assert.Equal([scheme == "https" ? "wiki.example:443" : "wiki.example:80"], named.Distinct());
+        Assert.Equal("GET /a", sites.Asked.Single().Line);
+        Assert.Equal(NetworkFailure.RefusedLocalNetwork, local.Failure);
+    }
+
+    private static async Task<string> OpenTunnelAsync(LoopbackConnection connection)
+    {
+        string head = (await connection.ReadRequestHeadAsync())!;
+        await connection.SendAsync("HTTP/1.1 200 OK\r\n\r\n");
+        return head.Split(' ')[1];
+    }
+
+    // RFC 1928: a greeting with the ways to sign in, of which none is taken, and then the name and the port.
+    private static async Task<string> OpenSocksAsync(Stream stream)
+    {
+        byte[] bytes = new byte[256];
+        await stream.ReadExactlyAsync(bytes.AsMemory(0, 2));
+        await stream.ReadExactlyAsync(bytes.AsMemory(0, bytes[1]));
+        await stream.WriteAsync(new byte[] { 5, 0 });
+        await stream.ReadExactlyAsync(bytes.AsMemory(0, 5));
+        int length = bytes[4];
+        await stream.ReadExactlyAsync(bytes.AsMemory(0, length + 2));
+        await stream.WriteAsync(new byte[] { 5, 0, 0, 1, 0, 0, 0, 0, 0, 0 });
+        return $"{Encoding.ASCII.GetString(bytes, 0, length)}:{bytes[length] << 8 | bytes[length + 1]}";
     }
 
     private static PageSites Router()
