@@ -232,6 +232,31 @@ public sealed class AnimateStepTests
         Assert.InRange(left[0].X - Way(mesh, clip, "LeftLeg")[0].X, -0.06, 0.001);
     }
 
+    /// <summary>On a level leg hips and foot both look along it: toes that point up keep its knee up.</summary>
+    [Theory]
+    [InlineData(1.0, -40)]
+    [InlineData(1.0, -80)]
+    [InlineData(1.1, -80)]
+    public void AKneeStaysUp_OnALevelLegWithItsToesUp(double up, double pitch)
+    {
+        PolygonMesh mesh = Mesh(new TwoLegs());
+        double leg = 0.45 + 0.4205;
+        KeyValuePair<string, PoseFoot> kick = KeyValuePair.Create(
+            "Left",
+            new PoseFoot(new Vector3(0, -0.75f, (float)up), pitch) { Under = 1 }
+        );
+
+        PolygonClip clip = new AnimateStep("made", 1, [new(0) { Feet = [kick] }, new(1) { Feet = [kick] }])
+            .Run(mesh)
+            .Clips.Single();
+
+        Double3 hip = Way(mesh, clip, "LeftUpLeg")[0];
+        Double3 ankle = Way(mesh, clip, "LeftFoot")[0];
+        Double3 knee = Way(mesh, clip, "LeftLeg")[0] - ((hip + ankle) * 0.5);
+        string where = $"ankle {(ankle - hip).Z / leg:0.00} up, knee {knee.X / leg:0.00} beside, {knee.Z / leg:0.00} up";
+        Assert.True(knee.Z > 0.2 * leg && Math.Abs(knee.X) < 0.12 * leg, where);
+    }
+
     /// <summary>Toes that hang down look along the leg: they say nothing about where the knee goes.</summary>
     [Fact]
     public void AKneeStaysBeforeItsLeg_HoweverFarTheToesHangDown()
@@ -249,8 +274,9 @@ public sealed class AnimateStepTests
             Double3[] ankles = Way(mesh, clip, side + "Foot");
             for (int frame = 0; frame < clip.Frames; frame++)
             {
-                double beside = knees[frame].X - ((hips[frame].X + ankles[frame].X) / 2);
-                Assert.True(Math.Abs(beside) < 0.1 * leg, $"{side}, frame {frame}: {beside / leg:0.00} leg lengths");
+                Double3 knee = knees[frame] - ((hips[frame] + ankles[frame]) * 0.5);
+                Assert.True(Math.Abs(knee.X) < 0.1 * leg, $"{side}, frame {frame}: {knee.X / leg:0.00} leg lengths beside");
+                Assert.True(knee.Y < 0, $"{side}, frame {frame}: {knee.Y / leg:0.00} leg lengths behind");
             }
         }
 

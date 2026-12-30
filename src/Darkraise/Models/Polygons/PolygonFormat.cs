@@ -671,7 +671,7 @@ public static class PolygonFormat
           feet           { "Left": { … }, "Right": { … } }: where the feet are; hips and knees are bent for it. A foot that no key
                          names stays on the ground where it is at rest, unless a key turns or aims that leg: in one clip a leg
                          goes by its foot or by its angles, and both are refused. The knee points between where the hips and
-                         where the toes look, however far they hang down, so turn Hips or the foot to steer it
+                         where the toes look, a pitch that points them down aside, so turn Hips or the foot to steer it
           grip           { "Left": 0.8 }: how far the fingers are closed, 0 to 1
 
         A foot in a pose:
