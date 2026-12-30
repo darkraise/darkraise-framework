@@ -23,6 +23,7 @@ internal sealed class Since
     private const string Mark = "dlenderSince";
     private const string Steps = "steps";
     private const string SetKey = "set";
+    private const string Variants = "variants";
 
     // What the short answer adds of its own. A figure whose part is called so gets the whole answer.
     private static readonly string[] s_marks = ["since", "same", "new", "gone", "still", "nth"];
@@ -118,9 +119,7 @@ internal sealed class Since
         {
             if (key == Steps)
                 continue;
-            if (key == "seconds" || s_always.Contains(key) || !before.TryGetPropertyValue(key, out JsonNode? old))
-                told[key] = value?.DeepClone();
-            else if (key == "gates" ? Gates(old, value, out JsonNode? part) : Differs(key, old, value, out part))
+            if (IsTold(before, key, value, out JsonNode? part))
                 told[key] = part;
             else
                 same.Add((JsonNode)key);
@@ -133,6 +132,26 @@ internal sealed class Since
         return told;
     }
 
+    /// <summary>Whether a key of an answer, or of one of its variants, is to be told, and what of it.</summary>
+    private static bool IsTold(JsonObject before, string key, JsonNode? value, out JsonNode? part)
+    {
+        if (key != "seconds" && !s_always.Contains(key) && before.TryGetPropertyValue(key, out JsonNode? old))
+            return key == "gates" ? Gates(old, value, out part) : Differs(key, old, value, out part);
+        part = value?.DeepClone();
+        return true;
+    }
+
+    /// <summary>What is told of a variant that was there before: what differs, and all that is wrong; null for nothing.</summary>
+    private static JsonObject? Variant(JsonObject before, JsonObject now)
+    {
+        var told = new JsonObject();
+        foreach ((string key, JsonNode? value) in now)
+            if (IsTold(before, key, value, out JsonNode? part))
+                told[key] = part;
+        Gone(before, now, told);
+        return told.Count == 0 ? null : told;
+    }
+
     /// <summary>Why the kept answer is no measure for this one, or null when it is.</summary>
     private string? WhyWhole(JsonObject now, Asked asked)
     {
@@ -142,6 +161,8 @@ internal sealed class Since
             return $"the kept answer is one of {_before.Command}";
         if (_before.Part != asked.Part)
             return $"the kept answer is that of {(_before.Part is null ? "the whole" : $"the part '{_before.Part}'")}";
+        if (_kept.ContainsKey(Variants) != now.ContainsKey(Variants))
+            return $"the kept answer is one {(_kept.ContainsKey(Variants) ? "of" : "without")} variants";
         return (MarkIn(_kept) ?? MarkIn(now)) is string mark
             ? $"something in it is called '{mark}', as the short answer calls things itself"
             : null;
@@ -150,9 +171,11 @@ internal sealed class Since
     /// <summary>Puts the answer into the file whole; gives why not when that fails.</summary>
     private string? Keep(Asked asked, JsonObject now)
     {
+        JsonNode?[] made = [now, .. now[Variants] as JsonArray ?? []];
         if (
-            now["files"] is JsonObject written
-            && written.Any(file => file.Value is JsonValue one && one.TryGetValue(out string? path) && IsSame(path, _path))
+            made.Any(one =>
+                one?["files"] is JsonObject written && written.Any(file => IsSame(Text(written, file.Key) ?? "", _path))
+            )
         )
             return $"{_shown} is one of the files written, so the answer was not kept";
         if (_before is null && Path.Exists(_path))
@@ -288,7 +311,7 @@ internal sealed class Since
         {
             if (!before.TryGetValue(one, out JsonObject? older))
                 list.Add((JsonNode)Titled(name, one, entry));
-            else if (Entries(older, entry, Differs) is JsonObject part)
+            else if ((key == Variants ? Variant(older, entry) : Entries(older, entry, Differs)) is JsonObject part)
                 list.Add((JsonNode)Titled(name, one, part));
         }
 

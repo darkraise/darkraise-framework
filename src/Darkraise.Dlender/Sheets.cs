@@ -14,14 +14,18 @@ internal sealed class Sheets : IDisposable
 {
     internal const string Option = "--sheet";
 
+    /// <summary>What the one picture is called that a file without views gives.</summary>
+    internal const string Usual = "picture";
+
     private readonly IReadOnlyList<PictureSheet> _sheets;
 
     /// <summary>Places the pictures, before any is drawn.</summary>
     /// <param name="path">The file of the first sheet; the others have their number behind its name.</param>
-    /// <param name="views">What is shown, in its order.</param>
+    /// <param name="shown">What is shown, in its order: the views of each variant, or of the one mesh, whose name is empty.</param>
     /// <exception cref="ArgumentsException">A view is larger than a sheet.</exception>
-    public Sheets(string path, IReadOnlyList<PolygonView> views)
+    public Sheets(string path, IReadOnlyList<(string Variant, IReadOnlyList<PolygonView> Views)> shown)
     {
+        PolygonView[] views = [.. shown.SelectMany(one => one.Views)];
         if (views.FirstOrDefault(view => view.Size > PictureSheet.MostSide) is PolygonView large)
             throw new ArgumentsException(
                 string.Create(
@@ -39,16 +43,12 @@ internal sealed class Sheets : IDisposable
                         : OutputFiles.PathOf(Path.GetFullPath(path), (i + 1).ToString(CultureInfo.InvariantCulture))
             ),
         ];
-        var shown = new OrderedDictionary<string, string>();
-        foreach (PolygonView view in views)
+        var told = new OrderedDictionary<string, string>();
+        foreach ((string variant, IReadOnlyList<PolygonView> its) in shown)
+        foreach (PolygonView view in its)
             for (int i = 0; i < view.ShotNames.Count; i++)
-                shown.Add(
-                    (shown.Count + 1).ToString(CultureInfo.InvariantCulture),
-                    view.Clip is null
-                        ? view.ShotNames[i]
-                        : string.Create(CultureInfo.InvariantCulture, $"{view.ShotNames[i]} at {view.Moments[i].At:0.###} s")
-                );
-        Shown = shown;
+                told.Add((told.Count + 1).ToString(CultureInfo.InvariantCulture), NameOf(variant, view, i));
+        Shown = told;
     }
 
     /// <summary>The whole paths of the sheets.</summary>
@@ -74,6 +74,17 @@ internal sealed class Sheets : IDisposable
         string name = i == 0 ? "sheet" : string.Create(CultureInfo.InvariantCulture, $"sheet.{i + 1}");
         files.WritePicture(name, Files[i], sheet.Picture, cancellationToken);
         sheet.Dispose();
+    }
+
+    /// <summary>What a picture is called: a variant whose file has no views goes by its own name alone.</summary>
+    private static string NameOf(string variant, PolygonView view, int shot)
+    {
+        string name = view.ShotNames[shot];
+        if (view.Clip is not null)
+            name = string.Create(CultureInfo.InvariantCulture, $"{name} at {view.Moments[shot].At:0.###} s");
+        return variant.Length == 0 ? name
+            : name == Usual ? variant
+            : $"{variant}: {name}";
     }
 
     public void Dispose()

@@ -25,6 +25,8 @@ internal static partial class PolygonPages
         seed is a whole number, 0 to 1000000, and always there: 1 when it is not named. Chance starts from it.
 
         dlender mesh wedge.json --set wide=0.3 --set seed=5 takes other values for these names and leaves the file as it is.
+        Several in one call: --variant low:wide=0.3 --variant broad:wide=0.9,grey=0.2, or --seeds 1-8 for eight draws of
+        chance; with --glb wedge.glb --sheet all.png that gives wedge-low.glb and so on, and one picture of all.
 
         Example, wedge.json, whose slope is a little steeper or flatter with each seed; dlender mesh wedge.json --glb wedge.glb:
         {{PolygonFormat.NamedExample}}

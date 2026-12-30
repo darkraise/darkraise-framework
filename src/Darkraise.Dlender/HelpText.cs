@@ -39,6 +39,7 @@ internal static class HelpText
           mesh    --glb <file>, --fbx <file>, --clips <file>, --sheet <file> (all the file's "views" and moments in one PNG,
                   numbered), --picture <file> (a PNG for each of them)
           both    --set <name>=<value>: another value for a name of the file, which stays as it is; the page named explains names
+          mesh    --variant <name>:<value>=<it>,…, often: several things of one file in one call; --seeds 1-8: draws of chance
 
         The answer is JSON. Exit code 0: the work was done, and "ok" says whether every gate holds. 1: a file is wrong. 2: the
         arguments are wrong. "errors" says what, and nothing is written then.
@@ -162,6 +163,19 @@ internal static class HelpText
                                  dlender-out too: give it a folder of its own when those of the last build are still wanted
         """;
 
+    // Several things of one file. Of mesh; build has a text of its own.
+    private const string MeshVariants = """
+            --variant <name>:<value>=<it>,<value>=<it>
+                                 one of several things made of the file in one call, each with other values for the names under
+                                 "named": --variant tall:high=2,wide=0.3 --variant low:high=0.5 --glb pot.glb --sheet pots.png
+                                 writes pot-tall.glb, pot-low.glb and one sheet with all of them. Up to 64. Each has an entry in
+                                 "variants" of the answer; --set is for all. When one fails, nothing is written
+            --seeds <first>-<last>
+                                 the same for draws of chance: --seeds 1-8 --glb rock.glb --sheet rocks.png makes seed1 to seed8.
+                                 As each is done, a line on the error output says so. Many shells give a call two minutes:
+                                 start one that takes longer in the background, or with fewer
+        """;
+
     // The option of the commands whose file may have a key named.
     private const string SetOption = """
             --set <name>=<value> another value for a name under "named" in the file, which stays as it is: --set wide=0.3 --set
@@ -211,6 +225,8 @@ internal static class HelpText
         found in them.
         "from" and "to" are the two corners of its box, the least and the greatest x, y and z in metres, so the size is one less
         the other. "ok" says that the file was read and all was written, and nothing of how good the mesh or a clip is.
+        With --variant or --seeds "variants" has an entry for each instead, with its "size" in x, y and z, what is wrong with it
+        and its files; "files" beside it are the sheets.
         """;
 
     private const string SinceAnswers = """
@@ -251,7 +267,7 @@ internal static class HelpText
     {
         ["build"] =
             Build + "\n" + SetOption + "\n" + SetRound + "\n" + Out + "\n" + SinceOption + Gap + Measures + Gap + SeeAnswer,
-        ["mesh"] = Mesh + "\n" + SetOption + "\n" + SinceOption + Gap + MeshAnswers,
+        ["mesh"] = Mesh + "\n" + SetOption + "\n" + MeshVariants + "\n" + SinceOption + Gap + MeshAnswers,
         ["look"] = Look + "\n" + Out + "\n" + SinceOption + Gap + Measures + Gap + ViewsFile,
         ["compare"] = Compare + "\n" + Out + "\n" + SinceOption + Gap + Measures + Gap + ViewsFile + Gap + SeeAnswer,
         ["format"] = FormatOptions,

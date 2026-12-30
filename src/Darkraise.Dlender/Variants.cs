@@ -1,4 +1,5 @@
 using System.Globalization;
+using Darkraise.Imaging;
 
 namespace Darkraise.Dlender;
 
@@ -12,6 +13,9 @@ internal static class Variants
 {
     internal const string Option = "--variant";
     internal const string SeedsOption = "--seeds";
+
+    /// <summary>What stands between a variant's name and that of one of its files; no variant can have it in its name.</summary>
+    internal const string Parts = "/";
     private const string Seed = "seed";
     private const string Expected = "expected is <name>:<value>=<it>,<value>=<it>, as tall:high=2,wide=0.3";
 
@@ -52,6 +56,41 @@ internal static class Variants
                 $"{SeedsOption}: nothing in the file hangs on the seed, so all would be the same; \"named\" takes a draw as \"=any(0.9, 1.1)\", and a part's own \"seed\" takes \"=seed\""
             );
     }
+
+    /// <summary>Does something for a variant, and names it in what is refused.</summary>
+    public static T In<T>(Variant variant, Func<T> work)
+    {
+        if (variant.Name.Length == 0)
+            return work();
+        try
+        {
+            return work();
+        }
+        catch (ArgumentsException error)
+        {
+            throw new ArgumentsException(Named(error));
+        }
+        catch (FileFormatException error)
+        {
+            throw new MalformedFileException(Named(error), error);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            throw new IOException(Named(error), error);
+        }
+
+        string Named(Exception error) => $"variant {variant.Name}: {error.Message}";
+    }
+
+    /// <summary>The files written under a prefix, without it; or with none those that belong to no variant.</summary>
+    public static Dictionary<string, string> FilesOf(IReadOnlyDictionary<string, string> written, string prefix) =>
+        written
+            .Where(file =>
+                prefix.Length > 0
+                    ? file.Key.StartsWith(prefix, StringComparison.Ordinal)
+                    : !file.Key.Contains(Parts, StringComparison.Ordinal)
+            )
+            .ToDictionary(file => file.Key[prefix.Length..], file => file.Value);
 
     /// <summary>Says that one is done, in a line of its own that is no part of the answer.</summary>
     public static void Tell(TextWriter progress, int done, int count, string name, double seconds) =>

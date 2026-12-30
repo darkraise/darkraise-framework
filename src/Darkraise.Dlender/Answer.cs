@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using System.Reflection;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -336,6 +337,10 @@ internal sealed class MeshAnswer : Answer
 
     public required Raw To { get; init; }
 
+    /// <summary>How large it is in X, Y and Z: told of variants, of which many stand in one answer.</summary>
+    [JsonIgnore]
+    public Vector3 Size { get; init; }
+
     public required int Edges { get; init; }
 
     /// <summary>The edges that have not exactly two faces: 0 on a closed mesh.</summary>
@@ -376,6 +381,55 @@ internal sealed class MeshAnswer : Answer
     public override string ToJson() => JsonSerializer.Serialize(this, AnswerJson.Plain.MeshAnswer);
 }
 
+/// <summary>What <c>dlender mesh</c> has made of one file with several sets of values.</summary>
+internal sealed class MeshVariantsAnswer : Answer
+{
+    public required IReadOnlyList<MeshVariantAnswer> Variants { get; init; }
+
+    /// <summary>What each number on the sheets is; left out without <c>--sheet</c>.</summary>
+    public IReadOnlyDictionary<string, string>? Sheet { get; init; }
+
+    /// <summary>The files that belong to no variant, the sheets; left out when there are none.</summary>
+    public IReadOnlyDictionary<string, string>? Files { get; init; }
+
+    public override string ToJson() => JsonSerializer.Serialize(this, AnswerJson.Plain.MeshVariantsAnswer);
+}
+
+/// <param name="Name">What the variant is called.</param>
+/// <param name="Triangles">Its triangles.</param>
+/// <param name="Size">How large it is in X, Y and Z, in metres.</param>
+/// <param name="OpenEdges">The edges that have not exactly two faces.</param>
+/// <param name="Inward">The share of the area that looks inwards, 0 to 1.</param>
+/// <param name="Unweighted">How many points no bone moves; left out for a mesh without bones.</param>
+/// <param name="Checks">What the steps check have found; left out when there was none.</param>
+/// <param name="Notes">What came out otherwise than the file asks for; left out when nothing did.</param>
+/// <param name="Files">Its files.</param>
+internal sealed record MeshVariantAnswer(
+    string Name,
+    int Triangles,
+    Raw Size,
+    int OpenEdges,
+    double Inward,
+    int? Unweighted,
+    IReadOnlyList<CheckAnswer>? Checks,
+    IReadOnlyList<string>? Notes,
+    IReadOnlyDictionary<string, string> Files
+)
+{
+    public static MeshVariantAnswer Of(string name, MeshAnswer made, IReadOnlyDictionary<string, string> files) =>
+        new(
+            name,
+            made.Triangles,
+            MeshCommand.Place(made.Size),
+            made.OpenEdges,
+            made.Inward,
+            made.Unweighted,
+            made.Checks,
+            made.Notes,
+            files
+        );
+}
+
 /// <summary>JSON put into the answer as it is, so that short lists stay on one line.</summary>
 [JsonConverter(typeof(RawConverter))]
 internal readonly record struct Raw(string Json)
@@ -405,6 +459,7 @@ internal sealed class RawConverter : JsonConverter<Raw>
 [JsonSerializable(typeof(CompareAnswer))]
 [JsonSerializable(typeof(BuildAnswer))]
 [JsonSerializable(typeof(MeshAnswer))]
+[JsonSerializable(typeof(MeshVariantsAnswer))]
 internal sealed partial class AnswerJson : JsonSerializerContext
 {
     /// <summary>Indented, and with quotes and letters of any language as they are: it is read in a terminal, never in a page.</summary>

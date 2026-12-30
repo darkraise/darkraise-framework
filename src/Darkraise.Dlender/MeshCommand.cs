@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 using Darkraise.Imaging.Pixels;
@@ -18,71 +19,153 @@ internal static class MeshCommand
     // So many things that were left out are told one by one.
     private const int MostNotes = 8;
 
-    public static MeshAnswer Run(Arguments arguments, TextWriter progress, CancellationToken cancellationToken)
+    // Past this a set of things for a game is more than one call's worth.
+    private const int MostVariants = 64;
+
+    // What is shown of a file without views.
+    private static readonly PolygonView Usual = new(Sheets.Usual) { Size = PictureSize };
+
+    public static Answer Run(Arguments arguments, TextWriter progress, CancellationToken cancellationToken)
     {
-        string? meshPath = arguments.Text("--out-mesh");
-        string? fbxPath = arguments.Text("--fbx");
-        string? glbPath = arguments.Text("--glb");
-        string? clipsPath = arguments.Text("--clips");
-        bool isHumanoid = arguments.Flag("--humanoid");
-        string? picturePath = arguments.Text("--picture");
+        MeshOutputs asked = MeshOutputs.Of(arguments);
         string? sheetPath = arguments.Text(Sheets.Option);
-        string? colourPath = arguments.Text("--colour");
-        string? normalsPath = arguments.Text("--normals");
-        string? maskPath = arguments.Text("--mask");
         IReadOnlyDictionary<string, string> set = arguments.Set();
+        IReadOnlyList<Variant> variants = Variants.Of(arguments, MostVariants);
         arguments.RefuseOthers();
         if (arguments.Files.Count != 1 || arguments.Pictures.Count > 0)
             throw new ArgumentsException("one mesh file is expected: dlender mesh <file>");
-        if (isHumanoid && clipsPath is null)
+        string path = arguments.Files[0];
+        if (asked.IsHumanoid && asked.Clips is null)
             throw new ArgumentsException("--humanoid says how the files of --clips are written, and none are asked for");
-        string?[] asked = [meshPath, fbxPath, glbPath, clipsPath, picturePath, sheetPath, colourPath, normalsPath, maskPath];
-        string[] targets = [.. asked.OfType<string>().Select(Path.GetFullPath)];
+        CheckPaths([.. asked.All, .. new[] { sheetPath }.OfType<string>()], path);
+
+        // All are read before the first is made, so that one that is wrong costs no work; what they hold is let go again.
+        var steps = new Steps();
+        (Variant Variant, MeshOutputs Outputs)[] works =
+            variants.Count == 0
+                ? [(new Variant("", set), asked)]
+                : [.. variants.Select(variant => (variant, asked.Of(variant.Name)))];
+        byte[] typed = InputFile.ReadAll(path, PolygonLimits.Default.MaxFileBytes);
+        PolygonMeshFile? only = null;
+        var views = new List<IReadOnlyList<PolygonView>>();
+        var read = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var targets = new List<string>();
+        foreach ((Variant variant, MeshOutputs outputs) in works)
+        {
+            PolygonMeshFile file = Read(variant);
+            Variants.CheckSeeds(arguments, file.UsesSeed);
+            if (outputs.IsBaked && !file.Steps.Any(step => step is BakeStep))
+                throw new ArgumentsException(
+                    "--colour, --normals and --mask write what the step bake makes, and the file has none"
+                );
+            // Without any there is one picture, as this view shows it.
+            views.Add(file.Views.Count > 0 ? file.Views : [Usual]);
+            targets.AddRange(outputs.Targets(file.Views));
+            read.UnionWith(file.FilesRead);
+            only = works.Length == 1 ? file : null;
+        }
+
+        using Sheets? sheets = sheetPath is null
+            ? null
+            : new Sheets(sheetPath, [.. works.Zip(views, (work, shown) => (work.Variant.Name, shown))]);
+        targets.AddRange(sheets?.Files ?? []);
+        CheckTargets(targets, read, path);
+        steps.Done("read");
+
+        var taken = new HashSet<string>([.. targets, .. read, Path.GetFullPath(path)], StringComparer.OrdinalIgnoreCase);
+        using var files = new OutputFiles(null);
+        var made = new List<MeshVariantAnswer>();
+        MeshAnswer? answer = null;
+        int number = 1;
+        for (int i = 0; i < works.Length; i++)
+        {
+            long started = Stopwatch.GetTimestamp();
+            (Variant variant, MeshOutputs outputs) = works[i];
+            if (only is null && !InputFile.ReadAll(path, PolygonLimits.Default.MaxFileBytes).AsSpan().SequenceEqual(typed))
+                throw new IOException($"{path} was changed before all variants were made; start again");
+            string prefix = variant.Name.Length == 0 ? "" : variant.Name + Variants.Parts;
+            int first = number;
+            answer = Variants.In(
+                variant,
+                () => Make(only ?? Read(variant), outputs, prefix, files, sheets, first, taken, steps, cancellationToken)
+            );
+            number += views[i].Sum(view => view.ShotNames.Count);
+            if (variants.Count == 0)
+                continue;
+            made.Add(MeshVariantAnswer.Of(variant.Name, answer, Variants.FilesOf(files.Written, prefix)));
+            Variants.Tell(progress, i + 1, works.Length, variant.Name, Stopwatch.GetElapsedTime(started).TotalSeconds);
+        }
+
+        files.Commit(cancellationToken);
+        files.Keep();
+        if (answer is not null && variants.Count == 0)
+            return answer;
+        return new MeshVariantsAnswer
+        {
+            Ok = true,
+            Variants = made,
+            Sheet = sheets?.Shown,
+            Files = Variants.FilesOf(files.Written, "") is { Count: > 0 } sheetFiles ? sheetFiles : null,
+            Steps = steps.Seconds,
+        };
+
+        PolygonMeshFile Read(Variant variant) =>
+            Variants.In(variant, () => PolygonMeshFile.Read(path, TypedSet.Clips, variant.Set, null, cancellationToken));
+    }
+
+    /// <summary>Refuses names that no file can have, and one that is named twice, before anything is read.</summary>
+    private static void CheckPaths(IReadOnlyList<string> asked, string path)
+    {
+        string[] targets = [.. asked.Select(Path.GetFullPath)];
         if (targets.Distinct(StringComparer.OrdinalIgnoreCase).Count() < targets.Length)
             throw new ArgumentsException("two of the options that name a file name the same one");
         foreach (string target in targets)
         {
             if (Path.GetDirectoryName(target) is null || Path.GetFileName(target).Length == 0)
                 throw new ArgumentsException($"{target} is not the path of a file");
-            if (target.Equals(Path.GetFullPath(arguments.Files[0]), StringComparison.OrdinalIgnoreCase))
+            if (target.Equals(Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentsException($"{target} is the mesh file itself, which would be lost");
         }
+    }
 
-        var steps = new Steps();
+    /// <summary>Refuses files that would be written over each other, or over one that is read.</summary>
+    private static void CheckTargets(IReadOnlyList<string> targets, HashSet<string> read, string path)
+    {
+        if (targets.GroupBy(one => one, StringComparer.OrdinalIgnoreCase).FirstOrDefault(same => same.Count() > 1) is { } twice)
+            throw new ArgumentsException(
+                $"{twice.Key} would be written twice: a picture of the views, a further sheet or a file of a variant has the name of another"
+            );
+        if (targets.Contains(Path.GetFullPath(path), StringComparer.OrdinalIgnoreCase))
+            throw new ArgumentsException(
+                "a picture of the views, a further sheet or a file of a variant has the name of the mesh file, which would be lost"
+            );
+        if (targets.FirstOrDefault(read.Contains) is string lost)
+            throw new ArgumentsException($"{lost} is a file that is read, which would be lost");
+    }
+
+    /// <summary>Does the steps of a file and writes what is asked for of it; <see cref="OutputFiles.Commit"/> is left to the caller.</summary>
+    /// <param name="file">The file.</param>
+    /// <param name="outputs">What is written.</param>
+    /// <param name="prefix">What stands before the name of each file in the answer.</param>
+    /// <param name="files">Where the files go.</param>
+    /// <param name="sheets">Where the pictures go, or null.</param>
+    /// <param name="first">The number of its first picture there.</param>
+    /// <param name="taken">The paths that no clip may have; those of its clips come to them.</param>
+    /// <param name="steps">How long each step took.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    private static MeshAnswer Make(
+        PolygonMeshFile file,
+        MeshOutputs outputs,
+        string prefix,
+        OutputFiles files,
+        Sheets? sheets,
+        int first,
+        HashSet<string> taken,
+        Steps steps,
+        CancellationToken cancellationToken
+    )
+    {
         var notes = new List<string>();
-        PolygonMeshFile file = PolygonMeshFile.Read(arguments.Files[0], TypedSet.Clips, set, null, cancellationToken);
-        // It names those of the clips, and is none itself.
-        targets = [.. targets.Where(target => clipsPath is null || target != Path.GetFullPath(clipsPath))];
-        // Without any there is one picture, as this view shows it.
-        IReadOnlyList<PolygonView> views =
-            file.Views.Count > 0 ? file.Views : [new PolygonView("picture") { Size = PictureSize }];
-        using Sheets? sheets = sheetPath is null ? null : new Sheets(sheetPath, views);
-        if (picturePath is not null && file.Views.Count > 0)
-            targets =
-            [
-                .. targets.Except([Path.GetFullPath(picturePath)]),
-                .. file.Views.SelectMany(view => view.ShotNames).Select(ViewPath),
-            ];
-        if (sheets is not null)
-            targets = [.. targets, .. sheets.Files.Skip(1)];
-        if (targets.Distinct(StringComparer.OrdinalIgnoreCase).Count() < targets.Length)
-            throw new ArgumentsException(
-                "a picture of the views, or a further sheet, has the name of another file that is written"
-            );
-        if (targets.Contains(Path.GetFullPath(arguments.Files[0]), StringComparer.OrdinalIgnoreCase))
-            throw new ArgumentsException(
-                "a picture of the views, or a further sheet, has the name of the mesh file, which would be lost"
-            );
-
-        foreach (string read in file.FilesRead)
-        {
-            if (targets.Contains(read, StringComparer.OrdinalIgnoreCase))
-                throw new ArgumentsException($"{read} is a file that is read, which would be lost");
-        }
-
-        if ((colourPath ?? normalsPath ?? maskPath) is not null && !file.Steps.Any(step => step is BakeStep))
-            throw new ArgumentsException("--colour, --normals and --mask write what the step bake makes, and the file has none");
-
         var toldBefore = new HashSet<string>(StringComparer.Ordinal);
         AddNotes(file.Notes);
         var work = new PolygonWork(file.Mesh);
@@ -106,13 +189,16 @@ internal static class MeshCommand
         PolygonMesh mesh = work.Mesh;
         PolygonMeasures measures = PolygonMeasures.Of(mesh, cancellationToken);
         steps.Done("measure");
-        string[] clipPaths = clipsPath is null ? [] : ClipPaths(clipsPath);
-        using var files = new OutputFiles(null);
-        if (meshPath is not null)
-            files.Write("mesh", meshPath, stream => new PolygonMeshFile(mesh, []).Write(stream, null, cancellationToken));
-        if (fbxPath is not null)
+        string[] clipPaths = outputs.Clips is null ? [] : ClipPaths(outputs.Clips);
+        if (outputs.Mesh is not null)
+            files.Write(
+                prefix + "mesh",
+                outputs.Mesh,
+                stream => new PolygonMeshFile(mesh, []).Write(stream, null, cancellationToken)
+            );
+        if (outputs.Fbx is not null)
         {
-            files.Write("fbx", fbxPath, stream => FbxWriter.Write(mesh, stream, cancellationToken));
+            files.Write(prefix + "fbx", outputs.Fbx, stream => FbxWriter.Write(mesh, stream, cancellationToken));
             double[] rates = [.. mesh.Clips.Select(clip => clip.Rate).Distinct()];
             if (rates.Length > 1)
                 notes.Add(
@@ -123,24 +209,24 @@ internal static class MeshCommand
                 );
         }
 
-        if (glbPath is not null)
-            files.Write("glb", glbPath, WriteGlb);
+        if (outputs.Glb is not null)
+            files.Write(prefix + "glb", outputs.Glb, WriteGlb);
         for (int i = 0; i < clipPaths.Length; i++)
         {
             int clip = i;
-            files.Write($"clips.{mesh.Clips[clip].Name}", clipPaths[clip], stream => WriteClip(clip, stream));
+            files.Write($"{prefix}clips.{mesh.Clips[clip].Name}", clipPaths[clip], stream => WriteClip(clip, stream));
         }
 
-        WriteBaked("colour", colourPath, work.Baked?.Colour);
-        WriteBaked("normals", normalsPath, work.Baked?.Normals);
-        WriteBaked("mask", maskPath, work.Baked?.Mask);
+        WriteBaked("colour", outputs.Colour, work.Baked?.Colour);
+        WriteBaked("normals", outputs.Normals, work.Baked?.Normals);
+        WriteBaked("mask", outputs.Mask, work.Baked?.Mask);
         steps.Done("write");
-        if ((picturePath ?? sheetPath) is not null)
+        if (outputs.Picture is not null || sheets is not null)
         {
             mesh.CheckPictures(cancellationToken: cancellationToken);
             if (file.Views.Count == 0)
             {
-                using IPreparedModel shown = Prepare(views[0].ModelOf(mesh, cancellationToken));
+                using IPreparedModel shown = Prepare(Usual.ModelOf(mesh, cancellationToken));
                 using PixelBuffer picture = Draw(
                     shown,
                     ModelCamera.Frame(shown.Bounds, 1),
@@ -149,22 +235,22 @@ internal static class MeshCommand
                     false,
                     cancellationToken
                 );
-                if (picturePath is not null)
-                    files.WritePicture("picture", picturePath, picture, cancellationToken);
-                sheets?.Show(1, picture, files, cancellationToken);
+                if (outputs.Picture is not null)
+                    files.WritePicture(prefix + "picture", outputs.Picture, picture, cancellationToken);
+                sheets?.Show(first, picture, files, cancellationToken);
             }
 
             // Those that show the same model, in one pose, take it ready from the first.
             List<PolygonView> left = [.. file.Views];
             while (left.Count > 0)
             {
-                PolygonView first = left[0];
-                Model model = first.ModelOf(mesh, cancellationToken);
+                PolygonView like = left[0];
+                Model model = like.ModelOf(mesh, cancellationToken);
                 using IPreparedModel shown = Prepare(model);
-                foreach (PolygonView view in left.Where(first.ShowsTheSameAs))
+                foreach (PolygonView view in left.Where(like.ShowsTheSameAs))
                 {
                     // On a sheet they stand in the order of the file.
-                    int number = 1 + file.Views.TakeWhile(other => other != view).Sum(other => other.ShotNames.Count);
+                    int number = first + file.Views.TakeWhile(other => other != view).Sum(other => other.ShotNames.Count);
                     foreach (PolygonShot shot in view.Shots(mesh, model, cancellationToken))
                     {
                         if (!shot.World.IsEmpty)
@@ -172,20 +258,23 @@ internal static class MeshCommand
                         using PixelBuffer picture = Draw(shown, shot.Camera, view.Size, view.Flat, view.Clear, cancellationToken);
                         if (view.Bones && shot.Skin is PolygonSkin skin)
                             BoneLines.Draw(picture, shot.Camera, skin, cancellationToken);
-                        if (picturePath is not null)
-                            files.WritePicture($"picture.{shot.Name}", ViewPath(shot.Name), picture, cancellationToken);
+                        if (outputs.Picture is not null)
+                            files.WritePicture(
+                                $"{prefix}picture.{shot.Name}",
+                                outputs.PictureOf(shot.Name),
+                                picture,
+                                cancellationToken
+                            );
                         sheets?.Show(number++, picture, files, cancellationToken);
                     }
                 }
 
-                left.RemoveAll(first.ShowsTheSameAs);
+                left.RemoveAll(like.ShowsTheSameAs);
             }
 
             steps.Done("picture");
         }
 
-        files.Commit(cancellationToken);
-        files.Keep();
         (Vector3 from, Vector3 to) = BoundsOf(mesh);
         return new MeshAnswer
         {
@@ -196,6 +285,7 @@ internal static class MeshCommand
             Triangles = mesh.TriangleCount,
             From = Place(from),
             To = Place(to),
+            Size = to - from,
             Edges = measures.Edges,
             OpenEdges = measures.OpenEdges,
             Inward = Math.Round(measures.Inward, 6),
@@ -231,9 +321,6 @@ internal static class MeshCommand
             if (mesh.Clips.Count == 0)
                 throw new ArgumentsException("--clips writes a file for each clip, and the mesh has none");
             string path = Path.GetFullPath(given);
-            var taken = new HashSet<string>(targets, StringComparer.OrdinalIgnoreCase);
-            taken.UnionWith(file.FilesRead);
-            taken.Add(Path.GetFullPath(arguments.Files[0]));
             var paths = new List<string>();
             foreach (PolygonClip clip in mesh.Clips)
             {
@@ -253,11 +340,9 @@ internal static class MeshCommand
             return [.. paths];
         }
 
-        string ViewPath(string shot) => OutputFiles.PathOf(Path.GetFullPath(picturePath), shot);
-
         void WriteClip(int clip, Stream stream)
         {
-            if (isHumanoid)
+            if (outputs.IsHumanoid)
                 FbxWriter.WriteHumanoidClip(mesh, clip, stream, cancellationToken);
             else
                 FbxWriter.WriteClip(mesh, clip, stream, cancellationToken);
@@ -281,7 +366,7 @@ internal static class MeshCommand
         void WriteBaked(string name, string? path, ReadOnlyMemory<byte>? picture)
         {
             if (path is not null && picture is ReadOnlyMemory<byte> bytes)
-                files.Write(name, path, stream => stream.Write(bytes.Span));
+                files.Write(prefix + name, path, stream => stream.Write(bytes.Span));
         }
     }
 
@@ -333,6 +418,6 @@ internal static class MeshCommand
         return (from, to);
     }
 
-    private static Raw Place(Vector3 v) =>
+    internal static Raw Place(Vector3 v) =>
         new(string.Create(CultureInfo.InvariantCulture, $"[{v.X:0.######}, {v.Y:0.######}, {v.Z:0.######}]"));
 }

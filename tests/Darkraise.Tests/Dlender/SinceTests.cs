@@ -111,6 +111,58 @@ public sealed class SinceTests : IDisposable
         AssertJson("""{ "torn": ["sleeve"] }""", Told(Answer, Answer)["motion"]);
     }
 
+    [Fact]
+    public void Variants_tell_what_changed_and_what_is_wrong_though_it_stayed()
+    {
+        const string Wrong = """
+            { "name": "wrong", "ok": false, "openEdges": 2, "gates": { "outlines": { "ok": false }, "ground": { "ok": true } },
+              "checks": [{ "clip": "wave" }], "notes": ["reduce stopped"], "files": { "glb": "a" } }
+            """;
+        const string Before = $$"""
+            { "variants": [{ "name": "same", "triangles": 4, "openEdges": 0, "files": { "glb": "a" } }, {{Wrong}},
+                           { "name": "other", "triangles": 4, "size": [1, 0, 2] }, { "name": "old", "triangles": 1 }] }
+            """;
+        const string Now = $$"""
+            { "variants": [{ "name": "new", "triangles": 7 }, { "name": "other", "triangles": 5, "size": [1, 0, 2] },
+                           { "name": "same", "triangles": 4, "openEdges": 0, "files": { "glb": "b" } }, {{Wrong}}] }
+            """;
+
+        AssertJson(
+            """
+            [{ "name": "new", "triangles": 7 }, { "name": "other", "triangles": 5 },
+             { "name": "wrong", "ok": false, "openEdges": 2, "gates": { "outlines": { "ok": false } },
+               "checks": [{ "clip": "wave" }], "notes": ["reduce stopped"] },
+             { "gone": "old" }]
+            """,
+            Told(Before, Now)["variants"]
+        );
+    }
+
+    [Fact]
+    public void Variants_and_one_alone_are_no_measure_for_each_other()
+    {
+        string flag = Write("flag.json", $$"""{ "named": { "it": 1 }, {{DlenderMeshTests.Flag}} }""");
+        string kept = In("kept.json");
+        string[] variants = ["mesh", flag, "--variant", "a:it=1", "--variant", "b:it=2", "--since", kept];
+
+        Print(["mesh", flag, "--since", kept]);
+        Assert.Contains("without variants", Json(Print(variants))["since"]!.GetValue<string>(), StringComparison.Ordinal);
+        // Its open edges are told again, though nothing changed.
+        JsonArray again = Json(Print(variants))["variants"]!.AsArray();
+        Assert.Equal([4, 4], again.Select(one => one!["openEdges"]!.GetValue<int>()));
+        Assert.DoesNotContain("triangles", again.ToJsonString(), StringComparison.Ordinal);
+        Assert.Contains(
+            "of variants",
+            Json(Print(["mesh", flag, "--since", kept]))["since"]!.GetValue<string>(),
+            StringComparison.Ordinal
+        );
+
+        // A file of a variant that takes the name while the command works: the work stands.
+        JsonObject taken = Json(Print(["mesh", flag, "--glb", In("m.glb"), "--variant", "a:it=1", "--since", In("m-a.glb")]));
+        Assert.Contains("not kept", taken["since"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal("glTF"u8, File.ReadAllBytes(In("m-a.glb")).AsSpan(0, 4));
+    }
+
     [Theory]
     [InlineData("build")]
     [InlineData("compare")]
