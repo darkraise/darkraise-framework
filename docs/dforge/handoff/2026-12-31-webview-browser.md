@@ -82,3 +82,13 @@ network? Now it may, as in browsers without private network access. The other wa
     local file it leaves as an address of the scheme `c`, without a `Navigation`. A scheme of one letter is a file for
     every page, and what `ToFile` cannot resolve is refused. The host half, for phase 2: the window hands the system
     only schemes it names, after asking, and never a path.
+
+## Open findings of the kept form fields (7b768d4c5b, `WebPage.KeptFields.cs`)
+
+23. **High.** Fields go back into whatever document the entry's address gives now. When it redirects to another origin
+    since, that site's scripts read what the user typed on the first one. The origin (for a local page, the file) is kept
+    with the fields; for another one, or an opaque one, they are dropped.
+24. The "show password" button of many pages makes the field `type=text`; left so, the password is kept. A field that was
+    of type password once is never kept, whatever it is now; the mark goes along when the field's state is copied.
+25. `WebDocumentReader.cs`, `IsUnkept`: only the first `Cache-Control` header is read, so `no-store` in a second one is
+    missed. Every header of that name counts, by its directives, as `AnswerCache` reads them.
