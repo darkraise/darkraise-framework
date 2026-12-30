@@ -18,10 +18,11 @@ internal sealed class StepAnswer(Stream content, IDisposable owner) : IDisposabl
 
     public bool IsLocalNetwork { get; init; }
 
+    /// <summary>Gets or sets the place among the open requests, which is free again when the answer is disposed.</summary>
+    public IDisposable? Place { get; set; }
+
     /// <summary>Gets the decompressed body.</summary>
     public Stream Content => content;
-
-    public IDisposable Owner => owner;
 
     public IEnumerable<string> Values(string name) =>
         Headers.Where(header => header.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Select(header => header.Value);
@@ -30,5 +31,6 @@ internal sealed class StepAnswer(Stream content, IDisposable owner) : IDisposabl
     {
         content.Dispose();
         owner.Dispose();
+        Place?.Dispose();
     }
 }

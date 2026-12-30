@@ -10,7 +10,8 @@ internal sealed class PageExchange : IDisposable
     private static readonly TimeSpan QueueTimeout = TimeSpan.FromMinutes(5);
 
     private readonly Lock _gate = new();
-    private readonly PageNetworkOptions _options;
+    private readonly TimeSpan _answerTimeout;
+    private readonly TimeSpan _idleTimeout;
     private readonly CancellationToken _caller;
     private readonly CancellationToken _network;
 
@@ -21,9 +22,22 @@ internal sealed class PageExchange : IDisposable
     private bool _isSending;
     private bool _isEnded;
 
-    public PageExchange(PageNetworkOptions options, TimeProvider time, CancellationToken caller, CancellationToken network)
+    public PageExchange(
+        PageNetworkOptions options,
+        TimeProvider time,
+        NetworkRequest request,
+        CancellationToken caller,
+        CancellationToken network
+    )
     {
-        _options = options;
+        // A script may hold a request open until its server has something to say.
+        bool isScripts = request.Destination == NetworkDestination.Fetch;
+        _answerTimeout = isScripts ? options.FetchTimeout : options.AnswerTimeout;
+        _idleTimeout = isScripts ? options.FetchTimeout : options.IdleTimeout;
+        Site =
+            request.Destination != NetworkDestination.Document && request.Initiator is { } page
+                ? WebSite.Of(page.TopLevel)
+                : null;
         (_caller, _network) = (caller, network);
         _end = new CancellationTokenSource(Timeout.InfiniteTimeSpan, time);
         _byCaller = caller.UnsafeRegister(static end => ((PageExchange)end!).Stop(), this);
@@ -31,6 +45,9 @@ internal sealed class PageExchange : IDisposable
     }
 
     public CancellationToken Token => _end.Token;
+
+    /// <summary>Gets the site in the window whose page asks for a part of itself; null for the user and for a page itself.</summary>
+    public string? Site { get; }
 
     /// <summary>Gets or sets whether the body of the last answer ends this, and no longer the request.</summary>
     public bool BelongsToBody { get; set; }
@@ -59,7 +76,7 @@ internal sealed class PageExchange : IDisposable
     {
         lock (_gate)
             if (_isSending)
-                _end.CancelAfter(_options.AnswerTimeout);
+                _end.CancelAfter(_answerTimeout);
     }
 
     public void Answered()
@@ -71,7 +88,7 @@ internal sealed class PageExchange : IDisposable
         }
     }
 
-    public void StartRead() => _end.CancelAfter(_options.IdleTimeout);
+    public void StartRead() => _end.CancelAfter(_idleTimeout);
 
     public void EndRead() => _end.CancelAfter(Timeout.InfiniteTimeSpan);
 

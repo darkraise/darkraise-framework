@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
@@ -16,42 +15,59 @@ internal enum NetworkSide
 }
 
 /// <summary>Finds a server's addresses and connects to one of them, on the side that is asked for.</summary>
-[SuppressMessage("Design", "CA1001", Justification = "A semaphore nobody takes a wait handle of holds nothing.")]
 internal sealed class PageDialer(PageNetworkSeams seams, TimeSpan timeout)
 {
     private const int MaxAddresses = 16;
     private const int MaxLookups = 32;
+    private const int LookupsPerSite = 8;
+    private const int LookupsOfUser = 8;
     private const int MaxKnownNames = 256;
 
     // Before the next address is tried beside one that has not answered (RFC 8305).
     private static readonly TimeSpan HeadStart = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan NameTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan NameLifetime = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan OwnLifetime = TimeSpan.FromSeconds(10);
 
     // A lookup holds a thread of the pool on some systems, however long the name server is silent.
-    private readonly SemaphoreSlim _lookups = new(MaxLookups);
+    private readonly SharedPlaces _lookups = new(MaxLookups, LookupsPerSite, LookupsOfUser);
     private readonly Dictionary<string, (NamedPlace Place, long Since)> _names = [];
+    private OwnAddresses? _own;
 
     /// <summary>What a name says about its server when a proxy connects to it, and this computer does not see where.</summary>
-    /// <param name="MayBeLocal">Whether any of its addresses is of the local network.</param>
-    /// <param name="IsLocal">Whether all of them are.</param>
+    /// <param name="MayBeLocal">Whether the name or any of its addresses is of the local network.</param>
+    /// <param name="IsLocal">
+    /// Whether the name says so by itself. The proxy may find another server under a name than this computer does, and a page of
+    /// the internet must not pass for a local one by that.
+    /// </param>
     public readonly record struct NamedPlace(bool MayBeLocal, bool IsLocal);
 
     /// <summary>Connects to a server.</summary>
+    /// <param name="host">The server's name, or its address.</param>
+    /// <param name="port">Its port.</param>
+    /// <param name="side">The side its address must be on.</param>
+    /// <param name="site">The site whose page asks; null for the user.</param>
+    /// <param name="cancellationToken">Ends it.</param>
     /// <exception cref="PageNetworkException">There is no connection.</exception>
-    public async Task<Stream> DialAsync(string host, int port, NetworkSide side, CancellationToken cancellationToken)
+    public async Task<Stream> DialAsync(
+        string host,
+        int port,
+        NetworkSide side,
+        string? site,
+        CancellationToken cancellationToken
+    )
     {
-        using var limit = new CancellationTokenSource(timeout, seams.Time);
+        using var limit = new CancellationTokenSource(Timeout.InfiniteTimeSpan, seams.Time);
         using var either = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
         IPAddress[] found = [];
         IPAddress[] addresses = [];
         try
         {
-            found = await ResolveAsync(host, either.Token).ConfigureAwait(false);
+            found = await ResolveAsync(host, site, limit, timeout, either.Token).ConfigureAwait(false);
             addresses =
                 side == NetworkSide.Either
                     ? found
-                    : [.. found.Where(address => LocalNetwork.Contains(address) == (side == NetworkSide.LocalNetwork))];
+                    : [.. found.Where(address => IsLocal(address) == (side == NetworkSide.LocalNetwork))];
             if (addresses.Length > 0)
                 return await RaceAsync(InTurn(addresses), port, either.Token).ConfigureAwait(false);
         }
@@ -81,28 +97,30 @@ internal sealed class PageDialer(PageNetworkSeams seams, TimeSpan timeout)
     }
 
     /// <summary>Tells from a name alone whether its server is of the local network.</summary>
-    public async Task<NamedPlace> PlaceAsync(string host, CancellationToken cancellationToken)
+    /// <exception cref="PageNetworkException">It could not be looked up in time.</exception>
+    public async Task<NamedPlace> PlaceAsync(string host, string? site, CancellationToken cancellationToken)
     {
-        if (LocalNetwork.IsLocalhost(host))
+        if (IPAddress.TryParse(host, out IPAddress? address))
+        {
+            bool isLocal = IsLocal(Plain(address));
+            return new NamedPlace(isLocal, isLocal);
+        }
+        if (LocalNetwork.IsLocalhost(host) || LocalNetwork.IsIntranetName(host))
             return new NamedPlace(true, true);
         lock (_names)
             if (_names.TryGetValue(host, out var known) && seams.Time.GetElapsedTime(known.Since) < NameLifetime)
                 return known.Place;
-        NamedPlace place;
-        using var limit = new CancellationTokenSource(NameTimeout, seams.Time);
+        var place = new NamedPlace(false, false);
+        using var limit = new CancellationTokenSource(Timeout.InfiniteTimeSpan, seams.Time);
         using var either = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
         try
         {
-            IPAddress[] found = await ResolveAsync(host, either.Token).ConfigureAwait(false);
-            place = new NamedPlace(found.Any(LocalNetwork.Contains), found.All(LocalNetwork.Contains));
+            IPAddress[] found = await ResolveAsync(host, site, limit, NameTimeout, either.Token).ConfigureAwait(false);
+            place = new NamedPlace(found.Any(IsLocal), false);
         }
-        catch (Exception e)
-            when (e is PageNetworkException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
-        {
-            // Behind a proxy a computer often finds no names at all. One without a dot is nobody's on the internet.
-            bool isIntranet = !host.Contains('.');
-            place = new NamedPlace(isIntranet, isIntranet);
-        }
+        // Behind a proxy a computer often finds no names at all.
+        catch (PageNetworkException e) when (e.Failure is NetworkFailure.HostNotFound or NetworkFailure.Offline) { }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
         lock (_names)
         {
             if (_names.Count >= MaxKnownNames)
@@ -112,12 +130,33 @@ internal sealed class PageDialer(PageNetworkSeams seams, TimeSpan timeout)
         return place;
     }
 
-    private async Task<IPAddress[]> ResolveAsync(string host, CancellationToken cancellationToken)
+    // The time in the queue for a lookup is not the server's, and has a limit of its own.
+    private async Task<IPAddress[]> ResolveAsync(
+        string host,
+        string? site,
+        CancellationTokenSource limit,
+        TimeSpan patience,
+        CancellationToken cancellationToken
+    )
     {
+        limit.CancelAfter(patience);
         if (IPAddress.TryParse(host, out IPAddress? address))
             return [Plain(address)];
-        await _lookups.WaitAsync(cancellationToken).ConfigureAwait(false);
-        Task<IPAddress[]> lookup = LookUpAsync(host, cancellationToken);
+        // As browsers do, whatever a name server says.
+        if (LocalNetwork.IsLocalhost(host))
+            return [IPAddress.Loopback, IPAddress.IPv6Loopback];
+        IDisposable place;
+        limit.CancelAfter(timeout);
+        try
+        {
+            place = await _lookups.EnterAsync(site, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (limit.IsCancellationRequested)
+        {
+            throw PageFault.TimedOut(host);
+        }
+        limit.CancelAfter(patience);
+        Task<IPAddress[]> lookup = LookUpAsync(host, place, cancellationToken);
         try
         {
             IPAddress[] found = await lookup.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -131,15 +170,25 @@ internal sealed class PageDialer(PageNetworkSeams seams, TimeSpan timeout)
     }
 
     // Ends with the lookup itself, also when nobody waits for it any more.
-    private async Task<IPAddress[]> LookUpAsync(string host, CancellationToken cancellationToken)
+    private async Task<IPAddress[]> LookUpAsync(string host, IDisposable place, CancellationToken cancellationToken)
     {
+        using (place)
+            return await seams.Resolve(host, cancellationToken).ConfigureAwait(false);
+    }
+
+    private bool IsLocal(IPAddress address) => LocalNetwork.Contains(address) || Own().Contains(address);
+
+    private OwnAddresses Own()
+    {
+        if (_own is { } known && seams.Time.GetElapsedTime(known.Since) < OwnLifetime)
+            return known;
         try
         {
-            return await seams.Resolve(host, cancellationToken).ConfigureAwait(false);
+            return _own = new OwnAddresses([.. seams.OwnAddresses().Select(Plain)], seams.Time.GetTimestamp());
         }
-        finally
+        catch (NetworkInformationException)
         {
-            _lookups.Release();
+            return _own = new OwnAddresses([], seams.Time.GetTimestamp());
         }
     }
 
@@ -202,6 +251,17 @@ internal sealed class PageDialer(PageNetworkSeams seams, TimeSpan timeout)
     }
 
     private static IPAddress Plain(IPAddress address) => address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
+
+    // This computer has addresses of the internet too, and with IPv6 so has everything beside it, under one prefix of 64 bits.
+    private sealed record OwnAddresses(IPAddress[] Addresses, long Since)
+    {
+        public bool Contains(IPAddress address) => Array.Exists(Addresses, own => own.Equals(address) || IsBeside(own, address));
+
+        private static bool IsBeside(IPAddress own, IPAddress address) =>
+            own.AddressFamily == AddressFamily.InterNetworkV6
+            && address.AddressFamily == AddressFamily.InterNetworkV6
+            && own.GetAddressBytes().AsSpan(0, 8).SequenceEqual(address.GetAddressBytes().AsSpan(0, 8));
+    }
 
     private bool IsOnline()
     {

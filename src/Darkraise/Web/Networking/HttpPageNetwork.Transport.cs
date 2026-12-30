@@ -18,47 +18,72 @@ public sealed partial class HttpPageNetwork
     private const int MaxProxies = 16;
     private const int BodyPart = 64 * 1024;
 
+    // As many as Chrome has connections. Those that are kept open for the next request come on top of them.
+    private const int MaxRequests = 256;
+    private const int RequestsPerSite = 128;
+    private const int RequestsOfUser = 32;
+    private const int MaxConnections = 512;
+
     private static readonly HttpRequestOptionsKey<PageExchange> ExchangeKey = new("Darkraise.PageExchange");
 
     private static readonly UriCreationOptions AsWritten = new() { DangerousDisablePathAndQueryCanonicalization = true };
 
     private readonly PageDialer _dialer;
+    private readonly PageConnections _connections;
+    private readonly SharedPlaces _requests = new(MaxRequests, RequestsPerSite, RequestsOfUser);
     private readonly HttpMessageInvoker _internet;
     private readonly HttpMessageInvoker _localNetwork;
     private readonly Dictionary<Uri, HttpMessageInvoker> _proxies = [];
 
     private async Task<StepAnswer> SendAsync(PageStep step, List<NetworkHeader> headers, PageExchange exchange)
     {
-        if (!Uri.TryCreate(step.Text, in AsWritten, out Uri? address))
-            throw new PageNetworkException(NetworkFailure.RefusedAddress, "The address is not a valid one.");
-        NetworkInitiator? page = step.Request.Initiator;
-        bool mayReachLocal = MayReachLocalNetwork(step);
+        IDisposable? place = null;
         try
         {
-            if (_options.UseProxy && ProxyFor(address) is { } proxy)
-            {
-                PageDialer.NamedPlace place = await _dialer.PlaceAsync(address.IdnHost, exchange.Token).ConfigureAwait(false);
-                return place.MayBeLocal && !mayReachLocal
-                    ? throw PageFault.RefusedLocal(step.Host)
-                    : await SendAsync(proxy, place.IsLocal, address, step, headers, exchange).ConfigureAwait(false);
-            }
-            if (!mayReachLocal)
-                return await SendAsync(_internet, false, address, step, headers, exchange).ConfigureAwait(false);
-            // The likelier side first; the other one when the server is not there.
-            bool isLocal = page is { IsLocalNetwork: true } && page.Origin.Host == step.Origin.Host;
-            try
-            {
-                return await SendAsync(ClientOf(isLocal), isLocal, address, step, headers, exchange).ConfigureAwait(false);
-            }
-            catch (PageNetworkException fault) when (fault.HasOtherSide)
-            {
-                return await SendAsync(ClientOf(!isLocal), !isLocal, address, step, headers, exchange).ConfigureAwait(false);
-            }
+            exchange.Queue();
+            place = await _requests.EnterAsync(exchange.Site, exchange.Token).ConfigureAwait(false);
+            StepAnswer answer = await SendInPlaceAsync(step, headers, exchange).ConfigureAwait(false);
+            answer.Place = place;
+            place = null;
+            return answer;
         }
         catch (OperationCanceledException)
         {
             exchange.ThrowIfCancelled();
             throw PageFault.TimedOut(step.Host);
+        }
+        finally
+        {
+            place?.Dispose();
+        }
+    }
+
+    private async Task<StepAnswer> SendInPlaceAsync(PageStep step, List<NetworkHeader> headers, PageExchange exchange)
+    {
+        if (!Uri.TryCreate(step.Text, in AsWritten, out Uri? address))
+            throw new PageNetworkException(NetworkFailure.RefusedAddress, "The address is not a valid one.");
+        NetworkInitiator? page = step.Request.Initiator;
+        bool mayReachLocal = MayReachLocalNetwork(step);
+        if (_options.UseProxy && ProxyFor(address) is { } proxy)
+        {
+            PageDialer.NamedPlace place = await _dialer
+                .PlaceAsync(address.IdnHost, exchange.Site, exchange.Token)
+                .ConfigureAwait(false);
+            return place.MayBeLocal && !mayReachLocal
+                ? throw PageFault.RefusedLocal(step.Host)
+                : await SendAsync(proxy, place.IsLocal, address, step, headers, exchange).ConfigureAwait(false);
+        }
+        if (!mayReachLocal)
+            return await SendAsync(_internet, false, address, step, headers, exchange).ConfigureAwait(false);
+        // The likelier side first; the other one when the server is not there.
+        bool isLocal = page is { IsLocalNetwork: true } && page.Origin.Host == step.Origin.Host;
+        try
+        {
+            return await SendAsync(ClientOf(isLocal), isLocal, address, step, headers, exchange).ConfigureAwait(false);
+        }
+        catch (PageNetworkException fault) when (fault.HasOtherSide)
+        {
+            return await SendAsync(ClientOf(!isLocal), !isLocal, address, step, headers, exchange).ConfigureAwait(false);
         }
     }
 
@@ -183,6 +208,12 @@ public sealed partial class HttpPageNetwork
     // between this look and the sending does not make it connect to a server without the checks.
     private HttpMessageInvoker? ProxyFor(Uri address)
     {
+        // Another computer has another localhost, and another cable.
+        if (
+            LocalNetwork.IsThisComputer(address.IdnHost)
+            || IPAddress.TryParse(address.IdnHost, out IPAddress? number) && LocalNetwork.IsLinkLocal(number)
+        )
+            return null;
         IWebProxy system = _seams.Proxy ?? HttpClient.DefaultProxy;
         if (system.IsBypassed(address) || system.GetProxy(address) is not { } proxy || proxy == address)
             return null;
@@ -212,17 +243,16 @@ public sealed partial class HttpPageNetwork
                 UseCookies = false,
                 UseProxy = proxy is not null,
                 Proxy = proxy,
-                ConnectTimeout = _options.ConnectTimeout,
+                // For what the limits of its parts leave: the queue for a lookup, the connection, and the first word of a secure
+                // server have the option's time each.
+                ConnectTimeout = Longer(_options.ConnectTimeout),
                 MaxConnectionsPerServer = _options.MaxConnectionsPerServer,
                 MaxResponseHeadersLength = _options.MaxHeaderKiB,
                 // A name may lead elsewhere later.
                 PooledConnectionLifetime = TimeSpan.FromMinutes(10),
                 // Or .NET adds the headers of a trace, which are no business of a web server.
                 ActivityHeadersPropagator = null,
-                ConnectCallback = async (context, token) =>
-                    await _dialer
-                        .DialAsync(context.DnsEndPoint.Host, context.DnsEndPoint.Port, side, token)
-                        .ConfigureAwait(false),
+                ConnectCallback = async (context, token) => await ConnectAsync(context, side, token).ConfigureAwait(false),
                 PlaintextStreamFilter = (context, _) =>
                     ValueTask.FromResult(
                         // What goes through the tunnel of a proxy is no answer.
@@ -248,6 +278,30 @@ public sealed partial class HttpPageNetwork
                     name.Equals("Set-Cookie", StringComparison.OrdinalIgnoreCase) ? Encoding.UTF8 : Encoding.Latin1,
             }
         );
+
+    private static TimeSpan Longer(TimeSpan limit) => limit < TimeSpan.FromDays(1) ? limit * 3 : limit;
+
+    private async Task<Stream> ConnectAsync(SocketsHttpConnectionContext context, NetworkSide side, CancellationToken token)
+    {
+        (string host, int port) = (context.DnsEndPoint.Host, context.DnsEndPoint.Port);
+        HttpRequestMessage request = context.InitialRequestMessage;
+        string? site = request.Options.TryGetValue(ExchangeKey, out PageExchange? exchange) ? exchange.Site : null;
+        PageConnection connection = _connections.Add(site ?? host);
+        try
+        {
+            await connection
+                .OpenAsync(host, either => _dialer.DialAsync(host, port, side, site, either), token)
+                .ConfigureAwait(false);
+            if (request.RequestUri?.Scheme == Uri.UriSchemeHttps)
+                connection.LimitFirstRead(host, _options.ConnectTimeout);
+            return connection;
+        }
+        catch
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
 
     // A certificate names addresses at which its issuer and its revocation are found. To fetch from there would let any server
     // make this computer ask any other one, in the local network too.

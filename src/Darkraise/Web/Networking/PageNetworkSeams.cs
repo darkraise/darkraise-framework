@@ -17,6 +17,14 @@ internal sealed class PageNetworkSeams
 
     public Func<bool> IsOnline { get; init; } = static () => NetworkInterface.GetIsNetworkAvailable();
 
+    // This computer's own addresses, in the internet's ranges too.
+    public Func<IEnumerable<IPAddress>> OwnAddresses { get; init; } =
+        static () =>
+            NetworkInterface
+                .GetAllNetworkInterfaces()
+                .SelectMany(static one => one.GetIPProperties().UnicastAddresses)
+                .Select(static one => one.Address);
+
     // The authorities that are trusted in place of the system's. Null outside of tests.
     public X509Certificate2Collection? Authorities { get; init; }
 

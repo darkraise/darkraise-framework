@@ -14,11 +14,15 @@ public sealed class PageNetworkOptions
 
     /// <summary>
     /// Gets or sets whether the system's proxy servers are used. Defaults to true. A proxy looks the names up itself: whether
-    /// one is of the local network is then told from the name, and from its addresses where this computer finds them.
+    /// one is of the local network is then told from the name, and from its addresses where this computer finds them. This
+    /// computer itself is never reached through one.
     /// </summary>
     public bool UseProxy { get; set; } = true;
 
-    /// <summary>Gets or sets how long it may take to find a server and to connect to it. Defaults to 15 seconds.</summary>
+    /// <summary>
+    /// Gets or sets how long it may take to find a server and to connect to it, and then to hear from a secure one. Defaults to
+    /// 15 seconds.
+    /// </summary>
     public TimeSpan ConnectTimeout { get; set; } = TimeSpan.FromSeconds(15);
 
     /// <summary>
@@ -29,6 +33,13 @@ public sealed class PageNetworkOptions
 
     /// <summary>Gets or sets how long a read of a body may wait for the next bytes. Defaults to 30 seconds.</summary>
     public TimeSpan IdleTimeout { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Gets or sets how long the server of a request that a script makes may be quiet, before its answer and within it, in place
+    /// of <see cref="AnswerTimeout"/> and <see cref="IdleTimeout"/>: some hold it open until there is news. Defaults to 5
+    /// minutes.
+    /// </summary>
+    public TimeSpan FetchTimeout { get; set; } = TimeSpan.FromMinutes(5);
 
     /// <summary>Gets or sets how many redirects are followed. Defaults to 20.</summary>
     public int MaxRedirects { get; set; } = 20;
@@ -69,6 +80,7 @@ public sealed class PageNetworkOptions
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(ConnectTimeout, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(AnswerTimeout, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(IdleTimeout, TimeSpan.Zero);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(FetchTimeout, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfNegative(MaxRedirects);
         ArgumentOutOfRangeException.ThrowIfLessThan(MaxConnectionsPerServer, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(MaxHeaderKiB, 1);

@@ -36,6 +36,7 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
         _seams = seams;
         _headers = new PageRequestHeaders(_options);
         _dialer = new PageDialer(seams, _options.ConnectTimeout);
+        _connections = new PageConnections(seams.Time, MaxConnections);
         _cookies = new CookieJar(seams.Time, _options.MaxCookiesPerSite, _options.MaxCookies);
         _cache = new AnswerCache(
             seams.Time,
@@ -89,7 +90,7 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
         if (WebAddress.Parse(request.Address, null) is not { } address)
             return NetworkResponse.Failed(request.Address, NetworkFailure.RefusedAddress, "The address is not a valid one.");
         PageStep step = PageStep.First(request, address);
-        var exchange = new PageExchange(_options, _seams.Time, cancellationToken, _ended.Token);
+        var exchange = new PageExchange(_options, _seams.Time, request, cancellationToken, _ended.Token);
         try
         {
             while (true)
@@ -153,7 +154,7 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
         return new NetworkResponse(
             step.Address.ToString(),
             answer.Status,
-            isRedirect ? Stream.Null : new AnswerBody(answer.Content, answer.Owner, exchange, step.Host)
+            isRedirect ? Stream.Null : new AnswerBody(answer.Content, answer, exchange, step.Host)
         )
         {
             StatusText = answer.StatusText,

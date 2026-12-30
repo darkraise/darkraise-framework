@@ -39,6 +39,11 @@ internal sealed class PageSites : IAsyncDisposable
 
     public IWebProxy Proxy { get; init; } = new WebProxy();
 
+    // Names whose lookup never ends, and is not ended by a cancel either.
+    public HashSet<string> Unanswered { get; } = [];
+
+    public List<IPAddress> OwnAddresses { get; } = [];
+
     public X509Certificate2Collection? Authorities { get; init; }
 
     // Addresses that never answer a connection.
@@ -55,6 +60,7 @@ internal sealed class PageSites : IAsyncDisposable
                 IsOnline = () => IsOnline,
                 Trusts = certificate => TrustsServers && certificate.Subject == "CN=127.0.0.1",
                 Proxy = Proxy,
+                OwnAddresses = () => OwnAddresses,
                 Authorities = Authorities,
             }
         );
@@ -134,7 +140,8 @@ internal sealed class PageSites : IAsyncDisposable
     }
 
     private Task<IPAddress[]> Resolve(string host, CancellationToken cancellationToken) =>
-        Names.TryGetValue(host, out IPAddress[]? addresses) ? Task.FromResult(addresses)
+        Unanswered.Contains(host) ? new TaskCompletionSource<IPAddress[]>().Task
+        : Names.TryGetValue(host, out IPAddress[]? addresses) ? Task.FromResult(addresses)
         : Task.FromException<IPAddress[]>(new SocketException((int)SocketError.HostNotFound));
 
     private async Task<Stream> ConnectAsync(IPEndPoint server, CancellationToken cancellationToken)

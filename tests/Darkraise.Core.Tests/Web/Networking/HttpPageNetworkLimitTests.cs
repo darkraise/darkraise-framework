@@ -48,6 +48,59 @@ public sealed class HttpPageNetworkLimitTests
     }
 
     [Fact]
+    public async Task A_script_may_wait_longer_for_news()
+    {
+        var news = new TaskCompletionSource();
+        await using var sites = new PageSites { Time = _clock };
+        sites.Serve(
+            "wiki.example",
+            async connection =>
+            {
+                await connection.ReadRequestHeadAsync();
+                _asked.SetResult();
+                await news.Task;
+                await connection.SendAsync(PageSites.Reply(200));
+            }
+        );
+
+        Task<NetworkResponse> asked = sites.Network.SendAsync(
+            new NetworkRequest
+            {
+                Address = Address,
+                Destination = NetworkDestination.Fetch,
+                Initiator = PageSites.Page(Address),
+            }
+        );
+        await _asked.Task;
+        _clock.Advance(TimeSpan.FromSeconds(299));
+        news.SetResult();
+        using NetworkResponse answer = await asked;
+
+        Assert.Equal((NetworkFailure.None, 200), (answer.Failure, answer.Status));
+    }
+
+    [Fact]
+    public async Task A_name_that_is_not_found_in_time_says_so()
+    {
+        // On the clock of the transport, which has a limit of its own.
+        await using var sites = new PageSites();
+        sites.Options.ConnectTimeout = TimeSpan.FromMilliseconds(100);
+        sites.Unanswered.Add("wiki.example");
+
+        using NetworkResponse answer = await sites.GetAsync(Address);
+
+        Assert.Equal((NetworkFailure.TimedOut, "wiki.example took too long to answer."), (answer.Failure, answer.Reason));
+    }
+
+    [Fact]
+    public void A_limit_of_the_transport_is_a_time_limit()
+    {
+        var late = new HttpRequestException(HttpRequestError.ConnectionError, "Late.", new TimeoutException());
+
+        Assert.Equal(NetworkFailure.TimedOut, PageFault.Of(late, "wiki.example").Failure);
+    }
+
+    [Fact]
     public async Task A_secure_connection_that_is_never_made_fails_after_the_connect_limit()
     {
         await using var sites = new PageSites();

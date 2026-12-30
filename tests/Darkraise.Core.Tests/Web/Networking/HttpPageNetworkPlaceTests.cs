@@ -168,29 +168,81 @@ public sealed class HttpPageNetworkPlaceTests
     }
 
     [Theory]
-    [InlineData("localhost", NetworkFailure.RefusedLocalNetwork)]
-    [InlineData("app.localhost", NetworkFailure.RefusedLocalNetwork)]
-    [InlineData("10.0.0.1", NetworkFailure.RefusedLocalNetwork)]
-    [InlineData("[::1]", NetworkFailure.RefusedLocalNetwork)]
-    [InlineData("router.example", NetworkFailure.RefusedLocalNetwork)]
-    [InlineData("intranet", NetworkFailure.RefusedLocalNetwork)]
-    [InlineData("known.example", NetworkFailure.None)]
-    [InlineData("unknown.example", NetworkFailure.None)]
-    public async Task Behind_a_proxy_the_name_says_whether_a_server_is_local(string host, NetworkFailure failure)
+    [InlineData("10.0.0.1", true, true)]
+    [InlineData("[fd00::1]", true, true)]
+    [InlineData("intranet", true, true)]
+    [InlineData("intranet.", true, true)]
+    [InlineData("printer.local", true, true)]
+    [InlineData("router.lan.", true, true)]
+    [InlineData("nas.home.arpa", true, true)]
+    [InlineData("x.internal", true, true)]
+    // The proxy may find another server under the name, whose pages must not pass for local ones.
+    [InlineData("router.example", true, false)]
+    [InlineData("known.example", false, false)]
+    [InlineData("empty.example", false, false)]
+    [InlineData("unknown.example", false, false)]
+    [InlineData("local.example", false, false)]
+    public async Task Behind_a_proxy_the_name_says_whether_a_server_is_local(string host, bool isRefused, bool isLocal)
     {
         // The proxy itself may be anywhere, and most are on this computer or in the local network.
         await using var sites = new PageSites { Proxy = new WebProxy("http://proxy.example:3128") };
         sites.Serve("proxy.example", _ => PageSites.Reply(200), address: "10.1.1.1");
         sites.Names["router.example"] = [IPAddress.Parse("192.168.0.1")];
         sites.Names["known.example"] = [IPAddress.Parse("203.0.113.99")];
+        sites.Names["empty.example"] = [];
 
         using NetworkResponse ofPage = await sites.GetAsync($"http://{host}/a", PageSites.Page(Page));
         using NetworkResponse ofUser = await sites.GetAsync($"http://{host}/a");
 
-        bool isLocal = failure != NetworkFailure.None;
+        NetworkFailure failure = isRefused ? NetworkFailure.RefusedLocalNetwork : NetworkFailure.None;
         Assert.Equal((failure, isLocal), (ofPage.Failure, ofUser.IsLocalNetwork));
         Assert.Equal($"GET http://{host}/a", sites.Asked.Last().Line);
-        Assert.Equal(isLocal ? 1 : 2, sites.Asked.Count);
+        Assert.Equal(isRefused ? 1 : 2, sites.Asked.Count);
+    }
+
+    [Theory]
+    [InlineData("localhost")]
+    [InlineData("app.localhost")]
+    [InlineData("127.0.0.1")]
+    [InlineData("127.1.2.3")]
+    [InlineData("[::1]")]
+    [InlineData("169.254.1.1")]
+    [InlineData("[fe80::1]")]
+    public async Task This_computer_is_not_looked_for_behind_a_proxy(string host)
+    {
+        await using var sites = new PageSites { Proxy = new WebProxy("http://proxy.example:3128") };
+        sites.Serve("proxy.example", _ => PageSites.Reply(502), address: "10.1.1.1");
+        string address = host.Trim('[', ']');
+        sites.Serve(
+            "here",
+            _ => PageSites.Reply(200),
+            address: address.EndsWith("localhost", StringComparison.Ordinal) ? "127.0.0.1" : address
+        );
+
+        using NetworkResponse ofUser = await sites.GetAsync($"http://{host}/");
+        using NetworkResponse ofPage = await sites.GetAsync($"http://{host}/", PageSites.Page(Page));
+
+        Assert.Equal((200, true), (ofUser.Status, ofUser.IsLocalNetwork));
+        Assert.Equal(NetworkFailure.RefusedLocalNetwork, ofPage.Failure);
+    }
+
+    [Theory]
+    [InlineData("2001:db9:1:2::80", "2001:db9:1:2::80", true)]
+    [InlineData("2001:db9:1:2::80", "2001:db9:1:2::81", true)]
+    [InlineData("2001:db9:1:2::80", "2001:db9:1:3::80", false)]
+    [InlineData("198.51.100.7", "198.51.100.7", true)]
+    [InlineData("198.51.100.7", "198.51.100.8", false)]
+    public async Task An_address_of_the_internet_that_this_computer_has_is_local(string own, string asked, bool isLocal)
+    {
+        await using var sites = new PageSites();
+        sites.OwnAddresses.Add(IPAddress.Parse(own));
+        sites.Serve("me.example", _ => PageSites.Reply(200), address: asked);
+
+        using NetworkResponse ofPage = await sites.GetAsync("http://me.example:8080/", PageSites.Page(Page));
+        using NetworkResponse ofUser = await sites.GetAsync("http://me.example:8080/");
+
+        Assert.Equal(isLocal ? NetworkFailure.RefusedLocalNetwork : NetworkFailure.None, ofPage.Failure);
+        Assert.Equal((200, isLocal), (ofUser.Status, ofUser.IsLocalNetwork));
     }
 
     [Fact]
@@ -227,6 +279,8 @@ public sealed class HttpPageNetworkPlaceTests
     [InlineData("http", "https")]
     [InlineData("socks5", "https")]
     [InlineData("socks5", "http")]
+    [InlineData("socks4a", "http")]
+    [InlineData("socks4a", "https")]
     public async Task A_tunnel_through_a_proxy_leads_to_the_server_that_was_named(string kind, string scheme)
     {
         await using var sites = new PageSites { Proxy = new WebProxy($"{kind}://proxy.example:3128") };
@@ -236,7 +290,11 @@ public sealed class HttpPageNetworkPlaceTests
             "proxy.example",
             async connection =>
             {
-                named.Enqueue(kind == "http" ? await OpenTunnelAsync(connection) : await OpenSocksAsync(connection.Stream));
+                named.Enqueue(
+                    kind == "http" ? await OpenTunnelAsync(connection)
+                    : kind == "socks5" ? await OpenSocksAsync(connection.Stream)
+                    : await OpenSocks4Async(connection.Stream)
+                );
                 using var server = new TcpClient();
                 await server.ConnectAsync(IPAddress.Loopback, wiki.Port);
                 await using NetworkStream there = server.GetStream();
@@ -276,6 +334,31 @@ public sealed class HttpPageNetworkPlaceTests
         await stream.ReadExactlyAsync(bytes.AsMemory(0, length + 2));
         await stream.WriteAsync(new byte[] { 5, 0, 0, 1, 0, 0, 0, 0, 0, 0 });
         return $"{Encoding.ASCII.GetString(bytes, 0, length)}:{bytes[length] << 8 | bytes[length + 1]}";
+    }
+
+    // SOCKS 4A: the port, an address that is none, a user and the name, the last two ended by a zero.
+    private static async Task<string> OpenSocks4Async(Stream stream)
+    {
+        byte[] head = new byte[8];
+        await stream.ReadExactlyAsync(head);
+        Assert.Equal([4, 1, 0, 0, 0], (byte[])[head[0], head[1], .. head[4..7]]);
+        await ReadTextAsync();
+        string name = await ReadTextAsync();
+        await stream.WriteAsync(new byte[] { 0, 90, 0, 0, 0, 0, 0, 0 });
+        return $"{name}:{head[2] << 8 | head[3]}";
+
+        async Task<string> ReadTextAsync()
+        {
+            var text = new StringBuilder();
+            byte[] one = new byte[1];
+            while (true)
+            {
+                await stream.ReadExactlyAsync(one);
+                if (one[0] == 0)
+                    return text.ToString();
+                text.Append((char)one[0]);
+            }
+        }
     }
 
     private static PageSites Router()

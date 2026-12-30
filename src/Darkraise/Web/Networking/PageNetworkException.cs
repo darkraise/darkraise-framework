@@ -21,6 +21,9 @@ internal static class PageFault
         for (Exception? e = error; e is not null; e = e.InnerException)
             if (e is PageNetworkException known)
                 return new PageNetworkException(known.Failure, known.Message) { HasOtherSide = known.HasOtherSide };
+            // The transport calls it a connection that failed when its own limit ends one.
+            else if (e is TimeoutException)
+                return TimedOut(server);
         for (Exception? e = error; e is not null; e = e.InnerException)
         {
             HttpRequestError kind = e switch
@@ -31,7 +34,7 @@ internal static class PageFault
             };
             if (kind != HttpRequestError.Unknown)
                 return Of(kind, server);
-            if (e is OperationCanceledException or TimeoutException)
+            if (e is OperationCanceledException)
                 return TimedOut(server);
             if (e is InvalidDataException)
                 return new(
