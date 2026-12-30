@@ -81,6 +81,19 @@ internal sealed class AnswerCache(
             return new CacheMoment(clock.GetUtcNow(), ChangesOf(KeyOf(address)));
     }
 
+    /// <summary>Forgets every answer, those that are on their way included.</summary>
+    public void Clear()
+    {
+        lock (_gate)
+        {
+            _answers.Clear();
+            _uses.Clear();
+            _size = 0;
+            for (int i = 0; i < _changes.Length; i++)
+                _changes[i]++;
+        }
+    }
+
     /// <summary>Looks for the answer to a request.</summary>
     /// <param name="request">The request.</param>
     /// <param name="mode">How a kept answer may be used.</param>

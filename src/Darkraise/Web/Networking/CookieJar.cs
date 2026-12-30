@@ -65,6 +65,16 @@ internal sealed class CookieJar(TimeProvider clock, int maxPerSite = 180, int ma
     /// <param name="cookie">The text given to <c>document.cookie</c>.</param>
     public void SetScriptCookie(string address, string cookie) => Write(address, cookie, CookieRelation.SameSite, isScript: true);
 
+    /// <summary>Forgets every cookie.</summary>
+    public void Clear()
+    {
+        lock (_gate)
+        {
+            _cookies.Clear();
+            _count = 0;
+        }
+    }
+
     /// <summary>Gets the cookies that outlive the session, to save them.</summary>
     /// <returns>Those with an expiry that has not come.</returns>
     public IReadOnlyList<WebCookie> Export()

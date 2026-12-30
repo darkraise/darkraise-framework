@@ -51,6 +51,16 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
     }
 
     /// <summary>
+    /// Gets or sets whether servers are asked not to track the user, from the next request; at first what
+    /// <see cref="PageNetworkOptions.SendsDoNotTrack"/> says.
+    /// </summary>
+    public bool SendsDoNotTrack
+    {
+        get => _headers.SendsDoNotTrack;
+        set => _headers.SendsDoNotTrack = value;
+    }
+
+    /// <summary>
     /// Lets the pages of an origin reach this computer and the local network, for as long as this network lives. Only the user
     /// gives this permission.
     /// </summary>
