@@ -106,3 +106,9 @@ network? Now it may, as in browsers without private network access. The other wa
     An entry that another site opened, such as a form posted to a bank, then counts as the bank's own request once a page
     of the bank steps back to it, and gets the `SameSite` cookies it was refused the first time. The farther of the two
     decides: the entry's own initiator stays when it is of another site than the entry's address, else the caller's.
+28. On `-leave`, `PageDestination.cs`: the address of another program keeps quotes and spaces (`foo:a" --run x`), as the URL
+    standard writes it, and Windows puts it into that program's command line. Chrome escapes it before it leaves; so does
+    `PageDestination` for the kind `Program`, with and without a network, and for the `mailto:` of a form: quote, space,
+    backtick, `<`, `>`, `\`, `^`, `|` and control characters as percent codes, everywhere in the address.
+29. On `-leave`, `WebPage.Navigation.cs`: a user's own click on a link to another program does not use up the action, so a
+    script may open a second one after it. `Leave` spends it for every new window and every program, whoever asked.
