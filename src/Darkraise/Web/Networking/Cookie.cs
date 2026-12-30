@@ -1,0 +1,56 @@
+namespace Darkraise.Web.Networking;
+
+/// <summary>Which requests from other sites a cookie goes with.</summary>
+internal enum CookieSameSite
+{
+    /// <summary>Those that open a page in the window with a safe method. What a cookie that says nothing gets.</summary>
+    Lax,
+
+    /// <summary>None.</summary>
+    Strict,
+
+    /// <summary>All.</summary>
+    None,
+}
+
+/// <summary>How a request stands to the site it goes to, which decides what its cookies' <c>SameSite</c> lets through.</summary>
+internal enum CookieRelation
+{
+    /// <summary>The user asks, or a page of the same site.</summary>
+    SameSite,
+
+    /// <summary>A page of another site opens the address in the window, with a safe method.</summary>
+    CrossSiteNavigation,
+
+    /// <summary>A page of another site opens the address in the window with another method, such as POST.</summary>
+    CrossSiteSubmission,
+
+    /// <summary>A page of another site asks for a part of itself.</summary>
+    CrossSite,
+}
+
+/// <summary>A cookie as it is kept, and as a profile saves it.</summary>
+/// <param name="Name">The name; may be empty.</param>
+/// <param name="Value">The value.</param>
+/// <param name="Domain">The host it belongs to, as <see cref="WebOrigin.Host"/> gives it.</param>
+/// <param name="IsHostOnly">Whether the hosts under <paramref name="Domain"/> do not get it.</param>
+/// <param name="Path">The path it goes to, with the paths under it.</param>
+/// <param name="Expires">When it ends; null for the end of the session.</param>
+/// <param name="Created">When it was first set.</param>
+/// <param name="LastUsed">When it was last sent, read or set.</param>
+/// <param name="IsSecure">Whether it goes over https alone.</param>
+/// <param name="IsHttpOnly">Whether scripts do not see it.</param>
+/// <param name="SameSite">Which requests from other sites it goes with.</param>
+internal sealed record Cookie(
+    string Name,
+    string Value,
+    string Domain,
+    bool IsHostOnly,
+    string Path,
+    DateTimeOffset? Expires,
+    DateTimeOffset Created,
+    DateTimeOffset LastUsed,
+    bool IsSecure,
+    bool IsHttpOnly,
+    CookieSameSite SameSite
+);
