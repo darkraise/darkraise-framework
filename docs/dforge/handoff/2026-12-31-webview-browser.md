@@ -18,33 +18,16 @@ finished checkouts. A strict build of the whole core needs more than 3 GB: run i
 
 ## Open security findings of the network code (automated reviews, 2026-12-31)
 
-To fix with a failing test each when `feat/webview-browser-net` is merged, unless its own review has done so:
-
-1. A host below a nested private suffix may name the domain above it: `x.s3.amazonaws.com` sets `Domain=amazonaws.com`.
-   The cookie's domain and the host must have the same registrable domain (`WebSite.OwnerOf`), as in Chrome.
-2. A cookie without a name whose value holds `=` is sent as if it had one (`=id=1` goes out as `id=1`), which passes the
-   protection of `Secure` cookies and prefixes by name. Refuse it in `Write` and in the import, as Chrome does.
 3. For phase 3: `GetScriptCookies` and `SetScriptCookie` take every page as its own top page. There are no frames yet, so
    nothing reaches it. Before `iframe` is built, both take the `NetworkInitiator`, and a frame of another site gets and
    sets `SameSite=None` cookies alone. The cache's partition then also tells whether the page that asks is of the top
    page's site: else a frame of another site finds an answer that the top page got with its `Lax` or `Strict` cookies.
-4. Done by the wiring lane (cookies are part of `PartitionOf`); check its test at the merge. `AnswerCache`: an answer that was asked for with cookies is found by a request without them. Within one top page's
-   partition, a script's `fetch` without credentials could then read what an image request brought with the user's
-   cookies. `NetworkRequest.UsesCookies` becomes part of the match, in `Match` and `Store`, before `fetch` is built.
 5. `AnswerCache`, accepted as it is: pages from local files share the partition `null`, as Chrome's `file:` pages share
    one. A local page could tell by time what another one loaded. No page of a web server is ever in that partition.
-6. Behind a system proxy alone (`HttpPageNetwork.Transport.cs`, `PageDialer.PlaceAsync`): an answer counts as local when
-   this computer resolves the name to a local address, but the proxy resolves it anew. A server of the internet that
-   answers the two lookups differently gets a page with `IsLocalNetwork`, which may then reach the local network. Through
-   a proxy only a literal local address, a localhost name and a name without a dot count as local; the lookup only refuses.
-7. Same place: `intranet.` with its closing dot passes as a name of the internet when it cannot be resolved. Take the dot
-   off first. A lookup that ran out of time refuses a page that may not reach the local network. One that finds no such
-   name goes on, because behind many proxies a computer resolves no outside name. What stays, for the README: a proxy that
-   resolves names itself can be led to a local address, and only the proxy can prevent that.
-20. `CookieJar`: a cookie without `SameSite` goes with a form of another site for two minutes after it was set, as in
-    Chrome, for sign-ins that end with such a form. Setting it again starts the two minutes anew, also with the same
-    value, so a site that sends its session cookie with every answer never leaves them. As in Chrome, they start anew
-    only when the value changed.
+Items 1, 2, 4, 6, 7 and 20 are fixed. The network branch is merged (42fc4a25ae) and its checkout is gone.
+
+For the owner: may an address of the internet that the user opened lead the browser on, by a redirect, into the local
+network? Now it may, as in browsers without private network access. The other way is to stop with "Open anyway".
 
 ## Open findings of the form code (`WebPage.Submissions.cs`)
 
