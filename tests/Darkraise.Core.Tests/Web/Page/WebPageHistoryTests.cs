@@ -426,4 +426,27 @@ public sealed class WebPageHistoryTests
 
         Assert.Equal("|", page.Eval("[...document.querySelectorAll('input')].map(i => i.value).join('|')"));
     }
+
+    [Fact]
+    public void Every_cache_control_header_can_forbid_to_keep_fields()
+    {
+        foreach (
+            (string Header, bool IsKept)[] headers in ((string, bool)[][])
+                [
+                    [("private", true), ("max-age=0, No-Store", false)],
+                    [("private", true), ("x=\"no-store, y\"", true), ("no-store-x", true)],
+                ]
+        )
+        {
+            FakeNetwork network = Site()
+                .Give(Login, "text/html", Told2, headers: [.. headers.Select(header => ("cache-control", header.Header))]);
+            using NetworkPage page = network.Open(Login);
+            page.View.SetFieldValue(page.View.FieldOf("input")!, "typed");
+            page.Load(To("/a"));
+
+            page.Go(-1);
+
+            Assert.Equal(headers.All(header => header.IsKept) ? "typednull" : "null", page.View.Title);
+        }
+    }
 }

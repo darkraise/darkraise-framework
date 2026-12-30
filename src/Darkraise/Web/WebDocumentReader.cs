@@ -146,7 +146,7 @@ internal static class WebDocumentReader
             {
                 IsLocalNetwork = response.IsLocalNetwork,
                 Refresh = response.Header("Refresh"),
-                IsUnkept = response.Header("Cache-Control")?.Contains("no-store", StringComparison.OrdinalIgnoreCase) == true,
+                IsUnkept = CacheControl.Of(response.Headers).NoStore,
                 ReferrerPolicy = ReferrerPolicies.OfHeader(response.Header("Referrer-Policy")) ?? default,
                 Method = response.Method,
             };
