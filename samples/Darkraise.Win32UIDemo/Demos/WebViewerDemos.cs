@@ -83,7 +83,7 @@ internal static class WebViewerDemos
             {
                 // The strip is laid out with the next frame; it is below the fold at 1280x800.
                 await Task.Delay(50);
-                WebViewDemos.ScrollPageTo(_viewer.Children[0]);
+                WebViewDemos.ScrollPageTo(_viewer.IssueStrip);
             }
         }
 

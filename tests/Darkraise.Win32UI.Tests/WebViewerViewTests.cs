@@ -384,7 +384,7 @@ public sealed class WebViewerViewTests : IDisposable
     public void A_path_breaks_between_characters() =>
         Assert.Equal(
             "e\u0301\u200B\\\u200B\U0001F468\u200D\U0001F469\u200Bx",
-            WebViewerView.Breakable("e\u0301\\\U0001F468\u200D\U0001F469x")
+            PageIssueView.Breakable("e\u0301\\\U0001F468\u200D\U0001F469x")
         );
 
     private static readonly KeyChord Escape = new(0x1B, false, false, false);
