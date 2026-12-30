@@ -40,8 +40,8 @@ public static class MediaReadTarget
 
     private static void Run(ReadOnlyMemory<byte> input, FuzzContext context)
     {
-        // A few bytes can stand for many packets without data.
-        const int MostPackets = 20_000;
+        // A few bytes can stand for many packets without data, and all of them are written into every container.
+        const int MostPackets = 8_000;
         if (input.Length > MaxFileBytes)
             return;
         var options = new MediaReadOptions
