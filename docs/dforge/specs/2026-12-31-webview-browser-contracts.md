@@ -70,8 +70,8 @@ event EventHandler? HistoryChanged;
 
 - `WebPage.Progress` and `ProgressChanged` tell a `WebLoadProgress`; the event comes on the owner thread, at most once a
   frame. `StopLoading()` ends a load: before the document is there the old page stays, after it the page keeps what it has.
-- In phase 1 a page appears when its style sheets, scripts and image headers are there, as today, or 10 seconds after its
-  document, whichever is first; late files then change the page shown. Phase 3 shows it earlier.
+- In phase 1 a page appears when its style sheets, scripts and image headers are there or have failed, as today; the
+  network's time limits bound the wait. Phase 3 shows it as soon as there is something to show.
 - Every file is asked for once a load. An image's encoded bytes are kept for its decode, which today reads the file again.
 - Nothing waits for the network on the owner thread or blocks a thread of the pool while it waits.
 
@@ -80,7 +80,7 @@ event EventHandler? HistoryChanged;
 | Lane | Files |
 |---|---|
 | Loader | `src/Darkraise/Web/Networking/**` but the contract files, their tests, a local test server |
-| Page | `src/Darkraise/Web/**` but `Networking/` and the form files, `Controls/Web/WebView*` for the new members |
+| Page | `src/Darkraise/Web/**` but `Networking/` and the form files; then history, progress and the new members of `WebView` |
 | Forms | `FormSubmission*.cs`, `WebPage.Submissions.cs`, `DomBindings.FormData.cs` where it shares the entry list |
 
 A contract file changes only through the session that runs the lanes.
