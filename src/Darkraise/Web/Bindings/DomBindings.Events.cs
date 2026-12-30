@@ -219,12 +219,15 @@ internal sealed partial class DomBindings
 
     private (float X, float Y) PaddingEdge(DomEvent e)
     {
-        if (
-            (e.Target.ObjectOrNull as DomNode)?.Node is not HtmlElement target
-            || Page.Layout() is not { } layout
-            || layout.BorderBox(target) is not { } box
-        )
+        if ((e.Target.ObjectOrNull as DomNode)?.Node is not HtmlElement target || Page.Layout() is not { } layout)
             return default;
+        return PaddingEdge(layout, target) ?? default;
+    }
+
+    internal static (float X, float Y)? PaddingEdge(Layout.DocumentLayout layout, HtmlElement target)
+    {
+        if (layout.BorderBox(target) is not { } box)
+            return null;
         // A shape's is that of the svg it is in.
         if (layout.SvgAround(target) is { Element: { } svg } && layout.BorderBox(svg) is { } around)
             (target, box) = (svg, around);

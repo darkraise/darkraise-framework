@@ -12,7 +12,7 @@ namespace Darkraise.Web;
 public sealed partial class WebPage
 {
     // What a script asked the host for, which hears of it once the script and the input it runs for have ended.
-    private (Load Page, string Href)? _opening;
+    private (Load Page, string Href, FormSubmission? Form)? _opening;
     private Load? _printing;
 
     // Whether the page asked to be printed since the user last acted on it.
@@ -55,7 +55,7 @@ public sealed partial class WebPage
             return;
         }
         _activatedAt = null;
-        _opening = (page, href);
+        _opening = (page, href, null);
         if (!IsBusy)
             Leave();
     }
@@ -89,7 +89,11 @@ public sealed partial class WebPage
         if (_opening is { } opening)
         {
             _opening = null;
-            if (IsLive(opening.Page))
+            if (!IsLive(opening.Page))
+                return;
+            if (opening.Form is { } form)
+                Follow(opening.Page, form);
+            else
                 Navigate(opening.Href, newWindow: true);
         }
     }

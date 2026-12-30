@@ -615,7 +615,18 @@ public sealed partial class WebPage
         public void Submit(HtmlElement form, HtmlElement? submitter)
         {
             if (IsShown)
-                _page.Submit(_load, form, submitter, byScript: true);
+                _page.Submit(_load, form, submitter, new ClickSource(null, ByScript: true));
+            Engine.Realm.Interpreter.RequestCheck();
+        }
+
+        public void SubmitAtOnce(HtmlElement form)
+        {
+            if (!IsShown)
+                return;
+            if (_page._options.Network is null)
+                Report(PageIssueKind.Html, ReportClassification.FormNotSent);
+            else
+                _page.Send(_load, form, null, new ClickSource(null, ByScript: true));
             Engine.Realm.Interpreter.RequestCheck();
         }
 

@@ -21,7 +21,7 @@ public sealed partial class WebPage
     private TimeSpan? _activatedAt;
 
     // Where a script last asked to go: the page leaves once, when the script and the input it runs for have ended.
-    private (Load Page, string Href)? _leaving;
+    private (Load Page, string Href, FormSubmission? Form)? _leaving;
     private int _inputs;
 
     // As in Chrome, the focus shows unless the pointer was the last to give it and no key was pressed since.
@@ -107,18 +107,23 @@ public sealed partial class WebPage
             ScrollNow(page);
             return;
         }
-        if (!HasActivation)
-        {
-            page.Runtime.Add(
-                PageIssueKind.Script,
-                $"Navigation to {WebReference.Shown(href.Trim())} was refused: no click or key press led to it.",
-                page.FileName
-            );
+        if (!MayLeave(page, href))
             return;
-        }
-        _leaving = (page, href);
+        _leaving = (page, href, null);
         if (!IsBusy)
             Leave();
+    }
+
+    private bool MayLeave(Load page, string href)
+    {
+        if (HasActivation)
+            return true;
+        page.Runtime.Add(
+            PageIssueKind.Script,
+            $"Navigation to {WebReference.Shown(href.Trim())} was refused: no click or key press led to it.",
+            page.FileName
+        );
+        return false;
     }
 
     // Runs an input to its end: what it activates may lead elsewhere than its listeners asked, and the last one counts.
@@ -149,7 +154,10 @@ public sealed partial class WebPage
         if (!IsLive(leaving.Page))
             return;
         _activatedAt = null;
-        Navigate(leaving.Href, newWindow: false);
+        if (leaving.Form is { } form)
+            Follow(leaving.Page, form);
+        else
+            Navigate(leaving.Href, newWindow: false);
     }
 
     // What a script scrolled to is there when its call returns, so that a scroll it asks for next goes from there.

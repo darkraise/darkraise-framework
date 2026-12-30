@@ -64,7 +64,10 @@ public sealed partial class WebPage
     private bool _autofocusSpent;
     private string _cursor = "default";
 
-    /// <summary>Raised when the user activates a link that leaves the page; the host decides what to open.</summary>
+    /// <summary>
+    /// Raised when a link leaves the page, or with a <see cref="WebPageOptions.Network"/> a form that is sent; the host decides
+    /// what to open.
+    /// </summary>
     public event EventHandler<WebNavigationEventArgs>? NavigationRequested;
 
     // Raised for the input and change events of the page's fields, whether scripts listen or not, for tests.

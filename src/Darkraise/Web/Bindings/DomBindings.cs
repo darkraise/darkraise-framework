@@ -804,8 +804,11 @@ internal interface IScriptPage
     // False when no button is down.
     bool CapturePointer(HtmlElement? element);
 
-    // Fires submit at a form, which is not sent.
+    // Checks a form's controls and fires submit at it, before it is sent.
     void Submit(HtmlElement form, HtmlElement? submitter);
+
+    // Sends a form without asking its controls or the page's scripts.
+    void SubmitAtOnce(HtmlElement form);
 
     // Constraint validation of a control, and of the controls of a form or fieldset.
 

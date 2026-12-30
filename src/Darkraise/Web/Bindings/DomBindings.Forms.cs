@@ -70,7 +70,7 @@ internal sealed partial class DomBindings
         Reflect(button, "value");
         FieldType(button, static (_, e) => ButtonType(e));
         AddInvoker(button, "HTMLButtonElement");
-        ReflectBoolean(button, "formNoValidate", "formnovalidate");
+        AddFormOverrides(button);
         JsObject fieldset = ElementType("HTMLFieldSetElement", "fieldset");
         Reflect(fieldset, "name");
         ReflectBoolean(fieldset, "disabled");
@@ -381,7 +381,7 @@ internal sealed partial class DomBindings
 
     private void AddInput(JsObject p)
     {
-        ReflectBoolean(p, "formNoValidate", "formnovalidate");
+        AddFormOverrides(p);
         Reflect(p, "pattern");
         AddFormMember(p);
         AddLabels(p);
@@ -1030,14 +1030,17 @@ internal sealed partial class DomBindings
         return index < 0 ? (null, -1) : (field, index);
     }
 
-    // Forms are not sent (D11): submitting one is reported, unless a script takes its submit event.
     private void AddForm(JsObject p)
     {
         ReflectBoolean(p, "noValidate", "novalidate");
         AddValidityChecks(p);
         Reflect(p, "name");
-        Reflect(p, "action");
-        Reflect(p, "method");
+        Reflect(p, "target");
+        Reflect(p, "acceptCharset", "accept-charset");
+        ActionMember(p, "action");
+        ChoiceMember(p, "method", "method", FormMethods, isOnForm: true);
+        ChoiceMember(p, "enctype", "enctype", FormEncodings, isOnForm: true);
+        ChoiceMember(p, "encoding", "enctype", FormEncodings, isOnForm: true);
         AddControlLists();
         p.Add(Realm.SymbolIterator, Realm.ArrayValues, PropertyFlags.Hidden);
         Getter(p, "elements", static (realm, self, _) => ControlsOf(ElementWrapper(self)).AsValue());
@@ -1058,7 +1061,7 @@ internal sealed partial class DomBindings
             0,
             static (realm, self, _) =>
             {
-                Of(realm).Page.Report(PageIssueKind.Html, ReportClassification.FormNotSent);
+                Of(realm).Page.SubmitAtOnce(ElementThis(self));
                 return JsValue.Undefined;
             }
         );
@@ -1068,11 +1071,58 @@ internal sealed partial class DomBindings
             0,
             static (realm, self, arguments) =>
             {
-                Of(realm).Page.Submit(ElementThis(self), (Argument(arguments, 0).ObjectOrNull as DomNode)?.Node as HtmlElement);
+                DomBindings dom = Of(realm);
+                HtmlElement form = ElementThis(self);
+                JsValue by = Argument(arguments, 0);
+                dom.Page.Submit(form, dom.SubmitterOf(form, by, 1, "execute 'requestSubmit' on 'HTMLFormElement'"));
                 return JsValue.Undefined;
             }
         );
     }
+
+    // The first of each is what a form does whose attribute says none of them.
+    private static readonly string[] FormMethods = ["get", "post", "dialog"];
+    private static readonly string[] FormEncodings = ["application/x-www-form-urlencoded", "multipart/form-data", "text/plain"];
+
+    // What a button says in place of the form it submits.
+    private void AddFormOverrides(JsObject p)
+    {
+        ReflectBoolean(p, "formNoValidate", "formnovalidate");
+        Reflect(p, "formTarget");
+        ActionMember(p, "formAction");
+        ChoiceMember(p, "formMethod", "formmethod", FormMethods, isOnForm: false);
+        ChoiceMember(p, "formEnctype", "formenctype", FormEncodings, isOnForm: false);
+    }
+
+    // Where a form goes, in full: without the attribute to the page itself.
+    private void ActionMember(JsObject p, string name) =>
+        Getter(
+            p,
+            name,
+            (realm, self, _) => Of(realm).Absolute(ElementThis(self).GetAttributeValue(name.ToLowerInvariant()) ?? ""),
+            (realm, self, arguments) =>
+            {
+                SetAttribute(ElementThis(self), name.ToLowerInvariant(), Text(realm, Argument(arguments, 0)));
+                return JsValue.Undefined;
+            }
+        );
+
+    // An attribute that reads as one of a few words, and as none where only a button without it leaves that to its form.
+    private void ChoiceMember(JsObject p, string name, string attribute, string[] choices, bool isOnForm) =>
+        Getter(
+            p,
+            name,
+            (_, self, _) =>
+                ElementThis(self).GetAttributeValue(attribute) is { } value
+                    ? Array.Find(choices, choice => choice.Equals(value, StringComparison.OrdinalIgnoreCase)) ?? choices[0]
+                : isOnForm ? choices[0]
+                : "",
+            (realm, self, arguments) =>
+            {
+                SetAttribute(ElementThis(self), attribute, Text(realm, Argument(arguments, 0)));
+                return JsValue.Undefined;
+            }
+        );
 
     private JsObject _controlsPrototype = null!;
     private JsObject _radioListPrototype = null!;
