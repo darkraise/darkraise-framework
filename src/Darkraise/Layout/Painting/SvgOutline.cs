@@ -48,10 +48,13 @@ internal sealed class SvgOutline(int maxPoints)
             float from = Degrees(In);
             if (HasIn != HasOut || !HasIn)
                 return HasOut ? to : from;
-            return (from + to + (Math.Abs(from - to) >= 180 ? 360 : 0)) / 2;
+            // Where a line doubles back, Chrome's side depends on the order of the two and on their single precision.
+            double turn = (double)to - from;
+            return (from + to + (turn is >= 180 or < -180 ? 360 : 0)) / 2;
         }
 
-        private static float Degrees(Vector2 way) => MathF.Atan2(way.Y, way.X) * (180 / MathF.PI);
+        // MathF.Atan2 rounds the last bit differently from one system to another.
+        private static float Degrees(Vector2 way) => (float)Math.Atan2(way.Y, way.X) * (180 / MathF.PI);
     }
 
     /// <summary>Gets the vertices of the paths and polylines added while it is set.</summary>

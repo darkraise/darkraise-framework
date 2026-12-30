@@ -7,7 +7,7 @@ name: CI
 # workflow_dispatch inputs; the fixed scenes are the one Windows job a push runs, and a captures
 # dispatch renders named demo pages on windows-latest, as a webview dispatch compares the web
 # renderer's pixels with Chrome's there. Pushes to master and v* tags are built,
-# tested and published by publish.yml instead, which gates on Linux and macOS. The Linux run is
+# tested and published by publish.yml instead, which gates on Linux, a release on macOS too. The Linux run is
 # the gate for every change.
 on:
   push:

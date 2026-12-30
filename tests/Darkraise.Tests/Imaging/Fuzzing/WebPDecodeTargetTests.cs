@@ -251,8 +251,10 @@ public sealed class WebPDecodeTargetTests(ITestOutputHelper output)
             typeof(WebPCodec).Assembly.GetCustomAttribute<DebuggableAttribute>()?.IsJITOptimizerDisabled == true,
             "The two-second bound holds for a Release build; this is a Debug build."
         );
+        // The hosted macOS runners are slower than the machines the two seconds were set on.
+        TimeSpan bound = TimeSpan.FromSeconds(OperatingSystem.IsMacOS() ? 5 : 2);
         foreach (var (selector, time) in elapsed)
-            Assert.True(time < TimeSpan.FromSeconds(2), $"{name}, selector {selector}: {time.TotalMilliseconds:F0} ms");
+            Assert.True(time < bound, $"{name}, selector {selector}: {time.TotalMilliseconds:F0} ms");
     }
 
     private sealed class DroppingFrameSink(IFrameSink inner, int dropped) : IFrameSink

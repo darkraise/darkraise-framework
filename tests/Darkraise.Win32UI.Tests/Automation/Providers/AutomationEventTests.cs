@@ -41,8 +41,10 @@ public sealed class AutomationEventTests : IDisposable
             }
         );
         _client.ElementFromHandle(_window.Handle);
-        _window.Run(() => _window.Window.SetFocus(save));
+        // Events arrive late: the first control's is waited for, so that it is not taken for the second's.
         using var recording = _client.RecordFocusChanges();
+        _window.Run(() => _window.Window.SetFocus(save));
+        Assert.True(recording.WaitFor(e => Read(() => e.Sender.CurrentAutomationId) == "save", Wait));
 
         var raised = _window.Run(() =>
         {
@@ -55,10 +57,10 @@ public sealed class AutomationEventTests : IDisposable
         Assert.True(recording.WaitFor(e => Read(() => e.Sender.CurrentAutomationId) == "cancel", Wait));
         Thread.Sleep(200);
         // UI Automation can deliver one raised focus event twice (directly and through its own Win32 focus
-        // tracking), so the client is asked only that every focus event from this window names the new control.
+        // tracking), so the client is asked only that this window's events name its two controls, the new one last.
         var ours = recording.Events.Where(e => Read(() => e.Sender.CurrentFrameworkId) == "Darkraise").ToList();
-        Assert.NotEmpty(ours);
-        Assert.All(ours, e => Assert.Equal("Cancel", e.Sender.CurrentName));
+        Assert.All(ours, e => Assert.Contains(e.Sender.CurrentName, new[] { "Save", "Cancel" }));
+        Assert.Equal("Cancel", ours[^1].Sender.CurrentName);
     }
 
     [Fact]
