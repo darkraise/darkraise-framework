@@ -40,3 +40,11 @@ To fix with a failing test each when `feat/webview-browser-net` is merged, unles
    off first. A lookup that ran out of time refuses a page that may not reach the local network. One that finds no such
    name goes on, because behind many proxies a computer resolves no outside name. What stays, for the README: a proxy that
    resolves names itself can be led to a local address, and only the proxy can prevent that.
+
+## Open findings of the form code (`WebPage.Submissions.cs`)
+
+8. A form's navigation has no `Initiator` yet, so it would count as the user's own: `SameSite` cookies sent and the local
+   network open to it. The history lane joins it with the page's identity. Check at the merge that no navigation a page
+   causes, by form, link, script or refresh, leaves without one, with a test over each.
+9. A GET form that a script submits without the user's action is reported with its whole address, so what the user typed,
+   a password too, stands in the report and in what "Copy report" copies. Report the form's action without its query.
