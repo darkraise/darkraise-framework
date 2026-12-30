@@ -2426,7 +2426,7 @@ class CapturesJobTests(unittest.TestCase):
         self.assertEqual(names.index("scenes_args") + 1, names.index("captures"))
         self.assertEqual(names.index("captures") + 1, names.index("captures_args"))
         self.assertEqual(
-            "Capture these demo pages (labels or indexes, comma-separated; or --showcase) in dark and light on windows-latest.",
+            "Capture these demo pages (labels or indexes, comma-separated; or --showcase, or --browser) in dark and light on windows-latest.",
             inputs["captures"]["description"],
         )
         self.assertEqual(
@@ -2561,16 +2561,17 @@ class CapturesJobTests(unittest.TestCase):
             ["--mode", "dark,light", "--preset", "flat", "--size", "1400x900", "--out", out, "Card,Button"], argv
         )
         launcher = ["launcher\tdark\tlauncher-dark.png\tcenter=#101010", "launcher\tlight\tlauncher-light.png\tcenter=#F0F0F0"]
-        result, argv, summary, out = self.run_captures("--showcase", manifest=launcher)
-        self.assertEqual(["--showcase", "--out", out], argv)
-        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assertIn("## Captures", summary)
-        self.assertIn("- launcher/dark", summary.splitlines())
-        result, argv, summary, out = self.run_captures("--showcase", manifest=launcher + ["settings\tdark\tERROR: boom"])
-        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
-        self.assertIn("::error::capture error: settings dark ERROR: boom", result.stdout.splitlines())
-        self.assertIn("- ERROR: boom", summary.splitlines())
-        self.assertNotIn("- settings/dark", summary.splitlines())
+        for whole in ("--showcase", "--browser"):
+            result, argv, summary, out = self.run_captures(whole, manifest=launcher)
+            self.assertEqual([whole, "--out", out], argv)
+            self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+            self.assertIn("## Captures", summary)
+            self.assertIn("- launcher/dark", summary.splitlines())
+            result, argv, summary, out = self.run_captures(whole, manifest=launcher + ["settings\tdark\tERROR: boom"])
+            self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+            self.assertIn("::error::capture error: settings dark ERROR: boom", result.stdout.splitlines())
+            self.assertIn("- ERROR: boom", summary.splitlines())
+            self.assertNotIn("- settings/dark", summary.splitlines())
 
         for exit_code in (0, 1):
             with self.subTest(logs_with_exit=exit_code):

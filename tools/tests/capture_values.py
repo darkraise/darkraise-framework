@@ -1,7 +1,7 @@
 """The capture inputs both the workflow's validation step and tools/ci-capture.sh judge, as (captures, captures_args).
 
 A wrapper's argv for an ACCEPTED or REJECTED pair is the captures_args tokens split on spaces, then the captures parts
-split on commas (or --showcase). WORKFLOW_REJECTED holds pairs that argv cannot express, so only the workflow sees them.
+split on commas (or --showcase or --browser). WORKFLOW_REJECTED holds pairs that argv cannot express, so only the workflow sees them.
 """
 
 ACCEPTED = [
@@ -11,6 +11,7 @@ ACCEPTED = [
     ("12", ""),
     ("Card,Button Group,12", ""),
     ("--showcase", ""),
+    ("--browser", ""),
     ("Card", "--preset flat"),
     ("Card", "--density compact"),
     ("Card", "--state dialog-ImageSize"),
@@ -29,6 +30,7 @@ REJECTED = [
     ("Cárd", ""),
     ("Card\n::warning::x", ""),
     ("--showcase", "--preset flat"),
+    ("--browser", "--size 1x1"),
     ("Card", "--mode dark"),
     ("Card", "--preset glass"),
     ("Card", "--density compat"),

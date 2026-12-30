@@ -69,7 +69,7 @@ on:
         type: string
         default: ''
       captures:
-        description: Capture these demo pages (labels or indexes, comma-separated; or --showcase) in dark and light on windows-latest.
+        description: Capture these demo pages (labels or indexes, comma-separated; or --showcase, or --browser) in dark and light on windows-latest.
         type: string
         default: ''
       captures_args:
@@ -141,7 +141,7 @@ on:
         type: string
         default: ''
       captures:
-        description: Capture these demo pages (labels or indexes, comma-separated; or --showcase) in dark and light on windows-latest.
+        description: Capture these demo pages (labels or indexes, comma-separated; or --showcase, or --browser) in dark and light on windows-latest.
         type: string
         default: ''
       captures_args:
@@ -1355,8 +1355,8 @@ jobs:
         shell: bash
         run: |
           reject() { printf '::error::%s: rejected %s\n' "$1" "$(printf '%q' "$2")"; exit 1; }
-          if [ "$CAPTURES" = --showcase ]; then
-            if [ -n "$CAPTURES_ARGS" ]; then echo "::error::captures: --showcase takes no captures_args"; exit 1; fi
+          if [ "$CAPTURES" = --showcase ] || [ "$CAPTURES" = --browser ]; then
+            if [ -n "$CAPTURES_ARGS" ]; then echo "::error::captures: $CAPTURES takes no captures_args"; exit 1; fi
             exit 0
           fi
           printable='^[ -~]+$'
@@ -1404,8 +1404,10 @@ jobs:
         run: |
           out="$RUNNER_TEMP/captures"
           rc=0
-          if [ "$CAPTURES" = --showcase ]; then
-            tools/capture.sh --showcase --out "$out" || rc=$?
+          whole=
+          if [ "$CAPTURES" = --showcase ] || [ "$CAPTURES" = --browser ]; then whole=1; fi
+          if [ -n "$whole" ]; then
+            tools/capture.sh "$CAPTURES" --out "$out" || rc=$?
           else
             tools/capture.sh --mode dark,light $CAPTURES_ARGS --out "$out" "$CAPTURES" || rc=$?
           fi
@@ -1426,9 +1428,9 @@ jobs:
             while IFS= read -r row || [ -n "$row" ]; do
               [ -n "$row" ] || continue
               split_row "$row"
-              if [ "$CAPTURES" = --showcase ]; then file=${fields[3]-}; else file=${fields[6]-}; fi
+              if [ -n "$whole" ]; then file=${fields[3]-}; else file=${fields[6]-}; fi
               case "$file" in ERROR:*) error_files+=("$file"); error_rows+=("${row//$'\t'/ }"); continue ;; esac
-              if [ "$CAPTURES" = --showcase ]; then
+              if [ -n "$whole" ]; then
                 rows+=("- ${fields[1]-}/${fields[2]-}")
               else
                 rows+=("- ${fields[1]-}/${fields[2]-}/${fields[3]-} #${fields[4]-} ${fields[5]-}")
@@ -1445,7 +1447,7 @@ jobs:
           failed=0
           if [ "$rc" -ne 0 ]; then echo "::error::capture.sh exited $rc"; failed=1; fi
           for row in "${error_rows[@]}"; do echo "::error::capture error: $row"; failed=1; done
-          if [ "$CAPTURES" != --showcase ]; then
+          if [ -z "$whole" ]; then
             rest="$CAPTURES,"
             while [ -n "$rest" ]; do
               part=${rest%%,*}
