@@ -1,0 +1,341 @@
+using System.Diagnostics.CodeAnalysis;
+using Darkraise.Web.Networking;
+
+namespace Darkraise.Web;
+
+/// <summary>
+/// Reads the files a page refers to, from its network or through its resource loader. While the page loads, a web address is
+/// asked for once: who asks again shares the answer. Later only an image's is kept, for its pixels: any other file is asked
+/// for again, and the network knows how long its answer stands. Style sheets and scripts go before all else. Used on the
+/// owner thread; the network's answers come on any thread.
+/// </summary>
+internal sealed class PageFiles(
+    WebPageOptions options,
+    IWebHost host,
+    PageIdentity page,
+    Action<int, int> counted,
+    CancellationToken token
+)
+{
+    // The network limits the connections to each server; these hold for all of them.
+    internal const int MaxRequests = 24;
+    internal const int MaxOtherRequests = 16;
+
+    private const int MaxKept = 4096;
+    private const int KeptBytes = 512;
+
+    // Of the files that nobody waits for, and of all with those whose pixels are to be read yet.
+    private readonly long _maxKeptBytes = options.Limits.ImageMemoryBudget / 4;
+    private readonly long _maxHeldBytes = options.Limits.ImageMemoryBudget;
+    private readonly Lock _lock = new();
+
+    // Both by web address. Of the kept files the first is the one not used for the longest time.
+    private readonly Dictionary<string, Request> _requests = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, LinkedListNode<Kept>> _kept = new(StringComparer.Ordinal);
+    private readonly LinkedList<Kept> _keptOrder = new();
+    private readonly Queue<Request> _first = new();
+    private readonly Queue<Request> _others = new();
+    private long _heldBytes;
+    private int _running;
+    private int _othersRunning;
+    private bool _hasLoaded;
+
+    // Ended and replaced when the user stops the loading, which leaves the page as it is.
+    private CancellationTokenSource _reading = CancellationTokenSource.CreateLinkedTokenSource(token);
+    private bool _isLoading = true;
+    private bool _isStopped;
+
+    // While the page loads: the files it named, each once, and how many of them are there or failed.
+    private readonly HashSet<string> _named = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _settled = new(StringComparer.Ordinal);
+
+    private const string Stopped = "The loading was stopped.";
+
+    private readonly record struct Kept(string Address, PageFile File, bool IsImage)
+    {
+        // The image's size was read, and its pixels were not.
+        public bool IsNeeded { get; init; }
+
+        public long Bytes => KeptBytes + 2L * Address.Length + File.Content.Length;
+    }
+
+    private sealed class Request(string address, NetworkDestination destination, string? referrer)
+    {
+        public string Address { get; } = address;
+
+        public NetworkDestination Destination { get; } = destination;
+
+        public string? Referrer { get; } = referrer;
+
+        public bool IsImage => Destination == NetworkDestination.Image;
+
+        // Whether the bytes are read for the last time.
+        public bool IsLast { get; init; }
+
+        // Ends it once it is sent.
+        public CancellationToken Ended { get; set; }
+
+        public bool GoesFirst => Destination is NetworkDestination.Style or NetworkDestination.Script;
+
+        public List<Action<PageFile>> Waiting { get; } = [];
+    }
+
+    /// <summary>Reads a file and works on it, both off the owner thread.</summary>
+    /// <param name="file">A reference that is loadable.</param>
+    /// <param name="destination">What the file is for.</param>
+    /// <param name="work">Makes of the file, or of why there is none, what the page needs; it must not throw.</param>
+    /// <param name="done">Takes that on the owner thread, also after the page is gone.</param>
+    /// <param name="referrer">What the element that names the file says of the referrer, or null.</param>
+    /// <param name="sheet">The style sheet that names the file, by where that was read from; null for the document.</param>
+    /// <param name="isLast">Whether an image is read for its pixels, after which its bytes are of less use.</param>
+    public void Read<T>(
+        WebReference file,
+        NetworkDestination destination,
+        Func<PageFile, T> work,
+        Action<T> done,
+        ReferrerPolicy? referrer = null,
+        string? sheet = null,
+        bool isLast = false
+    )
+    {
+        bool isCounted = _isLoading && file.Kind != WebReferenceKind.Data && destination != NetworkDestination.Document;
+        if (isCounted && _named.Add(file.Location))
+            counted(_named.Count, _settled.Count);
+        if (_isStopped)
+            host.RunBackground(() => Deliver(new PageFile { Location = file.Location, Reason = Stopped }));
+        else if (file.Kind == WebReferenceKind.Web && options.Network is { } network)
+            Ask(
+                network,
+                new Request(file.Location, destination, page.ReferrerTo(file.Location, referrer, sheet)) { IsLast = isLast },
+                Deliver
+            );
+        else
+            host.RunBackground(() => Deliver(PageFile.Of(file.Location, Load(file.Location))));
+
+        void Deliver(PageFile read)
+        {
+            T made = work(read);
+            host.Post(() =>
+            {
+                if (isCounted && _settled.Add(file.Location) && _isLoading)
+                    counted(_named.Count, _settled.Count);
+                done(made);
+            });
+        }
+    }
+
+    /// <summary>Gives a file that is there already, for the page that shows it.</summary>
+    public void Give(string address, PageFile file)
+    {
+        lock (_lock)
+            Keep(new Kept(address, file, IsImage: true) { IsNeeded = true });
+    }
+
+    /// <summary>The page has loaded: a file that is no image, or that failed, is asked for again when it is named again.</summary>
+    public void Loaded()
+    {
+        _isLoading = _isStopped = false;
+        _named.Clear();
+        _settled.Clear();
+        lock (_lock)
+        {
+            _hasLoaded = true;
+            foreach (LinkedListNode<Kept> node in _kept.Values)
+                if (!node.Value.IsImage || node.Value.File.Reason is not null)
+                    Drop(node);
+        }
+    }
+
+    /// <summary>
+    /// Ends the requests under way, which fail, and those that wait. Until the page has loaded with what it has, what else
+    /// it names fails too; a page that has loaded may ask for more.
+    /// </summary>
+    public void Stop()
+    {
+        _isStopped = _isLoading;
+        CancellationTokenSource ended;
+        List<Request> waiting;
+        lock (_lock)
+        {
+            if (token.IsCancellationRequested)
+                return;
+            ended = _reading;
+            _reading = CancellationTokenSource.CreateLinkedTokenSource(token);
+            waiting = [.. _first, .. _others];
+            _first.Clear();
+            _others.Clear();
+            _requests.Clear();
+        }
+        ended.Cancel();
+        ended.Dispose();
+        foreach (Request request in waiting)
+            host.RunBackground(() => Deliver(request, new PageFile { Location = request.Address, Reason = Stopped }));
+    }
+
+    private static void Deliver(Request request, PageFile file)
+    {
+        foreach (Action<PageFile> deliver in request.Waiting)
+            deliver(file);
+    }
+
+    /// <summary>The page is gone; its token has ended what is under way.</summary>
+    public void Close()
+    {
+        lock (_lock)
+        {
+            _first.Clear();
+            _others.Clear();
+            _requests.Clear();
+            _kept.Clear();
+            _keptOrder.Clear();
+            _heldBytes = 0;
+            _reading.Dispose();
+        }
+    }
+
+    private ResourceLoadResult? Load(string location)
+    {
+        if (token.IsCancellationRequested)
+            return null;
+        try
+        {
+            return options.ResourceLoader.Load(location, options.Limits.MaxResourceBytes, token);
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+        // Whatever a host's loader throws: an exception that leaves background work ends the process.
+        catch (Exception e)
+        {
+            return ResourceLoadResult.Failed(ResourceFailure.Unreadable, e.Message);
+        }
+    }
+
+    private void Ask(IPageNetwork network, Request request, Action<PageFile> deliver)
+    {
+        PageFile? kept;
+        Request? next = null;
+        lock (_lock)
+        {
+            if (!TryGetKept(request, out kept))
+            {
+                if (_requests.TryGetValue(request.Address, out Request? same))
+                {
+                    same.Waiting.Add(deliver);
+                    return;
+                }
+                _requests[request.Address] = request;
+                request.Waiting.Add(deliver);
+                (request.GoesFirst ? _first : _others).Enqueue(request);
+                next = Next();
+            }
+        }
+        if (kept is not null)
+            host.RunBackground(() => deliver(kept));
+        else if (next is not null)
+            Start(network, next);
+    }
+
+    // Under the lock: the request whose turn it is, when there is room for it.
+    private Request? Next()
+    {
+        if (_running >= MaxRequests || token.IsCancellationRequested)
+            return null;
+        if (!_first.TryDequeue(out Request? next))
+        {
+            if (_othersRunning >= MaxOtherRequests || !_others.TryDequeue(out next))
+                return null;
+            _othersRunning++;
+        }
+        _running++;
+        next.Ended = _reading.Token;
+        return next;
+    }
+
+    private void Start(IPageNetwork network, Request request) => host.RunBackground(() => _ = RunAsync(network, request));
+
+    private async Task RunAsync(IPageNetwork network, Request request)
+    {
+        PageFile file;
+        CancellationToken ended = request.Ended;
+        try
+        {
+            var asked = new NetworkRequest
+            {
+                Address = request.Address,
+                Destination = request.Destination,
+                Initiator = page.Initiator,
+                Referrer = request.Referrer,
+            };
+            using NetworkResponse response = await network.SendAsync(asked, ended).ConfigureAwait(false);
+            NetworkContent content = await response.ReadAsync(options.Limits.MaxResourceBytes, null, ended).ConfigureAwait(false);
+            file = PageFile.Of(response, content);
+        }
+        // Whatever else a network throws: nobody waits for this task, and the page waits for the file.
+        catch (Exception e)
+        {
+            file = new PageFile { Location = request.Address, Reason = ended.IsCancellationRequested ? Stopped : e.Message };
+        }
+        Request? next;
+        lock (_lock)
+        {
+            _running--;
+            if (!request.GoesFirst)
+                _othersRunning--;
+            // A page that is gone has none.
+            if (
+                _requests.TryGetValue(request.Address, out Request? known)
+                && ReferenceEquals(known, request)
+                && _requests.Remove(request.Address)
+                && !ended.IsCancellationRequested
+                && !token.IsCancellationRequested
+                && !(_hasLoaded && (!request.IsImage || file.Reason is not null))
+            )
+                Keep(new Kept(request.Address, file, request.IsImage) { IsNeeded = request is { IsImage: true, IsLast: false } });
+            next = Next();
+        }
+        if (next is not null)
+            Start(network, next);
+        Deliver(request, file);
+    }
+
+    private bool TryGetKept(Request request, [NotNullWhen(true)] out PageFile? file)
+    {
+        file = null;
+        if (!_kept.TryGetValue(request.Address, out LinkedListNode<Kept>? node) || _hasLoaded && !request.IsImage)
+            return false;
+        if (request.IsLast)
+            node.Value = node.Value with { IsNeeded = false };
+        _keptOrder.Remove(node);
+        _keptOrder.AddLast(node);
+        file = node.Value.File;
+        return true;
+    }
+
+    // The file kept last stays also when it is larger than all may be together.
+    private void Keep(Kept kept)
+    {
+        if (_kept.TryGetValue(kept.Address, out LinkedListNode<Kept>? known))
+            Drop(known);
+        LinkedListNode<Kept> node = _keptOrder.AddLast(kept);
+        _kept[kept.Address] = node;
+        _heldBytes += kept.Bytes;
+        LinkedListNode<Kept>? next = _keptOrder.First;
+        while (next is { } oldest && oldest != node && (_heldBytes > _maxKeptBytes || _keptOrder.Count > MaxKept))
+        {
+            next = oldest.Next;
+            if (!oldest.Value.IsNeeded)
+                Drop(oldest);
+        }
+        while (_keptOrder.Count > 1 && (_heldBytes > _maxHeldBytes || _keptOrder.Count > MaxKept))
+            Drop(_keptOrder.First!);
+    }
+
+    private void Drop(LinkedListNode<Kept> node)
+    {
+        _kept.Remove(node.Value.Address);
+        _keptOrder.Remove(node);
+        _heldBytes -= node.Value.Bytes;
+    }
+}

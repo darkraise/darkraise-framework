@@ -1,7 +1,7 @@
 # Web
 
 `Darkraise.Web` is the webview renderer's page runtime (`docs/dforge/plans/2026-12-17-webview.md`, D4, D5, D11,
-D12 and D13): it loads a local page and the files it refers to, styles it with `Darkraise.Css`, lays it out and paints it with
+D12 and D13): it loads a page, a local file or one of a web server, and the files it refers to, styles it with `Darkraise.Css`, lays it out and paints it with
 `Darkraise.Layout`, and reports what it could not show. It references only the BCL, the renderer's modules,
 `Darkraise.Text.Html`, the image modules, `Darkraise.Scripting` and `Darkraise.IO`, and the outline sink of `Darkraise.Text.Fonts`. Classic scripts and inline modules run, with the DOM of
 [Scripts](#scripts) and the events of [Events](#events).
@@ -51,8 +51,7 @@ foreach (PageReportItem item in page.Report.Items)
 A reference (`href`, `src`, `url()`) resolves as a browser resolves it from a `file:` page: against the page's folder,
 or the folder of the sheet that holds it, with backslashes as slashes, the query and fragment dropped and escapes
 decoded; from the page's drive where it starts with a slash, and from its own where it names one (`file:///C:/x`,
-`file://C:/x`, `/C:/x`). `http`, `https`, `ftp`, `ws`, `wss` and scheme-relative `//host` references are never requested (network
-access is off); any other scheme but `file` and `data`, and `file://host/`, is refused; a `blob:` address names only what the page itself made (Scripts). The page asks its
+`file://C:/x`, `/C:/x`). Without a network `http`, `https`, `ftp`, `ws`, `wss` and scheme-relative `//host` references are never requested; any other scheme but `file` and `data`, and `file://host/`, is refused; a `blob:` address names only what the page itself made (Scripts). The page asks its
 `IResourceLoader` only for an absolute local path or a `data:` URI, so a host's loader is never asked for the network.
 
 The default loader reads local files and `data:` URIs, read-only, up to `WebLimits.MaxResourceBytes` (256 MiB). It
@@ -63,7 +62,83 @@ a volume mounted in a folder is read. The path rules apply on every system.
 A FIFO or device file elsewhere is not detected (core has no native calls): its read can block a
 background thread indefinitely.
 
+With `WebPageOptions.Network` set, a local page takes its files from web servers too, as in Chrome, and `PageIdentity` holds
+what every kind of page starts its addresses from: its own address or folder, or its first `<base href>`, also when a script
+changes that. Without a network a base on the web is passed over, so that a page saved with one finds its files. An image and a
+linked style sheet start from what that was when a script or the markup named them. A page of a web server reads nothing of this computer: a `file:` reference is refused, and its loader is asked
+for `data:` alone. `PageFiles` reads the parts of a page: while it loads each web address is asked for once, 24 at a time and at
+most 16 of them for anything but style sheets and scripts, which go first. An image's bytes are kept until its pixels are read
+from them, up to `WebLimits.ImageMemoryBudget`, and after that up to a quarter of it. Once the page has loaded, a script that is
+named again and a part that failed are asked for again. A style sheet asks for its parts in its own name: the referrer is its
+address, by its own `Referrer-Policy`. Style sheets must be `text/css` (in quirks mode any type
+from the page's own origin), scripts must not be an image, a sound, a video or CSV, and under `nosniff` must say that they are
+scripts. The page's `onerror` hears of an error in a script of another origin, also one that an own address led to, as `Script error.`
+alone, while the report has it whole. Neither counts with a status that is an error, while an image does. The text of a sheet or script is in the encoding
+its server names, else in the document's. References in a sheet start from the address that answered.
+
+## Navigation
+
+`LoadAsync(WebNavigation)` goes to a web address or a local file. What is a page is Chrome's choice: HTML and XHTML (read by
+the HTML parser), text, JSON, scripts, style sheets and XML as plain text, and an image alone; an answer without a type, and
+`text/plain`, is judged by its first bytes. Every other type, and a `Content-Disposition` that is not `inline`, ends the load
+with `ResourceFailure.Download` and leaves the unread answer in `WebLoadResult.Download`, which the host saves and disposes.
+204, 205 and an error without a body show nothing: `ResourceFailure.Network` with `NetworkFailure.None` and the status. An
+error with a body is a page. The page shown stays until the new one is there. The encoding is that of the byte order mark, the
+server, a `meta` within the first 1,024 bytes or the head (`DeclaredCharset`), else UTF-8 where the bytes are that and
+windows-1252 where not, by the names of the Encoding standard (`PageText`). `Address` and `Origin` say what is shown. An address that differs from
+it in the fragment alone scrolls.
+
+A page never loads another by itself: `NavigationRequested` gives the host a `WebNavigation` with the initiator and the
+referrer, and the host passes it to `LoadAsync`. The referrer follows `Referrer-Policy`, `meta name=referrer`,
+`referrerpolicy` of links, `link` elements, scripts and images, and `rel=noreferrer`; the network cuts it once more, so that `unsafe-url` and
+`no-referrer-when-downgrade` act as the default does. A link with `download` to the page's own origin gives a navigation with a
+`DownloadName`, whose load always ends with a file to save. With a network, `target` and `<base target>` ask
+for a new window, a script leaves the page without the user's doing (a new window still needs it), and `<meta
+http-equiv=refresh>` and the `Refresh` header lead on when they are due, through `NextWake`. `ReplacesEntry` is set for
+`location.replace`, a refresh within a second, a reload, a link to the page's own address and a script's navigation before the page has loaded.
+
+What the user began goes first, as in Chrome: while such a load is under way (one without an initiator, or one that a click or a
+key press led to), a script's navigation, form or step in the history and a refresh lead nowhere, unless the user has done
+something on the page since. A scheme of one letter is a drive to the system, and is refused as a local file is.
+
+### History
+
+The history is the `WebPage`'s: one list (`History`, `HistoryIndex`, 50 entries at most) for its whole life, of documents and of
+the places that fragments and `pushState` made in them. `GoAsync(by)` goes through it, 0 loads the page shown again, and a
+script's `history.back()` into another document raises `NavigationRequested` with a navigation that does the same. A place in the
+document shown needs no load: `popstate` and `hashchange` tell of it. Any other loads its document with the network's kept
+answer (`PreferKept`) and brings back `history.state`, unless `scrollRestoration` is `manual` the scroll position, and the
+fragment as `:target`; a page that its scripts make longer is scrolled on until it has loaded or something else scrolls it.
+What a script gave an entry is kept as data (`ClonedData`), because the engine that made it is gone by then. Fields have what
+they were left with before the scripts run (`WebPage.KeptFields.cs`), but for passwords, `autocomplete=off` and pages with
+`Cache-Control: no-store`. The scroll positions of boxes in the page are not brought back, as in Chrome without its page cache.
+
+`BackOffset` and `ForwardOffset` are what a Back and a Forward button give `GoAsync`: they pass over entries that a page left by
+itself, by a script or a refresh, before the user did anything on it, so that no page can hold the user. `GoAsync` with another
+number and a script's `history.back()` go exactly where they say.
+
+- The same address again takes the place of its entry; with `Revalidate` or `Reload` it is a reload, which keeps the entry with
+  its state and place, as `location.reload()` does.
+- A page that a form was sent for with POST is asked for again only if `IWebHost.ConfirmResend` says so; otherwise the task is
+  cancelled. A redirect to a GET (`NetworkResponse.Method`) ends that.
+- A load that failed has an entry, and the page before is one step back; a file to save, an answer without content and a load
+  that was stopped have none.
+- Forms, fields, states and markup are kept up to `WebLimits.MaxResourceBytes` together: past it the farthest entries lose theirs, and
+  such a form or markup is not loaded again.
+- Without a network a script sees the entries of its own document and cannot leave it; the host goes anywhere.
+
+### Progress
+
+`Progress` says how far a load is (`Waiting`, `Receiving` with the bytes, `LoadingFiles` with the files asked for and read), and
+`ProgressChanged` tells of it at most once in 16 ms, through a post or `NextWake`. `StopLoading()` ends it: before the document
+has arrived the page shown stays and the task is cancelled; after that the page is shown with the files it has.
+
 ## Images
+
+With a network, an `img` with `loading=lazy` is read once its box comes within 1,250 px of the viewport, and the load does not
+wait for it. With a network, `srcset`, `sizes` and the `source` elements of a `picture` choose the file for the window's width and pixel
+ratio (`ImageCandidates`), again when the window changes: the file before is shown until the new one's size is known. Without one the `src` is
+shown, because a page saved to disk has only that beside it.
 
 `WebPage.Images` (a `WebImageStore`) holds the page's images. While the page loads, each `img` and `input type=image`
 source is read once in the background for its header, which gives layout its natural size (width and height swapped
@@ -168,8 +243,25 @@ The control of a hovered or pressed label is hovered or `:active` with it.
   in the page after the click's listeners and never reaches the host (one that a script follows runs as a task of its
   own in a later `Update`, so a link that clicks itself leaves the page its time); any other link raises
   `NavigationRequested` with the resolved location and whether a new window was asked for (Ctrl+click, Ctrl+Enter or a middle click); an empty
-  address is the page's own. Submitting a form is reported, not done, unless a script takes its `submit` event;
-  `method=dialog` closes the dialog around the form.
+  address is the page's own.
+- **Forms** (`WebPage.Submissions.cs`). Without a `Network` submitting a form is reported, not done, unless a script takes its
+  `submit` event. With one the page raises `NavigationRequested`, whose `Navigation` has the address, the method, the body and
+  its type; the page sends nothing itself. `method=dialog` closes the dialog around the form in both cases.
+  - A button (an image button too), Enter in a field and `requestSubmit()` check the controls and fire `submit`; `form.submit()`
+    does neither. All fire `formdata`, whose listeners may change what is sent. What a script submits leaves once the script has
+    ended, and the last place it named counts; only for a new window does it need a click or key press of the user, which it uses
+    up. The action starts from the page's base address.
+  - The entries (`FormSubmissionEntries`, which `new FormData(form)` shares) are Chrome's: the submitting button, an image
+    button's `x` and `y`, `dirname`, `_charset_`, controls tied by `form=`, line breaks as CR LF and those of `wrap=hard`.
+    `<input type=file>` cannot be given a file: it sends an empty one, as in a browser where none was chosen.
+  - `FormSubmission.Create` makes the address and body from the form, the button's `form...` attributes, the entries and the page's
+    address and encoding alone. GET puts the entries in place of the action's query. POST writes
+    `application/x-www-form-urlencoded`, `multipart/form-data` or `text/plain`, byte for byte as Chrome does, in the first
+    encoding that `accept-charset` names or the document's; a character it lacks is sent as `&#1234;`.
+  - A `target` other than the page's own window, or Ctrl with the click, asks for a new window. A `javascript:` action runs in the page.
+    A `mailto:` address takes the entries as its query or `body=`; it and any other scheme come without a `Navigation`. A local
+    file is opened without what the form sends, and never from a web page.
+  - A body is held to `WebLimits.MaxResourceBytes` and an address to 2 MiB; a larger form is not sent and reported.
 - **Validation** (`FieldValidity`). `required`, `type=email` and `url`, `pattern`, `min`, `max`, `step`, `minlength`, `maxlength`
   and `setCustomValidity` are checked as in Chrome and told by `validity`, `validationMessage` (Chrome's English words), `:invalid`
   and the other pseudo-classes, which are styled again only where a field came to match others of them. A form that is not valid
@@ -246,7 +338,7 @@ put in (`async` is not told apart), with its `load` or `error` event. One that `
 An inline `type=module` script runs after the document's other scripts, strict, in a scope of its own with `import.meta.url`
 and top-level `await`; one that imports or exports from another module is reported and gets an `error` event, and does not
 run. `nomodule` scripts are left out, as in Chrome.
-Module files (which Chrome does not load from `file:` either), network scripts and timer code given as a string do not run and are reported. The DOM is in
+Module files, network scripts of a page without a network and timer code given as a string do not run and are reported. The DOM is in
 `Bindings/`: an interface object and prototype for each node kind (`Node`, `Element`, `HTMLElement`, `Text`, `Comment`,
 `Document`, `DocumentFragment`, `NodeList`, `HTMLCollection`, `Window`, `MediaQueryList`), `EventTarget`, which a
 script can construct and extend, a wrapper made the first time a script reaches a node and kept on it, and Chrome's
@@ -311,7 +403,7 @@ Left out, so undefined for a script, which can only test for them (a call or `ne
   `fullscreenElement`, `startViewTransition`, `lastModified`, `dir`, `designMode`;
 - of elements: `attributes`, `getAttributeNode`, `getClientRects`, `getElementsByTagNameNS`, `attachShadow`, `animate`,
   `getAnimations`, `requestFullscreen`, `contentEditable`, `draggable`, `role` and the `aria` properties
-  (their attributes can be set), `setRangeText`, `valueAsDate`, `files`, `list`, `getContext` of a `canvas`, `play` of a video, `currentSrc`, `srcset` and
+  (their attributes can be set), `setRangeText`, `valueAsDate`, `files`, `list`, `getContext` of a `canvas`, `play` of a video, `currentSrc`, `srcset` and `sizes` without a network and
   `decode` of an image, `sheet` of a `style`;
 - of the selection and of ranges: `modify`, `containsNode`, `deleteFromDocument`, `getClientRects`, `comparePoint`,
   `compareBoundaryPoints`, `isPointInRange`, `intersectsNode` and everything that changes the document (`deleteContents`,
@@ -319,12 +411,13 @@ Left out, so undefined for a script, which can only test for them (a call or `ne
 - the interfaces of SVG elements (`SVGElement`, `createSVGPoint`), which are `HTMLElement`s here, and those of the
   elements without members of their own (`HTMLDivElement`).
 
-`history` keeps the entries of the one document, at most 50: `pushState` and `replaceState` give the address another
+`history` is the page's (Navigation, History) and, without a network, shows a script the entries of its document alone:
+`pushState` and `replaceState` give the address another
 fragment or, as Chrome does for a file, another query (`location.search`); another path is a `SecurityError`, and calls
 past 200 in ten seconds do nothing. A fragment of the page makes an entry too, except through `location.replace` and
 what a script sets `location` to before the page has loaded. `back`, `forward` and `go` show an entry
-in a task of its own: `popstate`, where it was scrolled to unless `scrollRestoration` is `manual`, `hashchange`. Going
-past either end does nothing, so the page is never left that way, and `go(0)` asks the host for a reload.
+in a task of its own: `popstate`, where it was scrolled to unless `scrollRestoration` is `manual`, `hashchange`. An
+entry of another document asks the host for it. Going past either end does nothing, and `go(0)` asks the host for a reload.
 
 `URL` and `URLSearchParams` read addresses as links do (`WebAddress`). `AbortSignal` has
 `abort`, `any` and `timeout`, and a listener takes a `signal`.
@@ -335,8 +428,7 @@ string, and tells of it in tasks. `structuredClone` refuses a blob, which Chrome
 a `blob:null/…` address, at most 1,024 at a time (`QuotaExceededError` past it), until it is revoked, or the document goes: the
 `src` of an image, a `url()`, or the `href` of a link that saves it. An image keeps the bytes it was given, so one that
 shows, or that a script holds, outlives the revocation; another image given the address meanwhile may show it too, where
-Chrome fails it. `FormData` is filled by hand or from a form, with what the form would send and the `formdata` event; a
-`dirname` is left out, a file field gives an empty file, and a form that is submitted fires no `formdata`.
+Chrome fails it. `FormData` is filled by hand or from a form, with what the form would send and the `formdata` event.
 
 A click on a link with `download` whose address is `blob:` or `data:` saves its file through `IWebHost.SaveFile`, whose
 default refuses. It takes user activation and uses it up, and one press of a button or a key saves at most one file, however
@@ -467,10 +559,10 @@ Not fired: `beforeinput`, `keypress`, `auxclick`, `selectionchange`, `popstate`,
 `IssueCount` changes when the page met another issue, so that a host knows when to read the report again. `WebPage.Report` lists what the loaded page could not show as a browser would (D4), deduplicated by kind and message
 with a count and the first location (`file:line:column`). `NotShown` items change what the page looks like:
 unsupported CSS, unsupported elements (`iframe`, `video`, `audio` with controls, `canvas`, `object`, `embed`, `math`),
-blocked network references, missing or refused files, a script without its end tag, scripts and handler attributes of other events not run, script
+web addresses not loaded, with the reason, missing or refused files, a script without its end tag, scripts and handler attributes of other events not run, script
 errors (`TypeError: …` at the place in the page or script file), and limits reached. `Ignored` items are read and have no visible effect: `will-change`, vendor-prefixed duplicates,
 `@page`, `@media print` (both count when a book is laid out on pages). `ReportClassification` holds each issue's badge (`Css`, `Html`, `Network`, `File`, `Script`,
-`Limit`) and message; the ignored properties are `CssProperties.Ignored`. Items of the document's own elements come
+`Limit`, and `LocalNetwork` for what a host can offer the user to allow for the page's `Origin`) and message; the ignored properties are `CssProperties.Ignored`. Items of the document's own elements come
 first in document order, then what the scripts ran into in the order it happened (each name and message cut to 500
 characters, the first 256 different ones kept and the rest counted together), then the style sheets', then layout's. `@font-face` files are not loaded: a network one is
 reported blocked, a local one not supported, and the text falls back to the measurer's fonts.

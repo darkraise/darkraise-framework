@@ -2,6 +2,7 @@ using System.Globalization;
 using Darkraise.Css.Cascade;
 using Darkraise.Layout;
 using Darkraise.Text.Html.Parsing;
+using Darkraise.Web.Networking;
 
 namespace Darkraise.Web;
 
@@ -14,6 +15,7 @@ internal static class ReportClassification
 {
     internal const string ScriptNotRun = "Scripts do not run (the host turned them off).";
     internal const string ModuleNotRun = "A module script's file is not loaded, so it does not run.";
+    internal const string FileNotOpened = "A page of a web server opens no file of this computer.";
     internal const string UnclosedNotRun = "A script without its end tag does not run: </script> is missing.";
     internal const string FormNotSent = "Form submission is not supported: the form was not sent.";
     internal const string TimerCodeNotRun = "Timer code given as a string does not run (eval is not supported).";
@@ -158,13 +160,20 @@ internal static class ReportClassification
         string what,
         string reference,
         WebReference resolved,
-        string? reason
+        string? reason,
+        NetworkFailure failure = NetworkFailure.None
     )
     {
-        string shown = WebReference.Shown(reference);
-        return resolved.Kind == WebReferenceKind.Network
-            ? (PageIssueKind.Network, $"Blocked {what} {shown} (network access is off)")
-            : (PageIssueKind.File, $"{Capitalized(what)} {shown} not loaded: {reason ?? resolved.Reason}");
+        string shown = WebReference.Shown(resolved.Kind == WebReferenceKind.Web ? resolved.Location : reference);
+        return resolved.Kind switch
+        {
+            WebReferenceKind.Network => (PageIssueKind.Network, $"Blocked {what} {shown} (network access is off)"),
+            WebReferenceKind.Web => (
+                failure == NetworkFailure.RefusedLocalNetwork ? PageIssueKind.LocalNetwork : PageIssueKind.Network,
+                $"{Capitalized(what)} {shown} not loaded: {reason}"
+            ),
+            _ => (PageIssueKind.File, $"{Capitalized(what)} {shown} not loaded: {reason ?? resolved.Reason}"),
+        };
     }
 
     private static string Capitalized(string text) => string.Concat(text[..1].ToUpperInvariant(), text.AsSpan(1));

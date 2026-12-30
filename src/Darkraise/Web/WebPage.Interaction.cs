@@ -64,7 +64,10 @@ public sealed partial class WebPage
     private bool _autofocusSpent;
     private string _cursor = "default";
 
-    /// <summary>Raised when the user activates a link that leaves the page; the host decides what to open.</summary>
+    /// <summary>
+    /// Raised when a link leaves the page, or with a <see cref="WebPageOptions.Network"/> a form that is sent; the host decides
+    /// what to open.
+    /// </summary>
     public event EventHandler<WebNavigationEventArgs>? NavigationRequested;
 
     // Raised for the input and change events of the page's fields, whether scripts listen or not, for tests.
@@ -308,10 +311,14 @@ public sealed partial class WebPage
     {
         _layoutDirty = true;
         if (_loading is { Document: not null, Styles: not null } loading)
+        {
             loading.Styles.Media = Media;
+            loading.Images?.MediaChanged();
+        }
         if (_current is { } current)
         {
             current.Styles.Media = Media;
+            current.Images.MediaChanged();
             LoadSheets(current);
         }
     }
@@ -425,8 +432,8 @@ public sealed partial class WebPage
         ArgumentNullException.ThrowIfNull(fragment);
         if (_current is not { } page)
             return false;
-        if (!Hold(() => MoveToFragment(page, fragment)))
-            return MoveToFragment(page, fragment);
+        if (!Hold(() => MoveToFragment(page, fragment, isReplacing: false)))
+            return MoveToFragment(page, fragment, isReplacing: false);
         string name = Uri.UnescapeDataString(fragment);
         return FragmentTarget(page, name) is not null || NamesTop(name);
     }
@@ -439,11 +446,22 @@ public sealed partial class WebPage
 
     private static bool NamesTop(string name) => name.Length == 0 || name.Equals("top", StringComparison.OrdinalIgnoreCase);
 
-    private bool MoveToFragment(Load page, string fragment)
+    private bool MoveToFragment(Load page, string fragment, bool isReplacing)
     {
+        _restoring = null;
         if (page.Scripting?.Dom is not { } dom)
+        {
+            string hash = "#" + fragment;
+            if (hash != page.Identity.Hash)
+            {
+                if (!isReplacing)
+                    PushEntry(page);
+                page.Entry.Hash = page.Identity.Hash = hash;
+                HistoryMoved();
+            }
             return ShowFragment(page, fragment);
-        if (!dom.MoveTo("#" + fragment))
+        }
+        if (!dom.MoveTo("#" + fragment, isReplacing))
             return false;
         bool found = ShowFragment(page, fragment);
         dom.Moved();
@@ -1676,56 +1694,6 @@ public sealed partial class WebPage
         return isVisible && page.Document.Body is { } body ? page.Styles.StyleOf(body) : root;
     }
 
-    // The link is the element that names the address, if one does.
-    private void Navigate(string href, bool newWindow, HtmlElement? link = null)
-    {
-        if (_current is not { } page)
-            return;
-        if (WebReference.ScriptOf(href) is { } script)
-        {
-            // Another window would show nothing.
-            if (!newWindow)
-                RunLink(page, script, link);
-            return;
-        }
-        if (WebReference.ObjectOf(href) is not null)
-        {
-            page.Runtime.Add(
-                PageIssueKind.Script,
-                "An object URL was not opened: only a link with a download attribute saves its file.",
-                page.FileName
-            );
-            return;
-        }
-        string trimmed = WebAddress.Unbroken(href.Trim());
-        int hash = trimmed.IndexOf('#');
-        string fragment = hash >= 0 ? trimmed[(hash + 1)..] : "";
-        if (hash == 0 && !newWindow)
-        {
-            MoveToFragment(page, fragment);
-            return;
-        }
-        WebReference resolved = ResolveLink(page, trimmed);
-        string location = resolved.Kind switch
-        {
-            WebReferenceKind.Local => resolved.Location + (hash >= 0 ? "#" + fragment : ""),
-            // As a browser writes it: a host gives it to the system's shell, where quotes and spaces have another meaning.
-            WebReferenceKind.Network => WebAddress.Parse(trimmed, AddressOf(page))?.ToString() ?? "about:blank",
-            _ => resolved.Location.Length > 0 ? resolved.Location : trimmed,
-        };
-        if (!newWindow && hash >= 0 && resolved.Kind == WebReferenceKind.Local && resolved.Location == page.FilePath)
-        {
-            MoveToFragment(page, fragment);
-            return;
-        }
-        if (!newWindow)
-            _leaving = null;
-        NavigationRequested?.Invoke(this, new WebNavigationEventArgs(href, location, newWindow));
-    }
-
-    private static WebAddress? AddressOf(Load page) =>
-        page.FilePath is { } file ? WebAddress.Parse(WebAddress.OfFile(file), null) : null;
-
     // A javascript: link's code is a task of its own: at once for the user's click, among the page's tasks for a script's, so that
     // a link that clicks itself leaves the page time to paint and to hear its input.
     private void RunLink(Load page, string code, HtmlElement? link)
@@ -2083,7 +2051,7 @@ public sealed partial class WebPage
         {
             case WebPointerButton.Middle:
                 if (clicked.Closest("a[href], area[href]") is { } link && !Downloads(page, link, byScript: false))
-                    Navigate(link.GetAttributeValue("href")!, newWindow: true);
+                    Navigate(link.GetAttributeValue("href")!, newWindow: true, isUsers: true);
                 break;
             case WebPointerButton.Secondary:
                 FirePointer(page, clicked, "contextmenu", pointer);

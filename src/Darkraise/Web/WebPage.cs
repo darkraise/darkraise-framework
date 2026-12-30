@@ -60,6 +60,7 @@ public sealed partial class WebPage : IDisposable
     {
         _options = options;
         _host = host;
+        _history = new PageHistory(options.Limits.MaxResourceBytes);
         _parserOptions = new HtmlParserOptions { BrowserLineBreaks = true, RunsScripts = options.RunsScripts };
         _meter = new PassMeter(host);
         _ownerThread = Environment.CurrentManagedThreadId;
@@ -70,6 +71,8 @@ public sealed partial class WebPage : IDisposable
         _prefersReducedMotion = options.Media.PrefersReducedMotion;
         _selectionColor = options.SelectionColor;
     }
+
+    private bool HasNetwork => _options.Network is not null;
 
     // The loaded document and its style engine, for tests and the runtime's later parts.
     internal HtmlDocument? Document => _current?.Document;
@@ -113,40 +116,91 @@ public sealed partial class WebPage : IDisposable
     {
         CheckAccess();
         ArgumentException.ThrowIfNullOrEmpty(path);
-        string fullPath;
+        return FullPathOf(path) is { } full
+            ? LoadFile(full, "", new WebNavigation { Address = path }, cancellationToken)
+            : Task.FromResult(InvalidPath);
+    }
+
+    private static WebLoadResult InvalidPath => WebLoadResult.Failed(ResourceFailure.Refused, "The path is not valid.");
+
+    private static string? FullPathOf(string path)
+    {
         try
         {
-            fullPath = Path.GetFullPath(path);
+            return Path.GetFullPath(path);
         }
         catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            return Task.FromResult(WebLoadResult.Failed(ResourceFailure.Refused, "The path is not valid."));
+            return null;
         }
-        Load load = Begin(Path.GetDirectoryName(fullPath) ?? fullPath, Path.GetFileName(fullPath), cancellationToken);
-        IResourceLoader loader = _options.ResourceLoader;
-        int maxBytes = _options.Limits.MaxResourceBytes;
-        CancellationToken token = load.Token;
-        _host.RunBackground(() =>
+    }
+
+    private Task<WebLoadResult> LoadFile(
+        string path,
+        string fragment,
+        WebNavigation navigation,
+        CancellationToken cancellationToken
+    )
+    {
+        PageIdentity identity = PageIdentity.OfFile(path, fragment, HasNetwork);
+        var document = new HistoryDocument
         {
-            ResourceLoadResult? result = Read(loader, fullPath, maxBytes, token);
-            _host.Post(() =>
+            FilePath = path,
+            Initiator = navigation.Initiator,
+            Referrer = navigation.Referrer,
+        };
+        bool isShown =
+            _history.Current is { } shown
+            && shown.Document.IsSameSource(document)
+            && (fragment.Length == 0 || shown.Hash == identity.Hash);
+        Load load = Begin(navigation, document, isShown, path, cancellationToken);
+        Identify(load, identity);
+        load.Files.Read(
+            new WebReference(WebReferenceKind.Local, path, null),
+            NetworkDestination.Document,
+            static file => file,
+            file =>
             {
                 if (!Continue(load))
                     return;
-                if (result is null || !result.IsLoaded)
-                {
-                    load.Finish(WebLoadResult.Failed(result?.Failure ?? ResourceFailure.Unreadable, result?.Reason ?? ""));
-                    if (ReferenceEquals(_loading, load))
-                        _loading = null;
-                    return;
-                }
-                Start(
-                    load,
-                    HtmlDocument.Parse(new MemoryStream(result.Content.ToArray(), writable: false), options: _parserOptions)
-                );
-            });
-        });
+                if (file.Reason is { } reason)
+                    Fail(load, WebLoadResult.Failed(file.LocalFailure, reason));
+                else
+                    Start(
+                        load,
+                        HtmlDocument.Parse(new MemoryStream(file.Content.ToArray(), writable: false), options: _parserOptions)
+                    );
+            }
+        );
         return load.Task;
+    }
+
+    private void Fail(Load load, WebLoadResult result)
+    {
+        if (ReferenceEquals(_loading, load))
+            _loading = null;
+        SetProgress(WebLoadProgress.None);
+        if (!load.IsDownload && IsPlace(result))
+        {
+            if (!load.GoesTo)
+                Locate(load.Entry, load.Identity, result.Address);
+            Enter(load, _current);
+        }
+        load.Finish(result);
+        TellHistory();
+    }
+
+    // Whether the history has an entry for a load that gave no page: not for an answer without content or a file to save.
+    private static bool IsPlace(WebLoadResult result) =>
+        result.Failure != ResourceFailure.Download
+        && (result.NetworkFailure != NetworkFailure.None || result.Status is 0 or < 200 or >= 300);
+
+    private static void Locate(HistoryEntry entry, PageIdentity? identity, string? address)
+    {
+        if (identity is null && WebAddress.Parse(address ?? "", null) is { } failed)
+            identity = PageIdentity.OfAnswer(failed, isLocalNetwork: false, null);
+        if (identity is not null)
+            (entry.Location, entry.Search, entry.Hash) = (identity.Location, identity.Search, identity.Hash);
     }
 
     /// <summary>Loads markup, with the local style sheets it links and imports relative to a directory.</summary>
@@ -161,7 +215,15 @@ public sealed partial class WebPage : IDisposable
         CheckAccess();
         ArgumentNullException.ThrowIfNull(html);
         ArgumentNullException.ThrowIfNull(baseDirectory);
-        Load load = Begin(Path.GetFullPath(baseDirectory), null, CancellationToken.None);
+        return LoadMarkup(html, Path.GetFullPath(baseDirectory), new WebNavigation { Address = "about:blank" }, default);
+    }
+
+    private Task<WebLoadResult> LoadMarkup(string html, string folder, WebNavigation navigation, CancellationToken token)
+    {
+        var document = new HistoryDocument { Markup = (html, folder) };
+        bool isShown = _history.Current is { } shown && shown.Document.IsSameSource(document);
+        Load load = Begin(navigation, document, isShown, navigation.Address, token);
+        Identify(load, PageIdentity.OfMarkup(folder, HasNetwork));
         Start(load, HtmlDocument.Parse(html, _parserOptions));
         return load.Task;
     }
@@ -181,6 +243,10 @@ public sealed partial class WebPage : IDisposable
         if (IsBusy)
             return null;
         RunHeld();
+        if (_progressDue <= _host.Now)
+            TellProgress();
+        TellHistory();
+        RunRefresh();
         _sought = null;
         if (_current is not { } page)
             return null;
@@ -198,8 +264,11 @@ public sealed partial class WebPage : IDisposable
             return null;
         _stoppedUnpainted = false;
         ApplyPendingScroll();
+        ContinueRestoring(page);
         if (page.Images.Advance())
             _paintDirty = true;
+        if (_paintDirty && _layout is { } shown)
+            page.Images.WakeLazy(shown, (float)Media.ViewportWidth, (float)Media.ViewportHeight);
         if (!_paintDirty || _layout is null)
         {
             SyncEditor();
@@ -375,11 +444,17 @@ public sealed partial class WebPage : IDisposable
 
     private void Release()
     {
+        _refresh = null;
+        _restoring = null;
         CloseEditor();
-        _loading?.Cancel();
-        _loading = null;
+        CancelLoading();
         if (_current is { } page)
         {
+            if (!_disposed)
+            {
+                LeaveEntry(page);
+                KeepFields(page);
+            }
             _current = null;
             // A script that is running finds the page gone; what it still holds of it is closed once it ends.
             if (IsBusy)
@@ -404,16 +479,36 @@ public sealed partial class WebPage : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
     }
 
-    private Load Begin(string baseDirectory, string? fileName, CancellationToken cancellationToken)
+    // The document is that of a new entry of the history, which takes the place of the one shown when it is that one again.
+    private Load Begin(
+        WebNavigation navigation,
+        HistoryDocument document,
+        bool isShown,
+        string address,
+        CancellationToken cancellationToken
+    )
     {
         _loading?.Cancel();
-        var load = new Load(
-            baseDirectory,
-            fileName,
-            CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, cancellationToken)
-        );
+        HistoryEntry? known = navigation.Entry is { } entry && _history.Contains(entry) ? entry : null;
+        var load = new Load(CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token), cancellationToken)
+        {
+            Entry = known ?? new HistoryEntry(document),
+            GoesTo = known is not null,
+            ReplacesEntry = isShown || navigation.ReplacesEntry,
+            IsDownload = navigation.DownloadName is not null,
+            IsAskedByPage = navigation.Initiator is not null,
+            IsUsers = navigation.IsUsers || navigation.Initiator is null,
+            BegunAt = _host.Now,
+        };
         _loading = load;
+        SetProgress(new WebLoadProgress(WebLoadStage.Waiting, address, 0, null, 0, 0));
         return load;
+    }
+
+    private void Identify(Load load, PageIdentity identity)
+    {
+        load.Identity = identity;
+        load.Files = new PageFiles(_options, _host, identity, (asked, read) => FilesCounted(load, asked, read), load.Token);
     }
 
     // A post of a load goes on only while the page lives, the load is the latest and nobody cancelled it.
@@ -425,6 +520,8 @@ public sealed partial class WebPage : IDisposable
             || load.Token.IsCancellationRequested
         )
         {
+            if (ReferenceEquals(_loading, load))
+                CancelLoading();
             load.Cancel();
             return false;
         }
@@ -432,42 +529,36 @@ public sealed partial class WebPage : IDisposable
         {
             load.Fail(new InvalidOperationException("The host ran a post off the owner thread."));
             _loading = null;
+            SetProgress(WebLoadProgress.None);
             return false;
         }
         return true;
     }
 
-    private static ResourceLoadResult? Read(IResourceLoader loader, string location, int maxBytes, CancellationToken token)
-    {
-        if (token.IsCancellationRequested)
-            return null;
-        try
-        {
-            return loader.Load(location, maxBytes, token);
-        }
-        catch (OperationCanceledException)
-        {
-            return null;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            return ResourceLoadResult.Failed(ResourceFailure.Unreadable, e.Message);
-        }
-    }
-
     private void Start(Load load, HtmlDocument document)
     {
-        load.Document = document;
+        load.Document = load.Identity.Document = document;
+        SetProgress(
+            _progress with
+            {
+                Stage = WebLoadStage.LoadingFiles,
+                Address = load.Identity.IsWeb ? load.Identity.Address + load.Identity.Hash : _progress.Address,
+            }
+        );
+        SetReferrerPolicy(load);
         load.Styles = new StyleEngine(document, Media, load.LoadSheet, observe: true)
         {
             Meter = _meter,
+            LoadLink = load.LoadLink,
             IsReadable = load.IsReadable,
+            DocumentBase = () => load.Identity.BaseSource,
         };
         SetMotion(load);
         load.Images = new WebImageStore(
             _options,
             _host,
-            load.BaseDirectory,
+            load.Identity,
+            load.Files,
             load.Styles,
             () => Owns(load),
             layout =>
@@ -530,54 +621,98 @@ public sealed partial class WebPage : IDisposable
     // Reads the sheets the rules were built without. The page shown keeps its rules until all of them are read.
     private void ReadSheets(Load load)
     {
-        IResourceLoader loader = _options.ResourceLoader;
-        int maxBytes = _options.Limits.MaxResourceBytes;
         foreach (SheetKey key in load.TakeMissing())
         {
             WebReference resolved = load.Resolve(key);
-            _host.RunBackground(() =>
-            {
-                ResourceLoadResult? result = Read(loader, resolved.Location, maxBytes, load.Token);
-                _host.Post(() =>
+            PageIdentity identity = load.Identity;
+            bool isQuirky = load.Document.IsQuirksMode;
+            Encoding encoding = load.Document.Encoding;
+            load.Files.Read(
+                resolved,
+                key.Destination,
+                file =>
+                {
+                    bool isSheet = key.Destination == NetworkDestination.Style;
+                    string? reason = isSheet ? file.RefusalAsSheet(identity, isQuirky) : file.Reason ?? file.StatusRefusal;
+                    CssLoadedSheet? sheet = reason is null
+                        ? new CssLoadedSheet(isSheet ? file.Text(encoding) : "", file.Location)
+                        : null;
+                    return new SheetResult(sheet, resolved, reason, file.Failure) { Policy = file.ReferrerPolicy };
+                },
+                result =>
                 {
                     if (!Continue(load))
                         return;
-                    load.Add(
-                        key,
-                        result is { IsLoaded: true }
-                            ? new SheetResult(
-                                new CssLoadedSheet(key.IsSheet ? DecodeText(result.Content.Span) : "", resolved.Location),
-                                resolved,
-                                null
-                            )
-                            : new SheetResult(null, resolved, result?.Reason ?? "The file could not be read.")
-                    );
+                    if (result is { Sheet: { } read, Policy: not ReferrerPolicy.Default })
+                        identity.SheetPolicies[read.Location] = result.Policy;
+                    load.Add(key, result);
                     if (load.IsReadingSheets)
                         return;
                     if (IsLive(load))
                         load.Styles.SheetsRead();
                     else
                         LoadSheets(load);
-                });
-            });
+                },
+                key.Policy,
+                key.IsImported ? key.Source : null
+            );
         }
     }
 
     private void Complete(Load load)
     {
+        if (!load.Detach())
+        {
+            CancelLoading();
+            return;
+        }
         _loading = null;
+        load.Files.Loaded();
+        SetProgress(WebLoadProgress.None);
         CloseEditor();
-        _current?.Close();
+        Load? before = _current;
+        if (before is not null)
+        {
+            LeaveEntry(before);
+            KeepFields(before);
+            before.Close();
+        }
+        HistoryEntry entry = load.Entry;
+        // The place in it that a script or a fragment made.
+        if (load.GoesTo && !load.Identity.IsWeb)
+        {
+            load.Identity.MoveTo(entry.Location, entry.Search);
+            load.Identity.Hash = entry.Hash;
+        }
+        else
+            Locate(entry, load.Identity, null);
         _current = load;
+        Enter(load, before);
+        _restoring = null;
         _layout = null;
         _frame = null;
         _layoutStopped = null;
         _stoppedUnpainted = _isPart = false;
         _scrollX = _scrollY = 0;
         ResetInteraction(load);
+        if (load.GoesTo)
+            RestoreFields(load);
         _layoutDirty = true;
+        if (load.IsImage)
+            NameImage(load);
+        SetRefresh(load);
+        bool isRestored = load.GoesTo && entry.RestoresScroll;
+        if (isRestored)
+        {
+            SetTarget(load);
+            RestoreScroll(entry);
+        }
+        bool isThere = isRestored || ShowFirstFragment(load);
         RunScripts(load);
-        load.Finish(WebLoadResult.Loaded);
+        if (!isThere && IsLive(load))
+            ShowFirstFragment(load);
+        load.Finish(load.Result);
+        TellHistory();
     }
 
     // The document's scripts, handler attributes and unsupported elements, found once after parsing.
@@ -647,7 +782,8 @@ public sealed partial class WebPage : IDisposable
                     "stylesheet",
                     issue.Subject,
                     failed.Reference,
-                    failed.Reason
+                    failed.Reason,
+                    failed.Failure
                 );
                 CssIssueLocation at = issue.FirstLocation;
                 if (at.Source is null && at.Line > 0)
@@ -711,11 +847,10 @@ public sealed partial class WebPage : IDisposable
         {
             if (name != "src")
                 continue;
-            string baseDirectory = page.BaseOf(face.Source);
             string? location = face.Source is null ? page.FileName : page.Shown(face.Source);
             foreach (CssUrl url in Urls(value))
             {
-                WebReference resolved = WebReference.Resolve(url.Address, baseDirectory);
+                WebReference resolved = page.Identity.Resolve(url.Address, face.Source);
                 if (resolved.Kind == WebReferenceKind.Data)
                     continue;
                 (PageIssueKind kind, string message) = resolved.IsLoadable
@@ -739,18 +874,6 @@ public sealed partial class WebPage : IDisposable
                 yield return inner;
     }
 
-    // A style sheet's text: UTF-8 unless a byte order mark says UTF-16 (@charset is not read).
-    private static string DecodeText(ReadOnlySpan<byte> bytes)
-    {
-        if (bytes is [0xFE, 0xFF, ..])
-            return Encoding.BigEndianUnicode.GetString(bytes[2..]);
-        if (bytes is [0xFF, 0xFE, ..])
-            return Encoding.Unicode.GetString(bytes[2..]);
-        if (bytes is [0xEF, 0xBB, 0xBF, ..])
-            bytes = bytes[3..];
-        return Encoding.UTF8.GetString(bytes);
-    }
-
     private readonly record struct Located(
         HtmlSourcePosition At,
         PageIssueSeverity Severity,
@@ -759,18 +882,37 @@ public sealed partial class WebPage : IDisposable
         int Count
     );
 
-    // A style sheet, or a file of another kind that a link preloads, of which only whether it can be read is kept.
-    private readonly record struct SheetKey(string Href, string? Source, bool IsSheet = true);
+    // A style sheet, or a file of another kind that a link preloads, of which only whether it can be read is kept. The source
+    // is what its address starts from: the sheet that imports it, or for a link where the document was.
+    private readonly record struct SheetKey(
+        string Href,
+        string? Source,
+        bool IsImported,
+        NetworkDestination Destination = NetworkDestination.Style,
+        ReferrerPolicy? Policy = null
+    );
 
-    private sealed record SheetResult(CssLoadedSheet? Sheet, WebReference Reference, string? Reason)
+    private sealed record SheetResult(
+        CssLoadedSheet? Sheet,
+        WebReference Reference,
+        string? Reason,
+        NetworkFailure Failure = NetworkFailure.None
+    )
     {
         // The last build of the rules that asked for it.
         public int LastBuild { get; set; }
+
+        public ReferrerPolicy Policy { get; init; }
     }
 
     // One load: its document and styles while its sheets arrive, then the page's current one.
-    private sealed class Load(string baseDirectory, string? fileName, CancellationTokenSource cancellation)
+    private sealed class Load(CancellationTokenSource cancellation, CancellationToken callers)
     {
+        private readonly CancellationTokenRegistration _callers = callers.UnsafeRegister(
+            static source => ((CancellationTokenSource)source!).Cancel(),
+            cancellation
+        );
+
         private readonly TaskCompletionSource<WebLoadResult> _completion = new(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
@@ -786,11 +928,47 @@ public sealed partial class WebPage : IDisposable
         private bool _leavesSheetsOut;
         private int _releasedAt;
 
-        internal string BaseDirectory { get; } = baseDirectory;
+        // Where the document is from, known once it is there, and what its files are read through.
+        internal PageIdentity Identity { get; set; } = null!;
 
-        internal string? FileName { get; } = fileName;
+        internal PageFiles Files { get; set; } = null!;
 
-        internal string? FilePath { get; } = fileName is null ? null : Path.Combine(baseDirectory, fileName);
+        // The entry of the history that the page shows; until it has loaded the one it will have.
+        internal required HistoryEntry Entry { get; set; }
+
+        // Whether that is one the history had already, and whether a new one takes the place of the one shown.
+        internal bool GoesTo { get; init; }
+
+        internal bool ReplacesEntry { get; init; }
+
+        // A link asked for a file to save.
+        internal bool IsDownload { get; init; }
+
+        // A page led here, and not the user in the host's own window alone; and whether the user began the load, when.
+        internal bool IsAskedByPage { get; init; }
+
+        internal bool IsUsers { get; init; }
+
+        internal TimeSpan BegunAt { get; init; }
+
+        // The user has clicked or pressed a key on the page.
+        internal bool WasActivated { get; set; }
+
+        internal string? FileName => Identity.Name;
+
+        // What the server answered with; the defaults for a local page.
+        internal WebLoadResult Result { get; set; } = WebLoadResult.Loaded;
+
+        // The document's type, and whether it shows an image that is the whole page.
+        internal string ContentType { get; set; } = "text/html";
+
+        internal bool IsImage { get; set; }
+
+        // The server forbids to keep anything of the page.
+        internal bool IsUnkept { get; set; }
+
+        // The Refresh header of the server's answer.
+        internal string? Refresh { get; set; }
 
         internal CancellationToken Token { get; } = cancellation.Token;
 
@@ -832,13 +1010,27 @@ public sealed partial class WebPage : IDisposable
         // What the scan found, with each element's position in the document.
         internal List<Located> Items { get; } = [];
 
-        // The style engine asks for a linked (source null) or imported sheet while it builds its rules.
-        internal CssLoadedSheet? LoadSheet(string href, string? source) => Ask(new SheetKey(href, source));
+        // The style engine asks for a linked or an imported sheet while it builds its rules.
+        internal CssLoadedSheet? LoadSheet(string href, string? source) => Ask(new SheetKey(href, source, IsImported: true));
+
+        internal CssLoadedSheet? LoadLink(HtmlElement link, string href, string? from) =>
+            Ask(new SheetKey(href, from, IsImported: false, Policy: ReferrerPolicies.OfElement(link)));
 
         // Whether the file a link preloads can be read, or null while that is not known.
-        internal bool? IsReadable(string href)
+        internal bool? IsReadable(HtmlElement link, string href, string? from, string kind)
         {
-            CssLoadedSheet? answer = Ask(new SheetKey(href, null, IsSheet: false));
+            // A font is not shown yet, so it is not asked for either.
+            if (kind == "font" && Identity.Resolve(href, from).Kind == WebReferenceKind.Web)
+                return true;
+            NetworkDestination destination = kind switch
+            {
+                "script" => NetworkDestination.Script,
+                "image" => NetworkDestination.Image,
+                _ => NetworkDestination.Fetch,
+            };
+            CssLoadedSheet? answer = Ask(
+                new SheetKey(href, from, IsImported: false, destination, ReferrerPolicies.OfElement(link))
+            );
             return ReferenceEquals(answer, CssLoadedSheet.Pending) ? null : answer is { HasText: true };
         }
 
@@ -903,7 +1095,7 @@ public sealed partial class WebPage : IDisposable
                 }
         }
 
-        internal WebReference Resolve(SheetKey key) => WebReference.Resolve(key.Href, BaseOf(key.Source));
+        internal WebReference Resolve(SheetKey key) => Identity.Resolve(key.Href, key.Source);
 
         internal List<SheetKey> TakeMissing()
         {
@@ -914,12 +1106,6 @@ public sealed partial class WebPage : IDisposable
 
         internal SheetResult? FailedSheet(string href) =>
             Sheets.Where(pair => pair.Key.Href == href && pair.Value.Sheet is null).Select(pair => pair.Value).FirstOrDefault();
-
-        // Relative references in a sheet read from a file start from its folder; any other from the page's.
-        internal string BaseOf(string? source) =>
-            source is not null && Path.IsPathFullyQualified(source)
-                ? Path.GetDirectoryName(source) ?? BaseDirectory
-                : BaseDirectory;
 
         internal string? LocationOf(HtmlSourcePosition at) => at.IsKnown ? At(FileName, at.Line, at.Column) : FileName;
 
@@ -935,18 +1121,19 @@ public sealed partial class WebPage : IDisposable
         private static string At(string? file, int line, int column) =>
             file is null ? $"{line}:{column}" : $"{file}:{line}:{column}";
 
-        // A sheet's location as the report shows it: relative to the page's folder when inside it.
-        internal string Shown(string source)
+        internal string Shown(string source) => Identity.Shown(source);
+
+        // The page is there: its caller's token ends it no more, only Close does. False when it did so before.
+        internal bool Detach()
         {
-            if (!Path.IsPathFullyQualified(source))
-                return WebReference.Shown(source);
-            string relative = Path.GetRelativePath(BaseDirectory, source);
-            return relative.StartsWith("..", StringComparison.Ordinal) ? source : relative;
+            _callers.Dispose();
+            return !cancellation.IsCancellationRequested;
         }
 
         // A failed load has nothing left to cancel; a loaded one keeps its token for its image decodes until Close.
         internal void Finish(WebLoadResult result)
         {
+            _callers.Dispose();
             if (_completion.TrySetResult(result) && !result.IsLoaded)
                 cancellation.Dispose();
         }
@@ -957,9 +1144,11 @@ public sealed partial class WebPage : IDisposable
         {
             if (_completion.Task.IsCompleted)
                 return;
+            _callers.Dispose();
             if (!cancellation.IsCancellationRequested)
                 cancellation.Cancel();
             _completion.TrySetCanceled();
+            Files?.Close();
             Images?.Close();
             Styles?.Dispose();
         }
@@ -970,6 +1159,7 @@ public sealed partial class WebPage : IDisposable
             if (!cancellation.IsCancellationRequested)
                 cancellation.Cancel();
             cancellation.Dispose();
+            Files.Close();
             Images.Close();
             Styles.Dispose();
         }
@@ -1024,6 +1214,12 @@ public sealed record WebLoadResult(ResourceFailure Failure, string? Reason)
     /// body and disposes the answer. Then <see cref="Failure"/> is <see cref="ResourceFailure.Download"/>.
     /// </summary>
     public NetworkResponse? Download { get; init; }
+
+    /// <summary>
+    /// Gets the name to put into the save dialog for <see cref="Download"/>, from the server, the link or the address and made
+    /// safe as <see cref="WebFileDownload.SuggestedName"/> is; null without a file to save.
+    /// </summary>
+    public string? DownloadName { get; init; }
 
     internal static WebLoadResult Failed(ResourceFailure failure, string reason) => new(failure, reason);
 }

@@ -356,7 +356,7 @@ internal sealed partial class DomBindings
             bubbles: false,
             cancelable: true,
             ("message", "ResizeObserver loop completed with undelivered notifications."),
-            ("filename", Page.Address),
+            ("filename", Page.Identity.Address),
             ("error", JsValue.Null)
         );
     }

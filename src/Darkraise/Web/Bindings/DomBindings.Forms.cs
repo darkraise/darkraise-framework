@@ -70,7 +70,7 @@ internal sealed partial class DomBindings
         Reflect(button, "value");
         FieldType(button, static (_, e) => ButtonType(e));
         AddInvoker(button, "HTMLButtonElement");
-        ReflectBoolean(button, "formNoValidate", "formnovalidate");
+        AddFormOverrides(button);
         JsObject fieldset = ElementType("HTMLFieldSetElement", "fieldset");
         Reflect(fieldset, "name");
         ReflectBoolean(fieldset, "disabled");
@@ -96,6 +96,7 @@ internal sealed partial class DomBindings
         AddAnchor(ElementType("HTMLAnchorElement", "a"));
         AddImage(ElementType("HTMLImageElement", "img"));
         AddLink(ElementType("HTMLLinkElement", "link"));
+        AddBase(ElementType("HTMLBaseElement", "base"));
         AddStyle(ElementType("HTMLStyleElement", "style"));
         AddScript(ElementType("HTMLScriptElement", "script"));
         JsObject template = ElementType("HTMLTemplateElement", "template");
@@ -275,7 +276,7 @@ internal sealed partial class DomBindings
     }
 
     // HTML's listed elements: those a form counts among its own.
-    private static bool IsListed(HtmlElement element) =>
+    internal static bool IsListed(HtmlElement element) =>
         element.LocalName is "button" or "fieldset" or "input" or "object" or "output" or "select" or "textarea";
 
     // What every form control has.
@@ -381,7 +382,7 @@ internal sealed partial class DomBindings
 
     private void AddInput(JsObject p)
     {
-        ReflectBoolean(p, "formNoValidate", "formnovalidate");
+        AddFormOverrides(p);
         Reflect(p, "pattern");
         AddFormMember(p);
         AddLabels(p);
@@ -1030,14 +1031,17 @@ internal sealed partial class DomBindings
         return index < 0 ? (null, -1) : (field, index);
     }
 
-    // Forms are not sent (D11): submitting one is reported, unless a script takes its submit event.
     private void AddForm(JsObject p)
     {
         ReflectBoolean(p, "noValidate", "novalidate");
         AddValidityChecks(p);
         Reflect(p, "name");
-        Reflect(p, "action");
-        Reflect(p, "method");
+        Reflect(p, "target");
+        Reflect(p, "acceptCharset", "accept-charset");
+        ActionMember(p, "action");
+        ChoiceMember(p, "method", "method", FormMethods, isOnForm: true);
+        ChoiceMember(p, "enctype", "enctype", FormEncodings, isOnForm: true);
+        ChoiceMember(p, "encoding", "enctype", FormEncodings, isOnForm: true);
         AddControlLists();
         p.Add(Realm.SymbolIterator, Realm.ArrayValues, PropertyFlags.Hidden);
         Getter(p, "elements", static (realm, self, _) => ControlsOf(ElementWrapper(self)).AsValue());
@@ -1058,7 +1062,7 @@ internal sealed partial class DomBindings
             0,
             static (realm, self, _) =>
             {
-                Of(realm).Page.Report(PageIssueKind.Html, ReportClassification.FormNotSent);
+                Of(realm).Page.SubmitAtOnce(ElementThis(self));
                 return JsValue.Undefined;
             }
         );
@@ -1068,11 +1072,58 @@ internal sealed partial class DomBindings
             0,
             static (realm, self, arguments) =>
             {
-                Of(realm).Page.Submit(ElementThis(self), (Argument(arguments, 0).ObjectOrNull as DomNode)?.Node as HtmlElement);
+                DomBindings dom = Of(realm);
+                HtmlElement form = ElementThis(self);
+                JsValue by = Argument(arguments, 0);
+                dom.Page.Submit(form, dom.SubmitterOf(form, by, 1, "execute 'requestSubmit' on 'HTMLFormElement'"));
                 return JsValue.Undefined;
             }
         );
     }
+
+    // The first of each is what a form does whose attribute says none of them.
+    private static readonly string[] FormMethods = ["get", "post", "dialog"];
+    private static readonly string[] FormEncodings = ["application/x-www-form-urlencoded", "multipart/form-data", "text/plain"];
+
+    // What a button says in place of the form it submits.
+    private void AddFormOverrides(JsObject p)
+    {
+        ReflectBoolean(p, "formNoValidate", "formnovalidate");
+        Reflect(p, "formTarget");
+        ActionMember(p, "formAction");
+        ChoiceMember(p, "formMethod", "formmethod", FormMethods, isOnForm: false);
+        ChoiceMember(p, "formEnctype", "formenctype", FormEncodings, isOnForm: false);
+    }
+
+    // Where a form goes, in full: without the attribute to the page itself.
+    private void ActionMember(JsObject p, string name) =>
+        Getter(
+            p,
+            name,
+            (realm, self, _) => Of(realm).Absolute(ElementThis(self).GetAttributeValue(name.ToLowerInvariant()) ?? ""),
+            (realm, self, arguments) =>
+            {
+                SetAttribute(ElementThis(self), name.ToLowerInvariant(), Text(realm, Argument(arguments, 0)));
+                return JsValue.Undefined;
+            }
+        );
+
+    // An attribute that reads as one of a few words, and as none where only a button without it leaves that to its form.
+    private void ChoiceMember(JsObject p, string name, string attribute, string[] choices, bool isOnForm) =>
+        Getter(
+            p,
+            name,
+            (_, self, _) =>
+                ElementThis(self).GetAttributeValue(attribute) is { } value
+                    ? Array.Find(choices, choice => choice.Equals(value, StringComparison.OrdinalIgnoreCase)) ?? choices[0]
+                : isOnForm ? choices[0]
+                : "",
+            (realm, self, arguments) =>
+            {
+                SetAttribute(ElementThis(self), attribute, Text(realm, Argument(arguments, 0)));
+                return JsValue.Undefined;
+            }
+        );
 
     private JsObject _controlsPrototype = null!;
     private JsObject _radioListPrototype = null!;
@@ -1191,7 +1242,7 @@ internal sealed partial class DomBindings
         return null;
     }
 
-    internal static bool IsFormControl(HtmlElement e) => IsListed(e) && !(e.LocalName == "input" && InputType(e) == "image");
+    internal static bool IsFormControl(HtmlElement e) => IsListed(e) && !FormControls.IsImageButton(e);
 
     internal static List<HtmlNode> Controls(HtmlElement form) =>
         [.. Elements(RootOf(form)).Where(IsFormControl).Where(e => ReferenceEquals(FormOf(e), form))];
@@ -1279,7 +1330,7 @@ internal sealed partial class DomBindings
     {
         Heap.StepText(text.Length);
         Heap.Allocate(Heap.StringBytes(text.Length));
-        return WebAddress.Parse(text, WebAddress.Parse(Href(), null));
+        return WebAddress.Parse(text, Page.Identity.BaseAddress);
     }
 
     // An address in full; one that is none is as it is written.
@@ -1290,6 +1341,30 @@ internal sealed partial class DomBindings
         string address = ReadAddress(reference)?.ToString() ?? reference;
         Heap.Allocate(Heap.StringBytes(address.Length));
         return address;
+    }
+
+    // Its own address starts from the page's, not from itself.
+    private void AddBase(JsObject p)
+    {
+        Getter(
+            p,
+            "href",
+            static (realm, self, _) =>
+            {
+                PageIdentity page = Of(realm).Page.Identity;
+                string href = ElementThis(self).GetAttributeValue("href") ?? "";
+                Heap.StepText(href.Length);
+                string address = WebAddress.Parse(href, page.Own)?.ToString() ?? href;
+                Heap.Allocate(Heap.StringBytes(address.Length));
+                return address;
+            },
+            static (realm, self, arguments) =>
+            {
+                SetAttribute(ElementThis(self), "href", Text(realm, Argument(arguments, 0)));
+                return JsValue.Undefined;
+            }
+        );
+        Reflect(p, "target");
     }
 
     private void AddLink(JsObject p)
@@ -1356,6 +1431,20 @@ internal sealed partial class DomBindings
         Address(p, "src");
         foreach (string name in new[] { "alt", "loading", "decoding" })
             Reflect(p, name);
+        // Scripts that find these leave src out, which a page without a network shows alone.
+        if (Page.Identity.HasNetwork)
+        {
+            foreach (string name in new[] { "srcset", "sizes" })
+                Reflect(p, name);
+            Getter(
+                p,
+                "currentSrc",
+                static (realm, self, _) =>
+                    Of(realm).Page.Images.SourceOf(ElementThis(self)) is { Length: > 0 } source
+                        ? Of(realm).Page.Images.MovedAddressOf(ElementThis(self)) ?? Of(realm).Absolute(source)
+                        : ""
+            );
+        }
         ImageSide(p, "width", static size => size.Width);
         ImageSide(p, "height", static size => size.Height);
         Getter(

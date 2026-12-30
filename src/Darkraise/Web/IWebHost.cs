@@ -66,6 +66,14 @@ public interface IWebHost
     string? ShowPrompt(string message, string defaultText) => null;
 
     /// <summary>
+    /// Asks the user whether what a form sent may be sent again: the page it gave is loaded anew, by a reload or by going
+    /// back or forward. Called on the owner thread; the host may run a message loop.
+    /// </summary>
+    /// <param name="address">The address the form goes to.</param>
+    /// <returns>Whether the user agreed; false, which leaves the page shown as it is, from a host that does not ask.</returns>
+    bool ConfirmResend(string address) => false;
+
+    /// <summary>
     /// Fills bytes at random for the page's script (<c>crypto.randomUUID</c>): with the system's secure random numbers,
     /// unless a host for tests gives others.
     /// </summary>

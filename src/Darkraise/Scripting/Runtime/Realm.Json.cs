@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Darkraise.Scripting.Runtime;
 
-// JSON and structuredClone. Parsing and the reviver's walk keep their own stacks, so data of any depth reads; writing
+// JSON, the structuredClone function and DOMException. Parsing and the reviver's walk keep their own stacks, so data of any depth reads; writing
 // and cloning recurse, to a depth of 256, and a cycle is a TypeError (D10).
 internal sealed partial class Realm
 {
@@ -337,8 +337,6 @@ internal sealed partial class Realm
         }
     }
 
-    // structuredClone for plain data: primitives, plain objects (as plain objects), arrays, Map, Set, errors and the
-    // primitive wrappers. A value shared in two places stays shared in the copy.
     private void AddStructuredClone()
     {
         DomExceptionPrototype = new JsObject(ErrorPrototype(ErrorType.Error));
@@ -357,9 +355,6 @@ internal sealed partial class Realm
             }
         );
     }
-
-    // `refusal` stands before the message of a value that cannot be cloned.
-    public JsValue StructuredClone(JsValue value, string refusal) => new Cloner(this, refusal).Clone(value);
 
     private JsException DataCloneError(string message) => DomException("DataCloneError", message);
 
@@ -436,120 +431,6 @@ internal sealed partial class Realm
         ("INVALID_NODE_TYPE_ERR", 24),
         ("DATA_CLONE_ERR", 25),
     ];
-
-    private sealed class Cloner(Realm realm, string refusal)
-    {
-        private readonly Dictionary<JsObject, JsObject> _copies = new(ReferenceEqualityComparer.Instance);
-        private int _depth;
-
-        public JsValue Clone(JsValue value)
-        {
-            if (value.Tag == JsTag.Symbol)
-                throw realm.DataCloneError($"{refusal}{value} could not be cloned.");
-            if (value.ObjectOrNull is not { } source)
-                return value;
-            if (_copies.TryGetValue(source, out JsObject? done))
-                return done.AsValue();
-            if (_depth >= MaxDataDepth)
-                throw JsException.Range("Maximum call stack size exceeded");
-            Interpreter.EnsureStack();
-            Heap.Step();
-            _depth++;
-            JsObject copy = Copy(source);
-            _depth--;
-            return copy.AsValue();
-        }
-
-        // Known before what it holds is copied, so that a cycle leads back to it.
-        private T Known<T>(JsObject source, T copy)
-            where T : JsObject
-        {
-            _copies[source] = copy;
-            return copy;
-        }
-
-        private JsObject Copy(JsObject source)
-        {
-            switch (source)
-            {
-                case JsPrimitiveObject { Primitive.Tag: not JsTag.Symbol } wrapper:
-                    return Known(source, Operations.ToObject(realm, wrapper.Primitive));
-                case JsError error:
-                    return CopyError(error);
-                case JsArray array:
-                {
-                    JsArray copy = Known(source, new JsArray(realm.ArrayPrototype));
-                    copy.DefineOwnProperty("length", PropertyDescriptor.ValueOnly(array.Length));
-                    CopyProperties(source, copy);
-                    return copy;
-                }
-                case JsMap map:
-                {
-                    JsMap copy = Known(
-                        source,
-                        new JsMap(map.Table.HasValues ? realm._mapPrototype! : realm._setPrototype!, map.Table.HasValues)
-                    );
-                    var entries = new List<(JsValue, JsValue)>();
-                    var cursor = new TableCursor(map.Table);
-                    while (cursor.MoveNext(out JsValue key, out JsValue value))
-                        entries.Add((key, value));
-                    foreach ((JsValue key, JsValue value) in entries)
-                        copy.Table.Set(Clone(key), map.Table.HasValues ? Clone(value) : JsValue.Undefined);
-                    return copy;
-                }
-                case JsDate date:
-                    return Known(source, new JsDate(realm._datePrototype!, date.Time));
-                case JsRegExp regExp:
-                    return Known(source, realm.CreateRegExp(regExp.Source, regExp.Flags));
-                case JsFunction:
-                    throw realm.DataCloneError($"{refusal}{FunctionText(source.AsValue())} could not be cloned.");
-                case JsPrimitiveObject:
-                    throw realm.DataCloneError($"{refusal}{Operations.Describe(source.AsValue())} could not be cloned.");
-            }
-            if (source.GetType() != typeof(JsObject))
-                throw realm.DataCloneError($"{refusal}{Operations.Describe(source.AsValue())} could not be cloned.");
-            JsObject plain = Known(source, new JsObject(realm.ObjectPrototype));
-            CopyProperties(source, plain);
-            return plain;
-        }
-
-        private void CopyProperties(JsObject source, JsObject copy)
-        {
-            foreach (string name in EnumerableStringKeys(source))
-            {
-                // A getter before it may have deleted it.
-                if (source.TryGetOwnProperty(name, out _))
-                    copy.CreateDataProperty(name, Clone(source.Get(name)));
-            }
-        }
-
-        private JsError CopyError(JsError error)
-        {
-            JsValue name = error.Get("name");
-            ErrorType type = name.IsString
-                ? name.AsStringUnchecked switch
-                {
-                    "EvalError" => ErrorType.EvalError,
-                    "RangeError" => ErrorType.RangeError,
-                    "ReferenceError" => ErrorType.ReferenceError,
-                    "SyntaxError" => ErrorType.SyntaxError,
-                    "TypeError" => ErrorType.TypeError,
-                    "URIError" => ErrorType.UriError,
-                    _ => ErrorType.Error,
-                }
-                : ErrorType.Error;
-            JsError copy = Known(error, new JsError(realm.ErrorPrototype(type)) { Position = error.Position });
-            realm.AddStackTo(copy);
-            if (error.TryGetOwnProperty("message", out PropertyDescriptor message))
-            {
-                JsValue text = message.IsAccessor ? error.Get("message") : message.Value;
-                copy.Add("message", Operations.ToString(realm, text), PropertyFlags.Hidden);
-            }
-            if (error.HasOwnProperty("cause"))
-                copy.Add("cause", Clone(error.Get("cause")), PropertyFlags.Hidden);
-            return copy;
-        }
-    }
 }
 
 /// <summary>JSON.parse's reader: values nest through a stack of open containers, never through recursion.</summary>

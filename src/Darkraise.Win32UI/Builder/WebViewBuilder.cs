@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Builder;
 
 using Darkraise.Layout.Text;
 using Darkraise.Web;
+using Darkraise.Web.Networking;
 using Darkraise.Win32UI.Controls.Web;
 
 /// <summary>Fluent builder for <see cref="WebView"/>.</summary>
@@ -46,7 +47,21 @@ public class WebViewBuilder : ViewBuilder<WebView, WebViewBuilder>
         return this;
     }
 
-    /// <summary>Handles a link that leaves the page.</summary>
+    /// <summary>Sets what the page reaches web servers through; without it the view reads no network.</summary>
+    public WebViewBuilder Network(IPageNetwork? network)
+    {
+        Control.Network = network;
+        return this;
+    }
+
+    /// <summary>Handles a file that the view was led to, whose open answer the handler saves and disposes.</summary>
+    public WebViewBuilder OnDownloadRequested(EventHandler<WebDownloadRequestedEventArgs> handler)
+    {
+        Control.DownloadRequested += handler;
+        return this;
+    }
+
+    /// <summary>Handles a link, a form or a script that leaves the page.</summary>
     public WebViewBuilder OnNavigationRequested(EventHandler<WebNavigationEventArgs> handler)
     {
         Control.NavigationRequested += handler;

@@ -13,17 +13,20 @@ internal enum WebReferenceKind : byte
     // A blob: address of the page's own, whose bytes it has.
     Object,
 
-    // http, https, ftp, ws, wss or a scheme-relative //host reference: never requested (network access is off).
+    // An http or https address, for the page's network.
+    Web,
+
+    // http, https, ftp, ws, wss or a scheme-relative //host reference of a page without a network: never requested.
     Network,
 
-    // Any other scheme, file://host/, or a path that cannot be formed.
+    // Any other scheme, file://host/, a path that cannot be formed, or a local path that a web page names.
     Refused,
 }
 
 /// <summary>
-/// A page's reference (an <c>href</c>, a <c>src</c> or a <c>url()</c>) resolved against a base directory, as a browser
-/// resolves it from a <c>file:</c> page: backslashes are slashes, the query and fragment are dropped and escapes are
-/// decoded.
+/// A page's reference (an <c>href</c>, a <c>src</c> or a <c>url()</c>) resolved to where it is read. Against a base directory
+/// that is done as a browser does it from a <c>file:</c> page: backslashes are slashes, the query and fragment are dropped
+/// and escapes are decoded. A web address is written as a browser writes it, without its fragment.
 /// </summary>
 internal readonly record struct WebReference(WebReferenceKind Kind, string Location, string? Reason)
 {
@@ -38,7 +41,50 @@ internal readonly record struct WebReference(WebReferenceKind Kind, string Locat
         "wss",
     };
 
-    internal bool IsLoadable => Kind is WebReferenceKind.Local or WebReferenceKind.Data or WebReferenceKind.Object;
+    private const string NetworkOff = "network access is off";
+    private const string OtherComputer = "A file on another computer (file://host/) is not read.";
+
+    internal bool IsLoadable =>
+        Kind is WebReferenceKind.Local or WebReferenceKind.Data or WebReferenceKind.Object or WebReferenceKind.Web;
+
+    /// <summary>Resolves a reference of a page.</summary>
+    /// <param name="reference">The reference as written.</param>
+    /// <param name="from">What a relative one starts from.</param>
+    /// <param name="isWebPage">Whether the page is of a web server, and so reads no local file.</param>
+    /// <param name="hasNetwork">Whether the page may ask web servers.</param>
+    internal static WebReference Resolve(string reference, ReferenceBase from, bool isWebPage, bool hasNetwork)
+    {
+        string trimmed = WebAddress.Unbroken(reference.Trim(' ', '\t', '\n', '\f', '\r'));
+        if (trimmed.Length == 0)
+            return Refuse("The reference is empty.");
+        string? scheme = SchemeOf(trimmed);
+        if (scheme is not null && scheme.Equals("data", StringComparison.OrdinalIgnoreCase))
+            return new(WebReferenceKind.Data, trimmed, null);
+        if (!isWebPage && (from.Folder is not null || scheme is not null))
+        {
+            WebReference local = Resolve(trimmed, from.Folder ?? "/");
+            if (local.Kind != WebReferenceKind.Network || !hasNetwork)
+                return local;
+            // From a file: page the scheme that //host/ goes without is file.
+            return scheme is null ? Refuse(OtherComputer) : Of(WebAddress.Parse(trimmed, null), isWebPage, hasNetwork);
+        }
+        return Of(WebAddress.Parse(trimmed, from.Address), isWebPage, hasNetwork);
+    }
+
+    private static WebReference Of(WebAddress? address, bool isWebPage, bool hasNetwork) =>
+        address switch
+        {
+            null => Refuse("The address is not valid."),
+            { Scheme: "http" or "https" } => hasNetwork
+                ? new(WebReferenceKind.Web, (address with { Fragment = null }).ToString(), null)
+                : new(WebReferenceKind.Network, address.ToString(), NetworkOff),
+            { Scheme: "file" } when isWebPage => Refuse("A page of a web server reads no file of this computer."),
+            _ => Refuse($"The {address.Scheme}: scheme is not supported."),
+        };
+
+    internal static bool IsWebAddress(string location) =>
+        location.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+        || location.StartsWith("http://", StringComparison.OrdinalIgnoreCase);
 
     internal static WebReference Resolve(string reference, string baseDirectory)
     {
@@ -50,7 +96,7 @@ internal readonly record struct WebReference(WebReferenceKind Kind, string Locat
             if (scheme.Equals("data", StringComparison.OrdinalIgnoreCase))
                 return new(WebReferenceKind.Data, trimmed, null);
             if (NetworkSchemes.Contains(scheme))
-                return new(WebReferenceKind.Network, trimmed, "network access is off");
+                return new(WebReferenceKind.Network, trimmed, NetworkOff);
             if (!scheme.Equals("file", StringComparison.OrdinalIgnoreCase))
                 return Refuse($"The {scheme.ToLowerInvariant()}: scheme is not supported.");
             return FileUrl(trimmed[(scheme.Length + 1)..].Replace('\\', '/'), baseDirectory);
@@ -58,7 +104,7 @@ internal readonly record struct WebReference(WebReferenceKind Kind, string Locat
         // Decoded before the network test, so %2F%2Fhost/ is a network reference too.
         string path = FromDrive(Decode(StripQuery(trimmed.Replace('\\', '/'))).Replace('\\', '/'));
         if (path.StartsWith("//", StringComparison.Ordinal))
-            return new(WebReferenceKind.Network, trimmed, "network access is off");
+            return new(WebReferenceKind.Network, trimmed, NetworkOff);
         return Local(path, baseDirectory);
     }
 
@@ -74,7 +120,7 @@ internal readonly record struct WebReference(WebReferenceKind Kind, string Locat
             int slash = rest.IndexOf('/', 2);
             string host = slash < 0 ? rest[2..] : rest[2..slash];
             if (host.Length > 0 && !host.Equals("localhost", StringComparison.OrdinalIgnoreCase))
-                return Refuse("A file on another computer (file://host/) is not read.");
+                return Refuse(OtherComputer);
             rest = slash < 0 ? "/" : rest[slash..];
         }
         // Again after decoding, which brings escaped backslashes back.

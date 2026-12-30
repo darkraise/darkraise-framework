@@ -229,7 +229,7 @@ internal sealed partial class DomBindings
             static (_, self, arguments) =>
                 (int)PositionOf(NodeArgument(arguments, 0, "compareDocumentPosition", "Node"), This(self).Node)
         );
-        Getter(p, "baseURI", static (realm, self, _) => This(self).Dom.Href());
+        Getter(p, "baseURI", static (_, self, _) => This(self).Dom.BaseUri());
     }
 
     private JsValue Copy(HtmlNode node, bool deep)

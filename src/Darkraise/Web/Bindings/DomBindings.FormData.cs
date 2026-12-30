@@ -10,11 +10,12 @@ internal sealed partial class DomBindings
 {
     // The forms whose data is being collected (HTML's constructing entry list flag).
     private readonly HashSet<HtmlElement> _collecting = new(ReferenceEqualityComparer.Instance);
+    private JsObject _formDataPrototype = null!;
     private JsObject _formDataIteratorPrototype = null!;
 
     private void AddFormData()
     {
-        var p = new JsObject(Realm.ObjectPrototype);
+        JsObject p = _formDataPrototype = new JsObject(Realm.ObjectPrototype);
         _formDataIteratorPrototype = new JsObject(Realm.IteratorPrototype);
         Realm.AddIteratorPrototype(_formDataIteratorPrototype, "FormData Iterator");
         Interface(
@@ -28,8 +29,7 @@ internal sealed partial class DomBindings
                     return made.AsValue();
                 if ((given.ObjectOrNull as DomNode)?.Node is not HtmlElement { LocalName: "form", Foreign: null } form)
                     throw JsException.Type("Failed to construct 'FormData': parameter 1 is not of type 'HTMLFormElement'.");
-                Collect(made, form, SubmitterOf(form, Argument(arguments, 1)));
-                return made.AsValue();
+                return Collect(made, form, SubmitterOf(form, Argument(arguments, 1), 2, "construct 'FormData'")).AsValue();
             }
         );
         Method(p, "append", 2, static (realm, self, arguments) => Of(realm).PutEntry(self, arguments, "append"));
@@ -138,38 +138,33 @@ internal sealed partial class DomBindings
     private JsValue NewFile(ReadOnlyMemory<byte> bytes, string type, string name, double? lastModified) =>
         new DomFile(_filePrototype, bytes, type, name, lastModified ?? Realm.WallClock().ToUnixTimeMilliseconds()).AsValue();
 
-    private HtmlElement? SubmitterOf(HtmlElement form, JsValue given)
+    // The button that a script says submits a form; doing what is for the errors' words.
+    private HtmlElement? SubmitterOf(HtmlElement form, JsValue given, int parameter, string doing)
     {
         if (given.IsUndefined || given.IsNull)
             return null;
         if ((given.ObjectOrNull as DomNode)?.Node is not HtmlElement submitter)
-            throw JsException.Type("Failed to construct 'FormData': parameter 2 is not of type 'HTMLElement'.");
-        if (!FormControls.Submits(submitter) && !IsImageButton(submitter))
-            throw JsException.Type("Failed to construct 'FormData': The specified element is not a submit button.");
+            throw JsException.Type($"Failed to {doing}: parameter {parameter} is not of type 'HTMLElement'.");
+        if (!FormControls.Submits(submitter))
+            throw JsException.Type($"Failed to {doing}: The specified element is not a submit button.");
         return ReferenceEquals(FormOf(submitter), form)
             ? submitter
             : throw Realm.DomException(
                 "NotFoundError",
-                "Failed to construct 'FormData': The specified element is not owned by this form element."
+                $"Failed to {doing}: The specified element is not owned by this form element."
             );
     }
 
-    private static bool IsImageButton(HtmlElement element) => element.LocalName == "input" && InputType(element) == "image";
-
-    // What the form would send (HTML §4.10.22.4), which its formdata event may change.
-    private void Collect(DomFormData data, HtmlElement form, HtmlElement? submitter)
+    // What the form would send, which its formdata event may change.
+    private DomFormData Collect(DomFormData data, HtmlElement form, HtmlElement? submitter)
     {
         if (!_collecting.Add(form))
             throw Realm.DomException("InvalidStateError", "Failed to construct 'FormData': The form is constructing entry list.");
         try
         {
-            foreach (HtmlElement control in Elements(RootOf(form)).Where(IsListed))
-            {
-                Heap.Step();
-                if (ReferenceEquals(FormOf(control), form) && !FormStates.IsDisabled(control))
-                    AddEntries(data, control, submitter);
-            }
-            Fire(form, EventInterface.FormData, "formdata", bubbles: true, cancelable: false, ("formData", data.AsValue()));
+            var source = new FormEntrySource { FieldOf = Page.FieldOf, Layout = Page.Layout };
+            Offer(form, data, FormSubmissionEntries.Of(form, submitter, source));
+            return data;
         }
         finally
         {
@@ -177,66 +172,35 @@ internal sealed partial class DomBindings
         }
     }
 
-    private void AddEntries(DomFormData data, HtmlElement control, HtmlElement? submitter)
+    // What a form sends after its formdata event; null while that event of the same form is heard.
+    internal List<FormEntry>? EntriesOf(HtmlElement form, HtmlElement? submitter, FormEntrySource source)
     {
-        string name = control.GetAttributeValue("name") ?? "";
-        if (ReferenceEquals(control, submitter) && IsImageButton(control))
+        if (!_collecting.Add(form))
+            return null;
+        try
         {
-            // Where the user clicked it, which a script's data has none of.
-            string prefix = name.Length == 0 ? "" : name + ".";
-            Add(prefix + "x", "0");
-            Add(prefix + "y", "0");
-            return;
+            List<FormEntry> entries = FormSubmissionEntries.Of(form, submitter, source);
+            if (!Hears(form, "formdata"))
+                return entries;
+            var data = new DomFormData(_formDataPrototype);
+            Offer(form, data, entries);
+            return data.Entries.ConvertAll(static entry =>
+                entry.Value.ObjectOrNull is DomFile file
+                    ? new FormEntry(entry.Name, file.Name, new FormFile(file.Type, file.Bytes))
+                    : new FormEntry(entry.Name, entry.Value.AsString())
+            );
         }
-        if (name.Length == 0)
-            return;
-        switch (control.LocalName)
+        finally
         {
-            case "select":
-                foreach (HtmlElement option in SelectedOptions(control).Cast<HtmlElement>())
-                {
-                    Heap.Step();
-                    if (!FormStates.IsDisabled(option))
-                        Add(name, FormFieldState.OptionValue(option));
-                }
-                return;
-            case "textarea":
-                Add(name, Page.FieldOf(control)?.Value ?? "");
-                return;
-            case "button":
-                if (ReferenceEquals(control, submitter))
-                    Add(name, control.GetAttributeValue("value") ?? "");
-                return;
-            case "input":
-                break;
-            default:
-                return;
+            _collecting.Remove(form);
         }
-        switch (InputType(control))
-        {
-            case "button" or "reset" or "image":
-                return;
-            case "submit":
-                if (ReferenceEquals(control, submitter))
-                    Add(name, control.GetAttributeValue("value") ?? "");
-                return;
-            case "checkbox" or "radio":
-                if (Page.FieldOf(control) is { IsChecked: true })
-                    Add(name, control.GetAttributeValue("value") ?? "on");
-                return;
-            case "file":
-                // No file can be chosen here.
-                data.Append(name, NewFile(ReadOnlyMemory<byte>.Empty, "application/octet-stream", "", null));
-                return;
-            case "hidden" when name.Equals("_charset_", StringComparison.OrdinalIgnoreCase):
-                Add(name, "UTF-8");
-                return;
-            default:
-                Add(name, InputValue(Wrap(control)));
-                return;
-        }
+    }
 
-        void Add(string name, string value) => data.Append(WellFormed(Realm, name), WellFormed(Realm, value));
+    private void Offer(HtmlElement form, DomFormData data, List<FormEntry> entries)
+    {
+        foreach ((string name, string value, FormFile? file) in entries)
+            data.Append(name, file is null ? value : NewFile(file.Bytes, file.Type, value, null));
+        Fire(form, EventInterface.FormData, "formdata", bubbles: true, cancelable: false, ("formData", data.AsValue()));
     }
 }
 

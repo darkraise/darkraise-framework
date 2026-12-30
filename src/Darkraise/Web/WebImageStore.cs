@@ -16,6 +16,7 @@ using Darkraise.Layout.Painting;
 using Darkraise.Scripting.Runtime;
 using Darkraise.Text.Html.Core;
 using Darkraise.Web.Bindings;
+using Darkraise.Web.Networking;
 
 namespace Darkraise.Web;
 
@@ -73,7 +74,8 @@ public sealed class WebImageStore
     private const string TooLargeSvg = "too large";
     private readonly WebPageOptions _options;
     private readonly IWebHost _host;
-    private readonly string _baseDirectory;
+    private readonly PageIdentity _page;
+    private readonly PageFiles _files;
     private readonly StyleEngine _styles;
     private readonly CancellationToken _token;
     private readonly Func<bool> _alive;
@@ -96,7 +98,8 @@ public sealed class WebImageStore
     internal WebImageStore(
         WebPageOptions options,
         IWebHost host,
-        string baseDirectory,
+        PageIdentity page,
+        PageFiles files,
         StyleEngine styles,
         Func<bool> alive,
         Action<bool> changed,
@@ -107,7 +110,8 @@ public sealed class WebImageStore
         _svgText = new SvgTextOutlines(options.TextMeasurer);
         _svgTargets = new SvgTargets(styles);
         _host = host;
-        _baseDirectory = baseDirectory;
+        _page = page;
+        _files = files;
         _styles = styles;
         _token = token;
         _alive = alive;
@@ -176,8 +180,9 @@ public sealed class WebImageStore
         _document = document;
         foreach (HtmlElement element in ConnectedImages())
         {
-            string source = element.GetAttributeValue("src")!;
-            _requested.Add(element, new Request(source, EntryOf(source, element)));
+            if (Waits(element))
+                continue;
+            _requested.Add(element, new Request(KeyOf(element), EntryOf(element)));
             _named.Add(element);
         }
         if (_headersPending == 0)
@@ -187,7 +192,9 @@ public sealed class WebImageStore
     // The images in the document that name a source, an empty one too.
     private IEnumerable<HtmlElement> ConnectedImages() =>
         _document?.DocumentElement is { } root
-            ? root.DescendantElements().Prepend(root).Where(element => IsImage(element) && element.HasAttribute("src"))
+            ? root.DescendantElements()
+                .Prepend(root)
+                .Where(element => IsImage(element) && (element.HasAttribute("src") || SourceOf(element) is not null))
             : [];
 
     // Past these an image's source is not looked up any more until older ones are given back: a script can name another
@@ -205,7 +212,7 @@ public sealed class WebImageStore
     private readonly ConditionalWeakTable<HtmlElement, Request> _requested = [];
     private readonly List<HtmlElement> _named = [];
 
-    private sealed record Request(string Source, Entry Entry)
+    private sealed record Request(string Key, Entry Entry)
     {
         public bool IsSettled { get; set; }
     }
@@ -241,17 +248,78 @@ public sealed class WebImageStore
     // load event, whether it is drawn or not. One that only moves in the document is not asked for again.
     internal void Ask(HtmlElement element, bool again)
     {
-        if (_closed || !IsImage(element) || element.GetAttributeValue("src") is not { } source)
+        if (_closed || !IsImage(element))
             return;
-        if (_requested.TryGetValue(element, out Request? known) && known.Source == source && !(again && known.IsSettled))
+        _next.Remove(element);
+        ChooseAgain(element, again);
+        if (Waits(element) || SourceOf(element) is null)
             return;
-        Entry entry = EntryOf(source, element);
-        var request = new Request(source, entry);
+        string key = KeyOf(element);
+        if (_requested.TryGetValue(element, out Request? known) && known.Key == key && !(again && known.IsSettled))
+            return;
+        Entry entry = EntryOf(element);
+        AskFor(element, key, entry);
+    }
+
+    private void AskFor(HtmlElement element, string key, Entry entry)
+    {
+        var request = new Request(key, entry);
         _requested.AddOrUpdate(element, request);
         if (entry.Status == Status.Reading)
             entry.Waiting.Add(element);
         else
             Settle(element, request);
+    }
+
+    // The images with loading=lazy that were not near the viewport yet, and those that were: none waits twice.
+    private readonly HashSet<HtmlElement> _lazy = new(ReferenceEqualityComparer.Instance);
+    private readonly ConditionalWeakTable<HtmlElement, object> _woken = [];
+
+    // As Chrome does on a fast connection.
+    private const float LazyMargin = 1250;
+
+    // A page without scripts reads its images at once, as in Chrome: when they are asked for would tell where the user is.
+    private bool Waits(HtmlElement element)
+    {
+        if (
+            _options is { Network: not null, RunsScripts: true }
+            && element.LocalName == "img"
+            && "lazy".Equals(element.GetAttributeValue("loading"), StringComparison.OrdinalIgnoreCase)
+            && !_woken.TryGetValue(element, out _)
+            && !(_requested.TryGetValue(element, out Request? known) && known.Key == KeyOf(element))
+        )
+        {
+            // One that is nowhere in the page is asked for when it comes there.
+            if (IsConnected(element))
+                _lazy.Add(element);
+            return true;
+        }
+        _lazy.Remove(element);
+        return false;
+    }
+
+    // Asks for the images that wait and are near the viewport now.
+    internal void WakeLazy(DocumentLayout layout, float width, float height)
+    {
+        if (_lazy.Count == 0 || _closed)
+            return;
+        foreach (HtmlElement element in _lazy.ToList())
+        {
+            if (!IsConnected(element))
+                _lazy.Remove(element);
+            else if (
+                layout.BorderBox(element) is { } box
+                && box.X <= width + LazyMargin
+                && box.Right >= -LazyMargin
+                && box.Y <= height + LazyMargin
+                && box.Bottom >= -LazyMargin
+            )
+            {
+                _woken.AddOrUpdate(element, element);
+                _lazy.Remove(element);
+                Ask(element, again: false);
+            }
+        }
     }
 
     // Tells of the images the document came with, whose headers were read before its scripts ran.
@@ -273,32 +341,120 @@ public sealed class WebImageStore
 
     // Whether an image names the source it was asked for with, and was not given it again since.
     private bool IsLatest(HtmlElement element, Request request) =>
-        _requested.TryGetValue(element, out Request? latest)
-        && ReferenceEquals(latest, request)
-        && element.GetAttributeValue("src") == request.Source;
+        _requested.TryGetValue(element, out Request? latest) && ReferenceEquals(latest, request) && KeyOf(element) == request.Key;
 
     // HTML §4.8.4.3: an empty source fails without a read, and without a line in the report.
     private readonly Entry _empty;
 
-    private Entry EntryOf(string source, HtmlElement element) => source.Length == 0 ? _empty : Lookup(source, element);
+    private Entry EntryOf(HtmlElement element) => EntryOf(element, ChoiceOf(element));
+
+    private Entry EntryOf(HtmlElement element, ImageChoice choice) =>
+        choice.Source is { Length: > 0 } source ? Lookup(source, element, choice.From, isBackground: false) : _empty;
+
+    private string KeyOf(HtmlElement element) => KeyOf(ChoiceOf(element));
+
+    private static string KeyOf(ImageChoice choice) => Key(choice.Source ?? "", choice.From);
 
     // The entry of an image's source; one given back is still known to the images that asked for it.
     private Entry? Known(HtmlElement element) =>
-        element.GetAttributeValue("src") is not { Length: > 0 } source ? null
-        : _bySource.TryGetValue(source, out Entry? entry) ? entry
-        : _requested.TryGetValue(element, out Request? request) && request.Source == source ? request.Entry
+        SourceOf(element) is not { Length: > 0 } || KeyOf(element) is not { } key ? null
+        : _bySource.TryGetValue(key, out Entry? entry) ? entry
+        : _requested.TryGetValue(element, out Request? request) && request.Key == key ? request.Entry
         : null;
 
     // Whether an image has no source, or its header was read or failed.
     internal bool IsComplete(HtmlElement element) =>
-        element.GetAttributeValue("src") is not { Length: > 0 } || Known(element) is { } entry && entry.Status != Status.Reading;
+        SourceOf(element) is not { Length: > 0 } || Known(element) is { } entry && entry.Status != Status.Reading;
 
     // The natural size layout gives an img or input type=image element, upright, in CSS pixels.
-    internal ImageSize? SizeOf(HtmlElement element) => Known(element)?.Size;
+    internal ImageSize? SizeOf(HtmlElement element) =>
+        Known(element)?.Size is not { } size ? null
+        : ChoiceOf(element).Density is > 0 and not 1 and var density ? new(size.Width / density, size.Height / density)
+        : size;
+
+    // Which of its files each image shows, chosen when it is first asked for and again when a script changes it.
+    private readonly ConditionalWeakTable<HtmlElement, StrongBox<ImageChoice>> _choices = [];
+
+    // A page without a network shows an image's src: a page saved to disk has that beside it, and its srcset on the web.
+    private ImageChoice ChoiceOf(HtmlElement element)
+    {
+        if (_options.Network is null)
+            return new ImageChoice(element.GetAttributeValue("src"));
+        if (!_choices.TryGetValue(element, out StrongBox<ImageChoice>? choice))
+            _choices.Add(element, choice = new StrongBox<ImageChoice>(Choose(element, _page.BaseSource)));
+        return choice.Value;
+    }
+
+    private ImageChoice Choose(HtmlElement element, string? from) =>
+        ImageCandidates.Choose(element, _styles.Media) with
+        {
+            From = from,
+        };
+
+    // An image that is not given its source anew keeps what that started from when it was, as in Chrome.
+    private void ChooseAgain(HtmlElement element, bool isGiven)
+    {
+        if (_options.Network is null)
+            return;
+        ImageChoice choice = Choose(element, _page.BaseSource);
+        if (!isGiven && _choices.TryGetValue(element, out StrongBox<ImageChoice>? known) && known.Value.Source == choice.Source)
+            choice = choice with { From = known.Value.From };
+        _choices.AddOrUpdate(element, new StrongBox<ImageChoice>(choice));
+    }
+
+    // The images that a new size of the window gives another file, while its header is read: the one before stays until then.
+    private readonly Dictionary<HtmlElement, (ImageChoice Choice, Entry Entry)> _next = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The window has another size or resolution: the images with several files choose again.</summary>
+    internal void MediaChanged()
+    {
+        if (_options.Network is null || _closed)
+            return;
+        foreach (HtmlElement element in ConnectedImages())
+        {
+            if (!_choices.TryGetValue(element, out StrongBox<ImageChoice>? known))
+                continue;
+            ImageChoice choice = Choose(element, known.Value.From);
+            _next.Remove(element);
+            if (choice.Source == known.Value.Source || !_requested.TryGetValue(element, out _))
+            {
+                known.Value = choice;
+                continue;
+            }
+            Entry entry = EntryOf(element, choice);
+            if (entry.Status == Status.Reading)
+                _next[element] = (choice, entry);
+            else
+                Switch(element, choice, entry);
+        }
+    }
+
+    private void Switch(HtmlElement element, ImageChoice choice, Entry entry)
+    {
+        if (entry.Status == Status.Broken)
+            return;
+        _choices.AddOrUpdate(element, new StrongBox<ImageChoice>(choice));
+        AskFor(element, KeyOf(choice), entry);
+        _changed(true);
+    }
+
+    // The reference to the file an image shows; empty for a src that is, null for an image that names none.
+    internal string? SourceOf(HtmlElement element) => ChoiceOf(element).Source;
+
+    // The address an image's file has though a script moved the document since; null while it is what the source names now.
+    internal string? MovedAddressOf(HtmlElement element) =>
+        ChoiceOf(element) is { Source: { Length: > 0 } source, From: { } from } && from != _page.BaseSource
+            ? _page.Resolve(source, from) is { Kind: WebReferenceKind.Web } file
+                ? file.Location
+                : null
+            : null;
 
     // The natural size of a background layer's image: its header is read when a paint first meets it, which brings a new layout.
     internal ImageSize? BackgroundSize(CssUrl url, HtmlElement? element) =>
-        element is null || _closed || url.Address.Length == 0 || Lookup(url.Address, element, url.Sheet) is not { } entry
+        element is null
+        || _closed
+        || url.Address.Length == 0
+        || Lookup(url.Address, element, url.Sheet, isBackground: true) is not { } entry
             ? null
             : entry.Size;
 
@@ -495,6 +651,7 @@ public sealed class WebImageStore
         foreach (Entry entry in _entries)
             Drop(entry);
         _waiting.Clear();
+        _next.Clear();
     }
 
     private static bool IsImage(HtmlElement element) =>
@@ -511,11 +668,14 @@ public sealed class WebImageStore
     {
         if (item.Source.Length == 0)
             return item.Element is { } element ? _inline.GetValueOrDefault(element) : null;
+        if (_options.Network is not null && !item.IsBackground && item.Element is { } image)
+            return Known(image);
         return _bySource.GetValueOrDefault(Key(item.Source, item.Sheet));
     }
 
-    // A source names the same file wherever it stands in the document, and another one in a sheet of another folder.
-    private static string Key(string source, string? sheet) => sheet is null ? source : $"{sheet}\n{source}";
+    // A source names the same file wherever it stands in the document, and another one where it starts from another folder:
+    // in a sheet of that, or once a script has moved the document.
+    private static string Key(string source, string? from) => from is null ? source : $"{from}\n{source}";
 
     private Entry? EntryFor(ImageItem item)
     {
@@ -525,13 +685,15 @@ public sealed class WebImageStore
             return null;
         if (item.Source.Length == 0)
             return Inline(element, item.Clip);
-        return Lookup(item.Source, element);
+        if (_lazy.Contains(element))
+            return null;
+        return SourceOf(element) is { Length: > 0 } ? EntryOf(element) : null;
     }
 
     // The entry of a source; a source first met here (a later DOM change) has its header read, then a new layout.
-    private Entry Lookup(string source, HtmlElement element, string? sheet = null)
+    private Entry Lookup(string source, HtmlElement element, string? from, bool isBackground)
     {
-        string key = Key(source, sheet);
+        string key = Key(source, from);
         if (_bySource.TryGetValue(key, out Entry? known))
         {
             known.Met = _paints;
@@ -547,9 +709,9 @@ public sealed class WebImageStore
         _sourceText += key.Length;
         // An image the store let go of keeps what it was given, also once its object URL is revoked.
         if (
-            sheet is null
+            !isBackground
             && _requested.TryGetValue(element, out Request? request)
-            && request.Source == source
+            && request.Key == key
             && request.Entry is { Object: not null, IsDropped: true } kept
         )
         {
@@ -564,18 +726,20 @@ public sealed class WebImageStore
             given is not null ? new WebReference(WebReferenceKind.Object, address!, null)
             : address is not null
                 ? new WebReference(WebReferenceKind.Refused, "", "The object URL was never made by this page, or it was revoked.")
-            : WebReference.Resolve(
-                source,
-                sheet is not null && Path.IsPathFullyQualified(sheet)
-                    ? Path.GetDirectoryName(sheet) ?? _baseDirectory
-                    : _baseDirectory
-            );
+            : _page.Resolve(source, from);
         if (resolved.IsLoadable && _byLocation.TryGetValue(resolved.Location, out Entry? shared))
         {
             shared.Met = _paints;
             return _bySource[key] = shared;
         }
-        var entry = new Entry(source, element, resolved.Location) { Met = _paints, Object = given };
+        var entry = new Entry(source, element, resolved.Location)
+        {
+            Met = _paints,
+            Object = given,
+            Kind = resolved.Kind,
+            IsBackground = isBackground,
+            Sheet = isBackground ? from : null,
+        };
         _entries.Add(entry);
         _bySource[key] = entry;
         if (!resolved.IsLoadable)
@@ -598,7 +762,7 @@ public sealed class WebImageStore
     {
         HashSet<Entry> named = new(ReferenceEqualityComparer.Instance);
         foreach (HtmlElement element in ConnectedImages())
-            if (_bySource.TryGetValue(element.GetAttributeValue("src")!, out Entry? entry))
+            if (_bySource.TryGetValue(KeyOf(element), out Entry? entry))
                 named.Add(entry);
         foreach (Entry entry in _entries)
         {
@@ -642,24 +806,23 @@ public sealed class WebImageStore
 
     private void ReadHeader(Entry entry)
     {
-        IResourceLoader loader = _options.ResourceLoader;
         int maxBytes = _options.Limits.MaxResourceBytes;
         CancellationToken token = _token;
-        string location = entry.Location;
-        ResourceLoadResult? known = entry.Object;
-        _host.RunBackground(() =>
-        {
-            Header header;
-            try
+        Read(
+            entry,
+            file =>
             {
-                header = ReadHeader(loader, location, known, maxBytes, token);
-            }
-            // An exception that leaves background work ends the process. After a cancellation nobody reads the header.
-            catch (Exception e)
-            {
-                header = new Header(null, null, null, 1, Sentence(e.Message), null, null);
-            }
-            _host.Post(() =>
+                try
+                {
+                    return ReadHeader(file, maxBytes, token);
+                }
+                // An exception that leaves background work ends the process. After a cancellation nobody reads the header.
+                catch (Exception e)
+                {
+                    return new Header(null, null, null, 1, Sentence(e.Message), null, null);
+                }
+            },
+            header =>
             {
                 if (!Alive())
                     return;
@@ -668,11 +831,41 @@ public sealed class WebImageStore
                     if (_requested.TryGetValue(element, out Request? request) && ReferenceEquals(request.Entry, entry))
                         Settle(element, request);
                 entry.Waiting.Clear();
+                foreach ((HtmlElement element, (ImageChoice choice, Entry next)) in _next)
+                    if (ReferenceEquals(next, entry))
+                    {
+                        _next.Remove(element);
+                        Switch(element, choice, entry);
+                    }
                 if (--_headersPending == 0)
                     Finish();
                 else
                     _changed(true);
-            });
+            }
+        );
+    }
+
+    // An object URL has its bytes already.
+    private void Read<T>(Entry entry, Func<PageFile, T> work, Action<T> done, bool isLast = false)
+    {
+        if (entry.Object is not { } known)
+        {
+            _files.Read(
+                entry.File,
+                NetworkDestination.Image,
+                work,
+                done,
+                entry.IsBackground ? null : ReferrerPolicies.OfElement(entry.Element),
+                entry.Sheet,
+                isLast
+            );
+            return;
+        }
+        PageFile file = PageFile.Of(entry.Location, known);
+        _host.RunBackground(() =>
+        {
+            T made = work(file);
+            _host.Post(() => done(made));
         });
     }
 
@@ -688,22 +881,13 @@ public sealed class WebImageStore
 
     private bool Alive() => !_closed && _alive();
 
-    private static Header ReadHeader(
-        IResourceLoader loader,
-        string location,
-        ResourceLoadResult? known,
-        int maxBytes,
-        CancellationToken token
-    )
+    private static Header ReadHeader(PageFile read, int maxBytes, CancellationToken token)
     {
-        ResourceLoadResult? read = known ?? Read(loader, location, maxBytes, token);
-        if (read is null)
-            return new Header(null, null, null, 1, null, null, "The file could not be read.");
-        if (!read.IsLoaded)
-            return new Header(null, null, null, 1, null, null, read.Reason ?? "The file could not be read.");
+        if (read.Reason is { } reason)
+            return new Header(null, null, null, 1, null, null, reason, read.Failure);
         if (read.Content.Length > maxBytes)
             return new Header(null, null, null, 1, null, null, $"The image is larger than {maxBytes} bytes.");
-        if (IsSvg(location, read.MediaType))
+        if (IsSvg(read))
         {
             SvgSanitized sanitized = SvgSanitizer.Sanitize(read.Content.Span);
             if (sanitized.Document is null)
@@ -722,7 +906,7 @@ public sealed class WebImageStore
         {
             ImageInfo info = Codecs.Identify(
                 ByteSource.FromMemory(read.Content),
-                extensionHint: Extension(location),
+                extensionHint: Extension(read.Location),
                 cancellationToken: token
             );
             ImageSize size = info.Orientation >= 5 ? new(info.Height, info.Width) : new(info.Width, info.Height);
@@ -730,7 +914,7 @@ public sealed class WebImageStore
         }
         catch (FileFormatException e)
         {
-            return new Header(null, null, null, 1, Undecodable(e), null, null);
+            return new Header(null, null, null, 1, Undecodable(e), null, read.StatusRefusal);
         }
     }
 
@@ -738,14 +922,7 @@ public sealed class WebImageStore
     {
         if (header.ReadFailure is { } reason)
         {
-            entry.Fail(
-                ReportClassification.Unloaded(
-                    "image",
-                    entry.Source,
-                    new WebReference(WebReferenceKind.Local, entry.Location, null),
-                    reason
-                )
-            );
+            entry.Fail(ReportClassification.Unloaded("image", entry.Source, entry.File, reason, header.NetworkFailure));
             return;
         }
         if (header.Svg is { } sanitized)
@@ -1030,17 +1207,23 @@ public sealed class WebImageStore
     {
         Job job = entry.IsSvg
             ? new Job(entry.Location, entry.Orientation, false, entry.Wanted, entry.SvgDocument, entry.SvgInfo, 0)
-            : new Job(entry.Location, entry.Orientation, entry.Animated, Target(entry, entry.Wanted), null, null, maxFrameBytes)
-            {
-                Object = entry.Object,
-            };
-        IResourceLoader loader = _options.ResourceLoader;
+            : new Job(entry.Location, entry.Orientation, entry.Animated, Target(entry, entry.Wanted), null, null, maxFrameBytes);
         ISvgRasterizer? rasterizer = _options.SvgRasterizer;
         WebLimits limits = _options.Limits;
         CancellationToken token = _token;
+        if (!entry.IsSvg)
+        {
+            Read(
+                entry,
+                file => Decode(job, file, null, limits, token),
+                result => Finished(entry, job, result, reserved),
+                isLast: true
+            );
+            return;
+        }
         _host.RunBackground(() =>
         {
-            Decoded result = Decode(job, loader, rasterizer, limits, token);
+            Decoded result = Decode(job, null, rasterizer, limits, token);
             _host.Post(() => Finished(entry, job, result, reserved));
         });
     }
@@ -1103,13 +1286,7 @@ public sealed class WebImageStore
     private static WebImageFrame Frame(PixelBuffer buffer) =>
         new(buffer.Width, buffer.Height, buffer.GetStride(0), buffer.GetPlane(0), Interlocked.Increment(ref _versions));
 
-    private static Decoded Decode(
-        Job job,
-        IResourceLoader loader,
-        ISvgRasterizer? rasterizer,
-        WebLimits limits,
-        CancellationToken token
-    )
+    private static Decoded Decode(Job job, PageFile? file, ISvgRasterizer? rasterizer, WebLimits limits, CancellationToken token)
     {
         try
         {
@@ -1127,17 +1304,16 @@ public sealed class WebImageStore
                 );
                 return new Decoded([(raster, TimeSpan.Zero)], null, false);
             }
-            ResourceLoadResult? read = job.Object ?? Read(loader, job.Location, limits.MaxResourceBytes, token);
-            if (read is not { IsLoaded: true })
+            if (file!.Reason is { } reason)
                 return new Decoded(
                     null,
                     (
-                        PageIssueKind.File,
-                        $"Image {Shown(job.Location)} could not be read again: {read?.Reason ?? "the read was cancelled."}"
+                        file.Failure == NetworkFailure.None ? PageIssueKind.File : PageIssueKind.Network,
+                        $"Image {Shown(job.Location)} could not be read again: {reason}"
                     ),
                     false
                 );
-            IByteSource source = ByteSource.FromMemory(read.Content);
+            IByteSource source = ByteSource.FromMemory(file.Content);
             var decodeLimits = new DecodeLimits { MaxPixels = limits.MaxImagePixels };
             if (job.Animated)
                 return DecodeAnimation(job, source, decodeLimits, job.MaxFrameBytes, token);
@@ -1221,31 +1397,14 @@ public sealed class WebImageStore
         }
     }
 
-    private static ResourceLoadResult? Read(IResourceLoader loader, string location, int maxBytes, CancellationToken token)
-    {
-        if (token.IsCancellationRequested)
-            return null;
-        try
-        {
-            return loader.Load(location, maxBytes, token);
-        }
-        catch (OperationCanceledException)
-        {
-            return null;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            return ResourceLoadResult.Failed(ResourceFailure.Unreadable, e.Message);
-        }
-    }
-
-    private static bool IsSvg(string location, string? mediaType) =>
-        mediaType is not null
-            ? mediaType.Split(';')[0].Trim().Equals("image/svg+xml", StringComparison.OrdinalIgnoreCase)
-            : SvgDocument.IsSvgPath(location);
+    // As in a browser a server's picture is an SVG only when the server says so; a local one by its name.
+    private static bool IsSvg(PageFile file) =>
+        file.MediaType is { } type ? type == "image/svg+xml" : !file.IsWeb && SvgDocument.IsSvgPath(file.Location);
 
     private static string? Extension(string location) =>
-        location.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ? null : Path.GetExtension(location);
+        location.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ? null
+        : WebReference.IsWebAddress(location) ? Path.GetExtension(location.Split('?', 2)[0])
+        : Path.GetExtension(location);
 
     private static string Undecodable(FileFormatException e) =>
         e is UnsupportedFormatException or CodecUnavailableException ? "no codec recognises its content." : Sentence(e.Message);
@@ -1323,7 +1482,8 @@ public sealed class WebImageStore
         int Orientation,
         string? DecodeFailure,
         SvgSanitized? Svg,
-        string? ReadFailure
+        string? ReadFailure,
+        NetworkFailure NetworkFailure = NetworkFailure.None
     );
 
     private sealed record Job(
@@ -1334,10 +1494,7 @@ public sealed class WebImageStore
         byte[]? SvgDocument,
         SvgDocumentInfo? SvgInfo,
         long MaxFrameBytes
-    )
-    {
-        internal ResourceLoadResult? Object { get; init; }
-    }
+    );
 
     private sealed record Held(PixelBuffer Buffer, WebImageFrame Frame, TimeSpan Delay);
 
@@ -1417,10 +1574,19 @@ public sealed class WebImageStore
 
         internal string Location { get; } = location;
 
-        internal string Shown => WebReference.Shown(Source);
+        internal WebReferenceKind Kind { get; init; }
+
+        internal WebReference File => new(Kind, Location, null);
+
+        internal string Shown => WebReference.Shown(Kind == WebReferenceKind.Web ? Location : Source);
 
         // The images a script asked for that wait for this source.
         internal HashSet<HtmlElement> Waiting { get; } = new(ReferenceEqualityComparer.Instance);
+
+        internal bool IsBackground { get; init; }
+
+        // The style sheet that names a background, by where that was read from; null for the document.
+        internal string? Sheet { get; init; }
 
         // What an object URL gave, which the page may revoke before the image is decoded, or decoded again.
         internal ResourceLoadResult? Object { get; init; }

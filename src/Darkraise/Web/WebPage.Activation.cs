@@ -17,11 +17,11 @@ public sealed partial class WebPage
 
     private static readonly CssProperty ScrollMarginTop = CssProperties.Find("scroll-margin-top")!;
 
-    private readonly Dictionary<string, StorageArea> _storage = new(StringComparer.Ordinal);
+    private readonly OrderedDictionary<string, StorageArea> _storage = new(StringComparer.Ordinal);
     private TimeSpan? _activatedAt;
 
     // Where a script last asked to go: the page leaves once, when the script and the input it runs for have ended.
-    private (Load Page, string Href)? _leaving;
+    private Departure? _leaving;
     private int _inputs;
 
     // As in Chrome, the focus shows unless the pointer was the last to give it and no key was pressed since.
@@ -96,29 +96,11 @@ public sealed partial class WebPage
         _alertsShown = 0;
         _printAsked = false;
         _cancelSpent = false;
-    }
-
-    // Leaving the page at a script's request needs activation, and uses it up; moving to a fragment of it does not.
-    private void NavigateFromScript(Load page, string href, HtmlElement? link = null)
-    {
-        if (WebReference.ScriptOf(href) is not null || !LeavesPage(page, href))
-        {
-            Navigate(href, newWindow: false, link);
-            ScrollNow(page);
+        if (_current is not { } page)
             return;
-        }
-        if (!HasActivation)
-        {
-            page.Runtime.Add(
-                PageIssueKind.Script,
-                $"Navigation to {WebReference.Shown(href.Trim())} was refused: no click or key press led to it.",
-                page.FileName
-            );
-            return;
-        }
-        _leaving = (page, href);
-        if (!IsBusy)
-            Leave();
+        page.WasActivated = true;
+        if (_history.SetSkipped(page.Entry.Document, false))
+            HistoryMoved();
     }
 
     // Runs an input to its end: what it activates may lead elsewhere than its listeners asked, and the last one counts.
@@ -143,13 +125,20 @@ public sealed partial class WebPage
         if (_inputs > 0)
             return;
         AskHost();
+        TellHistory();
         if (_leaving is not { } leaving)
             return;
         _leaving = null;
-        if (!IsLive(leaving.Page))
+        if (!IsLive(leaving.Page) || IsUserLeaving)
             return;
+        bool isUsers = HasActivation;
         _activatedAt = null;
-        Navigate(leaving.Href, newWindow: false);
+        if (leaving.Form is { } form)
+            Follow(leaving.Page, form, leaving.Mode, isUsers);
+        else if (leaving.Entry is { } entry)
+            Leave(entry, isUsers);
+        else
+            Navigate(leaving.Href, newWindow: false, leaving.Link, leaving.Mode, isUsers: isUsers);
     }
 
     // What a script scrolled to is there when its call returns, so that a scroll it asks for next goes from there.
@@ -160,22 +149,6 @@ public sealed partial class WebPage
         LayOut(page);
         ApplyPendingScroll();
     }
-
-    private static bool LeavesPage(Load page, string href)
-    {
-        string trimmed = href.Trim();
-        int hash = trimmed.IndexOf('#');
-        if (hash <= 0)
-            return hash < 0;
-        WebReference resolved = ResolveLink(page, trimmed);
-        return resolved.Kind != WebReferenceKind.Local || resolved.Location != page.FilePath;
-    }
-
-    // Where an address leads that a link or a script gives; without a path it is the page's own.
-    private static WebReference ResolveLink(Load page, string address) =>
-        address.Length > 0 && address[0] is not ('?' or '#') ? WebReference.Resolve(address, page.BaseDirectory)
-        : page.FilePath is { } file ? new WebReference(WebReferenceKind.Local, file, null)
-        : new WebReference(WebReferenceKind.Refused, "about:blank", null);
 
     private void FocusFromScript(Load page, HtmlElement? element, bool scroll)
     {
@@ -240,6 +213,14 @@ public sealed partial class WebPage
             FieldStatesChanged(field);
     }
 
+    private static void ImageChoiceChanged(Load page, HtmlElement element)
+    {
+        if (element.LocalName == "source" && element.ParentNode is HtmlElement { LocalName: "picture" } picture)
+            element = picture.ChildNodes.OfType<HtmlElement>().FirstOrDefault(child => child.LocalName == "img") ?? element;
+        if (element.LocalName == "img")
+            page.Images.Ask(element, again: true);
+    }
+
     private void ReadMarkup(Load page, HtmlElement element, string? attribute)
     {
         if (attribute is null)
@@ -248,6 +229,10 @@ public sealed partial class WebPage
             RadioCame(element);
         if (attribute == "src" && element.LocalName is "img" or "input")
             page.Images.Ask(element, again: true);
+        else if (HasNetwork && attribute == "loading")
+            page.Images.Ask(element, again: false);
+        if (HasNetwork && attribute is "srcset" or "sizes" or "media" or "type")
+            ImageChoiceChanged(page, element);
         if (attribute == "popover")
             PopoverModeChanged(page, element);
         HtmlElement? owner = element.LocalName is "option" or "optgroup" ? SelectOptions.SelectOf(element) : element;
@@ -464,13 +449,20 @@ public sealed partial class WebPage
         _paintDirty = true;
     }
 
-    // One area for each page file this page showed; markup loaded without a file has one for its own load.
+    // Those of web pages are more than a user visits; what the oldest kept is then gone.
+    private const int MaxStorages = 256;
+
+    // One area for each origin and each page file this page showed; markup loaded without a file has one for its own load.
     private StorageArea StorageOf(Load load)
     {
-        if (load.FilePath is not { } file)
+        if ((load.Identity.IsWeb ? load.Identity.Origin.ToString() : load.Identity.FilePath) is not { } name)
             return load.Storage ??= new StorageArea();
-        if (!_storage.TryGetValue(file, out StorageArea? area))
-            _storage[file] = area = new StorageArea();
+        if (!_storage.TryGetValue(name, out StorageArea? area))
+        {
+            if (_storage.Count >= MaxStorages)
+                _storage.RemoveAt(0);
+            _storage[name] = area = new StorageArea();
+        }
         return area;
     }
 }

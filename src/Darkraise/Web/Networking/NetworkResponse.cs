@@ -111,6 +111,12 @@ public sealed class NetworkResponse : IDisposable
     /// <summary>Gets the size of <see cref="Body"/> when it is known; null for a compressed or a chunked answer.</summary>
     public long? Length { get; init; }
 
+    /// <summary>
+    /// Gets the method of the request that was answered, which a redirect may have made GET of the POST that was sent; null
+    /// when the network does not say.
+    /// </summary>
+    public string? Method { get; init; }
+
     /// <summary>Gets whether this computer or the local network answered.</summary>
     public bool IsLocalNetwork { get; init; }
 

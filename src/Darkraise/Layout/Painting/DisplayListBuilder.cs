@@ -1303,6 +1303,12 @@ internal sealed class DisplayListBuilder
 
     // CSS Backgrounds 3 §3.6-3.9; null for a layer that shows nothing. As in Chrome, images fill, or repeat over, the device
     // pixels the positioning area covers, and their sizes are cut to 1/64 of a device pixel.
+    // An image without a src may show one of its srcset: the page then knows its size, and which it is by the element.
+    private string? ImageNameOf(HtmlElement image) =>
+        image.GetAttributeValue("src") is { Length: > 0 } source ? source
+        : _context.ImageSizes?.Invoke(image) is not null ? "srcset"
+        : null;
+
     private static BackgroundTiles? Tiles(ComputedStyle style, BackgroundLayer layer, ImageSize? natural)
     {
         double ratio = style.Lengths.DevicePixelRatio;
@@ -1879,7 +1885,7 @@ internal sealed class DisplayListBuilder
             );
         switch (box.Replaced)
         {
-            case ReplacedKind.Image when element?.GetAttributeValue("src") is { Length: > 0 } source:
+            case ReplacedKind.Image when element is not null && ImageNameOf(element) is { } source:
                 DisplayRect destination = content;
                 if (_context.ImageSizes?.Invoke(element) is { Width: > 0, Height: > 0 } natural)
                     destination = ObjectFit(style, content, natural);

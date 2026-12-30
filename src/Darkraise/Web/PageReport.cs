@@ -19,7 +19,7 @@ public enum PageIssueKind
     /// <summary>The document: an element outside the supported set.</summary>
     Html,
 
-    /// <summary>A reference to the network, which is never requested.</summary>
+    /// <summary>A web address that gave no file, or one a page without a network names, which is never requested.</summary>
     Network,
 
     /// <summary>A local file that is missing, refused, too large or unreadable.</summary>
@@ -30,6 +30,13 @@ public enum PageIssueKind
 
     /// <summary>A cap of the parser, the style engine or layout was reached.</summary>
     Limit,
+
+    /// <summary>
+    /// A file of this computer or the local network that a page of the internet asked for and did not get
+    /// (<see cref="Networking.NetworkFailure.RefusedLocalNetwork"/>). A host can offer the user to allow it for the page's
+    /// origin (<see cref="WebPage.Origin"/>) and load the page again.
+    /// </summary>
+    LocalNetwork,
 }
 
 /// <summary>One issue of a page: the first place it was seen and how often.</summary>

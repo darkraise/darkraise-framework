@@ -150,7 +150,7 @@ public readonly record struct WebKeyEvent(string Key, WebModifiers Modifiers = W
         };
 }
 
-/// <summary>A link the user activated that leaves the page: the host decides whether and where to open it.</summary>
+/// <summary>A link or a form that leads away from the page: the host decides whether and where to open it.</summary>
 public sealed class WebNavigationEventArgs : EventArgs
 {
     internal WebNavigationEventArgs(string href, string location, bool newWindow)
@@ -160,7 +160,10 @@ public sealed class WebNavigationEventArgs : EventArgs
         NewWindow = newWindow;
     }
 
-    /// <summary>The link's <c>href</c> as the document gives it, or the address a script gave.</summary>
+    /// <summary>
+    /// The link's <c>href</c> as the document gives it, the address a script gave, or a form's <c>action</c>, which is empty for
+    /// the page's own address.
+    /// </summary>
     public string Href { get; }
 
     /// <summary>
@@ -171,7 +174,10 @@ public sealed class WebNavigationEventArgs : EventArgs
     /// </summary>
     public string Location { get; }
 
-    /// <summary>Whether the user asked for a new window: Ctrl+click, Ctrl+Enter or a middle click.</summary>
+    /// <summary>
+    /// Whether another window is asked for: by the user with Ctrl+click, Ctrl+Enter or a middle click, or, with a network,
+    /// by the <c>target</c> of a link or a form.
+    /// </summary>
     public bool NewWindow { get; }
 
     /// <summary>

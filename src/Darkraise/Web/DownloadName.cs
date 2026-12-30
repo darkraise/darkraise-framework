@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Darkraise.Web.Bindings;
 
 namespace Darkraise.Web;
 
@@ -40,6 +41,74 @@ internal static class DownloadName
         "desktop.ini",
         "thumbs.db",
     };
+
+    /// <summary>Names the file a server's answer gives, as Chrome does: the server's word, else the link's, else the address.</summary>
+    /// <param name="disposition">The <c>Content-Disposition</c> header, or null.</param>
+    /// <param name="linkName">What a <c>download</c> attribute says, or null.</param>
+    /// <param name="address">The address that answered.</param>
+    /// <param name="mediaType">The media type, or null.</param>
+    internal static string OfAnswer(string? disposition, string? linkName, string address, string? mediaType)
+    {
+        string name = NameIn(disposition) ?? "";
+        if (name.Length == 0)
+            name = linkName ?? "";
+        if (name.Length == 0 && WebAddress.Parse(address, null) is { } from)
+            name = Uri.UnescapeDataString(from.Path[(from.Path.LastIndexOf('/') + 1)..]);
+        return Safe(name, mediaType ?? "");
+    }
+
+    // RFC 6266: filename*, which names its encoding, before filename. A folder in the name is not the server's to choose.
+    private static string? NameIn(string? disposition)
+    {
+        string? plain = null;
+        string? extended = null;
+        int at = disposition?.IndexOf(';') ?? -1;
+        while (at >= 0 && at < disposition!.Length)
+        {
+            int start = at + 1;
+            bool isQuoted = false;
+            for (at = start; at < disposition.Length && (isQuoted || disposition[at] != ';'); at++)
+                if (disposition[at] == '\\' && isQuoted)
+                    at++;
+                else if (disposition[at] == '"')
+                    isQuoted = !isQuoted;
+            string part = disposition[start..Math.Min(at, disposition.Length)];
+            int equals = part.IndexOf('=');
+            if (equals < 0)
+                continue;
+            string value = part[(equals + 1)..].Trim();
+            switch (part[..equals].Trim().ToLowerInvariant())
+            {
+                case "filename":
+                    plain ??= Unquoted(value);
+                    break;
+                case "filename*" when value.Split('\'', 3) is [var charset, _, var text]:
+                    if (charset.Equals("utf-8", StringComparison.OrdinalIgnoreCase))
+                        extended ??= Uri.UnescapeDataString(text);
+                    break;
+            }
+        }
+        string? name = extended ?? plain;
+        return name?[(name.LastIndexOfAny(['/', '\\']) + 1)..];
+    }
+
+    // Servers that know no filename* percent-encode the plain name, or write it in UTF-8, whose bytes a header holds one by one.
+    private static string Unquoted(string value)
+    {
+        if (value is ['"', .. var inner])
+        {
+            var text = new StringBuilder();
+            for (int i = 0; i < inner.Length && inner[i] != '"'; i++)
+                text.Append(inner[i] == '\\' && i + 1 < inner.Length ? inner[++i] : inner[i]);
+            value = text.ToString();
+        }
+        if (value.Any(c => c > 0x7F) && value.All(c => c <= 0xFF))
+        {
+            string decoded = Encoding.UTF8.GetString(Encoding.Latin1.GetBytes(value));
+            value = decoded.Contains('\uFFFD') ? value : decoded;
+        }
+        return Uri.UnescapeDataString(value);
+    }
 
     internal static string Safe(string name, string mediaType)
     {

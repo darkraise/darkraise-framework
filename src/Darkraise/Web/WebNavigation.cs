@@ -5,7 +5,7 @@ namespace Darkraise.Web;
 /// <summary>Where a page goes next: an address with what a form sends there. The user's own has the address alone.</summary>
 public sealed record WebNavigation
 {
-    /// <summary>Gets an http or https address, or an absolute local path; either may end in a <c>#fragment</c>.</summary>
+    /// <summary>Gets an http or https address, an absolute local path or a <c>file:</c> address; each may end in a <c>#fragment</c>.</summary>
     public required string Address { get; init; }
 
     /// <summary>Gets the method: GET, or POST for a form that asks for it.</summary>
@@ -31,4 +31,16 @@ public sealed record WebNavigation
     /// starts before the page has loaded) instead of an entry after it.
     /// </summary>
     public bool ReplacesEntry { get; init; }
+
+    /// <summary>
+    /// Gets the name that a link with a <c>download</c> attribute gives the file at the address, "" for none: what the address
+    /// gives is then a file to save, whatever its type is, and the page shown stays. Null, as for any other link, shows it.
+    /// </summary>
+    public string? DownloadName { get; init; }
+
+    /// <summary>Gets the entry of the page's own history that is loaded again, which the page then shows; null for none.</summary>
+    internal HistoryEntry? Entry { get; init; }
+
+    /// <summary>Gets whether a click or a key press of the user led there, and not a script or a refresh alone.</summary>
+    internal bool IsUsers { get; init; }
 }
