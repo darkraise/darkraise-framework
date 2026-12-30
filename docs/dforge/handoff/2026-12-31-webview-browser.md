@@ -92,3 +92,12 @@ network? Now it may, as in browsers without private network access. The other wa
     of type password once is never kept, whatever it is now; the mark goes along when the field's state is copied.
 25. `WebDocumentReader.cs`, `IsUnkept`: only the first `Cache-Control` header is read, so `no-store` in a second one is
     missed. Every header of that name counts, by its directives, as `AnswerCache` reads them.
+
+## Open finding of the history (785378eb18, `WebPage.History.cs`), not in the running fixes
+
+26. **High, before the browser opens any site.** Entries of one document (`pushState`) share a `HistoryDocument`, and going
+    between them loads nothing. When one of them is loaded again and its server now redirects to another origin, the others
+    still count as this document's: the next step back or forward shows the other site's page under the first site's address
+    and origin. Fix after `-leave` is merged, beside 23: a load of an entry that ends in another origin gives the entry a
+    `HistoryDocument` of its own, without state, fields and scroll, and `GoAsync`, `IsOwn` and `ShowEntry` also ask for the
+    same origin. Test: two entries, away, back to the first, which redirects, then forward.
