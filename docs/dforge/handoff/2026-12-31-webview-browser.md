@@ -50,3 +50,14 @@ network? Now it may, as in browsers without private network access. The other wa
 33. `WebPage.ContextMenu.cs` (`feat/webview-browser-window`): the menu of a link names and copies the address of the moment it
     was opened, and "open in a new tab" reads the link anew, which a script may have changed meanwhile. The address, the
     referrer rule and the initiator are taken once, when the menu opens, and are what every item of it uses.
+34. `FileNames`: a file whose extension is a class id, such as `a.txt.{3050F4D8-98B5-11CF-BB82-00AA00BDCE0B}` (an HTA), is run by
+    Windows and shown without that extension, and `IsProgram` says no. `Safe` takes the braces of such an ending away, and
+    `IsProgram` says yes to any extension in braces.
+35. `KeptText.WebAddress`: `https:///me:pw@a.example/` and `https://\me:pw@a.example/` keep the name and password, which then
+    stand in the history file, because the parser skips every slash there. The kept address is written from the parsed
+    `WebAddress` without them.
+36. `BrowserProfile.ClearAsync` for downloads and `ClearZooms` for the history leave the `.bad` and `.tmp` copies of
+    `downloads.json` and `settings.json`, which name files and sites. They are deleted too, also when the list is empty.
+37. `ErrorText`: a host of more than 80 characters is cut at its end, where the site's own name stands, so
+    `bank.example.<long>.evil.test` reads as the bank. It is cut at the front, at a dot. The same for every place that
+    shortens a host (tab, address bar, questions).
