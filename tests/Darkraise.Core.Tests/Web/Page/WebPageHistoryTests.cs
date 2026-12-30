@@ -188,6 +188,44 @@ public sealed class WebPageHistoryTests
         Assert.Equal((3, 4), (page.Host.Resends.Count, network.Requests.Count));
     }
 
+    // The host's question is a box over its window: a page may not hold the user there.
+    [Theory]
+    [InlineData("setInterval(() => location.reload(), 10)", 0)]
+    [InlineData("location = '/resend'", -1)]
+    public void A_page_asks_once_to_send_a_form_again_until_the_user_acts(string script, int by)
+    {
+        FakeNetwork network = Site()
+            .Html("https://site.test/form", $"<script>setTimeout(() => {{ {script} }})</script>")
+            .Html("https://site.test/resend", "<script>setInterval(() => history.back(), 10)</script>");
+        using NetworkPage page = network.Page();
+        page.View.NavigationRequested += (_, e) => page.View.LoadAsync(e.Navigation!);
+        page.Load(To("/form") with { Method = "POST", Body = "a=1"u8.ToArray() });
+        Wait();
+        Assert.Single(page.Host.Resends);
+
+        for (int i = 0; i < 3; i++)
+        {
+            page.View.DispatchKey(new WebKeyEvent("a") { IsRepeat = i > 0 });
+            Wait();
+        }
+        Assert.Equal(2, page.Host.Resends.Count);
+
+        // The user's own reload asks each time.
+        int asked = page.Host.Resends.Count;
+        Assert.True(page.View.GoAsync(by)!.IsCanceled);
+        Assert.True(page.View.GoAsync(by)!.IsCanceled);
+        Assert.Equal(asked + 2, page.Host.Resends.Count);
+
+        void Wait()
+        {
+            for (int i = 0; i < 20; i++)
+            {
+                page.Advance(10);
+                page.Settle();
+            }
+        }
+    }
+
     [Theory]
     [InlineData("https://site.test/done", null)]
     [InlineData("https://site.test/form", "GET")]

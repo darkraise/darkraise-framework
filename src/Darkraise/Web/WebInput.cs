@@ -189,6 +189,9 @@ public sealed class WebNavigationEventArgs : EventArgs
     /// web address the page's network can open nor a local file.
     /// </summary>
     public WebNavigation? Navigation { get; internal set; }
+
+    /// <summary>Gets how the report names an address of another program, for which the user acted; null for any other.</summary>
+    internal string? Program { get; init; }
 }
 
 /// <summary>The zoom levels a host steps through (Ctrl+wheel, Ctrl+= and Ctrl+-), as browsers step them.</summary>

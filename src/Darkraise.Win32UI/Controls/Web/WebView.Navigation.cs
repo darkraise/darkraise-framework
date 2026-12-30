@@ -20,7 +20,8 @@ public sealed partial class WebView
 
     /// <summary>
     /// Raised when <see cref="Navigate"/> led to a file and not to a page: the page shown stays. The listener takes over the
-    /// open answer, saves its body where the user wants it, and disposes it. Without a listener it is closed unread.
+    /// open answer, saves its body where the user wants it, and disposes it. Without a listener it is closed unread. A page
+    /// that leads to files by itself has one of them for each act of the user; the rest are in its <see cref="Report"/>.
     /// </summary>
     public event EventHandler<WebDownloadRequestedEventArgs>? DownloadRequested;
 
@@ -193,15 +194,19 @@ public sealed partial class WebView
         if (DownloadRequested is null)
             answer.Dispose();
         else
-            DownloadRequested(this, new WebDownloadRequestedEventArgs(answer, result.DownloadName ?? "download"));
+            DownloadRequested(
+                this,
+                new WebDownloadRequestedEventArgs(answer, result.DownloadName ?? "download", result.IsDownloadOfUser)
+            );
     }
 }
 
 /// <summary>A file that a <see cref="WebView"/> was led to, with the server's open answer.</summary>
 public sealed class WebDownloadRequestedEventArgs : EventArgs
 {
-    internal WebDownloadRequestedEventArgs(NetworkResponse answer, string suggestedName)
+    internal WebDownloadRequestedEventArgs(NetworkResponse answer, string suggestedName, bool isOfUser)
     {
+        IsOfUser = isOfUser;
         Answer = answer;
         SuggestedName = suggestedName;
     }
@@ -217,4 +222,10 @@ public sealed class WebDownloadRequestedEventArgs : EventArgs
     /// any folder.
     /// </summary>
     public string SuggestedName { get; }
+
+    /// <summary>
+    /// Gets whether the user led there, by a click, a key press or an address. A page may have one file saved without that,
+    /// which a listener asks about, and one more after each act of the user.
+    /// </summary>
+    public bool IsOfUser { get; }
 }

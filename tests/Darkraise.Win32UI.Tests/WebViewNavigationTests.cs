@@ -285,6 +285,35 @@ public sealed class WebViewNavigationTests : IDisposable
     }
 
     [Fact]
+    public void A_second_file_that_the_page_led_to_by_itself_leaves_the_page_too()
+    {
+        Servers servers = Site()
+            .Html("/files", "<title>Files</title><script>setInterval(() => location = '/file', 20)</script>")
+            .Give("/file", 200, "application/zip", "zip");
+        using var web = new WebViewHarness();
+        web.View.Network = servers;
+        web.View.RunsScripts = true;
+        var given = new List<bool>();
+        web.View.LoadFailed += (_, e) => Assert.Fail(e.Reason);
+        web.View.NavigationRequested += (_, e) => web.View.Navigate(e.Navigation!);
+        web.View.DownloadRequested += (_, e) =>
+        {
+            given.Add(e.IsOfUser);
+            e.Answer.Dispose();
+        };
+        Go(web, To("/files"));
+        web.Run(TimeSpan.FromMilliseconds(200));
+
+        Assert.Equal([false], given);
+        Assert.True(servers.Requests.Count > 3);
+        Assert.Equal(("Files", 1), (web.View.Title, web.View.History.Count));
+
+        web.View.StopLoading();
+        Go(web, To("/file"));
+        Assert.Equal([false, true], given);
+    }
+
+    [Fact]
     public void A_file_to_save_that_is_not_there_leaves_the_page()
     {
         using WebViewHarness web = Open(Site(), "/a");

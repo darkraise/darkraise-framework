@@ -137,7 +137,7 @@ public sealed partial class WebPage
                 is { Entry: null, EntryElsewhere: null, CacheMode: NetworkCacheMode.Revalidate or NetworkCacheMode.Reload }
         )
             navigation = navigation with { Entry = last };
-        if (navigation.Entry?.Posted is not null && (!_host.ConfirmResend(text) || _disposed))
+        if (navigation.Entry?.Posted is not null && !MayResend(text, navigation.Act))
             return Task.FromCanceled<WebLoadResult>(new CancellationToken(canceled: true));
         var document = new HistoryDocument { Initiator = navigation.Initiator, Referrer = navigation.Referrer };
         Load load = Begin(navigation, document, isShown, text, cancellationToken);
@@ -157,6 +157,26 @@ public sealed partial class WebPage
         var count = new ArrivalCount(this, load);
         _host.RunBackground(() => _ = AskAsync(network, request, navigation.DownloadName, load, count));
         return load.Task;
+    }
+
+    // The host's question stands over its window: a page has it asked once for each act of the user, or it could hold the
+    // user there. What the host itself loads, without an act on the page, is asked about each time.
+    private bool MayResend(string address, UserAct? act)
+    {
+        if (act is not null)
+        {
+            if (act.HasAskedToResend)
+            {
+                _current?.Runtime.Add(
+                    PageIssueKind.Script,
+                    "A form was not sent again: the page had the user asked already since the last click or key press.",
+                    _current.FileName
+                );
+                return false;
+            }
+            act.HasAskedToResend = true;
+        }
+        return _host.ConfirmResend(address) && !_disposed;
     }
 
     private async Task AskAsync(IPageNetwork network, NetworkRequest request, string? downloadName, Load load, ArrivalCount count)
@@ -194,6 +214,11 @@ public sealed partial class WebPage
             document.Result.Download?.Dispose();
             return;
         }
+        if (document.Result.Download is { } download)
+        {
+            Fail(load, Gives(load, document.Result, download));
+            return;
+        }
         if (document.File is not { } file || WebAddress.Parse(document.Result.Address ?? "", null) is not { } address)
         {
             Fail(load, document.Result);
@@ -215,6 +240,29 @@ public sealed partial class WebPage
         if (load.IsImage)
             load.Files.Give(file.Location, file);
         Start(load, WebDocumentReader.Parse(file, document.Kind, _parserOptions));
+    }
+
+    // A page saves one file for each act of the user, whether its links have a download attribute, which asked for that when
+    // they were followed, or the server alone says that it is a file.
+    private WebLoadResult Gives(Load load, WebLoadResult result, NetworkResponse download)
+    {
+        if (!load.IsDownload && load.Act is { } act)
+        {
+            if (act.HasSavedFile)
+            {
+                download.Dispose();
+                const string Reason = "the page saved one already since the last click or key press";
+                if (_current is { } page)
+                    RefuseDownload(page, Reason);
+                return WebLoadResult.Failed(ResourceFailure.Download, $"A file was not saved: {Reason}.") with
+                {
+                    Address = result.Address,
+                    Status = result.Status,
+                };
+            }
+            act.HasSavedFile = true;
+        }
+        return result with { IsDownloadOfUser = load.IsUsers };
     }
 
     // The page's own: that of its server until its markup says another, the last that does.
@@ -462,10 +510,14 @@ public sealed partial class WebPage
             };
         if (navigation is not null && !terms.NewWindow)
             navigation = navigation with { ReplacesEntry = ReplacesEntry(page, navigation, mode) };
-        return new WebNavigationEventArgs(href, to.Location, terms.NewWindow) { Navigation = navigation };
+        return new WebNavigationEventArgs(href, to.Location, terms.NewWindow)
+        {
+            Navigation = navigation,
+            Program = NeedsUser(to.Kind) ? trimmed : null,
+        };
     }
 
-    // As in Chrome, another program is opened for a click or a key press alone.
+    // As in Chrome, another program is opened for a click or a key press alone, and each opens one (Leave).
     private bool NeedsUser(PageDestinationKind kind) => HasNetwork && kind == PageDestinationKind.Program;
 
     // To an entry of the history that is of another document. The page asks for it, whoever led there first: else it could
@@ -485,10 +537,20 @@ public sealed partial class WebPage
     // The one way out of the page: the host goes there, opens a window or does nothing.
     private void Leave(WebNavigationEventArgs to, bool isUsers)
     {
+        if (to.Program is { } program)
+        {
+            _activatedAt = null;
+            if (_act.HasOpenedProgram)
+            {
+                RefuseToLeave(_current!, program, "a click or a key press opens one other program");
+                return;
+            }
+            _act.HasOpenedProgram = true;
+        }
         if (!to.NewWindow)
             _leaving = null;
-        if (isUsers && to.Navigation is { } navigation)
-            to.Navigation = navigation with { IsUsers = true };
+        if (to.Navigation is { } navigation)
+            to.Navigation = navigation with { IsUsers = isUsers, Act = _act };
         NavigationRequested?.Invoke(this, to);
     }
 
@@ -520,10 +582,10 @@ public sealed partial class WebPage
     private NavigationMode ModeOf(Load page, NavigationMode mode) =>
         mode == NavigationMode.Push && !HasActivation && page.Scripting?.Dom.HasLoaded == false ? NavigationMode.Replace : mode;
 
-    private static void RefuseToLeave(Load page, string href) =>
+    private static void RefuseToLeave(Load page, string href, string reason = "no click or key press led to it") =>
         page.Runtime.Add(
             PageIssueKind.Script,
-            $"Navigation to {WebReference.Shown(href.Trim())} was refused: no click or key press led to it.",
+            $"Navigation to {WebReference.Shown(href.Trim())} was refused: {reason}.",
             page.FileName
         );
 
@@ -553,7 +615,7 @@ public sealed partial class WebPage
             && WayTo(page, href, terms, ModeOf(page, mode), HasActivation) is { } to
         )
         {
-            _downloadSpent |= terms.DownloadName is not null;
+            _act.HasSavedFile |= terms.DownloadName is not null;
             LeaveLater(page, to);
         }
     }
@@ -567,7 +629,7 @@ public sealed partial class WebPage
         {
             if (!MaySave(page, byScript: false))
                 return;
-            _downloadSpent = true;
+            _act.HasSavedFile = true;
             _activatedAt = null;
         }
         Navigate(link.GetAttributeValue("href") ?? "", terms, isUsers: true);

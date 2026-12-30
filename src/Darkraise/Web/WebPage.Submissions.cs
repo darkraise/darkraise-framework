@@ -114,6 +114,7 @@ public sealed partial class WebPage
                     ReplacesEntry = !sent.NewWindow && ReplacesEntry(page, to, mode),
                 }
                 : null,
+            Program = sent.Kind == PageDestinationKind.Program ? sent.Action : null,
         };
 
     // Whether a form that sends nothing but its address leads to a fragment of the page as it is. A file's query is not

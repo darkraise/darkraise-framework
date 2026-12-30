@@ -8,10 +8,6 @@ namespace Darkraise.Web;
 // about them is refused and reported; no script is told how it went.
 public sealed partial class WebPage
 {
-    // A file was asked for since the user last pressed a button or a key: letting it go again, or holding a key, is no
-    // other act and saves no second file.
-    private bool _downloadSpent;
-
     // A file is read or asked about.
     private bool _isDownloading;
 
@@ -48,7 +44,7 @@ public sealed partial class WebPage
     {
         string? reason =
             byScript && !HasActivation ? "no click or key press led to it"
-            : _downloadSpent ? "a click or a key press saves one file"
+            : _act.HasSavedFile ? "a click or a key press saves one file"
             : _isDownloading ? "another file is being saved"
             : null;
         if (reason is not null)
@@ -62,7 +58,7 @@ public sealed partial class WebPage
     // The host is called when the script and the input have ended: its dialog may run a message loop.
     private void Download(Load page, string name, Func<ResourceLoadResult> read)
     {
-        _downloadSpent = true;
+        _act.HasSavedFile = true;
         _activatedAt = null;
         _isDownloading = true;
         _host.RunBackground(() =>

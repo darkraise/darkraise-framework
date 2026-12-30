@@ -489,6 +489,8 @@ public sealed partial class WebPage : IDisposable
     )
     {
         _loading?.Cancel();
+        if (navigation.Act is null)
+            _act = new UserAct();
         HistoryEntry? known = EntryOf(navigation);
         var load = new Load(CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token), cancellationToken)
         {
@@ -498,6 +500,7 @@ public sealed partial class WebPage : IDisposable
             IsDownload = navigation.DownloadName is not null,
             IsAskedByPage = navigation.Initiator is not null,
             IsUsers = navigation.IsUsers || navigation.Initiator is null,
+            Act = navigation.Act,
             BegunAt = _host.Now,
         };
         _loading = load;
@@ -953,6 +956,9 @@ public sealed partial class WebPage : IDisposable
 
         internal bool IsUsers { get; init; }
 
+        // The user's act that the page led there after; null when the host asked for the load.
+        internal UserAct? Act { get; init; }
+
         internal TimeSpan BegunAt { get; init; }
 
         // The user has clicked or pressed a key on the page.
@@ -1215,9 +1221,17 @@ public sealed record WebLoadResult(ResourceFailure Failure, string? Reason)
 
     /// <summary>
     /// Gets the answer when it is a file to save and no page to show: the page shown before stays, and the host reads the
-    /// body and disposes the answer. Then <see cref="Failure"/> is <see cref="ResourceFailure.Download"/>.
+    /// body and disposes the answer. Then <see cref="Failure"/> is <see cref="ResourceFailure.Download"/>. It is that without
+    /// an answer when the page led there itself and had a file to save already since the user last clicked, pressed a key or
+    /// gave an address: the page shown stays then too, and its report says so.
     /// </summary>
     public NetworkResponse? Download { get; init; }
+
+    /// <summary>
+    /// Gets whether the user led to <see cref="Download"/>, by a click, a key press or an address, and not a script or a
+    /// refresh alone.
+    /// </summary>
+    public bool IsDownloadOfUser { get; init; }
 
     /// <summary>
     /// Gets the name to put into the save dialog for <see cref="Download"/>, from the server, the link or the address and made

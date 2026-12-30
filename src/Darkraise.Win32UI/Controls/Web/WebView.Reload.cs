@@ -82,14 +82,15 @@ public sealed partial class WebView
         WebLoadResult result = task.Result;
         if (!result.IsLoaded)
         {
-            // A file to save and an answer without content (204, 205) are no failures.
+            // A file to save, also one more than the page may have saved, and an answer without content (204, 205) are no
+            // failures.
             bool isEmpty = result is { NetworkFailure: NetworkFailure.None, Status: 204 or 205 };
-            if (result.Download is not null || isEmpty || _isDownloading)
+            if (result.Failure == ResourceFailure.Download || isEmpty || _isDownloading)
             {
                 KeepPage();
                 if (result.Download is { } answer)
                     Offer(result, answer);
-                else if (!isEmpty)
+                else if (!isEmpty && result.Failure != ResourceFailure.Download)
                     Fail(result);
                 return;
             }

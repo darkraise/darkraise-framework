@@ -169,6 +169,63 @@ public sealed class WebLeavingTests
         Assert.Equal(["mailto:a@b.test", "mailto:c@d.test"], page.Asked.Select(e => e.Location));
     }
 
+    // Letting a button go and holding a key are no other act, whoever leads there: a listener, a timer, the link or a form.
+    [Fact]
+    public void One_press_opens_one_other_program_by_whatever_way()
+    {
+        using NetworkPage page = new FakeNetwork().OpenHtml(
+            """
+            <a id=l href='mailto:a@b.test'>x</a><br><form action='mailto:c@d.test'><button id=b>Go</button></form>
+            <script>
+            l.onpointerdown = b.onpointerdown = () => location = 'tel:1';
+            l.onpointerup = b.onpointerup = () => location = 'sms:2';
+            l.onclick = b.onclick = () => { open('foo:3'); setTimeout(() => location = 'foo:4'); };
+            </script>
+            """
+        );
+        foreach (string clicked in (string[])["#l", "#b", "#l"])
+        {
+            page.Asked.Clear();
+            WebInteraction.Click(page.View, clicked);
+            page.Advance(1);
+            Assert.Equal(["tel:1"], page.Asked.Select(e => e.Location));
+        }
+        Assert.Contains(
+            page.Issues,
+            issue => issue.Message == "Navigation to mailto:a@b.test was refused: a click or a key press opens one other program."
+        );
+    }
+
+    [Theory]
+    [InlineData("l.focus()", "Enter", "mailto:a@b.test")]
+    [InlineData("i.focus()", "Enter", "mailto:c@d.test?n=")]
+    [InlineData("onkeydown = () => location = 'tel:1'", "a", "tel:1")]
+    public void A_key_that_is_held_opens_one_other_program(string script, string key, string expected)
+    {
+        using NetworkPage page = new FakeNetwork().OpenHtml(
+            $"<a id=l href='mailto:a@b.test'>x</a><form action='mailto:c@d.test'><input id=i name=n></form>{Script}"
+        );
+        page.Run(script);
+        for (int press = 0; press < 2; press++)
+        {
+            page.Asked.Clear();
+            for (int i = 0; i < 6; i++)
+                page.View.DispatchKey(new WebKeyEvent(key) { IsRepeat = i > 0 });
+            Assert.Equal([expected], page.Asked.Select(e => e.Location));
+        }
+    }
+
+    [Fact]
+    public void A_click_that_opens_another_program_is_used_up()
+    {
+        using NetworkPage page = new FakeNetwork().OpenHtml(
+            "<a id=l href='mailto:a@b.test'>x</a><script>l.onclick = () => setTimeout(() => open('/next'))</script>"
+        );
+        WebInteraction.Click(page.View, "#l");
+        page.Advance(1);
+        Assert.Equal(["mailto:a@b.test"], page.Asked.Select(e => e.Location));
+    }
+
     // The URL standard takes the controls and the space off an address, and no other space.
     [Theory]
     [InlineData("\u00a0file:///etc/passwd", null)]
@@ -451,6 +508,43 @@ public sealed class WebLeavingTests
 
         void AssertRefused(string reason) =>
             Assert.Contains(page.Issues, issue => issue.Message == $"A file was not saved: {reason}.");
+    }
+
+    // Without a download attribute the answer alone says that it is a file.
+    [Fact]
+    public void A_page_that_only_navigates_saves_one_file_for_each_action()
+    {
+        const string File = "https://site.test/z";
+        FakeNetwork network = new FakeNetwork().Give(File, "application/zip", "zip");
+        using NetworkPage page = network.OpenHtml($"<a id=l href=/z>x</a>{Script}");
+        Assert.Equal(1, Saved(5, "location = '/z'"));
+        Assert.Contains(page.Issues, issue => issue.Message.StartsWith("A file was not saved: ", StringComparison.Ordinal));
+        Assert.Equal(Address, page.View.Address);
+
+        Press(page);
+        Assert.Equal(1, Saved(5, "location = '/z'"));
+        // The user's own link is one act more, and the listeners of its click save nothing beside it.
+        WebInteraction.Click(page.View, "#l");
+        Assert.Equal(1, Saved(1, null));
+        Assert.Equal(0, Saved(2, "location = '/z'"));
+        // An address that the user gives is asked for by nobody else.
+        for (int i = 0; i < 2; i++)
+            page.Load(new WebNavigation { Address = File }).Download!.Dispose();
+
+        int Saved(int times, string? script)
+        {
+            int saved = 0;
+            for (int i = 0; i < times; i++)
+            {
+                if (script is not null)
+                    page.Run(script);
+                WebLoadResult result = page.Follow();
+                Assert.Equal((ResourceFailure.Download, File), (result.Failure, result.Address));
+                saved += result.Download is null ? 0 : 1;
+                result.Download?.Dispose();
+            }
+            return saved;
+        }
     }
 
     [Fact]
