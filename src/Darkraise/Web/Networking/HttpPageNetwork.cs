@@ -178,6 +178,7 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
             MediaType = type,
             Charset = charset,
             Length = isRedirect ? 0 : answer.Length,
+            Method = step.Method,
             IsLocalNetwork = answer.IsLocalNetwork,
         };
     }

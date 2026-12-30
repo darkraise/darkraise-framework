@@ -169,6 +169,7 @@ internal sealed class AnswerCache(
             MediaType = answer.MediaType,
             Charset = answer.Charset,
             Length = answer.Length,
+            Method = answer.Method,
             IsLocalNetwork = answer.IsLocalNetwork,
         };
     }

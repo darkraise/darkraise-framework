@@ -1,0 +1,191 @@
+using System.Diagnostics;
+using Darkraise.Css;
+using Darkraise.Tests.Layout;
+using Darkraise.Tests.Web.Images;
+using Darkraise.Web;
+using Darkraise.Web.Networking;
+
+namespace Darkraise.Tests.Web.Networking;
+
+// Pages through the network itself, from servers on this computer: what the fakes of the two sides cannot show.
+[Trait("Category", "Webview")]
+public sealed class WebPageOverNetworkTests
+{
+    private const string Html = "Content-Type: text/html; charset=windows-1252";
+
+    [Fact]
+    public async Task A_page_comes_with_its_files_cookies_and_encoding_after_a_redirect()
+    {
+        await using var sites = new PageSites();
+        sites.Serve("old.example", _ => PageSites.Reply(301, "", "Location: https://www.shop.example/start"));
+        sites.Serve(
+            "www.shop.example",
+            ask =>
+                ask.Target switch
+                {
+                    "/start" => PageSites.Reply(
+                        200,
+                        [
+                            .. "<title>Caf"u8,
+                            0xE9,
+                            .. "</title><link rel=stylesheet href=a.css><img src=a.png><p>x<script src=a.js></script>"u8,
+                        ],
+                        Html,
+                        "Set-Cookie: seen=1",
+                        "Set-Cookie: hidden=1; HttpOnly"
+                    ),
+                    "/a.css" => PageSites.Reply(200, "p { width: 123px }", "Content-Type: text/css"),
+                    "/a.js" => PageSites.Reply(
+                        200,
+                        "document.title += ` ${document.cookie} ${location.host} ${document.querySelector('p').offsetWidth}`;"
+                            + "document.cookie = 'script=1';",
+                        "Content-Type: text/javascript"
+                    ),
+                    "/a.png" => PageSites.Reply(200, WebImageStoreTests.Png(7, 5), "Content-Type: image/png"),
+                    _ => PageSites.Reply(404),
+                },
+            tls: true
+        );
+        using var page = new Opened(sites);
+
+        WebLoadResult result = page.Load("http://old.example/");
+
+        Assert.Equal((true, "https://www.shop.example/start"), (result.IsLoaded, result.Address));
+        Assert.Equal("Café seen=1 www.shop.example 123", page.View.Title);
+        page.RunUntil(() => page.Eval("document.querySelector('img').naturalWidth") == "7");
+        Assert.All(sites.Asked.Skip(2), ask => Assert.StartsWith("seen=1; hidden=1", ask.Header("Cookie")));
+        page.Load("https://www.shop.example/start");
+        Assert.Equal("seen=1; hidden=1; script=1", sites.Asked.Last(ask => ask.Target == "/start").Header("Cookie"));
+        Assert.Empty(page.View.Report.Items);
+    }
+
+    [Theory]
+    [InlineData(303, 0, "GET /done")]
+    [InlineData(302, 0, "GET /done")]
+    [InlineData(307, 1, "POST /done")]
+    public async Task A_form_is_asked_about_again_only_when_its_last_request_was_a_POST(int status, int resends, string last)
+    {
+        await using var sites = new PageSites();
+        sites.Serve(
+            "shop.example",
+            ask =>
+                ask.Target == "/form"
+                    ? PageSites.Reply(status, "", "Location: /done")
+                    : PageSites.Reply(200, "<title>Done</title>", Html)
+        );
+        using var page = new Opened(sites);
+        page.Host.AllowsResend = true;
+
+        page.Load(
+            new WebNavigation
+            {
+                Address = "http://shop.example/form",
+                Method = "POST",
+                Body = "a=1"u8.ToArray(),
+                ContentType = "application/x-www-form-urlencoded",
+            }
+        );
+        Assert.True(page.RunUntilDone(page.View.GoAsync(0)!).IsLoaded);
+
+        Assert.Equal((resends, last), (page.Host.Resends.Count, sites.Asked.Last().Line));
+    }
+
+    [Fact]
+    public async Task A_form_sent_to_an_address_that_a_kept_answer_has_is_not_answered_by_it()
+    {
+        await using var sites = new PageSites();
+        sites.Serve(
+            "shop.example",
+            ask => PageSites.Reply(200, $"<title>{ask.Method} {ask.Body}</title>", Html, "Cache-Control: max-age=600")
+        );
+        using var page = new Opened(sites);
+
+        page.Load("http://shop.example/cart");
+        page.Load(
+            new WebNavigation
+            {
+                Address = "http://shop.example/cart",
+                Method = "POST",
+                Body = "a=1"u8.ToArray(),
+            }
+        );
+        Assert.Equal("POST a=1", page.View.Title);
+        page.Load("http://shop.example/other");
+        Assert.True(page.View.GoAsync(-1)!.IsCanceled);
+        Assert.Equal(["http://shop.example/cart"], page.Host.Resends);
+    }
+
+    [Fact]
+    public async Task A_page_of_the_internet_gets_nothing_of_the_local_network_and_says_so()
+    {
+        await using var sites = new PageSites();
+        sites.Serve("news.example", _ => PageSites.Reply(200, "<img src=http://router.example/a.png>", Html));
+        sites.Serve("router.example", _ => PageSites.Reply(200, "secret"), address: "192.168.0.1");
+        using var page = new Opened(sites);
+
+        page.Load("http://news.example/");
+        page.RunUntil(() => page.View.Report.Items.Count > 0);
+
+        Assert.Equal(PageIssueKind.LocalNetwork, Assert.Single(page.View.Report.Items).Kind);
+        Assert.Equal(["news.example"], sites.Asked.Select(ask => ask.Host));
+    }
+
+    [Fact]
+    public async Task A_server_that_is_not_there_leaves_the_page_and_says_why()
+    {
+        await using var sites = new PageSites();
+        sites.Serve("news.example", _ => PageSites.Reply(200, "<title>News</title>", Html));
+        using var page = new Opened(sites);
+        page.Load("http://news.example/");
+
+        WebLoadResult result = page.Load("http://nowhere.example/");
+
+        Assert.Equal((false, NetworkFailure.HostNotFound), (result.IsLoaded, result.NetworkFailure));
+        Assert.Equal(("News", "http://news.example/"), (page.View.Title, page.View.Address));
+    }
+
+    // The page's thread is the test's; answers come from others, so it runs the host until what it waits for is there.
+    private sealed class Opened : IDisposable
+    {
+        internal Opened(PageSites sites) =>
+            View = WebPage.Create(
+                new WebPageOptions
+                {
+                    TextMeasurer = WebUnitLayout.Measurer(),
+                    Network = sites.Network,
+                    Media = new CssMedia { ViewportWidth = 800, ViewportHeight = 600 },
+                },
+                Host
+            );
+
+        internal ManualWebHost Host { get; } = new();
+
+        internal WebPage View { get; }
+
+        internal WebLoadResult Load(string address) => Load(new WebNavigation { Address = address });
+
+        internal WebLoadResult Load(WebNavigation navigation) => RunUntilDone(View.LoadAsync(navigation));
+
+        internal WebLoadResult RunUntilDone(Task<WebLoadResult> load)
+        {
+            RunUntil(() => load.IsCompleted);
+            return load.GetAwaiter().GetResult();
+        }
+
+        internal void RunUntil(Func<bool> isSo)
+        {
+            long start = Stopwatch.GetTimestamp();
+            while (!isSo())
+            {
+                Assert.True(Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(20), "It did not happen in 20 seconds.");
+                Thread.Sleep(1);
+                Host.RunUntilIdle();
+                View.Update();
+            }
+        }
+
+        internal string? Eval(string source) => View.Dom!.Engine.Evaluate(source).Value.ToString();
+
+        public void Dispose() => View.Dispose();
+    }
+}

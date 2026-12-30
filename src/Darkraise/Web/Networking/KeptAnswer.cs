@@ -65,6 +65,7 @@ internal sealed class KeptAnswer
             MediaType = MediaType,
             Charset = Charset,
             Length = Body.Length,
+            Method = "GET",
             IsLocalNetwork = IsLocalNetwork,
         };
 }
