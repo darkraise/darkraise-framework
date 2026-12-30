@@ -3749,7 +3749,7 @@ def download(url, partial, max_time=120):
         else:
             result = subprocess.run(
                 ["curl", "--fail", "--silent", "--show-error", "--location", "--connect-timeout", "20",
-                 "--max-time", str(max_time), "-o", partial, url],
+                 "--retry", "3", "--max-time", str(max_time), "-o", partial, url],
                 capture_output=True,
                 text=True,
             )
