@@ -114,7 +114,7 @@ public sealed class KfxBookTests
         byte[] file = Read("new.kfx");
 
         for (int length = 4; length < file.Length; length += 97)
-            Assert.ThrowsAny<FileFormatException>(() => KindleBook.Open(ByteSource.FromMemory(file[..length])));
+            Assert.ThrowsAny<FileFormatException>(() => KindleBook.Open(ByteSource.FromMemory(file.AsMemory(0, length))));
     }
 
     [Theory]
