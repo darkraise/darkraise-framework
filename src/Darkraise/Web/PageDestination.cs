@@ -76,7 +76,7 @@ internal readonly record struct PageDestination
                 "",
                 $"A page does not lead to a {address.Scheme}: address."
             ),
-            _ => new(PageDestinationKind.Program, address.ToString()),
+            _ => new(PageDestinationKind.Program, address.ToProgramString()),
         };
 
     /// <summary>Gets where a file that the page names leads.</summary>
@@ -87,7 +87,15 @@ internal readonly record struct PageDestination
 
     /// <summary>Gets where an address of a page without a network leads: its host is given each one.</summary>
     internal static PageDestination OfOffline(WebAddress? address) =>
-        new(PageDestinationKind.Program, address?.ToString() ?? "about:blank");
+        new(
+            PageDestinationKind.Program,
+            address switch
+            {
+                null => "about:blank",
+                { Scheme: "http" or "https" } => address.ToString(),
+                _ => address.ToProgramString(),
+            }
+        );
 
     private static string WithoutQuery(WebAddress address) => (address with { Fragment = null }).WithQuery(null).ToString();
 }

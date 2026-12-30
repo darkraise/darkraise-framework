@@ -178,7 +178,7 @@ internal sealed record FormSubmission
 
     private FormSubmission To(WebAddress address, bool isWeb)
     {
-        string location = address.ToString();
+        string location = isWeb ? address.ToString() : address.ToProgramString();
         return this with { Location = location, Navigation = isWeb ? new WebNavigation { Address = location } : null };
     }
 

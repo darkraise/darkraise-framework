@@ -16,6 +16,7 @@ internal sealed record WebAddress
     private const string ForPath = ForQuery + "?`{}^|";
 
     private static readonly SearchValues<char> InOpaquePath = Plain("");
+    private static readonly SearchValues<char> ForProgram = Plain(" \"<>\\^`{|}");
     private static readonly SearchValues<char> InFragment = Plain(" \"<>`");
     private static readonly SearchValues<char> InQuery = Plain(ForQuery);
     private static readonly SearchValues<char> InSpecialQuery = Plain(ForQuery + "'");
@@ -145,6 +146,29 @@ internal sealed record WebAddress
             whole.Append('?').Append(Query);
         if (Fragment is not null)
             whole.Append('#').Append(Fragment);
+        return whole.ToString();
+    }
+
+    /// <summary>
+    /// The address as another program gets it, perhaps in a command line: everything is escaped there that an address need not
+    /// have as it is, which the standard leaves in some parts, and a percent sign that begins no escape. Chrome does the same
+    /// (<c>EscapeExternalHandlerValue</c>).
+    /// </summary>
+    public string ToProgramString()
+    {
+        string escaped = Encode(ToString(), ForProgram);
+        if (!escaped.Contains('%'))
+            return escaped;
+        var whole = new StringBuilder(escaped.Length);
+        for (int i = 0; i < escaped.Length; i++)
+        {
+            whole.Append(escaped[i]);
+            if (
+                escaped[i] == '%'
+                && !(i + 2 < escaped.Length && char.IsAsciiHexDigit(escaped[i + 1]) && char.IsAsciiHexDigit(escaped[i + 2]))
+            )
+                whole.Append("25");
+        }
         return whole.ToString();
     }
 

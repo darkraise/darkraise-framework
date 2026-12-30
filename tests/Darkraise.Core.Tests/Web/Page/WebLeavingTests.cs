@@ -293,6 +293,39 @@ public sealed class WebLeavingTests
         Assert.Equal(["mailto:a@b.test?subject=x%20%22y%22"], locations);
     }
 
+    // What a command line reads otherwise: a handler may be registered as app.exe "%1".
+    [Theory]
+    [InlineData("foo:\" /select \"C:\\x", "foo:%22%20/select%20%22C:%5Cx")]
+    [InlineData("mailto:a b\"@x' --evil", "mailto:a%20b%22@x'%20--evil")]
+    [InlineData("foo:/a\\b`<x>^{|}%20%22~!$&()*+,;=[]", "foo:/a%5Cb%60%3Cx%3E%5E%7B%7C%7D%20%22~!$&()*+,;=[]")]
+    [InlineData("foo://a\"b/c?d\\e|f#g\\h", "foo://a%22b/c?d%5Ce%7Cf#g%5Ch")]
+    [InlineData("foo:%PATH%%41%4", "foo:%25PATH%25%41%254")]
+    public void An_address_of_another_program_leaves_escaped(string href, string expected)
+    {
+        using var folder = new TempFolder();
+        string path = folder.Write("page.html", $"<a id=l>x</a><form id=f method=post><button id=b>Go</button></form>{Script}");
+        using NetworkPage page = OpenLocal(path);
+        WebInteraction.Element(page.View, "#l").SetAttribute("href", href);
+        WebInteraction.Element(page.View, "#f").SetAttribute("action", href);
+        WebInteraction.Click(page.View, "#l");
+        WebInteraction.Click(page.View, "#b");
+        Press(page);
+        page.Run("location = l.getAttribute('href')");
+        // A POST to mailto: adds a body.
+        Assert.Equal(Enumerable.Repeat(expected, 3), page.Asked.Select(e => e.Location.Replace("?body=", "")));
+
+        (WebPage offline, _) = WebPages.Load(new ManualWebHost(), path);
+        using (offline)
+        {
+            var locations = new List<string>();
+            offline.NavigationRequested += (_, e) => locations.Add(e.Location);
+            offline.Update();
+            WebInteraction.Element(offline, "#l").SetAttribute("href", href);
+            WebInteraction.Click(offline, "#l");
+            Assert.Equal([expected], locations);
+        }
+    }
+
     [Theory]
     [InlineData("https://site.test/moved.html", true)]
     [InlineData("https://b.test/x.html", false)]

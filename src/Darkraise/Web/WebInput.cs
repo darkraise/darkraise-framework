@@ -169,7 +169,8 @@ public sealed class WebNavigationEventArgs : EventArgs
 
     /// <summary>
     /// Where it leads: an absolute local path for a relative or <c>file:</c> link, with its <c>#fragment</c> when it has
-    /// one; for any other link the address as a browser writes it, its quotes and spaces escaped. With a network, what is no
+    /// one; for any other link the address as a browser writes it, one of another program (<c>mailto:</c>) with every
+    /// quote, space, backslash, bracket and bar escaped. With a network, what is no
     /// address, a <c>data:</c> address and a file that the page may not name are refused and reported, and never come here;
     /// without one, what is no address is <c>about:blank</c>. A host asks the user before it gives an address without a
     /// <see cref="Navigation"/> to the system, and only for schemes it knows. An empty address and one with a query alone lead to the page's own file,
