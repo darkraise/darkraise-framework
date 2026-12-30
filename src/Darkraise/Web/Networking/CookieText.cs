@@ -27,7 +27,8 @@ internal readonly record struct CookieText(
     /// <summary>The most bytes of a name and its value.</summary>
     public const int MaxBytes = 4096;
 
-    private const int MaxAttribute = 1024;
+    /// <summary>The most characters of an attribute, and of a path that comes from the address.</summary>
+    public const int MaxAttribute = 1024;
 
     private static readonly SearchValues<char> Controls = SearchValues.Create([
         .. Enumerable.Range(0, 32).Where(c => c != '\t').Select(c => (char)c),

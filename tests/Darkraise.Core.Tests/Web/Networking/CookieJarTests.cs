@@ -95,6 +95,18 @@ public sealed class CookieJarTests
     }
 
     [Theory]
+    [InlineData(1024, true)]
+    [InlineData(1025, false)]
+    public void A_path_has_1024_characters(int length, bool expected)
+    {
+        string address = $"https://example.com/{new string('x', length - 1)}/";
+
+        _jar.Take(address, "a=b", CookieRelation.SameSite);
+
+        Assert.Equal(expected ? "a=b" : null, _jar.HeaderFor(address, CookieRelation.SameSite));
+    }
+
+    [Theory]
     [InlineData("Max-Age=10", 9, true)]
     [InlineData("Max-Age=10", 10, false)]
     [InlineData("Max-Age=0", 0, false)]

@@ -176,7 +176,10 @@ internal sealed class CookieJar(TimeProvider clock, int maxPerSite = 180, int ma
             given.IsHttpOnly,
             given.SameSite
         );
-        if (!KeepsPromises(cookie, hasDomain: given.Domain is not null, isRoot: given.Path == "/"))
+        if (
+            cookie.Path.Length > CookieText.MaxAttribute
+            || !KeepsPromises(cookie, hasDomain: given.Domain is not null, isRoot: given.Path == "/")
+        )
             return;
         bool hasEnded = cookie.Expires <= now;
         lock (_gate)
@@ -285,6 +288,7 @@ internal sealed class CookieJar(TimeProvider clock, int maxPerSite = 180, int ma
         && !CookieText.HasControl(cookie.Value)
         && !CookieText.HasControl(cookie.Path)
         && cookie.Path.StartsWith('/')
+        && cookie.Path.Length <= CookieText.MaxAttribute
         && WebOrigin.Of($"https://{cookie.Domain}").Host == cookie.Domain
         && (cookie.IsHostOnly || PublicSuffixes.RegistrableDomain(cookie.Domain) is not null)
         && KeepsPromises(cookie, hasDomain: !cookie.IsHostOnly, isRoot: cookie.Path == "/");
