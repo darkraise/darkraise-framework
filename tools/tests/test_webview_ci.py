@@ -9,7 +9,7 @@ from test_workflows import ROOT, jobs, read, step_script, steps  # noqa: E402
 
 CORE_TESTS = os.path.join(ROOT, "tests", "Darkraise.Core.Tests")
 GUARD = os.path.join(CORE_TESTS, "Web", "WebviewTraitTests.cs")
-FOLDERS = ("Css", "Layout", "Scripting", "Web")
+FOLDERS = ("Browser", "Css", "Layout", "Scripting", "Web")
 JIT = "dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build"
 
 

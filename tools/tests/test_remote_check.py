@@ -230,6 +230,17 @@ class WebCheckTests(ModuleCheck, unittest.TestCase):
     USERS = ("Documents/Rendering", "Documents/Conversion")
     OUTSIDE = "src/Darkraise/Net/Http/RestClient.cs"
 
+    def test_what_decides_in_the_browser_is_compiled_with_its_tests_here_and_in_the_real_suite(self):
+        model = '<Compile Include="../../samples/Darkraise.Browser/Model/**/*.cs"'
+        program = read(os.path.join(ROOT, "tests", "Darkraise.Web.Dev", "Darkraise.Web.Dev.csproj"))
+        self.assertIn(model, program)
+        self.assertIn('<Compile Include="../Darkraise.Core.Tests/Browser/**/*.cs"', program)
+        suite = read(os.path.join(ROOT, "tests", "Darkraise.Core.Tests", "Darkraise.Core.Tests.csproj"))
+        self.assertIn(model, suite)
+        # A build of the suite without the renderer's tests has nothing of the browser either.
+        self.assertIn('<Compile Remove="Browser/**;', suite)
+        self.assertRegex(suite, r"<ItemGroup Condition=\"'\$\(WebviewTests\)' != 'false'[^>]*>\s*(?:<(?!/ItemGroup)[^>]*>\s*)*" + re.escape(model))
+
 
 class RemoteCheckTests(ModuleCheck, unittest.TestCase):
     MODULE, NAME = "remote", "Remote"

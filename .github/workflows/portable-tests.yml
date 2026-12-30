@@ -974,7 +974,7 @@ jobs:
         run: dotnet build-server shutdown || true
 
 
-  # The renderer's tests (Category=Webview: the Css, Layout, Scripting and Web namespaces of the framework tests) run
+  # The renderer's tests (Category=Webview: the Browser, Css, Layout, Scripting and Web namespaces of the framework tests) run
   # here alone, under the JIT only; the framework jobs and the shards leave them out, and the AOT check app proves the
   # renderer under NativeAOT. Their assets are committed to git, so the job fetches no LFS object.
   webview:

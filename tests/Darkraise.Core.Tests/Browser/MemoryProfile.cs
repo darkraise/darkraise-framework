@@ -1,0 +1,52 @@
+using System.Collections.Concurrent;
+using Darkraise.Browser.Model;
+
+namespace Darkraise.Tests.Browser;
+
+// A profile that no disk holds, for the tests of the model and of the views (Darkraise.Win32UI.Tests links it).
+internal sealed class MemoryProfile : IProfileFolder, ISecretBox, IWebMark
+{
+    public ConcurrentDictionary<string, byte[]> Files { get; } = new(StringComparer.Ordinal);
+
+    // What was marked, and with which address.
+    public ConcurrentQueue<(string Path, string Address)> Marks { get; } = new();
+
+    // What a write fails with; null for a disk that works.
+    public Exception? WriteFailure { get; set; }
+
+    public byte[]? Read(string name) => Files.GetValueOrDefault(name);
+
+    public void Write(string name, ReadOnlyMemory<byte> content)
+    {
+        if (WriteFailure is { } failure)
+            throw failure;
+        Files[name] = content.ToArray();
+    }
+
+    public void SetAside(string name)
+    {
+        if (Files.TryRemove(name, out byte[]? content))
+            Files[name + ".bad"] = content;
+    }
+
+    public void Delete(string name)
+    {
+        Files.TryRemove(name, out _);
+        Files.TryRemove(name + ".bad", out _);
+    }
+
+    // No cipher, but nothing that a test could take for the bytes themselves.
+    public byte[] Close(ReadOnlySpan<byte> content) => [0x5A, .. Turned(content)];
+
+    public byte[]? Open(ReadOnlySpan<byte> closed) => closed is [0x5A, .. var content] ? Turned(content) : null;
+
+    public void Put(string path, string address) => Marks.Enqueue((path, address));
+
+    private static byte[] Turned(ReadOnlySpan<byte> bytes)
+    {
+        byte[] turned = bytes.ToArray();
+        for (int i = 0; i < turned.Length; i++)
+            turned[i] ^= 0xFF;
+        return turned;
+    }
+}
