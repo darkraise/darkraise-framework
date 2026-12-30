@@ -41,6 +41,10 @@ To fix with a failing test each when `feat/webview-browser-net` is merged, unles
    off first. A lookup that ran out of time refuses a page that may not reach the local network. One that finds no such
    name goes on, because behind many proxies a computer resolves no outside name. What stays, for the README: a proxy that
    resolves names itself can be led to a local address, and only the proxy can prevent that.
+20. `CookieJar`: a cookie without `SameSite` goes with a form of another site for two minutes after it was set, as in
+    Chrome, for sign-ins that end with such a form. Setting it again starts the two minutes anew, also with the same
+    value, so a site that sends its session cookie with every answer never leaves them. As in Chrome, they start anew
+    only when the value changed.
 
 ## Open findings of the form code (`WebPage.Submissions.cs`)
 
