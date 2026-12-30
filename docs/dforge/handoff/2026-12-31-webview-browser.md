@@ -70,3 +70,15 @@ network? Now it may, as in browsers without private network access. The other wa
     The entry's own navigation is used again.
 19. `Go` shows an entry with the page's old settings: scripts turned off since still run after "Back". When
     `IsPageCurrent` is false, `Go` makes the page anew and loads the entry's navigation, as `Reload` does.
+
+## Open findings of links and forms that lead to files (df08fcef13)
+
+21. **High, before the window opens anything by the system.** `WebPage.Navigation.cs`: with `<base href="foo:bar">` a
+    link such as `\\server\share\a.exe` or `a.exe` is no address, the check for files is skipped, and the raw text goes to
+    the host, which may give it to the system's shell. For a web page what cannot be parsed is refused and reported, the
+    raw text never leaves, and `FindBase` takes no base that nothing can be relative to. Tests: that base with a UNC path,
+    a bare file name and `C:\a.exe`.
+22. `FormSubmission.cs`: an action such as `C:/a.exe` counts as a file for a web page only. From a page of `LoadHtml` or a
+    local file it leaves as an address of the scheme `c`, without a `Navigation`. A scheme of one letter is a file for
+    every page, and what `ToFile` cannot resolve is refused. The host half, for phase 2: the window hands the system
+    only schemes it names, after asking, and never a path.
