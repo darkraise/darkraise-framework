@@ -2,8 +2,8 @@ name: Portable tests
 
 # Called by ci.yml and publish.yml: the core, imaging engine included, must build and pass its suite off Windows.
 # The Linux leg always runs on ubuntu-24.04; pushes to feat/** reach it through ci.yml. The macOS leg runs only when
-# the caller asks for it: ci.yml from its macos dispatch input, publish.yml always, so publishing gates on Linux and
-# macOS. Wall-clock gates (Category=Timing) stay out, and so do the LFS corpus tests (Category=Corpus) unless the
+# the caller asks for it: ci.yml from its macos dispatch input, publish.yml for a release, so a preview gates on
+# Linux alone. Wall-clock gates (Category=Timing) stay out, and so do the LFS corpus tests (Category=Corpus) unless the
 # caller passes corpus, which adds them on Linux as a suite of their own. Each leg fetches at most the commit gate's LFS
 # objects (register.json) unless the caller passes corpus, the framework jobs only the one asset that their tests read;
 # publish.yml inherits the same fetch and gate. The Linux run is the gate; the dev host runs only filtered checks. With
