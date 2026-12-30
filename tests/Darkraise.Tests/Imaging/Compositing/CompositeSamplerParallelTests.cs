@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
@@ -52,6 +51,17 @@ file sealed class TouchCommand : DocumentCommand
     {
         ctx.MarkWholeCanvas();
         return ctx.With();
+    }
+}
+
+// Cancels once a read is under way, from within its loop's body: no pre-flight check of the token sees it first.
+file sealed class CancellingProvider(CancellationTokenSource cts) : ICompositeProvider
+{
+    public bool RenderBaseTile(DocumentRevision revision, TileIndex tile, Span<byte> dst, CancellationToken ct = default)
+    {
+        cts.Cancel();
+        ct.ThrowIfCancellationRequested();
+        return false;
     }
 }
 
@@ -225,41 +235,23 @@ public sealed class CompositeSamplerParallelTests
         var doc = await NewVaryingDocAsync(e, px: 2048); // 8x8 = 64 tiles, room to cancel mid-loop
         var canvas = new RectI(0, 0, 2048, 2048);
 
+        using var cts = new CancellationTokenSource();
+        var ct = cts.Token;
+        using var compositor = new Compositor(
+            new CancellingProvider(cts),
+            TileStore.CreateForTests(Darkraise.Imaging.Memory.MemoryManager.MinimumBudgetBytes)
+        );
+        var sampler = new CompositeSampler(compositor, global::Darkraise.Imaging.Testing.TestEngines.Text);
+
         bool filterMatched = false;
-        for (int attempt = 0; attempt < 20 && !filterMatched; attempt++)
+        try
         {
-            var touched = await doc.ExecuteAsync(new TouchCommand(), ct: TestContext.Current.CancellationToken);
-            Assert.True(touched.Succeeded);
-            using var cts = new CancellationTokenSource();
-            var ct = cts.Token;
-            long before = e.Diagnostics.TilesRecomposited;
-            // Cancel once the read is demonstrably under way, so the cancellation is observed by the
-            // loop BODY rather than by the pre-flight check a pre-cancelled token would trip.
-            var canceller = Task.Run(
-                () =>
-                {
-                    var sw = Stopwatch.StartNew();
-                    while (e.Diagnostics.TilesRecomposited == before && sw.Elapsed < HangGuard.Timeout)
-                        Thread.SpinWait(20);
-                    cts.Cancel();
-                },
-                TestContext.Current.CancellationToken
-            );
-            try
-            {
-                using var lease = doc.Composite.ReadCompositeRegion(
-                    doc.CurrentRevision,
-                    doc.Composite.TakeStamp(),
-                    canvas,
-                    ct: ct
-                );
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                filterMatched = true;
-            }
-            await canceller;
+            using var lease = sampler.ReadCompositeRegion(doc.CurrentRevision, sampler.TakeStamp(), canvas, ct: ct);
         }
-        Assert.True(filterMatched, "no attempt was cancelled mid-read, so nothing was proven");
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            filterMatched = true;
+        }
+        Assert.True(filterMatched, "the cancelled read returned");
     }
 }
