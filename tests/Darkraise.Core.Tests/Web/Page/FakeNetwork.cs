@@ -159,6 +159,36 @@ internal sealed class NetworkPage : IDisposable
         return load.Result;
     }
 
+    // Goes where the page asked to.
+    internal WebLoadResult Follow()
+    {
+        WebNavigation next = Next;
+        Asked.Clear();
+        return Load(next);
+    }
+
+    // Goes through the history; null when that needs no load.
+    internal WebLoadResult? Go(int by)
+    {
+        Task<WebLoadResult>? load = View.GoAsync(by);
+        Settle();
+        View.Update();
+        return load is { IsCanceled: false } ? load.Result : null;
+    }
+
+    // The history's addresses without the site, the one shown in brackets.
+    internal string Places =>
+        string.Join(
+            ' ',
+            View.History.Select(
+                (entry, index) =>
+                {
+                    string place = entry.Address.Replace("https://site.test", "", StringComparison.Ordinal);
+                    return index == View.HistoryIndex ? $"[{place}]" : place;
+                }
+            )
+        );
+
     internal string Eval(string source) => _scripted.Eval(source);
 
     internal void Run(string script) => Assert.Null(View.Dom!.Engine.Evaluate(script).Error);

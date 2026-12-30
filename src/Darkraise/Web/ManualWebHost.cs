@@ -14,6 +14,7 @@ public sealed class ManualWebHost : IWebHost
     private readonly List<WebFileDownload> _downloads = [];
     private readonly List<string> _confirms = [];
     private readonly List<(string Message, string DefaultText)> _prompts = [];
+    private readonly List<string> _resends = [];
     private TimeSpan _now;
     private byte _nextByte;
 
@@ -71,6 +72,12 @@ public sealed class ManualWebHost : IWebHost
     /// </summary>
     public Func<string, string, string?>? PromptAnswer { get; set; }
 
+    /// <summary>Gets the addresses of forms that were asked to be sent again, in order.</summary>
+    public IReadOnlyList<string> Resends => _resends;
+
+    /// <summary>Gets or sets whether a form may be sent again. Defaults to false, as a user who does not agree.</summary>
+    public bool AllowsResend { get; set; }
+
     /// <summary>Moves the clock forward.</summary>
     /// <param name="time">The time to add; not negative.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="time"/> is negative.</exception>
@@ -124,6 +131,13 @@ public sealed class ManualWebHost : IWebHost
     {
         _prompts.Add((message, defaultText));
         return PromptAnswer?.Invoke(message, defaultText);
+    }
+
+    /// <inheritdoc/>
+    public bool ConfirmResend(string address)
+    {
+        _resends.Add(address);
+        return AllowsResend;
     }
 
     /// <summary>Fills bytes with 0, 1, 2 and so on, going on from the call before, so that a test knows them.</summary>

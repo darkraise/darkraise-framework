@@ -1,0 +1,302 @@
+using System.Text;
+using Darkraise.Web;
+using Darkraise.Web.Networking;
+
+namespace Darkraise.Tests.Web.Page;
+
+// The history across documents: one list for the life of the page, with the states and places of each of its entries.
+[Trait("Category", "Webview")]
+public sealed class WebPageHistoryTests
+{
+    private const string Log = """
+        <script>
+        const log = [];
+        for (const type of ['popstate', 'hashchange']) addEventListener(type, e => log.push(type + ' ' + JSON.stringify(e.state)));
+        </script>
+        """;
+
+    private static FakeNetwork Site()
+    {
+        var network = new FakeNetwork();
+        foreach (string name in (string[])["a", "b", "c"])
+            network.Html($"https://site.test/{name}", $"<title>{name}</title><div style='height:5000px'></div>{Log}");
+        return network;
+    }
+
+    private static WebNavigation To(string path) => new() { Address = "https://site.test" + path };
+
+    [Fact]
+    public void Documents_and_the_entries_of_scripts_stand_in_one_list()
+    {
+        FakeNetwork network = Site();
+        using NetworkPage page = network.Page();
+        int told = 0;
+        page.View.HistoryChanged += (_, _) => told++;
+        Assert.Equal(("", -1, false, false), (page.Places, page.View.HistoryIndex, page.View.CanGoBack, page.View.CanGoForward));
+        page.Load(To("/a"));
+        Assert.Equal(1, told);
+        page.Run("history.pushState({ n: 1 }, '', '/a/one'); history.pushState([2, new Date(5)], '', '#two')");
+        Assert.Equal(("/a /a/one [/a/one#two]", 2), (page.Places, told));
+        page.Load(To("/b"));
+        Assert.Equal("/a /a/one /a/one#two [/b]", page.Places);
+        Assert.Equal("4", page.Eval("history.length"));
+        Assert.Equal(["a", "a", "a", "b"], page.View.History.Select(entry => entry.Title));
+        Assert.Equal((true, false), (page.View.CanGoBack, page.View.CanGoForward));
+
+        // The document is loaded once, and then its entries are places in it.
+        network.Html("https://site.test/a/one", $"<title>one</title>{Log}");
+        Assert.True(page.Go(-1)!.IsLoaded);
+        Assert.Equal(NetworkCacheMode.PreferKept, network.Requests[^1].CacheMode);
+        Assert.Equal("/a /a/one [/a/one#two] /b", page.Places);
+        Assert.Equal(
+            "[2,\"1970-01-01T00:00:00.005Z\"] true",
+            page.Eval("JSON.stringify(history.state) + ' ' + (history.state[1] instanceof Date)")
+        );
+        int asked = network.Requests.Count;
+        Assert.Null(page.Go(-1));
+        Assert.Equal("/a [/a/one] /a/one#two /b", page.Places);
+        Assert.Equal("popstate {\"n\":1},hashchange undefined", page.Eval("log.join()"));
+        Assert.Equal(asked, network.Requests.Count);
+        Assert.Null(page.View.GoAsync(-2));
+        Assert.Null(page.View.GoAsync(3));
+
+        page.Load(To("/c"));
+        Assert.Equal("/a /a/one [/c]", page.Places);
+    }
+
+    [Fact]
+    public void Scripts_go_to_other_documents_through_the_host()
+    {
+        using NetworkPage page = Site().Open("https://site.test/a");
+        page.Load(To("/b"));
+        page.Load(To("/c"));
+        page.Eval("history.go(-2)");
+        page.Settle();
+        WebNavigationEventArgs e = Assert.Single(page.Asked);
+        Assert.Equal(("https://site.test/a", "https://site.test/a", false), (e.Href, e.Location, e.NewWindow));
+        page.Follow();
+        Assert.Equal("[/a] /b /c", page.Places);
+        page.Eval("(history.go(5), history.back())");
+        page.Settle();
+        Assert.Empty(page.Asked);
+        page.Eval("history.forward()");
+        page.Settle();
+        page.Follow();
+        Assert.Equal("/a [/b] /c", page.Places);
+    }
+
+    [Fact]
+    public void Going_back_scrolls_to_where_the_page_was_left()
+    {
+        using NetworkPage page = Site().Open("https://site.test/a");
+        page.Eval("scrollTo(0, 1200)");
+        page.Load(To("/b"));
+        Assert.Equal("0", page.Eval("scrollY"));
+        page.Go(-1);
+        Assert.Equal("1200", page.Eval("scrollY"));
+        page.Eval("history.scrollRestoration = 'manual'");
+        page.Go(1);
+        page.Go(-1);
+        Assert.Equal("0 manual", page.Eval("scrollY + ' ' + history.scrollRestoration"));
+    }
+
+    // As in Chrome, a page that scripts make longer is scrolled on until something else scrolls it.
+    [Fact]
+    public void A_page_that_grows_is_scrolled_on_until_it_has_loaded()
+    {
+        FakeNetwork network = Site()
+            .Html("https://site.test/list", "<body><script src=list.js></script><img id=i><script>i.src = 'late.png'</script>")
+            .Give("https://site.test/list.js", "text/javascript", "onload = () => 0")
+            .Hold("https://site.test/late.png");
+        using NetworkPage page = network.Open("https://site.test/list");
+        page.Eval("document.body.style.height = '4000px'");
+        page.View.Update();
+        page.Eval("scrollTo(0, 900)");
+        page.Load(To("/b"));
+        page.Go(-1);
+        Assert.Equal("0", page.Eval("scrollY"));
+        page.Eval("document.body.style.height = '800px'");
+        page.View.Update();
+        Assert.NotEqual("0", page.Eval("scrollY"));
+        page.Eval("document.body.style.height = '4000px'");
+        page.View.Update();
+        Assert.Equal("900", page.Eval("scrollY"));
+    }
+
+    [Theory]
+    [InlineData(NetworkCacheMode.Revalidate)]
+    [InlineData(NetworkCacheMode.Reload)]
+    public void A_reload_keeps_the_entry(NetworkCacheMode mode)
+    {
+        FakeNetwork network = Site();
+        using NetworkPage page = network.Open("https://site.test/a");
+        page.Load(To("/b"));
+        page.Run("history.replaceState({ n: 1 }, ''); scrollTo(0, 700)");
+        page.Load(To("/b") with { CacheMode = mode });
+        Assert.Equal(("/a [/b]", mode), (page.Places, network.Requests[^1].CacheMode));
+        Assert.Equal("1 700", page.Eval("history.state.n + ' ' + scrollY"));
+
+        page.Eval("location.reload()");
+        page.Follow();
+        Assert.Equal(NetworkCacheMode.Revalidate, network.Requests[^1].CacheMode);
+        Assert.Equal("1", page.Eval("history.state.n"));
+        Assert.True(page.Go(0)!.IsLoaded);
+        Assert.Equal(("/a [/b]", "1"), (page.Places, page.Eval("history.state.n")));
+
+        // The same address again takes its place too, without what a script had put there.
+        page.Load(To("/b"));
+        Assert.Equal(("/a [/b]", "null"), (page.Places, page.Eval("history.state")));
+    }
+
+    [Fact]
+    public void An_entry_can_take_the_place_of_another()
+    {
+        using NetworkPage page = Site().Open("https://site.test/a");
+        page.Eval("location.replace('/b')");
+        page.Follow();
+        Assert.Equal("[/b]", page.Places);
+        page.Load(To("/b#x"));
+        page.Load(To("/b#y"));
+        Assert.Equal("/b /b#x [/b#y]", page.Places);
+        page.Eval("location.replace('#z')");
+        Assert.Equal("/b /b#x [/b#z]", page.Places);
+    }
+
+    [Fact]
+    public void A_form_is_sent_again_only_when_the_host_agrees()
+    {
+        FakeNetwork network = Site().Html("https://site.test/form", "<title>Sent</title><script>0</script>");
+        using NetworkPage page = network.Page();
+        page.Load(To("/form") with { Method = "POST", Body = "a=1"u8.ToArray(), ContentType = "text/plain" });
+        Assert.Equal("Sent", page.View.Title);
+        page.Load(To("/a"));
+
+        Assert.True(page.View.GoAsync(-1)!.IsCanceled);
+        Assert.Equal(["https://site.test/form"], page.Host.Resends);
+        Assert.Equal("/form [/a]", page.Places);
+        Assert.Equal(2, network.Requests.Count);
+
+        page.Host.AllowsResend = true;
+        Assert.True(page.Go(-1)!.IsLoaded);
+        page.Eval("location.reload()");
+        page.Follow();
+        foreach (NetworkRequest sent in network.Requests.Skip(2))
+        {
+            Assert.Equal("POST a=1", $"{sent.Method} {Encoding.ASCII.GetString(sent.Body!.Value.Span)}");
+            Assert.Equal([new NetworkHeader("Content-Type", "text/plain")], sent.Headers);
+        }
+        Assert.Equal((3, 4), (page.Host.Resends.Count, network.Requests.Count));
+    }
+
+    [Theory]
+    [InlineData("https://site.test/done", null)]
+    [InlineData("https://site.test/form", "GET")]
+    public void A_form_whose_server_sent_the_page_on_is_not_sent_again(string answered, string? method)
+    {
+        FakeNetwork network = Site()
+            .Give(
+                "https://site.test/form",
+                _ => new NetworkResponse(answered, 200, new MemoryStream("<title>Done</title>"u8.ToArray()))
+                {
+                    MediaType = "text/html",
+                    Method = method,
+                }
+            );
+        using NetworkPage page = network.Page();
+        page.Load(To("/form") with { Method = "POST", Body = "a=1"u8.ToArray() });
+        page.Go(0);
+        Assert.Empty(page.Host.Resends);
+        Assert.Equal((answered, "GET"), (network.Requests[^1].Address, network.Requests[^1].Method));
+    }
+
+    [Fact]
+    public void A_page_that_could_not_be_loaded_has_an_entry()
+    {
+        FakeNetwork network = Site()
+            .Fail("https://site.test/gone", NetworkFailure.HostNotFound, "Not found.")
+            .Give("https://site.test/none", null, "", 204)
+            .Give("https://site.test/file", "application/zip", "zip");
+        using NetworkPage page = network.Open("https://site.test/a");
+        page.Load(To("/none"));
+        page.Load(To("/file")).Download!.Dispose();
+        Assert.Equal("[/a]", page.Places);
+        page.Load(To("/gone#x"));
+        Assert.Equal(("/a [/gone#x]", "a"), (page.Places, page.View.Title));
+
+        // Its document is still there behind the failure: nothing is loaded.
+        int asked = network.Requests.Count;
+        Assert.Null(page.Go(-1));
+        Assert.Equal(("[/a] /gone#x", asked), (page.Places, network.Requests.Count));
+        Assert.Equal("", page.Eval("log.join()"));
+        Assert.Equal(NetworkFailure.HostNotFound, page.Go(1)!.NetworkFailure);
+        Assert.Equal("/a [/gone#x]", page.Places);
+        network.Html("https://site.test/gone", "<title>Back</title>");
+        Assert.True(page.Go(0)!.IsLoaded);
+        Assert.Equal(("/a [/gone#x]", "Back"), (page.Places, page.View.Title));
+    }
+
+    [Fact]
+    public void Files_markup_and_web_pages_share_the_history()
+    {
+        using var folder = new TempFolder();
+        string path = folder.Write("page.html", "<title>File</title><p id=x>");
+        using NetworkPage page = Site().Page();
+        Task<WebLoadResult> load = page.View.LoadAsync(path);
+        page.Host.RunUntilIdle();
+        page.View.ScrollToFragment("x");
+        _ = page.View.LoadHtml("<title>Markup</title>", folder.Path);
+        page.Host.RunUntilIdle();
+        page.Load(To("/a"));
+        Assert.Equal(["File", "File", "Markup", "a"], page.View.History.Select(entry => entry.Title));
+        page.Go(-1);
+        Assert.Equal(("Markup", "about:blank"), (page.View.Title, page.View.Address));
+        page.Go(-1);
+        Assert.Equal("File", page.View.Title);
+        Assert.EndsWith("page.html#x", page.View.Address, StringComparison.Ordinal);
+        Assert.Null(page.Go(-1));
+        Assert.EndsWith("page.html", page.View.Address, StringComparison.Ordinal);
+        _ = load;
+    }
+
+    // Scripts of a page without a network see their own document's entries, as they always did; its host goes anywhere.
+    [Fact]
+    public void Scripts_without_a_network_stay_in_their_document()
+    {
+        using var folder = new TempFolder();
+        var host = new ManualWebHost();
+        using var page = WebPage.Create(WebPages.Options(), host);
+        var asked = new List<WebNavigationEventArgs>();
+        page.NavigationRequested += (_, e) => asked.Add(e);
+        foreach (string name in (string[])["a.html", "b.html"])
+        {
+            page.LoadAsync(folder.Write(name, $"<title>{name}</title><script>history.pushState(1, '', '#{name[0]}')</script>"));
+            host.RunUntilIdle();
+        }
+        Assert.Equal((4, 3), (page.History.Count, page.HistoryIndex));
+        Assert.Equal("2", page.Dom!.Engine.Evaluate("history.go(-2), history.length").Value.ToString());
+        page.Update();
+        Assert.Empty(asked);
+        Assert.NotNull(page.GoAsync(-2));
+        host.RunUntilIdle();
+        // Where its script made an entry again, in place of those there were.
+        Assert.Equal(("a.html", 2, 3), (page.Title, page.HistoryIndex, page.History.Count));
+    }
+
+    [Fact]
+    public void The_list_and_what_it_keeps_have_a_limit()
+    {
+        var history = new PageHistory(maxBytes: 1000);
+        HistoryEntry? first = null;
+        for (int i = 0; i < 60; i++)
+        {
+            var entry = new HistoryEntry(new HistoryDocument()) { Posted = (new byte[300], "text/plain") };
+            first ??= entry;
+            history.Push(entry);
+        }
+        Assert.Equal((PageHistory.MaxEntries, 49), (history.Entries.Count, history.Index));
+        Assert.False(history.Contains(first!));
+        Assert.Equal(3, history.Entries.Count(entry => !entry.IsSpent));
+        Assert.False(history.Current!.IsSpent);
+        Assert.True(history.Entries.Sum(entry => entry.Bytes) <= 1000);
+    }
+}
