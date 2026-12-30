@@ -92,7 +92,7 @@ A page never loads another by itself: `NavigationRequested` gives the host a `We
 referrer, and the host passes it to `LoadAsync`. The referrer follows `Referrer-Policy`, `meta name=referrer`,
 `referrerpolicy` of links, `link` elements, scripts and images, and `rel=noreferrer`; the network cuts it once more, so that `unsafe-url` and
 `no-referrer-when-downgrade` act as the default does. A link with `download` to the page's own origin gives a navigation with a
-`DownloadName`, whose load always ends with a file to save. With a network, `target` and `<base target>` ask
+`DownloadName`, whose load ends with a file to save, unless a redirect led to another origin: then the name does not count. With a network, `target` and `<base target>` ask
 for a new window, a script leaves the page without the user's doing (a new window still needs it), and `<meta
 http-equiv=refresh>` and the `Refresh` header lead on when they are due, through `NextWake`. `ReplacesEntry` is set for
 `location.replace`, a refresh within a second, a reload, a link to the page's own address and a script's navigation before the page has loaded.

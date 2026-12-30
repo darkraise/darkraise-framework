@@ -165,6 +165,9 @@ public sealed partial class WebPage
         {
             NetworkResponse response = await network.SendAsync(request, load.Token).ConfigureAwait(false);
             count.Answered(response.Address, response.Length);
+            // The name counts for files of the link's own site, not for what a redirect to another one gives.
+            if (!WebOrigin.Of(response.Address).Equals(WebOrigin.Of(request.Address)))
+                downloadName = null;
             document = await WebDocumentReader
                 .ReceiveAsync(response, _options.Limits.MaxResourceBytes, count.Received, downloadName, load.Token)
                 .ConfigureAwait(false);
