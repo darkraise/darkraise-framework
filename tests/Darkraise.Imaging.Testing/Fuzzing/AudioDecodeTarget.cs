@@ -15,7 +15,7 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// ceiling of 256 MiB holds because every allocation a file can steer is charged to <see cref="Limits"/> first: the
 /// Vorbis codebooks to <c>MaxCodebookValues</c> (each charged value costs at most about 20 bytes: a length byte, a code,
 /// the decode tree's two entries and a multiplicand or vector float), the per-channel blocks to <c>MaxChannels</c>
-/// times the largest Vorbis block, and the page index to the input, whose pages are at least 27 bytes each. The run
+/// times the largest Vorbis block, and what is kept of each part of a chained file to the limits of its container. The run
 /// keeps its own samples, <see cref="MaxSamples"/> floats. The sample cap also bounds the time: a Vorbis packet yields
 /// at least 32 frames for a transform of at most 8192 per channel.
 /// </remarks>
@@ -37,7 +37,6 @@ public static class AudioDecodeTarget
             MaxChannels = 32,
             MaxSampleRate = 768_000,
             MaxPacketBytes = MaxFileBytes,
-            MaxPages = 65_536,
             MaxCodebookValues = 4_194_304,
         };
 
@@ -81,8 +80,20 @@ public static class AudioDecodeTarget
     public static FuzzTarget Vorbis { get; } =
         new(
             "vorbis-decode",
-            ["Darkraise.Audio"],
-            ["src/Darkraise/Audio/Vorbis", .. SharedSources],
+            ["Darkraise.Audio", "Darkraise.Media"],
+            [
+                "src/Darkraise/Audio/Vorbis",
+                "src/Darkraise/Audio/AudioPacketDecoder.cs",
+                "src/Darkraise/Audio/ChannelOrder.cs",
+                "src/Darkraise/Audio/MediaAudioStream.cs",
+                "src/Darkraise/Audio/MediaSound.cs",
+                "src/Darkraise/Media/Codecs/VorbisConfig.cs",
+                "src/Darkraise/Media/MediaReader.cs",
+                "src/Darkraise/Media/MediaSource.cs",
+                "src/Darkraise/Media/Ogg",
+                "src/Darkraise/Media/SeekFilter.cs",
+                .. SharedSources,
+            ],
             Budgets,
             "vorbis-decode.dict",
             false,

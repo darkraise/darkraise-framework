@@ -22,6 +22,7 @@ internal sealed class OggStream(uint serial, string codec, int headerCount)
     private VorbisConfig? _vorbis;
     private long? _position;
     private uint? _sequence;
+    private bool _isDone;
     private long _preSkip;
     private int _headersLeft = headerCount;
 
@@ -37,6 +38,9 @@ internal sealed class OggStream(uint serial, string codec, int headerCount)
 
     /// <summary>Whether all packets before the sound have been read.</summary>
     internal bool IsReady => _headersLeft == 0;
+
+    /// <summary>Where the page is with which the packets before the sound end.</summary>
+    internal long HeadsAt { get; private set; }
 
     internal int SampleRate { get; private set; }
 
@@ -68,7 +72,7 @@ internal sealed class OggStream(uint serial, string codec, int headerCount)
     /// <summary>Forgets where it is, behind a place that was sought.</summary>
     internal void Reset()
     {
-        (_partial, _position, _sequence) = (null, null, null);
+        (_partial, _position, _sequence, _isDone) = (null, null, null, false);
         _vorbis?.Reset();
     }
 
@@ -79,6 +83,9 @@ internal sealed class OggStream(uint serial, string codec, int headerCount)
     /// <param name="limits">How long a packet may be.</param>
     internal void Add(OggPage page, ReadOnlyMemory<byte> body, List<Packet> packets, MediaLimits limits)
     {
+        if (_isDone)
+            return;
+        _isDone = page.IsLast;
         // Where a page is missing, what it had of a packet is too.
         if (_sequence is { } before && page.Sequence != before + 1)
             _partial = null;
@@ -115,6 +122,8 @@ internal sealed class OggStream(uint serial, string codec, int headerCount)
 
         if (start < at && !isLost)
             Append(body.Span[start..at], limits);
+        if (!IsReady)
+            HeadsAt = page.Offset;
         AddWhole(page, whole, packets);
     }
 
@@ -153,7 +162,8 @@ internal sealed class OggStream(uint serial, string codec, int headerCount)
         }
 
         _position = position;
-        End = (page.IsLast && granule >= 0 ? Math.Min(granule, position) : position) - _preSkip;
+        // A page that comes again may lie before others.
+        End = Math.Max(End, (page.IsLast && granule >= 0 ? Math.Min(granule, position) : position) - _preSkip);
     }
 
     private static bool IsFlacFrame(ReadOnlySpan<byte> packet) => !packet.IsEmpty && packet[0] == 0xFF;

@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
-using Darkraise.Audio.Vorbis;
 using Darkraise.Imaging;
+using Darkraise.Media.Ogg;
 
 namespace Darkraise.Audio.Metadata.Ogg;
 
@@ -37,7 +37,7 @@ internal sealed class OggTags
         while (true)
         {
             int length = OggPages.TryReadPage(source.Bytes, offset, page);
-            if (length <= 0 || (page[5] & OggPage.BeginOfStream) == 0)
+            if (length <= 0 || (page[5] & OggPage.First) == 0)
                 throw new UnsupportedFormatException("The Ogg file has no Vorbis and no Opus sound.");
             source.CountItem();
             first = page.AsSpan(27 + page[26], length - 27 - page[26]);
@@ -244,7 +244,7 @@ internal sealed class OggTags
 
             bool isOwn = BinaryPrimitives.ReadUInt32LittleEndian(page.AsSpan(14)) == _serial;
             // The next stream of a file that is several in a row may have the same number.
-            if (isOwn && (page[5] & OggPage.BeginOfStream) != 0)
+            if (isOwn && (page[5] & OggPage.First) != 0)
                 break;
             if (isOwn)
             {

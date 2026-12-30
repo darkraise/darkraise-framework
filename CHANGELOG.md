@@ -1250,6 +1250,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- `AudioLimits.MaxPages`: no list of the pages of an Ogg file is kept any more, so there is nothing to limit.
 - **Breaking:** the enum `PixelLayout` of `Darkraise.Imaging.Color`, which collided with
   `Darkraise.Imaging.Pixels.PixelLayout`; `ColorTransformKey` takes a `PixelFormat` instead.
 
@@ -1347,6 +1348,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The NuGet packages carry `THIRD-PARTY-NOTICES.md`, the licence texts of the code they contain.
 - An Ogg file made of nothing but starts of pages is refused as damaged and no longer keeps a core busy.
 - A damaged Ogg Vorbis stream no longer gives samples that are not numbers.
+- Ogg Vorbis files with lost, repeated or moved pages: a seek gives the sound that playing gives, and a lost page keeps its time.
+- PDF pages with a pattern whose tiles are more than 46,340 pixels high are drawn and no longer fail.
 - Ogg Vorbis files whose last page has no packet, as `VorbisEncoder` writes them, lost up to a block of samples at the start.
 - Icons: the profile, EXIF and text of a PNG image inside an icon are no longer read, since an icon reports none of them,
   and each image is decoded under what the images before it left of `DecodeLimits.MaxDecompressedBytes`.

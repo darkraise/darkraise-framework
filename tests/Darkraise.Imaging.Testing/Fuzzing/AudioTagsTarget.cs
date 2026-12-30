@@ -19,7 +19,6 @@ public static class AudioTagsTarget
             ["Darkraise.Audio"],
             [
                 "src/Darkraise/Audio/Metadata",
-                "src/Darkraise/Audio/Vorbis/OggPages.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/AudioTagsTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzOracle.cs",

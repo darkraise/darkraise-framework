@@ -12,8 +12,7 @@ internal sealed class OggReader : MediaReader
     /// <param name="Offset">Where it begins.</param>
     /// <param name="Starts">When it begins, in the unit of each track.</param>
     /// <param name="Tracks">The tracks that go on in it.</param>
-    /// <param name="IsUniform">Whether they have the channels and the sample rates they have in the first.</param>
-    private sealed record Link(long Offset, long[] Starts, HashSet<int> Tracks, bool IsUniform);
+    private sealed record Link(long Offset, long[] Starts, HashSet<int> Tracks);
 
     private readonly MediaSource _source;
     private readonly long _start;
@@ -27,6 +26,7 @@ internal sealed class OggReader : MediaReader
     private long[] _starts;
     private long _at;
     private int _link = -1;
+    private long _stop = long.MaxValue;
     private bool _isInHeads;
     private bool _isNextLink;
 
@@ -40,10 +40,20 @@ internal sealed class OggReader : MediaReader
         _filter = new SeekFilter(tracks.Count);
     }
 
-    /// <summary>Whether all files that stand behind each other have the same channels and sample rates.</summary>
-    internal bool IsUniform => _links is null || _links.TrueForAll(link => link.IsUniform);
-
-    internal static OggReader Open(IByteSource bytes, MediaLimits limits, CancellationToken cancellationToken)
+    /// <summary>Opens a file.</summary>
+    /// <param name="bytes">Its bytes.</param>
+    /// <param name="limits">What it may cost.</param>
+    /// <param name="cancellationToken">Ends the work.</param>
+    /// <param name="isUniform">
+    /// Whether of several files behind each other those are left out that come from the first one on that is damaged at its
+    /// start or has other channels or another sample rate.
+    /// </param>
+    internal static OggReader Open(
+        IByteSource bytes,
+        MediaLimits limits,
+        CancellationToken cancellationToken,
+        bool isUniform = false
+    )
     {
         var source = new MediaSource(bytes, limits);
         (List<OggStream> streams, long start) = ReadHeads(source, 0, cancellationToken);
@@ -77,8 +87,8 @@ internal sealed class OggReader : MediaReader
                 start,
                 null
             );
-        (List<Link> links, TimeSpan end) = FindLinks(source, tracks, start, cancellationToken);
-        return new OggReader(source, tracks, end, start, links);
+        (List<Link> links, TimeSpan end, long stop) = FindLinks(source, tracks, start, isUniform, cancellationToken);
+        return new OggReader(source, tracks, end, start, links) { _stop = stop };
     }
 
     private protected override bool TryReadNext(out MediaPacket packet, CancellationToken cancellationToken)
@@ -86,7 +96,7 @@ internal sealed class OggReader : MediaReader
         while (_waiting.Count == 0)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (ReadPage(_source, ref _at, cancellationToken) is not { } read)
+            if (ReadPage(_source, ref _at, cancellationToken) is not { } read || read.Page.Offset >= _stop)
                 return _filter.TryTakeLast(out packet);
             Take(read.Page, read.Body);
         }
@@ -99,7 +109,7 @@ internal sealed class OggReader : MediaReader
     {
         _waiting.Clear();
         _link = _links?.FindLastIndex(one => one.Starts[lead] <= time && one.Tracks.Contains(lead)) ?? -1;
-        Link link = _link >= 0 ? _links![_link] : new Link(_start, new long[Tracks.Count], [], true);
+        Link link = _link >= 0 ? _links![_link] : new Link(_start, new long[Tracks.Count], []);
         (_at, _starts, _isInHeads, _isNextLink) = (link.Offset, link.Starts, false, false);
         _streams.Clear();
         _filter.Clear();
@@ -113,14 +123,25 @@ internal sealed class OggReader : MediaReader
         // The last pages before the place, of which the nearest that is whole is taken.
         const int MostPlaces = 64;
         var places = new Queue<OggPage>();
-        bool wasBody = false;
+        bool wasBody = false,
+            isInOrder = true;
+        OggPage? before = null;
+        long latest = 0;
         while (NextHead(_source, ref at, cancellationToken) is { } page)
         {
-            if (page.IsFirst && wasBody)
+            if (page.IsFirst && wasBody || page.Offset >= _stop)
                 break;
             wasBody |= !page.IsFirst;
-            if (page.Serial != own.Serial || page.Granule <= 0)
+            if (page.Serial != own.Serial)
                 continue;
+            // When the packets of such a page begin is told by the pages before it.
+            bool isUntimed = page.Granule < 0 && page.Lacing.Any(length => length < 255);
+            isInOrder &= !isUntimed && (before is null || page.Sequence > before.Sequence);
+            before = page;
+            if (page.IsFirst || page.Granule <= 0 || page.Offset <= own.HeadsAt)
+                continue;
+            isInOrder &= page.Granule >= latest;
+            latest = page.Granule;
             if (page.IsLast || own.LengthAt(page.Granule) > wanted)
                 break;
             if (places.Count == MostPlaces)
@@ -128,11 +149,10 @@ internal sealed class OggReader : MediaReader
             places.Enqueue(page);
         }
 
-        long best = places
-            .Reverse()
-            .Where(place => IsWhole(_source, place))
-            .Select(place => place.Offset)
-            .FirstOrDefault(link.Offset);
+        // In a damaged file only what is read from the start tells for sure what is heard.
+        long best = isInOrder
+            ? places.Reverse().Where(place => IsWhole(_source, place)).Select(place => place.Offset).FirstOrDefault(link.Offset)
+            : link.Offset;
 
         // Pages before the sound have to be read again for nothing but their number.
         if (best != link.Offset)
@@ -305,10 +325,11 @@ internal sealed class OggReader : MediaReader
     }
 
     // Reads the whole file as it is read when it is played, so that a damaged page counts here if it counts there.
-    private static (List<Link> Links, TimeSpan End) FindLinks(
+    private static (List<Link> Links, TimeSpan End, long Stop) FindLinks(
         MediaSource source,
         MediaTrack[] tracks,
         long start,
+        bool isUniform,
         CancellationToken cancellationToken
     )
     {
@@ -320,38 +341,47 @@ internal sealed class OggReader : MediaReader
         {
             if (read.Page.IsFirst && !reader._isInHeads)
             {
-                AddLink();
+                if (!TryAddLink())
+                    return (links, tracks[0].TimeBase.ToTimeSpan(reader._starts[0]), offset);
                 offset = read.Page.Offset;
             }
 
-            reader.Take(read.Page, read.Body);
+            try
+            {
+                reader.Take(read.Page, read.Body);
+            }
+            catch (MalformedFileException) when (isUniform && links.Count > 0)
+            {
+                return (links, tracks[0].TimeBase.ToTimeSpan(reader._starts[0]), offset);
+            }
+
             reader._waiting.Clear();
         }
 
-        AddLink();
-        return (links, tracks[0].TimeBase.ToTimeSpan(StartsAfter(tracks, reader._starts, reader._streams.Values)[0]));
+        return TryAddLink()
+            ? (
+                links,
+                tracks[0].TimeBase.ToTimeSpan(StartsAfter(tracks, reader._starts, reader._streams.Values)[0]),
+                long.MaxValue
+            )
+            : (links, tracks[0].TimeBase.ToTimeSpan(reader._starts[0]), offset);
 
-        void AddLink()
+        bool TryAddLink()
         {
             OggStream[] streams = [.. reader._streams.Values.Where(stream => stream.IsReady)];
             if (streams.Length == 0)
-                return;
+                return true;
+            if (isUniform && links.Count > 0 && !Array.TrueForAll(streams, IsLikeTrack))
+                return false;
             source.Charge(EntryBytes + 8 * tracks.Length);
-            links.Add(
-                new Link(
-                    offset,
-                    reader._starts,
-                    [.. streams.Select(stream => stream.Track)],
-                    Array.TrueForAll(
-                        streams,
-                        stream =>
-                            stream.Track >= 0
-                            && stream.Channels == tracks[stream.Track].Channels
-                            && stream.SampleRate == tracks[stream.Track].SampleRate
-                    )
-                )
-            );
+            links.Add(new Link(offset, reader._starts, [.. streams.Select(stream => stream.Track)]));
+            return true;
         }
+
+        bool IsLikeTrack(OggStream stream) =>
+            stream.Track >= 0
+            && stream.Channels == tracks[stream.Track].Channels
+            && stream.SampleRate == tracks[stream.Track].SampleRate;
     }
 
     private static OggPage? FindLastPage(MediaSource source)
@@ -373,11 +403,13 @@ internal sealed class OggReader : MediaReader
     {
         const int Probes = 16,
             PartBytes = 1 << 16;
-        long before = 0;
+        long before = 0,
+            done = 0;
+        bool wasBody = false;
         byte[] part = new byte[Math.Min(PartBytes, source.Length)];
-        for (int i = 1; i < Probes; i++)
+        for (int i = 0; i < Probes; i++)
         {
-            long from = source.Length / Probes * i;
+            long from = Math.Max(source.Length / Probes * i, done);
             int length = source.Bytes.ReadAt(from, part);
             for (int at = 0; at < length; at++)
             {
@@ -385,14 +417,17 @@ internal sealed class OggReader : MediaReader
                 if (next < 0)
                     break;
                 at += next;
-                if (OggPage.ReadHead(part.AsSpan(at, length - at), from + at) is not { Granule: >= 0 } page)
+                if (OggPage.ReadHead(part.AsSpan(at, length - at), from + at) is not { } page)
                     continue;
-                if (page.Serial != last.Serial)
+                if (page.IsFirst && wasBody)
+                    return false;
+                wasBody |= !page.IsFirst;
+                done = from + at + 1;
+                if (page.Granule < 0 || page.Serial != last.Serial)
                     continue;
                 if (page.Granule < before || page.Granule > last.Granule)
                     return false;
                 before = page.Granule;
-                break;
             }
         }
 
