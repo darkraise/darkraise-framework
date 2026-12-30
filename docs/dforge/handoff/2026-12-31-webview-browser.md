@@ -47,3 +47,6 @@ network? Now it may, as in browsers without private network access. The other wa
 32. `BrowserWindowModel`: "Reopen closed tab" keeps the address alone and loads it as the user's own. A tab that a page opened
     to a local address, and that was refused, then loads. The closed tab keeps who led there, and is loaded in that name;
     the session file of the last time likewise.
+33. `WebPage.ContextMenu.cs` (`feat/webview-browser-window`): the menu of a link names and copies the address of the moment it
+    was opened, and "open in a new tab" reads the link anew, which a script may have changed meanwhile. The address, the
+    referrer rule and the initiator are taken once, when the menu opens, and are what every item of it uses.
