@@ -113,12 +113,36 @@ internal sealed class PdfFileWriter : IDisposable
         {
             cancellationToken.ThrowIfCancellationRequested();
             PdfObject value = source.Load(number);
-            string? type = value is PdfStream stream ? stream.Dictionary.GetName("Type") : null;
-            // Those only said where the objects were.
-            if (value is not PdfNull && type is not ("XRef" or "ObjStm"))
+            if (value is not PdfNull && !IsPlaces(value))
                 Write(number, value, number == _encryption);
         }
     }
+
+    private static readonly HashSet<string> PlaceKeys =
+    [
+        "Type",
+        "Length",
+        "Filter",
+        "DecodeParms",
+        "DL",
+        "N",
+        "First",
+        "Extends",
+        "Size",
+        "Index",
+        "Prev",
+        "W",
+        "Root",
+        "Info",
+        "ID",
+        "Encrypt",
+    ];
+
+    // Whether an object only said where others were. In a damaged file one with other entries can be the catalog too, or a note.
+    private static bool IsPlaces(PdfObject value) =>
+        value is PdfStream { Dictionary: var dictionary }
+        && dictionary.GetName("Type") is "XRef" or "ObjStm"
+        && dictionary.Entries.Keys.All(PlaceKeys.Contains);
 
     /// <summary>
     /// Writes a signature that has its message when the file is finished, until when it and all that follows are held back.

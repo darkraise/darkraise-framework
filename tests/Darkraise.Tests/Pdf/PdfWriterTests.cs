@@ -202,6 +202,34 @@ public sealed class PdfWriterTests
     }
 
     [Fact]
+    public void A_damaged_file_keeps_a_catalog_that_calls_itself_an_object_stream()
+    {
+        byte[] damaged = Encoding.ASCII.GetBytes(
+            """
+            %PDF-1.7
+            1 0 obj
+            <</Type/ObjStm/N 0/First 0/Pages 2 0 R/Length 0>>
+            stream
+
+            endstream
+            endobj
+            2 0 obj
+            <</Type/Pages/Kids[3 0 R]/Count 1/MediaBox[0 0 200 200]>>
+            endobj
+            3 0 obj
+            <</Type/Page/Parent 2 0 R>>
+            endobj
+            trailer
+            <</Root 1 0 R/Size 4>>
+            """
+        );
+        byte[] file = PdfWritten.Append("odd-catalog", damaged, (writer, _) => AddText(writer, "new"));
+        using PdfDocument document = PdfDocument.Open(file);
+        Assert.False(document.IsRepaired);
+        Assert.Equal(2, document.Pages.Count);
+    }
+
+    [Fact]
     public void A_damaged_file_is_written_anew()
     {
         byte[] whole = PdfWritten.Write(
