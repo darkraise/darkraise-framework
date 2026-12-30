@@ -504,6 +504,7 @@ public sealed class WebPageHistoryTests
     [InlineData("p.type = 'password'")]
     [InlineData("p.type = 'password'; p.type = 'text'")]
     [InlineData("p.setAttribute('autocomplete', 'off')")]
+    [InlineData("p.autocomplete = 'off'")]
     [InlineData("p.type = 'file'")]
     public void A_field_that_is_not_kept_does_not_move_the_others(string script)
     {

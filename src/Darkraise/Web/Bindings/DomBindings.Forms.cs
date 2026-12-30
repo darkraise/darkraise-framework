@@ -524,6 +524,7 @@ internal sealed partial class DomBindings
     private void AddTextField(JsObject p)
     {
         Reflect(p, "placeholder");
+        Reflect(p, "autocomplete");
         ReflectBoolean(p, "readOnly");
         ReflectBoolean(p, "required");
         ReflectNumber(p, "maxLength", "maxlength", static _ => -1);
