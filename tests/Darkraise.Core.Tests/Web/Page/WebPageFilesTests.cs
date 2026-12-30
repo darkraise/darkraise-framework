@@ -293,7 +293,20 @@ public sealed class WebPageFilesTests
     }
 
     private static (string, string)[] Strict(bool isStrict) => isStrict ? [("x-content-type-options", "NoSniff")] : [];
-}
+
+    [Fact]
+    public void The_errors_of_another_origins_script_are_not_told_to_the_page()
+    {
+        FakeNetwork network = new FakeNetwork()
+            .Give("https://b.test/x.js", "text/javascript", "throw new Error('secret')")
+            .Give("https://site.test/y.js", "text/javascript", "throw new Error('own')");
+        using NetworkPage page = network.OpenHtml(
+            "<script>const log = []; onerror = (...all) => { log.push(all.join('|')); }</script>"
+                + "<script src=https://b.test/x.js></script><script src=/y.js></script>"
+        );
+        Assert.StartsWith("Script error.||0|0|,Uncaught Error: own|", page.Eval("log.join()"), StringComparison.Ordinal);
+        Assert.Contains(page.Issues, issue => issue.Message == "Error: secret");
+    }
 
     [Fact]
     public void Lazy_images_wait_until_they_are_near_the_viewport()

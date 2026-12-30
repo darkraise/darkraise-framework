@@ -604,7 +604,8 @@ internal sealed partial class DomBindings
             try
             {
                 string name = error.Name.Length > 0 ? error.Name + ": " : "";
-                (string file, int line, int column) = Page.PlaceOf(error);
+                bool isMuted = Page.IsMuted(error);
+                (string file, int line, int column) = isMuted ? ("", 0, 0) : Page.PlaceOf(error);
                 if (
                     !Fire(
                         null,
@@ -612,11 +613,11 @@ internal sealed partial class DomBindings
                         "error",
                         bubbles: false,
                         cancelable: true,
-                        ("message", $"Uncaught {name}{error.Message}"),
+                        ("message", isMuted ? "Script error." : $"Uncaught {name}{error.Message}"),
                         ("filename", file),
                         ("lineno", line),
                         ("colno", column),
-                        ("error", error.Thrown)
+                        ("error", isMuted ? JsValue.Null : error.Thrown)
                     )
                 )
                     return;

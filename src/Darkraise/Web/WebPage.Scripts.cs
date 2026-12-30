@@ -270,12 +270,19 @@ public sealed partial class WebPage
 
     // Where an error stands in the page's files: its script's start, plus the error's line and column in it.
     // An event handler attribute's errors all stand at its element, whose attributes have no position of their own.
-    private sealed record ScriptOrigin(string? File, int Line, int Column, bool IsAttribute = false);
+    private sealed record ScriptOrigin(string? File, int Line, int Column, bool IsAttribute = false)
+    {
+        // Of another origin: the page's scripts are not told what went wrong in it.
+        public bool IsMuted { get; init; }
+    }
 
     private static ScriptOrigin OriginOf(Load load, PageScript script)
     {
         if (script.File is { } file)
-            return new ScriptOrigin(load.Shown(file.Location), 1, 1);
+            return new ScriptOrigin(load.Shown(file.Location), 1, 1)
+            {
+                IsMuted = file.Kind == WebReferenceKind.Web && !WebOrigin.Of(file.Location).Equals(load.Identity.Origin),
+            };
         HtmlSourcePosition at = script.Element.FirstChild is { SourcePosition.IsKnown: true } text
             ? text.SourcePosition
             : script.Element.SourcePosition;
@@ -818,6 +825,7 @@ public sealed partial class WebPage
                 _page.NodeRemoved(parent, previous);
         }
 
+        public bool IsMuted(ScriptError error) => error.Origin is ScriptOrigin { IsMuted: true };
         public void AutofocusCame(HtmlElement element)
         {
             if (IsShown)

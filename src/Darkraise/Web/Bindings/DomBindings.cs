@@ -1013,3 +1013,5 @@ internal interface IScriptPage
     // A script, timer, frame or job ended with an error.
     void Failed(ScriptError error);
 }
+    // Whether an error is of a script of another origin, whose words the page's scripts are not told.
+    bool IsMuted(ScriptError error);
