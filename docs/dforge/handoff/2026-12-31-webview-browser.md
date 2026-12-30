@@ -48,3 +48,16 @@ To fix with a failing test each when `feat/webview-browser-net` is merged, unles
    causes, by form, link, script or refresh, leaves without one, with a test over each.
 9. A GET form that a script submits without the user's action is reported with its whole address, so what the user typed,
    a password too, stands in the report and in what "Copy report" copies. Report the form's action without its query.
+
+## Open findings of page loading (`feat/webview-browser-page`)
+
+10. **High, before the browser opens any site.** `PageText.cs`: a server's `charset=unicode-1-1-utf-7` makes .NET throw
+    `NotSupportedException`, which nothing catches (shown on 2026-12-31 for all three aliases of UTF-7), so a web page can
+    end the process. It also takes encodings that no browser reads: UTF-32, EBCDIC, HZ, ISO-2022-KR. `WebTextDecoder` of
+    the network branch has the list of the Encoding standard: `PageText` reads through it and its own table goes.
+11. `WebPage.Navigation.cs`: with a network, a script opens a `mailto:` or other foreign scheme without a click. Without
+    the user's action only http, https and, from a local page, local files may be opened.
+12. `WebDocumentReader.cs`: `nosniff` is ignored for an answer without a type (`&&` binds before `or`), so text a user
+    uploaded to a site could be shown as HTML. With `nosniff` such an answer is text or a download, never markup.
+13. `WebPage.Scripts.cs`: errors of a script from another origin reach the page whole. As in a browser, `onerror` and
+    `unhandledrejection` then say "Script error." without file, line and error; the report keeps the details.
