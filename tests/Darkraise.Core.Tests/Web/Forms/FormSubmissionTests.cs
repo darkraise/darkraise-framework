@@ -320,7 +320,7 @@ public sealed class FormSubmissionTests
         {
             FieldOf = FormFieldState.FromMarkup,
             Layout = static () => (DocumentLayout?)null,
-            Charset = FormSubmissionEncoding.NameOf(FormSubmissionEncoding.Of(form, encoding)),
+            Charset = PageText.NameOf(FormSubmissionEncoding.Of(form, encoding)),
             ClickedAt = (7, 9),
         };
         WebAddress page = WebAddress.Parse(address, null)!;

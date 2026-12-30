@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.RegularExpressions;
 using Darkraise.Css;
 using Darkraise.Text.Html.Core;
 using Darkraise.Text.Html.Parsing;
@@ -35,7 +34,7 @@ internal sealed record WebDocument(WebLoadResult Result, PageFile? File = null, 
 }
 
 /// <summary>Decides, as Chrome does, whether a server's answer is a page, and makes its document.</summary>
-internal static partial class WebDocumentReader
+internal static class WebDocumentReader
 {
     // What Chrome looks at to tell what a file is.
     private const int HeadBytes = 1445;
@@ -163,7 +162,9 @@ internal static partial class WebDocumentReader
         {
             case DocumentKind.Text:
                 HtmlDocument text = HtmlDocument.Parse(TextPage, options);
-                string content = file.Text(Encoding.UTF8).ReplaceLineEndings("\n");
+                text.Encoding = EncodingOf(file, isMarkup: false);
+                string content = PageText.Decode(file.Content.Span, text.Encoding);
+                content = content.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
                 text.QuerySelector("pre")!.AppendChild(text.CreateTextNode(content));
                 return text;
             case DocumentKind.Image:
@@ -171,33 +172,22 @@ internal static partial class WebDocumentReader
                 image.QuerySelector("img")!.SetAttribute("src", file.Location);
                 return image;
             default:
-                Encoding encoding = EncodingOf(file);
+                Encoding encoding = EncodingOf(file, isMarkup: true);
                 HtmlDocument document = HtmlDocument.Parse(PageText.Decode(file.Content.Span, encoding), options);
                 document.Encoding = encoding;
                 return document;
         }
     }
 
-    // HTML §13.2.3: the byte order mark, else the server, else what the markup's start declares.
-    private static Encoding EncodingOf(PageFile file)
+    // HTML §13.2.3: the byte order mark, else the server, else what the markup declares.
+    private static Encoding EncodingOf(PageFile file, bool isMarkup)
     {
         ReadOnlySpan<byte> bytes = file.Content.Span;
-        if ((PageText.MarkOf(bytes).Encoding ?? PageText.EncodingOf(file.Charset)) is { } given)
-            return given;
-        string start = Encoding.Latin1.GetString(bytes[..Math.Min(bytes.Length, 1024)]);
-        foreach (Match match in MetaCharset().Matches(start))
-            if (PageText.EncodingOf(match.Groups[1].Value) is { } declared)
-                // Markup whose declaration can be read here is not in UTF-16, whatever it says.
-                return declared.WebName.StartsWith("utf-16", StringComparison.OrdinalIgnoreCase) ? Encoding.UTF8 : declared;
-        return Encoding.UTF8;
+        return PageText.MarkOf(bytes).Encoding
+            ?? PageText.EncodingOf(file.Charset)
+            ?? (isMarkup ? DeclaredCharset.Find(bytes) : null)
+            ?? PageText.Guess(bytes);
     }
-
-    [GeneratedRegex(
-        """<meta\s[^>]*?charset\s*=\s*["']?\s*([^\s"'/>;]+)""",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
-        matchTimeoutMilliseconds: 1000
-    )]
-    private static partial Regex MetaCharset();
 
     private static WebDocument Failed(NetworkResponse response, NetworkFailure failure, string reason) =>
         new(

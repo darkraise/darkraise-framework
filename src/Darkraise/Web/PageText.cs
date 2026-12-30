@@ -1,70 +1,61 @@
+using System.Globalization;
 using System.Text;
+using System.Text.Unicode;
+using Darkraise.Text.Html.Parsing;
 
 namespace Darkraise.Web;
 
-/// <summary>The text of a page's files. The encodings are the platform's, found by the names web servers and pages use.</summary>
+/// <summary>The text of a page's files, in the encodings that web servers and pages name.</summary>
 internal static class PageText
 {
-    // Labels of the Encoding standard that name another encoding than the platform gives for them.
-    private static readonly Dictionary<string, string> Labels = new(StringComparer.OrdinalIgnoreCase)
+    // Each encoding's name as the Encoding standard writes it, by its code page.
+    private static readonly Dictionary<int, string> Names = new()
     {
-        ["utf8"] = "utf-8",
-        ["unicode-1-1-utf-8"] = "utf-8",
-        ["utf-16"] = "utf-16le",
-        ["ascii"] = "windows-1252",
-        ["us-ascii"] = "windows-1252",
-        ["iso-8859-1"] = "windows-1252",
-        ["iso8859-1"] = "windows-1252",
-        ["latin1"] = "windows-1252",
-        ["iso-8859-9"] = "windows-1254",
-        ["tis-620"] = "windows-874",
-        ["iso-8859-11"] = "windows-874",
-        ["gb2312"] = "gb18030",
-        ["gbk"] = "gb18030",
-        ["x-gbk"] = "gb18030",
-        ["x-sjis"] = "shift_jis",
-        ["sjis"] = "shift_jis",
-        ["windows-31j"] = "shift_jis",
-        ["euc-kr"] = "ks_c_5601-1987",
-        ["big5-hkscs"] = "big5",
+        [866] = "IBM866",
+        [874] = "windows-874",
+        [932] = "Shift_JIS",
+        [936] = "GBK",
+        [949] = "EUC-KR",
+        [950] = "Big5",
+        [1200] = "UTF-16LE",
+        [1201] = "UTF-16BE",
+        [10000] = "macintosh",
+        [10007] = "x-mac-cyrillic",
+        [10017] = "x-mac-cyrillic",
+        [20866] = "KOI8-R",
+        [21866] = "KOI8-U",
+        [38598] = "ISO-8859-8-I",
+        [50220] = "ISO-2022-JP",
+        [51932] = "EUC-JP",
+        [54936] = "gb18030",
+        [65001] = "UTF-8",
     };
 
     /// <summary>Finds an encoding by the name a server or a page gives it; null for one that is unknown.</summary>
-    public static Encoding? EncodingOf(string? label)
-    {
-        if (label?.Trim() is not { Length: > 0 } name)
-            return null;
-        name = Labels.GetValueOrDefault(name, name);
-        // No page may be read as this one: what its filters see is not what it shows.
-        if (name.Equals("utf-7", StringComparison.OrdinalIgnoreCase))
-            return null;
-        try
-        {
-            return CodePagesEncodingProvider.Instance.GetEncoding(name) ?? Encoding.GetEncoding(name);
-        }
-        catch (ArgumentException)
-        {
-            return null;
-        }
-    }
+    public static Encoding? EncodingOf(string? label) => Known(label, EncodingLabels.Find(label));
+
+    /// <summary>Finds an encoding by the name that markup, read as ASCII, gives for itself.</summary>
+    public static Encoding? EncodingInMarkup(string label) => Known(label, EncodingLabels.FindInMarkup(label));
+
+    private static Encoding? Known(string? label, Encoding? found) =>
+        found?.CodePage == GbkEncoding.Reader.CodePage
+        && !label.AsSpan().Trim("\t\n\f\r ").Equals("gb18030", StringComparison.OrdinalIgnoreCase)
+            ? GbkEncoding.Instance
+            : found;
 
     /// <summary>Gets the name an encoding has in the Encoding standard, as <c>document.characterSet</c> tells it.</summary>
     public static string NameOf(Encoding encoding) =>
-        encoding.WebName.ToLowerInvariant() switch
-        {
-            "utf-8" => "UTF-8",
-            "utf-16" => "UTF-16LE",
-            "utf-16be" => "UTF-16BE",
-            "shift_jis" => "Shift_JIS",
-            "big5" => "Big5",
-            "gb18030" => "gb18030",
-            "euc-jp" => "EUC-JP",
-            "ks_c_5601-1987" or "euc-kr" => "EUC-KR",
-            "koi8-r" => "KOI8-R",
-            "koi8-u" => "KOI8-U",
-            "macintosh" => "macintosh",
-            var name => name.StartsWith("iso-", StringComparison.Ordinal) ? name.ToUpperInvariant() : name,
-        };
+        Names.TryGetValue(encoding.CodePage, out string? name) ? name
+        : encoding.CodePage is >= 1250 and <= 1258 ? string.Create(CultureInfo.InvariantCulture, $"windows-{encoding.CodePage}")
+        : encoding.CodePage is > 28591 and <= 28606
+            ? string.Create(CultureInfo.InvariantCulture, $"ISO-8859-{encoding.CodePage - 28590}")
+        : encoding.WebName;
+
+    /// <summary>
+    /// Gets the encoding of a text that nothing names one for: UTF-8 when it is that, else the one of old pages.
+    /// </summary>
+    public static Encoding Guess(ReadOnlySpan<byte> bytes) =>
+        Utf8.IsValid(bytes) ? Encoding.UTF8 : EncodingLabels.Find("windows-1252")!;
 
     /// <summary>Gets the encoding a byte order mark names, or null, and the bytes it takes.</summary>
     public static (Encoding? Encoding, int Length) MarkOf(ReadOnlySpan<byte> bytes) =>
@@ -81,5 +72,30 @@ internal static class PageText
     {
         (Encoding? marked, int length) = MarkOf(bytes);
         return (marked ?? encoding).GetString(bytes[length..]);
+    }
+
+    // The standard reads GBK as gb18030 and writes it as what it was before that.
+    private sealed class GbkEncoding() : Encoding(936)
+    {
+        internal static readonly Encoding Reader = EncodingLabels.Find("gb18030")!;
+        internal static readonly GbkEncoding Instance = new();
+
+        private static readonly Encoding Writer = CodePagesEncodingProvider.Instance.GetEncoding(936)!;
+
+        public override string WebName => "gbk";
+
+        public override int GetByteCount(char[] chars, int index, int count) => Writer.GetByteCount(chars, index, count);
+
+        public override int GetBytes(char[] chars, int charIndex, int charCount, byte[] bytes, int byteIndex) =>
+            Writer.GetBytes(chars, charIndex, charCount, bytes, byteIndex);
+
+        public override int GetCharCount(byte[] bytes, int index, int count) => Reader.GetCharCount(bytes, index, count);
+
+        public override int GetChars(byte[] bytes, int byteIndex, int byteCount, char[] chars, int charIndex) =>
+            Reader.GetChars(bytes, byteIndex, byteCount, chars, charIndex);
+
+        public override int GetMaxByteCount(int charCount) => Writer.GetMaxByteCount(charCount);
+
+        public override int GetMaxCharCount(int byteCount) => Reader.GetMaxCharCount(byteCount);
     }
 }

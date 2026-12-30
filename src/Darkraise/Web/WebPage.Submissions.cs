@@ -68,7 +68,7 @@ public sealed partial class WebPage
                 LayOut(page);
                 return _layout;
             },
-            Charset = FormSubmissionEncoding.NameOf(FormSubmissionEncoding.Of(form, from.Encoding)),
+            Charset = PageText.NameOf(FormSubmissionEncoding.Of(form, from.Encoding)),
             ClickedAt = PointIn(submitter, source),
         };
         List<FormEntry>? entries = page.Scripting is { Dom: { } dom }
