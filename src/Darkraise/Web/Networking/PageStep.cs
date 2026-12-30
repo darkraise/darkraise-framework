@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Net;
 using Darkraise.Web.Bindings;
 
 namespace Darkraise.Web.Networking;
@@ -71,12 +70,7 @@ internal sealed record PageStep
 
     public string Host => Address.Hostname!;
 
-    /// <summary>Gets whether the way to the server cannot be read by others (the standard's trustworthy addresses).</summary>
-    public bool IsTrustworthy =>
-        Address.Scheme == "https"
-        || LocalNetwork.IsLocalhost(Host)
-        || Host == "[::1]"
-        || Host.StartsWith("127.", StringComparison.Ordinal) && IPAddress.TryParse(Host, out _);
+    public bool IsTrustworthy => LocalNetwork.IsTrustworthy(Address);
 
     public static PageStep First(NetworkRequest request, WebAddress address) => new(request, address);
 
@@ -113,18 +107,16 @@ internal sealed record PageStep
             return Refused("The address is too long.");
         if (Text.AsSpan().ContainsAnyExcept(Visible))
             return Refused("The address is not a valid one.");
-        if (
-            Address.Scheme == "http"
-            && Request.Destination != NetworkDestination.Document
-            && Request.Initiator is { } page
-            && (page.Origin.Scheme == "https" || page.TopLevel.Scheme == "https")
-        )
+        if (Request.Destination != NetworkDestination.Document && IsOfSecurePage(Request) && !IsTrustworthy)
             return new(
                 NetworkFailure.RefusedInsecure,
                 $"A secure page asked for a part of itself over an insecure connection, from {PageFault.Named(Host)}."
             );
         return null;
     }
+
+    public static bool IsOfSecurePage(NetworkRequest request) =>
+        request.Initiator is { } page && (page.Origin.Scheme == "https" || page.TopLevel.Scheme == "https");
 
     private static PageNetworkException Refused(string sentence) => new(NetworkFailure.RefusedAddress, sentence);
 

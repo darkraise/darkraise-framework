@@ -19,6 +19,7 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
     private readonly PageNetworkSeams _seams;
     private readonly PageRequestHeaders _headers;
     private readonly ConcurrentDictionary<WebOrigin, bool> _allowed = new();
+    private readonly StrictHosts _strictHosts;
 
     // Cancelled and never disposed: requests look at it until they have ended.
     private readonly CancellationTokenSource _ended = new();
@@ -37,6 +38,7 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
         _headers = new PageRequestHeaders(_options);
         _dialer = new PageDialer(seams, _options.ConnectTimeout);
         _connections = new PageConnections(seams.Time, MaxConnections);
+        _strictHosts = new StrictHosts(seams.Time);
         _cookies = new CookieJar(seams.Time, _options.MaxCookiesPerSite, _options.MaxCookies);
         _cache = new AnswerCache(
             seams.Time,
@@ -89,7 +91,7 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
             return NetworkResponse.Failed(request.Address, NetworkFailure.RefusedAddress, "A page may not ask with this method.");
         if (WebAddress.Parse(request.Address, null) is not { } address)
             return NetworkResponse.Failed(request.Address, NetworkFailure.RefusedAddress, "The address is not a valid one.");
-        PageStep step = PageStep.First(request, address);
+        PageStep step = PageStep.First(request, Secured(request, address));
         var exchange = new PageExchange(_options, _seams.Time, request, cancellationToken, _ended.Token);
         try
         {
@@ -115,7 +117,7 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
                         NetworkFailure.BadAnswer,
                         $"{PageFault.Named(step.Host)} sends the request on to an address that is not valid."
                     );
-                step = step.Redirected(answer.Status, location);
+                step = step.Redirected(answer.Status, Secured(request, location));
             }
         }
         catch (PageNetworkException fault)
@@ -128,6 +130,20 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
                 exchange.Dispose();
         }
     }
+
+    // Asked for over https in place of http: what a server that wants https alone has, and, as browsers do, the images of a secure
+    // page, of which old pages have many.
+    private WebAddress Secured(NetworkRequest request, WebAddress address) =>
+        address is { Scheme: "http", Hostname: { Length: > 0 } host }
+        && !LocalNetwork.IsTrustworthy(address)
+        && (
+            _strictHosts.Contains(host)
+            || request.Destination == NetworkDestination.Image
+                && PageStep.IsOfSecurePage(request)
+                && !PublicSuffixes.IsNumber(host)
+        )
+            ? address.With("protocol", "https") ?? address
+            : address;
 
     // Empty for an answer that is no redirect, or one that does not say where to.
     private static string[] LocationsOf(int status, IReadOnlyList<NetworkHeader> headers) =>

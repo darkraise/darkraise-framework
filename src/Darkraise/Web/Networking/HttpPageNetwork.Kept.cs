@@ -83,6 +83,13 @@ public sealed partial class HttpPageNetwork
             // One answer sets no more than its site may have, however many it sends.
             foreach (string cookie in answer.Cookies.Take(_options.MaxCookiesPerSite))
                 _cookies.Take(step.Text, cookie, relation);
+        // The page in the window alone: its parts could name so many hosts that those which matter are forgotten.
+        if (
+            step.Address.Scheme == "https"
+            && step.Request.Destination == NetworkDestination.Document
+            && answer.Values("Strict-Transport-Security").FirstOrDefault() is { } strict
+        )
+            _strictHosts.Take(step.Host, strict);
         return answer;
     }
 }

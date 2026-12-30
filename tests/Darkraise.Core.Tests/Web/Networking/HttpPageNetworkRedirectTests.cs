@@ -123,7 +123,7 @@ public sealed class HttpPageNetworkRedirectTests
     [Theory]
     [InlineData(NetworkDestination.Document, NetworkFailure.None)]
     [InlineData(NetworkDestination.Frame, NetworkFailure.RefusedInsecure)]
-    [InlineData(NetworkDestination.Image, NetworkFailure.RefusedInsecure)]
+    [InlineData(NetworkDestination.Style, NetworkFailure.RefusedInsecure)]
     [InlineData(NetworkDestination.Fetch, NetworkFailure.RefusedInsecure)]
     public async Task A_part_of_a_secure_page_does_not_leave_https_at_a_redirect(
         NetworkDestination destination,
