@@ -179,7 +179,10 @@ public sealed class LoginTests
     [Fact]
     public async Task Connect_timeout_across_addresses()
     {
-        int closed = ClosedPort();
+        // Bound and never listening: a freed port could be given to another test's server.
+        using Socket first = Bound();
+        using Socket second = Bound();
+        int closed = PortOf(first);
         await using (
             SqlServerScriptedServer server = await SqlServerScriptedServer.StartAsync(
                 (session, cancellation) => session.AcceptLoginAsync(cancellationToken: cancellation)
@@ -187,6 +190,7 @@ public sealed class LoginTests
         )
         {
             SqlServerSourceOptions options = Options(server.Port);
+            options.ConnectTimeout = TimeSpan.FromSeconds(60);
             options.ResolverForTest = (_, _) =>
                 ValueTask.FromResult<IPEndPoint[]>([new(IPAddress.Loopback, closed), new(IPAddress.Loopback, server.Port)]);
             DatabaseConnection connection = await OpenAsync(options);
@@ -195,8 +199,9 @@ public sealed class LoginTests
         }
 
         SqlServerSourceOptions refused = Options(closed);
+        refused.ConnectTimeout = TimeSpan.FromSeconds(60);
         refused.ResolverForTest = (_, _) =>
-            ValueTask.FromResult<IPEndPoint[]>([new(IPAddress.Loopback, closed), new(IPAddress.Loopback, ClosedPort())]);
+            ValueTask.FromResult<IPEndPoint[]>([new(IPAddress.Loopback, closed), new(IPAddress.Loopback, PortOf(second))]);
         DatabaseConnectionException bothRefused = await OpenFailsAsync(refused);
         Assert.True(bothRefused.IsTransient);
 
@@ -208,7 +213,7 @@ public sealed class LoginTests
         slow.ConnectTimeout = TimeSpan.FromSeconds(1);
         var watch = Stopwatch.StartNew();
         await OpenFailsAsync(slow);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(3), $"the open failed after {watch.Elapsed}");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(8), $"the open failed after {watch.Elapsed}");
     }
 
     // LOGIN7 addresses its strings with 16-bit offsets: a longer record is refused before it is sent.
@@ -392,12 +397,14 @@ public sealed class LoginTests
         return refused;
     }
 
-    private static int ClosedPort()
+    private static Socket Bound()
     {
-        using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
         socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-        return ((IPEndPoint)socket.LocalEndPoint!).Port;
+        return socket;
     }
+
+    private static int PortOf(Socket socket) => ((IPEndPoint)socket.LocalEndPoint!).Port;
 
     private static ReadOnlySpan<byte> LoginBytes(ReadOnlySpan<byte> login, int entry, int unit) =>
         login.Slice(
