@@ -59,7 +59,7 @@ public sealed partial class HttpPageNetwork
         if (hit is { Answer.IsLocalNetwork: true } && !MayReachLocalNetwork(step))
             hit = null;
         if (hit is { NeedsCheck: false } kept)
-            return kept.Answer.Open(step.Address.ToString());
+            return kept.Answer.Open(step.Address.ToString(), step.HasLeftOrigin);
         List<NetworkHeader> sent = [.. headers, .. hit?.Answer.Conditions ?? [], .. PageRequestHeaders.ForCaches(step.Request)];
         CacheMoment asked = _cache.Begin(step.Text);
         StepAnswer answer = await AskAsync(step, sent, relation, exchange).ConfigureAwait(false);
@@ -68,7 +68,7 @@ public sealed partial class HttpPageNetwork
         if (hit is not { } old)
             return Open(step, answer, exchange);
         answer.Dispose();
-        return _cache.Refresh(request, old.Answer, answer.Headers, asked).Open(step.Address.ToString());
+        return _cache.Refresh(request, old.Answer, answer.Headers, asked).Open(step.Address.ToString(), step.HasLeftOrigin);
     }
 
     private async Task<StepAnswer> AskAsync(

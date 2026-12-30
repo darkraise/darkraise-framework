@@ -170,6 +170,7 @@ internal sealed class AnswerCache(
             Charset = answer.Charset,
             Length = answer.Length,
             IsLocalNetwork = answer.IsLocalNetwork,
+            HasLeftOrigin = answer.HasLeftOrigin,
         };
     }
 

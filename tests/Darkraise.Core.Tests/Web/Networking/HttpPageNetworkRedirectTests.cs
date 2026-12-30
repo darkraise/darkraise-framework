@@ -101,6 +101,33 @@ public sealed class HttpPageNetworkRedirectTests
     }
 
     [Theory]
+    [InlineData("http://wiki.example/c", false)]
+    [InlineData("http://other.example/b", true)]
+    public async Task An_answer_says_whether_another_origin_led_to_it(string location, bool hasLeft)
+    {
+        await using var sites = new PageSites();
+        sites.Serve(
+            "wiki.example",
+            ask =>
+                ask.Target == "/a"
+                    ? PageSites.Reply(302, "", $"Location: {location}")
+                    : PageSites.Reply(200, "x", "Cache-Control: max-age=60")
+        );
+        sites.Serve("other.example", _ => PageSites.Reply(302, "", "Location: http://wiki.example/c"));
+
+        // The second time from the cache, which has one answer for every way there.
+        for (int i = 0; i < 2; i++)
+        {
+            using NetworkResponse answer = await sites.GetAsync("http://wiki.example/a");
+            Assert.Equal(("http://wiki.example/c", 200, hasLeft), (answer.Address, answer.Status, answer.HasLeftOrigin));
+            await answer.ReadAsync(10);
+        }
+        Assert.Single(sites.Asked, ask => ask.Target == "/c");
+        using NetworkResponse direct = await sites.GetAsync("http://wiki.example/c");
+        Assert.False(direct.HasLeftOrigin);
+    }
+
+    [Theory]
     [InlineData(20, NetworkFailure.None)]
     [InlineData(21, NetworkFailure.TooManyRedirects)]
     public async Task Twenty_redirects_are_followed(int redirects, NetworkFailure failure)

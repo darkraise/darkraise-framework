@@ -179,6 +179,7 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
             Charset = charset,
             Length = isRedirect ? 0 : answer.Length,
             IsLocalNetwork = answer.IsLocalNetwork,
+            HasLeftOrigin = step.HasLeftOrigin,
         };
     }
 }

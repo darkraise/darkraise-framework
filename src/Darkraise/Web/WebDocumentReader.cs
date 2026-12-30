@@ -228,6 +228,7 @@ internal static class WebDocumentReader
             Charset = response.Charset,
             Length = response.Length,
             IsLocalNetwork = response.IsLocalNetwork,
+            HasLeftOrigin = response.HasLeftOrigin,
             Method = response.Method,
         };
 

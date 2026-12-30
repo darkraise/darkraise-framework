@@ -367,6 +367,27 @@ public sealed class WebLeavingTests
         result.Download?.Dispose();
     }
 
+    // Another origin chose which file of the site it is.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_file_that_another_origin_led_back_to_does_not_get_the_links_name(bool hasLeft)
+    {
+        FakeNetwork network = new FakeNetwork().Give(
+            "https://site.test/file",
+            _ => new NetworkResponse("https://site.test/theirs.zip", 200, new MemoryStream([1]))
+            {
+                MediaType = "application/zip",
+                HasLeftOrigin = hasLeft,
+            }
+        );
+        using NetworkPage page = network.OpenHtml("<a id=l href=/file download=mine.zip>x</a>");
+        WebInteraction.Click(page.View, "#l");
+        WebLoadResult result = page.Follow();
+        result.Download!.Dispose();
+        Assert.Equal(hasLeft ? "theirs.zip" : "mine.zip", result.DownloadName);
+    }
+
     [Fact]
     public void Another_origins_file_goes_by_its_own_name()
     {
