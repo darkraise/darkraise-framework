@@ -36,7 +36,8 @@ internal static class HelpText
         Options most used:
           all     --since <file>: from the second call on only what changed is told, and all that is wrong
           build   --out <folder>, --only <part>, --strict, --zoom <view>:<left>,<top>,<right>,<bottom>
-          mesh    --glb <file>, --fbx <file>, --clips <file>, --picture <file> (one PNG for each of the file's "views")
+          mesh    --glb <file>, --fbx <file>, --clips <file>, --sheet <file> (all the file's "views" and moments in one PNG,
+                  numbered), --picture <file> (a PNG for each of them)
           both    --set <name>=<value>: another value for a name of the file, which stays as it is; the page named explains names
 
         The answer is JSON. Exit code 0: the work was done, and "ok" says whether every gate holds. 1: a file is wrong. 2: the
@@ -145,6 +146,10 @@ internal static class HelpText
                                  vertex, and of the colour layers the first alone is written; with bones and clips
             --picture <file>     a PNG of it, seen from above at an angle; or one for each of the file's "views", from any side,
                                  with the view's name behind that of the file
+            --sheet <file>       the same pictures on one PNG, in the order of the file and each with a number in its corner; "sheet"
+                                 in the answer tells what each number is. For all moments of a clip at one look; it stands alone
+                                 or beside --picture. A sheet has at most 1900 x 1900 dots, which takes 9 pictures of the usual
+                                 size 512, 16 of 470 or 25 of 370; what does not fit goes on <file>-2.png and so on
             --colour <file>      the picture of its colours that the step bake makes, a PNG
             --normals <file>     its normal map, a PNG with green up, for tangents as MikkTSpace gives them
             --mask <file>        a PNG, white where the other two hold something

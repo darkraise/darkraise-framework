@@ -25,7 +25,7 @@ internal static partial class PolygonPages
                     and materials, typed by hand
           clips     beside model the names of its clips that come along, or ["*"] for all; else they are left out
           steps     [{ "do": "reduce", "triangles": 6000 }, …], done in this order; without any the mesh is written as it is
-          views     [{ "name": "side", "turn": 90 }, …], the pictures that --picture writes
+          views     [{ "name": "side", "turn": 90 }, …], the pictures that --sheet shows in one file and --picture writes one by one
         """;
 
     private const string Orders = """

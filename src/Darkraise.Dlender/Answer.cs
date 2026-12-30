@@ -365,6 +365,9 @@ internal sealed class MeshAnswer : Answer
     /// <summary>After the step bones the largest share each bone has of the weight of a piece, 0 to 1.</summary>
     public IReadOnlyDictionary<string, double>? Carried { get; init; }
 
+    /// <summary>What each number on the sheets is; left out without <c>--sheet</c>.</summary>
+    public IReadOnlyDictionary<string, string>? Sheet { get; init; }
+
     public required IReadOnlyDictionary<string, string> Files { get; init; }
 
     /// <summary>What came out otherwise than the file asks for; left out when nothing did.</summary>

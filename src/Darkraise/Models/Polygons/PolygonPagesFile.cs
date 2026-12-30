@@ -128,13 +128,18 @@ internal static partial class PolygonPages
         """;
 
     internal const string Views = """
+        dlender mesh <file> --sheet all.png shows all views, and all moments of each, in one picture, in their order and numbered, and
+        "sheet" in the answer tells what each number is. That is the quickest way to look at a clip or at a thing from many
+        sides. 9 of the usual size go on a sheet, 16 of 470, 25 of 370; more go on all-2.png and so on. --picture writes each
+        as a file of its own.
+
         Keys of a view:
           name           letters, digits, - and _, no two the same: --picture chair.png writes chair-<name>.png
           turn           -360 to 360, how far the viewer has walked round the mesh in degrees: 0, when missing, stands before
                          it at -y and looks along y, 90 stands at x: the left side of a figure that looks along -y, and
                          270 its right
           up             -90 to 90, how far up the viewer has climbed in degrees; 0 when missing
-          size           16 to 8192, the side of the picture in dots; 512 when missing
+          size           16 to 8192, the side of the picture in dots; 512 when missing. At most 1900 for --sheet
           light          "lit", or "flat" for the colours as they are; lit when missing
           parallel       true or false: whether what is far looks as large as what is near; false when missing
           ground         "light" for light grey, or "clear"; light when missing

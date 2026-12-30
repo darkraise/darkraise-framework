@@ -442,6 +442,7 @@ public sealed class DlenderMeshTests : IDisposable
     [InlineData("mesh", "a.json", "--fbx")]
     [InlineData("mesh", "a.json", "--out", "folder")]
     [InlineData("mesh", "a.json", "--fbx", "same", "--picture", "./same")]
+    [InlineData("mesh", "a.json", "--sheet", "same", "--picture", "./same")]
     public void WrongArguments_Give2(params string[] arguments)
     {
         (int code, JsonElement answer) = Run(arguments);
@@ -473,7 +474,7 @@ public sealed class DlenderMeshTests : IDisposable
         string mesh = Made("vase");
         byte[] before = File.ReadAllBytes(mesh);
 
-        foreach (string option in new[] { "--out-mesh", "--fbx", "--picture", "--colour", "--normals", "--mask" })
+        foreach (string option in new[] { "--out-mesh", "--fbx", "--picture", "--sheet", "--colour", "--normals", "--mask" })
         {
             (int code, JsonElement answer) = Run("mesh", mesh, option, In(target));
 
