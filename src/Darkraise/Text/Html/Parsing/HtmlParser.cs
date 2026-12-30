@@ -23,7 +23,7 @@ namespace Darkraise.Text.Html.Parsing;
 ///   <item>An explicit <c>encoding</c> parameter (when non-<see langword="null"/>).</item>
 ///   <item>A Byte Order Mark (BOM) at the start of the stream.</item>
 ///   <item>A <c>&lt;meta charset&gt;</c> or <c>&lt;meta http-equiv="Content-Type"&gt;</c>
-///         declaration in the first 1 024 bytes of the stream.</item>
+///         declaration in the first 1 024 bytes of the stream, by the labels of the Encoding standard.</item>
 ///   <item>The <see cref="HtmlParserOptions.DefaultEncoding"/> specified in the options.</item>
 ///   <item>UTF-8 as the unconditional fallback.</item>
 /// </list>
@@ -455,9 +455,9 @@ public sealed class HtmlParser
 
             var metaTag = sniffText.AsSpan(metaStart, metaEnd - metaStart + 1);
             var charsetName = ExtractCharset(metaTag);
-            if (charsetName is not null)
+            if (charsetName is not null && EncodingLabels.FindInMarkup(charsetName) is { } declared)
             {
-                return TryGetEncoding(charsetName);
+                return declared;
             }
 
             searchFrom = metaEnd + 1;
@@ -510,9 +510,9 @@ public sealed class HtmlParser
             return span[1..(end + 1)].ToString();
         }
 
-        // Unquoted: read until whitespace, '>', or ';'
+        // Unquoted: read until whitespace, '>', ';' or the quote that ends the content attribute around it
         var i = 0;
-        while (i < span.Length && !char.IsWhiteSpace(span[i]) && span[i] is not '>' and not ';')
+        while (i < span.Length && !char.IsWhiteSpace(span[i]) && span[i] is not ('>' or ';' or '"' or '\''))
         {
             i++;
         }
@@ -531,18 +531,6 @@ public sealed class HtmlParser
         }
 
         return -1;
-    }
-
-    private static Encoding? TryGetEncoding(string charsetName)
-    {
-        try
-        {
-            return Encoding.GetEncoding(charsetName);
-        }
-        catch
-        {
-            return null;
-        }
     }
 
     // -------------------------------------------------------------------------
