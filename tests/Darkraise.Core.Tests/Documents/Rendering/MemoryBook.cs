@@ -38,7 +38,10 @@ internal sealed class MemoryBook(params (string Path, string Text)[] texts) : IB
             .. _files
                 .Keys.Where(path => path.EndsWith(".xhtml", StringComparison.Ordinal) || path == "a.svg")
                 .Order(StringComparer.Ordinal)
-                .Select(path => new BookSection(path, path.EndsWith("svg") ? "image/svg+xml" : "application/xhtml+xml")
+                .Select(path => new BookSection(
+                    path,
+                    path.EndsWith("svg", StringComparison.Ordinal) ? "image/svg+xml" : "application/xhtml+xml"
+                )
                 {
                     IsFixedLayout = path.Contains("fixed"),
                 }),

@@ -8,6 +8,7 @@ using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Svg;
 using Darkraise.Pdf.Writing;
+using Darkraise.Text.Fonts;
 using Darkraise.Text.Shaping;
 using Darkraise.Web;
 
@@ -114,6 +115,9 @@ internal sealed class PdfSurface(PdfPageWriter page, PdfPictures pictures, Cance
     private const int GlyphPixels = 160;
     private const int MostGlyphPixels = 4096;
 
+    // How much of a line of hidden text is over the baseline.
+    private const double Ascent = 0.8;
+
     internal override void Save() => page.Save();
 
     internal override void Restore() => page.Restore();
@@ -138,11 +142,11 @@ internal sealed class PdfSurface(PdfPageWriter page, PdfPictures pictures, Cance
         var start = origin with { X = origin.X + run.X };
         if (paint is null)
         {
-            page.DrawText(text, run.Run, start, run.Size, paint: null);
+            Hide(text, run, start);
             return;
         }
 
-        if (HasPictures(run))
+        if (HasPictures(run) || run.Run.Font.Face.Format == FontFormat.NoOutlines)
         {
             DrawColorGlyphs(text, run, start, paint);
             return;
@@ -206,10 +210,7 @@ internal sealed class PdfSurface(PdfPageWriter page, PdfPictures pictures, Cance
     // The letters are seen in the picture and found in hidden text.
     private void DrawColorGlyphs(string text, ShapedTextMeasurer.PlacedRun run, PointD start, Paint paint)
     {
-        double advance = 0;
-        foreach (ShapedGlyph glyph in run.Run.Glyphs.Span)
-            advance += glyph.XAdvance;
-        double width = advance * run.Size / run.Font.UnitsPerEm + run.Size,
+        double width = WidthOf(run) + run.Size,
             height = 2 * run.Size,
             scale = Math.Min(GlyphPixels / (double)run.Size, MostGlyphPixels / width);
         var place = new RectD(start.X - run.Size / 2, start.Y - 1.4 * run.Size, width, height);
@@ -229,7 +230,32 @@ internal sealed class PdfSurface(PdfPageWriter page, PdfPictures pictures, Cance
             cancellationToken
         );
         page.DrawPicture(pictures.Add(pixels), place);
-        page.DrawText(text, run.Run, start, run.Size, paint: null);
+        Hide(text, run, start);
+    }
+
+    private void Hide(string text, ShapedTextMeasurer.PlacedRun run, PointD start)
+    {
+        if (run.Run.Font.Face.Format != FontFormat.NoOutlines)
+        {
+            page.DrawText(text, run.Run, start, run.Size, paint: null);
+            return;
+        }
+
+        // A font of pictures alone cannot be in the file.
+        double width = WidthOf(run);
+        if (width > 0 && run.Size > 0 && run.Run.Length > 0)
+            page.AddHiddenText(
+                text.Substring(run.Run.Start, run.Run.Length),
+                new RectD(start.X, start.Y - run.Size * Ascent, width, run.Size)
+            );
+    }
+
+    private static double WidthOf(ShapedTextMeasurer.PlacedRun run)
+    {
+        double advance = 0;
+        foreach (ShapedGlyph glyph in run.Run.Glyphs.Span)
+            advance += glyph.XAdvance;
+        return advance * run.Size / run.Font.UnitsPerEm;
     }
 }
 

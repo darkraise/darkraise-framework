@@ -1,3 +1,4 @@
+using System.Globalization;
 using Darkraise.Documents.Rendering;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
@@ -222,7 +223,7 @@ public sealed class BookPagesTests
     [InlineData("<div style=\"overflow: hidden\">{0}</div>")]
     public void Text_beside_the_flow_goes_on_over_pages(string around)
     {
-        using BookPages book = Open(string.Format(around, Lines(0, 12)));
+        using BookPages book = Open(string.Format(CultureInfo.InvariantCulture, around, Lines(0, 12)));
 
         Assert.Equal(3, book.Count);
         Assert.True(book.IsComplete);

@@ -2,7 +2,9 @@ using Darkraise.Documents;
 using Darkraise.Documents.Conversion;
 using Darkraise.Documents.Rendering;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Pdf;
+using Darkraise.Text.FontCollections;
 
 namespace Darkraise.Tests.Documents.Rendering;
 
@@ -13,6 +15,41 @@ public sealed class BookPdfTests
         var file = new MemoryStream();
         result = BookPdf.Write(book, file, options ?? MemoryBook.SmallPages);
         return PdfDocument.Open(file.ToArray());
+    }
+
+    [Fact]
+    public void Letters_of_a_font_that_has_only_pictures_are_seen_and_found()
+    {
+        using var book = new MemoryBook(("a.xhtml", MemoryBook.Page("<p>ABC and more</p>")));
+        BookPageOptions options = MemoryBook.SmallPages with
+        {
+            FontFamily = "Darkraise Bitmap Test",
+            Fonts = new FontCollectionBuilder()
+                .AddFile(RepositoryFiles.Path("tests/assets/verification/graphics/bitmap-glyphs/color.ttf"))
+                .AddFile(RepositoryFiles.Path("tests/assets/verification/conformance/fonts/cases/truetype/noto-sans-regular.ttf"))
+                .Build(),
+        };
+
+        using PdfDocument pdf = Convert(book, out _, options);
+
+        Assert.Equal("ABC and more", pdf.Pages[0].GetText().Text.Trim());
+        using PixelBuffer page = pdf.Pages[0].Render();
+        Assert.True(HasColor(page));
+    }
+
+    private static bool HasColor(PixelBuffer page)
+    {
+        for (int y = 0; y < page.Height; y++)
+        {
+            ReadOnlySpan<byte> row = page.GetRow(0, y);
+            for (int x = 0; x + 3 < row.Length; x += 4)
+            {
+                if (Math.Abs(row[x] - row[x + 1]) > 40 || Math.Abs(row[x + 1] - row[x + 2]) > 40)
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     [Fact]
