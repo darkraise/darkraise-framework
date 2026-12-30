@@ -1,4 +1,5 @@
 using Darkraise.Web;
+using Darkraise.Web.Networking;
 using Darkraise.Win32UI.Theming;
 
 namespace Darkraise.Win32UI.Controls.Web;
@@ -40,6 +41,7 @@ public sealed partial class WebView
     private void StartLoad(bool keepScroll)
     {
         WebPage page = EnsurePage();
+        _isNavigated = _isNavigating = _isDownloading = false;
         // After a failed load there is no frame: the position kept for it waits for the reload that works.
         if (!keepScroll)
         {
@@ -49,7 +51,7 @@ public sealed partial class WebView
         else if (_frame is { } frame)
             _keepScroll = (frame.ScrollX, frame.ScrollY);
         _reload = null;
-        _recorder!.Reset();
+        _readBefore = BeginRecording();
         page.PrefersReducedMotion = !MotionSettings.AnimationsEnabled;
         if (_source is { } path)
         {
@@ -70,18 +72,43 @@ public sealed partial class WebView
         if (_loading is not { IsCompleted: true } task || _page is not { } page)
             return;
         _loading = null;
+        bool isNavigated = _isNavigating;
+        _isNavigating = false;
         if (!task.IsCompletedSuccessfully)
+        {
+            KeepPage();
             return;
+        }
         WebLoadResult result = task.Result;
         if (!result.IsLoaded)
         {
+            // A file to save and an answer without content (204, 205) are no failures.
+            bool isEmpty = result is { NetworkFailure: NetworkFailure.None, Status: 204 or 205 };
+            if (result.Download is not null || isEmpty || _isDownloading)
+            {
+                KeepPage();
+                if (result.Download is { } answer)
+                    Offer(result, answer);
+                else if (!isEmpty)
+                    Fail(result);
+                return;
+            }
             page.Unload();
+            _readBefore = null;
             _frame = null;
             _reportedIssues = 0;
+            if (isNavigated)
+            {
+                (_isNavigated, _source, _html) = (true, null, null);
+                StopWatching();
+            }
             Invalidate();
-            LoadFailed?.Invoke(this, new WebLoadFailedEventArgs(_loadingPath, result.Reason ?? "The file could not be read."));
+            Fail(result);
             return;
         }
+        _readBefore = null;
+        if (isNavigated)
+            ShowNavigated(page);
         if (_keepScroll is { } scroll && page.Update() is not null)
             page.ScrollTo(null, scroll.X, scroll.Y);
         _keepScroll = null;
@@ -250,6 +277,9 @@ internal sealed class LocalFileWatch : IDisposable
     }
 }
 
+// The files that a page read, and their version in the loader that recorded them.
+internal sealed record RecordedFiles(Dictionary<string, FileStamp?> Files, long Version);
+
 // Passes reads to the host's loader and keeps the local files read since the last reset, each as it was when first read, so a
 // reload can watch them. Reads come from background threads.
 internal sealed class RecordingResourceLoader(IResourceLoader inner) : IResourceLoader
@@ -273,12 +303,26 @@ internal sealed class RecordingResourceLoader(IResourceLoader inner) : IResource
             return new(_files, _files.Comparer);
     }
 
-    internal void Reset()
+    // Gives what was recorded until now, for a load that comes to nothing.
+    internal RecordedFiles Reset()
+    {
+        lock (_gate)
+        {
+            var before = new RecordedFiles(new(_files, _files.Comparer), _version);
+            _files.Clear();
+            _version++;
+            return before;
+        }
+    }
+
+    internal void Restore(RecordedFiles before)
     {
         lock (_gate)
         {
             _files.Clear();
-            _version++;
+            foreach ((string path, FileStamp? stamp) in before.Files)
+                _files[path] = stamp;
+            _version = before.Version;
         }
     }
 

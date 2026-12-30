@@ -177,15 +177,20 @@ web.Loaded += (_, _) =>
 };
 ```
 
-**`WebView`** shows a local HTML page through the portable renderer of `Darkraise` (`Darkraise.Css`, `Darkraise.Layout`,
+**`WebView`** shows an HTML page, a local one or, given a `Network`, one of the web, through the portable renderer of `Darkraise` (`Darkraise.Css`, `Darkraise.Layout`,
 `Darkraise.Scripting`, `Darkraise.Web`), painted with Direct2D and measured with DirectWrite: HTML, a declared subset of
 CSS with flexbox, grid and tables, images (SVG through `Direct2DSvgRasterizer`), selection and copy, focus and keys, the
 drawn form controls, zoom, and the page's classic scripts with the DOM of `src/Darkraise/Web/README.md`.
 
-- It reads local files and `data:` URIs only, never the network, a UNC share or a device. What it blocked, missed or does
+- It reads local files and `data:` URIs only, never a UNC share or a device, and no network unless `Network` is set. What it blocked, missed or does
   not support is in `Report`; nothing fails silently.
-- A link that leaves the page raises `NavigationRequested` and opens nothing by itself: check `Location` before opening
-  it. A `#fragment` link scrolls in the page, as `ScrollToFragment` does.
+- A link, a form or a script that leaves the page raises `NavigationRequested` and opens nothing by itself: check `Location`
+  before opening it, and give `Navigation` to `Navigate` to go there in the view. A `#fragment` link scrolls in the page, as `ScrollToFragment` does.
+- `Navigate(WebNavigation)` goes to an address. `Address`, `Progress` with `ProgressChanged`, `StopLoading`, and `GoBack`,
+  `GoForward`, `Go(by)`, `CanGoBack`, `CanGoForward`, `History` and `HistoryChanged` are what a browser's window needs; the
+  history has local files and markup too, and `Source` follows it. An address that gives a file raises `DownloadRequested`
+  with the open answer, which the listener saves and disposes, while the page stays. The user is asked before a form is sent
+  again. `Reload` asks a web server whether the kept page still holds.
 - A link with `download` to bytes of the page's own (`blob:`, `data:`) saves them, for a click or a key press only and one file
   for each: the view always shows the system's save dialog, with the page's suggestion made a safe name, writes the file
   beside its place, marks it as from the web and renames it, and tells the user when that fails. The dialog opens once
@@ -209,8 +214,8 @@ drawn form controls, zoom, and the page's classic scripts with the DOM of `src/D
   `UsesLiveEditor = false`, as for a capture, the page draws the field and takes what is typed itself.
 - `AutoReload` loads the page again 200 ms after its file, or a local style sheet, script or image it read, changes, with
   the scroll position kept; where the folder was replaced or its drive tells of no changes, up to a second later. A file
-  that is written without a pause loads the page about once a second. `LoadFailed` says why a page could not be read; the view
-  then shows no page.
+  that is written without a pause loads the page about once a second. `LoadFailed` says why a page could not be read, for a
+  web page with its `NetworkFailure`, `Status` and `Address`; the view then shows no page.
 - `prefers-color-scheme` follows the theme at once, and `prefers-reduced-motion` the system's "Show animations" setting
   (`MotionSettings`) as it is when a page loads.
 - The page's CSS animations and transitions run while that setting is on; `RunsAnimations = false` shows the end of each at once,

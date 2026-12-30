@@ -4,6 +4,7 @@ using Darkraise.Imaging.Svg;
 using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
 using Darkraise.Web;
+using Darkraise.Web.Networking;
 using Darkraise.Win32UI.Automation.Triggers;
 using Darkraise.Win32UI.Controls.CodeHighlighting;
 using Darkraise.Win32UI.Graphics;
@@ -15,9 +16,10 @@ using Size = Darkraise.Win32UI.Layout.Size;
 namespace Darkraise.Win32UI.Controls.Web;
 
 /// <summary>
-/// Shows a local HTML page: painted through Direct2D, text measured through DirectWrite, with scrolling, hover, links,
+/// Shows an HTML page, a local one or, with a <see cref="Network"/>, one of the web: painted through Direct2D, text measured through DirectWrite, with scrolling, hover, links,
 /// focus and keys, text selection and copy, the drawn form controls, zoom, and the page's scripts (plan D5, D14, UX-1 to
-/// UX-10). It reads no network: remote files are reported in <see cref="Report"/>, not fetched.
+/// UX-10). It reads no network unless it is given a <see cref="Network"/>: remote files are reported in <see cref="Report"/>,
+/// not fetched.
 /// </summary>
 [ThemeExempt(
     "The page draws its own CSS; the control's timings are the platform's double-click rule and the reload delay of the UI contract (UX-11)."
@@ -82,7 +84,10 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
         };
     }
 
-    /// <summary>Raised when the user follows a link that leaves the page; the host decides what to open.</summary>
+    /// <summary>
+    /// Raised when a link, a form or a script leads away from the page: the host decides what to open, and gives
+    /// <see cref="WebNavigationEventArgs.Navigation"/> to <see cref="Navigate"/> to go there in this view.
+    /// </summary>
     public event EventHandler<WebNavigationEventArgs>? NavigationRequested;
 
     /// <summary>
@@ -120,7 +125,10 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
     /// <summary>Raised when a page from <see cref="Source"/>, <see cref="LoadHtml"/> or a reload has loaded.</summary>
     public event EventHandler? Loaded;
 
-    /// <summary>Raised when the page file cannot be read: the view then shows no page, as before the first load.</summary>
+    /// <summary>
+    /// Raised when the page cannot be read: the view then shows no page, as before the first load. Only a file that a link
+    /// gives to save (<see cref="WebLoadFailedEventArgs.KeepsPage"/>) leaves the page shown.
+    /// </summary>
     public event EventHandler<WebLoadFailedEventArgs>? LoadFailed;
 
     /// <summary>
@@ -144,7 +152,8 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
         get => _source;
         set
         {
-            if (value == _source && (value is not null || _html is null))
+            bool isElsewhere = _isNavigating || _isNavigated && _source is null;
+            if (value == _source && !isElsewhere && (value is not null || _html is null))
                 return;
             _source = value;
             _html = null;
@@ -308,10 +317,21 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
         StartLoad(keepScroll: false);
     }
 
-    /// <summary>Loads the page again, keeping the scroll position (clamped to the new height).</summary>
+    /// <summary>
+    /// Loads the page again, keeping the scroll position (clamped to the new height); of a web page the server is asked
+    /// whether what was kept still holds. After a failed load it is tried again.
+    /// </summary>
     public void Reload()
     {
-        if (_source is not null || _html is not null)
+        if (_isNavigated && _page is { HistoryIndex: >= 0 and var at } page)
+        {
+            string address = page.History[at].Address;
+            if (IsPageCurrent)
+                Go(0);
+            else
+                Navigate(new WebNavigation { Address = address, CacheMode = NetworkCacheMode.Revalidate });
+        }
+        else if (_source is not null || _html is not null)
             StartLoad(keepScroll: true);
     }
 
@@ -656,20 +676,24 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
         _wakeTimer.Change(delay ?? System.Threading.Timeout.InfiniteTimeSpan, System.Threading.Timeout.InfiniteTimeSpan);
     }
 
+    // Whether the page was made with what the next load is to use.
+    private bool IsPageCurrent =>
+        _page is not null
+        && ReferenceEquals(_pageMeasurer, _textMeasurer)
+        && ReferenceEquals(_pageLoader, _resourceLoader)
+        && ReferenceEquals(_pageNetwork, _network)
+        && _pageRunsScripts == _runsScripts
+        && _pageRunsAnimations == _runsAnimations
+        && _pageUsesLiveEditor == _usesLiveEditor;
+
     private WebPage EnsurePage()
     {
-        if (
-            _page is not null
-            && ReferenceEquals(_pageMeasurer, _textMeasurer)
-            && ReferenceEquals(_pageLoader, _resourceLoader)
-            && _pageRunsScripts == _runsScripts
-            && _pageRunsAnimations == _runsAnimations
-            && _pageUsesLiveEditor == _usesLiveEditor
-        )
-            return _page;
+        if (IsPageCurrent)
+            return _page!;
         ClosePage();
         _pageMeasurer = _textMeasurer;
         _pageLoader = _resourceLoader;
+        _pageNetwork = _network;
         _pageRunsScripts = _runsScripts;
         _pageRunsAnimations = _runsAnimations;
         _pageUsesLiveEditor = _usesLiveEditor;
@@ -689,6 +713,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
             {
                 TextMeasurer = _measurer,
                 ResourceLoader = _recorder,
+                Network = _network,
                 Media = new CssMedia
                 {
                     ViewportWidth = width,
@@ -710,6 +735,8 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
         if (_findBar is { Visible: true } bar)
             _page.Find(bar.Input.Text, bar.CaseToggle.Checked);
         _page.NavigationRequested += (_, e) => NavigationRequested?.Invoke(this, e);
+        _page.ProgressChanged += (_, e) => ProgressChanged?.Invoke(this, e);
+        _page.HistoryChanged += (_, e) => HistoryChanged?.Invoke(this, e);
         ListenForPrint();
         return _page;
     }
@@ -733,6 +760,9 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
         _frame = null;
         _pageMeasurer = null;
         _pageLoader = null;
+        _pageNetwork = null;
+        _isNavigated = _isNavigating = _isDownloading = false;
+        _readBefore = null;
         _reportedIssues = 0;
         _reportDue = null;
         SyncTooltip(null);
@@ -795,7 +825,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
 public sealed class WebLoadFailedEventArgs : EventArgs
 {
     /// <summary>Creates the event's arguments.</summary>
-    /// <param name="path">The page file's path, or the base directory of markup.</param>
+    /// <param name="path">The page file's path, the base directory of markup, or the address asked for.</param>
     /// <param name="reason">Why it failed, for the user.</param>
     public WebLoadFailedEventArgs(string path, string reason)
     {
@@ -803,9 +833,27 @@ public sealed class WebLoadFailedEventArgs : EventArgs
         Reason = reason;
     }
 
-    /// <summary>Gets the page file's path, or the base directory of markup loaded with <see cref="WebView.LoadHtml"/>.</summary>
+    /// <summary>
+    /// Gets the page file's path, the base directory of markup loaded with <see cref="WebView.LoadHtml"/>, or the address asked
+    /// for with <see cref="WebView.Navigate"/>.
+    /// </summary>
     public string Path { get; }
 
     /// <summary>Gets why the page could not be loaded, for the user.</summary>
     public string Reason { get; }
+
+    /// <summary>
+    /// Gets why a web server gave no page, by which a host chooses what it shows instead; <see cref="NetworkFailure.None"/>
+    /// for a local page, and for an answer that says with its <see cref="Status"/> alone that there is none.
+    /// </summary>
+    public NetworkFailure NetworkFailure { get; init; }
+
+    /// <summary>Gets the server's status code, or 0 without an answer.</summary>
+    public int Status { get; init; }
+
+    /// <summary>Gets the web address that answered or failed, after the redirects; null for a local page.</summary>
+    public string? Address { get; init; }
+
+    /// <summary>Gets whether it was a file to save that could not be had, so that the view shows its page still.</summary>
+    public bool KeepsPage { get; init; }
 }

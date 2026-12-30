@@ -119,6 +119,14 @@ internal sealed class WebViewHost : IWebHost
 
     public bool ShowConfirm(string message) => AutomationDialog.AskOver(_owner(), message, Caption);
 
+    public bool ConfirmResend(string address) =>
+        AutomationDialog.AskOver(
+            _owner(),
+            "This page was made from a form that you sent. To show it again the form has to be sent again, and what it did "
+                + "is then done twice.\n\nSend it again?",
+            "Send the form again"
+        );
+
     public string? ShowPrompt(string message, string defaultText) =>
         ThemedDialogs.Prompt(PromptQuestion(message), Caption, defaultText);
 
