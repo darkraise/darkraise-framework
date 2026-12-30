@@ -26,6 +26,12 @@ public sealed class DropTargetStateMachine(Func<IReadOnlyList<string>, bool>? ca
 
     private string[] _files = [];
 
+    /// <summary>
+    /// Whether a dragged link or text counts too: without files the list then holds one entry, the link's address, or else the
+    /// text up to its first line break. <c>canAccept</c> tells them apart. Off by default.
+    /// </summary>
+    public bool AcceptsLinks { get; init; }
+
     /// <summary>Raised when a drag carrying acceptable files enters the target.</summary>
     public event EventHandler<FileDragEventArgs>? DragEntered;
 
