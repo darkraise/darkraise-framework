@@ -96,9 +96,8 @@ Done.
 
 ## Nightly run on `master` (52721169134, 2026-12-30)
 
-- `figure-read` fuzzing: its large samples need more than the fuzzer's 10 s, since instrumentation makes painting 12 to
-  15 times slower. `peak-line` got a quarter faster, which is not enough. A smaller sheet is no way
-  out: 512 is the least the format allows.
+- `figure-read` fuzzing: its large samples took more than the fuzzer's 10 s. Fixed on 2026-12-31: lines are painted about
+  three times faster under the fuzzer and three samples are smaller; a local one-minute run has no finding.
 - Corpora: raw.pixls.us did not answer; downloads are now tried again up to three times.
 - macOS native build only, cause unknown: both cases of
   `WebPassLimitTests.A_page_that_stopped_before_its_view_had_a_size_goes_on_once_it_has_one` get no frame, and
