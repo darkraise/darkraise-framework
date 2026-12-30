@@ -1,13 +1,13 @@
 namespace Darkraise.Win32UI.Core;
 
-/// <summary>Reads what a drag from another program carries when it is no file: a link's address, or text.</summary>
+/// <summary>Reads what a drag from another program carries when it is no file: the address of a link or of a text.</summary>
 internal static class DropTextReader
 {
     private const uint DVASPECT_CONTENT = 1;
     private const uint TYMED_HGLOBAL = 1;
     private const int MaxCharacters = 8192;
 
-    /// <summary>The dragged paths, or else the link or the text as one entry; empty for neither.</summary>
+    /// <summary>The dragged paths, or else the http or https address of the link or the text as one entry; empty for neither.</summary>
     public static IReadOnlyList<string> ReadFilesOrLink(IDataObject? dataObject)
     {
         if (HDropReader.ReadFileDropList(dataObject) is { Count: > 0 } files)
@@ -16,12 +16,26 @@ internal static class DropTextReader
             return [];
         ushort link = (ushort)NativeMethods.RegisterClipboardFormatW("UniformResourceLocatorW");
         string? text = Read(dataObject, link) ?? Read(dataObject, (ushort)NativeConstants.CF_UNICODETEXT);
-        return FirstLine(text) is { } line ? [line] : [];
+        return WebAddress(text) is { } address ? [address] : [];
     }
 
-    /// <summary>The first line that holds something, without the spaces around it; null for none.</summary>
-    internal static string? FirstLine(string? text) =>
-        text?.Split(['\r', '\n', '\0'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
+    /// <summary>
+    /// The first line that holds something, when that is an http or https address; else null. No path gets through: Windows signs
+    /// in to the server that a path such as <c>\\server\share</c> names, and a dragged link comes from anywhere.
+    /// </summary>
+    internal static string? WebAddress(string? text)
+    {
+        string? line = text
+            ?.Split(['\r', '\n', '\0'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .FirstOrDefault();
+        return
+            line is not null
+            && !line.Any(char.IsControl)
+            && Uri.TryCreate(line, UriKind.Absolute, out Uri? address)
+            && (address.Scheme == Uri.UriSchemeHttp || address.Scheme == Uri.UriSchemeHttps)
+            ? line
+            : null;
+    }
 
     private static string? Read(IDataObject dataObject, ushort clipboardFormat)
     {

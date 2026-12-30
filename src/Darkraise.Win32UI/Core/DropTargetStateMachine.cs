@@ -27,8 +27,8 @@ public sealed class DropTargetStateMachine(Func<IReadOnlyList<string>, bool>? ca
     private string[] _files = [];
 
     /// <summary>
-    /// Whether a dragged link or text counts too: without files the list then holds one entry, the link's address, or else the
-    /// text up to its first line break. <c>canAccept</c> tells them apart. Off by default.
+    /// Whether a dragged link counts too, or a text that is one: without files the list then holds one entry, an http or https
+    /// address. Every other entry is a path that was dragged as a file. Off by default.
     /// </summary>
     public bool AcceptsLinks { get; init; }
 
