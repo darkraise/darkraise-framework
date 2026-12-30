@@ -85,6 +85,26 @@ public sealed class WebViewNavigationTests : IDisposable
     }
 
     [Fact]
+    public void Back_passes_over_the_places_a_page_made_by_itself()
+    {
+        Servers servers = Site().Html("/trap", "<title>Trap</title><p>x<script>history.pushState(1, '', '#1')</script>");
+        using WebViewHarness web = Open(servers, "/a");
+        Go(web, To("/trap"));
+        Assert.Equal((2, 3), (web.View.HistoryIndex, web.View.History.Count));
+
+        Assert.True(web.View.GoBack());
+        web.Settle();
+        Assert.Equal(("A", 0), (web.View.Title, web.View.HistoryIndex));
+        Assert.True(web.View.GoForward());
+        web.Settle();
+        // It has made its place again.
+        Assert.Equal(("Trap", 3), (web.View.Title, web.View.HistoryIndex));
+        Assert.True(web.View.GoBack());
+        web.Settle();
+        Assert.Equal("A", web.View.Title);
+    }
+
+    [Fact]
     public void A_reload_asks_the_server_again_and_keeps_the_place()
     {
         Servers servers = Site();
@@ -271,7 +291,7 @@ public sealed class WebViewNavigationTests : IDisposable
             Requests.Add(request);
             cancellationToken.ThrowIfCancellationRequested();
             return Task.FromResult(
-                _answers.TryGetValue(request.Address, out Func<string, NetworkResponse>? answer)
+                _answers.TryGetValue(request.Address.Split('#')[0], out Func<string, NetworkResponse>? answer)
                     ? answer(request.Address)
                     : new NetworkResponse(request.Address, 404, Stream.Null)
             );
