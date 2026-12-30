@@ -96,6 +96,7 @@ internal sealed partial class DomBindings
         AddAnchor(ElementType("HTMLAnchorElement", "a"));
         AddImage(ElementType("HTMLImageElement", "img"));
         AddLink(ElementType("HTMLLinkElement", "link"));
+        AddBase(ElementType("HTMLBaseElement", "base"));
         AddStyle(ElementType("HTMLStyleElement", "style"));
         AddScript(ElementType("HTMLScriptElement", "script"));
         JsObject template = ElementType("HTMLTemplateElement", "template");
@@ -1279,7 +1280,7 @@ internal sealed partial class DomBindings
     {
         Heap.StepText(text.Length);
         Heap.Allocate(Heap.StringBytes(text.Length));
-        return WebAddress.Parse(text, WebAddress.Parse(Href(), null));
+        return WebAddress.Parse(text, Page.Identity.BaseAddress);
     }
 
     // An address in full; one that is none is as it is written.
@@ -1290,6 +1291,30 @@ internal sealed partial class DomBindings
         string address = ReadAddress(reference)?.ToString() ?? reference;
         Heap.Allocate(Heap.StringBytes(address.Length));
         return address;
+    }
+
+    // Its own address starts from the page's, not from itself.
+    private void AddBase(JsObject p)
+    {
+        Getter(
+            p,
+            "href",
+            static (realm, self, _) =>
+            {
+                PageIdentity page = Of(realm).Page.Identity;
+                string href = ElementThis(self).GetAttributeValue("href") ?? "";
+                Heap.StepText(href.Length);
+                string address = WebAddress.Parse(href, page.Own)?.ToString() ?? href;
+                Heap.Allocate(Heap.StringBytes(address.Length));
+                return address;
+            },
+            static (realm, self, arguments) =>
+            {
+                SetAttribute(ElementThis(self), "href", Text(realm, Argument(arguments, 0)));
+                return JsValue.Undefined;
+            }
+        );
+        Reflect(p, "target");
     }
 
     private void AddLink(JsObject p)

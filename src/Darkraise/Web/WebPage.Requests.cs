@@ -12,7 +12,7 @@ namespace Darkraise.Web;
 public sealed partial class WebPage
 {
     // What a script asked the host for, which hears of it once the script and the input it runs for have ended.
-    private (Load Page, string Href)? _opening;
+    private (Load Page, string Href, bool HidesReferrer)? _opening;
     private Load? _printing;
 
     // Whether the page asked to be printed since the user last acted on it.
@@ -41,7 +41,7 @@ public sealed partial class WebPage
 
     private static void Refuse(Load page, string message) => page.Runtime.Add(PageIssueKind.Script, message, page.FileName);
 
-    private void OpenFromScript(Load page, string href)
+    private void OpenFromScript(Load page, string href, bool hidesReferrer)
     {
         string shown = WebReference.Shown(href.Trim());
         if (href.AsSpan().Trim() is "" or "about:blank" || WebReference.ScriptOf(href) is not null)
@@ -55,7 +55,7 @@ public sealed partial class WebPage
             return;
         }
         _activatedAt = null;
-        _opening = (page, href);
+        _opening = (page, href, hidesReferrer);
         if (!IsBusy)
             Leave();
     }
@@ -90,7 +90,7 @@ public sealed partial class WebPage
         {
             _opening = null;
             if (IsLive(opening.Page))
-                Navigate(opening.Href, newWindow: true);
+                Navigate(opening.Href, newWindow: true, hidesReferrer: opening.HidesReferrer);
         }
     }
 
@@ -190,10 +190,10 @@ public sealed partial class WebPage
                 ? Start(text, MaxPrompt)
                 : null;
 
-        public void Open(string href)
+        public void Open(string href, bool hidesReferrer)
         {
             if (IsShown)
-                _page.OpenFromScript(_load, href);
+                _page.OpenFromScript(_load, href, hidesReferrer);
         }
 
         public void Print()

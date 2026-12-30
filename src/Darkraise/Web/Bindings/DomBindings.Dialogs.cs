@@ -73,7 +73,8 @@ internal sealed partial class DomBindings
             throw Error("SyntaxError", "open", "Window", $"Unable to open a window with invalid URL '{href}'.");
         if (AsciiLower(target) is not ("_self" or "_parent" or "_top"))
         {
-            Page.Open(href);
+            string features = OptionalText(realm, arguments, 2);
+            Page.Open(href, AsciiLower(features).Split(',', ' ', '=').Contains("noreferrer"));
             return JsValue.Null;
         }
         if (href.Length > 0)

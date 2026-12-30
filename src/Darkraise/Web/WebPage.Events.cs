@@ -470,9 +470,9 @@ public sealed partial class WebPage
             if (Downloads(page, e, source.ByScript))
                 return;
             if (source.ByScript)
-                NavigateFromScript(page, href, e);
+                NavigateFromScript(page, href, link: e);
             else
-                Navigate(href, source.NewWindow, e);
+                Navigate(href, source.NewWindow || OpensWindow(page, e), e);
         }
         else if (IsSummary(e))
         {

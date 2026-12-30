@@ -442,7 +442,10 @@ public sealed partial class WebPage
     private bool MoveToFragment(Load page, string fragment)
     {
         if (page.Scripting?.Dom is not { } dom)
+        {
+            page.Identity.Hash = "#" + fragment;
             return ShowFragment(page, fragment);
+        }
         if (!dom.MoveTo("#" + fragment))
             return false;
         bool found = ShowFragment(page, fragment);
@@ -1675,56 +1678,6 @@ public sealed partial class WebPage
         bool isVisible = root?.GetPropertyValue("overflow-x") == "visible" && root.GetPropertyValue("overflow-y") == "visible";
         return isVisible && page.Document.Body is { } body ? page.Styles.StyleOf(body) : root;
     }
-
-    // The link is the element that names the address, if one does.
-    private void Navigate(string href, bool newWindow, HtmlElement? link = null)
-    {
-        if (_current is not { } page)
-            return;
-        if (WebReference.ScriptOf(href) is { } script)
-        {
-            // Another window would show nothing.
-            if (!newWindow)
-                RunLink(page, script, link);
-            return;
-        }
-        if (WebReference.ObjectOf(href) is not null)
-        {
-            page.Runtime.Add(
-                PageIssueKind.Script,
-                "An object URL was not opened: only a link with a download attribute saves its file.",
-                page.FileName
-            );
-            return;
-        }
-        string trimmed = WebAddress.Unbroken(href.Trim());
-        int hash = trimmed.IndexOf('#');
-        string fragment = hash >= 0 ? trimmed[(hash + 1)..] : "";
-        if (hash == 0 && !newWindow)
-        {
-            MoveToFragment(page, fragment);
-            return;
-        }
-        WebReference resolved = ResolveLink(page, trimmed);
-        string location = resolved.Kind switch
-        {
-            WebReferenceKind.Local => resolved.Location + (hash >= 0 ? "#" + fragment : ""),
-            // As a browser writes it: a host gives it to the system's shell, where quotes and spaces have another meaning.
-            WebReferenceKind.Network => WebAddress.Parse(trimmed, AddressOf(page))?.ToString() ?? "about:blank",
-            _ => resolved.Location.Length > 0 ? resolved.Location : trimmed,
-        };
-        if (!newWindow && hash >= 0 && resolved.Kind == WebReferenceKind.Local && resolved.Location == page.FilePath)
-        {
-            MoveToFragment(page, fragment);
-            return;
-        }
-        if (!newWindow)
-            _leaving = null;
-        NavigationRequested?.Invoke(this, new WebNavigationEventArgs(href, location, newWindow));
-    }
-
-    private static WebAddress? AddressOf(Load page) =>
-        page.FilePath is { } file ? WebAddress.Parse(WebAddress.OfFile(file), null) : null;
 
     // A javascript: link's code is a task of its own: at once for the user's click, among the page's tasks for a script's, so that
     // a link that clicks itself leaves the page time to paint and to hear its input.

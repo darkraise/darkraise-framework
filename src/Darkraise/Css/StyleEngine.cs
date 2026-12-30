@@ -278,7 +278,7 @@ public sealed partial class StyleEngine : IDisposable
     internal int Builds { get; private set; }
 
     // Answers whether the file of a link that preloads another kind of file can be read, null while it is not known.
-    internal Func<string, bool?>? IsReadable { get; init; }
+    internal Func<string, string, bool?>? IsReadable { get; init; }
 
     // Told, while the rules are built, whether a link's sheet was read or not.
     internal Action<HtmlElement, bool>? LinkSettled { get; set; }
@@ -1501,7 +1501,7 @@ public sealed partial class StyleEngine : IDisposable
         LinkState state = StateOf(element, seen, preloads: true);
         if (kind != "style")
         {
-            if (!state.IsSettled && IsReadable?.Invoke(href) is { } isReadable)
+            if (!state.IsSettled && IsReadable?.Invoke(href, kind) is { } isReadable)
                 Settle(element, state, isReadable);
             return;
         }

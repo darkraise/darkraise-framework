@@ -618,7 +618,7 @@ public sealed class WebImageStoreTests
         }
     }
 
-    private static byte[] Png(int width, int height)
+    internal static byte[] Png(int width, int height)
     {
         using var output = new MemoryStream();
         using var pixels = PixelBuffer.Allocate(width, height, PixelFormat.Rgba8);

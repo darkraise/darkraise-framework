@@ -42,14 +42,30 @@ internal sealed partial class DomBindings
         Getter(p, "defaultView", static (realm, _, _) => realm.GlobalObject.AsValue());
         Getter(p, "URL", static (realm, _, _) => Of(realm).Href());
         Getter(p, "documentURI", static (realm, _, _) => Of(realm).Href());
-        Getter(p, "referrer", static (_, _, _) => "");
-        Getter(p, "domain", static (_, _, _) => "");
+        Getter(p, "referrer", static (realm, _, _) => Of(realm).Page.Identity.Referrer);
+        // What is set changes nothing: pages of two hosts never reach each other's scripts.
+        Getter(p, "domain", static (realm, _, _) => Of(realm).Page.Identity.Origin.Host, static (_, _, _) => JsValue.Undefined);
         // A file has no cookies: one that is set is dropped, as in Chrome.
-        Getter(p, "cookie", static (_, _, _) => "", static (_, _, _) => JsValue.Undefined);
-        Getter(p, "characterSet", static (_, _, _) => "UTF-8");
-        Getter(p, "charset", static (_, _, _) => "UTF-8");
-        Getter(p, "inputEncoding", static (_, _, _) => "UTF-8");
-        Getter(p, "contentType", static (_, _, _) => "text/html");
+        Getter(
+            p,
+            "cookie",
+            static (realm, _, _) =>
+            {
+                string cookies = Of(realm).Page.Cookies;
+                Heap.Allocate(Heap.StringBytes(cookies.Length));
+                return cookies;
+            },
+            static (realm, _, arguments) =>
+            {
+                string cookie = Text(realm, Argument(arguments, 0));
+                Heap.StepText(cookie.Length);
+                Of(realm).Page.SetCookie(cookie);
+                return JsValue.Undefined;
+            }
+        );
+        foreach (string name in new[] { "characterSet", "charset", "inputEncoding" })
+            Getter(p, name, static (realm, _, _) => Of(realm).Page.Charset);
+        Getter(p, "contentType", static (realm, _, _) => Of(realm).Page.ContentType);
         Getter(p, "compatMode", static (_, self, _) => DocumentThis(self).DocumentType is null ? "BackCompat" : "CSS1Compat");
         Getter(p, "scrollingElement", static (realm, self, _) => Of(realm).Wrap(DocumentThis(self).DocumentElement));
         Getter(

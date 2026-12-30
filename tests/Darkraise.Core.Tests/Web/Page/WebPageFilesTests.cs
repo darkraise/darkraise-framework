@@ -1,0 +1,296 @@
+using System.Globalization;
+using System.Text;
+using Darkraise.Layout.Painting;
+using Darkraise.Tests.Web.Images;
+using Darkraise.Web;
+using Darkraise.Web.Networking;
+
+namespace Darkraise.Tests.Web.Page;
+
+// The files of a web page: how each is asked for, which of them count, and what the report says of the others.
+[Trait("Category", "Webview")]
+public sealed class WebPageFilesTests
+{
+    private const string Address = "https://site.test/dir/page.html";
+
+    [Fact]
+    public void Every_file_is_asked_for_once_with_what_it_is_for_and_who_asks()
+    {
+        FakeNetwork network = new FakeNetwork()
+            .Give("https://site.test/dir/s.css", "text/css", "@import '/t.css'; @import url(//cdn.test/a/u.css);")
+            .Give("https://site.test/t.css", "text/css", "p { background-image: url(img/b.png) }")
+            .Give(
+                "https://cdn.test/a/u.css",
+                _ => FakeNetwork.Answer("https://cdn2.test/b/u.css", "text/css", "i { background: url(c.png) }"u8.ToArray())
+            )
+            .Give("https://site.test/dir/s.js", "text/javascript", "console.log('ran')")
+            .Give("https://site.test/dir/a.png", "image/png", WebImageStoreTests.Png(8, 4))
+            .Give("https://site.test/img/b.png", "image/png", WebImageStoreTests.Png(8, 4))
+            .Give("https://cdn2.test/b/c.png", "image/png", WebImageStoreTests.Png(8, 4));
+        using NetworkPage page = network.OpenHtml(
+            "<!doctype html><link rel=preload as=script href=s.js><link rel=preload as=image href=a.png>"
+                + "<link rel=preload as=font href=f.woff2><link rel=stylesheet href=s.css><link rel=stylesheet href='./s.css'>"
+                + "<p>x <i>y</i><img src=a.png><img src='/dir/a.png'><script src=s.js></script><script src='s.js#x'></script>"
+        );
+        page.Settle();
+        page.Host.RunUntilIdle();
+
+        Assert.Equal(["ran", "ran"], page.Log);
+        Assert.Equal(network.Asked.Distinct(), network.Asked);
+        Assert.Equal(
+            [
+                (Address, NetworkDestination.Document),
+                ("https://cdn.test/a/u.css", NetworkDestination.Style),
+                ("https://cdn2.test/b/c.png", NetworkDestination.Image),
+                ("https://site.test/dir/a.png", NetworkDestination.Image),
+                ("https://site.test/dir/s.css", NetworkDestination.Style),
+                ("https://site.test/dir/s.js", NetworkDestination.Script),
+                ("https://site.test/img/b.png", NetworkDestination.Image),
+                ("https://site.test/t.css", NetworkDestination.Style),
+            ],
+            network
+                .Requests.Take(1)
+                .Concat(network.Requests.Skip(1).OrderBy(request => request.Address, StringComparer.Ordinal))
+                .Select(request => (request.Address, request.Destination))
+        );
+        Assert.All(
+            network.Requests.Skip(1),
+            request =>
+                Assert.Equal(
+                    (Address, WebOrigin.Of(Address), false),
+                    (request.Referrer, request.Initiator!.Origin, request.Initiator.IsLocalNetwork)
+                )
+        );
+        Assert.All(
+            page.View.Frame!.Items.OfType<ImageItem>(),
+            image => Assert.Equal(WebImageState.Shown, page.View.Images!.StateOf(image))
+        );
+        Assert.Empty(page.Issues);
+    }
+
+    [Theory]
+    [InlineData("<!doctype html>", "text/css", false, "", true)]
+    [InlineData("<!doctype html>", null, false, "", true)]
+    [InlineData("<!doctype html>", null, true, "", false)]
+    [InlineData("<!doctype html>", "text/plain", false, "", false)]
+    [InlineData("", "text/plain", false, "", true)]
+    [InlineData("", "text/plain", true, "", false)]
+    [InlineData("", "text/plain", false, "https://cdn.test", false)]
+    public void A_style_sheet_says_that_it_is_one_but_in_quirks_mode_at_home(
+        string doctype,
+        string? type,
+        bool isStrict,
+        string server,
+        bool counts
+    )
+    {
+        string address = (server.Length == 0 ? "https://site.test" : server) + "/s.css";
+        FakeNetwork network = new FakeNetwork().Give(address, type, "p { color: red }", headers: Strict(isStrict));
+        using NetworkPage page = network.OpenHtml($"{doctype}<link rel=stylesheet href='{address}'><p>x");
+
+        Assert.Equal(counts ? "rgb(255, 0, 0)" : "rgb(0, 0, 0)", WebInteraction.Computed(page.View, "p", "color"));
+        Assert.Equal(counts ? 0 : 1, page.Issues.Count());
+    }
+
+    [Theory]
+    [InlineData("text/javascript", true, true)]
+    [InlineData("text/plain", false, true)]
+    [InlineData("text/html", false, true)]
+    [InlineData(null, false, true)]
+    [InlineData("text/plain", true, false)]
+    [InlineData(null, true, false)]
+    [InlineData("image/png", false, false)]
+    [InlineData("text/csv", false, false)]
+    public void A_script_runs_unless_its_server_says_that_it_is_none(string? type, bool isStrict, bool runs)
+    {
+        FakeNetwork network = new FakeNetwork().Give("https://site.test/s.js", type, "console.log(1)", headers: Strict(isStrict));
+        using NetworkPage page = network.OpenHtml(
+            "<script src='/s.js'></script><script>let s = document.createElement('script'); s.src = '/s.js';"
+                + "s.onload = s.onerror = e => console.log(e.type); document.head.append(s)</script>"
+        );
+        page.Settle();
+
+        Assert.Equal(runs ? ["1", "1", "load"] : ["error"], page.Log);
+        Assert.Equal(runs ? 0 : 1, page.Issues.Count(issue => issue.Kind == PageIssueKind.Network));
+    }
+
+    [Fact]
+    public void A_picture_of_an_error_page_is_shown_and_a_sheet_and_a_script_of_one_are_not()
+    {
+        FakeNetwork network = new FakeNetwork()
+            .Give("https://site.test/a.png", "image/png", WebImageStoreTests.Png(8, 4), 404)
+            .Give("https://site.test/s.css", "text/css", "img { width: 50px }", 404)
+            .Give("https://site.test/s.js", "text/javascript", "console.log(1)", 500);
+        using NetworkPage page = network.OpenHtml(
+            "<link rel=stylesheet href='/s.css'><img id=a src='/a.png'><img src='/none.png'><script src='/s.js'></script>"
+        );
+
+        Assert.Equal(8f, WebInteraction.Box(page.View, "#a").Width);
+        Assert.Empty(page.Log);
+        Assert.Equal(
+            [
+                (PageIssueKind.Network, "Stylesheet https://site.test/s.css not loaded: The server answered 404."),
+                (PageIssueKind.Network, "Image https://site.test/none.png not loaded: The server answered 404."),
+                (PageIssueKind.Network, "Script https://site.test/s.js not loaded: The server answered 500."),
+            ],
+            page.Issues
+        );
+    }
+
+    [Fact]
+    public void The_report_tells_why_a_file_failed_and_what_the_user_could_allow()
+    {
+        FakeNetwork network = new FakeNetwork()
+            .Fail("http://site.test/a.png", NetworkFailure.RefusedInsecure, "A page read over https takes no part over http.")
+            .Fail("http://192.168.1.1/b.png", NetworkFailure.RefusedLocalNetwork, "The page may not ask the local network.")
+            .Fail("https://gone.test/s.js", NetworkFailure.HostNotFound, "The server gone.test was not found.");
+        using NetworkPage page = network.OpenHtml(
+            "<img src='http://site.test/a.png'>\n<img src='http://192.168.1.1/b.png'>\n<img src='file:///etc/c.png'>\n"
+                + "<script src='//gone.test/s.js'></script>\n<img src='ftp://site.test/d.png'><script>\nnone()</script>"
+        );
+
+        Assert.Equal(
+            [
+                (
+                    PageIssueKind.Network,
+                    "Image http://site.test/a.png not loaded: A page read over https takes no part over http.",
+                    "page.html:1:1"
+                ),
+                (
+                    PageIssueKind.LocalNetwork,
+                    "Image http://192.168.1.1/b.png not loaded: The page may not ask the local network.",
+                    "page.html:2:1"
+                ),
+                (
+                    PageIssueKind.File,
+                    "Image file:///etc/c.png not loaded: A page of a web server reads no file of this computer.",
+                    "page.html:3:1"
+                ),
+                (
+                    PageIssueKind.Network,
+                    "Script https://gone.test/s.js not loaded: The server gone.test was not found.",
+                    "page.html:4:1"
+                ),
+                (
+                    PageIssueKind.File,
+                    "Image ftp://site.test/d.png not loaded: The ftp: scheme is not supported.",
+                    "page.html:5:1"
+                ),
+                (PageIssueKind.Script, "ReferenceError: none is not defined", "page.html:6:1"),
+            ],
+            page.View.Report.Items.Select(item => (item.Kind, item.Message, item.Location))
+        );
+    }
+
+    [Theory]
+    [InlineData("s.css", "s.css:1:")]
+    [InlineData("a/s.css?v=2", "a/s.css:1:")]
+    [InlineData("/s.css", "https://site.test/s.css:1:")]
+    [InlineData("//cdn.test/s.css?v=2", "https://cdn.test/s.css:1:")]
+    public void A_sheet_is_named_by_its_address_or_from_the_pages_folder(string href, string place)
+    {
+        string address = new Uri(new Uri(Address), href).ToString();
+        using NetworkPage page = new FakeNetwork()
+            .Give(address, "text/css", "p { colour: red }")
+            .OpenHtml($"<link rel=stylesheet href='{href}'><p>x");
+
+        Assert.StartsWith(place, Assert.Single(page.View.Report.Items).Location!);
+    }
+
+    [Fact]
+    public void A_web_page_never_asks_the_loader_but_for_data()
+    {
+        var loader = new SpyLoader(LocalResourceLoader.Instance);
+        FakeNetwork network = new FakeNetwork().Html(
+            Address,
+            "<base href='file:///srv/'><link rel=stylesheet href='file:///srv/s.css'><link rel=stylesheet href='C:/s.css'>"
+                + "<img src='\\\\server\\share\\a.png'><img src='/etc/passwd'><style>p { background: url(file:///x.png) }</style>"
+                + "<img src='data:image/png;base64,AAAA'><p>x<script src='file:///srv/s.js'></script>"
+        );
+        using NetworkPage page = network.Page(loader);
+
+        page.Load(new WebNavigation { Address = Address });
+        page.Host.RunUntilIdle();
+
+        Assert.Equal(["data:image/png;base64,AAAA"], loader.Calls.Select(call => call.Location));
+    }
+
+    [Fact]
+    public void Style_sheets_and_scripts_go_before_images_and_all_end_with_the_page()
+    {
+        var network = new FakeNetwork();
+        var markup = new StringBuilder("<!doctype html>");
+        for (int i = 0; i < 40; i++)
+        {
+            network.Hold($"https://site.test/{i}.png").Hold($"https://site.test/{i}.css");
+            markup.Append(CultureInfo.InvariantCulture, $"<img src='/{i}.png'><link rel=stylesheet href='/{i}.css'>");
+        }
+        using NetworkPage page = network.Html(Address, markup.ToString()).Page();
+        _ = page.View.LoadAsync(new WebNavigation { Address = Address });
+        page.Host.RunUntilIdle();
+
+        Assert.Equal(1 + PageFiles.MaxRequests, network.Requests.Count);
+        network.LetGo("https://site.test/0.png");
+        network.LetGo("https://site.test/1.png");
+        page.Host.RunUntilIdle();
+        Assert.True(network.Asked.Last().EndsWith(".css", StringComparison.Ordinal));
+        page.View.Unload();
+        Assert.All(network.Tokens, token => Assert.True(token.IsCancellationRequested));
+    }
+
+    [Fact]
+    public void Scripts_that_a_script_puts_in_run_as_they_come_unless_they_must_not()
+    {
+        FakeNetwork network = new FakeNetwork().Hold("https://site.test/1.js");
+        for (int i = 1; i <= 4; i++)
+            network.Give($"https://site.test/{i}.js", "text/javascript", $"console.log({i})");
+        using NetworkPage page = network.OpenHtml(
+            "<script>for (let i = 1; i <= 4; i++) { let s = document.createElement('script'); s.src = `/${i}.js`;"
+                + "s.async = i != 4; document.head.append(s) }</script>"
+        );
+        page.Settle();
+        Assert.Equal(["2", "3"], page.Log);
+        Assert.Equal("interactive", page.Eval("document.readyState"));
+
+        network.LetGo("https://site.test/1.js");
+        page.Settle();
+
+        Assert.Equal(["2", "3", "1", "4"], page.Log);
+        Assert.Equal("complete", page.Eval("document.readyState"));
+    }
+
+    [Fact]
+    public void A_file_that_failed_is_asked_for_again_once_the_page_has_loaded()
+    {
+        FakeNetwork network = new FakeNetwork().Fail("https://site.test/s.js", NetworkFailure.TimedOut, "It took too long.");
+        using NetworkPage page = network.OpenHtml("<script src='/s.js'></script><script>0</script>");
+        page.Settle();
+        network.Give("https://site.test/s.js", "text/javascript", "console.log(1)");
+
+        page.Run("let s = document.createElement('script'); s.src = '/s.js'; document.head.append(s)");
+        page.Settle();
+
+        Assert.Equal(["1"], page.Log);
+    }
+
+    [Fact]
+    public void Whatever_a_hosts_loader_throws_is_the_reason_a_file_is_missing()
+    {
+        using var folder = new TempFolder();
+        string path = folder.Write("page.html", "<img src=a.png><link rel=stylesheet href=s.css>");
+        (WebPage page, _) = WebPages.Load(new ManualWebHost(), path, new BrokenLoader());
+
+        using (page)
+            Assert.Equal(2, page.Report.Items.Count(item => item.Message.EndsWith("It broke.", StringComparison.Ordinal)));
+    }
+
+    private sealed class BrokenLoader : IResourceLoader
+    {
+        public ResourceLoadResult Load(string location, int maxBytes, CancellationToken cancellationToken = default) =>
+            location.EndsWith(".html", StringComparison.Ordinal)
+                ? LocalResourceLoader.Instance.Load(location, maxBytes, cancellationToken)
+                : throw new InvalidOperationException("It broke.");
+    }
+
+    private static (string, string)[] Strict(bool isStrict) => isStrict ? [("x-content-type-options", "NoSniff")] : [];
+}

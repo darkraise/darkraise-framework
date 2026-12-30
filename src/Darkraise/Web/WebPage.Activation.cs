@@ -17,11 +17,11 @@ public sealed partial class WebPage
 
     private static readonly CssProperty ScrollMarginTop = CssProperties.Find("scroll-margin-top")!;
 
-    private readonly Dictionary<string, StorageArea> _storage = new(StringComparer.Ordinal);
+    private readonly OrderedDictionary<string, StorageArea> _storage = new(StringComparer.Ordinal);
     private TimeSpan? _activatedAt;
 
     // Where a script last asked to go: the page leaves once, when the script and the input it runs for have ended.
-    private (Load Page, string Href)? _leaving;
+    private (Load Page, string Href, NavigationMode Mode, bool HidesReferrer)? _leaving;
     private int _inputs;
 
     // As in Chrome, the focus shows unless the pointer was the last to give it and no key was pressed since.
@@ -98,29 +98,6 @@ public sealed partial class WebPage
         _cancelSpent = false;
     }
 
-    // Leaving the page at a script's request needs activation, and uses it up; moving to a fragment of it does not.
-    private void NavigateFromScript(Load page, string href, HtmlElement? link = null)
-    {
-        if (WebReference.ScriptOf(href) is not null || !LeavesPage(page, href))
-        {
-            Navigate(href, newWindow: false, link);
-            ScrollNow(page);
-            return;
-        }
-        if (!HasActivation)
-        {
-            page.Runtime.Add(
-                PageIssueKind.Script,
-                $"Navigation to {WebReference.Shown(href.Trim())} was refused: no click or key press led to it.",
-                page.FileName
-            );
-            return;
-        }
-        _leaving = (page, href);
-        if (!IsBusy)
-            Leave();
-    }
-
     // Runs an input to its end: what it activates may lead elsewhere than its listeners asked, and the last one counts.
     private bool Handle(Func<bool> input)
     {
@@ -149,7 +126,7 @@ public sealed partial class WebPage
         if (!IsLive(leaving.Page))
             return;
         _activatedAt = null;
-        Navigate(leaving.Href, newWindow: false);
+        Navigate(leaving.Href, newWindow: false, mode: leaving.Mode, hidesReferrer: leaving.HidesReferrer);
     }
 
     // What a script scrolled to is there when its call returns, so that a scroll it asks for next goes from there.
@@ -160,22 +137,6 @@ public sealed partial class WebPage
         LayOut(page);
         ApplyPendingScroll();
     }
-
-    private static bool LeavesPage(Load page, string href)
-    {
-        string trimmed = href.Trim();
-        int hash = trimmed.IndexOf('#');
-        if (hash <= 0)
-            return hash < 0;
-        WebReference resolved = ResolveLink(page, trimmed);
-        return resolved.Kind != WebReferenceKind.Local || resolved.Location != page.FilePath;
-    }
-
-    // Where an address leads that a link or a script gives; without a path it is the page's own.
-    private static WebReference ResolveLink(Load page, string address) =>
-        address.Length > 0 && address[0] is not ('?' or '#') ? WebReference.Resolve(address, page.BaseDirectory)
-        : page.FilePath is { } file ? new WebReference(WebReferenceKind.Local, file, null)
-        : new WebReference(WebReferenceKind.Refused, "about:blank", null);
 
     private void FocusFromScript(Load page, HtmlElement? element, bool scroll)
     {
@@ -464,13 +425,20 @@ public sealed partial class WebPage
         _paintDirty = true;
     }
 
-    // One area for each page file this page showed; markup loaded without a file has one for its own load.
+    // Those of web pages are more than a user visits; what the oldest kept is then gone.
+    private const int MaxStorages = 256;
+
+    // One area for each origin and each page file this page showed; markup loaded without a file has one for its own load.
     private StorageArea StorageOf(Load load)
     {
-        if (load.FilePath is not { } file)
+        if ((load.Identity.IsWeb ? load.Identity.Origin.ToString() : load.Identity.FilePath) is not { } name)
             return load.Storage ??= new StorageArea();
-        if (!_storage.TryGetValue(file, out StorageArea? area))
-            _storage[file] = area = new StorageArea();
+        if (!_storage.TryGetValue(name, out StorageArea? area))
+        {
+            if (_storage.Count >= MaxStorages)
+                _storage.RemoveAt(0);
+            _storage[name] = area = new StorageArea();
+        }
         return area;
     }
 }

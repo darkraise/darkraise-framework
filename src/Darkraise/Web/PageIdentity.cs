@@ -1,0 +1,215 @@
+using System.Diagnostics.CodeAnalysis;
+using Darkraise.Text.Html.Core;
+using Darkraise.Web.Bindings;
+using Darkraise.Web.Networking;
+
+namespace Darkraise.Web;
+
+/// <summary>What relative references start from: a folder of this computer or, with none, an address.</summary>
+internal readonly record struct ReferenceBase(string? Folder, WebAddress Address);
+
+/// <summary>
+/// Where a document is from: a web server, a local file, or markup given with a folder. Every address and reference of the
+/// page is resolved here, and what it asks of the network it asks in this name.
+/// </summary>
+internal sealed class PageIdentity
+{
+    private const string Blank = "about:blank";
+
+    private readonly string? _folder;
+    private ReferenceBase? _base;
+
+    private PageIdentity(string? folder, string address, WebOrigin origin, bool isLocalNetwork, bool hasNetwork)
+    {
+        _folder = folder;
+        HasNetwork = hasNetwork;
+        Own = WebAddress.Parse(address, null) ?? WebAddress.Parse(Blank, null)!;
+        Location = address;
+        Origin = origin;
+        Initiator = new NetworkInitiator(origin, origin, isLocalNetwork);
+    }
+
+    /// <summary>A local file, by its full path.</summary>
+    public static PageIdentity OfFile(string path, string fragment, bool hasNetwork) =>
+        new(Path.GetDirectoryName(path) ?? path, WebAddress.OfFile(path), WebOrigin.CreateOpaque(), true, hasNetwork)
+        {
+            FilePath = path,
+            Name = Path.GetFileName(path),
+            Hash = fragment.Length == 0 ? "" : "#" + fragment,
+        };
+
+    /// <summary>Markup whose relative references start from a folder.</summary>
+    public static PageIdentity OfMarkup(string folder, bool hasNetwork) =>
+        new(folder, Blank, WebOrigin.CreateOpaque(), true, hasNetwork);
+
+    /// <summary>A page of a web server, by the address that answered.</summary>
+    /// <param name="address">The address, perhaps with a fragment.</param>
+    /// <param name="isLocalNetwork">Whether this computer or the local network answered.</param>
+    /// <param name="referrer">The address of the page that led here, or null.</param>
+    public static PageIdentity OfAnswer(WebAddress address, bool isLocalNetwork, string? referrer)
+    {
+        WebAddress own = address with { Fragment = null };
+        string whole = own.ToString();
+        return new PageIdentity(null, whole, WebOrigin.Of(whole), isLocalNetwork, hasNetwork: true)
+        {
+            Location = own.WithQuery(null).ToString(),
+            Search = own.Query is { } query ? "?" + query : "",
+            Name = WebReference.Shown(own.Path[(own.Path.LastIndexOf('/') + 1)..] is { Length: > 0 } name ? name : own.Host),
+            Hash = address.Fragment is { } fragment ? "#" + fragment : "",
+            Referrer = ReferrerFor(referrer, own),
+        };
+    }
+
+    /// <summary>Gets the path of a local file; null for any other page.</summary>
+    public string? FilePath { get; private init; }
+
+    /// <summary>Gets whether the page may ask web servers.</summary>
+    public bool HasNetwork { get; }
+
+    /// <summary>Gets how the report names the page; null for markup.</summary>
+    public string? Name { get; private init; }
+
+    [MemberNotNullWhen(false, nameof(_folder))]
+    public bool IsWeb => _folder is null;
+
+    /// <summary>Gets the page's address without its fragment: a script gives it another query or, on the web, path.</summary>
+    public WebAddress Own { get; private set; }
+
+    /// <summary>Gets the page's address without its query and fragment.</summary>
+    public string Location { get; private set; }
+
+    /// <summary>Gets the query with its question mark, or "".</summary>
+    public string Search { get; private set; } = "";
+
+    /// <summary>Gets the page's address without its fragment, as a script reads it.</summary>
+    public string Address => Location + Search;
+
+    /// <summary>Gets or sets the fragment with its mark, or "".</summary>
+    public string Hash { get; set; } = "";
+
+    /// <summary>Gets what <c>document.referrer</c> says.</summary>
+    public string Referrer { get; private init; } = "";
+
+    public WebOrigin Origin { get; }
+
+    public NetworkInitiator Initiator { get; }
+
+    /// <summary>Gets the address to name as the referrer of what the page asks for; null for a page not of the web.</summary>
+    public string? SentReferrer => IsWeb ? WithoutUser(Own).ToString() : null;
+
+    /// <summary>Gets or sets the document, whose first <c>base</c> element with an address moves the base.</summary>
+    public HtmlDocument? Document
+    {
+        get;
+        set
+        {
+            field = value;
+            _base = null;
+        }
+    }
+
+    /// <summary>Gets the address that addresses of the document start from.</summary>
+    public WebAddress BaseAddress => Base.Address;
+
+    private ReferenceBase Base => _base ??= FindBase();
+
+    /// <summary>Gets whether addresses start from the page itself.</summary>
+    public bool HasOwnBase => Base == new ReferenceBase(_folder, Own);
+
+    /// <summary>A base element came, went or names another address.</summary>
+    public void BaseChanged() => _base = null;
+
+    /// <summary>A script gave the page another address, without a load.</summary>
+    public void MoveTo(string location, string search)
+    {
+        if (location == Location && search == Search)
+            return;
+        (Location, Search) = (location, search);
+        Own = WebAddress.Parse(Address, null) ?? Own;
+        _base = null;
+    }
+
+    /// <summary>Resolves what the page refers to.</summary>
+    /// <param name="reference">The reference as written.</param>
+    /// <param name="source">The style sheet it stands in, by where that was read from; null for the document.</param>
+    public WebReference Resolve(string reference, string? source = null) =>
+        WebReference.Resolve(reference, BaseOf(source), IsWeb, HasNetwork);
+
+    /// <summary>Resolves where a link or a script leads: without a path that is the page itself.</summary>
+    public WebReference ResolveLink(string href)
+    {
+        if (href.Length > 0 && href[0] is not ('?' or '#') || Base.Folder is null)
+            return WebReference.Resolve(href.Length == 0 ? BaseAddress.ToString() : href, Base, IsWeb, HasNetwork);
+        return FilePath is { } file && Base.Folder == _folder
+            ? new WebReference(WebReferenceKind.Local, file, null)
+            : new WebReference(WebReferenceKind.Refused, Blank, null);
+    }
+
+    /// <summary>Whether two addresses differ in nothing but their fragment, the second being the page's.</summary>
+    public bool IsOwn(WebAddress address) => address with { Fragment = null } == Own;
+
+    /// <summary>A style sheet's location as the report shows it: relative to the page's folder when it is inside it.</summary>
+    public string Shown(string source)
+    {
+        if (Path.IsPathFullyQualified(source))
+        {
+            if (_folder is null)
+                return WebReference.Shown(source);
+            string relative = Path.GetRelativePath(_folder, source);
+            return relative.StartsWith("..", StringComparison.Ordinal) ? source : relative;
+        }
+        if (WebReference.IsWebAddress(source) && WebAddress.Parse(source, null) is { } address)
+        {
+            source = (address with { Fragment = null }).WithQuery(null).ToString();
+            string folder = Location[..(Location.LastIndexOf('/') + 1)];
+            if (IsWeb && source.Length > folder.Length && source.StartsWith(folder, StringComparison.Ordinal))
+                source = source[folder.Length..];
+        }
+        return WebReference.Shown(source);
+    }
+
+    // Relative references in a sheet start from where it was read; any other, and those of a data: sheet, from the page's.
+    private ReferenceBase BaseOf(string? source)
+    {
+        if (source is null)
+            return Base;
+        if (Path.IsPathFullyQualified(source))
+            return new ReferenceBase(Path.GetDirectoryName(source) ?? source, Own);
+        return WebReference.IsWebAddress(source) && WebAddress.Parse(source, null) is { } address
+            ? new ReferenceBase(null, address)
+            : Base;
+    }
+
+    // HTML §4.2.3: the first base element with an address counts, unless that is a data: or a javascript: one.
+    private ReferenceBase FindBase()
+    {
+        var own = new ReferenceBase(_folder, Own);
+        if (Document?.DescendantElements().FirstOrDefault(IsBase)?.GetAttributeValue("href") is not { } href)
+            return own;
+        WebReference to = WebReference.Resolve(href, own, IsWeb, HasNetwork);
+        if (to.Kind == WebReferenceKind.Local)
+            return new ReferenceBase(Path.GetDirectoryName(to.Location) ?? to.Location, WebAddress.Parse(href, Own) ?? Own);
+        return WebAddress.Parse(href, Own) is { Scheme: not ("data" or "javascript" or "file") } address
+            ? new ReferenceBase(null, address)
+            : own;
+    }
+
+    private static bool IsBase(HtmlElement element) =>
+        element is { LocalName: "base", IsSvg: false } && element.HasAttribute("href");
+
+    // As the network cuts it (Referrer Policy §8.4, strict-origin-when-cross-origin) for the page that is shown at last.
+    private static string ReferrerFor(string? referrer, WebAddress to)
+    {
+        if (referrer is null || WebAddress.Parse(referrer, null) is not { Scheme: "http" or "https" } from)
+            return "";
+        if (from.Origin == to.Origin)
+            return WithoutUser(from).ToString();
+        return from.Scheme == "https" && to.Scheme != "https" ? "" : from.Origin + "/";
+    }
+
+    private static WebAddress WithoutUser(WebAddress address) =>
+        (address.With("username", "")?.With("password", "") ?? address) with
+        {
+            Fragment = null,
+        };
+}

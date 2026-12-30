@@ -1,3 +1,4 @@
+using System.Globalization;
 using Darkraise.Css;
 using Darkraise.Css.Cascade;
 using Darkraise.Css.Values;
@@ -43,7 +44,16 @@ internal sealed partial class DomBindings
     private int _nesting;
 
     // The fragment of the page's address, with its '#', or "".
-    public string Hash { get; private set; } = "";
+    public string Hash
+    {
+        get => Page.Identity.Hash;
+        private set => Page.Identity.Hash = value;
+    }
+
+    public bool HasLoaded => _hasLoaded;
+
+    // Whether a script a script made runs as soon as its file is there, and not after those before it.
+    public bool IsAsyncScript(HtmlElement script) => script.HasAttribute("async") || WrapperOf(script) is { ForcesAsync: true };
 
     // When an event, a timer or an animation frame is due on the host's clock, or null when none waits.
     public TimeSpan? NextWake
@@ -701,37 +711,31 @@ internal sealed partial class DomBindings
             0,
             static (realm, _, _) =>
             {
-                Of(realm).Page.Navigate(Of(realm).Page.Address);
+                Of(realm).Page.Navigate("", NavigationMode.Reload);
                 return JsValue.Undefined;
             }
         );
         // A file has no port and stays a file: setting these leads to the page itself, as in Chrome.
-        NativeCall itself = NavigateTo(static (dom, _) => dom.Page.Address);
-        NativeCall host = NavigateTo(
-            static (dom, value) =>
-                dom.FileAddress() is { } file ? $"file://{value.Split('/', '\\', '?', '#')[0]}{file.Path}" : dom.Page.Address
-        );
-        Getter(location, "protocol", static (realm, _, _) => Of(realm).FileAddress() is null ? "about:" : "file:", itself);
-        Getter(location, "host", static (_, _, _) => "", host);
-        Getter(location, "hostname", static (_, _, _) => "", host);
-        Getter(location, "port", static (_, _, _) => "", itself);
-        Getter(location, "origin", static (realm, _, _) => Of(realm).FileAddress() is null ? "null" : "file://");
-        Getter(
-            location,
+        Func<PageIdentity, string, string> itself = static (page, _) => page.Location;
+        Func<PageIdentity, string, string> host = static (page, value) =>
+            IsFile(page) ? $"file://{value.Split('/', '\\', '?', '#')[0]}{page.Own.Path}" : page.Location;
+        Part("protocol", static page => page.Own.Scheme + ":", itself);
+        Part("host", static page => page.Own.Host, host);
+        Part("hostname", static page => page.Own.Hostname ?? "", host);
+        Part("port", static page => page.Own.Port?.ToString(CultureInfo.InvariantCulture) ?? "", itself);
+        Getter(location, "origin", static (realm, _, _) => Of(realm).Page.Identity.Own.Origin);
+        Part(
             "pathname",
-            static (realm, _, _) => Of(realm).FileAddress()?.Path ?? "blank",
-            NavigateTo(
-                static (dom, value) =>
-                    dom.FileAddress() is null
-                        ? dom.Page.Address
-                        : $"file://{(value.StartsWith('/') ? "" : "/")}{EscapeHash(value).Replace("?", "%3F", StringComparison.Ordinal)}"
-            )
+            static page => page.Own.Path,
+            static (page, value) =>
+                !IsFile(page)
+                    ? page.Location
+                    : $"file://{(value.StartsWith('/') ? "" : "/")}{EscapeHash(value).Replace("?", "%3F", StringComparison.Ordinal)}"
         );
-        Getter(
-            location,
+        Part(
             "search",
-            static (realm, _, _) => Of(realm)._search is { Length: > 1 } search ? search : "",
-            NavigateTo(static (dom, value) => $"{dom.Page.Address}?{EscapeHash(value.StartsWith('?') ? value[1..] : value)}")
+            static page => page.Search is { Length: > 1 } search ? search : "",
+            static (page, value) => $"{page.Location}?{EscapeHash(value.StartsWith('?') ? value[1..] : value)}"
         );
         Getter(
             location,
@@ -748,6 +752,25 @@ internal sealed partial class DomBindings
         );
         Method(location, "toString", 0, static (realm, _, _) => Of(realm).Href());
         Getter(global, "location", (_, _, _) => location.AsValue(), Navigate);
+
+        // A part of the address, whose setter leaves the page for the address with another one there.
+        void Part(string name, Func<PageIdentity, string> read, Func<PageIdentity, string, string> offline) =>
+            Getter(
+                location,
+                name,
+                (realm, _, _) => read(Of(realm).Page.Identity),
+                (realm, _, arguments) =>
+                {
+                    DomBindings dom = Of(realm);
+                    string value = Text(realm, Argument(arguments, 0));
+                    PageIdentity page = dom.Page.Identity;
+                    if (!page.IsWeb)
+                        dom.Page.Navigate(offline(page, value));
+                    else if (WebAddress.Parse(dom.Href(), null)?.With(name, value) is { Scheme: "http" or "https" } changed)
+                        dom.MoveLocation(changed.ToString());
+                    return JsValue.Undefined;
+                }
+            );
     }
 
     private static JsValue Navigate(Realm realm, JsValue self, ReadOnlySpan<JsValue> arguments)
@@ -756,19 +779,13 @@ internal sealed partial class DomBindings
         return JsValue.Undefined;
     }
 
-    // The setter of a part of the address: the page is left for the address with another one there.
-    private static NativeCall NavigateTo(Func<DomBindings, string, string> address) =>
-        (realm, _, arguments) =>
-        {
-            DomBindings dom = Of(realm);
-            dom.Page.Navigate(address(dom, Text(realm, Argument(arguments, 0))));
-            return JsValue.Undefined;
-        };
-
     private static string EscapeHash(string part) => part.Replace("#", "%23", StringComparison.Ordinal);
 
-    private string Href() => Page.Address + _search + Hash;
+    private string Href() => Page.Identity.Address + Hash;
 
-    // Not a Uri: its path of a Windows file lacks the slash before the drive.
-    private WebAddress? FileAddress() => WebAddress.Parse(Page.Address, null) is { Scheme: "file" } file ? file : null;
+    // As the page's own until a base element names another.
+    private string BaseUri() =>
+        Page.Identity is var page && ReferenceEquals(page.BaseAddress, page.Own) ? Href() : page.BaseAddress.ToString();
+
+    private static bool IsFile(PageIdentity page) => page.Own.Scheme == "file";
 }

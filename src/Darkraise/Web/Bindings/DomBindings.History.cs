@@ -12,7 +12,7 @@ internal sealed partial class DomBindings
     private const int MaxMoves = 200;
     private static readonly TimeSpan MovesTime = TimeSpan.FromSeconds(10);
 
-    private readonly List<HistoryEntry> _entries = [new()];
+    private readonly List<HistoryEntry> _entries = [];
     private int _entry;
     private int _moves;
     private TimeSpan _movesFrom;
@@ -21,12 +21,12 @@ internal sealed partial class DomBindings
     // The fragment a script moves to takes the place of the entry shown.
     private bool _isReplacing;
 
-    // The query of the page's address, with its '?', or "": a script can give the page another one without a load.
-    private string _search = "";
-
     private sealed class HistoryEntry
     {
         public JsValue State { get; set; } = JsValue.Null;
+
+        // The page's address without its query and fragment, and the query with its mark.
+        public required string Location { get; set; }
 
         public string Search { get; set; } = "";
 
@@ -39,6 +39,15 @@ internal sealed partial class DomBindings
 
     private void AddHistory(JsObject global)
     {
+        PageIdentity page = Page.Identity;
+        _entries.Add(
+            new HistoryEntry
+            {
+                Location = page.Location,
+                Search = page.Search,
+                Hash = Hash,
+            }
+        );
         var p = new JsObject(Realm.ObjectPrototype);
         Interface("History", p, null, null);
         _history = new JsObject(p);
@@ -93,7 +102,8 @@ internal sealed partial class DomBindings
         RequireArguments(arguments, 2, method, "History");
         JsValue state = Realm.StructuredClone(arguments[0], $"Failed to execute '{method}' on 'History': ");
         Text(Realm, arguments[1]);
-        (string search, string hash) = (_search, Hash);
+        PageIdentity page = Page.Identity;
+        (string location, string search, string hash) = (page.Location, page.Search, Hash);
         if (Argument(arguments, 2) is { IsNullish: false } given)
         {
             string text = Text(Realm, given);
@@ -103,26 +113,30 @@ internal sealed partial class DomBindings
                     "SecurityError",
                     method,
                     "History",
-                    $"A history state object with URL '{RuntimeIssues.Cut(to?.ToString() ?? text)}' cannot be created in a document with origin 'null' and URL '{Href()}'."
+                    $"A history state object with URL '{RuntimeIssues.Cut(to?.ToString() ?? text)}' cannot be created in a document with origin '{page.Origin}' and URL '{Href()}'."
                 );
+            if (page.IsWeb)
+                location = (to with { Fragment = null }).WithQuery(null).ToString();
             search = to.Query is { } query ? "?" + query : "";
             hash = to.Fragment is { } fragment ? "#" + fragment : "";
         }
-        if ((isNew || search != _search || hash != Hash) && !MayMove())
+        if ((isNew || location != page.Location || search != page.Search || hash != Hash) && !MayMove())
             return JsValue.Undefined;
         if (isNew)
             Push();
-        (_search, Hash) = (search, hash);
-        (Current.State, Current.Search, Current.Hash) = (state, search, hash);
+        page.MoveTo(location, search);
+        Hash = hash;
+        (Current.State, Current.Location, Current.Search, Current.Hash) = (state, location, search, hash);
         return JsValue.Undefined;
     }
 
-    // Whether an address is this document's still: that of a file but for its query and fragment, any other but for its
-    // fragment.
+    // Whether an address is this document's still: on the web any of its origin, that of a file but for its query and
+    // fragment, any other but for its fragment.
     private bool IsOwn(WebAddress to)
     {
-        if (WebAddress.Parse(Href(), null) is not { } own)
-            return false;
+        WebAddress own = Page.Identity.Own;
+        if (Page.Identity.IsWeb)
+            return (to.Origin, to.Username, to.Password) == (own.Origin, own.Username, own.Password);
         bool isFile = own.Scheme == "file";
         return Compared(to) == Compared(own);
 
@@ -147,7 +161,7 @@ internal sealed partial class DomBindings
         Heap.Allocate(Heap.ObjectBytes);
         Current.Scroll = Page.Scroll;
         _entries.RemoveRange(_entry + 1, _entries.Count - _entry - 1);
-        _entries.Add(new HistoryEntry { RestoresScroll = Current.RestoresScroll });
+        _entries.Add(new HistoryEntry { Location = Current.Location, RestoresScroll = Current.RestoresScroll });
         if (_entries.Count > MaxEntries)
             _entries.RemoveAt(0);
         _entry = _entries.Count - 1;
@@ -157,7 +171,7 @@ internal sealed partial class DomBindings
     {
         if (by == 0)
         {
-            Page.Navigate(Page.Address);
+            Page.Navigate("", NavigationMode.Reload);
             return JsValue.Undefined;
         }
         Heap.Allocate(Heap.ObjectBytes);
@@ -187,7 +201,8 @@ internal sealed partial class DomBindings
         Current.Scroll = Page.Scroll;
         _entry = (int)to;
         HistoryEntry entry = Current;
-        (_search, Hash) = (entry.Search, entry.Hash);
+        Page.Identity.MoveTo(entry.Location, entry.Search);
+        Hash = entry.Hash;
         // A script may have given the entry left a fragment that was never shown.
         Page.SetFragment(Hash.Length == 0 ? "" : Hash[1..]);
         told.Set("state", entry.State);
@@ -214,7 +229,7 @@ internal sealed partial class DomBindings
         _isReplacing = isReplacing || !_hasLoaded && !Page.HasActivation;
         try
         {
-            Page.Navigate(address);
+            Page.Navigate(address, _isReplacing ? NavigationMode.Replace : NavigationMode.Push);
         }
         finally
         {
@@ -238,7 +253,6 @@ internal sealed partial class DomBindings
             Current.State = JsValue.Null;
         else
             Push();
-        Current.Search = _search;
         Current.Hash = Hash = hash;
         Queue(null, EventInterface.HashChange, "hashchange", bubbles: false, ("oldURL", old), ("newURL", Href()));
         return true;
@@ -254,6 +268,7 @@ internal sealed partial class DomBindings
         {
             tracer.Add(Heap.ObjectBytes);
             tracer.Visit(entry.State);
+            tracer.VisitReference(entry.Location);
             tracer.VisitReference(entry.Search);
             tracer.VisitReference(entry.Hash);
         }

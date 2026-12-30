@@ -1,8 +1,8 @@
 namespace Darkraise.Web;
 
 /// <summary>
-/// Reads the files a page refers to. The page resolves each reference against its base directory and refuses network
-/// and other schemes itself, so a loader is only asked for an absolute local path or a <c>data:</c> URI. The default
+/// Reads the files a page refers to. The page resolves each reference, asks its network, if any, for web addresses and refuses
+/// other schemes itself, so a loader is only asked for an absolute local path or a <c>data:</c> URI. The default
 /// loader reads local files and <c>data:</c> URIs, read-only, and refuses network paths, device paths and names, files
 /// on network drives and links to any of them.
 /// </summary>

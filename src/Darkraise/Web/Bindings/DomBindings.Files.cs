@@ -379,7 +379,7 @@ internal sealed partial class DomBindings
                     throw dom.Error("QuotaExceededError", "createObjectURL", "URL", "The page holds too many object URLs.");
                 }
                 // An opaque origin's, which a page from a file has.
-                string address = "blob:null/" + dom.NewUuid(++dom._objectUrlsMade);
+                string address = $"blob:{dom.Page.Identity.Origin}/" + dom.NewUuid(++dom._objectUrlsMade);
                 Heap.Allocate(Heap.ObjectBytes + Heap.StringBytes(address.Length));
                 dom._objectUrls[address] = blob;
                 return address;

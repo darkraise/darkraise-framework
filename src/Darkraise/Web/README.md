@@ -1,7 +1,7 @@
 # Web
 
 `Darkraise.Web` is the webview renderer's page runtime (`docs/dforge/plans/2026-12-17-webview.md`, D4, D5, D11,
-D12 and D13): it loads a local page and the files it refers to, styles it with `Darkraise.Css`, lays it out and paints it with
+D12 and D13): it loads a page, a local file or one of a web server, and the files it refers to, styles it with `Darkraise.Css`, lays it out and paints it with
 `Darkraise.Layout`, and reports what it could not show. It references only the BCL, the renderer's modules,
 `Darkraise.Text.Html`, the image modules, `Darkraise.Scripting` and `Darkraise.IO`, and the outline sink of `Darkraise.Text.Fonts`. Classic scripts and inline modules run, with the DOM of
 [Scripts](#scripts) and the events of [Events](#events).
@@ -51,8 +51,7 @@ foreach (PageReportItem item in page.Report.Items)
 A reference (`href`, `src`, `url()`) resolves as a browser resolves it from a `file:` page: against the page's folder,
 or the folder of the sheet that holds it, with backslashes as slashes, the query and fragment dropped and escapes
 decoded; from the page's drive where it starts with a slash, and from its own where it names one (`file:///C:/x`,
-`file://C:/x`, `/C:/x`). `http`, `https`, `ftp`, `ws`, `wss` and scheme-relative `//host` references are never requested (network
-access is off); any other scheme but `file` and `data`, and `file://host/`, is refused; a `blob:` address names only what the page itself made (Scripts). The page asks its
+`file://C:/x`, `/C:/x`). Without a network `http`, `https`, `ftp`, `ws`, `wss` and scheme-relative `//host` references are never requested; any other scheme but `file` and `data`, and `file://host/`, is refused; a `blob:` address names only what the page itself made (Scripts). The page asks its
 `IResourceLoader` only for an absolute local path or a `data:` URI, so a host's loader is never asked for the network.
 
 The default loader reads local files and `data:` URIs, read-only, up to `WebLimits.MaxResourceBytes` (256 MiB). It
@@ -62,6 +61,37 @@ drives (Windows), and any path one of whose components is a link (junction or sy
 a volume mounted in a folder is read. The path rules apply on every system.
 A FIFO or device file elsewhere is not detected (core has no native calls): its read can block a
 background thread indefinitely.
+
+With `WebPageOptions.Network` set, a local page takes its files from web servers too, as in Chrome, and `PageIdentity` holds
+what every kind of page starts its addresses from: its own address or folder, or its first `<base href>`, also when a script
+changes that. A page of a web server reads nothing of this computer: a `file:` reference is refused, and its loader is asked
+for `data:` alone. `PageFiles` reads the parts of a page: each web address is asked for once, 24 at a time and at most 16 of
+them for anything but style sheets and scripts, which go first; answers are kept, up to a quarter of
+`WebLimits.ImageMemoryBudget`, so that an image is decoded from the bytes its size was read from. A part that failed is
+asked for again only when a script names it after the page has loaded. Style sheets must be `text/css` (in quirks mode any type
+from the page's own origin), scripts must not be an image, a sound, a video or CSV, and under `nosniff` must say that they are
+scripts; neither counts with a status that is an error, while an image does. The text of a sheet or script is in the encoding
+its server names, else in the document's. References in a sheet start from the address that answered.
+
+## Navigation
+
+`LoadAsync(WebNavigation)` goes to a web address or a local file. What is a page is Chrome's choice: HTML and XHTML (read by
+the HTML parser), text, JSON, scripts, style sheets and XML as plain text, and an image alone; an answer without a type, and
+`text/plain`, is judged by its first bytes. Every other type, and a `Content-Disposition` that is not `inline`, ends the load
+with `ResourceFailure.Download` and leaves the unread answer in `WebLoadResult.Download`, which the host saves and disposes.
+204, 205 and an error without a body show nothing: `ResourceFailure.Network` with `NetworkFailure.None` and the status. An
+error with a body is a page. The page shown stays until the new one is there. The encoding is that of the byte order mark, the
+server, a `meta` within the first 1,024 bytes, else UTF-8. `Address` and `Origin` say what is shown. An address that differs from
+it in the fragment alone scrolls.
+
+A page never loads another by itself: `NavigationRequested` gives the host a `WebNavigation` with the initiator and the
+referrer (none for `rel=noreferrer`), and the host passes it to `LoadAsync`. With a network, `target` and `<base target>` ask
+for a new window, a script leaves the page without the user's doing (a new window still needs it), and `<meta
+http-equiv=refresh>` and the `Refresh` header lead on when they are due, through `NextWake`. `ReplacesEntry` is set for
+`location.replace`, a refresh, a reload, a link to the page's own address and a script's navigation before the page has loaded.
+
+Not there yet: referrer policies other than the default, `download` on a link to a web address (it is loaded), the reload of
+a form's answer (it is asked for with GET) and lazy loading (every image is read at once).
 
 ## Images
 
@@ -246,7 +276,7 @@ put in (`async` is not told apart), with its `load` or `error` event. One that `
 An inline `type=module` script runs after the document's other scripts, strict, in a scope of its own with `import.meta.url`
 and top-level `await`; one that imports or exports from another module is reported and gets an `error` event, and does not
 run. `nomodule` scripts are left out, as in Chrome.
-Module files (which Chrome does not load from `file:` either), network scripts and timer code given as a string do not run and are reported. The DOM is in
+Module files, network scripts of a page without a network and timer code given as a string do not run and are reported. The DOM is in
 `Bindings/`: an interface object and prototype for each node kind (`Node`, `Element`, `HTMLElement`, `Text`, `Comment`,
 `Document`, `DocumentFragment`, `NodeList`, `HTMLCollection`, `Window`, `MediaQueryList`), `EventTarget`, which a
 script can construct and extend, a wrapper made the first time a script reaches a node and kept on it, and Chrome's
@@ -467,10 +497,10 @@ Not fired: `beforeinput`, `keypress`, `auxclick`, `selectionchange`, `popstate`,
 `IssueCount` changes when the page met another issue, so that a host knows when to read the report again. `WebPage.Report` lists what the loaded page could not show as a browser would (D4), deduplicated by kind and message
 with a count and the first location (`file:line:column`). `NotShown` items change what the page looks like:
 unsupported CSS, unsupported elements (`iframe`, `video`, `audio` with controls, `canvas`, `object`, `embed`, `math`),
-blocked network references, missing or refused files, a script without its end tag, scripts and handler attributes of other events not run, script
+web addresses not loaded, with the reason, missing or refused files, a script without its end tag, scripts and handler attributes of other events not run, script
 errors (`TypeError: …` at the place in the page or script file), and limits reached. `Ignored` items are read and have no visible effect: `will-change`, vendor-prefixed duplicates,
 `@page`, `@media print` (both count when a book is laid out on pages). `ReportClassification` holds each issue's badge (`Css`, `Html`, `Network`, `File`, `Script`,
-`Limit`) and message; the ignored properties are `CssProperties.Ignored`. Items of the document's own elements come
+`Limit`, and `LocalNetwork` for what a host can offer the user to allow for the page's `Origin`) and message; the ignored properties are `CssProperties.Ignored`. Items of the document's own elements come
 first in document order, then what the scripts ran into in the order it happened (each name and message cut to 500
 characters, the first 256 different ones kept and the rest counted together), then the style sheets', then layout's. `@font-face` files are not loaded: a network one is
 reported blocked, a local one not supported, and the text falls back to the measurer's fonts.

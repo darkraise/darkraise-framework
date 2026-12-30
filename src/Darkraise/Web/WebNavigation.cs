@@ -5,7 +5,7 @@ namespace Darkraise.Web;
 /// <summary>Where a page goes next: an address with what a form sends there. The user's own has the address alone.</summary>
 public sealed record WebNavigation
 {
-    /// <summary>Gets an http or https address, or an absolute local path; either may end in a <c>#fragment</c>.</summary>
+    /// <summary>Gets an http or https address, an absolute local path or a <c>file:</c> address; each may end in a <c>#fragment</c>.</summary>
     public required string Address { get; init; }
 
     /// <summary>Gets the method: GET, or POST for a form that asks for it.</summary>

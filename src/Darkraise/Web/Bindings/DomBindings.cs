@@ -521,6 +521,8 @@ internal sealed partial class DomBindings
                     MayRun(element);
                 if (attached && ids is not null)
                     AddId(ids, element, element.GetAttributeValue("id"));
+                if (element.LocalName == "base")
+                    dom.Page.Identity.BaseChanged();
                 if (attached && element.HasAttribute("autofocus"))
                     dom.Page.AutofocusCame(element);
                 dom.RememberName(element);
@@ -576,8 +578,14 @@ internal sealed partial class DomBindings
             if (RootOf(parent) is not HtmlDocument)
                 ids = null;
             foreach (HtmlNode node in Walk(child).Prepend(child))
-                if (ids is not null && node is HtmlElement element)
+            {
+                if (node is not HtmlElement element)
+                    continue;
+                if (element.LocalName == "base")
+                    dom.Page.Identity.BaseChanged();
+                if (ids is not null)
                     RemoveId(ids, element.GetAttributeValue("id"));
+            }
             dom.GiveIds(ids);
         }
 
@@ -600,6 +608,8 @@ internal sealed partial class DomBindings
             }
             if (name.Equals("src", StringComparison.OrdinalIgnoreCase))
                 MayRun(element);
+            if (element.LocalName == "base" && name.Equals("href", StringComparison.OrdinalIgnoreCase))
+                dom.Page.Identity.BaseChanged();
             if (
                 element.LocalName == "option"
                 && oldValue is null != value is null
@@ -636,6 +646,19 @@ internal sealed partial class DomBindings
                 dom.Page.MarkupChanged(element, attribute);
         }
     }
+}
+
+/// <summary>How a script leaves the page.</summary>
+internal enum NavigationMode
+{
+    /// <summary>To an address after this one in the history.</summary>
+    Push,
+
+    /// <summary>To an address in place of this one.</summary>
+    Replace,
+
+    /// <summary>To the page itself again.</summary>
+    Reload,
 }
 
 /// <summary>A node as a script sees it: its own properties on top of its interface's prototype.</summary>
@@ -910,8 +933,8 @@ internal interface IScriptPage
     // Another entry of the page's history is shown: what its fragment names is the :target, and the page stays where it is.
     void SetFragment(string fragment);
 
-    // Refused, and reported, when it leaves the page without activation.
-    void Navigate(string href);
+    // Refused, and reported, when it leaves the page without activation and the page has no network.
+    void Navigate(string href, NavigationMode mode = NavigationMode.Push);
 
     bool CopyText(string text);
 
@@ -927,7 +950,7 @@ internal interface IScriptPage
     string? Prompt(string message, string defaultText);
 
     // Asks the host for another window with an address; refused, and reported, without activation, which it uses up.
-    void Open(string href);
+    void Open(string href, bool hidesReferrer);
 
     // Asks the host to print the page.
     void Print();
@@ -938,8 +961,18 @@ internal interface IScriptPage
     // Where the selection of the page's text began and where it ends, or null for none.
     (TextAnchor Anchor, TextAnchor Focus)? Selection { get; set; }
 
-    // The page's address: a file URL, or about:blank for markup loaded without a file.
-    string Address { get; }
+    // Where the page is from, and what its addresses start from.
+    PageIdentity Identity { get; }
+
+    string ContentType { get; }
+
+    // The page's encoding, by its name in the Encoding standard.
+    string Charset { get; }
+
+    // The cookies a script may read, and what an assignment to them does.
+    string Cookies { get; }
+
+    void SetCookie(string cookie);
 
     // Where errors of the element's handler attributes stand.
     object OriginOf(HtmlElement element);

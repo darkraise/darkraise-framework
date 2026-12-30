@@ -171,7 +171,7 @@ public sealed class WebNavigationEventArgs : EventArgs
     /// </summary>
     public string Location { get; }
 
-    /// <summary>Whether the user asked for a new window: Ctrl+click, Ctrl+Enter or a middle click.</summary>
+    /// <summary>Whether it leads to a new window: by Ctrl+click, Ctrl+Enter or a middle click, or, with a network, by <c>target</c>.</summary>
     public bool NewWindow { get; }
 
     /// <summary>
