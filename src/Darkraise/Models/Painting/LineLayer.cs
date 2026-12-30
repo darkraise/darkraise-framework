@@ -167,7 +167,12 @@ internal sealed class LineLayer : PaintLayer
         {
             double share = 0;
             foreach (Stretch stretch in stretches)
+            {
                 share = stretch.Over(share, place, side);
+                if (share >= 1)
+                    break;
+            }
+
             return share;
         }
 
