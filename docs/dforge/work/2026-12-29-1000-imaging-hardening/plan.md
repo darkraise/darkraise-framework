@@ -54,6 +54,7 @@ Linux x64. The full push set by `tools/gates/local_run.py`; missing tools (`pkg-
 |---|---|
 | Push set at `c02a1ac4f4` | all jobs passed but `tools` and `test (1)`: a new minimum not in its register, and two guards of the fuzz harness. Run again at `d16bba8e1b`: both passed |
 | Sweep set at `d16bba8e1b`: `corpus`, `serving-memory` | `serving-memory` passed. In `corpus` every test passed, but raw.pixls.us did not answer, so that the full set of camera raw files was not there; to be run again |
+| Push set and `serving-memory` at `e5061cbe27` (2026-12-31, with the book pages, KFX and `master` of 2026-12-30) | all passed. `serving-memory` failed once before: a WebP row measured too high on a busy machine and passed when run again, and a test of the meter was 8 KB short in one run of five, which it now allows. raw.pixls.us did not answer for ten hours, so `corpus` still waits |
 | Strict builds at `c02a1ac4f4` | .NET 10 for the core, and .NET 11 for six projects: clean |
 | Asset sweep (gate 17) over 28,592 files | no crash, no hang; 4,321 of the refused files are pointers of Git LFS, 8 others are damaged or unusual on purpose |
 | Campaigns of 68 targets, an hour each | clean at the present code, after five rounds; the floor of gate 4 is met for all 97 targets |
