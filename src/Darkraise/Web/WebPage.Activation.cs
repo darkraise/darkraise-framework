@@ -136,7 +136,7 @@ public sealed partial class WebPage
         if (leaving.Form is { } form)
             Follow(leaving.Page, form, leaving.Mode, isUsers);
         else if (leaving.Entry is { } entry)
-            Leave(entry, isUsers);
+            Leave(leaving.Page, entry, isUsers);
         else
             Navigate(leaving.Href, newWindow: false, leaving.Link, leaving.Mode, isUsers: isUsers);
     }

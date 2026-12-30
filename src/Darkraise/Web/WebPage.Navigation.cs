@@ -477,14 +477,18 @@ public sealed partial class WebPage
         Leave(new WebNavigationEventArgs(href, location, newWindow) { Navigation = navigation });
     }
 
-    // To an entry of the history that is of another document.
-    private void Leave(HistoryEntry entry, bool isUsers)
+    // To an entry of the history that is of another document. The page asks for it, whoever led there first: else it could
+    // have the address of a page that the user once opened asked for as if the user did.
+    private void Leave(Load page, HistoryEntry entry, bool isUsers)
     {
         string location = entry.Document.FilePath is { } path ? path + entry.Hash : entry.Address;
         Leave(
             new WebNavigationEventArgs(entry.Address, location, newWindow: false)
             {
-                Navigation = NavigationTo(entry, NetworkCacheMode.PreferKept, isUsers),
+                Navigation = NavigationTo(entry, NetworkCacheMode.PreferKept, isUsers) with
+                {
+                    Initiator = page.Identity.Initiator,
+                },
             }
         );
     }
