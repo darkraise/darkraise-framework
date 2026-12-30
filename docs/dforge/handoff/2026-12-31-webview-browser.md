@@ -16,7 +16,7 @@ Plan: `docs/dforge/plans/2026-12-31-webview-browser.md`. Contracts and window st
 Limits here: heavy jobs one at a time, 3 GB and 6 processors together. The disk had 9.5 GB free on 2026-12-31: remove
 finished checkouts. A strict build of the whole core needs more than 3 GB: run it alone with up to 6 GB.
 
-## Open security findings of `CookieJar.cs` (automated review, 2026-12-31)
+## Open security findings of the network code (automated reviews, 2026-12-31)
 
 To fix with a failing test each when `feat/webview-browser-net` is merged, unless its own review has done so:
 
@@ -27,3 +27,8 @@ To fix with a failing test each when `feat/webview-browser-net` is merged, unles
 3. For phase 3: `GetScriptCookies` and `SetScriptCookie` take every page as its own top page. There are no frames yet, so
    nothing reaches it. Before `iframe` is built, both take the `NetworkInitiator`, and a frame of another site gets and
    sets `SameSite=None` cookies alone.
+4. `AnswerCache`: an answer that was asked for with cookies is found by a request without them. Within one top page's
+   partition, a script's `fetch` without credentials could then read what an image request brought with the user's
+   cookies. `NetworkRequest.UsesCookies` becomes part of the match, in `Match` and `Store`, before `fetch` is built.
+5. `AnswerCache`, accepted as it is: pages from local files share the partition `null`, as Chrome's `file:` pages share
+   one. A local page could tell by time what another one loaded. No page of a web server is ever in that partition.
