@@ -285,6 +285,22 @@ public sealed class CookieJarTests
     }
 
     [Fact]
+    public void A_cookie_set_again_with_the_same_value_does_not_wait_longer_for_a_form_of_another_site()
+    {
+        After("d=1");
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        After("d=1");
+        Assert.Equal("d=1", _jar.HeaderFor(Page, CookieRelation.CrossSiteSubmission));
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Null(_jar.HeaderFor(Page, CookieRelation.CrossSiteSubmission));
+
+        After("d=1");
+        Assert.Null(_jar.HeaderFor(Page, CookieRelation.CrossSiteSubmission));
+        After("d=2");
+        Assert.Equal("d=2", _jar.HeaderFor(Page, CookieRelation.CrossSiteSubmission));
+    }
+
+    [Fact]
     public void SameSite_decides_what_an_answer_to_another_site_sets()
     {
         _jar.Take(Page, "l=1", CookieRelation.CrossSite);

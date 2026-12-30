@@ -216,7 +216,17 @@ internal sealed class CookieJar(TimeProvider clock, int maxPerSite = 180, int ma
                 if (hasEnded)
                     Remove(owner, old);
                 else
-                    Replace(own!, old, cookie with { Created = old.Created, IsForeign = cookie.IsForeign && old.IsForeign });
+                    Replace(
+                        own!,
+                        old,
+                        cookie with
+                        {
+                            Created = old.Created,
+                            // A site that sets its cookie with every answer would otherwise never leave these minutes.
+                            LaxSince = cookie.LaxSince is not null && cookie.Value == old.Value ? old.LaxSince : cookie.LaxSince,
+                            IsForeign = cookie.IsForeign && old.IsForeign,
+                        }
+                    );
             }
             else if (!hasEnded)
                 Add(owner, cookie, now);
