@@ -92,7 +92,8 @@ A page never loads another by itself: `NavigationRequested` gives the host a `We
 referrer, and the host passes it to `LoadAsync`. The referrer follows `Referrer-Policy`, `meta name=referrer`,
 `referrerpolicy` of links, `link` elements, scripts and images, and `rel=noreferrer`; the network cuts it once more, so that `unsafe-url` and
 `no-referrer-when-downgrade` act as the default does. A link with `download` to the page's own origin gives a navigation with a
-`DownloadName`, whose load ends with a file to save, unless a redirect led to another origin: then the name does not count. With a network, `target` and `<base target>` ask
+`DownloadName`, whose load ends with a file to save, unless a redirect led to another origin, also on the way back to the own one
+(`NetworkResponse.HasLeftOrigin`): then the name does not count. With a network, `target` and `<base target>` ask
 for a new window, a script leaves the page without the user's doing (a new window still needs it), and `<meta
 http-equiv=refresh>` and the `Refresh` header lead on when they are due, through `NextWake`. `ReplacesEntry` is set for
 `location.replace`, a refresh within a second, a reload, a link to the page's own address and a script's navigation before the page has loaded.
@@ -104,10 +105,20 @@ something on the page since.
 `PageDestination` is the one rule for what leaves a page as an address, for links, forms and scripts: what was read as an address
 and is one of the web, a local file, or one of another program (`mailto:`), written as a browser writes it. The text of the page
 never leaves, but as `WebNavigationEventArgs.Href`, which is to be shown. With a network the rest is refused and reported: no address, `data:`, a file
-of another computer and, from a web page, every file. A scheme of one letter is a drive to the system, and so a file. An address of
-another program needs a click or a key press, which it uses up. A `base` element that nothing can be relative to (`mailto:x`) does
+of another computer and, from a web page, every file, also one that a script's `history.back()` would lead to: the user's own Back
+does. A scheme of one letter is a drive to the system, and so a file. An address of another program is escaped as Chrome escapes it
+(`WebAddress.ToProgramString`: quotes, spaces, backslashes, brackets and bars in every part, and a `%` that begins no escape), because it may end in a command line. It
+needs a click or a key press, which it uses up. The spaces and controls that the URL standard takes off an address are taken off
+everywhere (`WebAddress.Unbroken`), and no other space. A `base` element that nothing can be relative to (`mailto:x`) does
 not count. Everything a page leads to, a script's step in the history too, goes in the page's own name (`Initiator`), and a script's link, form or
 address counts as it was at the call.
+
+`UserAct` is what the user did last, a button or a key going down or a load that the host began, and what the page has had for it:
+one address of another program, one file to save, one question whether a form is sent again. Letting the button go and holding the
+key are the same act, whichever way the page takes: a link, a form, a script, or a server that answers with a file. A page may have
+one file and one such question before any act. `WebNavigation` carries the act along, so that a load counts for the one that led to
+it, also in another `WebPage`. A file past the first ends its load with `ResourceFailure.Download` and no answer, and a line in the
+report; `WebLoadResult.IsDownloadOfUser` tells the host whether the user led to the one it gets.
 
 ### History
 
@@ -127,12 +138,13 @@ itself, by a script or a refresh, before the user did anything on it, so that no
 number and a script's `history.back()` go exactly where they say.
 
 `NavigationTo(by)` gives what loads an entry in another `WebPage`, for a host that makes its page anew with other options: who
-led to it, what a form sent and what was left there go along, as a copy.
+led to it, what a form sent and what was left there go along, as a copy. It gives nothing, and the host is not asked, for an entry
+that is not kept any more (`WebHistoryEntry.CanLoad`).
 
 - The same address again takes the place of its entry; with `Revalidate` or `Reload` it is a reload, which keeps the entry with
   its state and place, as `location.reload()` does.
 - A page that a form was sent for with POST is asked for again only if `IWebHost.ConfirmResend` says so; otherwise the task is
-  cancelled. A redirect to a GET (`NetworkResponse.Method`) ends that.
+  cancelled. The page itself gets the question asked once for each act of the user, the host each time. A redirect to a GET (`NetworkResponse.Method`) ends that.
 - A load that failed has an entry, and the page before is one step back; a file to save, an answer without content and a load
   that was stopped have none.
 - Forms, fields, states and markup are kept up to `WebLimits.MaxResourceBytes` together: past it the farthest entries lose theirs, and
@@ -444,7 +456,7 @@ Chrome fails it. `FormData` is filled by hand or from a form, with what the form
 
 A click on a link with `download` whose address is `blob:` or `data:` saves its file through `IWebHost.SaveFile`, whose
 default refuses. It takes user activation and uses it up, and one press of a button or a key saves at most one file, however
-often scripts click, those at addresses of the page's own site (Navigation) among them; the user's own click on the link counts however long its listeners kept a message open. The bytes are taken at the click; the host is called in a post of its own once the script and the
+often scripts click, those at addresses of the page's own site and files that the page only navigates to (Navigation) among them; the user's own click on the link counts however long its listeners kept a message open. The bytes are taken at the click; the host is called in a post of its own once the script and the
 input have ended, so its dialog may run a message loop, and one file is asked about at a time. The name is the page's, made
 safe (`DownloadName`: no separators, drives, control or text direction characters, device names, `desktop.ini` and its like, Windows shortcut
 extensions, at most 120 characters). The host always asks the user, and no script learns where the file went or whether it

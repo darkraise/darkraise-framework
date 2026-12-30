@@ -27,7 +27,8 @@ Browser window -> WebView -> WebPage -> IPageNetwork   http and https (null by d
 | A web page's reference to `file:` or a local path is refused | page, when it resolves the reference |
 | Size of a part of the page, `WebLimits.MaxResourceBytes` | page, through `NetworkResponse.ReadAsync` |
 | A style sheet needs `text/css`, except in quirks mode from the same origin; `nosniff`; a script of an image, audio, video or CSV type does not run | page |
-| Other schemes (`mailto:`, `tel:`) | browser asks, then gives them to the system |
+| Other schemes (`mailto:`, `tel:`): one for each click or key press, escaped for a command line | page |
+| The same: whether the user wants it | browser asks, then gives them to the system |
 
 **Local network** means loopback, private, link-local, unique-local, carrier-grade NAT, unspecified, multicast and
 broadcast addresses, also when an IPv6 address carries an IPv4 one (mapped, 6to4, NAT64), and the addresses that this
@@ -53,6 +54,9 @@ and which `Domain` a cookie may name. An address given as a number is a site of 
 - A web page's address with a scheme of one letter is a drive to the system: it is refused as a file is.
 - The token given to `LoadAsync` ends the load alone: once the page is there it ends nothing.
 - A load result with a 4xx or 5xx status and a body is a loaded page. 204 and 205 leave the page shown as it is.
+- A page saves one file for each act of the user (a button or a key going down, or an address given), and one without any. The page
+  refuses the rest, by whatever way it leads there: `ResourceFailure.Download` without an answer, which keeps the page shown. The
+  browser asks before it saves a file that the user did not lead to (`WebDownloadRequestedEventArgs.IsOfUser`).
 - What is shown: HTML and XHTML; text, JSON, scripts, CSS and XML as plain text; an image alone. A `Content-Disposition`
   of `attachment`, or any other type, is a `Download`.
 
@@ -70,14 +74,16 @@ event EventHandler? HistoryChanged;
 ```
 
 Back and Forward pass over entries that a page left by itself before any click or key press on it, as in Chrome, so that no
-page can hold the user. `GoAsync` with another offset, and `history.back()` of a script, go exactly where they say.
+page can hold the user. `GoAsync` with another offset, and `history.back()` of a script, go exactly where they say, but for a web
+page's step to a local file, which is refused: only the user goes back to one. A page has the user asked once for each act whether a
+form is sent again.
 
 While a load that the user began is under way, a script's navigation, form or step in the history and a refresh lead nowhere
 and raise nothing, unless a click or a key press since then led to it. A page's own loads replace each other as before.
 
 A host that makes its page anew, because `Network`, `RunsScripts` or another option changed, gives the new page
 `NavigationTo(by)` of the old one: the entry with its `Initiator`, `Referrer` and form, and with its state, fields and scroll
-position. It asks the host about a form there and then (null: it said no, and the old page stays), and the new page's history
+position. It asks the host about a form there and then (null: it said no, or the entry is not kept any more, and the old page stays), and the new page's history
 begins with a copy of the entry. A new navigation to the entry's address would count as the user's own: never do that.
 
 What an entry keeps goes back to the origin it came from alone. When its address leads to another origin since, that page has
