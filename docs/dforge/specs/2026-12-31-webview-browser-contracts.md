@@ -49,6 +49,8 @@ and which `Domain` a cookie may name. An address given as a number is a site of 
 - Forms: `FormSubmission.Create(form, submitter, page)` gives a `WebNavigation` for GET and POST with the three
   encodings (`application/x-www-form-urlencoded`, `multipart/form-data`, `text/plain`), `formaction`, `formmethod`,
   `formenctype`, `formtarget` and `accept-charset`. Without a network a form is reported as today.
+- A web page's address with a scheme of one letter is a drive to the system: it is refused as a file is.
+- The token given to `LoadAsync` ends the load alone: once the page is there it ends nothing.
 - A load result with a 4xx or 5xx status and a body is a loaded page. 204 and 205 leave the page shown as it is.
 - What is shown: HTML and XHTML; text, JSON, scripts, CSS and XML as plain text; an image alone. A `Content-Disposition`
   of `attachment`, or any other type, is a `Download`.
@@ -59,10 +61,17 @@ engine that made it is gone after a load) and the body of a POST, which is sent 
 
 ```csharp
 bool CanGoBack { get; }   bool CanGoForward { get; }
+int BackOffset { get; }   int ForwardOffset { get; }  // what a Back and a Forward button give GoAsync; 0 for none
 IReadOnlyList<WebHistoryEntry> History { get; }   int HistoryIndex { get; }
 Task<WebLoadResult>? GoAsync(int by);             // null: no such entry, or an entry of this document
 event EventHandler? HistoryChanged;
 ```
+
+Back and Forward pass over entries that a page left by itself before any click or key press on it, as in Chrome, so that no
+page can hold the user. `GoAsync` with another offset, and `history.back()` of a script, go exactly where they say.
+
+While a load that the user began is under way, a script's navigation, form or step in the history and a refresh lead nowhere
+and raise nothing, unless a click or a key press since then led to it. A page's own loads replace each other as before.
 
 `history.back()` of a script crosses documents through the same list. Going back loads with `NetworkCacheMode.PreferKept`.
 

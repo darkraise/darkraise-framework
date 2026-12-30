@@ -53,29 +53,43 @@ public sealed partial class WebPage
         }
     }
 
-    /// <summary>Gets whether there is an entry before the one shown.</summary>
+    /// <summary>
+    /// Gets what a Back button gives <see cref="GoAsync"/>: -1 for the entry before the one shown, or further back past
+    /// entries that a page left by itself before the user did anything on it, so that no page can hold the user; 0 when there
+    /// is none.
+    /// </summary>
     /// <exception cref="InvalidOperationException">Read off the owner thread.</exception>
     /// <exception cref="ObjectDisposedException">The page was disposed.</exception>
-    public bool CanGoBack
+    public int BackOffset
     {
         get
         {
             CheckAccess();
-            return _history.At(-1) is not null;
+            return _history.Offset(-1);
         }
     }
 
-    /// <summary>Gets whether there is an entry after the one shown.</summary>
+    /// <summary>Gets what a Forward button gives <see cref="GoAsync"/>, as <see cref="BackOffset"/> does; 0 for none.</summary>
     /// <exception cref="InvalidOperationException">Read off the owner thread.</exception>
     /// <exception cref="ObjectDisposedException">The page was disposed.</exception>
-    public bool CanGoForward
+    public int ForwardOffset
     {
         get
         {
             CheckAccess();
-            return _history.At(1) is not null;
+            return _history.Offset(1);
         }
     }
+
+    /// <summary>Gets whether a Back button leads anywhere (<see cref="BackOffset"/>).</summary>
+    /// <exception cref="InvalidOperationException">Read off the owner thread.</exception>
+    /// <exception cref="ObjectDisposedException">The page was disposed.</exception>
+    public bool CanGoBack => BackOffset != 0;
+
+    /// <summary>Gets whether a Forward button leads anywhere (<see cref="ForwardOffset"/>).</summary>
+    /// <exception cref="InvalidOperationException">Read off the owner thread.</exception>
+    /// <exception cref="ObjectDisposedException">The page was disposed.</exception>
+    public bool CanGoForward => ForwardOffset != 0;
 
     /// <summary>
     /// Goes through the history. An entry of the document shown is a place in it: its scripts hear of it, no load is needed,
@@ -95,9 +109,9 @@ public sealed partial class WebPage
         if (_history.At(by) is not { } entry)
             return null;
         if (by == 0)
-            return LoadAsync(NavigationTo(entry, NetworkCacheMode.Revalidate), cancellationToken);
+            return LoadAsync(NavigationTo(entry, NetworkCacheMode.Revalidate, isUsers: true), cancellationToken);
         if (_current is not { } page || !ReferenceEquals(entry.Document, page.Entry.Document))
-            return LoadAsync(NavigationTo(entry, NetworkCacheMode.PreferKept), cancellationToken);
+            return LoadAsync(NavigationTo(entry, NetworkCacheMode.PreferKept, isUsers: true), cancellationToken);
         CancelLoading();
         // The page shown stands behind one that could not be loaded.
         if (ReferenceEquals(entry, page.Entry))
@@ -117,7 +131,7 @@ public sealed partial class WebPage
     }
 
     // What loads an entry again. A host that gives it back to the page moves in the history with it.
-    private static WebNavigation NavigationTo(HistoryEntry entry, NetworkCacheMode mode) =>
+    private static WebNavigation NavigationTo(HistoryEntry entry, NetworkCacheMode mode, bool isUsers) =>
         new()
         {
             Address = entry.Address,
@@ -128,6 +142,7 @@ public sealed partial class WebPage
             Referrer = entry.Document.Referrer,
             CacheMode = mode,
             Entry = entry,
+            IsUsers = isUsers,
         };
 
     private void HistoryMoved() => _historyChanged = true;
@@ -141,10 +156,12 @@ public sealed partial class WebPage
     }
 
     // The entry a load ends in: that of the history it was begun for, or a new one that takes the place of the one shown or
-    // stands after it.
-    private void Enter(Load load)
+    // stands after it. The page left is the one shown before.
+    private void Enter(Load load, Load? left)
     {
         HistoryEntry entry = load.Entry;
+        if (load is { IsAskedByPage: true, GoesTo: false, ReplacesEntry: false } && left is { WasActivated: false })
+            _history.SetSkipped(left.Entry.Document, true);
         if (!(load.GoesTo && _history.MoveTo(entry)))
         {
             if (load.ReplacesEntry)
@@ -169,6 +186,8 @@ public sealed partial class WebPage
         if (!ReferenceEquals(shown, _history.Current))
             return false;
         LeaveEntry(page);
+        if (!page.WasActivated)
+            _history.SetSkipped(shown.Document, true);
         page.Entry = new HistoryEntry(shown.Document)
         {
             Location = shown.Location,

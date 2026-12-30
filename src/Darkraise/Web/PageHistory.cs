@@ -15,6 +15,17 @@ internal sealed class HistoryDocument
     /// <summary>Gets the markup a host gave; null for any other document, and once it is not kept any more.</summary>
     public (string Html, string Folder)? Markup { get; set; }
 
+    /// <summary>Gets whether the markup was given up for the sake of memory, for every entry of the document.</summary>
+    public bool IsSpent { get; private set; }
+
+    public long Bytes => 2L * (Markup?.Html.Length ?? 0);
+
+    public void Spend()
+    {
+        IsSpent |= Markup is not null;
+        Markup = null;
+    }
+
     /// <summary>Gets who asked for it, as it is asked for again.</summary>
     public NetworkInitiator? Initiator { get; init; }
 
@@ -52,19 +63,27 @@ internal sealed class HistoryEntry(HistoryDocument document)
     public (ReadOnlyMemory<byte> Body, string? ContentType)? Posted { get; set; }
 
     /// <summary>Gets whether what brings the entry back was given up for the sake of memory.</summary>
-    public bool IsSpent { get; private set; }
+    public bool IsSpent => _isSpent || Document.IsSpent;
 
-    public long Bytes => (State?.Bytes ?? 0) + (Posted?.Body.Length ?? 0) + 2L * (Document.Markup?.Html.Length ?? 0);
+    private bool _isSpent;
+
+    /// <summary>
+    /// Gets or sets whether a page went on from here before the user did anything on it: Back and Forward pass over it.
+    /// </summary>
+    public bool IsSkipped { get; set; }
+
+    /// <summary>Gets the bytes that this entry alone holds.</summary>
+    public long Bytes => (State?.Bytes ?? 0) + (Posted?.Body.Length ?? 0);
 
     /// <summary>Lets go of what the entry holds beside its address.</summary>
     public void Spend()
     {
         State = null;
-        if (Posted is null && Document.Markup is null)
+        Document.Spend();
+        if (Posted is not { ContentType: var type })
             return;
-        IsSpent = true;
-        Posted = Posted is { ContentType: var type } ? (default, type) : null;
-        Document.Markup = null;
+        _isSpent = true;
+        Posted = (default, type);
     }
 }
 
@@ -85,6 +104,25 @@ internal sealed class PageHistory(long maxBytes)
 
     /// <summary>Gets the entry some steps after or before the one shown, or null.</summary>
     public HistoryEntry? At(int by) => (long)Index + by is >= 0 and var at && at < _entries.Count ? _entries[(int)at] : null;
+
+    /// <summary>Gets how far the next entry in a direction, -1 or 1, is that is not passed over; 0 for none.</summary>
+    public int Offset(int direction)
+    {
+        int by = direction;
+        while (At(by) is { IsSkipped: true })
+            by += direction;
+        return At(by) is null ? 0 : by;
+    }
+
+    /// <summary>Marks the entries that a document has so far; false when that changes none.</summary>
+    public bool SetSkipped(HistoryDocument document, bool isSkipped)
+    {
+        bool isChanged = false;
+        foreach (HistoryEntry entry in _entries)
+            if (ReferenceEquals(entry.Document, document) && entry.IsSkipped != isSkipped)
+                (entry.IsSkipped, isChanged) = (isSkipped, true);
+        return isChanged;
+    }
 
     public bool Contains(HistoryEntry entry) => _entries.Contains(entry);
 
@@ -127,7 +165,9 @@ internal sealed class PageHistory(long maxBytes)
     /// <summary>Lets go of what the entries hold past the limit, of the farthest first and never of those of the document shown.</summary>
     public void Trim()
     {
-        long held = _entries.Sum(entry => entry.Bytes);
+        long held =
+            _entries.Sum(entry => entry.Bytes)
+            + _entries.Select(entry => entry.Document).Distinct().Sum(document => document.Bytes);
         foreach (
             HistoryEntry entry in _entries
                 .Where(entry => !ReferenceEquals(entry.Document, Current?.Document))
@@ -137,7 +177,7 @@ internal sealed class PageHistory(long maxBytes)
         {
             if (held <= maxBytes)
                 return;
-            held -= entry.Bytes;
+            held -= entry.Bytes + entry.Document.Bytes;
             entry.Spend();
         }
     }

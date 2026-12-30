@@ -378,7 +378,8 @@ public sealed class WebNavigationTests
         page.Advance(seconds * 1000);
 
         Assert.True(load.Result.IsLoaded);
-        Assert.Equal((address, true), (page.Next.Address, page.Next.ReplacesEntry));
+        // Who had the time to read the page can go back to it.
+        Assert.Equal((address, seconds <= 1 || address == Address), (page.Next.Address, page.Next.ReplacesEntry));
         Assert.Null(page.View.NextWake);
     }
 

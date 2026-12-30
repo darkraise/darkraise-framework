@@ -94,7 +94,7 @@ public sealed partial class WebPage
         if (WebReference.ScriptOf(sent.Href) is not null || WebReference.ObjectOf(sent.Href) is not null)
             Navigate(sent.Href, sent.NewWindow);
         else if (!source.ByScript || StaysOn(page, sent))
-            Follow(page, sent, NavigationMode.Push);
+            Follow(page, sent, NavigationMode.Push, isUsers: !source.ByScript);
         else if (!sent.NewWindow || HasActivation)
         {
             var departure = new Departure(page, sent.Href) { Mode = ModeOf(page, NavigationMode.Push), Form = sent };
@@ -112,7 +112,7 @@ public sealed partial class WebPage
             RefuseToLeave(page, sent.Location);
     }
 
-    private void Follow(Load page, FormSubmission sent, NavigationMode mode)
+    private void Follow(Load page, FormSubmission sent, NavigationMode mode, bool isUsers)
     {
         if (StaysOn(page, sent))
         {
@@ -125,6 +125,7 @@ public sealed partial class WebPage
                 Initiator = page.Identity.Initiator,
                 Referrer = page.Identity.ReferrerTo(to.Address, sent.Referrer),
                 ReplacesEntry = !sent.NewWindow && ReplacesEntry(page, to, mode),
+                IsUsers = isUsers,
             }
             : null;
         Leave(new WebNavigationEventArgs(sent.Href, sent.Location, sent.NewWindow) { Navigation = navigation });

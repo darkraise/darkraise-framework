@@ -92,9 +92,9 @@ public sealed partial class WebPage
             if (!IsLive(opening.Page))
                 return;
             if (opening.Form is { } form)
-                Follow(opening.Page, form, NavigationMode.Push);
+                Follow(opening.Page, form, NavigationMode.Push, isUsers: true);
             else
-                Navigate(opening.Href, newWindow: true, opening.Link, referrer: opening.Referrer);
+                Navigate(opening.Href, newWindow: true, opening.Link, referrer: opening.Referrer, isUsers: true);
         }
     }
 

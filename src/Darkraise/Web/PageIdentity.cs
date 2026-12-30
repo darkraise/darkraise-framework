@@ -214,6 +214,10 @@ internal sealed class PageIdentity
         WebReference to = WebReference.Resolve(href, own, IsWeb, HasNetwork);
         if (to.Kind == WebReferenceKind.Local)
             return new ReferenceBase(Path.GetDirectoryName(to.Location) ?? to.Location, WebAddress.Parse(href, Own) ?? Own);
+        // A page saved from the web may name its base there, while its files are here: without a network they are read as if
+        // it did not.
+        if (!HasNetwork)
+            return own;
         return WebAddress.Parse(href, Own) is { Scheme: not ("data" or "javascript" or "file") } address
             ? new ReferenceBase(null, address)
             : own;

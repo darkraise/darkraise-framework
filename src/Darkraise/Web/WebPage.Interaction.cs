@@ -2047,7 +2047,7 @@ public sealed partial class WebPage
         {
             case WebPointerButton.Middle:
                 if (clicked.Closest("a[href], area[href]") is { } link && !Downloads(page, link, byScript: false))
-                    Navigate(link.GetAttributeValue("href")!, newWindow: true);
+                    Navigate(link.GetAttributeValue("href")!, newWindow: true, isUsers: true);
                 break;
             case WebPointerButton.Secondary:
                 FirePointer(page, clicked, "contextmenu", pointer);

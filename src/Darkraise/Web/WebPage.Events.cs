@@ -471,7 +471,7 @@ public sealed partial class WebPage
             if (source.ByScript)
                 NavigateFromScript(page, href, link: e);
             else
-                Navigate(href, source.NewWindow || OpensWindow(page, e), e);
+                Navigate(href, source.NewWindow || OpensWindow(page, e), e, isUsers: true);
         }
         else if (IsSummary(e))
         {

@@ -96,6 +96,11 @@ public sealed partial class WebPage
         _alertsShown = 0;
         _printAsked = false;
         _cancelSpent = false;
+        if (_current is not { } page)
+            return;
+        page.WasActivated = true;
+        if (_history.SetSkipped(page.Entry.Document, false))
+            HistoryMoved();
     }
 
     // Runs an input to its end: what it activates may lead elsewhere than its listeners asked, and the last one counts.
@@ -124,15 +129,16 @@ public sealed partial class WebPage
         if (_leaving is not { } leaving)
             return;
         _leaving = null;
-        if (!IsLive(leaving.Page))
+        if (!IsLive(leaving.Page) || IsUserLeaving)
             return;
+        bool isUsers = HasActivation;
         _activatedAt = null;
         if (leaving.Form is { } form)
-            Follow(leaving.Page, form, leaving.Mode);
+            Follow(leaving.Page, form, leaving.Mode, isUsers);
         else if (leaving.Entry is { } entry)
-            Leave(entry);
+            Leave(entry, isUsers);
         else
-            Navigate(leaving.Href, newWindow: false, leaving.Link, leaving.Mode);
+            Navigate(leaving.Href, newWindow: false, leaving.Link, leaving.Mode, isUsers: isUsers);
     }
 
     // What a script scrolled to is there when its call returns, so that a scroll it asks for next goes from there.

@@ -84,13 +84,16 @@ public sealed partial class WebView
         Start(navigation.Address, page => page.LoadAsync(navigation), navigation.DownloadName is not null);
     }
 
-    /// <summary>Goes to the page before in the <see cref="History"/>, to where it was scrolled to.</summary>
+    /// <summary>
+    /// Goes to the page before in the <see cref="History"/>, to where it was scrolled to. Places that a page left by itself
+    /// before the user did anything on it are passed over; <see cref="Go"/> leads to them.
+    /// </summary>
     /// <returns>Whether there is one.</returns>
-    public bool GoBack() => Go(-1);
+    public bool GoBack() => _page?.BackOffset is < 0 and var by && Go(by);
 
-    /// <summary>Goes to the page after in the <see cref="History"/>, to where it was scrolled to.</summary>
+    /// <summary>Goes to the page after in the <see cref="History"/>, as <see cref="GoBack"/> goes to the one before.</summary>
     /// <returns>Whether there is one.</returns>
-    public bool GoForward() => Go(1);
+    public bool GoForward() => _page?.ForwardOffset is > 0 and var by && Go(by);
 
     /// <summary>
     /// Goes some places back or, with a positive number, forward in the <see cref="History"/>. A page that a form was sent

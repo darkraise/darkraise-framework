@@ -67,7 +67,8 @@ internal sealed record FormSubmission
                 }
                 : made.Refused(PageIssueKind.Html, $"{WebReference.Shown(action)} is not an address.");
         bool isWeb = address.Scheme is "http" or "https";
-        if (address.Scheme == "file")
+        // A drive is a scheme to an address of the web, and a file to the system.
+        if (address.Scheme == "file" || address.Scheme.Length == 1 && page.Address is { Scheme: "http" or "https" })
             return made.ToFile(address, page);
         Encoding encoding = FormSubmissionEncoding.Of(form, page.Encoding);
         if (!AttributeOf(form, submitter, "method").Equals("post", StringComparison.OrdinalIgnoreCase))

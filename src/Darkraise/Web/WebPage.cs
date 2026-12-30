@@ -184,7 +184,7 @@ public sealed partial class WebPage : IDisposable
         {
             if (!load.GoesTo)
                 Locate(load.Entry, load.Identity, result.Address);
-            Enter(load);
+            Enter(load, _current);
         }
         load.Finish(result);
         TellHistory();
@@ -487,12 +487,15 @@ public sealed partial class WebPage : IDisposable
     {
         _loading?.Cancel();
         HistoryEntry? known = navigation.Entry is { } entry && _history.Contains(entry) ? entry : null;
-        var load = new Load(CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, cancellationToken))
+        var load = new Load(CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token), cancellationToken)
         {
             Entry = known ?? new HistoryEntry(document),
             GoesTo = known is not null,
             ReplacesEntry = isShown || navigation.ReplacesEntry,
             IsDownload = navigation.DownloadName is not null,
+            IsAskedByPage = navigation.Initiator is not null,
+            IsUsers = navigation.IsUsers || navigation.Initiator is null,
+            BegunAt = _host.Now,
         };
         _loading = load;
         SetProgress(new WebLoadProgress(WebLoadStage.Waiting, address, 0, null, 0, 0));
@@ -649,11 +652,17 @@ public sealed partial class WebPage : IDisposable
 
     private void Complete(Load load)
     {
+        if (!load.Detach())
+        {
+            CancelLoading();
+            return;
+        }
         _loading = null;
         load.Files.Loaded();
         SetProgress(WebLoadProgress.None);
         CloseEditor();
-        if (_current is { } before)
+        Load? before = _current;
+        if (before is not null)
         {
             LeaveEntry(before);
             before.Close();
@@ -668,7 +677,7 @@ public sealed partial class WebPage : IDisposable
         else
             Locate(entry, load.Identity, null);
         _current = load;
-        Enter(load);
+        Enter(load, before);
         _restoring = null;
         _layout = null;
         _frame = null;
@@ -880,8 +889,13 @@ public sealed partial class WebPage : IDisposable
     }
 
     // One load: its document and styles while its sheets arrive, then the page's current one.
-    private sealed class Load(CancellationTokenSource cancellation)
+    private sealed class Load(CancellationTokenSource cancellation, CancellationToken callers)
     {
+        private readonly CancellationTokenRegistration _callers = callers.UnsafeRegister(
+            static source => ((CancellationTokenSource)source!).Cancel(),
+            cancellation
+        );
+
         private readonly TaskCompletionSource<WebLoadResult> _completion = new(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
@@ -912,6 +926,16 @@ public sealed partial class WebPage : IDisposable
 
         // A link asked for a file to save.
         internal bool IsDownload { get; init; }
+
+        // A page led here, and not the user in the host's own window alone; and whether the user began the load, when.
+        internal bool IsAskedByPage { get; init; }
+
+        internal bool IsUsers { get; init; }
+
+        internal TimeSpan BegunAt { get; init; }
+
+        // The user has clicked or pressed a key on the page.
+        internal bool WasActivated { get; set; }
 
         internal string? FileName => Identity.Name;
 
@@ -1074,9 +1098,17 @@ public sealed partial class WebPage : IDisposable
 
         internal string Shown(string source) => Identity.Shown(source);
 
+        // The page is there: its caller's token ends it no more, only Close does. False when it did so before.
+        internal bool Detach()
+        {
+            _callers.Dispose();
+            return !cancellation.IsCancellationRequested;
+        }
+
         // A failed load has nothing left to cancel; a loaded one keeps its token for its image decodes until Close.
         internal void Finish(WebLoadResult result)
         {
+            _callers.Dispose();
             if (_completion.TrySetResult(result) && !result.IsLoaded)
                 cancellation.Dispose();
         }
@@ -1087,6 +1119,7 @@ public sealed partial class WebPage : IDisposable
         {
             if (_completion.Task.IsCompleted)
                 return;
+            _callers.Dispose();
             if (!cancellation.IsCancellationRequested)
                 cancellation.Cancel();
             _completion.TrySetCanceled();

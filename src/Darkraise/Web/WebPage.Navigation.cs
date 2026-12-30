@@ -9,7 +9,7 @@ namespace Darkraise.Web;
 public sealed partial class WebPage
 {
     // A refresh the page asks for: when it is due, and where it leads; null for the page itself.
-    private (TimeSpan At, string? Href)? _refresh;
+    private (TimeSpan At, string? Href, bool IsQuick)? _refresh;
 
     /// <summary>
     /// Gets the address of the page shown, with its fragment and what its scripts made of it (<c>pushState</c>), as
@@ -158,13 +158,7 @@ public sealed partial class WebPage
         return load.Task;
     }
 
-    private async Task AskAsync(
-        IPageNetwork network,
-        NetworkRequest request,
-        string? downloadName,
-        Load load,
-        ArrivalCount count
-    )
+    private async Task AskAsync(IPageNetwork network, NetworkRequest request, string? downloadName, Load load, ArrivalCount count)
     {
         WebDocument document;
         try
@@ -261,7 +255,7 @@ public sealed partial class WebPage
     private void StartRefresh(string text)
     {
         if (RefreshOf(text) is { } refresh && (refresh.Href is not { } href || WebReference.ScriptOf(href) is null))
-            _refresh = (_host.Now + refresh.After, refresh.Href);
+            _refresh = (_host.Now + refresh.After, refresh.Href, refresh.After <= QuickRefresh);
     }
 
     // A script put a meta element into the page. A refresh that waits is not replaced.
@@ -309,15 +303,24 @@ public sealed partial class WebPage
 
     private const string Spaces = " \t\n\f\r";
 
-    // Asks the host for the page a refresh leads to, once it is due. One that comes at once takes the place
-    // of the page in the history, as in Chrome.
+    // One that comes this soon takes the place of the page in the history, as in Chrome: nobody has read that.
+    private static readonly TimeSpan QuickRefresh = TimeSpan.FromSeconds(1);
+
+    // Whether a load that the user began is under way and nothing the user did since led here: as in Chrome, the page's
+    // scripts and refreshes then do not lead elsewhere, or a page could keep the user on it.
+    private bool IsUserLeaving =>
+        HasNetwork && _loading is { IsUsers: true } load && !(HasActivation && _activatedAt > load.BegunAt);
+
+    // Asks the host for the page a refresh leads to, once it is due.
     private void RunRefresh()
     {
         if (_refresh is not { } refresh || _host.Now < refresh.At)
             return;
         _refresh = null;
+        if (IsUserLeaving)
+            return;
         if (refresh.Href is { } href)
-            Navigate(href, newWindow: false, mode: NavigationMode.Replace);
+            Navigate(href, newWindow: false, mode: refresh.IsQuick ? NavigationMode.Replace : NavigationMode.Push);
         else
             Navigate("", newWindow: false, mode: NavigationMode.Reload);
     }
@@ -381,7 +384,8 @@ public sealed partial class WebPage
         bool newWindow,
         HtmlElement? link = null,
         NavigationMode mode = NavigationMode.Push,
-        ReferrerPolicy? referrer = null
+        ReferrerPolicy? referrer = null,
+        bool isUsers = false
     )
     {
         if (_current is not { } page)
@@ -416,7 +420,8 @@ public sealed partial class WebPage
         WebAddress? address = resolved.Kind is WebReferenceKind.Web or WebReferenceKind.Network or WebReferenceKind.Refused
             ? WebAddress.Parse(trimmed, identity.BaseAddress)
             : null;
-        if (identity.IsWeb && address is { Scheme: "file" })
+        // The system's shell would read a scheme of one letter as a drive.
+        if (identity.IsWeb && address is { Scheme: "file" or { Length: 1 } })
         {
             page.Runtime.Add(
                 PageIssueKind.File,
@@ -452,6 +457,7 @@ public sealed partial class WebPage
                             : null
                         : identity.ReferrerTo(location, referrer ?? ReferrerPolicies.OfElement(link)),
                 DownloadName = download,
+                IsUsers = isUsers,
             };
         if (navigation is not null && mode == NavigationMode.Reload)
             navigation = navigation with
@@ -468,13 +474,13 @@ public sealed partial class WebPage
     }
 
     // To an entry of the history that is of another document.
-    private void Leave(HistoryEntry entry)
+    private void Leave(HistoryEntry entry, bool isUsers)
     {
         string location = entry.Document.FilePath is { } path ? path + entry.Hash : entry.Address;
         Leave(
             new WebNavigationEventArgs(entry.Address, location, newWindow: false)
             {
-                Navigation = NavigationTo(entry, NetworkCacheMode.PreferKept),
+                Navigation = NavigationTo(entry, NetworkCacheMode.PreferKept, isUsers),
             }
         );
     }
@@ -511,7 +517,10 @@ public sealed partial class WebPage
             href = page.Identity.IsWeb ? page.Identity.Address : page.Identity.Location;
         bool newWindow = link is not null && OpensWindow(page, link);
         bool isDownload = DownloadNameOf(page, link) is not null;
-        if (WebReference.ScriptOf(href) is not null || mode != NavigationMode.Reload && !newWindow && !isDownload && !LeavesPage(page, href))
+        if (
+            WebReference.ScriptOf(href) is not null
+            || mode != NavigationMode.Reload && !newWindow && !isDownload && !LeavesPage(page, href)
+        )
         {
             Navigate(href, newWindow: false, link, mode);
             ScrollNow(page);
