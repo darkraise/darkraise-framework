@@ -61,3 +61,16 @@ network? Now it may, as in browsers without private network access. The other wa
 37. `ErrorText`: a host of more than 80 characters is cut at its end, where the site's own name stands, so
     `bank.example.<long>.evil.test` reads as the bank. It is cut at the front, at a dot. The same for every place that
     shortens a host (tab, address bar, questions).
+
+## Open findings of the browser's window (`feat/webview-browser-window`, d9fee648e2, `Views/TabPage.cs`)
+
+38. **High.** "Allow for this site" allows `Tab.Address`, which is the address asked for while another page loads: a page can
+    have the user allow the local network for a site that is not the one shown. The button is bound to the origin of the
+    page whose part was refused, names it, and does nothing once another page is shown.
+39. Reload with Ctrl+F5, and a reload of a tab without a view, load the address as the user's own (as finding 18 did): who led
+    there and the referrer are lost, and with them the bars of the local network and `SameSite`. The entry's own navigation
+    is used with `Reload`. A tab refused for the local network goes on by "Open anyway" alone. Duplicate likewise.
+40. A question of a page stays after Back, Forward and Reload, so its answer counts for a page that is gone. Every way to
+    another document refuses the open questions, and `Answer` takes the question that was shown.
+41. A question is answered at once, so a page that knows when the user will click or press Enter gets a yes. Yes counts only
+    after the question was shown unchanged for half a second and the keys are up, and a page has one question waiting.
