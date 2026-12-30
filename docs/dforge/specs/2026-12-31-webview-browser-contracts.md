@@ -125,3 +125,36 @@ One tab is in one state. The title, the address bar and the buttons follow it; t
   tab closes.
 - Stop during the first load of a tab gives **Empty** with the address kept in the bar.
 - A page whose layout took too long (`Report` says so) is **Loaded** with a bar: "This page stopped updating", Reload.
+
+## Phase 2: the program
+
+`samples/Darkraise.Browser` (`darkraise-browser`, NativeAOT, `net10.0-windows`), built like `samples/Darkraise.WebViewer`.
+The viewer keeps its behaviour; what both use moves to `samples/Shared/WebViewer`.
+
+| Folder | Holds | May use |
+|---|---|---|
+| `Model/` | everything that decides: tab state, what a typed text means, stores, downloads, texts of error pages | core alone, no control and no Windows call; each class is tested on Linux |
+| `Views/` | controls that show the model and pass the user's actions to it | Win32UI, `Model/` |
+| `Platform/` | the shell, file dialogs, `CryptProtectData`, whether the computer is online | Windows |
+
+- **One tab, one `WebView`**, made when the tab is first shown. All tabs share one `HttpPageNetwork`. A closed tab's view is
+  disposed. A tab of the background loads, and its scripts run.
+- **A typed text** is an address when it has a scheme the browser opens, is a path of this computer, or is a host name with
+  a dot, a port or `localhost`, and has no space; all else is a search. Without a scheme https is tried first, and http only
+  when nothing answers there; a bad certificate never leads to http. `javascript:` and `data:` typed or pasted are searches.
+- **Search:** DuckDuckGo by default; Google, Bing or an address with `%s` in the settings.
+- **Other schemes** (`mailto:`, `tel:` and the rest) ask first, name the program's scheme and the site that asks, and need the
+  user's click. The system never gets a path, `file:`, a scheme of one letter or raw text of a page.
+- **Local files:** the user opens them (button, drop, command line, recent files, address bar). No web page does.
+- **Downloads** go to the user's downloads folder, or are asked for by a setting; they are written to a `.part` file next to
+  the target and renamed at the end, never over another file. A finished one opens only by the user's click, and one that
+  Windows can run asks first. Each file gets the mark of the web (`Zone.Identifier`) with its address.
+- **The profile** is `%LOCALAPPDATA%\Darkraise\Browser`: one JSON file a store (`settings`, `bookmarks`, `history`, `downloads`,
+  `recent`), written to a temporary file and then renamed; a file that cannot be read is kept as `.bad` and the browser starts
+  without it. Cookies with an expiry are one more file, encrypted for the user with `CryptProtectData`. The history holds
+  10,000 entries and 90 days; "Clear browsing data" removes history, cookies and the cache. Nothing is sent anywhere.
+- **Keys:** Ctrl+T, Ctrl+W, Ctrl+Shift+T, Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+1 to 9, Ctrl+L, Alt+D, F6, Alt+Left, Alt+Right, F5,
+  Ctrl+R, Ctrl+F5, Escape (stop), Ctrl+F, F3, Ctrl+D, Ctrl+H, Ctrl+J, Ctrl+O, Ctrl+plus, minus and 0, Alt+Home, F11. A page
+  sees a key only when it is not one of these.
+- **Names a page chooses** (titles, file names, addresses) are shown as text of one line without control or direction marks;
+  a host with letters of other scripts is shown in its `xn--` form when it mixes them.
