@@ -40,8 +40,10 @@
 - Vorbis files had a decoder path of their own beside the one of media files, and the two disagreed on damaged files. There is one now.
   10,000 files with shuffled, lost and changed pages were made to compare playing with seeking: the 7,590 that could be read agree. A
   smaller form of this is a test. `AudioLimits.MaxPages` had nothing left to limit and is gone.
+  - `office-read` and `media-read` also stopped at faults of their own checks: a part name longer than ZIP holds, and 16,000 empty
+    packets copied into every container.
 - The corpora of the campaigns are not committed, because each unit in them would be a test that runs with every push. The ledgers and the
-  files that failed are.
+  files that failed are. Six targets had no committed input at all, so that a push replayed nothing for them; they have their first seeds.
 - The floors of the test counts in the workflows were far below the real ones; raised.
 
 ## Checks
@@ -50,12 +52,11 @@ Linux x64. The full push set by `tools/gates/local_run.py`; missing tools (`pkg-
 
 | Check | Result |
 |---|---|
-| Tests of the core as a native program, without the files of Git LFS | 8,107, of which 14 failed for want of those files |
-| Push set at `83ebf27a21` | 19 of 25 jobs passed. The others: guards behind the stack (fixed since), missing campaigns, and a missing `psql` (`data-sample`, passed since) |
-| Sweep set at `c9675317fe`: `corpus`, `serving-memory` | `serving-memory` passed; `corpus` failed only for the missing campaigns |
-| Strict builds at `305274dad2` | .NET 10 for the core, and .NET 11 for six projects: clean |
+| Push set at `c02a1ac4f4` | all jobs passed but `tools` and `test (1)`: a new minimum not in its register, and two guards of the fuzz harness. Run again at `d16bba8e1b`: both passed |
+| Sweep set at `d16bba8e1b`: `corpus`, `serving-memory` | `serving-memory` passed. In `corpus` every test passed, but raw.pixls.us did not answer, so that the full set of camera raw files was not there; to be run again |
+| Strict builds at `c02a1ac4f4` | .NET 10 for the core, and .NET 11 for six projects: clean |
 | Asset sweep (gate 17) over 28,592 files | no crash, no hang; 4,321 of the refused files are pointers of Git LFS, 8 others are damaged or unusual on purpose |
-| Campaigns of 68 targets, an hour each | 55 without a finding and still valid; 13 run again at `fdcf984a24`, because their code changed |
+| Campaigns of 68 targets, an hour each | clean at the present code, after five rounds; the floor of gate 4 is met for all 97 targets |
 
 ## Open
 
