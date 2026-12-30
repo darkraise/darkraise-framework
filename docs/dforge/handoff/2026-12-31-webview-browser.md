@@ -8,7 +8,8 @@ Plan: `docs/dforge/plans/2026-12-31-webview-browser.md`. Contracts and window st
 - 2026-12-31: phase 1 done: network, page loading, history, forms, downloads and the members of `WebView`, joined
   (`WebPageOverNetworkTests` loads whole pages from local servers) and reviewed. The findings 1 to 29 of the automated reviews
   are fixed with tests, but for 3 and 5 below. 7,536 web tests pass; the HTML, book and document tests too.
-- Then phase 2: the window, `samples/Darkraise.Browser`. At hand in Win32UI: `TabControl`, `ToolBar`, `ProgressBar`,
+- Phase 2 runs as a workflow in `feat/webview-browser-window` and `-model` (`git worktree list`), by the design in the spec:
+  the window, `samples/Darkraise.Browser`. At hand in Win32UI: `TabControl`, `ToolBar`, `ProgressBar`,
   `EmptyState`, `IDropTarget`, `DropdownMenu`; `SettingsStore` in core; the issue panel in
   `samples/Shared/WebViewer/WebViewerView.cs`, to be split from the viewer.
 
@@ -29,7 +30,6 @@ over Web, Layout and Scripting, CI over the rest. Fonts of the book tests and `d
   answers of redirects, and `Access-Control-Request-*` headers of a page are dropped.
 - A body that keeps sending a few bytes within each idle limit has no limit on its whole time.
 - `WebPage.GoAsync` to an entry that is not kept any more loses the page shown (`WebHistoryEntry.CanLoad` tells).
-- Setting `input.autocomplete` by a script does not set the attribute, so such a field's text is kept in the history.
 - `PaintDeepNestingTests` overflowed its 512 KiB stack once under load, which ends the whole test program.
 - Never run so far: Windows (175 `WebView` tests need it), NativeAOT, the message boxes, a strict build of all of core and
   of the control.
