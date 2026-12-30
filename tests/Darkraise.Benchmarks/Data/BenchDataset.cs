@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 
@@ -7,6 +8,8 @@ public static class BenchDataset
 {
     public const int RowCount = 10_000;
     public const int CountryCount = 10;
+    public const int BlobCount = 16;
+    public const int BlobSize = 65_536;
 
     private const ulong Seed = 0x5DEE_CE66_D1CE_4E5BUL;
     private const int PageCount = 15;
@@ -143,6 +146,24 @@ public static class BenchDataset
         BenchCustomer row = Row(index);
         row.Id = batch * 100L + index + 1;
         return row;
+    }
+
+    // The first rows of bench_customer as orm.update leaves their copies in bench_insert.
+    public static BenchCustomer UpdatedRow(int index)
+    {
+        BenchCustomer row = Row(index);
+        row.Visits++;
+        return row;
+    }
+
+    public static BenchBlob Blob(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        var random = new SplitMix64(~Seed ^ (ulong)index);
+        byte[] content = new byte[BlobSize];
+        for (int offset = 0; offset < content.Length; offset += sizeof(ulong))
+            BinaryPrimitives.WriteUInt64LittleEndian(content.AsSpan(offset), random.Next());
+        return new BenchBlob { Id = index + 1L, Content = content };
     }
 
     private static string Note(ref SplitMix64 random)

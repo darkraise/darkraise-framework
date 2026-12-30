@@ -114,8 +114,8 @@ internal sealed class SoftwareFrame
         if (target.Width == 0 || target.Height == 0)
             return;
         // A scene keeps one frame's buffers for its next frame; frames drawn at the same time take their own.
-        FrameBuffers buffers = Interlocked.Exchange(ref scene.SpareFrameBuffers, null)
-            ?? new FrameBuffers(scene.Positions.Length);
+        FrameBuffers buffers =
+            Interlocked.Exchange(ref scene.SpareFrameBuffers, null) ?? new FrameBuffers(scene.Positions.Length);
         var frame = new SoftwareFrame(scene, camera, target, options, rig, buffers);
         var parallel = new ParallelOptions { CancellationToken = cancellationToken };
         frame.TransformVertices(parallel);
@@ -129,8 +129,10 @@ internal sealed class SoftwareFrame
         Vector3[] positions = _scene.Positions;
         if (positions.Length == 0)
             return;
-        Parallel.ForEach(Partitioner.Create(0, positions.Length, 65536), parallel, range =>
-            TransformRange(range.Item1, range.Item2)
+        Parallel.ForEach(
+            Partitioner.Create(0, positions.Length, 65536),
+            parallel,
+            range => TransformRange(range.Item1, range.Item2)
         );
     }
 
@@ -159,8 +161,11 @@ internal sealed class SoftwareFrame
         int triangles = _scene.Indices.Length / 3;
         int size = Math.Max(MinimumChunk, (triangles + (Environment.ProcessorCount * 8) - 1) / (Environment.ProcessorCount * 8));
         _chunks = _buffers.Chunks((triangles + size - 1) / size, _tileCount);
-        Parallel.For(0, _chunks.Length, parallel, index =>
-            SetUpChunk(_chunks[index], index * size, Math.Min((index + 1) * size, triangles))
+        Parallel.For(
+            0,
+            _chunks.Length,
+            parallel,
+            index => SetUpChunk(_chunks[index], index * size, Math.Min((index + 1) * size, triangles))
         );
     }
 

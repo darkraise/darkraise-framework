@@ -1040,14 +1040,17 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable, IAutomatio
             {
                 throw new InvalidOperationException("Failed to compare two elements in the array.", error);
             }
-            Array.Sort(indices, (a, b) =>
-            {
-                int result =
-                    missing is not null && (missing[a] || missing[b])
-                        ? missing[b].CompareTo(missing[a])
-                        : keys[a].CompareTo(keys[b]);
-                return direction == SortDirection.Descending ? -result : result;
-            });
+            Array.Sort(
+                indices,
+                (a, b) =>
+                {
+                    int result =
+                        missing is not null && (missing[a] || missing[b])
+                            ? missing[b].CompareTo(missing[a])
+                            : keys[a].CompareTo(keys[b]);
+                    return direction == SortDirection.Descending ? -result : result;
+                }
+            );
         }
         finally
         {
@@ -1084,21 +1087,24 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable, IAutomatio
 
         var getter = column.ValueGetter;
         var keyGetter = column.SortKey;
-        Array.Sort(indices, (a, b) =>
-        {
-            var oa = _itemsSource[a];
-            var ob = _itemsSource[b];
-            int cmp;
-            if (keyGetter is not null)
-                cmp = CompareSortKeys(oa is null ? null : keyGetter(oa), ob is null ? null : keyGetter(ob));
-            else
+        Array.Sort(
+            indices,
+            (a, b) =>
             {
-                var va = oa is { } ia ? getter(ia) : "";
-                var vb = ob is { } ib ? getter(ib) : "";
-                cmp = string.Compare(va, vb, StringComparison.OrdinalIgnoreCase);
+                var oa = _itemsSource[a];
+                var ob = _itemsSource[b];
+                int cmp;
+                if (keyGetter is not null)
+                    cmp = CompareSortKeys(oa is null ? null : keyGetter(oa), ob is null ? null : keyGetter(ob));
+                else
+                {
+                    var va = oa is { } ia ? getter(ia) : "";
+                    var vb = ob is { } ib ? getter(ib) : "";
+                    cmp = string.Compare(va, vb, StringComparison.OrdinalIgnoreCase);
+                }
+                return direction == SortDirection.Descending ? -cmp : cmp;
             }
-            return direction == SortDirection.Descending ? -cmp : cmp;
-        });
+        );
 
         _sortedIndices = indices;
     }

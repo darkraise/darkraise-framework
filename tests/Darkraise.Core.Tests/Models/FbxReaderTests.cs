@@ -112,8 +112,9 @@ public sealed class FbxReaderTests
         Assert.Equal(2, primitives[0].Indices.Length / 3);
         Assert.Equal("Blue", model.Materials[primitives[1].Material!.Value].Name);
         Assert.Equal(2, primitives[1].Indices.Length / 3);
-        Assert.All(primitives, primitive =>
-            Assert.All(primitive.Normals.ToArray(), normal => Assert.Equal(Vector3.UnitZ, normal))
+        Assert.All(
+            primitives,
+            primitive => Assert.All(primitive.Normals.ToArray(), normal => Assert.Equal(Vector3.UnitZ, normal))
         );
     }
 

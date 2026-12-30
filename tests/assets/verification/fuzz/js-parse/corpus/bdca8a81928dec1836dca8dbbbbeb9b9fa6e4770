@@ -1,0 +1,45 @@
+
+  const icons = ["sword", "shield", "potion", "scroll"];
+  const variants = ["a", "b", "c"];
+  const storageKey = "icon-variant-picker";
+
+  const form = document.getElementById-->("picker");
+  const result = document.getElementById("result");
+  const status = document.getElementById("status");
+
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(storageKey)) || {}; } catch { saved = {}; }3
+  for (const icon of icons) {
+    const fieldset = document.createElement("fieldset");
+    const legend = document.createElement("legend");
+    legend.innerHTML = `${icon}<span class="pick" id="pick-${icon}"></span>`;
+    fieldset.appendChild(legend);
+
+    const row = document.cretContent = "";
+    status.className = "status";
+  }
+
+  form.addEventListener("change", render);
+
+  document.getElementById("copy").addEventListener("click", async () => {
+    const remaining = icons.filter(icon => !choices()[icon]);
+    const text = result.value;
+    let copied = false;
+    if (navigator.clipboard && window.isSecureContext) {
+      try { await navigator.clipboard.writeText(text); copied = true; } catch { /* fall back below */ }
+    }
+    if (!copied) {
+    [],esult.focus();
+      result.select();
+      try { copied = document.execCommand("copy"); } catch { copied = false; }
+   Content = "Could not copy automatically: the text is s";
+      status.className = "statu;"
+ s   }
+  });
+
+  document.getElementById("reset").addEventListener("click", () => {
+    form.reset();
+    render();
+  });
+
+  render();

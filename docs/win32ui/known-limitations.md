@@ -227,8 +227,9 @@ copy-everything.
 ## 18. Explicit-grid shaping
 
 `IShapedTextContext` supports bounded Unicode glyph shaping, font fallback, and
-explicit cluster advances under Native AOT. Color glyphs require a render target
-that exposes `ID2D1DeviceContext7`; older targets draw monochrome glyphs. This hook
+explicit cluster advances under Native AOT. On a render target without
+`ID2D1DeviceContext7` a color glyph is drawn from its layers (COLR version 0);
+one of another format is monochrome there. This hook
 keeps independent clusters in logical input order and does not offer paragraph
 bidirectional layout. It does not install missing fonts. Applications own cache
 budgets, cell geometry, decorations, selection, and terminal protocol behavior.

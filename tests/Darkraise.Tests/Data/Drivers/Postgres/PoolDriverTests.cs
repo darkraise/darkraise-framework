@@ -352,9 +352,11 @@ public sealed class PoolDriverTests
         }
 
         Assert.Equal(2, server.Sessions.Count);
-        Assert.Contains(logger.Lines, line =>
-            line.StartsWith("Evicted a pooled connection", StringComparison.Ordinal)
-            && line.EndsWith(": closed by the server.", StringComparison.Ordinal)
+        Assert.Contains(
+            logger.Lines,
+            line =>
+                line.StartsWith("Evicted a pooled connection", StringComparison.Ordinal)
+                && line.EndsWith(": closed by the server.", StringComparison.Ordinal)
         );
     }
 

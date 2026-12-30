@@ -67,8 +67,11 @@ public sealed class TlsTests : IDisposable
         );
 
         bool? overTls = null;
-        Exception? error = await OpenAsync(server, Options(server.Port, PostgresSslMode.Prefer), timeout.Token, connection =>
-            overTls = connection.UsesTls
+        Exception? error = await OpenAsync(
+            server,
+            Options(server.Port, PostgresSslMode.Prefer),
+            timeout.Token,
+            connection => overTls = connection.UsesTls
         );
 
         Assert.Null(error);

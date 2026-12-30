@@ -1,0 +1,17 @@
+{
+  "version": "3.55.0",
+  "builds": {
+    "linux-x64": {
+      "url": "https://sqlite.org/2026/sqlite-tools-linux-x64-3550000.zip",
+      "size": 2782892,
+      "sha3_256": "e719dd809f30c717a08802d24005ad1d37db02815622c0500ec175342c1b52f8",
+      "executable": "sqlite3"
+    },
+    "win-x64": {
+      "url": "https://sqlite.org/2026/sqlite-tools-win-x64-3550000.zip",
+      "size": 4676892,
+      "sha3_256": "44f171f4e6a60b71f07863c30047862cf0a0d0dc980e9db2c11bb14ed447d890",
+      "executable": "sqlite3.exe"
+    }
+  }
+}

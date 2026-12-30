@@ -161,12 +161,14 @@ public sealed class PaintingOrderTests
         FillItem inner = Paint.Single<FillItem>(list, "in");
         Assert.Equal(5 - 30, inner.Bounds.Y);
         Assert.Contains(Paint.Enclosing(list, inner), g => g is PushScrollItem && Paint.Id(g) == "s");
-        Assert.Contains(list.Items.OfType<PushScrollItem>(), g =>
-            Paint.Enclosing(list, Paint.Single<FillItem>(list, "rel")).Contains(g)
+        Assert.Contains(
+            list.Items.OfType<PushScrollItem>(),
+            g => Paint.Enclosing(list, Paint.Single<FillItem>(list, "rel")).Contains(g)
         );
         // The absolute box's containing block is the initial one, outside the scroll container.
-        Assert.DoesNotContain(Paint.Enclosing(list, Paint.Single<FillItem>(list, "abs")), g =>
-            g is PushScrollItem or PushClipItem
+        Assert.DoesNotContain(
+            Paint.Enclosing(list, Paint.Single<FillItem>(list, "abs")),
+            g => g is PushScrollItem or PushClipItem
         );
     }
 
@@ -256,8 +258,9 @@ public sealed class PaintingOrderTests
             "<div id=s style='width:50px;height:50px;overflow:hidden;transform:translate(0)'>"
                 + "<div id=f style='position:fixed;left:40px;width:20px;height:20px;background:red'></div></div>"
         );
-        Assert.Contains(Paint.Enclosing(list, Paint.Single<FillItem>(list, "f")), group =>
-            group is PushScrollItem && Paint.Id(group) == "s"
+        Assert.Contains(
+            Paint.Enclosing(list, Paint.Single<FillItem>(list, "f")),
+            group => group is PushScrollItem && Paint.Id(group) == "s"
         );
     }
 }

@@ -1,0 +1,5 @@
+'use strict';
+const [a, , b = 1, ...c] = d, {e, f: h} = i;
+class K extends L { constructor(...p) { forer(...p); } static get x() { return super.x ?? new.target; } }
+const m = async ({n = 1},{n = 1}, [oXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX,,Y,,,,trueXXXXXHXXXXXX]) => await$n?.[o]?.(...arguments);
+label:  finaløy {} }

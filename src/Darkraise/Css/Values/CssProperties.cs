@@ -1,3 +1,4 @@
+using Darkraise.Css.Cascade;
 using G = Darkraise.Css.Values.CssPropertyGrammars;
 using S = Darkraise.Css.Values.CssShorthands;
 
@@ -36,6 +37,10 @@ internal sealed class CssProperty
 
     internal bool Inherited { get; }
 
+    // What a change of the property's computed value asks of a page that is laid out: a layout, unless the property is known
+    // to be read after it alone.
+    internal StyleImpact Impact { get; init; } = StyleImpact.Layout;
+
     internal Func<CssValueReader, CssValue?>? Grammar { get; }
 
     internal Func<CssValueReader, CssValue?[]?>? Expand { get; }
@@ -46,7 +51,8 @@ internal sealed class CssProperty
 
     /// <summary>The initial value, read by the property's own grammar.</summary>
     internal CssValue Initial =>
-        _initial ??= CssDeclarationParser.ParseLonghand(this, CssDeclarationParser.Components(_initialText!))
+        _initial ??=
+            CssDeclarationParser.ParseLonghand(this, CssDeclarationParser.Components(_initialText!))
             ?? throw new InvalidOperationException($"the initial value of {Name} does not parse");
 
     public override string ToString() => Name;
@@ -66,12 +72,6 @@ internal static class CssProperties
     /// </summary>
     internal static readonly IReadOnlySet<string> Ignored = new HashSet<string>(StringComparer.Ordinal)
     {
-        "transition",
-        "transition-property",
-        "transition-duration",
-        "transition-timing-function",
-        "transition-delay",
-        "transition-behavior",
         "will-change",
         "contain",
         "-webkit-font-smoothing",
@@ -79,12 +79,22 @@ internal static class CssProperties
         "-ms-interpolation-mode",
         "-webkit-user-drag",
         "touch-action",
+        "font-kerning",
+        "text-rendering",
+        "text-size-adjust",
+        "print-color-adjust",
+        "break-before",
+        "break-after",
+        "break-inside",
+        "page-break-before",
+        "page-break-after",
+        "page-break-inside",
+        "orphans",
+        "widows",
     };
 
     /// <summary>Whether a property is read and has no effect, as itself or as one of Chrome's aliases of it.</summary>
-    internal static bool IsIgnored(string name) =>
-        Ignored.Contains(name)
-        || (name.StartsWith("-webkit-transition", StringComparison.Ordinal) && Ignored.Contains(name["-webkit-".Length..]));
+    internal static bool IsIgnored(string name) => Ignored.Contains(name);
 
     internal static IReadOnlyList<CssProperty> Longhands => LonghandList;
 
@@ -99,6 +109,10 @@ internal static class CssProperties
         L("display", false, "inline", G.Display);
         L("color", true, "canvastext", G.Color);
         L("content", false, "normal", G.Content);
+        L("counter-reset", false, "none", G.Counters(missing: 0));
+        L("counter-increment", false, "none", G.Counters(missing: 1));
+        L("counter-set", false, "none", G.Counters(missing: 0));
+        L("quotes", true, "auto", G.Quotes);
         L("opacity", false, "1", G.Opacity);
         L("visibility", true, "visible", G.Keywords("visible hidden collapse"));
         L("cursor", true, "auto", G.Cursor);
@@ -191,6 +205,8 @@ internal static class CssProperties
         A("inset-block-end", "bottom");
         A("inset-inline-start", "left");
         A("inset-inline-end", "right");
+        L("float", false, "none", G.Keywords("none left right inline-start inline-end"));
+        L("clear", false, "none", G.Keywords("none left right both inline-start inline-end"));
 
         L("overflow-x", false, "visible", G.Overflow);
         L("overflow-y", false, "visible", G.Overflow);
@@ -259,6 +275,7 @@ internal static class CssProperties
         // Tables and lists.
         L("border-collapse", true, "separate", G.Keywords("separate collapse"));
         L("border-spacing", true, "0", G.BorderSpacing);
+        L("table-layout", false, "auto", G.Keywords("auto fixed"));
         L("caption-side", true, "top", G.Keywords("top bottom"));
         L("vertical-align", false, "baseline", G.VerticalAlign);
         L("list-style-type", true, "disc", G.ListStyleType);
@@ -301,11 +318,41 @@ internal static class CssProperties
         Shorthand("outline", ["outline-color", "outline-style", "outline-width"], S.Outline);
         L("transform", false, "none", G.Transform);
         L("transform-origin", false, "50% 50%", G.TransformOrigin);
+        L("transform-box", false, "view-box", G.Keywords("view-box fill-box"));
         L("translate", false, "none", G.Translate);
         L("scale", false, "none", G.Scale);
         L("rotate", false, "none", G.Rotate);
         L("clip-path", false, "none", G.ClipPath);
         L("clip", false, "auto", G.Clip);
+        L("filter", false, "none", G.Filter);
+        L("backdrop-filter", false, "none", G.Filter);
+        L("mix-blend-mode", false, "normal", G.Keywords(CssPropertyGrammars.BlendModes));
+        L("isolation", false, "auto", G.Keywords("auto isolate"));
+        L("mask-image", false, "none", G.CommaList(G.ImageOrNone));
+        L("-webkit-mask-position-x", false, "0%", G.CommaList(G.PositionAxis(horizontal: true)));
+        L("-webkit-mask-position-y", false, "0%", G.CommaList(G.PositionAxis(horizontal: false)));
+        L("mask-size", false, "auto", G.CommaList(G.BackgroundSize));
+        L("mask-repeat", false, "repeat", G.CommaList(G.BackgroundRepeat));
+        L("mask-origin", false, "border-box", G.CommaList(G.VisualBox));
+        L("mask-clip", false, "border-box", G.CommaList(G.MaskClip));
+        L("mask-composite", false, "add", G.CommaList(G.MaskComposite));
+        L("mask-mode", false, "match-source", G.CommaList(G.MaskMode));
+        Shorthand("mask-position", ["-webkit-mask-position-x", "-webkit-mask-position-y"], S.BackgroundPosition);
+        Shorthand(
+            "mask",
+            [
+                "mask-image",
+                "-webkit-mask-position-x",
+                "-webkit-mask-position-y",
+                "mask-size",
+                "mask-repeat",
+                "mask-origin",
+                "mask-clip",
+                "mask-composite",
+                "mask-mode",
+            ],
+            S.Mask
+        );
 
         // Fonts and text.
         L("font-style", true, "normal", G.FontStyle);
@@ -349,8 +396,13 @@ internal static class CssProperties
             ["text-decoration-line", "text-decoration-style", "text-decoration-color", "text-decoration-thickness"],
             S.TextDecoration
         );
+        L("text-decoration-skip-ink", true, "auto", G.Keywords("auto none all"));
         L("text-underline-offset", true, "auto", G.Or(G.Keywords("auto"), G.LengthPercentage));
-        L("white-space", true, "normal", G.Keywords("normal pre nowrap pre-wrap pre-line break-spaces"));
+        L("white-space-collapse", true, "collapse", G.WhiteSpaceCollapse);
+        L("text-wrap-mode", true, "wrap", G.TextWrapMode);
+        L("text-wrap-style", true, "auto", G.TextWrapStyle);
+        Shorthand("white-space", ["white-space-collapse", "text-wrap-mode"], S.WhiteSpace);
+        Shorthand("text-wrap", ["text-wrap-mode", "text-wrap-style"], S.TextWrap);
         L("tab-size", true, "8", G.TabSize);
         L("text-overflow", false, "clip", G.Keywords("clip ellipsis"));
         L("-webkit-line-clamp", false, "none", G.LineClamp);
@@ -379,16 +431,62 @@ internal static class CssProperties
         );
         L("accent-color", true, "auto", G.Or(G.Keywords("auto"), G.Color));
         // SVG paint, read when inline svg is serialized for the host's rasterizer (D13).
-        L("fill", true, "black", G.Or(G.Keywords("none"), G.Color, reader => CssGrammar.Url(reader)));
-        L("stroke", true, "none", G.Or(G.Keywords("none"), G.Color, reader => CssGrammar.Url(reader)));
+        L("fill", true, "black", G.Or(G.Keywords("none context-fill context-stroke"), G.Color, reader => CssGrammar.Url(reader)));
+        L(
+            "stroke",
+            true,
+            "none",
+            G.Or(G.Keywords("none context-fill context-stroke"), G.Color, reader => CssGrammar.Url(reader))
+        );
         L("stroke-width", true, "1px", G.StrokeWidth);
+        L("fill-opacity", true, "1", G.Opacity);
+        L("stroke-opacity", true, "1", G.Opacity);
+        L("fill-rule", true, "nonzero", G.Keywords("nonzero evenodd"));
+        L("clip-rule", true, "nonzero", G.Keywords("nonzero evenodd"));
+        L("stroke-linecap", true, "butt", G.Keywords("butt round square"));
+        L("stroke-linejoin", true, "miter", G.Keywords("miter round bevel"));
+        L("stroke-miterlimit", true, "4", G.NonNegativeNumber);
+        L("stroke-dasharray", true, "none", G.StrokeDashArray);
+        L("stroke-dashoffset", true, "0px", G.StrokeDashOffset);
+        string[] markers = ["marker-start", "marker-mid", "marker-end"];
+        foreach (string marker in markers)
+            L(marker, true, "none", G.Or(G.Keywords("none"), reader => CssGrammar.Url(reader)));
+        Shorthand("marker", markers, S.Marker);
+        L("text-anchor", true, "start", G.Keywords("start middle end"));
+        L(
+            "dominant-baseline",
+            true,
+            "auto",
+            G.Keywords(
+                "auto alphabetic middle central hanging ideographic mathematical text-before-edge text-after-edge use-script "
+                    + "no-change reset-size"
+            )
+        );
+        L(
+            "alignment-baseline",
+            false,
+            "auto",
+            G.Keywords(
+                "auto baseline alphabetic middle central hanging ideographic mathematical before-edge text-before-edge "
+                    + "after-edge text-after-edge"
+            )
+        );
+        L("stop-color", false, "black", G.Color);
+        L("stop-opacity", false, "1", G.Opacity);
+        // The place and size of svg shapes (SVG 2 §7).
+        foreach (string name in (string[])["x", "y", "cx", "cy"])
+            L(name, false, "0", G.LengthPercentage);
+        L("r", false, "0", G.NonNegativeLengthPercentage);
+        foreach (string name in (string[])["rx", "ry"])
+            L(name, false, "auto", G.Or(G.Keywords("auto"), G.NonNegativeLengthPercentage));
         L(
             "appearance",
             false,
             "none",
             G.Keywords(
                 "none auto menulist-button textfield button checkbox radio listbox menulist meter progress-bar "
-                    + "push-button searchfield slider-horizontal square-button textarea"
+                    + "push-button searchfield slider-horizontal square-button textarea -internal-check -internal-line "
+                    + "-internal-button"
             )
         );
         L("scroll-behavior", false, "auto", G.Keywords("auto smooth"));
@@ -397,6 +495,22 @@ internal static class CssProperties
         L("resize", false, "none", G.Keywords("none both horizontal vertical block inline"));
 
         // Animations: only their end state is shown (D3).
+        L("transition-property", false, "all", G.TransitionProperty);
+        L("transition-duration", false, "0s", G.CommaList(r => CssGrammar.Time(r, nonNegative: true)));
+        L("transition-timing-function", false, "ease", G.CommaList(G.Easing));
+        L("transition-delay", false, "0s", G.CommaList(G.AnimationDelay));
+        L("transition-behavior", false, "normal", G.CommaList(G.Keywords("normal allow-discrete")));
+        Shorthand(
+            "transition",
+            [
+                "transition-property",
+                "transition-duration",
+                "transition-timing-function",
+                "transition-delay",
+                "transition-behavior",
+            ],
+            S.Transition
+        );
         L("animation-name", false, "none", G.CommaList(G.AnimationName));
         L("animation-duration", false, "0s", G.CommaList(G.AnimationDuration));
         L("animation-timing-function", false, "ease", G.CommaList(G.Easing));
@@ -420,6 +534,13 @@ internal static class CssProperties
             S.Animation
         );
 
+        L("container-name", false, "none", G.ContainerName);
+        L("container-type", false, "normal", G.ContainerType);
+        Shorthand("container", ["container-name", "container-type"], S.Container);
+
+        // It takes the keywords every property takes, and no value of its own.
+        Shorthand("all", [.. LonghandList.Select(longhand => longhand.Name)], _ => null);
+
         foreach (string name in WebkitAliases)
             A("-webkit-" + name, name);
     }
@@ -440,6 +561,11 @@ internal static class CssProperties
         "animation-name",
         "animation-play-state",
         "animation-timing-function",
+        "transition",
+        "transition-delay",
+        "transition-duration",
+        "transition-property",
+        "transition-timing-function",
         "appearance",
         "background-clip",
         "background-origin",
@@ -460,8 +586,17 @@ internal static class CssProperties
         "flex-grow",
         "flex-shrink",
         "flex-wrap",
+        "filter",
         "font-feature-settings",
         "justify-content",
+        "mask",
+        "mask-clip",
+        "mask-composite",
+        "mask-image",
+        "mask-origin",
+        "mask-position",
+        "mask-repeat",
+        "mask-size",
         "opacity",
         "order",
         "transform",
@@ -472,9 +607,39 @@ internal static class CssProperties
     private static readonly string[] PhysicalSides = ["top", "right", "bottom", "left"];
     private static readonly string[] Corners = ["top-left", "top-right", "bottom-right", "bottom-left"];
 
+    // Where one of these properties does need a layout, StyleDifference says so.
+    private static StyleImpact ImpactOf(string name) =>
+        name switch
+        {
+            "scroll-behavior" => StyleImpact.Paint,
+            "color" or "opacity" or "visibility" or "cursor" or "z-index" => StyleImpact.Paint,
+            "box-shadow" or "text-shadow" or "clip-path" or "clip" => StyleImpact.Paint,
+            "text-decoration-line" or "text-decoration-style" => StyleImpact.Paint,
+            "text-decoration-color" or "text-decoration-thickness" or "text-underline-offset" => StyleImpact.Paint,
+            "object-fit" or "object-position" or "image-rendering" => StyleImpact.Paint,
+            "user-select" or "pointer-events" or "accent-color" or "color-scheme" => StyleImpact.Paint,
+            "fill" or "stroke" or "stroke-width" or "x" or "y" or "cx" or "cy" or "r" or "rx" or "ry" => StyleImpact.Paint,
+            "transform" or "transform-origin" or "transform-box" or "translate" or "rotate" or "scale" => StyleImpact.Overflow,
+            "filter" or "backdrop-filter" => StyleImpact.Overflow,
+            "mix-blend-mode" or "isolation" => StyleImpact.Paint,
+            "container-name" => StyleImpact.None,
+            _ when name.StartsWith("mask-", StringComparison.Ordinal) => StyleImpact.Paint,
+            _ when name.StartsWith("-webkit-mask-", StringComparison.Ordinal) => StyleImpact.Paint,
+            _ when name.StartsWith("animation-", StringComparison.Ordinal) => StyleImpact.Paint,
+            _ when name.StartsWith("transition-", StringComparison.Ordinal) => StyleImpact.Paint,
+            _ when name.StartsWith("scroll-margin-", StringComparison.Ordinal) => StyleImpact.Paint,
+            _ when name.StartsWith("background-", StringComparison.Ordinal) => StyleImpact.Paint,
+            _ when name.StartsWith("outline-", StringComparison.Ordinal) => StyleImpact.Paint,
+            _ when name.StartsWith("border-", StringComparison.Ordinal)
+                    && (
+                        name.EndsWith("-color", StringComparison.Ordinal) || name.EndsWith("-radius", StringComparison.Ordinal)
+                    ) => StyleImpact.Paint,
+            _ => StyleImpact.Layout,
+        };
+
     private static void L(string name, bool inherited, string initial, Func<CssValueReader, CssValue?> grammar)
     {
-        var property = new CssProperty(name, LonghandList.Count, inherited, initial, grammar);
+        var property = new CssProperty(name, LonghandList.Count, inherited, initial, grammar) { Impact = ImpactOf(name) };
         LonghandList.Add(property);
         ByName.Add(name, property);
     }

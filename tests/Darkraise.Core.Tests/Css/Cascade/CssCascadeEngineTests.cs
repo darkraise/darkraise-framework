@@ -1,5 +1,6 @@
 using Darkraise.Css;
 using Darkraise.Css.Cascade;
+using Darkraise.Css.Selectors;
 using Darkraise.Css.Values;
 using Darkraise.Text.Html.Core;
 
@@ -46,6 +47,219 @@ public sealed class CssCascadeEngineTests
         Assert.Equal("3px", Value(engine, document, "x", "margin-right"));
     }
 
+    // As Chrome 150 computes them.
+    [Theory]
+    [InlineData("all: unset", "inline|0px|none|none|right|rgb(9, 9, 9)|1px|help")]
+    [InlineData("all: initial", "inline|0px|none|none|start|rgb(0, 0, 0)|1px|auto")]
+    [InlineData("all: inherit", "block|5px|solid|none|right|rgb(9, 9, 9)|1px|help")]
+    [InlineData("all: revert", "inline-block|1px|outset|auto|center|rgb(0, 0, 0)|1px|default")]
+    [InlineData("all: var(--unset); color: red", "inline|0px|none|none|right|rgb(255, 0, 0)|1px|help")]
+    [InlineData("color: red; all: unset", "inline|0px|none|none|right|rgb(9, 9, 9)|1px|help")]
+    [InlineData("all: 3px", "inline-block|7px|outset|auto|center|rgb(0, 128, 0)|1px|default")]
+    public void All_sets_every_property_but_the_custom_ones(string declarations, string expected)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            "<style>div { color: rgb(9, 9, 9); padding: 5px; border: 2px solid; text-align: right; cursor: help; --unset: unset; --kept: 1px }"
+                + $"button {{ padding: 7px; color: green }}</style><div><button id=x style='{declarations}'>"
+        );
+        string[] names = ["display", "padding-top", "border-top-style", "appearance", "text-align", "color", "--kept", "cursor"];
+        Assert.Equal(expected, string.Join('|', names.Select(name => Value(engine, document, "x", name).Trim())));
+    }
+
+    [Theory]
+    [InlineData("overflow-x: auto", "auto auto")]
+    [InlineData("overflow-y: hidden", "auto hidden")]
+    [InlineData("overflow-x: clip; overflow-y: scroll", "hidden scroll")]
+    [InlineData("overflow-x: hidden; overflow-y: clip", "hidden hidden")]
+    [InlineData("overflow-x: clip", "clip visible")]
+    [InlineData("display: table; overflow: hidden", "hidden hidden")]
+    [InlineData("display: inline-table; overflow: clip", "clip clip")]
+    [InlineData("display: table; overflow: auto", "visible visible")]
+    [InlineData("display: table; overflow-x: hidden", "visible visible")]
+    [InlineData("display: table; overflow-x: clip", "clip visible")]
+    [InlineData("display: table; overflow: hidden clip", "visible visible")]
+    [InlineData("overflow: clip", "clip clip")]
+    public void An_axis_beside_one_that_scrolls_can_scroll(string declarations, string expected)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load($"<div id=x style='{declarations}'></div>");
+        Assert.Equal(expected, Value(engine, document, "x", "overflow-x") + " " + Value(engine, document, "x", "overflow-y"));
+    }
+
+    private sealed class Counter : ISelectorMeter
+    {
+        public long Steps { get; private set; }
+
+        public void Step(int count) => Steps += count;
+
+        public void Allocate(long bytes) { }
+    }
+
+    // The rules of ::before are found by the element's id, class or type, and what they answer is kept with its style.
+    [Fact]
+    public void Rules_of_pseudo_elements_cost_the_elements_they_may_match()
+    {
+        string rules = string.Concat(Enumerable.Range(0, 2000).Select(i => $".i{i}::before {{ content: '{i}' }}"));
+        (HtmlDocument document, StyleEngine engine) = Load(
+            $"<style>{rules} #x.i3::before {{ content: 'x' }} b::after {{ content: 'b' }}</style><i id=x class='i3 i4'></i><b id=y></b>"
+        );
+        var counter = new Counter();
+        engine.Meter = counter;
+        (HtmlElement x, HtmlElement y) = (document.GetElementById("x")!, document.GetElementById("y")!);
+        Assert.Equal("\"x\"", engine.GetComputedStyle(x, "::before").GetPropertyValue("content"));
+        long before = counter.Steps;
+        foreach (int _ in Enumerable.Range(0, 100))
+            Assert.Equal(
+                (true, false, false, true),
+                (
+                    engine.MayGenerateContent(x, CssPseudoElement.Before),
+                    engine.MayGenerateContent(x, CssPseudoElement.After),
+                    engine.MayGenerateContent(y, CssPseudoElement.Before),
+                    engine.MayGenerateContent(y, CssPseudoElement.After)
+                )
+            );
+        Assert.InRange(counter.Steps - before, 1, 100);
+        x.SetAttribute("class", "");
+        Assert.False(engine.MayGenerateContent(x, CssPseudoElement.Before));
+    }
+
+    // A control of a large disabled fieldset is disabled without a look at the fieldset's other children.
+    [Fact]
+    public void A_disabled_fieldset_is_not_searched_for_each_of_its_fields()
+    {
+        const int Fields = 2000;
+        (HtmlDocument document, StyleEngine engine) = Load(
+            "<style>:disabled { color: rgb(1, 2, 3) }</style><fieldset disabled><p></p><legend><input id=a></legend><legend><input id=b></legend>"
+                + string.Concat(Enumerable.Repeat("<input>", Fields))
+                + "<input id=c></fieldset>"
+        );
+        var counter = new Counter();
+        engine.Meter = counter;
+        Assert.Equal("rgb(0, 0, 0)", Value(engine, document, "a", "color"));
+        Assert.Equal("rgb(1, 2, 3)", Value(engine, document, "b", "color"));
+        Assert.Equal("rgb(1, 2, 3)", Value(engine, document, "c", "color"));
+        foreach (HtmlElement element in document.DescendantElements())
+            engine.GetComputedStyle(element);
+        Assert.InRange(counter.Steps, Fields, Fields * 400);
+    }
+
+    // What Chrome 150 computes for a control whatever the page's rules say, unless they take its appearance away.
+    [Theory]
+    [InlineData("<input id=x type=checkbox style='padding:5px;border:3px solid red;border-radius:4px'>", "padding-top", "0px")]
+    [InlineData("<input id=x type=checkbox style='padding:5px;border:3px solid red'>", "border-top-width", "0px")]
+    [InlineData("<input id=x type=radio style='padding:5px;border:3px solid red'>", "border-top-color", "rgb(0, 0, 0)")]
+    [InlineData("<input id=x type=radio style='border-radius:4px'>", "border-top-left-radius", "0px")]
+    [InlineData("<input id=x type=checkbox style='appearance:none;padding:5px'>", "padding-top", "5px")]
+    [InlineData("<input id=x type=checkbox>", "appearance", "auto")]
+    [InlineData("<select id=x>", "appearance", "auto")]
+    [InlineData("<select id=x style='line-height:3'>", "line-height", "normal")]
+    [InlineData("<select id=x multiple style='line-height:30px'>", "line-height", "30px")]
+    [InlineData("<input id=x type=submit style='line-height:30px'>", "line-height", "normal")]
+    [InlineData(
+        "<input id=x type=submit style='line-height:30px;padding:0;color:red;box-shadow:0 0 1px'>",
+        "line-height",
+        "normal"
+    )]
+    [InlineData("<input id=x type=submit style='line-height:30px;border:0'>", "line-height", "30px")]
+    [InlineData("<input id=x type=reset style='line-height:30px;border-radius:4px'>", "line-height", "30px")]
+    [InlineData("<input id=x type=button style='line-height:30px;background:red'>", "line-height", "30px")]
+    [InlineData("<input id=x type=submit style='line-height:30px;appearance:none'>", "line-height", "30px")]
+    [InlineData("<select id=x style='line-height:30px;border:0;background:red'>", "line-height", "normal")]
+    [InlineData("<button id=x style='line-height:30px'>", "line-height", "30px")]
+    [InlineData("<button id=x style='display:inline'>", "display", "inline-block")]
+    [InlineData("<input id=x style='display:inline'>", "display", "inline-block")]
+    [InlineData("<select id=x style='display:table-cell'>", "display", "inline-block")]
+    [InlineData("<textarea id=x style='display:list-item'></textarea>", "display", "block")]
+    [InlineData("<meter id=x style='display:inline'></meter>", "display", "inline-block")]
+    [InlineData("<progress id=x style='display:table'></progress>", "display", "block")]
+    [InlineData("<input id=x type=submit style='display:inline-flex'>", "display", "inline-flex")]
+    [InlineData("<button id=x style='display:inline;appearance:none'>", "display", "inline")]
+    [InlineData("<span id=x style='display:inline;appearance:button'></span>", "display", "inline")]
+    [InlineData("<input id=x type=file>", "border-top-width", "0px")]
+    [InlineData("<select id=x size=3>", "background-color", "rgb(255, 255, 255)")]
+    [InlineData("<select id=x size=1>", "background-color", "rgb(239, 239, 239)")]
+    public void Controls_keep_what_their_appearance_gives(string html, string property, string value)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(html);
+        Assert.Equal(value, Value(engine, document, "x", property));
+    }
+
+    // Chromium 159's computed style of a file input's button, by itself and with rules of the page.
+    [Theory]
+    [InlineData("", "font-family", "Arial")]
+    [InlineData("", "font-size", "20px")]
+    [InlineData("", "font-weight", "400")]
+    [InlineData("", "font-style", "normal")]
+    [InlineData("", "letter-spacing", "normal")]
+    [InlineData("", "text-indent", "0px")]
+    [InlineData("", "text-transform", "none")]
+    [InlineData("", "line-height", "normal")]
+    [InlineData("", "color", "rgb(0, 0, 0)")]
+    [InlineData("", "background-color", "rgb(239, 239, 239)")]
+    [InlineData("", "padding-left", "6px")]
+    [InlineData("", "border-top-width", "2px")]
+    [InlineData("", "margin-right", "4px")]
+    [InlineData("", "text-align", "center")]
+    [InlineData("", "appearance", "auto")]
+    [InlineData("::file-selector-button { line-height: 50px }", "line-height", "normal")]
+    [InlineData("::file-selector-button { line-height: 50px; border: 0 }", "line-height", "50px")]
+    [InlineData("input::file-selector-button { font: inherit }", "font-family", "serif")]
+    [InlineData("input::-webkit-file-upload-button { font: inherit }", "font-weight", "700")]
+    [InlineData("#x::file-selector-button { color: red }", "color", "rgb(255, 0, 0)")]
+    [InlineData("#y::file-selector-button { color: red }", "color", "rgb(0, 0, 0)")]
+    [InlineData("::file-selector-button { font-size: 2em }", "font-size", "40px")]
+    public void A_file_inputs_button_has_a_style_of_its_own(string rules, string property, string value)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            "<style>input { font: italic bold 20px serif; letter-spacing: 3px; text-indent: 9px; text-transform: uppercase; "
+                + $"color: blue }} {rules}</style><input id=y type=file><input id=x type=file>"
+        );
+        ComputedStyle button = engine.GetComputedStyle(document.GetElementById("x")!, "::file-selector-button");
+        Assert.Equal(value, button.GetPropertyValue(property));
+        Assert.Same(button, engine.GetComputedStyle(document.GetElementById("x")!).FileButton);
+    }
+
+    [Fact]
+    public void The_button_of_a_file_input_follows_the_inputs_class_and_state()
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            "<style>.a::file-selector-button { color: red }</style><input id=x type=file><input id=t>"
+        );
+        HtmlElement input = document.GetElementById("x")!;
+        Assert.Null(engine.GetComputedStyle(document.GetElementById("t")!).FileButton);
+        Assert.Equal("rgb(0, 0, 0)", Color());
+        input.SetAttribute("class", "a");
+        Assert.Equal("rgb(255, 0, 0)", Color());
+        input.SetAttribute("class", "");
+        input.SetAttribute("disabled", "");
+        Assert.Equal("rgba(16, 16, 16, 0.3)", Color());
+
+        string Color() => engine.GetComputedStyle(input).FileButton!.GetPropertyValue("color");
+    }
+
+    [Theory]
+    [InlineData("<input id=x disabled>", "color", "rgb(84, 84, 84)", "rgb(170, 170, 170)")]
+    [InlineData("<input id=x disabled>", "background-color", "rgba(239, 239, 239, 0.3)", "rgba(59, 59, 59, 0.3)")]
+    [InlineData(
+        "<textarea id=x disabled></textarea>",
+        "border-top-color",
+        "rgba(118, 118, 118, 0.3)",
+        "rgba(118, 118, 118, 0.3)"
+    )]
+    [InlineData("<fieldset disabled><button id=x>", "color", "rgba(16, 16, 16, 0.3)", "rgba(255, 255, 255, 0.3)")]
+    [InlineData("<input id=x type=reset disabled>", "background-color", "rgba(239, 239, 239, 0.3)", "rgba(19, 1, 1, 0.3)")]
+    [InlineData("<select id=x disabled>", "color", "rgb(128, 128, 128)", "rgb(170, 170, 170)")]
+    [InlineData("<select id=x disabled>", "opacity", "0.7", "0.7")]
+    [InlineData("<input id=x type=checkbox disabled>", "background-color", "rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)")]
+    [InlineData("<input id=x>", "border-top-color", "rgb(118, 118, 118)", "rgb(133, 133, 133)")]
+    [InlineData("<input id=x style='color:light-dark(red, currentcolor)'>", "color", "rgb(255, 0, 0)", "rgb(0, 0, 0)")]
+    public void Controls_take_their_schemes_colours(string html, string property, string light, string dark)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(html);
+        Assert.Equal(light, Value(engine, document, "x", property));
+        (document, engine) = Load("<style>#x { color-scheme: dark }</style>" + html);
+        Assert.Equal(dark, Value(engine, document, "x", property));
+    }
+
     [Fact]
     public void Var_substitution_past_64_KiB_is_invalid()
     {
@@ -57,9 +271,27 @@ public sealed class CssCascadeEngineTests
         Assert.Equal("", Value(engine, document, "a", "--big"));
         Assert.Equal(256 * 5 - 1, Value(engine, document, "a", "--ok").Length);
         Assert.Equal("rgb(1, 2, 3)", Value(engine, document, "a", "color"));
-        Assert.Contains(engine.Issues, i =>
-            i.Kind == CssIssueKind.InvalidVariable && i.Subject.Contains("64 KiB", StringComparison.Ordinal)
+        Assert.Contains(
+            engine.Issues,
+            i => i.Kind == CssIssueKind.InvalidVariable && i.Subject.Contains("64 KiB", StringComparison.Ordinal)
         );
+    }
+
+    [Theory]
+    [InlineData("max(16px, env(safe-area-inset-bottom))", "16px")]
+    [InlineData("calc(4px + ENV(safe-area-inset-top, 20px))", "4px")]
+    [InlineData("env(titlebar-area-height, 9px)", "9px")]
+    [InlineData("env(viewport-segment-width 0 0, var(--gap))", "7px")]
+    [InlineData("env(--mine, 3px)", "3px")]
+    [InlineData("env(titlebar-area-height)", "0px")]
+    [InlineData("env()", "0px")]
+    public void An_environment_variable_is_a_length_of_zero_or_its_fallback(string value, string padding)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            $"<style>#a {{ --gap: 7px; --pad: {value}; padding-top: {value}; padding-left: var(--pad) }}</style><div id=a></div>"
+        );
+        Assert.Equal(padding, Value(engine, document, "a", "padding-top"));
+        Assert.Equal(padding, Value(engine, document, "a", "padding-left"));
     }
 
     [Fact]
@@ -249,6 +481,45 @@ public sealed class CssCascadeEngineTests
         Assert.Equal("rgb(0, 0, 238)", Value(engine, document, "l", "color"));
     }
 
+    [Theory]
+    [InlineData("a:hover { color: red }", 0)]
+    [InlineData(".card.x:hover { color: red }", 0)]
+    [InlineData("[data-a]:hover, #other:hover { color: red }", 0)]
+    [InlineData(".card:active { color: red }", 0)]
+    [InlineData(".card:hover { color: red }", 2)]
+    [InlineData("b:not(:hover) { color: red }", 6)]
+    [InlineData("div.card { &:hover { color: red } }", 2)]
+    [InlineData("b:hover { color: red }", 1)]
+    public void Only_an_element_whose_state_a_rule_reads_is_restyled(string css, int restyled)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load($"<style>{css}</style><div class=card id=c><b id=b></b></div>");
+        engine.Update();
+        engine.SetHovered(document.GetElementById("b"));
+        Assert.Equal(restyled > 0, engine.IsDirty);
+        engine.Update();
+        if (restyled > 0)
+            Assert.Equal(restyled, engine.RestyledCount);
+    }
+
+    [Theory]
+    [InlineData("class", "on b", false)]
+    [InlineData("class", "off b a", false)]
+    [InlineData("class", "a", true)]
+    [InlineData("class", "a b c", true)]
+    [InlineData("id", "y", false)]
+    [InlineData("id", "s", true)]
+    [InlineData("role", "t", false)]
+    [InlineData("data-k", "t", true)]
+    public void Only_a_change_a_selector_can_tell_restyles(string name, string value, bool isRead)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            "<style>.b { color: red } p:not(.c) { margin: 0 } #s { top: 0 } [data-k] { left: 0 }</style><p id=x class='a b'>x</p>"
+        );
+        engine.Update();
+        document.GetElementById("x")!.SetAttribute(name, value);
+        Assert.Equal(isRead, engine.IsDirty);
+    }
+
     [Fact]
     public void Equal_siblings_share_one_style()
     {
@@ -282,14 +553,105 @@ public sealed class CssCascadeEngineTests
         Assert.Equal("rgb(0, 0, 0)", Value(engine, document, "a", "background-color"));
     }
 
+    // getComputedStyle in Chrome 150 at --force-device-scale-factor.
+    [Theory]
+    [InlineData(1.0, "1px 1px 2px 3px 1px")]
+    [InlineData(1.1, "0.909091px 0.909091px 1.81818px 2.72727px 0.909091px")]
+    [InlineData(1.25, "0.8px 0.8px 2.4px 2.4px 0.8px")]
+    [InlineData(1.5, "0.666667px 0.666667px 2.66667px 2.66667px 0.666667px")]
+    [InlineData(1.75, "0.571429px 0.571429px 2.28571px 2.85714px 0.571429px")]
+    [InlineData(2.0, "1px 0.5px 2.5px 3px 1px")]
+    public void Borders_and_outlines_are_whole_device_pixels_wide(double ratio, string expected)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            "<div id=a style='border:solid;border-width:1px 0.5px 2.7px medium;outline:1px solid'></div>"
+        );
+        engine.Media = new CssMedia { DevicePixelRatio = ratio };
+        string[] widths =
+        [
+            .. new[]
+            {
+                "border-top-width",
+                "border-right-width",
+                "border-bottom-width",
+                "border-left-width",
+                "outline-width",
+            }.Select(property => Value(engine, document, "a", property)),
+        ];
+        Assert.Equal(expected, string.Join(' ', widths));
+    }
+
+    // As above, for -0.3px, -1.5px, 0, 0.3px and 3px.
+    [Theory]
+    [InlineData(1.0, "-1px -1px 0px 1px 3px")]
+    [InlineData(1.25, "-0.8px -0.8px 0px 0.8px 2.4px")]
+    [InlineData(1.5, "-0.666667px -1.33333px 0px 0.666667px 2.66667px")]
+    public void An_outline_is_whole_device_pixels_away_from_its_box(double ratio, string expected)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            string.Concat(
+                new[] { "-0.3px", "-1.5px", "0", "0.3px", "3px" }.Select(
+                    (offset, i) => $"<div id=a{i} style='outline-offset:{offset}'></div>"
+                )
+            ),
+            new CssMedia { DevicePixelRatio = ratio }
+        );
+        Assert.Equal(
+            expected,
+            string.Join(' ', Enumerable.Range(0, 5).Select(i => Value(engine, document, $"a{i}", "outline-offset")))
+        );
+    }
+
+    // 20 px at 1.15 multiply to a little less than 23.
+    [Fact]
+    public void A_border_of_whole_device_pixels_keeps_its_width()
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            "<div id=a style='border:20px solid'></div>",
+            new CssMedia { DevicePixelRatio = 1.15 }
+        );
+        Assert.Equal("20px", Value(engine, document, "a", "border-top-width"));
+    }
+
+    // matchMedia in Chrome 150 at --force-device-scale-factor.
+    [Theory]
+    [InlineData("(resolution)", 1.0, true)]
+    [InlineData("(resolution: 1.5dppx)", 1.5, true)]
+    [InlineData("(resolution: 1.5dppx)", 1.0, false)]
+    [InlineData("(resolution: 120dpi)", 1.25, true)]
+    [InlineData("(min-resolution: 1.25dppx)", 1.25, true)]
+    [InlineData("(min-resolution: 1.25dppx)", 1.1, false)]
+    [InlineData("(min-resolution: 144dpi)", 1.75, true)]
+    [InlineData("(max-resolution: 1.5x)", 1.5, true)]
+    [InlineData("(max-resolution: 1.5x)", 1.75, false)]
+    [InlineData("(resolution >= 56.7dpcm)", 1.5, true)]
+    [InlineData("(resolution >= 56.7dpcm)", 1.25, false)]
+    [InlineData("(resolution: 56.6dpcm)", 1.5, true)]
+    [InlineData("(resolution: 56.5dpcm)", 1.5, false)]
+    [InlineData("(min-resolution: 56.8DPCM)", 1.5, true)]
+    [InlineData("(min-resolution: 57dpcm)", 1.5, false)]
+    [InlineData("(max-resolution: 56.5dpcm)", 1.5, false)]
+    [InlineData("(max-resolution: 1.499dppx)", 1.5, false)]
+    [InlineData("(1dppx < resolution <= 2dppx)", 2.0, true)]
+    [InlineData("(1dppx < resolution <= 2dppx)", 1.0, false)]
+    [InlineData("(resolution: 1.65dppx)", 1.1 * 1.5, true)]
+    public void The_resolution_feature_reads_the_device_pixel_ratio(string query, double ratio, bool matches)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            $"<style>@media {query} {{ #a {{ width: 7px }} }}</style><div id=a style='height:1px'></div>",
+            new CssMedia { DevicePixelRatio = ratio }
+        );
+        Assert.Equal(matches ? "7px" : "auto", Value(engine, document, "a", "width"));
+    }
+
     [Fact]
     public void Report_items_name_what_the_page_will_not_show()
     {
         (HtmlDocument document, StyleEngine engine) = Load(
             """
             <style>
-            a { color: red; flot: left; filter: blur(2px); transition: color 1s; -moz-transform: none; transform: none; width: -5px }
-            @layer base { a { color: blue } }
+            a { color: red; flot: left; offset-path: none; break-after: auto; -moz-transform: none; transform: none; width: -5px }
+            @position-try --a { a { color: blue } }
             @media print { a { color: green } }
             @page { margin: 0 }
             p::first-line { color: red }
@@ -305,11 +667,11 @@ public sealed class CssCascadeEngineTests
             [
                 "NotShown SheetNotLoaded x.css",
                 "NotShown UnknownProperty flot",
-                "NotShown UnknownProperty filter",
-                "Ignored IgnoredProperty transition",
+                "NotShown UnknownProperty offset-path",
+                "Ignored IgnoredProperty break-after",
                 "Ignored VendorPrefixed -moz-transform",
                 "NotShown UnsupportedValue width: -5px",
-                "NotShown UnsupportedAtRule @layer",
+                "NotShown UnsupportedAtRule @position-try",
                 "Ignored IgnoredAtRule @media print",
                 "Ignored IgnoredAtRule @page",
                 "NotShown UnsupportedSelector ::first-line",
@@ -321,6 +683,36 @@ public sealed class CssCascadeEngineTests
         );
         CssIssue flot = engine.Issues.Single(i => i.Subject == "flot");
         Assert.Equal(2, flot.FirstLocation.Line);
+    }
+
+    // They stay in the computed style. The other font features would name themselves on nearly every page.
+    [Fact]
+    public void Capitals_but_small_ones_and_font_widths_are_reported_as_not_shown()
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            """
+            <style>
+            #a { font-variant: small-caps tabular-nums }
+            i { font-variant-caps: small-caps }
+            em { font-variant-caps: all-small-caps }
+            dfn { font-variant: titling-caps }
+            b { font: small-caps condensed 20px serif }
+            u { font-stretch: condensed }
+            s { font: 16px serif; font-variant: normal; font-stretch: 100%; font-variant-caps: inherit }
+            q { font-variant-numeric: tabular-nums; font-variant-ligatures: none; font-feature-settings: "tnum" }
+            </style>
+            <p id=a>x</p>
+            """
+        );
+        Assert.Equal("small-caps", Value(engine, document, "a", "font-variant-caps"));
+        string[] items = [.. engine.Issues.Select(i => $"{i.Severity} {i.Kind} {i.Subject} x{i.Count}")];
+        Assert.Equal(
+            [
+                "NotShown UnsupportedValue font-variant-caps: titling-caps x1",
+                "NotShown UnsupportedValue font-stretch: condensed x2",
+            ],
+            items
+        );
     }
 
     [Fact]
@@ -387,17 +779,6 @@ public sealed class CssCascadeEngineTests
     }
 
     [Theory]
-    [InlineData("layer")]
-    [InlineData("LAYER screen")]
-    [InlineData("layer(base)")]
-    public void An_import_into_a_layer_is_reported(string condition)
-    {
-        HtmlDocument document = HtmlDocument.Parse($"<style>@import 'a.css' {condition};</style><div id=x></div>");
-        using var engine = new StyleEngine(document, CssMedia.Default, (href, _) => new CssLoadedSheet("", href), observe: true);
-        Assert.Equal(["NotShown SheetNotLoaded a.css"], engine.Issues.Select(i => $"{i.Severity} {i.Kind} {i.Subject}"));
-    }
-
-    [Theory]
     [InlineData("animation: fade var(--speed) forwards", "1")]
     [InlineData("animation: var(--name) 1s; animation-fill-mode: var(--fill)", "1")]
     [InlineData("animation: fade var(--missing) forwards", "0")]
@@ -453,7 +834,7 @@ public sealed class CssCascadeEngineTests
     [InlineData("-webkit-margin-start: 3px", "margin-left", "3px")]
     [InlineData("-webkit-flex: 2", "flex-grow", "2")]
     [InlineData("user-select: none; -webkit-user-select: text", "user-select", "text")]
-    [InlineData("-webkit-transition: none", null, "Ignored IgnoredProperty -webkit-transition")]
+    [InlineData("-webkit-transition: left 1s", "transition-property", "left")]
     [InlineData("-moz-user-select: none", null, "NotShown UnknownProperty -moz-user-select")]
     [InlineData("-moz-user-select: none; user-select: none", null, "Ignored VendorPrefixed -moz-user-select")]
     [InlineData("-webkit-box-align: center", null, "NotShown UnknownProperty -webkit-box-align")]
@@ -483,6 +864,22 @@ public sealed class CssCascadeEngineTests
         );
     }
 
+    // A script writes such an attribute in one step.
+    [Fact]
+    public void Classes_in_another_order_restyle_nothing_however_many_they_are()
+    {
+        string[] names = [.. Enumerable.Range(0, 40_000).Select(i => $"c{i}")];
+        HtmlDocument document = HtmlDocument.Parse($"<style>.{string.Join(",.", names)} {{ color: red }}</style><i id=x></i>");
+        using var engine = new StyleEngine(document);
+        HtmlElement x = document.GetElementById("x")!;
+        x.SetAttribute("class", string.Join(' ', names));
+        engine.Update();
+        x.SetAttribute("class", string.Join(' ', names.Reverse()) + " unknown c1");
+        Assert.False(engine.IsDirty);
+        x.SetAttribute("class", string.Join(' ', names[1..]));
+        Assert.True(engine.IsDirty);
+    }
+
     [Fact]
     public void Misuse_throws()
     {
@@ -492,6 +889,7 @@ public sealed class CssCascadeEngineTests
         Assert.Throws<ArgumentException>(() => engine.GetComputedStyle(document.GetElementById("a")!, "::first-line"));
         Assert.Throws<ArgumentNullException>(() => engine.Media = null!);
         Assert.Throws<ArgumentOutOfRangeException>(() => new CssMedia { ViewportWidth = 0 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new CssMedia { DevicePixelRatio = double.NaN });
         engine.Dispose();
         Assert.Null(document.MutationObserver);
         Assert.Throws<ObjectDisposedException>(() => engine.GetComputedStyle(document.GetElementById("a")!));

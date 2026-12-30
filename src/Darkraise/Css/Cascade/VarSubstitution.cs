@@ -1,7 +1,17 @@
+using System.Runtime.CompilerServices;
+using Darkraise.Css.Selectors;
+using Darkraise.Css.Values;
+
 namespace Darkraise.Css.Cascade;
 
 /// <summary>A custom property's computed value: its tokens with every <c>var()</c> substituted.</summary>
-internal sealed class CustomValue(IReadOnlyList<CssComponentValue> values, int length, int depth, int nesting)
+internal sealed class CustomValue(
+    IReadOnlyList<CssComponentValue> values,
+    int length,
+    int depth,
+    int nesting,
+    CustomValue? shared = null
+)
 {
     // The longest chain of var() references the value was built through: 0 for a value without var().
     internal int Depth { get; } = depth;
@@ -11,8 +21,113 @@ internal sealed class CustomValue(IReadOnlyList<CssComponentValue> values, int l
 
     internal IReadOnlyList<CssComponentValue> Values { get; } = values;
 
+    // The value whose tokens these are, when a property is just another one's.
+    internal CustomValue? Shared => shared;
+
     // The length of its text, which the substitution caps count.
     internal int Length { get; } = length;
+
+    // The estimated memory of its tokens, measured once for the values that share them.
+    internal long Bytes => _bytes ??= shared?.Bytes ?? CssMemory.Of(Values);
+
+    private long? _bytes;
+}
+
+/// <summary>What the style engine keeps, estimated in a 64-bit process, for the page's scripts to be held to.</summary>
+internal static class CssMemory
+{
+    internal const int Entry = 48;
+    internal const int Object = 64;
+
+    // Past it, a value several elements may share is counted once for all of them, by reference.
+    internal const int Shared = 1024;
+
+    // Component values nest no deeper than CssLimits.MaxNesting, which bounds the recursion.
+    internal static long Of(IReadOnlyList<CssComponentValue> values)
+    {
+        long bytes = Object + (8L * values.Count);
+        foreach (CssComponentValue value in values)
+            bytes += value switch
+            {
+                CssToken token => Object + Of(token.Value),
+                CssFunction function => Object + Of(function.Name) + Of(function.Arguments),
+                CssSimpleBlock block => Object + Of(block.Contents),
+                _ => Object,
+            };
+        return bytes;
+    }
+
+    // A value as parsed. Keywords are shared; whatever a value holds is counted with it.
+    internal static long Of(CssValue? value) =>
+        value switch
+        {
+            null or CssKeyword => 0,
+            CssNumeric numeric => Object + Of(numeric.Written ?? "") + Parts(numeric),
+            CssAbsoluteColor or CssCurrentColor or CssSystemColor => Object,
+            CssColorMix mix => (2 * Object) + Of(mix.First) + Of(mix.Second),
+            CssLightDark scheme => Object + Of(scheme.Light) + Of(scheme.Dark),
+            CssValueList list => Object + Of(list.Items),
+            CssFunctionValue function => Object + Of(function.Name) + Of(function.Arguments),
+            CssString text => Object + Of(text.Text),
+            CssUrl url => Object + Of(url.Address),
+            CssCustomIdent ident => Object + Of(ident.Name),
+            CssLineNames names => Object + names.Names.Sum(name => 8 + Of(name)),
+            CssGridAreas areas => Object + areas.Rows.Sum(row => Object + row.Sum(name => 8 + Of(name ?? ""))),
+            CssPosition position => Object + Of(position.X) + Of(position.Y),
+            CssShadow shadow => Object
+                + Of(shadow.OffsetX)
+                + Of(shadow.OffsetY)
+                + Of(shadow.Blur)
+                + Of(shadow.Spread)
+                + Of(shadow.Color),
+            CssGradient gradient => (2 * Object)
+                + gradient.Stops.Sum(stop => Object + Of(stop.Color) + Of(stop.Position))
+                + Of(gradient.Angle)
+                + Of(gradient.RadiusX)
+                + Of(gradient.RadiusY)
+                + Of(gradient.Position),
+            _ => throw new InvalidOperationException($"No size for a {value.GetType().Name}."),
+        };
+
+    private static long Parts(CssNumeric value) =>
+        value switch
+        {
+            CssNumericSum sum => Of(sum.Terms),
+            CssNumericMinMax choice => Of(choice.Arguments),
+            CssNumericProduct product => Of(product.Term),
+            CssNumericClamp clamp => Of(clamp.Minimum) + Of(clamp.Value) + Of(clamp.Maximum),
+            CssNumericLiteral => 0,
+            _ => throw new InvalidOperationException($"No size for a {value.GetType().Name}."),
+        };
+
+    private static long Of(IReadOnlyList<CssValue> values)
+    {
+        long bytes = Object + (8L * values.Count);
+        foreach (CssValue value in values)
+            bytes += Of(value);
+        return bytes;
+    }
+
+    internal static long Of(string text) => text.Length == 0 ? 0 : 24 + (2L * text.Length);
+
+    // A declaration read from a sheet, without the components it shares with it.
+    internal static long Of(CssParsedDeclaration parsed)
+    {
+        long bytes = (3 * Object) + (16L * parsed.Values.Count);
+        foreach (CssPropertyValue value in parsed.Values)
+            if (!ReferenceEquals(value.Value, value.Property.Initial))
+                bytes += Of(value.Value);
+        return bytes;
+    }
+
+    // A declaration keeps what it was written as and what that was parsed into.
+    internal static long Of(DeclarationBlock block)
+    {
+        long bytes = Object;
+        foreach (CascadeDeclaration declaration in block.Items)
+            bytes += (3 * Object) + Of(declaration.Name) + (2 * Of(declaration.Raw));
+        return bytes;
+    }
 }
 
 /// <summary>
@@ -27,13 +142,20 @@ internal sealed class VarBudget
 
     internal bool IsSpent => _spent >= MaxLength;
 
-    internal void Spend(long length) => _spent += length;
+    // Counts what a caller is about to read or copy: a step for every few characters.
+    internal ISelectorMeter? Meter { get; set; }
+
+    internal void Spend(long length)
+    {
+        _spent += length;
+        Meter?.Step((int)Math.Min(length / 8, int.MaxValue));
+    }
 
     internal void Reset() => _spent = 0;
 }
 
 /// <summary>
-/// Resolves one element's custom properties and substitutes <c>var()</c> (CSS Variables 1 §3): properties in a cycle
+/// Resolves one element's custom properties and substitutes <c>var()</c> and <c>env()</c> (CSS Variables 1 §3): properties in a cycle
 /// are invalid, and so is a substitution past <see cref="MaxLength"/> characters, <see cref="MaxDepth"/> nested
 /// references or <see cref="MaxNesting"/> nested blocks, or one past the element's <see cref="MaxElementLength"/> or
 /// the document's <see cref="VarBudget"/>.
@@ -63,6 +185,21 @@ internal sealed class VarResolver(
     private const int BlockLength = 4;
     private const int ListLength = 8;
 
+    // The environment variables (CSS Environment Variables 1 §2.1) a view without cut-outs has: every inset is 0.
+    private static readonly string[] SafeAreaInsets =
+    [
+        "safe-area-inset-top",
+        "safe-area-inset-right",
+        "safe-area-inset-bottom",
+        "safe-area-inset-left",
+        "safe-area-max-inset-top",
+        "safe-area-max-inset-right",
+        "safe-area-max-inset-bottom",
+        "safe-area-max-inset-left",
+    ];
+
+    private static readonly List<CssComponentValue> NoInset = CssDeclarationParser.Components("0px");
+
     private enum State : byte
     {
         Resolving,
@@ -78,6 +215,9 @@ internal sealed class VarResolver(
 
         // What its new blocks and lists weigh beside its text.
         internal int Objects;
+
+        // The last property a var() named, whose tokens the value may be.
+        internal CustomValue? Shared;
 
         // It has tokens of its own: they are not just a declaration's or another property's.
         internal bool Built;
@@ -111,8 +251,27 @@ internal sealed class VarResolver(
                 result.Remove(name);
         }
         budget.Spend(((long)result.Count * EntryLength) + ((long)_resolved.Count * ValueLength));
+        TableBytes = (long)result.Count * CssMemory.Entry;
+        foreach (CustomValue value in _resolved.Values)
+            if (value.Bytes > CssMemory.Shared)
+            {
+                (_large ??= []).Add(value.Values);
+                LargeBytes += value.Shared is null ? value.Bytes : 0;
+            }
+            else
+                TableBytes += CssMemory.Object + value.Bytes;
         return result;
     }
+
+    // What the table ResolveAll made takes, apart from its large values: many elements may share one of those, which a
+    // sum over the elements would count once for each.
+    internal long TableBytes { get; private set; }
+
+    internal IReadOnlyList<IReadOnlyList<CssComponentValue>> LargeValues => _large ?? [];
+
+    internal long LargeBytes { get; private set; }
+
+    private List<IReadOnlyList<CssComponentValue>>? _large;
 
     /// <summary>The value with every <c>var()</c> substituted, or null when the value is invalid at computed-value time.</summary>
     internal IReadOnlyList<CssComponentValue>? Substitute(IReadOnlyList<CssComponentValue> values)
@@ -163,7 +322,11 @@ internal sealed class VarResolver(
         IReadOnlyList<CssComponentValue>? values = Substitute(raw, depth, 0, ref extent);
         if (extent.Built)
             Spend(extent.Length + extent.Objects);
-        return values is null ? null : new CustomValue(values, extent.Length, extent.Depth, extent.Nesting);
+        if (values is null)
+            return null;
+        CustomValue? shared = ReferenceEquals(extent.Shared?.Values, values) ? extent.Shared : null;
+        // The first of the values that share, so that no chain of them forms.
+        return new CustomValue(values, extent.Length, extent.Depth, extent.Nesting, shared?.Shared ?? shared);
     }
 
     private static string? Keyword(IReadOnlyList<CssComponentValue> raw) =>
@@ -191,8 +354,10 @@ internal sealed class VarResolver(
             IReadOnlyList<CssComponentValue>? inner;
             switch (value)
             {
-                case CssFunction function when function.Name.Equals("var", StringComparison.OrdinalIgnoreCase):
-                    if (Var(function, depth, level, ref extent) is not { } spliced)
+                case CssFunction function
+                    when function.Name.Equals("var", StringComparison.OrdinalIgnoreCase)
+                        || function.Name.Equals("env", StringComparison.OrdinalIgnoreCase):
+                    if (Reference(function, depth, level, ref extent) is not { } spliced)
                         return null;
                     if (values.Count == 1)
                         return spliced;
@@ -250,7 +415,7 @@ internal sealed class VarResolver(
         extent.Nesting = Math.Max(extent.Nesting, level + 1);
         if (!Fits(extent))
             return null;
-        if (_open >= MaxOpen)
+        if (_open >= MaxOpen || !RuntimeHelpers.TryEnsureSufficientExecutionStack())
         {
             Fail(CssIssueKind.InvalidVariable, "var() substitution nested too deep");
             return null;
@@ -273,9 +438,10 @@ internal sealed class VarResolver(
         return copy;
     }
 
-    // var( <custom-property-name> [, <fallback>]? )
-    private IReadOnlyList<CssComponentValue>? Var(CssFunction function, int depth, int level, ref Extent extent)
+    // var( <custom-property-name> [, <fallback>]? ) and env( <custom-ident> <integer>* [, <fallback>]? )
+    private IReadOnlyList<CssComponentValue>? Reference(CssFunction function, int depth, int level, ref Extent extent)
     {
+        bool isEnvironment = function.Name.Equals("env", StringComparison.OrdinalIgnoreCase);
         IReadOnlyList<CssComponentValue> arguments = function.Arguments;
         int i = 0;
         while (i < arguments.Count && arguments[i] is CssToken { Kind: CssTokenKind.Whitespace })
@@ -283,17 +449,28 @@ internal sealed class VarResolver(
         if (
             i >= arguments.Count
             || arguments[i] is not CssToken { Kind: CssTokenKind.Ident } nameToken
-            || !nameToken.Value.StartsWith("--", StringComparison.Ordinal)
+            || (!isEnvironment && !nameToken.Value.StartsWith("--", StringComparison.Ordinal))
         )
             return null;
         i++;
-        while (i < arguments.Count && arguments[i] is CssToken { Kind: CssTokenKind.Whitespace })
+        while (
+            i < arguments.Count
+            && (
+                arguments[i] is CssToken { Kind: CssTokenKind.Whitespace }
+                || (isEnvironment && arguments[i] is CssToken { Kind: CssTokenKind.Number })
+            )
+        )
             i++;
         bool hasFallback = i < arguments.Count && arguments[i] is CssToken { Kind: CssTokenKind.Comma };
         if (!hasFallback && i < arguments.Count)
             return null;
 
-        if (Get(nameToken.Value, depth + 1) is { } value)
+        if (isEnvironment && Array.IndexOf(SafeAreaInsets, nameToken.Value) >= 0)
+        {
+            extent.Length += CssComponentWriter.Length(NoInset[0]);
+            return Fits(extent) ? NoInset : null;
+        }
+        if (!isEnvironment && Get(nameToken.Value, depth + 1) is { } value)
         {
             if (value.Depth + 1 > MaxDepth)
             {
@@ -303,6 +480,7 @@ internal sealed class VarResolver(
             extent.Depth = Math.Max(extent.Depth, value.Depth + 1);
             extent.Nesting = Math.Max(extent.Nesting, level + value.Nesting);
             extent.Length += value.Length;
+            extent.Shared = value;
             return Fits(extent) ? value.Values : null;
         }
         if (!hasFallback)

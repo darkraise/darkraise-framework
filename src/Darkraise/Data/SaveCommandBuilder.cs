@@ -330,7 +330,8 @@ internal static class SaveCommandBuilder
     /// <exception cref="InvalidOperationException">The save holds a cycle of required foreign keys.</exception>
     public static List<SaveCommand> Build(DbContext context, IReadOnlyList<InternalEntry> pending)
     {
-        SqlDialect dialect = context.Options.Provider?.Dialect
+        SqlDialect dialect =
+            context.Options.Provider?.Dialect
             ?? throw new InvalidOperationException(
                 "The context's options name no database provider; build them with a provider's Use method."
             );
@@ -348,18 +349,21 @@ internal static class SaveCommandBuilder
 
         var links = new Links(manager, commands);
         links.Link();
-        List<SaveCommand> ordered = SaveGraph.Order(commands, (dependent, foreignKey) =>
-        {
-            // The update of the foreign key a broken cycle runs through, keyed by the dependent's row: it sets the key
-            // an insert sent as NULL, or sets it NULL before the principal's delete.
-            InternalEntry entry = dependent.Entry;
-            ulong[] only = new ulong[entry.ToWrite.Length];
-            foreach (RuntimeProperty property in foreignKey.Properties)
-                only[property.Index >> 6] |= 1UL << (property.Index & 63);
-            SaveCommand fix = Build(manager, cache, dialect, entry, SaveKind.Update, only)!;
-            links.Refer(fix, -1);
-            return fix;
-        });
+        List<SaveCommand> ordered = SaveGraph.Order(
+            commands,
+            (dependent, foreignKey) =>
+            {
+                // The update of the foreign key a broken cycle runs through, keyed by the dependent's row: it sets the key
+                // an insert sent as NULL, or sets it NULL before the principal's delete.
+                InternalEntry entry = dependent.Entry;
+                ulong[] only = new ulong[entry.ToWrite.Length];
+                foreach (RuntimeProperty property in foreignKey.Properties)
+                    only[property.Index >> 6] |= 1UL << (property.Index & 63);
+                SaveCommand fix = Build(manager, cache, dialect, entry, SaveKind.Update, only)!;
+                links.Refer(fix, -1);
+                return fix;
+            }
+        );
         AssignTokenSources(ordered);
         return ordered;
     }
@@ -592,8 +596,11 @@ internal static class SaveCommandBuilder
         ulong[] read = new ulong[entry.ToWrite.Length];
         foreach (int property in returning)
             read[property >> 6] |= 1UL << (property & 63);
-        string select = cache.GetOrAdd(type, StatementForm.ReadBack, read, () =>
-            ReadBackText(dialect, type, returning, insertedKey)
+        string select = cache.GetOrAdd(
+            type,
+            StatementForm.ReadBack,
+            read,
+            () => ReadBackText(dialect, type, returning, insertedKey)
         );
         return new SaveCommand(
             entry,

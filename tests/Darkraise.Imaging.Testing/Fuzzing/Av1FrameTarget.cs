@@ -18,7 +18,8 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// <c>HeifDecodeBudget</c>, with no refund in the run, and refuses a ninth frame header, so a run decodes at most about
 /// 2 million pixels:
 /// <list type="bullet">
-/// <item><c>MaxRequest</c>, 8 MiB: one plane of at most <c>MaxPixels</c> 16-bit samples, aligned.</item>
+/// <item><c>MaxRequest</c>, 16 MiB: one plane of 16-bit samples. A frame of <c>MaxPixels</c> takes 2 MiB, but its sides
+/// are aligned to 128, so one a few pixels wide and 65,536 high takes 128 x 65,536 samples.</item>
 /// <item><c>IdentifyBudget</c>: the run has no identify phase and marks it done first.</item>
 /// <item><c>BufferBudget</c>, 256 MiB: the 64 MiB the budget admits, with room for the requests the estimate does not
 /// count.</item>
@@ -38,7 +39,7 @@ public static class Av1FrameTarget
     public static ReadOnlySpan<byte> Separator => "AV1|"u8;
 
     internal static FuzzBudgets Budgets { get; } =
-        new(MaxRequest: 8_388_608, IdentifyBudget: 8_388_608, BufferBudget: 268_435_456, HeapCeiling: 536_870_912);
+        new(MaxRequest: 16_777_216, IdentifyBudget: 8_388_608, BufferBudget: 268_435_456, HeapCeiling: 536_870_912);
 
     // Declared after Budgets: static properties initialize in text order.
     public static FuzzTarget Target { get; } =

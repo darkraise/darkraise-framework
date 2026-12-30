@@ -736,6 +736,25 @@ public sealed class PnmDecodeTests
         }
     }
 
+    // A thousand colour floats a row leave 87 whole rows in a band of 1 MiB, and 26 rows for the last band.
+    [Fact]
+    public void A_wide_bottom_up_PFM_decodes_band_by_band()
+    {
+        const int Height = 200;
+        const int Row = 3000;
+        float[] stored = [.. Enumerable.Range(0, Row * Height).Select(k => (float)k)];
+        double[] expected =
+        [
+            .. Enumerable.Range(0, Row * Height).Select(k => (double)(((Height - 1 - (k / Row)) * Row) + (k % Row))),
+        ];
+
+        var (info, sink) = Decode(PnmFiles.Pfm(true, 1000, Height, "1.0", true, stored));
+
+        Assert.Empty(info.Warnings);
+        Assert.Equal(87, sink.LargestWrite);
+        Assert.Equal(expected, Samples(sink));
+    }
+
     // A plain raster is one stream of tokens that the bands share, read through a buffer the tokens do not line up
     // with.
     [Fact]
@@ -772,6 +791,33 @@ public sealed class PnmDecodeTests
         Assert.Empty(info.Warnings);
         Assert.Equal(256, sink.LargestWrite);
         Assert.Equal([.. stored.Select(v => (double)v)], Samples(sink));
+    }
+
+    // The files hold no raster: what the header alone makes the decode acquire is a band of at most 256 rows and 1 MiB,
+    // or of one row where a row is longer.
+    [Theory]
+    [InlineData("P5 1000 600 255\n", 256, 256_000)]
+    [InlineData("P4 40000 100\n", 26, 1_040_000)]
+    [InlineData("P3 3000 100 65535\n", 58, 1_044_000)]
+    [InlineData("PF\n1000 200\n1.0\n", 87, 1_044_000)]
+    [InlineData("P6 400000 3 255\n", 1, 1_200_000)]
+    public void A_band_holds_at_most_one_mebibyte(string header, int bandRows, int bandBytes)
+    {
+        DecodeLimits limits = DecodeLimits.Default with { MaxWidth = 400_000 };
+        int largest = 0;
+        CodecBuffers.AcquiredForTests = length => largest = Math.Max(largest, length);
+        try
+        {
+            var (info, sink) = Decode(PnmFiles.Text(header), limits);
+
+            Assert.Equal(info.Height, sink.RowsWritten);
+            Assert.Equal(bandRows, sink.LargestWrite);
+            Assert.Equal(bandBytes, largest);
+        }
+        finally
+        {
+            CodecBuffers.AcquiredForTests = null;
+        }
     }
 
     // The depth reported is the source's: a bit for a bitmap, the bits its maxval needs, 32 for a float.

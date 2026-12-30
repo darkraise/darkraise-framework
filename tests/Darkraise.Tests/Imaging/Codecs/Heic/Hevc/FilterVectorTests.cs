@@ -193,9 +193,11 @@ public sealed class FilterVectorTests
 
         for (int neighbour = 0; neighbour < 8; neighbour++)
         {
-            Assert.Contains(vectors, v =>
-                v.GetProperty("in").GetProperty("type").GetInt32() < 4
-                && v.GetProperty("in").GetProperty("available")[neighbour].GetInt32() == 0
+            Assert.Contains(
+                vectors,
+                v =>
+                    v.GetProperty("in").GetProperty("type").GetInt32() < 4
+                    && v.GetProperty("in").GetProperty("available")[neighbour].GetInt32() == 0
             );
         }
     }

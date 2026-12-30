@@ -93,19 +93,22 @@ internal static class CommitGraphDemos
 
     public static IEnumerable<Entry> Entries()
     {
-        yield return new Entry("CommitGraph", IconKind.GitCommitVertical, () =>
-            Page(
-                "CommitGraph",
-                "Virtualized commit list with graph lanes, ref badges, author, SHA and date columns. "
-                    + "Click to select, double-click or Enter to activate, right-click or the Menu key for a context menu.",
-                BuildDefault(),
-                BuildPalette(),
-                BuildDecorations(),
-                BuildPeopleAndDates(),
-                BuildBadgeIcons(),
-                BuildStashes(),
-                BuildFlat()
-            )
+        yield return new Entry(
+            "CommitGraph",
+            IconKind.GitCommitVertical,
+            () =>
+                Page(
+                    "CommitGraph",
+                    "Virtualized commit list with graph lanes, ref badges, author, SHA and date columns. "
+                        + "Click to select, double-click or Enter to activate, right-click or the Menu key for a context menu.",
+                    BuildDefault(),
+                    BuildPalette(),
+                    BuildDecorations(),
+                    BuildPeopleAndDates(),
+                    BuildBadgeIcons(),
+                    BuildStashes(),
+                    BuildFlat()
+                )
         );
     }
 

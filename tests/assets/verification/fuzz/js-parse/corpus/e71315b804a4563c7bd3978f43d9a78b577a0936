@@ -1,0 +1,4 @@
+'use strict';
+const [a, , b = 1, ...c] = d, {e, f: {g}, ...h} = i+
+class K extends L { constructor(...p) { super(...
+class K extends L {ry { catch { break; } finally {} }

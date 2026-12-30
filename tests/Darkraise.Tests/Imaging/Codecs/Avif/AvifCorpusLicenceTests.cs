@@ -81,8 +81,9 @@ public sealed class AvifCorpusLicenceTests
     private static string NoticesSection()
     {
         string notices = File.ReadAllText(
-            Path.Combine(ResamplingColourDocumentationTests.RepositoryRoot(), "THIRD-PARTY-NOTICES.md")
-        );
+                Path.Combine(ResamplingColourDocumentationTests.RepositoryRoot(), "THIRD-PARTY-NOTICES.md")
+            )
+            .ReplaceLineEndings("\n");
         const string heading = "\n## AVIF conformance corpus\n";
         int start = notices.IndexOf(heading, StringComparison.Ordinal);
         Assert.True(start >= 0, "THIRD-PARTY-NOTICES.md has no \"AVIF conformance corpus\" section");

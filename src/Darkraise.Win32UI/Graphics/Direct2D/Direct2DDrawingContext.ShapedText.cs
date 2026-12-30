@@ -23,12 +23,14 @@ internal sealed partial class Direct2DDrawingContext : IShapedTextContext
         ObjectDisposedException.ThrowIf(text.IsDisposed, text);
         if (!float.IsFinite(x) || !float.IsFinite(baseline))
             throw new ArgumentOutOfRangeException(nameof(x));
+        if (foreground.A == 0)
+            return;
         float lift = ShapedText.EdgeLift(foreground);
-        // The second pass and the bold stroke cover the fill's edge, so a translucent colour is applied to all at once.
-        bool grouped = foreground.A < 255 && (lift > 0 || text.Regular is not null);
+        bool grouped = text.IsGrouped(foreground);
         if (grouped)
         {
-            PushOpacity(foreground.A / 255f);
+            (float left, float top, float right, float bottom) = text.Ink;
+            PushOpacity(foreground.A / 255f, new D2D1_RECT_F(x + left, baseline + top, x + right, baseline + bottom));
             foreground = foreground with { A = 255 };
         }
         try
@@ -79,7 +81,7 @@ internal sealed partial class Direct2DDrawingContext : IShapedTextContext
             for (int i = 0; i < batches.Length; i++)
             {
                 var placement = text.Placements[batches[i].PlacementIndex];
-                if (placement.Advance == 0 || !emboldened.StrokesAt(placement.TextStart))
+                if (placement.IsHidden || !emboldened.StrokesAt(placement.TextStart))
                     continue;
                 var run = text.Runs[placement.RunIndex];
                 var geometry = run.Outlines.Of(i, batches[i], placement, run);
@@ -153,7 +155,7 @@ internal sealed partial class Direct2DDrawingContext : IShapedTextContext
             foreach (var batch in text.DrawBatches)
             {
                 var placement = text.Placements[batch.PlacementIndex];
-                if (placement.Advance == 0)
+                if (placement.IsHidden)
                     continue;
                 var run = text.Runs[placement.RunIndex];
                 if (skipColorGlyphs && run.HasColorGlyphs || skipStroked && run.IsStroked)
@@ -200,7 +202,7 @@ internal sealed partial class Direct2DDrawingContext : IShapedTextContext
                             table[122];
                         draw(_colorGlyphContext, origin, &glyphs, IntPtr.Zero, brushPointer, IntPtr.Zero, 0, 0, 0);
                     }
-                    else
+                    else if (!run.HasColorGlyphs || !DrawColorLayers(&glyphs, origin, foreground))
                         _rt.DrawGlyphRun(origin, (IntPtr)(&glyphs), (IntPtr)brushPointer, 0);
                 }
             }
@@ -210,6 +212,91 @@ internal sealed partial class Direct2DDrawingContext : IShapedTextContext
             _rt.SetTransform(in _currentTransform);
             ComInterfaceMarshaller<ID2D1SolidColorBrush>.Free(brushPointer);
         }
+    }
+
+    // Draws a color run's layers one by one, for a target without ID2D1DeviceContext7. False, with nothing drawn, when the
+    // glyphs have no layers.
+    private unsafe bool DrawColorLayers(DWRITE_GLYPH_RUN* glyphs, D2D1_POINT_2F origin, Color foreground)
+    {
+        void* factory = ComInterfaceMarshaller<IDWriteFactory>.ConvertToUnmanaged(D2DFactoryManager.DWriteFactory);
+        IntPtr factory2;
+        try
+        {
+            var iid = new Guid("0439fc60-ca44-4994-8dee-3a9af7b732ec");
+            if (Marshal.QueryInterface((IntPtr)factory, in iid, out factory2) < 0)
+                return false;
+        }
+        finally
+        {
+            ComInterfaceMarshaller<IDWriteFactory>.Free(factory);
+        }
+        IntPtr layers = IntPtr.Zero;
+        try
+        {
+            // dwrite.h, dwrite_1.h and dwrite_2.h: IUnknown (0-2), IDWriteFactory (3-23), IDWriteFactory1 (24-25), then
+            // IDWriteFactory2's GetSystemFontFallback, CreateFontFallbackBuilder and TranslateColorGlyphRun (28).
+            var translate = (delegate* unmanaged[Stdcall]<
+                IntPtr,
+                float,
+                float,
+                DWRITE_GLYPH_RUN*,
+                IntPtr,
+                int,
+                IntPtr,
+                uint,
+                IntPtr*,
+                int>)
+                (*(void***)factory2)[28];
+            if (translate(factory2, origin.X, origin.Y, glyphs, IntPtr.Zero, 0, IntPtr.Zero, 0, &layers) < 0)
+                return false;
+            // IDWriteColorGlyphRunEnumerator: MoveNext (3) and GetCurrentRun (4), whose layer lives until the next MoveNext.
+            var table = *(void***)layers;
+            var moveNext = (delegate* unmanaged[Stdcall]<IntPtr, int*, int>)table[3];
+            var getCurrentRun = (delegate* unmanaged[Stdcall]<IntPtr, DWRITE_COLOR_GLYPH_RUN**, int>)table[4];
+            while (true)
+            {
+                int hasRun = 0;
+                Marshal.ThrowExceptionForHR(moveNext(layers, &hasRun));
+                if (hasRun == 0)
+                    return true;
+                DWRITE_COLOR_GLYPH_RUN* layer = null;
+                Marshal.ThrowExceptionForHR(getCurrentRun(layers, &layer));
+                Color color =
+                    layer->PaletteIndex == 0xFFFF
+                        ? foreground
+                        : new Color(
+                            ToByte(layer->Red),
+                            ToByte(layer->Green),
+                            ToByte(layer->Blue),
+                            ToByte(layer->Alpha * foreground.A / 255f)
+                        );
+                void* brush = ComInterfaceMarshaller<ID2D1SolidColorBrush>.ConvertToUnmanaged(GetBrush(color));
+                try
+                {
+                    var at = new D2D1_POINT_2F(layer->BaselineOriginX, layer->BaselineOriginY);
+                    _rt.DrawGlyphRun(at, (IntPtr)(&layer->GlyphRun), (IntPtr)brush, 0);
+                }
+                finally
+                {
+                    ComInterfaceMarshaller<ID2D1SolidColorBrush>.Free(brush);
+                }
+            }
+        }
+        finally
+        {
+            if (layers != IntPtr.Zero)
+                Marshal.Release(layers);
+            Marshal.Release(factory2);
+        }
+
+        static byte ToByte(float channel) => (byte)MathF.Round(Math.Clamp(channel, 0, 1) * 255);
+    }
+
+    // Draws color glyphs as on a target without ID2D1DeviceContext7 from here on.
+    internal void DropColorGlyphContextForTest()
+    {
+        ReleaseColorGlyphContext();
+        _colorGlyphContextChecked = true;
     }
 
     private unsafe void EnsureColorGlyphContext()

@@ -1,0 +1,30 @@
+
+  const icons = ["sword", "shield", "potion", "scroll"];const status = document.getElementById("status");
+
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(storageKey)) || {}; } catch { savedr= {}; }
+
+  for (const icon of icon=>s) {
+    const fielked = choices();
+    const lines = icons.map(icon =>
+      picked[icon] ? `${icon}: ${picked[icon].toUpperCase()} (${icon}-${picked[icon]}.png)` : `${icon}: not chosen`);
+    result.value = lines.join("\n");
+    for (const icon of icons) {
+      const el = document.getElementById(`pick-${icon}`);
+      el.textContent = picked[icon] ? `— ${picked[icon].toUpperCase()}` : "— not chosen";
+      el.classList.toggle("done", !!picked[icon]);
+    }
+    try { localStorage.setItem(storageKey, JSON.stringify(picked)); } catch { /* storage unavailable */ }
+    status.textContent = "";
+    status.className = "status";
+  }
+
+  form.addEventListener("change", render);
+
+  document.getElementById("copy").addEventListener("click", async () => {
+    const remaining = icons.filo(ciretn => !choices()[icon]);
+    constorm.reset();
+    render();
+  });
+
+  render();

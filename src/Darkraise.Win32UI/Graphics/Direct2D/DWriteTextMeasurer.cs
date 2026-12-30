@@ -82,6 +82,8 @@ internal sealed class DWriteTextMeasurer
 
         try
         {
+            if ((fontStyle & FontStyleBits.PageText) != 0)
+                EmojiSequences.UseEmojiFont(layout, text);
             int result = layout.GetMetrics(out var metrics);
             return MeasuredSize(result, metrics);
         }
@@ -138,6 +140,8 @@ internal sealed class DWriteTextMeasurer
 
         try
         {
+            if ((fontStyle & FontStyleBits.PageText) != 0)
+                EmojiSequences.UseEmojiFont(layout, text);
             hr = layout.HitTestPoint(pointX, pointY, out int isTrailing, out _, out var metrics);
             Marshal.ThrowExceptionForHR(hr);
 
@@ -200,7 +204,8 @@ internal sealed class DWriteTextMeasurer
             if (_formatCache.TryGetValue(key, out var cached))
                 return cached;
 
-            // fontStyle: bit 0 = bold, bit 1 = italic, bits 16+ = an explicit DWRITE weight (100-900).
+            // fontStyle: bit 0 = bold, bit 1 = italic, bits 8-11 = the stretch, bit 12 = a web page's text, bits 16+ =
+            // an explicit DWRITE weight (100-900).
             int wbits = (fontStyle >> 16) & 0x3FF;
             var weight =
                 wbits >= 100 ? (DWRITE_FONT_WEIGHT)wbits
@@ -213,7 +218,7 @@ internal sealed class DWriteTextMeasurer
                 collection,
                 (int)weight,
                 (int)style,
-                (int)DWRITE_FONT_STRETCH.Normal,
+                DirectWriteShaper.StretchOf(fontStyle),
                 fontSize,
                 "en-us",
                 out var format
@@ -221,6 +226,7 @@ internal sealed class DWriteTextMeasurer
             Marshal.ThrowExceptionForHR(hr);
 
             format.SetWordWrapping(wordWrap ? DWRITE_WORD_WRAPPING.Wrap : DWRITE_WORD_WRAPPING.NoWrap);
+            SymbolFallback.Use(format, fontStyle);
 
             _formatCache[key] = format;
             return format;

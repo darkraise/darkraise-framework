@@ -33,12 +33,36 @@ public sealed class ConvertingSink : IFormatChoosingSink
         _selectTarget = selectTarget;
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Picks the target when it is offered; else the native format when it is the target or converts to it; else the
+    /// first offered format that is or converts to the target chosen for it; else the native format.
+    /// </summary>
+    /// <param name="native">The image's native format.</param>
+    /// <param name="available">The formats the codec can emit.</param>
+    /// <returns>The format the codec should emit.</returns>
     public PixelFormat ChooseFormat(PixelFormat native, IReadOnlyList<PixelFormat> available)
     {
         ArgumentNullException.ThrowIfNull(available);
         PixelFormat target = _selectTarget(native);
-        return available.Contains(target) ? target : native;
+        if (available.Contains(target))
+        {
+            return target;
+        }
+
+        if (Reaches(native, target))
+        {
+            return native;
+        }
+
+        foreach (PixelFormat offered in available)
+        {
+            if (Reaches(offered, _selectTarget(offered)))
+            {
+                return offered;
+            }
+        }
+
+        return native;
     }
 
     /// <inheritdoc />
@@ -60,6 +84,9 @@ public sealed class ConvertingSink : IFormatChoosingSink
         _begun = true;
         _inner.Begin(passThrough ? header : header with { Format = target });
     }
+
+    private static bool Reaches(PixelFormat source, PixelFormat target) =>
+        source == target || PixelConverter.CanConvert(source, target);
 
     /// <inheritdoc />
     public void WriteRows(int plane, int y, int rowCount, ReadOnlySpan<byte> rows, int stride)

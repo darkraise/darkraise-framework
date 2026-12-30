@@ -82,11 +82,14 @@ public sealed class SqlServerServerScope : ServerScope
     private protected override DbContextOptionsBuilder<TContext> UseProvider<
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TContext
     >(DbContextOptionsBuilder<TContext> builder, bool chained, QuerySplittingBehavior? splitting) =>
-        builder.UseSqlServer(source, options =>
-        {
-            if (splitting is { } behavior)
-                options.UseQuerySplittingBehavior(behavior);
-        });
+        builder.UseSqlServer(
+            source,
+            options =>
+            {
+                if (splitting is { } behavior)
+                    options.UseQuerySplittingBehavior(behavior);
+            }
+        );
 
     private protected override DatabaseSource CreateSource(SourceSettings settings) =>
         new SqlServerSource(SourceOptions(settings));

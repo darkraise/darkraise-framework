@@ -1,0 +1,21 @@
+{
+  "page": "units/container/positioned.html",
+  "variant": "light-1280",
+  "chrome": "150.0.7871.124",
+  "viewport": [1280,800],
+  "colorScheme": "light",
+  "scripts": false,
+  "scroll": [0,0],
+  "elements": [
+    {"path":"/html[1]","box":[0,0,1280,216]},
+    {"path":"/html[1]/body[1]","box":[8,8,1264,200]},
+    {"path":"/html[1]/body[1]/div[1]","box":[8,8,300,100]},
+    {"path":"/html[1]/body[1]/div[1]/div[1]","box":[8,8,120,40]},
+    {"path":"/html[1]/body[1]/div[1]/div[1]/div[1]","box":[8,8,16.02,16],"lines":1},
+    {"path":"/html[1]/body[1]/div[2]","box":[8,108,300,100]},
+    {"path":"/html[1]/body[1]/div[2]/div[1]","box":[8,108,0,16],"lines":1},
+    {"path":"/html[1]/body[1]/div[2]/div[2]","box":[28,118,260,80]},
+    {"path":"/html[1]/body[1]/div[2]/div[2]/p[1]","box":[28,118,26,16],"lines":1}
+  ],
+  "probes": []
+}

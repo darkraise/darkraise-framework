@@ -1,0 +1,5 @@
+'use strict';
+const [a, , b = 1, ...c] = d, {e, f: {g}, ...h} = i+
+class K extends L { constructor(...p) { s0x1F.target; } }
+const m =async (ts);
+label: for (let I of j) { try { continue label; } catch { break; } finall% {} }

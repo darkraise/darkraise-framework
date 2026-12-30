@@ -67,4 +67,35 @@ public sealed class TypedCharResolverTests
             expected,
             Resolve(new Native(1, "e"), false, key => (key == KeyCode.Control && control) || (key == KeyCode.Alt && alt))
         );
+
+    // The E key of a German keyboard: AltGr makes a euro sign of it, and nothing with Shift too.
+    static int GermanE(uint key, uint scan, byte[] state, char[] buffer, uint flags, nint layout)
+    {
+        bool shift = state[(int)KeyCode.Shift] != 0;
+        bool altGr = state[(int)KeyCode.Control] != 0 && state[(int)KeyCode.Alt] != 0;
+        buffer[0] =
+            altGr ? '€'
+            : shift ? 'E'
+            : 'e';
+        return altGr && shift ? 0 : 1;
+    }
+
+    [Theory]
+    [InlineData("", "e", false)]
+    [InlineData("Shift", "E", false)]
+    [InlineData("Control", "e", false)]
+    [InlineData("Alt", "e", false)]
+    [InlineData("LWin", "e", false)]
+    [InlineData("Control Shift", "E", false)]
+    [InlineData("Control Alt", "€", true)]
+    [InlineData("Control Alt Shift", "E", false)]
+    public void AKeysCharacter_LeavesShortcutKeysOut_AndTellsAltGr(string held, string expected, bool altGraph) =>
+        Assert.Equal(
+            (expected, altGraph),
+            TypedCharResolver.CharacterOf(E, key => held.Split(' ').Contains(key.ToString()), false, 0, GermanE)
+        );
+
+    [Fact]
+    public void ADeadKey_GivesNoCharacter() =>
+        Assert.Equal((null, false), TypedCharResolver.CharacterOf(E, _ => false, false, 0, new Native(-1, "´").Call));
 }

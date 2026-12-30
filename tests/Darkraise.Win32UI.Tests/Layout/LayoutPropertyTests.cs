@@ -195,8 +195,9 @@ public class LayoutPropertyTests(ITestOutputHelper output)
         Assert.Equal(graph.Anchors.Count, result.Positions.Count);
         Assert.True(HierarchicalLayoutTests.Holds(graph, result.Positions), $"{context} broke a constraint");
         Assert.True(HierarchicalLayoutTests.NoTies(result.Positions), $"{context} tied two anchors");
-        Assert.All(graph.Nodes.Where(node => node.ParentId is not null), node =>
-            Assert.False(result.Positions.ContainsKey(node.Id))
+        Assert.All(
+            graph.Nodes.Where(node => node.ParentId is not null),
+            node => Assert.False(result.Positions.ContainsKey(node.Id))
         );
         Assert.True(
             float.IsFinite(result.Metrics.Width)
@@ -309,16 +310,22 @@ public class LayoutPropertyTests(ITestOutputHelper output)
             $"organic, 60 × 21 nodes: best of 3 = {best:F0} ms CPU ({bestWall} ms wall), crossings={result.Metrics.Crossings}, occlusions={result.Metrics.Occlusions}, repaired={result.Metrics.Repaired}"
         );
         Assert.All(measured, current => Assert.True(current.Applied, current.Refusal));
-        Assert.All(measured, current =>
-        {
-            Assert.NotEmpty(current.Positions);
-            Assert.NotEqual(LayoutMetrics.Empty, current.Metrics);
-        });
-        Assert.All(measured.Skip(1), current =>
-        {
-            Assert.Equal(measured[0].Positions.OrderBy(pair => pair.Key), current.Positions.OrderBy(pair => pair.Key));
-            Assert.Equal(measured[0].Metrics, current.Metrics);
-        });
+        Assert.All(
+            measured,
+            current =>
+            {
+                Assert.NotEmpty(current.Positions);
+                Assert.NotEqual(LayoutMetrics.Empty, current.Metrics);
+            }
+        );
+        Assert.All(
+            measured.Skip(1),
+            current =>
+            {
+                Assert.Equal(measured[0].Positions.OrderBy(pair => pair.Key), current.Positions.OrderBy(pair => pair.Key));
+                Assert.Equal(measured[0].Metrics, current.Metrics);
+            }
+        );
         // Spec §11 budgets 300 ms in Debug; the gate trips at three times that. It reads the test thread's CPU time,
         // not wall-clock: other processes contending for the CPU stretched wall-clock to 1-3 s while the layout's own
         // CPU time stayed near 550 ms (docs/dforge/notes/automator-v0.5-layout-budget.md in the Automator repository).

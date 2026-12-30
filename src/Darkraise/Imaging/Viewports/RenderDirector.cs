@@ -121,48 +121,60 @@ internal sealed class RenderDirector : IDisposable
         // Enqueue with CancellationToken.None: the pool cancel-skips a job whose token is already
         // cancelled (WorkerLoop), which would strand the pin release that lives in the job body.
         // Cancellation stays cooperative via the captured token inside RenderPass.
-        _pool.Enqueue(EngineJob.FromAction(JobLane.Interactive, _ =>
-            {
-                bool refineScheduled = false;
-                try
+        _pool.Enqueue(
+            EngineJob.FromAction(
+                JobLane.Interactive,
+                _ =>
                 {
+                    bool refineScheduled = false;
                     try
                     {
-                        RenderPass(vp, rev, stamp, spec, fullFrame, dirtyDoc, preview: true, generation, token);
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        return; // superseded: skip the refine pass (finally releases the pin)
-                    }
-                    // The interactive preview lands first, then a Refine-lane job re-emits the same
-                    // region. Both passes select the same PyramidLevels level and render identically;
-                    // "preview" survives only as a label on the frame lease. FR-ENG-03's async
-                    // refine-to-full-resolution is investigated, not implemented (doc 01 §Progressive
-                    // refinement).
-                    _pool.Enqueue(EngineJob.FromAction(JobLane.Refine, _ =>
+                        try
                         {
-                            try
-                            {
-                                RenderPass(vp, rev, stamp, spec, fullFrame, dirtyDoc, preview: false, generation, token);
-                            }
-                            catch (OperationCanceledException)
-                            {
-                                // superseded before/while refining
-                            }
-                            finally
-                            {
-                                st.Completed = true;
-                                ReleaseRev();
-                            }
-                        }), CancellationToken.None);
-                    refineScheduled = true; // refine now owns the pin release
+                            RenderPass(vp, rev, stamp, spec, fullFrame, dirtyDoc, preview: true, generation, token);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            return; // superseded: skip the refine pass (finally releases the pin)
+                        }
+                        // The interactive preview lands first, then a Refine-lane job re-emits the same
+                        // region. Both passes select the same PyramidLevels level and render identically;
+                        // "preview" survives only as a label on the frame lease. FR-ENG-03's async
+                        // refine-to-full-resolution is investigated, not implemented (doc 01 §Progressive
+                        // refinement).
+                        _pool.Enqueue(
+                            EngineJob.FromAction(
+                                JobLane.Refine,
+                                _ =>
+                                {
+                                    try
+                                    {
+                                        RenderPass(vp, rev, stamp, spec, fullFrame, dirtyDoc, preview: false, generation, token);
+                                    }
+                                    catch (OperationCanceledException)
+                                    {
+                                        // superseded before/while refining
+                                    }
+                                    finally
+                                    {
+                                        st.Completed = true;
+                                        ReleaseRev();
+                                    }
+                                }
+                            ),
+                            CancellationToken.None
+                        );
+                        refineScheduled = true; // refine now owns the pin release
+                    }
+                    finally
+                    {
+                        if (!refineScheduled)
+                            ReleaseRev();
+                    }
                 }
-                finally
-                {
-                    if (!refineScheduled)
-                        ReleaseRev();
-                }
-            }), CancellationToken.None);
+            ),
+            CancellationToken.None
+        );
     }
 
     private void RenderPass(
@@ -248,8 +260,11 @@ internal sealed class RenderDirector : IDisposable
         var options = new ParallelOptions { CancellationToken = ct, MaxDegreeOfParallelism = Environment.ProcessorCount };
         try
         {
-            CancellableParallel.For(0, tiles.Length, options, i =>
-                CompositeTileInto(rev, stamp, level, tiles[i], spec, buffer, stride, region, bpp, ct)
+            CancellableParallel.For(
+                0,
+                tiles.Length,
+                options,
+                i => CompositeTileInto(rev, stamp, level, tiles[i], spec, buffer, stride, region, bpp, ct)
             );
         }
         catch (AggregateException)

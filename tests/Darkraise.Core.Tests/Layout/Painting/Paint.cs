@@ -11,10 +11,19 @@ internal static class Paint
         string html,
         float width = 1280,
         float height = 800,
-        Func<HtmlElement, ImageSize?>? images = null
+        Func<HtmlElement, ImageSize?>? images = null,
+        ImageSize? background = null,
+        double devicePixelRatio = 1
     )
     {
-        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(html, width, height, images: images);
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            html,
+            width,
+            height,
+            images: images,
+            background: background,
+            devicePixelRatio: devicePixelRatio
+        );
         return (document, layout.Paint());
     }
 
@@ -39,7 +48,7 @@ internal static class Paint
         {
             if (ReferenceEquals(current, item))
                 return open;
-            if (current is PushClipItem or PushScrollItem or PushOpacityItem or PushTransformItem)
+            if (current is PushClipItem or PushScrollItem or PushOpacityItem or PushTransformItem or PushLayerItem)
                 open.Add(current);
             else if (current is PopItem)
                 open.RemoveAt(open.Count - 1);
@@ -53,7 +62,7 @@ internal static class Paint
         int depth = 0;
         foreach (DisplayItem item in list.Items)
         {
-            if (item is PushClipItem or PushScrollItem or PushOpacityItem or PushTransformItem)
+            if (item is PushClipItem or PushScrollItem or PushOpacityItem or PushTransformItem or PushLayerItem)
                 depth++;
             else if (item is PopItem)
             {

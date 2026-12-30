@@ -23,8 +23,10 @@ public sealed class VorbisConformanceTests
     public void The_set_is_registered_and_covers_the_required_behaviours()
     {
         var register = AssetRegister.Load(VerificationAssets.Path("register.json"));
-        Assert.Contains(register.Assets, asset =>
-            asset.Id == "conformance.vorbis" && asset.PathGlob == "conformance/vorbis/**" && asset.Storage == AssetStorage.Lfs
+        Assert.Contains(
+            register.Assets,
+            asset =>
+                asset.Id == "conformance.vorbis" && asset.PathGlob == "conformance/vorbis/**" && asset.Storage == AssetStorage.Lfs
         );
 
         var cases = Cases.Value.Values.ToList();

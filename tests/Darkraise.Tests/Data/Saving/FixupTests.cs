@@ -445,8 +445,9 @@ public sealed partial class FixupTests
         Apply(context, fresh, op);
         await context.SaveChangesAsync();
 
-        Assert.Contains(source.Parameters, parameters =>
-            parameters.SequenceEqual([(ScalarKind.Int32, (object?)7), (ScalarKind.Int32, 10)])
+        Assert.Contains(
+            source.Parameters,
+            parameters => parameters.SequenceEqual([(ScalarKind.Int32, (object?)7), (ScalarKind.Int32, 10)])
         );
         Assert.Equal(7, order.CustomerId);
         Assert.Equal(EntityState.Unchanged, context.Entry(order).State);
@@ -478,8 +479,9 @@ public sealed partial class FixupTests
         await context.SaveChangesAsync();
 
         Assert.Equal((8, 8), (settled.CustomerId, added.CustomerId));
-        Assert.Contains(source.Parameters, parameters =>
-            parameters.SequenceEqual([(ScalarKind.Int32, (object?)8), (ScalarKind.Int32, 10)])
+        Assert.Contains(
+            source.Parameters,
+            parameters => parameters.SequenceEqual([(ScalarKind.Int32, (object?)8), (ScalarKind.Int32, 10)])
         );
     }
 

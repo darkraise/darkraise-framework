@@ -34,6 +34,8 @@
     <Compile Include="..\..\samples\Darkraise.Remote.Sample\*.cs" Exclude="..\..\samples\Darkraise.Remote.Sample\Program.cs" LinkBase="Remote\Sample\Shared" />
     <Compile Include="..\..\samples\Darkraise.Remote.WindowsSample\*.cs" Exclude="..\..\samples\Darkraise.Remote.WindowsSample\Program.cs" LinkBase="Remote\Sample\App" />
     <Compile Include="..\Darkraise.Core.Tests\Remote\Sample\SampleServer.cs;..\Darkraise.Core.Tests\Remote\Sample\ScriptedTerminal.cs" LinkBase="Remote\Sample\Support" />
+    <Compile Include="..\..\samples\Shared\WebViewer\WebCapture.cs" Link="WebViewer\WebCapture.cs" />
+    <Compile Include="..\..\samples\Shared\WebViewer\WebScenario.cs" Link="WebViewer\WebScenario.cs" />
     <Compile Include="..\..\samples\Shared\WebViewer\WebViewerArguments.cs" Link="WebViewer\WebViewerArguments.cs" />
     <Compile Include="..\..\samples\Shared\WebViewer\WebViewerView.cs" Link="WebViewer\WebViewerView.cs" />
   </ItemGroup>
@@ -71,7 +73,7 @@
     <EmbeddedResource Include="Assets\solid.png" LogicalName="Darkraise.Win32UI.Tests.Assets.solid.png" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Per-Windows-build export hashes (ExportGoldenTests); re-recorded with DARKRAISE_IMAGING_EXPORT_GOLDENS=record. -->
+    <!-- Export hashes (ExportGoldenTests); re-recorded with DARKRAISE_IMAGING_EXPORT_GOLDENS=record. -->
     <None
       Include="Imaging/Formats/ExportGoldens.json"
       CopyToOutputDirectory="PreserveNewest"

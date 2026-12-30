@@ -727,8 +727,8 @@ public sealed class EngineDocumentCreatePort(EngineRuntime engine) : IDocumentCr
     )
     {
         ArgumentNullException.ThrowIfNull(read);
-        var content = read.Decoded.Surface
-            ?? throw new InvalidOperationException("The clipboard read carries no pixels to adopt.");
+        var content =
+            read.Decoded.Surface ?? throw new InvalidOperationException("The clipboard read carries no pixels to adopt.");
 
         // One import-colour rule for every source. Clipboard pixels are always untagged, so every policy
         // resolves to the working default with no warning — the value here is single-sourcing the rule.

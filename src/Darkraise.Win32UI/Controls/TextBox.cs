@@ -70,6 +70,50 @@ public partial class TextBox : Control, IFrameTickable
     public Func<int, bool>? KeyInterceptor { get; set; }
 
     /// <summary>
+    /// For a host that passes this field's keys on, as a WebView does with its live editor: asked with the virtual-key code
+    /// of every key after the window's preview hooks and before the field or its EDIT acts on it. True keeps the key from
+    /// both. The host drops the key's queued character itself (<see cref="Window.DropQueuedChar"/>).
+    /// </summary>
+    internal Func<int, bool>? HostKeyDown { get; set; }
+
+    /// <summary>Told of every key released in the field, for the host of <see cref="HostKeyDown"/>.</summary>
+    internal Action<int>? HostKeyUp { get; set; }
+
+    /// <summary>
+    /// Told of the pointer over the field in the field's coordinates, before the field acts on a press, for the host of
+    /// <see cref="HostKeyDown"/>. The answer to a press is whether the field acts on it too. It may dispose of the field.
+    /// </summary>
+    internal Func<HostPointerInput, bool>? HostPointer { get; set; }
+
+    /// <summary>
+    /// Whether the field is telling of a change from inside its EDIT's window procedure, so that the EDIT has to stay.
+    /// </summary>
+    internal bool IsReportingChange { get; private set; }
+
+    /// <summary>The first step of a key-down in the EDIT: true when the host took the key, or closed this field on it.</summary>
+    internal bool OfferKeyToHost(int vk) => HostKeyDown is { } host && (host(vk) || IsDisposed);
+
+    /// <summary>Ctrl+A in the field, whose host may keep it.</summary>
+    internal void SelectAllByKey(int vk)
+    {
+        if (!OfferKeyToHost(vk))
+            SelectAll();
+    }
+
+    /// <summary>
+    /// Ctrl+A in a native EDIT, which the message loop takes before the EDIT's subclass sees it. False for an EDIT that is
+    /// not a field's.
+    /// </summary>
+    internal static bool SelectAllInEdit(IntPtr edit, uint msg, nint wParam, IntPtr lParam)
+    {
+        if (!_editInstances.TryGetValue(edit, out var box))
+            return false;
+        NoteModifierKeyFromEdit(edit, msg, wParam, lParam);
+        box.SelectAllByKey((int)wParam);
+        return true;
+    }
+
+    /// <summary>
     /// Set by the WM_KEYDOWN branch immediately after a <see cref="KeyInterceptor"/> consumes
     /// Backspace, so the very next WM_CHAR — a synthetic 0x08 that TranslateMessage still queues
     /// regardless of the key-down's handled return value, the same "paired WM_CHAR" gotcha as Ctrl+V —
@@ -141,16 +185,7 @@ public partial class TextBox : Control, IFrameTickable
 
     internal static void NoteModifierKeyFromEdit(IntPtr hWnd, uint msg, nint wParam, IntPtr lParam)
     {
-        if (
-            msg
-                is not (
-                    NativeConstants.WM_KEYDOWN
-                    or NativeConstants.WM_KEYUP
-                    or NativeConstants.WM_SYSKEYDOWN
-                    or NativeConstants.WM_SYSKEYUP
-                )
-            || !_editInstances.TryGetValue(hWnd, out var owner)
-        )
+        if (Window.KeyDirection(msg) is null || !_editInstances.TryGetValue(hWnd, out var owner))
             return;
         NoteModifierKeyFromEdit(owner.OwnerWindow ?? owner.FindOwnerWindow(), msg, wParam, lParam);
     }
@@ -197,7 +232,21 @@ public partial class TextBox : Control, IFrameTickable
     internal static bool RoutePreviewKey(Window? window, uint msg, int vkOrChar) =>
         window is not null && (msg == NativeConstants.WM_CHAR ? window.SwallowChar() : window.DispatchKeyDownChord(vkOrChar));
 
-    private static IntPtr EditSubclassProc(IntPtr hWnd, uint msg, nint wParam, IntPtr lParam)
+    // Windows calls it: an exception ends here, as in the procedure of the framework's own windows (WindowClass).
+    internal static IntPtr EditSubclassProc(IntPtr hWnd, uint msg, nint wParam, IntPtr lParam)
+    {
+        try
+        {
+            return HandleEditMessage(hWnd, msg, wParam, lParam);
+        }
+        catch (Exception ex)
+        {
+            MessageLoop.HandleDispatchException(ex);
+            return IntPtr.Zero;
+        }
+    }
+
+    private static IntPtr HandleEditMessage(IntPtr hWnd, uint msg, nint wParam, IntPtr lParam)
     {
         NoteModifierKeyFromEdit(hWnd, msg, wParam, lParam);
 
@@ -227,7 +276,7 @@ public partial class TextBox : Control, IFrameTickable
             ownerWindow?.InputRouter?.DisarmAlt();
             owner._pendingEnterCharSwallow = false;
             int vk = (int)wParam;
-            if (RoutePreviewKey(ownerWindow, msg, vk))
+            if (RoutePreviewKey(ownerWindow, msg, vk) || owner.OfferKeyToHost(vk))
                 return IntPtr.Zero;
             if (vk == VkReturn)
             {
@@ -250,6 +299,10 @@ public partial class TextBox : Control, IFrameTickable
                 owner.SyncAndInvalidate();
                 return IntPtr.Zero;
             }
+        }
+        else if (msg == NativeConstants.WM_KEYUP && _editInstances.TryGetValue(hWnd, out var releasedOwner))
+        {
+            releasedOwner.HostKeyUp?.Invoke((int)wParam);
         }
         else if (
             msg == NativeConstants.WM_PASTE
@@ -279,10 +332,48 @@ public partial class TextBox : Control, IFrameTickable
         return CallEditProc(hWnd, msg, wParam, lParam);
     }
 
-    private static IntPtr CallEditProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam) =>
-        _editOrigProcs.TryGetValue(hWnd, out var orig) && orig != IntPtr.Zero
-            ? NativeMethods.CallWindowProcW(orig, hWnd, msg, wParam, lParam)
-            : NativeMethods.DefWindowProcW(hWnd, msg, wParam, lParam);
+    private static IntPtr CallEditProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
+    {
+        _editInstances.TryGetValue(hWnd, out var owner);
+        owner?.EnterEdit();
+        try
+        {
+            return _editOrigProcs.TryGetValue(hWnd, out var orig) && orig != IntPtr.Zero
+                ? NativeMethods.CallWindowProcW(orig, hWnd, msg, wParam, lParam)
+                : NativeMethods.DefWindowProcW(hWnd, msg, wParam, lParam);
+        }
+        finally
+        {
+            owner?.LeaveEdit();
+        }
+    }
+
+    private int _editDepth;
+    private bool _editChanged;
+
+    /// <summary>The EDIT begins to handle a message: what it changes is told once it is done.</summary>
+    internal void EnterEdit() => _editDepth++;
+
+    /// <summary>The EDIT is done with a message, or with one inside another.</summary>
+    internal void LeaveEdit()
+    {
+        if (--_editDepth > 0 || !_editChanged)
+            return;
+        _editChanged = false;
+        if (!IsDisposed)
+            OnEditChanged();
+    }
+
+    // A multi-line EDIT tells of the selection it takes out and again of the text it puts there, which is one change.
+    private void NoteEditChange()
+    {
+        if (_editDepth > 0)
+            _editChanged = true;
+        else
+            OnEditChanged();
+    }
+
+    private protected virtual void OnEditChanged() => SyncTextFromEdit();
 
     public TextBox()
     {
@@ -305,6 +396,9 @@ public partial class TextBox : Control, IFrameTickable
     /// silently replays a stale caret position from a previous session.
     /// </summary>
     private (int Start, int End)? _pendingSelection;
+
+    // The end the last selection this field made starts from, in the EDIT's own indices; -1 before the first.
+    private int _selectionAnchor = -1;
 
     /// <summary>Native EDIT control handle for keyboard forwarding.</summary>
     internal IntPtr NativeEditHandle => _editHandle;
@@ -348,22 +442,43 @@ public partial class TextBox : Control, IFrameTickable
         int lfStart = Math.Min(clampedStart, clampedEnd);
         int lfEnd = Math.Max(clampedStart, clampedEnd);
 
-        int selStart = ToNativeIndex(lfStart);
-        int selEnd = ToNativeIndex(lfEnd);
-
-        if (_editHandle != IntPtr.Zero)
-        {
-            SetEditSelection(selStart, selEnd);
-            _pendingSelection = null;
-        }
-        else
-        {
-            _pendingSelection = (selStart, selEnd);
-        }
+        SetNativeSelection(ToNativeIndex(lfStart), ToNativeIndex(lfEnd));
     }
 
-    private void SetEditSelection(int start, int end) =>
-        NativeMethods.SendMessage(_editHandle, NativeConstants.EM_SETSEL, start, end);
+    /// <summary>Selects the entire value.</summary>
+    public void SelectAll()
+    {
+        Select(0, _text.Length);
+        Invalidate();
+    }
+
+    private void SetNativeSelection(int start, int end)
+    {
+        _selectionAnchor = start;
+        _pendingSelection = _editHandle == IntPtr.Zero ? (start, end) : null;
+        if (_editHandle != IntPtr.Zero)
+            NativeMethods.SendMessage(_editHandle, NativeConstants.EM_SETSEL, (IntPtr)start, (IntPtr)end);
+    }
+
+    /// <summary>
+    /// Puts text in the place of the selection as typing does: undo takes it back, and <see cref="TextChanged"/> tells of it.
+    /// </summary>
+    internal void InsertText(string text)
+    {
+        if (IsReadOnly)
+            return;
+        if (_editHandle != IntPtr.Zero)
+        {
+            NativeMethods.SendMessage(_editHandle, NativeConstants.EM_REPLACESEL, (IntPtr)1, IsMultiline ? ToCrlf(text) : text);
+            SyncAndInvalidate();
+            return;
+        }
+        (int start, int end) = SelectedRange;
+        _text = _text[..start] + text + _text[end..];
+        Select(start + text.Length, 0);
+        ReportChange();
+        Invalidate();
+    }
 
     /// <summary>
     /// Translates an index over <see cref="Text"/> into the corresponding index in a multiline
@@ -392,9 +507,8 @@ public partial class TextBox : Control, IFrameTickable
     /// uses for its selection fill, exposed so a host composite (e.g. <see cref="TagsInput"/>'s Left/Right
     /// chip navigation) can read caret position without a live EDIT in tests. Raw <c>EM_GETSEL</c>
     /// values, in the native EDIT buffer's own index space — CRLF for a multiline field, unlike
-    /// <see cref="Select"/>'s LF-normalised <see cref="Text"/> space on the write side. No current
-    /// consumer reads this on a multiline field (<see cref="TagsInput"/>'s ghost field is
-    /// single-line, where the two spaces coincide), so there is no <c>ToLfIndex</c> companion yet.
+    /// <see cref="Select"/>'s LF-normalised <see cref="Text"/> space on the write side, in which
+    /// <see cref="SelectedRange"/> reads the same selection back.
     /// </summary>
     internal (int Start, int End) GetSelectionRange()
     {
@@ -411,6 +525,67 @@ public partial class TextBox : Control, IFrameTickable
         }
     }
 
+    // The selection in the EDIT's own indices, the queued one before the EDIT exists.
+    private (int Start, int End) NativeSelection => SelectionOverrideForTest ?? _pendingSelection ?? GetSelectionRange();
+
+    /// <summary>The selection in indices over <see cref="Text"/>, as <see cref="Select"/> takes them, the queued one before the EDIT exists.</summary>
+    internal (int Start, int End) SelectedRange
+    {
+        get
+        {
+            (int start, int end) = NativeSelection;
+            return (ToTextIndex(Math.Min(start, end)), ToTextIndex(Math.Max(start, end)));
+        }
+    }
+
+    /// <summary>Where the caret stands in <see cref="Text"/>: the end of the selection.</summary>
+    internal int CaretIndex => SelectedRange.End;
+
+    // A never-shown EDIT keeps its native caret at 0,0 whatever the selection, so a headless test supplies the point.
+    internal POINT? CaretPointForTest { get; set; }
+
+    // EM_GETSEL reports the selection sorted, so only the native caret shows which end moved. Where that tells nothing, it is
+    // the end opposite the one this field's last selection started from, while the selection still has that, else the higher.
+    private protected int MovingSelectionEnd(int selStart, int selEnd) =>
+        PickMovingEnd(NativeCaretIndex(), selStart, selEnd, _selectionAnchor);
+
+    // The low 16 bits of the index at the native caret, all that EM_CHARFROMPOS carries. -1 where there is none: the EDIT has
+    // a caret only while it holds keyboard focus, and names no character outside its client area, where a drag can take it.
+    private int NativeCaretIndex()
+    {
+        if (_editHandle == IntPtr.Zero)
+            return -1;
+        POINT pt;
+        if (CaretPointForTest is { } testPoint)
+            pt = testPoint;
+        else if (Window.NativeFocus() != _editHandle || !NativeMethods.GetCaretPos(out pt))
+            return -1;
+        var point = (IntPtr)(((pt.Y & 0xFFFF) << 16) | (pt.X & 0xFFFF));
+        int found = (int)NativeMethods.SendMessage(_editHandle, NativeConstants.EM_CHARFROMPOS, IntPtr.Zero, point);
+        return found == -1 ? -1 : found & 0xFFFF;
+    }
+
+    // An index is compared by its low 16 bits, so only a match with one of the ends alone settles it.
+    internal static int PickMovingEnd(int charLow16, int selStart, int selEnd, int anchor = -1)
+    {
+        bool atStart = charLow16 == (selStart & 0xFFFF);
+        bool atEnd = charLow16 == (selEnd & 0xFFFF);
+        if (atStart != atEnd)
+            return atStart ? selStart : selEnd;
+        return anchor == selEnd ? selStart : selEnd;
+    }
+
+    // The inverse of ToNativeIndex.
+    private int ToTextIndex(int nativeIndex)
+    {
+        if (!IsMultiline)
+            return Math.Min(nativeIndex, _text.Length);
+        int index = 0;
+        for (int native = 0; index < _text.Length && native < nativeIndex; index++)
+            native += _text[index] == '\n' && (index == 0 || _text[index - 1] != '\r') ? 2 : 1;
+        return index;
+    }
+
     /// <summary>Sync text from EDIT and repaint. Called after forwarding keyboard messages.</summary>
     internal void SyncAndInvalidate()
     {
@@ -425,7 +600,7 @@ public partial class TextBox : Control, IFrameTickable
     internal void SimulateTypedTextForTest(string text)
     {
         _text = text;
-        TextChanged?.Invoke(_text);
+        ReportChange();
         Invalidate();
     }
 
@@ -506,7 +681,27 @@ public partial class TextBox : Control, IFrameTickable
 
     internal bool PlaceholderVisible =>
         string.IsNullOrEmpty(_text) && !string.IsNullOrEmpty(Placeholder) && (!_editHasFocus || PlaceholderWhileFocused);
-    public int MaxLength { get; set; }
+    private int _maxLength;
+
+    /// <summary>The most characters the user can enter; 0, the default, sets no limit.</summary>
+    public int MaxLength
+    {
+        get => _maxLength;
+        set
+        {
+            if (_maxLength == value)
+                return;
+            _maxLength = value;
+            LimitText();
+        }
+    }
+
+    // Asked for 0 an EDIT takes the most it can hold; never asked, it stops at 32,767 characters.
+    internal void LimitText()
+    {
+        if (_editHandle != IntPtr.Zero)
+            NativeMethods.SendMessage(_editHandle, NativeConstants.EM_SETLIMITTEXT, (IntPtr)Math.Max(0, _maxLength), IntPtr.Zero);
+    }
 
     private bool _isReadOnly;
 
@@ -645,8 +840,32 @@ public partial class TextBox : Control, IFrameTickable
         }
     }
 
+    private HostTextStyle? _hostText;
+
+    /// <summary>The look a host gives the field's text; null for the field's own.</summary>
+    internal HostTextStyle? HostText
+    {
+        get => _hostText;
+        set
+        {
+            if (_hostText == value)
+                return;
+            _hostText = value;
+            OnTextFontChanged();
+        }
+    }
+
     /// <summary>The family the field's text is painted, measured and hit-tested in.</summary>
-    private protected string TextFontFamily => _mono ? ThemeTokens.FontFamilyMono : Tokens.FontFamily;
+    private protected string TextFontFamily => _hostText?.Family ?? (_mono ? ThemeTokens.FontFamilyMono : Tokens.FontFamily);
+
+    private protected float TextFontSize => _hostText?.Size ?? Tokens.FontSizeMd;
+
+    private protected int TextFontStyle => _hostText?.FontStyle ?? 0;
+
+    private protected Color TextColor => _hostText?.Color ?? Tokens.Foreground;
+
+    // The gap between the content box and the text on each side.
+    private int TextInset => _hostText is null ? InnerTextPadding : 0;
 
     private protected virtual void OnTextFontChanged()
     {
@@ -975,10 +1194,7 @@ public partial class TextBox : Control, IFrameTickable
         // Apply a caret/selection queued by Select() before this EDIT existed — creation-order
         // counterpart to the initial window text passed to CreateWindowExW above.
         if (_pendingSelection is { } pending)
-        {
-            SetEditSelection(pending.Start, pending.End);
-            _pendingSelection = null;
-        }
+            SetNativeSelection(pending.Start, pending.End);
 
         // Register for message routing in retained mode
         if (IsVisualNode && OwnerWindow is { } router)
@@ -994,8 +1210,7 @@ public partial class TextBox : Control, IFrameTickable
         // Apply dark/light theme to the EDIT for themed selection highlight colors
         ApplyEditTheme();
 
-        if (MaxLength > 0)
-            NativeMethods.SendMessage(_editHandle, NativeConstants.EM_SETLIMITTEXT, (IntPtr)MaxLength, IntPtr.Zero);
+        LimitText();
 
         UpdateEditFont();
     }
@@ -1007,8 +1222,9 @@ public partial class TextBox : Control, IFrameTickable
 
         FreeEditFont();
 
-        var fontSize = Tokens.FontSizeMd;
-        var weight = Tokens.FontWeightNormal;
+        float fontSize = MathF.Round(TextFontSize);
+        int weight = _hostText is { } host ? host.FontStyle >> 16 : Tokens.FontWeightNormal;
+        uint italic = (TextFontStyle & 2) != 0 ? 1u : 0u;
 
         _editFont = NativeMethods.CreateFontW(
             -(int)fontSize,
@@ -1016,7 +1232,7 @@ public partial class TextBox : Control, IFrameTickable
             0,
             0,
             weight,
-            0,
+            italic,
             0,
             0,
             NativeConstants.DEFAULT_CHARSET,
@@ -1052,7 +1268,7 @@ public partial class TextBox : Control, IFrameTickable
             }
             case NativeConstants.WM_COMMAND when HighWord(wParam) == NativeConstants.EN_CHANGE:
             {
-                SyncTextFromEdit();
+                NoteEditChange();
                 return IntPtr.Zero;
             }
             case NativeConstants.WM_COMMAND when HighWord(wParam) == NativeConstants.EN_UPDATE:
@@ -1066,6 +1282,19 @@ public partial class TextBox : Control, IFrameTickable
         return base.HandleMessage(msg, wParam, lParam);
     }
 
+    private void ReportChange()
+    {
+        IsReportingChange = true;
+        try
+        {
+            TextChanged?.Invoke(_text);
+        }
+        finally
+        {
+            IsReportingChange = false;
+        }
+    }
+
     private void SyncTextFromEdit()
     {
         if (_editHandle == IntPtr.Zero)
@@ -1076,7 +1305,7 @@ public partial class TextBox : Control, IFrameTickable
         if (len == 0)
         {
             _text = "";
-            TextChanged?.Invoke(_text);
+            ReportChange();
             Invalidate();
             return;
         }
@@ -1112,7 +1341,7 @@ public partial class TextBox : Control, IFrameTickable
         // The EDIT stores CRLF; the public value uses bare LF. Single-line text has neither.
         _text = IsMultiline ? raw.Replace("\r\n", "\n") : raw;
 
-        TextChanged?.Invoke(_text);
+        ReportChange();
         Invalidate();
     }
 
@@ -1146,20 +1375,43 @@ public partial class TextBox : Control, IFrameTickable
     private const float ScrollLeadMargin = 8f;
     private float _scrollX;
 
+    // The text as it is painted, measured and hit-tested: a password's dots, else the value in the case a host shows it in.
+    private string DisplayText =>
+        IsPassword && !string.IsNullOrEmpty(_text) ? new string(PasswordChar, _text.Length) : HostText?.Shown(_text) ?? _text;
+
+    // The space a host puts after each character of the text shown.
+    private float SpacingOf(string displayText) => HostText?.SpacingOf(displayText) ?? 0f;
+
+    // The width of a part of the text shown. The space after its last character counts, as on a web page.
+    private float ShownWidth(IDrawingContext ctx, string part, float spacing, float room)
+    {
+        float width = ctx.MeasureText(part, TextFontFamily, TextFontSize, TextFontStyle, room).Width;
+        return spacing == 0 ? width : width + spacing * SpacedLine.CharactersIn(part);
+    }
+
+    // A control squeezed below its minimum size (e.g. the DockPane collapsed under this
+    // TextBox) can drive padding + affix width past the available content width. MeasureText
+    // now clamps a negative maxWidth at its own boundary, but flooring the width here too keeps
+    // every downstream consumer (SetClip's int cast in paint, the caret/selection math) in the
+    // same non-negative domain instead of relying solely on the measurer to paper over it.
+    private float TextRoom(Layout.Rectangle content) => MathF.Max(0f, content.Width - TextInset * 2 - ClearReserve);
+
+    // Whether a host moves the text off its left edge, which text that has scrolled is past.
+    private bool IsAligned => _scrollX == 0 && HostText is { Align: > 0 };
+
+    // How far into its room the text starts: before it by the scroll, or where a host aligns text of this width.
+    private float TextStart(float room, float width) => _scrollX > 0 ? -_scrollX : HostText?.Offset(room, width) ?? 0f;
+
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
-        var padding = InnerTextPadding;
+        var padding = TextInset;
         float textX = contentArea.X + padding;
-        // A control squeezed below its minimum size (e.g. the DockPane collapsed under this
-        // TextBox) can drive padding + affix width past the available content width. MeasureText
-        // now clamps a negative maxWidth at its own boundary, but flooring textW here too keeps
-        // every downstream consumer (SetClip's int cast below, the caret/selection math) in the
-        // same non-negative domain instead of relying solely on the measurer to paper over it.
-        float textW = MathF.Max(0f, contentArea.Width - padding * 2 - ClearReserve);
-        var fontSize = Tokens.FontSizeMd;
-
-        // Display text — mask with PasswordChar for password mode
-        string displayText = IsPassword && !string.IsNullOrEmpty(_text) ? new string(PasswordChar, _text.Length) : _text;
+        float textW = TextRoom(contentArea);
+        float fontSize = TextFontSize;
+        int fontStyle = TextFontStyle;
+        string displayText = DisplayText;
+        float spacing = SpacingOf(displayText);
+        float WidthOf(string part) => ShownWidth(ctx, part, spacing, textW);
 
         // Placeholder
         if (PlaceholderVisible)
@@ -1182,31 +1434,16 @@ public partial class TextBox : Control, IFrameTickable
         }
 
         // Get selection range from the offscreen EDIT
-        int selStart = 0,
-            selEnd = 0;
-        if (SelectionOverrideForTest is { } selOverride)
-        {
-            (selStart, selEnd) = selOverride;
-        }
-        else if (_editHandle != IntPtr.Zero)
-        {
-            unsafe
-            {
-                int s = 0,
-                    e = 0;
-                NativeMethods.SendMessage(_editHandle, NativeConstants.EM_GETSEL, (IntPtr)(&s), (IntPtr)(&e));
-                selStart = s;
-                selEnd = e;
-            }
-        }
+        (int selStart, int selEnd) = GetSelectionRange();
 
         bool hasSelection = _editHasFocus && selStart != selEnd;
-        int caretPos = selEnd; // caret rides the moving end of the selection
+        // The caret rides the moving end of the selection.
+        int caretPos = hasSelection ? MovingSelectionEnd(selStart, selEnd) : selEnd;
 
         if (hasSelection && selStart > selEnd)
             (selStart, selEnd) = (selEnd, selStart);
 
-        float lineH = ctx.MeasureText("M", TextFontFamily, fontSize, 0, textW).Height;
+        float lineH = ctx.MeasureText("M", TextFontFamily, fontSize, fontStyle, textW).Height;
         float textY = contentArea.Y + (contentArea.Height - lineH) / 2f;
 
         const float caretW = 1.5f;
@@ -1214,7 +1451,7 @@ public partial class TextBox : Control, IFrameTickable
         if (_editHasFocus && !string.IsNullOrEmpty(displayText) && caretPos > 0)
         {
             string beforeCaret = displayText[..Math.Min(caretPos, displayText.Length)];
-            caretOffset = ctx.MeasureText(beforeCaret, TextFontFamily, fontSize, 0, textW).Width;
+            caretOffset = WidthOf(beforeCaret);
         }
 
         // Horizontal scroll keeps the caret inside the visible content area; the offset shifts
@@ -1226,7 +1463,7 @@ public partial class TextBox : Control, IFrameTickable
         }
         else
         {
-            float fullW = ctx.MeasureText(displayText, TextFontFamily, fontSize, 0, textW).Width;
+            float fullW = WidthOf(displayText);
             if (caretOffset - _scrollX > textW - caretW)
                 _scrollX = caretOffset - (textW - caretW);
             else if (caretOffset < _scrollX)
@@ -1234,7 +1471,9 @@ public partial class TextBox : Control, IFrameTickable
             _scrollX = Math.Clamp(_scrollX, 0f, Math.Max(0f, fullW + caretW - textW));
         }
 
-        float drawX = textX - _scrollX;
+        float alignedW = IsAligned && !string.IsNullOrEmpty(displayText) ? WidthOf(displayText) : 0f;
+        float drawX = textX + TextStart(textW, alignedW);
+        float caretX = Math.Min(drawX + caretOffset, Math.Max(textX, textX + textW - caretW));
         // This guard is NOT redundant with the MeasureText boundary clamp: SetClip is fed by this
         // method's own textW, never by the measurer, so that clamp (a by-value maxWidth argument
         // inside MeasureText) cannot reach it under any circumstance. Without this Math.Max, a
@@ -1254,8 +1493,8 @@ public partial class TextBox : Control, IFrameTickable
                 string before = displayText[..Math.Min(selStart, displayText.Length)];
                 string selected = displayText[Math.Min(selStart, displayText.Length)..Math.Min(selEnd, displayText.Length)];
 
-                float beforeW = before.Length > 0 ? ctx.MeasureText(before, TextFontFamily, fontSize, 0, textW).Width : 0;
-                float selectedW = ctx.MeasureText(selected, TextFontFamily, fontSize, 0, textW).Width;
+                float beforeW = before.Length > 0 ? WidthOf(before) : 0;
+                float selectedW = WidthOf(selected);
 
                 ctx.FillRectangle(drawX + beforeW, textY, selectedW, lineH, Tokens.TextSelectionFill);
             }
@@ -1264,30 +1503,44 @@ public partial class TextBox : Control, IFrameTickable
             // The earlier 3-segment renderer left a 1px overlap at each boundary because every
             // segment was drawn with width = measured + 1 to keep DirectWrite from clipping the
             // trailing glyph.
-            ctx.DrawText(
-                displayText,
-                TextFontFamily,
-                fontSize,
-                0,
-                Tokens.Foreground,
-                drawX,
-                contentArea.Y,
-                textW + _scrollX,
-                contentArea.Height,
-                hAlign: 0,
-                vAlign: 1
-            );
+            void DrawShown(string part, float partX, float partW) =>
+                ctx.DrawText(
+                    part,
+                    TextFontFamily,
+                    fontSize,
+                    fontStyle,
+                    TextColor,
+                    partX,
+                    contentArea.Y,
+                    partW,
+                    contentArea.Height,
+                    hAlign: 0,
+                    vAlign: 1
+                );
+
+            if (spacing == 0)
+            {
+                DrawShown(displayText, drawX, textW + _scrollX);
+            }
+            else
+            {
+                // A drawing context has no spacing of its own. The scroll keeps the caret of a field with the focus in view.
+                float left = textX - drawX;
+                int inView = _editHasFocus ? caretPos : 0;
+                foreach ((string character, float at) in new SpacedLine(displayText, WidthOf).Between(left, left + textW, inView))
+                    DrawShown(character, drawX + at, textW);
+            }
         }
 
         if (_editHasFocus)
-            UpdateImeCaret(new RectangleF(drawX + caretOffset, textY, caretW, lineH));
+            UpdateImeCaret(new RectangleF(caretX, textY, caretW, lineH));
 
         // Blinking caret. Visibility is driven by the Window-managed shared
         // blink timer (RegisterCaretBlinker on focus gain) — paint just reads
         // the current state. The earlier code self-invalidated each paint,
         // which produced a render-driven CPU loop.
         if (_editHasFocus && !hasSelection && (OwnerWindow?.CaretBlinkVisible ?? true))
-            ctx.FillRectangle(drawX + caretOffset, textY, caretW, lineH, Tokens.Foreground);
+            ctx.FillRectangle(caretX, textY, caretW, lineH, TextColor);
 
         ctx.ResetClip();
 
@@ -1394,10 +1647,11 @@ public partial class TextBox : Control, IFrameTickable
             return;
         }
 
-        var padding = Tokens.SpacingSm;
-        var border = 1;
-        var innerW = Width - 2 * (border + padding);
-        var innerH = Height - 2 * (border + padding);
+        // There is no frame around a host's text. At least a pixel stays, because the EDIT names the character only at a point
+        // inside it (NativeCaretIndex).
+        int inset = HostText is null ? 1 + Tokens.SpacingSm : 0;
+        int innerW = Math.Max(1, Width - 2 * inset);
+        int innerH = Math.Max(1, Height - 2 * inset);
 
         // Place EDIT offscreen (-9999) so it's functional but invisible.
         // D2D renders the text, selection, and caret in OnPaintContent.
@@ -1457,6 +1711,7 @@ public partial class TextBox : Control, IFrameTickable
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
+        HostPointer?.Invoke(new HostPointerInput(HostPointerKind.Leave));
         if (_clearHovered)
         {
             _clearHovered = false;
@@ -1472,15 +1727,22 @@ public partial class TextBox : Control, IFrameTickable
     private long _prevClickTime;
     private int _lastClickX;
     private int _lastClickY;
-    private int _dragAnchor = -1; // char index where drag started; -1 = not dragging
+    private int _dragAnchor = -1; // char index the drag selects from; -1 = none
     private bool _isDragging;
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
+        bool acts = HostPointer?.Invoke(new HostPointerInput(HostPointerKind.Down, button, x, y)) ?? true;
+        if (!acts || IsDisposed)
+            return;
 
         if (button == MouseButton.Right)
         {
+            // The menu takes the mouse, and with it the release of a button that is still down.
+            if (HasMouseCapture)
+                ReleaseMouseCapture();
+            OnMouseCaptureLost();
             ShowEditContextMenu();
             return;
         }
@@ -1494,6 +1756,15 @@ public partial class TextBox : Control, IFrameTickable
             return;
         }
 
+        PressAt(x, y);
+    }
+
+    /// <summary>
+    /// What a press of the primary button does to the text: it places the caret, or selects as a double or triple click, and
+    /// begins a drag. A host calls it for a press beside the field that is the field's all the same.
+    /// </summary>
+    internal void PressAt(int x, int y)
+    {
         int charIndex = CharIndexFromPoint(x, y);
         long now = Environment.TickCount64;
 
@@ -1503,52 +1774,119 @@ public partial class TextBox : Control, IFrameTickable
         bool isTriple = (now - _prevClickTime < 900) && near;
         bool isDouble = !isTriple && (now - _lastClickTime < 500) && near;
 
-        _prevClickTime = _lastClickTime;
-        _lastClickTime = now;
-        _lastClickX = x;
-        _lastClickY = y;
+        NoteClick(now, x, y);
 
-        if (isTriple)
+        if (isTriple || isDouble)
         {
-            // Triple-click: select all
-            NativeMethods.SendMessage(_editHandle, NativeConstants.EM_SETSEL, IntPtr.Zero, (IntPtr)(-1));
-            _isDragging = false;
-        }
-        else if (isDouble)
-        {
-            // Double-click: select word
-            if (!string.IsNullOrEmpty(_text))
-            {
-                int ws = Math.Min(charIndex, _text.Length),
-                    we = ws;
-                while (ws > 0 && !char.IsWhiteSpace(_text[ws - 1]))
-                    ws--;
-                while (we < _text.Length && !char.IsWhiteSpace(_text[we]))
-                    we++;
-                NativeMethods.SendMessage(_editHandle, NativeConstants.EM_SETSEL, (IntPtr)ws, (IntPtr)we);
-            }
+            // Triple-click: select the paragraph; double-click: select the word
+            int at = ToTextIndex(charIndex);
+            (int start, int end) = isTriple ? ParagraphAt(at) : WordAt(at);
+            Select(start, end - start);
             _isDragging = false;
         }
         else
         {
             // Single click: place caret and start drag
-            NativeMethods.SendMessage(_editHandle, NativeConstants.EM_SETSEL, (IntPtr)charIndex, (IntPtr)charIndex);
-            _dragAnchor = charIndex;
-            _isDragging = true;
+            StartDrag(InputState.IsKeyDown(VkShift) ? SelectionAnchor() : charIndex, charIndex);
         }
 
+        CaptureForHost();
         Invalidate();
+    }
+
+    // The host hears of the pointer and of the release from outside the field too. Another field does without: a popover
+    // brings it the pointer itself, and takes the capture back from the window at once.
+    private void CaptureForHost()
+    {
+        if (HostPointer is not null)
+            CaptureMouse();
+    }
+
+    /// <summary>
+    /// Goes on with a press at a point of a host's field that began before the field was there: the pointer selects from the
+    /// caret the host placed, unless it selected text, and the next press there is a double click.
+    /// </summary>
+    internal void TakePress(int x, int y)
+    {
+        NoteClick(Environment.TickCount64, x, y);
+        (int start, int end) = SelectedRange;
+        // By this field's own measure, as the moves that follow: the slightest one then selects nothing.
+        _dragAnchor = _editHandle == IntPtr.Zero ? ToNativeIndex(start) : CharIndexFromPoint(x, y);
+        _isDragging = start == end;
+        CaptureForHost();
+    }
+
+    /// <summary>Ends a press of the primary button, also for a host that hears of the release in the field's place.</summary>
+    internal void EndPress()
+    {
+        _isDragging = false;
+        if (HasMouseCapture)
+            ReleaseMouseCapture();
+    }
+
+    private void NoteClick(long now, int x, int y)
+    {
+        _prevClickTime = _lastClickTime;
+        _lastClickTime = now;
+        _lastClickX = x;
+        _lastClickY = y;
+    }
+
+    private void StartDrag(int anchor, int charIndex)
+    {
+        SetNativeSelection(anchor, charIndex);
+        _dragAnchor = anchor;
+        _isDragging = true;
+    }
+
+    // The end of the selection that stays when a press with Shift extends it.
+    private int SelectionAnchor()
+    {
+        (int start, int end) = NativeSelection;
+        (int low, int high) = (Math.Min(start, end), Math.Max(start, end));
+        return MovingSelectionEnd(low, high) == high ? low : high;
+    }
+
+    private (int Start, int End) WordAt(int index)
+    {
+        int start = index;
+        int end = index;
+        while (start > 0 && !char.IsWhiteSpace(_text[start - 1]))
+            start--;
+        while (end < _text.Length && !char.IsWhiteSpace(_text[end]))
+            end++;
+        return (start, end);
+    }
+
+    // The text up to a line break and the break itself: all the text of a single line.
+    private (int Start, int End) ParagraphAt(int index)
+    {
+        if (!IsMultiline)
+            return (0, _text.Length);
+        int start = index == 0 ? 0 : _text.LastIndexOf('\n', index - 1) + 1;
+        int end = _text.IndexOf('\n', index);
+        return (start, end < 0 ? _text.Length : end + 1);
     }
 
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
         base.OnMouseUp(button, x, y);
+        if (button == MouseButton.Left)
+            EndPress();
+        HostPointer?.Invoke(new HostPointerInput(HostPointerKind.Up, button, x, y));
+    }
+
+    protected internal override void OnMouseCaptureLost()
+    {
+        base.OnMouseCaptureLost();
         _isDragging = false;
+        HostPointer?.Invoke(new HostPointerInput(HostPointerKind.Cancel));
     }
 
     protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
+        HostPointer?.Invoke(new HostPointerInput(HostPointerKind.Move, X: x, Y: y));
 
         if (ShowClearButton && !_isDragging)
         {
@@ -1561,11 +1899,13 @@ public partial class TextBox : Control, IFrameTickable
             }
         }
 
-        if (!_isDragging || _dragAnchor < 0)
+        if (!_isDragging || _dragAnchor < 0 || IsDisposed)
             return;
 
-        int charIndex = CharIndexFromPoint(x, y);
-        NativeMethods.SendMessage(_editHandle, NativeConstants.EM_SETSEL, (IntPtr)_dragAnchor, (IntPtr)charIndex);
+        SetNativeSelection(_dragAnchor, CharIndexFromPoint(x, y));
+        // Past the edge of a text area its lines follow the pointer.
+        if (IsMultiline && (y < 0 || y >= Height) && _editHandle != IntPtr.Zero)
+            NativeMethods.SendMessage(_editHandle, NativeConstants.EM_SCROLLCARET, IntPtr.Zero, IntPtr.Zero);
         Invalidate();
     }
 
@@ -1606,7 +1946,7 @@ public partial class TextBox : Control, IFrameTickable
 
         Window.TakeNativeFocus(_editHandle); // target this field for the clipboard/selection commands
 
-        var (selStart, selEnd) = GetSelectionRange();
+        (int selStart, int selEnd) = GetSelectionRange();
         bool hasSelection = selStart != selEnd;
         bool hasText = !string.IsNullOrEmpty(_text);
 
@@ -1641,11 +1981,7 @@ public partial class TextBox : Control, IFrameTickable
             {
                 Text = "Select All",
                 IsEnabled = hasText,
-                Command = new Darkraise.Mvvm.RelayCommand(() =>
-                {
-                    NativeMethods.SendMessage(_editHandle, NativeConstants.EM_SETSEL, IntPtr.Zero, (IntPtr)(-1));
-                    Invalidate();
-                }),
+                Command = new Darkraise.Mvvm.RelayCommand(SelectAll),
             }
         );
 
@@ -1667,17 +2003,25 @@ public partial class TextBox : Control, IFrameTickable
     /// TextBox ignores <paramref name="y"/>; <see cref="Textarea"/> overrides this to resolve the
     /// clicked line before measuring the column.
     /// </summary>
-    protected virtual int CharIndexFromPoint(int x, int y) =>
-        GetCharIndexFromX(x - LocalContentBox().X - InnerTextPadding + _scrollX);
-
-    private int GetCharIndexFromX(float clickX)
+    protected virtual int CharIndexFromPoint(int x, int y)
     {
-        if (string.IsNullOrEmpty(_text) || clickX <= 0)
+        string displayText = DisplayText;
+        if (string.IsNullOrEmpty(displayText))
             return 0;
+        var box = LocalContentBox();
+        float room = TextRoom(box);
+        float spacing = SpacingOf(displayText);
+        using var measuring = new MeasuringDrawingContext();
+        float WidthOf(string part) => ShownWidth(measuring, part, spacing, room);
+
+        // Not what the last paint found: a press can come before the first one.
+        float alignedW = IsAligned ? WidthOf(displayText) : 0f;
+        float clickX = x - box.X - TextInset - TextStart(room, alignedW);
+        if (spacing != 0)
+            return new SpacedLine(displayText, WidthOf).IndexAt(clickX);
         // DWrite's HitTestPoint resolves the click in a single layout pass —
         // replacing the prior O(N²) per-character substring measurement loop.
-        string display = IsPassword ? new string(PasswordChar, _text.Length) : _text;
-        return DWriteTextMeasurer.Instance.HitTestPoint(display, TextFontFamily, Tokens.FontSizeMd, 0, clickX, 0f);
+        return DWriteTextMeasurer.Instance.HitTestPoint(displayText, TextFontFamily, TextFontSize, TextFontStyle, clickX, 0f);
     }
 
     public override Size MeasureOverride(Size available)

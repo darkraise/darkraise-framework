@@ -16,7 +16,7 @@ WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
 LINUX_RUNNER = "ubuntu-24.04"
 CONCURRENCY_GROUP = (
     "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}"
-    "-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.scenes }}-${{ inputs.scenes_args }}"
+    "-${{ inputs.bench_rows }}-${{ inputs.bench_mode }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.scenes }}-${{ inputs.scenes_args }}"
     "-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.webview }}-${{ inputs.rest }}-${{ (inputs.fuzz != '' || inputs.bench) && github.run_id || '' }}"
 )
 REFERENCES_IF = "github.event_name != 'push' && inputs.references != ''"
@@ -52,14 +52,16 @@ TEXT_SEEDS = [
     'if [ "$FUZZ" = text-paragraph ]; then seeds=(--seeds tests/assets/verification/fuzz/text-paragraph/seeds); fi',
 ]
 # The legs of data-jit and data-aot: each leg's provider, its servers and the Category=Database total of the full build
-# on them, which the build with that provider alone must reach too.
+# on them, which the build with that provider alone must reach too. SQLite needs no server: its leg runs the server-less
+# checks that remain in a build with that driver alone.
 LINUX_DATA_LEGS = {
     "postgres": ("postgres", "postgres-14,postgres-18", "698"),
     "mysql": ("mysql", "mysql-8.4,mysql-9.7", "640"),
     "sqlserver-2022": ("sqlserver", "sqlserver-2022", "315"),
     "sqlserver-2025": ("sqlserver", "sqlserver-2025", "315"),
+    "sqlite": ("sqlite", "", "13"),
 }
-LEG = re.compile(r"^          - \{ leg: ([\w-]+), provider: (\w+), servers: '([^']+)', minimum: (\d+) \}$")
+LEG = re.compile(r"^          - \{ leg: ([\w-]+), provider: (\w+), servers: '([^']*)', minimum: (\d+) \}$")
 FUZZ_IF = "github.event_name != 'push' && inputs.fuzz != ''"
 REFERENCES_PATTERN = "^[a-z0-9-]+(:verify)?$"
 POOL_GATES = "${{ inputs.corpus && 'commit,nightly,milestone' || 'commit' }}"
@@ -69,7 +71,7 @@ CORPUS_STEP_IF = "${{ !cancelled() && steps.build.outcome == 'success' }}"
 LFS_INCLUDE ="$(python3 tools/lfs-include.py ${{ inputs.corpus && '--all' || '--gate commit' }})"
 COMMIT_LFS_INCLUDE = '$(python3 tools/lfs-include.py --gate commit)'
 FRAMEWORK_LFS_INCLUDE = "$(python3 tools/lfs-include.py --asset conformance.vorbis)"
-SHARD_TEST = "Test (${{ matrix.shard }}/4)"
+SHARD_TEST = "Test (${{ matrix.shard }}/6)"
 
 
 def read(name):
@@ -354,14 +356,14 @@ class WorkflowTests(unittest.TestCase):
         )
 
     def test_simple_encode_formats_get_a_dotnet_host(self):
-        # The five simple encode corpora write their outputs through tools/conformance/simple-encode-host.
+        # The five simple encode corpora and tiff-encode write their outputs through tools/conformance/simple-encode-host.
         job_steps = steps(jobs(read("ci.yml"))["references"])
         dotnet = [step for step in job_steps if any("uses: ./.github/actions/setup-dotnet" in line for line in step)]
         conditions = [line.strip() for step in dotnet for line in step if line.strip().startswith(("- if:", "if:"))]
         self.assertEqual(
             conditions[1:],
             ["- if: contains(fromJSON('[\"bmp-encode\", \"ico-encode\", \"tga-encode\", \"pnm-encode\","
-             " \"qoi-encode\"]'), steps.value.outputs.format)",
+             " \"qoi-encode\", \"tiff-encode\"]'), steps.value.outputs.format)",
              # The metadata rewrite cases run through tools/conformance/metadata-rewrite-host.
              "- if: steps.value.outputs.format == 'metadata-rewrite' || steps.value.outputs.format == 'metadata-raw'"],
         )
@@ -498,7 +500,7 @@ class WorkflowTests(unittest.TestCase):
         for assembly in ("Darkraise.Tests", "Darkraise.Acceptance.Tests"):
             self.assertIn(f"dotnet tests/{assembly}/bin/Release/net10.0/{assembly}.dll", conformance)
         # The serving memory measures run in their own job; inside this step they pushed Darkraise.Tests past its hour.
-        for category in ("Timing", "Corpus", "Database", "ServingMemory"):
+        for category in ("Timing", "Corpus", "Database", "ServingMemory", "SqliteFaults"):
             self.assertEqual(2, conformance.count(f'--filter-not-trait "Category={category}"'), category)
         summary = next(text for text in texts if text.startswith("      - name: Summary\n"))
         self.assertIn("--suite corpus=test-results/corpus", summary)
@@ -553,7 +555,7 @@ class WorkflowTests(unittest.TestCase):
         body = jobs(read("ci.yml"))["bench"]
         self.assertEqual(job_value(body, "if"), BENCH_IF)
         self.assertEqual(job_value(body, "runs-on"), LINUX_RUNNER)
-        self.assertEqual(job_value(body, "timeout-minutes"), "45")
+        self.assertEqual(job_value(body, "timeout-minutes"), "300")
         first = steps(body)[0]
         self.assertIn(f"if: {BENCH_REFUSAL_IF}", [line.strip() for line in first])
         script = step_script(first)
@@ -924,6 +926,35 @@ class BenchJobTests(unittest.TestCase):
         group = next(line for line in top_level_block(read("ci.yml"), "concurrency") if line.strip().startswith("group:"))
         self.assertIn("(inputs.fuzz != '' || inputs.bench) && github.run_id", group)
 
+    def test_bench_mode_input(self):
+        blocks = re.findall(r"\n      bench_mode:\n((?:        .*\n)+)", "\n".join(top_level_block(read("ci.yml"), "on")) + "\n")
+        self.assertEqual(len(blocks), 2, "workflow_dispatch and workflow_call each declare it")
+        for block in blocks:
+            self.assertIn("type: string", block)
+            self.assertIn("default: ''", block)
+        readers = [line.strip() for step in self.steps for line in step if "inputs.bench_mode" in line]
+        self.assertEqual(readers, ["BENCH_MODE: ${{ inputs.bench_mode }}"] * 3)
+        check = self.step_with("- name: Validate the bench mode value")
+        self.assertLess(self.steps.index(check), self.texts.index("\n".join(self.step_with("run.py --tools"))))
+        for value, ok in (("", True), ("settle", True), ("Settle", False), ("settle --out x", False), ("$(id)", False),
+                          ("settle\nclaims", False), ("--old", False), ("settle2", False)):
+            with self.subTest(value):
+                proc = subprocess.run(["bash", "-c", step_script(check)], env={"BENCH_MODE": value, "PATH": os.environ["PATH"]},
+                                      capture_output=True, text=True, timeout=30)
+                self.assertEqual(proc.returncode == 0, ok, proc.stdout + proc.stderr)
+        # The plan refuses a wrong word before the publish and the servers.
+        for command in ("--plan", "--managed"):
+            step = "\n".join(self.step_with(f"python3 tools/benchmarks/run.py {command}"))
+            self.assertIn("BENCH_MODE: ${{ inputs.bench_mode }}", step)
+            self.assertIn('--mode "$BENCH_MODE"', step)
+
+    def test_bench_time_limit_ends_before_the_job(self):
+        limit = int(job_value(jobs(read("ci.yml"))["bench"], "timeout-minutes"))
+        for command in ("--plan", "--managed"):
+            step = "\n".join(self.step_with(f"python3 tools/benchmarks/run.py {command}"))
+            self.assertEqual(re.findall(r"--minutes (\d+)", step), ["240"], step)
+        self.assertLess(240, limit)
+
     def test_bench_servers_steps(self):
         plan = self.step_with("python3 tools/benchmarks/run.py --plan")
         self.assertIn("id: plan", [line.strip() for line in plan])
@@ -1020,6 +1051,10 @@ class FuzzJobTests(unittest.TestCase):
             fetch,
         )
         self.assertIn(
+            'if [ "$FUZZ" = tiff-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.tiff)"; fi',
+            fetch,
+        )
+        self.assertIn(
             'if [ "$FUZZ" = png-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.png)"; fi', fetch
         )
         self.assertIn(
@@ -1050,6 +1085,8 @@ class FuzzJobTests(unittest.TestCase):
             'if [ "$FUZZ" = av1-frame ]; then seeds=(--seeds tests/assets/verification/fuzz/av1-frame/seeds); fi',
             'if [ "$FUZZ" = heic-decode ]; then seeds=(--seeds tests/assets/verification/conformance/heic/cases --seeds tests/assets/verification/fuzz/heic-decode/seeds); fi',
             'if [ "$FUZZ" = hevc-stream ]; then seeds=(--seeds tests/assets/verification/fuzz/hevc-stream/seeds); fi',
+            'if [ "$FUZZ" = tiff-decode ]; then seeds=(--seeds tests/assets/verification/conformance/tiff/cases --seeds tests/assets/verification/fuzz/tiff-decode/seeds); fi',
+            'if [ "$FUZZ" = ccitt-fax ]; then seeds=(--seeds tests/assets/verification/fuzz/ccitt-fax/seeds); fi',
             'if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases --seeds tests/assets/verification/fuzz/png-decode/seeds); fi',
             'if [ "$FUZZ" = jpeg-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg/cases); fi',
             'if [ "$FUZZ" = jxl-decode ]; then seeds=(--seeds tests/assets/verification/fuzz/jxl-decode/seeds); fi',
@@ -1166,12 +1203,13 @@ class DatabaseServersTests(unittest.TestCase):
                 start_at, start = linux["Start database servers"]
                 self.assertIn("        id: data-servers", start)
                 self.assertIn(f"        if: {self.START_IF}", start)
-                # A data job's leg starts its provider's servers alone; the sample job runs the sample on every server.
+                # A data job's leg starts its provider's servers alone, the sqlite leg none; the sample job runs the sample
+                # on every server.
                 selected = "" if job == "data-sample" else " ${SERVERS//,/ }"
-                self.assertEqual(
-                    [line for line in step_script(start).splitlines() if line],
-                    ["tools/ci-tool-check.sh openssl", f"python3 tools/data/servers.py up {self.SERVERS_FILE}{selected}"],
-                )
+                expected = ["tools/ci-tool-check.sh openssl", f"python3 tools/data/servers.py up {self.SERVERS_FILE}{selected}"]
+                if selected:
+                    expected.insert(0, 'if [ -z "$SERVERS" ]; then echo "this leg needs no server"; exit 0; fi')
+                self.assertEqual([line for line in step_script(start).splitlines() if line], expected)
                 if selected:
                     self.assertIn("          SERVERS: ${{ matrix.servers }}", start)
                 builds = [at for name, (at, _) in linux.items() if name == "Build" or name.startswith("Publish ")]
@@ -1210,8 +1248,12 @@ class DatabaseServersTests(unittest.TestCase):
         self.assertIn("--minimum-expected-tests ${{ matrix.minimum }}", data)
         self.assertIn("--timeout 600s", data)
         self.assertIn('--results-directory "$GITHUB_WORKSPACE/test-results/data"', data)
-        self.assertIn("          DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json", data_lines)
+        self.assertIn(
+            "          DARKRAISE_DATA_SERVERS: ${{ matrix.servers != '' && format('{0}/data-servers.json', runner.temp) || '' }}",
+            data_lines,
+        )
         self.assertIn("          DARKRAISE_DATA_REQUIRE: ${{ matrix.servers }}", data_lines)
+        self.assertIn("          DARKRAISE_DATA_DRIVERS: ${{ matrix.provider }}", data_lines)
 
         native = self.named_steps(job_with_step("Data tests (NativeAOT)"))["Data tests (NativeAOT)"][1]
         holders = (data_lines, native, *windows_server_steps())
@@ -1236,17 +1278,18 @@ class LinuxDataTests(unittest.TestCase):
 
         check_step = selection["Data driver selection"][1]
         check = " ".join(" ".join(check_step[check_step.index("        run: >-") + 1 :]).split())
-        for build in ("default", "postgres", "mysql", "sqlserver"):
+        for build in ("default", "postgres", "mysql", "sqlserver", "sqlite"):
             self.assertIn(f'--{build} "$RUNNER_TEMP/', check)
             self.assertIn(f"--{build}-binary ", check)
 
         # Between them the legs start every Compose service, each of its own provider.
         with open(os.path.join(ROOT, "tools", "data", "compose.yml"), encoding="utf-8") as f:
             services = json.load(f)["services"]
-        started = [service for _, servers, _ in LINUX_DATA_LEGS.values() for service in servers.split(",")]
+        started = [service for _, servers, _ in LINUX_DATA_LEGS.values() for service in servers.split(",") if service]
         self.assertEqual(sorted(services), sorted(started))
+        self.assertEqual(["sqlite"], [leg for leg, (_, servers, _) in LINUX_DATA_LEGS.items() if not servers])
         for provider, servers, _ in LINUX_DATA_LEGS.values():
-            for service in servers.split(","):
+            for service in filter(None, servers.split(",")):
                 self.assertEqual(provider, services[service]["labels"]["darkraise.provider"])
         for job in ("data-jit", "data-aot"):
             body = jobs(read("portable-tests.yml"))[job]
@@ -1259,6 +1302,40 @@ class LinuxDataTests(unittest.TestCase):
         publish_jobs = jobs(read("publish.yml"))
         self.assertIn("    uses: ./.github/workflows/portable-tests.yml", publish_jobs["portable"])
         self.assertIn("      database: true", publish_jobs["portable"])
+
+
+class SqliteReferenceJobTests(unittest.TestCase):
+    NAME = "SQLite reference and fault tests"
+
+    def test_the_job_runs_the_reference_tests_and_the_fault_matrix_against_the_pinned_tool(self):
+        body = jobs(read("portable-tests.yml"))["sqlite-reference"]
+        self.assertEqual(body, job_with_step(self.NAME))
+        self.assertEqual(job_value(body, "if"), "${{ inputs.only == '' || inputs.only == 'rest' }}")
+        self.assertEqual(job_value(body, "timeout-minutes"), "12")
+        named = DatabaseServersTests.named_steps(body)
+        run_at, run = named[self.NAME]
+        self.assertEqual(named["Build"][0] + 1, run_at)
+        script = step_script(run)
+        lines = [line.strip() for line in script.splitlines()]
+        # An export of a command substitution would hide a failed fetch, and the tests would skip.
+        self.assertEqual(
+            ['DARKRAISE_SQLITE3="$(python3 tools/data/sqlite_reference.py fetch)"', "export DARKRAISE_SQLITE3"], lines[:2]
+        )
+        self.assertIn('--filter "(Category=SqliteReference|Category=SqliteFaults)&Category!=Timing"', script)
+        self.assertRegex(script, r"--minimum-expected-tests 25\d ")
+        self.assertIn('--results-directory "$GITHUB_WORKSPACE/test-results/sqlite-reference"', script)
+        self.assertGreater(named["Summary"][0], run_at)
+        self.assertIn("--suite sqlite-reference=test-results/sqlite-reference", "\n".join(named["Summary"][1]))
+
+    def test_no_other_step_runs_the_fault_matrix(self):
+        portable = read("portable-tests.yml")
+        shard = "\n".join(DatabaseServersTests.named_steps(job_with_step(SHARD_TEST))[SHARD_TEST][1])
+        macos = "\n".join(DatabaseServersTests.named_steps(jobs(portable)["macos"])["Test"][1])
+        for name, text in (("shards", shard), ("macos", macos)):
+            self.assertEqual(2, text.count('--filter-not-trait "Category=SqliteFaults"'), name)
+        windows = DatabaseServersTests.named_steps(jobs(read("ci.yml"))["windows"])
+        for name in ("SQLite engine tests", "Core tests"):
+            self.assertIn("--exclude-trait Category=SqliteFaults", "\n".join(windows[name][1]), name)
 
 
 class DataSampleStepTests(unittest.TestCase):
@@ -1308,6 +1385,7 @@ class DataAotStepsTests(unittest.TestCase):
         "Publish the data test app with PostgreSQL only",
         "Publish the data test app with MySQL only",
         "Publish the data test app with SQL Server only",
+        "Publish the data test app with SQLite only",
         "Data driver selection",
         "Data tests (NativeAOT)",
         "Data runs agree",
@@ -1344,12 +1422,13 @@ class DataAotStepsTests(unittest.TestCase):
     def test_linux_publishes_each_provider_alone_and_checks_the_maps(self):
         linux = self.linux("Data driver selection")
         self.assertNotIn("Publish the data test app without a driver", linux)
-        for name in self.NAMES[1:5]:
+        for name in self.NAMES[1:6]:
             self.assertIn(name, linux)
         default_at, default = linux["Publish the data test app for the map"]
         postgres_at, postgres = linux["Publish the data test app with PostgreSQL only"]
         mysql_at, mysql = linux["Publish the data test app with MySQL only"]
         sqlserver_at, sqlserver = linux["Publish the data test app with SQL Server only"]
+        sqlite_at, sqlite = linux["Publish the data test app with SQLite only"]
         check_at, check = linux["Data driver selection"]
         self.assertEqual(
             [line for line in step_script(default).splitlines() if line][2:],
@@ -1359,6 +1438,7 @@ class DataAotStepsTests(unittest.TestCase):
             ("postgres", postgres, "data-aot"),
             ("mysql", mysql, "data-aot-postgres"),
             ("sqlserver", sqlserver, "data-aot-mysql"),
+            ("sqlite", sqlite, "data-aot-sqlserver"),
         ):
             with self.subTest(build=build):
                 self.assertIn(f"        id: data-aot-{build}", step)
@@ -1367,7 +1447,7 @@ class DataAotStepsTests(unittest.TestCase):
                     [line for line in step_script(step).splitlines() if line],
                     [self.PUBLISH_ONE.format(build), f'cp {self.MAP} "$RUNNER_TEMP/data-aot-{build}.map.xml"'],
                 )
-        self.assertIn("        if: ${{ !cancelled() && steps.data-aot-sqlserver.outcome == 'success' }}", check)
+        self.assertIn("        if: ${{ !cancelled() && steps.data-aot-sqlite.outcome == 'success' }}", check)
         self.assertEqual(
             " ".join(" ".join(check[check.index("        run: >-") + 1 :]).split()),
             "python3 tools/data/map_check.py"
@@ -1376,10 +1456,13 @@ class DataAotStepsTests(unittest.TestCase):
             ' --postgres-binary "$RUNNER_TEMP/data-aot-postgres/darkraise-data-tests"'
             ' --mysql "$RUNNER_TEMP/data-aot-mysql.map.xml" --mysql-binary "$RUNNER_TEMP/data-aot-mysql/darkraise-data-tests"'
             ' --sqlserver "$RUNNER_TEMP/data-aot-sqlserver.map.xml"'
-            ' --sqlserver-binary "$RUNNER_TEMP/data-aot-sqlserver/darkraise-data-tests"',
+            ' --sqlserver-binary "$RUNNER_TEMP/data-aot-sqlserver/darkraise-data-tests"'
+            ' --sqlite "$RUNNER_TEMP/data-aot-sqlite.map.xml"'
+            ' --sqlite-binary "$RUNNER_TEMP/data-aot-sqlite/darkraise-data-tests"',
         )
         self.assertEqual(
-            [default_at + 1, default_at + 2, default_at + 3, default_at + 4], [postgres_at, mysql_at, sqlserver_at, check_at]
+            [default_at + 1, default_at + 2, default_at + 3, default_at + 4, default_at + 5],
+            [postgres_at, mysql_at, sqlserver_at, sqlite_at, check_at],
         )
         self.assertNotIn("Start database servers", linux)
         for body in jobs(read("portable-tests.yml")).values():
@@ -1521,7 +1604,7 @@ class DataAotStepsTests(unittest.TestCase):
         self.assertEqual(len(run_lines), 1)
         self.assertIn("darkraise-data-tests.exe", run_lines[0])
         self.assertIn("--results", run_lines[0])
-        self.assertRegex(run_lines[0], r"--minimum-expected-tests 13(\s|'|$)")
+        self.assertRegex(run_lines[0], r"--minimum-expected-tests 19(\s|'|$)")
         for step in steps(body):
             self.assertNotIn("DARKRAISE_DATA_", "\n".join(step))
             if step[0] == "      - name: Data test app (no server)":
@@ -1909,7 +1992,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
 
         publish = self.text(named, "Publish the framework tests")
         self.assertIn("        id: core-tests-publish", publish)
-        self.assertIn("        timeout-minutes: 15", publish)
+        self.assertIn("        timeout-minutes: 20", publish)
         self.assertIn("          RunAnalyzers: false", publish)
         self.assertIn(
             "dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r ${{ matrix.rid }}"
@@ -1947,6 +2030,15 @@ class FrameworkTestsStepsTests(unittest.TestCase):
             self.text(named, "Summary"),
         )
 
+    def test_the_windows_job_runs_the_sqlite_engine_tests_against_the_reference_tool(self):
+        windows = self.named("windows", "ci.yml")
+        self.assertEqual(windows["Build"][0] + 1, windows["SQLite engine tests"][0])
+        step = self.text(windows, "SQLite engine tests")
+        self.assertIn('DARKRAISE_SQLITE3="$(python tools/data/sqlite_reference.py fetch)"', step)
+        self.assertIn('"FullyQualifiedName~Darkraise.Tests.Data.Drivers.Sqlite"', step)
+        self.assertIn("--exclude-trait Category=SqliteFaults", step)
+        self.assertIn('--suite sqlite="$GITHUB_WORKSPACE/test-results/sqlite"', self.text(windows, "Summary"))
+
     def test_the_windows_job_runs_both_core_hosts(self):
         windows = self.named("windows", "ci.yml")
         core = self.text(windows, "Core tests")
@@ -1955,6 +2047,13 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         self.assertEqual(["tests", "framework", "acceptance"], programs)
         self.assertIn('--trx "$GITHUB_WORKSPACE/test-results/core"', core)
         self.assertIn('--suite core="$GITHUB_WORKSPACE/test-results/core"', self.text(windows, "Summary"))
+
+    def test_the_windows_job_keeps_its_results_after_a_green_run(self):
+        # An epic's Verify reads named Windows tests from the uploaded TRX, so a green run keeps it too.
+        upload = self.text(self.named("windows", "ci.yml"), "Upload test results")
+        self.assertIn("if: always()", upload)
+        self.assertIn("path: test-results", upload)
+        self.assertIn("retention-days: 7", upload)
 
 
 class FrameworkAgreeTests(unittest.TestCase):

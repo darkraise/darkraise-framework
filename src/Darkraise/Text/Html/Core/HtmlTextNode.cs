@@ -20,8 +20,9 @@ public sealed class HtmlTextNode : HtmlNode
         get => _text;
         set
         {
+            var old = _text;
             _text = value;
-            Observer?.CharacterDataChanged(this);
+            Observer?.CharacterDataChanged(this, old);
         }
     }
 

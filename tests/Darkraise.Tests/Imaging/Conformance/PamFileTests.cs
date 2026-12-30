@@ -61,6 +61,29 @@ public sealed class PamFileTests
         }
     }
 
+    [Theory]
+    [InlineData(255)]
+    [InlineData(65535)]
+    public void Reads_an_8_and_a_16_bit_LAB_file(int maxval)
+    {
+        int bytes = maxval > 255 ? 2 : 1;
+        byte[] samples = [.. Enumerable.Range(1, 6 * bytes).Select(i => (byte)(i * 17))];
+        var path = WriteTemp(Header(depth: "DEPTH 3", maxval: $"MAXVAL {maxval}", tupltype: "TUPLTYPE LAB"), samples);
+        try
+        {
+            var pam = PamFile.Read(path, out string tuple);
+            Assert.Equal("LAB", tuple);
+            Assert.Equal((2, 1, 3), (pam.Width, pam.Height, pam.Channels));
+            Assert.Equal(bytes == 2 ? BitDepth.Sixteen : BitDepth.Eight, pam.Depth);
+            Assert.Equal(bytes == 2 ? (17 << 8) | 34 : 17, pam.SampleAt(0, 0, 0));
+            Assert.Equal(bytes == 2 ? (187 << 8) | 204 : 102, pam.SampleAt(1, 0, 2));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     public static TheoryData<string, string> RefusedHeaders =>
         new()
         {

@@ -161,15 +161,18 @@ public class FocusRingSweepTests
         [typeof(CascadeSelect)] = One(() => new CascadeSelect()),
         [typeof(Chart)] = One(PopulatedChart),
         [typeof(CheckBox)] = One(() => new CheckBox { Text = "Check" }),
+        [typeof(ClipTimeline)] = One(() => new ClipTimeline()),
         [typeof(CodeDisplay)] = One(() => new CodeDisplay()),
         [typeof(Collapsible)] =
         [
-            ("titled", () =>
-                new Collapsible
-                {
-                    Title = "Pane",
-                    Content = new Panel { Height = 10 },
-                }
+            (
+                "titled",
+                () =>
+                    new Collapsible
+                    {
+                        Title = "Pane",
+                        Content = new Panel { Height = 10 },
+                    }
             ),
             ("untitled", () => new Collapsible { Content = new Panel { Height = 10 } }),
         ],
@@ -326,6 +329,7 @@ public class FocusRingSweepTests
         [typeof(SidebarSection)] = "a layout container; its items are SidebarItem, swept through it",
         [typeof(Skeleton)] = NoTabStop,
         [typeof(SpacerControl)] = NoTabStop,
+        [typeof(SpectrogramView)] = NoTabStop,
         [typeof(Spinner)] = NoTabStop,
         [typeof(Stat)] = NoTabStop,
         [typeof(StatusBar)] = NoTabStop,

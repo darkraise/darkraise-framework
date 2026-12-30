@@ -20,7 +20,7 @@ WINDOWS_SAMPLE = "samples/Darkraise.Remote.WindowsSample/Darkraise.Remote.Window
 REMOTE = {"tools", "test-remote", "framework-jit", "framework-aot", "framework-agree", "aot-app"}
 REMOTE |= {"remote", "remote-sample", "remote-windows", "remote-sample-windows"}
 DATA = {"data-jit", "data-aot", "data-agree", "data-selection", "data-sample"}
-REST = {"tools", "test", "framework-coverage", "webview"} | DATA
+REST = {"tools", "test", "framework-coverage", "webview", "sqlite-reference"} | DATA
 # Measured only on master: a Remote change cannot move it, and alone it takes up to 34 minutes.
 MASTER_ONLY = {"serving-memory"}
 # The tool tests of other areas (imaging, data, benchmarks, scenes, captures, assets). A file moves here only when it reads

@@ -65,6 +65,10 @@ function main(argv) {
     }
   }
   const scripts = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".js") && f !== PRELUDE).sort() : [];
+  if (scripts.length === 0) {
+    console.error(`no scripts in ${dir}`);
+    process.exit(2);
+  }
   let failed = 0;
   for (const file of scripts) {
     const out = join(dir, `${basename(file, ".js")}.expected.txt`);
@@ -80,7 +84,7 @@ function main(argv) {
       writeFileSync(out, text);
       console.log(`${file}: wrote ${basename(out)}`);
     } else if (!existsSync(out) || readFileSync(out, "utf8") !== text) {
-      console.error(`${file}: ${basename(out)} ${existsSync(out) ? "differs from Node's output" : "is missing"}`);
+      console.error(`${file}: ${basename(out)} ${existsSync(out) ? `differs from the output of Node ${process.versions.node}` : "is missing"}`);
       failed++;
     } else {
       console.log(`${file}: same`);

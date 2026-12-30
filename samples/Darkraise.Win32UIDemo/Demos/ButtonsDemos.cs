@@ -181,7 +181,8 @@ internal static class ButtonsDemos
                 new DisabledPrimaryLookSample(),
                 new Label
                 {
-                    Text = "Rest the pointer on the buttons: the app's theme is Neutral until it leaves, so the second row turns grey.",
+                    Text =
+                        "Rest the pointer on the buttons: the app's theme is Neutral until it leaves, so the second row turns grey.",
                     TextColor = ThemeColor.Muted,
                     Wrap = true,
                 }

@@ -16,7 +16,15 @@ public sealed class EncodeConformanceTests
     private const string PngFormat = "png-encode";
     private const string GifFormat = "gif-encode";
     private const string WebPFormat = "webp-encode";
-    private static readonly string[] SimpleFormats = ["bmp-encode", "ico-encode", "tga-encode", "pnm-encode", "qoi-encode"];
+    private static readonly string[] SimpleFormats =
+    [
+        "bmp-encode",
+        "ico-encode",
+        "tga-encode",
+        "pnm-encode",
+        "qoi-encode",
+        "tiff-encode",
+    ];
 
     private static readonly ConformanceGates Gates = ConformanceGates.Parse(
         Environment.GetEnvironmentVariable("DARKRAISE_CONFORMANCE_GATES")
@@ -188,6 +196,8 @@ public sealed class EncodeConformanceTests
 
     public static IEnumerable<TheoryDataRow<string>> QoiCases() => SimpleCases("qoi-encode");
 
+    public static IEnumerable<TheoryDataRow<string>> TiffCases() => SimpleCases("tiff-encode");
+
     [Theory]
     [MemberData(nameof(BmpCases))]
     public void Bmp_encodes_to_its_recorded_hash(string id) => SimpleEncodesToItsRecordedHash("bmp-encode", id);
@@ -207,6 +217,11 @@ public sealed class EncodeConformanceTests
     [Theory]
     [MemberData(nameof(QoiCases))]
     public void Qoi_encodes_to_its_recorded_hash(string id) => SimpleEncodesToItsRecordedHash("qoi-encode", id);
+
+    // generate.py tiff-encode found libtiff reading every one of these outputs without a message.
+    [Theory]
+    [MemberData(nameof(TiffCases))]
+    public void Tiff_encodes_to_its_recorded_hash(string id) => SimpleEncodesToItsRecordedHash("tiff-encode", id);
 
     private static string SimpleDirectory(string format) => VerificationAssets.Path(Path.Combine("conformance", format));
 
@@ -232,7 +247,7 @@ public sealed class EncodeConformanceTests
 
         byte[] actual = corpus.Encode(directory, row, Registry);
 
-        string hash = SimpleEncodeCorpus.Hash(actual);
+        string hash = SimpleEncodeCorpus.Hash(actual, row.HashMode);
         Assert.True(hash == row.Sha256, $"{row.Id}: hash {hash} of {actual.Length} bytes, recorded {row.Sha256}");
     }
 

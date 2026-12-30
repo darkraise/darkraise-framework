@@ -255,8 +255,8 @@ internal static partial class QueryTranslator
             out EntityElement? row
         )
         {
-            IReadOnlyList<RuntimeProperty> ownerKey = skip?.ForeignKey.PrincipalKey.Properties
-                ?? navigation!.ForeignKey!.PrincipalKey.Properties;
+            IReadOnlyList<RuntimeProperty> ownerKey =
+                skip?.ForeignKey.PrincipalKey.Properties ?? navigation!.ForeignKey!.PrincipalKey.Properties;
             return NavigationNumbered(
                 [.. ownerKey.Select(property => owner.Columns[property.Index])],
                 navigation,

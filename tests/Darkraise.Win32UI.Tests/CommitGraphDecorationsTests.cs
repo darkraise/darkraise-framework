@@ -473,8 +473,9 @@ public sealed class CommitGraphDecorationsTests
         var subject = Assert.Single(ctx.Texts, x => x.Text == "plain subject 0");
         Assert.Equal(texts, ctx.Texts.Count);
         Assert.True(subject.W >= 30f, $"the subject has {subject.W} px");
-        Assert.All(ctx.Texts.Where(x => x != subject), x =>
-            Assert.True(subject.X + subject.W <= x.X, $"the subject runs into {x.Text}")
+        Assert.All(
+            ctx.Texts.Where(x => x != subject),
+            x => Assert.True(subject.X + subject.W <= x.X, $"the subject runs into {x.Text}")
         );
     }
 

@@ -50,14 +50,18 @@ internal static class AvifRows
                 streams.Add(new MemoryStream());
             }
 
-            double[] times = BenchProtocol.Time(warmup, passes, () =>
-            {
-                for (int i = 0; i < buffers.Count; i++)
+            double[] times = BenchProtocol.Time(
+                warmup,
+                passes,
+                () =>
                 {
-                    streams[i].SetLength(0);
-                    codec.Encode([new EncodeFrame(buffers[i])], streams[i], encoderOptions, CancellationToken.None);
+                    for (int i = 0; i < buffers.Count; i++)
+                    {
+                        streams[i].SetLength(0);
+                        codec.Encode([new EncodeFrame(buffers[i])], streams[i], encoderOptions, CancellationToken.None);
+                    }
                 }
-            });
+            );
 
             long[] bytesOut = [.. streams.Select(s => s.Length)];
             List<ReadOnlyMemory<byte>> files =
@@ -105,13 +109,17 @@ internal static class AvifRows
                 files.Add(ByteSource.FromMemory(stream.ToArray()));
             }
 
-            double[] times = BenchProtocol.Time(warmup, passes, () =>
-            {
-                CodecRowHelpers.DisposeAll(decoded);
-                decoded.Clear();
-                foreach (IByteSource file in files)
-                    decoded.Add(registry.DecodeToBuffer(file, target: PixelFormat.Rgba8));
-            });
+            double[] times = BenchProtocol.Time(
+                warmup,
+                passes,
+                () =>
+                {
+                    CodecRowHelpers.DisposeAll(decoded);
+                    decoded.Clear();
+                    foreach (IByteSource file in files)
+                        decoded.Add(registry.DecodeToBuffer(file, target: PixelFormat.Rgba8));
+                }
+            );
 
             return new RowResult(times, Checksum.Of(decoded), null);
         }

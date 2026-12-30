@@ -264,9 +264,8 @@ public static class AnimationOps
             {
                 int node = chain.Pop();
                 int parent = model.Nodes[node].Parent;
-                Quaternion local = (
-                    model.Nodes[node].Rest ?? ModelGeometry.TryDecompose(model.Nodes[node].LocalTransform)
-                )?.Rotation
+                Quaternion local =
+                    (model.Nodes[node].Rest ?? ModelGeometry.TryDecompose(model.Nodes[node].LocalTransform))?.Rotation
                     ?? Quaternion.Identity;
                 result[node] =
                     (uint)parent < (uint)count && state[parent] == 2

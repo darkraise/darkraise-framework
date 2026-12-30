@@ -1,0 +1,2 @@
+:nth-child(2n+1 of .a),  :empty:target:scope {}
+

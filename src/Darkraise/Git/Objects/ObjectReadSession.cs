@@ -261,7 +261,8 @@ public sealed class ObjectReadSession : IDisposable
             loose = null;
             return true;
         }
-        loose = ReadLoose(baseId)
+        loose =
+            ReadLoose(baseId)
             ?? throw new InvalidDataException($"Delta base {ObjectId.ToHex(baseId)} for '{pack.PackPath}' is missing.");
         return false;
     }

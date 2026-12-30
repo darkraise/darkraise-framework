@@ -11,8 +11,9 @@ public sealed class JsonRpcConnectionTests
     public async Task Request_IsAnsweredWithTheHandlersResult()
     {
         await using var pair = new Pair(JsonRpcFraming.NewlineDelimited);
-        pair.Server.OnRequest("add", (parameters, _) =>
-            Task.FromResult<JsonNode?>(parameters!["a"]!.GetValue<int>() + parameters["b"]!.GetValue<int>())
+        pair.Server.OnRequest(
+            "add",
+            (parameters, _) => Task.FromResult<JsonNode?>(parameters!["a"]!.GetValue<int>() + parameters["b"]!.GetValue<int>())
         );
         pair.Start();
 
@@ -37,8 +38,9 @@ public sealed class JsonRpcConnectionTests
     public async Task Request_MapsHandlerFailuresToErrorObjects()
     {
         await using var pair = new Pair(JsonRpcFraming.NewlineDelimited);
-        pair.Server.OnRequest("bad", (_, _) =>
-            throw new JsonRpcException(JsonRpcErrorCodes.InvalidParams, "no", new JsonObject { ["why"] = "x" })
+        pair.Server.OnRequest(
+            "bad",
+            (_, _) => throw new JsonRpcException(JsonRpcErrorCodes.InvalidParams, "no", new JsonObject { ["why"] = "x" })
         );
         pair.Server.OnRequest("crash", (_, _) => throw new InvalidOperationException("boom"));
         pair.Start();
@@ -65,11 +67,14 @@ public sealed class JsonRpcConnectionTests
     {
         await using var pair = new Pair(JsonRpcFraming.NewlineDelimited);
         var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        pair.Server.OnNotification("note", (parameters, _) =>
-        {
-            received.TrySetResult(parameters!["text"]!.GetValue<string>());
-            return Task.CompletedTask;
-        });
+        pair.Server.OnNotification(
+            "note",
+            (parameters, _) =>
+            {
+                received.TrySetResult(parameters!["text"]!.GetValue<string>());
+                return Task.CompletedTask;
+            }
+        );
         pair.Start();
 
         await pair.Client.SendNotificationAsync("note", new JsonObject { ["text"] = "hi" }, TestTimeout.Token);
@@ -82,17 +87,23 @@ public sealed class JsonRpcConnectionTests
     {
         await using var pair = new Pair(JsonRpcFraming.NewlineDelimited);
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        pair.Server.OnRequest("wait", async context =>
-        {
-            started.TrySetResult();
-            await Task.Delay(Timeout.Infinite, context.CancellationToken);
-            return null;
-        });
-        pair.Server.OnNotification("$/cancelRequest", (parameters, _) =>
-        {
-            pair.Server.CancelIncomingRequest(parameters!["id"], suppressResponse: false);
-            return Task.CompletedTask;
-        });
+        pair.Server.OnRequest(
+            "wait",
+            async context =>
+            {
+                started.TrySetResult();
+                await Task.Delay(Timeout.Infinite, context.CancellationToken);
+                return null;
+            }
+        );
+        pair.Server.OnNotification(
+            "$/cancelRequest",
+            (parameters, _) =>
+            {
+                pair.Server.CancelIncomingRequest(parameters!["id"], suppressResponse: false);
+                return Task.CompletedTask;
+            }
+        );
         pair.Start();
 
         var pending = pair.Client.SendRequestAsync("wait", null, TestTimeout.Token);

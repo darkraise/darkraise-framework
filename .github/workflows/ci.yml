@@ -37,7 +37,11 @@ on:
         type: boolean
         default: false
       bench_rows:
-        description: The bench rows to run (ids or prefixes ending in *, comma-separated; empty runs every row).
+        description: The bench rows to run (ids or prefixes ending in *, comma-separated; data rows of one provider a run).
+        type: string
+        default: ''
+      bench_mode:
+        description: What the bench run does instead of measuring (a --mode of tools/benchmarks/run.py, such as settle; empty measures).
         type: string
         default: ''
       bench_build:
@@ -73,7 +77,7 @@ on:
         type: string
         default: ''
       webview:
-        description: Capture every static webview page with the NativeAOT viewer and compare its pixels with Chrome's on windows-latest.
+        description: Capture every variant of the webview pages with the NativeAOT viewer and compare its pixels with Chrome's on windows-latest.
         type: boolean
         default: false
       rest:
@@ -105,7 +109,11 @@ on:
         type: boolean
         default: false
       bench_rows:
-        description: The bench rows to run (ids or prefixes ending in *, comma-separated; empty runs every row).
+        description: The bench rows to run (ids or prefixes ending in *, comma-separated; data rows of one provider a run).
+        type: string
+        default: ''
+      bench_mode:
+        description: What the bench run does instead of measuring (a --mode of tools/benchmarks/run.py, such as settle; empty measures).
         type: string
         default: ''
       bench_build:
@@ -141,7 +149,7 @@ on:
         type: string
         default: ''
       webview:
-        description: Capture every static webview page with the NativeAOT viewer and compare its pixels with Chrome's on windows-latest.
+        description: Capture every variant of the webview pages with the NativeAOT viewer and compare its pixels with Chrome's on windows-latest.
         type: boolean
         default: false
       rest:
@@ -163,7 +171,7 @@ permissions:
 # run id, so a second campaign never cancels a running one, nor a second measurement of the same rows the first. A
 # scenes, captures or webview dispatch names its input and its arguments, so it has a group of its own.
 concurrency:
-  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.scenes }}-${{ inputs.scenes_args }}-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.webview }}-${{ inputs.rest }}-${{ (inputs.fuzz != '' || inputs.bench) && github.run_id || '' }}"
+  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.bench_rows }}-${{ inputs.bench_mode }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.scenes }}-${{ inputs.scenes_args }}-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.webview }}-${{ inputs.rest }}-${{ (inputs.fuzz != '' || inputs.bench) && github.run_id || '' }}"
   cancel-in-progress: true
 
 jobs:
@@ -199,12 +207,24 @@ jobs:
         id: build
         run: dotnet build "${{ matrix.target }}" --no-restore -c Release
 
+      # The SQLite engine's tests against the pinned reference sqlite3, in a step of their own so that their result
+      # stands apart from the Core tests step; the full fault matrix (Category=SqliteFaults) runs on Linux only. They are in
+      # the program that the part `core` builds.
+      - name: SQLite engine tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.part == 'core' }}
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          DARKRAISE_SQLITE3="$(python tools/data/sqlite_reference.py fetch)"
+          export DARKRAISE_SQLITE3
+          tools/test.sh --project core --no-build -c Release "FullyQualifiedName~Darkraise.Tests.Data.Drivers.Sqlite" --exclude-trait Category=SqliteFaults --trx "$GITHUB_WORKSPACE/test-results/sqlite"
+
       # Wall-clock gates (Category=Timing) are calibrated to a dev machine; hosted runners are
       # ~2x slower and fail them without any regression. They still run locally via tools/test.sh.
       # The limit is below the job's, so that a program that hangs is named by tools/test.sh before the job is cut off.
       - name: Core tests
         shell: bash
-        run: tools/test.sh --project core --program ${{ matrix.program }} --timeout 900 --no-build -c Release --exclude-trait Category=Timing --trx "$GITHUB_WORKSPACE/test-results/core"
+        run: tools/test.sh --project core --program ${{ matrix.program }} --timeout 900 --no-build -c Release --exclude-trait Category=Timing --exclude-trait Category=SqliteFaults --trx "$GITHUB_WORKSPACE/test-results/core"
 
       # SystemFontDependent goldens were pinned from a Windows-shipped font, whose outlines and hinting
       # differ between Windows builds, so hosted runners legitimately render other pixels; they run on the
@@ -229,6 +249,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           suites=(--suite core="$GITHUB_WORKSPACE/test-results/core")
+          if [ "${{ matrix.part }}" = core ]; then suites+=(--suite sqlite="$GITHUB_WORKSPACE/test-results/sqlite"); fi
           if [ "${{ matrix.part }}" = solution ]; then
             suites+=(--suite win32ui="$GITHUB_WORKSPACE/test-results/win32ui")
             suites+=(--suite editor="$GITHUB_WORKSPACE/test-results/editor")
@@ -288,11 +309,11 @@ jobs:
         if: ${{ !cancelled() && matrix.part == 'aot' }}
         run: dotnet publish samples/Darkraise.Data.Sample/Darkraise.Data.Sample.csproj -c Release -r win-x64 -o "${{ runner.temp }}/data-sample"
 
-      # No database server is announced to this step, so the app runs its 13 server-less rows and reports two skipped results.
+      # No database server is announced to this step, so the app runs its 19 server-less rows and reports two skipped results.
       - name: Data test app (no server)
         if: ${{ !cancelled() && steps.data-aot.outcome == 'success' }}
         timeout-minutes: 10
-        run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot-no-server/data-aot-no-server.trx" --minimum-expected-tests 13'
+        run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot-no-server/data-aot-no-server.trx" --minimum-expected-tests 19'
 
       # The image's own PostgreSQL 17, and any MySQL or SQL Server installed as a service, stay as they were: the servers the
       # data steps use are a throwaway cluster built from PostgreSQL's binaries, a MySQL started from a pinned zip and an
@@ -559,8 +580,8 @@ jobs:
       - if: steps.value.outputs.format == 'png-encode' || steps.value.outputs.format == 'gif-encode' || steps.value.outputs.format == 'webp-encode' || steps.value.outputs.format == 'avif-encode'
         uses: ./.github/actions/setup-dotnet
 
-      # The five simple encode corpora write their outputs through tools/conformance/simple-encode-host.
-      - if: contains(fromJSON('["bmp-encode", "ico-encode", "tga-encode", "pnm-encode", "qoi-encode"]'), steps.value.outputs.format)
+      # The five simple encode corpora and tiff-encode write their outputs through tools/conformance/simple-encode-host.
+      - if: contains(fromJSON('["bmp-encode", "ico-encode", "tga-encode", "pnm-encode", "qoi-encode", "tiff-encode"]'), steps.value.outputs.format)
         uses: ./.github/actions/setup-dotnet
 
       # The metadata rewrite cases run through tools/conformance/metadata-rewrite-host.
@@ -640,7 +661,7 @@ jobs:
   bench:
     if: github.event_name != 'push' && inputs.bench
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 300
     steps:
       # Timings taken while other jobs share the host are not comparable, so the bench dispatch runs nothing else.
       - name: Refuse combined inputs
@@ -659,6 +680,12 @@ jobs:
           BENCH_ROWS: ${{ inputs.bench_rows }}
         run: |
           [[ "$BENCH_ROWS" =~ ^[a-z0-9.*,-]*$ ]] || { echo "::error::bench_rows must match ^[a-z0-9.*,-]*$"; exit 1; }
+
+      - name: Validate the bench mode value
+        env:
+          BENCH_MODE: ${{ inputs.bench_mode }}
+        run: |
+          [[ "$BENCH_MODE" =~ ^[a-z]*$ ]] || { echo "::error::bench_mode must match ^[a-z]*$"; exit 1; }
 
       - name: Validate the bench build value
         env:
@@ -682,8 +709,9 @@ jobs:
         id: plan
         env:
           BENCH_ROWS: ${{ inputs.bench_rows }}
+          BENCH_MODE: ${{ inputs.bench_mode }}
         run: |
-          plan="$(python3 tools/benchmarks/run.py --plan --rows "$BENCH_ROWS")"
+          plan="$(python3 tools/benchmarks/run.py --plan --rows "$BENCH_ROWS" --mode "$BENCH_MODE" --minutes 240)"
           echo "$plan"
           {
             echo "corpora=$(sed -n 's/^corpora: *//p' <<<"$plan")"
@@ -744,9 +772,10 @@ jobs:
       - name: Benchmark
         env:
           BENCH_ROWS: ${{ inputs.bench_rows }}
+          BENCH_MODE: ${{ inputs.bench_mode }}
           BENCH_BUILD: ${{ inputs.bench_build }}
         run: |
-          python3 tools/benchmarks/run.py --managed "$RUNNER_TEMP/bench/darkraise-bench" --out "$RUNNER_TEMP/bench-report.json" --summary "$GITHUB_STEP_SUMMARY" --rows "$BENCH_ROWS" --servers "$RUNNER_TEMP/servers.json" --build "$BENCH_BUILD"
+          python3 tools/benchmarks/run.py --managed "$RUNNER_TEMP/bench/darkraise-bench" --out "$RUNNER_TEMP/bench-report.json" --summary "$GITHUB_STEP_SUMMARY" --rows "$BENCH_ROWS" --mode "$BENCH_MODE" --minutes 240 --servers "$RUNNER_TEMP/servers.json" --build "$BENCH_BUILD"
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -863,6 +892,7 @@ jobs:
           include=""
           if [ "$FUZZ" = avif-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.avif-decode)"; fi
           if [ "$FUZZ" = heic-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.heic)"; fi
+          if [ "$FUZZ" = tiff-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.tiff)"; fi
           if [ "$FUZZ" = png-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.png)"; fi
           if [ "$FUZZ" = jpeg-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.jpeg)"; fi
           if [ "$FUZZ" = gif-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.gif)"; fi
@@ -899,6 +929,8 @@ jobs:
           if [ "$FUZZ" = av1-frame ]; then seeds=(--seeds tests/assets/verification/fuzz/av1-frame/seeds); fi
           if [ "$FUZZ" = heic-decode ]; then seeds=(--seeds tests/assets/verification/conformance/heic/cases --seeds tests/assets/verification/fuzz/heic-decode/seeds); fi
           if [ "$FUZZ" = hevc-stream ]; then seeds=(--seeds tests/assets/verification/fuzz/hevc-stream/seeds); fi
+          if [ "$FUZZ" = tiff-decode ]; then seeds=(--seeds tests/assets/verification/conformance/tiff/cases --seeds tests/assets/verification/fuzz/tiff-decode/seeds); fi
+          if [ "$FUZZ" = ccitt-fax ]; then seeds=(--seeds tests/assets/verification/fuzz/ccitt-fax/seeds); fi
           if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases --seeds tests/assets/verification/fuzz/png-decode/seeds); fi
           if [ "$FUZZ" = jpeg-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg/cases); fi
           if [ "$FUZZ" = jxl-decode ]; then seeds=(--seeds tests/assets/verification/fuzz/jxl-decode/seeds); fi
@@ -1006,7 +1038,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 264
+          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 275
           --results "$GITHUB_WORKSPACE/test-results/aot/${{ matrix.rid }}/aot.trx"
 
       # Runs whatever the first publish did, so one red leg does not hide the other's result.
@@ -1022,7 +1054,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 264
+          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 275
           --results "$GITHUB_WORKSPACE/test-results/aot/win-x64-v3/aot.trx"
 
       # A host that crashed leaves a journal and no report, or under the platform a report with no result; a failed
@@ -1125,7 +1157,7 @@ jobs:
 
       - name: Publish the framework tests
         id: core-tests-publish
-        timeout-minutes: 15
+        timeout-minutes: 20
         shell: bash
         env:
           # The push run analyzes the same sources. The native compiler's own trim and AOT warnings still fail this step.

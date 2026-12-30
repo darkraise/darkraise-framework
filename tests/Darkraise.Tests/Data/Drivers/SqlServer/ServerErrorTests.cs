@@ -250,8 +250,9 @@ public sealed class ServerErrorTests
         await server.WhenScriptsCompleteAsync();
         if (detail)
         {
-            Assert.Contains(log.Entries, entry =>
-                entry.Level == LogLevel.Debug && entry.Text.Contains($"printed {Value}", StringComparison.Ordinal)
+            Assert.Contains(
+                log.Entries,
+                entry => entry.Level == LogLevel.Debug && entry.Text.Contains($"printed {Value}", StringComparison.Ordinal)
             );
         }
         else

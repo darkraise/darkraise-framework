@@ -1,5 +1,6 @@
 namespace Darkraise.Samples.WebViewer;
 
+using System.ComponentModel;
 using System.Globalization;
 using System.Text;
 using Darkraise.Web;
@@ -21,6 +22,7 @@ internal sealed class WebViewerView : LPC.DockPanel
     private const int StripHeight = 32;
     private const float MinPageShare = 0.6f;
     private const int MaxShownCount = 999;
+    private const int MaxShownAddress = 256;
     private static readonly TimeSpan CopiedFor = TimeSpan.FromSeconds(1.5);
 
     private readonly LPC.DockPanel _strip = new() { LastChildFill = false };
@@ -38,7 +40,7 @@ internal sealed class WebViewerView : LPC.DockPanel
     private readonly Label _missingReason = View.Label("").Wrap().Center().Build();
     private readonly Stack<(string Path, float ScrollY)> _back = new();
     private readonly List<PageReportItem> _viewerIssues = [];
-    private readonly List<(PageReportItem Item, Control Row)> _shown = [];
+    private readonly List<(PageReportItem Item, Control Row, Label Count)> _shown = [];
     private string? _path;
     private string? _fragment;
     private float? _restoreScroll;
@@ -52,6 +54,8 @@ internal sealed class WebViewerView : LPC.DockPanel
         LastChildFill = true;
         Page = View.WebView().AutoReload().Build();
         Page.Loaded += (_, _) => OnLoaded();
+        Page.ReportChanged += (_, _) => Refresh();
+        Page.TitleChanged += (_, _) => ShowTitle();
         Page.LoadFailed += (_, e) => ShowMissing(e.Path, e.Reason);
         Page.NavigationRequested += (_, e) => Follow(e.Location);
 
@@ -59,7 +63,7 @@ internal sealed class WebViewerView : LPC.DockPanel
         _toggle = View.Button("Show").Variant(ButtonVariant.Ghost).OnClick(() => PanelOpen = !PanelOpen).Build();
         _ignoredToggle = View.Button("").Variant(ButtonVariant.Ghost).OnClick(ToggleIgnored).Build();
 
-        var left = new LPC.Inline { Gap = LPC.StackGap.Sm };
+        var left = new LPC.Inline { Gap = LPC.StackGap.Sm, Padding = new(12, 0, 0, 0) };
         left.Add(View.Icon(IconKind.TriangleAlert).Build());
         left.Add(_summary);
         var right = new LPC.Inline { Gap = LPC.StackGap.Sm };
@@ -201,7 +205,7 @@ internal sealed class WebViewerView : LPC.DockPanel
     /// <summary>Scrolls the panel to the first issue that matches.</summary>
     public void RevealIssue(Func<PageReportItem, bool> match)
     {
-        foreach ((PageReportItem item, Control row) in _shown)
+        foreach ((PageReportItem item, Control row, _) in _shown)
         {
             if (match(item))
             {
@@ -251,6 +255,11 @@ internal sealed class WebViewerView : LPC.DockPanel
         // Once: a reload keeps where the user scrolled since.
         _fragment = null;
         Refresh();
+        ShowTitle();
+    }
+
+    private void ShowTitle()
+    {
         string name = System.IO.Path.GetFileName(_path ?? "");
         TitleChanged?.Invoke(Page.Title.Length > 0 ? $"{Page.Title} — {name}" : name);
     }
@@ -258,11 +267,20 @@ internal sealed class WebViewerView : LPC.DockPanel
     private void ShowMissing(string path, string reason)
     {
         _failed = true;
-        // A path breaks at any character: a zero-width space after each one.
-        _missingPath.Text = string.Join('\u200B', path.EnumerateRunes());
+        _missingPath.Text = Breakable(path);
         _missingReason.Text = reason;
         Arrange();
         TitleChanged?.Invoke(System.IO.Path.GetFileName(path));
+    }
+
+    // A path breaks at any character: a zero-width space between them, but none before a mark that joins its letter.
+    internal static string Breakable(string path)
+    {
+        int[] starts = StringInfo.ParseCombiningCharacters(path);
+        return string.Join(
+            '\u200B',
+            starts.Select((start, i) => path[start..(i + 1 < starts.Length ? starts[i + 1] : path.Length)])
+        );
     }
 
     private void Retry()
@@ -283,24 +301,52 @@ internal sealed class WebViewerView : LPC.DockPanel
             || location.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
         )
         {
-            OpenExternal(location);
+            try
+            {
+                OpenExternal(location);
+            }
+            // The shell has no program for the address, may not start it, or finds it too long.
+            catch (Exception e) when (e is Win32Exception or InvalidOperationException)
+            {
+                // .NET's own message repeats the whole address.
+                string reason = e is Win32Exception refusal ? new Win32Exception(refusal.NativeErrorCode).Message : e.Message;
+                AddIssue($"Could not open {Shown(location)}: {reason}");
+            }
             return;
         }
         (string file, string? fragment) = SplitFragment(location);
         if (
             System.IO.Path.IsPathFullyQualified(file)
+            // Another computer's.
+            && !(file.Length > 1 && file[0] is '/' or '\\' && file[1] is '/' or '\\')
             && (
                 file.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
                 || file.EndsWith(".htm", StringComparison.OrdinalIgnoreCase)
             )
         )
         {
+            // location.reload() and a link to the page itself load it again, which is no step back.
+            if (file == Page.Source && !_failed)
+            {
+                _fragment = fragment;
+                _viewerIssues.Clear();
+                Page.Reload();
+                return;
+            }
             if (_path is not null)
                 _back.Push((_path, CurrentScroll()));
             Open(file, fragment);
             return;
         }
-        string message = $"Did not open {location}: only web addresses and local HTML files open";
+        AddIssue($"Did not open {Shown(location)}: only web addresses and local HTML files open");
+    }
+
+    // A data: address can hold a whole file.
+    private static string Shown(string location) =>
+        location.Length <= MaxShownAddress ? location : string.Concat(location.AsSpan(0, MaxShownAddress), "…");
+
+    private void AddIssue(string message)
+    {
         int known = _viewerIssues.FindIndex(item => item.Message == message);
         if (known >= 0)
             _viewerIssues[known] = _viewerIssues[known] with { Count = _viewerIssues[known].Count + 1 };
@@ -323,15 +369,30 @@ internal sealed class WebViewerView : LPC.DockPanel
 
     private float CurrentScroll() => Page.BoxOf(":root") is { } root ? (float)(-root.Y / Page.Zoom) : 0;
 
+    // Shows the page's issues as they stand. One that only happened again, as a script's error does at every tick of its
+    // timer, counts up in its row; the rows are made again when there is another issue.
     private void Refresh()
     {
+        IReadOnlyList<PageReportItem> issues = Issues;
+        PageReportItem[] ignored = [.. Page.Report.Items.Where(item => item.Severity == PageIssueSeverity.Ignored)];
+        PageReportItem[] all = [.. issues, .. ignored];
+        if (all.Select(item => item with { Count = 0 }).SequenceEqual(_shown.Select(row => row.Item with { Count = 0 })))
+        {
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i].Count == _shown[i].Item.Count)
+                    continue;
+                ShowCount(_shown[i].Count, all[i].Count);
+                _shown[i] = _shown[i] with { Item = all[i] };
+            }
+            Arrange();
+            return;
+        }
         _rows.ReplaceChildren([]);
         _ignoredRows.ReplaceChildren([]);
         _shown.Clear();
-        IReadOnlyList<PageReportItem> issues = Issues;
         foreach (PageReportItem item in issues)
             _rows.Add(Row(item));
-        PageReportItem[] ignored = [.. Page.Report.Items.Where(item => item.Severity == PageIssueSeverity.Ignored)];
         foreach (PageReportItem item in ignored)
             _ignoredRows.Add(Row(item));
         _ignoredToggle.Text = $"Ignored ({ignored.Length})";
@@ -350,20 +411,23 @@ internal sealed class WebViewerView : LPC.DockPanel
         kind.Add(badge);
         row.Add(kind);
         row.SetDock(kind, DockPosition.Left);
-        if (item.Count > 1)
-        {
-            string count = item.Count > MaxShownCount ? $"×{MaxShownCount}+" : $"×{item.Count}";
-            Label counted = View.Label(count).Muted().Build();
-            row.Add(counted);
-            row.SetDock(counted, DockPosition.Right);
-        }
+        Label count = View.Label("").Muted().Build();
+        ShowCount(count, item.Count);
+        row.Add(count);
+        row.SetDock(count, DockPosition.Right);
         var text = new LPC.StackPanel { Gap = LPC.StackGap.Xs, Padding = new(8, 0, 8, 0) };
         text.Add(View.Label(item.Message).Wrap().Build());
         if (item.Location is { } location)
-            text.Add(View.Label(string.Join('\u200B', location.EnumerateRunes())).Muted().Wrap().Build());
+            text.Add(View.Label(Breakable(location)).Muted().Wrap().Build());
         row.Add(text);
-        _shown.Add((item, row));
+        _shown.Add((item, row, count));
         return row;
+    }
+
+    private static void ShowCount(Label label, int count)
+    {
+        label.Text = count > MaxShownCount ? $"×{MaxShownCount}+" : $"×{count}";
+        label.Visible = count > 1;
     }
 
     private void ToggleIgnored()

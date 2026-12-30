@@ -21,6 +21,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   storage").
 - `CrashLog` (`Darkraise.Logging`): an exception that nobody catches, on any thread, is written to a file and the process ends with exit
   code -1 on Windows, without the error window of Windows. `CrashLog.Install` is the first line of a console program's `Main`.
+- `WebView` (`Darkraise.Win32UI.Controls.Web`) and `WebPage` (`Darkraise.Web`): local HTML pages with CSS and JavaScript,
+  rendered and scripted by the framework itself, without the network (`src/Darkraise/Web/README.md`). Pages have blobs and
+  files, `FormData`, `confirm`, `prompt`, `print`, `open`, text selection for scripts, floats, small capitals and container
+  queries. `IWebHost.SaveFile` asks the user where to save a file a page offers, `ShowConfirm` and `ShowPrompt` ask a
+  page's questions, and the default bodies refuse.
+- `TiffCodec` (`Darkraise.Imaging.Codecs.Tiff`, in the default registry): a portable TIFF and BigTIFF codec. It decodes
+  strips and tiles, chunky and planar pages and every page of the main chain (`DecodeFrames`); the compressions None,
+  PackBits, LZW, Deflate, CCITT Modified Huffman, Group 3 and Group 4 (ported from libtiff 4.7.1) and JPEG; predictors
+  2 and 3; gray, palette, RGB, CMYK, YCbCr, CIELab and ICCLab samples of 1 to 32 bits, unsigned, signed or float, with
+  libtiff's pixels on `conformance/tiff`. It encodes one page in None, PackBits, LZW or Deflate from 8- and 16-bit gray
+  and RGB, with or without alpha, carrying ICC, XMP, IPTC and EXIF. `TiffCompression.PackBits` is new. Fuzz targets
+  `tiff-decode` and `ccitt-fax`.
 - `Control.BindTokens(apply)`: runs `apply` with the active tokens now and again after each theme change, once the control
   and everything in it have taken the change up, so a padding, margin, gap, width or height a view reads from the tokens
   follows a live density change. The window still lays out once. A window, a popover and a `NotificationBanner` are
@@ -591,6 +603,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- TIFF decodes and encodes through the portable `TiffCodec` on Windows too: `AddWindowsCodecs()` skips `WicTiffCodec`
+  as it skips WIC JPEG and WIC GIF, and a host that wants WIC adds `WicTiffCodec` above `CodecPriority.Default`.
+  Exported TIFF bytes differ from WIC's, ICC profiles are exported, BigTIFF and later pages open, and a file that only
+  WIC read (old-style JPEG, 64-bit samples) is refused by the default registry. `WicTiffCodec` refuses
+  `TiffCompression.PackBits` with `ArgumentException`.
 - `CommitGraph` reveals the selected row again when its viewport shrinks (a pane docked below it, for instance), while the
   row was revealed by code or a key and neither a scroll nor another selection came since.
 - `StashInfo` takes a fifth positional argument, `Commit`.
@@ -893,6 +910,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `EpubWriter` stores `mimetype`; the bytes of every written book change.
 - A named character reference without `;` is decoded only for the names HTML allows without one, and never in an
   attribute value before `=`, a letter or a digit, so `&lang=` in a URL stays as written.
+- What an `iframe`, `noembed` or `noframes` holds is read and written as raw text, as a `script`'s is, so markup in it
+  makes no elements and an open tag there no longer takes in what follows.
 - `OuterHtml`, `InnerHtml`, `ToHtml`, `Save`, `ToString` and `HtmlWriter` write a tree of any nesting depth: the
   writer walks with an explicit stack and no longer throws `InvalidOperationException` past 1,024 levels; indented
   output stops indenting deeper past level 1,024.

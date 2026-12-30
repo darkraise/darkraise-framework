@@ -292,8 +292,8 @@ internal sealed class MySqlScriptedSession : IDisposable
     public async Task<byte[]> AcceptLoginAsync(string[]? setupValues = null, CancellationToken cancellationToken = default)
     {
         await SendHandshakeAsync(cancellationToken: cancellationToken);
-        byte[] response = await ReadPacketAsync(cancellationToken)
-            ?? throw new EndOfStreamException("The client sent no handshake response.");
+        byte[] response =
+            await ReadPacketAsync(cancellationToken) ?? throw new EndOfStreamException("The client sent no handshake response.");
         await SendPacketAsync(new byte[] { 0x01, 0x03 }, cancellationToken);
         await SendOkAsync(cancellationToken: cancellationToken);
         await AnswerSessionSetupAsync(setupValues, cancellationToken);

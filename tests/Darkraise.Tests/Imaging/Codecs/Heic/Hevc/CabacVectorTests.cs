@@ -109,12 +109,14 @@ public sealed class CabacVectorTests
         Assert.Equal(Enumerable.Range(0, 10).Select(i => (byte)i), ops.Order());
         Assert.Contains(cases, v => v.GetProperty("out").GetProperty("bins").GetString()!.Length >= 2000);
         // A terminating bin of 0 inside a run, as each CTU's end_of_slice_segment_flag is.
-        Assert.Contains(cases, v =>
-            Convert
-                .FromHexString(v.GetProperty("in").GetProperty("ops").GetString()!)
-                .Zip(v.GetProperty("out").GetProperty("bins").GetString()!)
-                .SkipLast(1)
-                .Any(p => p.First == 9 && p.Second == '0')
+        Assert.Contains(
+            cases,
+            v =>
+                Convert
+                    .FromHexString(v.GetProperty("in").GetProperty("ops").GetString()!)
+                    .Zip(v.GetProperty("out").GetProperty("bins").GetString()!)
+                    .SkipLast(1)
+                    .Any(p => p.First == 9 && p.Second == '0')
         );
     }
 
@@ -213,12 +215,15 @@ public sealed class CabacVectorTests
             Assert.Contains(positions, p => p.Item3 == scan);
 
         // Some coeff_abs_level_remaining uses the longest prefix the reader accepts, MaxEscapePrefix ones.
-        Assert.Contains(cases.Where(v => v.GetProperty("in").GetProperty("kind").GetString() == "coeff-remain"), v =>
-        {
-            int rice = v.GetProperty("in").GetProperty("rice").GetInt32();
-            int longest = ((1 << (HevcBinarization.MaxEscapePrefix - 3)) + 2) << rice;
-            return v.GetProperty("out").GetProperty("values").EnumerateArray().Any(e => e.GetInt32() >= longest);
-        });
+        Assert.Contains(
+            cases.Where(v => v.GetProperty("in").GetProperty("kind").GetString() == "coeff-remain"),
+            v =>
+            {
+                int rice = v.GetProperty("in").GetProperty("rice").GetInt32();
+                int longest = ((1 << (HevcBinarization.MaxEscapePrefix - 3)) + 2) << rice;
+                return v.GetProperty("out").GetProperty("values").EnumerateArray().Any(e => e.GetInt32() >= longest);
+            }
+        );
     }
 
     // 0xFEFF is the largest offset the engine can start with (510 << 7, less one); with every later bit 1 every

@@ -246,8 +246,9 @@ public sealed class BehaviourRowsTests
 
         Assert.Equal(TimeSpan.FromSeconds(60), BehaviourRunner.DefaultLimit);
         Assert.DoesNotContain(typeof(BehaviourSuiteTests).GetFields(declared), field => field.FieldType == typeof(TimeSpan));
-        Assert.DoesNotContain(typeof(BehaviourSuiteTests).GetProperties(declared), property =>
-            property.PropertyType == typeof(TimeSpan)
+        Assert.DoesNotContain(
+            typeof(BehaviourSuiteTests).GetProperties(declared),
+            property => property.PropertyType == typeof(TimeSpan)
         );
     }
 

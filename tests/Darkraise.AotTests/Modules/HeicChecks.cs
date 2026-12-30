@@ -21,75 +21,84 @@ internal static class HeicChecks
     internal static void Register(List<Check> checks)
     {
         checks.Add(
-            new(Module, "a 2x2 grid with an alpha grid decodes to its reference planes", c =>
-                Planes(
-                    c,
-                    HeicSamples.AlphaGrid,
-                    [
-                        (
-                            1,
-                            "6a23bf7c33700fa12e119fb872002ee7",
-                            "651b50b13c239efce327c7612e2f2078",
-                            "d6e36ff2e4dc1247731f02ceb2cde0c2"
-                        ),
-                        (
-                            2,
-                            "a09a2c805e853bc277cce434cbb33794",
-                            "374a244b66afa894de27dfe304826620",
-                            "d50824d03d8c559317928ccd08113226"
-                        ),
-                        (
-                            3,
-                            "1873adb8d67cb18f37b03dce8b9ea975",
-                            "645cae4fcf7daab69052abbed93e4221",
-                            "abd4a1662d5c4e021df115f28eefbe05"
-                        ),
-                        (
-                            4,
-                            "6eb5c7ca12712fb12a2dfe607e9047b8",
-                            "8aed4aabc50e6906b51d74f18ad98041",
-                            "6b9d55f4df6003b467d45bbfc3610e21"
-                        ),
-                        (6, "be56824ecfd3ee899c375239ec129268", null, null),
-                        (7, "9477521ef258da5edcc9513ace7cc392", null, null),
-                        (8, "2a4f7d2726414ff2837de4ef4b6f705a", null, null),
-                        (9, "409ec60300d95b5eb440ff80c36e1e62", null, null),
-                    ]
-                )
+            new(
+                Module,
+                "a 2x2 grid with an alpha grid decodes to its reference planes",
+                c =>
+                    Planes(
+                        c,
+                        HeicSamples.AlphaGrid,
+                        [
+                            (
+                                1,
+                                "6a23bf7c33700fa12e119fb872002ee7",
+                                "651b50b13c239efce327c7612e2f2078",
+                                "d6e36ff2e4dc1247731f02ceb2cde0c2"
+                            ),
+                            (
+                                2,
+                                "a09a2c805e853bc277cce434cbb33794",
+                                "374a244b66afa894de27dfe304826620",
+                                "d50824d03d8c559317928ccd08113226"
+                            ),
+                            (
+                                3,
+                                "1873adb8d67cb18f37b03dce8b9ea975",
+                                "645cae4fcf7daab69052abbed93e4221",
+                                "abd4a1662d5c4e021df115f28eefbe05"
+                            ),
+                            (
+                                4,
+                                "6eb5c7ca12712fb12a2dfe607e9047b8",
+                                "8aed4aabc50e6906b51d74f18ad98041",
+                                "6b9d55f4df6003b467d45bbfc3610e21"
+                            ),
+                            (6, "be56824ecfd3ee899c375239ec129268", null, null),
+                            (7, "9477521ef258da5edcc9513ace7cc392", null, null),
+                            (8, "2a4f7d2726414ff2837de4ef4b6f705a", null, null),
+                            (9, "409ec60300d95b5eb440ff80c36e1e62", null, null),
+                        ]
+                    )
             )
         );
         checks.Add(
-            new(Module, "an image with alpha and depth decodes to its reference planes", c =>
-                Planes(
-                    c,
-                    HeicSamples.AlphaDepth,
-                    [
-                        (
-                            1,
-                            "2397fe12f39a9a2b2bf1182d68a8ae6a",
-                            "d0f998174db7cc2b5eafffad6adf3a87",
-                            "174441e222636a15d6123fe3b485f30c"
-                        ),
-                        (2, "9768805c457599ec47152cc53bc9c6be", null, null),
-                        (3, "d56d37c286d85ba0c8aa9b3e43a7e101", null, null),
-                    ]
-                )
+            new(
+                Module,
+                "an image with alpha and depth decodes to its reference planes",
+                c =>
+                    Planes(
+                        c,
+                        HeicSamples.AlphaDepth,
+                        [
+                            (
+                                1,
+                                "2397fe12f39a9a2b2bf1182d68a8ae6a",
+                                "d0f998174db7cc2b5eafffad6adf3a87",
+                                "174441e222636a15d6123fe3b485f30c"
+                            ),
+                            (2, "9768805c457599ec47152cc53bc9c6be", null, null),
+                            (3, "d56d37c286d85ba0c8aa9b3e43a7e101", null, null),
+                        ]
+                    )
             )
         );
         checks.Add(
-            new(Module, "a 10-bit image decodes to its reference planes", c =>
-                Planes(
-                    c,
-                    HeicSamples.Single10,
-                    [
-                        (
-                            1,
-                            "6e1ad55f4f60077cd9a3b012040709cb",
-                            "9a0be9e981e25b23d867a659ad68bc2d",
-                            "7857da948e7e5e4e39fb110e7a6a85a6"
-                        ),
-                    ]
-                )
+            new(
+                Module,
+                "a 10-bit image decodes to its reference planes",
+                c =>
+                    Planes(
+                        c,
+                        HeicSamples.Single10,
+                        [
+                            (
+                                1,
+                                "6e1ad55f4f60077cd9a3b012040709cb",
+                                "9a0be9e981e25b23d867a659ad68bc2d",
+                                "7857da948e7e5e4e39fb110e7a6a85a6"
+                            ),
+                        ]
+                    )
             )
         );
     }

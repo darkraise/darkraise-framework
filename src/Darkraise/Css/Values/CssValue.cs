@@ -40,9 +40,25 @@ internal sealed class CssString(string text) : CssValue
     public override string ToString() => $"\"{Text}\"";
 }
 
-internal sealed class CssUrl(string address) : CssValue
+/// <param name="address">The address as the sheet writes it.</param>
+/// <param name="sheet">The file of the sheet the address is relative to; null for the document itself.</param>
+internal sealed class CssUrl(string address, string? sheet = null) : CssValue
 {
     internal string Address { get; } = address;
+
+    internal string? Sheet { get; } = sheet;
+
+    // A value read from a sheet's file, its addresses relative to that file.
+    internal static CssValue From(string sheet, CssValue value) =>
+        value switch
+        {
+            CssUrl { Sheet: null } url => new CssUrl(url.Address, sheet),
+            CssValueList list when list.Items.Any(item => item is CssUrl or CssValueList) => new CssValueList(
+                [.. list.Items.Select(item => From(sheet, item))],
+                list.Separator
+            ),
+            _ => value,
+        };
 
     public override string ToString() => $"url({Address})";
 }

@@ -245,8 +245,9 @@ public class DataGridReadOnlyTests
         var grid = MakeGrid(out _, gridReadOnly: true); // Grace (row 1) is unchecked
         var ctx = Paint(grid);
 
-        Assert.Contains(ctx.Rects, r =>
-            r.Op == "FillRoundedRectWithBorder" && ColorEq(r.Color, t.Surface1) && ColorEq(r.BorderColor, t.BorderSubtle)
+        Assert.Contains(
+            ctx.Rects,
+            r => r.Op == "FillRoundedRectWithBorder" && ColorEq(r.Color, t.Surface1) && ColorEq(r.BorderColor, t.BorderSubtle)
         );
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder" && ColorEq(r.BorderColor, t.Border));
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder" && ColorEq(r.BorderColor, t.BorderHover));

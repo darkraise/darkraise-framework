@@ -12,10 +12,8 @@ namespace EfCoreBench;
 internal static class Program
 {
     private const string Usage =
-        "usage: efcore-bench <operation> --warmup <w> --passes <p> --options <json> <connection.json> | seed <connection.json>";
-
-    // The probe sets this (spec 3.11): the reference warms for at least this long, the NativeAOT side does not tier.
-    public const int WarmupFloorMs = 3000;
+        "usage: efcore-bench <operation> --warmup <w> --floor <ms> --passes <p> --options <json> <connection.json>"
+        + " | seed <connection.json>";
 
     private static readonly string[] Operations =
     [
@@ -26,6 +24,9 @@ internal static class Program
         "orm.page",
         "orm.projection",
         "orm.insert",
+        "orm.update",
+        "orm.projection-wide",
+        "orm.blob",
         "driver.bykey",
         "driver.list",
         "driver.insert",
@@ -63,8 +64,10 @@ internal static class Program
     private static async Task<int> RunAsync(string operation, string[] rest)
     {
         if (
-            rest is not ["--warmup", string w, "--passes", string p, "--options", string options, string file]
+            rest
+                is not ["--warmup", string w, "--floor", string f, "--passes", string p, "--options", string options, string file]
             || !int.TryParse(w, NumberStyles.None, CultureInfo.InvariantCulture, out int warmup)
+            || !int.TryParse(f, NumberStyles.None, CultureInfo.InvariantCulture, out int floorMs)
             || !int.TryParse(p, NumberStyles.None, CultureInfo.InvariantCulture, out int passes)
             || passes < 1
         )
@@ -90,7 +93,7 @@ internal static class Program
         RowOutcome outcome;
         try
         {
-            var context = new RowContext(connection!, options, expected, warmup, passes);
+            var context = new RowContext(connection!, options, expected, warmup, TimeSpan.FromMilliseconds(floorMs), passes);
             outcome = operation.StartsWith("driver.", StringComparison.Ordinal)
                 ? await DriverRows.RunAsync(operation, context).ConfigureAwait(false)
                 : await OrmRows.RunAsync(operation, context).ConfigureAwait(false);
@@ -106,7 +109,7 @@ internal static class Program
             return 1;
         }
 
-        Console.Out.WriteLine(Result("data." + connection!.Provider + "." + operation, outcome));
+        Console.Out.WriteLine(Result("data." + connection!.Provider + "." + operation, floorMs, outcome));
         return 0;
     }
 
@@ -155,15 +158,15 @@ internal static class Program
         }
     }
 
-    private static string Result(string row, RowOutcome outcome) =>
+    private static string Result(string row, int floorMs, RowOutcome outcome) =>
         Json(json =>
         {
             json.WriteString("row", row);
             json.WriteString("side", "native");
-            json.WriteStartArray("passesMs");
-            foreach (double pass in outcome.PassesMs)
-                json.WriteNumberValue(pass);
-            json.WriteEndArray();
+            WriteTimes(json, "passesMs", outcome.PassesMs);
+            json.WriteNumber("floorMs", floorMs);
+            WriteTimes(json, "warmupMs", outcome.WarmupMs);
+            WriteTimes(json, "warmupCpuMs", outcome.WarmupCpuMs);
             json.WriteString("checksum", outcome.Checksum);
             json.WriteNull("bytesOut");
             json.WriteString("runtime", RuntimeInformation.FrameworkDescription);
@@ -190,9 +193,16 @@ internal static class Program
             json.WriteString("tieredPgo", "default");
             json.WriteBoolean("invariantGlobalization", false);
             json.WriteEndObject();
-            json.WriteNumber("warmupFloorMs", WarmupFloorMs);
             json.WriteEndObject();
         });
+
+    private static void WriteTimes(Utf8JsonWriter json, string name, double[] times)
+    {
+        json.WriteStartArray(name);
+        foreach (double time in times)
+            json.WriteNumberValue(time);
+        json.WriteEndArray();
+    }
 
     private static IEnumerable<(string Name, string Version)> PackageVersions()
     {
@@ -242,7 +252,15 @@ internal sealed record Connection(
     string? Path
 );
 
-internal sealed record RowContext(Connection Connection, string Options, string Expected, int Warmup, int Passes)
+// The runtime tiers this side's code up while it runs, so it warms for at least WarmupFloor and for Warmup passes.
+internal sealed record RowContext(
+    Connection Connection,
+    string Options,
+    string Expected,
+    int Warmup,
+    TimeSpan WarmupFloor,
+    int Passes
+)
 {
     public int Option(string name)
     {
@@ -251,7 +269,13 @@ internal sealed record RowContext(Connection Connection, string Options, string 
     }
 }
 
-internal sealed record RowOutcome(double[] PassesMs, string Checksum, double? AllocBytesPerOp);
+internal sealed record RowOutcome(
+    double[] PassesMs,
+    string Checksum,
+    double? AllocBytesPerOp,
+    double[] WarmupMs,
+    double[] WarmupCpuMs
+);
 
 internal sealed class ChecksumMismatchException(string expected, string actual)
     : Exception("checksum differs from the dataset: expected " + expected + ", got " + actual);

@@ -56,11 +56,15 @@ public sealed class GitHistoryEnvironmentTests : IDisposable
         var query = new LogQuery(["HEAD"]);
         Assert.Equal(LogSource.Managed, GitHistory.Resolve(layout, query, LogSource.Managed));
 
-        await WithVariableAsync(variable, Path.Combine(_environment.Root, "elsewhere"), () =>
-        {
-            Assert.Equal(LogSource.Git, GitHistory.Resolve(layout, query, LogSource.Managed));
-            return Task.CompletedTask;
-        });
+        await WithVariableAsync(
+            variable,
+            Path.Combine(_environment.Root, "elsewhere"),
+            () =>
+            {
+                Assert.Equal(LogSource.Git, GitHistory.Resolve(layout, query, LogSource.Managed));
+                return Task.CompletedTask;
+            }
+        );
 
         Assert.Equal(LogSource.Managed, GitHistory.Resolve(layout, query, LogSource.Managed));
     }
@@ -74,15 +78,19 @@ public sealed class GitHistoryEnvironmentTests : IDisposable
         var shallowFile = Path.Combine(_environment.Root, "shallow-elsewhere");
         await File.WriteAllTextAsync(shallowFile, await _environment.GitAsync(repository, "rev-parse", "HEAD") + "\n");
 
-        await WithVariableAsync("GIT_SHALLOW_FILE", shallowFile, async () =>
-        {
-            var expected = await CrossCheckHarness.GitRecordsAsync(_environment.Runner, layout, query);
-            Assert.Single(expected);
+        await WithVariableAsync(
+            "GIT_SHALLOW_FILE",
+            shallowFile,
+            async () =>
+            {
+                var expected = await CrossCheckHarness.GitRecordsAsync(_environment.Runner, layout, query);
+                Assert.Single(expected);
 
-            var records = await ReadRecordsAsync(layout, query);
+                var records = await ReadRecordsAsync(layout, query);
 
-            CrossCheckHarness.AssertSameRecords(expected, records);
-        });
+                CrossCheckHarness.AssertSameRecords(expected, records);
+            }
+        );
     }
 
     [Fact]
@@ -97,17 +105,21 @@ public sealed class GitHistoryEnvironmentTests : IDisposable
         var query = new LogQuery(["HEAD"]);
         var replaced = await CrossCheckHarness.GitRecordsAsync(_environment.Runner, layout, query);
 
-        await WithVariableAsync("GIT_NO_REPLACE_OBJECTS", "1", async () =>
-        {
-            Assert.Equal(LogSource.Git, GitHistory.Resolve(layout, query, LogSource.Managed));
-            var expected = await CrossCheckHarness.GitRecordsAsync(_environment.Runner, layout, query);
-            // git now ignores the replacement, so it reports the original history.
-            Assert.NotEqual(replaced, expected);
+        await WithVariableAsync(
+            "GIT_NO_REPLACE_OBJECTS",
+            "1",
+            async () =>
+            {
+                Assert.Equal(LogSource.Git, GitHistory.Resolve(layout, query, LogSource.Managed));
+                var expected = await CrossCheckHarness.GitRecordsAsync(_environment.Runner, layout, query);
+                // git now ignores the replacement, so it reports the original history.
+                Assert.NotEqual(replaced, expected);
 
-            var records = await ReadRecordsAsync(layout, query);
+                var records = await ReadRecordsAsync(layout, query);
 
-            CrossCheckHarness.AssertSameRecords(expected, records);
-        });
+                CrossCheckHarness.AssertSameRecords(expected, records);
+            }
+        );
     }
 
     public void Dispose() => _environment.Dispose();

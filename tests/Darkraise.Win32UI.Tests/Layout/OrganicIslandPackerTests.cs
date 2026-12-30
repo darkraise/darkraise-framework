@@ -397,11 +397,13 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
         float declarationBottom = new[] { "decl-a", "decl-b", "decl-c" }.Max(id =>
             reference.Positions[id].Y + graph.Footprint(id).Bottom
         );
-        Assert.All(graph.Anchors.Where(node => !node.Id.StartsWith("decl-", StringComparison.Ordinal)), node =>
-            Assert.True(
-                reference.Positions[node.Id].Y + graph.Footprint(node.Id).Y > declarationBottom,
-                $"{node.Id} was not below the declaration ribbon"
-            )
+        Assert.All(
+            graph.Anchors.Where(node => !node.Id.StartsWith("decl-", StringComparison.Ordinal)),
+            node =>
+                Assert.True(
+                    reference.Positions[node.Id].Y + graph.Footprint(node.Id).Y > declarationBottom,
+                    $"{node.Id} was not below the declaration ribbon"
+                )
         );
 
         string[] ringIds = ["state-a", "state-b", "state-c", "state-d", "state-e", "state-f"];

@@ -314,14 +314,17 @@ public class MergePanesTests
 
         var labels = Descendants(panes).OfType<Label>().Where(l => l.Visible && l.Text.Length > 20).ToList();
         Assert.Equal(3, labels.Count);
-        Assert.All(labels, label =>
-        {
-            var pane = Absolute(label).X < Absolute(panes.OursPane).X ? panes.TheirsPane : panes.OursPane;
-            var right = Absolute(label).X + label.Width;
-            Assert.True(
-                right <= Absolute(pane).X + pane.Width,
-                $"'{label.Text}' ends at {right}, its pane at {Absolute(pane).X + pane.Width}"
-            );
-        });
+        Assert.All(
+            labels,
+            label =>
+            {
+                var pane = Absolute(label).X < Absolute(panes.OursPane).X ? panes.TheirsPane : panes.OursPane;
+                var right = Absolute(label).X + label.Width;
+                Assert.True(
+                    right <= Absolute(pane).X + pane.Width,
+                    $"'{label.Text}' ends at {right}, its pane at {Absolute(pane).X + pane.Width}"
+                );
+            }
+        );
     }
 }

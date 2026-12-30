@@ -167,22 +167,26 @@ public sealed class DataPostgresSweepAcceptance
                     return;
                 }
 
-                await ServeAsync(session, ct, async (unit, index) =>
-                {
-                    if (index == 0)
+                await ServeAsync(
+                    session,
+                    ct,
+                    async (unit, index) =>
                     {
-                        pipelineRead.TrySetResult();
-                        await cancelSeen.Task.WaitAsync(ct);
-                        await session.SendRawAsync(
-                            Backend.Join(Error("57014", "canceling statement due to user request"), Ready('I')),
-                            ct
-                        );
+                        if (index == 0)
+                        {
+                            pipelineRead.TrySetResult();
+                            await cancelSeen.Task.WaitAsync(ct);
+                            await session.SendRawAsync(
+                                Backend.Join(Error("57014", "canceling statement due to user request"), Ready('I')),
+                                ct
+                            );
+                        }
+                        else
+                        {
+                            await session.SendRawAsync(Selected('I', 42), ct);
+                        }
                     }
-                    else
-                    {
-                        await session.SendRawAsync(Selected('I', 42), ct);
-                    }
-                });
+                );
             }
         );
         PostgresSourceOptions options = TcpOptions(server.Port);
@@ -273,8 +277,10 @@ public sealed class DataPostgresSweepAcceptance
                     return;
                 }
 
-                await ServeAsync(session, ct, (_, index) =>
-                    session.SendRawAsync(index == 0 ? Selected('I', 1, 2, 3) : Selected('I', 9), ct)
+                await ServeAsync(
+                    session,
+                    ct,
+                    (_, index) => session.SendRawAsync(index == 0 ? Selected('I', 1, 2, 3) : Selected('I', 9), ct)
                 );
             }
         );
@@ -308,8 +314,10 @@ public sealed class DataPostgresSweepAcceptance
             {
                 if (await HandshakeAsync(session, null, ct))
                 {
-                    await ServeAsync(session, ct, (unit, index) =>
-                        AnswerAsync(session, unit, index == 0 ? StatementsEndError() : Selected('I', 5), ct)
+                    await ServeAsync(
+                        session,
+                        ct,
+                        (unit, index) => AnswerAsync(session, unit, index == 0 ? StatementsEndError() : Selected('I', 5), ct)
                     );
                 }
             }
@@ -325,8 +333,9 @@ public sealed class DataPostgresSweepAcceptance
         Assert.False(await reader.ReadAsync(guard.Token));
         await first.DisposeAsync();
 
-        string warning = Assert.Single(logger.Lines, l =>
-            l.StartsWith("Warning:", StringComparison.Ordinal) && l.Contains("23505", StringComparison.Ordinal)
+        string warning = Assert.Single(
+            logger.Lines,
+            l => l.StartsWith("Warning:", StringComparison.Ordinal) && l.Contains("23505", StringComparison.Ordinal)
         );
         Assert.Contains("rolled back", warning, StringComparison.Ordinal);
         AssertNoForbidden(logger.Lines);
@@ -559,18 +568,21 @@ public sealed class DataPostgresSweepAcceptance
             {
                 if (await HandshakeAsync(session, null, ct))
                 {
-                    await ServeAsync(session, ct, (_, _) =>
-                        session.SendRawAsync(
-                            Backend.Join(
-                                Backend.Message('1'),
-                                Backend.Message('2'),
-                                Backend.Message('T', Backend.Int16(1), Backend.Column("t", TextOid, -1)),
-                                Backend.Message('D', Backend.Int16(1), Backend.Int32(big.Length), big),
-                                Backend.Message('C', Backend.CString("SELECT 1")),
-                                Ready('I')
-                            ),
-                            ct
-                        )
+                    await ServeAsync(
+                        session,
+                        ct,
+                        (_, _) =>
+                            session.SendRawAsync(
+                                Backend.Join(
+                                    Backend.Message('1'),
+                                    Backend.Message('2'),
+                                    Backend.Message('T', Backend.Int16(1), Backend.Column("t", TextOid, -1)),
+                                    Backend.Message('D', Backend.Int16(1), Backend.Int32(big.Length), big),
+                                    Backend.Message('C', Backend.CString("SELECT 1")),
+                                    Ready('I')
+                                ),
+                                ct
+                            )
                     );
                 }
             }
@@ -676,15 +688,18 @@ public sealed class DataPostgresSweepAcceptance
             {
                 if (await HandshakeAsync(session, null, ct))
                 {
-                    await ServeAsync(session, ct, (unit, _) =>
-                        AnswerAsync(
-                            session,
-                            unit,
-                            Interlocked.Increment(ref served) == 1
-                                ? Backend.Join(Error("a-b!?", "boom"), Ready('I'))
-                                : Selected('I', 5),
-                            ct
-                        )
+                    await ServeAsync(
+                        session,
+                        ct,
+                        (unit, _) =>
+                            AnswerAsync(
+                                session,
+                                unit,
+                                Interlocked.Increment(ref served) == 1
+                                    ? Backend.Join(Error("a-b!?", "boom"), Ready('I'))
+                                    : Selected('I', 5),
+                                ct
+                            )
                     );
                 }
             }
@@ -1270,39 +1285,46 @@ public sealed class DataPostgresSweepAcceptance
                 }
 
                 int commands = 0;
-                await ServeAsync(session, ct, async (unit, _) =>
-                {
-                    bool query = unit[^1].Type == (byte)'Q';
-                    commands++;
-                    if (reset && commands == 1 && !query)
+                await ServeAsync(
+                    session,
+                    ct,
+                    async (unit, _) =>
                     {
-                        await session.SendRawAsync(Selected('I', 1), ct);
-                        return;
-                    }
+                        bool query = unit[^1].Type == (byte)'Q';
+                        commands++;
+                        if (reset && commands == 1 && !query)
+                        {
+                            await session.SendRawAsync(Selected('I', 1), ct);
+                            return;
+                        }
 
-                    if (query)
-                    {
-                        Interlocked.Increment(ref readyByServer);
-                        await session.SendRawAsync(Backend.Join(Backend.Message('C', Backend.CString("RESET")), Ready('I')), ct);
+                        if (query)
+                        {
+                            Interlocked.Increment(ref readyByServer);
+                            await session.SendRawAsync(
+                                Backend.Join(Backend.Message('C', Backend.CString("RESET")), Ready('I')),
+                                ct
+                            );
+                        }
+                        else
+                        {
+                            Interlocked.Increment(ref readyByServer);
+                            await session.SendRawAsync(
+                                Backend.Join(
+                                    Backend.Message('1'),
+                                    Backend.Message('2'),
+                                    Backend.Message('C', Backend.CString("BEGIN")),
+                                    Backend.Message('1'),
+                                    Backend.Message('2'),
+                                    Backend.Message('T', Backend.Int16(1), Backend.Column("v", TextOid, -1)),
+                                    Backend.Message('C', Backend.CString("SELECT 0")),
+                                    Ready('T')
+                                ),
+                                ct
+                            );
+                        }
                     }
-                    else
-                    {
-                        Interlocked.Increment(ref readyByServer);
-                        await session.SendRawAsync(
-                            Backend.Join(
-                                Backend.Message('1'),
-                                Backend.Message('2'),
-                                Backend.Message('C', Backend.CString("BEGIN")),
-                                Backend.Message('1'),
-                                Backend.Message('2'),
-                                Backend.Message('T', Backend.Int16(1), Backend.Column("v", TextOid, -1)),
-                                Backend.Message('C', Backend.CString("SELECT 0")),
-                                Ready('T')
-                            ),
-                            ct
-                        );
-                    }
-                });
+                );
             },
             new ScriptedServerOptions { ReceiveBufferSize = 4096, SendBufferSize = 4096 }
         );
@@ -1362,30 +1384,34 @@ public sealed class DataPostgresSweepAcceptance
                     return;
                 }
 
-                await ServeAsync(session, ct, async (unit, index) =>
-                {
-                    if (unit[^1].Type == (byte)'Q')
+                await ServeAsync(
+                    session,
+                    ct,
+                    async (unit, index) =>
                     {
-                        await session.SendRawAsync(Backend.Join(Error("40P01", "deadlock detected"), Ready('I')), ct);
+                        if (unit[^1].Type == (byte)'Q')
+                        {
+                            await session.SendRawAsync(Backend.Join(Error("40P01", "deadlock detected"), Ready('I')), ct);
+                        }
+                        else
+                        {
+                            await session.SendRawAsync(
+                                Backend.Join(
+                                    Backend.Message('1'),
+                                    Backend.Message('2'),
+                                    Backend.Message('C', Backend.CString("BEGIN")),
+                                    Backend.Message('1'),
+                                    Backend.Message('2'),
+                                    Backend.Message('T', Backend.Int16(1), Backend.Column("a", Int4, 4)),
+                                    Backend.Message('D', Backend.Int16(1), Backend.Int32(4), Backend.Int32(1)),
+                                    Backend.Message('C', Backend.CString("SELECT 1")),
+                                    Ready('T')
+                                ),
+                                ct
+                            );
+                        }
                     }
-                    else
-                    {
-                        await session.SendRawAsync(
-                            Backend.Join(
-                                Backend.Message('1'),
-                                Backend.Message('2'),
-                                Backend.Message('C', Backend.CString("BEGIN")),
-                                Backend.Message('1'),
-                                Backend.Message('2'),
-                                Backend.Message('T', Backend.Int16(1), Backend.Column("a", Int4, 4)),
-                                Backend.Message('D', Backend.Int16(1), Backend.Int32(4), Backend.Int32(1)),
-                                Backend.Message('C', Backend.CString("SELECT 1")),
-                                Ready('T')
-                            ),
-                            ct
-                        );
-                    }
-                });
+                );
             }
         );
         PostgresSourceOptions options = TcpOptions(server.Port);
@@ -1398,8 +1424,9 @@ public sealed class DataPostgresSweepAcceptance
         Assert.Equal(1, await ValueAsync(connection, "SELECT 1", guard.Token));
         await connection.DisposeAsync();
 
-        string line = Assert.Single(logger.Lines, l =>
-            l.StartsWith("Warning:", StringComparison.Ordinal) && l.Contains("40P01", StringComparison.Ordinal)
+        string line = Assert.Single(
+            logger.Lines,
+            l => l.StartsWith("Warning:", StringComparison.Ordinal) && l.Contains("40P01", StringComparison.Ordinal)
         );
         Assert.Contains("40P01 (deadlock_detected)", line, StringComparison.Ordinal);
         AssertNoForbidden(logger.Lines);

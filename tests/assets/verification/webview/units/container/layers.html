@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inside layers, media, supports and style rules</title>
+<style>
+body { margin: 8px; }
+.c { container-type: inline-size; width: 400px; } @layer a, b; @layer b { @container (width > 300px) { .x { height: 30px; } } } @layer a { @container (width > 300px) { .x { height: 90px; width: 100px; } } }
+@media (min-width: 600px) { @supports (container-type: size) { @container (width > 300px) { .x { padding: 5px; } } } } @media (max-width: 600px) { @container (width > 300px) { .x { padding: 50px; } } } .x { margin: 3px; @container (width > 300px) { margin-left: 20px; b { font-size: 30px; } } } @container (width > 500px) { @layer c { .x { height: 5px; } } }
+</style>
+</head>
+<body>
+<div class="c"><div class="x">text <b>bold</b></div></div>
+<div class="x">out <b>bold</b></div>
+</body>
+</html>

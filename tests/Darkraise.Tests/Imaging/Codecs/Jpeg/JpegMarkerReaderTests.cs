@@ -45,6 +45,34 @@ public sealed class JpegMarkerReaderTests
         Assert.Equal([1, 2, 3], headers.FirstScan.Components.Select(c => c.Id));
     }
 
+    // The shape of the MS04-028 exploit: antivirus software deletes such a file, so no corpus holds one.
+    [Theory]
+    [InlineData(0xFE, 0)]
+    [InlineData(0xFE, 1)]
+    [InlineData(0xE1, 0)]
+    [InlineData(0xE1, 1)]
+    [InlineData(0xE2, 0)]
+    [InlineData(0xE2, 1)]
+    [InlineData(0xED, 0)]
+    [InlineData(0xED, 1)]
+    public void A_segment_length_below_2_skips_nothing(int marker, int length)
+    {
+        var builder = new JpegStreamBuilder()
+            .Soi()
+            .Raw(0xFF, (byte)marker, 0, (byte)length)
+            .Dqt(0)
+            .Sof(0xC0, 8, 17, 9, Ycc420)
+            .Dht(0, 0)
+            .Dht(1, 0)
+            .Sos(YccScan);
+        int sos = builder.LastOffset;
+
+        JpegHeaders headers = Read(builder.Raw(0x12, 0x34).Eoi().ToArray());
+
+        Assert.Equal((17, 9, sos), (headers.Frame.Width, headers.Frame.Height, headers.FirstSosOffset));
+        Assert.NotNull(headers.QuantTables[0]);
+    }
+
     public static TheoryData<string, Type, string> Malformed() =>
         new()
         {

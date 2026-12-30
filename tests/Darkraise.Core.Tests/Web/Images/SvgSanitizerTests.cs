@@ -113,6 +113,25 @@ public sealed class SvgSanitizerTests
         Assert.Equal([(false, "an SVG data: URI nested more than 4 deep")], tooDeep.Removed.Select(r => (r.Network, r.What)));
     }
 
+    [Fact]
+    public void Elements_past_the_depth_of_a_page_are_removed()
+    {
+        string Nested(int depth) =>
+            Open
+            + string.Concat(Enumerable.Range(2, depth - 1).Select(level => $"<g id='e{level}'>"))
+            + "x"
+            + string.Concat(Enumerable.Repeat("</g>", depth - 1))
+            + "<rect id='after'/></svg>";
+
+        SvgSanitized kept = Sanitize(Nested(256));
+        Assert.Empty(kept.Removed);
+        SvgSanitized cut = Sanitize(Nested(20_000));
+        Assert.Equal([(false, "the content nested more than 256 elements deep")], cut.Removed.Select(r => (r.Network, r.What)));
+        Assert.Contains("e256", Text(cut), StringComparison.Ordinal);
+        Assert.DoesNotContain("e257", Text(cut), StringComparison.Ordinal);
+        Assert.Contains("after", Text(cut), StringComparison.Ordinal);
+    }
+
     // CSS escapes, comments and URL-taking functions that a pattern does not spell: the tokenizer reads them.
     [Theory]
     [InlineData("<style>@\\69mport \"http://evil.example/a.css\"; rect { fill: red }</style>")]

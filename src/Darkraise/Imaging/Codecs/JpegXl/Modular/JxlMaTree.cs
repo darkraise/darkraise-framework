@@ -66,8 +66,11 @@ internal sealed record JxlMaTree(JxlTreeNode[] Nodes, JxlEntropyCode Code, long 
         long before = budget.Charged;
         var nodes = DecodeTree(reader, Math.Min(sizeLimit, MaxTreeSize), budget, cancellationToken);
         int leaves = (nodes.Length + 1) / 2;
-        var code = JxlEntropyCode.Read(reader, leaves, long.MaxValue, charge: bytes =>
-            budget.Charge(bytes, "MA tree histograms")
+        var code = JxlEntropyCode.Read(
+            reader,
+            leaves,
+            long.MaxValue,
+            charge: bytes => budget.Charge(bytes, "MA tree histograms")
         );
         return new JxlMaTree(nodes, code, budget.Charged - before);
     }
@@ -80,8 +83,11 @@ internal sealed record JxlMaTree(JxlTreeNode[] Nodes, JxlEntropyCode Code, long 
     )
     {
         long before = budget.Charged;
-        var code = JxlEntropyCode.Read(reader, NumTreeContexts, long.MaxValue, charge: bytes =>
-            budget.Charge(bytes, "MA tree histograms")
+        var code = JxlEntropyCode.Read(
+            reader,
+            NumTreeContexts,
+            long.MaxValue,
+            charge: bytes => budget.Charge(bytes, "MA tree histograms")
         );
         long codeBytes = budget.Charged - before;
         if (code.DegenerateSymbol(code.Cluster(PropertyContext)) > 0)

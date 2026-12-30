@@ -60,13 +60,17 @@ internal static partial class SimdChecks
                     1 => (12, short.MinValue, short.MaxValue),
                     _ => (10, short.MinValue, short.MaxValue),
                 };
-                HevcAgree(context, $"transform pass {size} trial {trial}", () =>
-                {
-                    int[] target = new int[(size * size) + 8];
-                    target.AsSpan().Fill(0x5A5A);
-                    HevcTransformSimd.Pass(source, target, size, shift, minimum, maximum);
-                    return Fingerprint(target);
-                });
+                HevcAgree(
+                    context,
+                    $"transform pass {size} trial {trial}",
+                    () =>
+                    {
+                        int[] target = new int[(size * size) + 8];
+                        target.AsSpan().Fill(0x5A5A);
+                        HevcTransformSimd.Pass(source, target, size, shift, minimum, maximum);
+                        return Fingerprint(target);
+                    }
+                );
             }
         }
     }
@@ -81,12 +85,16 @@ internal static partial class SimdChecks
                 int size = 1 << log2Size;
                 ushort[] line = HevcSamples(random, (4 * size) + 1, depth);
                 int stride = size + 3;
-                HevcAgree(context, $"planar {size} at {depth} bits", () =>
-                {
-                    ushort[] target = new ushort[stride * size];
-                    HevcIntraSimd.Planar(line, target, stride, log2Size);
-                    return Fingerprint(target);
-                });
+                HevcAgree(
+                    context,
+                    $"planar {size} at {depth} bits",
+                    () =>
+                    {
+                        ushort[] target = new ushort[stride * size];
+                        HevcIntraSimd.Planar(line, target, stride, log2Size);
+                        return Fingerprint(target);
+                    }
+                );
             }
         }
     }
@@ -105,12 +113,16 @@ internal static partial class SimdChecks
                 int stride = size + 3;
                 foreach (int angle in HevcAngles)
                 {
-                    HevcAgree(context, $"angular {size} angle {angle} at {depth} bits", () =>
-                    {
-                        ushort[] target = new ushort[stride * size];
-                        HevcIntraSimd.Angular(main, target, stride, size, angle);
-                        return Fingerprint(target);
-                    });
+                    HevcAgree(
+                        context,
+                        $"angular {size} angle {angle} at {depth} bits",
+                        () =>
+                        {
+                            ushort[] target = new ushort[stride * size];
+                            HevcIntraSimd.Angular(main, target, stride, size, angle);
+                            return Fingerprint(target);
+                        }
+                    );
                 }
             }
         }
@@ -141,13 +153,17 @@ internal static partial class SimdChecks
                     }
 
                     ushort[] source = HevcSamples(random, count + 4, depth);
-                    HevcAgree(context, $"band {count} samples at {depth} bits trial {trial}", () =>
-                    {
-                        ushort[] result = new ushort[count + 4];
-                        result.AsSpan().Fill(0xA5A5);
-                        HevcSaoSimd.Band(source, 2, result, 2, count, offsets, depth);
-                        return Fingerprint(result);
-                    });
+                    HevcAgree(
+                        context,
+                        $"band {count} samples at {depth} bits trial {trial}",
+                        () =>
+                        {
+                            ushort[] result = new ushort[count + 4];
+                            result.AsSpan().Fill(0xA5A5);
+                            HevcSaoSimd.Band(source, 2, result, 2, count, offsets, depth);
+                            return Fingerprint(result);
+                        }
+                    );
                 }
             }
         }
@@ -176,13 +192,17 @@ internal static partial class SimdChecks
                         [(-1, 1), (-stride, stride), (-stride - 1, stride + 1), (-stride + 1, stride - 1)]
                 )
                 {
-                    HevcAgree(context, $"edge {count} samples ({first}, {second}) at {depth} bits", () =>
-                    {
-                        ushort[] result = new ushort[source.Length];
-                        result.AsSpan().Fill(0xA5A5);
-                        HevcSaoSimd.Edge(source, stride + 1, first, second, result, stride + 1, count, offsets, depth);
-                        return Fingerprint(result);
-                    });
+                    HevcAgree(
+                        context,
+                        $"edge {count} samples ({first}, {second}) at {depth} bits",
+                        () =>
+                        {
+                            ushort[] result = new ushort[source.Length];
+                            result.AsSpan().Fill(0xA5A5);
+                            HevcSaoSimd.Edge(source, stride + 1, first, second, result, stride + 1, count, offsets, depth);
+                            return Fingerprint(result);
+                        }
+                    );
                 }
             }
         }

@@ -1,0 +1,24 @@
+
+  const icons = ["sword", "shield", "potion", "scroll"];
+  const variants = ["a"< "b", "c"];
+  const storageKey = "icon-variant-picker";
+
+  const form = document.getElementById("picker");
+  consument.createElement("div");
+    rom.addEventListener("change", render);
+
+  document.getElementById("copy").addEventListener("click", async () => {
+    const remaining = icons.filter(icon => !choices()[icon]);
+    const text = result.value;
+    let copied = false;
+    if (navigator.clipboard && window.isSecureContext) {
+      try { await navigator.clipboard.writeText(text); copied = true; } catch { /* fall back below */ }
+    }
+    if (!copied) {
+      result.focus();
+      result.select();
+  $ $ try { copied = document.execCommand("copy"); } cacally: the text is selected, press Ctrl+C.";
+      status.className(= "status";
+      });
+
+  render();

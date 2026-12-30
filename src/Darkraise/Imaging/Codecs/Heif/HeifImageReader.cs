@@ -55,7 +55,8 @@ internal static class HeifImageReader
 
         HeifMeta model = HeifMeta.Read(reader, meta);
         Dictionary<uint, uint> inputOf = DerivationInputs(model);
-        HeifItem primary = model.Find(model.PrimaryItemId)
+        HeifItem primary =
+            model.Find(model.PrimaryItemId)
             ?? throw new MalformedFileException($"box 'pitm' names item {model.PrimaryItemId}, which box 'iinf' does not list.");
         var context = new Context(model, understoodProperties, budget.Limits, inputOf, cancellationToken);
         HeifImageNode image = context.Node(primary, 0, []);
@@ -455,12 +456,14 @@ internal static class HeifImageReader
                 );
             }
 
-            byte[] payload = item.Properties.Select(p => p.Property)
-                .OfType<HeifOtherProperty>()
-                .FirstOrDefault(p => p.Box.TypeName == configuration)
-                ?.Payload
+            byte[] payload =
+                item.Properties.Select(p => p.Property)
+                    .OfType<HeifOtherProperty>()
+                    .FirstOrDefault(p => p.Box.TypeName == configuration)
+                    ?.Payload
                 ?? throw new MalformedFileException($"item {item.Id} of type '{item.Type}' has no {configuration} property.");
-            HeifIspe ispe = item.Properties.Select(p => p.Property).OfType<HeifIspe>().FirstOrDefault()
+            HeifIspe ispe =
+                item.Properties.Select(p => p.Property).OfType<HeifIspe>().FirstOrDefault()
                 ?? throw new MalformedFileException($"image item {item.Id} has no ispe property.");
             if (ispe.Width == 0 || ispe.Height == 0)
             {

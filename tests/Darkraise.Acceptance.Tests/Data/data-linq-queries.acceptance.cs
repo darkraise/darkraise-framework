@@ -2353,7 +2353,7 @@ public sealed class DataLinqQueriesRepositoryAcceptance
     }
 
     [Fact]
-    public void a32_the_seven_postgres_orm_rows_are_registered_listed_and_not_pending()
+    public void a32_the_ten_postgres_orm_rows_are_registered_listed_and_not_pending()
     {
         string[] ids =
         [
@@ -2364,6 +2364,9 @@ public sealed class DataLinqQueriesRepositoryAcceptance
             "data.postgres.orm.page",
             "data.postgres.orm.projection",
             "data.postgres.orm.insert",
+            "data.postgres.orm.update",
+            "data.postgres.orm.projection-wide",
+            "data.postgres.orm.blob",
         ];
         using System.Text.Json.JsonDocument document = System.Text.Json.JsonDocument.Parse(
             File.ReadAllText(Path.Combine(Root(), "tests/Darkraise.Benchmarks/rows.json"))
@@ -2381,10 +2384,12 @@ public sealed class DataLinqQueriesRepositoryAcceptance
             ids.Order(StringComparer.Ordinal),
             rows.Select(r => r.GetProperty("id").GetString()!).Order(StringComparer.Ordinal)
         );
-        Assert.All(rows, row =>
-            Assert.False(
-                row.TryGetProperty("managed", out System.Text.Json.JsonElement managed) && managed.GetString() == "pending"
-            )
+        Assert.All(
+            rows,
+            row =>
+                Assert.False(
+                    row.TryGetProperty("managed", out System.Text.Json.JsonElement managed) && managed.GetString() == "pending"
+                )
         );
 
         var listed = new StringWriter();
@@ -2452,8 +2457,9 @@ public sealed class DataLinqQueriesRepositoryAcceptance
         Assert.Equal(1, Regex.Count(evaluator, @"\.Compile\("));
 
         // G4: no UnconditionalSuppressMessage anywhere in the module (the base had none).
-        Assert.DoesNotContain(Sources("src/Darkraise/Data"), f =>
-            File.ReadAllText(f).Contains("UnconditionalSuppressMessage", StringComparison.Ordinal)
+        Assert.DoesNotContain(
+            Sources("src/Darkraise/Data"),
+            f => File.ReadAllText(f).Contains("UnconditionalSuppressMessage", StringComparison.Ordinal)
         );
 
         // The guards themselves, with the compile list written out here.
@@ -2493,11 +2499,17 @@ public sealed class DataLinqQueriesRepositoryAcceptance
                 ),
         ];
         Assert.NotEmpty(exported);
-        Assert.All(exported, type =>
-        {
-            var experimental = type.GetCustomAttribute<System.Diagnostics.CodeAnalysis.ExperimentalAttribute>();
-            Assert.True(experimental is { DiagnosticId: "DRDATA001" }, $"{type.FullName} is not [Experimental(\"DRDATA001\")]");
-        });
+        Assert.All(
+            exported,
+            type =>
+            {
+                var experimental = type.GetCustomAttribute<System.Diagnostics.CodeAnalysis.ExperimentalAttribute>();
+                Assert.True(
+                    experimental is { DiagnosticId: "DRDATA001" },
+                    $"{type.FullName} is not [Experimental(\"DRDATA001\")]"
+                );
+            }
+        );
 
         string xml = Path.Combine(Path.GetDirectoryName(core.Location)!, "Darkraise.xml");
         Assert.True(File.Exists(xml), "the documentation file is generated next to the assembly");

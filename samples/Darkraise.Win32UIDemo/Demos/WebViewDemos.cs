@@ -8,7 +8,7 @@ using Darkraise.Win32UI.Theming;
 using static Darkraise.Win32UIDemo.ComponentDemos;
 using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
 
-internal static class WebViewDemos
+internal static partial class WebViewDemos
 {
     // The corpus pages and their images, copied beside the demo by its project file.
     private static readonly string Pages = Path.Combine(AppContext.BaseDirectory, "WebPages", "pages");
@@ -19,14 +19,17 @@ internal static class WebViewDemos
 
     public static IEnumerable<Entry> Entries()
     {
-        yield return new Entry("WebView", IconKind.Globe, () =>
-            Page(
-                "WebView",
-                "Shows a local HTML page: the wheel scrolls, Ctrl+wheel and Ctrl+= / Ctrl+- / Ctrl+0 zoom, a drag "
-                    + "selects and Ctrl+C copies, Tab moves through links and form controls. Nothing is fetched "
-                    + "from the network.",
-                new WebViewPage()
-            )
+        yield return new Entry(
+            "WebView",
+            IconKind.Globe,
+            () =>
+                Page(
+                    "WebView",
+                    "Shows a local HTML page and runs its scripts: the wheel scrolls, Ctrl+wheel and Ctrl+= / Ctrl+- / "
+                        + "Ctrl+0 zoom, a drag selects and Ctrl+C copies, Tab moves through links and form controls, Ctrl+F finds. "
+                        + "Nothing is fetched from the network.",
+                    new WebViewPage()
+                )
         );
     }
 
@@ -38,6 +41,7 @@ internal static class WebViewDemos
             .OnLoadFailed((_, e) => ShowError(e.Path, e.Reason))
             .Height(480)
             .Build();
+        view.ReportChanged += (_, _) => ShowIssues(view.Report);   // a script's error, after Loaded
         """;
 
     private const string StringCode = """
@@ -57,6 +61,13 @@ internal static class WebViewDemos
     private const string FormCode = """
         // Every control is drawn by the page; a focused text field gets a live editor over it.
         var view = View.WebView().Source(@"C:\reviews\review-notes.html").Height(480).Build();
+        """;
+
+    private const string FindCode = """
+        // Ctrl+F and F3 open the same bar; F3 and Shift+F3 step through the matches, Escape closes it.
+        var view = View.WebView().Source(@"C:\reviews\review-notes.html").Height(320).Build();
+        find.Click += () => view.ShowFindBar("render");
+        view.UsesFindBar = false;                          // a host with a find of its own
         """;
 
     private const string SmallPage = """
@@ -96,14 +107,17 @@ internal static class WebViewDemos
         }
     }
 
-    // The page's four sections; the first view is the one tools/capture.sh --state drives, the third the zoom, the
-    // fourth the form controls.
+    // The page's seven sections; the first view is the one tools/capture.sh --state drives most.
     private sealed class WebViewPage : LPC.StackPanel, ICaptureStates
     {
         private readonly WebView _file;
         private readonly WebView _string;
         private readonly WebView _zoomed;
         private readonly WebView _form;
+        private readonly WebView _find;
+        private readonly WebView _effects;
+        private readonly WebView _saving;
+        private readonly CheckBox _animate;
         private readonly Slider _zoom;
         private readonly Label _status = new() { TextColor = ThemeColor.Muted };
         private HoldingLoader? _holding;
@@ -126,14 +140,51 @@ internal static class WebViewDemos
 
             _form = View.WebView().Source(ReviewNotes).Height(480).Build();
 
+            _find = View.WebView().Source(ReviewNotes).Height(320).Build();
+            Button find = View.Button("Find \"render\"")
+                .Variant(ButtonVariant.Outline)
+                .OnClick(() => _find.ShowFindBar("render"))
+                .Build();
+
+            _effects = View.WebView().Height(380).Build();
+            _effects.LoadHtml(EffectsPage, Pages);
+            _animate = View.CheckBox("Run animations").Build();
+            _animate.IsChecked = true;
+            _animate.CheckedChanged += _ => _effects.RunsAnimations = _animate.IsChecked;
+
+            _saving = View.WebView().Height(260).Build();
+            _saving.LoadHtml(SavingPage, Pages);
+
             Add(Section("Page from a file", FileCode, _file));
             Add(Section("Page from a string", StringCode, _string, _status));
             Add(Section("Zoom", ZoomCode, Row(_zoom, reset), _zoomed));
             Add(Section("Form controls", FormCode, _form));
+            Add(Section("Find in page", FindCode, find, _find));
+            Add(Section("Effects and animations", EffectsCode, _animate, _effects));
+            Add(Section("Saving a file", SavingCode, _saving));
         }
 
         public IReadOnlyList<string> States { get; } =
-        ["empty", "page", "scrolled", "selection", "zoom-150", "hover-link", "focus-ring", "images-loading", "form-controls"];
+        [
+            "empty",
+            "page",
+            "scrolled",
+            "selection",
+            "zoom-150",
+            "hover-link",
+            "focus-ring",
+            "images-loading",
+            "form-controls",
+            "tab-switched",
+            "lightbox-open",
+            "slider-moved",
+            "field-focused",
+            "details-open",
+            "find-bar",
+            "effects",
+            "effects-zoomed",
+            "saving",
+        ];
 
         public async Task EnterAsync(string state)
         {
@@ -157,8 +208,7 @@ internal static class WebViewDemos
                     shown = _zoomed;
                     break;
                 case "hover-link":
-                    if (_file.BoxOf("footer a") is { } link)
-                        _file.ScrollBy(0, link.Y - _file.Height / 2);
+                    Reveal(_file, "footer a");
                     _file.HoverElement("footer a");
                     break;
                 case "focus-ring":
@@ -176,6 +226,46 @@ internal static class WebViewDemos
                     _form.FocusElement("#copy");
                     shown = _form;
                     break;
+                case "tab-switched":
+                    await ShowAsync("tabs.html");
+                    _file.ClickElement("#tab-fbx");
+                    break;
+                case "lightbox-open":
+                    await ShowAsync("lightbox.html");
+                    _file.ClickElement("#thumb-3");
+                    await IdleAsync(_file, Task.Delay(LoadLimit));
+                    break;
+                case "slider-moved":
+                    await ShowAsync("before-after-slider.html");
+                    _file.SetFieldValue("#slider", "30");
+                    break;
+                case "field-focused":
+                    _form.FocusElement("#note-1");
+                    shown = _form;
+                    break;
+                case "find-bar":
+                    _find.ShowFindBar("render");
+                    shown = _find;
+                    break;
+                case "effects":
+                    _effects.RunsAnimations = false;
+                    _effects.ScrollBy(0, 40);
+                    shown = _effects;
+                    break;
+                case "effects-zoomed":
+                    _effects.RunsAnimations = false;
+                    _effects.Zoom = 1.5;
+                    shown = _effects;
+                    break;
+                case "saving":
+                    _saving.HoverElement("#csv");
+                    shown = _saving;
+                    break;
+                case "details-open":
+                    Reveal(_form, "#guidelines");
+                    _form.ClickElement("#guidelines > summary");
+                    shown = _form;
+                    break;
             }
             // These two show the page's last elements.
             ScrollPageTo(shown, toBottom: state is "hover-link" or "focus-ring");
@@ -183,27 +273,45 @@ internal static class WebViewDemos
 
         public Task LeaveAsync() => ResetAsync();
 
+        private Task ShowAsync(string page) => LoadAsync(_file, () => _file.Source = Path.Combine(Pages, page));
+
+        // Scrolls a view to put an element in its middle, as far as the page goes.
+        private static void Reveal(WebView view, string selectors)
+        {
+            if (view.BoxOf(selectors) is { } box)
+                view.ScrollBy(0, (float)((box.Y - view.Height / 2) / view.Zoom));
+        }
+
         // Every view back to its page at the top, unzoomed, with nothing held.
         private async Task ResetAsync()
         {
             _file.AlwaysShowScrollbars = false;
             _zoomed.Zoom = 1;
+            _find.CloseFindBar();
+            _effects.RunsAnimations = _animate.IsChecked;
+            _effects.Zoom = 1;
+            _effects.ScrollBy(0, -1_000_000);
             if (_holding is { } holding)
             {
                 _holding = null;
                 _file.ResourceLoader = null;
                 holding.Dispose();
             }
-            await LoadAsync(_file, () =>
-            {
-                if (_file.Source == Gallery)
-                    _file.Reload();
-                else
-                    _file.Source = Gallery;
-            });
+            await LoadAsync(
+                _file,
+                () =>
+                {
+                    if (_file.Source == Gallery)
+                        _file.Reload();
+                    else
+                        _file.Source = Gallery;
+                }
+            );
             _file.ScrollBy(0, -1_000_000);
             await LoadAsync(_form, _form.Reload);
         }
+
+        private static readonly TimeSpan LoadLimit = TimeSpan.FromSeconds(5);
 
         // Starts a load and waits for it to end (at most five seconds, so a capture never hangs).
         private static async Task LoadAsync(WebView view, Action start)
@@ -215,18 +323,23 @@ internal static class WebViewDemos
             view.LoadFailed += Failed;
             try
             {
-                var limit = Task.Delay(TimeSpan.FromSeconds(5));
+                var limit = Task.Delay(LoadLimit);
                 start();
                 await Task.WhenAny(done.Task, limit);
-                // Images decode after Loaded: a capture waits for them too, within the same limit.
-                while (view.IsBusy && !limit.IsCompleted)
-                    await Task.Delay(50);
+                await IdleAsync(view, limit);
             }
             finally
             {
                 view.Loaded -= Loaded;
                 view.LoadFailed -= Failed;
             }
+        }
+
+        // Images decode after Loaded, or after a script asked for one: a capture waits for them too, within the limit.
+        private static async Task IdleAsync(WebView view, Task limit)
+        {
+            while (view.IsBusy && !limit.IsCompleted)
+                await Task.Delay(50);
         }
 
         private static Control Row(params Control[] items)

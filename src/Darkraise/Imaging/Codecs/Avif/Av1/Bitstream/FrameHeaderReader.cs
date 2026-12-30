@@ -288,7 +288,8 @@ internal static class FrameHeaderReader
     private static void ReadShowExistingFrame(ref BitReader r, FrameHeader h, SequenceHeader s, FrameHeaderState state)
     {
         h.FrameToShowMapIdx = r.ReadLiteral(3);
-        ReferenceSlotHeader slot = state.Slots[h.FrameToShowMapIdx]
+        ReferenceSlotHeader slot =
+            state.Slots[h.FrameToShowMapIdx]
             ?? throw new UnsupportedFormatException("An AV1 reference slot shown again holds no decoded frame.");
         if (s.DecoderModelInfoPresent && !s.EqualPictureInterval)
             h.FramePresentationTime = r.ReadUnsignedLiteral(s.FramePresentationTimeLengthMinus1 + 1);

@@ -6,16 +6,29 @@ using Darkraise.Data.Testing.Model.Relationships;
 #if DATA_DRIVER_POSTGRES
 using Darkraise.Data.Testing.Query;
 #endif
+#if DATA_DRIVER_SQLITE
+using Darkraise.Data.Testing.Sqlite;
+#endif
 
 namespace Darkraise.Data.Testing;
 
 /// <summary>
 /// The server-less checks: they run in both hosts as rows of server <c>local</c>, whether or not a database server is
 /// announced. A check that builds a model needs the PostgreSQL provider: it is listed only under
-/// <c>DATA_DRIVER_POSTGRES</c>, and left out of a run whose announced servers are all other providers'.
+/// <c>DATA_DRIVER_POSTGRES</c>, and left out of a run whose announced servers are all other providers'. The SQLite
+/// storage engine's checks are listed under <c>DATA_DRIVER_SQLITE</c>, and left out wherever servers are announced.
 /// </summary>
 public static class LocalChecks
 {
+    /// <summary>
+    /// The variable that names a run's drivers, comma-separated: the checks of another driver are left out, as a build with
+    /// those drivers alone (<c>-p:DataDrivers</c>) leaves them out. Unset or empty leaves none out. SQLite's CI legs
+    /// need it, because they announce no server that would tell.
+    /// </summary>
+    public const string DriversVariable = "DARKRAISE_DATA_DRIVERS";
+
+    private static readonly string[] Drivers = ["postgres", "mysql", "sqlserver", "sqlite"];
+
     public static IReadOnlyList<BehaviourTest> All { get; } =
     [
         BehaviourSuite.Test(BinderChecks.Every_form_round_trips),
@@ -33,7 +46,29 @@ public static class LocalChecks
         BehaviourSuite.Test(ModelChecks.Scalar_values),
         BehaviourSuite.Test(Navigation_accessors),
         BehaviourSuite.Test(CollectionChecks.Collections_build_without_runtime_generics),
+#if DATA_DRIVER_SQLITE
+        BehaviourSuite.Test(SqliteEngineChecks.Sqlite_engine_round_trips_in_every_journal_mode, "sqlite"),
+        BehaviourSuite.Test(SqliteEngineChecks.Sqlite_engine_undoes_a_savepoint_and_a_transaction, "sqlite"),
+        BehaviourSuite.Test(SqliteEngineChecks.Sqlite_engine_recovers_a_crashed_commit, "sqlite"),
+        BehaviourSuite.Test(SqliteEngineChecks.Sqlite_engine_reads_a_snapshot_beside_a_writer, "sqlite"),
+        BehaviourSuite.Test(SqliteEngineChecks.Sqlite_engine_shares_one_file_between_its_handles, "sqlite"),
+        BehaviourSuite.Test(SqliteEngineChecks.Sqlite_engine_refuses_a_malformed_file, "sqlite"),
+#endif
     ];
+
+    public static IReadOnlyList<BehaviourTest> FromEnvironment() =>
+        ForDrivers(Environment.GetEnvironmentVariable(DriversVariable));
+
+    public static IReadOnlyList<BehaviourTest> ForDrivers(string? drivers)
+    {
+        string[] names = drivers?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) ?? [];
+        // A misspelt name would otherwise leave its checks out and pass.
+        if (names.FirstOrDefault(name => !Drivers.Contains(name)) is { } unknown)
+            throw new InvalidOperationException($"{DriversVariable} names the unknown driver {unknown}");
+        return names.Length == 0
+            ? All
+            : [.. All.Where(check => check.Providers.Count == 0 || check.Providers.Any(names.Contains))];
+    }
 
     /// <summary>A reference and the created collections through the typed accessors, natively under NativeAOT too.</summary>
     public static Task Navigation_accessors(DatabaseServer server, CancellationToken cancellation)

@@ -330,7 +330,8 @@ internal static partial class QueryTranslator
 
         private void Start(Type type)
         {
-            entityType = model.FindEntityType(type)
+            entityType =
+                model.FindEntityType(type)
                 ?? throw new InvalidOperationException($"The entity type {type.Name} is not in the model.");
             string alias = "t" + aliases;
             source = new SqlTableSource(TableOf(entityType), alias);

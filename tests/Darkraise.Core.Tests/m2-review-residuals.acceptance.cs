@@ -27,32 +27,36 @@ internal static class M2ReviewResidualsSupport
 
     public static readonly XNamespace Opf = "http://www.idpf.org/2007/opf";
 
-    public static string OpfXml(string metas = "", string items = "") => $"""
-        <?xml version="1.0" encoding="utf-8"?>
-        <package version="3.0" unique-identifier="book-id" xmlns="http://www.idpf.org/2007/opf">
-          <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-            <dc:identifier id="book-id">urn:uuid:acceptance-book</dc:identifier>
-            <dc:title>Acceptance</dc:title>
-            <dc:language>en</dc:language>
-            {metas}
-          </metadata>
-          <manifest>
-            <item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml" />
-            {items}
-          </manifest>
-          <spine>
-            <itemref idref="chapter" />
-          </spine>
-        </package>
-        """;
+    public static string OpfXml(string metas = "", string items = "") =>
+        $"""
+            <?xml version="1.0" encoding="utf-8"?>
+            <package version="3.0" unique-identifier="book-id" xmlns="http://www.idpf.org/2007/opf">
+              <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                <dc:identifier id="book-id">urn:uuid:acceptance-book</dc:identifier>
+                <dc:title>Acceptance</dc:title>
+                <dc:language>en</dc:language>
+                {metas}
+              </metadata>
+              <manifest>
+                <item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml" />
+                {items}
+              </manifest>
+              <spine>
+                <itemref idref="chapter" />
+              </spine>
+            </package>
+            """;
 
     // A package whose root file is OEBPS/content.opf, with each file written under OEBPS/.
     public static byte[] Package(string opfXml, params (string Path, byte[] Content)[] files) =>
-        EpubPackageFixture.CreateWithPackageDocuments(opfXml: opfXml, addEntries: archive =>
-        {
-            foreach (var (path, content) in files)
-                EpubPackageFixture.Write(archive, "OEBPS/" + path, content);
-        });
+        EpubPackageFixture.CreateWithPackageDocuments(
+            opfXml: opfXml,
+            addEntries: archive =>
+            {
+                foreach (var (path, content) in files)
+                    EpubPackageFixture.Write(archive, "OEBPS/" + path, content);
+            }
+        );
 
     public static byte[] EntryBytes(byte[] zip, string path)
     {
@@ -91,8 +95,9 @@ public sealed class M2ReviewResidualsEpubAddFileTests
         var written = writer.Write();
 
         var opf = M2ReviewResidualsSupport.OpfOf(written, "EPUB/package.opf");
-        var item = Assert.Single(M2ReviewResidualsSupport.ManifestItems(opf), e =>
-            (string?)e.Attribute("href") == "audio/track.mp3"
+        var item = Assert.Single(
+            M2ReviewResidualsSupport.ManifestItems(opf),
+            e => (string?)e.Attribute("href") == "audio/track.mp3"
         );
         Assert.Equal("audio/mpeg", (string?)item.Attribute("media-type"));
 
@@ -300,8 +305,9 @@ public sealed class M2ReviewResidualsEpubMetaTests
         var book = EpubReader.Read(CoverMetaOnlyPackage());
 
         Assert.Contains(book.Format.Opf!.Metadata.Metas, m => m.Name == "cover" && m.Text == "img");
-        Assert.Contains(book.Format.Opf.Metadata.Metas, m =>
-            m.Property == "dcterms:modified" && m.Text == "2020-01-02T03:04:05Z"
+        Assert.Contains(
+            book.Format.Opf.Metadata.Metas,
+            m => m.Property == "dcterms:modified" && m.Text == "2020-01-02T03:04:05Z"
         );
 
         var written = new EpubWriter(book).Write();
@@ -389,9 +395,9 @@ public sealed class M2ReviewResidualsHtmlTests
 
         if (input == "<!-- c -->")
         {
-            var inside = Children(html);
-            Assert.True(inside.FindIndex(n => n is HtmlComment) is 0);
-            Assert.True(inside.IndexOf(elements[0]) > 0);
+            var top = Children(doc);
+            Assert.True(top.FindIndex(n => n is HtmlComment) is 0);
+            Assert.True(top.IndexOf(html) > 0);
         }
 
         if (input == "<title>x</title>")

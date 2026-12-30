@@ -800,7 +800,7 @@ internal partial class MenuPopup
     private bool PointerMoved()
     {
         InputState.GetCursorPos(out var pt);
-        if (_lastMove is { } last && last.X == pt.X && last.Y == pt.Y)
+        if (_lastMove == (pt.X, pt.Y))
             return false;
         _lastMove = (pt.X, pt.Y);
         return true;
@@ -1245,6 +1245,13 @@ internal partial class MenuPopup
     /// submenu opens by keyboard (Right/Enter) or a menubar dropdown opens by Down/Enter.</summary>
     internal void HighlightFirstEnabled() =>
         UpdateHighlight(RovingIndex.First(_items.Count, IsNavigable), openSubmenu: false, HighlightSource.Keyboard);
+
+    /// <summary>Highlight a row as the keyboard does, scrolling it into view; nothing for a row that cannot be chosen.</summary>
+    internal void Highlight(int row)
+    {
+        if (row >= 0 && row < _items.Count && IsNavigable(row))
+            UpdateHighlight(row, openSubmenu: false, HighlightSource.Keyboard);
+    }
 
     bool IKeyboardNavigableOverlay.HandleNavigationKey(int keyCode) => HandleNavKey(keyCode);
 

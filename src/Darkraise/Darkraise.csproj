@@ -45,6 +45,7 @@
     <InternalsVisibleTo Include="Darkraise.Remote.Testing" />
     <InternalsVisibleTo Include="darkraise-core-tests" />
     <InternalsVisibleTo Include="darkraise-memory-probe" />
+    <InternalsVisibleTo Include="darkraise-webpage" />
   </ItemGroup>
 
   <ItemGroup>

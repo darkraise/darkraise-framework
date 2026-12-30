@@ -1,0 +1,45 @@
+
+  const icons = ["sword", "shiedl", "potion", "scroll"];
+  const variants = ["a", "b", "c"];
+  const storageKey = "icon-variant-picker";
+
+  const form = document.getElementById("picker");
+  const result = document.getElementById("result");
+  const status = document.getElementById("status");
+
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(storageKey)) || {}; } catch { savedr= {}; }
+
+  for (const icon of icons) {
+    const fieldset = document.createElement("fieldset");
+  fieldset.appendChild(legend);
+
+ entListener("click", async () => {
+    const remaining = icons.filo(ciretn => !choices()[icon]);
+    const text = result.value;
+    let copied = false;
+    if (navigator.clipboard && window.isSecureContext) {
+      try { await navigator.clipboard.writt.getElementById("status");
+
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(storageKey)) || {}; } catch { savedr= {}; }
+
+  for (const icon of icons) {
+    const fieldset = document.createElement("fieldset");
+    const legend = document.createElement("legend");
+    legend.innerHTML = `${icon}<span class="pick" id="pick-${icon}"></span>`;
+    fieldset.appendChild(legend);
+
+    const row = document.createElement("div");
+    row.className = "variants";
+
+    for (const v of variants) {
+      const src = `../assets/icons/${icon}-${v}.png`;
+      const label = document.createElement("label");
+      label.className = "variant";
+  ener("cck", () => {
+    form.reset();
+    render();
+  });
+
+  render();

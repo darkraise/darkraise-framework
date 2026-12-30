@@ -13,15 +13,21 @@ internal static class WebViewerDemos
 {
     private static readonly string Pages = Path.Combine(AppContext.BaseDirectory, "WebPages", "pages");
 
+    // Its cards are made by a script, and it has no issue: the strip is hidden.
+    private static string Cards => Path.Combine(Pages, "cards-from-data.html");
+
     public static IEnumerable<Entry> Entries()
     {
-        yield return new Entry("Web viewer", IconKind.FileCode, () =>
-            Page(
-                "Web viewer",
-                "The viewer program around a WebView: the page fills the window, the strip below it counts what the "
-                    + "page could not show, \"Show\" lists each issue, and a file that cannot be opened says why.",
-                new ViewerPage()
-            )
+        yield return new Entry(
+            "Web viewer",
+            IconKind.FileCode,
+            () =>
+                Page(
+                    "Web viewer",
+                    "The viewer program around a WebView: the page fills the window, the strip below it counts what the "
+                        + "page could not show, \"Show\" lists each issue, and a file that cannot be opened says why.",
+                    new ViewerPage()
+                )
         );
     }
 
@@ -43,10 +49,10 @@ internal static class WebViewerDemos
         public ViewerPage()
         {
             Add(Section("Viewer", Code, _viewer));
-            _viewer.Open(Path.Combine(Pages, "gallery-grid.html"));
+            _viewer.Open(Cards);
         }
 
-        public IReadOnlyList<string> States { get; } = ["page", "issues-open", "issues-worst", "missing-file"];
+        public IReadOnlyList<string> States { get; } = ["page", "issues-open", "issues-worst", "missing-file", "script-error"];
 
         public async Task EnterAsync(string state)
         {
@@ -54,7 +60,7 @@ internal static class WebViewerDemos
             switch (state)
             {
                 case "page":
-                    await OpenAsync(Path.Combine(Pages, "gallery-grid.html"));
+                    await OpenAsync(Cards);
                     break;
                 case "issues-open":
                     await OpenAsync(Path.Combine(Pages, "network-refs.html"));
@@ -68,6 +74,10 @@ internal static class WebViewerDemos
                 case "missing-file":
                     await OpenAsync(@"C:\reviews\missing\page.html");
                     break;
+                case "script-error":
+                    await OpenAsync(Path.Combine(Pages, "script-error.html"));
+                    _viewer.PanelOpen = true;
+                    break;
             }
             if (_viewer.PanelOpen)
             {
@@ -77,7 +87,7 @@ internal static class WebViewerDemos
             }
         }
 
-        public Task LeaveAsync() => OpenAsync(Path.Combine(Pages, "gallery-grid.html"));
+        public Task LeaveAsync() => OpenAsync(Cards);
 
         // Opens a file and waits for its load and its images (at most five seconds, so a capture never hangs).
         private async Task OpenAsync(string path)

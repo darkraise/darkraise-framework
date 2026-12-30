@@ -19,14 +19,15 @@ internal sealed class CssTokenizer
         _cancellationToken = cancellationToken;
     }
 
-    internal static CssTokenStream Tokenize(string css, CancellationToken cancellationToken)
+    // A budget it does not fit in ends it early.
+    internal static CssTokenStream Tokenize(string css, CancellationToken cancellationToken, CssBudget? budget = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         string text = Preprocess(css);
         var tokenizer = new CssTokenizer(text, cancellationToken);
         var tokens = new List<CssToken>();
         var offsets = new List<int>();
-        tokenizer.Run(tokens, offsets);
+        tokenizer.Run(tokens, offsets, budget);
         return new CssTokenStream(tokens, offsets, LineStarts(text));
     }
 
@@ -92,7 +93,7 @@ internal sealed class CssTokenizer
         return [.. starts];
     }
 
-    private void Run(List<CssToken> tokens, List<int> offsets)
+    private void Run(List<CssToken> tokens, List<int> offsets, CssBudget? budget)
     {
         int count = 0;
         while (_pos < _text.Length)
@@ -106,7 +107,10 @@ internal sealed class CssTokenizer
                 continue;
             }
             int start = _pos;
-            tokens.Add(Consume());
+            CssToken token = Consume();
+            if (budget?.Take(token) == false)
+                return;
+            tokens.Add(token);
             offsets.Add(start);
         }
     }

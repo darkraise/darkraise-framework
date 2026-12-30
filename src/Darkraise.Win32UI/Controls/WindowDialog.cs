@@ -1395,8 +1395,12 @@ public class WindowDialog : Window, IFrameTickable
         }
         else if (IsModal)
         {
-            var targets = ModalTargets(Window.LiveWindows, this, ownerExists ? _ownerWindow : null, ModalScope, w =>
-                w.Handle != IntPtr.Zero && (NativeMethods.IsWindowEnabled(w.Handle) || ModalBlocks.IsBlocked(w.Handle))
+            var targets = ModalTargets(
+                Window.LiveWindows,
+                this,
+                ownerExists ? _ownerWindow : null,
+                ModalScope,
+                w => w.Handle != IntPtr.Zero && (NativeMethods.IsWindowEnabled(w.Handle) || ModalBlocks.IsBlocked(w.Handle))
             );
             foreach (var target in targets)
             {

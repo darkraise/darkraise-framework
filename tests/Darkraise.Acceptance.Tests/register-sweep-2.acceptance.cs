@@ -187,18 +187,24 @@ public sealed class RegisterSweep2AcceptanceTests : IDisposable
         List<byte[]> inputs = [RgbaPng(5, 4), RgbaPng(3, 7)];
 
         RowResult normal = PngEncodeRow.Run(registry, inputs, 0, 1);
-        RowResult altered = PngEncodeRow.Run(registry, inputs, 0, 1, (buffer, stream) =>
-        {
-            using var copy = PixelBuffer.Allocate(buffer.Width, buffer.Height, PixelFormat.Rgba8);
-            for (int y = 0; y < buffer.Height; y++)
+        RowResult altered = PngEncodeRow.Run(
+            registry,
+            inputs,
+            0,
+            1,
+            (buffer, stream) =>
             {
-                Span<byte> row = copy.GetRow(0, y);
-                buffer.GetRow(0, y)[..row.Length].CopyTo(row);
-            }
+                using var copy = PixelBuffer.Allocate(buffer.Width, buffer.Height, PixelFormat.Rgba8);
+                for (int y = 0; y < buffer.Height; y++)
+                {
+                    Span<byte> row = copy.GetRow(0, y);
+                    buffer.GetRow(0, y)[..row.Length].CopyTo(row);
+                }
 
-            copy.GetRow(0, 0)[0] ^= 0xFF;
-            registry.Encode("png", [new EncodeFrame(copy)], stream, new PngEncoderOptions());
-        });
+                copy.GetRow(0, 0)[0] ^= 0xFF;
+                registry.Encode("png", [new EncodeFrame(copy)], stream, new PngEncoderOptions());
+            }
+        );
 
         Assert.NotEqual(normal.Checksum, altered.Checksum);
 
@@ -292,6 +298,9 @@ public sealed class RegisterSweep2AcceptanceTests : IDisposable
                 "data.postgres.orm.page",
                 "data.postgres.orm.projection",
                 "data.postgres.orm.insert",
+                "data.postgres.orm.update",
+                "data.postgres.orm.projection-wide",
+                "data.postgres.orm.blob",
                 "data.mysql.orm.coldstart",
                 "data.mysql.orm.bykey",
                 "data.mysql.orm.list",
@@ -299,6 +308,9 @@ public sealed class RegisterSweep2AcceptanceTests : IDisposable
                 "data.mysql.orm.page",
                 "data.mysql.orm.projection",
                 "data.mysql.orm.insert",
+                "data.mysql.orm.update",
+                "data.mysql.orm.projection-wide",
+                "data.mysql.orm.blob",
                 "data.sqlserver.orm.coldstart",
                 "data.sqlserver.orm.bykey",
                 "data.sqlserver.orm.list",
@@ -306,6 +318,9 @@ public sealed class RegisterSweep2AcceptanceTests : IDisposable
                 "data.sqlserver.orm.page",
                 "data.sqlserver.orm.projection",
                 "data.sqlserver.orm.insert",
+                "data.sqlserver.orm.update",
+                "data.sqlserver.orm.projection-wide",
+                "data.sqlserver.orm.blob",
                 "remote.connect-ed25519",
                 "remote.connect-mlkem",
                 "remote.sftp-download-aes256gcm",

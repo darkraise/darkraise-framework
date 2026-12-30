@@ -42,6 +42,8 @@ SS = (
     node("Darkraise_Data_Providers_SqlServer_SqlServerProvider___ctor"),
 )
 
+LITE = (node("Darkraise_Data_Drivers_Sqlite_SqliteEngine__CreateAsync"),)
+
 
 class MapCheck(unittest.TestCase):
     """A32: the map check passes only for the right three builds."""
@@ -49,13 +51,14 @@ class MapCheck(unittest.TestCase):
     def run_check(self, default, postgres, mysql, sizes=(300, 100, 100)):
         with tempfile.TemporaryDirectory() as folder:
             args = [sys.executable, MAP_CHECK]
-            # map_check.py checks a SQL Server build too: every case gets a clean one, and the SQL Server controls in the
-            # default map, so it still tests only PostgreSQL and MySQL.
+            # map_check.py checks a SQL Server and a SQLite build too: every case gets clean ones, and their controls in
+            # the default map, so it still tests only PostgreSQL and MySQL.
             builds = (
-                ("default", default + SS, sizes[0]),
+                ("default", default + SS + LITE, sizes[0]),
                 ("postgres", postgres, sizes[1]),
                 ("mysql", mysql, sizes[2]),
                 ("sqlserver", COMMON + SS, 100),
+                ("sqlite", COMMON + LITE, 100),
             )
             for name, nodes, size in builds:
                 map_path = os.path.join(folder, name + ".map")
@@ -93,13 +96,14 @@ class MapCheck(unittest.TestCase):
 
 
 class Benchmarks(unittest.TestCase):
-    """A34: the seven data.mysql.orm rows, their record, and the tools tests."""
+    """A34: the data.mysql.orm rows, the record of the first seven, and the tools tests."""
 
-    ROWS = {
+    RECORDED = {
         "data.mysql.orm." + name for name in ("coldstart", "bykey", "list", "list-tracked", "page", "projection", "insert")
     }
+    ROWS = RECORDED | {"data.mysql.orm." + name for name in ("update", "projection-wide", "blob")}
 
-    def test_A34_the_register_holds_seven_mysql_orm_rows_without_a_managed_key(self):
+    def test_A34_the_register_holds_ten_mysql_orm_rows_without_a_managed_key(self):
         rows = json.loads(read("tests", "Darkraise.Benchmarks", "rows.json"))
         rows = rows["rows"] if isinstance(rows, dict) else rows
         mysql = {row["id"]: row for row in rows if row["id"].startswith("data.mysql.orm.")}
@@ -115,19 +119,19 @@ class Benchmarks(unittest.TestCase):
             for line in handle:
                 record = json.loads(line)
                 ids = {row["id"] for row in record["rows"] if row["id"].startswith("data.mysql.orm.")}
-                if ids == self.ROWS:
+                if ids == self.RECORDED:
                     recorded.append(record)
         self.assertTrue(recorded, "no record of the seven rows in results.jsonl")
         measured = [
             record
             for record in recorded
-            if not any(row["pending"] for row in record["rows"] if row["id"] in self.ROWS)
+            if not any(row["pending"] for row in record["rows"] if row["id"] in self.RECORDED)
         ]
         self.assertTrue(measured, "the seven rows are recorded only as pending")
         for record in measured:
             self.assertTrue(record["runId"])
             for row in record["rows"]:
-                if row["id"] in self.ROWS:
+                if row["id"] in self.RECORDED:
                     self.assertNotIn("managed", row)
                     self.assertGreater(row["nativeMs"], 0)
 

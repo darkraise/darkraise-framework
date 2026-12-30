@@ -87,6 +87,10 @@ public sealed class WebPageThreadTests
 
         public void Post(Action callback) => callback();
 
+        public bool SetClipboardText(string text) => false;
+
+        public void ShowAlert(string message) { }
+
         public void RunBackground(Action work)
         {
             Background = new Thread(() => work());

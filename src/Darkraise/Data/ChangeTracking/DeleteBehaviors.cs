@@ -226,7 +226,8 @@ internal sealed class DeleteBehaviors(StateManager manager)
     // EF Core's "association has been severed", naming types and the navigation (else the foreign key), never a value.
     private static InvalidOperationException SeveredRequired(RuntimeForeignKey foreignKey)
     {
-        string through = foreignKey.PrincipalToDependent?.Name
+        string through =
+            foreignKey.PrincipalToDependent?.Name
             ?? foreignKey.DependentToPrincipal?.Name
             ?? string.Join(", ", foreignKey.Properties.Select(property => property.Name));
         return new InvalidOperationException(

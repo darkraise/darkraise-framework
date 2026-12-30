@@ -1,0 +1,5 @@
+'use strict';
+const [a, , b = 1, ...c] = d, {e, f: {g}, ...h} = i;
+class K extends L { constructor(...p) { super(...p); } static get x() {c= /[]\//?.(y /[]);new.target; } }
+co;
+label: for (let i of j) { try { contlabel; } catch { break; } finally {} }

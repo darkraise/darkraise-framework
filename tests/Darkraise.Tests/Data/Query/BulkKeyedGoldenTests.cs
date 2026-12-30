@@ -21,8 +21,10 @@ public sealed class BulkKeyedGoldenTests
         IQueryable<Bank.Account> northern = bank.Accounts.Where(a => a.Branch!.Name == n);
         string keys = " FROM (SELECT \"t0\".\"Id\" AS \"k0\" " + Joined + " WHERE \"t1\".\"Name\" = $2)" + ByKey;
 
-        (string sql, IReadOnlyList<object?> values) = Update(bank, northern, set =>
-            set.SetProperty(a => a.Balance, a => a.Balance * rate)
+        (string sql, IReadOnlyList<object?> values) = Update(
+            bank,
+            northern,
+            set => set.SetProperty(a => a.Balance, a => a.Balance * rate)
         );
         Assert.Equal("UPDATE \"Accounts\" AS \"u\" SET \"Balance\" = \"u\".\"Balance\" * $1" + keys, sql);
         Assert.Equal([1.5m, "north"], values);
@@ -40,8 +42,10 @@ public sealed class BulkKeyedGoldenTests
         Assert.Equal("UPDATE \"Accounts\" AS \"u\" SET \"Region\" = $1" + keys, sql);
         Assert.Equal(["west", "north"], values);
 
-        (sql, values) = Update(bank, northern, set =>
-            set.SetProperty(a => a.Note, a => a.Note == null ? a.Owner : a.Note + EF.Property<string?>(a, "Region"))
+        (sql, values) = Update(
+            bank,
+            northern,
+            set => set.SetProperty(a => a.Note, a => a.Note == null ? a.Owner : a.Note + EF.Property<string?>(a, "Region"))
         );
         Assert.StartsWith("UPDATE \"Accounts\" AS \"u\" SET \"Note\" = CASE WHEN \"u\".\"Note\" IS NULL", sql);
         string set = sql[..sql.IndexOf(" FROM (", StringComparison.Ordinal)];
@@ -57,8 +61,10 @@ public sealed class BulkKeyedGoldenTests
     {
         using Bank.BankContext bank = BankOf<BulkKeyedGoldenTests>.Offline();
 
-        (string sql, IReadOnlyList<object?> values) = Update(bank, bank.Accounts, set =>
-            set.SetProperty(a => a.Note, a => a.Branch!.Name)
+        (string sql, IReadOnlyList<object?> values) = Update(
+            bank,
+            bank.Accounts,
+            set => set.SetProperty(a => a.Note, a => a.Branch!.Name)
         );
         Assert.Equal(
             "UPDATE \"Accounts\" AS \"u\" SET \"Note\" = \"s\".\"v0\""
@@ -87,8 +93,10 @@ public sealed class BulkKeyedGoldenTests
     {
         using Bank.BankContext bank = BankOf<BulkKeyedGoldenTests>.Offline();
 
-        (string sql, IReadOnlyList<object?> values) = Update(bank, bank.Accounts, set =>
-            set.SetProperty(a => a.Balance, a => a.Balance * a.Branch!.Rate)
+        (string sql, IReadOnlyList<object?> values) = Update(
+            bank,
+            bank.Accounts,
+            set => set.SetProperty(a => a.Balance, a => a.Balance * a.Branch!.Rate)
         );
         Assert.Equal(
             "UPDATE \"Accounts\" AS \"u\" SET \"Balance\" = \"u\".\"Balance\" * \"s\".\"v0\""
@@ -102,9 +110,12 @@ public sealed class BulkKeyedGoldenTests
         Assert.DoesNotContain("\"Balance\"", Derived(sql), StringComparison.Ordinal);
 
         decimal floor = 2m;
-        (sql, values) = Update(bank, bank.Accounts, set =>
-            set.SetProperty(a => a.Balance, a => a.Balance * a.Branch!.Rate)
-                .SetProperty(a => a.Note, a => a.Branch!.Rate > floor ? a.Branch!.Name : a.Owner)
+        (sql, values) = Update(
+            bank,
+            bank.Accounts,
+            set =>
+                set.SetProperty(a => a.Balance, a => a.Balance * a.Branch!.Rate)
+                    .SetProperty(a => a.Note, a => a.Branch!.Rate > floor ? a.Branch!.Name : a.Owner)
         );
         Assert.Equal(
             "UPDATE \"Accounts\" AS \"u\" SET \"Balance\" = \"u\".\"Balance\" * \"s\".\"v0\","
@@ -122,8 +133,10 @@ public sealed class BulkKeyedGoldenTests
 
         // A self-join: the same column name is the target's own under "u" and the joined row's under "s".
         string title = "draft";
-        (sql, values) = Update(bank, bank.Documents.Where(d => d.Replaces!.Title == title), set =>
-            set.SetProperty(d => d.Title, d => d.Replaces!.Title).SetProperty(d => d.Tag, d => d.Title)
+        (sql, values) = Update(
+            bank,
+            bank.Documents.Where(d => d.Replaces!.Title == title),
+            set => set.SetProperty(d => d.Title, d => d.Replaces!.Title).SetProperty(d => d.Tag, d => d.Title)
         );
         Assert.Equal(
             "UPDATE \"Documents\" AS \"u\" SET \"Title\" = \"s\".\"v0\", \"Tag\" = \"u\".\"Title\""
@@ -144,8 +157,10 @@ public sealed class BulkKeyedGoldenTests
         IQueryable<Bank.Account> northern = bank.Accounts.Where(a => a.Branch!.Name == n);
         string keys = " FROM (SELECT \"t0\".\"Id\" AS \"k0\" " + Joined + " WHERE \"t1\".\"Name\" = $1)" + ByKey;
 
-        (string sql, IReadOnlyList<object?> values) = Update(bank, northern, set =>
-            set.SetProperty(a => a.Balance, a => a.Entries.Sum(e => e.Amount))
+        (string sql, IReadOnlyList<object?> values) = Update(
+            bank,
+            northern,
+            set => set.SetProperty(a => a.Balance, a => a.Entries.Sum(e => e.Amount))
         );
         Assert.Equal(
             "UPDATE \"Accounts\" AS \"u\" SET \"Balance\" ="
@@ -159,11 +174,14 @@ public sealed class BulkKeyedGoldenTests
         // The subquery reads its own row as it did and the target's through "u"; a navigation read inside it joins there,
         // on the target row's foreign key.
         decimal floor = 10m;
-        (sql, values) = Update(bank, northern, set =>
-            set.SetProperty(
-                a => a.Balance,
-                a => a.Entries.Where(e => e.Amount > floor && e.Amount > a.Branch!.Rate).Sum(e => e.Amount + a.Balance)
-            )
+        (sql, values) = Update(
+            bank,
+            northern,
+            set =>
+                set.SetProperty(
+                    a => a.Balance,
+                    a => a.Entries.Where(e => e.Amount > floor && e.Amount > a.Branch!.Rate).Sum(e => e.Amount + a.Balance)
+                )
         );
         Assert.Equal(
             "UPDATE \"Accounts\" AS \"u\" SET \"Balance\" ="
@@ -189,8 +207,10 @@ public sealed class BulkKeyedGoldenTests
         Assert.Equal(["north"], values);
 
         // A subquery of the source's predicate stays in the derived table, correlated to the source's row.
-        (sql, values) = Update(bank, bank.Accounts.Where(a => a.Branch!.Name == n && a.Entries.Any()), set =>
-            set.SetProperty(a => a.Note, a => a.Owner)
+        (sql, values) = Update(
+            bank,
+            bank.Accounts.Where(a => a.Branch!.Name == n && a.Entries.Any()),
+            set => set.SetProperty(a => a.Note, a => a.Owner)
         );
         Assert.Equal(
             "UPDATE \"Accounts\" AS \"u\" SET \"Note\" = \"u\".\"Owner\""
@@ -337,8 +357,10 @@ public sealed class BulkKeyedGoldenTests
                 const string keys =
                     "(SELECT \"t0\".\"Left\" AS \"k0\", \"t0\".\"Right\" AS \"k1\" FROM \"Pairs\" AS \"t0\""
                     + " ORDER BY \"t0\".\"Left\" LIMIT $1) AS \"s\" WHERE \"u\".\"Left\" = \"s\".\"k0\" AND \"u\".\"Right\" = \"s\".\"k1\"";
-                (string sql, IReadOnlyList<object?> values) = Update(bank, pairs, set =>
-                    set.SetProperty(p => p.Label, p => p.Label)
+                (string sql, IReadOnlyList<object?> values) = Update(
+                    bank,
+                    pairs,
+                    set => set.SetProperty(p => p.Label, p => p.Label)
                 );
                 Assert.Equal("UPDATE \"Pairs\" AS \"u\" SET \"Label\" = \"u\".\"Label\" FROM " + keys, sql);
                 Assert.Equal([3L], values);
@@ -357,8 +379,10 @@ public sealed class BulkKeyedGoldenTests
         decimal floor = 10m;
         IQueryable<Bank.Account> raw = bank.Accounts.FromSql($"SELECT * FROM \"Accounts\"").Where(a => a.Balance > floor);
 
-        (string sql, IReadOnlyList<object?> values) = Update(bank, raw, set =>
-            set.SetProperty(a => a.Balance, a => a.Balance * rate)
+        (string sql, IReadOnlyList<object?> values) = Update(
+            bank,
+            raw,
+            set => set.SetProperty(a => a.Balance, a => a.Balance * rate)
         );
         Assert.Equal(
             "UPDATE \"Accounts\" AS \"u\" SET \"Balance\" = \"s\".\"v0\" * $1"
@@ -370,10 +394,13 @@ public sealed class BulkKeyedGoldenTests
         Assert.Equal([1.5m, 10m], values);
 
         // Every element column a value reads travels, once each, and a subquery is correlated to the root's row.
-        (sql, values) = Update(bank, raw, set =>
-            set.SetProperty(a => a.Balance, a => a.Balance * rate)
-                .SetProperty(a => a.Note, a => a.Owner)
-                .SetProperty(a => a.Version, a => a.Entries.Count() + a.Version)
+        (sql, values) = Update(
+            bank,
+            raw,
+            set =>
+                set.SetProperty(a => a.Balance, a => a.Balance * rate)
+                    .SetProperty(a => a.Note, a => a.Owner)
+                    .SetProperty(a => a.Version, a => a.Entries.Count() + a.Version)
         );
         Assert.StartsWith(
             "UPDATE \"Accounts\" AS \"u\" SET \"Balance\" = \"s\".\"v0\" * $1, \"Note\" = \"s\".\"v1\", \"Version\" = ",
@@ -412,8 +439,10 @@ public sealed class BulkKeyedGoldenTests
 
         // The same root wrapped by a page is still the root's row.
         int take = 3;
-        (sql, values) = Update(bank, raw.OrderBy(a => a.Id).Take(take).Where(a => a.Owner != null), set =>
-            set.SetProperty(a => a.Balance, a => a.Balance * rate)
+        (sql, values) = Update(
+            bank,
+            raw.OrderBy(a => a.Id).Take(take).Where(a => a.Owner != null),
+            set => set.SetProperty(a => a.Balance, a => a.Balance * rate)
         );
         Assert.Equal(
             "UPDATE \"Accounts\" AS \"u\" SET \"Balance\" = \"s\".\"v0\" * $1"

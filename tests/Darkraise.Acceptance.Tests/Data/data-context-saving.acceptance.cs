@@ -1082,19 +1082,31 @@ public sealed class DataContextSavingAcceptance
     [Fact]
     public async Task a13_a_failure_renting_the_connection_keeps_the_drivers_flags()
     {
-        DatabaseException transient = await SaveFailureAsync([], 1, (source, _) =>
-        {
-            source.RentFailure = Errors.Transient();
-            return Task.CompletedTask;
-        });
+        DatabaseException transient = await SaveFailureAsync(
+            [],
+            1,
+            (source, _) =>
+            {
+                source.RentFailure = Errors.Transient();
+                return Task.CompletedTask;
+            }
+        );
         Assert.True(transient.IsTransient);
         Assert.False(transient.OutcomeUnknown);
 
-        DatabaseException refused = await SaveFailureAsync([], 2, (source, _) =>
-        {
-            source.RentFailure = new DatabaseConnectionException("refused for good", isTransient: false, outcomeUnknown: false);
-            return Task.CompletedTask;
-        });
+        DatabaseException refused = await SaveFailureAsync(
+            [],
+            2,
+            (source, _) =>
+            {
+                source.RentFailure = new DatabaseConnectionException(
+                    "refused for good",
+                    isTransient: false,
+                    outcomeUnknown: false
+                );
+                return Task.CompletedTask;
+            }
+        );
         Assert.False(refused.IsTransient);
         Assert.False(refused.OutcomeUnknown);
     }
@@ -1210,8 +1222,9 @@ public sealed class DataContextSavingAcceptance
             waiting.TrySetResult();
             return Task.Delay(Timeout.Infinite, token);
         }
-        await using QaContext db = Ctx(source, builder =>
-            builder.EnableRetryOnFailure(3, TimeSpan.FromSeconds(30)).UseRetryClock(() => 0, Delay)
+        await using QaContext db = Ctx(
+            source,
+            builder => builder.EnableRetryOnFailure(3, TimeSpan.FromSeconds(30)).UseRetryClock(() => 0, Delay)
         );
         db.Notes.Add(new QNote());
         using var cancel = new CancellationTokenSource();
@@ -1431,12 +1444,15 @@ public sealed class DataContextSavingAcceptance
     {
         var source = new ScriptedSource(ScriptStep.Rows(Done(0), Done()), ScriptStep.Ok(), ScriptStep.Ok());
 
-        InvalidOperationException error = await RefusedReplayAsync(source, async (own, _) =>
-        {
-            await using IDbContextTransaction transaction = await own.Database.BeginTransactionAsync();
-            AddPairs(own, 1);
-            await own.SaveChangesAsync();
-        });
+        InvalidOperationException error = await RefusedReplayAsync(
+            source,
+            async (own, _) =>
+            {
+                await using IDbContextTransaction transaction = await own.Database.BeginTransactionAsync();
+                AddPairs(own, 1);
+                await own.SaveChangesAsync();
+            }
+        );
 
         Assert.IsAssignableFrom<DatabaseException>(error.InnerException);
     }
@@ -1497,12 +1513,15 @@ public sealed class DataContextSavingAcceptance
     {
         var source = new ScriptedSource(ScriptStep.Rows(Done(0), Done()), ScriptStep.Ok(), ScriptStep.Ok());
 
-        await RefusedReplayAsync(source, async (own, _) =>
-        {
-            await own.Database.BeginTransactionAsync();
-            AddPairs(own, 1);
-            await own.SaveChangesAsync();
-        });
+        await RefusedReplayAsync(
+            source,
+            async (own, _) =>
+            {
+                await own.Database.BeginTransactionAsync();
+                AddPairs(own, 1);
+                await own.SaveChangesAsync();
+            }
+        );
     }
 
     // ------------------------------------------------------------------ A16 (fake driver)
@@ -1836,8 +1855,9 @@ public sealed class DataContextSavingAcceptance
         Assert.Contains(lines, line => line.Contains("BEGIN", StringComparison.Ordinal));
         Assert.Contains(lines, line => line.Contains("INSERT INTO \"Pairs\"", StringComparison.Ordinal));
         Assert.Contains(lines, line => line.Contains("COMMIT", StringComparison.Ordinal));
-        Assert.All(lines.Where(line => line.Contains("INSERT INTO", StringComparison.Ordinal)), line =>
-            Assert.Matches(Elapsed, line)
+        Assert.All(
+            lines.Where(line => line.Contains("INSERT INTO", StringComparison.Ordinal)),
+            line => Assert.Matches(Elapsed, line)
         );
 
         log.Entries.Clear();
@@ -1888,11 +1908,14 @@ public sealed class DataContextSavingAcceptance
             ScriptStep.Fail(Errors.Transient()),
             ScriptStep.Rows(Done())
         );
-        await using QaContext db = Ctx(source, builder =>
-        {
-            Retry(builder);
-            builder.UseLogger(log);
-        });
+        await using QaContext db = Ctx(
+            source,
+            builder =>
+            {
+                Retry(builder);
+                builder.UseLogger(log);
+            }
+        );
         AddPairs(db, 1);
 
         await db.SaveChangesAsync();
@@ -2416,11 +2439,13 @@ public sealed class DataContextSavingAcceptance
         string holder = Assert.Single(holders);
 
         string className = Path.GetFileNameWithoutExtension(holder);
-        Type type = Assert.Single(typeof(Darkraise.Data.Testing.BehaviourSuite).Assembly.GetTypes(), candidate =>
-            candidate.Name == className && candidate.IsAbstract && candidate.IsSealed
+        Type type = Assert.Single(
+            typeof(Darkraise.Data.Testing.BehaviourSuite).Assembly.GetTypes(),
+            candidate => candidate.Name == className && candidate.IsAbstract && candidate.IsSealed
         );
-        Assert.Contains(Darkraise.Data.Testing.BehaviourSuite.All, test =>
-            test.Run.Method.DeclaringType == type && test.Providers.Contains("postgres")
+        Assert.Contains(
+            Darkraise.Data.Testing.BehaviourSuite.All,
+            test => test.Run.Method.DeclaringType == type && test.Providers.Contains("postgres")
         );
     }
 

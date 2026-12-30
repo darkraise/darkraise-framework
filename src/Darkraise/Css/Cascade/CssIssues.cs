@@ -36,6 +36,9 @@ internal enum CssIssueKind : byte
     // An @import or <link> that is refused, missing, cyclic or too deep.
     SheetNotLoaded,
 
+    // The computed styles took all the memory they may: the elements after are not shown.
+    StyleSize,
+
     // var() substitution failed: a cycle, a missing variable without fallback, or past the size or depth cap.
     InvalidVariable,
 }
@@ -61,9 +64,14 @@ internal sealed class CssIssue(CssIssueSeverity severity, CssIssueKind kind, str
         $"{Severity} {Kind} {Subject} x{Count} at {FirstLocation.Source ?? "<style>"}:{FirstLocation.Line}:{FirstLocation.Column}";
 }
 
-/// <summary>Issues deduplicated by kind and subject, in the order first seen.</summary>
+/// <summary>
+/// Issues deduplicated by kind and subject, in the order first seen; past <see cref="MaxDistinct"/> different ones, which
+/// a script writing styles can make without end, new ones are dropped.
+/// </summary>
 internal sealed class CssIssueLog
 {
+    internal const int MaxDistinct = 4096;
+
     private readonly Dictionary<(CssIssueKind, string), CssIssue> _byKey = [];
     private readonly List<CssIssue> _items = [];
 
@@ -76,6 +84,8 @@ internal sealed class CssIssueLog
             known.Count++;
             return;
         }
+        if (_items.Count >= MaxDistinct)
+            return;
         var issue = new CssIssue(SeverityOf(kind), kind, subject, location);
         _byKey.Add((kind, subject), issue);
         _items.Add(issue);

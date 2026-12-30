@@ -1040,6 +1040,24 @@ PURPOSE. THE SOFTWARE PROVIDED HEREUNDER IS ON AN "AS IS" BASIS, AND Npgsql
 HAS NO OBLIGATIONS TO PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS,
 OR MODIFICATIONS.
 
+## SQLite
+
+Files under `src/Darkraise/Data/Drivers/Sqlite/` that open with an `// Origin:` header naming SQLite are adapted
+from [SQLite](https://sqlite.org/src/tree?ci=version-3.55.0) 3.55.0 (check-in tag `version-3.55.0`). Nothing in
+this repository references or ships SQLite itself; the reference `sqlite3` tool the tests run is downloaded by
+`tools/data/sqlite_reference.py` and is not distributed.
+
+SQLite is in the public domain. Its source carries this notice in place of a licence:
+
+```
+The author disclaims copyright to this source code.  In place of
+a legal notice, here is a blessing:
+
+   May you do good and not evil.
+   May you find forgiveness for yourself and forgive others.
+   May you share freely, never taking more than you give.
+```
+
 ## PostgreSQL
 
 `src/Darkraise/Data/Drivers/Postgres/ErrorCodes.cs` takes the SQLSTATE codes Npgsql 10.0.4 lacks, and some condition
@@ -1096,6 +1114,40 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## libtiff
+
+The CCITT fax decoder and its tables in `Darkraise` (`IO/Compression/CcittFaxDecoder.cs` and
+`IO/Compression/CcittFaxTables.cs`) and the TIFF codec's YCbCr to RGB conversion
+(`Imaging/Codecs/Tiff/TiffYCbCr.cs`) are ported from [libtiff](https://gitlab.com/libtiff/libtiff) 4.7.1, taken from
+its release archive `https://download.osgeo.org/libtiff/tiff-4.7.1.tar.gz`
+(SHA-256 `f698d94f3103da8ca7438d84e0344e453fe0ba3b7486e04c5bf7a9a3fabe9b69`): its `libtiff/tif_fax3.c`,
+`libtiff/tif_fax3.h`, `tools/mkg3states.c` and `libtiff/tif_color.c`, whose fax decoder support is derived, with permission, from the code
+in Frank Cringle's viewfax program, Copyright (C) 1990, 1995 Frank D. Cringle. The TIFF conformance corpus in `tests/assets/verification/conformance/tiff/cases/` holds files
+of that archive's `test/images`, unchanged and under the same licence, and the `depth/` pictures of libtiff's
+`pics-3.8.0.tar.gz`, which are in the public domain; the corpus' `source.json` pins both archives.
+
+Copyright © 1988-1997 Sam Leffler
+Copyright © 1991-1997 Silicon Graphics, Inc.
+
+Permission to use, copy, modify, distribute, and sell this software and
+its documentation for any purpose is hereby granted without fee, provided
+that (i) the above copyright notices and this permission notice appear in
+all copies of the software and related documentation, and (ii) the names of
+Sam Leffler and Silicon Graphics may not be used in any advertising or
+publicity relating to the software without the specific, prior written
+permission of Sam Leffler and Silicon Graphics.
+
+THE SOFTWARE IS PROVIDED "AS-IS" AND WITHOUT WARRANTY OF ANY KIND,
+EXPRESS, IMPLIED OR OTHERWISE, INCLUDING WITHOUT LIMITATION, ANY
+WARRANTY OF MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+
+IN NO EVENT SHALL SAM LEFFLER OR SILICON GRAPHICS BE LIABLE FOR
+ANY SPECIAL, INCIDENTAL, INDIRECT OR CONSEQUENTIAL DAMAGES OF ANY KIND,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER OR NOT ADVISED OF THE POSSIBILITY OF DAMAGE, AND ON ANY THEORY OF
+LIABILITY, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE
+OF THIS SOFTWARE.
 
 ## Unicode and shaping conformance corpora
 
@@ -1506,6 +1558,33 @@ ITU-T H.265.1, an electronic attachment of the Recommendation published under IT
 part of this publication may be reproduced, by any means whatsoever, without the prior written permission of ITU".
 `cases.json` pins each zip by URL and SHA-256, and the nightly run fetches it from ITU and cuts it again.
 
+## Blood Browser
+
+Parts of the web renderer (`src/Darkraise/Css`, `src/Darkraise/Layout`, `src/Darkraise/Scripting`,
+`src/Darkraise/Web`, `src/Darkraise.Win32UI/Controls/Web`) follow algorithms of
+[Blood Browser](https://github.com/context-dot-dev/blood-browser), rewritten in C#.
+
+MIT License
+
+Copyright (c) 2026 Context.dev and Blood Browser contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ## Project Wycheproof
 
 `x25519.json`, `ed25519.json`, `chacha20-poly1305.json` and `mlkem768-wycheproof.json` of

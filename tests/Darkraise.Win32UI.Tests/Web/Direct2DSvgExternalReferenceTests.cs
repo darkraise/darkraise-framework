@@ -17,8 +17,8 @@ public sealed class Direct2DSvgExternalReferenceTests(ITestOutputHelper output) 
 {
     private static readonly TimeSpan Grace = TimeSpan.FromMilliseconds(500);
 
-    private readonly Direct2DSvgRasterizer _rasterizer = Direct2DSvgRasterizer.TryCreate()
-        ?? throw new InvalidOperationException("Direct2D has no SVG renderer on this host.");
+    private readonly Direct2DSvgRasterizer _rasterizer =
+        Direct2DSvgRasterizer.TryCreate() ?? throw new InvalidOperationException("Direct2D has no SVG renderer on this host.");
 
     public void Dispose() => _rasterizer.Dispose();
 

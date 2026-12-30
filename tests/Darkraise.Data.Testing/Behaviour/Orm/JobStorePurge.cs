@@ -169,8 +169,9 @@ public static class JobStorePurge
 
         // The interface's default renewal returns true and writes nothing.
         bool renewed = false;
-        string renewal = await SentAsync(scope, async () =>
-                renewed = await storage.RenewClaimAsync(held[0], Now, cancellation).ConfigureAwait(false)
+        string renewal = await SentAsync(
+                scope,
+                async () => renewed = await storage.RenewClaimAsync(held[0], Now, cancellation).ConfigureAwait(false)
             )
             .ConfigureAwait(false);
         Check.True(renewed, "a renewal through the interface is applied");
@@ -184,17 +185,25 @@ public static class JobStorePurge
 
         // The interface's default advance stores the record whatever the expectation.
         bool advanced = true;
-        string advance = await SentAsync(scope, async () =>
-                advanced = await storage
-                    .TryAdvanceRecurringJobAsync(Recurring("nightly-a", Now.AddDays(1)), Now.AddHours(-1), cancellation)
-                    .ConfigureAwait(false)
+        string advance = await SentAsync(
+                scope,
+                async () =>
+                    advanced = await storage
+                        .TryAdvanceRecurringJobAsync(Recurring("nightly-a", Now.AddDays(1)), Now.AddHours(-1), cancellation)
+                        .ConfigureAwait(false)
             )
             .ConfigureAwait(false);
         Check.True(!advanced, "an advance through the interface under a stale expectation is refused");
         RecurringJobRecord? kept = await scope.Store.GetRecurringJobAsync("nightly-a", cancellation).ConfigureAwait(false);
         Check.Equal(Ticks(Now), Ticks(kept?.NextExecutionAt), "the next execution time a refused advance leaves");
-        string ownAdvance = await SentAsync(scope, () =>
-                scope.Store.TryAdvanceRecurringJobAsync(Recurring("nightly-b", Now.AddDays(1)), Now.AddHours(-1), cancellation)
+        string ownAdvance = await SentAsync(
+                scope,
+                () =>
+                    scope.Store.TryAdvanceRecurringJobAsync(
+                        Recurring("nightly-b", Now.AddDays(1)),
+                        Now.AddHours(-1),
+                        cancellation
+                    )
             )
             .ConfigureAwait(false);
         Check.True(ownAdvance.StartsWith("UPDATE ", StringComparison.Ordinal), "the store's advance is one update");
@@ -203,8 +212,10 @@ public static class JobStorePurge
         // The interface's default requeue reads every processing job and stores each through UpdateJobAsync. The
         // two renewed jobs stay: their heartbeat is past the threshold.
         IReadOnlyList<JobRecord> requeued = [];
-        string requeue = await SentAsync(scope, async () =>
-                requeued = await storage.RequeueAbandonedJobsAsync(Now.AddMinutes(-30), cancellation).ConfigureAwait(false)
+        string requeue = await SentAsync(
+                scope,
+                async () =>
+                    requeued = await storage.RequeueAbandonedJobsAsync(Now.AddMinutes(-30), cancellation).ConfigureAwait(false)
             )
             .ConfigureAwait(false);
         Check.Equal("silent-a, silent-b", string.Join(", ", requeued.Select(job => job.Id)), "the jobs requeued");

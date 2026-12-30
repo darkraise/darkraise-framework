@@ -1,5 +1,4 @@
-using System.Globalization;
-using System.Text;
+using System.Numerics;
 using Darkraise.Css.Cascade;
 using Darkraise.Css.Values;
 
@@ -40,6 +39,38 @@ public sealed class ComputedStyle
 
     internal IReadOnlyDictionary<string, CustomValue> CustomProperties { get; }
 
+    // The properties of StyleComputer.SvgPlacing the cascade set, as bits.
+    internal int DeclaredPlacing { get; init; }
+
+    // Whether a rule or the style attribute sets one of StyleComputer.SvgPlacing, so that the attribute of its name does not.
+    internal bool IsDeclared(CssProperty property)
+    {
+        if (DeclaredPlacing == 0)
+            return false;
+        for (int i = 0; i < StyleComputer.SvgPlacing.Length; i++)
+            if (StyleComputer.SvgPlacing[i] == property)
+                return (DeclaredPlacing & 1 << i) != 0;
+        return false;
+    }
+
+    // A form control the user agent draws, whose border and background no rule of the page sets.
+    internal bool KeepsControlFrame { get; init; }
+
+    // The style of a file input's button (::file-selector-button), for layout and painting; null for any other element.
+    internal ComputedStyle? FileButton { get; set; }
+
+    // The table of custom properties this style made rather than took from its parent, as VarResolver measures it.
+    internal long CustomBytes { get; init; }
+
+    internal IReadOnlyList<IReadOnlyList<CssComponentValue>> LargeCustomValues { get; init; } = [];
+
+    // The values this style has to itself, apart from the large ones that elements of one style attribute share.
+    internal long ValueBytes { get; init; }
+
+    internal IReadOnlyList<CssValue> LargeValues { get; init; } = [];
+
+    internal long Bytes => CssMemory.Object + (8L * _values.Length) + CustomBytes + ValueBytes;
+
     internal double FontSize { get; }
 
     // The size keyword the font size derives from through em, % and larger/smaller (-1: none) and the factor applied
@@ -64,15 +95,32 @@ public sealed class ComputedStyle
 
     internal CssValue Get(CssProperty property) => _values[property.Id];
 
-    internal CssColor ResolveColor(CssValue value) => value is CssColorValue color ? color.Resolve(Color, UsesDarkScheme) : Color;
+    internal CssColor ResolveColor(CssValue? value)
+    {
+        if (value is not CssColorValue color)
+            return Color;
+        Step(color.Size);
+        return color.Resolve(Color, UsesDarkScheme);
+    }
+
+    // Tells the page's meter of a walk over so many parts of a value: every box of the style may make it.
+    internal void Step(int parts)
+    {
+        if (parts > 1)
+            Lengths.Meter?.Step(parts);
+    }
+
+    // The matrix of the transform list, and the border box size it was made for unless it is the same for every size: the
+    // boxes that share a style mostly share it too.
+    internal (float Width, float Height, bool AnySize, Matrix3x2 Matrix)? TransformMatrix { get; set; }
 
     /// <summary>
     /// Gets a property's value as Chrome's <c>getComputedStyle()</c> writes it for a value that does not depend on
     /// layout: lengths in pixels (<c>16px</c>), colours as <c>rgb()</c> or <c>rgba()</c>, a numeric
     /// <c>line-height</c> in pixels; a custom property (<c>--name</c>) as its substituted tokens.
     /// </summary>
-    /// <param name="propertyName">A longhand, a logical alias or a custom property name.</param>
-    /// <returns>The value, or an empty string for a shorthand, an unknown property or an unset custom property.</returns>
+    /// <param name="propertyName">A longhand, <c>white-space</c>, a logical alias or a custom property name.</param>
+    /// <returns>The value, or an empty string for any other shorthand, an unknown property or an unset custom property.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="propertyName"/> is null.</exception>
     public string GetPropertyValue(string propertyName)
     {
@@ -81,116 +129,11 @@ public sealed class ComputedStyle
             return CustomProperties.TryGetValue(propertyName, out CustomValue? custom)
                 ? CssComponentWriter.Write(custom.Values)
                 : "";
-        return CssProperties.Find(propertyName.ToLowerInvariant()) is { IsShorthand: false } property
-            ? ComputedValueWriter.Write(this, property)
-            : "";
-    }
-}
-
-/// <summary>Computed values written as Chrome's <c>getComputedStyle()</c> writes them.</summary>
-internal static class ComputedValueWriter
-{
-    private static readonly CssProperty LineHeight = CssProperties.Find("line-height")!;
-    private static readonly CssProperty BoxShadow = CssProperties.Find("box-shadow")!;
-
-    internal static string Write(ComputedStyle style, CssProperty property)
-    {
-        CssValue value = style.Get(property);
-        if (property == LineHeight && value is CssNumericLiteral { Unit: CssUnit.None } number)
-            return Number(number.Value * style.FontSize) + "px";
-        var builder = new StringBuilder();
-        Write(builder, value, style, property == BoxShadow);
-        return builder.ToString();
-    }
-
-    private static void Write(StringBuilder builder, CssValue value, ComputedStyle style, bool boxShadow)
-    {
-        switch (value)
+        return CssProperties.Find(propertyName.ToLowerInvariant()) switch
         {
-            case CssNumericLiteral literal:
-                builder.Append(Number(literal.Value)).Append(Unit(literal.Unit));
-                break;
-            case CssNumeric math:
-                builder.Append("calc").Append(math.ToString());
-                break;
-            case CssColorValue color:
-                builder.Append(color.Resolve(style.Color, style.UsesDarkScheme).ToString());
-                break;
-            case CssString text when IsIdentifierSequence(text.Text):
-                builder.Append(text.Text);
-                break;
-            case CssString text:
-                Selectors.CssSerializer.WriteString(builder, text.Text);
-                break;
-            case CssShadow shadow:
-                builder.Append(shadow.Color.Resolve(style.Color, style.UsesDarkScheme).ToString()).Append(' ');
-                Write(builder, shadow.OffsetX, style, boxShadow);
-                builder.Append(' ');
-                Write(builder, shadow.OffsetY, style, boxShadow);
-                builder.Append(' ');
-                Write(builder, shadow.Blur, style, boxShadow);
-                if (boxShadow)
-                {
-                    builder.Append(' ');
-                    Write(builder, shadow.Spread, style, boxShadow);
-                }
-                if (shadow.Inset)
-                    builder.Append(" inset");
-                break;
-            case CssPosition position:
-                Write(builder, position.X, style, boxShadow);
-                builder.Append(' ');
-                Write(builder, position.Y, style, boxShadow);
-                break;
-            case CssValueList list:
-                string separator = list.Separator switch
-                {
-                    CssSeparator.Comma => ", ",
-                    CssSeparator.Slash => " / ",
-                    _ => " ",
-                };
-                for (int i = 0; i < list.Items.Count; i++)
-                {
-                    if (i > 0)
-                        builder.Append(separator);
-                    Write(builder, list.Items[i], style, boxShadow);
-                }
-                break;
-            default:
-                builder.Append(value.ToString());
-                break;
-        }
-    }
-
-    // Chrome writes a font family name that is one identifier unquoted.
-    private static bool IsIdentifierSequence(string name)
-    {
-        if (
-            name.Length == 0
-            || char.IsAsciiDigit(name[0])
-            || (name[0] == '-' && (name.Length == 1 || char.IsAsciiDigit(name[1])))
-        )
-            return false;
-        foreach (char c in name)
-            if (!(char.IsAsciiLetterOrDigit(c) || c is '-' or '_' || c >= 0x80))
-                return false;
-        return true;
-    }
-
-    // Chrome writes at most six significant digits.
-    internal static string Number(double value)
-    {
-        if (value == 0)
-            return "0";
-        string text = value.ToString("G6", CultureInfo.InvariantCulture);
-        return text.Contains('E', StringComparison.Ordinal) ? value.ToString("0.#####", CultureInfo.InvariantCulture) : text;
-    }
-
-    private static string Unit(CssUnit unit) =>
-        unit switch
-        {
-            CssUnit.None => "",
-            CssUnit.Percent => "%",
-            _ => unit.ToString().ToLowerInvariant(),
+            { IsShorthand: false } property => CssValueWriter.Write(property, Get(property), this),
+            { Name: "white-space" } shorthand => CssShorthandWriter.Write(shorthand, Get, this),
+            _ => "",
         };
+    }
 }

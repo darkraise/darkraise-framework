@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Darkraise.Imaging.Codecs.Avif.Av1;
+using Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
 using Darkraise.Imaging.Codecs.Avif.Av1.Decoding;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tests.Conformance;
@@ -52,6 +53,68 @@ public sealed class AvifRoundTripDecodeTests
         Assert.NotEmpty(frames);
         for (int i = 0; i < frames.Count; i++)
             AssertDecodes(frames[i], $"{id} frame {i}");
+    }
+
+    // Odd sides leave blocks reaching past the picture, and the stripes of 16 samples ask for halved blocks (at qindex 33
+    // they lie exactly on speed 9's threshold), so every split a layout allows or forbids is asked for.
+    [Theory]
+    [InlineData(Av1ChromaLayout.Mono)]
+    [InlineData(Av1ChromaLayout.Y420)]
+    [InlineData(Av1ChromaLayout.Y422)]
+    [InlineData(Av1ChromaLayout.Y444)]
+    internal void Small_odd_pictures_decode_to_the_reconstruction(Av1ChromaLayout layout)
+    {
+        (int Width, int Height)[] sizes = [(1, 1), (7, 33), (31, 17), (33, 47), (65, 63)];
+        foreach ((int width, int height) in sizes)
+        {
+            foreach (int speed in new[] { 6, 9 })
+            {
+                foreach (int qindex in new[] { 33, 200 })
+                {
+                    foreach (string content in new[] { "noise", "columns", "rows" })
+                    {
+                        Av1EncodedFrame encoded = Av1FrameEncoder.Encode(
+                            Picture(width, height, layout, content),
+                            new Av1EncodeSettings
+                            {
+                                BaseQIndex = qindex,
+                                Layout = layout,
+                                Speed = speed,
+                            },
+                            CancellationToken.None
+                        );
+                        AssertDecodes(encoded, $"{layout} {width}x{height} speed {speed} qindex {qindex} {content}");
+                    }
+                }
+            }
+        }
+    }
+
+    private static Av1Picture Picture(int width, int height, Av1ChromaLayout layout, string content)
+    {
+        var random = new Random(1);
+        Av1Plane Plane(int w, int h)
+        {
+            var plane = new Av1Plane(w, h, 8);
+            for (int i = 0; i < plane.Samples.Length; i++)
+            {
+                plane.Samples[i] = content switch
+                {
+                    "noise" => (ushort)random.Next(256),
+                    "columns" => (ushort)((i % w & 16) == 0 ? 100 : 105),
+                    _ => (ushort)((i / w & 16) == 0 ? 100 : 105),
+                };
+            }
+
+            return plane;
+        }
+
+        if (layout == Av1ChromaLayout.Mono)
+            return new Av1Picture(Plane(width, height), null, null, layout);
+        (int subX, int subY) = Av1SequenceHeader.Subsampling(layout);
+        int chromaWidth = (width + subX) >> subX;
+        int chromaHeight = (height + subY) >> subY;
+        return new Av1Picture(Plane(width, height), Plane(chromaWidth, chromaHeight), Plane(chromaWidth, chromaHeight), layout);
     }
 
     private static void AssertDecodes(Av1EncodedFrame encoded, string name)

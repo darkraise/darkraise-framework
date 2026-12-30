@@ -967,12 +967,12 @@ public sealed class ServingPipelineAcceptanceTests
         public void Dispose() => _inner.Dispose();
     }
 
-    [Fact(DisplayName = "A18: TIFF sources throw CodecUnavailableException; unknown bytes UnsupportedFormatException")]
+    [Fact(DisplayName = "A18: PSD sources throw CodecUnavailableException; unknown bytes UnsupportedFormatException")]
     public void A18_unsupported_sources()
     {
         var request = new ServeRequest { Outputs = [Out("webp", 8, 8, new MemoryStream())] };
-        byte[] tiff = [.. "II*\0"u8.ToArray(), 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-        Assert.Throws<CodecUnavailableException>(() => Serve(tiff, request));
+        byte[] psd = [.. "8BPS"u8.ToArray(), 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        Assert.Throws<CodecUnavailableException>(() => Serve(psd, request));
         Assert.Throws<UnsupportedFormatException>(() =>
             Serve(Enumerable.Range(0, 300).Select(i => (byte)((i * 73) + 11)).ToArray(), request)
         );
@@ -1517,13 +1517,18 @@ public sealed class ServingPipelineAcceptanceTests
             var buffers = new List<PixelBuffer>();
             var destination = new WatchStream();
             using IByteSource source = ByteSource.FromMemory(png);
-            using (ServingTestSeams.Observe(buffers: buffers.Add, rows: (_, y, _) =>
-                {
-                    if (cts.IsCancellationRequested)
-                        after++;
-                    else if (y >= 10)
-                        cts.Cancel();
-                }))
+            using (
+                ServingTestSeams.Observe(
+                    buffers: buffers.Add,
+                    rows: (_, y, _) =>
+                    {
+                        if (cts.IsCancellationRequested)
+                            after++;
+                        else if (y >= 10)
+                            cts.Cancel();
+                    }
+                )
+            )
             {
                 Assert.Throws<OperationCanceledException>(() =>
                     ImageServer.Serve(
@@ -1583,11 +1588,19 @@ public sealed class ServingPipelineAcceptanceTests
         ) => inner.Decode(source, request, sink, cancellationToken);
 
         public void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken token) =>
-            inner.Encode(frames, new Tap(output, () =>
-                {
-                    Writes++;
-                    cts.Cancel();
-                }), options, token);
+            inner.Encode(
+                frames,
+                new Tap(
+                    output,
+                    () =>
+                    {
+                        Writes++;
+                        cts.Cancel();
+                    }
+                ),
+                options,
+                token
+            );
 
         private sealed class Tap(Stream next, Action onWrite) : Stream
         {
@@ -2010,8 +2023,9 @@ public sealed class ServingPipelineAcceptanceTests
         Box[] traks = [.. All(sequence, "moov", "trak")];
         Assert.Equal(2, traks.Length);
         Assert.Contains(traks, t => Children(sequence, t).Any(c => c.Type == "mdia") && HandlerOf(sequence, t) == "auxv");
-        Assert.Contains(traks, t =>
-            Children(sequence, t).Any(c => c.Type == "tref" && Children(sequence, c).Any(r => r.Type == "auxl"))
+        Assert.Contains(
+            traks,
+            t => Children(sequence, t).Any(c => c.Type == "tref" && Children(sequence, c).Any(r => r.Type == "auxl"))
         );
     }
 

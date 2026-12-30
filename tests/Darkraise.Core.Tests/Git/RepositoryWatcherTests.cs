@@ -740,7 +740,8 @@ public sealed class RepositoryWatcherTests : IDisposable
 
     private static void RaiseError(FileSystemWatcher source, Exception error)
     {
-        var onError = typeof(FileSystemWatcher).GetMethod("OnError", BindingFlags.Instance | BindingFlags.NonPublic)
+        var onError =
+            typeof(FileSystemWatcher).GetMethod("OnError", BindingFlags.Instance | BindingFlags.NonPublic)
             ?? throw new MissingMethodException(nameof(FileSystemWatcher), "OnError");
         onError.Invoke(source, [new ErrorEventArgs(error)]);
     }

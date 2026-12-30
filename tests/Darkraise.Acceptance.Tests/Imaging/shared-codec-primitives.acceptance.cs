@@ -1092,14 +1092,18 @@ public sealed class SharedCodecPrimitivesAcceptanceCompression
                     true,
                     false,
                     (
-                        GifCodecTests.Bgra(5, 4, (x, y) =>
-                            x == 2 && y == 1 ? GifCodecTests.Colour(0, 0) : GifCodecTests.Colour(x % 3)
+                        GifCodecTests.Bgra(
+                            5,
+                            4,
+                            (x, y) => x == 2 && y == 1 ? GifCodecTests.Colour(0, 0) : GifCodecTests.Colour(x % 3)
                         ),
                         3
                     ),
                     (
-                        GifCodecTests.Bgra(5, 4, (x, y) =>
-                            (x + y) % 5 == 0 ? GifCodecTests.Colour(100 + y, 127) : GifCodecTests.Colour((10 * y) + x)
+                        GifCodecTests.Bgra(
+                            5,
+                            4,
+                            (x, y) => (x + y) % 5 == 0 ? GifCodecTests.Colour(100 + y, 127) : GifCodecTests.Colour((10 * y) + x)
                         ),
                         4
                     )
@@ -1155,8 +1159,9 @@ public sealed class SharedCodecPrimitivesAcceptanceCompression
         Assert.Equal(LzwStatus.End, result.Status);
         Assert.Equal(indices, decoded.AsSpan(0, result.Written).ToArray());
 
-        Assert.DoesNotContain(Acc.Core.GetTypes(), t =>
-            t.Name.Contains("GifLzw", StringComparison.Ordinal) || t.Name.Contains("BitPacker", StringComparison.Ordinal)
+        Assert.DoesNotContain(
+            Acc.Core.GetTypes(),
+            t => t.Name.Contains("GifLzw", StringComparison.Ordinal) || t.Name.Contains("BitPacker", StringComparison.Ordinal)
         );
     }
 }
@@ -2877,8 +2882,9 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
         }
         Type webp = Named("WebPChunkWalker");
         Assert.Contains(typeof(RiffReader), WithNested(webp).SelectMany(t => IlTypeReferences.Of(t)));
-        Assert.All(Acc.Core.GetTypes().Where(t => t.Name == "RiffChunk"), t =>
-            Assert.Equal("Darkraise.IO.Containers", t.Namespace)
+        Assert.All(
+            Acc.Core.GetTypes().Where(t => t.Name == "RiffChunk"),
+            t => Assert.Equal("Darkraise.IO.Containers", t.Namespace)
         );
     }
 
@@ -3007,7 +3013,7 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
         Assert.NotEmpty(seeded);
         // Each decode target is seeded from its own format's conformance cases, icc-profile from the colour corpus and the
         // font targets from the fonts corpus.
-        string[] formats = ["png", "jpeg", "gif", "webp", "bmp", "ico", "tga", "pnm", "qoi", "dds", "vorbis", "heic"];
+        string[] formats = ["png", "jpeg", "gif", "webp", "bmp", "ico", "tga", "pnm", "qoi", "dds", "vorbis", "heic", "tiff"];
         string[] seededFromStore =
         [
             "gltf-read",
@@ -3023,46 +3029,52 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
             "jxl-decode",
             "jxl-jbrd",
             "text-paragraph",
+            "ccitt-fax",
         ];
-        Assert.All(seeded, l =>
-            Assert.True(
-                formats.Any(format =>
-                    l.Contains($"{format}-decode", StringComparison.Ordinal)
-                    && l.Contains($"conformance/{format}/cases", StringComparison.Ordinal)
-                )
-                    || (
-                        l.Contains("icc-profile", StringComparison.Ordinal)
-                        && l.Contains("conformance/icc/cases", StringComparison.Ordinal)
+        Assert.All(
+            seeded,
+            l =>
+                Assert.True(
+                    formats.Any(format =>
+                        l.Contains($"{format}-decode", StringComparison.Ordinal)
+                        && l.Contains($"conformance/{format}/cases", StringComparison.Ordinal)
                     )
-                    // The model readers and the other asset targets have no conformance cases: each is seeded from
-                    // its own store.
-                    || seededFromStore.Any(id =>
-                        l.Contains(
-                            $"\"$FUZZ\" = {id} ]; then seeds=(--seeds tests/assets/verification/fuzz/{id}/seeds)",
-                            StringComparison.Ordinal
+                        || (
+                            l.Contains("icc-profile", StringComparison.Ordinal)
+                            && l.Contains("conformance/icc/cases", StringComparison.Ordinal)
                         )
-                    )
-                    // AVIF's decode cases sit in their own corpus beside the encode corpus, and shaping's in the
-                    // shaping corpus.
-                    || (
-                        l.Contains("= avif-decode ]", StringComparison.Ordinal)
-                        && l.Contains("conformance/avif-decode/cases", StringComparison.Ordinal)
-                    )
-                    || (
-                        l.Contains("= text-shaping ]", StringComparison.Ordinal)
-                        && l.Contains("conformance/shaping/cases", StringComparison.Ordinal)
-                    )
-                    || (
-                        l.Contains("= font-", StringComparison.Ordinal)
-                        && l.Contains("conformance/fonts/cases", StringComparison.Ordinal)
-                    )
-                    // The data drivers' targets are seeded from their own stores, where they have one.
-                    || (
-                        l.Contains("\"$FUZZ\" == data-*", StringComparison.Ordinal)
-                        && l.Contains("seeds=(--seeds \"tests/assets/verification/fuzz/$FUZZ/seeds\")", StringComparison.Ordinal)
-                    ),
-                l
-            )
+                        // The model readers and the other asset targets have no conformance cases: each is seeded from
+                        // its own store.
+                        || seededFromStore.Any(id =>
+                            l.Contains(
+                                $"\"$FUZZ\" = {id} ]; then seeds=(--seeds tests/assets/verification/fuzz/{id}/seeds)",
+                                StringComparison.Ordinal
+                            )
+                        )
+                        // AVIF's decode cases sit in their own corpus beside the encode corpus, and shaping's in the
+                        // shaping corpus.
+                        || (
+                            l.Contains("= avif-decode ]", StringComparison.Ordinal)
+                            && l.Contains("conformance/avif-decode/cases", StringComparison.Ordinal)
+                        )
+                        || (
+                            l.Contains("= text-shaping ]", StringComparison.Ordinal)
+                            && l.Contains("conformance/shaping/cases", StringComparison.Ordinal)
+                        )
+                        || (
+                            l.Contains("= font-", StringComparison.Ordinal)
+                            && l.Contains("conformance/fonts/cases", StringComparison.Ordinal)
+                        )
+                        // The data drivers' targets are seeded from their own stores, where they have one.
+                        || (
+                            l.Contains("\"$FUZZ\" == data-*", StringComparison.Ordinal)
+                            && l.Contains(
+                                "seeds=(--seeds \"tests/assets/verification/fuzz/$FUZZ/seeds\")",
+                                StringComparison.Ordinal
+                            )
+                        ),
+                    l
+                )
         );
         string pins = File.ReadAllText(Path.Combine(Acc.Repo(), "tools", "tests", "test_workflows.py"));
         Assert.Contains("--seeds", pins, StringComparison.Ordinal);
@@ -3105,14 +3117,19 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
         foreach (string flag in new[] { "avx2", "bmi1", "bmi2", "fma", "abm", "movbe" })
             Assert.Contains($"\"{flag}\"", flags, StringComparison.Ordinal);
 
-        int start = source.IndexOf("def run(args):", StringComparison.Ordinal);
+        int start = source.IndexOf("def prepare(", StringComparison.Ordinal);
         Assert.True(start >= 0);
         int end = source.IndexOf("\ndef ", start + 1, StringComparison.Ordinal);
         string body = end < 0 ? source[start..] : source[start..end];
         int check = body.IndexOf("missing_v3_flags(", StringComparison.Ordinal);
-        int list = body.IndexOf("\"list\"", StringComparison.Ordinal);
+        int list = body.IndexOf("check_listing(", StringComparison.Ordinal);
         Assert.True(check >= 0 && list >= 0 && check < list, "the flag check must precede darkraise-bench list");
         Assert.Contains("errors", body[check..list], StringComparison.Ordinal);
+
+        int listing = source.IndexOf("def check_listing(", StringComparison.Ordinal);
+        string listingBody = source[listing..source.IndexOf("\ndef ", listing + 1, StringComparison.Ordinal)];
+        Assert.Contains("[args.managed, \"list\"]", listingBody, StringComparison.Ordinal);
+        Assert.Equal(2, source.Split("check_listing(").Length - 1);
 
         int helper = source.IndexOf("def missing_v3_flags", StringComparison.Ordinal);
         string helperBody = source[helper..source.IndexOf("\ndef ", helper + 1, StringComparison.Ordinal)];

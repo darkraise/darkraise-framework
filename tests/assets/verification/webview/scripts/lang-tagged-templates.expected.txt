@@ -1,0 +1,19 @@
+[["plain"],["plain"],[]] [[""],[""],[]] [["",""],["",""],[1]] [["a","b",""],["a","b",""],[1,2]]
+[["line\nAnext"],["line\\n\\u0041\\\nnext"],[]] [["\t","${}`"],["\\t","\\${}\\`"],["x"]]
+[[null,null,null],["bad \\u{ and \\x4 then "," \\01 \\8 fine \\\\ ","\\unicode"],[1,2]]
+C:\new\table 2\` \u{zz} multi
+line
+[null,"\\xg"] true
+true false true true true
+{"value":["same",""],"writable":false,"enumerable":false,"configurable":false} 0,1 2
+<p class="x">a&lt;b</p>#1
+<p class="x">c</p>#2
+object:a|b:1 object:c: first+second
+>private \field
+g undefined
+\arrow 8
+TypeError
+TypeError
+tag,one,two,call
+[["",""],["",""],["[[\"in\",\"ner\"],[\"in\",\"ner\"],[1]]"]] untagged \n inside
+198 string

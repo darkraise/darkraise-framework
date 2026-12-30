@@ -253,15 +253,18 @@ public sealed class ServeBudgetTests
         var header = new ImageHeader(source, format, 1, null, new RectI(0, 0, width, height));
         long bound = ResamplingSink.MemoryBound(source, target, format, options);
 
-        AssertCovers(bound, meter =>
-        {
-            using var sink = new ResamplingSink(new Discard(), target, options);
-            meter.Reset();
-            sink.Begin(header);
-            for (int y = 0; y < height; y++)
-                sink.WriteRows(0, y, 1, row, row.Length);
-            return Math.Max(meter.Peak, meter.Current());
-        });
+        AssertCovers(
+            bound,
+            meter =>
+            {
+                using var sink = new ResamplingSink(new Discard(), target, options);
+                meter.Reset();
+                sink.Begin(header);
+                for (int y = 0; y < height; y++)
+                    sink.WriteRows(0, y, 1, row, row.Length);
+                return Math.Max(meter.Peak, meter.Current());
+            }
+        );
     }
 
     [Fact]
@@ -280,16 +283,19 @@ public sealed class ServeBudgetTests
         var header = new ImageHeader(new SizeI(width, height), PixelFormat.Cmyk8, 1, cmyk, new RectI(0, 0, width, height));
         long bound = ColorConvertingSink.MemoryBound(PixelFormat.Cmyk8, width);
 
-        AssertCovers(bound, meter =>
-        {
-            var sink = new ColorConvertingSink(new Discard(), ColorProfile.SRgb);
-            meter.Reset();
-            sink.Begin(header);
-            sink.WriteRows(0, 0, height, rows, width * 4);
-            long peak = Math.Max(meter.Peak, meter.Current());
-            GC.KeepAlive(sink);
-            return peak;
-        });
+        AssertCovers(
+            bound,
+            meter =>
+            {
+                var sink = new ColorConvertingSink(new Discard(), ColorProfile.SRgb);
+                meter.Reset();
+                sink.Begin(header);
+                sink.WriteRows(0, 0, height, rows, width * 4);
+                long peak = Math.Max(meter.Peak, meter.Current());
+                GC.KeepAlive(sink);
+                return peak;
+            }
+        );
     }
 
     // The heap is the test host's too: what the host keeps during a measure, up to about 110 KiB, adds to the peak and

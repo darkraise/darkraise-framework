@@ -664,8 +664,12 @@ public sealed class DiffView : Control
         var span = cell.Highlight;
         if (cell.CellStops is not null)
         {
-            var window = DiffLayout.TextWindow(cell, _horizontal, _charWidth, right - textLeft, value =>
-                TextWidth(ctx, value, fontSize)
+            var window = DiffLayout.TextWindow(
+                cell,
+                _horizontal,
+                _charWidth,
+                right - textLeft,
+                value => TextWidth(ctx, value, fontSize)
             );
             x = (float)(textLeft + window.X);
             text = text[window.Start..window.End];
@@ -1041,8 +1045,8 @@ public sealed class DiffView : Control
     // Clicks the button where the last paint placed it.
     internal void ClickTooLargeButtonForTest()
     {
-        var (x, y, width, height) = _tooLargeButton
-            ?? throw new InvalidOperationException("The last paint placed no too-large button.");
+        var (x, y, width, height) =
+            _tooLargeButton ?? throw new InvalidOperationException("The last paint placed no too-large button.");
         OnMouseDown(MouseButton.Left, (int)(x + width / 2f), (int)(y + height / 2f));
     }
 

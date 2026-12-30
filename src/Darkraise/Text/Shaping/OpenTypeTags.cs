@@ -35,13 +35,18 @@ internal static partial class OpenTypeTags
         return tag;
     }
 
-    public static string ToString(uint tag) => string.Create(4, tag, static (span, value) =>
-        {
-            for (int i = 0; i < 4; i++)
+    public static string ToString(uint tag) =>
+        string.Create(
+            4,
+            tag,
+            static (span, value) =>
             {
-                span[i] = (char)((value >> (24 - (8 * i))) & 0xFF);
+                for (int i = 0; i < 4; i++)
+                {
+                    span[i] = (char)((value >> (24 - (8 * i))) & 0xFF);
+                }
             }
-        });
+        );
 
     // hb_language_from_string: lower case, '_' read as '-', cut at the first other character; null for nothing left.
     public static string? CanonicalLanguage(string? language)

@@ -1,2 +1,0 @@
-ul li:nth-child(2n+1 of .a), *|p~ [lang|=en i], :is(h1, :ßêò) :empty:target:scope {}
-

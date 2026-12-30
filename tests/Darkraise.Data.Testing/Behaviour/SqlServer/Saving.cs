@@ -407,11 +407,14 @@ public static class Saving
                         .ConfigureAwait(false);
                     await LostQueryAsync(40, sql => context.Database.SqlQueryRaw<int>(sql, 40).ToListAsync(cancellation))
                         .ConfigureAwait(false);
-                    await LostQueryAsync(41, async sql =>
-                        {
-                            IAsyncEnumerable<int> stream = context.Database.SqlQueryRaw<int>(sql, 41).AsAsyncEnumerable();
-                            await foreach (int _ in stream.WithCancellation(cancellation).ConfigureAwait(false)) { }
-                        })
+                    await LostQueryAsync(
+                            41,
+                            async sql =>
+                            {
+                                IAsyncEnumerable<int> stream = context.Database.SqlQueryRaw<int>(sql, 41).AsAsyncEnumerable();
+                                await foreach (int _ in stream.WithCancellation(cancellation).ConfigureAwait(false)) { }
+                            }
+                        )
                         .ConfigureAwait(false);
                     Task<int> text = context.Database.ExecuteSqlRawAsync(
                         $"SET NOCOUNT ON; INSERT INTO {table} VALUES ({{0}}, N'once'); SET LOCK_TIMEOUT 0; "

@@ -74,17 +74,18 @@ public class Win32UINativeReferenceCounterTests
         ["type"] = 4,
     };
 
-    private static string Consumer(string name, string body, bool withUsings = true) => $$"""
-        {{(withUsings ? "using Fixture.Core;\nusing Fixture.Graphics.Direct2D;" : "")}}
-        namespace Fixture.Controls;
-        internal sealed class {{name}}
-        {
-            internal void Run()
+    private static string Consumer(string name, string body, bool withUsings = true) =>
+        $$"""
+            {{(withUsings ? "using Fixture.Core;\nusing Fixture.Graphics.Direct2D;" : "")}}
+            namespace Fixture.Controls;
+            internal sealed class {{name}}
             {
-                {{body}}
+                internal void Run()
+                {
+                    {{body}}
+                }
             }
-        }
-        """;
+            """;
 
     private static NativeReferenceCount CountWith(params (string Path, string Text)[] extra) =>
         Win32UINativeReferences.Count([.. Fixture, .. extra]);

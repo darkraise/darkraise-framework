@@ -349,8 +349,8 @@ internal sealed partial class CffFont
         {
             if (matrices[i] != matrix)
             {
-                FontMatrix back = matrix.Invert()
-                    ?? throw new MalformedFileException("The CID-keyed font's matrix flattens every glyph.");
+                FontMatrix back =
+                    matrix.Invert() ?? throw new MalformedFileException("The CID-keyed font's matrix flattens every glyph.");
                 parts[i] = parts[i] with { Transform = matrices[i].Then(back) };
             }
         }

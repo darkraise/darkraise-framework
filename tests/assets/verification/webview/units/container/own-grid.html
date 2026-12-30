@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Containers that are grids and flex containers themselves</title>
+<style>
+body { margin: 8px; }
+.c { container-type: inline-size; background: #dfd; } .s { container-type: size; background: #ddf; } p { margin: 0; } .t { grid-template-columns: 50px auto 20px; gap: 5px; margin: 5px; } @container (width > 60px) { p { font-size: 20px; } }
+</style>
+</head>
+<body>
+<div><div class="c t" style="display: inline-grid"><p>a</p><p>bbb</p></div></div>
+<div class="s t" style="display: inline-grid; grid-template-rows: 10px 20px"><p>a</p><p>bbb</p></div>
+<div class="s t" style="display: grid; grid-template-rows: 10px 20px"><p>a</p><p>bbb</p></div>
+<div class="c" style="display: inline-flex; gap: 5px; padding: 2px"><p>a</p><p>bbb</p></div>
+<div class="s" style="display: flex; gap: 5px; padding: 2px"><p>a</p><p>bbb</p></div>
+<div class="c" style="display: flex; gap: 5px"><p>a</p><p>bbb</p></div>
+</body>
+</html>

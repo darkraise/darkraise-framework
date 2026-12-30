@@ -460,7 +460,8 @@ internal sealed class ModeInfoWriter
     // av1_get_max_uv_txsize.
     internal static TxSize ChromaTxSize(BlockSize size, int subX, int subY)
     {
-        BlockSize plane = BlockSizes.PlaneSize(size, subX, subY)
+        BlockSize plane =
+            BlockSizes.PlaneSize(size, subX, subY)
             ?? throw new ArgumentException($"A {size} block has no chroma block at this subsampling.", nameof(size));
         return TxSizes.Adjusted(MaxTxSize(plane));
     }
