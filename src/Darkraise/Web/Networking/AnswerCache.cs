@@ -171,6 +171,7 @@ internal sealed class AnswerCache(
             Length = answer.Length,
             Method = answer.Method,
             IsLocalNetwork = answer.IsLocalNetwork,
+            HasLeftOrigin = answer.HasLeftOrigin,
         };
     }
 

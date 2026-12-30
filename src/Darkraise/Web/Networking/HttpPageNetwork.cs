@@ -180,6 +180,7 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
             Length = isRedirect ? 0 : answer.Length,
             Method = step.Method,
             IsLocalNetwork = answer.IsLocalNetwork,
+            HasLeftOrigin = step.HasLeftOrigin,
         };
     }
 }

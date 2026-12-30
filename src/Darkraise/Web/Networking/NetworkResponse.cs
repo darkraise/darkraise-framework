@@ -117,6 +117,12 @@ public sealed class NetworkResponse : IDisposable
     /// </summary>
     public string? Method { get; init; }
 
+    /// <summary>
+    /// Gets whether a redirect led to another origin on the way, also when the last one led back to the first; false when the
+    /// network does not say.
+    /// </summary>
+    public bool HasLeftOrigin { get; init; }
+
     /// <summary>Gets whether this computer or the local network answered.</summary>
     public bool IsLocalNetwork { get; init; }
 

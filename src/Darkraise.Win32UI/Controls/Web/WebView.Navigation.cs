@@ -20,7 +20,8 @@ public sealed partial class WebView
 
     /// <summary>
     /// Raised when <see cref="Navigate"/> led to a file and not to a page: the page shown stays. The listener takes over the
-    /// open answer, saves its body where the user wants it, and disposes it. Without a listener it is closed unread.
+    /// open answer, saves its body where the user wants it, and disposes it. Without a listener it is closed unread. A page
+    /// that leads to files by itself has one of them for each act of the user; the rest are in its <see cref="Report"/>.
     /// </summary>
     public event EventHandler<WebDownloadRequestedEventArgs>? DownloadRequested;
 
@@ -97,15 +98,22 @@ public sealed partial class WebView
 
     /// <summary>
     /// Goes some places back or, with a positive number, forward in the <see cref="History"/>. A page that a form was sent
-    /// for is asked for again only when the user agrees.
+    /// for is asked for again only when the user agrees. After a change of <see cref="Network"/> or of another option that is
+    /// used from the next load, the page is shown with that, and <see cref="History"/> begins with it; a page that cannot be
+    /// loaded again (<see cref="WebHistoryEntry.CanLoad"/>) then leaves the one shown.
     /// </summary>
     /// <param name="by">How far; 0 loads the page again.</param>
-    /// <returns>Whether there is such a place.</returns>
+    /// <returns>Whether there is such a place, and one that can be gone to.</returns>
     public bool Go(int by)
     {
         if (_page is not { } page || (long)page.HistoryIndex + by is var at && (at < 0 || at >= page.History.Count))
             return false;
-        Start(page.History[(int)at].Address, shown => shown.GoAsync(by), isDownload: false);
+        if (IsPageCurrent)
+            Start(page.History[(int)at].Address, shown => shown.GoAsync(by), isDownload: false);
+        else if (!page.History[(int)at].CanLoad)
+            return false;
+        else if (page.NavigationTo(by) is { } navigation)
+            Navigate(navigation);
         return true;
     }
 
@@ -189,15 +197,19 @@ public sealed partial class WebView
         if (DownloadRequested is null)
             answer.Dispose();
         else
-            DownloadRequested(this, new WebDownloadRequestedEventArgs(answer, result.DownloadName ?? "download"));
+            DownloadRequested(
+                this,
+                new WebDownloadRequestedEventArgs(answer, result.DownloadName ?? "download", result.IsDownloadOfUser)
+            );
     }
 }
 
 /// <summary>A file that a <see cref="WebView"/> was led to, with the server's open answer.</summary>
 public sealed class WebDownloadRequestedEventArgs : EventArgs
 {
-    internal WebDownloadRequestedEventArgs(NetworkResponse answer, string suggestedName)
+    internal WebDownloadRequestedEventArgs(NetworkResponse answer, string suggestedName, bool isOfUser)
     {
+        IsOfUser = isOfUser;
         Answer = answer;
         SuggestedName = suggestedName;
     }
@@ -213,4 +225,10 @@ public sealed class WebDownloadRequestedEventArgs : EventArgs
     /// any folder.
     /// </summary>
     public string SuggestedName { get; }
+
+    /// <summary>
+    /// Gets whether the user led there, by a click, a key press or an address. A page may have one file saved without that,
+    /// which a listener asks about, and one more after each act of the user.
+    /// </summary>
+    public bool IsOfUser { get; }
 }

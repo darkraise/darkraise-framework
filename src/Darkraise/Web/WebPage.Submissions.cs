@@ -92,44 +92,30 @@ public sealed partial class WebPage
         }
         sent = sent with { NewWindow = sent.NewWindow || source.NewWindow };
         if (WebReference.ScriptOf(sent.Href) is not null || WebReference.ObjectOf(sent.Href) is not null)
-            Navigate(sent.Href, sent.NewWindow);
-        else if (!source.ByScript || StaysOn(page, sent))
-            Follow(page, sent, NavigationMode.Push, isUsers: !source.ByScript);
-        else if (!sent.NewWindow || HasActivation)
-        {
-            var departure = new Departure(page, sent.Href) { Mode = ModeOf(page, NavigationMode.Push), Form = sent };
-            if (sent.NewWindow)
-            {
-                _activatedAt = null;
-                _opening = departure;
-            }
-            else
-                _leaving = departure;
-            if (!IsBusy)
-                Leave();
-        }
+            Navigate(sent.Href, new LinkTerms(null, sent.NewWindow, null, null));
+        else if (StaysOn(page, sent))
+            MoveToFragment(page, sent.Location[(sent.Location.IndexOf('#') + 1)..], isReplacing: false);
+        else if (!source.ByScript)
+            Leave(WayTo(page, sent, NavigationMode.Push), isUsers: true);
+        else if (!HasActivation && (sent.NewWindow || NeedsUser(sent.Kind)))
+            RefuseToLeave(page, sent.Action);
         else
-            RefuseToLeave(page, sent.Location);
+            LeaveLater(page, WayTo(page, sent, ModeOf(page, NavigationMode.Push)));
     }
 
-    private void Follow(Load page, FormSubmission sent, NavigationMode mode, bool isUsers)
-    {
-        if (StaysOn(page, sent))
+    private static WebNavigationEventArgs WayTo(Load page, FormSubmission sent, NavigationMode mode) =>
+        new(sent.Href, sent.Location, sent.NewWindow)
         {
-            MoveToFragment(page, sent.Location[(sent.Location.IndexOf('#') + 1)..], mode == NavigationMode.Replace);
-            return;
-        }
-        WebNavigation? navigation = sent.Navigation is { } to
-            ? to with
-            {
-                Initiator = page.Identity.Initiator,
-                Referrer = page.Identity.ReferrerTo(to.Address, sent.Referrer),
-                ReplacesEntry = !sent.NewWindow && ReplacesEntry(page, to, mode),
-                IsUsers = isUsers,
-            }
-            : null;
-        Leave(new WebNavigationEventArgs(sent.Href, sent.Location, sent.NewWindow) { Navigation = navigation });
-    }
+            Navigation = sent.Navigation is { } to
+                ? to with
+                {
+                    Initiator = page.Identity.Initiator,
+                    Referrer = page.Identity.ReferrerTo(to.Address, sent.Referrer),
+                    ReplacesEntry = !sent.NewWindow && ReplacesEntry(page, to, mode),
+                }
+                : null,
+            Program = sent.Kind == PageDestinationKind.Program ? sent.Action : null,
+        };
 
     // Whether a form that sends nothing but its address leads to a fragment of the page as it is. A file's query is not
     // kept, so that whether it is another cannot be told.

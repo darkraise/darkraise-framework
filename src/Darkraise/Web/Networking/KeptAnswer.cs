@@ -56,8 +56,9 @@ internal sealed class KeptAnswer
 
     /// <summary>Creates the answer to a request from what is kept.</summary>
     /// <param name="address">The address with the request's fragment, which the answer is to name.</param>
+    /// <param name="hasLeftOrigin">Whether a redirect of this request led to another origin before.</param>
     /// <returns>The answer.</returns>
-    public NetworkResponse Open(string address) =>
+    public NetworkResponse Open(string address, bool hasLeftOrigin = false) =>
         new(address, Status, new MemoryStream(Body, writable: false))
         {
             StatusText = StatusText,
@@ -67,6 +68,7 @@ internal sealed class KeptAnswer
             Length = Body.Length,
             Method = "GET",
             IsLocalNetwork = IsLocalNetwork,
+            HasLeftOrigin = hasLeftOrigin,
         };
 }
 

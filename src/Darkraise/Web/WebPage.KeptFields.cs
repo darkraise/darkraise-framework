@@ -10,14 +10,33 @@ namespace Darkraise.Web;
 /// <param name="Chosen">The places of a select's chosen options; null while they are the markup's.</param>
 internal sealed record KeptField(string? Value, bool? IsChecked, int[]? Chosen);
 
-/// <summary>Names a field of a document as long as its markup stays: the how manieth it is of its type and name.</summary>
+/// <summary>Names a field of a document as long as its markup stays: the how manieth it is of its name.</summary>
 internal readonly record struct KeptFieldKey(string Type, string Name, int Index)
 {
     public long Bytes => 2L * (Type.Length + Name.Length) + 64;
 }
 
+/// <summary>
+/// Marks an input that was of type password once: a button that shows the password gives it another type, and what is in it
+/// stays one.
+/// </summary>
+internal static class PasswordMark
+{
+    // Beside the marks of OptionState.
+    private const byte WasPassword = 8;
+
+    public static bool IsSet(HtmlElement element) => element.LocalName == "input" && (element.RuntimeFlags & WasPassword) != 0;
+
+    public static void Set(HtmlElement element)
+    {
+        if (element.LocalName == "input")
+            element.RuntimeFlags |= WasPassword;
+    }
+}
+
 // A document that comes back through the history has its fields as they were left, before its scripts run, as in Chrome. A
-// password is not kept, nor a field with autocomplete=off, nor anything of a page whose server forbids to keep it.
+// password is not kept, whatever type its field has now, nor a field with autocomplete=off, nor anything of a page whose
+// server forbids to keep it. A page of another origin that the address leads to since gets nothing (HistoryDocument.IsOf).
 public sealed partial class WebPage
 {
     private void KeepFields(Load page)
@@ -76,17 +95,24 @@ public sealed partial class WebPage
 
     private static IEnumerable<(KeptFieldKey Key, HtmlElement Element)> KeptFieldsOf(HtmlDocument document)
     {
-        var counts = new Dictionary<(string, string), int>();
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (HtmlElement element in document.DescendantElements())
         {
             if (element.LocalName is not ("input" or "textarea" or "select"))
                 continue;
-            string type = element.LocalName == "input" ? DomBindings.InputType(element) : element.LocalName;
-            if (type is "password" or "file" || IsOff(element) || DomBindings.FormOf(element) is { } form && IsOff(form))
-                continue;
+            // Those that are left out count too, and whatever their type is: a script may give a field another one, which the
+            // field of the markup that comes back does not have yet.
             string name = element.GetAttributeValue("name") ?? "";
-            ref int count = ref CollectionsMarshal.GetValueRefOrAddDefault(counts, (type, name), out _);
-            yield return (new KeptFieldKey(type, name, count++), element);
+            int index = CollectionsMarshal.GetValueRefOrAddDefault(counts, name, out _)++;
+            string type = element.LocalName == "input" ? DomBindings.InputType(element) : element.LocalName;
+            if (
+                type is "password" or "file"
+                || PasswordMark.IsSet(element)
+                || IsOff(element)
+                || DomBindings.FormOf(element) is { } form && IsOff(form)
+            )
+                continue;
+            yield return (new KeptFieldKey(type, name, index), element);
         }
     }
 

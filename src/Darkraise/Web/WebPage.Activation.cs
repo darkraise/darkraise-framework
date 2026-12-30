@@ -55,13 +55,16 @@ public sealed partial class WebPage
         return answer;
     }
 
+    // What the user did last, and what the page has had for it.
+    private UserAct _act = new();
+
     private bool HasActivation => _activatedAt is { } at && _host.Now - at <= ActivationLifetime;
 
     // A trusted key press other than Escape or a modifier alone, a button going down or up.
     private void Activated(Load page, WebKeyEvent key)
     {
         if (!key.IsRepeat)
-            _downloadSpent = false;
+            _act = new UserAct();
         if (key.Key is not ("Escape" or "Shift" or "Control" or "Alt" or "Meta" or "AltGraph" or "CapsLock" or "Fn"))
             Activate();
         // The keys of a shortcut do not count.
@@ -75,7 +78,7 @@ public sealed partial class WebPage
     private void Activated(WebPointerEvent pointer)
     {
         if (pointer.Action is WebPointerAction.Down)
-            _downloadSpent = false;
+            _act = new UserAct();
         if (pointer.Action is WebPointerAction.Down or WebPointerAction.Up)
             Activate();
     }
@@ -129,16 +132,11 @@ public sealed partial class WebPage
         if (_leaving is not { } leaving)
             return;
         _leaving = null;
-        if (!IsLive(leaving.Page) || IsUserLeaving)
+        if (!IsLive(leaving.Page) || !leaving.IsUsers && IsUserLeaving)
             return;
-        bool isUsers = HasActivation;
+        bool isUsers = leaving.IsUsers || HasActivation;
         _activatedAt = null;
-        if (leaving.Form is { } form)
-            Follow(leaving.Page, form, leaving.Mode, isUsers);
-        else if (leaving.Entry is { } entry)
-            Leave(entry, isUsers);
-        else
-            Navigate(leaving.Href, newWindow: false, leaving.Link, leaving.Mode, isUsers: isUsers);
+        Leave(leaving.To, isUsers);
     }
 
     // What a script scrolled to is there when its call returns, so that a scroll it asks for next goes from there.

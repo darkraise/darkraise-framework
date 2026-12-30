@@ -9,7 +9,16 @@ namespace Darkraise.Web;
 /// <param name="Address">The document's address, where a form without an action goes; null for markup without one.</param>
 /// <param name="Base">What the form's action is resolved against; null for nothing.</param>
 /// <param name="Encoding">The document's encoding.</param>
-internal readonly record struct FormPage(WebAddress? Address, WebAddress? Base, Encoding Encoding);
+internal readonly record struct FormPage(WebAddress? Address, WebAddress? Base, Encoding Encoding)
+{
+    internal bool IsWeb => Address is { Scheme: "http" or "https" };
+
+    // Of a local page.
+    internal string? Folder =>
+        Base is { Scheme: "file" } && WebReference.Resolve(Base.ToString(), "/") is { Kind: WebReferenceKind.Local } file
+            ? Path.GetDirectoryName(file.Location)
+            : null;
+}
 
 /// <summary>
 /// Where a form goes and what it sends there (HTML §4.10.22.3), from its attributes and those of the button that submits it.
@@ -21,6 +30,11 @@ internal sealed record FormSubmission
 
     // The action as the document gives it. A javascript: or blob: one is a link's to follow: the rest stays empty.
     internal required string Href { get; init; }
+
+    // The action as the report shows it: without a query, which has what the user typed.
+    internal string Action { get; init; } = "about:blank";
+
+    internal PageDestinationKind Kind { get; init; } = PageDestinationKind.Blank;
 
     // As WebNavigationEventArgs.Location.
     internal string Location { get; init; } = "";
@@ -59,17 +73,27 @@ internal sealed record FormSubmission
         };
         if (WebReference.ScriptOf(action) is not null || WebReference.ObjectOf(action) is not null)
             return made;
-        if ((action.Length == 0 ? page.Address : WebAddress.Parse(action, page.Base)) is not { } address)
-            return action.Length == 0
-                ? made with
-                {
-                    Location = "about:blank",
-                }
-                : made.Refused(PageIssueKind.Html, $"{WebReference.Shown(action)} is not an address.");
-        bool isWeb = address.Scheme is "http" or "https";
-        // A drive is a scheme to an address of the web, and a file to the system.
-        if (address.Scheme == "file" || address.Scheme.Length == 1 && page.Address is { Scheme: "http" or "https" })
-            return made.ToFile(address, page);
+        if (action.Length == 0 && page.Address is null)
+            return made with { Location = "about:blank" };
+        WebAddress? address = action.Length == 0 ? page.Address : WebAddress.Parse(action, page.Base);
+        PageDestination to = PageDestination.Of(address, page.IsWeb, page.Folder);
+        if (address is null)
+            return made.Refused(PageIssueKind.Html, $"{WebReference.Shown(action)} is not an address.");
+        if (to.Kind == PageDestinationKind.ForeignFile)
+            return made.Refused(PageIssueKind.Html, "a web page does not open a local file.");
+        if (to.Reason is { } reason)
+            return made.Refused(to.Kind == PageDestinationKind.BadFile ? PageIssueKind.File : PageIssueKind.Html, reason);
+        // A file takes neither a query nor a body.
+        if (to.Kind == PageDestinationKind.File)
+            return made with
+            {
+                Kind = to.Kind,
+                Action = to.Location,
+                Location = to.Location,
+                Navigation = new WebNavigation { Address = to.Address },
+            };
+        bool isWeb = to.Kind == PageDestinationKind.Web;
+        made = made with { Kind = to.Kind, Action = address.WithQuery(null).ToString() };
         Encoding encoding = FormSubmissionEncoding.Of(form, page.Encoding);
         if (!AttributeOf(form, submitter, "method").Equals("post", StringComparison.OrdinalIgnoreCase))
         {
@@ -154,24 +178,8 @@ internal sealed record FormSubmission
 
     private FormSubmission To(WebAddress address, bool isWeb)
     {
-        string location = address.ToString();
+        string location = isWeb ? address.ToString() : address.ToProgramString();
         return this with { Location = location, Navigation = isWeb ? new WebNavigation { Address = location } : null };
-    }
-
-    // A file takes neither a query nor a body.
-    private FormSubmission ToFile(WebAddress address, in FormPage page)
-    {
-        if (page.Address is { Scheme: "http" or "https" })
-            return Refused(PageIssueKind.Html, "a web page does not open a local file.");
-        WebReference file = WebReference.Resolve((address with { Fragment = null }).WithQuery(null).ToString(), "");
-        if (file.Kind != WebReferenceKind.Local)
-            return Refused(PageIssueKind.File, file.Reason ?? "its action names no file.");
-        string location = address.Fragment is { } fragment ? $"{file.Location}#{fragment}" : file.Location;
-        return this with
-        {
-            Location = location,
-            Navigation = new WebNavigation { Address = location },
-        };
     }
 
     private FormSubmission TooLarge() => Refused(PageIssueKind.Limit, "it is larger than a page may send.");

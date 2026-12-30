@@ -319,6 +319,26 @@ public sealed class WebPageFilesTests
     }
 
     [Fact]
+    public void Another_origins_unhandled_rejection_is_not_told_to_the_page()
+    {
+        FakeNetwork network = new FakeNetwork()
+            .Give("https://b.test/x.js", "text/javascript", "Promise.reject(new Error('secret'))")
+            .Give("https://b.test/y.js", "text/javascript", "let secretWord secretWord");
+        using NetworkPage page = network.OpenHtml(
+            "<script>const log = []; onerror = (...all) => { log.push(all.join('|')); };"
+                + "onunhandledrejection = e => log.push(String(e.reason));"
+                + "addEventListener('unhandledrejection', e => log.push(String(e.reason)));"
+                + "addEventListener('error', e => log.push(e.message + '|' + e.filename + '|' + e.lineno + '|' + e.error));</script>"
+                + "<script src=https://b.test/x.js></script><script src=https://b.test/y.js></script>"
+        );
+        page.Settle();
+
+        Assert.Equal("Script error.||0|0|,Script error.||0|null", page.Eval("log.join()"));
+        Assert.Contains(page.Issues, issue => issue.Message.Contains("secret", StringComparison.Ordinal));
+        Assert.Contains(page.Issues, issue => issue.Message.StartsWith("SyntaxError", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Lazy_images_wait_until_they_are_near_the_viewport()
     {
         FakeNetwork network = new FakeNetwork();

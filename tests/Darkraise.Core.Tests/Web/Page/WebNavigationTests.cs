@@ -159,6 +159,35 @@ public sealed class WebNavigationTests
     }
 
     [Theory]
+    [InlineData(null, "nosniff", "<!doctype html><script>document.title = 'run'</script>")]
+    [InlineData(null, "NoSniff, x", "\u0001<html>")]
+    [InlineData("text/plain", "nosniff, x", "\u0001<html>")]
+    public void An_answer_whose_type_may_not_be_guessed_is_text(string? type, string options, string body)
+    {
+        using NetworkPage page = new FakeNetwork()
+            .Give(Address, type, body, headers: ("X-Content-Type-Options", options))
+            .Open(Address);
+
+        Assert.Equal(body, WebInteraction.Element(page.View, "pre").InnerText);
+        Assert.Equal("", page.View.Title);
+    }
+
+    [Theory]
+    [InlineData("application/unknown")]
+    [InlineData("unknown/unknown")]
+    public void A_type_that_says_nothing_and_may_not_be_guessed_is_a_file(string type)
+    {
+        using NetworkPage page = new FakeNetwork()
+            .Give(Address, type, "<html><title>T</title>", headers: ("X-Content-Type-Options", "nosniff"))
+            .Page();
+
+        WebLoadResult result = page.Load(new WebNavigation { Address = Address });
+
+        Assert.Equal(ResourceFailure.Download, result.Failure);
+        result.Download!.Dispose();
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData("text/plain")]
     public async Task Bytes_that_are_no_text_are_a_file_with_all_of_them(string? type)
@@ -403,6 +432,7 @@ public sealed class WebNavigationTests
     {
         FakeNetwork network = new FakeNetwork().Html("https://site.test/file.html", "<title>Not shown</title>");
         using NetworkPage page = network.OpenHtml($"<title>Shown</title>{link}x</a>{Script}");
+        page.View.DispatchKey(new WebKeyEvent("a"));
         page.Eval("l.click()");
         Assert.False(Assert.Single(page.Asked).NewWindow);
         WebLoadResult result = page.Follow();
@@ -415,6 +445,7 @@ public sealed class WebNavigationTests
     public void A_file_to_save_that_is_not_there_is_no_place_in_the_history()
     {
         using NetworkPage page = new FakeNetwork().OpenHtml($"<a id=l href=/gone download>x</a>{Script}");
+        page.View.DispatchKey(new WebKeyEvent("a"));
         page.Eval("l.click()");
         WebLoadResult result = page.Follow();
         Assert.Equal((false, 404), (result.IsLoaded, result.Status));

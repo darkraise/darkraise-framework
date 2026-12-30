@@ -95,8 +95,11 @@ internal static class WebDocumentReader
             if (response.Status is 204 or 205)
                 return Failed(response, NetworkFailure.None, $"The server answered {response.Status}: there is no page to show.");
             string? type = response.MediaType;
+            // The most careful reading of an answer without a type that may not be guessed either.
+            if (PageFile.IsStrictAnswer(response))
+                type ??= "text/plain";
             byte[] head = [];
-            if (type is null || type is "text/plain" or "application/unknown" or "unknown/unknown" && !IsStrict(response))
+            if (type is null or "text/plain" or "application/unknown" or "unknown/unknown" && !PageFile.IsStrictAnswer(response))
             {
                 head = await ReadHeadAsync(response.Body, token).ConfigureAwait(false);
                 type = TypeOf(head, isText: type == "text/plain");
@@ -143,7 +146,7 @@ internal static class WebDocumentReader
             {
                 IsLocalNetwork = response.IsLocalNetwork,
                 Refresh = response.Header("Refresh"),
-                IsUnkept = response.Header("Cache-Control")?.Contains("no-store", StringComparison.OrdinalIgnoreCase) == true,
+                IsUnkept = CacheControl.Of(response.Headers).NoStore,
                 ReferrerPolicy = ReferrerPolicies.OfHeader(response.Header("Referrer-Policy")) ?? default,
                 Method = response.Method,
             };
@@ -203,9 +206,6 @@ internal static class WebDocumentReader
             }
         );
 
-    private static bool IsStrict(NetworkResponse response) =>
-        string.Equals(response.Header("X-Content-Type-Options")?.Trim(), "nosniff", StringComparison.OrdinalIgnoreCase);
-
     // Any disposition but inline saves the file; a header that begins with a parameter names none.
     private static bool IsAttachment(NetworkResponse response) =>
         response.Header("Content-Disposition")?.Split(';')[0].Trim() is { Length: > 0 } disposition
@@ -228,6 +228,7 @@ internal static class WebDocumentReader
             Charset = response.Charset,
             Length = response.Length,
             IsLocalNetwork = response.IsLocalNetwork,
+            HasLeftOrigin = response.HasLeftOrigin,
             Method = response.Method,
         };
 

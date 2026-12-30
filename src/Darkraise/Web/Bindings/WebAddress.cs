@@ -16,6 +16,7 @@ internal sealed record WebAddress
     private const string ForPath = ForQuery + "?`{}^|";
 
     private static readonly SearchValues<char> InOpaquePath = Plain("");
+    private static readonly SearchValues<char> ForProgram = Plain(" \"<>\\^`{|}");
     private static readonly SearchValues<char> InFragment = Plain(" \"<>`");
     private static readonly SearchValues<char> InQuery = Plain(ForQuery);
     private static readonly SearchValues<char> InSpecialQuery = Plain(ForQuery + "'");
@@ -70,9 +71,7 @@ internal sealed record WebAddress
     /// <summary>Reads a text as an address, a relative one from another; null when it is none.</summary>
     public static WebAddress? Parse(string text, WebAddress? basis)
     {
-        ReadOnlySpan<char> rest = text.AsSpan().Trim(Blanks);
-        if (rest.ContainsAny(LineBreaks))
-            rest = Unbroken(rest.ToString());
+        ReadOnlySpan<char> rest = Unbroken(text);
         string? fragment = null;
         if (rest.IndexOf('#') is >= 0 and var hash)
         {
@@ -145,6 +144,29 @@ internal sealed record WebAddress
             whole.Append('?').Append(Query);
         if (Fragment is not null)
             whole.Append('#').Append(Fragment);
+        return whole.ToString();
+    }
+
+    /// <summary>
+    /// The address as another program gets it, perhaps in a command line: everything is escaped there that an address need not
+    /// have as it is, which the standard leaves in some parts, and a percent sign that begins no escape. Chrome does the same
+    /// (<c>EscapeExternalHandlerValue</c>).
+    /// </summary>
+    public string ToProgramString()
+    {
+        string escaped = Encode(ToString(), ForProgram);
+        if (!escaped.Contains('%'))
+            return escaped;
+        var whole = new StringBuilder(escaped.Length);
+        for (int i = 0; i < escaped.Length; i++)
+        {
+            whole.Append(escaped[i]);
+            if (
+                escaped[i] == '%'
+                && !(i + 2 < escaped.Length && char.IsAsciiHexDigit(escaped[i + 1]) && char.IsAsciiHexDigit(escaped[i + 2]))
+            )
+                whole.Append("25");
+        }
         return whole.ToString();
     }
 
@@ -528,11 +550,21 @@ internal sealed record WebAddress
         return query;
     }
 
-    private static ReadOnlySpan<char> Blanks =>
+    /// <summary>Gets the characters that are no part of an address before and after it.</summary>
+    public static ReadOnlySpan<char> Blanks =>
         "\0\u0001\u0002\u0003\u0004\u0005\u0006\a\b\t\n\v\f\r\u000e\u000f\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001a\u001b\u001c\u001d\u001e\u001f ";
 
-    /// <summary>An address without the tabs and line breaks in it, which are not of it. Chrome keeps those of data.</summary>
-    public static string Unbroken(string text) => text.StartsWith("data:", StringComparison.Ordinal) ? text : Joined(text);
+    /// <summary>
+    /// An address without the spaces and controls around it, and without the tabs and line breaks in it: they are not of it.
+    /// Other spaces are, such as U+00A0. Chrome keeps the line breaks of data.
+    /// </summary>
+    public static string Unbroken(string text)
+    {
+        ReadOnlySpan<char> trimmed = text.AsSpan().Trim(Blanks);
+        if (trimmed.Length < text.Length)
+            text = trimmed.ToString();
+        return text.StartsWith("data:", StringComparison.Ordinal) ? text : Joined(text);
+    }
 
     private static string Joined(string text) =>
         text.AsSpan().ContainsAny(LineBreaks) ? string.Concat(text.Split('\t', '\n', '\r')) : text;

@@ -24,6 +24,7 @@ internal static partial class NativeMethods
 
     // MB_DEFBUTTON* — first button is the default by default (0x0000).
     internal const uint MB_DEFBUTTON1 = 0x00000000U;
+    internal const uint MB_DEFBUTTON2 = 0x00000100U;
 
     // MessageBox return values
     internal const int IDOK = 1;

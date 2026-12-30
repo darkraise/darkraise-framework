@@ -36,7 +36,10 @@ public sealed partial class WebPage
                 .. _history.Entries.Select(entry => new WebHistoryEntry(
                     entry.Address,
                     ReferenceEquals(entry, _current?.Entry) ? Title : entry.Title
-                )),
+                )
+                {
+                    CanLoad = !entry.IsSpent,
+                }),
             ];
         }
     }
@@ -130,6 +133,34 @@ public sealed partial class WebPage
         return null;
     }
 
+    /// <summary>
+    /// Gets what loads an entry of the history in another page that takes the place of this one, as <see cref="GoAsync"/>
+    /// loads it here: in the name of the page that led to it, with what a form sent, and with the state, the fields and the
+    /// scroll position that it was left with. The other page then has an entry of its own for it. Of a page that a form was
+    /// sent for, the host is asked here whether it may be sent again (<see cref="IWebHost.ConfirmResend"/>), and by no load.
+    /// </summary>
+    /// <param name="by">Entries forward or, when negative, back; 0 is the entry of <see cref="HistoryIndex"/>.</param>
+    /// <returns>What to give <see cref="LoadAsync(WebNavigation, CancellationToken)"/>; null when there is no such entry, what it was made with is not kept any more (<see cref="WebHistoryEntry.CanLoad"/>), of which the host is not asked, or the host does not agree.</returns>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    /// <exception cref="ObjectDisposedException">The page was disposed.</exception>
+    public WebNavigation? NavigationTo(int by)
+    {
+        CheckAccess();
+        if (_history.At(by) is not { IsSpent: false } entry || entry.Posted is not null && !MayResend(entry.Address, act: null))
+            return null;
+        if (_current is { } page && ReferenceEquals(page.Entry.Document, entry.Document))
+        {
+            LeaveEntry(page);
+            KeepFields(page);
+        }
+        NetworkCacheMode mode = by == 0 ? NetworkCacheMode.Revalidate : NetworkCacheMode.PreferKept;
+        return NavigationTo(entry, mode, isUsers: true) with { Entry = null, EntryElsewhere = entry.Copy() };
+    }
+
+    // The entry that a load goes to; null for one that makes its own, as after its entry is gone from the history.
+    private HistoryEntry? EntryOf(WebNavigation navigation) =>
+        navigation.Entry is { } entry && _history.Contains(entry) ? entry : navigation.EntryElsewhere?.Copy();
+
     // What loads an entry again. A host that gives it back to the page moves in the history with it.
     private static WebNavigation NavigationTo(HistoryEntry entry, NetworkCacheMode mode, bool isUsers) =>
         new()
@@ -170,6 +201,25 @@ public sealed partial class WebPage
                 _history.Push(entry);
         }
         HistoryMoved();
+    }
+
+    // The address of an entry leads to another origin since: that one gets neither the state nor the fields that were left
+    // there, and is no place of the document that the entries beside it have.
+    private void GiveOwnEntry(Load load)
+    {
+        HistoryEntry left = load.Entry;
+        load.Entry = new HistoryEntry(
+            new HistoryDocument
+            {
+                FilePath = load.Identity.FilePath,
+                Initiator = left.Document.Initiator,
+                Referrer = left.Document.Referrer,
+            }
+        )
+        {
+            Posted = left.Posted,
+        };
+        _history.Replace(left, load.Entry);
     }
 
     private void LeaveEntry(Load page)
@@ -290,9 +340,8 @@ public sealed partial class WebPage
         {
             if (!IsShown)
                 return;
-            _page._leaving = new Departure(_load, entry.Address) { Entry = entry };
-            if (!_page.IsBusy)
-                _page.Leave();
+            if (WayTo(_load, entry) is { } to)
+                _page.LeaveLater(_load, to);
         }
     }
 }

@@ -67,7 +67,8 @@ public interface IWebHost
 
     /// <summary>
     /// Asks the user whether what a form sent may be sent again: the page it gave is loaded anew, by a reload or by going
-    /// back or forward. Called on the owner thread; the host may run a message loop.
+    /// back or forward. Called on the owner thread; the host may run a message loop. A page that leads there itself has the
+    /// user asked once until the next click or key press; what the host loads is asked about each time.
     /// </summary>
     /// <param name="address">The address the form goes to.</param>
     /// <returns>Whether the user agreed; false, which leaves the page shown as it is, from a host that does not ask.</returns>
