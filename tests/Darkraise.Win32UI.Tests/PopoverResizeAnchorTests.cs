@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Tests;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 
 // T-4.13: a popover the positioner auto-flipped ABOVE its trigger must keep its BOTTOM edge
 // anchored when its content resizes while open (CascadeSelect's Unfold drill). SWP_NOMOVE pins the
@@ -41,6 +42,35 @@ public class PopoverResizeAnchorTests
 
         // SWP_NOMOVE semantics preserved: the top-left is untouched regardless of the new height.
         Assert.Equal(top, Popover.ResizeAnchoredTop(placement, top, bottom, newHeight));
+    }
+
+    // A 400x100 popup in a 1366x728 work area: the size it grows to decides whether it keeps its place.
+    [Theory]
+    [InlineData(PopoverPlacement.BottomEnd, 400, 400, 328, true)] // to the last pixel above the taskbar
+    [InlineData(PopoverPlacement.BottomEnd, 400, 400, 329, false)]
+    [InlineData(PopoverPlacement.TopEnd, 400, 400, 500, true)] // flipped: it grows up from its bottom edge at 500
+    [InlineData(PopoverPlacement.TopEnd, 400, 400, 501, false)]
+    [InlineData(PopoverPlacement.TopEnd, 400, 400, 40, true)] // and stays flipped when it shrinks
+    [InlineData(PopoverPlacement.BottomEnd, 400, 966, 100, true)]
+    [InlineData(PopoverPlacement.BottomEnd, 401, 966, 100, false)] // wider than the room to its right
+    public void ResizedInPlace_FitsUntilItPassesTheWorkArea(
+        PopoverPlacement placement,
+        int width,
+        int left,
+        int height,
+        bool stays
+    )
+    {
+        var work = new RECT
+        {
+            Left = 0,
+            Top = 0,
+            Right = 1366,
+            Bottom = 728,
+        };
+        int top = Popover.ResizeAnchoredTop(placement, 400, 500, height);
+
+        Assert.Equal(stays, PopoverPositioner.FitsOnScreen(left, top, width, height, work));
     }
 
     [Fact]

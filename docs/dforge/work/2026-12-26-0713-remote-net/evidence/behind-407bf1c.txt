@@ -1,0 +1,14 @@
+half-others: exit 0 after 151 s (artifacts/before-push/half-others.log)
+half-remote: exit 0 after 56 s (artifacts/before-push/half-remote.log)
+half-ssh: exit 0 after 35 s (artifacts/before-push/half-ssh.log)
+build-acceptance: exit 0 after 141 s (artifacts/before-push/build-acceptance.log)
+build-core: exit 0 after 77 s (artifacts/before-push/build-core.log)
+Darkraise.Tests: exit 0 after 114 s (artifacts/before-push/Darkraise.Tests.log)
+ total: 37456 failed: 0 succeeded: 37456 skipped: 0 
+Darkraise.Acceptance.Tests: exit 0 after 28 s (artifacts/before-push/Darkraise.Acceptance.Tests.log)
+ total: 127 failed: 0 succeeded: 124 skipped: 3 
+core-tests: exit 0 after 33 s (artifacts/before-push/core-tests.log)
+ total: 1199 failed: 0 succeeded: 1199 skipped: 0 
+analyzers: exit 0 after 316 s (artifacts/before-push/analyzers.log)
+all is well
+exit 0

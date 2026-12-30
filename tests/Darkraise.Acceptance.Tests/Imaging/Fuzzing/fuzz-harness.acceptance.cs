@@ -39,6 +39,8 @@ public sealed class FuzzHarnessAcceptanceTests
         "gltf-read",
         "obj-read",
         "fbx-read",
+        "figure-read",
+        "polygon-mesh-read",
         "svg-read",
         "unity-meta",
         "wav-decode",
@@ -96,6 +98,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "audio-tags",
         "sound-decode",
         "video-decode",
+        "js-parse",
         "text-shaping",
         "text-paragraph",
         "tiff-decode",
@@ -116,6 +119,22 @@ public sealed class FuzzHarnessAcceptanceTests
         "psd-read",
         "dfp-read",
         "dcp-read",
+        "remote-connections-proxies",
+        "remote-ssh-keys-public",
+        "remote-ssh-keys-private",
+        "remote-ssh-keys-putty",
+        "remote-ssh-keys-certificate",
+        "remote-ssh-knownhosts-file",
+        "remote-ssh-transport-packets",
+        "remote-ssh-agent-messages",
+        "remote-ssh-authentication-messages",
+        "remote-ssh-channels-messages",
+        "remote-ssh-forwarding-requests",
+        "remote-ssh-configuration-files",
+        "remote-sftp-replies",
+        "remote-telnet-stream",
+        "net-sse",
+        "net-jsonrpc",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
@@ -229,6 +248,31 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id is "psd-read" or "dfp-read" or "dcp-read")
             {
                 Assert.Equal(["Darkraise.Imaging.Formats", .. id == "dcp-read" ? new[] { "Darkraise.IO" } : []], prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The figure target instruments the four modules of the figure tools; FigureReadTargetTests pins the rest.
+            if (id is "figure-read")
+            {
+                Assert.Equal(
+                    new[]
+                    {
+                        "Darkraise.Models.Building",
+                        "Darkraise.Models.Comparing",
+                        "Darkraise.Models.Painting",
+                        "Darkraise.Models.Rigging",
+                    },
+                    prefixes
+                );
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The mesh target instruments the mesh file with its steps and FBX; PolygonMeshReadTargetTests pins the rest.
+            if (id is "polygon-mesh-read")
+            {
+                Assert.Equal(new[] { "Darkraise.Models.Polygons", "Darkraise.Models.Fbx" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }
@@ -374,6 +418,22 @@ public sealed class FuzzHarnessAcceptanceTests
                 continue;
             }
 
+            // The Remote targets instrument the Remote module; RemoteFuzzTargetTests pins the rest of them.
+            if (id.StartsWith("remote-", StringComparison.Ordinal))
+            {
+                Assert.Equal(new[] { "Darkraise.Remote" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // Each Net target instruments the namespace of its parser.
+            if (id.StartsWith("net-", StringComparison.Ordinal))
+            {
+                Assert.Equal(new[] { id == "net-sse" ? "Darkraise.Net.Sse" : "Darkraise.Net.JsonRpc" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
             // The metadata targets instrument the metadata module, and the readers its containers share in Darkraise.IO.
             if (id is "metadata-read" or "metadata-rewrite" or "xmp" or "jxl-header")
             {
@@ -497,15 +557,16 @@ public sealed class FuzzHarnessAcceptanceTests
                 continue;
             }
 
-            // The web targets instrument the HTML parser, the CSS module and layout; HtmlParseTargetTests,
-            // CssParseTargetTests and WebLayoutTargetTests pin the rest of them.
-            if (id is "html-parse" or "css-parse" or "web-layout")
+            // The web targets instrument the HTML parser, the CSS module, layout and the script front end;
+            // HtmlParseTargetTests, CssParseTargetTests, WebLayoutTargetTests and JsParseTargetTests pin the rest.
+            if (id is "html-parse" or "css-parse" or "web-layout" or "js-parse")
             {
                 Assert.Equal(
                     id switch
                     {
                         "html-parse" => new[] { "Darkraise.Text.Html" },
                         "css-parse" => new[] { "Darkraise.Css" },
+                        "js-parse" => new[] { "Darkraise.Scripting" },
                         _ => new[] { "Darkraise.Layout", "Darkraise.Css" },
                     },
                     prefixes

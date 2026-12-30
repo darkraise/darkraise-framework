@@ -4,7 +4,7 @@
 **Panel:** requirements, design, feasibility, verification, risk; judge dforge:judge-opus; round 2 verification; round 3 all lenses by dforge:judge-fable at the owner's request; 58 confirmed and fixed, 1 refuted
 **Approved:** 2026-12-22
 **Branch:** feat/imaging-tiff-codec
-**Closed:** -
+**Closed:** 2026-12-27 — the owner asked to finish what is finished; merged into local `master` at 6abff4c77; every asked item is done and checked
 
 ## What reading the code found
 

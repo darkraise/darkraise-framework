@@ -5,8 +5,8 @@ namespace Darkraise.Css.Values;
 /// <summary>
 /// CSS Color 4's <c>&lt;color&gt;</c> as D3 takes it: hex, named and system colours, <c>transparent</c>,
 /// <c>currentColor</c>, <c>rgb()</c>/<c>rgba()</c> and <c>hsl()</c>/<c>hsla()</c> in both syntaxes, <c>hwb()</c>,
-/// <c>lab()</c>, <c>lch()</c>, <c>oklab()</c>, <c>oklch()</c> and <c>color-mix()</c> in a rectangular space. A
-/// <c>none</c> component is zero.
+/// <c>lab()</c>, <c>lch()</c>, <c>oklab()</c>, <c>oklch()</c>, <c>color-mix()</c> in a rectangular space and
+/// <c>light-dark()</c>. A <c>none</c> component is zero.
 /// </summary>
 internal static class CssColorParser
 {
@@ -59,11 +59,11 @@ internal static class CssColorParser
     private static CssColorValue? Named(string name)
     {
         if (name.Equals("transparent", StringComparison.OrdinalIgnoreCase))
-            return CssAbsoluteColor.Transparent;
+            return new CssAbsoluteColor(CssColor.Transparent) { Name = "transparent" };
         if (name.Equals("currentcolor", StringComparison.OrdinalIgnoreCase))
             return CssCurrentColor.Instance;
         if (CssNamedColors.TryGet(name, out CssColor color))
-            return new CssAbsoluteColor(color);
+            return new CssAbsoluteColor(color) { Name = CssValueReader.Lower(name) };
         return CssSystemColor.ByName.GetValueOrDefault(name);
     }
 
@@ -72,6 +72,8 @@ internal static class CssColorParser
         string name = CssValueReader.Lower(function.Name);
         if (name == "color-mix")
             return Mix(function.Arguments);
+        if (name == "light-dark")
+            return LightDark(function.Arguments);
         bool legacy = function.Arguments.Any(v => v is CssToken { Kind: CssTokenKind.Comma });
         CssColor? color = name switch
         {
@@ -249,7 +251,17 @@ internal static class CssColorParser
             : CssColorSpaces.FromOklab(l, second.Value, third.Value, a.Value);
     }
 
-    // color-mix([in <space>,]? <color> <percentage>?, <color> <percentage>?) by CSS Color 5's percentage
+    private static CssHueMethod? HueMethod(string? keyword) =>
+        keyword switch
+        {
+            "shorter" => CssHueMethod.Shorter,
+            "longer" => CssHueMethod.Longer,
+            "increasing" => CssHueMethod.Increasing,
+            "decreasing" => CssHueMethod.Decreasing,
+            _ => null,
+        };
+
+    // color-mix([in <space> [<method> hue]?,]? <color> <percentage>?, <color> <percentage>?) by CSS Color 5's percentage
     // normalization; without a space it mixes in oklab, as Chrome does.
     private static CssColorValue? Mix(IReadOnlyList<CssComponentValue> arguments)
     {
@@ -265,13 +277,25 @@ internal static class CssColorParser
                 "oklab" => CssMixSpace.Oklab,
                 "xyz" or "xyz-d65" => CssMixSpace.XyzD65,
                 "xyz-d50" => CssMixSpace.XyzD50,
+                "hsl" => CssMixSpace.Hsl,
+                "hwb" => CssMixSpace.Hwb,
+                "lch" => CssMixSpace.Lch,
+                "oklch" => CssMixSpace.Oklch,
                 _ => null,
             };
         if (space is null)
             return null;
+        var hue = CssHueMethod.Shorter;
         if (named)
         {
             reader.Next();
+            if (CssColorSpaces.HasHue(space.Value) && HueMethod(reader.PeekKeyword()) is { } method)
+            {
+                reader.Next();
+                if (!reader.TryKeyword("hue"))
+                    return null;
+                hue = method;
+            }
             if (!reader.TryComma())
                 return null;
         }
@@ -295,8 +319,16 @@ internal static class CssColorParser
         double multiplier = sum < 100 ? sum / 100 : 1;
 
         if (first.Color is CssAbsoluteColor a && second.Color is CssAbsoluteColor b)
-            return new CssAbsoluteColor(CssColorSpaces.Mix(space.Value, a.Color, b.Color, weight, multiplier));
-        return new CssColorMix(space.Value, first.Color, second.Color, weight, multiplier);
+            return new CssAbsoluteColor(CssColorSpaces.Mix(space.Value, hue, a.Color, b.Color, weight, multiplier));
+        return new CssColorMix(space.Value, hue, first.Color, second.Color, weight, multiplier);
+    }
+
+    private static CssLightDark? LightDark(IReadOnlyList<CssComponentValue> arguments)
+    {
+        var reader = new CssValueReader(arguments);
+        return Parse(reader) is { } light && reader.TryComma() && Parse(reader) is { } dark && reader.AtEnd
+            ? new CssLightDark(light, dark)
+            : null;
     }
 
     private static (CssColorValue Color, double? Percent)? MixOperand(CssValueReader reader)

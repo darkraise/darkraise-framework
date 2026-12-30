@@ -1,0 +1,1 @@
+{ "dlender": 1, "views": "views.json", "parts": [ { "name": "box", "shape": "loft", "round": 6, "rows": { "8": [-10, 10, -10, 10], "60": [-10, 10, -10, 10] } } ] }

@@ -96,6 +96,9 @@ public class CheckBox : Control, IFrameTickable
     private bool _isChecked;
     private bool _isIndeterminate;
 
+    internal override Automation.Providers.ControlElementProvider CreateAutomationProvider() =>
+        new Automation.Providers.CheckBoxElementProvider(this);
+
     public string Text
     {
         get => _text;
@@ -251,7 +254,7 @@ public class CheckBox : Control, IFrameTickable
         var ring = _hasError ? FocusRing.ForColorSet(Tokens, Tokens.Destructive) : FocusRing.Default(Tokens);
         float s = IndicatorSize;
         float x = contentArea.X;
-        float y = contentArea.Y + (contentArea.Height - s) / 2f;
+        float y = IndicatorTop(contentArea);
         // A filled box's Primary fill is the BorderFocus colour, so the flush stroke would vanish into it and leave
         // only the faint halo. The ring takes the glyph's on-colour instead (as StatusBarItem rings its accent band),
         // one pixel inside the edge so the fill frames it on both sides; drawn after the halo so it is not tinted.
@@ -269,24 +272,18 @@ public class CheckBox : Control, IFrameTickable
         var w = contentArea.Width;
         var h = contentArea.Height;
 
-        // Indicator box — vertically centered
-        float indicatorY = (h - IndicatorSize) / 2f;
+        int indicatorY = IndicatorTop(contentArea);
 
         if (_isBusy)
         {
             // Busy row: the 16px spinner replaces the indicator inside its own footprint; the
             // label below still paints (footprint and label unchanged).
-            var indicatorRect = new Layout.Rectangle(
-                contentArea.X,
-                contentArea.Y + (int)MathF.Round(indicatorY),
-                IndicatorSize,
-                IndicatorSize
-            );
+            var indicatorRect = new Layout.Rectangle(contentArea.X, indicatorY, IndicatorSize, IndicatorSize);
             _busySpinner.Paint(ctx, indicatorRect, Tokens.Foreground);
         }
         else
         {
-            DrawIndicator(ctx, contentArea.X, contentArea.Y + indicatorY);
+            DrawIndicator(ctx, contentArea.X, indicatorY);
         }
 
         // Label text — vertically centered, left-aligned, to the right of the indicator
@@ -310,6 +307,10 @@ public class CheckBox : Control, IFrameTickable
         }
     }
 
+    // Vertically centered, on a whole pixel: half a pixel off, as an odd spare height gives, the 1px border would smear
+    // over two rows and lose its contrast.
+    private int IndicatorTop(Layout.Rectangle contentArea) => contentArea.Y + (contentArea.Height - IndicatorSize) / 2;
+
     private void DrawIndicator(IDrawingContext ctx, float x, float y)
     {
         float s = IndicatorSize;
@@ -317,7 +318,7 @@ public class CheckBox : Control, IFrameTickable
 
         // Hover/pressed washes are host-relative (§3.1/§6), resolved via HostSurface; the box rests
         // at Surface1, so the step must clear its own rest fill as well as the host. The border
-        // emphasizes to BorderHover on hover AND pressed — BorderFocus is reserved for focus-visible.
+        // emphasizes to ControlBorderHover on hover AND pressed — BorderFocus is reserved for focus-visible.
         // Read-only freezes the whole ladder at rest: the pointer still hovers a read-only box (unlike
         // disabled, InputRouter doesn't withhold IsHovered/IsPressed for it), so the freeze has to
         // happen here rather than falling out of an already-false flag.
@@ -330,9 +331,9 @@ public class CheckBox : Control, IFrameTickable
         // stays visible in the fill.
         var border =
             _hasError ? Tokens.Destructive.Base
-            : _isReadOnly ? Tokens.Border
-            : IsPressed || IsHovered ? Tokens.BorderHover
-            : Tokens.Border;
+            : _isReadOnly ? Tokens.ControlBorder
+            : IsPressed || IsHovered ? Tokens.ControlBorderHover
+            : Tokens.ControlBorder;
         float t = (float)_checkT;
 
         if (t <= 0.001f)

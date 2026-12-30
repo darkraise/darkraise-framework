@@ -246,8 +246,8 @@ public partial class ModelView
     }
 
     /// <summary>
-    /// Moves the orbit camera to another camera's position and target. Its up direction, field of view and planes are
-    /// not taken: the view keeps +Y up and its own.
+    /// Moves the orbit camera to another camera's position and target. Its up direction, field of view, planes and
+    /// <see cref="ModelCamera.ParallelHeight"/> are not taken: the view keeps +Y up and its own, in perspective.
     /// </summary>
     /// <param name="camera">The camera to look from.</param>
     public void SetCamera(ModelCamera camera)

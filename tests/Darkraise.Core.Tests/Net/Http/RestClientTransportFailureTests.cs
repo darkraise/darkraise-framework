@@ -13,7 +13,7 @@ public sealed class RestClientTransportFailureTests(ITestOutputHelper output)
         using var client = new RestClient();
 
         var response = await client
-            .Post($"http://127.0.0.1:{LoopbackServer.UnusedPort()}/")
+            .Post($"http://127.0.0.1:{LoopbackServer.ClosedPort}/")
             .WithStringBody("0123456789")
             .ExecuteAsync();
 
@@ -75,7 +75,7 @@ public sealed class RestClientTransportFailureTests(ITestOutputHelper output)
     {
         using var client = new RestClient();
 
-        var response = await client.Get($"http://127.0.0.1:{LoopbackServer.UnusedPort()}/").ExecuteAsync<string>();
+        var response = await client.Get($"http://127.0.0.1:{LoopbackServer.ClosedPort}/").ExecuteAsync<string>();
 
         Assert.Equal((HttpStatusCode)0, response.StatusCode);
         Assert.False(response.IsSuccessful);

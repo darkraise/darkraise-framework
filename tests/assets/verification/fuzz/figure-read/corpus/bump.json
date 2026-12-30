@@ -1,0 +1,5 @@
+{ "dlender": 1, "views": { "metresPerDot": 0.01, "groundRow": 200 }, "parts": [
+{ "name": "head", "shape": "loft", "columns": 40, "steps": 24, "crowd": 1.4,
+  "rows": { "20": [-3, 3, -3, 3], "28": [-15, 15, -15, 15], "44": [-20, 20, -19, 20], "60": [-13, 13, -15, 13], "70": [-6, 6, -6, 7] },
+  "modifiers": [{ "kind": "bump", "at": [0, -19, 48], "size": [2.5, 9, 4], "by": 4 },
+                { "kind": "bump", "at": [9, -16, 52], "size": [5, 9, 4], "by": 1, "both": true }] } ] }

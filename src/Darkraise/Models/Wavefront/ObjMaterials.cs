@@ -32,6 +32,7 @@ internal sealed class ObjMaterials(ModelReadOptions options, ModelBudget budget,
     private readonly Dictionary<string, int> _byName = new(StringComparer.Ordinal);
     private readonly List<ModelImage> _images = [];
     private readonly Dictionary<string, int> _imageByPath = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _libraries = new(StringComparer.Ordinal);
 
     public IReadOnlyList<ModelMaterial> Materials => _materials;
 
@@ -46,11 +47,17 @@ internal sealed class ObjMaterials(ModelReadOptions options, ModelBudget budget,
         string local = ObjPaths.Local(path);
         if (local.Length == 0)
             return false;
+        // Named again it would only add the same materials, which the first ones hide.
+        if (_libraries.Contains(local))
+            return true;
         long cap = budget.Limits.MaxInputBytes;
         byte[]? text = ModelFiles.Read(options, budget, local, Math.Min(cap + 1, System.Array.MaxLength), Format);
         if (text is null)
             return false;
         ModelBudget.Check(text.Length, cap, "bytes in a material library");
+        // One file has any number of paths, so what is read is counted as well.
+        budget.BufferBytes(text.Length);
+        _libraries.Add(local);
 
         ModelMaterial? material = null;
         string? name = null;
@@ -95,6 +102,7 @@ internal sealed class ObjMaterials(ModelReadOptions options, ModelBudget budget,
     {
         if (name is null || material is null)
             return;
+        budget.Materials(1);
         _byName.TryAdd(name, _materials.Count);
         _materials.Add(material);
     }
@@ -171,9 +179,9 @@ internal sealed class ObjMaterials(ModelReadOptions options, ModelBudget budget,
         byte[]? data = local.Length == 0 ? null : ModelFiles.Read(options, budget, local, null, Format);
         string? mimeType = data is null ? null : ModelFiles.Sniff(data);
         if (data is null)
-            note(ModelLoadNoteKind.MissingFile, $"The texture file '{path}' was not found.");
+            note(ModelLoadNoteKind.MissingFile, $"The texture file '{ModelNotes.Short(path)}' was not found.");
         else if (mimeType is null)
-            note(ModelLoadNoteKind.UnsupportedImage, $"The texture file '{path}' is neither PNG nor JPEG.");
+            note(ModelLoadNoteKind.UnsupportedImage, $"The texture file '{ModelNotes.Short(path)}' is neither PNG nor JPEG.");
 
         _imageByPath[local] = _images.Count;
         _images.Add(

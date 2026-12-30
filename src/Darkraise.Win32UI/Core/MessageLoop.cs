@@ -190,12 +190,10 @@ public static class MessageLoop
 
         // Ctrl+A "Select All" for EDIT controls — the single-line EDIT doesn't
         // handle this natively. Intercept before dispatch and send EM_SETSEL.
-        if (
-            msg.message == NativeConstants.WM_KEYDOWN
-            && (int)msg.wParam == 0x41 // VK_A
-            && InputState.IsKeyDown(0x11)
-        ) // VK_CONTROL held
+        if (msg.message == NativeConstants.WM_KEYDOWN && InputState.IsSelectAll((int)msg.wParam))
         {
+            if (Controls.TextBox.SelectAllInEdit(msg.hwnd, msg.message, msg.wParam, msg.lParam))
+                return;
             // Check if the target is an EDIT control
             var className = new char[8];
             unsafe

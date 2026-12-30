@@ -49,15 +49,21 @@ internal abstract class CssColorValue : CssValue
 {
     private protected CssColorValue() { }
 
+    /// <summary>How many colours and functions the value holds, itself included.</summary>
+    internal virtual int Size => 1;
+
     /// <summary>The colour, given the element's <c>color</c> and whether its used colour scheme is dark.</summary>
     internal abstract CssColor Resolve(CssColor currentColor, bool dark);
 }
 
 internal sealed class CssAbsoluteColor(CssColor color) : CssColorValue
 {
-    internal static readonly CssAbsoluteColor Transparent = new(CssColor.Transparent);
+    internal static readonly CssAbsoluteColor Transparent = new(CssColor.Transparent) { Name = "transparent" };
 
     internal CssColor Color { get; } = color;
+
+    // The name the colour was written by, in lower case.
+    internal string? Name { get; init; }
 
     internal override CssColor Resolve(CssColor currentColor, bool dark) => Color;
 
@@ -132,6 +138,7 @@ internal sealed class CssSystemColor : CssColorValue
 /// <summary>A <c>color-mix()</c> with an operand only known once the element is (currentColor or a system colour).</summary>
 internal sealed class CssColorMix(
     CssMixSpace space,
+    CssHueMethod hue,
     CssColorValue first,
     CssColorValue second,
     double secondWeight,
@@ -139,6 +146,8 @@ internal sealed class CssColorMix(
 ) : CssColorValue
 {
     internal CssMixSpace Space { get; } = space;
+
+    internal CssHueMethod Hue { get; } = hue;
 
     internal CssColorValue First { get; } = first;
 
@@ -148,14 +157,41 @@ internal sealed class CssColorMix(
 
     internal double AlphaMultiplier { get; } = alphaMultiplier;
 
+    // Whether two mixes differ in their colours alone.
+    internal bool IsAs(CssColorMix other) =>
+        Space == other.Space
+        && Hue == other.Hue
+        && SecondWeight.Equals(other.SecondWeight)
+        && AlphaMultiplier.Equals(other.AlphaMultiplier);
+
+    internal override int Size { get; } = 1 + first.Size + second.Size;
+
     internal override CssColor Resolve(CssColor currentColor, bool dark) =>
         CssColorSpaces.Mix(
             Space,
+            Hue,
             First.Resolve(currentColor, dark),
             Second.Resolve(currentColor, dark),
             SecondWeight,
             AlphaMultiplier
         );
 
-    public override string ToString() => $"color-mix(in {Space}, {First}, {Second} {SecondWeight * 100}%)";
+    public override string ToString() =>
+        string.Create(CultureInfo.InvariantCulture, $"color-mix(in {Space}, {First}, {Second} {SecondWeight * 100}%)");
+}
+
+/// <summary>A <c>light-dark()</c>: the first colour under a light scheme, the second under a dark one.</summary>
+internal sealed class CssLightDark(CssColorValue light, CssColorValue dark) : CssColorValue
+{
+    internal CssColorValue Light { get; } = light;
+
+    internal CssColorValue Dark { get; } = dark;
+
+    internal override int Size { get; } = 1 + light.Size + dark.Size;
+
+    internal CssColorValue Of(bool dark) => dark ? Dark : Light;
+
+    internal override CssColor Resolve(CssColor currentColor, bool dark) => Of(dark).Resolve(currentColor, dark);
+
+    public override string ToString() => $"light-dark({Light}, {Dark})";
 }

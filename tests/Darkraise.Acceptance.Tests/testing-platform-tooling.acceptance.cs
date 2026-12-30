@@ -324,7 +324,7 @@ public sealed class TestingPlatformToolingAcceptance
         string[] captured = File.ReadAllLines(
             Path.Combine(QaTooling.Root, "tests/Darkraise.Tests/testing-platform-tooling.core-tests-baseline.txt")
         );
-        Assert.Equal(949, captured.Length);
+        Assert.Equal(963, captured.Length);
 
         QaTooling.Node[] listed = QaTooling.ListOf(QaTooling.CoreDll);
 

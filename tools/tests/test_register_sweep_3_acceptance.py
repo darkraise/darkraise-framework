@@ -773,7 +773,10 @@ class PortableWorkflowTests(unittest.TestCase):
         def unchanged_part(block):
             return re.sub(r"--minimum-expected-checks \d+", "--minimum-expected-checks N", without_trailing_comments(block))
         def unchanged_publish(block):
-            return re.sub(r"^        (if|timeout-minutes): .*\n", "", unchanged_part(block), flags=re.MULTILINE)
+            # These two settings change how long the build takes, not what it builds: the analyzers run in another job.
+            speed = r"^        env:\n(?:          #.*\n)*          RunAnalyzers: false\n          DOTNET_TieredPGO: 0\n"
+            block = re.sub(speed, "", unchanged_part(block), flags=re.MULTILINE)
+            return re.sub(r"^        (if|timeout-minutes): .*\n", "", block, flags=re.MULTILINE)
         self.assertEqual(unchanged_part(step(before, TEST)), unchanged_part(step(self.steps, TEST)), TEST)
         self.assertEqual(unchanged_publish(step(before, PUBLISH)), unchanged_publish(step(self.steps, PUBLISH)), PUBLISH)
         publish = step(self.steps, PUBLISH)

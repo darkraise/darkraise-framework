@@ -1,0 +1,1 @@
+{"version":1,"points":[0,0,0,1,0,0,1,1,0,0,1,0,2,0,0,2,1,0],"sizes":[4,4],"corners":[0,1,2,3,1,2,5,4],"materials":[{"name":"a"}],"colours":[{"name":"c","values":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]}],"steps":[{"do":"soften"},{"do":"evenNormals","passes":2},{"do":"shade","rays":16,"distance":0.5,"least":0.3}]}

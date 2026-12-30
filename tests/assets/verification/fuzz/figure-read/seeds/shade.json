@@ -1,0 +1,4 @@
+{ "dlender": 1, "views": { "metresPerDot": 0.01, "groundRow": 60 }, "paint": { "sheet": 512, "shade": { "wide": ["#806050", 1], "tight": ["#604030", 0.5, 4] } },
+  "parts": [ { "name": "ball", "shape": "loft", "columns": 12, "steps": 4, "rows": { "2": [-2, 2, -2, 2], "9": [-14, 14, -12, 12], "16": [-2, 2, -2, 2] } },
+    { "name": "box", "shape": "loft", "columns": 16, "steps": 4, "rows": { "8": [-10, 10, -8, 8], "60": [-10, 10, -8, 8] }, "shade": { "tight": ["#604030", 1] },
+    "paint": [] } ] }

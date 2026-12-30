@@ -1,0 +1,18 @@
+{
+  "page": "units/container/pseudo.html",
+  "variant": "light-1280",
+  "chrome": "150.0.7871.124",
+  "viewport": [1280,800],
+  "colorScheme": "light",
+  "scripts": false,
+  "scroll": [0,0],
+  "elements": [
+    {"path":"/html[1]","box":[0,0,1280,168]},
+    {"path":"/html[1]/body[1]","box":[8,8,1264,152]},
+    {"path":"/html[1]/body[1]/div[1]","box":[8,8,1264,73]},
+    {"path":"/html[1]/body[1]/div[1]/p[1]","box":[8,49,1264,16],"lines":1},
+    {"path":"/html[1]/body[1]/div[2]","box":[8,81,150,79]},
+    {"path":"/html[1]/body[1]/div[2]/p[1]","box":[8,97,150,16],"lines":1}
+  ],
+  "probes": []
+}

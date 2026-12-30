@@ -14,6 +14,10 @@ internal static class DriverRows
 
     private const string InsertTable = "bench_insert";
 
+    // After a single warm-up pass a tracked list's first timed pass is still 20 to 45 % slow. run.py's --warmup, which
+    // the codec rows share, stays 1.
+    private const int WarmupPasses = 3;
+
     public static Task<RowResult> ByKeyAsync(
         IReadOnlyList<byte[]> inputs,
         string options,
@@ -87,7 +91,7 @@ internal static class DriverRows
         await using DatabaseSource opened = source(inputs[0]);
         TimedPasses timed = await BenchProtocol
             .TimeAsync(
-                warmup,
+                Warmup(warmup),
                 passes,
                 async () =>
                 {
@@ -108,7 +112,8 @@ internal static class DriverRows
             timed.PassesMs,
             state.Checksum.ToHex(),
             null,
-            (double)timed.AllocatedBytes / ((long)passes * batches)
+            (double)timed.AllocatedBytes / ((long)passes * batches),
+            timed.WarmupMs
         );
     }
 
@@ -144,6 +149,8 @@ internal static class DriverRows
         }
     }
 
+    internal static int Warmup(int asked) => Math.Max(asked, WarmupPasses);
+
     internal static int Option(string options, string name)
     {
         using JsonDocument document = JsonDocument.Parse(options);
@@ -174,7 +181,7 @@ internal static class DriverRows
         await using DatabaseSource opened = source(inputs[0]);
         TimedPasses timed = await BenchProtocol
             .TimeAsync(
-                warmup,
+                Warmup(warmup),
                 passes,
                 () =>
                 {
@@ -191,7 +198,13 @@ internal static class DriverRows
             )
             .ConfigureAwait(false);
         state.Verify(expected);
-        return new RowResult(timed.PassesMs, state.Checksum.ToHex(), null, (double)timed.AllocatedBytes / ((long)passes * units));
+        return new RowResult(
+            timed.PassesMs,
+            state.Checksum.ToHex(),
+            null,
+            (double)timed.AllocatedBytes / ((long)passes * units),
+            timed.WarmupMs
+        );
     }
 
     private static async Task QueryEachAsync(DatabaseSource source, PassState state, int units, string sql, Func<int, long> key)

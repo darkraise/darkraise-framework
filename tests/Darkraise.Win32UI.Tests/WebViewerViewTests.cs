@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Text.Json;
 using Darkraise.Imaging.Testing;
 using Darkraise.Layout.Text;
 using Darkraise.Samples.WebViewer;
@@ -156,6 +158,93 @@ public sealed class WebViewerViewTests : IDisposable
     }
 
     [Fact]
+    public void A_link_that_does_not_open_is_reported_with_the_start_of_its_address()
+    {
+        string query = new('q', 300);
+        Open(
+            Write(
+                "",
+                "page.html",
+                $"<a id=web href='https://example.invalid/?{query}'>web</a><a id=data href='data:text/plain,{query}'>data</a>"
+            )
+        );
+        var asked = new List<string>();
+        _view.OpenExternal = address =>
+        {
+            asked.Add(address);
+            // As Process.Start words it.
+            throw new Win32Exception(
+                5,
+                $"An error occurred trying to start process '{address}' with working directory 'C:\\x'. Access is denied."
+            );
+        };
+
+        _view.Page.ClickElement("#web");
+        _view.Page.ClickElement("#data");
+        Settle();
+
+        Assert.Equal([$"https://example.invalid/?{query}"], asked);
+        Assert.Equal(
+            [
+                $"File\tCould not open {$"https://example.invalid/?{query}"[..256]}…: {new Win32Exception(5).Message}\t\t1",
+                $"File\tDid not open {$"data:text/plain,{query}"[..256]}…: only web addresses and local HTML files open\t\t1",
+            ],
+            _view.IssuesText().Split("\r\n", StringSplitOptions.RemoveEmptyEntries)
+        );
+    }
+
+    // The shell reads a quote as the end of an argument.
+    [Fact]
+    public void The_browser_gets_an_address_as_it_would_write_it_itself()
+    {
+        string page = Write(
+            "",
+            "page.html",
+            """
+            <a id=quotes href='https://example.com/?q="exact phrase"&x=1'>q</a><a id=slashes href='https:\\host\x'>s</a>
+            <a id=none href='https://[bad/" --switch="v'>n</a><a id=other href='//example.com/x.html'>o</a>
+            """
+        );
+        Open(page);
+        var asked = new List<string>();
+        _view.OpenExternal = asked.Add;
+
+        foreach (string link in (string[])["#quotes", "#slashes", "#none", "#other"])
+            _view.Page.ClickElement(link);
+        Settle();
+
+        Assert.Equal(["https://example.com/?q=%22exact%20phrase%22&x=1", "https://host/x"], asked);
+        Assert.Equal(page, _view.Page.Source);
+        Assert.Equal(
+            [
+                "File\tDid not open about:blank: only web addresses and local HTML files open\t\t1",
+                "File\tDid not open file://example.com/x.html: only web addresses and local HTML files open\t\t1",
+            ],
+            _view.IssuesText().Split("\r\n", StringSplitOptions.RemoveEmptyEntries)
+        );
+    }
+
+    [Fact]
+    public async Task A_capture_that_fails_in_any_way_ends_with_1_and_the_reason()
+    {
+        var errors = new StringWriter();
+        Assert.Equal(1, await WebCapture.RunAsync(() => throw new ArgumentException("no such font"), errors));
+        Assert.Equal("darkraise-webview: no such font", errors.ToString().Trim());
+        Assert.Equal(0, await WebCapture.RunAsync(() => Task.CompletedTask, errors));
+    }
+
+    // The page's alert keeps the thread that runs the step.
+    [Fact]
+    public void A_step_that_does_not_come_back_ends_the_capture_after_its_own_time()
+    {
+        using var ended = new ManualResetEventSlim();
+        using (WebCapture.Limit(JsonElement.Parse("""{"advance":600000}"""), TimeSpan.Zero, ended.Set))
+            Assert.False(ended.Wait(TimeSpan.FromMilliseconds(100)));
+        using (WebCapture.Limit(JsonElement.Parse("""{"click":"#go"}"""), TimeSpan.Zero, ended.Set))
+            Assert.True(ended.Wait(TimeSpan.FromSeconds(30)));
+    }
+
+    [Fact]
     public void Escape_closes_the_panel_from_the_panel_and_its_strip_only()
     {
         Open(PagePath("network-refs.html"));
@@ -187,6 +276,117 @@ public sealed class WebViewerViewTests : IDisposable
         Assert.Empty(_view.Issues);
     }
 
+    [Fact]
+    public void A_scripts_error_is_an_issue_at_its_place_in_the_file()
+    {
+        Open(PagePath("script-error.html"));
+
+        PageReportItem issue = Assert.Single(_view.Issues);
+        Assert.Equal(PageIssueKind.Script, issue.Kind);
+        Assert.Equal("TypeError: Cannot read properties of undefined (reading 'name')", issue.Message);
+        Assert.Equal("script-error.html:14:22", issue.Location);
+
+        Open(PagePath("cards-from-data.html"));
+        Assert.Empty(_view.Issues);
+    }
+
+    // An error that comes after the load shows the strip; one that comes again counts up in its row, which stays.
+    [Fact]
+    public void Errors_that_come_later_join_the_list_without_making_it_again()
+    {
+        _view.Page.WakeAfter = _ => { };
+        Open(Write("", "page.html", "<script>setInterval(() => { throw new Error('again'); }, 300);</script>"));
+        Assert.Empty(_view.Issues);
+
+        Later(300);
+        _view.PanelOpen = true;
+        Assert.Equal("1 issue", Find<Label>(_view, l => l.Text.EndsWith("issue", StringComparison.Ordinal)).Text);
+        Label count = Find<Label>(_view, l => l.Text == "×1");
+        Assert.False(count.Visible);
+        Later(300);
+        Later(300);
+
+        Assert.Equal(3, Assert.Single(_view.Issues).Count);
+        Assert.Equal((true, "×3", false), (count.Visible, count.Text, count.IsDisposed));
+    }
+
+    private void Later(int milliseconds)
+    {
+        _host.Advance(TimeSpan.FromMilliseconds(milliseconds));
+        _view.Page.Tick();
+        Settle();
+    }
+
+    // The steps reference.mjs runs in Chrome, on the page as a capture shows it.
+    [Fact]
+    public async Task A_scenario_types_sets_a_range_and_waits()
+    {
+        _view.Page.UsesLiveEditor = false;
+        Open(
+            Write(
+                "",
+                "page.html",
+                "<title>-</title><textarea id=t>ab</textarea><input id=r type=range value=50><script>const say = e => document.title += e.type[0] + (e.key || '');"
+                    + "for (const t of ['keydown', 'input', 'change']) addEventListener(t, say);</script>"
+            )
+        );
+        string file = Path.Combine(_folder, "steps.json");
+        File.WriteAllText(
+            file,
+            """
+            { "steps": [{ "click": "#t" }, { "key": "Home" }, { "type": { "selector": "#t", "text": "c\ud83d\ude00" } },
+              { "range": { "selector": "#r", "value": 30 } }, { "range": { "selector": "#x", "value": 1 } }, { "spin": 1 },
+              { "advance": 1 }] }
+            """
+        );
+        IReadOnlyList<System.Text.Json.JsonElement> steps = WebScenario.Read(file);
+
+        // These end at once, on the page's thread; the wait, last, may go on elsewhere.
+        var problems = new List<string?>();
+        foreach (System.Text.Json.JsonElement step in steps.SkipLast(1))
+            problems.Add(await WebScenario.ApplyAsync(_view.Page, step));
+
+        Assert.Equal([null, null, null, null], problems[..4]);
+        Assert.StartsWith("no field matches", problems[4], StringComparison.Ordinal);
+        Assert.Equal("unknown step \"spin\"", problems[5]);
+        Assert.Equal("-kHomekcik\U0001F600iic", _view.Page.Title);
+        _view.Page.FocusElement("#t");
+        Assert.Equal("abc\U0001F600", _view.Page.Page!.FocusedField!.Value);
+        Assert.Null(await WebScenario.ApplyAsync(_view.Page, steps[^1]));
+    }
+
+    // A capture run ends with a reason, where it waited for ever.
+    [Theory]
+    [InlineData("""{ "type": { "text": "a" } }""", "cannot run")]
+    [InlineData("""{ "scroll": { "selector": "page", "x": 0 } }""", "cannot run")]
+    [InlineData("""{ "advance": "soon" }""", "cannot run")]
+    [InlineData("""{ "advance": 1e300 }""", "cannot run")]
+    [InlineData("""{ "advance": -1 }""", "cannot advance by -1")]
+    public async Task A_scenario_s_step_that_cannot_run_says_why(string step, string reason)
+    {
+        using System.Text.Json.JsonDocument document = System.Text.Json.JsonDocument.Parse(step);
+        Assert.Contains(reason, await WebScenario.ApplyAsync(_view.Page, document.RootElement), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("{ \"steps\": [ }")]
+    [InlineData("{ \"steps\": 1 }")]
+    [InlineData("[]")]
+    public void A_scenario_file_that_holds_no_steps_is_a_format_error(string content)
+    {
+        string file = Path.Combine(_folder, "steps.json");
+        File.WriteAllText(file, content);
+        Assert.StartsWith(file, Assert.Throws<FormatException>(() => WebScenario.Read(file)).Message, StringComparison.Ordinal);
+    }
+
+    // A letter keeps its accent and a joined emoji its parts.
+    [Fact]
+    public void A_path_breaks_between_characters() =>
+        Assert.Equal(
+            "e\u0301\u200B\\\u200B\U0001F468\u200D\U0001F469\u200Bx",
+            WebViewerView.Breakable("e\u0301\\\U0001F468\u200D\U0001F469x")
+        );
+
     private static readonly KeyChord Escape = new(0x1B, false, false, false);
 
     private static T Find<T>(Control root, Func<T, bool> match)
@@ -207,6 +407,7 @@ public sealed class WebViewerViewTests : IDisposable
     [Theory]
     [InlineData("a.html", null)]
     [InlineData("--capture o.png --size 800x600 --color-scheme dark a.html", null)]
+    [InlineData("--no-scripts a.html", null)]
     [InlineData("", "no page given")]
     [InlineData("a.html b.html", "more than one page given")]
     [InlineData("a.html --size", "--size needs a value")]
@@ -222,6 +423,36 @@ public sealed class WebViewerViewTests : IDisposable
         Assert.Equal(expected, error);
         Assert.Equal(expected is null, parsed is not null);
         if (parsed is not null)
-            Assert.Equal(Path.GetFullPath("a.html"), parsed.Page);
+            Assert.Equal(
+                (Path.GetFullPath("a.html"), !line.Contains("--no-scripts", StringComparison.Ordinal)),
+                (parsed.Page, parsed.RunsScripts)
+            );
+    }
+
+    // location.reload() and a link to the page itself, as a Reset button does it.
+    [Theory]
+    [InlineData("<a id=go href='page.html'>go</a>")]
+    [InlineData("<a id=go onclick='location.reload()'>go</a>")]
+    public void A_link_to_the_page_itself_loads_it_again_and_is_no_step_back(string link)
+    {
+        Open(Write("", "page.html", link));
+
+        _view.Page.ClickElement("#go");
+        Settle();
+
+        Assert.Equal(2, _loaded);
+        Assert.False(_view.HandleKey(new KeyChord(0x25, false, false, true)));
+    }
+
+    [Fact]
+    public void The_window_s_title_follows_the_page_s()
+    {
+        var titles = new List<string>();
+        _view.TitleChanged += titles.Add;
+        Open(Write("", "page.html", "<title>One</title><a id=go onclick='document.title = `Two`'>go</a>"));
+        _view.Page.ClickElement("#go");
+        Settle();
+
+        Assert.Equal(["One — page.html", "Two — page.html"], titles);
     }
 }

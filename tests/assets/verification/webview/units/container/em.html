@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Font-relative lengths are of the container</title>
+<style>
+body { margin: 8px; }
+html { font-size: 20px; } .c { container-type: inline-size; font-size: 10px; width: 300px; } .x { font-size: 30px; }
+@container (width >= 30em) { .a { height: 40px; } } @container (width >= 20rem) { .b { height: 50px; } } @container (width >= 15rem) { .d { height: 60px; } } @container (width >= calc(10em + 200px)) { .e { height: 70px; } }
+</style>
+</head>
+<body>
+<div class="c"><div class="x"><div class="a">a</div>
+<div class="b">b</div>
+<div class="d">d</div>
+<div class="e">e</div></div></div>
+</body>
+</html>

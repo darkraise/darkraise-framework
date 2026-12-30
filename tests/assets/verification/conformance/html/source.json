@@ -67,28 +67,6 @@
         "trees/webkit01.dat": "063ca232535a792fa238ae769eeb0ddcc9bd2ee961d3da327ca134612d35d93c",
         "trees/webkit02.dat": "03b215350d352faf110df2cc6eac23a44a7f70945b4ea962f0b17bed103459f7"
       }
-    },
-    {
-      "name": "html5lib-tests (tokenizer)",
-      "version": "c5495c539ca8a79c3c5107f5f14010bcff9a35d5",
-      "url": "https://raw.githubusercontent.com/html5lib/html5lib-tests/c5495c539ca8a79c3c5107f5f14010bcff9a35d5/",
-      "licence": "MIT (tokens/LICENSE)",
-      "sha256": {
-        "tokens/LICENSE": "ff512aac9ef231d504be5afaf4429005024e4b2aaf257be39524f37b8402aaf2",
-        "tokens/contentModelFlags.test": "77784a505a528950761cfb3c76617afade28b27c3be2a8c37dce3c3d8988391d",
-        "tokens/domjs.test": "b8c18aed0ca2e9eb089c3f1b17edf0143f5379622d19b27500649c528723a48e",
-        "tokens/entities.test": "fe17483810a00247579f5f129ca9c007fbab6755ba839523e29aa9f8875f4085",
-        "tokens/escapeFlag.test": "edbd2e070a14fc67f6bbc104e50207f0fe206a21891c260deea3d227b32c93c9",
-        "tokens/namedEntities.test": "a7f0e59ff7653820330548776cb3031c18e45f5fd1481a9813d9c7acee89bd6e",
-        "tokens/numericEntities.test": "679296c976252322ece27e2b113a5358a0aa3b0b8ecd2d6d9b365f9d1b0f9632",
-        "tokens/pendingSpecChanges.test": "6b56d81ca09afa47d8cb0f33e3fb7169010c3a64493e608ebec921ac098ff8e9",
-        "tokens/test1.test": "524fcfa4d561a14f0c4e72e0573549abe6341fd4dfb8e16bc2dcf59a608a7219",
-        "tokens/test2.test": "f0e2bf7d21de13a8e930d350d0a5ad364e2546ce9ca8e938ab8cb63a5bbe417d",
-        "tokens/test3.test": "8353ddf5dcdf41586af14863904ff6c11082e63ff5c6d71e890deb6fdf795605",
-        "tokens/test4.test": "c4967118aecbf8eb2ca34d5c5306f536614acca03e58610f75fbd9efa89fbb42",
-        "tokens/unicodeChars.test": "22b7263a840da38179b13693bbfe72f0507dcd41951622456a0d3f5300ba42bd",
-        "tokens/unicodeCharsProblematic.test": "3c166d5cfa24ee60fd7310ff0f5057e4ae0c649842ec446b5949215759e19a68"
-      }
     }
   ],
   "origin": "tools/conformance/markup_fetch.py"

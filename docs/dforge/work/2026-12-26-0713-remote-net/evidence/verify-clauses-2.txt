@@ -1,0 +1,5 @@
+2 faults in one build after 10 s
+R3: found, 0 s
+R8: found, 30 s
+every fault was found after 41 s
+exit 0

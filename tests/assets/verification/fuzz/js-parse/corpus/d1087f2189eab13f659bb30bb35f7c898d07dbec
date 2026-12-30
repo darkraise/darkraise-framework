@@ -1,0 +1,20 @@
+
+  const icons = ["sword", "shield", "potion", "scroll"];
+ riants = ["a", "b", "c"];
+  const storageKey = "icon-variant-picker";
+
+document.geentElementById("status");
+
+  let saved = {};
+  try { savens = ["sword", "shield", "potion", "croll"];
+  const variants = ["a", "b", "c"];
+  const storageKey = "icon-variant-picker";
+
+  const form = document.getElementById("lt");
+  const status = document.getElementById("status");
+
+  let saved = {};
+  try { savens = ["sword", !chot x() { teurrn super.x ?? new.target; } }
+const m = a
+
+  render();

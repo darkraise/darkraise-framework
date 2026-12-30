@@ -98,6 +98,8 @@ def condition_holds(expression, event, **inputs):
     text = str(expression).strip()
     if text.startswith("${{") and text.endswith("}}"):
         text = text[3:-2].strip()
+    # Read for a branch that is not of the Remote programme.
+    text = re.sub(r"startsWith\(github\.ref_name, '[^']*'\)", "False", text)
     text = re.sub(r"github\.event_name", "EVENT", text)
     text = re.sub(r"inputs\.([a-z_]+)", lambda m: f"INPUTS.get('{m.group(1)}')", text)
     text = text.replace("&&", " and ").replace("||", " or ")

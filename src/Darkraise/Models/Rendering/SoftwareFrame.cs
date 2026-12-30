@@ -91,7 +91,7 @@ internal sealed class SoftwareFrame
         _rig = options.Lighting.Equals(RenderLighting.Default)
             ? rig.Transform(Matrix4x4.Transpose(camera.View))
             : options.Lighting.ToRig(camera);
-        _eye = camera.Position;
+        _eye = camera.Eye;
         _wireframe = options.Mode is RenderMode.Wireframe or RenderMode.ShadedWireframe;
         _wire = Premultiplied(options.WireColor);
         _grid = options.Grid is { CellSize: > 0 and < float.PositiveInfinity, Radius: > 0 } grid ? grid : null;

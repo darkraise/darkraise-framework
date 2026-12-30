@@ -1,0 +1,2 @@
+owned: src/Darkraise/Data/CLAUDE.md (data, not confirmed finished)
+owned: src/Darkraise/Imaging/CLAUDE.md (media, not confirmed finished)

@@ -1,0 +1,56 @@
+1/false 2/false end/true undefined/true
+a/false 1/false inner/false 1|2|inner got 3/true undefined/true
+1|2|caught inner error/true
+1,2,3,4,5 7 2,4,6
+1 3 4,5,6
+1 default
+{"x":1,"y":2}
+3 2
+break closed; return closed; throw closed; continue1 closed; continue2 closed; pattern closed; 0; whole ran out; whole closed
+7/true undefined/true
+8/true undefined/true 9/true
+Error: outside undefined/true TypeError: over
+late closed; thrown closed
+leaving
+still here/false r/true undefined/true
+mine/true
+got x/false 1/false z/true
+0,0; inner loop closed; between; outer loop closed
+1,2,value end,10,20,a,b,5 1/false
+3/true delegate closed; outer closed
+next undefined 1; done? done,value
+next second 1; done?
+after thrown t/false throw t
+closed r/true return r; fin
+next undefined 1; done?; done?; done?; value?; got 0; next undefined 1; done?; done?; done?; value?; got 1; next undefined 1; done?; done?; done?; value?; got 2; next undefined 1; done?; value?
+TypeError: The iterator does not provide a 'throw' method.
+4/true
+TypeError: number 5 is not iterable (cannot read property Symbol(Symbol.iterator))
+TypeError: yield* (intermediate value) is not iterable
+TypeError: Iterator result 1 is not an object
+TypeError: number 3 is not a function
+1,2,3,4 1,2,3,4
+22650
+151
+TypeError: Generator is already running; TypeError: Generator is already running; TypeError: Generator is already running
+TypeError: Method [Generator].prototype.next called on incompatible receiver #<Object> TypeError: Method [Generator].prototype.return called on incompatible receiver 1 TypeError: count is not a constructor
+1/false RangeError: inside undefined/true
+ReferenceError: nothing is not defined
+function [object GeneratorFunction] [object Generator] [object Generator] 2 count
+true 0 true
+length,name,prototype {"value":{},"writable":true,"enumerable":false,"configurable":false}
+GeneratorFunction true true true
+constructor,next,return,throw true
+extra function* count(from, to) {
+true
+0,1 base,x,0,private base,1,2,private List
+true quoted name comp1 4 5
+0,1,2
+true
+param,called,body
+1,2,3,4,6,7,8,9,10,11,,13,14,15 1,2 {"4":5,"k":3} 5-6 57 10 11&12
+5
+0,1,1,2,3,5,8,13,21,34,55,89,144,233,377
+{value: "r", done: true} {value: undefined, done: true} 2,3
+{value: "r", done: true} {value: undefined, done: true} 2,3,2,0
+396 400

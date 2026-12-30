@@ -1,7 +1,9 @@
 name: CI
 
 # Pushes to feat/** and auto/** run the portable suite on ubuntu-24.04, and also run the fixed scenes on
-# windows-latest, reporting their budget verdict. The Windows and macOS suites run only from the
+# windows-latest, reporting their budget verdict. A push to a feat/remote* branch runs only the portable
+# jobs that a change to the Remote module can turn red; a dispatch with rest=true runs the others, and gate
+# 13 dispatches the scenes. The Windows and macOS suites run only from the
 # workflow_dispatch inputs; the fixed scenes are the one Windows job a push runs, and a captures
 # dispatch renders named demo pages on windows-latest, as a webview dispatch compares the web
 # renderer's pixels with Chrome's there. Pushes to master and v* tags are built,
@@ -15,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       windows:
-        description: Also run the Windows suite on windows-latest.
+        description: Run the Windows suite on windows-latest; the portable suite runs beside it only with rest, corpus, macos or aot.
         type: boolean
         default: false
       macos:
@@ -35,9 +37,17 @@ on:
         type: boolean
         default: false
       bench_rows:
-        description: The bench rows to run (ids or prefixes ending in *, comma-separated; empty runs every row).
+        description: The bench rows to run (ids or prefixes ending in *, comma-separated; data rows of one provider a run).
         type: string
         default: ''
+      bench_mode:
+        description: What the bench run does instead of measuring (a --mode of tools/benchmarks/run.py, such as settle; empty measures).
+        type: string
+        default: ''
+      bench_build:
+        description: The managed side's build, v3 (256-bit kernels, the one the ledger keeps) or default (NativeAOT's own).
+        type: string
+        default: v3
       fuzz:
         description: Run a fuzz campaign of this target alone on Linux.
         type: string
@@ -67,7 +77,11 @@ on:
         type: string
         default: ''
       webview:
-        description: Capture every static webview page with the NativeAOT viewer and compare its pixels with Chrome's on windows-latest.
+        description: Capture every variant of the webview pages with the NativeAOT viewer and compare its pixels with Chrome's on windows-latest.
+        type: boolean
+        default: false
+      rest:
+        description: Run the portable jobs that the push run of a feat/remote* branch leaves out, and no others.
         type: boolean
         default: false
 
@@ -75,7 +89,7 @@ on:
   workflow_call:
     inputs:
       windows:
-        description: Also run the Windows suite on windows-latest.
+        description: Run the Windows suite on windows-latest; the portable suite runs beside it only with rest, corpus, macos or aot.
         type: boolean
         default: false
       macos:
@@ -95,9 +109,17 @@ on:
         type: boolean
         default: false
       bench_rows:
-        description: The bench rows to run (ids or prefixes ending in *, comma-separated; empty runs every row).
+        description: The bench rows to run (ids or prefixes ending in *, comma-separated; data rows of one provider a run).
         type: string
         default: ''
+      bench_mode:
+        description: What the bench run does instead of measuring (a --mode of tools/benchmarks/run.py, such as settle; empty measures).
+        type: string
+        default: ''
+      bench_build:
+        description: The managed side's build, v3 (256-bit kernels, the one the ledger keeps) or default (NativeAOT's own).
+        type: string
+        default: v3
       fuzz:
         description: Run a fuzz campaign of this target alone on Linux.
         type: string
@@ -127,7 +149,11 @@ on:
         type: string
         default: ''
       webview:
-        description: Capture every static webview page with the NativeAOT viewer and compare its pixels with Chrome's on windows-latest.
+        description: Capture every variant of the webview pages with the NativeAOT viewer and compare its pixels with Chrome's on windows-latest.
+        type: boolean
+        default: false
+      rest:
+        description: Run the portable jobs that the push run of a feat/remote* branch leaves out, and no others.
         type: boolean
         default: false
       sweep:
@@ -141,23 +167,29 @@ permissions:
   actions: read
 
 # The event name keeps a push from cancelling a dispatched run of the same ref, and the dispatch inputs keep a
-# generator, a corpus, a Windows and a macOS dispatch of one branch from cancelling each other. A fuzz dispatch adds its run id,
-# so a second campaign never cancels a running one. A scenes, captures or webview dispatch names its input and its
-# arguments, so it has a group of its own.
+# generator, a corpus, a Windows and a macOS dispatch of one branch from cancelling each other. A fuzz or bench dispatch adds its
+# run id, so a second campaign never cancels a running one, nor a second measurement of the same rows the first. A
+# scenes, captures or webview dispatch names its input and its arguments, so it has a group of its own.
 concurrency:
-  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.windows }}-${{ inputs.macos }}-${{ inputs.aot }}-${{ inputs.scenes }}-${{ inputs.scenes_args }}-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.webview }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
+  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.bench_rows }}-${{ inputs.bench_mode }}-${{ inputs.fuzz }}-${{ inputs.windows }}-${{ inputs.macos }}-${{ inputs.aot }}-${{ inputs.scenes }}-${{ inputs.scenes_args }}-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.webview }}-${{ inputs.rest }}-${{ (inputs.fuzz != '' || inputs.bench) && github.run_id || '' }}"
   cancel-in-progress: true
 
 jobs:
+  # The Windows suite, in parts side by side: each builds the projects that it tests and no more. `solution` builds
+  # everything, so that all of it is still compiled on Windows. The three programs of the core suite are in one part each.
+  # tools/tests/test_windows_parts.py holds which step runs where, with what command and limit.
   windows:
     if: github.event_name != 'push' && inputs.windows
     name: windows (${{ matrix.part }})
     runs-on: windows-latest
-    # Two halves side by side, each with its own build: the core suite, and everything else. A red half reruns alone.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        part: [core, rest]
+        include:
+          - { part: core, target: tests/Darkraise.Tests/Darkraise.Tests.csproj, program: tests }
+          - { part: framework, target: tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj, program: framework }
+          - { part: solution, target: Darkraise Framework.slnx, program: acceptance }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -169,16 +201,17 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Restore
-        run: dotnet restore "Darkraise Framework.slnx"
+        run: dotnet restore "${{ matrix.target }}"
 
       - name: Build
         id: build
-        run: dotnet build "Darkraise Framework.slnx" --no-restore -c Release
+        run: dotnet build "${{ matrix.target }}" --no-restore -c Release
 
       # The SQLite engine's tests against the pinned reference sqlite3, in a step of their own so that their result
-      # stands apart from the Core tests step; the full fault matrix (Category=SqliteFaults) runs on Linux only.
+      # stands apart from the Core tests step; the full fault matrix (Category=SqliteFaults) runs on Linux only. They are in
+      # the program that the part `core` builds.
       - name: SQLite engine tests
-        if: ${{ matrix.part == 'core' && !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.part == 'core' }}
         timeout-minutes: 20
         shell: bash
         run: |
@@ -188,34 +221,92 @@ jobs:
 
       # Wall-clock gates (Category=Timing) are calibrated to a dev machine; hosted runners are
       # ~2x slower and fail them without any regression. They still run locally via tools/test.sh.
+      # The limit is below the job's, so that a program that hangs is named by tools/test.sh before the job is cut off.
       - name: Core tests
-        if: matrix.part == 'core'
         shell: bash
-        run: tools/test.sh --project core --timeout 3600 --no-build -c Release --exclude-trait Category=Timing --exclude-trait Category=SqliteFaults --trx "$GITHUB_WORKSPACE/test-results/core"
+        run: tools/test.sh --project core --program ${{ matrix.program }} --timeout 900 --no-build -c Release --exclude-trait Category=Timing --exclude-trait Category=SqliteFaults --trx "$GITHUB_WORKSPACE/test-results/core"
 
       # SystemFontDependent goldens were pinned from a Windows-shipped font, whose outlines and hinting
       # differ between Windows builds, so hosted runners legitimately render other pixels; they run on the
       # reference machine through tools/test.sh --project win32ui.
       - name: Win32UI tests
-        if: ${{ matrix.part == 'rest' && !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.part == 'solution' }}
         shell: bash
         env:
           DARKRAISE_REAL_INPUT: "1" # nobody works at a hosted runner
         run: tools/test.sh --project win32ui --no-build -c Release --exclude-trait Category=Timing --exclude-trait Category=SystemFontDependent --trx "$GITHUB_WORKSPACE/test-results/win32ui"
 
       - name: Imaging editor tests
-        if: ${{ matrix.part == 'rest' && !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.part == 'solution' }}
         shell: bash
         run: tools/test.sh --project editor --no-build -c Release --exclude-trait Category=Timing --trx "$GITHUB_WORKSPACE/test-results/editor"
 
+      - name: Summary
+        if: always()
+        continue-on-error: true
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          suites=(--suite core="$GITHUB_WORKSPACE/test-results/core")
+          if [ "${{ matrix.part }}" = core ]; then suites+=(--suite sqlite="$GITHUB_WORKSPACE/test-results/sqlite"); fi
+          if [ "${{ matrix.part }}" = solution ]; then
+            suites+=(--suite win32ui="$GITHUB_WORKSPACE/test-results/win32ui")
+            suites+=(--suite editor="$GITHUB_WORKSPACE/test-results/editor")
+          fi
+          python tools/ci-summary.py "${suites[@]}"
+
+      # Always kept: windows-agree reads those of the data parts, and two runs are compared test by test from them. A full
+      # storage quota must not fail the run.
+      - name: Upload test results
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.part }}
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The data tests against real servers, under the JIT and natively, each beside servers of its own. Neither reads an LFS
+  # object. The native part builds nothing but what it publishes.
+  windows-data:
+    if: github.event_name != 'push' && inputs.windows
+    name: windows-data (${{ matrix.part }})
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: jit
+          - part: aot
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        if: ${{ matrix.part == 'jit' }}
+        run: dotnet restore "tests/Darkraise.Tests/Darkraise.Tests.csproj"
+
+      - name: Build
+        id: build
+        if: ${{ matrix.part == 'jit' }}
+        run: dotnet build "tests/Darkraise.Tests/Darkraise.Tests.csproj" --no-restore -c Release
+
       - name: Publish the data test app
         id: data-aot
-        if: ${{ matrix.part == 'rest' && !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ matrix.part == 'aot' }}
         run: dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r win-x64 -o "${{ runner.temp }}/data-aot"
 
       - name: Publish the data sample
         id: data-sample
-        if: ${{ matrix.part == 'rest' && !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.part == 'aot' }}
         run: dotnet publish samples/Darkraise.Data.Sample/Darkraise.Data.Sample.csproj -c Release -r win-x64 -o "${{ runner.temp }}/data-sample"
 
       # No database server is announced to this step, so the app runs its 19 server-less rows and reports two skipped results.
@@ -229,7 +320,7 @@ jobs:
       # Express instance installed and uninstalled by servers.py, and this state is compared again after all are gone.
       - name: Installed server state
         id: installed-server
-        if: ${{ matrix.part == 'rest' && !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && (steps.build.outcome == 'success' || matrix.part == 'aot') }}
         run: |
           function Get-InstalledServerState {
             if (-not $env:PGDATA) { throw 'PGDATA is not set' }
@@ -260,7 +351,7 @@ jobs:
 
       - name: Start database server
         id: data-server
-        if: ${{ matrix.part == 'rest' && !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && (steps.build.outcome == 'success' || matrix.part == 'aot') }}
         timeout-minutes: 10
         run: python tools/data/servers.py native-up --out "${{ runner.temp }}/data-servers.json"
 
@@ -324,7 +415,7 @@ jobs:
         run: python tools/data/servers.py native-up --provider sqlserver --installer "${{ runner.temp }}/sqlserver-media/SQLEXPR_x64_ENU.exe" --out "${{ runner.temp }}/data-servers.json"
 
       - name: Data tests
-        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-mysql.outcome == 'success' && steps.data-sqlserver.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-mysql.outcome == 'success' && steps.data-sqlserver.outcome == 'success' && matrix.part == 'jit' }}
         timeout-minutes: 20
         env:
           DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
@@ -339,10 +430,6 @@ jobs:
           DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
           DARKRAISE_DATA_REQUIRE: postgres-17,mysql-8.4,sqlserver-express
         run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot/data-aot.trx" --minimum-expected-tests 979'
-
-      - name: Data runs agree
-        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-aot.outcome == 'success' }}
-        run: python tools/ci-summary.py --same-counts data=test-results/data data-aot=test-results/data-aot
 
       # The connection string reaches the sample through the environment, never its command line: it holds a password.
       - name: Data sample (win-x64)
@@ -424,27 +511,47 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          suites=(--suite core="$GITHUB_WORKSPACE/test-results/core")
-          if [ "${{ matrix.part }}" = rest ]; then
-            suites=(--suite win32ui="$GITHUB_WORKSPACE/test-results/win32ui" --suite editor="$GITHUB_WORKSPACE/test-results/editor")
-          fi
-          if [ -d "$GITHUB_WORKSPACE/test-results/sqlite" ]; then suites+=(--suite sqlite="$GITHUB_WORKSPACE/test-results/sqlite"); fi
+          suites=()
           if [ -d "$GITHUB_WORKSPACE/test-results/data-aot-no-server" ]; then suites+=(--suite data-aot-no-server="$GITHUB_WORKSPACE/test-results/data-aot-no-server"); fi
           if [ -d "$GITHUB_WORKSPACE/test-results/data" ]; then suites+=(--suite data="$GITHUB_WORKSPACE/test-results/data"); fi
           if [ -d "$GITHUB_WORKSPACE/test-results/data-aot" ]; then suites+=(--suite data-aot="$GITHUB_WORKSPACE/test-results/data-aot"); fi
           python tools/ci-summary.py "${suites[@]}"
 
+      # Always kept: windows-agree reads those of the data parts, and two runs are compared test by test from them. A full
+      # storage quota must not fail the run.
       - name: Upload test results
-        # Kept after a green run too, because an epic's Verify reads named Windows tests from the TRX; a full storage
-        # quota must not fail the run.
-        if: ${{ !cancelled() }}
+        if: always()
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: test-results-${{ matrix.part }}
+          name: test-results-data-${{ matrix.part }}
           path: test-results
           if-no-files-found: ignore
           retention-days: 7
+
+  # The JIT and the native data tests ran the same number of tests and skipped the same number. It waits for no part of
+  # `windows`, and a result that is missing makes it red.
+  windows-agree:
+    needs: windows-data
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the JIT results
+        uses: actions/download-artifact@v4
+        with:
+          name: test-results-data-jit
+          path: test-results
+
+      - name: Download the NativeAOT results
+        uses: actions/download-artifact@v4
+        with:
+          name: test-results-data-aot
+          path: test-results
+
+      - name: Data runs agree
+        run: python3 tools/ci-summary.py --same-counts data=test-results/data data-aot=test-results/data-aot
 
   references:
     if: github.event_name != 'push' && inputs.references != ''
@@ -556,7 +663,7 @@ jobs:
   bench:
     if: github.event_name != 'push' && inputs.bench
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 300
     steps:
       # Timings taken while other jobs share the host are not comparable, so the bench dispatch runs nothing else.
       - name: Refuse combined inputs
@@ -576,6 +683,18 @@ jobs:
         run: |
           [[ "$BENCH_ROWS" =~ ^[a-z0-9.*,-]*$ ]] || { echo "::error::bench_rows must match ^[a-z0-9.*,-]*$"; exit 1; }
 
+      - name: Validate the bench mode value
+        env:
+          BENCH_MODE: ${{ inputs.bench_mode }}
+        run: |
+          [[ "$BENCH_MODE" =~ ^[a-z]*$ ]] || { echo "::error::bench_mode must match ^[a-z]*$"; exit 1; }
+
+      - name: Validate the bench build value
+        env:
+          BENCH_BUILD: ${{ inputs.bench_build }}
+        run: |
+          [[ "$BENCH_BUILD" =~ ^(v3|default)$ ]] || { echo "::error::bench_build must be v3 or default"; exit 1; }
+
       - name: Host check
         run: tools/ci-host-check.sh --min-free-gb 10
 
@@ -592,8 +711,9 @@ jobs:
         id: plan
         env:
           BENCH_ROWS: ${{ inputs.bench_rows }}
+          BENCH_MODE: ${{ inputs.bench_mode }}
         run: |
-          plan="$(python3 tools/benchmarks/run.py --plan --rows "$BENCH_ROWS")"
+          plan="$(python3 tools/benchmarks/run.py --plan --rows "$BENCH_ROWS" --mode "$BENCH_MODE" --minutes 240)"
           echo "$plan"
           {
             echo "corpora=$(sed -n 's/^corpora: *//p' <<<"$plan")"
@@ -642,8 +762,14 @@ jobs:
 
       - uses: ./.github/actions/setup-dotnet
 
+      # The project names x86-64-v3; without it NativeAOT compiles for its own baseline, as an application's publish does.
       - name: Publish
-        run: dotnet publish tests/Darkraise.Benchmarks/Darkraise.Benchmarks.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/bench"
+        env:
+          BENCH_BUILD: ${{ inputs.bench_build }}
+        run: |
+          options=()
+          if [ "$BENCH_BUILD" = default ]; then options=(-p:IlcInstructionSet=); fi
+          dotnet publish tests/Darkraise.Benchmarks/Darkraise.Benchmarks.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/bench" "${options[@]}"
 
       # servers.py names a Compose project per run and job, so no --project is passed.
       - name: Start the database servers
@@ -658,8 +784,10 @@ jobs:
       - name: Benchmark
         env:
           BENCH_ROWS: ${{ inputs.bench_rows }}
+          BENCH_MODE: ${{ inputs.bench_mode }}
+          BENCH_BUILD: ${{ inputs.bench_build }}
         run: |
-          python3 tools/benchmarks/run.py --managed "$RUNNER_TEMP/bench/darkraise-bench" --out "$RUNNER_TEMP/bench-report.json" --summary "$GITHUB_STEP_SUMMARY" --rows "$BENCH_ROWS" --servers "$RUNNER_TEMP/servers.json"
+          python3 tools/benchmarks/run.py --managed "$RUNNER_TEMP/bench/darkraise-bench" --out "$RUNNER_TEMP/bench-report.json" --summary "$GITHUB_STEP_SUMMARY" --rows "$BENCH_ROWS" --mode "$BENCH_MODE" --minutes 240 --servers "$RUNNER_TEMP/servers.json" --build "$BENCH_BUILD"
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -837,6 +965,8 @@ jobs:
           if [ "$FUZZ" = obj-read ]; then seeds=(--seeds tests/assets/verification/fuzz/obj-read/seeds); fi
           if [ "$FUZZ" = wav-decode ]; then seeds=(--seeds tests/assets/verification/fuzz/wav-decode/seeds); fi
           if [ "$FUZZ" = fbx-read ]; then seeds=(--seeds tests/assets/verification/fuzz/fbx-read/seeds); fi
+          if [ "$FUZZ" = figure-read ]; then seeds=(--seeds tests/assets/verification/fuzz/figure-read/seeds); fi
+          if [ "$FUZZ" = polygon-mesh-read ]; then seeds=(--seeds tests/assets/verification/fuzz/polygon-mesh-read/seeds); fi
           if [ "$FUZZ" = svg-read ]; then seeds=(--seeds tests/assets/verification/fuzz/svg-read/seeds); fi
           if [ "$FUZZ" = unity-meta ]; then seeds=(--seeds tests/assets/verification/fuzz/unity-meta/seeds); fi
           if [ "$FUZZ" = psd-read ]; then seeds=(--seeds tests/assets/verification/fuzz/psd-read/seeds); fi
@@ -903,17 +1033,14 @@ jobs:
             os: windows-latest
             exe: darkraise-aot.exe
             python: python
-            tests_exe: darkraise-core-tests.exe
           - rid: linux-arm64
             os: ubuntu-24.04-arm
             exe: darkraise-aot
             python: python3
-            tests_exe: darkraise-core-tests
           - rid: osx-arm64
             os: macos-latest
             exe: darkraise-aot
             python: python3
-            tests_exe: darkraise-core-tests
     steps:
       - uses: actions/checkout@v4
         with:
@@ -928,13 +1055,12 @@ jobs:
         shell: bash
         run: tools/ci-tool-check.sh clang git-lfs
 
-      # The framework tests read the Vorbis corpus, and the check app is built with cuts of the vendor raw corpora. Python on
-      # Windows ends its line with CRLF.
+      # The check app is built with cuts of the vendor raw corpora. Python on Windows ends its line with CRLF.
       - name: LFS objects
         shell: bash
         run: |
           git lfs install --local --skip-smudge
-          assets=(--asset conformance.vorbis)
+          assets=()
           for part in canon nikon-sony fujifilm compact medium gopro legacy sigma crx libraw; do assets+=(--asset "conformance.raw-vendor-$part"); done
           include="$(${{ matrix.python }} tools/lfs-include.py "${assets[@]}" | tr -d '\r')"
           [ -n "$include" ] || { echo "::error::the assets name no LFS files"; exit 1; }
@@ -951,7 +1077,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 392
+          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 438
           --results "$GITHUB_WORKSPACE/test-results/aot/${{ matrix.rid }}/aot.trx"
 
       # Runs whatever the first publish did, so one red leg does not hide the other's result.
@@ -967,48 +1093,23 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 392
+          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 438
           --results "$GITHUB_WORKSPACE/test-results/aot/win-x64-v3/aot.trx"
-
-      # Runs whatever the check app's publishes did, so a red check app does not hide the framework tests.
-      - name: Publish the framework tests
-        id: core-tests-publish
-        if: ${{ !cancelled() }}
-        timeout-minutes: 20
-        shell: bash
-        run: dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r ${{ matrix.rid }} -o "$RUNNER_TEMP/core-tests-${{ matrix.rid }}" -m:2
-
-      - name: Framework tests (${{ matrix.rid }})
-        if: ${{ !cancelled() && steps.core-tests-publish.outcome == 'success' }}
-        timeout-minutes: 15
-        shell: bash
-        run: >-
-          "$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}" --not-trait Category=Timing --minimum-expected-tests 7500
-          --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-aot/${{ matrix.rid }}"
-          --report-trx --report-trx-filename core-tests-aot.trx
-          --journal "$RUNNER_TEMP/core-tests-aot-${{ matrix.rid }}.journal"
 
       # A host that crashed leaves a journal and no report, or under the platform a report with no result; a failed
       # rebuild never fails the job.
-      # Without the published host (its publish failed), the JIT host rebuilds the check app's reports.
+      # This job publishes no test host, so the JIT host rebuilds the check app's reports.
       - name: Rebuild reports from journals
         if: ${{ !cancelled() }}
         timeout-minutes: 15
         shell: bash
         run: |
-          rebuild() {
-            if [ "${{ steps.core-tests-publish.outcome }}" = success ]; then
-              "$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}" "$@"
-            else
-              dotnet run --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -- "$@"
-            fi
-          }
-          journals=("test-results/aot/${{ matrix.rid }}/aot.trx.journal" "test-results/aot/win-x64-v3/aot.trx.journal" "$RUNNER_TEMP/core-tests-aot-${{ matrix.rid }}.journal")
-          reports=("test-results/aot/${{ matrix.rid }}/aot.trx" "test-results/aot/win-x64-v3/aot.trx" "test-results/core-tests-aot/${{ matrix.rid }}/core-tests-aot.trx")
+          journals=("test-results/aot/${{ matrix.rid }}/aot.trx.journal" "test-results/aot/win-x64-v3/aot.trx.journal")
+          reports=("test-results/aot/${{ matrix.rid }}/aot.trx" "test-results/aot/win-x64-v3/aot.trx")
           for i in "${!journals[@]}"; do
             journal="${journals[$i]}" report="${reports[$i]}"
             if [ -f "$journal" ] && ! grep -qs '<UnitTestResult ' "$report"; then
-              rebuild --report-from "$journal" --results "$report" || true
+              dotnet run --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -- --report-from "$journal" --results "$report" || true
             fi
           done
 
@@ -1022,12 +1123,116 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Summary
+        if: always()
+        continue-on-error: true
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          suites=(--suite aot-${{ matrix.rid }}=test-results/aot/${{ matrix.rid }})
+          if [ "${{ matrix.rid }}" = win-x64 ]; then suites+=(--suite aot-win-x64-v3=test-results/aot/win-x64-v3); fi
+          ${{ matrix.python }} tools/ci-summary.py "${suites[@]}"
+
+      - name: Shut down the build server
+        if: always()
+        shell: bash
+        run: dotnet build-server shutdown || true
+
+  # The framework tests as native programs on those three systems, in the three parts of the push run (FrameworkTestsPart in
+  # the project): one build of them all took over 15 minutes on each system.
+  aot-tests:
+    if: github.event_name != 'push' && inputs.aot && inputs.references == '' && !inputs.bench && inputs.fuzz == ''
+    name: aot-tests (${{ matrix.rid }}, ${{ matrix.part }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [win-x64, linux-arm64, osx-arm64]
+        part: [ssh, remote, others]
+        # Each line joins the legs with its rid or its part.
+        include:
+          - rid: win-x64
+            os: windows-latest
+            python: python
+            tests_exe: darkraise-core-tests.exe
+          - rid: linux-arm64
+            os: ubuntu-24.04-arm
+            python: python3
+            tests_exe: darkraise-core-tests
+          - rid: osx-arm64
+            os: macos-latest
+            python: python3
+            tests_exe: darkraise-core-tests
+          - part: ssh
+            minimum: 4031
+          - part: remote
+            minimum: 3592
+          - part: others
+            minimum: 4586
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Tool check
+        if: matrix.rid == 'linux-arm64'
+        shell: bash
+        run: tools/ci-tool-check.sh clang git-lfs
+
+      # The Vorbis corpus is the only LFS asset the framework tests read. Python on Windows ends its line with CRLF.
+      - name: LFS objects
+        shell: bash
+        run: |
+          git lfs install --local --skip-smudge
+          include="$(${{ matrix.python }} tools/lfs-include.py --asset conformance.vorbis | tr -d '\r')"
+          [ -n "$include" ] || { echo "::error::conformance.vorbis names no LFS files"; exit 1; }
+          git lfs pull --include "$include"
+
+      - name: Publish the framework tests
+        id: core-tests-publish
+        timeout-minutes: 20
+        shell: bash
+        env:
+          # The push run analyzes the same sources. The native compiler's own trim and AOT warnings still fail this step.
+          RunAnalyzers: false
+        run: dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r ${{ matrix.rid }} -o "$RUNNER_TEMP/core-tests-${{ matrix.rid }}" -m:2 -p:FrameworkTestsPart=${{ matrix.part }}
+
+      - name: Framework tests (${{ matrix.rid }})
+        if: ${{ !cancelled() && steps.core-tests-publish.outcome == 'success' }}
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          "$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}" --not-trait Category=Timing --not-trait Category=RemoteServer --minimum-expected-tests ${{ matrix.minimum }} \
+            --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-aot/${{ matrix.rid }}" \
+            --report-trx --report-trx-filename core-tests-aot.trx \
+            --journal "$RUNNER_TEMP/core-tests-aot-${{ matrix.rid }}.journal" || status=$?
+          grep -h 'platform: MLKem.IsSupported=' "$RUNNER_TEMP/core-tests-aot-${{ matrix.rid }}.journal"
+          exit "${status:-0}"
+
+      # A host that crashed leaves a journal and no report, or under the platform a report with no result; a failed
+      # rebuild never fails the job.
+      - name: Rebuild the report from its journal
+        if: ${{ !cancelled() && steps.core-tests-publish.outcome == 'success' }}
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          journal="$RUNNER_TEMP/core-tests-aot-${{ matrix.rid }}.journal" report="test-results/core-tests-aot/${{ matrix.rid }}/core-tests-aot.trx"
+          if [ -f "$journal" ] && ! grep -qs '<UnitTestResult ' "$report"; then
+            "$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}" --report-from "$journal" --results "$report" || true
+          fi
+
       - name: Upload framework test results
         if: always()
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: core-tests-aot-${{ matrix.rid }}
+          name: core-tests-aot-${{ matrix.rid }}-${{ matrix.part }}
           path: test-results/core-tests-aot
           if-no-files-found: ignore
           retention-days: 7
@@ -1039,9 +1244,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          suites=(--suite aot-${{ matrix.rid }}=test-results/aot/${{ matrix.rid }})
-          if [ "${{ matrix.rid }}" = win-x64 ]; then suites+=(--suite aot-win-x64-v3=test-results/aot/win-x64-v3); fi
-          if [ "${{ steps.core-tests-publish.outcome }}" = success ]; then suites+=(--suite core-tests-aot-${{ matrix.rid }}=test-results/core-tests-aot/${{ matrix.rid }}); fi
+          suites=()
+          if [ "${{ steps.core-tests-publish.outcome }}" = success ]; then suites+=(--suite core-tests-aot-${{ matrix.rid }}-${{ matrix.part }}=test-results/core-tests-aot/${{ matrix.rid }}); fi
           ${{ matrix.python }} tools/ci-summary.py "${suites[@]}"
 
       - name: Shut down the build server
@@ -1050,7 +1254,7 @@ jobs:
         run: dotnet build-server shutdown || true
 
   scenes:
-    if: github.event_name == 'push' || (github.event_name != 'push' && inputs.scenes)
+    if: github.event_name == 'push' && !startsWith(github.ref_name, 'feat/remote') || (github.event_name != 'push' && inputs.scenes)
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -1359,10 +1563,11 @@ jobs:
   # The push run is the portable suite's run of a commit, so a corpus, aot, macos or windows dispatch runs its own leg alone; a
   # dispatch with no input runs the whole suite, the serving memory measures included, which no push runs.
   portable:
-    if: github.event_name == 'push' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes && (inputs.corpus || inputs.aot || inputs.macos || inputs.captures == '' && !inputs.webview && !inputs.windows))
+    if: github.event_name == 'push' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes && (inputs.rest || inputs.corpus || inputs.aot || inputs.macos || inputs.captures == '' && !inputs.webview && !inputs.windows))
     uses: ./.github/workflows/portable-tests.yml
     with:
       macos: ${{ github.event_name != 'push' && inputs.macos }}
       corpus: ${{ github.event_name != 'push' && inputs.corpus && inputs.references == '' }}
-      only: ${{ github.event_name != 'push' && (inputs.corpus && 'corpus' || inputs.aot && 'aot' || inputs.macos && 'macos') || '' }}
+      only: ${{ github.event_name == 'push' && startsWith(github.ref_name, 'feat/remote') && 'remote' || github.event_name != 'push' && (inputs.rest && 'rest' || inputs.corpus && 'corpus' || inputs.aot && 'aot' || inputs.macos && 'macos') || '' }}
       database: true
+      remote: ${{ startsWith(github.ref_name, 'feat/remote') }}

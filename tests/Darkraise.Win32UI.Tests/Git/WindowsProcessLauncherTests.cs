@@ -312,6 +312,16 @@ public sealed class WindowsProcessLauncherTests : IDisposable
             {
                 EndAll(children);
             }
+
+            // Every child runs in the folder that Dispose deletes, so they all end here first. An output ends when the
+            // last process that writes to it has: the git, and the shell and the sleep below it.
+            using var bound = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            foreach (var child in children)
+            {
+                await child.StandardOutput.ReadToEndAsync(bound.Token);
+                await child.WaitForExitAsync(bound.Token);
+                child.Dispose();
+            }
         }
     }
 

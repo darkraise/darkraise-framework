@@ -46,8 +46,6 @@ public static class HtmlParseTarget
                 "src/Darkraise/Text/Html/Serialization",
                 "src/Darkraise/Text/Html/Sanitizing",
                 "src/Darkraise/Text/Html/HtmlConstants.cs",
-                "src/Darkraise/Text/Html/HtmlEntities.cs",
-                "src/Darkraise/Text/Html/HtmlEntities.g.cs",
                 "src/Darkraise/Text/Html/HtmlException.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/HtmlParseTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/HarmlessHtml.cs",

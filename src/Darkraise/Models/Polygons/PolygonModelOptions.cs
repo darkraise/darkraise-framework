@@ -1,0 +1,18 @@
+using System.Diagnostics.CodeAnalysis;
+
+namespace Darkraise.Models.Polygons;
+
+/// <summary>How <see cref="PolygonModel"/> opens a model.</summary>
+[Experimental("DRMODEL001")]
+public sealed record PolygonModelOptions
+{
+    /// <summary>
+    /// Whether each vertex of the model stays a point of its own, also where several lie on one place, until a
+    /// <see cref="WeldStep"/> joins them. A model's vertices lie apart along the borders of its texture, so its pieces are then
+    /// those of the texture and not of the shape.
+    /// </summary>
+    public bool Apart { get; init; }
+
+    /// <summary>The meshes of the model that stay out, each by the name of its node or its own.</summary>
+    public IReadOnlyList<string> Leave { get; init; } = [];
+}

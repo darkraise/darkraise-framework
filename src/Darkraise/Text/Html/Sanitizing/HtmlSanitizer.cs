@@ -192,7 +192,7 @@ public sealed class HtmlSanitizer
                 .Append(" disabled=\"\"");
         else
             WriteAttributes(element, output);
-        output.Append(element.IsVoidElement ? " />" : ">").Append(HtmlWriter.LosesFirstLineBreak(element) ? "\n" : "");
+        output.Append(element.IsVoidElement ? " />" : ">");
         return !element.IsVoidElement;
     }
 

@@ -1,5 +1,7 @@
 using Darkraise.Layout;
 using Darkraise.Layout.Painting;
+using Darkraise.Tests.Layout;
+using Darkraise.Tests.Web.Bindings;
 using Darkraise.Web;
 
 namespace Darkraise.Tests.Web.Page;
@@ -7,6 +9,54 @@ namespace Darkraise.Tests.Web.Page;
 [Trait("Category", "Webview")]
 public sealed class WebPageLoadTests
 {
+    [Fact]
+    public void A_page_that_names_too_many_style_sheets_reads_the_first_ones()
+    {
+        using var folder = new TempFolder();
+        folder.Write("0.css", "p { width: 50px }");
+        string links = string.Concat(Enumerable.Range(0, 1500).Select(i => $"<link rel=stylesheet href={i}.css>"));
+        string path = folder.Write("page.html", links + "<p>x</p>");
+        var host = new ManualWebHost();
+        var loader = new SpyLoader(LocalResourceLoader.Instance);
+        (WebPage page, _) = WebPages.Load(host, path, loader);
+        using (page)
+        {
+            page.Update();
+            Assert.Equal(1024, loader.Calls.Count(call => call.Location.EndsWith(".css", StringComparison.Ordinal)));
+            Assert.Equal(50, page.BoxOf("p")!.Value.Width);
+            PageReportItem row = Assert.Single(page.Report.Items, item => item.Kind == PageIssueKind.Limit);
+            Assert.Equal("The page names more style sheets than it can read: the rest are left out.", row.Message);
+        }
+    }
+
+    // The sizes Chrome 159 gives them. Without scripts a canvas is the text between its tags.
+    [Theory]
+    [InlineData("width=40 height=40", "40x40")]
+    [InlineData("", "300x150")]
+    [InlineData("width=100", "100x150")]
+    [InlineData("width=100 height=50 style='width:50px'", "50x25")]
+    [InlineData("width=0 height=20", "0x20")]
+    [InlineData("width='30px' height=' 7'", "30x7")]
+    [InlineData("width=-5 height=20", "300x20")]
+    [InlineData("width=20 height=20 style='padding:3px;border:1px solid'", "28x28")]
+    public void A_canvas_has_the_size_of_its_attributes_where_scripts_run(string attributes, string expected)
+    {
+        string html = $"<canvas id=c {attributes}><b id=b>text</b></canvas>";
+        using (Scripted.Page page = Scripted.Open(html, "1"))
+        {
+            DocumentLayout layout = page.View.Layout!;
+            LayoutRect box = layout.BorderBox(page.View.Document!.GetElementById("c")!)!.Value;
+            Assert.Equal(expected, FormattableString.Invariant($"{box.Width}x{box.Height}"));
+            Assert.Null(layout.BorderBox(page.View.Document.GetElementById("b")!));
+        }
+        (WebPage still, _) = WebInteraction.Open(
+            html,
+            new WebPageOptions { TextMeasurer = WebUnitLayout.Measurer(), RunsScripts = false }
+        );
+        using (still)
+            Assert.NotNull(still.Layout!.BorderBox(still.Document!.GetElementById("b")!));
+    }
+
     [Fact]
     public void A_file_loads_with_its_linked_and_imported_sheets()
     {

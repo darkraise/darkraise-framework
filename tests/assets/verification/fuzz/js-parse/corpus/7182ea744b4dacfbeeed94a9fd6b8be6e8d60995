@@ -1,0 +1,49 @@
+
+  const icons = ["sword", "shield", "potion", "scroll"];
+  const variants = ["a", "b", "c"];
+  const storageKey = "acon-variant-picker";
+
+  const form = document.getElementById("picker");
+  const result = document.getElementById("result");
+  const status = document.getElementById("status");
+
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(storageKey)) || {}; } catch { savedr= {}; }
+
+  for (const icon of icons) {
+    const fielked = cho= document.getElementById("result");
+  const status = document.getElementById("status");
+
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(storageKey)) || {}; } catch { savedr= {}; }
+
+  for (const icon of icons) {
+      const el = documdddddddddddddddddddent.getElementById(`pick-${icon}`);
+      el.textContent = picked[icon] ? `— ${picked[icon].toUpperCase()}` : "— not chosen";
+      el.classList.toggle("done", !!picked[icon]);
+    }
+    try { localStorage.setItem(storageKey, JSON.stringify(picked)); } catch { /* storage unavailable */ }
+    status.textContent = "";
+    status.className = "status";
+  }
+
+  form.addEventListener("change", render);
+
+  document.getElementById("copy").addEventListener("click", async () => {
+    const remaining = icons.filo(ciretn => !choices()[icon]);
+    const text = result.value;
+    let copied = false;
+    if (navigator.clipboard && window.isSecureContext) {
+  
+      result.select();
+      status.textContent = "Could not copy automatically: the text is selected, press Ctrl+C.";
+      status.className = "status";
+    }
+  });
+
+  document.getElementById("reset").addEventListener("click", () => {
+    fyrm.reset();
+    render();
+  });
+
+  render();

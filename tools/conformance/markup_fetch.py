@@ -2,7 +2,8 @@
 """Fetches the HTML and Markdown corpora: tests/assets/verification/conformance/html and .../markdown.
 
 The files are those of the projects that define the formats, unchanged and pinned to a commit or a tag, with their
-licences: the parser tests of web-platform-tests and html5lib, and the examples and regression tests of cmark and cmark-gfm.
+licences: the tree tests of web-platform-tests, and the examples and regression tests of cmark and cmark-gfm. The tokenizer
+tests of html5lib are fetched by tools/webview/conformance_suites.py.
 Each corpus is one archive (cases/<name>.zip), and source.json names the origin and the SHA-256 of every file in it.
 
 Usage: python3 tools/conformance/markup_fetch.py [--check]
@@ -20,7 +21,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2] / "tests" / "assets" / "verification" / "conformance"
 WPT = "8746bafe086e036b5e5be028ac200e4a595ef3d0"
-HTML5LIB = "c5495c539ca8a79c3c5107f5f14010bcff9a35d5"
 TREES = (
     "adoption01 adoption02 blocks comments01 doctype01 domjs-unsafe entities01 entities02 foreign-fragment html5test-com "
     "inbody01 isindex main-element math menuitem-element namespace-sensitivity noscript01 pending-spec-changes "
@@ -28,10 +28,6 @@ TREES = (
     "template tests1 tests10 tests11 tests12 tests14 tests15 tests16 tests17 tests18 tests19 tests2 tests20 tests21 "
     "tests22 tests23 tests24 tests25 tests26 tests3 tests4 tests5 tests6 tests7 tests8 tests9 tests_innerHTML_1 "
     "tricky01 void-in-phrasing webkit01 webkit02"
-).split()
-TOKENS = (
-    "contentModelFlags domjs entities escapeFlag namedEntities numericEntities pendingSpecChanges test1 test2 test3 test4 "
-    "unicodeChars unicodeCharsProblematic"
 ).split()
 
 CORPORA = {
@@ -44,16 +40,6 @@ CORPORA = {
             "files": {
                 "trees/LICENSE.md": "LICENSE.md",
                 **{f"trees/{name}.dat": f"html/syntax/parsing/resources/{name}.dat" for name in TREES},
-            },
-        },
-        {
-            "name": "html5lib-tests (tokenizer)",
-            "version": HTML5LIB,
-            "url": f"https://raw.githubusercontent.com/html5lib/html5lib-tests/{HTML5LIB}/",
-            "licence": "MIT (tokens/LICENSE)",
-            "files": {
-                "tokens/LICENSE": "LICENSE",
-                **{f"tokens/{name}.test": f"tokenizer/{name}.test" for name in TOKENS},
             },
         },
     ],

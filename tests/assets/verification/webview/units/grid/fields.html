@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Form fields in grid areas</title>
+<style>
+  body { margin: 0; padding: 16px; font: 14px/20px system-ui, sans-serif; }
+  .areas { display: grid; grid-template-columns: 240px 240px 240px; grid-auto-rows: 48px; gap: 8px; }
+  .auto { display: grid; grid-template-columns: 200px 200px; gap: 8px; margin-top: 16px; }
+  .form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 480px; margin-top: 16px; }
+  .form .wide { width: 100%; box-sizing: border-box; }
+  .row { display: flex; height: 48px; gap: 8px; margin-top: 16px; }
+  p { margin: 0; }
+</style>
+</head>
+<body>
+  <section class="areas">
+    <input id="text"><textarea id="area"></textarea><select id="select"><option>One</option></select>
+    <select id="list" size="2"></select><input id="check" type="checkbox"><input id="radio" type="radio">
+    <input id="range" type="range"><progress id="progress"></progress><meter id="meter"></meter>
+    <input id="centred" style="place-self: center"><input id="start" style="justify-self: start"><input id="sized" style="width: 80px; height: 20px">
+    <input id="limited" style="max-width: 120px; max-height: 30px"><textarea id="margins" style="margin: 4px"></textarea><button id="button">Go</button>
+  </section>
+  <section class="auto">
+    <input><textarea></textarea><select><option>One</option></select><p>text</p>
+  </section>
+  <section class="form">
+    <textarea class="wide"></textarea><p>beside a text area</p>
+    <input class="wide"><input class="wide">
+  </section>
+  <section class="row">
+    <progress></progress><meter></meter><input style="width: 80px"><select><option>One</option></select><input type="checkbox">
+  </section>
+</body>
+</html>

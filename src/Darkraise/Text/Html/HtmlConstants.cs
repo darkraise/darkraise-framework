@@ -1,3 +1,5 @@
+using Darkraise.Text.Html.Parsing;
+
 namespace Darkraise.Text.Html;
 
 /// <summary>
@@ -79,20 +81,57 @@ public static class HtmlConstants
     };
 
     /// <summary>
-    /// The named characters of HTML and what they stand for, one or two characters. The names have neither the ampersand
-    /// nor the semicolon.
+    /// The named character references of the HTML standard: the text of each name, which is written without its
+    /// <c>;</c>.
     /// </summary>
-    public static readonly IReadOnlyDictionary<string, string> NamedEntities = HtmlEntities.All;
+    public static readonly IReadOnlyDictionary<string, string> NamedEntities = NamedReferences.Texts;
 
     /// <summary>
-    /// Returns whether <paramref name="name"/> names an element whose text is raw: <c>script</c>, <c>style</c>, <c>xmp</c>,
-    /// <c>iframe</c>, <c>noembed</c>, <c>noframes</c> or <c>plaintext</c>. Such text is read and written verbatim, with no character references. The comparison ignores case.
+    /// Returns whether <paramref name="name"/> names an element whose text is raw: <c>script</c>, <c>style</c>,
+    /// <c>xmp</c>, <c>iframe</c>, <c>noembed</c> or <c>noframes</c>. Such text is read and written verbatim, with no
+    /// character references. The comparison ignores case.
     /// </summary>
     /// <param name="name">The element name.</param>
-    internal static bool IsRawTextElement(string name) => s_rawText.Contains(name);
+    internal static bool IsRawTextElement(string name) =>
+        name.Equals("script", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("style", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("xmp", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("iframe", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("noembed", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("noframes", StringComparison.OrdinalIgnoreCase);
 
-    private static readonly HashSet<string> s_rawText = new(
-        ["script", "style", "xmp", "iframe", "noembed", "noframes", "plaintext"],
-        StringComparer.OrdinalIgnoreCase
-    );
+    /// <summary>
+    /// Returns whether <paramref name="name"/> names an element whose text is escapable raw text: <c>title</c> or
+    /// <c>textarea</c>. Such text ends only at the element's own end tag, and its character references are decoded.
+    /// The comparison ignores case.
+    /// </summary>
+    /// <param name="name">The element name.</param>
+    internal static bool IsEscapableTextElement(string name) =>
+        name.Equals("title", StringComparison.OrdinalIgnoreCase) || name.Equals("textarea", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Returns whether <paramref name="name"/> names an element whose <c>innerHTML</c> is taken as text, with neither
+    /// markup nor character references (WHATWG HTML §13.4). <c>noscript</c> is one because a fragment's parser is asked
+    /// for by a script. The comparison ignores case.
+    /// </summary>
+    /// <param name="name">The element name.</param>
+    internal static bool IsFragmentRawTextElement(string name) =>
+        IsRawTextElement(name)
+        || name.Equals("noscript", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("plaintext", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The DOCTYPE declaration used for HTML5 documents.
+    /// </summary>
+    public const string Html5Doctype = "<!DOCTYPE html>";
+
+    /// <summary>
+    /// The MIME type for HTML content.
+    /// </summary>
+    public const string HtmlMimeType = "text/html";
+
+    /// <summary>
+    /// The MIME type for XHTML content.
+    /// </summary>
+    public const string XhtmlMimeType = "application/xhtml+xml";
 }

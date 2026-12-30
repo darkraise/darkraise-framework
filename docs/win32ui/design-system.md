@@ -96,6 +96,23 @@ reduced salience is intentional.
 | `Border` | Structural outlines: inputs, cards, popovers | `#2E3138` | `#D8DCE2` |
 | `BorderHover`   | Outline on hovered inputs / bordered interactives   | `#3D4149` | `#C2C8D1` |
 | `BorderFocus`   | Focused outline (accent)                            | Primary   | Primary   |
+| `ControlBorder` | An input's own outline at rest                      | `Border`; High `#6B7280` | `Border`; High `#7D8593` |
+| `ControlBorderHover` | An input's own outline under the pointer       | `BorderHover`; High `#7F8287` | `BorderHover`; High `#717479` |
+
+**Input outlines have their own two tokens**, because Neutral's `Border` is under 1.5:1 against everything an input
+rests on. `ControlBorderContrast` (`ThemeManager.SetControlBorderContrast`), opt-in for a whole app, decides them.
+Under `Standard`, the default, they equal `Border` and `BorderHover`. Under `High`, `ControlBorder` is at least
+**3:1** and `ControlBorderHover` at least **4:1** against `SurfaceBase`, `Surface1`, `SurfaceSunken`, `SurfaceRaised`
+and `SurfaceOverlay` as the active recipe resolves them. Neutral authors the rest value; every other palette and
+caller-supplied surface may author either in `SurfaceTokens`, and a value left null is `Border` mixed toward
+`Foreground` by the least amount that clears the floor, with `Foreground` as the end stop. A `BorderHover` that
+already clears 4:1 is the hover. An authored value under its floor is mixed on the same way.
+
+They are for the outline an input paints around its own field or box: text, number, password, hotkey, scrub, tag and
+adorned fields, input groups, date and time fields, combo and multi and cascade selects, and an unchecked `CheckBox` or
+`RadioButton`. Where a per-control spec names `Border` or `BorderHover` for that outline, read these tokens. Lines inside a
+control (a stepper's separators), popups, cards, switches and the check marks painted inside lists, grids and trees stay
+on `Border`. Focus and error keep their own colours.
 
 All structural borders are 1px. The only thicker strokes are the 2px active-tab underline (§2) and the 3px focus halo (see §6).
 
@@ -196,7 +213,8 @@ that first step above the ladder and presses one such difference further, so hov
 axis a token sits on:
 
 - **Theme / accent / mode / palette** — every colour token: surfaces (§3.1), foreground (§3.2), borders (§3.3), the
-  accent + semantic `ColorSet`s (§3.4), and the derived colour tokens above.
+  accent + semantic `ColorSet`s (§3.4), and the derived colour tokens above. The two input outlines also ride
+  `ControlBorderContrast` (§3.3).
 - **Radius axis** — `RadiusSm…Xl`, `RadiusButton`.
 - **Density axis** — spacing, control heights (`Cell*`), input / button padding, the type-ramp sizes.
 - **Fixed constants** — `DisabledOpacity`, the focus halo, the 14% `SelectionFill` factor, `FormLabelGap`,
@@ -283,11 +301,11 @@ Every interactive control implements this matrix. A control that skips a state i
 | State          | Recipe                                                                                          |
 |----------------|--------------------------------------------------------------------------------------------------|
 | Rest           | Per-control spec.                                                                                  |
-| Hover          | Fill controls: one visible surface step up (see overlay-hover rule §3.1). Bordered controls: `BorderHover`. Solid-accent controls: `Primary.Hover`. 90ms fade in, 140ms fade out. |
+| Hover          | Fill controls: one visible surface step up (see overlay-hover rule §3.1). Bordered controls: `BorderHover`, or `ControlBorderHover` on an input (§3.3). Solid-accent controls: `Primary.Hover`. 90ms fade in, 140ms fade out. |
 | Pressed        | One further surface step (or `Primary.Pressed`), applied instantly (0ms in, 90ms out).              |
 | Focus-visible  | Keyboard focus only: 1px `BorderFocus` outline plus a 3px accent halo at 25% alpha outside the control bounds. Mouse/pointer focus shows no ring. |
 | Selected / checked | §3.4 `SelectionFill` for items (with the neutral hover/press step painted beneath it); solid `Primary` fill for binary/committed single values; the §2 current-item marker (1px `Primary` border on nav rows, 2px `Primary` underline on top tabs, 1px `Primary` bordered disc on the current Step) — never a sliding bar. |
-| Disabled       | Everything — content, fills, and border — dims at `DisabledOpacity` 0.45; the dimmed `Border` reads as `BorderSubtle` (no separate border swap); no hover/press response; cursor stays default. |
+| Disabled       | Everything — content, fills, and border — dims at `DisabledOpacity` 0.45; the dimmed `Border` reads as `BorderSubtle` (no separate border swap); no hover/press response; cursor stays default. One exception, opt-in for a whole app: under `DisabledPrimaryLook.Neutral` (`ThemeManager.SetDisabledPrimaryLook`) a Primary button paints `Surface2` with a `BorderHover` outline and a `ForegroundMuted` label at full opacity. A disabled control shows its tooltip only with `Tooltip.ShowWhenDisabled`. |
 | Invalid        | `Destructive` 1px border + 12px destructive message below with an icon; focus halo turns destructive while invalid. |
 | Busy / loading | Control keeps its footprint; content swaps to a `Spinner` (or skeleton for containers); input is ignored but focus is preserved. |
 | Drag (where supported) | Dragged item at 90% opacity with Raise 2 shadow; drop target shows a 2px accent insertion line. |

@@ -6,7 +6,7 @@ namespace Darkraise.Tests.Web.Architecture;
 
 // D1: Darkraise.Web references only the BCL, the renderer's modules (Css, Layout, Scripting), Darkraise.Text.Html, the
 // image modules it decodes with (Codecs with its Pixels, Primitives and exceptions, Color, Resampling, Svg) and
-// Darkraise.IO.
+// Darkraise.IO, and of Darkraise.Text.Fonts the sink through which the layout's measurer gives a text's outlines.
 public sealed class WebLayeringTests
 {
     private const string Web = "Darkraise.Web";
@@ -31,6 +31,8 @@ public sealed class WebLayeringTests
         "<",
     ];
 
+    private const string OutlineSink = "Darkraise.Text.Fonts.IGlyphOutlineSink";
+
     // The codec module's documented failures, which live in the imaging root namespace.
     private static readonly HashSet<string?> CodecExceptions =
     [
@@ -51,6 +53,8 @@ public sealed class WebLayeringTests
         foreach (Type referenced in IlTypeReferences.WithSignatures(type))
         {
             if (referenced.Assembly != typeof(WebPage).Assembly)
+                continue;
+            if (referenced.FullName == OutlineSink)
                 continue;
             if (!Allowed.Any(ns => In(referenced.Namespace ?? "<", ns)) && !CodecExceptions.Contains(referenced.FullName))
                 convictions.Add($"{type.FullName} -> {referenced.FullName}");

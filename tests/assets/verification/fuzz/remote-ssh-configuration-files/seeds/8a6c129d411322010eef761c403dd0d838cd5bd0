@@ -1,0 +1,3 @@
+ChallengeResponseAuthentication no
+DSAAuthentication yes
+IdentityFile2 'a\'b \"c'\ d\e\

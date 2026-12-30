@@ -1,0 +1,33 @@
+4 2 ["7","count","step","quoted name","empty","total","increment"] true undefined
+true []
+before,Base.a,parameter,Base(),show undefined,Derived.b,after
+Base.a,parameter,Base(),Implicit.c Base.a
+Base.a,parameter,Base(),d,string
+k0,s1,m2,static 3
+{"k0":"value 3"} [object Tagged] static 3
+value 3,value 3
+f g h computed [sym] #p own s mine mine too
+1 {"value":1,"writable":true,"enumerable":true,"configurable":true}
+2
+2 3 Renamed true 11 true
+word 1 2 3 4 undefined
+get,set,static,async,use strict 5
+in:5,in:1 [16,18,18,289,2] 12.5 EUR 6 [9,[2,3]]
+[] {} 1 0
+true false true false true false
+TypeError: Cannot read private member #balance from an object whose class did not declare it TypeError: Cannot write private member #balance to an object whose class did not declare it TypeError: Receiver must be an instance of class Account TypeError: Receiver must be an instance of class Account
+TypeError: Private method '#record' is not writable TypeError: Cannot use 'in' operator to search for '#balance' in 1 TypeError: Cannot read properties of null (reading '#balance') TypeError: Cannot set properties of undefined (setting '#balance')
+2,3,in:1 true
+true false
+outerinner TypeError: Cannot read private member #v from an object whose class did not declare itshadow
+true {"plain":2} TypeError: Cannot initialize private methods of class Stamper twice on the same object
+TypeError: Cannot define property x, object is not extensible TypeError: Cannot redefine property: x
+TypeError: '#a' was defined without a setter TypeError: '#b' was defined without a getter TypeError: Receiver must be class GetOnly
+hello! undefined hello hi hi block hello secret
+list 3 3 ["0","1","2","label"]
+ReferenceError: missing is not defined TypeError: Cannot read properties of undefined (reading 'z') 3
+[11,22]
+class { a = 1; #b; static { } }
+k1 5
+f1 [s] own h
+data hidden

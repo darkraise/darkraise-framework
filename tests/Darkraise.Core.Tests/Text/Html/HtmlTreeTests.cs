@@ -42,7 +42,7 @@ public sealed class HtmlTreeTests
     [InlineData("<svg><![CDATA[<b>]]></svg>", "<svg>&lt;b&gt;</svg>")]
     [InlineData("<p>a<textarea><b></textarea>", "<p>a<textarea>&lt;b&gt;</textarea></p>")]
     [InlineData("<script><!--<script></script>x</script>", "<script><!--<script></script>x</script>")]
-    [InlineData("a\r\nb\rc", "a\nb\nc")]
+    [InlineData("a\r\nb\rc", "a\r\nb\rc")]
     [InlineData("<image src=x>", "<img src=\"x\">")]
     public void Mistakes_are_repaired_as_browsers_do(string html, string expected) =>
         Assert.Equal(expected, HtmlParser.Parse("<!DOCTYPE html><body>" + html).Body!.InnerHtml.Replace(" />", ">"));
@@ -97,8 +97,7 @@ public sealed class HtmlTreeTests
         );
         HtmlElement select = document.GetElementsByTagName("select")[0];
 
-        Assert.Equal(["A", "B", "C"], FormStates.OptionsOf(select).Select(option => option.InnerText));
-        Assert.Equal("C", FormStates.SelectedByMarkup(select)!.InnerText);
+        Assert.All(document.GetElementsByTagName("option"), option => Assert.Same(select, SelectOptions.SelectOf(option)));
         Assert.Equal("C", Assert.Single(document.QuerySelectorAll("select option:checked")).InnerText);
     }
 

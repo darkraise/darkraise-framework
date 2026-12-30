@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Darkraise.Documents.Epub.Validation;
 using Darkraise.Text.Html;
 using Darkraise.Text.Html.Core;
 using Darkraise.Text.Html.Parsing;
@@ -14,9 +15,9 @@ public class HtmlTextModelTests
     private const string RawSource = "if (a < b && c) x(\"<p>&amp;\");";
 
     // noscript is left out: parsed alone it goes into head, where the tree builder closes it at its first text (register row 10).
-    private static readonly string[] EscapedTextElements = ["p", "pre", "iframe", "noframes", "title", "textarea"];
+    private static readonly string[] EscapedTextElements = ["p", "pre", "title", "textarea"];
 
-    private static readonly string[] RawElements = ["script", "style", "xmp"];
+    private static readonly string[] RawElements = ["script", "style", "xmp", "iframe", "noembed", "noframes"];
 
     private static readonly string[] PlainDocuments =
     [
@@ -159,6 +160,9 @@ public class HtmlTextModelTests
     [InlineData("<textarea><b>x</b></textarea>", "textarea", "<b>x</b>")]
     [InlineData("<xmp><xmp></xmp>", "xmp", "<xmp>")]
     [InlineData("<title>a </titlex> b</title>", "title", "a </titlex> b")]
+    [InlineData("<iframe src=x><p>a &amp; <b>b</iframe>", "iframe", "<p>a &amp; <b>b")]
+    [InlineData("<noframes><p>a</noframes>", "noframes", "<p>a")]
+    [InlineData("<noembed><p>a</noembed>", "noembed", "<p>a")]
     public void A_less_than_sign_in_raw_text_is_kept(string source, string name, string expected)
     {
         Assert.Equal(expected, SingleText(FirstElement(source, name)).Text);
@@ -169,6 +173,7 @@ public class HtmlTextModelTests
     [InlineData("<script>x</scr", "script", "x</scr")]
     [InlineData("<title>t<", "title", "t<")]
     [InlineData("<xmp>x</xmp", "xmp", "x</xmp")]
+    [InlineData("<xmp>x</xmp y", "xmp", "x")]
     [InlineData("<textarea>x</", "textarea", "x</")]
     public void Raw_text_at_the_end_of_input_is_kept_as_written(string source, string name, string expected)
     {
@@ -280,6 +285,38 @@ public class HtmlTextModelTests
             var exception = Assert.Throws<HtmlDomException>(() => path.Write());
             Assert.Equal(OwnEndTagMessage(name), exception.Message);
         }
+    }
+
+    [Theory]
+    [InlineData("<!--<script></script>-->")]
+    [InlineData("a<!--<SCRIPT x></script >b--></scripts>")]
+    [InlineData("<!-- <script")]
+    [InlineData("<!--><script>")]
+    public void A_script_that_reads_back_the_same_is_written(string content)
+    {
+        var doc = HtmlParser.Parse("<body></body>");
+        var script = doc.CreateElement("script");
+        script.AppendChild(doc.CreateTextNode(content));
+        doc.Body!.AppendChild(script);
+        doc.Body.AppendChild(doc.CreateElement("i"));
+
+        Assert.Equal($"<script>{content}</script><i></i>", doc.Body.InnerHtml);
+        var read = HtmlParser.Parse(doc.ToHtml()).Body!;
+        Assert.Equal(content, ((HtmlElement)read.FirstChild!).InnerText);
+        Assert.Equal("i", ((HtmlElement)read.LastChild!).LocalName);
+    }
+
+    [Theory]
+    [InlineData("<!--<script>")]
+    [InlineData("<!--</script>-->")]
+    [InlineData("<!--<script></script></script>")]
+    [InlineData("</script><!--<script></script>-->")]
+    [InlineData("<!--<script>--></script>")]
+    public void A_script_that_would_end_elsewhere_is_refused(string content)
+    {
+        var (doc, element) = RawElementInBody("script");
+        element.AppendChild(doc.CreateTextNode(content));
+        Assert.Equal(OwnEndTagMessage("script"), Assert.Throws<HtmlDomException>(() => doc.Body!.InnerHtml).Message);
     }
 
     public static TheoryData<string, string> SplitEndTags()
@@ -538,12 +575,20 @@ public class HtmlTextModelTests
         Assert.Equal(text, FirstElement($"<p>{html}</p>", "p").InnerText);
 
     [Fact]
-    public void The_names_of_html_are_all_there()
+    public void The_names_of_older_html_are_decoded_without_a_semicolon()
     {
+        var names = NamedReferences.NamesWithoutSemicolon;
+        Assert.Equal(106, names.Count);
+        foreach (var name in new[] { "amp", "AMP", "lt", "gt", "quot", "nbsp", "copy", "yuml" })
+        {
+            Assert.Contains(name, names);
+        }
+
+        Assert.DoesNotContain("lang", names);
+        Assert.DoesNotContain("apos", names);
+        Assert.True(names.IsSubsetOf(NamedReferences.Texts.Keys));
         Assert.Equal(2125, HtmlConstants.NamedEntities.Count);
-        Assert.Equal(106, HtmlEntities.Open.Count);
-        Assert.Equal(HtmlEntities.LongestOpenName, HtmlEntities.Open.Max(name => name.Length));
-        Assert.True(HtmlEntities.Open.IsSubsetOf(HtmlEntities.All.Keys));
-        Assert.True(HtmlEntities.Xhtml.All(name => HtmlEntities.All[name].Length == 1));
+        Assert.Equal(252, XhtmlEntities.Names.Count());
+        Assert.True(XhtmlEntities.Names.All(name => NamedReferences.Texts[name].Length == 1));
     }
 }

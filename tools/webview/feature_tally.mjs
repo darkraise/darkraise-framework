@@ -165,12 +165,14 @@ function analyse(script) {
       case 'TaggedTemplateExpression': syntax.add('tagged template'); break;
       case 'WithStatement': syntax.add('with'); break;
       case 'ImportDeclaration':
-      case 'ExportNamedDeclaration':
-      case 'ExportDefaultDeclaration':
       case 'ExportAllDeclaration':
       case 'ImportExpression':
-        syntax.add('module');
+        syntax.add('module import');
         break;
+      case 'ExportNamedDeclaration':
+        syntax.add(node.source ? 'module import' : 'module');
+        break;
+      case 'ExportDefaultDeclaration': syntax.add('module'); break;
       case 'MetaProperty': syntax.add(`${node.meta.name}.${node.property.name}`); return;
       case 'NewExpression':
         if (node.callee.type === 'Identifier' && node.callee.name === 'Function') syntax.add('new Function');

@@ -260,6 +260,38 @@ public sealed class McpServerTests
         Assert.True(McpToolResult.FromText("bad", isError: true).IsError);
     }
 
+    [Fact]
+    public async Task ToolsCall_WhoseResultCannotBeWrittenIsAnsweredWithAnErrorAndTheServerGoesOn()
+    {
+        var server = CreateServer();
+        server.AddTool(
+            new McpTool(
+                "ratio",
+                "Divides by zero.",
+                new JsonObject { ["type"] = "object" },
+                (_, _) =>
+                    Task.FromResult(
+                        new McpToolResult
+                        {
+                            Content = [McpContent.Text("0/0")],
+                            StructuredContent = new JsonObject { ["ratio"] = double.NaN },
+                        }
+                    )
+            )
+        );
+
+        var replies = await ExchangeAsync(
+            server,
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"ratio\"}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}"
+        );
+
+        var error = Reply(replies, 1)["error"]!;
+        Assert.Equal(-32603, error["code"]!.GetValue<int>());
+        Assert.NotEqual("", error["message"]!.GetValue<string>());
+        Assert.NotNull(Reply(replies, 2)["result"]);
+    }
+
     private static McpServer CreateServer()
     {
         var server = new McpServer(new McpServerInfo("test", "1.2.3") { Title = "Test", Instructions = "Call echo." });

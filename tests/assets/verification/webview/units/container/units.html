@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Container units on sizes, fonts, gaps and in calc()</title>
+<style>
+body { margin: 8px; }
+.o { container-type: size; width: 500px; height: 260px; background: #eee; } .i { container-type: inline-size; width: 300px; }
+.a { width: 50cqw; height: 10cqh; } .b { width: 20cqmin; height: 20cqmax; } .c { font-size: 8cqi; line-height: 1.2; } .d { padding: 2cqb 3cqi; } .e { width: calc(100cqw - 40px); height: min(5cqh, 30px); } .f { display: flex; gap: 5cqw; }
+</style>
+</head>
+<body>
+<div class="o"><div class="a">a</div>
+<div class="i"><div class="a">a</div>
+<div class="b">b</div>
+<div class="c">size</div>
+<div class="d">d</div>
+<div class="e">e</div>
+<div class="f"><span>x</span><span>y</span></div></div></div>
+<div class="a">none</div>
+<div class="e">none</div>
+</body>
+</html>

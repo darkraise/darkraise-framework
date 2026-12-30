@@ -36,7 +36,7 @@ public sealed class PaintingReadmeTests
         {
             switch (item)
             {
-                case PushClipItem or PushScrollItem or PushOpacityItem or PushTransformItem:
+                case PushClipItem or PushTextClipItem or PushScrollItem or PushOpacityItem or PushTransformItem:
                     open.Push(item);
                     break;
                 case PopItem:

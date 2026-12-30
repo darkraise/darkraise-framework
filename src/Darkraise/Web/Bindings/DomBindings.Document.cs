@@ -1,0 +1,332 @@
+using Darkraise.Imaging.Svg;
+using Darkraise.Scripting;
+using Darkraise.Scripting.Runtime;
+using Darkraise.Text.Html.Core;
+
+namespace Darkraise.Web.Bindings;
+
+// Document's members of the DOM surface.
+internal sealed partial class DomBindings
+{
+    // "loading" while the classic scripts run, "interactive" while the deferred ones do, then "complete".
+    public string ReadyState { get; set; } = "loading";
+
+    // The script element whose script runs, or null.
+    public HtmlElement? CurrentScript { get; set; }
+
+    private static HtmlDocument DocumentThis(JsValue self) =>
+        (self.ObjectOrNull as DomNode)?.Node as HtmlDocument ?? throw JsException.Type("Illegal invocation");
+
+    private void AddDocument()
+    {
+        JsObject p = DocumentPrototype;
+        Getter(p, "documentElement", static (realm, self, _) => Of(realm).Wrap(DocumentThis(self).DocumentElement));
+        Getter(p, "head", static (realm, self, _) => Of(realm).Wrap(HeadOf(DocumentThis(self))));
+        Getter(p, "body", static (realm, self, _) => Of(realm).Wrap(BodyOf(DocumentThis(self))));
+        Getter(p, "doctype", static (realm, self, _) => Of(realm).Wrap(DocumentThis(self).DocumentType));
+        Getter(p, "title", static (_, self, _) => Title(DocumentThis(self)), SetTitle);
+        Getter(p, "readyState", static (realm, self, _) => Of(realm).ReadyState);
+        Getter(p, "visibilityState", static (_, _, _) => "visible");
+        Getter(p, "hidden", static (_, _, _) => false);
+        Getter(
+            p,
+            "activeElement",
+            static (realm, self, _) =>
+            {
+                HtmlDocument document = DocumentThis(self);
+                DomBindings dom = Of(realm);
+                return dom.Wrap(dom.Page.FocusedElement ?? BodyOf(document) ?? document.DocumentElement);
+            }
+        );
+        Getter(p, "currentScript", static (realm, _, _) => Of(realm).Wrap(Of(realm).CurrentScript));
+        Getter(p, "defaultView", static (realm, _, _) => realm.GlobalObject.AsValue());
+        Getter(p, "URL", static (realm, _, _) => Of(realm).Href());
+        Getter(p, "documentURI", static (realm, _, _) => Of(realm).Href());
+        Getter(p, "referrer", static (_, _, _) => "");
+        Getter(p, "domain", static (_, _, _) => "");
+        // A file has no cookies: one that is set is dropped, as in Chrome.
+        Getter(p, "cookie", static (_, _, _) => "", static (_, _, _) => JsValue.Undefined);
+        Getter(p, "characterSet", static (_, _, _) => "UTF-8");
+        Getter(p, "charset", static (_, _, _) => "UTF-8");
+        Getter(p, "inputEncoding", static (_, _, _) => "UTF-8");
+        Getter(p, "contentType", static (_, _, _) => "text/html");
+        Getter(p, "compatMode", static (_, self, _) => DocumentThis(self).DocumentType is null ? "BackCompat" : "CSS1Compat");
+        Getter(p, "scrollingElement", static (realm, self, _) => Of(realm).Wrap(DocumentThis(self).DocumentElement));
+        Getter(
+            p,
+            "forms",
+            static (realm, self, _) =>
+            {
+                DocumentThis(self);
+                return This(self)
+                    .List(
+                        "forms",
+                        static node =>
+                            node.Dom.Collection(
+                                node.Node,
+                                static root => Collect(root, e => e.LocalName == "form"),
+                                () => node.Dom.ElementVersion
+                            )
+                    )
+                    .AsValue();
+            }
+        );
+        Getter(p, "location", static (realm, _, _) => realm.GlobalObject.Get("location"), Navigate);
+        Method(
+            p,
+            "getElementById",
+            1,
+            static (realm, self, arguments) =>
+            {
+                DocumentThis(self);
+                RequireArguments(arguments, 1, "getElementById", "Document");
+                return Of(realm).Wrap(Of(realm).ById(Text(realm, arguments[0])));
+            }
+        );
+        Method(
+            p,
+            "createElement",
+            1,
+            static (realm, self, arguments) =>
+            {
+                HtmlDocument document = DocumentThis(self);
+                RequireArguments(arguments, 1, "createElement", "Document");
+                string name = Text(realm, arguments[0]);
+                if (!IsValidName(name))
+                    throw Of(realm)
+                        .Error(
+                            "InvalidCharacterError",
+                            "createElement",
+                            "Document",
+                            $"The tag name provided ('{name}') is not a valid name."
+                        );
+                return Of(realm).Made(document.CreateElement(AsciiLower(name)));
+            }
+        );
+        Method(
+            p,
+            "createElementNS",
+            2,
+            static (realm, self, arguments) =>
+            {
+                HtmlDocument document = DocumentThis(self);
+                RequireArguments(arguments, 2, "createElementNS", "Document");
+                string? space = NamespaceArgument(realm, arguments[0]);
+                (string? prefix, string local) = Of(realm)
+                    .QualifiedName(space, Text(realm, arguments[1]), "createElementNS", "Document");
+                HtmlElement element = space is HtmlNamespace or SvgDocument.Namespace
+                    ? document.CreateElement(local)
+                    : HtmlElement.InNamespace(new ForeignName(space, prefix is null ? local : $"{prefix}:{local}"));
+                element.SetOwnerDocument(document);
+                element.IsSvg = space == SvgDocument.Namespace;
+                return Of(realm).Made(element);
+            }
+        );
+        Method(
+            p,
+            "createTextNode",
+            1,
+            static (realm, self, arguments) =>
+            {
+                DocumentThis(self);
+                RequireArguments(arguments, 1, "createTextNode", "Document");
+                DomBindings dom = Of(realm);
+                return dom.Wrap(dom.NewText(Text(realm, arguments[0])));
+            }
+        );
+        Method(
+            p,
+            "createComment",
+            1,
+            static (realm, self, arguments) =>
+            {
+                HtmlDocument document = DocumentThis(self);
+                RequireArguments(arguments, 1, "createComment", "Document");
+                HtmlComment comment = document.CreateComment(Text(realm, arguments[0]));
+                Heap.Allocate(SizeOf(comment));
+                return Of(realm).Wrap(comment);
+            }
+        );
+        Method(
+            p,
+            "createDocumentFragment",
+            0,
+            static (realm, self, _) =>
+            {
+                HtmlDocument document = DocumentThis(self);
+                var fragment = new HtmlDocumentFragment(document);
+                Heap.Allocate(SizeOf(fragment));
+                return Of(realm).Wrap(fragment);
+            }
+        );
+        Method(
+            p,
+            "getElementsByTagName",
+            1,
+            static (realm, self, arguments) => Of(realm).ByTagName(DocumentThis(self), arguments, "Document")
+        );
+        Method(
+            p,
+            "getElementsByClassName",
+            1,
+            static (realm, self, arguments) => Of(realm).ByClassName(DocumentThis(self), arguments, "Document")
+        );
+        Method(
+            p,
+            "getElementsByName",
+            1,
+            static (realm, self, arguments) =>
+            {
+                HtmlDocument document = DocumentThis(self);
+                RequireArguments(arguments, 1, "getElementsByName", "Document");
+                string name = Text(realm, arguments[0]);
+                DomBindings dom = Of(realm);
+                return DomList
+                    .Live(
+                        dom.NodeListPrototype,
+                        dom,
+                        document,
+                        root => Collect(root, e => NamespaceOf(e) == HtmlNamespace && e.GetAttributeValue("name") == name),
+                        () => dom.NameVersion
+                    )
+                    .AsValue();
+            }
+        );
+        Method(
+            p,
+            "importNode",
+            1,
+            static (realm, self, arguments) =>
+            {
+                DocumentThis(self);
+                HtmlNode node = NodeArgument(arguments, 0, "importNode", "Document");
+                if (node is HtmlDocument)
+                    throw Of(realm)
+                        .Error(
+                            "NotSupportedError",
+                            "importNode",
+                            "Document",
+                            "The node provided is a document, which may not be imported."
+                        );
+                return Of(realm).Copy(node, Operations.ToBoolean(Argument(arguments, 1)));
+            }
+        );
+        Method(
+            p,
+            "adoptNode",
+            1,
+            static (realm, self, arguments) =>
+            {
+                DocumentThis(self);
+                HtmlNode node = NodeArgument(arguments, 0, "adoptNode", "Document");
+                if (node is HtmlDocument)
+                    throw Of(realm)
+                        .Error(
+                            "NotSupportedError",
+                            "adoptNode",
+                            "Document",
+                            "The node provided is of type '#document', which may not be adopted."
+                        );
+                node.ParentNode?.RemoveChild(node);
+                return arguments[0];
+            }
+        );
+        // The host does not say whether its window is in front: the page is taken to be, as visibilityState has it.
+        Method(p, "hasFocus", 0, static (_, _, _) => true);
+    }
+
+    private void AddDocumentType()
+    {
+        JsObject p = DocumentTypePrototype;
+        Getter(p, "name", static (_, self, _) => DoctypeThis(self).Name);
+        Getter(p, "publicId", static (_, self, _) => DoctypeThis(self).PublicId);
+        Getter(p, "systemId", static (_, self, _) => DoctypeThis(self).SystemId);
+    }
+
+    private static HtmlDocumentType DoctypeThis(JsValue self) =>
+        (self.ObjectOrNull as DomNode)?.Node as HtmlDocumentType ?? throw JsException.Type("Illegal invocation");
+
+    // A script element that a script makes runs once it is in the document.
+    private JsValue Made(HtmlElement element)
+    {
+        Heap.Allocate(SizeOf(element));
+        JsValue wrapped = Wrap(element);
+        if (element is { LocalName: "script", IsSvg: false })
+        {
+            DomNode script = This(wrapped);
+            script.IsUnstarted = script.ForcesAsync = true;
+        }
+        return wrapped;
+    }
+
+    // The html element's first child of these names: read often, so not looked for in the whole document.
+    private static HtmlElement? HeadOf(HtmlDocument document) => RootChild(document, "head", "head");
+
+    private static HtmlElement? BodyOf(HtmlDocument document) => RootChild(document, "body", "frameset");
+
+    private static HtmlElement? RootChild(HtmlDocument document, string name, string other)
+    {
+        if (document.DocumentElement is not { LocalName: "html" } root)
+            return null;
+        for (HtmlNode? node = root.FirstChild; node is not null; node = node.NextSibling)
+        {
+            Heap.Step();
+            if (node is HtmlElement element && (element.LocalName == name || element.LocalName == other))
+                return element;
+        }
+        return null;
+    }
+
+    private static HtmlElement? TitleOf(HtmlDocument document) =>
+        Elements(document).FirstOrDefault(element => element is { LocalName: "title", IsSvg: false });
+
+    // The first title element's text, its ASCII whitespace stripped and collapsed.
+    private static string Title(HtmlDocument document)
+    {
+        if (TitleOf(document) is not { } title)
+            return "";
+        string text = string.Join(' ', Words(TextContent(title).ToString()));
+        Heap.Allocate(Heap.StringBytes(text.Length));
+        return text;
+    }
+
+    private static JsValue SetTitle(Realm realm, JsValue self, ReadOnlySpan<JsValue> arguments)
+    {
+        HtmlDocument document = DocumentThis(self);
+        DomBindings dom = Of(realm);
+        string text = Text(realm, Argument(arguments, 0));
+        HtmlElement? title = TitleOf(document);
+        if (title is null)
+        {
+            if (HeadOf(document) is not { } head)
+                return JsValue.Undefined;
+            title = document.CreateElement("title");
+            Heap.Allocate(SizeOf(title));
+            head.AppendChild(title);
+        }
+        dom.ReplaceAll(title, text.Length == 0 ? null : dom.NewText(text));
+        return JsValue.Undefined;
+    }
+
+    // The DOM standard's valid element local name, as createElement checks it.
+    private static bool IsValidName(string name)
+    {
+        if (name.Length == 0 || name[0] is not ((>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or ':' or '_' or >= '\u0080'))
+            return false;
+        foreach (char c in name)
+            if (c is '\0' or ' ' or '\t' or '\n' or '\f' or '\r' or '/' or '>')
+                return false;
+        return true;
+    }
+
+    private static string AsciiLower(string text) =>
+        string.Create(
+            text.Length,
+            text,
+            static (span, source) =>
+            {
+                for (int i = 0; i < source.Length; i++)
+                    span[i] = source[i] is >= 'A' and <= 'Z' ? (char)(source[i] + 32) : source[i];
+            }
+        );
+}

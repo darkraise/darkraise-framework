@@ -10,6 +10,10 @@ public class MenuItem
     /// <summary>Paints the icon column in place of <see cref="Icon"/>; wins over it when both are set.</summary>
     public CustomIconPainter? CustomIcon { get; set; }
     public string? ShortcutText { get; set; }
+
+    /// <summary>Shown while the pointer rests on the enabled row in a <see cref="Menu"/> or <see cref="ContextMenu"/>
+    /// opened from a control, for text the row shortens; null shows none.</summary>
+    public string? Tooltip { get; set; }
     public ICommand? Command { get; set; }
     public object? CommandParameter { get; set; }
     public List<MenuItem> Children { get; } = [];

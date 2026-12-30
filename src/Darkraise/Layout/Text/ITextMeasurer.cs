@@ -1,3 +1,5 @@
+using Darkraise.Text.Fonts;
+
 namespace Darkraise.Layout.Text;
 
 /// <summary>
@@ -26,4 +28,15 @@ public interface ITextMeasurer
     /// <param name="metrics">The line metrics of the fonts the run used.</param>
     /// <exception cref="ArgumentException"><paramref name="caretOffsets"/> is shorter than <c>text.Length + 1</c>.</exception>
     void MeasureRun(FontHandle font, ReadOnlySpan<char> text, Span<float> caretOffsets, out FontLineMetrics metrics);
+
+    /// <summary>
+    /// Writes the outlines of a run of text set in one font, for text drawn as shapes, as an inline svg's is: in CSS pixels
+    /// from the start of its baseline, with y pointing down.
+    /// </summary>
+    /// <param name="font">A handle this measurer returned.</param>
+    /// <param name="text">The text.</param>
+    /// <param name="advances">How far each UTF-16 unit of the text advances, letter and word spacing included.</param>
+    /// <param name="sink">Receives the outlines, contour by contour.</param>
+    /// <returns>False when the measurer gives no outlines, the default: such text is not drawn.</returns>
+    bool TryWriteOutline(FontHandle font, string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink) => false;
 }

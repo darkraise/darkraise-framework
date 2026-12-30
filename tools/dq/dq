@@ -1,0 +1,74 @@
+#!/usr/bin/perl
+# dq: runs a heavy command (dotnet, native compilation, a test program) on a Windows dev host without starving the PC.
+#   tools/dq/dq [--limit SECONDS] [--builds] COMMAND ARGS...
+# One command at a time on the whole PC: the others wait here, on a lock beside the build slots of ~/bin/dotnet. A dotnet command
+# that builds, or any command with --builds, also waits until no other build is working: the slots are free, and every
+# VBCSCompiler, csc and ilc process has been quiet for a second. It never starts a VBCSCompiler of its own
+# (UseSharedCompilation=false) and leaves no build node behind. Everything runs on the last eight logical processors at
+# below-normal priority, in a Windows job of at most 64 processes at a time (DQ_MAXPROC to lower it): one more fails to start,
+# and all that is left ends with dq, however it ends. The commands and their times are in ~/bin/.dotnet-queue/dq.tsv.
+# Exit 75: the PC stayed busy for DQ_MAXWAIT seconds (default 420) and NOTHING was run; run the same command again.
+# Exit 76: nothing was run, because the job could not be made. Exit 124: the command passed its limit (default 540).
+use strict; use warnings;
+use Fcntl qw(:flock O_RDWR O_CREAT);
+use File::Basename; use File::Path qw(make_path); use Cwd qw(abs_path getcwd);
+
+my ($limit, $builds) = (540, 0);
+while (@ARGV && $ARGV[0] =~ /^--/) {
+    my $option = shift;
+    if ($option eq '--limit' && @ARGV && $ARGV[0] =~ /^[1-9][0-9]*$/) { $limit = shift }
+    elsif ($option eq '--builds') { $builds = 1 }
+    else { print STDERR "dq: unknown option or no value: $option\n"; exit 2 }
+}
+@ARGV or do { print STDERR "dq: no command\n"; exit 2 };
+my $bin  = dirname(abs_path($0));
+my $dir  = "$ENV{HOME}/bin/.dotnet-queue";
+make_path($dir);
+my $wait = $ENV{DQ_MAXWAIT} || 420;
+my $start = time;
+my $name = basename($ARGV[0]); $name =~ s/\.exe$//;
+my $verb = $name eq 'dotnet' ? ($ARGV[1] // '') : '';
+my $compiles = $builds || $verb =~ /^(?:build|publish|test|pack|run|msbuild|restore)$/;
+
+sub busy { print STDERR "dq: @_ after ${wait}s. Nothing was run: run the same command again.\n"; exit 75 }
+
+sysopen(my $lock, "$dir/dq.lock", O_RDWR | O_CREAT) or die "dq: $dir/dq.lock: $!";
+my $told = 0;
+until (flock($lock, LOCK_EX | LOCK_NB)) {
+    print STDERR "dq: another command is running, waiting in the queue\n" unless $told++;
+    busy('the queue was still busy') if time - $start >= $wait;
+    select(undef, undef, undef, 0.4 + rand 0.4);
+}
+if ($compiles) {
+    my $shown = 0;
+    while (1) {
+        my @held = grep {
+            my $f = "$dir/slot$_"; my $h;
+            -e $f && sysopen($h, $f, O_RDWR) && !flock($h, LOCK_EX | LOCK_NB)
+        } 1 .. 2;
+        last unless @held;
+        print STDERR "dq: another session is building, waiting for it\n" unless $shown++;
+        busy('another session was still building') if time - $start >= $wait;
+        select(undef, undef, undef, 1.5);
+    }
+}
+chomp(my $winpid = do { open(my $p, '<', "/proc/$$/winpid") or die "dq: no winpid"; <$p> });
+chomp(my $ps1 = `cygpath -w "$bin/gate.ps1"`);
+chomp(my $store = `cygpath -w "$dir"`);
+my $left = $wait - (time - $start); $left = 1 if $left < 1;
+my $most = $ENV{DQ_MAXPROC} || 64;
+my $gate = system('pwsh', '-NoProfile', '-File', $ps1, $winpid, $compiles ? $left : 0, $most, $store) >> 8;
+if ($gate == 76) { print STDERR "dq: nothing was run, because the limit on processes could not be set\n"; exit 76 }
+$gate == 0 or busy('the compiler of another session was still working');
+
+$ENV{MSBUILDDISABLENODEREUSE} = 1; $ENV{DOTNET_CLI_USE_MSBUILD_SERVER} = 0; $ENV{UseSharedCompilation} = 'false';
+$ENV{DOTNET_QUEUE_MAXWAIT} = 100000;
+my $began = time;
+my $rc = system('timeout', '-k', '10', $limit, @ARGV);
+my $code = $rc == -1 ? 127 : $rc & 127 ? 128 + ($rc & 127) : $rc >> 8;
+if (open(my $log, '>>', "$dir/dq.tsv")) {
+    my @t = localtime $began;
+    printf $log "%02d:%02d:%02d\twaited %ds\tran %ds\texit %d\t%s\t%s\n", @t[2, 1, 0], $began - $start, time - $began, $code, getcwd(), "@ARGV";
+}
+print STDERR "dq: stopped after its limit of ${limit}s\n" if $code == 124;
+exit $code;

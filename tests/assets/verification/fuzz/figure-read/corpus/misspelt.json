@@ -1,0 +1,1 @@
+{ "dlender": 1, "views": { "metresPerDot": 0.01, "groundRow": 60 }, "parts": [ { "name": "a", "shape": "loft", "rovs": {} } ] }

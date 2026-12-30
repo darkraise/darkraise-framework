@@ -249,9 +249,9 @@ public class WindowInactiveTests
         Press(bar, x, y);
         Assert.Equal(2, bar.NativeFocusGrabsForTest);
 
-        // The field's border is the page's, not the editor's: the page takes the characters itself then.
+        // The field's border is the page's, not the editor's, but a press on it goes on in the open editor.
         Press(bar, (int)field.X, (int)field.Y);
-        Assert.Same(web.View, bar.FocusedControl);
+        Assert.IsType<TextBox>(bar.FocusedControl);
         Assert.Equal(3, bar.NativeFocusGrabsForTest);
     }
 
@@ -398,13 +398,13 @@ public class WindowInactiveTests
         using var web = new WebViewHarness();
         var bar = new Bar();
         Host(bar, web.View);
-        web.Load("<input id=t><div style='height: 3000px'></div>");
+        web.Load("<input id=t><script>setTimeout(() => document.querySelector('#t').remove(), 100)</script>");
         Assert.True(web.View.FocusElement("#t"));
         web.Settle();
         Assert.IsType<TextBox>(bar.FocusedControl);
         int grabs = bar.NativeFocusGrabsForTest;
 
-        web.Wheel((10, 90), -120); // the wheel scrolls a window without activating it
+        web.Run(TimeSpan.FromMilliseconds(200)); // a page's script runs in a window that is not active
 
         Assert.Same(web.View, bar.FocusedControl);
         Assert.Equal(grabs, bar.NativeFocusGrabsForTest);

@@ -116,6 +116,7 @@ public partial class ContainerControl : Control
         PendingHostLayout.Clear(this);
         RequestHostLayoutIfNeeded();
         InvalidateHostWhole();
+        Automation.Providers.AutomationEvents.ChildrenChanged(this);
     }
 
     private void Attach(Control child)
@@ -164,6 +165,7 @@ public partial class ContainerControl : Control
         PendingHostLayout.Clear(this);
         RequestHostLayoutIfNeeded();
         InvalidateHostWhole();
+        Automation.Providers.AutomationEvents.ChildrenChanged(this);
     }
 
     /// <summary>
@@ -199,11 +201,13 @@ public partial class ContainerControl : Control
         PendingHostLayout.Clear(this);
         RequestHostLayoutIfNeeded();
         InvalidateHostWhole();
+        Automation.Providers.AutomationEvents.ChildrenChanged(this);
     }
 
     private void RemoveAndDispose(Control child)
     {
         ReleaseFocusWithin(child);
+        ReleaseCaptureWithin(child);
         _children.Remove(child);
         InvalidatePaintSummary();
 
@@ -350,6 +354,7 @@ public partial class ContainerControl : Control
         PropagateDetach(child);
         child.Parent = null;
         InvalidateHostWhole();
+        Automation.Providers.AutomationEvents.ChildrenChanged(this);
     }
 
     /// <summary>
@@ -366,6 +371,20 @@ public partial class ContainerControl : Control
             {
                 router!.FocusMayBeLost();
                 router.SetFocus(null);
+                return;
+            }
+        }
+    }
+
+    // A disposed control must not keep the mouse. One that is only moved does: it may be in the middle of its drag.
+    private void ReleaseCaptureWithin(Control subtree)
+    {
+        var router = (this as Window ?? OwnerWindow ?? FindOwnerWindow())?.InputRouter;
+        for (var control = router?.CapturedControl; control is not null; control = control.Parent)
+        {
+            if (ReferenceEquals(control, subtree))
+            {
+                router!.ReleaseCapture();
                 return;
             }
         }
@@ -457,6 +476,7 @@ public partial class ContainerControl : Control
             foreach (var child in children)
                 RefreshThemeTree(child);
         }
+        root.RunTokenBindings();
     }
 
     /// <summary>

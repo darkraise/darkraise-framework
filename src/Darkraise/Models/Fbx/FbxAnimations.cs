@@ -23,8 +23,14 @@ internal sealed class FbxAnimations(
     // A held key's value is kept until just before the next key, where the next value starts.
     private const double StepGap = 1e-4;
 
+    // What a channel takes beside its samples: itself, and the heads of its arrays.
+    private const long ChannelBytes = 160;
+
     private static readonly string[] Properties = ["Lcl Translation", "Lcl Rotation", "Lcl Scaling"];
 
+    // One curve node may move many nodes and one curve serve many curve nodes: each is read and charged once.
+    private readonly Dictionary<long, FbxCurve?> _curves = [];
+    private readonly Dictionary<long, Track> _tracks = [];
     private bool _notedProperty;
 
     /// <summary>The clips, and the nodes they move.</summary>
@@ -68,16 +74,17 @@ internal sealed class FbxAnimations(
             start = Math.Min(start, first);
 
             var channels = new List<AnimationChannel>();
-            foreach ((long model, int node) in nodeOf.OrderBy(pair => pair.Value))
+            HashSet<long> moved = [.. layers.SelectMany(layer => layer.Tracks.Keys).Select(key => key.Model)];
+            foreach ((long model, int node) in nodeOf.Where(pair => moved.Contains(pair.Key)).OrderBy(pair => pair.Value))
             {
-                if (!layers.Any(layer => layer.Tracks.Keys.Any(key => key.Model == model)))
-                    continue;
+                cancellationToken.ThrowIfCancellationRequested();
                 animated.Add(node);
                 channels.AddRange(Sample(document.Objects[model], node, layers, start, last));
             }
 
             foreach ((int node, FbxMorphs morphs) in morphNodes)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (SampleWeights(node, morphs, layers, start, last) is { } weights)
                     channels.Add(weights);
             }
@@ -92,11 +99,13 @@ internal sealed class FbxAnimations(
     private List<Layer> ReadLayers(FbxObject stack, Dictionary<long, int> nodeOf)
     {
         var layers = new List<Layer>();
+        // One that is linked more than once counts once.
+        var seen = new HashSet<long>();
         foreach (
             FbxObject layer in document
                 .ChildrenOf(stack.Id)
                 .Select(link => link.Child)
-                .Where(child => child.Type == "AnimationLayer")
+                .Where(child => child.Type == "AnimationLayer" && seen.Add(child.Id))
         )
         {
             FbxProperties properties = layer.Properties;
@@ -116,10 +125,15 @@ internal sealed class FbxAnimations(
             {
                 foreach ((FbxObject target, string? property) in document.ParentsOf(curveNode.Id))
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     if (target is { Type: "Deformer", Subclass: "BlendShapeChannel" })
                     {
                         if (property == "DeformPercent" && ShapeCurve(curveNode) is { } curve)
+                        {
+                            budget.BufferBytes(64);
                             read.Shapes[target.Id] = curve;
+                        }
+
                         continue;
                     }
 
@@ -131,12 +145,14 @@ internal sealed class FbxAnimations(
                         if (!_notedProperty)
                             note(
                                 ModelLoadNoteKind.SkippedAnimation,
-                                $"Animation of '{property}' was not loaded; only translation, rotation and scale are."
+                                $"Animation of '{ModelNotes.Short(property)}' was not loaded; only translation, rotation and scale are."
                             );
                         _notedProperty = true;
                         continue;
                     }
 
+                    // Any number of layers may hold one curve node, and it may move any number of nodes.
+                    budget.BufferBytes(64);
                     read.Tracks[(target.Id, path)] = ReadTrack(curveNode);
                 }
             }
@@ -151,8 +167,18 @@ internal sealed class FbxAnimations(
         document
             .ChildrenOf(curveNode.Id)
             .Where(link => link.Child.Type == "AnimationCurve")
-            .Select(link => FbxCurve.Read(link.Child.Node))
+            .Select(link => Curve(link.Child))
             .FirstOrDefault(curve => curve is not null);
+
+    private FbxCurve? Curve(FbxObject curve)
+    {
+        if (_curves.TryGetValue(curve.Id, out FbxCurve? known))
+            return known;
+        cancellationToken.ThrowIfCancellationRequested();
+        // A time, a value, flags, two slopes and two weights a key.
+        budget.BufferBytes(FbxCurve.KeysOf(curve.Node) * 32L);
+        return _curves[curve.Id] = FbxCurve.Read(curve.Node);
+    }
 
     // One weights channel for a node: every target's percent at the times any of their curves has a key, over 100.
     private AnimationChannel? SampleWeights(int node, FbxMorphs morphs, List<Layer> layers, double start, double end)
@@ -165,7 +191,7 @@ internal sealed class FbxAnimations(
             return null;
         List<double> times = SampleTimes(curves, start, end);
         int targets = morphs.Channels.Count;
-        budget.BufferBytes(times.Count * (4L + (4L * targets)));
+        budget.BufferBytes(ChannelBytes + (times.Count * (4L + (4L * targets))));
         var timeline = new float[times.Count];
         var values = new float[times.Count * targets];
         for (int i = 0; i < times.Count; i++)
@@ -196,6 +222,8 @@ internal sealed class FbxAnimations(
 
     private Track ReadTrack(FbxObject curveNode)
     {
+        if (_tracks.TryGetValue(curveNode.Id, out Track? known))
+            return known;
         var curves = new FbxCurve?[3];
         foreach ((FbxObject curve, string? property) in document.ChildrenOf(curveNode.Id))
         {
@@ -207,7 +235,7 @@ internal sealed class FbxAnimations(
                 _ => -1,
             };
             if (curve.Type == "AnimationCurve" && axis >= 0)
-                curves[axis] = FbxCurve.Read(curve.Node);
+                curves[axis] = Curve(curve);
         }
 
         var defaults = new Vector3(
@@ -215,20 +243,22 @@ internal sealed class FbxAnimations(
             (float)curveNode.Properties.Number("d|Y", 0),
             (float)curveNode.Properties.Number("d|Z", 0)
         );
-        return new Track(curves, defaults);
+        return _tracks[curveNode.Id] = new Track(curves, defaults);
     }
 
     private IEnumerable<AnimationChannel> Sample(FbxObject model, int node, List<Layer> layers, double start, double end)
     {
         List<double> times = SampleTimes(
             layers
-                .SelectMany(layer => layer.Tracks)
-                .Where(track => track.Key.Model == model.Id)
-                .SelectMany(track => track.Value.Curves),
+                .SelectMany(layer =>
+                    Enumerable.Range(0, Properties.Length).Select(path => layer.Tracks.GetValueOrDefault((model.Id, path)))
+                )
+                .OfType<Track>()
+                .SelectMany(track => track.Curves),
             start,
             end
         );
-        budget.BufferBytes(times.Count * 44L);
+        budget.BufferBytes((3 * ChannelBytes) + (times.Count * 44L));
         var timeline = new float[times.Count];
         var translations = new float[times.Count * 3];
         var rotations = new float[times.Count * 4];
@@ -284,32 +314,54 @@ internal sealed class FbxAnimations(
     // when it holds the next value), and a 1/30 s grid where a curve is cubic.
     private List<double> SampleTimes(IEnumerable<FbxCurve> curves, double start, double end)
     {
-        var times = new SortedSet<double> { start, end };
-        bool cubic = false;
-        foreach (FbxCurve curve in curves)
+        FbxCurve[] sampled = [.. curves];
+        long keys = sampled.Sum(curve => (long)curve.Times.Count);
+        long steps = sampled.Any(curve => curve.HasCubic) ? Math.Max((long)Math.Ceiling((end - start) * SampleRate), 1) : 1;
+        long most = 2 + (2 * keys) + (steps - 1);
+        budget.BufferBytes(most * sizeof(double));
+        ModelBudget.Check(most, Array.MaxLength, "samples of one node");
+        var times = new List<double>((int)most) { start, end };
+        foreach (FbxCurve curve in sampled)
         {
-            budget.BufferBytes(curve.Times.Count * 16L);
             for (int key = 0; key < curve.Times.Count; key++)
             {
-                times.Add(curve.Times[key]);
+                HearStop(key);
+                Add(curve.Times[key]);
                 if (key + 1 < curve.Times.Count && curve.HoldsNext(key))
-                    times.Add(Math.Min(curve.Times[key + 1], curve.Times[key] + StepGap));
+                    Add(Math.Min(curve.Times[key + 1], curve.Times[key] + StepGap));
                 else if (key + 1 < curve.Times.Count && curve.IsHeld(key))
-                    times.Add(Math.Max(curve.Times[key], curve.Times[key + 1] - StepGap));
+                    Add(Math.Max(curve.Times[key], curve.Times[key + 1] - StepGap));
             }
-
-            cubic |= curve.HasCubic;
         }
 
-        if (cubic)
+        for (long step = 1; step < steps; step++)
         {
-            long steps = (long)Math.Ceiling((end - start) * SampleRate);
-            budget.BufferBytes(steps * 16);
-            for (long step = 1; step < steps; step++)
-                times.Add(start + step / SampleRate);
+            HearStop(step);
+            Add(start + (step / SampleRate));
         }
 
-        return [.. times.Where(time => time >= start && time <= end)];
+        times.Sort();
+        int kept = 1;
+        for (int i = 1; i < times.Count; i++)
+        {
+            if (times[i] != times[kept - 1])
+                times[kept++] = times[i];
+        }
+
+        times.RemoveRange(kept, times.Count - kept);
+        return times;
+
+        void Add(double time)
+        {
+            if (time >= start && time <= end)
+                times.Add(time);
+        }
+
+        void HearStop(long at)
+        {
+            if ((at & 0xFFFF) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+        }
     }
 
     private static Vector3 Blend(long model, int path, List<Layer> layers, double time, Vector3 value)

@@ -1,0 +1,4 @@
+{ "dlender": 1, "views": { "metresPerDot": 0.01, "groundRow": 200 }, "parts": [
+{ "name": "sack", "shape": "loft", "columns": 40, "steps": 24,
+  "rows": { "100": [-16, 16, -14, 14], "150": [-22, 22, -18, 18] },
+  "modifiers": [{ "kind": "crease", "line": [[-20, null, 118], [0, null, 126], [20, null, 122]], "width": 3, "by": -2 }] } ] }

@@ -13,7 +13,10 @@ public static partial class GitBranching
         RepositoryLayout layout,
         RebaseRequest request,
         CancellationToken cancellationToken = default
-    )
+    ) => WriteAsync(runner, layout, Arguments(request), cancellationToken);
+
+    // The command RebaseAsync runs for request.
+    public static IReadOnlyList<string> Arguments(RebaseRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrEmpty(request.Upstream);
@@ -28,7 +31,7 @@ public static partial class GitBranching
         }
         arguments.Add("--end-of-options");
         arguments.Add(request.Upstream);
-        return WriteAsync(runner, layout, arguments, cancellationToken);
+        return arguments;
     }
 
     public static Task<GitOperationResult> ResetAsync(
@@ -37,7 +40,10 @@ public static partial class GitBranching
         string target,
         ResetMode mode,
         CancellationToken cancellationToken = default
-    )
+    ) => WriteAsync(runner, layout, ResetArguments(target, mode), cancellationToken);
+
+    // The command ResetAsync runs.
+    public static IReadOnlyList<string> ResetArguments(string target, ResetMode mode)
     {
         ArgumentException.ThrowIfNullOrEmpty(target);
         var flag = mode switch
@@ -48,6 +54,6 @@ public static partial class GitBranching
             _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, null),
         };
         // The trailing "--" keeps a target that is also a file name from being read as a path.
-        return WriteAsync(runner, layout, ["reset", "-q", flag, "--end-of-options", target, "--"], cancellationToken);
+        return ["reset", "-q", flag, "--end-of-options", target, "--"];
     }
 }

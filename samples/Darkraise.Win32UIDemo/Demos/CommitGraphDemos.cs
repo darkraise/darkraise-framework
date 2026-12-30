@@ -1,7 +1,9 @@
 namespace Darkraise.Win32UIDemo.Demos;
 
+using System.Globalization;
 using Darkraise.Git.Graph;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
 using static Darkraise.Win32UIDemo.ComponentDemos;
@@ -44,6 +46,29 @@ internal static class CommitGraphDemos
         graph.InvalidateDecorations();
         """;
 
+    private const string PeopleAndDatesCode = """
+        // One person looks the same here and in an Avatar with UseIdentityColor and the same IdentityKey.
+        graph.AvatarLookFor = row => new AvatarLook(InitialsOf(row.Author), row.Author.ToLowerInvariant());
+
+        // Ages instead of dates, the exact time in a tool tip over the date's text.
+        graph.DateFormatter = when => Age(now - when);
+        graph.DateTooltipFor = row => row.When.ToString("dddd, d MMMM yyyy HH:mm zzz", CultureInfo.InvariantCulture);
+
+        // The ages move with the clock: take every one from the same "now", then repaint.
+        now = DateTimeOffset.Now;
+        graph.InvalidateDecorations();
+        """;
+
+    private const string BadgeIconsCode = """
+        // One icon per kind of ref badge; null draws none. Without the hook the graph uses its own icons.
+        graph.BadgeIconFor = kind => kind switch
+        {
+            RefBadgeKind.LocalBranch or RefBadgeKind.CurrentBranch => IconKind.GitBranch,
+            RefBadgeKind.Tag => IconKind.Bookmark,
+            _ => null,
+        };
+        """;
+
     private const string FlatCode = """
         var graph = new CommitGraph
         {
@@ -54,6 +79,14 @@ internal static class CommitGraphDemos
                 ? new CommitGraphBadge("Verified", tokens.Success.Base, "Good signature", IconKind.ShieldCheck)
                 : null,
         };
+        """;
+
+    private const string StashCode = """
+        // A stash row goes above its base; its lane parent is the next stash on that base, so they share one lane.
+        var rows = LaneLayoutBuilder.Compute([("s0", ["s1"]), ("s1", ["c9"]), .. commits]);
+        new CommitGraphRow(stash.Sha, ..., [new RefBadge("stash@{0}", RefBadgeKind.Stash, -1)], IsHead: false, IsStash: true);
+
+        graph.RevealMargin = 2;   // a row selected by code or the keyboard keeps two rows beyond it
         """;
 
     private sealed record SampleCommit(string Sha, string Subject, string Author, string[] Parents, RefBadge[] Badges);
@@ -71,6 +104,9 @@ internal static class CommitGraphDemos
                     BuildDefault(),
                     BuildPalette(),
                     BuildDecorations(),
+                    BuildPeopleAndDates(),
+                    BuildBadgeIcons(),
+                    BuildStashes(),
                     BuildFlat()
                 )
         );
@@ -133,9 +169,29 @@ internal static class CommitGraphDemos
         return commits.ToArray();
     }
 
-    private static CommitGraphRow[] Rows()
+    private static Control BuildStashes()
     {
-        var commits = Commits();
+        SampleCommit[] stashes =
+        [
+            new("s0", "half-done rename", "Ada Lovelace", ["s1"], [new RefBadge("stash@{0}", RefBadgeKind.Stash, -1)]),
+            new("s1", "fix: sidebar width", "Ada Lovelace", ["c9"], [new RefBadge("stash@{1}", RefBadgeKind.Stash, -1)]),
+        ];
+        var rows = Rows([.. stashes, .. Commits()]);
+        for (var i = 0; i < stashes.Length; i++)
+            rows[i] = rows[i] with { IsStash = true, IsHead = false };
+        var graph = new CommitGraph
+        {
+            Height = 220,
+            RevealMargin = 2,
+            Rows = rows,
+        };
+        return Section("Stash rows (IsStash) and RevealMargin", StashCode, graph);
+    }
+
+    private static CommitGraphRow[] Rows() => Rows(Commits());
+
+    private static CommitGraphRow[] Rows(SampleCommit[] commits)
+    {
         var layout = LaneLayoutBuilder.Compute(commits.Select(commit => (commit.Sha, (IReadOnlyList<string>)commit.Parents)));
         var start = new DateTimeOffset(2026, 10, 5, 18, 0, 0, TimeSpan.FromHours(7));
         return commits
@@ -217,7 +273,7 @@ internal static class CommitGraphDemos
     }
 
     // A diagonal two-colour gradient per author, so a painted avatar is easy to tell from the initial it replaces.
-    private static ImageSource Avatar(byte red, byte green, byte blue)
+    private static ImageSource Picture(byte red, byte green, byte blue)
     {
         const int size = 32;
         var rgb = new byte[size * size * 3];
@@ -235,15 +291,84 @@ internal static class CommitGraphDemos
         return ImageSource.FromBytes(PngEncoder.EncodeRgb(rgb, size, size))!;
     }
 
+    private static Control BuildPeopleAndDates()
+    {
+        var rows = Rows();
+        // A fixed clock, so two captures of the page are the same.
+        var now = rows[0].When.AddMinutes(20);
+        var graph = new CommitGraph
+        {
+            Height = 220,
+            MeasureColumns = true,
+            Rows = rows,
+            AvatarLookFor = row => new AvatarLook(InitialsOf(row.Author), row.Author.ToLowerInvariant()),
+            DateFormatter = when => Age(now - when),
+            DateTooltipFor = row => row.When.ToString("dddd, d MMMM yyyy HH:mm zzz", CultureInfo.InvariantCulture),
+        };
+        var people = new Inline { Gap = StackGap.Sm };
+        foreach (var author in rows.Select(row => row.Author).Distinct())
+            people.Add(
+                new Avatar
+                {
+                    Initials = InitialsOf(author),
+                    IdentityKey = author.ToLowerInvariant(),
+                    UseIdentityColor = true,
+                    Size = Avatar.AvatarSize.Sm,
+                }
+            );
+        var later = new Button { Text = "One hour later", Variant = ButtonVariant.Secondary };
+        later.Click += () =>
+        {
+            now = now.AddHours(1);
+            graph.InvalidateDecorations();
+        };
+        var note = new Label { Text = "Rest the pointer on a date for the exact time.", TextColor = ThemeColor.Muted };
+        return Section(
+            "Identity avatars, ages and date tool tips (AvatarLookFor, DateFormatter, DateTooltipFor)",
+            PeopleAndDatesCode,
+            graph,
+            people,
+            later,
+            note
+        );
+    }
+
+    private static Control BuildBadgeIcons()
+    {
+        var graph = new CommitGraph
+        {
+            Height = 220,
+            Rows = Rows(),
+            BadgeIconFor = kind =>
+                kind switch
+                {
+                    RefBadgeKind.LocalBranch or RefBadgeKind.CurrentBranch => IconKind.GitBranch,
+                    RefBadgeKind.Tag => IconKind.Bookmark,
+                    _ => null,
+                },
+        };
+        return Section("Ref badge icons (BadgeIconFor)", BadgeIconsCode, graph);
+    }
+
+    private static string InitialsOf(string name) =>
+        string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(word => word[0]));
+
+    private static string Age(TimeSpan age) =>
+        age.TotalHours < 1 ? $"{(int)age.TotalMinutes} minutes ago"
+        : age.TotalHours < 2 ? "1 hour ago"
+        : age.TotalDays < 1 ? $"{(int)age.TotalHours} hours ago"
+        : age.TotalDays < 2 ? "1 day ago"
+        : $"{(int)age.TotalDays} days ago";
+
     private static Control BuildDecorations()
     {
         var rows = Rows();
-        var avatars = new Dictionary<string, ImageSource> { ["Ada Lovelace"] = Avatar(214, 92, 120) };
+        var avatars = new Dictionary<string, ImageSource> { ["Ada Lovelace"] = Picture(214, 92, 120) };
         var later = new Dictionary<string, ImageSource>
         {
-            ["Grace Hopper"] = Avatar(70, 130, 220),
-            ["Alan Turing"] = Avatar(60, 170, 110),
-            ["Linus Torvalds"] = Avatar(230, 170, 50),
+            ["Grace Hopper"] = Picture(70, 130, 220),
+            ["Alan Turing"] = Picture(60, 170, 110),
+            ["Linus Torvalds"] = Picture(230, 170, 50),
         };
         var graph = new CommitGraph
         {

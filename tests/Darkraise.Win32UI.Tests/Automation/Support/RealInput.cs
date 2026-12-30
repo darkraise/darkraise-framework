@@ -25,7 +25,8 @@ public sealed class RealInputFactAttribute : FactAttribute
 /// <summary>Stands in for the real sink while real input is not allowed: a test that reaches it fails.</summary>
 internal sealed class RefusingInputSink : InputSink
 {
-    internal const string Message = "This test sends real input: record it with RecordingInputSink, or make the test a [RealInputFact].";
+    internal const string Message =
+        "This test sends real input: record it with RecordingInputSink, or make the test a [RealInputFact].";
 
     [ModuleInitializer]
     internal static void Install()

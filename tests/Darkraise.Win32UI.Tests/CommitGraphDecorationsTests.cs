@@ -458,6 +458,27 @@ public sealed class CommitGraphDecorationsTests
         Assert.Equal(shown ? 1 : 0, ctx.Rects.Count(r => r.Op == "StrokePath" && r.Color == muted));
     }
 
+    // 300 px hold the SHA and the date but not the author, 200 px the date alone.
+    [Theory]
+    [InlineData(300, 3)]
+    [InlineData(200, 2)]
+    public void The_subject_takes_the_room_of_the_columns_a_narrow_list_drops(int width, int texts)
+    {
+        var graph = new CommitGraph { Rows = [Row(0) with { Refs = [] }] };
+        graph.ArrangeOverride(new Rectangle(0, 0, width, 220));
+        var ctx = new RecordingDrawingContext();
+
+        graph.PaintForTest(ctx);
+
+        var subject = Assert.Single(ctx.Texts, x => x.Text == "plain subject 0");
+        Assert.Equal(texts, ctx.Texts.Count);
+        Assert.True(subject.W >= 30f, $"the subject has {subject.W} px");
+        Assert.All(
+            ctx.Texts.Where(x => x != subject),
+            x => Assert.True(subject.X + subject.W <= x.X, $"the subject runs into {x.Text}")
+        );
+    }
+
     [Fact]
     public void An_icon_badge_paints_its_icon_without_text_or_frame()
     {

@@ -324,6 +324,78 @@ public sealed class GitStagingTests : IDisposable
         Assert.Equal("", await _environment.GitAsync(repository, "stash", "list"));
     }
 
+    // The host's copy of the index with every intent-to-add entry added for real, as a reset backup builds it.
+    private async Task<string> IndexCopyWithIntentToAddAddedAsync(string repository, string path)
+    {
+        var copy = Path.Combine(_environment.CreateDirectory("index-copy"), "index");
+        File.Copy(Path.Combine(repository, ".git", "index"), copy);
+        var added = await _environment.Runner.RunAsync(
+            new GitInvocation(repository, ["-c", "core.splitIndex=false", "add", "--", path]) { IsRead = false, IndexFile = copy }
+        );
+        Assert.True(added.Success, added.StandardError);
+        return copy;
+    }
+
+    [Fact]
+    public async Task A_snapshot_from_another_index_holds_its_intent_to_add_files_and_leaves_the_real_index_alone()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "f.txt", "1\n", "base");
+        await WriteAsync(repository, "f.txt", "1 changed\n");
+        await WriteAsync(repository, "new.txt", "new\n");
+        await _environment.GitAsync(repository, "add", "-N", "--", "new.txt");
+        var layout = await LayoutAsync(repository);
+        var realIndex = Path.Combine(repository, ".git", "index");
+        var before = await File.ReadAllBytesAsync(realIndex);
+        var copy = await IndexCopyWithIntentToAddAddedAsync(repository, "new.txt");
+
+        var snapshot = await GitStaging.CreateSnapshotAsync(_environment.Runner, layout, copy);
+
+        Assert.Matches("^[0-9a-f]{40}$", snapshot);
+        Assert.Equal("new", await _environment.GitAsync(repository, "show", $"{snapshot}:new.txt"));
+        Assert.Equal("1 changed", await _environment.GitAsync(repository, "show", $"{snapshot}:f.txt"));
+        Assert.Equal(before, await File.ReadAllBytesAsync(realIndex));
+        Assert.Equal("", await _environment.GitAsync(repository, "stash", "list"));
+    }
+
+    [Fact]
+    public async Task A_snapshot_from_a_copied_split_index_leaves_the_git_dir_index_files_as_they_were()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.GitAsync(repository, "config", "core.splitIndex", "true");
+        await _environment.GitAsync(repository, "config", "splitIndex.sharedIndexExpire", "now");
+        await _environment.CommitFileAsync(repository, "f.txt", "1\n", "base");
+        await _environment.CommitFileAsync(repository, "g.txt", "1\n", "second");
+        await WriteAsync(repository, "f.txt", "1 changed\n");
+        await WriteAsync(repository, "new.txt", "new\n");
+        await _environment.GitAsync(repository, "add", "-N", "--", "new.txt");
+        var layout = await LayoutAsync(repository);
+        var gitDirectory = Path.Combine(repository, ".git");
+        var before = IndexFiles(gitDirectory);
+        Assert.Contains(before.Keys, name => name.StartsWith("sharedindex.", StringComparison.Ordinal));
+        var copy = await IndexCopyWithIntentToAddAddedAsync(repository, "new.txt");
+
+        var snapshot = await GitStaging.CreateSnapshotAsync(_environment.Runner, layout, copy);
+
+        Assert.Equal("new", await _environment.GitAsync(repository, "show", $"{snapshot}:new.txt"));
+        var after = IndexFiles(gitDirectory);
+        Assert.Equal(before.Keys.Order(), after.Keys.Order());
+        foreach (var (name, content) in before)
+            Assert.True(content == after[name], name);
+        var status = await _environment.GitAsync(repository, "status", "--porcelain");
+        Assert.Contains(" M f.txt", status);
+        Assert.Contains(" A new.txt", status);
+    }
+
+    // The real index and its shared index files, by name, with their bytes in hex. Not their write times: git
+    // freshens a shared index's time whenever it reads the split index that names it.
+    private static Dictionary<string, string> IndexFiles(string gitDirectory) =>
+        Directory
+            .EnumerateFiles(gitDirectory)
+            .Select(file => (Name: Path.GetFileName(file), Path: file))
+            .Where(file => file.Name == "index" || file.Name.StartsWith("sharedindex.", StringComparison.Ordinal))
+            .ToDictionary(file => file.Name, file => Convert.ToHexString(File.ReadAllBytes(file.Path)));
+
     [Fact]
     public async Task Discarding_a_submodule_path_leaves_the_submodule_files_alone_with_submodule_recurse()
     {

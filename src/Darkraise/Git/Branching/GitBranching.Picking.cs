@@ -13,7 +13,10 @@ public static partial class GitBranching
         IReadOnlyList<string> shas,
         bool noCommit,
         CancellationToken cancellationToken = default
-    )
+    ) => WriteAsync(runner, layout, CherryPickArguments(shas, noCommit), cancellationToken);
+
+    // The command CherryPickAsync runs.
+    public static IReadOnlyList<string> CherryPickArguments(IReadOnlyList<string> shas, bool noCommit)
     {
         RequireCommits(shas);
         var arguments = new List<string> { "cherry-pick" };
@@ -21,7 +24,7 @@ public static partial class GitBranching
             arguments.Add("--no-commit");
         arguments.Add("--end-of-options");
         arguments.AddRange(shas);
-        return WriteAsync(runner, layout, arguments, cancellationToken);
+        return arguments;
     }
 
     // Reverts in the order given, so pass the newest commit first to undo a run of commits.
@@ -31,7 +34,10 @@ public static partial class GitBranching
         IReadOnlyList<string> shas,
         bool noCommit,
         CancellationToken cancellationToken = default
-    )
+    ) => WriteAsync(runner, layout, RevertArguments(shas, noCommit), cancellationToken);
+
+    // The command RevertAsync runs.
+    public static IReadOnlyList<string> RevertArguments(IReadOnlyList<string> shas, bool noCommit)
     {
         RequireCommits(shas);
         var arguments = new List<string> { "revert", "--no-edit" };
@@ -39,7 +45,7 @@ public static partial class GitBranching
             arguments.Add("--no-commit");
         arguments.Add("--end-of-options");
         arguments.AddRange(shas);
-        return WriteAsync(runner, layout, arguments, cancellationToken);
+        return arguments;
     }
 
     private static void RequireCommits(IReadOnlyList<string> shas)

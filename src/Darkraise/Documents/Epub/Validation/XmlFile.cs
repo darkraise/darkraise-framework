@@ -2,7 +2,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
-using Darkraise.Text.Html;
+using Darkraise.Text.Html.Parsing;
 
 namespace Darkraise.Documents.Epub.Validation;
 
@@ -145,9 +145,9 @@ internal sealed partial class XmlFile
     {
         private static readonly byte[] s_entities = Encoding.UTF8.GetBytes(
             string.Concat(
-                HtmlEntities
-                    .Xhtml.Where(name => name is not ("lt" or "gt" or "amp" or "quot"))
-                    .Select(name => $"<!ENTITY {name} \"&#{(int)HtmlEntities.All[name][0]};\">")
+                XhtmlEntities
+                    .Names.Where(name => name is not ("lt" or "gt" or "amp" or "quot"))
+                    .Select(name => $"<!ENTITY {name} \"&#{(int)NamedReferences.Texts[name][0]};\">")
             )
         );
 

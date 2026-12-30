@@ -1,0 +1,5 @@
+Baseline, the old job "windows" on this branch: run 52045561627, commit 6137e5081
+Started 2026-12-27 02:38 UTC by approval 3 (windows=true bench_rows=baseline).
+
+The dispatch call answered with this id (return_run_details=true, gh 2.106.1).
+"gh run view 52045561627" answered at once, about one second after the run was made: status queued, the right commit.

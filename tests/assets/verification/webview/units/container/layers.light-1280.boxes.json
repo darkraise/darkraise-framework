@@ -1,0 +1,19 @@
+{
+  "page": "units/container/layers.html",
+  "variant": "light-1280",
+  "chrome": "150.0.7871.124",
+  "viewport": [1280,800],
+  "colorScheme": "light",
+  "scripts": false,
+  "scroll": [0,0],
+  "elements": [
+    {"path":"/html[1]","box":[0,0,1280,81]},
+    {"path":"/html[1]/body[1]","box":[8,8,1264,65]},
+    {"path":"/html[1]/body[1]/div[1]","box":[8,8,400,46]},
+    {"path":"/html[1]/body[1]/div[1]/div[1]","box":[28,11,110,40],"lines":1},
+    {"path":"/html[1]/body[1]/div[1]/div[1]/b[1]","box":[33,32,120,30],"lines":1},
+    {"path":"/html[1]/body[1]/div[2]","box":[11,57,1258,16],"lines":1},
+    {"path":"/html[1]/body[1]/div[2]/b[1]","box":[75.02,57,64.02,16],"lines":1}
+  ],
+  "probes": []
+}

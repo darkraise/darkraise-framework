@@ -194,6 +194,51 @@ public sealed class PingWatcherTests
         await UntilAsync(() => IsDisposed(source));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_ping_that_cannot_be_sent_counts_as_lost_and_the_watcher_goes_on(bool refusedByThePlatform)
+    {
+        Exception failure = refusedByThePlatform
+            ? new PlatformNotSupportedException("No ping here.")
+            : new PingException("The network is down.");
+        var clock = new ManualClock();
+        using var watcher = new PingWatcher(new PingWatcherOptions { IntervalMs = 1000 }, (_, _) => throw failure, clock);
+
+        await watcher.StartAsync(Target);
+        for (var sent = 1; sent <= 2; sent++)
+        {
+            await UntilAsync(() => clock.Armed == 1);
+            Assert.Equal((sent, 0), (watcher.CurrentResult.PacketsSent, watcher.CurrentResult.PacketsReceived));
+            clock.Advance(TimeSpan.FromSeconds(1));
+        }
+
+        Assert.True(watcher.IsRunning);
+    }
+
+    [Fact]
+    public async Task The_pings_go_without_a_payload_once_the_system_has_refused_it()
+    {
+        var sent = new List<int?>();
+        using var watcher = new PingWatcher(
+            new PingWatcherOptions { IntervalMs = 1, BufferSize = 5 },
+            (_, data, _) =>
+            {
+                lock (sent)
+                    sent.Add(data?.Length);
+                return data is null ? Task.FromResult(Answer) : throw new PlatformNotSupportedException("No payload of yours.");
+            }
+        );
+
+        await watcher.StartAsync(Target);
+        await UntilAsync(() => watcher.CurrentResult.PacketsReceived >= 2);
+        await watcher.StopAsync();
+
+        Assert.Equal(5, sent[0]);
+        Assert.All(sent.Skip(1), length => Assert.Null(length));
+        Assert.Equal(sent.Count - 1, watcher.CurrentResult.PacketsSent);
+    }
+
     private static Task<PingProbe> Instant(string destination, CancellationToken cancellationToken) => Task.FromResult(Answer);
 
     private static bool IsDisposed(CancellationTokenSource source)

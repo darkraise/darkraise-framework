@@ -12,6 +12,8 @@
 #   tools/test.sh --exclude-trait Category=Timing  leave out the tests carrying that trait (repeatable)
 #   tools/test.sh --project editor --shard Darkraise.Imaging.Editor.Tests.Panels   one namespace (exact; repeatable)
 #   tools/test.sh -c Release --no-build            one configuration for every selected suite; skip the build
+#   tools/test.sh --project core --program framework --no-build   one of core's three programs alone: tests
+#                                                  (Darkraise.Tests), acceptance or framework; without filter text
 #   tools/test.sh --timeout 3600                   budget per test process in seconds (default 1800); a whole
 #                                                  Darkraise.Tests.Git run under another session's load takes ~26 min: give it 3600
 #   tools/test.sh --trx <dir>                      also write one TRX file per test process into <dir>
@@ -39,7 +41,7 @@ set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 ARGS=("$@")
 
-TIMEOUT=1800; TEXT=""; NOBUILD=""; RAW=""; PROJECT=""; CONFIG=""; TRX_DIR=""; JUNIT_DIR=""
+TIMEOUT=1800; TEXT=""; NOBUILD=""; RAW=""; PROJECT=""; CONFIG=""; TRX_DIR=""; JUNIT_DIR=""; PROGRAM=""
 SHARDS=(); EXCLUDES=()
 bad_arguments() { echo "$1" >&2; exit 2; }
 needs_value() { [ $# -ge 2 ] || bad_arguments "$1 needs a value"; }
@@ -47,6 +49,12 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --timeout) needs_value "$@"; TIMEOUT="$2"; shift 2 ;;
     --project) needs_value "$@"; PROJECT="$2"; shift 2 ;;
+    --program)
+      needs_value "$@"; PROGRAM="$2"; shift 2
+      case "$PROGRAM" in
+        tests|acceptance|framework) ;;
+        *) bad_arguments "--program takes tests, acceptance or framework, not '$PROGRAM'" ;;
+      esac ;;
     --shard) needs_value "$@"; SHARDS+=("$2"); shift 2 ;;
     --exclude-trait) needs_value "$@"; EXCLUDES+=("$2"); shift 2 ;;
     -c) needs_value "$@"; CONFIG="$2"; shift 2 ;;
@@ -54,12 +62,15 @@ while [ $# -gt 0 ]; do
     --junit) needs_value "$@"; JUNIT_DIR="$2"; shift 2 ;;
     --no-build) NOBUILD=1; shift ;;
     --raw) RAW=1; shift ;;
-    -h|--help) sed -n '2,33p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,35p' "$0"; exit 0 ;;
     -*) bad_arguments "unknown option '$1'" ;;
     *) [ -z "$TEXT" ] || bad_arguments "one filter text at most: '$TEXT' and '$1'"; TEXT="$1"; shift ;;
   esac
 done
 
+if [ -n "$PROGRAM" ] && { [ "$PROJECT" != core ] || [ -z "$NOBUILD" ] || [ -n "$TEXT" ]; }; then
+  bad_arguments "--program goes with --project core and --no-build, without filter text"
+fi
 [[ "$TIMEOUT" =~ ^[0-9]+$ ]] || bad_arguments "--timeout takes seconds, not '$TIMEOUT'"
 case "$CONFIG" in ""|Debug|Release) ;; *) bad_arguments "-c takes Debug or Release, not '$CONFIG'" ;; esac
 for trait in ${EXCLUDES[@]+"${EXCLUDES[@]}"}; do
@@ -205,13 +216,20 @@ no_tests() {
   echo "$1: no tests ran"; return 1
 }
 
+# Whether core runs this one of its programs: all three without --program.
+wants() { [ "${PROGRAM:-$1}" = "$1" ]; }
+
 # core is three processes: the two xUnit assemblies, then the framework host. The suite ran a test when any did, and
 # it fails when any failed.
 run_core() {
-  local exe=$1 acceptance=$2 native=$3 xunit acceptance_rc=8 native_rc
+  local exe=$1 acceptance=$2 native=$3 xunit=8 acceptance_rc=8 native_rc=8
   build_filter "" "" || return 1
-  run_process core core.trx "$exe" xunit ${FILTER_ARGS[@]+"${FILTER_ARGS[@]}"}; xunit=$?
-  if [ -z "$RUN_ACCEPTANCE" ]; then
+  if wants tests; then
+    run_process core core.trx "$exe" xunit ${FILTER_ARGS[@]+"${FILTER_ARGS[@]}"}; xunit=$?
+  fi
+  if ! wants acceptance; then
+    :
+  elif [ -z "$RUN_ACCEPTANCE" ]; then
     echo "core (acceptance): skipped — the filter text names no Acceptance test"
   elif [ ! -x "$acceptance" ]; then
     echo "core: acceptance executable not found: $(winpath "$acceptance")"; return 1
@@ -219,8 +237,10 @@ run_core() {
     run_process "core (acceptance)" core-acceptance.trx "$acceptance" xunit ${FILTER_ARGS[@]+"${FILTER_ARGS[@]}"}
     acceptance_rc=$?
   fi
-  if [ ! -x "$native" ]; then echo "core: framework host not found: $(winpath "$native")"; return 1; fi
-  run_process "core (framework host)" core-native.trx "$native" darkraise; native_rc=$?
+  if wants framework; then
+    if [ ! -x "$native" ]; then echo "core: framework host not found: $(winpath "$native")"; return 1; fi
+    run_process "core (framework host)" core-native.trx "$native" darkraise; native_rc=$?
+  fi
   if [ $xunit -eq 1 ] || [ $acceptance_rc -eq 1 ] || [ $native_rc -eq 1 ]; then return 1; fi
   if [ $xunit -eq 8 ] && [ $native_rc -eq 8 ] && [ $acceptance_rc -eq 8 ]; then NO_MATCH=1; no_tests core; return; fi
   return 0
@@ -356,7 +376,7 @@ for suite in "${SUITES[@]}"; do
     done
     [ -n "$built" ] || { OVERALL=1; continue; }
   fi
-  if [ ! -x "$exe" ]; then echo "$suite: test executable not found: $(winpath "$exe")"; OVERALL=1; continue; fi
+  if wants tests && [ ! -x "$exe" ]; then echo "$suite: test executable not found: $(winpath "$exe")"; OVERALL=1; continue; fi
   if [ "$suite" != core ] && ! acquire_desktop_lock; then echo "$suite: FAILED"; OVERALL=1; continue; fi
 
   if [ "$SUITE_MODE" = sharded ]; then run_sharded "$suite" "$exe"

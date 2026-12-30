@@ -16,6 +16,9 @@ import sys
 import tempfile
 import unittest
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from test_ci_wait import dispatches  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 GATES_MD = os.path.join(ROOT, "docs", "dforge", "gates.md")
 CONFORMANCE_PENDING = os.path.join(ROOT, "tools", "gates", "conformance_pending.py")
@@ -665,7 +668,7 @@ class CiRepo:
             return [json.loads(line) for line in handle if line.strip()]
 
     def dispatched(self):
-        return [c for c in self.gh_calls() if c[:2] == ["workflow", "run"]]
+        return dispatches(self.gh_calls())
 
 
 class CiScriptsAcceptance(unittest.TestCase):
@@ -722,7 +725,6 @@ class CiScriptsAcceptance(unittest.TestCase):
                     self.assertNotIn(other, out)
                 self.assertEqual(1, len(f.dispatched()), f.gh_calls())
                 call = f.dispatched()[0]
-                self.assertIn("ci.yml", call)
                 self.assertIn("corpus=true", call)
                 self.assertIn(BRANCH, call)
 

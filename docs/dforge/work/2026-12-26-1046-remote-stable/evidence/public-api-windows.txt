@@ -1,0 +1,49 @@
+Darkraise.Win32UI.Remote.PageantConnector T: sealed class : SshAgentConnector
+Darkraise.Win32UI.Remote.PageantConnector new()
+Darkraise.Win32UI.Remote.PageantConnector override Task<Stream> ConnectAsync(CancellationToken cancellationToken = default)
+Darkraise.Win32UI.Remote.SerialFlowControl DsrDtr = 3
+Darkraise.Win32UI.Remote.SerialFlowControl None = 0
+Darkraise.Win32UI.Remote.SerialFlowControl RtsCts = 1
+Darkraise.Win32UI.Remote.SerialFlowControl T: enum : Int32
+Darkraise.Win32UI.Remote.SerialFlowControl XonXoff = 2
+Darkraise.Win32UI.Remote.SerialParity Even = 2
+Darkraise.Win32UI.Remote.SerialParity Mark = 3
+Darkraise.Win32UI.Remote.SerialParity None = 0
+Darkraise.Win32UI.Remote.SerialParity Odd = 1
+Darkraise.Win32UI.Remote.SerialParity Space = 4
+Darkraise.Win32UI.Remote.SerialParity T: enum : Int32
+Darkraise.Win32UI.Remote.SerialStopBits One = 0
+Darkraise.Win32UI.Remote.SerialStopBits OnePointFive = 1
+Darkraise.Win32UI.Remote.SerialStopBits T: enum : Int32
+Darkraise.Win32UI.Remote.SerialStopBits Two = 2
+Darkraise.Win32UI.Remote.SerialTerminal String PortName { get; }
+Darkraise.Win32UI.Remote.SerialTerminal T: sealed class : IAsyncDisposable, ITerminalChannel
+Darkraise.Win32UI.Remote.SerialTerminal Task<TerminalExit> Completion { get; }
+Darkraise.Win32UI.Remote.SerialTerminal ValueTask DisposeAsync()
+Darkraise.Win32UI.Remote.SerialTerminal ValueTask ResizeAsync(TerminalSize size, CancellationToken cancellationToken = default)
+Darkraise.Win32UI.Remote.SerialTerminal ValueTask SetDtrAsync(Boolean active, CancellationToken cancellationToken = default)
+Darkraise.Win32UI.Remote.SerialTerminal ValueTask SetRtsAsync(Boolean active, CancellationToken cancellationToken = default)
+Darkraise.Win32UI.Remote.SerialTerminal ValueTask WriteAsync(ReadOnlyMemory<Byte> data, CancellationToken cancellationToken = default)
+Darkraise.Win32UI.Remote.SerialTerminal ValueTask<Boolean> SendBreakAsync(TimeSpan duration, CancellationToken cancellationToken = default)
+Darkraise.Win32UI.Remote.SerialTerminal ValueTask<Int32> ReadAsync(Memory<Byte> buffer, CancellationToken cancellationToken = default)
+Darkraise.Win32UI.Remote.SerialTerminal static IReadOnlyList<String> GetPortNames()
+Darkraise.Win32UI.Remote.SerialTerminal static Task<SerialTerminal> OpenAsync(SerialTerminalOptions options, CancellationToken cancellationToken = default)
+Darkraise.Win32UI.Remote.SerialTerminalOptions Boolean DtrActive { get; set; }
+Darkraise.Win32UI.Remote.SerialTerminalOptions Boolean RtsActive { get; set; }
+Darkraise.Win32UI.Remote.SerialTerminalOptions ISimpleLogger? Logger { get; set; }
+Darkraise.Win32UI.Remote.SerialTerminalOptions Int32 BaudRate { get; set; }
+Darkraise.Win32UI.Remote.SerialTerminalOptions Int32 DataBits { get; set; }
+Darkraise.Win32UI.Remote.SerialTerminalOptions SerialFlowControl FlowControl { get; set; }
+Darkraise.Win32UI.Remote.SerialTerminalOptions SerialParity Parity { get; set; }
+Darkraise.Win32UI.Remote.SerialTerminalOptions SerialStopBits StopBits { get; set; }
+Darkraise.Win32UI.Remote.SerialTerminalOptions String PortName { get; set; }
+Darkraise.Win32UI.Remote.SerialTerminalOptions T: sealed class
+Darkraise.Win32UI.Remote.SerialTerminalOptions new(String portName)
+Darkraise.Win32UI.Remote.WindowsSecretStore String Application { get; }
+Darkraise.Win32UI.Remote.WindowsSecretStore T: sealed class : IRemoteSecretStore
+Darkraise.Win32UI.Remote.WindowsSecretStore ValueTask SetAsync(String name, RemoteSecret secret, CancellationToken cancellationToken = default)
+Darkraise.Win32UI.Remote.WindowsSecretStore ValueTask<Boolean> RemoveAsync(String name, CancellationToken cancellationToken = default)
+Darkraise.Win32UI.Remote.WindowsSecretStore ValueTask<IReadOnlyList<String>> GetNamesAsync(CancellationToken cancellationToken = default)
+Darkraise.Win32UI.Remote.WindowsSecretStore ValueTask<RemoteSecret?> GetAsync(String name, CancellationToken cancellationToken = default)
+Darkraise.Win32UI.Remote.WindowsSecretStore new(String application)
+Darkraise.Win32UI.Remote.WindowsSecretStore static Int32 MaxSecretLength { get; }

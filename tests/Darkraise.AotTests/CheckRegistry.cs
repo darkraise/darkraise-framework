@@ -41,6 +41,8 @@ internal static class CheckRegistry
         JobsChecks.Register(checks);
         AudioChecks.Register(checks);
         ModelsChecks.Register(checks);
+        FigureChecks.Register(checks);
+        PolygonChecks.Register(checks);
         AssetsChecks.Register(checks);
         SvgChecks.Register(checks);
         CssChecks.Register(checks);
@@ -55,6 +57,12 @@ internal static class CheckRegistry
         SvgDrawingChecks.Register(checks);
         PdfChecks.Register(checks);
         WebChecks.Register(checks);
+        ScriptingChecks.Register(checks);
+        RemoteChecks.Register(checks);
+        CryptographyChecks.Register(checks);
+        MlKemChecks.Register(checks);
+        KeyDerivationChecks.Register(checks);
+        FiniteFieldChecks.Register(checks);
         return checks;
     }
 }

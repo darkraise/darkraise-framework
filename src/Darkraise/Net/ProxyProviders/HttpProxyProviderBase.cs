@@ -61,10 +61,12 @@ public abstract class HttpProxyProviderBase : IProxyProvider
             linked.CancelAfter(client.Timeout);
         try
         {
-            using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, linked.Token);
+            using var response = await client
+                .GetAsync(url, HttpCompletionOption.ResponseHeadersRead, linked.Token)
+                .ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
-            await response.Content.LoadIntoBufferAsync(MaxFetchBytes, linked.Token);
-            return await response.Content.ReadAsStringAsync(linked.Token);
+            await response.Content.LoadIntoBufferAsync(MaxFetchBytes, linked.Token).ConfigureAwait(false);
+            return await response.Content.ReadAsStringAsync(linked.Token).ConfigureAwait(false);
         }
         catch (HttpRequestException)
         {

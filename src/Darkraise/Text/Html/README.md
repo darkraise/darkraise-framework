@@ -13,19 +13,21 @@ string safe = HtmlSanitizer.Default.Sanitize("<p onclick=x()>Hello</p><script>y(
 ## Reading
 
 `HtmlParser.Parse` never refuses anything: mistakes are repaired by the rules of the HTML standard (§13.2). It gives the trees
-and tokens that the parser tests of web-platform-tests and html5lib want (corpus `conformance/html`,
-`HtmlConformanceTests`), but for these:
+and tokens that the parser tests of web-platform-tests (corpus `conformance/html`, `HtmlConformanceTests`) and html5lib
+(`Html5libTests`) want, but for these:
 
 - scripts do not run, so that `noscript` holds elements;
 - processing instructions (`<?a?>`) are comments, as in every browser released by the end of 2026;
 - `selectedcontent` holds what the source has in it, not a copy of the chosen option;
+- inside `search`, which is read as Chrome 150 reads it; a `frameset` after a `template` is ignored;
 - the names of SVG and MathML elements and attributes are in lower case (`foreignobject`, `viewbox`); `NamespaceUri` tells
   what an element belongs to.
 
-`HtmlDocument.IsQuirksMode` tells whether browsers lay the page out as those of old. Line ends are `\n` in the tree. The
+`HtmlDocument.IsQuirksMode` tells whether browsers lay the page out as those of old. Line ends stay as
+they are written, unless `BrowserLineBreaks` turns them into `\n`. The
 limits of `HtmlParserOptions` (`MaxInputLength`, `MaxNodes`, `MaxDepth`, `MaxAttributesPerElement`) end or flatten what is
 beyond them. The work and the size of the result grow with the length of the input: elements that a browser would open again
-and again with long attributes lose these when the copies have cost eight times the input (at least a million characters).
+and again with long attributes lose these when the copies hold eight times the input (at least a million characters).
 
 `element.Html(markup)` puts markup into an element, as setting `innerHTML` does. `HtmlParser.ParseFragment` gives a document
 whose body holds what was read.
@@ -48,4 +50,4 @@ Links lead anywhere on the web; a host that wants `rel="nofollow"` or no picture
 
 ## Tables
 
-`HtmlEntities.g.cs` holds the standard's named characters, written by `tools/html/entities.py` (`--check` compares it).
+`Parsing/NamedReferences.g.cs` holds the standard's named characters, written by `tools/webview/named_references.py`.

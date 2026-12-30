@@ -1,0 +1,1 @@
+\b(a|b*)\k<y\b(a|b*)ky\b(a|b*)\kCy\b(a|b*)]

@@ -1,0 +1,4 @@
+{ "dlender": 1, "views": { "metresPerDot": 0.01, "groundRow": 200 }, "parts": [
+{ "name": "cape", "shape": "loft", "arc": [100, 260], "columns": 16,
+  "rows": { "70": [-22, 22, -14, 16], "150": [-34, 34, -16, 30] },
+  "modifiers": [{ "kind": "thickness", "by": 1.5 }] } ] }

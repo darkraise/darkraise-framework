@@ -3426,7 +3426,7 @@ public sealed partial class DataEntityModelAcceptanceTests
     private static string RepositoryRoot()
     {
         string? directory = AppContext.BaseDirectory;
-        while (directory is not null && !File.Exists(Path.Combine(directory, "CLAUDE.md")))
+        while (directory is not null && !File.Exists(Path.Combine(directory, "Darkraise Framework.slnx")))
             directory = Path.GetDirectoryName(directory);
         return directory ?? throw new InvalidOperationException("The repository root is not above the test binaries.");
     }
@@ -3542,7 +3542,8 @@ public sealed partial class DataEntityModelAcceptanceTests
     [Fact]
     public void A21_the_claude_md_data_entries_list_the_new_namespaces_and_public_types()
     {
-        string claude = File.ReadAllText(Path.Combine(RepositoryRoot(), "CLAUDE.md"));
+        string core = Path.Combine(RepositoryRoot(), "src", "Darkraise");
+        string claude = File.ReadAllText(Path.Combine(core, "Data", "CLAUDE.md"));
         string[] required =
         [
             "DbContext",
@@ -3561,7 +3562,10 @@ public sealed partial class DataEntityModelAcceptanceTests
         ];
         foreach (string token in required)
             Assert.Contains(token, claude, StringComparison.Ordinal);
-        string line = Assert.Single(claude.Split('\n'), l => l.Contains("`Data` (`.Drivers`", StringComparison.Ordinal));
+        string line = Assert.Single(
+            File.ReadAllLines(Path.Combine(core, "CLAUDE.md")),
+            l => l.Contains("`Data` (`.Drivers`", StringComparison.Ordinal)
+        );
         Assert.Contains("`.Sql`", line, StringComparison.Ordinal);
         Assert.Contains("`.Metadata`", line, StringComparison.Ordinal);
         Assert.Contains("`.Providers`", line, StringComparison.Ordinal);

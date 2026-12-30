@@ -4,6 +4,11 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 cd "$ROOT" || exit 0
 echo "darkraise-framework session facts:"
 echo "- branch $(git rev-parse --abbrev-ref HEAD 2>/dev/null) @ $(git rev-parse --short HEAD 2>/dev/null), $(git status --porcelain 2>/dev/null | wc -l | tr -d ' ') dirty path(s)"
+# The limit of tools/tests/test_guides.py, seen here before a push run is red.
+size=$(tr -d '\r' 2>/dev/null <CLAUDE.md | wc -c | tr -d ' ')
+if [ "$size" -gt 25000 ]; then
+  echo "- CLAUDE.md has $size bytes, over its limit of 25000: move text to the guide it belongs to (docs/guides/README.md)"
+fi
 latest=$(ls -td .superpowers/sdd/*/ 2>/dev/null | head -1)
 if [ -n "$latest" ] && [ -f "$latest/progress.md" ]; then
   echo "- latest SDD ledger: ${latest}progress.md"

@@ -1,0 +1,22 @@
+{
+  "page": "units/container/bfc.html",
+  "variant": "light-1280",
+  "chrome": "150.0.7871.124",
+  "viewport": [1280,800],
+  "colorScheme": "light",
+  "scripts": false,
+  "scroll": [0,0],
+  "elements": [
+    {"path":"/html[1]","box":[0,0,1280,200]},
+    {"path":"/html[1]/body[1]","box":[8,8,1264,172]},
+    {"path":"/html[1]/body[1]/div[1]","box":[8,8,1264,36]},
+    {"path":"/html[1]/body[1]/div[1]/p[1]","box":[8,18,1264,16],"lines":1},
+    {"path":"/html[1]/body[1]/div[2]","box":[8,44,1264,16],"lines":1},
+    {"path":"/html[1]/body[1]/div[3]","box":[8,60,1264,64]},
+    {"path":"/html[1]/body[1]/div[3]/p[1]","box":[9,71,1262,16],"lines":1},
+    {"path":"/html[1]/body[1]/div[3]/p[2]","box":[9,97,1262,16],"lines":1},
+    {"path":"/html[1]/body[1]/div[4]","box":[28,144,1224,36]},
+    {"path":"/html[1]/body[1]/div[4]/p[1]","box":[28,154,1224,16],"lines":1}
+  ],
+  "probes": []
+}

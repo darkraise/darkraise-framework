@@ -50,7 +50,7 @@ public sealed class HopInfo
     public DateTime LastReceivedAt { get; set; }
 
     /// <summary>
-    /// Gets or sets when this hop info was last updated.
+    /// Gets or sets when this hop info was last updated, which every probe does, a lost one too.
     /// </summary>
     public DateTime LastUpdatedAt { get; set; }
 
@@ -65,9 +65,10 @@ public sealed class HopInfo
     public bool IsReachable { get; set; }
 
     /// <summary>
-    /// Gets the status of the last probe.
+    /// Gets the status of the last probe: <see cref="IPStatus.Unknown"/> before the first one, and after one that the system
+    /// could not send.
     /// </summary>
-    public IPStatus LastStatus => Stats.TryPeek(out var latest) ? latest.Status : IPStatus.Unknown;
+    public IPStatus LastStatus { get; internal set; } = IPStatus.Unknown;
 
     /// <summary>
     /// Gets the number of packets sent.
@@ -85,12 +86,12 @@ public sealed class HopInfo
     public long LastRtt => Interlocked.Read(ref _lastRtt);
 
     /// <summary>
-    /// Gets the best (minimum) round-trip time in milliseconds.
+    /// Gets the best (minimum) round-trip time in milliseconds, or <see cref="long.MaxValue"/> before the first reply.
     /// </summary>
     public long BestRtt => Interlocked.Read(ref _bestRtt);
 
     /// <summary>
-    /// Gets the worst (maximum) round-trip time in milliseconds.
+    /// Gets the worst (maximum) round-trip time in milliseconds, or <see cref="long.MinValue"/> before the first reply.
     /// </summary>
     public long WorstRtt => Interlocked.Read(ref _worstRtt);
 

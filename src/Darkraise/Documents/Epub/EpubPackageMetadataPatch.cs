@@ -11,8 +11,7 @@ public sealed record EpubPackageMetadataPatch(
     EpubPatchValue<string> Title,
     EpubPatchValue<IReadOnlyList<string>> Creators,
     EpubPatchValue<IReadOnlyList<string>> Languages,
-    EpubPatchValue<IReadOnlyList<string>> Subjects,
-    EpubPatchValue<DateTimeOffset> ModifiedUtc
+    EpubPatchValue<IReadOnlyList<string>> Subjects
 );
 
 public sealed record EpubPackageEditResult(EpubPackageKind PackageKind, string OpfPath, EpubPackageMetadata Metadata);

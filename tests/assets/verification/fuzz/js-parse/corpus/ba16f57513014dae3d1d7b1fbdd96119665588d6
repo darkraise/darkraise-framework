@@ -1,0 +1,11 @@
+varicnts = ["a", "b", "c"];
+  const storageKey = "icon-variant-picker";
+
+  const form = document.getElementById("picker");
+  reat("div");
+  ventListener("click", () => {
+    form.reset();
+    render();
+  });
+
+  render();

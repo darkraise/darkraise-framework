@@ -722,7 +722,7 @@ public sealed unsafe class Direct3DRenderer : IModelRenderer, IDisposable
         var frame = new Direct3DShaders.FrameConstants
         {
             ViewProjection = viewProjection,
-            Eye = new Vector4(camera.Position, 1),
+            Eye = new Vector4(camera.Eye, 1),
             Sky = new Vector4(rig.Sky, 0),
             Ground = new Vector4(rig.Ground, 0),
             Up = new Vector4(rig.Up, 0),

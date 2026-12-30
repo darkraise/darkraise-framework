@@ -6,6 +6,14 @@ internal static partial class SimdChecks
     internal static IReadOnlyDictionary<string, IReadOnlyList<string>> Helpers { get; } =
         new Dictionary<string, IReadOnlyList<string>>
         {
+            ["simd ChaCha20.Xor"] =
+            [
+                "ChaCha20.ExchangeHalves",
+                "ChaCha20.ExchangeWords",
+                "ChaCha20.QuarterRound",
+                "ChaCha20.Transpose",
+                "ChaCha20.XorBlock",
+            ],
             ["simd CoefficientMap.SampleRow"] = ["CoefficientMap.Bilinear", "CoefficientMap.Lerp", "ColorRows.Store"],
             ["simd ColorRows.Decode"] = ["ColorRows.Transfer"],
             ["simd ColorRows.Encode"] = ["ColorRows.Transfer"],
@@ -261,6 +269,7 @@ internal static partial class SimdChecks
                 "SimdOps.ShufflePortable",
             ],
             ["simd PixelPack.Bgra8"] = ["ColorRows.Load", "ColorRows.Load128", "PixelPack.Channel"],
+            ["simd Poly1305.Blocks"] = ["Poly1305.Multiply"],
             ["simd PyramidMath.Downsample2x2"] =
             [
                 "PyramidMath.Box",
@@ -381,5 +390,6 @@ internal static partial class SimdChecks
         RegisterRaw(checks);
         RegisterJpeg2000(checks);
         RegisterJpegXlEncode(checks);
+        RegisterCryptography(checks);
     }
 }

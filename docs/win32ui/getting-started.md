@@ -272,7 +272,11 @@ included), so windows can be opened and closed freely without leaks. The initial
 
 Exceptions escaping event handlers, layout, paint, or marshaled callbacks on the UI thread hit a dispatch boundary.
 Override `OnUnhandledException` on the application to decide what happens; returning `true` swallows the exception and
-keeps the app running, returning `false` (the default) tears the application down and rethrows out of `Run()`:
+keeps the app running, returning `false` (the default) writes the exception to a file, tears the application down and
+rethrows out of `Run()`. If nothing catches it there, the process ends with exit code -1. No window is shown. The files are
+in `%LOCALAPPDATA%\<program>\crashes`, the newest 20; override `CrashFolder` for another place, or return null from it to
+leave such errors to the runtime. An exception on another thread ends the process in the same way. A stack overflow and a
+fault in native code cannot be caught by any handler, so they are not written.
 
 ```csharp
 protected override bool OnUnhandledException(Exception exception)

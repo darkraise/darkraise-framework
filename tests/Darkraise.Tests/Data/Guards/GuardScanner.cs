@@ -13,7 +13,6 @@ internal static class GuardScanner
     private const string EmitNamespace = "System.Reflection.Emit";
     private const string SuppressAttribute = "System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute";
     private const string ExperimentalAttribute = "System.Diagnostics.CodeAnalysis.ExperimentalAttribute";
-    private const string ExperimentalId = "DRDATA001";
 
     private static readonly HashSet<string> CompileMembers =
     [
@@ -40,13 +39,10 @@ internal static class GuardScanner
     public static IReadOnlyList<GuardViolation> Scan(Assembly assembly, GuardRules rules)
     {
         var found = new HashSet<GuardViolation>();
-        foreach (Type type in assembly.GetTypes())
-        {
-            Type outermost = Outermost(type);
-            if (InRoot(outermost.Namespace, rules.Root))
-                new TypeScan(type, outermost.FullName!, rules, found).Run();
-        }
+        foreach ((Type type, Type outermost) in Selected(assembly, rules))
+            new TypeScan(type, outermost.FullName!, rules, found).Run();
         GlobalSuppressions(assembly, rules, found);
+        GlobalMarks(assembly, rules, found);
 
         return
         [
@@ -58,6 +54,24 @@ internal static class GuardScanner
                 .ThenBy(violation => violation.Target, StringComparer.Ordinal),
         ];
     }
+
+    // The outermost types a scan reads: a module's test compares them with the types it expects under its root.
+    public static IReadOnlyList<string> Scanned(Assembly assembly, GuardRules rules) =>
+        [
+            .. Selected(assembly, rules)
+                .Select(selected => selected.Outermost.FullName!)
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal),
+        ];
+
+    private static IEnumerable<(Type Type, Type Outermost)> Selected(Assembly assembly, GuardRules rules) =>
+        from type in assembly.GetTypes()
+        let outermost = Outermost(type)
+        where InRoot(outermost.Namespace, rules.Root)
+        select (type, outermost);
+
+    // A module reports the scanner's rules under its own names.
+    private static string Name(GuardRules rules, string rule) => rules.RuleNames.GetValueOrDefault(rule, rule);
 
     // Rule G7: an assembly the shared framework directory does not hold is a dependency the core must not have.
     public static IReadOnlyList<GuardViolation> AssemblyReferences(IEnumerable<string> referencedAssemblyNames)
@@ -94,9 +108,27 @@ internal static class GuardScanner
             string id = target.TrimStart('~');
             string named = id.Length > 1 && id[1] == ':' ? id[2..] : id;
             if ((named.Length == 0 || InRoot(named, rules.Root)) && !rules.SuppressAllowed.ContainsKey(target))
-                found.Add(new GuardViolation("G4", string.Empty, string.Empty, "attribute", CheckId(attribute)));
+                found.Add(new GuardViolation(Name(rules, "G4"), string.Empty, string.Empty, "attribute", CheckId(attribute)));
         }
     }
+
+    // Rule G6 where nothing may be marked: a mark on the assembly or its module marks each type in it.
+    private static void GlobalMarks(Assembly assembly, GuardRules rules, HashSet<GuardViolation> found)
+    {
+        if (rules.ExperimentalId.Length > 0)
+            return;
+        foreach (
+            CustomAttributeData attribute in (IEnumerable<CustomAttributeData>)
+                [.. assembly.GetCustomAttributesData(), .. assembly.ManifestModule.GetCustomAttributesData()]
+        )
+        {
+            if (attribute.AttributeType.FullName == ExperimentalAttribute)
+                found.Add(new GuardViolation(Name(rules, "G6"), string.Empty, string.Empty, "attribute", MarkId(attribute)));
+        }
+    }
+
+    private static string MarkId(CustomAttributeData? marking) =>
+        marking?.ConstructorArguments is [{ Value: string declared }, ..] ? declared : string.Empty;
 
     private static string CheckId(CustomAttributeData suppression) =>
         suppression.ConstructorArguments is [_, { Value: string checkId }, ..] ? checkId : string.Empty;
@@ -141,6 +173,21 @@ internal static class GuardScanner
     private static bool FirstParameterIs(MethodBase method, Type type) =>
         method.GetParameters() is [var first, ..] && first.ParameterType == type;
 
+    // Rule G9: a framework type the rules name, a type derived from one, or a type in a namespace they name.
+    private static bool IsForbiddenFramework(Type target, GuardRules rules)
+    {
+        if (rules.ForbiddenFrameworkNamespaces.Any(forbidden => InRoot(target.Namespace, forbidden)))
+            return true;
+        if (rules.ForbiddenFrameworkTypes.Count == 0)
+            return false;
+        for (Type? candidate = target; candidate is not null; candidate = candidate.BaseType)
+        {
+            if (candidate.FullName is { } name && rules.ForbiddenFrameworkTypes.Contains(name))
+                return true;
+        }
+        return false;
+    }
+
     // Every position of one type in which it can name another type, each reported with the member that holds it.
     private sealed class TypeScan(Type type, string owner, GuardRules rules, HashSet<GuardViolation> found)
     {
@@ -177,16 +224,19 @@ internal static class GuardScanner
             }
         }
 
-        // Rule G6: a public top-level type ships only under the module's experimental diagnostic id.
+        // Rule G6: a public top-level type ships only under the module's experimental diagnostic id, where it has one, and
+        // never in a namespace the rules keep internal. Where it has none, Attributes reports each mark.
         private void Marking()
         {
             if (type.DeclaringType is not null || !type.IsPublic)
                 return;
             CustomAttributeData? marking = type.GetCustomAttributesData()
                 .FirstOrDefault(attribute => attribute.AttributeType.FullName == ExperimentalAttribute);
-            string id = marking?.ConstructorArguments is [{ Value: string declared }, ..] ? declared : string.Empty;
-            if (id != ExperimentalId)
-                found.Add(new GuardViolation("G6", type.FullName!, string.Empty, string.Empty, id));
+            string id = MarkId(marking);
+            if (rules.ExperimentalId.Length > 0 && id != rules.ExperimentalId)
+                found.Add(new GuardViolation(Name(rules, "G6"), type.FullName!, string.Empty, string.Empty, id));
+            if (rules.NoPublicTypeNamespaces.Any(entry => InRoot(type.Namespace, rules.Root + "." + entry)))
+                found.Add(new GuardViolation(Name(rules, "G6"), type.FullName!, string.Empty, "namespace", type.Namespace!));
         }
 
         private void Signature(MethodBase method)
@@ -226,7 +276,7 @@ internal static class GuardScanner
                 foreach (Type? named in Named(member))
                     Reference(named, method.Name, "body");
                 if (member is MethodBase called && ForbiddenCall(called, owner, rules) is var (rule, target))
-                    found.Add(new GuardViolation(rule, owner, method.Name, "body", target));
+                    found.Add(new GuardViolation(Name(rules, rule), owner, method.Name, "body", target));
             }
         }
 
@@ -272,6 +322,8 @@ internal static class GuardScanner
                     Argument(argument.TypedValue, member);
                 if (suppressible && attribute.AttributeType.FullName == SuppressAttribute)
                     Suppression(attribute, member);
+                if (rules.ExperimentalId.Length == 0 && attribute.AttributeType.FullName == ExperimentalAttribute)
+                    found.Add(new GuardViolation(Name(rules, "G6"), owner, member, "attribute", MarkId(attribute)));
             }
         }
 
@@ -282,8 +334,8 @@ internal static class GuardScanner
                 case Type named:
                     Reference(named, member, "attribute");
                     break;
-                case string name when !LayerTable.AllowsName(rules, type, name):
-                    found.Add(new GuardViolation("G5", owner, member, "attribute", name));
+                case string name when !rules.Layers.AllowsName(rules, type, name):
+                    found.Add(new GuardViolation(Name(rules, "G5"), owner, member, "attribute", name));
                     break;
                 case IEnumerable<CustomAttributeTypedArgument> elements:
                     foreach (CustomAttributeTypedArgument element in elements)
@@ -296,7 +348,7 @@ internal static class GuardScanner
         {
             if (rules.SuppressAllowed.ContainsKey(member.Length == 0 ? owner : $"{owner}.{member}"))
                 return;
-            found.Add(new GuardViolation("G4", owner, member, "attribute", CheckId(attribute)));
+            found.Add(new GuardViolation(Name(rules, "G4"), owner, member, "attribute", CheckId(attribute)));
         }
 
         // The element-type and generic-argument unwrap is IlTypeReferences.Add's: a generic argument, array element or
@@ -318,9 +370,11 @@ internal static class GuardScanner
 
                 string name = target.FullName ?? target.Name;
                 if (target.Namespace == EmitNamespace)
-                    found.Add(new GuardViolation("G1", owner, member, position, name));
-                if (!LayerTable.Allows(rules, type, target))
-                    found.Add(new GuardViolation("G5", owner, member, position, name));
+                    found.Add(new GuardViolation(Name(rules, "G1"), owner, member, position, name));
+                if (!rules.Layers.Allows(rules, type, target))
+                    found.Add(new GuardViolation(Name(rules, "G5"), owner, member, position, name));
+                if (IsForbiddenFramework(target, rules) && !rules.FrameworkAllowed.ContainsKey($"{owner} -> {name}"))
+                    found.Add(new GuardViolation(Name(rules, "G9"), owner, member, position, name));
             }
         }
     }

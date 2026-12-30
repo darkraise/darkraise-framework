@@ -107,7 +107,30 @@ public class Stat : Control
         }
     }
 
-    protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
+    private bool _isActivatable;
+
+    /// <summary>When true the tile acts as a link to its detail: it takes keyboard focus, shows the hand
+    /// cursor, and Enter or Space raise <see cref="Control.Click"/> as a pointer click does.</summary>
+    public bool IsActivatable
+    {
+        get => _isActivatable;
+        set
+        {
+            if (_isActivatable == value)
+                return;
+            _isActivatable = value;
+            Focusable = value;
+            Cursor = value ? CursorType.Hand : CursorType.Arrow;
+            InvalidateBoxStyle(animate: false);
+        }
+    }
+
+    protected override bool ActivatesOnEnter => _isActivatable;
+
+    protected override bool ActivatesOnSpace => _isActivatable;
+
+    protected override BoxStyle ComputeBoxStyle() =>
+        IsFocusVisible ? BoxStyle.Default with { FocusRing = FocusRing.Default(Tokens) } : BoxStyle.Default;
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {

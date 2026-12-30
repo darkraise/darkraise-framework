@@ -16,9 +16,13 @@ public sealed class FuzzStoreTests
     // The game format targets cover the framework improvement programme's R68.
     private static readonly string[] GamesRequirements = ["R68"];
 
+    // The Remote module's targets cover the Remote programme's R4 (what a server, a proxy, an agent or a file may send).
+    private static readonly string[] RemoteRequirements = ["R4"];
+
     private static string[] RequirementsOf(FuzzTarget target) =>
         target.Id.StartsWith("data-", StringComparison.Ordinal) ? DataRequirements
         : target.Id.StartsWith("games-", StringComparison.Ordinal) ? GamesRequirements
+        : target.Id.StartsWith("remote-", StringComparison.Ordinal) ? RemoteRequirements
         : Requirements;
 
     /// <summary>One problem per broken part of a target's store, or none when the store is complete.</summary>

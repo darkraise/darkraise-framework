@@ -8,10 +8,24 @@ namespace Darkraise.Text.Html.Parsing;
 public sealed class HtmlParserOptions
 {
     /// <summary>
-    /// Gets a value indicating whether an end tag that ends nothing is kept as text rather than left out.
-    /// Defaults to <see langword="false"/>.
+    /// Gets a value indicating whether the parser should attempt to fix improperly nested tags.
+    /// When <see langword="true"/>, the parser closes open elements automatically when a misnested
+    /// end tag is encountered. Defaults to <see langword="true"/>.
+    /// </summary>
+    public bool FixNestedTags { get; init; } = true;
+
+    /// <summary>
+    /// Gets a value indicating whether malformed tags that cannot be recovered should be preserved
+    /// as raw text rather than silently discarded. Defaults to <see langword="false"/>.
     /// </summary>
     public bool PreserveMalformedTags { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether void elements (e.g. <c>&lt;br&gt;</c>, <c>&lt;img&gt;</c>)
+    /// are treated as self-closing even when the trailing slash is absent.
+    /// Defaults to <see langword="true"/>.
+    /// </summary>
+    public bool AutoCloseVoidElements { get; init; } = true;
 
     /// <summary>
     /// Gets a value indicating whether leading and trailing whitespace is trimmed from text nodes.
@@ -19,6 +33,26 @@ public sealed class HtmlParserOptions
     /// Defaults to <see langword="false"/>.
     /// </summary>
     public bool TrimWhitespace { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether line breaks are read as browsers read them: every CR LF pair and every lone CR as
+    /// LF (WHATWG HTML §13.2.3.5), and without the line feed that follows a <c>pre</c>, <c>listing</c> or
+    /// <c>textarea</c> start tag (§13.2.6.4.7). Defaults to <see langword="false"/>, which keeps them all, so that
+    /// markup written from the document holds what was read.
+    /// </summary>
+    public bool BrowserLineBreaks { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the markup is a page whose scripts run: what a <c>noscript</c> holds is then its
+    /// text, as in <c>iframe</c>, and none of its elements are made (WHATWG HTML §13.2.6.4.4).
+    /// </summary>
+    internal bool RunsScripts { get; init; }
+
+    /// <summary>
+    /// Gets the <see cref="StringComparison"/> used when comparing tag names.
+    /// Defaults to <see cref="StringComparison.OrdinalIgnoreCase"/> to match HTML5 case-insensitivity rules.
+    /// </summary>
+    public StringComparison TagNameComparison { get; init; } = StringComparison.OrdinalIgnoreCase;
 
     /// <summary>
     /// Gets the encoding used when the document does not declare its own charset via a BOM or meta element.
@@ -39,7 +73,8 @@ public sealed class HtmlParserOptions
 
     /// <summary>
     /// Gets the most nodes a parse creates. The parse stops at the first token after the count reaches it, so a
-    /// document holds at most this many nodes plus those one token creates. Defaults to 1,000,000.
+    /// document holds at most this many nodes plus those one token creates. An attribute counts as a node on the copies
+    /// a parse makes of a formatting element (<c>b</c>, <c>font</c>) left open. Defaults to 1,000,000.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">When set below 1.</exception>
     public int MaxNodes

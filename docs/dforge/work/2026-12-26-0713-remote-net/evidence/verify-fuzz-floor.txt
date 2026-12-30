@@ -1,0 +1,73 @@
+png-decode: 3652.0 s at 95e3273
+jpeg-decode: 3650.7 s at 86b2d43
+gif-decode: 3658.7 s at 022837b
+dds-decode: 3660.8 s at e0404d1
+webp-decode: 3660.1 s at 1481869
+bmp-decode: 3657.8 s at 3a0ee0a
+ico-decode: 3655.1 s at ad59586
+tga-decode: 3660.8 s at e5fb171
+pnm-decode: 3660.7 s at cf0fa94
+qoi-decode: 3660.9 s at c86471b
+icc-profile: 3660.4 s at f4e903a
+tiff-ifd: 3661.0 s at 0afbb0c
+riff: 3661.0 s at 8eeea5d
+gltf-read: 7321.7 s at 59fb1f4
+obj-read: 7321.6 s at 52c63ad
+fbx-read: 7319.5 s at bd7c186
+svg-read: 7321.9 s at 0dea6af
+unity-meta: 7321.6 s at 1bde68b
+wav-decode: 7321.9 s at 197cf61
+vorbis-decode: 7321.4 s at 2b32feb
+isobmff: 3660.7 s at 43311d0
+metadata-read: below floor — no valid ledger line
+metadata-rewrite: below floor — no valid ledger line
+xmp: below floor — no valid ledger line
+jxl-header: below floor — no valid ledger line
+jxl-decode: below floor — no valid ledger line
+jxl-jbrd: below floor — no valid ledger line
+serving: below floor — no valid ledger line
+av1-frame: 3658.2 s at bee78ab
+heic-decode: 3659.0 s at 056c2a8
+hevc-stream: 3660.1 s at a83d204
+avif-decode: 3615.4 s at 9743d69
+avif-encode: 6998.4 s at 2a5b321
+font-sfnt: 3661.1 s at 2415fed
+font-woff2: 3659.6 s at de55748
+font-charstrings: 3662.4 s at 7068ce7
+html-parse: 3661.0 s at 9b47e57
+css-parse: 3660.9 s at 6a0c2e6
+web-layout: 3660.6 s at d0dd9ec
+text-shaping: 3658.7 s at 56b1fe7
+text-paragraph: 3659.6 s at 5c1090e
+remote-connections-proxies: below floor — no valid ledger line
+remote-ssh-keys-public: below floor — no valid ledger line
+remote-ssh-keys-private: below floor — no valid ledger line
+remote-ssh-keys-putty: below floor — no valid ledger line
+remote-ssh-keys-certificate: below floor — no valid ledger line
+remote-ssh-knownhosts-file: below floor — no valid ledger line
+remote-ssh-transport-packets: below floor — no valid ledger line
+remote-ssh-agent-messages: below floor — no valid ledger line
+remote-ssh-authentication-messages: below floor — no valid ledger line
+remote-ssh-channels-messages: below floor — no valid ledger line
+remote-ssh-forwarding-requests: below floor — no valid ledger line
+remote-ssh-configuration-files: below floor — no valid ledger line
+remote-sftp-replies: below floor — no valid ledger line
+remote-telnet-stream: below floor — no valid ledger line
+net-sse: 3660.9 s at 55776f4
+net-jsonrpc: 3661.0 s at b4eeb74
+data-postgres-messages: 7321.0 s at bcfcc30
+data-postgres-values: 7320.9 s at e8a02ac
+data-postgres-scram: 7321.9 s at f6b1a3c
+data-postgres-connstring: 7321.9 s at 8b51bef
+data-mysql-connstring: 7321.8 s at ab77297
+data-mysql-packets: 7320.5 s at 6fe7c2d
+data-mysql-values: 7320.7 s at 2f9e209
+data-mysql-auth: 7321.7 s at f2637bb
+data-sqlserver-connstring: 7321.8 s at d8514fd
+data-sqlserver-tokens: 7320.8 s at 9e44db2
+data-sqlserver-values: 7320.8 s at 8135744
+games-ktex-decode: 7322.1 s at 83ad474
+games-ktex-file: 7321.9 s at 1893f18
+games-zl-unpack: 7322.0 s at 2b86c6a
+games-zl01: 7322.1 s at 6272d7f
+games-zl-chunks: 7321.8 s at 57b67f7

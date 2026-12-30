@@ -43,8 +43,33 @@ class CiListUidsTests(unittest.TestCase):
         self.assertEqual(1, counts.returncode)
         self.assertIn("uid counts differ: 6 != 5", counts.stdout + counts.stderr)
 
+        longer = self.run_script(shorter, native)
+        self.assertEqual(1, longer.returncode)
+        self.assertIn("uid counts differ: 5 != 6", longer.stdout + longer.stderr)
+
         missing = self.run_script(jit, os.path.join(self.dir, "missing.json"))
         self.assertEqual(1, missing.returncode)
+
+    def test_a_listing_in_parts(self):
+        uids = [f"N.C.T{i}" for i in range(6)]
+        jit = self.listing("jit.json", uids)
+        first = self.listing("first.json", [uids[0], uids[3], uids[4]])
+        for name, rest, expected in (
+            ("whole", [uids[1], uids[2], uids[5]], None),
+            ("overlap", [uids[1], uids[2], uids[3], uids[5]], "uid N.C.T3 is in two parts"),
+            ("gap", [uids[1], uids[5]], "uid 2 differs: N.C.T2 != N.C.T3"),
+            ("end", [uids[1], uids[2]], "uid counts differ: 6 != 5"),
+            ("more", [uids[1], uids[2], uids[5], "N.C.Other"], "uid counts differ: 6 != 7"),
+            ("turned", [uids[2], uids[1], uids[5]], "uid 1 differs: N.C.T1 != N.C.T2"),
+            ("empty", [], "uid 1 differs: N.C.T1 != N.C.T3"),
+        ):
+            with self.subTest(second=name):
+                result = self.run_script(jit, first, self.listing("second.json", rest))
+                self.assertEqual(0 if expected is None else 1, result.returncode, result.stdout + result.stderr)
+                self.assertIn(expected or "6 uids agree", result.stdout)
+        self.assertEqual(1, self.run_script(jit, first).returncode)
+        self.assertEqual(1, self.run_script(jit, first, first).returncode)
+        self.assertEqual(1, self.run_script(jit).returncode)
 
 
 if __name__ == "__main__":

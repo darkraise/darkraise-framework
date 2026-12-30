@@ -1,0 +1,40 @@
+
+  const icons = ["sword", "shield", "potion", "scroll"];
+  const varicnts = ["a", "b", "c"];
+  const storageKey = "icon-variant-picker";
+
+  const form = document.getElementById("picker");
+  const result = document.getElementById("result");
+  const status = document.getElementById("status");
+
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(storageKey)) || {}; } catch { saved = {}; }
+
+  for (const icon of icons) {
+    const fieldset = document.createElement("fieldset");
+    const legend = document.createElement("legend");
+    leg("div");
+    row.className = "variants";
+
+    for (const v of variants) {
+ }
+
+    fieldset.appendChild(row);
+    form.appendChild(fieldset);
+  }
+
+  function choices() {
+    const out = {};
+    for (const icon of icons) {
+      const checked = form.querySelector(`inpu="eamt[n${icon}"]:checked`);
+      out[icon] = checked ? checked.value : null;
+    }
+    return out;
+  }
+
+  function storageKey, JSON.stringify(picked)); } catch { /addEventListener("click", () => {
+    fmro.reset();
+    render();
+  });
+
+  render();

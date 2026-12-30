@@ -19,7 +19,10 @@ public static class Decimator
     /// <param name="mesh">The mesh's index.</param>
     /// <param name="ratio">The share of each primitive's triangles to keep, above 0 and up to 1.</param>
     /// <returns>The model with the simplified mesh; the model itself when the ratio is 1.</returns>
-    public static Model Simplify(Model model, int mesh, float ratio)
+    public static Model Simplify(Model model, int mesh, float ratio) => Simplify(model, mesh, ratio, CancellationToken.None);
+
+    /// <summary>The same, stopped by <paramref name="cancellationToken"/>.</summary>
+    internal static Model Simplify(Model model, int mesh, float ratio, CancellationToken cancellationToken)
     {
         EditTools.CheckMesh(model, mesh, nameof(mesh));
         if (!(ratio > 0 && ratio <= 1))
@@ -30,11 +33,11 @@ public static class Decimator
         return EditTools.WithMesh(
             model,
             mesh,
-            EditTools.WithPrimitives(old, [.. old.Primitives.Select(primitive => Simplify(primitive, ratio))])
+            EditTools.WithPrimitives(old, [.. old.Primitives.Select(primitive => Simplify(primitive, ratio, cancellationToken))])
         );
     }
 
-    private static MeshPrimitive Simplify(MeshPrimitive primitive, float ratio)
+    private static MeshPrimitive Simplify(MeshPrimitive primitive, float ratio, CancellationToken cancellationToken)
     {
         ReadOnlySpan<Vector3> positions = primitive.Positions.Span;
         ReadOnlySpan<uint> indices = primitive.Indices.Span;
@@ -63,9 +66,13 @@ public static class Decimator
         Vector3[] at = positions.ToArray();
         var trianglesOf = new List<int>[count];
         var quadrics = new Quadric[count];
-        var edgeUses = new Dictionary<long, int>();
+        // Keyed by a pair, not by two indices packed into one long: that one hashes to their XOR, which is the same few
+        // numbers for all neighbours of a fine mesh.
+        var edgeUses = new Dictionary<(int Low, int High), int>();
         for (int t = 0; t < alive; t++)
         {
+            if (t % 4096 == 0)
+                cancellationToken.ThrowIfCancellationRequested();
             int a = triangles[t * 3];
             int b = triangles[(t * 3) + 1];
             int c = triangles[(t * 3) + 2];
@@ -84,12 +91,12 @@ public static class Decimator
         // Locked: the ends of every edge that is not shared by exactly two triangles, and every vertex that shares its
         // position with another (a seam that meets at a point).
         bool[] locked = new bool[count];
-        foreach ((long edge, int uses) in edgeUses)
+        foreach (((int low, int high), int uses) in edgeUses)
         {
             if (uses == 2)
                 continue;
-            locked[(int)(edge >> 32)] = true;
-            locked[(int)(edge & 0xFFFFFFFF)] = true;
+            locked[low] = true;
+            locked[high] = true;
         }
 
         var firstAt = new Dictionary<Vector3, int>();
@@ -116,10 +123,11 @@ public static class Decimator
         bool[] gone = new bool[count];
         bool[] dead = new bool[alive];
         var queue = new PriorityQueue<(int From, int To, int FromVersion, int ToVersion), double>();
-        foreach (long edge in edgeUses.Keys)
+        int offered = 0;
+        foreach ((int a, int b) in edgeUses.Keys)
         {
-            int a = (int)(edge >> 32);
-            int b = (int)(edge & 0xFFFFFFFF);
+            if (offered++ % 4096 == 0)
+                cancellationToken.ThrowIfCancellationRequested();
             Offer(a, b);
             Offer(b, a);
         }
@@ -127,8 +135,11 @@ public static class Decimator
         var neighbours = new HashSet<int>();
         var aroundFrom = new HashSet<int>();
         var aroundTo = new HashSet<int>();
+        int tried = 0;
         while (alive > wanted && queue.TryDequeue(out (int From, int To, int FromVersion, int ToVersion) move, out _))
         {
+            if (++tried % 1024 == 0)
+                cancellationToken.ThrowIfCancellationRequested();
             (int from, int to, int fromVersion, int toVersion) = move;
             if (gone[from] || gone[to] || version[from] != fromVersion || version[to] != toVersion)
                 continue;
@@ -263,9 +274,9 @@ public static class Decimator
         }
     }
 
-    private static void CountEdge(Dictionary<long, int> uses, int a, int b)
+    private static void CountEdge(Dictionary<(int, int), int> uses, int a, int b)
     {
-        long key = a < b ? ((long)a << 32) | (uint)b : ((long)b << 32) | (uint)a;
+        (int, int) key = a < b ? (a, b) : (b, a);
         uses[key] = uses.GetValueOrDefault(key) + 1;
     }
 

@@ -1,0 +1,3 @@
+'use strict';
+async ({n = 2}, [o]) => await$n?.[o]?.(...arguments);
+labRl: for (let i of j) { try { continue$label; } catch { break; } finally {get} }

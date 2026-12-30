@@ -42,7 +42,9 @@ SETS = {
         "test",
         "sqlite-reference",
         "aot-app",
-        "aot-framework",
+        "framework-jit",
+        "framework-aot",
+        "framework-agree",
         "framework-coverage",
         "webview",
         "data-jit",
@@ -57,8 +59,8 @@ SETS = {
 OWN_JOBS = {
     "fuzz-floor": {"steps": [{"name": "Fuzz floor", "run": "python3 tools/gates/fuzz_floor.py", "timeout-minutes": 75}]}
 }
-# Jobs of the workflow that this machine cannot run.
-ELSEWHERE = ("macos",)
+# Jobs of the workflow that this machine cannot run, or that run for the Remote programme alone.
+ELSEWHERE = ("macos", "test-remote", "remote", "remote-sample", "remote-windows", "remote-sample-windows")
 # Steps that only prepare a hosted runner or report on its page.
 SKIPPED = (
     "Remove the image's .NET",
@@ -69,15 +71,15 @@ SKIPPED = (
     "Summary",
     "Shut down the build server",
 )
-SKIPPED_ACTIONS = ("actions/checkout@", "./.github/actions/setup-dotnet", "actions/cache@")
+SKIPPED_ACTIONS = ("actions/checkout@", "actions/setup-node@", "./.github/actions/setup-dotnet", "actions/cache@")
 STEP_MINUTES = 60
 MEMORY = "6G"
 FREE_GB = 10
 CPU = "800%"
 # What the caller of the reusable workflow passes on a push, and on a corpus run.
 INPUTS = {
-    "push": {"only": "", "corpus": False, "macos": False, "database": True},
-    "sweep": {"only": "corpus", "corpus": True, "macos": False, "database": True},
+    "push": {"only": "", "corpus": False, "macos": False, "database": True, "remote": False},
+    "sweep": {"only": "corpus", "corpus": True, "macos": False, "database": True, "remote": False},
 }
 
 

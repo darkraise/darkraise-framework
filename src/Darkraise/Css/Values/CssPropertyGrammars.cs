@@ -1,3 +1,5 @@
+using Darkraise.Css.Cascade;
+
 namespace Darkraise.Css.Values;
 
 /// <summary>
@@ -33,9 +35,32 @@ internal static class CssPropertyGrammars
         CssGrammar.LengthPercentage(r, nonNegative: true);
 
     // A plain number is in user units, which are CSS pixels (SVG 2 §13.5.2).
-    internal static readonly Func<CssValueReader, CssValue?> StrokeWidth = r =>
-        CssGrammar.LengthPercentage(r, nonNegative: true)
-        ?? (CssGrammar.Number(r, nonNegative: true) is CssNumericLiteral number ? CssNumeric.Px(number.Value) : null);
+    internal static readonly Func<CssValueReader, CssValue?> StrokeWidth = r => UserLength(r, nonNegative: true);
+
+    internal static readonly Func<CssValueReader, CssValue?> StrokeDashOffset = r => UserLength(r, nonNegative: false);
+
+    private static CssNumeric? UserLength(CssValueReader reader, bool nonNegative) =>
+        CssGrammar.LengthPercentage(reader, nonNegative)
+        ?? (
+            CssGrammar.Number(reader, nonNegative) is CssNumericLiteral number
+                ? CssNumeric.Px(number.Value).WithText(CssValueWriter.Specified(number))
+                : null
+        );
+
+    // Lengths with a comma, white space or both between them (SVG 2 §13.5.6).
+    internal static CssValue? StrokeDashArray(CssValueReader reader)
+    {
+        if (reader.TryKeyword("none"))
+            return CssKeyword.None;
+        var dashes = new List<CssValue>();
+        bool comma = false;
+        while (UserLength(reader, nonNegative: true) is { } dash)
+        {
+            dashes.Add(dash);
+            comma = reader.TryComma();
+        }
+        return dashes.Count == 0 || comma ? null : new CssValueList(dashes, CssSeparator.Comma);
+    }
 
     internal static readonly Func<CssValueReader, CssValue?> Length = r => CssGrammar.Length(r);
 
@@ -43,8 +68,14 @@ internal static class CssPropertyGrammars
 
     internal static readonly Func<CssValueReader, CssValue?> NonNegativeNumber = r => CssGrammar.Number(r, nonNegative: true);
 
-    internal static readonly Func<CssValueReader, CssValue?> IntegerValue = r =>
-        CssGrammar.Integer(r) is { } i ? CssNumeric.Number(i) : null;
+    internal static CssValue? IntegerValue(CssValueReader reader)
+    {
+        bool math = reader.Peek is CssFunction;
+        if (CssGrammar.Integer(reader) is not { } integer)
+            return null;
+        CssNumericLiteral number = CssNumeric.Number(integer);
+        return math ? number.WithText(CssValueWriter.Folded(number)) : number;
+    }
 
     private static readonly Func<CssValueReader, CssValue?> DisplayKeyword = Keywords(
         "block inline inline-block flex inline-flex grid inline-grid flow-root table inline-table table-row table-cell "
@@ -113,6 +144,19 @@ internal static class CssPropertyGrammars
     internal static readonly Func<CssValueReader, CssValue?> OutlineStyle = Keywords(
         "auto none dotted dashed solid double groove ridge inset outset"
     );
+
+    internal static readonly Func<CssValueReader, CssValue?> ContainerType = Keywords("normal size inline-size");
+
+    // CSS Conditional 5 §5.2: none, or the names a query may ask for.
+    internal static CssValue? ContainerName(CssValueReader reader)
+    {
+        if (reader.TryKeyword("none"))
+            return CssKeyword.Of("none");
+        var names = new List<CssValue>();
+        while (CssGrammar.CustomIdent(reader, ContainerQuery.NotNames) is { } name)
+            names.Add(new CssCustomIdent(name));
+        return names.Count == 0 ? null : new CssValueList(names, CssSeparator.Space);
+    }
 
     // A corner's horizontal and vertical radius; one value is both.
     internal static CssValue? Radius(CssValueReader reader)
@@ -202,7 +246,7 @@ internal static class CssPropertyGrammars
         var items = new List<CssValue>();
         while (
             (
-                (CssValue?)CssGrammar.String(reader)
+                ContentText(reader)
                 ?? (CssValue?)CssGrammar.Url(reader)
                 ?? CssGrammar.Keyword(reader, "open-quote", "close-quote", "no-open-quote", "no-close-quote")
             )
@@ -215,11 +259,96 @@ internal static class CssPropertyGrammars
         if (!reader.TryDelim('/'))
             return content;
         var alternative = new List<CssValue>();
-        while (CssGrammar.String(reader) is { } text)
+        while (ContentText(reader) is { } text)
             alternative.Add(text);
         return alternative.Count == 0
             ? null
             : new CssValueList([content, new CssValueList(alternative, CssSeparator.Space)], CssSeparator.Slash);
+    }
+
+    // A string, attr(), counter() or counters(): what the alternative text takes too.
+    private static CssValue? ContentText(CssValueReader reader)
+    {
+        if (CssGrammar.String(reader) is { } text)
+            return text;
+        if (reader.Peek is not CssFunction function)
+            return null;
+        var arguments = new CssValueReader(function.Arguments);
+        string name = CssValueReader.Lower(function.Name);
+        IReadOnlyList<CssValue>? parsed = name switch
+        {
+            "attr" => Attribute(arguments),
+            "counter" => Counter(arguments, isNested: false),
+            "counters" => Counter(arguments, isNested: true),
+            _ => null,
+        };
+        if (parsed is null || !arguments.AtEnd)
+            return null;
+        reader.Next();
+        return new CssFunctionValue(name, parsed);
+    }
+
+    // attr(<name> raw-string?, <string>?): the attribute as text.
+    private static List<CssValue>? Attribute(CssValueReader reader)
+    {
+        if (CssGrammar.CustomIdent(reader) is not { } name)
+            return null;
+        reader.TryKeyword("raw-string");
+        List<CssValue> arguments = [new CssCustomIdent(name)];
+        if (!reader.TryComma())
+            return arguments;
+        if (reader.AtEnd)
+            return arguments;
+        if (CssGrammar.String(reader) is not { } fallback)
+            return null;
+        arguments.Add(fallback);
+        return arguments;
+    }
+
+    // counter(<name>, <style>?) and counters(<name>, <string>, <style>?); decimal, the style of none, is left out.
+    private static List<CssValue>? Counter(CssValueReader reader, bool isNested)
+    {
+        if (CssGrammar.CustomIdent(reader) is not { } name)
+            return null;
+        List<CssValue> arguments = [new CssCustomIdent(name)];
+        if (isNested)
+        {
+            if (!reader.TryComma() || CssGrammar.String(reader) is not { } separator)
+                return null;
+            arguments.Add(separator);
+        }
+        if (!reader.TryComma())
+            return arguments;
+        if (ListStyleType(reader) is not { } style || style is CssString)
+            return null;
+        if (style is not CssKeyword { Name: "decimal" })
+            arguments.Add(style);
+        return arguments;
+    }
+
+    // Names, each with the integer written after it or the one that stands for it.
+    internal static Func<CssValueReader, CssValue?> Counters(int missing) =>
+        reader =>
+        {
+            if (CssGrammar.Keyword(reader, "none") is { } none)
+                return none;
+            var items = new List<CssValue>();
+            while (CssGrammar.CustomIdent(reader, "none") is { } name)
+            {
+                items.Add(new CssCustomIdent(name));
+                items.Add(new CssNumericLiteral(CssGrammar.Integer(reader) ?? missing, CssUnit.None));
+            }
+            return items.Count == 0 ? null : new CssValueList(items, CssSeparator.Space);
+        };
+
+    internal static CssValue? Quotes(CssValueReader reader)
+    {
+        if (CssGrammar.Keyword(reader, "auto", "none") is { } keyword)
+            return keyword;
+        var items = new List<CssValue>();
+        while (CssGrammar.String(reader) is { } text)
+            items.Add(text);
+        return items.Count == 0 || items.Count % 2 != 0 ? null : new CssValueList(items, CssSeparator.Space);
     }
 
     internal static CssValue? FitContentFunction(CssValueReader reader)
@@ -237,6 +366,14 @@ internal static class CssPropertyGrammars
 
     internal static readonly Func<CssValueReader, CssValue?> FlexDirection = Keywords("row row-reverse column column-reverse");
 
+    internal static readonly Func<CssValueReader, CssValue?> WhiteSpaceCollapse = Keywords(
+        "collapse preserve preserve-breaks break-spaces"
+    );
+
+    internal static readonly Func<CssValueReader, CssValue?> TextWrapMode = Keywords("wrap nowrap");
+
+    internal static readonly Func<CssValueReader, CssValue?> TextWrapStyle = Keywords("auto balance pretty stable");
+
     internal static readonly Func<CssValueReader, CssValue?> FlexWrap = Keywords("nowrap wrap wrap-reverse");
 
     internal static readonly Func<CssValueReader, CssValue?> FlexBasis = Or(Keywords("content"), Size);
@@ -251,6 +388,16 @@ internal static class CssPropertyGrammars
         string? prefix = CssGrammar.Keyword(reader, "first", "last")?.Name;
         if (reader.TryKeyword("baseline"))
             return CssKeyword.Of(prefix == "last" ? "last baseline" : "baseline");
+        reader.Position = start;
+        return null;
+    }
+
+    // Chrome has no last baseline for content.
+    private static CssKeyword? FirstBaseline(CssValueReader reader)
+    {
+        int start = reader.Position;
+        if (Baseline(reader) is { Name: "baseline" } baseline)
+            return baseline;
         reader.Position = start;
         return null;
     }
@@ -279,7 +426,7 @@ internal static class CssPropertyGrammars
 
     internal static readonly Func<CssValueReader, CssValue?> AlignContent = Or(
         Keywords("normal space-between space-around space-evenly stretch"),
-        Baseline,
+        FirstBaseline,
         Positional(ContentPositions)
     );
 
@@ -394,14 +541,12 @@ internal static class CssPropertyGrammars
         return reader =>
         {
             if (reader.TryKeyword("center"))
-                return CssNumeric.Percent(50);
+                return CssGrammar.Edge("center");
             string? edge = CssGrammar.Keyword(reader, near, far)?.Name;
             CssNumeric? offset = CssGrammar.LengthPercentage(reader);
             if (edge is null)
                 return offset;
-            return offset is null
-                ? CssNumeric.Percent(edge == near ? 0 : 100)
-                : CssGrammar.FromEdge(edge == near ? "left" : "right", offset);
+            return offset is null ? CssGrammar.Edge(edge) : CssGrammar.FromEdge(edge, offset);
         };
     }
 
@@ -465,6 +610,75 @@ internal static class CssPropertyGrammars
         Keywords("none"),
         CommaList(r => Shadow(r, box: false))
     );
+
+    internal const string BlendModes =
+        "normal multiply screen overlay darken lighten color-dodge color-burn hard-light soft-light difference exclusion "
+        + "hue saturation color luminosity plus-lighter";
+
+    // A <filter-function> list. A url() names an svg filter, which nothing draws, so that the declaration is reported.
+    internal static CssValue? Filter(CssValueReader reader)
+    {
+        if (reader.TryKeyword("none"))
+            return CssKeyword.None;
+        var functions = new List<CssValue>();
+        while (FilterFunction(reader) is { } function)
+            functions.Add(function);
+        return functions.Count == 0 ? null : new CssValueList(functions, CssSeparator.Space);
+    }
+
+    private static CssFunctionValue? FilterFunction(CssValueReader reader)
+    {
+        if (reader.Peek is not CssFunction function)
+            return null;
+        string name = CssValueReader.Lower(function.Name);
+        var arguments = new CssValueReader(function.Arguments);
+        CssValue? value;
+        switch (name)
+        {
+            case "blur":
+                value = CssGrammar.Length(arguments, nonNegative: true);
+                break;
+            case "hue-rotate":
+                value = CssGrammar.Angle(arguments, unitlessZero: true);
+                break;
+            case "drop-shadow":
+                value = Shadow(arguments, box: false);
+                if (value is null)
+                    return null;
+                break;
+            case "brightness" or "contrast" or "saturate":
+                value = Amount(arguments, isShare: false);
+                break;
+            case "grayscale" or "sepia" or "invert" or "opacity":
+                value = Amount(arguments, isShare: true);
+                break;
+            default:
+                return null;
+        }
+        if (!arguments.AtEnd)
+            return null;
+        reader.Next();
+        return new CssFunctionValue(name, value is null ? [] : [value]);
+    }
+
+    private static CssNumeric? Amount(CssValueReader reader, bool isShare)
+    {
+        if (CssGrammar.NumberOrPercentage(reader) is not { } amount)
+            return null;
+        return isShare && amount.IsLiteral(out double value, out CssUnit unit) && value > (unit == CssUnit.Percent ? 100 : 1)
+            ? (unit == CssUnit.Percent ? CssNumeric.Percent(100) : CssNumeric.Number(1))
+            : amount;
+    }
+
+    internal static readonly Func<CssValueReader, CssValue?> MaskClip = Keywords("border-box padding-box content-box no-clip");
+
+    // With the names the prefixed property had for the same.
+    internal static readonly Func<CssValueReader, CssValue?> MaskComposite = Keywords(
+        "add subtract intersect exclude source-over source-out source-in xor"
+    );
+
+    // A mask read by its luminance is not drawn, so that asking for one is reported.
+    internal static readonly Func<CssValueReader, CssValue?> MaskMode = Keywords("match-source alpha");
 
     internal static CssValue? Transform(CssValueReader reader)
     {
@@ -577,6 +791,8 @@ internal static class CssPropertyGrammars
     {
         if (reader.TryKeyword("none"))
             return CssKeyword.None;
+        if (CssGrammar.Url(reader) is { } reference)
+            return reference;
         string[] boxes = ["border-box", "padding-box", "content-box", "margin-box", "fill-box", "stroke-box", "view-box"];
         CssKeyword? box = CssGrammar.Keyword(reader, boxes);
         CssFunctionValue? shape = InsetFunction(reader);
@@ -843,15 +1059,23 @@ internal static class CssPropertyGrammars
         return items.Count == 0 ? length : new CssValueList([length, .. items], CssSeparator.Space);
     }
 
-    internal static readonly Func<CssValueReader, CssValue?> TextDecorationLine = KeywordGroups(
-        [
-            ["underline"],
-            ["overline"],
-            ["line-through"],
-            ["blink"],
-        ],
-        "none"
-    );
+    private static readonly string[] DecorationLines = ["underline", "overline", "line-through", "blink"];
+
+    private static readonly string[][] DecorationLineGroups = [.. DecorationLines.Select(line => new[] { line })];
+
+    // The lines are kept in one order, whichever they are written in.
+    internal static CssValue? TextDecorationLine(CssValueReader reader)
+    {
+        if (reader.TryKeyword("none"))
+            return CssKeyword.None;
+        CssValue? lines = GroupKeywords(reader, DecorationLineGroups);
+        return lines is CssValueList list
+            ? new CssValueList(
+                [.. list.Items.OrderBy(line => Array.IndexOf(DecorationLines, ((CssKeyword)line).Name))],
+                CssSeparator.Space
+            )
+            : lines;
+    }
 
     internal static readonly Func<CssValueReader, CssValue?> TextDecorationStyle = Keywords("solid double dotted dashed wavy");
 
@@ -914,11 +1138,81 @@ internal static class CssPropertyGrammars
                     values = null;
             }
         }
+        else if (name == "linear")
+            values = LinearStops(arguments);
         if (values is null)
             return null;
         reader.Next();
         return new CssFunctionValue(name, values);
     }
+
+    // The points of linear(), each with where it stands (CSS Easing 2 §2.2): an output of two places is two points, and one
+    // of none is placed between those around it.
+    private static List<CssValue>? LinearStops(CssValueReader reader)
+    {
+        var points = new List<(double Output, double? At)>();
+        do
+        {
+            var parts = new List<CssNumericLiteral>(3);
+            while (parts.Count < 3 && CssGrammar.Numeric(reader, IsNumberOrPercentage) is CssNumericLiteral part)
+                parts.Add(part);
+            int output = parts.FindIndex(part => part.Unit == CssUnit.None);
+            if (output < 0 || (output == 1 && parts.Count == 3))
+                return null;
+            double value = parts[output].Value;
+            parts.RemoveAt(output);
+            if (parts.Exists(part => part.Unit != CssUnit.Percent))
+                return null;
+            points.Add((value, parts.Count > 0 ? parts[0].Value : null));
+            if (parts.Count > 1)
+                points.Add((value, parts[1].Value));
+        } while (reader.TryComma());
+        if (!reader.AtEnd || points.Count < 2)
+            return null;
+        points[0] = points[0] with { At = points[0].At ?? 0 };
+        points[^1] = points[^1] with { At = points[^1].At ?? 100 };
+        var values = new List<CssValue>(points.Count);
+        double largest = double.NegativeInfinity;
+        for (int i = 0; i < points.Count; )
+        {
+            int next = i;
+            while (points[next].At is null)
+                next++;
+            double from = largest;
+            double to = Math.Max(largest, points[next].At!.Value);
+            int gaps = next - i + 1;
+            for (int k = i; k <= next; k++)
+                values.Add(
+                    new CssValueList(
+                        [
+                            CssNumeric.Number(points[k].Output),
+                            CssNumeric.Percent(k == next ? to : from + (to - from) * (k - i + 1) / gaps),
+                        ],
+                        CssSeparator.Space
+                    )
+                );
+            largest = to;
+            i = next + 1;
+        }
+        return values;
+    }
+
+    // none | [ all | <custom-ident> ]#
+    internal static CssValue? TransitionProperty(CssValueReader reader) =>
+        reader.TryKeyword("none")
+            ? CssKeyword.None
+            : CommaList(r =>
+                r.TryKeyword("all") ? CssKeyword.Of("all")
+                : r.Peek is CssToken { Kind: CssTokenKind.Ident } ident
+                && !IsKeyword(ident.Value, "none")
+                && CssGrammar.CustomIdent(r) is { } name
+                    ? new CssCustomIdent(name.StartsWith("--", StringComparison.Ordinal) ? name : CssValueReader.Lower(name))
+                : null
+            )(reader);
+
+    private static bool IsNumberOrPercentage(CssNumericKind kind) => kind is CssNumericKind.Number or CssNumericKind.Percentage;
+
+    private static bool IsKeyword(string text, string keyword) => text.Equals(keyword, StringComparison.OrdinalIgnoreCase);
 
     private static bool OutsideUnit(CssValue value) => value is CssNumericLiteral { Value: < 0 or > 1 };
 
