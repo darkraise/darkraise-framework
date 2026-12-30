@@ -101,3 +101,8 @@ network? Now it may, as in browsers without private network access. The other wa
     and origin. Fix after `-leave` is merged, beside 23: a load of an entry that ends in another origin gives the entry a
     `HistoryDocument` of its own, without state, fields and scroll, and `GoAsync`, `IsOwn` and `ShowEntry` also ask for the
     same origin. Test: two entries, away, back to the first, which redirects, then forward.
+
+27. On `-leave`: a script's `history.back()` loads the entry with the calling page as `Initiator` in place of the entry's own.
+    An entry that another site opened, such as a form posted to a bank, then counts as the bank's own request once a page
+    of the bank steps back to it, and gets the `SameSite` cookies it was refused the first time. The farther of the two
+    decides: the entry's own initiator stays when it is of another site than the entry's address, else the caller's.
