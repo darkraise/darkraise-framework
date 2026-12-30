@@ -27,14 +27,16 @@ internal static class HelpText
         Where to begin; what is named here is enough for most jobs, so read all of it in one call:
           a new object or figure       dlender format, then the pages of its shapes, as dlender format loft tube thickness
           a round hollow one, a pot    dlender format outlines: rings up the outside, over the rim, down the inside to the floor;
-                                       12 points a ring are round, "steps": 1 keeps the walls between the rings straight
+                                       as many points a ring as "columns", 24 to 48: with fewer it comes out lumpy; "steps": 1
+                                       keeps the walls between the rings straight
           one thing in many sizes      dlender format named: names for what differs, then one build with --variant for each
-          an animation, a clip         dlender format mesh typing animate ground check views
+          an animation, a clip         dlender format mesh typing animate ground check views: all that a clip needs, its call and
+                                       its answer too, so help mesh and help answer can stay unread
           a model that is too heavy    dlender format mesh heavy
           a model that needs bones     dlender format mesh rig skeleton weights views
-          repair of a parts file       dlender build it --since last.json, each time; the gates that are missed are in
-                                       the answer, "parts" there has the triangles and numbers of each part; dlender help
-                                       answer tells the rest; then the pages of those parts
+          repair of a parts file       dlender help build answer, then dlender build it --since last.json, each time: the answer
+                                       has the gates that are missed, and the triangles of each part in "parts"; then the pages
+                                       of those parts alone. dlender format without a page, 19 KB on new figures, is not needed
 
         Options most used:
           all     --since <file>: from the second call on only what changed is told, and all that is wrong
@@ -89,7 +91,8 @@ internal static class HelpText
             --zoom <view>:<left>,<top>,<right>,<bottom>
                                  a piece of the picture and beside it the same piece of the figure, enlarged and in
                                  colour, in columns and rows of the picture; may be given often
-            --over <mean>        the bar for the mean of the outlines in percent (95); "ok" needs more than it
+            --over <mean>        the bar for the mean of the outlines in percent (95); "ok" needs more than it;
+                                 for a whole figure with pictures, not with --only
             --strict             also: at most 5 % of the triangles from raw points, 300 numbers for the shape of a part, 4000
                                  for the whole file, which are all it holds but those of paint, bones and walk: shapes,
                                  modifiers and guides, and a views block typed into it too, but not one in a file of its
@@ -222,7 +225,8 @@ internal static class HelpText
 
     private const string FigureAnswers = """
         In the answer of build "parts" has the triangles and the typed numbers of each part: when "triangles", "partNumbers"
-        or "fileNumbers" is missed, look there for the largest. "faults" are up to 12 places a view where the outline is off by most,
+        or "fileNumbers" is missed, look there for the largest, and for one that has many for its size: its "steps" or
+        "columns" may be too fine. "faults" are up to 12 places a view where the outline is off by most,
         and a finished figure still has some: work on them only while "outlineMean" is missed or a picture looks wrong. At the
         bottom of compare.png grey is where both are, red where the model alone is, too wide, blue where the picture alone is,
         too narrow, and a paler or darker box is a "leaveOut" of the views. When "groundGap" is missed, see whether each bone of
