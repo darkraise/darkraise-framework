@@ -185,7 +185,8 @@ public static class OfficeReadTarget
                 string name = Encoding.UTF8.GetString(part[..end]);
                 if (names.Count == 0)
                     main = name;
-                if (name.Length > 0 && names.Add(name))
+                // Bytes that are no UTF-8 become longer, and a ZIP file has two bytes for the length of a name.
+                if (name.Length > 0 && Encoding.UTF8.GetByteCount(name) <= ushort.MaxValue && names.Add(name))
                     Write(archive, name, part[(end + 1)..]);
             }
 
