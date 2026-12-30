@@ -91,14 +91,15 @@ Done.
 ## 8. Framework improvement
 
 - Roadmap: `docs/dforge/roadmaps/framework-improvement.md`; one register for each milestone in `docs/dforge/registers/`.
-- M2 (core defects): every plan is merged; rows 6 to 8 of its register still say `doing`. Next: its closing audit.
+- M2 (core defects): audited on 2026-12-30, exit criterion met. Open: the owner's word on one more native constant (gate 12) and on
+  the red nightly (gate 14).
 - M3 frame pipeline, M4 Win32UI controls, M5 core and NativeAOT speed, M6 platform separation, M7 software renderer, M8 Linux, M9 macOS, M10 accessibility, M11 GPU backends, M12 API polish, M13 shared modules, M15 hardening, M16 release: not started. M14 (data and imaging findings) waits for items 4 and 5.
 
 ## Nightly run on `master` (52721169134, 2026-12-30)
 
 - `figure-read` fuzzing: its large samples need more than the fuzzer's 10 s, since instrumentation makes painting 12 to
-  15 times slower. `peak-line` got a quarter faster, which is not enough. Proposed: `MaxSheet` 256 instead of 512 in
-  `FigureReadTarget`, and in its samples.
+  15 times slower. `peak-line` got a quarter faster, which is not enough. A smaller sheet is no way
+  out: 512 is the least the format allows.
 - Corpora: raw.pixls.us did not answer; downloads are now tried again up to three times.
 - macOS native build only, cause unknown: both cases of
   `WebPassLimitTests.A_page_that_stopped_before_its_view_had_a_size_goes_on_once_it_has_one` get no frame, and
