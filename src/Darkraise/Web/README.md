@@ -99,7 +99,15 @@ http-equiv=refresh>` and the `Refresh` header lead on when they are due, through
 
 What the user began goes first, as in Chrome: while such a load is under way (one without an initiator, or one that a click or a
 key press led to), a script's navigation, form or step in the history and a refresh lead nowhere, unless the user has done
-something on the page since. A scheme of one letter is a drive to the system, and is refused as a local file is.
+something on the page since.
+
+`PageDestination` is the one rule for what leaves a page as an address, for links, forms and scripts: what was read as an address
+and is one of the web, a local file, or one of another program (`mailto:`), written as a browser writes it. The text of the page
+never leaves, but as `WebNavigationEventArgs.Href`, which is to be shown. With a network the rest is refused and reported: no address, `data:`, a file
+of another computer and, from a web page, every file. A scheme of one letter is a drive to the system, and so a file. An address of
+another program needs a click or a key press, which it uses up. A `base` element that nothing can be relative to (`mailto:x`) does
+not count. Everything a page leads to, a script's step in the history too, goes in the page's own name (`Initiator`), and a script's link, form or
+address counts as it was at the call.
 
 ### History
 
@@ -436,7 +444,7 @@ often scripts click; the user's own click on the link counts however long its li
 input have ended, so its dialog may run a message loop, and one file is asked about at a time. The name is the page's, made
 safe (`DownloadName`: no separators, drives, control or text direction characters, device names, `desktop.ini` and its like, Windows shortcut
 extensions, at most 120 characters). The host always asks the user, and no script learns where the file went or whether it
-was saved. A link with `download` to any other address asks the host to navigate, as without it, and a `blob:` link without
+was saved. A link with `download` to an address of another site asks the host to navigate, as without it, and a `blob:` link without
 `download` is not opened. Each refusal is in the report.
 
 `getSelection()` is the page's one text selection, the user's and the scripts': its ends are where the user or a script put

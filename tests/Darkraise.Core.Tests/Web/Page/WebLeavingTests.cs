@@ -113,6 +113,186 @@ public sealed class WebLeavingTests
         Assert.Equal((true, true, null), (initiator.Origin.IsOpaque, initiator.IsLocalNetwork, page.Next.Referrer));
     }
 
+    [Fact]
+    public void What_the_user_typed_is_not_in_the_report()
+    {
+        using NetworkPage page = new FakeNetwork().OpenHtml(
+            $"<form id=f target=_blank action='/go?a=1#x'><input type=password name=p value=hunter2></form>{Script}"
+        );
+        page.Run("f.submit()");
+        page.Run("(f.action = 'mailto:a@b.test?subject=x', f.target = '', f.submit())");
+
+        Assert.Empty(page.Asked);
+        Assert.Equal(
+            [
+                "Navigation to https://site.test/go#x was refused: no click or key press led to it.",
+                "Navigation to mailto:a@b.test was refused: no click or key press led to it.",
+            ],
+            page.Issues.Select(issue => issue.Message)
+        );
+    }
+
+    [Theory]
+    [InlineData("location = 'mailto:a@b.test'")]
+    [InlineData("location.replace('tel:1')")]
+    [InlineData("location = 'ftp://b.test/x'")]
+    [InlineData("l.click()")]
+    [InlineData("f.submit()")]
+    [InlineData("open('foo:bar', '_self')")]
+    [InlineData("document.head.insertAdjacentHTML('beforeend', '<meta http-equiv=refresh content=\"0;url=foo:bar\">')")]
+    public void Another_program_needs_the_users_action(string script)
+    {
+        const string Html = "<a id=l href='foo:bar'>x</a><form id=f method=post action='foo:bar'></form>" + Script;
+        using NetworkPage page = new FakeNetwork().OpenHtml(Html);
+        page.Run(script);
+        page.Advance(1);
+        Assert.Empty(page.Asked);
+        Assert.EndsWith("was refused: no click or key press led to it.", Assert.Single(page.Issues).Message);
+
+        using var folder = new TempFolder();
+        using NetworkPage local = OpenLocal(folder.Write("page.html", Html));
+        local.Run(script);
+        local.Advance(1);
+        Assert.Empty(local.Asked);
+    }
+
+    [Fact]
+    public void One_action_of_the_user_opens_one_other_program()
+    {
+        using NetworkPage page = new FakeNetwork().OpenHtml(Script);
+        Press(page);
+        page.Run("location = 'mailto:a@b.test'");
+        page.Run("location = 'mailto:c@d.test'");
+        Assert.Equal(["mailto:a@b.test"], page.Asked.Select(e => e.Location));
+        Press(page);
+        page.Run("location = 'mailto:c@d.test'; open('/next')");
+        Assert.Equal(["mailto:a@b.test", "mailto:c@d.test"], page.Asked.Select(e => e.Location));
+    }
+
+    [Fact]
+    public void A_script_of_a_local_page_opens_a_local_file()
+    {
+        using var folder = new TempFolder();
+        using NetworkPage page = OpenLocal(folder.Write("page.html", Script));
+        page.Run("location = 'other.html#x'");
+        Assert.Equal(Path.Combine(folder.Path, "other.html") + "#x", page.Next.Address);
+    }
+
+    [Theory]
+    [InlineData(@"\\server\share\a.exe", "https://server/share/a.exe")]
+    [InlineData("a.exe", "https://site.test/dir/a.exe")]
+    [InlineData(@"C:\a.exe", null)]
+    [InlineData("C:/a.exe", null)]
+    public void A_base_that_nothing_is_relative_to_is_none(string href, string? address)
+    {
+        foreach (string basis in (string[])["foo:bar", "mailto:a@b.test", "c:x"])
+        {
+            using NetworkPage page = new FakeNetwork().OpenHtml(
+                $"<base href='{basis}'><a id=l href='{href}'>x</a><form id=f method=post action='{href}'><button id=b>Go</button></form>{Script}"
+            );
+            WebInteraction.Click(page.View, "#l");
+            WebInteraction.Click(page.View, "#b");
+            page.Run("l.click()");
+            page.Run("f.submit()");
+            page.Run("location = l.getAttribute('href')");
+            Press(page);
+            page.Run("open(l.getAttribute('href'))");
+
+            Assert.Equal(address is null ? [] : Enumerable.Repeat(address, 6), page.Asked.Select(e => e.Location));
+            Assert.All(page.Asked, e => Assert.Equal(address, e.Navigation!.Address));
+            Assert.Equal(address is null, page.Issues.Any());
+        }
+    }
+
+    [Theory]
+    [InlineData("https://[x/a b")]
+    [InlineData("https://a:b/")]
+    [InlineData("foo://a b/")]
+    [InlineData("data:text/html,<b>x")]
+    [InlineData("about:config")]
+    public void What_is_no_address_of_a_page_or_a_program_does_not_leave(string href)
+    {
+        using var folder = new TempFolder();
+        string html =
+            $"<a id=l href='{href}'>x</a><form id=f method=post action='{href}'><button id=b>Go</button></form>{Script}";
+        using NetworkPage web = new FakeNetwork().OpenHtml(html);
+        using NetworkPage local = OpenLocal(folder.Write("page.html", html));
+        foreach (NetworkPage page in (NetworkPage[])[web, local])
+        {
+            WebInteraction.Click(page.View, "#l");
+            WebInteraction.Click(page.View, "#b");
+            page.Run("location = l.getAttribute('href')");
+
+            Assert.Empty(page.Asked);
+            Assert.Contains(page.Issues, issue => issue.Message.StartsWith("Navigation to ", StringComparison.Ordinal));
+            Assert.Contains(page.Issues, issue => issue.Message.StartsWith("The form was not sent: ", StringComparison.Ordinal));
+        }
+    }
+
+    [Theory]
+    [InlineData(@"\\server\share\a.exe")]
+    [InlineData("file://server/share/a.exe")]
+    public void A_file_of_another_computer_does_not_leave(string href)
+    {
+        using var folder = new TempFolder();
+        string html = $"<a id=l href='{href}'>x</a><form action='{href}'><button id=b>Go</button></form>{Script}";
+        using NetworkPage page = OpenLocal(folder.Write("page.html", html));
+        WebInteraction.Click(page.View, "#l");
+        WebInteraction.Click(page.View, "#b");
+        page.Run("l.click()");
+
+        Assert.Empty(page.Asked);
+        Assert.Equal(2, page.Issues.Count(issue => issue.Kind == PageIssueKind.File));
+    }
+
+    [Fact]
+    public void A_form_of_any_page_takes_a_drive_for_a_file()
+    {
+        const string Html = "<form action='C:/a.exe?x#y'><input name=a value=1><button id=b>Go</button></form>";
+        using var folder = new TempFolder();
+        using NetworkPage file = OpenLocal(folder.Write("page.html", Html));
+        using NetworkPage markup = new FakeNetwork().Page();
+        _ = markup.View.LoadHtml(Html, folder.Path);
+        markup.Host.RunUntilIdle();
+        markup.View.Update();
+        foreach (NetworkPage page in (NetworkPage[])[file, markup])
+        {
+            WebInteraction.Click(page.View, "#b");
+            // Where no drives are, a folder of that name beside the page.
+            string path = OperatingSystem.IsWindows() ? @"C:\a.exe" : Path.Combine(folder.Path, "c:", "a.exe");
+            Assert.Equal(path + "#y", page.Next.Address);
+        }
+    }
+
+    // A host may give it to the system's shell, where quotes and line breaks have another meaning.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_address_leaves_as_a_browser_writes_it(bool hasNetwork)
+    {
+        const string Html = "<a id=l href=' MailTo:a@b.test?subject=x \"y\"&#10; '>x</a>";
+        using var folder = new TempFolder();
+        string path = folder.Write("page.html", Html);
+        var locations = new List<string>();
+        if (hasNetwork)
+        {
+            using NetworkPage page = OpenLocal(path);
+            WebInteraction.Click(page.View, "#l");
+            locations.AddRange(page.Asked.Select(e => e.Location));
+        }
+        else
+        {
+            (WebPage page, _) = WebPages.Load(new ManualWebHost(), path);
+            using (page)
+            {
+                page.NavigationRequested += (_, e) => locations.Add(e.Location);
+                page.Update();
+                WebInteraction.Click(page, "#l");
+            }
+        }
+        Assert.Equal(["mailto:a@b.test?subject=x%20%22y%22"], locations);
+    }
+
     [Theory]
     [InlineData("https://site.test/moved.html", true)]
     [InlineData("https://b.test/x.html", false)]
@@ -144,6 +324,22 @@ public sealed class WebLeavingTests
         WebLoadResult result = page.Follow();
         result.Download!.Dispose();
         Assert.Equal("theirs.zip", result.DownloadName);
+    }
+
+    [Theory]
+    [InlineData("l.click(); l.download = 'b.exe'; l.href = 'https://b.test/b'; l.rel = 'noreferrer'")]
+    [InlineData("l.click(); l.removeAttribute('download'); l.remove()")]
+    [InlineData("l.click(); document.head.append(Object.assign(document.createElement('base'), { href: 'https://b.test/' }))")]
+    [InlineData("l.click(); history.replaceState(null, '', '/elsewhere/')")]
+    public void A_link_counts_as_it_was_when_it_was_clicked(string script)
+    {
+        using NetworkPage page = new FakeNetwork().OpenHtml($"<a id=l href=file download=a.txt>x</a>{Script}");
+        Press(page);
+        page.Run(script);
+        Assert.Equal(
+            ("https://site.test/dir/file", "a.txt", Address),
+            (page.Next.Address, page.Next.DownloadName, page.Next.Referrer)
+        );
     }
 
     private static void AssertInTheNameOf(string origin, WebNavigation navigation) =>

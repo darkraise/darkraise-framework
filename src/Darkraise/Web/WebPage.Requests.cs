@@ -54,10 +54,9 @@ public sealed partial class WebPage
             Refuse(page, $"window.open('{shown}') was refused: no click or key press led to it.");
             return;
         }
-        _activatedAt = null;
-        _opening = new Departure(page, href) { Referrer = hidesReferrer ? ReferrerPolicy.None : null };
-        if (!IsBusy)
-            Leave();
+        var terms = new LinkTerms(null, NewWindow: true, null, hidesReferrer ? ReferrerPolicy.None : null);
+        if (WayTo(page, href, terms, NavigationMode.Push, isUsers: true) is { } to)
+            LeaveLater(page, to);
     }
 
     private void PrintFromScript(Load page)
@@ -89,12 +88,8 @@ public sealed partial class WebPage
         if (_opening is { } opening)
         {
             _opening = null;
-            if (!IsLive(opening.Page))
-                return;
-            if (opening.Form is { } form)
-                Follow(opening.Page, form, NavigationMode.Push, isUsers: true);
-            else
-                Navigate(opening.Href, newWindow: true, opening.Link, referrer: opening.Referrer, isUsers: true);
+            if (IsLive(opening.Page))
+                Leave(opening.To, isUsers: true);
         }
     }
 

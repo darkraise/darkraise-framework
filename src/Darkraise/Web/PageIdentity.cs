@@ -192,6 +192,21 @@ internal sealed class PageIdentity
             : new WebReference(WebReferenceKind.Refused, Blank, null);
     }
 
+    /// <summary>Gets where a link or a script leads.</summary>
+    public PageDestination DestinationOf(string href)
+    {
+        WebReference resolved = ResolveLink(href);
+        if (resolved.Kind == WebReferenceKind.Local)
+        {
+            int hash = href.IndexOf('#');
+            return PageDestination.OfFile(resolved, hash < 0 ? null : (Own.With("hash", href[hash..])?.Fragment ?? ""));
+        }
+        WebAddress? address = WebAddress.Parse(resolved.Location == Blank ? Blank : href, BaseAddress);
+        return !HasNetwork ? PageDestination.OfOffline(address)
+            : !IsWeb && address is { Scheme: "file" } ? PageDestination.OfFile(resolved, null)
+            : PageDestination.Of(address, IsWeb, _folder);
+    }
+
     /// <summary>Whether two addresses differ in nothing but their fragment, the second being the page's.</summary>
     public bool IsOwn(WebAddress address) => address with { Fragment = null } == Own;
 
@@ -227,7 +242,8 @@ internal sealed class PageIdentity
             : Base;
     }
 
-    // HTML §4.2.3: the first base element with an address counts, unless that is a data: or a javascript: one.
+    // HTML §4.2.3: the first base element with an address counts, unless that is a javascript: one or one that
+    // nothing can be relative to, such as data: and mailto: ones. A browser takes the latter, and no link leads anywhere.
     private ReferenceBase FindBase()
     {
         var own = new ReferenceBase(_folder, Own);
@@ -240,7 +256,7 @@ internal sealed class PageIdentity
         // it did not.
         if (!HasNetwork)
             return own;
-        return WebAddress.Parse(href, Own) is { Scheme: not ("data" or "javascript" or "file") } address
+        return WebAddress.Parse(href, Own) is { IsOpaque: false, Scheme: not ("data" or "javascript" or "file") } address
             ? new ReferenceBase(null, address)
             : own;
     }

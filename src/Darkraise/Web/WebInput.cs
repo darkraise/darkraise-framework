@@ -162,14 +162,17 @@ public sealed class WebNavigationEventArgs : EventArgs
 
     /// <summary>
     /// The link's <c>href</c> as the document gives it, the address a script gave, or a form's <c>action</c>, which is empty for
-    /// the page's own address.
+    /// the page's own address. It is the page's text, to be shown and never opened: <see cref="Location"/> is what was made
+    /// of it.
     /// </summary>
     public string Href { get; }
 
     /// <summary>
     /// Where it leads: an absolute local path for a relative or <c>file:</c> link, with its <c>#fragment</c> when it has
-    /// one; a web address as a browser writes it, its quotes and spaces escaped, or <c>about:blank</c> when it is none; the
-    /// reference as written for any other scheme. An empty address and one with a query alone lead to the page's own file,
+    /// one; for any other link the address as a browser writes it, its quotes and spaces escaped. With a network, what is no
+    /// address, a <c>data:</c> address and a file that the page may not name are refused and reported, and never come here;
+    /// without one, what is no address is <c>about:blank</c>. A host asks the user before it gives an address without a
+    /// <see cref="Navigation"/> to the system, and only for schemes it knows. An empty address and one with a query alone lead to the page's own file,
     /// or to <c>about:blank</c> for markup loaded without one.
     /// </summary>
     public string Location { get; }
@@ -184,7 +187,7 @@ public sealed class WebNavigationEventArgs : EventArgs
     /// What a host gives to the page's load to go there, with a form's body and who asks; null where it leads to neither a
     /// web address the page's network can open nor a local file.
     /// </summary>
-    public WebNavigation? Navigation { get; internal init; }
+    public WebNavigation? Navigation { get; internal set; }
 }
 
 /// <summary>The zoom levels a host steps through (Ctrl+wheel, Ctrl+= and Ctrl+-), as browsers step them.</summary>

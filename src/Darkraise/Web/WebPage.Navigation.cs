@@ -324,9 +324,9 @@ public sealed partial class WebPage
         if (IsUserLeaving)
             return;
         if (refresh.Href is { } href)
-            Navigate(href, newWindow: false, mode: refresh.IsQuick ? NavigationMode.Replace : NavigationMode.Push);
+            Navigate(href, mode: refresh.IsQuick ? NavigationMode.Replace : NavigationMode.Push);
         else
-            Navigate("", newWindow: false, mode: NavigationMode.Reload);
+            Navigate("", mode: NavigationMode.Reload);
     }
 
     // A file of another origin is shown, as in Chrome: its server did not agree to the name.
@@ -341,27 +341,28 @@ public sealed partial class WebPage
     // With a network, a link opens a window of its own when it, or else the base element, names another than the page's.
     private bool OpensWindow(Load page, HtmlElement link)
     {
-        if (!HasNetwork || DownloadNameOf(page, link) is not null)
+        if (!HasNetwork)
             return false;
         string target =
             link.GetAttributeValue("target") ?? page.Document.QuerySelector("base[target]")?.GetAttributeValue("target") ?? "";
         return target.Length > 0 && target.ToLowerInvariant() is not ("_self" or "_parent" or "_top");
     }
 
-    // Where a script asked to go, by an address or with a form.
-    private sealed record Departure(Load Page, string Href)
+    // Where a script asked to go, as it was when it asked: what it changes after that does not count.
+    private sealed record Departure(Load Page, WebNavigationEventArgs To)
     {
-        public NavigationMode Mode { get; init; }
+        // It took the user's action for itself.
+        public bool IsUsers { get; init; }
+    }
 
-        // The element that names the address, or else what the call that does says of the referrer.
-        public HtmlElement? Link { get; init; }
+    // What the element that leads somewhere, or else the call that does, says of it.
+    private readonly record struct LinkTerms(HtmlElement? Link, bool NewWindow, string? DownloadName, ReferrerPolicy? Referrer);
 
-        public ReferrerPolicy? Referrer { get; init; }
-
-        public FormSubmission? Form { get; init; }
-
-        // An entry of the history, of another document.
-        public HistoryEntry? Entry { get; init; }
+    private LinkTerms TermsOf(Load page, HtmlElement? link)
+    {
+        string? download = DownloadNameOf(page, link);
+        bool newWindow = link is not null && download is null && OpensWindow(page, link);
+        return new LinkTerms(link, newWindow, download, ReferrerPolicies.OfElement(link));
     }
 
     // The fragment an address moves the page to, when it leads to the page itself; null when it leaves it.
@@ -380,30 +381,35 @@ public sealed partial class WebPage
         return resolved.Kind == WebReferenceKind.Local && resolved.Location == identity.FilePath ? fragment : null;
     }
 
-    private static bool LeavesPage(Load page, string href) => OwnFragment(page, href.Trim()) is null;
+    private static string Unbroken(string href) => WebAddress.Unbroken(href.Trim());
 
-    // The link is the element that names the address, if one does.
-    private void Navigate(
-        string href,
-        bool newWindow,
-        HtmlElement? link = null,
-        NavigationMode mode = NavigationMode.Push,
-        ReferrerPolicy? referrer = null,
-        bool isUsers = false
-    )
+    // The user or a refresh leads there, at once.
+    private void Navigate(string href, LinkTerms terms = default, NavigationMode mode = NavigationMode.Push, bool isUsers = false)
     {
         if (_current is not { } page)
             return;
-        PageIdentity identity = page.Identity;
-        if (mode == NavigationMode.Reload)
-            href = identity.IsWeb ? identity.Address + identity.Hash : identity.Location;
         if (WebReference.ScriptOf(href) is { } script)
         {
             // Another window would show nothing.
-            if (!newWindow)
-                RunLink(page, script, link);
+            if (!terms.NewWindow)
+                RunLink(page, script, terms.Link);
             return;
         }
+        if (mode != NavigationMode.Reload && FragmentIn(page, href, terms) is { } own)
+            MoveToFragment(page, own, mode == NavigationMode.Replace);
+        else if (WayTo(page, href, terms, mode, isUsers) is { } to)
+            Leave(to, isUsers);
+    }
+
+    private static string? FragmentIn(Load page, string href, in LinkTerms terms) =>
+        terms is { NewWindow: false, DownloadName: null } ? OwnFragment(page, Unbroken(href)) : null;
+
+    // What the host is asked for; null for what does not leave the page, which is reported.
+    private WebNavigationEventArgs? WayTo(Load page, string href, in LinkTerms terms, NavigationMode mode, bool isUsers)
+    {
+        PageIdentity identity = page.Identity;
+        if (mode == NavigationMode.Reload)
+            href = identity.IsWeb ? identity.Address + identity.Hash : identity.Location;
         if (WebReference.ObjectOf(href) is not null)
         {
             page.Runtime.Add(
@@ -411,47 +417,31 @@ public sealed partial class WebPage
                 "An object URL was not opened: only a link with a download attribute saves its file.",
                 page.FileName
             );
-            return;
+            return null;
         }
-        string trimmed = WebAddress.Unbroken(href.Trim());
-        string? download = DownloadNameOf(page, link);
-        if (!newWindow && mode != NavigationMode.Reload && download is null && OwnFragment(page, trimmed) is { } own)
-        {
-            MoveToFragment(page, own, mode == NavigationMode.Replace);
-            return;
-        }
-        WebReference resolved = identity.ResolveLink(trimmed);
-        WebAddress? address = resolved.Kind is WebReferenceKind.Web or WebReferenceKind.Network or WebReferenceKind.Refused
-            ? WebAddress.Parse(trimmed, identity.BaseAddress)
-            : null;
-        // The system's shell would read a scheme of one letter as a drive.
-        if (identity.IsWeb && address is { Scheme: "file" or { Length: 1 } })
+        string trimmed = Unbroken(href);
+        PageDestination to = identity.DestinationOf(trimmed);
+        if (to.Reason is { } reason)
         {
             page.Runtime.Add(
-                PageIssueKind.File,
-                $"Navigation to {WebReference.Shown(trimmed)} was refused: {ReportClassification.FileNotOpened}",
+                to.Kind is PageDestinationKind.ForeignFile or PageDestinationKind.BadFile
+                    ? PageIssueKind.File
+                    : PageIssueKind.Html,
+                $"Navigation to {WebReference.Shown(trimmed)} was refused: {reason}",
                 page.FileName
             );
-            return;
+            return null;
         }
-        int hash = trimmed.IndexOf('#');
-        string fragment = hash >= 0 ? trimmed[hash..] : "";
-        string location = resolved.Kind switch
+        if (!isUsers && NeedsUser(to.Kind))
         {
-            WebReferenceKind.Local => resolved.Location + fragment,
-            // As a browser writes it: a host gives it to the system's shell, where quotes and spaces have another meaning.
-            WebReferenceKind.Network or WebReferenceKind.Web => address?.ToString() ?? "about:blank",
-            _ => resolved.Location.Length > 0 ? resolved.Location : trimmed,
-        };
+            RefuseToLeave(page, trimmed);
+            return null;
+        }
         WebNavigation? navigation = null;
-        if (resolved.Kind is WebReferenceKind.Local or WebReferenceKind.Web)
+        if (to.Kind is PageDestinationKind.File or PageDestinationKind.Web)
             navigation = new WebNavigation
             {
-                // A # of the file's name would begin the fragment.
-                Address =
-                    resolved.Kind == WebReferenceKind.Local && resolved.Location.Contains('#')
-                        ? WebAddress.OfFile(resolved.Location) + fragment
-                        : location,
+                Address = to.Address,
                 Initiator = identity.Initiator,
                 Referrer =
                     // The page is asked for again as it was before.
@@ -459,9 +449,8 @@ public sealed partial class WebPage
                         ? identity.Referrer is { Length: > 0 } before
                             ? before
                             : null
-                        : identity.ReferrerTo(location, referrer ?? ReferrerPolicies.OfElement(link)),
-                DownloadName = download,
-                IsUsers = isUsers,
+                        : identity.ReferrerTo(to.Address, terms.Referrer),
+                DownloadName = terms.DownloadName,
             };
         if (navigation is not null && mode == NavigationMode.Reload)
             navigation = navigation with
@@ -472,33 +461,55 @@ public sealed partial class WebPage
                 CacheMode = NetworkCacheMode.Revalidate,
                 Entry = page.Entry,
             };
-        if (navigation is not null && !newWindow)
+        if (navigation is not null && !terms.NewWindow)
             navigation = navigation with { ReplacesEntry = ReplacesEntry(page, navigation, mode) };
-        Leave(new WebNavigationEventArgs(href, location, newWindow) { Navigation = navigation });
+        return new WebNavigationEventArgs(href, to.Location, terms.NewWindow) { Navigation = navigation };
     }
+
+    // As in Chrome, another program is opened for a click or a key press alone.
+    private bool NeedsUser(PageDestinationKind kind) => HasNetwork && kind == PageDestinationKind.Program;
 
     // To an entry of the history that is of another document. The page asks for it, whoever led there first: else it could
     // have the address of a page that the user once opened asked for as if the user did.
-    private void Leave(Load page, HistoryEntry entry, bool isUsers)
+    private static WebNavigationEventArgs WayTo(Load page, HistoryEntry entry)
     {
         string location = entry.Document.FilePath is { } path ? path + entry.Hash : entry.Address;
-        Leave(
-            new WebNavigationEventArgs(entry.Address, location, newWindow: false)
+        return new WebNavigationEventArgs(entry.Address, location, newWindow: false)
+        {
+            Navigation = NavigationTo(entry, NetworkCacheMode.PreferKept, isUsers: false) with
             {
-                Navigation = NavigationTo(entry, NetworkCacheMode.PreferKept, isUsers) with
-                {
-                    Initiator = page.Identity.Initiator,
-                },
-            }
-        );
+                Initiator = page.Identity.Initiator,
+            },
+        };
     }
 
     // The one way out of the page: the host goes there, opens a window or does nothing.
-    private void Leave(WebNavigationEventArgs to)
+    private void Leave(WebNavigationEventArgs to, bool isUsers)
     {
         if (!to.NewWindow)
             _leaving = null;
+        if (isUsers && to.Navigation is { } navigation)
+            to.Navigation = navigation with { IsUsers = true };
         NavigationRequested?.Invoke(this, to);
+    }
+
+    // Leaves for where a script asked to go once it and the input it runs for have ended: the last place it named counts. A
+    // window and another program take the user's action at once, so that one action gives one of them.
+    private void LeaveLater(Load page, WebNavigationEventArgs to)
+    {
+        var departure = new Departure(page, to);
+        bool takesAction = to.NewWindow || HasNetwork && to.Navigation is null;
+        if (takesAction && (to.NewWindow || !IsUserLeaving))
+        {
+            _activatedAt = null;
+            departure = departure with { IsUsers = true };
+        }
+        if (to.NewWindow)
+            _opening = departure;
+        else
+            _leaving = departure;
+        if (!IsBusy)
+            Leave();
     }
 
     // As in Chrome, an address that is the page's own already takes the place of its entry, unless it is posted to.
@@ -521,34 +532,32 @@ public sealed partial class WebPage
     // does to open a window; moving to a fragment of the page does not.
     private void NavigateFromScript(Load page, string href, NavigationMode mode = NavigationMode.Push, HtmlElement? link = null)
     {
-        if (mode == NavigationMode.Reload)
-            href = page.Identity.IsWeb ? page.Identity.Address : page.Identity.Location;
-        bool newWindow = link is not null && OpensWindow(page, link);
-        bool isDownload = DownloadNameOf(page, link) is not null;
-        if (
-            WebReference.ScriptOf(href) is not null
-            || mode != NavigationMode.Reload && !newWindow && !isDownload && !LeavesPage(page, href)
-        )
+        if (WebReference.ScriptOf(href) is { } script)
         {
-            Navigate(href, newWindow: false, link, mode);
+            RunLink(page, script, link);
             ScrollNow(page);
             return;
         }
-        if (!HasActivation && (newWindow || !HasNetwork))
+        LinkTerms terms = TermsOf(page, link);
+        if (mode == NavigationMode.Reload)
+            href = page.Identity.IsWeb ? page.Identity.Address : page.Identity.Location;
+        else if (FragmentIn(page, href, terms) is { } own)
         {
-            RefuseToLeave(page, href);
+            MoveToFragment(page, own, mode == NavigationMode.Replace);
+            ScrollNow(page);
             return;
         }
-        if (newWindow)
-        {
-            _activatedAt = null;
-            _opening = new Departure(page, href) { Link = link };
-        }
-        else
-        {
-            _leaving = new Departure(page, href) { Mode = ModeOf(page, mode), Link = link };
-        }
-        if (!IsBusy)
-            Leave();
+        if (!HasActivation && (terms.NewWindow || !HasNetwork))
+            RefuseToLeave(page, href);
+        else if (WayTo(page, href, terms, ModeOf(page, mode), HasActivation) is { } to)
+            LeaveLater(page, to);
+    }
+
+    // The user's own click on a link.
+    private void FollowLink(Load page, HtmlElement link, bool newWindow)
+    {
+        LinkTerms terms = TermsOf(page, link);
+        terms = terms with { NewWindow = terms.NewWindow || newWindow };
+        Navigate(link.GetAttributeValue("href") ?? "", terms, isUsers: true);
     }
 }

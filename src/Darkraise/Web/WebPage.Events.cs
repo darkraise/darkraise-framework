@@ -465,13 +465,12 @@ public sealed partial class WebPage
         }
         else if (e.LocalName is "a" or "area")
         {
-            string href = e.GetAttributeValue("href") ?? "";
             if (Downloads(page, e, source.ByScript))
                 return;
             if (source.ByScript)
-                NavigateFromScript(page, href, link: e);
+                NavigateFromScript(page, e.GetAttributeValue("href") ?? "", link: e);
             else
-                Navigate(href, source.NewWindow || OpensWindow(page, e), e, isUsers: true);
+                FollowLink(page, e, source.NewWindow);
         }
         else if (IsSummary(e))
         {

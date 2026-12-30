@@ -290,9 +290,7 @@ public sealed partial class WebPage
         {
             if (!IsShown)
                 return;
-            _page._leaving = new Departure(_load, entry.Address) { Entry = entry };
-            if (!_page.IsBusy)
-                _page.Leave();
+            _page.LeaveLater(_load, WayTo(_load, entry));
         }
     }
 }

@@ -129,16 +129,11 @@ public sealed partial class WebPage
         if (_leaving is not { } leaving)
             return;
         _leaving = null;
-        if (!IsLive(leaving.Page) || IsUserLeaving)
+        if (!IsLive(leaving.Page) || !leaving.IsUsers && IsUserLeaving)
             return;
-        bool isUsers = HasActivation;
+        bool isUsers = leaving.IsUsers || HasActivation;
         _activatedAt = null;
-        if (leaving.Form is { } form)
-            Follow(leaving.Page, form, leaving.Mode, isUsers);
-        else if (leaving.Entry is { } entry)
-            Leave(leaving.Page, entry, isUsers);
-        else
-            Navigate(leaving.Href, newWindow: false, leaving.Link, leaving.Mode, isUsers: isUsers);
+        Leave(leaving.To, isUsers);
     }
 
     // What a script scrolled to is there when its call returns, so that a scroll it asks for next goes from there.
