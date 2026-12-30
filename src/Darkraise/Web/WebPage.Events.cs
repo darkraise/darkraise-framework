@@ -44,8 +44,6 @@ public sealed partial class WebPage
     // A key whose keydown a script cancelled types no text.
     private bool _textBlocked;
 
-    private HtmlElement? _submitting;
-
     // The offsets the last scroll events told of.
     private (float X, float Y) _toldScroll;
     private readonly Dictionary<HtmlElement, (float X, float Y)> _toldScrolls = new(ReferenceEqualityComparer.Instance);
@@ -440,7 +438,8 @@ public sealed partial class WebPage
     }
 
     private static bool IsButton(HtmlElement e) =>
-        e.LocalName == "button" || e.LocalName == "input" && ReplacedLayout.ButtonLabel(e) is not null;
+        e.LocalName == "button"
+        || e.LocalName == "input" && (ReplacedLayout.ButtonLabel(e) is not null || FormControls.IsImageButton(e));
 
     private static bool IsDisabledControl(HtmlElement e) => FormStates.CanBeDisabled(e) && FormStates.IsDisabled(e);
 
@@ -498,7 +497,7 @@ public sealed partial class WebPage
                 Reset(page, form);
             // A button of a command that does not say it submits does neither.
             else if (e.HasAttribute("type") || !e.HasAttribute("commandfor") && !e.HasAttribute("command"))
-                Submit(page, form, e, source.ByScript);
+                Submit(page, form, e, source);
         }
     }
 
@@ -523,69 +522,6 @@ public sealed partial class WebPage
     }
 
     // Forms.
-
-    // Submits a form to its scripts: it is not sent (D11), which is reported unless one of them took the event.
-    private void Submit(Load page, HtmlElement form, HtmlElement? submitter, bool byScript)
-    {
-        if (ReferenceEquals(_submitting, form))
-            return;
-        HtmlElement? outer = _submitting;
-        _submitting = form;
-        try
-        {
-            if (!MaySubmit(page, form, submitter))
-                return;
-            if (page.Scripting is { Dom: { } dom })
-            {
-                JsValue by = dom.Wrap(submitter);
-                if (!dom.Fire(form, EventInterface.Submit, "submit", bubbles: true, cancelable: true, ("submitter", by)))
-                    return;
-            }
-        }
-        finally
-        {
-            _submitting = outer;
-        }
-        if (!IsLive(page))
-            return;
-        string method = submitter?.GetAttributeValue("formmethod") ?? form.GetAttributeValue("method") ?? "";
-        if (method.Equals("dialog", StringComparison.OrdinalIgnoreCase) && DialogAround(form) is { } dialog)
-        {
-            CloseDialog(page, dialog, submitter?.GetAttributeValue("value"));
-            return;
-        }
-        HtmlSourcePosition at = (submitter ?? form).SourcePosition;
-        if (byScript)
-            page.Runtime.Add(PageIssueKind.Html, ReportClassification.FormNotSent, page.LocationOf(at));
-        else
-            page.Add(at, PageIssueSeverity.NotShown, PageIssueKind.Html, ReportClassification.FormNotSent);
-    }
-
-    // Enter in a field clicks the form's first submit button; in a text field it also submits a form that has none and no
-    // other text field.
-    private void SubmitFrom(Load page, FormFieldState field)
-    {
-        if (DomBindings.FormOf(field.Element) is not { } form)
-            return;
-        int fields = 0;
-        foreach (HtmlElement control in DomBindings.Controls(form).Cast<HtmlElement>())
-        {
-            string type =
-                control.LocalName == "button" ? DomBindings.ButtonType(control)
-                : control.LocalName == "input" ? DomBindings.InputType(control)
-                : "";
-            if (type == "submit")
-            {
-                if (!IsDisabledControl(control))
-                    Click(page, control, new ClickSource(null));
-                return;
-            }
-            if (control.LocalName == "input" && FieldOf(control) is { IsText: true })
-                fields++;
-        }
-        if (field.IsText && fields <= 1)
-            Submit(page, form, null, byScript: false);
-    }
 
     private void Reset(Load page, HtmlElement form)
     {

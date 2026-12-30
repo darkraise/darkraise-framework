@@ -26,6 +26,12 @@ internal sealed record WebDocument(WebLoadResult Result, PageFile? File = null, 
 
     /// <summary>Gets the <c>Refresh</c> header, or null.</summary>
     public string? Refresh { get; init; }
+
+    /// <summary>Gets what the server says the page may tell of its address.</summary>
+    public ReferrerPolicy ReferrerPolicy { get; init; }
+
+    /// <summary>Gets the method that the answer is to, after the redirects; null when the network does not say.</summary>
+    public string? Method { get; init; }
 }
 
 /// <summary>Decides, as Chrome does, whether a server's answer is a page, and makes its document.</summary>
@@ -65,7 +71,12 @@ internal static partial class WebDocumentReader
     ];
 
     /// <summary>Reads an answer as far as the page needs it. It is disposed unless it is given on as a download.</summary>
-    public static async Task<WebDocument> ReceiveAsync(NetworkResponse response, int maxBytes, CancellationToken token)
+    public static async Task<WebDocument> ReceiveAsync(
+        NetworkResponse response,
+        int maxBytes,
+        Action<long> received,
+        CancellationToken token
+    )
     {
         bool isGiven = false;
         try
@@ -100,7 +111,7 @@ internal static partial class WebDocumentReader
                     }
                 );
             }
-            NetworkContent content = await whole.ReadAsync(maxBytes, null, token).ConfigureAwait(false);
+            NetworkContent content = await whole.ReadAsync(maxBytes, received, token).ConfigureAwait(false);
             if (!content.IsRead)
                 return Failed(response, content.Failure, content.Reason!);
             PageFile file = PageFile.Of(whole, content) with { MediaType = type };
@@ -118,6 +129,8 @@ internal static partial class WebDocumentReader
             {
                 IsLocalNetwork = response.IsLocalNetwork,
                 Refresh = response.Header("Refresh"),
+                ReferrerPolicy = ReferrerPolicies.OfHeader(response.Header("Referrer-Policy")) ?? default,
+                Method = response.Method,
             };
         }
         catch (NetworkBodyException e)
@@ -209,6 +222,7 @@ internal static partial class WebDocumentReader
             Charset = response.Charset,
             Length = response.Length,
             IsLocalNetwork = response.IsLocalNetwork,
+            Method = response.Method,
         };
 
     // What an untyped file is; of one that is said to be text only whether it is.

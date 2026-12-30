@@ -710,7 +710,7 @@ public sealed class WebImageStore
     {
         if (entry.Object is not { } known)
         {
-            _files.Read(entry.File, NetworkDestination.Image, work, done);
+            _files.Read(entry.File, NetworkDestination.Image, work, done, ReferrerPolicies.OfElement(entry.Element));
             return;
         }
         PageFile file = PageFile.Of(entry.Location, known);

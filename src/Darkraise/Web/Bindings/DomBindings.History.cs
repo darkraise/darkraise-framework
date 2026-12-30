@@ -3,55 +3,27 @@ using Darkraise.Scripting.Runtime;
 
 namespace Darkraise.Web.Bindings;
 
-// history (HTML §7.4): the entries of this document alone, each with a script's state, its query and fragment and where the
-// page was scrolled to. Leaving the document is the host's, so going past either end does nothing.
+// history (HTML §7.4): the page keeps the entries, which outlive this document; here are what its scripts see of them, how
+// they add to them, and the events of a move from one of the document's entries to another.
 internal sealed partial class DomBindings
 {
-    // As Chrome keeps, and as often as it lets a page's scripts change the address.
-    private const int MaxEntries = 50;
+    // As often as Chrome lets a page's scripts change the address.
     private const int MaxMoves = 200;
     private static readonly TimeSpan MovesTime = TimeSpan.FromSeconds(10);
 
-    private readonly List<HistoryEntry> _entries = [];
-    private int _entry;
     private int _moves;
     private TimeSpan _movesFrom;
     private JsObject _history = null!;
 
-    // The fragment a script moves to takes the place of the entry shown.
-    private bool _isReplacing;
-
-    private sealed class HistoryEntry
-    {
-        public JsValue State { get; set; } = JsValue.Null;
-
-        // The page's address without its query and fragment, and the query with its mark.
-        public required string Location { get; set; }
-
-        public string Search { get; set; } = "";
-
-        public string Hash { get; set; } = "";
-
-        public (float X, float Y) Scroll { get; set; }
-
-        public bool RestoresScroll { get; set; } = true;
-    }
+    // This engine's copy of the state of the entry shown, once a script asked for it.
+    private JsValue? _state;
 
     private void AddHistory(JsObject global)
     {
-        PageIdentity page = Page.Identity;
-        _entries.Add(
-            new HistoryEntry
-            {
-                Location = page.Location,
-                Search = page.Search,
-                Hash = Hash,
-            }
-        );
         var p = new JsObject(Realm.ObjectPrototype);
         Interface("History", p, null, null);
         _history = new JsObject(p);
-        Getter(p, "length", static (realm, self, _) => HistoryThis(realm, self)._entries.Count);
+        Getter(p, "length", static (realm, self, _) => HistoryThis(realm, self).Page.HistoryLength);
         Getter(
             p,
             "scrollRestoration",
@@ -65,15 +37,15 @@ internal sealed partial class DomBindings
                 return JsValue.Undefined;
             }
         );
-        Getter(p, "state", static (realm, self, _) => HistoryThis(realm, self).Current.State);
-        Method(p, "back", 0, static (realm, self, _) => HistoryThis(realm, self).Go(-1));
-        Method(p, "forward", 0, static (realm, self, _) => HistoryThis(realm, self).Go(1));
+        Getter(p, "state", static (realm, self, _) => HistoryThis(realm, self).State);
+        Method(p, "back", 0, static (realm, self, _) => HistoryThis(realm, self).GoOrReload(-1));
+        Method(p, "forward", 0, static (realm, self, _) => HistoryThis(realm, self).GoOrReload(1));
         Method(
             p,
             "go",
             0,
             static (realm, self, arguments) =>
-                HistoryThis(realm, self).Go(Operations.ToInt32(Operations.ToNumber(realm, Argument(arguments, 0))))
+                HistoryThis(realm, self).GoOrReload(Operations.ToInt32(Operations.ToNumber(realm, Argument(arguments, 0))))
         );
         Method(
             p,
@@ -95,12 +67,14 @@ internal sealed partial class DomBindings
             ? dom
             : throw JsException.Type("Illegal invocation");
 
-    private HistoryEntry Current => _entries[_entry];
+    private HistoryEntry Current => Page.Entry;
+
+    private JsValue State => _state ??= Current.State is { } state ? Realm.FromData(state) : JsValue.Null;
 
     private JsValue SetState(string method, ReadOnlySpan<JsValue> arguments, bool isNew)
     {
         RequireArguments(arguments, 2, method, "History");
-        JsValue state = Realm.StructuredClone(arguments[0], $"Failed to execute '{method}' on 'History': ");
+        ClonedData state = Realm.ToData(arguments[0], $"Failed to execute '{method}' on 'History': ");
         Text(Realm, arguments[1]);
         PageIdentity page = Page.Identity;
         (string location, string search, string hash) = (page.Location, page.Search, Hash);
@@ -122,11 +96,18 @@ internal sealed partial class DomBindings
         }
         if ((isNew || location != page.Location || search != page.Search || hash != Hash) && !MayMove())
             return JsValue.Undefined;
+        bool isMoved = location != page.Location || search != page.Search;
         if (isNew)
-            Push();
+            Page.PushEntry();
         page.MoveTo(location, search);
         Hash = hash;
-        (Current.State, Current.Location, Current.Search, Current.Hash) = (state, location, search, hash);
+        HistoryEntry entry = Current;
+        (entry.State, entry.Location, entry.Search, entry.Hash) = (state.IsNull ? null : state, location, search, hash);
+        // The new address is not the one that the form was sent to.
+        if (isMoved)
+            entry.Posted = null;
+        _state = null;
+        Page.EntryChanged();
         return JsValue.Undefined;
     }
 
@@ -155,25 +136,18 @@ internal sealed partial class DomBindings
         return true;
     }
 
-    // A new entry after the one shown takes the place of those there were.
-    private void Push()
-    {
-        Heap.Allocate(Heap.ObjectBytes);
-        Current.Scroll = Page.Scroll;
-        _entries.RemoveRange(_entry + 1, _entries.Count - _entry - 1);
-        _entries.Add(new HistoryEntry { Location = Current.Location, RestoresScroll = Current.RestoresScroll });
-        if (_entries.Count > MaxEntries)
-            _entries.RemoveAt(0);
-        _entry = _entries.Count - 1;
-    }
-
-    private JsValue Go(int by)
+    private JsValue GoOrReload(int by)
     {
         if (by == 0)
-        {
             Page.Navigate("", NavigationMode.Reload);
-            return JsValue.Undefined;
-        }
+        else
+            Go(by);
+        return JsValue.Undefined;
+    }
+
+    /// <summary>Goes through the history in a task of its own; past either end that does nothing.</summary>
+    public void Go(int by)
+    {
         Heap.Allocate(Heap.ObjectBytes);
         DomEvent told = Make(EventInterface.PopState, "popstate", bubbles: false, cancelable: false);
         _events.Enqueue(
@@ -187,30 +161,29 @@ internal sealed partial class DomBindings
                 }
             )
         );
-        return JsValue.Undefined;
     }
 
     // Its events come one right after the other, and the page scrolls once its script has shown what the entry stands for.
+    // An entry of another document needs a load, which the page asks for.
     private void Traverse(int by, DomEvent told)
     {
-        long to = (long)_entry + by;
-        if (to < 0 || to >= _entries.Count)
+        if (Page.EntryAt(by) is not { } entry)
             return;
+        if (!Page.IsOwn(entry))
+        {
+            Page.Go(entry);
+            return;
+        }
         string old = Href();
         string oldHash = Hash;
-        Current.Scroll = Page.Scroll;
-        _entry = (int)to;
-        HistoryEntry entry = Current;
-        Page.Identity.MoveTo(entry.Location, entry.Search);
-        Hash = entry.Hash;
-        // A script may have given the entry left a fragment that was never shown.
-        Page.SetFragment(Hash.Length == 0 ? "" : Hash[1..]);
-        told.Set("state", entry.State);
+        Page.ShowEntry(entry);
+        _state = null;
+        told.Set("state", State);
         Dispatch(told, null);
         if (!IsRunnable)
             return;
-        if (entry.RestoresScroll && ReferenceEquals(entry, Current))
-            Page.ScrollTo(null, entry.Scroll.X, entry.Scroll.Y, ScrollBehavior.Instant);
+        if (ReferenceEquals(entry, Current))
+            Page.RestoreScroll(entry);
         if (Hash != oldHash && ReferenceEquals(entry, Current) && IsRunnable)
             Fire(
                 null,
@@ -224,36 +197,24 @@ internal sealed partial class DomBindings
     }
 
     // What a script sets location to. Until the page has loaded that adds no entry, unless the user did something.
-    private void MoveLocation(string address, bool isReplacing = false)
-    {
-        _isReplacing = isReplacing || !_hasLoaded && !Page.HasActivation;
-        try
-        {
-            Page.Navigate(address, _isReplacing ? NavigationMode.Replace : NavigationMode.Push);
-        }
-        finally
-        {
-            _isReplacing = false;
-        }
-    }
+    private void MoveLocation(string address, bool isReplacing = false) =>
+        Page.Navigate(address, isReplacing || !_hasLoaded && !Page.HasActivation ? NavigationMode.Replace : NavigationMode.Push);
 
     // The page moves to a fragment of its address, with its '#', which makes an entry unless it is there already; false when
     // scripts moved it too often. The page tells of it with Moved once it has scrolled.
-    public bool MoveTo(string hash)
+    public bool MoveTo(string hash, bool isReplacing)
     {
         if (hash == Hash)
             return true;
         if (Realm.Interpreter.IsRunning && !MayMove())
             return false;
         string old = Href();
-        bool isReplacing = _isReplacing;
-        // Not for what the events of this move lead to.
-        _isReplacing = false;
-        if (isReplacing)
-            Current.State = JsValue.Null;
-        else
-            Push();
+        if (!isReplacing)
+            Page.PushEntry();
+        Current.State = null;
+        _state = null;
         Current.Hash = Hash = hash;
+        Page.EntryChanged();
         Queue(null, EventInterface.HashChange, "hashchange", bubbles: false, ("oldURL", old), ("newURL", Href()));
         return true;
     }
@@ -264,10 +225,11 @@ internal sealed partial class DomBindings
     private void TraceHistory(HeapTracer tracer)
     {
         tracer.Visit(_history);
-        foreach (HistoryEntry entry in _entries)
+        if (_state is { } state)
+            tracer.Visit(state);
+        foreach (HistoryEntry entry in Page.Entries)
         {
-            tracer.Add(Heap.ObjectBytes);
-            tracer.Visit(entry.State);
+            tracer.Add(Heap.ObjectBytes + (entry.State?.Bytes ?? 0));
             tracer.VisitReference(entry.Location);
             tracer.VisitReference(entry.Search);
             tracer.VisitReference(entry.Hash);

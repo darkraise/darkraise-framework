@@ -31,4 +31,7 @@ public sealed record WebNavigation
     /// starts before the page has loaded) instead of an entry after it.
     /// </summary>
     public bool ReplacesEntry { get; init; }
+
+    /// <summary>Gets the entry of the page's own history that is loaded again, which the page then shows; null for none.</summary>
+    internal HistoryEntry? Entry { get; init; }
 }

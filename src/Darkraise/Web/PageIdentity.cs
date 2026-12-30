@@ -94,8 +94,33 @@ internal sealed class PageIdentity
 
     public NetworkInitiator Initiator { get; }
 
-    /// <summary>Gets the address to name as the referrer of what the page asks for; null for a page not of the web.</summary>
-    public string? SentReferrer => IsWeb ? WithoutUser(Own).ToString() : null;
+    /// <summary>Gets or sets what the page tells of its address, as its server or its markup says.</summary>
+    public ReferrerPolicy ReferrerPolicy { get; set; }
+
+    /// <summary>Gets the address to name as the referrer of what the page asks for; null for none.</summary>
+    /// <param name="address">What is asked for.</param>
+    /// <param name="policy">The policy of the element that asks, or null for the page's.</param>
+    public string? ReferrerTo(string address, ReferrerPolicy? policy = null)
+    {
+        if (!IsWeb)
+            return null;
+        string origin = Own.Origin + "/";
+        bool isOwn = WebAddress.Parse(address, null)?.Origin == Own.Origin;
+        return (policy ?? ReferrerPolicy) switch
+        {
+            ReferrerPolicy.None => null,
+            ReferrerPolicy.Origin => origin,
+            ReferrerPolicy.SameOrigin when !isOwn => null,
+            ReferrerPolicy.OriginWhenCrossOrigin when !isOwn => origin,
+            _ => WithoutUser(Own).ToString(),
+        };
+    }
+
+    /// <summary>Gets what the action of a form starts from: a file has no address for its folder, nor has markup.</summary>
+    public WebAddress? ActionBase =>
+        HasOwnBase && FilePath is not null || Base.Folder is not { } folder
+            ? BaseAddress
+            : WebAddress.Parse(WebAddress.OfFile(Path.Combine(folder, "page")), null);
 
     /// <summary>Gets or sets the document, whose first <c>base</c> element with an address moves the base.</summary>
     public HtmlDocument? Document

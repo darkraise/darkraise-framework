@@ -1,0 +1,144 @@
+using Darkraise.Scripting.Runtime;
+using Darkraise.Web.Networking;
+
+namespace Darkraise.Web;
+
+/// <summary>
+/// Where a document of the history came from. Entries that share it are places of one document, which is loaded anew when
+/// it is not the one shown.
+/// </summary>
+internal sealed class HistoryDocument
+{
+    /// <summary>Gets the path of a local file; null for any other document.</summary>
+    public string? FilePath { get; init; }
+
+    /// <summary>Gets the markup a host gave; null for any other document, and once it is not kept any more.</summary>
+    public (string Html, string Folder)? Markup { get; set; }
+
+    /// <summary>Gets who asked for it, as it is asked for again.</summary>
+    public NetworkInitiator? Initiator { get; init; }
+
+    public string? Referrer { get; init; }
+
+    /// <summary>Gets whether this is the document of the same file or markup.</summary>
+    public bool IsSameSource(HistoryDocument other) =>
+        FilePath is not null && FilePath == other.FilePath || Markup is not null && Markup == other.Markup;
+}
+
+/// <summary>A place in the history: its address and what brings the page back to how it was left.</summary>
+internal sealed class HistoryEntry(HistoryDocument document)
+{
+    public HistoryDocument Document { get; } = document;
+
+    // The address without its query and fragment, the query with its mark and the fragment with its.
+    public string Location { get; set; } = "about:blank";
+
+    public string Search { get; set; } = "";
+
+    public string Hash { get; set; } = "";
+
+    public string Address => Location + Search + Hash;
+
+    public string Title { get; set; } = "";
+
+    public (float X, float Y) Scroll { get; set; }
+
+    public bool RestoresScroll { get; set; } = true;
+
+    /// <summary>Gets or sets what a script gave the entry, which outlives its engine; null for <c>null</c>.</summary>
+    public ClonedData? State { get; set; }
+
+    /// <summary>Gets or sets what a form sent to get the document; null for an entry that is asked for with GET.</summary>
+    public (ReadOnlyMemory<byte> Body, string? ContentType)? Posted { get; set; }
+
+    /// <summary>Gets whether what brings the entry back was given up for the sake of memory.</summary>
+    public bool IsSpent { get; private set; }
+
+    public long Bytes => (State?.Bytes ?? 0) + (Posted?.Body.Length ?? 0) + 2L * (Document.Markup?.Html.Length ?? 0);
+
+    /// <summary>Lets go of what the entry holds beside its address.</summary>
+    public void Spend()
+    {
+        State = null;
+        if (Posted is null && Document.Markup is null)
+            return;
+        IsSpent = true;
+        Posted = Posted is { ContentType: var type } ? (default, type) : null;
+        Document.Markup = null;
+    }
+}
+
+/// <summary>The history of a page: its entries, oldest first, and which one is shown.</summary>
+internal sealed class PageHistory(long maxBytes)
+{
+    // As Chrome keeps.
+    public const int MaxEntries = 50;
+
+    private readonly List<HistoryEntry> _entries = [];
+
+    public IReadOnlyList<HistoryEntry> Entries => _entries;
+
+    /// <summary>Gets the place of the entry shown; -1 before the first.</summary>
+    public int Index { get; private set; } = -1;
+
+    public HistoryEntry? Current => Index < 0 ? null : _entries[Index];
+
+    /// <summary>Gets the entry some steps after or before the one shown, or null.</summary>
+    public HistoryEntry? At(int by) => (long)Index + by is >= 0 and var at && at < _entries.Count ? _entries[(int)at] : null;
+
+    public bool Contains(HistoryEntry entry) => _entries.Contains(entry);
+
+    /// <summary>Counts the entries of one document, which stand side by side.</summary>
+    public int CountOf(HistoryDocument document) => _entries.Count(entry => ReferenceEquals(entry.Document, document));
+
+    /// <summary>Adds an entry after the one shown, in place of those there were.</summary>
+    public void Push(HistoryEntry entry)
+    {
+        _entries.RemoveRange(Index + 1, _entries.Count - Index - 1);
+        _entries.Add(entry);
+        if (_entries.Count > MaxEntries)
+            _entries.RemoveAt(0);
+        Index = _entries.Count - 1;
+        Trim();
+    }
+
+    /// <summary>Puts an entry in place of the one shown.</summary>
+    public void Replace(HistoryEntry entry)
+    {
+        if (Index < 0)
+        {
+            Push(entry);
+            return;
+        }
+        _entries[Index] = entry;
+        Trim();
+    }
+
+    /// <summary>Shows an entry; false when it is gone.</summary>
+    public bool MoveTo(HistoryEntry entry)
+    {
+        int index = _entries.IndexOf(entry);
+        if (index < 0)
+            return false;
+        Index = index;
+        return true;
+    }
+
+    /// <summary>Lets go of what the entries hold past the limit, of the farthest first and never of those of the document shown.</summary>
+    public void Trim()
+    {
+        long held = _entries.Sum(entry => entry.Bytes);
+        foreach (
+            HistoryEntry entry in _entries
+                .Where(entry => !ReferenceEquals(entry.Document, Current?.Document))
+                .OrderByDescending(entry => Math.Abs(_entries.IndexOf(entry) - Index))
+                .ToList()
+        )
+        {
+            if (held <= maxBytes)
+                return;
+            held -= entry.Bytes;
+            entry.Spend();
+        }
+    }
+}

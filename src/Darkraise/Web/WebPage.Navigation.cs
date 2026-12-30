@@ -66,6 +66,20 @@ public sealed partial class WebPage
         ArgumentNullException.ThrowIfNull(navigation);
         string address = navigation.Address;
         ArgumentException.ThrowIfNullOrWhiteSpace(address, nameof(navigation));
+        if (navigation.Entry is { } entry && _history.Contains(entry))
+        {
+            if (entry.IsSpent)
+                return Task.FromResult(
+                    WebLoadResult.Failed(
+                        ResourceFailure.Refused,
+                        "The page cannot be shown again: what it was made with is not kept any more."
+                    )
+                );
+            if (entry.Document.Markup is var (html, folder))
+                return LoadMarkup(html, folder, navigation, cancellationToken);
+            if (entry.Document.FilePath is { } file)
+                return LoadFile(file, entry.Hash.TrimStart('#'), navigation, cancellationToken);
+        }
         WebAddress? parsed = WebAddress.Parse(address, null);
         if (parsed is { Scheme: "http" or "https" })
             return LoadWeb(navigation, parsed, cancellationToken);
@@ -82,13 +96,13 @@ public sealed partial class WebPage
         string? path = hash < 0 ? address : address[..hash];
         if (path.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
         {
-            WebReference file = WebReference.Resolve(path, "/");
-            if (file.Kind != WebReferenceKind.Local)
-                return Task.FromResult(WebLoadResult.Failed(ResourceFailure.Refused, file.Reason ?? "The path is not valid."));
-            path = file.Location;
+            WebReference local = WebReference.Resolve(path, "/");
+            if (local.Kind != WebReferenceKind.Local)
+                return Task.FromResult(WebLoadResult.Failed(ResourceFailure.Refused, local.Reason ?? "The path is not valid."));
+            path = local.Location;
         }
         path = path.Length == 0 ? null : FullPathOf(path);
-        return path is null ? Task.FromResult(InvalidPath) : LoadFile(path, fragment, cancellationToken);
+        return path is null ? Task.FromResult(InvalidPath) : LoadFile(path, fragment, navigation, cancellationToken);
     }
 
     private Task<WebLoadResult> LoadWeb(WebNavigation navigation, WebAddress address, CancellationToken cancellationToken)
@@ -112,10 +126,25 @@ public sealed partial class WebPage
             ScrollToFragment(fragment);
             return Task.FromResult(current.Result);
         }
-        Load load = Begin(null, cancellationToken);
+        string text = address.ToString();
+        HistoryEntry? last = _history.Current;
+        bool isShown = navigation.Method == "GET" && last?.Address == text;
+        // A reload that a host asks for by its address.
+        if (
+            isShown
+            && last!.Posted is null
+            && navigation is { Entry: null, CacheMode: NetworkCacheMode.Revalidate or NetworkCacheMode.Reload }
+        )
+            navigation = navigation with { Entry = last };
+        if (navigation.Entry?.Posted is not null && (!_host.ConfirmResend(text) || _disposed))
+            return Task.FromCanceled<WebLoadResult>(new CancellationToken(canceled: true));
+        var document = new HistoryDocument { Initiator = navigation.Initiator, Referrer = navigation.Referrer };
+        Load load = Begin(navigation, document, isShown, text, cancellationToken);
+        if (!load.GoesTo && navigation.Method != "GET")
+            load.Entry.Posted = (navigation.Body ?? default, navigation.ContentType);
         var request = new NetworkRequest
         {
-            Address = address.ToString(),
+            Address = text,
             Destination = NetworkDestination.Document,
             Initiator = navigation.Initiator,
             Method = navigation.Method,
@@ -124,18 +153,20 @@ public sealed partial class WebPage
             Referrer = navigation.Referrer,
             CacheMode = navigation.CacheMode,
         };
-        _host.RunBackground(() => _ = AskAsync(network, request, navigation.Referrer, load));
+        var count = new ArrivalCount(this, load);
+        _host.RunBackground(() => _ = AskAsync(network, request, load, count));
         return load.Task;
     }
 
-    private async Task AskAsync(IPageNetwork network, NetworkRequest request, string? referrer, Load load)
+    private async Task AskAsync(IPageNetwork network, NetworkRequest request, Load load, ArrivalCount count)
     {
         WebDocument document;
         try
         {
             NetworkResponse response = await network.SendAsync(request, load.Token).ConfigureAwait(false);
+            count.Answered(response.Address, response.Length);
             document = await WebDocumentReader
-                .ReceiveAsync(response, _options.Limits.MaxResourceBytes, load.Token)
+                .ReceiveAsync(response, _options.Limits.MaxResourceBytes, count.Received, load.Token)
                 .ConfigureAwait(false);
         }
         // Whatever a network throws beside its cancellation, which the post finds: nobody waits for this task.
@@ -149,10 +180,10 @@ public sealed partial class WebPage
                 }
             );
         }
-        _host.Post(() => Arrived(load, document, referrer));
+        _host.Post(() => Arrived(load, document, request));
     }
 
-    private void Arrived(Load load, WebDocument document, string? referrer)
+    private void Arrived(Load load, WebDocument document, NetworkRequest request)
     {
         if (!Continue(load))
         {
@@ -164,7 +195,14 @@ public sealed partial class WebPage
             Fail(load, document.Result);
             return;
         }
-        Identify(load, PageIdentity.OfAnswer(address, document.IsLocalNetwork, referrer));
+        // A redirect that made a GET of it: the page is asked for again without what the form sent.
+        bool isElsewhere =
+            WebAddress.Parse(request.Address, null) is { } asked
+            && asked with { Fragment = null } != address with { Fragment = null };
+        if (load.Entry.Posted is not null && (document.Method ?? (isElsewhere ? "GET" : request.Method)) == "GET")
+            load.Entry.Posted = null;
+        Identify(load, PageIdentity.OfAnswer(address, document.IsLocalNetwork, request.Referrer));
+        load.Identity.ReferrerPolicy = document.ReferrerPolicy;
         load.Result = document.Result;
         load.Refresh = document.Refresh;
         load.ContentType = file.MediaType ?? "text/html";
@@ -172,6 +210,16 @@ public sealed partial class WebPage
         if (load.IsImage)
             load.Files.Give(file.Location, file);
         Start(load, WebDocumentReader.Parse(file, document.Kind, _parserOptions));
+    }
+
+    // The page's own: that of its server until its markup says another, the last that does.
+    private static void SetReferrerPolicy(Load load)
+    {
+        if (!load.Identity.IsWeb)
+            return;
+        foreach (HtmlElement element in load.Document.DescendantElements())
+            if (ReferrerPolicies.OfMeta(element) is { } policy)
+                load.Identity.ReferrerPolicy = policy;
     }
 
     // As Chrome names an image that is the whole page.
@@ -270,10 +318,19 @@ public sealed partial class WebPage
         return target.Length > 0 && target.ToLowerInvariant() is not ("_self" or "_parent" or "_top");
     }
 
-    private static bool HidesReferrer(HtmlElement? link) =>
-        link?.GetAttributeValue("rel") is { } rel
-        && rel.Split((char[])[' ', '\t', '\n', '\f', '\r'], StringSplitOptions.RemoveEmptyEntries)
-            .Contains("noreferrer", StringComparer.OrdinalIgnoreCase);
+    // Where a script asked to go, by an address or with a form.
+    private sealed record Departure(Load Page, string Href)
+    {
+        public NavigationMode Mode { get; init; }
+
+        // What the element or the call that names the address says of the referrer.
+        public ReferrerPolicy? Referrer { get; init; }
+
+        public FormSubmission? Form { get; init; }
+
+        // An entry of the history, of another document.
+        public HistoryEntry? Entry { get; init; }
+    }
 
     // The fragment an address moves the page to, when it leads to the page itself; null when it leaves it.
     private static string? OwnFragment(Load page, string address)
@@ -299,7 +356,7 @@ public sealed partial class WebPage
         bool newWindow,
         HtmlElement? link = null,
         NavigationMode mode = NavigationMode.Push,
-        bool hidesReferrer = false
+        ReferrerPolicy? referrer = null
     )
     {
         if (_current is not { } page)
@@ -326,7 +383,7 @@ public sealed partial class WebPage
         string trimmed = WebAddress.Unbroken(href.Trim());
         if (!newWindow && mode != NavigationMode.Reload && OwnFragment(page, trimmed) is { } own)
         {
-            MoveToFragment(page, own);
+            MoveToFragment(page, own, mode == NavigationMode.Replace);
             return;
         }
         WebReference resolved = identity.ResolveLink(trimmed);
@@ -362,17 +419,37 @@ public sealed partial class WebPage
                         : location,
                 Initiator = identity.Initiator,
                 Referrer =
-                    hidesReferrer || HidesReferrer(link) ? null
                     // The page is asked for again as it was before.
-                    : mode == NavigationMode.Reload
-                        ? identity.Referrer is { Length: > 0 } before ? before
+                    mode == NavigationMode.Reload
+                        ? identity.Referrer is { Length: > 0 } before
+                            ? before
                             : null
-                    : identity.SentReferrer,
-                CacheMode = mode == NavigationMode.Reload ? NetworkCacheMode.Revalidate : NetworkCacheMode.Default,
-                ReplacesEntry =
-                    !newWindow && (mode != NavigationMode.Push || identity.IsWeb && location == identity.Address + identity.Hash),
+                        : identity.ReferrerTo(location, referrer ?? ReferrerPolicies.OfElement(link)),
             };
+        if (navigation is not null && mode == NavigationMode.Reload)
+            navigation = navigation with
+            {
+                Method = page.Entry.Posted is null ? "GET" : "POST",
+                Body = page.Entry.Posted?.Body,
+                ContentType = page.Entry.Posted?.ContentType,
+                CacheMode = NetworkCacheMode.Revalidate,
+                Entry = page.Entry,
+            };
+        if (navigation is not null && !newWindow)
+            navigation = navigation with { ReplacesEntry = ReplacesEntry(page, navigation, mode) };
         Leave(new WebNavigationEventArgs(href, location, newWindow) { Navigation = navigation });
+    }
+
+    // To an entry of the history that is of another document.
+    private void Leave(HistoryEntry entry)
+    {
+        string location = entry.Document.FilePath is { } path ? path + entry.Hash : entry.Address;
+        Leave(
+            new WebNavigationEventArgs(entry.Address, location, newWindow: false)
+            {
+                Navigation = NavigationTo(entry, NetworkCacheMode.PreferKept),
+            }
+        );
     }
 
     // The one way out of the page: the host goes there, opens a window or does nothing.
@@ -383,6 +460,22 @@ public sealed partial class WebPage
         NavigationRequested?.Invoke(this, to);
     }
 
+    // As in Chrome, an address that is the page's own already takes the place of its entry, unless it is posted to.
+    private static bool ReplacesEntry(Load page, WebNavigation to, NavigationMode mode) =>
+        mode != NavigationMode.Push
+        || page.Identity is { IsWeb: true } own && to.Method == "GET" && to.Address == own.Address + own.Hash;
+
+    // Until the page has loaded a script's navigation adds no entry to the history, unless the user did something.
+    private NavigationMode ModeOf(Load page, NavigationMode mode) =>
+        mode == NavigationMode.Push && !HasActivation && page.Scripting?.Dom.HasLoaded == false ? NavigationMode.Replace : mode;
+
+    private static void RefuseToLeave(Load page, string href) =>
+        page.Runtime.Add(
+            PageIssueKind.Script,
+            $"Navigation to {WebReference.Shown(href.Trim())} was refused: no click or key press led to it.",
+            page.FileName
+        );
+
     // Leaving the page at a script's request uses the user's activation up. A page without a network needs it, as every page
     // does to open a window; moving to a fragment of the page does not.
     private void NavigateFromScript(Load page, string href, NavigationMode mode = NavigationMode.Push, HtmlElement? link = null)
@@ -392,30 +485,23 @@ public sealed partial class WebPage
         bool newWindow = link is not null && OpensWindow(page, link);
         if (WebReference.ScriptOf(href) is not null || mode != NavigationMode.Reload && !newWindow && !LeavesPage(page, href))
         {
-            Navigate(href, newWindow: false, link);
+            Navigate(href, newWindow: false, link, mode);
             ScrollNow(page);
             return;
         }
         if (!HasActivation && (newWindow || !HasNetwork))
         {
-            page.Runtime.Add(
-                PageIssueKind.Script,
-                $"Navigation to {WebReference.Shown(href.Trim())} was refused: no click or key press led to it.",
-                page.FileName
-            );
+            RefuseToLeave(page, href);
             return;
         }
         if (newWindow)
         {
             _activatedAt = null;
-            _opening = (page, href, HidesReferrer(link));
+            _opening = new Departure(page, href) { Referrer = ReferrerPolicies.OfElement(link) };
         }
         else
         {
-            // Until the page has loaded that adds no entry to the history, unless the user did something.
-            if (mode == NavigationMode.Push && !HasActivation && page.Scripting?.Dom.HasLoaded == false)
-                mode = NavigationMode.Replace;
-            _leaving = (page, href, mode, HidesReferrer(link));
+            _leaving = new Departure(page, href) { Mode = ModeOf(page, mode), Referrer = ReferrerPolicies.OfElement(link) };
         }
         if (!IsBusy)
             Leave();

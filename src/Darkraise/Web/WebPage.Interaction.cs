@@ -64,7 +64,10 @@ public sealed partial class WebPage
     private bool _autofocusSpent;
     private string _cursor = "default";
 
-    /// <summary>Raised when the user activates a link that leaves the page; the host decides what to open.</summary>
+    /// <summary>
+    /// Raised when a link leaves the page, or with a <see cref="WebPageOptions.Network"/> a form that is sent; the host decides
+    /// what to open.
+    /// </summary>
     public event EventHandler<WebNavigationEventArgs>? NavigationRequested;
 
     // Raised for the input and change events of the page's fields, whether scripts listen or not, for tests.
@@ -425,8 +428,8 @@ public sealed partial class WebPage
         ArgumentNullException.ThrowIfNull(fragment);
         if (_current is not { } page)
             return false;
-        if (!Hold(() => MoveToFragment(page, fragment)))
-            return MoveToFragment(page, fragment);
+        if (!Hold(() => MoveToFragment(page, fragment, isReplacing: false)))
+            return MoveToFragment(page, fragment, isReplacing: false);
         string name = Uri.UnescapeDataString(fragment);
         return FragmentTarget(page, name) is not null || NamesTop(name);
     }
@@ -439,14 +442,22 @@ public sealed partial class WebPage
 
     private static bool NamesTop(string name) => name.Length == 0 || name.Equals("top", StringComparison.OrdinalIgnoreCase);
 
-    private bool MoveToFragment(Load page, string fragment)
+    private bool MoveToFragment(Load page, string fragment, bool isReplacing)
     {
+        _restoring = null;
         if (page.Scripting?.Dom is not { } dom)
         {
-            page.Identity.Hash = "#" + fragment;
+            string hash = "#" + fragment;
+            if (hash != page.Identity.Hash)
+            {
+                if (!isReplacing)
+                    PushEntry(page);
+                page.Entry.Hash = page.Identity.Hash = hash;
+                HistoryMoved();
+            }
             return ShowFragment(page, fragment);
         }
-        if (!dom.MoveTo("#" + fragment))
+        if (!dom.MoveTo("#" + fragment, isReplacing))
             return false;
         bool found = ShowFragment(page, fragment);
         dom.Moved();

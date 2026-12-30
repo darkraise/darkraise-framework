@@ -202,8 +202,24 @@ The control of a hovered or pressed label is hovered or `:active` with it.
   in the page after the click's listeners and never reaches the host (one that a script follows runs as a task of its
   own in a later `Update`, so a link that clicks itself leaves the page its time); any other link raises
   `NavigationRequested` with the resolved location and whether a new window was asked for (Ctrl+click, Ctrl+Enter or a middle click); an empty
-  address is the page's own. Submitting a form is reported, not done, unless a script takes its `submit` event;
-  `method=dialog` closes the dialog around the form.
+  address is the page's own.
+- **Forms** (`WebPage.Submissions.cs`). Without a `Network` submitting a form is reported, not done, unless a script takes its
+  `submit` event. With one the page raises `NavigationRequested`, whose `Navigation` has the address, the method, the body and
+  its type; the page sends nothing itself. `method=dialog` closes the dialog around the form in both cases.
+  - A button (an image button too), Enter in a field and `requestSubmit()` check the controls and fire `submit`; `form.submit()`
+    does neither. All fire `formdata`, whose listeners may change what is sent. What a script submits needs a click or key press
+    of the user as its other navigations do, uses it up, and leaves once the script has ended: the last place it named counts.
+  - The entries (`FormSubmissionEntries`, which `new FormData(form)` shares) are Chrome's: the submitting button, an image
+    button's `x` and `y`, `dirname`, `_charset_`, controls tied by `form=`, line breaks as CR LF and those of `wrap=hard`.
+    `<input type=file>` cannot be given a file: it sends an empty one, as in a browser where none was chosen.
+  - `FormSubmission.Create` makes the address and body from the form, the button's `form...` attributes, the entries and the page's
+    address and encoding alone. GET puts the entries in place of the action's query. POST writes
+    `application/x-www-form-urlencoded`, `multipart/form-data` or `text/plain`, byte for byte as Chrome does, in the first
+    encoding that `accept-charset` names or the document's; a character it lacks is sent as `&#1234;`.
+  - A `target` other than the page's own window, or Ctrl with the click, asks for a new window. A `javascript:` action runs in the page.
+    A `mailto:` address takes the entries as its query or `body=`; it and any other scheme come without a `Navigation`. A local
+    file is opened without what the form sends, and never from a web page.
+  - A body is held to `WebLimits.MaxResourceBytes` and an address to 2 MiB; a larger form is not sent and reported.
 - **Validation** (`FieldValidity`). `required`, `type=email` and `url`, `pattern`, `min`, `max`, `step`, `minlength`, `maxlength`
   and `setCustomValidity` are checked as in Chrome and told by `validity`, `validationMessage` (Chrome's English words), `:invalid`
   and the other pseudo-classes, which are styled again only where a field came to match others of them. A form that is not valid
@@ -369,8 +385,7 @@ string, and tells of it in tasks. `structuredClone` refuses a blob, which Chrome
 a `blob:null/…` address, at most 1,024 at a time (`QuotaExceededError` past it), until it is revoked, or the document goes: the
 `src` of an image, a `url()`, or the `href` of a link that saves it. An image keeps the bytes it was given, so one that
 shows, or that a script holds, outlives the revocation; another image given the address meanwhile may show it too, where
-Chrome fails it. `FormData` is filled by hand or from a form, with what the form would send and the `formdata` event; a
-`dirname` is left out, a file field gives an empty file, and a form that is submitted fires no `formdata`.
+Chrome fails it. `FormData` is filled by hand or from a form, with what the form would send and the `formdata` event.
 
 A click on a link with `download` whose address is `blob:` or `data:` saves its file through `IWebHost.SaveFile`, whose
 default refuses. It takes user activation and uses it up, and one press of a button or a key saves at most one file, however

@@ -12,7 +12,7 @@ namespace Darkraise.Web;
 public sealed partial class WebPage
 {
     // What a script asked the host for, which hears of it once the script and the input it runs for have ended.
-    private (Load Page, string Href, bool HidesReferrer)? _opening;
+    private Departure? _opening;
     private Load? _printing;
 
     // Whether the page asked to be printed since the user last acted on it.
@@ -55,7 +55,7 @@ public sealed partial class WebPage
             return;
         }
         _activatedAt = null;
-        _opening = (page, href, hidesReferrer);
+        _opening = new Departure(page, href) { Referrer = hidesReferrer ? ReferrerPolicy.None : null };
         if (!IsBusy)
             Leave();
     }
@@ -89,8 +89,12 @@ public sealed partial class WebPage
         if (_opening is { } opening)
         {
             _opening = null;
-            if (IsLive(opening.Page))
-                Navigate(opening.Href, newWindow: true, hidesReferrer: opening.HidesReferrer);
+            if (!IsLive(opening.Page))
+                return;
+            if (opening.Form is { } form)
+                Follow(opening.Page, form, NavigationMode.Push);
+            else
+                Navigate(opening.Href, newWindow: true, referrer: opening.Referrer);
         }
     }
 

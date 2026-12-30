@@ -27,11 +27,13 @@ public sealed partial class WebPage
         get
         {
             CheckAccess();
+            TimeSpan? next = _refresh?.At;
+            if (_progressDue is { } told && !(next <= told))
+                next = told;
             if (_layoutStopped is not null)
-                return _stoppedUnpainted ? _host.Now : _refresh?.At;
+                return _stoppedUnpainted ? _host.Now : next;
             if (IsGliding)
                 return _host.Now;
-            TimeSpan? next = _refresh?.At;
             if (_current?.Scripting?.Dom.NextWake is { } scripts && !(next <= scripts))
                 next = scripts;
             if (DueOf(_current?.Styles.Motion) is { } motion && !(next <= motion))
@@ -155,7 +157,8 @@ public sealed partial class WebPage
                 script.Text = read.Text;
                 script.IsRead = true;
                 done(read.File);
-            }
+            },
+            ReferrerPolicies.OfElement(script.Element)
         );
     }
 
@@ -635,7 +638,18 @@ public sealed partial class WebPage
         public void Submit(HtmlElement form, HtmlElement? submitter)
         {
             if (IsShown)
-                _page.Submit(_load, form, submitter, byScript: true);
+                _page.Submit(_load, form, submitter, new ClickSource(null, ByScript: true));
+            Engine.Realm.Interpreter.RequestCheck();
+        }
+
+        public void SubmitAtOnce(HtmlElement form)
+        {
+            if (!IsShown)
+                return;
+            if (_page._options.Network is null)
+                Report(PageIssueKind.Html, ReportClassification.FormNotSent);
+            else
+                _page.Send(_load, form, null, new ClickSource(null, ByScript: true));
             Engine.Realm.Interpreter.RequestCheck();
         }
 
@@ -817,12 +831,6 @@ public sealed partial class WebPage
             if (IsShown)
                 _page.NavigateFromScript(_load, href, mode);
             Engine.Realm.Interpreter.RequestCheck();
-        }
-
-        public void SetFragment(string fragment)
-        {
-            if (IsShown)
-                Styles.SetTarget(FragmentTarget(_load, Uri.UnescapeDataString(fragment)));
         }
 
         public bool CopyText(string text) => IsShown && _page._host.SetClipboardText(text);

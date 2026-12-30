@@ -8,7 +8,13 @@ namespace Darkraise.Web;
 /// asks again shares the answer, also later while it is kept, as an image's is for its pixels once its size is known. Style
 /// sheets and scripts go before all else. Used on the owner thread; the network's answers come on any thread.
 /// </summary>
-internal sealed class PageFiles(WebPageOptions options, IWebHost host, PageIdentity page, CancellationToken token)
+internal sealed class PageFiles(
+    WebPageOptions options,
+    IWebHost host,
+    PageIdentity page,
+    Action<int, int> counted,
+    CancellationToken token
+)
 {
     // The network limits the connections to each server; these hold for all of them.
     internal const int MaxRequests = 24;
@@ -31,16 +37,32 @@ internal sealed class PageFiles(WebPageOptions options, IWebHost host, PageIdent
     private int _othersRunning;
     private bool _forgetsFailures;
 
+    // Ended and replaced when the user stops the loading, which leaves the page as it is.
+    private CancellationTokenSource _reading = CancellationTokenSource.CreateLinkedTokenSource(token);
+    private bool _isLoading = true;
+    private bool _isStopped;
+
+    // While the page loads: the files it named, each once, and how many of them are there or failed.
+    private readonly HashSet<string> _named = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _settled = new(StringComparer.Ordinal);
+
+    private const string Stopped = "The loading was stopped.";
+
     private readonly record struct Kept(string Address, PageFile File)
     {
         public long Bytes => KeptBytes + 2L * Address.Length + File.Content.Length;
     }
 
-    private sealed class Request(string address, NetworkDestination destination)
+    private sealed class Request(string address, NetworkDestination destination, string? referrer)
     {
         public string Address { get; } = address;
 
         public NetworkDestination Destination { get; } = destination;
+
+        public string? Referrer { get; } = referrer;
+
+        // Ends it once it is sent.
+        public CancellationToken Ended { get; set; }
 
         public bool GoesFirst => Destination is NetworkDestination.Style or NetworkDestination.Script;
 
@@ -52,17 +74,34 @@ internal sealed class PageFiles(WebPageOptions options, IWebHost host, PageIdent
     /// <param name="destination">What the file is for.</param>
     /// <param name="work">Makes of the file, or of why there is none, what the page needs; it must not throw.</param>
     /// <param name="done">Takes that on the owner thread, also after the page is gone.</param>
-    public void Read<T>(WebReference file, NetworkDestination destination, Func<PageFile, T> work, Action<T> done)
+    /// <param name="referrer">What the element that names the file says of the referrer, or null.</param>
+    public void Read<T>(
+        WebReference file,
+        NetworkDestination destination,
+        Func<PageFile, T> work,
+        Action<T> done,
+        ReferrerPolicy? referrer = null
+    )
     {
-        if (file.Kind == WebReferenceKind.Web && options.Network is { } network)
-            Ask(network, file.Location, destination, Deliver);
+        bool isCounted = _isLoading && file.Kind != WebReferenceKind.Data && destination != NetworkDestination.Document;
+        if (isCounted && _named.Add(file.Location))
+            counted(_named.Count, _settled.Count);
+        if (_isStopped)
+            host.RunBackground(() => Deliver(new PageFile { Location = file.Location, Reason = Stopped }));
+        else if (file.Kind == WebReferenceKind.Web && options.Network is { } network)
+            Ask(network, new Request(file.Location, destination, page.ReferrerTo(file.Location, referrer)), Deliver);
         else
             host.RunBackground(() => Deliver(PageFile.Of(file.Location, Load(file.Location))));
 
         void Deliver(PageFile read)
         {
             T made = work(read);
-            host.Post(() => done(made));
+            host.Post(() =>
+            {
+                if (isCounted && _settled.Add(file.Location) && _isLoading)
+                    counted(_named.Count, _settled.Count);
+                done(made);
+            });
         }
     }
 
@@ -76,6 +115,9 @@ internal sealed class PageFiles(WebPageOptions options, IWebHost host, PageIdent
     /// <summary>The page has loaded: a file that failed is asked for again when a script names it again.</summary>
     public void Loaded()
     {
+        _isLoading = _isStopped = false;
+        _named.Clear();
+        _settled.Clear();
         lock (_lock)
         {
             _forgetsFailures = true;
@@ -83,6 +125,38 @@ internal sealed class PageFiles(WebPageOptions options, IWebHost host, PageIdent
                 if (node.Value.File.Reason is not null)
                     Drop(node);
         }
+    }
+
+    /// <summary>
+    /// Ends the requests under way, which fail, and those that wait. Until the page has loaded with what it has, what else
+    /// it names fails too; a page that has loaded may ask for more.
+    /// </summary>
+    public void Stop()
+    {
+        _isStopped = _isLoading;
+        CancellationTokenSource ended;
+        List<Request> waiting;
+        lock (_lock)
+        {
+            if (token.IsCancellationRequested)
+                return;
+            ended = _reading;
+            _reading = CancellationTokenSource.CreateLinkedTokenSource(token);
+            waiting = [.. _first, .. _others];
+            _first.Clear();
+            _others.Clear();
+            _requests.Clear();
+        }
+        ended.Cancel();
+        ended.Dispose();
+        foreach (Request request in waiting)
+            host.RunBackground(() => Deliver(request, new PageFile { Location = request.Address, Reason = Stopped }));
+    }
+
+    private static void Deliver(Request request, PageFile file)
+    {
+        foreach (Action<PageFile> deliver in request.Waiting)
+            deliver(file);
     }
 
     /// <summary>The page is gone; its token has ended what is under way.</summary>
@@ -96,6 +170,7 @@ internal sealed class PageFiles(WebPageOptions options, IWebHost host, PageIdent
             _kept.Clear();
             _keptOrder.Clear();
             _heldBytes = 0;
+            _reading.Dispose();
         }
     }
 
@@ -118,22 +193,22 @@ internal sealed class PageFiles(WebPageOptions options, IWebHost host, PageIdent
         }
     }
 
-    private void Ask(IPageNetwork network, string address, NetworkDestination destination, Action<PageFile> deliver)
+    private void Ask(IPageNetwork network, Request request, Action<PageFile> deliver)
     {
         PageFile? kept;
         Request? next = null;
         lock (_lock)
         {
-            if (!TryGetKept(address, out kept))
+            if (!TryGetKept(request.Address, out kept))
             {
-                if (_requests.TryGetValue(address, out Request? same))
+                if (_requests.TryGetValue(request.Address, out Request? same))
                 {
                     same.Waiting.Add(deliver);
                     return;
                 }
-                _requests[address] = same = new Request(address, destination);
-                same.Waiting.Add(deliver);
-                (same.GoesFirst ? _first : _others).Enqueue(same);
+                _requests[request.Address] = request;
+                request.Waiting.Add(deliver);
+                (request.GoesFirst ? _first : _others).Enqueue(request);
                 next = Next();
             }
         }
@@ -155,6 +230,7 @@ internal sealed class PageFiles(WebPageOptions options, IWebHost host, PageIdent
             _othersRunning++;
         }
         _running++;
+        next.Ended = _reading.Token;
         return next;
     }
 
@@ -163,6 +239,7 @@ internal sealed class PageFiles(WebPageOptions options, IWebHost host, PageIdent
     private async Task RunAsync(IPageNetwork network, Request request)
     {
         PageFile file;
+        CancellationToken ended = request.Ended;
         try
         {
             var asked = new NetworkRequest
@@ -170,16 +247,16 @@ internal sealed class PageFiles(WebPageOptions options, IWebHost host, PageIdent
                 Address = request.Address,
                 Destination = request.Destination,
                 Initiator = page.Initiator,
-                Referrer = page.SentReferrer,
+                Referrer = request.Referrer,
             };
-            using NetworkResponse response = await network.SendAsync(asked, token).ConfigureAwait(false);
-            NetworkContent content = await response.ReadAsync(options.Limits.MaxResourceBytes, null, token).ConfigureAwait(false);
+            using NetworkResponse response = await network.SendAsync(asked, ended).ConfigureAwait(false);
+            NetworkContent content = await response.ReadAsync(options.Limits.MaxResourceBytes, null, ended).ConfigureAwait(false);
             file = PageFile.Of(response, content);
         }
         // Whatever else a network throws: nobody waits for this task, and the page waits for the file.
         catch (Exception e)
         {
-            file = new PageFile { Location = request.Address, Reason = e.Message };
+            file = new PageFile { Location = request.Address, Reason = ended.IsCancellationRequested ? Stopped : e.Message };
         }
         Request? next;
         lock (_lock)
@@ -189,7 +266,10 @@ internal sealed class PageFiles(WebPageOptions options, IWebHost host, PageIdent
                 _othersRunning--;
             // A page that is gone has none.
             if (
-                _requests.Remove(request.Address)
+                _requests.TryGetValue(request.Address, out Request? known)
+                && ReferenceEquals(known, request)
+                && _requests.Remove(request.Address)
+                && !ended.IsCancellationRequested
                 && !token.IsCancellationRequested
                 && !(_forgetsFailures && file.Reason is not null)
             )
@@ -198,8 +278,7 @@ internal sealed class PageFiles(WebPageOptions options, IWebHost host, PageIdent
         }
         if (next is not null)
             Start(network, next);
-        foreach (Action<PageFile> deliver in request.Waiting)
-            deliver(file);
+        Deliver(request, file);
     }
 
     private bool TryGetKept(string location, [NotNullWhen(true)] out PageFile? file)

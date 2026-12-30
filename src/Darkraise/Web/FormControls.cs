@@ -17,7 +17,7 @@ internal sealed class FormControls
     internal FormControls(HtmlDocument document)
     {
         Document = document;
-        List<HtmlElement> controls = [.. DomBindings.Elements(document).Where(DomBindings.IsFormControl)];
+        List<HtmlElement> controls = [.. DomBindings.Elements(document).Where(DomBindings.IsListed)];
         Dictionary<string, HtmlElement>? named = RadioGroups.NamedBy(document, controls);
         var around = new Dictionary<HtmlElement, HtmlElement?>(ReferenceEqualityComparer.Instance);
         foreach (HtmlElement control in controls)
@@ -26,7 +26,9 @@ internal sealed class FormControls
                 continue;
             if (!_controls.TryGetValue(form, out List<HtmlElement>? own))
                 _controls[form] = own = [];
-            own.Add(control);
+            // form.elements has no image buttons.
+            if (!IsImageButton(control))
+                own.Add(control);
             if (Submits(control))
                 _defaults.TryAdd(form, control);
         }
@@ -42,5 +44,8 @@ internal sealed class FormControls
     internal static bool Submits(HtmlElement element) =>
         element.LocalName == "button"
             ? DomBindings.ButtonType(element) == "submit"
-            : element.LocalName == "input" && DomBindings.InputType(element) == "submit";
+            : element.LocalName == "input" && DomBindings.InputType(element) is "submit" or "image";
+
+    internal static bool IsImageButton(HtmlElement element) =>
+        element.LocalName == "input" && DomBindings.InputType(element) == "image";
 }

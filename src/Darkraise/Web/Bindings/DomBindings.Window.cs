@@ -420,7 +420,7 @@ internal sealed partial class DomBindings
     }
 
     // The page still shows this document and its scripts were not stopped.
-    private bool IsRunnable => Engine.StoppedBy is null && Page.IsShown;
+    public bool IsRunnable => Engine.StoppedBy is null && Page.IsShown;
 
     private void Run(Timer timer, TimeSpan due, TimeSpan now)
     {

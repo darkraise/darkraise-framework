@@ -827,8 +827,11 @@ internal interface IScriptPage
     // False when no button is down.
     bool CapturePointer(HtmlElement? element);
 
-    // Fires submit at a form, which is not sent.
+    // Checks a form's controls and fires submit at it, before it is sent.
     void Submit(HtmlElement form, HtmlElement? submitter);
+
+    // Sends a form without asking its controls or the page's scripts.
+    void SubmitAtOnce(HtmlElement form);
 
     // Constraint validation of a control, and of the controls of a form or fieldset.
 
@@ -930,8 +933,33 @@ internal interface IScriptPage
     // The user clicked or pressed a key in the last seconds.
     bool HasActivation { get; }
 
-    // Another entry of the page's history is shown: what its fragment names is the :target, and the page stays where it is.
-    void SetFragment(string fragment);
+    // The entry of the history that the document shows, and all of its own.
+    HistoryEntry Entry { get; }
+
+    IEnumerable<HistoryEntry> Entries { get; }
+
+    // How many entries a script sees.
+    int HistoryLength { get; }
+
+    // The entry some steps away that a script may go to, or null.
+    HistoryEntry? EntryAt(int by);
+
+    // Whether an entry is a place in this document.
+    bool IsOwn(HistoryEntry entry);
+
+    // Adds an entry like the one shown after it, which is then the one shown; false when that one is to stay.
+    bool PushEntry();
+
+    // A script gave the entry shown another address or state.
+    void EntryChanged();
+
+    // Shows another entry of the document, without scrolling, and then scrolls to where it was.
+    void ShowEntry(HistoryEntry entry);
+
+    void RestoreScroll(HistoryEntry entry);
+
+    // Asks for the page of an entry of another document.
+    void Go(HistoryEntry entry);
 
     // Refused, and reported, when it leaves the page without activation and the page has no network.
     void Navigate(string href, NavigationMode mode = NavigationMode.Push);

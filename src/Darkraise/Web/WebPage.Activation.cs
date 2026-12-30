@@ -21,7 +21,7 @@ public sealed partial class WebPage
     private TimeSpan? _activatedAt;
 
     // Where a script last asked to go: the page leaves once, when the script and the input it runs for have ended.
-    private (Load Page, string Href, NavigationMode Mode, bool HidesReferrer)? _leaving;
+    private Departure? _leaving;
     private int _inputs;
 
     // As in Chrome, the focus shows unless the pointer was the last to give it and no key was pressed since.
@@ -120,13 +120,19 @@ public sealed partial class WebPage
         if (_inputs > 0)
             return;
         AskHost();
+        TellHistory();
         if (_leaving is not { } leaving)
             return;
         _leaving = null;
         if (!IsLive(leaving.Page))
             return;
         _activatedAt = null;
-        Navigate(leaving.Href, newWindow: false, mode: leaving.Mode, hidesReferrer: leaving.HidesReferrer);
+        if (leaving.Form is { } form)
+            Follow(leaving.Page, form, leaving.Mode);
+        else if (leaving.Entry is { } entry)
+            Leave(entry);
+        else
+            Navigate(leaving.Href, newWindow: false, mode: leaving.Mode, referrer: leaving.Referrer);
     }
 
     // What a script scrolled to is there when its call returns, so that a scroll it asks for next goes from there.

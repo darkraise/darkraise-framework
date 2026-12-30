@@ -60,6 +60,7 @@ public sealed partial class WebPage : IDisposable
     {
         _options = options;
         _host = host;
+        _history = new PageHistory(options.Limits.MaxResourceBytes);
         _parserOptions = new HtmlParserOptions { BrowserLineBreaks = true, RunsScripts = options.RunsScripts };
         _meter = new PassMeter(host);
         _ownerThread = Environment.CurrentManagedThreadId;
@@ -115,7 +116,9 @@ public sealed partial class WebPage : IDisposable
     {
         CheckAccess();
         ArgumentException.ThrowIfNullOrEmpty(path);
-        return FullPathOf(path) is { } full ? LoadFile(full, "", cancellationToken) : Task.FromResult(InvalidPath);
+        return FullPathOf(path) is { } full
+            ? LoadFile(full, "", new WebNavigation { Address = path }, cancellationToken)
+            : Task.FromResult(InvalidPath);
     }
 
     private static WebLoadResult InvalidPath => WebLoadResult.Failed(ResourceFailure.Refused, "The path is not valid.");
@@ -132,9 +135,26 @@ public sealed partial class WebPage : IDisposable
         }
     }
 
-    private Task<WebLoadResult> LoadFile(string path, string fragment, CancellationToken cancellationToken)
+    private Task<WebLoadResult> LoadFile(
+        string path,
+        string fragment,
+        WebNavigation navigation,
+        CancellationToken cancellationToken
+    )
     {
-        Load load = Begin(PageIdentity.OfFile(path, fragment, HasNetwork), cancellationToken);
+        PageIdentity identity = PageIdentity.OfFile(path, fragment, HasNetwork);
+        var document = new HistoryDocument
+        {
+            FilePath = path,
+            Initiator = navigation.Initiator,
+            Referrer = navigation.Referrer,
+        };
+        bool isShown =
+            _history.Current is { } shown
+            && shown.Document.IsSameSource(document)
+            && (fragment.Length == 0 || shown.Hash == identity.Hash);
+        Load load = Begin(navigation, document, isShown, path, cancellationToken);
+        Identify(load, identity);
         load.Files.Read(
             new WebReference(WebReferenceKind.Local, path, null),
             NetworkDestination.Document,
@@ -159,7 +179,28 @@ public sealed partial class WebPage : IDisposable
     {
         if (ReferenceEquals(_loading, load))
             _loading = null;
+        SetProgress(WebLoadProgress.None);
+        if (IsPlace(result))
+        {
+            if (!load.GoesTo)
+                Locate(load.Entry, load.Identity, result.Address);
+            Enter(load);
+        }
         load.Finish(result);
+        TellHistory();
+    }
+
+    // Whether the history has an entry for a load that gave no page: not for an answer without content or a file to save.
+    private static bool IsPlace(WebLoadResult result) =>
+        result.Failure != ResourceFailure.Download
+        && (result.NetworkFailure != NetworkFailure.None || result.Status is 0 or < 200 or >= 300);
+
+    private static void Locate(HistoryEntry entry, PageIdentity? identity, string? address)
+    {
+        if (identity is null && WebAddress.Parse(address ?? "", null) is { } failed)
+            identity = PageIdentity.OfAnswer(failed, isLocalNetwork: false, null);
+        if (identity is not null)
+            (entry.Location, entry.Search, entry.Hash) = (identity.Location, identity.Search, identity.Hash);
     }
 
     /// <summary>Loads markup, with the local style sheets it links and imports relative to a directory.</summary>
@@ -174,7 +215,15 @@ public sealed partial class WebPage : IDisposable
         CheckAccess();
         ArgumentNullException.ThrowIfNull(html);
         ArgumentNullException.ThrowIfNull(baseDirectory);
-        Load load = Begin(PageIdentity.OfMarkup(Path.GetFullPath(baseDirectory), HasNetwork), CancellationToken.None);
+        return LoadMarkup(html, Path.GetFullPath(baseDirectory), new WebNavigation { Address = "about:blank" }, default);
+    }
+
+    private Task<WebLoadResult> LoadMarkup(string html, string folder, WebNavigation navigation, CancellationToken token)
+    {
+        var document = new HistoryDocument { Markup = (html, folder) };
+        bool isShown = _history.Current is { } shown && shown.Document.IsSameSource(document);
+        Load load = Begin(navigation, document, isShown, navigation.Address, token);
+        Identify(load, PageIdentity.OfMarkup(folder, HasNetwork));
         Start(load, HtmlDocument.Parse(html, _parserOptions));
         return load.Task;
     }
@@ -194,6 +243,9 @@ public sealed partial class WebPage : IDisposable
         if (IsBusy)
             return null;
         RunHeld();
+        if (_progressDue <= _host.Now)
+            TellProgress();
+        TellHistory();
         RunRefresh();
         _sought = null;
         if (_current is not { } page)
@@ -212,6 +264,7 @@ public sealed partial class WebPage : IDisposable
             return null;
         _stoppedUnpainted = false;
         ApplyPendingScroll();
+        ContinueRestoring(page);
         if (page.Images.Advance())
             _paintDirty = true;
         if (!_paintDirty || _layout is null)
@@ -390,11 +443,13 @@ public sealed partial class WebPage : IDisposable
     private void Release()
     {
         _refresh = null;
+        _restoring = null;
         CloseEditor();
-        _loading?.Cancel();
-        _loading = null;
+        CancelLoading();
         if (_current is { } page)
         {
+            if (!_disposed)
+                LeaveEntry(page);
             _current = null;
             // A script that is running finds the page gone; what it still holds of it is closed once it ends.
             if (IsBusy)
@@ -419,20 +474,32 @@ public sealed partial class WebPage : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
     }
 
-    private Load Begin(PageIdentity? identity, CancellationToken cancellationToken)
+    // The document is that of a new entry of the history, which takes the place of the one shown when it is that one again.
+    private Load Begin(
+        WebNavigation navigation,
+        HistoryDocument document,
+        bool isShown,
+        string address,
+        CancellationToken cancellationToken
+    )
     {
         _loading?.Cancel();
-        var load = new Load(CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, cancellationToken));
-        if (identity is not null)
-            Identify(load, identity);
+        HistoryEntry? known = navigation.Entry is { } entry && _history.Contains(entry) ? entry : null;
+        var load = new Load(CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, cancellationToken))
+        {
+            Entry = known ?? new HistoryEntry(document),
+            GoesTo = known is not null,
+            ReplacesEntry = isShown || navigation.ReplacesEntry,
+        };
         _loading = load;
+        SetProgress(new WebLoadProgress(WebLoadStage.Waiting, address, 0, null, 0, 0));
         return load;
     }
 
     private void Identify(Load load, PageIdentity identity)
     {
         load.Identity = identity;
-        load.Files = new PageFiles(_options, _host, identity, load.Token);
+        load.Files = new PageFiles(_options, _host, identity, (asked, read) => FilesCounted(load, asked, read), load.Token);
     }
 
     // A post of a load goes on only while the page lives, the load is the latest and nobody cancelled it.
@@ -444,6 +511,8 @@ public sealed partial class WebPage : IDisposable
             || load.Token.IsCancellationRequested
         )
         {
+            if (ReferenceEquals(_loading, load))
+                CancelLoading();
             load.Cancel();
             return false;
         }
@@ -451,6 +520,7 @@ public sealed partial class WebPage : IDisposable
         {
             load.Fail(new InvalidOperationException("The host ran a post off the owner thread."));
             _loading = null;
+            SetProgress(WebLoadProgress.None);
             return false;
         }
         return true;
@@ -459,6 +529,14 @@ public sealed partial class WebPage : IDisposable
     private void Start(Load load, HtmlDocument document)
     {
         load.Document = load.Identity.Document = document;
+        SetProgress(
+            _progress with
+            {
+                Stage = WebLoadStage.LoadingFiles,
+                Address = load.Identity.IsWeb ? load.Identity.Address + load.Identity.Hash : _progress.Address,
+            }
+        );
+        SetReferrerPolicy(load);
         load.Styles = new StyleEngine(document, Media, load.LoadSheet, observe: true)
         {
             Meter = _meter,
@@ -570,9 +648,25 @@ public sealed partial class WebPage : IDisposable
     {
         _loading = null;
         load.Files.Loaded();
+        SetProgress(WebLoadProgress.None);
         CloseEditor();
-        _current?.Close();
+        if (_current is { } before)
+        {
+            LeaveEntry(before);
+            before.Close();
+        }
+        HistoryEntry entry = load.Entry;
+        // The place in it that a script or a fragment made.
+        if (load.GoesTo && !load.Identity.IsWeb)
+        {
+            load.Identity.MoveTo(entry.Location, entry.Search);
+            load.Identity.Hash = entry.Hash;
+        }
+        else
+            Locate(entry, load.Identity, null);
         _current = load;
+        Enter(load);
+        _restoring = null;
         _layout = null;
         _frame = null;
         _layoutStopped = null;
@@ -583,11 +677,18 @@ public sealed partial class WebPage : IDisposable
         if (load.IsImage)
             NameImage(load);
         SetRefresh(load);
-        bool isThere = ShowFirstFragment(load);
+        bool isRestored = load.GoesTo && entry.RestoresScroll;
+        if (isRestored)
+        {
+            SetTarget(load);
+            RestoreScroll(entry);
+        }
+        bool isThere = isRestored || ShowFirstFragment(load);
         RunScripts(load);
         if (!isThere && IsLive(load))
             ShowFirstFragment(load);
         load.Finish(load.Result);
+        TellHistory();
     }
 
     // The document's scripts, handler attributes and unsupported elements, found once after parsing.
@@ -797,6 +898,14 @@ public sealed partial class WebPage : IDisposable
         internal PageIdentity Identity { get; set; } = null!;
 
         internal PageFiles Files { get; set; } = null!;
+
+        // The entry of the history that the page shows; until it has loaded the one it will have.
+        internal required HistoryEntry Entry { get; set; }
+
+        // Whether that is one the history had already, and whether a new one takes the place of the one shown.
+        internal bool GoesTo { get; init; }
+
+        internal bool ReplacesEntry { get; init; }
 
         internal string? FileName => Identity.Name;
 
