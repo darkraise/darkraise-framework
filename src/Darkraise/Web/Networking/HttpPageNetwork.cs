@@ -40,7 +40,8 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
         _cache = new AnswerCache(
             seams.Time,
             _options.MaxCacheBytes,
-            (int)Math.Min(_options.MaxCacheBytes, _options.MaxCachedAnswerBytes)
+            (int)Math.Min(_options.MaxCacheBytes, _options.MaxCachedAnswerBytes),
+            _options.MaxHeaderKiB * 1024
         );
         _internet = CreateClient(NetworkSide.Internet);
         _localNetwork = CreateClient(NetworkSide.LocalNetwork);

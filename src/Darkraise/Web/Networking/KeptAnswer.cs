@@ -9,6 +9,11 @@ namespace Darkraise.Web.Networking;
 /// </param>
 internal sealed record CacheRequest(string Partition, string Address, IReadOnlyList<NetworkHeader> Headers);
 
+/// <summary>When a request was sent, as the cache tells it.</summary>
+/// <param name="Time">The time.</param>
+/// <param name="Changes">How often the answers of the address had been forgotten then.</param>
+internal readonly record struct CacheMoment(DateTimeOffset Time, long Changes);
+
 /// <summary>An answer in the cache. It does not change; a newer one takes its place.</summary>
 internal sealed class KeptAnswer
 {

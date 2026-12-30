@@ -10,7 +10,13 @@ namespace Darkraise.Web.Networking;
 /// <param name="clock">The clock.</param>
 /// <param name="maxBytes">The most bytes in all, headers included.</param>
 /// <param name="maxAnswerBytes">The most bytes of one body.</param>
-internal sealed class AnswerCache(TimeProvider clock, long maxBytes = 64L << 20, int maxAnswerBytes = 8 << 20)
+/// <param name="maxHeaderBytes">The most bytes of one answer's headers, where the answers to later checks add to them.</param>
+internal sealed class AnswerCache(
+    TimeProvider clock,
+    long maxBytes = 64L << 20,
+    int maxAnswerBytes = 8 << 20,
+    int maxHeaderBytes = 300 << 10
+)
 {
     // What one server can make a lookup walk through.
     private const int MaxVariants = 8;
@@ -45,6 +51,9 @@ internal sealed class AnswerCache(TimeProvider clock, long maxBytes = 64L << 20,
     private readonly LinkedList<KeptAnswer> _uses = new();
     private long _size;
 
+    // How often the answers of an address were forgotten, for each of 256 parts of all addresses.
+    private readonly long[] _changes = new long[256];
+
     /// <summary>
     /// Gets whose cache a request uses: that of the site in the window. Without this split a site could find out by the time
     /// an answer takes what the user has seen on another. A request without cookies has one of its own: what a server showed
@@ -61,6 +70,15 @@ internal sealed class AnswerCache(TimeProvider clock, long maxBytes = 64L << 20,
                 : WebOrigin.Of(address)
         );
         return request.UsesCookies ? site : $"{site} without cookies";
+    }
+
+    /// <summary>Notes the time before a request is sent, to give with its answer.</summary>
+    /// <param name="address">The request's address.</param>
+    /// <returns>The time.</returns>
+    public CacheMoment Begin(string address)
+    {
+        lock (_gate)
+            return new CacheMoment(clock.GetUtcNow(), ChangesOf(KeyOf(address)));
     }
 
     /// <summary>Looks for the answer to a request.</summary>
@@ -99,9 +117,9 @@ internal sealed class AnswerCache(TimeProvider clock, long maxBytes = 64L << 20,
     /// </summary>
     /// <param name="request">The request.</param>
     /// <param name="answer">The answer, whose headers have just come. It is not used any more but through the result.</param>
-    /// <param name="asked">When the request was sent, on this cache's clock.</param>
+    /// <param name="asked">What <see cref="Begin"/> gave before the request was sent.</param>
     /// <returns>The answer to give on, which owns the other.</returns>
-    public NetworkResponse Keep(CacheRequest request, NetworkResponse answer, DateTimeOffset asked)
+    public NetworkResponse Keep(CacheRequest request, NetworkResponse answer, CacheMoment asked)
     {
         if (answer.Failure != NetworkFailure.None)
             return answer;
@@ -118,7 +136,7 @@ internal sealed class AnswerCache(TimeProvider clock, long maxBytes = 64L << 20,
             || VaryOf(request, answer.Headers) is not { } vary
         )
             return answer;
-        AnswerAge age = AnswerAge.Of(control, answer.Headers, IsKnown(answer.Status), asked, clock.GetUtcNow());
+        AnswerAge age = AnswerAge.Of(control, answer.Headers, IsKnown(answer.Status), asked.Time, clock.GetUtcNow());
         var body = new KeptBody(
             answer.Body,
             maxAnswerBytes,
@@ -139,7 +157,8 @@ internal sealed class AnswerCache(TimeProvider clock, long maxBytes = 64L << 20,
                         answer.IsLocalNetwork,
                         bytes,
                         age
-                    )
+                    ),
+                    asked
                 );
             }
         );
@@ -158,16 +177,19 @@ internal sealed class AnswerCache(TimeProvider clock, long maxBytes = 64L << 20,
     /// <param name="request">The request, without the conditions.</param>
     /// <param name="kept">The answer that <see cref="Find"/> gave.</param>
     /// <param name="headers">The headers of the 304.</param>
-    /// <param name="asked">When the request was sent, on this cache's clock.</param>
+    /// <param name="asked">What <see cref="Begin"/> gave before the request was sent.</param>
     /// <returns>The answer to use now.</returns>
-    public KeptAnswer Refresh(CacheRequest request, KeptAnswer kept, IReadOnlyList<NetworkHeader> headers, DateTimeOffset asked)
+    public KeptAnswer Refresh(CacheRequest request, KeptAnswer kept, IReadOnlyList<NetworkHeader> headers, CacheMoment asked)
     {
         NetworkHeader[] newer = [.. headers.Where(header => !NotRefreshed.Contains(header.Name))];
         var names = newer.Select(header => header.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         // These tell of the message they came with: a 304 without them was made now.
         names.Add("Age");
         names.Add("Date");
-        NetworkHeader[] merged = [.. kept.Headers.Where(header => !names.Contains(header.Name)), .. newer];
+        IReadOnlyList<NetworkHeader> merged = [.. kept.Headers.Where(header => !names.Contains(header.Name)), .. newer];
+        // Each check could add some more. With its old headers the answer is as old as it was, and is asked about again.
+        if (merged.Sum(header => (long)header.Name.Length + header.Value.Length) > maxHeaderBytes)
+            merged = kept.Headers;
         CacheControl control = CacheControl.Of(merged);
         IReadOnlyList<NetworkHeader>? vary = VaryOf(request, merged);
         KeptAnswer refreshed = Create(
@@ -181,13 +203,13 @@ internal sealed class AnswerCache(TimeProvider clock, long maxBytes = 64L << 20,
             kept.Charset,
             kept.IsLocalNetwork,
             kept.Body,
-            AnswerAge.Of(control, merged, IsKnown(kept.Status), asked, clock.GetUtcNow())
+            AnswerAge.Of(control, merged, IsKnown(kept.Status), asked.Time, clock.GetUtcNow())
         );
         lock (_gate)
         {
             Remove(kept);
             if (vary is not null && !control.NoStore)
-                Store(refreshed);
+                Store(refreshed, asked);
         }
         return refreshed;
     }
@@ -316,10 +338,13 @@ internal sealed class AnswerCache(TimeProvider clock, long maxBytes = 64L << 20,
             )
             : null;
 
-    private void Store(KeptAnswer answer)
+    private void Store(KeptAnswer answer, CacheMoment asked)
     {
         lock (_gate)
         {
+            // What the server said before the address was changed is not what it says now.
+            if (ChangesOf(answer.Address) != asked.Changes)
+                return;
             if (!_answers.TryGetValue(answer.Address, out List<KeptAnswer>? answers))
                 _answers[answer.Address] = answers = [];
             else
@@ -357,8 +382,14 @@ internal sealed class AnswerCache(TimeProvider clock, long maxBytes = 64L << 20,
     private void Forget(string address)
     {
         lock (_gate)
+        {
+            ChangesOf(address)++;
             if (_answers.TryGetValue(address, out List<KeptAnswer>? answers))
                 foreach (KeptAnswer kept in answers.ToArray())
                     Remove(kept);
+        }
     }
+
+    private ref long ChangesOf(string address) =>
+        ref _changes[(uint)address.GetHashCode(StringComparison.Ordinal) % (uint)_changes.Length];
 }

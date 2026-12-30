@@ -61,7 +61,7 @@ public sealed partial class HttpPageNetwork
         if (hit is { NeedsCheck: false } kept)
             return kept.Answer.Open(step.Address.ToString());
         List<NetworkHeader> sent = [.. headers, .. hit?.Answer.Conditions ?? [], .. PageRequestHeaders.ForCaches(step.Request)];
-        DateTimeOffset asked = _seams.Time.GetUtcNow();
+        CacheMoment asked = _cache.Begin(step.Text);
         StepAnswer answer = await AskAsync(step, sent, relation, exchange).ConfigureAwait(false);
         if (answer.Status != 304)
             return _cache.Keep(request, Open(step, answer, exchange), asked);

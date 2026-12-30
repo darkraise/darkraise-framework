@@ -99,7 +99,7 @@ public sealed class AnswerCacheTests
                 Length = 6,
                 IsLocalNetwork = true,
             },
-            _clock.GetUtcNow()
+            _cache.Begin(Address)
         );
         Assert.Equal("héllo", await Text(first));
 
@@ -237,7 +237,7 @@ public sealed class AnswerCacheTests
             Request(),
             hit.Answer,
             Headers("x-a: new|Content-Length: 0|Content-Type: text/css|ETag: \"2\""),
-            _clock.GetUtcNow()
+            _cache.Begin(Address)
         );
 
         using NetworkResponse answer = refreshed.Open(Address);
@@ -260,7 +260,12 @@ public sealed class AnswerCacheTests
     {
         await Load(Tag);
 
-        KeptAnswer last = _cache.Refresh(Request(), Find()!.Value.Answer, Headers("Cache-Control: no-store"), _clock.GetUtcNow());
+        KeptAnswer last = _cache.Refresh(
+            Request(),
+            Find()!.Value.Answer,
+            Headers("Cache-Control: no-store"),
+            _cache.Begin(Address)
+        );
 
         Assert.Equal("body", await Text(last.Open(Address)));
         Assert.Null(Find(NetworkCacheMode.PreferKept));
@@ -269,12 +274,52 @@ public sealed class AnswerCacheTests
     [Fact]
     public async Task The_time_a_request_took_counts_as_age()
     {
-        DateTimeOffset asked = _clock.GetUtcNow();
+        CacheMoment asked = _cache.Begin(Address);
         _clock.Advance(TimeSpan.FromSeconds(10));
         await Text(_cache.Keep(Request(), Answer("Cache-Control: max-age=60|" + Tag), asked));
 
         _clock.Advance(TimeSpan.FromSeconds(50));
         Assert.True(Find()!.Value.NeedsCheck);
+    }
+
+    [Fact]
+    public async Task An_answer_from_before_a_change_is_not_kept()
+    {
+        NetworkResponse old = Keep(Answer("Cache-Control: max-age=60"));
+        _cache.Invalidate("POST", Address, 200, []);
+        Assert.Equal("body", await Text(old));
+        Assert.Null(Find(NetworkCacheMode.PreferKept));
+
+        await Load("Cache-Control: max-age=0|" + Tag);
+        CacheMoment asked = _cache.Begin(Address);
+        KeptAnswer kept = Find()!.Value.Answer;
+        _cache.Invalidate("POST", Address, 200, []);
+        _cache.Refresh(Request(), kept, Headers("Cache-Control: max-age=60"), asked);
+        Assert.Null(Find(NetworkCacheMode.PreferKept));
+
+        await Load("Cache-Control: max-age=60");
+        Assert.NotNull(Find());
+    }
+
+    [Fact]
+    public async Task Checks_do_not_make_the_headers_of_an_answer_grow_without_an_end()
+    {
+        var cache = new AnswerCache(_clock, maxHeaderBytes: 1_000);
+        await Text(cache.Keep(Request(), Answer("Cache-Control: max-age=0|X-A: old|" + Tag), cache.Begin(Address)));
+
+        for (int i = 0; i < 20; i++)
+        {
+            KeptAnswer kept = cache.Find(Request(), NetworkCacheMode.Default)!.Value.Answer;
+            KeptAnswer refreshed = cache.Refresh(
+                Request(),
+                kept,
+                Headers($"X-A: new|X-{i}: {new string('x', 300)}"),
+                cache.Begin(Address)
+            );
+            using NetworkResponse answer = refreshed.Open(Address);
+            Assert.True(answer.Headers.Sum(header => header.Name.Length + header.Value.Length) <= 1_000);
+            Assert.Equal("new", answer.Header("X-A"));
+        }
     }
 
     [Fact]
@@ -365,7 +410,7 @@ public sealed class AnswerCacheTests
                 cache.Keep(
                     Request($"https://example.com/{name}"),
                     Answer("Cache-Control: max-age=60", body: new string('x', size)),
-                    _clock.GetUtcNow()
+                    cache.Begin(Address)
                 )
             );
     }
@@ -375,7 +420,7 @@ public sealed class AnswerCacheTests
     {
         var cache = new AnswerCache(_clock, maxBytes: 10_000);
 
-        await Text(cache.Keep(Request(), Answer("Cache-Control: max-age=60|X: " + new string('x', 5_000)), _clock.GetUtcNow()));
+        await Text(cache.Keep(Request(), Answer("Cache-Control: max-age=60|X: " + new string('x', 5_000)), cache.Begin(Address)));
 
         Assert.Null(cache.Find(Request(), NetworkCacheMode.PreferKept));
     }
@@ -448,16 +493,18 @@ public sealed class AnswerCacheTests
                         for (int i = 0; i < 100; i++)
                         {
                             CacheRequest request = Request($"https://example.com/{(i + worker) % 20}");
-                            await Text(cache.Keep(request, Answer("Cache-Control: max-age=60|" + Tag), _clock.GetUtcNow()));
+                            await Text(
+                                cache.Keep(request, Answer("Cache-Control: max-age=60|" + Tag), cache.Begin(request.Address))
+                            );
                             if (cache.Find(request, NetworkCacheMode.Revalidate) is { } hit)
-                                cache.Refresh(request, hit.Answer, [], _clock.GetUtcNow());
+                                cache.Refresh(request, hit.Answer, [], cache.Begin(request.Address));
                             cache.Invalidate("POST", $"https://example.com/{i % 20}", 200, []);
                         }
                     })
                 )
         );
 
-        await Text(cache.Keep(Request(), Answer("Cache-Control: max-age=60"), _clock.GetUtcNow()));
+        await Text(cache.Keep(Request(), Answer("Cache-Control: max-age=60"), cache.Begin(Address)));
         Assert.NotNull(cache.Find(Request(), NetworkCacheMode.Default));
     }
 
@@ -485,7 +532,7 @@ public sealed class AnswerCacheTests
     }
 
     private NetworkResponse Keep(NetworkResponse answer, CacheRequest? request = null) =>
-        _cache.Keep(request ?? Request(), answer, _clock.GetUtcNow());
+        _cache.Keep(request ?? Request(), answer, _cache.Begin(Address));
 
     private Task<string> Load(string headers, int status = 200, string body = "body", string address = Address) =>
         Text(Keep(Answer(headers, status, body, address), Request(address)));
