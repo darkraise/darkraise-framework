@@ -109,7 +109,8 @@ public static class FbxWriter
     /// <summary>
     /// Writes one clip as <see cref="WriteClip"/> does, with a speck of skin at each bone besides. Unity tells how a Humanoid stands at
     /// rest by the skin of the file its avatar is made from; from a skeleton alone it makes another one, and the clip bends the limbs
-    /// of every figure it is played on.
+    /// of every figure it is played on. The avatar of the figure itself, the better choice for a clip made for that figure, needs the
+    /// specks too: Unity leaves out the top node of a file that has only one, and then the two skeletons do not match.
     /// </summary>
     /// <param name="mesh">The mesh.</param>
     /// <param name="clip">The number of the clip in <see cref="PolygonMesh.Clips"/>.</param>
