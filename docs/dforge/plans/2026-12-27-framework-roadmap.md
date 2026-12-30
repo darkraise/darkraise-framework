@@ -18,7 +18,7 @@ Run it in the worktree the item names.
 | 5 | Data module (Entity Framework) | building, stopped on 2026-12-24 by a usage limit | `feat/data-sqlite-sql` | `darkraise-framework-ef` |
 | 6 | Syntax engine (tree-sitter) | building, paused by the owner on 2026-12-27 | `dforge/2026-12-26-2314-syntax-engine-json` | `darkraise-framework-tree-sitter` |
 | 7 | Asset viewer | built and merged; acceptance and release open | `master` | `darkraise-framework` |
-| 8 | Framework improvement | M0 and M1 closed, M2 built, M3 to M16 not started | none yet | to be decided |
+| 8 | Framework improvement | M0 to M2 closed, M3 to M16 not started | none yet | to be decided |
 
 Landed with this check: `feat/data-performance` (data performance, phases 1 to 5a). Closed: the plans of the portable TIFF codec and of the SQLite storage engine.
 
@@ -91,8 +91,7 @@ Done.
 ## 8. Framework improvement
 
 - Roadmap: `docs/dforge/roadmaps/framework-improvement.md`; one register for each milestone in `docs/dforge/registers/`.
-- M2 (core defects): audited on 2026-12-30, exit criterion met. Open: the owner's word on one more native constant (gate 12) and on
-  the red nightly (gate 14).
+- M2 (core defects): closed on 2026-12-31. What it left unfixed is M15 row 6.
 - M3 frame pipeline, M4 Win32UI controls, M5 core and NativeAOT speed, M6 platform separation, M7 software renderer, M8 Linux, M9 macOS, M10 accessibility, M11 GPU backends, M12 API polish, M13 shared modules, M15 hardening, M16 release: not started. M14 (data and imaging findings) waits for items 4 and 5.
 
 ## Nightly run on `master` (52721169134, 2026-12-30)
