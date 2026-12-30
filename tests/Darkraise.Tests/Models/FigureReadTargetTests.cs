@@ -41,9 +41,9 @@ public sealed class FigureReadTargetTests
                 .Order(StringComparer.Ordinal),
         ];
 
-    // The peak-* seeds are the costliest inputs found within the target's limits: hundreds of sheets laid on a skin,
-    // hundreds of pieces in one melt, hundreds of pictures laid on a figure, a line of thousands of points, and a walk of
-    // rings of bones.
+    // The peak-* seeds are costly inputs within the target's limits: sheets laid on a skin, hundreds of pieces in one melt,
+    // pictures laid on a figure, lines of hundreds of points, and a walk of rings of bones. The limits allow costlier ones,
+    // but instrumented code is over ten times slower, and a seed that then takes libFuzzer's 10 s fails the campaign.
     [Theory]
     [MemberData(nameof(Seeds))]
     public void Every_seed_passes_within_the_budgets(string name)
