@@ -73,3 +73,13 @@ To fix with a failing test each when `feat/webview-browser-net` is merged, unles
     script can change the link in between. The name, the address and the referrer rule are read once, into `Departure`.
 16. A script's `click()` on such a link needs no action of the user and does not use up `_downloadSpent`, as a `blob:`
     link's download does: a page could ask to save file after file. The same gate for both, one file for each action.
+
+## Open findings of `WebView` (7c2051ee1e, `src/Darkraise.Win32UI/Controls/Web`)
+
+17. `WebViewHost.ConfirmResend`: a held Enter answers "Send it again?" with yes. As `SaveFile` does, wait until the keys
+    are up and answer no when they stay down. No is the default button, and the question names the server.
+18. `Reload` after a setting such as `Network` or `RunsScripts` changed loads the address as the user's own: a page that
+    another one opened loses its `Initiator` and `Referrer`, and with them the bars of the local network and `SameSite`.
+    The entry's own navigation is used again.
+19. `Go` shows an entry with the page's old settings: scripts turned off since still run after "Back". When
+    `IsPageCurrent` is false, `Go` makes the page anew and loads the entry's navigation, as `Reload` does.
