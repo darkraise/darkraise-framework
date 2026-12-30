@@ -6,7 +6,7 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// <summary>
 /// What the three font targets share: one font is described and loaded under tight limits, every member of its faces is
 /// read, its character maps are listed, and at most <see cref="MaxGlyphs"/> glyphs are outlined at the default and at one
-/// other location. A run fails when a refusal has another type than the three the module documents, and when what the
+/// other location, and the first of them are hinted for a small size. A run fails when a refusal has another type than the three the module documents, and when what the
 /// module promises does not hold: a member of a loaded face throws, a refused glyph sends something, a box is not the one
 /// of the points sent, a map lists codes out of order or against its own lookup, or a description differs from the font.
 /// </summary>
@@ -24,6 +24,10 @@ internal static class FontRun
 
     // A glyph is outlined again for each metric the font does not state.
     private const int MaxMeasured = 32;
+
+    // A glyph's program may take as long as its work limit allows.
+    private const int MaxHinted = 16;
+    private const double HintedSize = 13;
 
     private const int MaxFaces = 4;
     private const int MaxMaps = 256;
@@ -88,6 +92,7 @@ internal static class FontRun
             "src/Darkraise/Text/Fonts/FontWarning.cs",
             "src/Darkraise/Text/Fonts/GlyphList.cs",
             "src/Darkraise/Text/Fonts/GlyphWork.cs",
+            "src/Darkraise/Text/Fonts/HintedFont.cs",
             "src/Darkraise/Text/Fonts/IGlyphOutlineSink.cs",
             "src/Darkraise/Text/Fonts/InstanceData.cs",
             "src/Darkraise/Text/Fonts/LoadContext.cs",
@@ -144,9 +149,12 @@ internal static class FontRun
             }
 
             ReadGlyphs(face.DefaultInstance, glyphs, token);
+            HintGlyphs(face.DefaultInstance, token);
             if (face.Axes.Count > 0)
             {
-                ReadGlyphs(face.CreateInstance(Settings(face)), glyphs, token);
+                FontInstance varied = face.CreateInstance(Settings(face));
+                ReadGlyphs(varied, glyphs, token);
+                HintGlyphs(varied, token);
             }
         }
     }
@@ -285,6 +293,34 @@ internal static class FontRun
                 Measure(() => instance.GetAdvanceWidth(glyph));
                 Measure(() => instance.GetAdvanceHeight(glyph));
                 Measure(() => instance.GetTopSideBearing(glyph));
+            }
+        }
+    }
+
+    private static void HintGlyphs(FontInstance instance, CancellationToken token)
+    {
+        HintedFont? hinted = null;
+        try
+        {
+            hinted = instance.Hint(HintedSize, token);
+        }
+        catch (FileFormatException error) when (IsExpected(error)) { }
+
+        if (hinted is null)
+        {
+            return;
+        }
+
+        foreach (ushort glyph in GlyphIds(instance.Face, MaxHinted))
+        {
+            var sink = new Sink();
+            try
+            {
+                sink.Check(hinted.GetOutline(glyph, sink, token));
+            }
+            catch (FileFormatException error) when (IsExpected(error))
+            {
+                Promise(!sink.HasDrawn, "A refused glyph was drawn in part.");
             }
         }
     }

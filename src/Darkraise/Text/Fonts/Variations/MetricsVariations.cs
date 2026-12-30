@@ -65,6 +65,9 @@ internal sealed class MetricsVariations
             return table._store.GetDelta(list, row, scales);
         }
 
+        // How many deltas GetAdvanceDelta adds up.
+        public int GetAdvanceWork(int glyphId) => table._store.GetRegionCount(table._advances?.Find(glyphId).List ?? 0) ?? 0;
+
         public float? FindBearingDelta(int glyphId) => Find(table._bearings, glyphId);
 
         public float? FindOriginDelta(int glyphId) => Find(table._origins, glyphId);

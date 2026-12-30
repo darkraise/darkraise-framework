@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Darkraise.Text.Fonts`: `FontInstance.Hint` fits the glyphs of a TrueType font to the pixels of one size with the font's own
+  programs, as FreeType does, to within a 64th of a pixel; `GlyphStyle.Hint` draws text so. It is off by default.
 - `Darkraise.Transcoding`: `MediaTranscoder.Convert` makes a media file with other codecs, sizes or another container, `WriteLadder` an HLS
   and DASH stream of several sizes whose segments begin at the same pictures, and `ReadPoster` one picture of a video. README
   `src/Darkraise/Transcoding/README.md`.

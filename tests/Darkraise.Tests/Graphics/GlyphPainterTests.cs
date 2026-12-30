@@ -6,6 +6,7 @@ using Darkraise.Graphics.Text;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
+using Darkraise.Tests.Fonts;
 using Darkraise.Text.Fonts;
 using Darkraise.Text.Shaping;
 using Xunit;
@@ -132,6 +133,70 @@ public sealed class GlyphPainterTests
         Assert.Contains(solid, at => at < 20);
         Assert.Contains(solid, at => at > 75);
         Assert.All(solid, at => Assert.InRange(row[at * 4], ((at + 0.5) * 2.55) - 1, ((at + 0.5) * 2.55) + 1));
+    }
+
+    [Fact]
+    public void Hinted_text_has_sharp_bars_and_falls_back_where_pixels_do_not_help()
+    {
+        FontInstance font = Load("truetype/noto-sans-regular.ttf").DefaultInstance;
+        ushort letter = Glyph(font, 'E');
+        var hint = new GlyphStyle { Hint = true };
+        byte[] plain = Draw(GlyphStyle.Regular, 13, 20.4, Matrix3x2D.Identity);
+        byte[] hinted = Draw(hint, 13, 20.4, Matrix3x2D.Identity);
+
+        // The letter's three bars, seen right of its stem, take a row each; unhinted they lie across two.
+        Assert.Equal(3, Rows(hinted));
+        Assert.Equal(6, Rows(plain));
+        Assert.Equal(hinted, Draw(hint, 13, 20, Matrix3x2D.Identity));
+        Assert.Equal(hinted, Draw(hint, 6.5, 10.1, Matrix3x2D.Scale(2, 2)));
+        var turned = new Matrix3x2D(0.8, 0.6, -0.6, 0.8, 10, 0);
+        Assert.Equal(Draw(GlyphStyle.Regular, 13, 20, turned), Draw(hint, 13, 20, turned));
+        Assert.Equal(
+            Draw(new GlyphStyle { Slant = 0.2 }, 13, 20, Matrix3x2D.Identity),
+            Draw(hint with { Slant = 0.2 }, 13, 20, Matrix3x2D.Identity)
+        );
+
+        static int Rows(byte[] picture) => Enumerable.Range(0, 40).Count(y => picture[(y * 40) + 9] > 0);
+
+        byte[] Draw(GlyphStyle style, double size, double baseline, Matrix3x2D matrix)
+        {
+            using PixelBuffer picture = PixelBuffer.Allocate(40, 40, PixelFormat.Rgba8);
+            var canvas = new Canvas(picture);
+            canvas.Transform(matrix);
+            new GlyphPainter(font, style).Draw(canvas, [new(letter, new(4 / matrix.M11, baseline))], size, Black);
+            return [.. Enumerable.Range(0, 1600).Select(i => picture.GetRow(0, i / 40)[(i % 40 * 4) + 3])];
+        }
+    }
+
+    [Fact]
+    public void A_glyph_whose_program_takes_too_long_is_drawn_unhinted()
+    {
+        byte[] endless = [0xB8, 0xFF, 0xFD, 0x1C];
+        FontInstance glyph = FontHintingTests.Font(endless, limits: new FontLimits { MaxGlyphWork = 100 });
+        FontInstance font = FontHintingTests.Font([], prepare: endless, limits: new FontLimits { MaxGlyphWork = 100 });
+
+        Assert.All([glyph, font], one => Assert.Equal(Ink(one, GlyphStyle.Regular), Ink(one, new GlyphStyle { Hint = true })));
+    }
+
+    // The font asks for 14 pixels, and its text is laid out for 13.5.
+    [Fact]
+    public void A_font_that_knows_whole_sizes_alone_keeps_the_width_asked_for()
+    {
+        FontInstance font = Load("small/roboto-flex-small.ttf").DefaultInstance;
+        var hint = new GlyphStyle { Hint = true };
+
+        double plain = Ink(font, GlyphStyle.Regular, 13.5).Sum(value => value / 255.0);
+        double hinted = Ink(font, hint, 13.5).Sum(value => value / 255.0);
+
+        Assert.Equal(14 / 13.5, hinted / plain, 0.02);
+        Assert.Equal(Ink(font, GlyphStyle.Regular, 5.5), Ink(font, hint, 5.5));
+    }
+
+    private static int[] Ink(FontInstance font, GlyphStyle style, double size = 20)
+    {
+        using PixelBuffer picture = PixelBuffer.Allocate(40, 40, PixelFormat.Rgba8);
+        new GlyphPainter(font, style).Draw(new Canvas(picture), [new(1, new(4, 30))], size, Black);
+        return [.. Enumerable.Range(0, 1600).Select(i => (int)picture.GetRow(0, i / 40)[(i % 40 * 4) + 3])];
     }
 
     [Fact]

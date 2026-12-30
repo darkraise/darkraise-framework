@@ -150,5 +150,7 @@ internal sealed class TrueTypeGlyphs
     public ReadOnlySpan<PointDelta> GetDeltas(int glyphId, TrueTypeGlyph glyph, ReadOnlySpan<float> location, GlyphWork work) =>
         _variations is null || location.IsEmpty ? [] : _variations.GetDeltas(glyphId, glyph, location, work);
 
+    public FontLimits Limits => _limits;
+
     public ReadOnlyMemory<byte> GetData(int glyphId) => _data[_locations.GetRange(glyphId)];
 }

@@ -8,7 +8,7 @@ using Darkraise.Imaging;
 
 namespace Darkraise.Text.Fonts.Sfnt;
 
-internal sealed record HeadTable(int UnitsPerEm, FontBounds Bounds, int MacStyle, int GlyphOffsetFormat)
+internal sealed record HeadTable(int Flags, int UnitsPerEm, FontBounds Bounds, int MacStyle, int GlyphOffsetFormat)
 {
     public const int Bytes = 54;
 
@@ -21,7 +21,8 @@ internal sealed record HeadTable(int UnitsPerEm, FontBounds Bounds, int MacStyle
         }
 
         var reader = new FontReader(data, "head table");
-        reader.Skip(18);
+        reader.Skip(16);
+        int flags = reader.ReadUInt16();
         int unitsPerEm = reader.ReadUInt16();
         if (unitsPerEm is < 16 or > 16_384)
         {
@@ -32,6 +33,6 @@ internal sealed record HeadTable(int UnitsPerEm, FontBounds Bounds, int MacStyle
         var bounds = new FontBounds(reader.ReadInt16(), reader.ReadInt16(), reader.ReadInt16(), reader.ReadInt16());
         int macStyle = reader.ReadUInt16();
         reader.Skip(4);
-        return new HeadTable(unitsPerEm, bounds, macStyle, reader.ReadInt16());
+        return new HeadTable(flags, unitsPerEm, bounds, macStyle, reader.ReadInt16());
     }
 }
