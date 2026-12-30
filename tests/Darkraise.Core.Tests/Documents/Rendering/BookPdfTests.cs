@@ -37,6 +37,23 @@ public sealed class BookPdfTests
         Assert.True(HasColor(page));
     }
 
+    [Fact]
+    public void A_shadow_of_a_box_over_many_pages_is_made_for_what_is_on_each()
+    {
+        string lines = string.Concat(Enumerable.Repeat("<p>Line</p>", 500));
+        using var book = new MemoryBook(
+            ("a.xhtml", MemoryBook.Page($"<div style=\"width: 100px; box-shadow: 4px 4px 6px red\">{lines}</div>"))
+        );
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        using PdfDocument pdf = Convert(book, out _);
+
+        // The whole shadow is a picture of two megapixels, which each of the hundred pages would have.
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1_000_000_000);
+        using PixelBuffer page = pdf.Pages[50].Render();
+        Assert.True(HasColor(page));
+    }
+
     private static bool HasColor(PixelBuffer page)
     {
         for (int y = 0; y < page.Height; y++)

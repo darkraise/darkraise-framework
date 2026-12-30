@@ -297,8 +297,9 @@ internal sealed partial class PagePainter
 
         if (shadow.Blur > 0.05f)
         {
+            DisplayRect near = NearPage(shadow);
             foreach (
-                ShadowPart part in ShadowRasterizer.Rasterize(ShadowShape.Of(shadow, box, _scale, isWhole: true)).PartsFor(box)
+                ShadowPart part in ShadowRasterizer.Rasterize(ShadowShape.Of(shadow, near, _scale, isWhole: true)).PartsFor(near)
             )
                 DrawPixels(part.Pixels, part.Width, part.Height, part.Bounds);
         }
@@ -315,6 +316,33 @@ internal sealed partial class PagePainter
         }
 
         _surface.Restore();
+    }
+
+    // The box without what is so far from the page that its edges and corners there change nothing on it. A box can go over
+    // many pages, and its shadow is made for each.
+    private DisplayRect NearPage(BoxShadowItem shadow)
+    {
+        BoxRadii radii = shadow.Radii;
+        float corner = new[] { radii.TopLeft, radii.TopRight, radii.BottomRight, radii.BottomLeft }.Max(one =>
+            Math.Max(one.X, one.Y)
+        );
+        float reach =
+            1.5f * shadow.Blur
+            + Math.Abs(shadow.Spread)
+            + Math.Max(Math.Abs(shadow.OffsetX), Math.Abs(shadow.OffsetY))
+            + 4 * corner
+            + 2;
+        DisplayRect box = shadow.Bounds,
+            near = Common(box, Grown(SeenOf(Grown(box, reach)), reach));
+        // Cut where pixels end, so that they are the same as those of the whole box.
+        float x = box.X + MathF.Floor((near.X - box.X) * _scale) / _scale,
+            y = box.Y + MathF.Floor((near.Y - box.Y) * _scale) / _scale;
+        return new DisplayRect(
+            x,
+            y,
+            Math.Min(box.Right - x, MathF.Ceiling((near.Right - x) * _scale) / _scale),
+            Math.Min(box.Bottom - y, MathF.Ceiling((near.Bottom - y) * _scale) / _scale)
+        );
     }
 
     private void DrawPixels(byte[] pixels, int width, int height, DisplayRect place)
