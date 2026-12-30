@@ -7,6 +7,7 @@ using Darkraise.Layout.Painting;
 using Darkraise.Text.Html.Core;
 using Darkraise.Text.Html.Parsing;
 using Darkraise.Web.Bindings;
+using Darkraise.Web.Networking;
 
 namespace Darkraise.Web;
 
@@ -1005,6 +1006,24 @@ public sealed record WebLoadResult(ResourceFailure Failure, string? Reason)
 
     /// <summary>Gets whether the page was loaded.</summary>
     public bool IsLoaded => Failure == ResourceFailure.None;
+
+    /// <summary>
+    /// Gets why a web address was not loaded, which tells a host the error page to show; <see cref="NetworkFailure.None"/>
+    /// for a local file. <see cref="Failure"/> is then <see cref="ResourceFailure.Network"/>.
+    /// </summary>
+    public NetworkFailure NetworkFailure { get; init; }
+
+    /// <summary>Gets the web address that answered or failed, after the redirects; null for a local file and markup.</summary>
+    public string? Address { get; init; }
+
+    /// <summary>Gets the server's status code, also of a page that was loaded; 0 without one.</summary>
+    public int Status { get; init; }
+
+    /// <summary>
+    /// Gets the answer when it is a file to save and no page to show: the page shown before stays, and the host reads the
+    /// body and disposes the answer. Then <see cref="Failure"/> is <see cref="ResourceFailure.Download"/>.
+    /// </summary>
+    public NetworkResponse? Download { get; init; }
 
     internal static WebLoadResult Failed(ResourceFailure failure, string reason) => new(failure, reason);
 }

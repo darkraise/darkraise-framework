@@ -1,0 +1,34 @@
+using Darkraise.Web.Networking;
+
+namespace Darkraise.Web;
+
+/// <summary>Where a page goes next: an address with what a form sends there. The user's own has the address alone.</summary>
+public sealed record WebNavigation
+{
+    /// <summary>Gets an http or https address, or an absolute local path; either may end in a <c>#fragment</c>.</summary>
+    public required string Address { get; init; }
+
+    /// <summary>Gets the method: GET, or POST for a form that asks for it.</summary>
+    public string Method { get; init; } = "GET";
+
+    /// <summary>Gets what a form sends; null for none.</summary>
+    public ReadOnlyMemory<byte>? Body { get; init; }
+
+    /// <summary>Gets the media type of <see cref="Body"/>, with its boundary or charset; null without a body.</summary>
+    public string? ContentType { get; init; }
+
+    /// <summary>Gets the page that leads there; null for a typed address, a bookmark or a file the user opens.</summary>
+    public NetworkInitiator? Initiator { get; init; }
+
+    /// <summary>Gets the address of the page that leads there, which the new page may be told; null for none.</summary>
+    public string? Referrer { get; init; }
+
+    /// <summary>Gets how the network's kept answers are used.</summary>
+    public NetworkCacheMode CacheMode { get; init; }
+
+    /// <summary>
+    /// Gets whether the page takes the place of the one shown in the history (<c>location.replace</c>, a load that a script
+    /// starts before the page has loaded) instead of an entry after it.
+    /// </summary>
+    public bool ReplacesEntry { get; init; }
+}

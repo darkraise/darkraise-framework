@@ -173,6 +173,12 @@ public sealed class WebNavigationEventArgs : EventArgs
 
     /// <summary>Whether the user asked for a new window: Ctrl+click, Ctrl+Enter or a middle click.</summary>
     public bool NewWindow { get; }
+
+    /// <summary>
+    /// What a host gives to the page's load to go there, with a form's body and who asks; null where it leads to neither a
+    /// web address the page's network can open nor a local file.
+    /// </summary>
+    public WebNavigation? Navigation { get; internal init; }
 }
 
 /// <summary>The zoom levels a host steps through (Ctrl+wheel, Ctrl+= and Ctrl+-), as browsers step them.</summary>

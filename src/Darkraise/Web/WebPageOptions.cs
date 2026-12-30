@@ -2,6 +2,7 @@ using Darkraise.Css;
 using Darkraise.Imaging.Svg;
 using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
+using Darkraise.Web.Networking;
 
 namespace Darkraise.Web;
 
@@ -19,6 +20,13 @@ public sealed class WebPageOptions
     /// network and device paths, files on network drives and links to them.
     /// </summary>
     public IResourceLoader ResourceLoader { get; init; } = LocalResourceLoader.Instance;
+
+    /// <summary>
+    /// Gets what the page reaches web servers through. Defaults to null: the page has no network, and a web address is
+    /// reported and never asked for. With one, the page loads http and https addresses and what they refer to; a page of a
+    /// web server then reads no local file.
+    /// </summary>
+    public IPageNetwork? Network { get; init; }
 
     /// <summary>
     /// Gets the environment: the viewport in CSS pixels and its device scale, both until <see cref="WebPage.SetViewport"/>

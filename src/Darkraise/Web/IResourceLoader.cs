@@ -33,6 +33,12 @@ public enum ResourceFailure
 
     /// <summary>The file could not be read, or the <c>data:</c> URI could not be decoded.</summary>
     Unreadable,
+
+    /// <summary>A web server gave no answer, or the network refused to ask it.</summary>
+    Network,
+
+    /// <summary>The address gave a file to save instead of a page to show.</summary>
+    Download,
 }
 
 /// <summary>What an <see cref="IResourceLoader"/> read, or why it read nothing.</summary>
