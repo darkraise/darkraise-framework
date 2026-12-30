@@ -37,6 +37,7 @@ internal static class HelpText
           all     --since <file>: from the second call on only what changed is told, and all that is wrong
           build   --out <folder>, --only <part>, --strict, --zoom <view>:<left>,<top>,<right>,<bottom>
           mesh    --glb <file>, --fbx <file>, --clips <file>, --picture <file> (one PNG for each of the file's "views")
+          both    --set <name>=<value>: another value for a name of the file, which stays as it is; the page named explains names
 
         The answer is JSON. Exit code 0: the work was done, and "ok" says whether every gate holds. 1: a file is wrong. 2: the
         arguments are wrong. "errors" says what, and nothing is written then.
@@ -156,6 +157,20 @@ internal static class HelpText
                                  dlender-out too: give it a folder of its own when those of the last build are still wanted
         """;
 
+    // The option of the commands whose file may have a key named.
+    private const string SetOption = """
+            --set <name>=<value> another value for a name under "named" in the file, which stays as it is: --set wide=0.3 --set
+                                 cloth=#AA5533. May be given often. A sum goes too, --set high==wide*2, and seed can always be
+                                 set, for another draw of chance. dlender format named mesh named explains names, sums, chance
+        """;
+
+    // How a round of build with something set is built again.
+    private const string SetRound = """
+                                 A round keeps what was set as "set" in its line of rounds.jsonl. To build round 4 again, copy
+                                 rounds/0004.json to where the parts file lies, for its pictures are looked for beside it, and
+                                 give each value of that "set" again
+        """;
+
     // The option that every command with an answer has.
     private const string SinceOption = """
             --since <file>       tells only what differs from the answer this file keeps, and then keeps the new one whole: name the
@@ -195,9 +210,10 @@ internal static class HelpText
 
     private const string SinceAnswers = """
         With --since:
-        "since" names the input of the answer before, or says why all is told. "same" are the keys that did not change. In a list
-        of names, or of sentences on faults, "new" are those that came, "gone" those that went and "still" the number of those that
-        stayed; an entry of a list goes by its name, with "nth" 2 for the second of that name, and tells what changed in it.
+        "since" names the input of the answer before and what was "set" for it, or says why all is told. "same" are the keys that
+        did not change. In a list of names, or of sentences on faults, "new" are those that came, "gone" those that went and
+        "still" the number of those that stayed; an entry of a list goes by its name, with "nth" 2 for the second of that name,
+        and tells what changed in it.
         """;
 
     private const string Measures = """
@@ -228,8 +244,9 @@ internal static class HelpText
     /// <summary>What <c>dlender help</c> tells of, each with its text.</summary>
     internal static readonly IReadOnlyDictionary<string, string> Topics = new Dictionary<string, string>
     {
-        ["build"] = Build + "\n" + Out + "\n" + SinceOption + Gap + Measures + Gap + SeeAnswer,
-        ["mesh"] = Mesh + "\n" + SinceOption + Gap + MeshAnswers,
+        ["build"] =
+            Build + "\n" + SetOption + "\n" + SetRound + "\n" + Out + "\n" + SinceOption + Gap + Measures + Gap + SeeAnswer,
+        ["mesh"] = Mesh + "\n" + SetOption + "\n" + SinceOption + Gap + MeshAnswers,
         ["look"] = Look + "\n" + Out + "\n" + SinceOption + Gap + Measures + Gap + ViewsFile,
         ["compare"] = Compare + "\n" + Out + "\n" + SinceOption + Gap + Measures + Gap + ViewsFile + Gap + SeeAnswer,
         ["format"] = FormatOptions,

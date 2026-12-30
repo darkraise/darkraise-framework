@@ -82,6 +82,22 @@ internal sealed class Arguments
         return _options.TryGetValue(option, out List<string>? values) ? values : [];
     }
 
+    /// <summary>What <c>--set name=value</c> puts in place of the values a file names, in the order it was typed.</summary>
+    public IReadOnlyDictionary<string, string> Set()
+    {
+        var set = new OrderedDictionary<string, string>();
+        foreach (string text in All("--set"))
+        {
+            int equals = text.IndexOf('=', StringComparison.Ordinal);
+            if (equals < 0 || string.IsNullOrWhiteSpace(text[..equals]) || string.IsNullOrWhiteSpace(text[(equals + 1)..]))
+                throw new ArgumentsException($"--set is '{text}', expected is <name>=<value>, as wide=0.3");
+            if (!set.TryAdd(text[..equals], text[(equals + 1)..]))
+                throw new ArgumentsException($"--set gives '{text[..equals]}' twice");
+        }
+
+        return set;
+    }
+
     /// <summary>Whether an option that takes no value is given.</summary>
     public bool Flag(string option) => All(option).Count > 0;
 

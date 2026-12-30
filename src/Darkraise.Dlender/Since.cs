@@ -8,7 +8,8 @@ namespace Darkraise.Dlender;
 /// <param name="Command">The command.</param>
 /// <param name="Input">What it was given, as it was typed.</param>
 /// <param name="Part">The one part that was looked at, or null for all.</param>
-internal sealed record Asked(string Command, string Input, string? Part);
+/// <param name="Set">What was set in place of the values its file names; null or empty for nothing.</param>
+internal sealed record Asked(string Command, string Input, string? Part, IReadOnlyDictionary<string, string>? Set = null);
 
 /// <summary>
 /// <c>--since</c>: a file that keeps the last answer whole, so that the next one tells only what differs from it. What is wrong is
@@ -21,6 +22,7 @@ internal sealed class Since
     private const long MostBytes = 64 << 20;
     private const string Mark = "dlenderSince";
     private const string Steps = "steps";
+    private const string SetKey = "set";
 
     // What the short answer adds of its own. A figure whose part is called so gets the whole answer.
     private static readonly string[] s_marks = ["since", "same", "new", "gone", "still", "nth"];
@@ -83,8 +85,9 @@ internal sealed class Since
             && kept[Mark] is JsonValue mark
             && mark.TryGetValue(out int version)
             && version == 1
+            && SetOf(kept) is { } set
         )
-            return new Since(path, shown, new Asked(command, input, Text(kept, "part")), answer);
+            return new Since(path, shown, new Asked(command, input, Text(kept, "part"), set), answer);
         throw new IOException(
             $"{Option}: {shown} is there and is no answer that this option has kept, so it stays as it is; name a file that is new"
         );
@@ -122,7 +125,7 @@ internal sealed class Since
             else
                 same.Add((JsonNode)key);
             if (key == "ok")
-                told["since"] = new JsonObject { ["input"] = asked.Input };
+                told["since"] = WithSet(new JsonObject { ["input"] = asked.Input }, asked);
         }
 
         Gone(before, now, told);
@@ -160,8 +163,8 @@ internal sealed class Since
             ["command"] = asked.Command,
             ["input"] = asked.Input,
             ["part"] = asked.Part,
-            ["answer"] = now.DeepClone(),
         };
+        WithSet(kept, asked)["answer"] = now.DeepClone();
         try
         {
             using var files = new OutputFiles(null);
@@ -174,6 +177,32 @@ internal sealed class Since
         {
             return $"the answer was not kept: {error.Message}";
         }
+    }
+
+    /// <summary>Adds what was set, when there was something.</summary>
+    private static JsonObject WithSet(JsonObject told, Asked asked)
+    {
+        if (asked.Set is { Count: > 0 } set)
+            told[SetKey] = new JsonObject(set.Select(one => KeyValuePair.Create(one.Key, (JsonNode?)one.Value)));
+        return told;
+    }
+
+    /// <summary>What was set for a kept answer, empty for nothing, or null when this is no such list.</summary>
+    private static OrderedDictionary<string, string>? SetOf(JsonObject kept)
+    {
+        var set = new OrderedDictionary<string, string>();
+        if (!kept.TryGetPropertyValue(SetKey, out JsonNode? node))
+            return set;
+        if (node is not JsonObject entries)
+            return null;
+        foreach (string name in entries.Select(one => one.Key))
+        {
+            if (Text(entries, name) is not string value)
+                return null;
+            set.Add(name, value);
+        }
+
+        return set;
     }
 
     /// <summary>Whether something of a value is to be told: what differs, and what is wrong in it.</summary>

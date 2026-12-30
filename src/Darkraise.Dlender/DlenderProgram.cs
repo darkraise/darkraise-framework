@@ -50,7 +50,8 @@ internal static class DlenderProgram
             Since? since = Since.Of(arguments);
             Answer answer = command(arguments, cancellationToken);
             answer.Seconds = Math.Round(Stopwatch.GetElapsedTime(started).TotalSeconds, 2);
-            var asked = new Asked(args[0], arguments.Input, arguments.Text("--only") ?? arguments.Text("--part"));
+            string? part = arguments.Text("--only") ?? arguments.Text("--part");
+            var asked = new Asked(args[0], arguments.Input, part, arguments.Set());
             output.WriteLine(since is null ? answer.ToJson() : since.Tell(answer, asked));
             return Done;
         }

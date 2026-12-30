@@ -16,6 +16,7 @@ internal static class BuildCommand
         double? over = arguments.Number("--over", 0, 100);
         bool strict = arguments.Flag("--strict");
         string? only = arguments.Text("--only");
+        IReadOnlyDictionary<string, string> set = arguments.Set();
         var zooms = Zooms.Of(arguments);
         var steps = new Steps();
         string folder = OutputFiles.FolderOf(arguments.Text("--out"));
@@ -30,6 +31,7 @@ internal static class BuildCommand
         FigureFile file = FigureFile.Read(
             parts,
             name => IO.ByteSource.FromFile(Path.Combine(beside, name)),
+            set,
             null,
             cancellationToken
         );
@@ -123,6 +125,7 @@ internal static class BuildCommand
                 BadEdges = measured.Faults.BadEdges,
                 Gates = gates,
                 ViewsHash = file.References?.Hash,
+                Set = set.Count == 0 ? null : set,
             },
             parts,
             () => files.Commit(cancellationToken),

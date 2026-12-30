@@ -36,7 +36,7 @@ internal sealed class NamedValues
 
     public static readonly FormatPage Page = new(
         Key,
-        "Values that have a name, so that one change moves everything that hangs on it. Elsewhere in the file a text that begins with = is worked out before the figure is built, and counts as the number typed there: \"rows\": { \"=top+12\": [\"=-wide\", \"=wide\", \"=-wide*0.7\", 14] }. A key that is a number may be one too. A name for a text stands alone, as in \"colour\": \"=cloth\". A name is used by those that stand after it. A file without named has no sums.",
+        "Values that have a name, so that one change moves everything that hangs on it. Elsewhere in the file a text that begins with = is worked out before the figure is built, and counts as the number typed there: \"rows\": { \"=top+12\": [\"=-wide\", \"=wide\", \"=-wide*0.7\", 14] }. A key that is a number may be one too. A name for a text stands alone, as in \"colour\": \"=cloth\". A name is used by those that stand after it. A file without named has no sums. dlender build with --set wide=26 takes another value for a name and leaves the file as it is.",
         [
             new(
                 "any name",
