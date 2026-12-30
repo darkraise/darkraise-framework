@@ -29,12 +29,18 @@ public sealed class DownloadsTests : IDisposable
     {
         private readonly BlockingCollection<object?> _parts = [];
 
+        private int _reads;
+
         public bool IsDisposed { get; private set; }
 
         public void Put(object? part) => _parts.Add(part);
 
+        // Waits until what was put before is written, which is before the next read.
+        public void WaitForRead(int number) => Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref _reads) >= number, 30_000));
+
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
+            Interlocked.Increment(ref _reads);
             object? part = await Task.Run(() => _parts.Take(cancellationToken), cancellationToken);
             if (part is Exception error)
                 throw error;
@@ -103,7 +109,7 @@ public sealed class DownloadsTests : IDisposable
         );
 
         Assert.Equal((DownloadState.Running, 1, 1), (item.State, downloads.RunningCount, listChanges));
-        Assert.Equal(_folder["new/a_b.txt"], item.Path);
+        Assert.Equal(Path.Combine(_folder["new"], "a_b.txt"), item.Path);
         Assert.Equal("a_b.txt.part", Path.GetFileName(Assert.Single(Directory.GetFiles(_folder["new"]))));
         body.Put("abc"u8.ToArray());
         body.Put("de"u8.ToArray());
@@ -199,6 +205,13 @@ public sealed class DownloadsTests : IDisposable
     }
 
     [Fact]
+    public void The_mark_says_internet_whatever_the_address_is() =>
+        Assert.Equal(
+            "[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=https://a.example/ZoneId=0\r\n",
+            Encoding.ASCII.GetString(WebMarkText.Of("https://a.example/\r\nZoneId=0ü"))
+        );
+
+    [Fact]
     public void Each_disk_error_has_a_sentence()
     {
         Assert.Equal("The disk is full.", Downloads.ReasonOf(new IOException("x", unchecked((int)0x80070070))));
@@ -257,10 +270,7 @@ public sealed class DownloadsTests : IDisposable
 
         Beat(1);
         body.Put(new byte[1000]);
-        string part = item.Path + ".part";
-        while (new FileInfo(part).Length < 1000)
-            Thread.Sleep(1);
-        Thread.Sleep(20);
+        body.WaitForRead(2);
         Beat(4);
         Assert.Equal((1000, 1000.0, TimeSpan.FromSeconds(3)), (item.BytesReceived, item.BytesPerSecond, item.Remaining));
         Beat(30);

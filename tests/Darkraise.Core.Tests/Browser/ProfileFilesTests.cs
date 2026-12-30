@@ -186,7 +186,7 @@ public sealed class ProfileFilesTests : IDisposable
                         var recent = new RecentFiles(folder, writer, _clock);
                         for (int i = 0; i < 5; i++)
                         {
-                            recent.Add($"/{browser}/{i}");
+                            recent.Add($@"C:\{browser}\{i}");
                             await writer.FlushAsync();
                         }
                     })
