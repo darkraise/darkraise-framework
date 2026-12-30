@@ -65,6 +65,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Pdf/Color/Data/*.bin" LogicalName="Darkraise.Pdf.Color.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Pdf/Fonts/Data/*.bin" LogicalName="Darkraise.Pdf.Fonts.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Web/Networking/public_suffixes.bin" LogicalName="Darkraise.Web.Networking.public_suffixes.bin" />
     <EmbeddedResource Include="Text/Hyphenation/Patterns/*.gz" LogicalName="Darkraise.Text.Hyphenation.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

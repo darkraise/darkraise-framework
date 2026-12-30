@@ -19,6 +19,9 @@ namespace Darkraise.Tests.Net;
 //   connection.ForwardAsync(head)          a plain proxy: the request goes on to the server its URL names, without the Proxy- headers,
 //                                          and the answer comes back; the connection then ends
 //   new LoopbackServer(serve, tls: true)   https, with a certificate that no system trusts; serve runs once the handshake is done
+//   new LoopbackServer(serve, tls: true, protocol: SslApplicationProtocol.Http2)   the same, and the server chooses this protocol
+//   new LoopbackServer(serve, tls: true, certificate: mine)   the same with this certificate, which it disposes; what is missing between
+//                                          it and its authority is neither sent nor looked for
 //   server.CreateTrustingClient(options)   a client that trusts this certificate and no other
 internal sealed class LoopbackServer : IAsyncDisposable
 {
@@ -29,14 +32,23 @@ internal sealed class LoopbackServer : IAsyncDisposable
     private readonly List<LoopbackConnection> _accepted = [];
     private readonly List<Task> _serving = [];
     private readonly X509Certificate2? _certificate;
+    private readonly bool _isGiven;
+    private readonly SslApplicationProtocol? _protocol;
     private readonly Task _accepting;
     private int _connections;
     private int _requestHeads;
 
-    public LoopbackServer(Func<LoopbackConnection, Task> serve, bool tls = false)
+    public LoopbackServer(
+        Func<LoopbackConnection, Task> serve,
+        bool tls = false,
+        SslApplicationProtocol? protocol = null,
+        X509Certificate2? certificate = null
+    )
     {
         _serve = serve;
-        _certificate = tls ? CreateCertificate() : null;
+        _protocol = protocol;
+        _isGiven = certificate is not null;
+        _certificate = tls ? certificate ?? CreateCertificate() : null;
         _listener.Start();
         Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
         _accepting = AcceptAsync();
@@ -134,7 +146,7 @@ internal sealed class LoopbackServer : IAsyncDisposable
         try
         {
             if (_certificate is not null)
-                await connection.StartTlsAsync(_certificate, _stop.Token).ConfigureAwait(false);
+                await connection.StartTlsAsync(_certificate, _isGiven, _protocol, _stop.Token).ConfigureAwait(false);
             await _serve(connection).ConfigureAwait(false);
         }
         catch
@@ -201,10 +213,23 @@ internal sealed class LoopbackConnection
         }
     }
 
-    internal async Task StartTlsAsync(X509Certificate2 certificate, CancellationToken cancellationToken)
+    internal async Task StartTlsAsync(
+        X509Certificate2 certificate,
+        bool isGiven,
+        SslApplicationProtocol? protocol,
+        CancellationToken cancellationToken
+    )
     {
         var tls = new SslStream(Stream);
-        await tls.AuthenticateAsServerAsync(new() { ServerCertificate = certificate }, cancellationToken).ConfigureAwait(false);
+        var options = new SslServerAuthenticationOptions { ServerCertificate = certificate };
+        if (protocol is { } chosen)
+            options.ApplicationProtocols = [chosen];
+        if (isGiven)
+        {
+            options.ServerCertificate = null;
+            options.ServerCertificateContext = SslStreamCertificateContext.Create(certificate, null, offline: true);
+        }
+        await tls.AuthenticateAsServerAsync(options, cancellationToken).ConfigureAwait(false);
         Stream = tls;
     }
 

@@ -3548,6 +3548,16 @@ The lists and rules of `src/Darkraise/Text/Html/Sanitizing` follow [HtmlSanitize
 [DOMPurify](https://github.com/cure53/DOMPurify) 3.2.4 (Copyright Cure53 and other contributors, Apache License 2.0, whose text is
 above). No code of either is in it.
 
+## Public Suffix List
+
+`src/Darkraise/Web/Networking/public_suffixes.bin` is the [Public Suffix List](https://publicsuffix.org) of Mozilla and its
+contributors, version `2026-12-23_14-22-00_UTC` (commit `fb7b2f6c14cfb03225337305b59adbc9a0fadc1e`), in another form, which
+`tools/webview/public_suffixes.py` writes. The list itself is at `https://publicsuffix.org/list/public_suffix_list.dat`, and that
+version of it at `https://github.com/publicsuffix/list`.
+
+This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed
+with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 ## HTML and Markdown conformance corpora
 
 `tests/assets/verification/conformance/html` holds test files of

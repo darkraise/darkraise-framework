@@ -1,0 +1,184 @@
+using System.Collections.Concurrent;
+using Darkraise.Web.Bindings;
+
+namespace Darkraise.Web.Networking;
+
+/// <summary>
+/// Reaches web servers over HTTP/1.1 and HTTP/2, for the pages of one browser. Give it as a page's network only where pages
+/// of the internet are to be read: without one, a page reads local files alone.
+/// </summary>
+/// <remarks>
+/// Every step of a request is checked, redirects included: only http and https are opened, no port of another protocol, no
+/// http part of an https page, and no server of the local network unless the request may go there. A certificate that the
+/// system does not trust ends the request, and nothing gets past it. Cookies and answers are kept in memory alone; a host saves
+/// the cookies with <see cref="ExportCookies"/>. Disposing the network ends its requests as if they were cancelled.
+/// </remarks>
+public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
+{
+    private readonly PageNetworkOptions _options;
+    private readonly PageNetworkSeams _seams;
+    private readonly PageRequestHeaders _headers;
+    private readonly ConcurrentDictionary<WebOrigin, bool> _allowed = new();
+    private readonly StrictHosts _strictHosts;
+
+    // Cancelled and never disposed: requests look at it until they have ended.
+    private readonly CancellationTokenSource _ended = new();
+
+    /// <summary>Creates a network.</summary>
+    /// <param name="options">Its settings, read now; null for the defaults.</param>
+    /// <exception cref="ArgumentException">A setting is not usable.</exception>
+    public HttpPageNetwork(PageNetworkOptions? options = null)
+        : this(options ?? new PageNetworkOptions(), new PageNetworkSeams()) { }
+
+    internal HttpPageNetwork(PageNetworkOptions options, PageNetworkSeams seams)
+    {
+        options.Validate();
+        _options = options.Copy();
+        _seams = seams;
+        _headers = new PageRequestHeaders(_options);
+        _dialer = new PageDialer(seams, _options.ConnectTimeout);
+        _connections = new PageConnections(seams.Time, MaxConnections);
+        _strictHosts = new StrictHosts(seams.Time);
+        _cookies = new CookieJar(seams.Time, _options.MaxCookiesPerSite, _options.MaxCookies);
+        _cache = new AnswerCache(
+            seams.Time,
+            _options.MaxCacheBytes,
+            (int)Math.Min(_options.MaxCacheBytes, _options.MaxCachedAnswerBytes),
+            _options.MaxHeaderKiB * 1024
+        );
+        _internet = CreateClient(NetworkSide.Internet);
+        _localNetwork = CreateClient(NetworkSide.LocalNetwork);
+    }
+
+    /// <summary>
+    /// Lets the pages of an origin reach this computer and the local network, for as long as this network lives. Only the user
+    /// gives this permission.
+    /// </summary>
+    /// <param name="origin">The origin of the pages that ask.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="origin"/> is null.</exception>
+    public void AllowLocalNetwork(WebOrigin origin)
+    {
+        ArgumentNullException.ThrowIfNull(origin);
+        _allowed[origin] = true;
+    }
+
+    /// <inheritdoc/>
+    public Task<NetworkResponse> SendAsync(NetworkRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        // The system may take its time to say which proxy it uses, and the caller is often a window's thread.
+        return _ended.IsCancellationRequested
+            ? Task.FromCanceled<NetworkResponse>(_ended.Token)
+            : Task.Run(() => FollowAsync(request, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>Ends every request and closes the connections.</summary>
+    public void Dispose()
+    {
+        if (_ended.IsCancellationRequested)
+            return;
+        _ended.Cancel();
+        _internet.Dispose();
+        _localNetwork.Dispose();
+        DisposeProxies();
+    }
+
+    internal static bool IsForbiddenMethod(string method) => method.ToUpperInvariant() is "CONNECT" or "TRACE" or "TRACK";
+
+    private async Task<NetworkResponse> FollowAsync(NetworkRequest request, CancellationToken cancellationToken)
+    {
+        if (!PageRequestHeaders.IsToken(request.Method) || IsForbiddenMethod(request.Method))
+            return NetworkResponse.Failed(request.Address, NetworkFailure.RefusedAddress, "A page may not ask with this method.");
+        if (WebAddress.Parse(request.Address, null) is not { } address)
+            return NetworkResponse.Failed(request.Address, NetworkFailure.RefusedAddress, "The address is not a valid one.");
+        PageStep step = PageStep.First(request, Secured(request, address));
+        var exchange = new PageExchange(_options, _seams.Time, request, cancellationToken, _ended.Token);
+        try
+        {
+            while (true)
+            {
+                if (step.Refusal() is { } refusal)
+                    throw refusal;
+                NetworkResponse answer = await AnswerAsync(step, exchange).ConfigureAwait(false);
+                string[] locations = LocationsOf(answer.Status, answer.Headers);
+                if (locations.Length == 0)
+                    return answer;
+                // The cache takes an answer once its body, which is empty here, was read to its end.
+                await answer.ReadAsync(1, cancellationToken: cancellationToken).ConfigureAwait(false);
+                answer.Dispose();
+                if (step.Redirects == _options.MaxRedirects)
+                    throw new PageNetworkException(
+                        NetworkFailure.TooManyRedirects,
+                        $"{PageFault.Named(step.Host)} sends the request from one address to the next without an end."
+                    );
+                // Of two different ones none is followed: whoever can add a header to an answer could choose.
+                if (locations.Length > 1 || WebAddress.Parse(locations[0], step.Address) is not { } location)
+                    throw new PageNetworkException(
+                        NetworkFailure.BadAnswer,
+                        $"{PageFault.Named(step.Host)} sends the request on to an address that is not valid."
+                    );
+                step = step.Redirected(answer.Status, Secured(request, location));
+            }
+        }
+        catch (PageNetworkException fault)
+        {
+            return NetworkResponse.Failed(step.Address.ToString(), fault.Failure, fault.Message);
+        }
+        finally
+        {
+            if (!exchange.BelongsToBody)
+                exchange.Dispose();
+        }
+    }
+
+    // Asked for over https in place of http: what a server that wants https alone has, and, as browsers do, the images of a secure
+    // page, of which old pages have many.
+    private WebAddress Secured(NetworkRequest request, WebAddress address) =>
+        address is { Scheme: "http", Hostname: { Length: > 0 } host }
+        && !LocalNetwork.IsTrustworthy(address)
+        && (
+            _strictHosts.Contains(host)
+            || request.Destination == NetworkDestination.Image
+                && PageStep.IsOfSecurePage(request)
+                && !PublicSuffixes.IsNumber(host)
+        )
+            ? address.With("protocol", "https") ?? address
+            : address;
+
+    // Empty for an answer that is no redirect, or one that does not say where to.
+    private static string[] LocationsOf(int status, IReadOnlyList<NetworkHeader> headers) =>
+        status is 301 or 302 or 303 or 307 or 308
+            ?
+            [
+                .. headers
+                    .Where(static header => header.Name.Equals("Location", StringComparison.OrdinalIgnoreCase))
+                    .Select(static header => header.Value)
+                    .Where(static value => value.Length > 0)
+                    .Distinct(StringComparer.Ordinal),
+            ]
+            : [];
+
+    private static NetworkResponse Open(PageStep step, StepAnswer answer, PageExchange exchange)
+    {
+        // Nobody sees the body of a redirect, and a slow one would hold the request up.
+        bool isRedirect = LocationsOf(answer.Status, answer.Headers).Length > 0;
+        if (isRedirect)
+            answer.Dispose();
+        else
+            exchange.BelongsToBody = true;
+        (string? type, string? charset) = PageMediaType.Parse(string.Join(", ", answer.Values("Content-Type")));
+        return new NetworkResponse(
+            step.Address.ToString(),
+            answer.Status,
+            isRedirect ? Stream.Null : new AnswerBody(answer.Content, answer, exchange, step.Host)
+        )
+        {
+            StatusText = answer.StatusText,
+            Headers = answer.Headers,
+            MediaType = type,
+            Charset = charset,
+            Length = isRedirect ? 0 : answer.Length,
+            IsLocalNetwork = answer.IsLocalNetwork,
+        };
+    }
+}

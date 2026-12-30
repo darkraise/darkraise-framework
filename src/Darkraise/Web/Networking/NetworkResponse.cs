@@ -147,7 +147,9 @@ public sealed class NetworkResponse : IDisposable
     /// <param name="maxBytes">The most bytes to take; a larger body fails with <see cref="NetworkFailure.TooLarge"/>.</param>
     /// <param name="progress">Told the bytes read so far, on the thread that reads; null for nobody.</param>
     /// <param name="cancellationToken">Ends the read.</param>
-    /// <returns>The bytes, or why they are not all there; this answer's own failure when it has one.</returns>
+    /// <returns>
+    /// The bytes, or why they are not all there, with those that came before; this answer's own failure when it has one.
+    /// </returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxBytes"/> is below 1.</exception>
     public async Task<NetworkContent> ReadAsync(
         int maxBytes,
@@ -184,7 +186,7 @@ public sealed class NetworkResponse : IDisposable
         }
         catch (NetworkBodyException e)
         {
-            return NetworkContent.Failed(e.Failure, e.Message);
+            return NetworkContent.Failed(e.Failure, e.Message, buffer.AsMemory(0, count));
         }
     }
 
@@ -201,7 +203,9 @@ public sealed class NetworkResponse : IDisposable
 
 /// <summary>A body that was read, or why it was not.</summary>
 /// <param name="Failure">Why it was not read, or <see cref="NetworkFailure.None"/>.</param>
-/// <param name="Bytes">The bytes; empty when it was not read.</param>
+/// <param name="Bytes">
+/// The bytes; of a body whose reading failed on the way, those that came until then, so that a page can show a cut document.
+/// </param>
 /// <param name="Reason">A sentence saying why it was not read; null when it was.</param>
 public readonly record struct NetworkContent(NetworkFailure Failure, ReadOnlyMemory<byte> Bytes, string? Reason)
 {
@@ -210,7 +214,8 @@ public readonly record struct NetworkContent(NetworkFailure Failure, ReadOnlyMem
 
     internal static NetworkContent Read(ReadOnlyMemory<byte> bytes) => new(NetworkFailure.None, bytes, null);
 
-    internal static NetworkContent Failed(NetworkFailure failure, string reason) => new(failure, default, reason);
+    internal static NetworkContent Failed(NetworkFailure failure, string reason, ReadOnlyMemory<byte> bytes = default) =>
+        new(failure, bytes, reason);
 }
 
 /// <summary>Ends the reading of a <see cref="NetworkResponse.Body"/> that cannot go on.</summary>
