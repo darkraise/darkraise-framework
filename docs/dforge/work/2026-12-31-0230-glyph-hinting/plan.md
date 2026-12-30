@@ -33,3 +33,6 @@ All on Linux x64; Windows, macOS and Arm wait for the one CI run at the end.
 | 890,000 fonts with damaged programs, tables and glyphs (25 million glyphs) | only the documented refusals; the slowest glyph took 17 ms, the most memory for a size was 3.8 MB |
 | Review by a second reader | eight findings, all taken: loops over empty contours and over the regions of `HVAR` that were not counted as work, memory for each size, the scale of fonts with whole sizes, text that became undrawable, a value left over from the glyph before, baselines at half pixels, documentation |
 | Strict builds | .NET 10 and .NET 11: clean |
+| Tests | fonts, graphics, architecture and fuzz replays (54,133), shaping, PDF and SVG (3,795), documents, pages and layout (4,958), tools (2,082): none failed |
+| Campaigns of an hour: `font-sfnt`, `font-woff2`, `font-charstrings`, `font-subset`, `graphics-glyphs`, `text-shaping`, `text-paragraph` | clean at `e7b9cf4b64` |
+| Campaign of `graphics-canvas` | found an older fault: under a scale of about 1e86 a band of a picture left out dashes that the whole one drew. Fixed; the input is a test |
