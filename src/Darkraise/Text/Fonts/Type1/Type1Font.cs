@@ -85,9 +85,9 @@ internal sealed class Type1Font
         return metrics;
     }
 
-    public FontBounds? Send(int glyphId, IGlyphOutlineSink sink, CancellationToken cancellationToken)
+    public FontBounds? Send(int glyphId, IGlyphOutlineSink sink, CancellationToken cancellationToken, MetricWork? metric = null)
     {
-        var work = new GlyphWork(_limits, cancellationToken);
+        var work = new GlyphWork(_limits, cancellationToken, metric);
         var outline = new OutlineBuffer(work, null);
         try
         {

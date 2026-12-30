@@ -21,6 +21,9 @@ namespace Darkraise.Imaging.Formats
     // doc 03's ResolveImportColor runs. The M1 slice assumes/keeps sRGB, so both settings behave identically.
     // Slices, when given, replaces whatever slices the file stored before the document is published, so the
     // document opens clean with no history entry for them; null keeps what the file holds.
+    /// <summary>How a file is opened.</summary>
+    /// <param name="ConvertToWorkingProfile">Whether the colours are converted to the working profile. It has no effect yet: the pixels stay sRGB.</param>
+    /// <param name="Slices">The slices the document gets in place of the file's; null keeps those of the file.</param>
     public sealed record OpenOptions(bool ConvertToWorkingProfile = true, ImmutableArray<Slice>? Slices = null);
 
     // What the one hardened decode step hands back: the decoded pixels, the delta carrying their fresh
@@ -45,9 +48,20 @@ namespace Darkraise.Imaging.Documents
     {
         private const double DefaultPpi = 72.0;
 
+        // What a document can hold bounds what a decode for one may declare (NFR-10).
+        private static readonly CodecDecodeLimits ImageLimits = CodecDecodeLimits.Default with
+        {
+            MaxWidth = DocumentLimits.MaxAxisPixels,
+            MaxHeight = DocumentLimits.MaxAxisPixels,
+            MaxPixels = DocumentLimits.MaxTotalPixels,
+        };
+
         /// <summary>The runtime's codec registry, which open, place and export go through.</summary>
         public global::Darkraise.Imaging.Codecs.CodecRegistry Codecs => _runtime.Codecs;
 
+        /// <summary>Opens a file of any format the engine reads as a document.</summary>
+        /// <exception cref="NeedsDevelopException">The file is a camera raw file.</exception>
+        /// <exception cref="FileFormatException">The file cannot be read.</exception>
         public async Task<OpenResult> OpenAsync(
             string path,
             OpenOptions? options = null,
@@ -139,6 +153,11 @@ namespace Darkraise.Imaging.Documents
         /// been developed — which is why OpenAsync diverts raw at the probe with
         /// <see cref="NeedsDevelopException"/> rather than flattening it in place.
         /// </summary>
+        /// <exception cref="CodecUnavailableException">
+        /// The runtime has the engine's own decoder, which does not read the file's camera raw format; only the header was read.
+        /// </exception>
+        /// <exception cref="RawDecodeException">The file is damaged, or is no camera raw file the decoder reads.</exception>
+        /// <exception cref="ImageLimitExceededException">The file passes a limit.</exception>
         public async Task<OpenResult> OpenRawAsync(
             string path,
             IProgress<OperationProgress>? progress = null,
@@ -146,10 +165,16 @@ namespace Darkraise.Imaging.Documents
         )
         {
             ArgumentNullException.ThrowIfNull(path);
-            // Before the read and the hash: a build with no raw decoder refuses without touching the file.
-            var decoder =
-                _runtime.RawDecoder ?? throw new CodecUnavailableException("No camera raw decoder is available in this build.");
             progress?.Report(new OperationProgress(0.0, "Reading"));
+            // Before the read and the hash: the engine's own decoder knows from its header a file that it cannot decode.
+            if (
+                _runtime.RawDecoder is Formats.Raw.RawDecoder
+                && await Task.Run(() => MissingRawReader(path), ct).ConfigureAwait(false) is { } reason
+            )
+            {
+                throw new CodecUnavailableException(reason);
+            }
+
             byte[] bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
 
@@ -162,9 +187,10 @@ namespace Darkraise.Imaging.Documents
             Formats.Raw.RawCameraColor color;
             DecodedImage image;
             TileDeltaSet delta;
+            using (var file = new Formats.Raw.RawInput(bytes))
             using (var sink = new Formats.Ingest.TileRasterSink(_runtime.Store))
             {
-                color = decoder.DecodeCameraSpace(bytes, sink, ct);
+                color = _runtime.RawDecoder.DecodeCameraSpace(file, ImageLimits, sink, ct);
                 image = sink.Complete(out delta);
             }
 
@@ -207,6 +233,12 @@ namespace Darkraise.Imaging.Documents
             return new OpenResult { Document = doc };
         }
 
+        private static string? MissingRawReader(string path)
+        {
+            using IByteSource file = ByteSource.FromFile(path);
+            return Formats.Raw.RawFormats.MissingReader(file);
+        }
+
         // Everything the probe alone decides (doc 10 §Probe funnel): the app's own containers and camera raw are told
         // apart by content (and, for raw, the extension) before any codec is asked, and a camera-raw source diverts to
         // doc 15's Develop entry before any decode is attempted. Place runs through this too, so that divert is
@@ -244,21 +276,13 @@ namespace Darkraise.Imaging.Documents
                 byte[] bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
                 ct.ThrowIfCancellationRequested();
                 progress?.Report(new OperationProgress(null, "Decoding"));
-                var psd = Formats.Psd.PsdCodec.DecodeToSurface(bytes, _runtime.Store, out var psdDelta);
+                var psd = Formats.Psd.PsdCodec.DecodeToSurface(bytes, _runtime.Store, out var psdDelta, ct);
                 return new HardenedDecode(psd, psdDelta, null, null);
             }
 
             IByteSource input = source ?? throw new ArgumentNullException(nameof(source));
             progress?.Report(new OperationProgress(null, "Decoding"));
-            var request = new CodecDecodeRequest
-            {
-                Limits = CodecDecodeLimits.Default with
-                {
-                    MaxWidth = DocumentLimits.MaxAxisPixels,
-                    MaxHeight = DocumentLimits.MaxAxisPixels,
-                    MaxPixels = DocumentLimits.MaxTotalPixels,
-                },
-            };
+            var request = new CodecDecodeRequest { Limits = ImageLimits };
             // Decoding is synchronous CPU work, so it leaves the caller's thread as the file read before it used to.
             return await Task.Run(
                     () =>
@@ -345,6 +369,8 @@ namespace Darkraise.Imaging.Documents
         // layer tree, so the reader reconstructs the revision itself and this only supplies the stream.
         // The reconstruction is synchronous CPU work (it seeks the zip central directory and inflates
         // tiles), so it runs on the thread pool rather than blocking the caller.
+        /// <summary>Opens a <c>.dfp</c> document.</summary>
+        /// <exception cref="FileFormatException">The file cannot be read.</exception>
         public Task<OpenResult> OpenDfpAsync(
             string path,
             IProgress<OperationProgress>? progress = null,
@@ -380,6 +406,8 @@ namespace Darkraise.Imaging.Documents
         // ReadStructure takes the whole file as a span, so the bytes are materialized up front exactly as
         // the composite path does. The reconstruction is synchronous CPU work, so it runs on the thread
         // pool rather than blocking the caller.
+        /// <summary>Opens a PSD file with its layers.</summary>
+        /// <exception cref="FileFormatException">The file cannot be read.</exception>
         public async Task<OpenResult> OpenPsdLayeredAsync(
             string path,
             IProgress<OperationProgress>? progress = null,

@@ -3,16 +3,19 @@ using System.Text;
 using System.Xml;
 using Darkraise.Documents.Epub.Format;
 using Darkraise.Documents.Epub.Format.Readers;
+using Darkraise.Documents.Epub.Overlays;
+using Darkraise.Documents.Epub.Protection;
 
 namespace Darkraise.Documents.Epub;
 
-public sealed class EpubPackage : IDisposable
+public sealed class EpubPackage : IDisposable, IBook
 {
     private readonly ZipArchive _archive;
     private readonly Dictionary<string, ZipArchiveEntry> _entries;
     private readonly SemaphoreSlim _readLease = new(1, 1);
     private bool _disposed;
     private long _expandedBytesRead;
+    private readonly EpubEncryption? _encryption;
 
     private EpubPackage(Stream stream, bool leaveOpen, Encoding entryNameEncoding, EpubPackageOptions options)
     {
@@ -41,14 +44,20 @@ public sealed class EpubPackage : IDisposable
         try
         {
             _entries = ValidateAndIndexEntries(_archive, options);
-            if (_entries.ContainsKey("META-INF/encryption.xml"))
-            {
-                throw new EpubParseException("encrypted publications are not supported.");
-            }
             Format = ReadFormat(_archive);
+            Metadata = EpubMetadataReader.Read(Opf);
+            if (_entries.ContainsKey(EpubEncryption.DocumentPath))
+                _encryption = EpubEncryption.Read(
+                    _archive.LoadXml(EpubEncryption.DocumentPath),
+                    _entries.ContainsKey,
+                    NormalizeLookupPath,
+                    [.. Metadata.Identifiers.Select(identifier => identifier.Value)]
+                );
             ValidatePackageStructure(Format);
             Manifest = CreateManifest(Format);
-            ReadingOrder = CreateReadingOrder(Format, Manifest);
+            Spine = CreateSpine(Format, Manifest);
+            ReadingOrder = [.. Spine.Where(item => item.Linear)];
+            Sections = CreateSections();
             TableOfContents = EpubNavigation.LoadChapters(Format, NormalizeLookupPath);
         }
         catch (Exception exception) when (IsMalformedBook(exception))
@@ -77,8 +86,33 @@ public sealed class EpubPackage : IDisposable
             "rtl" => "rtl",
             _ => "default",
         };
+
+    /// <inheritdoc/>
+    public bool IsRightToLeft => PageProgressionDirection == "rtl";
     public IReadOnlyList<EpubPackageItem> Manifest { get; }
+
+    /// <summary>The documents that are read in turn, without those that only a link leads to.</summary>
     public IReadOnlyList<EpubPackageItem> ReadingOrder { get; }
+
+    /// <summary>All documents of the spine, also those that are not read in turn.</summary>
+    public IReadOnlyList<EpubPackageItem> Spine { get; }
+
+    /// <summary>What the book says about itself.</summary>
+    public BookMetadata Metadata { get; }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<BookSection> Sections { get; }
+
+    IReadOnlyList<BookResource> IBook.Resources =>
+        [.. Manifest.Where(IsThere).Select(item => new BookResource(item.AbsolutePath, item.MediaType))];
+
+    IReadOnlyList<BookNavigationItem> IBook.Navigation => ToNavigation(TableOfContents);
+
+    /// <inheritdoc/>
+    public string? CoverPath =>
+        Opf.FindCoverPath() is { } href
+            ? Manifest.FirstOrDefault(item => item.Href == href && IsThere(item))?.AbsolutePath
+            : null;
     public IReadOnlyList<EpubChapter> TableOfContents { get; }
     public long ExpandedBytesRead => Interlocked.Read(ref _expandedBytesRead);
 
@@ -130,7 +164,11 @@ public sealed class EpubPackage : IDisposable
         ThrowIfDisposed();
         ArgumentException.ThrowIfNullOrWhiteSpace(absolutePath);
 
-        var normalizedPath = NormalizeLookupPath(absolutePath);
+        return OpenEntry(NormalizeLookupPath(absolutePath));
+    }
+
+    private CountingReadStream OpenEntry(string normalizedPath)
+    {
         if (!_entries.TryGetValue(normalizedPath, out var entry))
         {
             throw new EpubParseException($"file {normalizedPath} not found in archive.");
@@ -144,7 +182,7 @@ public sealed class EpubPackage : IDisposable
         try
         {
             return new CountingReadStream(
-                entry.Open(),
+                _encryption?.Open(normalizedPath, entry.Open()) ?? entry.Open(),
                 entry.Length,
                 LimitReadCount,
                 AddExpandedBytes,
@@ -164,6 +202,76 @@ public sealed class EpubPackage : IDisposable
         using var output = new MemoryStream();
         stream.CopyTo(output);
         return output.ToArray();
+    }
+
+    byte[] IBook.ReadResource(string path)
+    {
+        try
+        {
+            return ReadItem(Uri.EscapeDataString(path).Replace("%2F", "/", StringComparison.Ordinal));
+        }
+        catch (Exception error) when (error is InvalidDataException or EndOfStreamException or NotSupportedException)
+        {
+            throw new EpubParseException($"The file '{path}' cannot be read: {error.Message}", error);
+        }
+    }
+
+    /// <summary>The recording that goes with a document; null when there is none, or it is missing.</summary>
+    /// <param name="item">A document of <see cref="Spine"/> or <see cref="Manifest"/>.</param>
+    /// <exception cref="EpubParseException">What says how they go together is damaged.</exception>
+    public EpubMediaOverlay? GetMediaOverlay(EpubPackageItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ThrowIfDisposed();
+        if (
+            item.MediaOverlayId is not { } id
+            || Manifest.FirstOrDefault(one => one.Id == id && IsThere(one)) is not { } overlay
+            || !_entries.ContainsKey(overlay.AbsolutePath)
+        )
+            return null;
+        using Stream stream = OpenEntry(overlay.AbsolutePath);
+        try
+        {
+            return EpubMediaOverlay.Read(
+                ZipArchiveExt.LoadXml(stream, overlay.AbsolutePath),
+                url => IsRemote(url) ? null : NormalizeLookupPath(url.ToAbsolutePath(overlay.AbsolutePath)),
+                SmilClock.TryParse(GetProperty("media:duration", overlay.Id), out TimeSpan duration) ? duration : null
+            );
+        }
+        catch (Exception exception) when (IsMalformedBook(exception))
+        {
+            throw Malformed(exception);
+        }
+    }
+
+    /// <summary>How a document of the spine is to be shown.</summary>
+    public EpubRendition GetRendition(EpubPackageItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        // What a document says of itself goes before what the book says of all.
+        return new EpubRendition
+        {
+            IsFixedLayout = Get("layout", RenditionLayout) == "pre-paginated",
+            Orientation = Get("orientation", null) ?? "auto",
+            Spread = Get("spread", null) ?? "auto",
+            Flow = Get("flow", null) ?? "auto",
+            PageSpread = item
+                .SpineProperties.Select(property =>
+                    property.StartsWith("rendition:", StringComparison.Ordinal) ? property[10..] : property
+                )
+                .FirstOrDefault(property => property.StartsWith("page-spread-", StringComparison.Ordinal))
+                ?["page-spread-".Length..],
+        };
+
+        string? Get(string name, string? usual)
+        {
+            string start = $"rendition:{name}-";
+            return item.SpineProperties.FirstOrDefault(property => property.StartsWith(start, StringComparison.Ordinal))?[
+                    start.Length..
+                ]
+                ?? usual
+                ?? GetProperty($"rendition:{name}", null);
+        }
     }
 
     public string ReadText(string absolutePath)
@@ -221,7 +329,7 @@ public sealed class EpubPackage : IDisposable
     {
         var book = new EpubBook { Format = Format };
         var resources = new EpubResources();
-        foreach (var item in Manifest)
+        foreach (var item in Manifest.Where(IsThere))
         {
             var legacyAbsolutePath = item.Href.ToAbsolutePath(OpfPath);
             var content = ReadItem(item.AbsolutePath);
@@ -269,10 +377,13 @@ public sealed class EpubPackage : IDisposable
                 case EpubContentType.ImageJpeg:
                 case EpubContentType.ImagePng:
                 case EpubContentType.ImageSvg:
+                case EpubContentType.ImageWebp:
                     resources.Images.Add((EpubByteFile)file);
                     break;
                 case EpubContentType.FontTruetype:
                 case EpubContentType.FontOpentype:
+                case EpubContentType.FontWoff:
+                case EpubContentType.FontWoff2:
                     resources.Fonts.Add((EpubByteFile)file);
                     break;
                 default:
@@ -334,20 +445,24 @@ public sealed class EpubPackage : IDisposable
             format.Ocf.RootFilePath ?? throw new EpubParseException("Epub OCF doesn't specify a root file.");
         format.Opf = OpfReader.Read(archive.LoadXml(format.Paths.OpfAbsolutePath));
 
+        // A table of contents that is not there leaves the book without one.
         var navPath = format.Opf.FindNavPath();
-        if (navPath != null)
+        if (navPath != null && IsInArchive(navPath))
         {
             format.Paths.NavAbsolutePath = navPath.ToAbsolutePath(format.Paths.OpfAbsolutePath);
             format.Nav = NavReader.Read(archive.LoadHtml(format.Paths.NavAbsolutePath));
         }
 
         var ncxPath = format.Opf.FindNcxPath();
-        if (ncxPath != null)
+        if (ncxPath != null && IsInArchive(ncxPath))
         {
             format.Paths.NcxAbsolutePath = ncxPath.ToAbsolutePath(format.Paths.OpfAbsolutePath);
             format.Ncx = NcxReader.Read(archive.LoadXml(format.Paths.NcxAbsolutePath));
         }
         return format;
+
+        bool IsInArchive(string href) =>
+            !IsRemote(href) && archive.TryGetEntryImproved(href.ToAbsolutePath(format.Paths.OpfAbsolutePath!)) is not null;
     }
 
     private EpubPackageItem[] CreateManifest(EpubFormat format)
@@ -365,11 +480,11 @@ public sealed class EpubPackage : IDisposable
                 {
                     throw new EpubParseException($"manifest item {item.Id} is missing its path or media type.");
                 }
-                var absolutePath = NormalizeLookupPath(item.Href.ToAbsolutePath(format.Paths.OpfAbsolutePath!));
-                if (!_entries.TryGetValue(absolutePath, out var manifestEntry))
-                {
-                    throw new EpubParseException($"manifest file {absolutePath} not found in archive.");
-                }
+                bool isRemote = IsRemote(item.Href);
+                var absolutePath = isRemote
+                    ? item.Href
+                    : NormalizeLookupPath(item.Href.ToAbsolutePath(format.Paths.OpfAbsolutePath!));
+                var manifestEntry = isRemote ? null : _entries.GetValueOrDefault(absolutePath);
                 var contentType = ContentType.MimeTypeToContentType.GetValueOrDefault(item.MediaType, EpubContentType.Other);
                 var linear = format.Opf.Spine.ItemRefs.FirstOrDefault(reference => reference.IdRef == item.Id)?.Linear ?? false;
                 return new EpubPackageItem(
@@ -378,19 +493,60 @@ public sealed class EpubPackage : IDisposable
                     absolutePath,
                     item.MediaType,
                     contentType,
-                    manifestEntry.Length,
+                    manifestEntry?.Length ?? 0,
                     item.Properties.ToArray(),
                     [],
                     linear
-                );
+                )
+                {
+                    IsRemote = isRemote,
+                    IsMissing = !isRemote && manifestEntry is null,
+                    MediaOverlayId = item.MediaOverlay,
+                };
             })
             .ToArray();
     }
 
-    private static List<EpubPackageItem> CreateReadingOrder(EpubFormat format, IReadOnlyList<EpubPackageItem> manifest)
+    private static bool IsThere(EpubPackageItem item) => !item.IsRemote && !item.IsMissing;
+
+    private static bool IsRemote(string href)
+    {
+        int colon = href.IndexOf(':', StringComparison.Ordinal);
+        return colon > 1 && href[..colon].All(one => char.IsAsciiLetterOrDigit(one) || one is '+' or '-' or '.');
+    }
+
+    // Of a refined element, or of the whole book.
+    private string? GetProperty(string property, string? refined) =>
+        Opf
+            .Metadata.Metas.FirstOrDefault(meta =>
+                meta.Property == property
+                && (refined is null ? string.IsNullOrEmpty(meta.Refines) : meta.Refines?.Trim() == $"#{refined}")
+            )
+            ?.Text?.Trim();
+
+    private BookSection[] CreateSections() =>
+        [
+            .. Spine.Select(item => new BookSection(item.AbsolutePath, item.MediaType)
+            {
+                IsLinear = item.Linear,
+                IsFixedLayout = GetRendition(item).IsFixedLayout,
+            }),
+        ];
+
+    private static BookNavigationItem[] ToNavigation(IEnumerable<EpubChapter> chapters) =>
+        [
+            .. chapters.Select(chapter => new BookNavigationItem(
+                chapter.Title?.Trim() ?? "",
+                string.IsNullOrEmpty(chapter.RelativePath) ? null : chapter.AbsolutePath,
+                chapter.HashLocation,
+                ToNavigation(chapter.SubChapters)
+            )),
+        ];
+
+    private static List<EpubPackageItem> CreateSpine(EpubFormat format, IReadOnlyList<EpubPackageItem> manifest)
     {
         var byId = manifest.ToDictionary(item => item.Id, StringComparer.Ordinal);
-        var readingOrder = new List<EpubPackageItem>();
+        var spine = new List<EpubPackageItem>();
         // Opf is always set by ReadFormat.
         foreach (var reference in format.Opf!.Spine.ItemRefs)
         {
@@ -398,12 +554,12 @@ public sealed class EpubPackage : IDisposable
             {
                 throw new EpubParseException($"spine item {reference.IdRef ?? "<empty>"} is missing from the manifest.");
             }
-            if (reference.Linear)
+            if (IsThere(item))
             {
-                readingOrder.Add(item with { SpineProperties = reference.Properties.ToArray() });
+                spine.Add(item with { SpineProperties = reference.Properties.ToArray(), Linear = reference.Linear });
             }
         }
-        return readingOrder;
+        return spine.Count > 0 ? spine : throw new EpubParseException("none of the spine items is in the archive.");
     }
 
     private static void ValidatePackageStructure(EpubFormat format)

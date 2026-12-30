@@ -141,20 +141,27 @@ internal sealed class JxlTransform
         return transform;
     }
 
-    public void MetaApply(JxlModularImage image, JxlDecodeBudget budget)
+    // A delta palette whose predictor keeps state for every sample, the one transform far dearer than the others.
+    public bool PredictsWeighted => Id == JxlTransformId.Palette && NbDeltas > 0 && Predictor == JxlPredictor.Weighted;
+
+    // Returns the samples undoing the transform writes.
+    public long MetaApply(JxlModularImage image, JxlDecodeBudget budget)
     {
         switch (Id)
         {
             case JxlTransformId.Rct:
                 CheckEqualChannels(image, BeginC, BeginC + 2);
-                break;
+                return 3 * Samples(image.Channels[BeginC]);
             case JxlTransformId.Squeeze:
-                JxlSqueeze.MetaSqueeze(image, Squeezes, budget);
-                break;
+                return JxlSqueeze.MetaSqueeze(image, Squeezes, budget);
             default:
+                CheckEqualChannels(image, BeginC, BeginC + NumC - 1);
+                long samples = NumC * Samples(image.Channels[BeginC]);
                 JxlPalette.MetaPalette(image, BeginC, BeginC + NumC - 1, NbColors, NbDeltas, budget);
-                break;
+                return samples;
         }
+
+        static long Samples(JxlChannel channel) => (long)channel.Width * channel.Height;
     }
 
     public void Inverse(JxlModularImage image, JxlWpHeader wpHeader, JxlDecodeBudget budget, CancellationToken cancellationToken)

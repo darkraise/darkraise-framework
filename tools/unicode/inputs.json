@@ -61,6 +61,11 @@
       "sha256": "e97e4259d0d20fab150b9c7b4b28abfae5cd78ca97e7f4ac6ed20d685d5f4a7c"
     },
     {
+      "path": "ucd/VerticalOrientation.txt",
+      "url": "https://www.unicode.org/Public/16.0.0/ucd/VerticalOrientation.txt",
+      "sha256": "24ac1474554eb55c85ace5c16d551535a8c52cdc2f4c13cf68c3839214339bbe"
+    },
+    {
       "path": "ucd/EastAsianWidth.txt",
       "url": "https://www.unicode.org/Public/16.0.0/ucd/EastAsianWidth.txt",
       "sha256": "43adc76c0686a42cb370764eb8cfe2b2a45b10b855e5572a2db4a0eecce15d5b"

@@ -53,6 +53,13 @@ SIMPLE_ROWS = ("bmp.decode", "bmp.encode", "tga.decode", "tga.encode", "pnm.deco
 RESAMPLE_COLOUR_ROWS = ("resample.lanczos3.down", "resample.bicubic.down.linear", "resample.mitchell.up",
                         "colour.rgb.matrix", "colour.cmyk.table", "colour.rgb.table16")
 SERVE_AVIF_ROWS = ("serve.jpeg.tiers", "avif.encode.s6", "avif.encode.s9", "avif.decode")
+JBIG2_ROWS = ("jbig2.generic", "jbig2.symbol", "jbig2.mmr")
+RAW_ROWS = ("raw.dng-ahd", "raw.cr3", "raw.raf", "raw.nef")
+HEIC_ROWS = ("heic.encode.slow", "heic.encode.fast")
+JPEG2000_ROWS = ("jpeg2000.decode.lossless", "jpeg2000.decode.lossy", "jpeg2000.encode.lossless")
+JXL_ROWS = ("jxl.encode.lossless.e3", "jxl.encode.lossless.e7", "jxl.recompress", "jxl.encode.d1.e3", "jxl.encode.d1.e5",
+            "jxl.encode.d1.e7", "jxl.decode.lossless", "jxl.decode.d1")
+TIFF_ROWS = ("tiff.decode.lzw", "tiff.decode.onebit")
 REMOTE_ROWS = (
     "remote.connect-ed25519",
     "remote.connect-mlkem",
@@ -346,7 +353,8 @@ class RowTable(unittest.TestCase):
             self.assertEqual(sum(row["provider"] == provider for row in data), 13)
         self.assertEqual([row["id"] for row in table["rows"] if not row["id"].startswith("data.")],
                          ["png.decode", "png.encode", *JPEG_ROWS, "png.encode.auto", "gif.decode", "gif.encode",
-                          *WEBP_ROWS, *SIMPLE_ROWS, *RESAMPLE_COLOUR_ROWS, *SERVE_AVIF_ROWS, *REMOTE_ROWS])
+                          *WEBP_ROWS, *SIMPLE_ROWS, *RESAMPLE_COLOUR_ROWS, *SERVE_AVIF_ROWS, *JBIG2_ROWS, *RAW_ROWS, *HEIC_ROWS,
+                          *JPEG2000_ROWS, *JXL_ROWS, *TIFF_ROWS, *REMOTE_ROWS])
         self.assertEqual(set(table["servers"]), set(SERVER_PROVIDERS))
         compose = json.loads(read("tools/data/compose.yml"))["services"]
         for provider, service in table["servers"].items():
@@ -385,10 +393,16 @@ class Selection(unittest.TestCase):
         box.table["natives"]["lcms2"] = dict(box.table["natives"]["png"])
         box.table["natives"]["serve"] = dict(box.table["natives"]["png"])
         box.table["natives"]["avif"] = dict(box.table["natives"]["png"])
+        box.table["natives"]["pdfium"] = dict(box.table["natives"]["png"])
+        box.table["natives"]["libraw"] = dict(box.table["natives"]["png"])
+        box.table["natives"]["heic"] = dict(box.table["natives"]["png"])
+        box.table["natives"]["jpeg2000"] = dict(box.table["natives"]["png"])
+        box.table["natives"]["tiff"] = dict(box.table["natives"]["png"])
+        box.table["natives"]["jxl"] = dict(box.table["natives"]["png"])
         box.table["natives"]["openssh"] = dict(box.table["natives"]["png"])
         box.config["list"] = ["png.decode", "png.encode", *JPEG_ROWS, "png.encode.auto", "gif.decode", "gif.encode",
-                              *WEBP_ROWS, *SIMPLE_ROWS, *RESAMPLE_COLOUR_ROWS, *SERVE_AVIF_ROWS,
-                              *MANAGED_ROWS, *REMOTE_ROWS]
+                              *WEBP_ROWS, *SIMPLE_ROWS, *RESAMPLE_COLOUR_ROWS, *SERVE_AVIF_ROWS, *HEIC_ROWS, *JXL_ROWS,
+                              *JBIG2_ROWS, *RAW_ROWS, *JPEG2000_ROWS, *TIFF_ROWS, *MANAGED_ROWS, *REMOTE_ROWS]
 
     def test_A10_prefix_selects_exactly_the_ten_postgres_rows(self):
         box = Sandbox(self)
@@ -429,8 +443,8 @@ class Selection(unittest.TestCase):
         everything = self.plan()
         self.assertEqual(
             (everything.returncode, everything.stdout),
-            (0, "corpora: benchmark.colour benchmark.gif benchmark.jpeg benchmark.png benchmark.resample "
-                "benchmark.serve benchmark.simple benchmark.webp\n"
+            (0, "corpora: benchmark.colour benchmark.gif benchmark.jbig2 benchmark.jpeg benchmark.png benchmark.raw "
+                "benchmark.raw-vendor benchmark.resample benchmark.serve benchmark.simple benchmark.webp\n"
                 "services: mysql-8.4 postgres-18 sqlserver-2022\n"))
 
 

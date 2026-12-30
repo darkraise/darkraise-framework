@@ -48,9 +48,10 @@ public sealed class GifQuantizationQualityTests
     {
         double sum = 0;
         long pixels = 0;
-        foreach (GifColorCount colour in colours)
+        for (int c = 0; c < colours.Length; c++)
         {
-            int entry = reduction.Assignment[colour.Rgb];
+            GifColorCount colour = colours[c];
+            int entry = reduction.Entries[c];
             long dr = (long)((colour.Rgb >> 16) & 0xFF) - reduction.Palette[entry * 3],
                 dg = (long)((colour.Rgb >> 8) & 0xFF) - reduction.Palette[(entry * 3) + 1],
                 db = (long)(colour.Rgb & 0xFF) - reduction.Palette[(entry * 3) + 2];

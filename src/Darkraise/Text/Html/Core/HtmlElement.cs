@@ -28,6 +28,16 @@ public class HtmlElement : HtmlNode
     /// <summary>Whether the parser made it in a <c>math</c> element's content (or for one), not as an HTML element.</summary>
     internal bool IsMathMl { get; set; }
 
+    /// <summary>
+    /// The namespace of the language the element is of: HTML's, or that of SVG or MathML for what the parser found in an
+    /// <c>svg</c> or a <c>math</c> element. The names in all of them are given in lower case.
+    /// </summary>
+    public string NamespaceUri =>
+        Foreign is not null ? Foreign.Namespace ?? ""
+        : IsSvg ? "http://www.w3.org/2000/svg"
+        : IsMathMl ? "http://www.w3.org/1998/Math/MathML"
+        : "http://www.w3.org/1999/xhtml";
+
     /// <summary>The namespace and name of an element that is neither HTML's nor SVG's, or null.</summary>
     internal ForeignName? Foreign { get; private init; }
 

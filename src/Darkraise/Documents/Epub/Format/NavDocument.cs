@@ -17,6 +17,7 @@ internal static class NavElements
     public static readonly string Ol = "ol";
     public static readonly string Li = "li";
     public static readonly string A = "a";
+    public static readonly string Span = "span";
 }
 
 public class NavDocument
@@ -88,7 +89,7 @@ public class NavNav
         public static readonly XName Id = "id";
         public static readonly XName Class = "class";
         public static readonly XName Type = Constants.OpsNamespace + "type";
-        public static readonly XName Hidden = Constants.OpsNamespace + "hidden";
+        public static readonly XName Hidden = "hidden";
 
         internal static class TypeValues
         {

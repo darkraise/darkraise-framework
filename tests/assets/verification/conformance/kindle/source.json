@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "set": "commit",
+  "sources": [
+    {
+      "name": "Project Gutenberg",
+      "version": "files of 2026-12-27",
+      "url": "https://www.gutenberg.org/ebooks/11.epub3.images (and .kf8.images, .kindle.images; the same for 84)",
+      "licence": "Public domain in the USA; the Project Gutenberg License is in each book"
+    }
+  ],
+  "origin": "tools/conformance/kindle_generate.py"
+}

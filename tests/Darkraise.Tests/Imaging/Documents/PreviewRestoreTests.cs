@@ -222,4 +222,24 @@ public sealed class PreviewRestoreTests
         Assert.Equal(Canvas(doc), Last(regions));
         Assert.Equal(before, baseline.RefCount);
     }
+
+    // The restore has no document to work on then, and must not put its own failure in the place of the cancel.
+    [Theory]
+    [InlineData("move")]
+    [InlineData("transform")]
+    public async Task ACancelledCommit_OfADocumentThatClosed_StillEndsAsCancelled(string gesture)
+    {
+        await using var e = NewEngine();
+        var doc = await NewDoc(e);
+        LayerId id = doc.CurrentRevision.Root.Children[0].Id;
+        IInteractiveSession s =
+            gesture == "move"
+                ? doc.BeginMove(new MoveDescriptor { Targets = [id] })
+                : doc.BeginTransform(new TransformDescriptor { Target = TransformTarget.Layers([id]) });
+        await e.Documents.CloseAsync(doc.Id);
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => s.CommitAsync(cancelled.Token));
+    }
 }

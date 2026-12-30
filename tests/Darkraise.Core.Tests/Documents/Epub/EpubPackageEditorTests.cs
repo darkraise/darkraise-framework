@@ -254,7 +254,10 @@ public sealed class EpubPackageEditorTests : IDisposable
         var metadata = opf.Root!.Element(Opf + "metadata")!;
         Assert.Equal(
             expected,
-            string.Join(' ', metadata.Elements(Dc + "creator").Select(creator => $"{(string?)creator.Attribute("id")}:{creator.Value}"))
+            string.Join(
+                ' ',
+                metadata.Elements(Dc + "creator").Select(creator => $"{(string?)creator.Attribute("id")}:{creator.Value}")
+            )
         );
         Assert.Equal(
             roles,
@@ -321,9 +324,7 @@ public sealed class EpubPackageEditorTests : IDisposable
     {
         var source = await EpubFixture.WriteEpubAsync(_temporaryDirectory, "required.epub", "Before", ["Old"]);
         var sourceHash = await HashAsync(source);
-        var patch = element == "dc:title"
-            ? Patch() with { Title = EpubPatchValue<string>.Replace(null) }
-            : Patch(languages: []);
+        var patch = element == "dc:title" ? Patch() with { Title = EpubPatchValue<string>.Replace(null) } : Patch(languages: []);
 
         var exception = await Assert.ThrowsAsync<EpubException>(() =>
             _editor.EditAsync(source, _output, patch, Modified, CancellationToken.None)
@@ -371,7 +372,9 @@ public sealed class EpubPackageEditorTests : IDisposable
         Assert.Equal("en", Assert.Single(metadata.Elements(Dc + "language")).Value);
         Assert.Equal(
             "2026-12-03T10:15:30Z",
-            Assert.Single(metadata.Elements(Opf + "meta"), meta => (string?)meta.Attribute("property") == "dcterms:modified").Value
+            Assert
+                .Single(metadata.Elements(Opf + "meta"), meta => (string?)meta.Attribute("property") == "dcterms:modified")
+                .Value
         );
     }
 
@@ -399,18 +402,18 @@ public sealed class EpubPackageEditorTests : IDisposable
 
     private static string Epub3Opf(string metadata) =>
         $"""
-        <?xml version="1.0" encoding="UTF-8"?>
-        <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id">
-          <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-            <dc:identifier id="book-id">urn:test:1</dc:identifier>
-            <dc:title>Before</dc:title>
-            <dc:language>en</dc:language>
-            {metadata}
-          </metadata>
-          <manifest><item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml" /></manifest>
-          <spine><itemref idref="chapter" /></spine>
-        </package>
-        """;
+            <?xml version="1.0" encoding="UTF-8"?>
+            <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id">
+              <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                <dc:identifier id="book-id">urn:test:1</dc:identifier>
+                <dc:title>Before</dc:title>
+                <dc:language>en</dc:language>
+                {metadata}
+              </metadata>
+              <manifest><item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml" /></manifest>
+              <spine><itemref idref="chapter" /></spine>
+            </package>
+            """;
 
     private static async Task<XElement> ReadMetadataAsync(string path)
     {

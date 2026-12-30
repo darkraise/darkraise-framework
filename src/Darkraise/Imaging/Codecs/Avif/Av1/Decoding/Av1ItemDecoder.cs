@@ -13,7 +13,7 @@ using Darkraise.IO.Containers;
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Decoding;
 
 // The shared HEIF layer's decoder for av01 items: each item's payload is one temporal unit, decoded at the operating
-// point a1op selects; the first frame it shows is the image, with its film grain when ApplyFilmGrain is set
+// point a1op selects; the first frame it shows, or that of the layer lsel selects, is the image, with its film grain when ApplyFilmGrain is set
 // (aomCodecGetNextImage takes the first frame aom_codec_get_frame returns).
 internal sealed class Av1ItemDecoder(bool applyFilmGrain) : IHeifCodedImageDecoder
 {
@@ -30,7 +30,11 @@ internal sealed class Av1ItemDecoder(bool applyFilmGrain) : IHeifCodedImageDecod
         ArgumentNullException.ThrowIfNull(properties);
         ArgumentNullException.ThrowIfNull(budget);
         CheckItem(item, configuration);
-        var decoder = new Av1Decoder(AvifReader.OperatingPoint(properties)) { Limits = budget.Limits };
+        var decoder = new Av1Decoder(AvifReader.OperatingPoint(properties))
+        {
+            Limits = budget.Limits,
+            Layer = AvifReader.Layer(properties),
+        };
         return Av1StreamDecoder.Header(decoder, data.Span, budget.Limits);
     }
 
@@ -47,7 +51,12 @@ internal sealed class Av1ItemDecoder(bool applyFilmGrain) : IHeifCodedImageDecod
         ArgumentNullException.ThrowIfNull(properties);
         ArgumentNullException.ThrowIfNull(budget);
         CheckItem(item, configuration);
-        var stream = new Av1StreamDecoder(AvifReader.OperatingPoint(properties), applyFilmGrain, budget);
+        var stream = new Av1StreamDecoder(
+            AvifReader.OperatingPoint(properties),
+            applyFilmGrain,
+            budget,
+            AvifReader.Layer(properties)
+        );
         try
         {
             return stream.DecodeUnit(data, cancellationToken);
@@ -82,12 +91,17 @@ internal sealed class Av1StreamDecoder
     private long _unitCharged;
     private long _held;
 
-    public Av1StreamDecoder(int operatingPoint, bool applyFilmGrain, HeifDecodeBudget budget)
+    public Av1StreamDecoder(int operatingPoint, bool applyFilmGrain, HeifDecodeBudget budget, int? layer = null)
     {
         ArgumentNullException.ThrowIfNull(budget);
         _applyFilmGrain = applyFilmGrain;
         _budget = budget;
-        _decoder = new Av1Decoder(operatingPoint) { Limits = budget.Limits, Charge = ChargeUnit };
+        _decoder = new Av1Decoder(operatingPoint)
+        {
+            Limits = budget.Limits,
+            Charge = ChargeUnit,
+            Layer = layer,
+        };
     }
 
     // The header of a unit's first shown frame, from its frame headers alone.

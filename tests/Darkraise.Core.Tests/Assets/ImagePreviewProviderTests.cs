@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using Darkraise.Assets;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Tests.Assets;
@@ -77,6 +78,30 @@ public sealed class ImagePreviewProviderTests : IDisposable
         Assert.Equal<byte>([0, 0, 128, 128], preview.GetRow(0, 0).ToArray());
     }
 
+    [Theory]
+    [InlineData(64, 2, 4)]
+    [InlineData(2, 1, 2)]
+    public void CreatePreview_TurnsAPhotographUpright(int maxDimension, int width, int height)
+    {
+        // Orientation 6 is a quarter turn to the right: the left half of the stored picture is the top of the shown one.
+        using PixelBuffer stored = PixelBuffer.Allocate(4, 2, PixelFormat.Rgb8);
+        stored.Orientation = 6;
+        for (int y = 0; y < 2; y++)
+        for (int x = 0; x < 4; x++)
+            stored.GetRow(0, y).Slice(x * 3, 3).Fill(x < 2 ? (byte)250 : (byte)10);
+        using var file = new MemoryStream();
+        CodecRegistry.CreateDefault().Encode("png", [new EncodeFrame(stored)], file, new PngEncoderOptions());
+
+        using PixelBuffer preview = _provider.CreatePreview(
+            _folder.Write("turned.png", file.ToArray(), AssetKind.Image),
+            maxDimension
+        );
+
+        Assert.Equal((width, height, 1), (preview.Width, preview.Height, preview.Orientation));
+        Assert.Equal(250, preview.GetRow(0, 0)[0]);
+        Assert.Equal(10, preview.GetRow(0, height - 1)[0]);
+    }
+
     // TIFF previews through the portable codec: its straight alpha arrives premultiplied.
     [Fact]
     public void CreatePreview_Tiff_KeepsEveryPixel_Premultiplied()
@@ -84,6 +109,23 @@ public sealed class ImagePreviewProviderTests : IDisposable
         AssetEntry entry = _folder.WriteImage(
             "a.tif",
             "tiff",
+            2,
+            1,
+            (x, _) => x == 0 ? ((byte)255, (byte)0, (byte)0, (byte)255) : ((byte)0, (byte)255, (byte)0, (byte)128)
+        );
+
+        using PixelBuffer preview = _provider.CreatePreview(entry, 64);
+
+        Assert.Equal<byte>([0, 0, 255, 255, 0, 128, 0, 128], preview.GetRow(0, 0)[..8].ToArray());
+    }
+
+    // JPEG 2000 previews through its codec: a lossless JP2 file's straight alpha arrives premultiplied.
+    [Fact]
+    public void CreatePreview_Jpeg2000_KeepsEveryPixel_Premultiplied()
+    {
+        AssetEntry entry = _folder.WriteImage(
+            "a.jp2",
+            "jpeg2000",
             2,
             1,
             (x, _) => x == 0 ? ((byte)255, (byte)0, (byte)0, (byte)255) : ((byte)0, (byte)255, (byte)0, (byte)128)
@@ -104,6 +146,35 @@ public sealed class ImagePreviewProviderTests : IDisposable
 
         Assert.Equal((3, 1), (preview.Width, preview.Height));
         Assert.Equal<byte>([255, 255, 255, 255, 0, 0, 0, 255, 119, 119, 119, 255], preview.GetRow(0, 0)[..12].ToArray());
+    }
+
+    // Bilevel pages arrive in JBIG2's own polarity, 1 black, and show as gray.
+    [Theory]
+    [InlineData(false, 255)]
+    [InlineData(true, 0)]
+    public void CreatePreview_Jbig2_ShowsThePageInItsColour(bool black, byte gray)
+    {
+        AssetEntry entry = _folder.Write("a.jb2", AssetFolder.Jbig2(3, 1, black), AssetKind.Image);
+
+        using PixelBuffer preview = _provider.CreatePreview(entry, 64);
+
+        Assert.Equal((3, 1), (preview.Width, preview.Height));
+        Assert.Equal<byte>([gray, gray, gray, 255], preview.GetRow(0, 0)[..4].ToArray());
+    }
+
+    // The same three colours in a JP2 file, whose CIELab stores b* 0 as 96: an sRGB file with its colour space renamed.
+    [Fact]
+    public void CreatePreview_LabJpeg2000_IsConvertedToSRgb()
+    {
+        AssetEntry entry = _folder.WriteImage("lab.jp2", "jpeg2000", 3, 1, (x, _) => ((byte)(x * 128 - x / 2), 128, 96, 255));
+        byte[] file = File.ReadAllBytes(entry.Path);
+        file[file.AsSpan().IndexOf("colr"u8) + 10] = 14;
+        File.WriteAllBytes(entry.Path, file);
+
+        using PixelBuffer preview = _provider.CreatePreview(entry, 64);
+
+        Assert.Equal((3, 1), (preview.Width, preview.Height));
+        Assert.Equal<byte>([0, 0, 0, 255, 119, 119, 119, 255, 255, 255, 255, 255], preview.GetRow(0, 0)[..12].ToArray());
     }
 
     [Theory]

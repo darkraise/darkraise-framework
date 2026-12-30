@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
 using Darkraise.Imaging.Codecs.Avif.Av1.Coefficients;
 using Darkraise.Imaging.Codecs.Avif.Av1.Entropy;
@@ -63,6 +64,7 @@ internal static class CoefficientReader
     // area, column by column as TxSizes.Scan addresses it), the luma transform type av1_read_tx_type reads, and the
     // av1_get_txb_entropy_context byte for the above and left contexts. chromaTxType is av1_get_tx_type's type for a
     // chroma block. Returns the eob.
+    [SkipLocalsInit]
     internal static int Read(
         RangeDecoder reader,
         FrameContext fc,
@@ -77,7 +79,6 @@ internal static class CoefficientReader
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(fc);
         int area = TxSizes.CodedArea(txSize);
-        coefficients[..area].Clear();
         int txsContext = CoefficientWriter.EntropyContext(txSize);
         int planeType = contexts.Plane > 0 ? 1 : 0;
         txType = contexts.Plane == 0 ? TxType.DctDct : chromaTxType;
@@ -85,6 +86,7 @@ internal static class CoefficientReader
         if (reader.ReadSymbol(fc.TxbSkipCdf(txsContext, contexts.SkipContext), 2) != 0)
             return 0;
 
+        coefficients[..area].Clear();
         if (contexts.Plane == 0)
             txType = ReadTxType(reader, fc, txSize, contexts);
         TxClass txClass = TxSizes.Class(txType);
@@ -124,6 +126,7 @@ internal static class CoefficientReader
         int width = TxSizes.CodedWidth(txSize);
         int bhl = System.Numerics.BitOperations.Log2((uint)TxSizes.CodedHeight(txSize));
         Span<byte> levels = stackalloc byte[CoefficientWriter.LevelsSize];
+        levels = levels[..CoefficientWriter.LevelsLength(width, bhl)];
         levels.Clear();
         int brContextSize = Math.Min(txsContext, 3);
 
@@ -198,6 +201,37 @@ internal static class CoefficientReader
         if (squareUp == 32 || reducedTxSet)
             return ExtTxSet.DctIdtx;
         return Math.Min(TxSizes.Width(txSize), TxSizes.Height(txSize)) == 16 ? ExtTxSet.Dtt9Idtx1DDct : ExtTxSet.All16;
+    }
+
+    // The types of an inter luma transform in the order of their symbols (av1_ext_tx_inv), one where none is coded, and
+    // ext_tx_set_index, with reduced_tx_set_used 0.
+    internal static ReadOnlySpan<byte> InterTypes(TxSize txSize, out int set)
+    {
+        ExtTxSet type = InterSetType(txSize, false);
+        set =
+            type == ExtTxSet.All16 ? 1
+            : type == ExtTxSet.Dtt9Idtx1DDct ? 2
+            : 3;
+        return type switch
+        {
+            ExtTxSet.All16 => InverseAll16,
+            ExtTxSet.Dtt9Idtx1DDct => InverseDtt9Idtx1DDct,
+            ExtTxSet.DctIdtx => InverseDctIdtx,
+            _ => [(byte)TxType.DctDct],
+        };
+    }
+
+    // The same of an intra luma transform.
+    internal static ReadOnlySpan<byte> IntraTypes(TxSize txSize, out int set)
+    {
+        ExtTxSet type = IntraSetType(txSize, false);
+        set = type == ExtTxSet.Dtt4Idtx1DDct ? 1 : 2;
+        return type switch
+        {
+            ExtTxSet.Dtt4Idtx1DDct => InverseDtt4Idtx1DDct,
+            ExtTxSet.Dtt4Idtx => InverseDtt4Idtx,
+            _ => [(byte)TxType.DctDct],
+        };
     }
 
     // av1_get_tx_type of an intra chroma transform: intra_mode_to_tx_type of the uv mode where its set allows it,

@@ -1,4 +1,5 @@
 using Darkraise.Audio;
+using Darkraise.Graphics.Svg;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Svg;
 using Darkraise.IO;
@@ -16,7 +17,7 @@ internal static class Readers
     public static AssetReader? For(string format) =>
         format switch
         {
-            "png" or "jpg" or "gif" or "bmp" or "dds" => Image,
+            "png" or "jpg" or "gif" or "bmp" or "dds" or "jbig2" => Image,
             "svg" => Svg,
             "gltf" or "glb" or "obj" or "fbx" => Model,
             "wav" or "ogg" => Sound,
@@ -31,7 +32,12 @@ internal static class Readers
 
     private static void Model(string path) => Models.ReadFile(path);
 
-    private static void Svg(string path) => SvgDocument.Read(File.ReadAllBytes(path));
+    private static void Svg(string path)
+    {
+        byte[] file = File.ReadAllBytes(path);
+        SvgDocumentInfo info = SvgDocument.Read(file);
+        SvgRasterizer.Default.Rasterize(file, info, SvgRasterRequest.Whole(info, 256)).Dispose();
+    }
 
     // Decodes every frame: a decoder reports most malformed data only when it reaches it.
     private static void Sound(string path)

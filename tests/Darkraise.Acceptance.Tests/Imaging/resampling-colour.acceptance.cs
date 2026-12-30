@@ -151,7 +151,7 @@ public sealed class ResamplingColourAcceptanceTests
         foreach (var row in IccConformanceTests.Cases())
             corpus.Every_case_is_within_its_tolerance(row.Data);
         corpus.The_fast8_classes_are_the_ruled_ones();
-        new IccExcludedCaseTests().The_built_in_adobe_rgb_matrix_cases_miss_by_the_written_rounding();
+        Assert.Empty(IccCorpus.Load().Excluded);
     }
 
     // The corpus half: one profile pair's cases at each of the four intents, with compensation on and off.
@@ -236,16 +236,11 @@ public sealed class ResamplingColourAcceptanceTests
         var corpus = new IccConformanceTests();
         foreach (string name in IccConformanceTests.BuiltIns)
             corpus.The_built_ins_are_the_committed_files(name);
-        // Every compared matrix case with a built-in on either side; the excluded ones have their own test.
-        var excluded = IccCorpus.Load().Excluded.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
+        // Every matrix case with a built-in on either side.
         IccCase[] cases =
         [
             .. CorpusCases("")
-                .Where(c =>
-                    c.Path == "matrix"
-                    && !excluded.Contains(c.Id)
-                    && (c.Source.Contains("/builtin-") || c.Target.Contains("/builtin-"))
-                ),
+                .Where(c => c.Path == "matrix" && (c.Source.Contains("/builtin-") || c.Target.Contains("/builtin-"))),
         ];
         foreach (string name in new[] { "builtin-srgb", "builtin-adobe-rgb", "builtin-display-p3" })
             Assert.Contains(cases, c => c.Target == $"cases/profiles/{name}.icc");

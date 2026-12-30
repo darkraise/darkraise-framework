@@ -83,14 +83,6 @@ internal static class CssProperties
         "text-rendering",
         "text-size-adjust",
         "print-color-adjust",
-        "break-before",
-        "break-after",
-        "break-inside",
-        "page-break-before",
-        "page-break-after",
-        "page-break-inside",
-        "orphans",
-        "widows",
     };
 
     /// <summary>Whether a property is read and has no effect, as itself or as one of Chrome's aliases of it.</summary>
@@ -412,6 +404,22 @@ internal static class CssProperties
         L("word-break", true, "normal", G.Keywords("normal break-all keep-all break-word"));
         L("hyphens", true, "manual", G.Keywords("none manual auto"));
 
+        // Where pages end; without effect on a screen. The older names take the values of the newer ones too.
+        foreach (string side in (string[])["break-before", "break-after"])
+        {
+            L(
+                side,
+                false,
+                "auto",
+                G.Keywords("auto avoid always all page avoid-page left right recto verso column avoid-column region avoid-region")
+            );
+            A("page-" + side, side);
+        }
+        L("break-inside", false, "auto", G.Keywords("auto avoid avoid-page avoid-column avoid-region"));
+        A("page-break-inside", "break-inside");
+        L("orphans", true, "2", G.PositiveInteger);
+        L("widows", true, "2", G.PositiveInteger);
+
         // Replaced elements, interaction and the rest.
         L("object-fit", false, "fill", G.Keywords("fill contain cover none scale-down"));
         L("object-position", false, "50% 50%", r => CssGrammar.Position(r));
@@ -623,6 +631,7 @@ internal static class CssProperties
             "filter" or "backdrop-filter" => StyleImpact.Overflow,
             "mix-blend-mode" or "isolation" => StyleImpact.Paint,
             "container-name" => StyleImpact.None,
+            "break-before" or "break-after" or "break-inside" or "orphans" or "widows" => StyleImpact.None,
             _ when name.StartsWith("mask-", StringComparison.Ordinal) => StyleImpact.Paint,
             _ when name.StartsWith("-webkit-mask-", StringComparison.Ordinal) => StyleImpact.Paint,
             _ when name.StartsWith("animation-", StringComparison.Ordinal) => StyleImpact.Paint,

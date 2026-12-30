@@ -37,8 +37,8 @@ public sealed class EngineRuntime : IAsyncDisposable
     /// </summary>
     public Formats.Dcp.ICameraProfileResolver? CameraProfiles { get; set; }
 
-    /// <summary>The camera raw decoder the host supplied (D-IM12), or null when it supplied none.</summary>
-    public Formats.Raw.IRawDecoder? RawDecoder { get; }
+    /// <summary>The camera raw decoder: the host's own (D-IM12), or <see cref="Formats.Raw.RawDecoder"/> when it supplied none.</summary>
+    public Formats.Raw.IRawDecoder RawDecoder { get; }
 
     public string ApplicationName { get; }
 
@@ -65,7 +65,7 @@ public sealed class EngineRuntime : IAsyncDisposable
     {
         ApplicationName = options.ApplicationName ?? ImagingProcess.ApplicationName;
         ApplicationPaths.Validate(ApplicationName);
-        RawDecoder = options.RawDecoder;
+        RawDecoder = options.RawDecoder ?? new Formats.Raw.RawDecoder();
         Codecs = options.Codecs ?? Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault();
         WebPUnavailableNote = options.WebPUnavailableNote;
         Text = options.Text;

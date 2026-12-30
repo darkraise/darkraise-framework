@@ -110,6 +110,103 @@ public sealed class LzwTests
         }
     }
 
+    // Random codes, most of them in the table, fed and drained in random pieces, against a table of whole strings.
+    [Theory]
+    [MemberData(nameof(EncoderOptions))]
+    public void Random_streams_decode_as_a_plain_table_decodes_them(bool lsb, int earlyChange, int minimumCodeSize)
+    {
+        BitOrder order = lsb ? BitOrder.Lsb : BitOrder.Msb;
+        var options = new LzwOptions(order, earlyChange, minimumCodeSize);
+        for (int seed = 0; seed < 12; seed++)
+        {
+            var random = new Random(seed);
+            (List<(int, int)> codes, byte[] expected, bool corrupt) = RandomCodes(options, random, seed % 3 == 0 ? 9000 : 700);
+            byte[] stream = Pack(order, codes);
+            LzwStatus last = corrupt ? LzwStatus.Corrupt : LzwStatus.End;
+
+            var whole = new byte[expected.Length + random.Next(20)];
+            Assert.Equal(new LzwResult(expected.Length, last), new LzwDecoder(options).Decode(stream, whole));
+            Assert.Equal(expected, whole.AsSpan(0, expected.Length).ToArray());
+
+            // One byte of input a call, because a full output does not say how much input was taken.
+            var decoder = new LzwDecoder(options);
+            var drained = new List<byte>(expected.Length);
+            var output = new byte[64];
+            LzwStatus status = LzwStatus.InputExhausted;
+            foreach (byte b in stream)
+            {
+                int room = random.Next(1, output.Length);
+                LzwResult result = decoder.Decode([b], output.AsSpan(0, room));
+                drained.AddRange(output.AsSpan(0, result.Written));
+                while (result.Status == LzwStatus.OutputFull)
+                {
+                    result = decoder.Decode([], output);
+                    drained.AddRange(output.AsSpan(0, result.Written));
+                }
+
+                status = result.Status;
+                if (status != LzwStatus.InputExhausted)
+                    break;
+            }
+
+            Assert.Equal(last, status);
+            Assert.Equal(expected, drained.ToArray());
+        }
+    }
+
+    // Codes with their widths up to an end code or, one time in four, a code past the table's end, and what they mean.
+    private static (List<(int Code, int Width)> Codes, byte[] Expected, bool Corrupt) RandomCodes(
+        LzwOptions options,
+        Random random,
+        int count
+    )
+    {
+        int clear = 1 << options.MinimumCodeSize;
+        var codes = new List<(int, int)>();
+        var expected = new List<byte>();
+        List<byte[]> table = [];
+        int width = 0;
+        byte[]? previous = null;
+        void Clear()
+        {
+            codes.Add((clear, width == 0 ? options.MinimumCodeSize + 1 : width));
+            table = [.. Enumerable.Range(0, clear + 2).Select(v => (byte[])[(byte)v])];
+            width = options.MinimumCodeSize + 1;
+            previous = null;
+        }
+
+        Clear();
+        for (int i = 0; i < count; i++)
+        {
+            if (random.Next(5000) == 0)
+            {
+                Clear();
+                continue;
+            }
+
+            // The newest codes most often, the one being defined among them, so that strings grow long.
+            int highest = previous is not null && table.Count < 4096 ? table.Count : table.Count - 1;
+            int code = random.Next(3) == 0 ? random.Next(clear) : Math.Max(0, highest - random.Next(4));
+            if (code == clear || code == clear + 1)
+                code = 0;
+            byte[] text = code < table.Count ? table[code] : [.. previous!, previous![0]];
+            codes.Add((code, width));
+            expected.AddRange(text);
+            if (previous is not null && table.Count < 4096)
+            {
+                table.Add([.. previous, text[0]]);
+                if (table.Count + options.EarlyChange >= 1 << width && width < 12)
+                    width++;
+            }
+
+            previous = text;
+        }
+
+        bool corrupt = random.Next(4) == 0 && table.Count + 1 < 1 << width;
+        codes.Add((corrupt ? table.Count + 1 : clear + 1, width));
+        return (codes, expected.ToArray(), corrupt);
+    }
+
     public static TheoryData<bool, int, int> EncoderOptions()
     {
         var data = new TheoryData<bool, int, int>();

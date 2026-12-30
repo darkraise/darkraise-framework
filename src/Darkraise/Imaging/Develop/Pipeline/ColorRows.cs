@@ -80,7 +80,13 @@ internal static class ColorRows
         return x < y ? x : y;
     }
 
-    // Math.Clamp(float, float, float): -0 and NaN compare neither below min nor above max, so they pass through.
+    // Math.Clamp, but for bounds that cross, which it refuses and an all-NaN neighbourhood leaves: -0 and NaN compare
+    // neither below min nor above max, so they pass through.
+    internal static float Clamp(float v, float min, float max) =>
+        v < min ? min
+        : v > max ? max
+        : v;
+
     internal static Vector256<float> Clamp(Vector256<float> v, Vector256<float> min, Vector256<float> max) =>
         Vector256.ConditionalSelect(
             Vector256.LessThan(v, min),

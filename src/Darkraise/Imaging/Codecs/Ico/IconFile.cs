@@ -55,7 +55,7 @@ internal sealed class IconFile
     private const int MaxSide = 256;
     private const uint OpaqueBlack = 0xFF000000u;
 
-    private static readonly PngCodec PngPayloads = new();
+    private static readonly PngCodec PngPayloads = new() { SkipsMetadata = true };
     private static readonly PngEncoderOptions PngDefaults = new();
 
     // An icon's 16-bit pixels are 5-5-5, and its 32-bit pixels blue, green, red and alpha bytes.
@@ -268,6 +268,7 @@ internal sealed class IconFile
                     $"Frame {index} of the icon decodes to four bytes for each of its {width}x{height} pixels, after "
                         + $"{charged} bytes of the frames before it; the limit is {limit} bytes."
                 );
+            long left = limit - charged;
             charged += pixels * 4;
             long bandBytes = (long)width * 4 * Math.Min(BandRows, height);
             if (bandBytes > Array.MaxLength)
@@ -287,9 +288,9 @@ internal sealed class IconFile
                 continue;
             }
 
-            // The payload is decoded under the caller's limits alone, and neither the frame nor the region of the
-            // request reaches it. Its warnings and its exceptions pass through.
-            var payload = new DecodeRequest { Limits = request.Limits };
+            // The payload is decoded under the caller's limits, less what the frames before it were charged, and neither
+            // the frame nor the region of the request reaches it. Its warnings and its exceptions pass through.
+            var payload = new DecodeRequest { Limits = request.Limits with { MaxDecompressedBytes = left } };
             ImageInfo decoded = PngPayloads.Decode(
                 range,
                 payload,

@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "set": "commit",
+  "sources": [
+    {
+      "name": "libarchive",
+      "version": "3.8.12",
+      "url": "https://github.com/libarchive/libarchive/releases/download/v3.8.12/libarchive-3.8.12.tar.gz",
+      "sha256": "3a4944481eaf483ce1773684aadffc6573a4b59943a0db8424cc18271e7b9ef4",
+      "size": 6897722,
+      "members": "libarchive/test/*.uu",
+      "licence": "BSD-2-Clause"
+    },
+    {
+      "name": "SharpCompress",
+      "version": "0.50.12",
+      "url": "https://github.com/adamhathcock/sharpcompress/archive/refs/tags/0.50.12.tar.gz",
+      "sha256": "848444bb0c6e27d0a17a5ef980a26d92ff6dde84dc93a758c81d0c355505e1ed",
+      "size": 19924936,
+      "members": "tests/TestArchives/Archives/*",
+      "licence": "MIT"
+    }
+  ],
+  "origin": "tools/conformance/archives_generate.py"
+}

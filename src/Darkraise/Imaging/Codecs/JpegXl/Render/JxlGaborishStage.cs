@@ -23,6 +23,7 @@ internal static class JxlGaborishStage
         CancellationToken cancellationToken
     )
     {
+        float[] input = budget.Allocate<float>(JxlStageBorders.PaddedSize(width, height, 1), "filter plane");
         for (int c = 0; c < 3; c++)
         {
             float w0 = 1;
@@ -32,10 +33,11 @@ internal static class JxlGaborishStage
             w0 *= mul;
             w1 *= mul;
             w2 *= mul;
-            float[] input = JxlStageBorders.Padded(planes[c], width, height, 1, budget);
+            JxlStageBorders.Pad(planes[c], width, height, 1, input);
             Filter(input, planes[c], width, height, w0, w1, w2, cancellationToken);
-            budget.Release(input);
         }
+
+        budget.Release(input);
     }
 
     // One plane: input is width x height with a one-sample border, output width x height.

@@ -26,7 +26,12 @@ public class AlertTests
     public void MeasureOverride_ReservesTheBorderAroundTheDescription()
     {
         const string text = "Nothing moves automatically. Preview, then apply.";
-        var alert = new Alert { Title = "Review", Description = text, Variant = SemanticVariant.Info };
+        var alert = new Alert
+        {
+            Title = "Review",
+            Description = text,
+            Variant = SemanticVariant.Info,
+        };
 
         int height = alert.MeasureOverride(new Size(800, 400)).Height;
 

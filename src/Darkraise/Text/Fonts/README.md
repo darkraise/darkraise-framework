@@ -34,6 +34,9 @@ if (face.CharacterMap is { } map && map.TryGetGlyph('A', out ushort glyph))
 - `cmap`, `head`, `maxp`, `hhea`, `hmtx`, `loca`, `glyf`, `OS/2`, `post`, `name`, `vhea`, `vmtx` and `VORG`, and of a
   variable font `fvar`, `avar`, `gvar`, `HVAR`, `VVAR` and `MVAR`. Every other table is handed out as bytes by
   `FontFace.TryGetTable`.
+- Colour glyphs (`COLR`, `CPAL`) and bitmap strikes (`sbix`, `CBLC` with `CBDT`, `EBLC` with `EBDT`), which
+  `Darkraise.Graphics.Text.GlyphPainter` draws; they are not in the public API. A damaged one of these tables is left out with
+  a warning.
 - CFF fonts that stand alone, as PDF embeds them in a `FontFile3` stream, when asked for:
   `new FontLoadOptions { Format = FontFormat.Cff }`. Nothing in their first bytes tells them apart safely. Their names,
   style and metrics come from the CFF dictionaries, and what those do not say, such as the cap height, is null.
@@ -119,6 +122,29 @@ FontInstance named = face.CreateInstance([.. face.NamedInstances[0].Variations])
 - An `avar` table of version 2 is applied as far as version 1 goes, with a warning: the part in which axes move each other is
   left out.
 
+## Subsets
+
+`FontSubsetter.Create(font, glyphs)` (`Darkraise.Text.Fonts.Subsetting`) makes a font of the glyphs a document uses, to be
+embedded in a PDF file:
+
+```csharp
+FontSubset subset = FontSubsetter.Create(instance, [36, 37, 38]);
+subset.TryGetGlyph(37, out ushort id);          // 2: glyph 0 comes first, then the glyphs in the order asked
+byte[] file = subset.Data.ToArray();            // subset.Format says how PDF embeds it
+```
+
+- A TrueType font stays one: its glyphs, their parts and its instructions are copied, and of its strings those of the makers
+  and the licence. A variable one away from its default is written from its outlines, at whole units and without instructions.
+- Every other font becomes a CFF font without a font file around it, whose CIDs are its new glyph ids. The programs of a CFF
+  font are copied with their hints and with the subroutines put in. CFF2 and Type1 fonts, and a CFF font whose programs
+  calculate, are written from their outlines, exactly but without hints.
+- A subset has no characters, so it is not a font to install or to serve to a browser. A PDF file needs its own map from
+  glyphs to text, and the widths, which `GetAdvanceWidth` gives.
+- The font's licence decides whether it may be embedded; nothing here checks it.
+
+The port follows typst's `subsetter`. That turns CFF2 into TrueType, whose curves only come close, wraps CFF fonts in a font
+file, and refuses programs that calculate or build an accented letter from two others.
+
 ## Loading
 
 - `FontFile.Load` copies the bytes it is given; `FontFile.ReadAsync` reads a stream to its end into a buffer of its
@@ -153,4 +179,4 @@ FontInstance named = face.CreateInstance([.. face.NamedInstances[0].Variations])
 
 Every value and outline is compared with fontTools' reading of the same font, and PostScript outlines with FreeType's too
 (`tests/assets/verification/conformance/README.md`, section Fonts corpus). Damaged input is fuzzed as `font-sfnt`,
-`font-woff2` and `font-charstrings` (`tests/assets/verification/fuzz/README.md`).
+`font-woff2`, `font-charstrings` and `font-subset` (`tests/assets/verification/fuzz/README.md`).

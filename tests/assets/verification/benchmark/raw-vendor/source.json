@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "generator": "tools/benchmarks/raw_corpus.py",
+  "origin": "six camera files of raw.pixls.us, also in conformance/raw-vendor-full; fetched, never committed",
+  "licence": "CC0-1.0",
+  "files": [
+    {
+      "name": "canon-eos-250d.cr3",
+      "width": 6288,
+      "height": 4056,
+      "kind": "lossy CRX of three wavelet levels",
+      "size": 14070011,
+      "sha256": "7ece52df8b7ed868e6c6096e6a28f807694768cc045383c541e9707f1a669a5d",
+      "url": "https://raw.pixls.us/getfile.php/3382/nice/Canon%20-%20EOS%20250D%20-%20C-RAW%20(1:1).CR3",
+      "origin": "raw.pixls.us, Canon EOS 250D, C-RAW (1:1)",
+      "licence": "CC0-1.0"
+    },
+    {
+      "name": "canon-powershot-sx70-hs.cr3",
+      "width": 5344,
+      "height": 3950,
+      "kind": "lossless CRX",
+      "size": 29747672,
+      "sha256": "3b346078836f933f505338ba45965be17a39cac82bfffc7006db07e3af944839",
+      "url": "https://raw.pixls.us/getfile.php/3276/nice/Canon%20-%20PowerShot%20SX70%20HS%20-%20RAW%2C%204:3%20(4:3).CR3",
+      "origin": "raw.pixls.us, Canon PowerShot SX70 HS, RAW, 4:3 (4:3)",
+      "licence": "CC0-1.0"
+    },
+    {
+      "name": "fujifilm-x-t3.raf",
+      "width": 6384,
+      "height": 4182,
+      "kind": "X-Trans, compressed lossless",
+      "size": 27313968,
+      "sha256": "95b33021160b239ceb1a09d46a1b29cb60cb7dd47581feb126b337c219091754",
+      "url": "https://raw.pixls.us/getfile.php/2783/nice/Fujifilm%20-%20X-T3%20-%2014bit%2014bit%20compressed%20(3:2).RAF",
+      "origin": "raw.pixls.us, Fujifilm X-T3, 14bit 14bit compressed (3:2)",
+      "licence": "CC0-1.0"
+    },
+    {
+      "name": "fujifilm-x-t50.raf",
+      "width": 7872,
+      "height": 5196,
+      "kind": "X-Trans, compressed lossy",
+      "size": 29651152,
+      "sha256": "3a8a9ac6d92274969aaa1f55ea669191b98bb8f588d00ec8ec17afd8b3963dea",
+      "url": "https://raw.pixls.us/getfile.php/7807/nice/Fujifilm%20-%20X-T50%20-%2014bit%20compressed%20(3:2).RAF",
+      "origin": "raw.pixls.us, Fujifilm X-T50, 14bit compressed (3:2)",
+      "licence": "CC0-1.0"
+    },
+    {
+      "name": "nikon-d3.nef",
+      "width": 4288,
+      "height": 2844,
+      "kind": "14 bits, lossless",
+      "size": 13768679,
+      "sha256": "c280a2afc31fb15f8c0bc8d8cf6fb13b1972f7d913fa673c5db9d1c1f50beddd",
+      "url": "https://raw.pixls.us/getfile.php/3520/nice/Nikon%20-%20D3%20-%2014bit%2014bit%20compressed%20(Lossless)%20(3:2).NEF",
+      "origin": "raw.pixls.us, Nikon D3, 14bit 14bit compressed (Lossless) (3:2)",
+      "licence": "CC0-1.0"
+    },
+    {
+      "name": "nikon-z-6.nef",
+      "width": 4548,
+      "height": 3030,
+      "kind": "12 bits, lossy type 2",
+      "size": 13507425,
+      "sha256": "f0ab08da469ee205f2bc08efd9005778c64cdcb064893cee03768e32e5da1a36",
+      "url": "https://raw.pixls.us/getfile.php/3587/nice/Nikon%20-%20Z%206%20-%2012bit%2012bit%20compressed%20(3:2).NEF",
+      "origin": "raw.pixls.us, Nikon Z 6, 12bit 12bit compressed (3:2)",
+      "licence": "CC0-1.0"
+    }
+  ]
+}

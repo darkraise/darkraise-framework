@@ -2,7 +2,7 @@ using Darkraise.Imaging;
 
 namespace Darkraise.Text.Fonts;
 
-// The glyph work one caller's run of metric reads may spend in all (shaping's MaxMetricWork), on top of each glyph's own
+// The glyph work one caller's run of reads may spend in all (shaping's MaxMetricWork, a subset's outlines), on top of each glyph's own
 // MaxGlyphWork: every read charges a unit, and a read that outlines a glyph charges that glyph's work too.
 internal sealed class MetricWork(long maxWork, CancellationToken cancellationToken)
 {
@@ -18,7 +18,7 @@ internal sealed class MetricWork(long maxWork, CancellationToken cancellationTok
     {
         if (units > maxWork - Done)
         {
-            throw new ImageLimitExceededException($"Reading the glyph metrics takes more than {maxWork} steps.");
+            throw new ImageLimitExceededException($"Reading the glyphs takes more than {maxWork} steps.");
         }
 
         Done += units;

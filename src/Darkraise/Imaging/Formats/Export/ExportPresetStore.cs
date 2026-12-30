@@ -4,6 +4,8 @@ using System.Text.Json;
 
 namespace Darkraise.Imaging.Formats.Export;
 
+/// <summary>What the file of presets holds.</summary>
+/// <param name="Presets">The presets.</param>
 public sealed record ExportPresetFile(ImmutableArray<ExportPreset> Presets);
 
 // %APPDATA%\<application name>\export-presets.json (doc 10 §Export pipeline), source-gen STJ, atomic write via
@@ -11,6 +13,8 @@ public sealed record ExportPresetFile(ImmutableArray<ExportPreset> Presets);
 // directory; the default is resolved lazily so constructing a store never touches the filesystem.
 // Save first copies the file on disk to export-presets.json.bak unless they are the bytes this store last read
 // whole or wrote, so presets that Load skipped, could not read, or never saw are never lost without a copy.
+/// <summary>Keeps the presets of the export dialog in a file.</summary>
+/// <param name="path">The path of the file; null takes the one of the application.</param>
 public sealed class ExportPresetStore(string? path = null)
 {
     private readonly string _path = path ?? DefaultPath();
@@ -22,6 +26,9 @@ public sealed class ExportPresetStore(string? path = null)
 
     private static string DefaultPath() => ApplicationPaths.ExportPresetPath(ImagingProcess.ApplicationName);
 
+    /// <summary>
+    /// Reads the presets. A file that is absent or cannot be read gives none, and a preset that cannot be read is left out.
+    /// </summary>
     public ImmutableArray<ExportPreset> Load()
     {
         _wholeHash = null;
@@ -83,6 +90,8 @@ public sealed class ExportPresetStore(string? path = null)
         }
     }
 
+    /// <summary>Replaces the presets in the file.</summary>
+    /// <param name="presets">The presets.</param>
     public void Save(ImmutableArray<ExportPreset> presets)
     {
         string? dir = Path.GetDirectoryName(_path);

@@ -7,27 +7,43 @@ namespace Darkraise.Imaging.Codecs.JpegXl.Frames;
 internal sealed class JxlDecodeBudget(DecodeLimits limits)
 {
     private long _charged;
-    private long _frameBytes;
+    private long _work;
     private int _frames;
 
     public DecodeLimits Limits { get; } = limits ?? throw new ArgumentNullException(nameof(limits));
 
     public long Charged => _charged;
 
-    // What every frame decoded so far yields at the file's bit depth, never given back, against MaxDecompressedBytes
-    // as APNG and animated WebP charge their frames. It is a total of its own beside the live charges above, which
-    // follow the buffers held: without it only MaxFrames bounds the work of a small file of many large frames.
+    public long Work => _work;
+
+    // The decode's work in bytes, never given back, against MaxDecompressedBytes as APNG and animated WebP charge their
+    // frames: what every frame takes (JxlFrameDecoder.DecodedBytes), then what a section asks for on top (ChargeWork).
+    // It is a total of its own beside the live charges, which follow the buffers held: without it only MaxFrames bounds
+    // the work of a small file of many large frames.
     public void ChargeFrame(long bytes)
     {
-        if (bytes < 0 || bytes > Limits.MaxDecompressedBytes - _frameBytes)
+        if (bytes < 0 || bytes > Limits.MaxDecompressedBytes - _work)
         {
             throw new ImageLimitExceededException(
-                $"The JPEG XL decode needs {(Int128)_frameBytes + bytes} bytes for its first {_frames + 1} frames, layers and frames not shown included; the limit is {Limits.MaxDecompressedBytes}."
+                $"The JPEG XL decode needs {(Int128)_work + bytes} bytes for its first {_frames + 1} frames, layers and frames not shown included; the limit is {Limits.MaxDecompressedBytes}."
             );
         }
 
-        _frameBytes += bytes;
+        _work += bytes;
         _frames++;
+    }
+
+    // Work a few bytes of a section can ask for many times over, in bytes that take about as long as a frame's.
+    public void ChargeWork(long bytes, string what)
+    {
+        if (bytes < 0 || bytes > Limits.MaxDecompressedBytes - _work)
+        {
+            throw new ImageLimitExceededException(
+                $"The JPEG XL {what} take the decode's work to {(Int128)_work + bytes} bytes; the limit is {Limits.MaxDecompressedBytes}."
+            );
+        }
+
+        _work += bytes;
     }
 
     public void Charge(long bytes, string what)

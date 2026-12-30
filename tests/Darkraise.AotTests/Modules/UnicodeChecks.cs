@@ -77,6 +77,7 @@ internal static class UnicodeChecks
             differences += Differs(UnicodeSamples.CombiningClass[i], CombiningClassTable.Get(c));
             differences += Differs(UnicodeSamples.Bidi[i], BidiTable.Get(c));
             differences += Differs(UnicodeSamples.LineBreak[i], LineBreakTable.Get(c));
+            differences += Differs(UnicodeSamples.VerticalOrientation[i], VerticalOrientationTable.Get(c));
             differences += Differs(UnicodeSamples.Grapheme[i], GraphemeTable.Get(c));
             differences += Differs(UnicodeSamples.Script[i], ScriptTable.Get(c));
             differences += Differs(UnicodeSamples.ScriptExtension[i], ScriptExtensionTable.Get(c));

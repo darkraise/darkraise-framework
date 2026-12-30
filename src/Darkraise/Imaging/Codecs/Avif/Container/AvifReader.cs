@@ -42,6 +42,12 @@ internal static class AvifReader
         "a1lx",
     };
 
+    // lsel's layer_id that selects none: the highest layer is shown.
+    private const int AllLayers = 0xFFFF;
+
+    // AV1's largest spatial layer.
+    private const int MaxLayer = 3;
+
     // AV1's largest operating point index.
     private const int MaxOperatingPoint = 31;
 
@@ -94,6 +100,26 @@ internal static class AvifReader
         }
 
         return 0;
+    }
+
+    // The spatial layer lsel selects (avifParseLayerSelectorProperty), null for the highest.
+    public static int? Layer(IReadOnlyList<HeifPropertyAssociation> properties)
+    {
+        foreach (HeifPropertyAssociation association in properties)
+        {
+            if (association.Property is not HeifOtherProperty { Box.TypeName: "lsel", Payload: { } payload })
+                continue;
+            if (payload.Length < 2)
+                throw new MalformedFileException("box 'lsel' holds no layer.");
+            int layer = System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(payload);
+            if (layer == AllLayers)
+                return null;
+            return layer <= MaxLayer
+                ? layer
+                : throw new MalformedFileException($"box 'lsel' selects layer {layer}; AV1 has at most 4.");
+        }
+
+        return null;
     }
 
     // avifDecoderItemValidateProperties for every coded item of the image: a grid's tiles share their av1C fields

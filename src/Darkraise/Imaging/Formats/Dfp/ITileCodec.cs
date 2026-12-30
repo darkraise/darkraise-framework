@@ -2,9 +2,13 @@ using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Formats.Dfp;
 
+/// <summary>How the pixels of a tile are stored.</summary>
 public enum TileEncoding : byte
 {
+    /// <summary>As they are.</summary>
     Raw = 0,
+
+    /// <summary>Compressed with Deflate.</summary>
     Deflate = 1,
 }
 

@@ -32,13 +32,13 @@ from test_fuzz_run import (
 WORKFLOW = os.path.join(ROOT, ".github", "workflows", "ci.yml")
 CONCURRENCY_GROUP = (
     "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}"
-    "-${{ inputs.bench_rows }}-${{ inputs.bench_mode }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.scenes }}-${{ inputs.scenes_args }}"
+    "-${{ inputs.bench_rows }}-${{ inputs.bench_mode }}-${{ inputs.fuzz }}-${{ inputs.windows }}-${{ inputs.macos }}-${{ inputs.aot }}"
+    "-${{ inputs.scenes }}-${{ inputs.scenes_args }}"
     "-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.webview }}-${{ inputs.rest }}-${{ (inputs.fuzz != '' || inputs.bench) && github.run_id || '' }}"
 )
 PORTABLE_IF = (
     "github.event_name == 'push' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes"
-    " && (inputs.captures == '' && !inputs.webview && !inputs.windows || inputs.windows && (inputs.rest || inputs.corpus)"
-    " || inputs.macos || inputs.aot))"
+    " && (inputs.rest || inputs.corpus || inputs.aot || inputs.macos || inputs.captures == '' && !inputs.webview && !inputs.windows))"
 )
 BENCH_REFUSAL_IF = (
     "${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' || inputs.aot"

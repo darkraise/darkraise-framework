@@ -1,3 +1,4 @@
+using Darkraise.Graphics.Svg;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
@@ -24,7 +25,7 @@ public sealed record ImageBatchResult
 /// Writes images as PNG files. The source is decoded again at its own depth: the file keeps straight alpha, and a
 /// source of more than 8 bits a sample is written at 16. A file is written beside its target and moved into place, so
 /// a failure leaves no partial file and an existing file is replaced only by a complete one. An SVG file is drawn by
-/// the rasteriser passed, at its intrinsic size up to <see cref="SvgMaxSide"/>; without one it fails as unreadable.
+/// the rasteriser passed or by <see cref="SvgRasterizer.Default"/>, at its intrinsic size up to <see cref="SvgMaxSide"/>.
 /// </summary>
 public static class ImageExport
 {
@@ -208,12 +209,10 @@ public static class ImageExport
     )
     {
         ArgumentOutOfRangeException.ThrowIfNotEqual(frame, 0);
-        if (svgRasterizer is null)
-            throw new FileFormatException(SvgPreviewProvider.NoRasterizerMessage);
 
         byte[] document = SvgPreviewProvider.ReadDocument(sourcePath);
         SvgDocumentInfo info = SvgDocument.Read(document, cancellationToken);
-        using PixelBuffer drawn = svgRasterizer.Rasterize(
+        using PixelBuffer drawn = (svgRasterizer ?? SvgRasterizer.Default).Rasterize(
             document,
             info,
             SvgRasterRequest.Whole(info, SvgMaxSide),

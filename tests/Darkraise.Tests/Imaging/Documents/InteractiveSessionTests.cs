@@ -501,15 +501,15 @@ public sealed class InteractiveSessionTests
     /// failure path runs with NO write gate held — ExecuteCoreAsync drops it in its finally, before the
     /// revival — while the close is parked on that same gate, so the two run concurrently. Once the
     /// close is through it has released the current revision's publishing reference and disposed the
-    /// history log's anchors, and a revival that pins after that spins forever in RevisionChain.Pin:
-    /// TryRetain keeps failing against a refcount-zero revision and no Publish is left to advance
-    /// Current past it. Pinning just BEFORE the close's own pin release is the other losing half — that
-    /// pin is then one nothing will ever drop, and the baseline's tiles never return to the pool.
+    /// history log's anchors, and a revival that pins after that throws out of RevisionChain.Pin, so the
+    /// commit reports a closed document instead of its own refusal. Pinning just BEFORE the close's own pin
+    /// release is the other losing half — that pin is then one nothing will ever drop, and the baseline's
+    /// tiles never return to the pool.
     ///
     /// <para>Reachable from the shell: cancel the bake from the operation row, then press Ctrl+W before
     /// the cancellation lands. The natural window is the handful of instructions between the gate
     /// release and the pin, so the seam is what makes the losing interleaving deterministic rather than
-    /// a coin toss — the same shape, and the same spin, that RecoveryManager's pre-Pin drain exists for.</para>
+    /// a coin toss — the same shape that RecoveryManager's pre-Pin drain exists for.</para>
     /// </summary>
     [Fact]
     public async Task AFailedCommitsRevival_StandsDownOnAClosedDocument()
@@ -556,8 +556,6 @@ public sealed class InteractiveSessionTests
             releaseSeam.Set();
         }
 
-        // Bounded because the failure under test is a livelock, not a wrong value: an unguarded revival
-        // spins in Pin against the revision the close just zeroed, and this task never completes.
         Assert.False((await commit.WaitAsync(HangGuard.Timeout, ct)).Succeeded);
         // The publishing reference went with the chain and the anchors with the history log, so anything
         // still holding this revision is a pin the revival took behind the close's back.

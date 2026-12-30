@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "set": "commit",
+  "name": "epubcheck",
+  "version": "5.4.0",
+  "url": "https://github.com/w3c/epubcheck/archive/refs/tags/v5.4.0.tar.gz",
+  "sha256": "b3ca2b280d1a961f329a3ef7844b1e8d1538f0092974220f4601896fbea7e10f",
+  "size": 3767441,
+  "members": "src/test/resources/epub{2,3}/** (the files the scenarios name; fonts and pictures over 60 KB replaced)",
+  "licence": "BSD-3-Clause (LICENSE.md in the archive)",
+  "origin": "tools/conformance/epub_generate.py"
+}

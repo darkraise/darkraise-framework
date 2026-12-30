@@ -58,6 +58,15 @@ public sealed class ExportAsViewModelTests
     [InlineData("tiff", typeof(TiffOptions))]
     [InlineData("webp", typeof(WebPOptions))]
     [InlineData("gif", typeof(GifOptions))]
+    [InlineData("avif", typeof(AvifOptions))]
+    [InlineData("heic", typeof(HeicOptions))]
+    [InlineData("jxl", typeof(JpegXlOptions))]
+    [InlineData("jpeg2000", typeof(Jpeg2000Options))]
+    [InlineData("bmp", typeof(BmpOptions))]
+    [InlineData("tga", typeof(TgaOptions))]
+    [InlineData("ico", typeof(IcoOptions))]
+    [InlineData("pnm", typeof(PnmOptions))]
+    [InlineData("qoi", typeof(QoiOptions))]
     public void BuildSettings_KeepsFormatAndOptionsInLockstep(string format, Type options)
     {
         using var vm = Create(new FakeExportPort());
@@ -79,6 +88,15 @@ public sealed class ExportAsViewModelTests
     [InlineData("tiff", typeof(TiffOptionsViewModel))]
     [InlineData("webp", typeof(WebPOptionsViewModel))]
     [InlineData("gif", typeof(GifOptionsViewModel))]
+    [InlineData("avif", typeof(AvifOptionsViewModel))]
+    [InlineData("heic", typeof(HeicOptionsViewModel))]
+    [InlineData("jxl", typeof(JpegXlOptionsViewModel))]
+    [InlineData("jpeg2000", typeof(Jpeg2000OptionsViewModel))]
+    [InlineData("bmp", typeof(BmpOptionsViewModel))]
+    [InlineData("tga", typeof(TgaOptionsViewModel))]
+    [InlineData("ico", typeof(IcoOptionsViewModel))]
+    [InlineData("pnm", typeof(PnmOptionsViewModel))]
+    [InlineData("qoi", typeof(QoiOptionsViewModel))]
     public void CreatePane_MapsEveryOfferedFormatToItsOwnPane(string format, Type pane)
     {
         Assert.IsType(pane, ExportAsViewModel.CreatePane(format));
@@ -503,6 +521,95 @@ public sealed class ExportAsViewModelTests
         Assert.Contains("Stage 7", vm.Message);
     }
 
+    // An encoder refuses with an ArgumentException, whose message ends in the name of its parameter.
+    [Fact]
+    public async Task AnEncodersRefusal_IsAMessage_ForTheEstimateAsForTheExport()
+    {
+        const string Said = "The picture is 70000x1; JPEG XL encodes less.";
+        var port = new FakeExportPort
+        {
+            ExportFailure = new ArgumentException(Said, "frames"),
+            EstimateFailure = new ArgumentException(Said, "frames"),
+        };
+        using var vm = Create(port);
+        vm.Format = "jxl";
+        await vm.ForceEstimateAsync();
+
+        Assert.Equal(Said, vm.Message);
+        Assert.Null(vm.EstimatedBytes);
+
+        vm.Format = "png";
+        Assert.False(await vm.ExportAsync(@"C:\out.png", null, TestContext.Current.CancellationToken));
+        Assert.Equal(Said, vm.Message);
+    }
+
+    [Fact]
+    public async Task AChangeAfterARefusal_TakesTheRefusalAway()
+    {
+        var port = new FakeExportPort { EstimateFailure = new ArgumentException("An icon needs at least one size.") };
+        using var vm = Create(port);
+        vm.Format = "ico";
+        Assert.NotEqual("", vm.Message);
+
+        port.EstimateFailure = null;
+        ((IcoOptionsViewModel)vm.OptionsPane).Sizes = IcoSizes.S16;
+        await vm.RequestEstimate();
+
+        Assert.Equal("", vm.Message);
+        Assert.NotNull(vm.EstimatedBytes);
+    }
+
+    [Fact]
+    public async Task AChangeOfASlowFormatsSettings_TakesTheOldSizeAway()
+    {
+        using var vm = Create(new FakeExportPort(), canvasPixels: 5_000_000);
+        vm.Format = "avif";
+        await vm.ForceEstimateAsync();
+        Assert.NotNull(vm.EstimatedBytes);
+
+        ((AvifOptionsViewModel)vm.OptionsPane).Quality = 80;
+        await vm.RequestEstimate();
+
+        Assert.Null(vm.EstimatedBytes);
+        Assert.True(vm.EstimateNeedsConfirmation);
+    }
+
+    [Theory]
+    [InlineData("avif", true)]
+    [InlineData("heic", true)]
+    [InlineData("jxl", true)]
+    [InlineData("jpeg2000", false)]
+    [InlineData("tga", false)]
+    public void ASlowFormatAsksBeforeItEstimatesAnOrdinaryPhotograph(string format, bool asks)
+    {
+        using var vm = Create(new FakeExportPort(), canvasPixels: 12_000_000);
+
+        vm.Format = format;
+
+        Assert.Equal(asks, vm.EstimateNeedsConfirmation);
+    }
+
+    public static TheoryData<FormatOptions> OptionsOfTheNewerFormats() =>
+        [
+            new AvifOptions(true, 61, PixelDepthOption.Bpc16),
+            new HeicOptions(52, PixelDepthOption.Bpc16),
+            new JpegXlOptions(true, 1.5, PixelDepthOption.Bpc16),
+            new Jpeg2000Options(true, 12.5, PixelDepthOption.Bpc16),
+            new BmpOptions(false),
+            new TgaOptions(false, false),
+            new IcoOptions(IcoSizes.S24 | IcoSizes.S128),
+            new PnmOptions(PixelDepthOption.Bpc16, false),
+            new QoiOptions(false),
+        ];
+
+    [Theory]
+    [MemberData(nameof(OptionsOfTheNewerFormats))]
+    public void APresetsOptions_ComeBackFromItsPane(FormatOptions options) =>
+        Assert.Equal(options, ExportAsViewModel.CreatePane(ExportSettings.FormatIdOf(options), options).ToFormatOptions());
+
+    // What the default registry encodes besides the five first rows.
+    private static readonly string[] PortableRows = ["avif", "heic", "jxl", "jpeg2000", "bmp", "tga", "ico", "pnm", "qoi"];
+
     // The default registry without its WebP codec: the host with no WebP encoder these rows describe.
     private static global::Darkraise.Imaging.Codecs.CodecRegistryBuilder DefaultWithoutWebP(bool tiff = true)
     {
@@ -535,14 +642,20 @@ public sealed class ExportAsViewModelTests
     {
         var rows = ExportFormats.For(DefaultWithoutWebP().Add(new FakeEncodeCodec("jpeg")).Build());
 
-        Assert.Equal(["jpeg", "png", "tiff", "gif", "webp"], rows.Select(r => r.FormatId).ToArray());
-        Assert.Equal([true, true, true, true, false], rows.Select(r => r.IsSupported).ToArray());
+        Assert.Equal(["jpeg", "png", "tiff", "gif", "webp", .. PortableRows], rows.Select(r => r.FormatId).ToArray());
+        Assert.Equal(
+            [true, true, true, true, false, .. PortableRows.Select(_ => true)],
+            rows.Select(r => r.IsSupported).ToArray()
+        );
         Assert.Null(rows[2].UnsupportedNote);
         Assert.Equal(ExportService.NoWebPEncoderNote, rows[4].UnsupportedNote);
 
         var withoutTiff = ExportFormats.For(DefaultWithoutWebP(tiff: false).Add(new FakeEncodeCodec("jpeg")).Build());
 
-        Assert.Equal([true, true, false, true, false], withoutTiff.Select(r => r.IsSupported).ToArray());
+        Assert.Equal(
+            [true, true, false, true, false, .. PortableRows.Select(_ => true)],
+            withoutTiff.Select(r => r.IsSupported).ToArray()
+        );
         Assert.Equal("TIFF export needs a codec that encodes tiff (EngineOptions.Codecs).", withoutTiff[2].UnsupportedNote);
     }
 
@@ -551,12 +664,28 @@ public sealed class ExportAsViewModelTests
     {
         var rows = ExportFormats.For(Registry(backend: true));
 
-        Assert.Equal(["jpeg", "png", "tiff", "gif", "webp"], rows.Select(r => r.FormatId).ToArray());
-        Assert.Equal(["JPEG", "PNG", "TIFF", "GIF", "WebP"], rows.Select(r => r.Label).ToArray());
-        Assert.Equal([".jpg", ".png", ".tif", ".gif", ".webp"], rows.Select(r => r.Extension).ToArray());
-        Assert.Equal([true, true, true, true, false], rows.Select(r => r.IsSupported).ToArray());
+        Assert.Equal(["jpeg", "png", "tiff", "gif", "webp", .. PortableRows], rows.Select(r => r.FormatId).ToArray());
         Assert.Equal(
-            [null, null, null, null, "WebP export needs a codec that encodes webp (EngineOptions.Codecs)."],
+            ["JPEG", "PNG", "TIFF", "GIF", "WebP", "AVIF", "HEIC", "JPEG XL", "JPEG 2000", "BMP", "TGA", "ICO", "PNM", "QOI"],
+            rows.Select(r => r.Label).ToArray()
+        );
+        Assert.Equal(
+            [".jpg", ".png", ".tif", ".gif", ".webp", ".avif", ".heic", ".jxl", ".jp2", ".bmp", ".tga", ".ico", ".pnm", ".qoi"],
+            rows.Select(r => r.Extension).ToArray()
+        );
+        Assert.Equal(
+            [true, true, true, true, false, .. PortableRows.Select(_ => true)],
+            rows.Select(r => r.IsSupported).ToArray()
+        );
+        Assert.Equal(
+            [
+                null,
+                null,
+                null,
+                null,
+                "WebP export needs a codec that encodes webp (EngineOptions.Codecs).",
+                .. PortableRows.Select(_ => (string?)null),
+            ],
             rows.Select(r => r.UnsupportedNote).ToArray()
         );
     }

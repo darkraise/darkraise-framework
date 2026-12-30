@@ -278,6 +278,25 @@ public sealed class TransformVectorTests
         Assert.Throws<InvalidOperationException>(() => factors.Factors(3, 1).Length);
     }
 
+    // 7.4.5: a list that predicts from another one is that list, also where that is a default one.
+    [Fact]
+    public void A_list_predicted_from_a_default_list_is_that_default_list()
+    {
+        // All 20 lists are inferred, but the fourth of the 8x8 ones, for inter blocks, is the one before it, for intra blocks.
+        const string Inferred = "01";
+        string bits = string.Concat(Enumerable.Range(0, 20).Select(list => list == 9 ? "0010" : Inferred)) + "1";
+        bits = bits.PadRight((bits.Length + 7) / 8 * 8, '0');
+        byte[] data = [.. bits.Chunk(8).Select(part => Convert.ToByte(new string(part), 2))];
+        var reader = new Darkraise.Imaging.Codecs.Heic.Hevc.Bitstream.HevcBitReader(data, null);
+
+        HevcScalingFactors factors = HevcScalingFactors.Create(
+            Darkraise.Imaging.Codecs.Heic.Hevc.Bitstream.HevcScalingList.Read(ref reader)
+        );
+
+        Assert.Equal(HevcScalingFactors.DefaultMatrix(1, 2), factors.Factors(1, 3));
+        Assert.Equal(HevcScalingFactors.DefaultMatrix(1, 4), factors.Factors(1, 4));
+    }
+
     // 6.5.3's 4x4 up-right diagonal scan, as raster indexes.
     [Fact]
     public void Diagonal_scan_runs_up_right()

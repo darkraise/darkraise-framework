@@ -110,7 +110,7 @@ CssSelector open = CssSelector.Parse("li:not(.done)");
   `::-webkit-` names keep a rule valid and never match, as in Chrome; any other unknown name makes the selector invalid.
 - Chrome 150 gives the same verdict and the same matches for every case of
   `tests/Darkraise.Core.Tests/Css/Selectors/CssSelectorChromeCases.cs`. Class and id compare with case, as in a
-  document in no-quirks mode (the HTML parser knows a document in quirks mode, but only builds its tree by it); the values of the HTML standard's listed
+  document in no-quirks mode (`HtmlDocument.IsQuirksMode` is not looked at); the values of the HTML standard's listed
   attributes (`type`, `lang`, `rel`, …) compare without ASCII case.
 - Outside a page no element is hovered, active, focused or targeted, and `:checked` reads the markup (`checked`,
   and an option's selectedness); the page runtime supplies them through the internal `SelectorContext`.
@@ -209,3 +209,5 @@ string size = style.GetPropertyValue("font-size");
 - What the subset leaves out is recorded for the page report (D4): unknown properties and at-rules, unsupported
   values and selectors, sheets not loaded and invalid variables (`NotShown`), and D4's ignored properties,
   vendor-prefixed duplicates of a supported property in the same block, `@media print` and `@page` (`Ignored`).
+- With `CssMedia.IsPrint`, `@media print` applies in place of `@media screen`, and `@page` rules give the size and the margins of the
+  paper (`:first`, `:left`, `:right`; pages with names and margin boxes are left out).

@@ -7,6 +7,91 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Darkraise.Transcoding`: `MediaTranscoder.Convert` makes a media file with other codecs, sizes or another container, `WriteLadder` an HLS
+  and DASH stream of several sizes whose segments begin at the same pictures, and `ReadPoster` one picture of a video. README
+  `src/Darkraise/Transcoding/README.md`.
+- `MediaTrack.Color` has what MP4, Matroska and WebM files say of the colours of a video, and the files that are written say it too. Frames
+  have it where the packets do not say it, so that HDR in VP9 is known as such; HLS playlists tell players of HDR.
+- `Darkraise.Audio` decodes FLAC, MP3 (and layers I and II) and Opus on any system, and the sound of Ogg, MP4, Matroska, WebM and
+  MPEG transport streams. `AudioPacketDecoder` decodes the packets of a `MediaTrack`. Fuzz target `sound-decode`.
+- `Darkraise.Audio.Aac`: `WithAac()` on an `AudioDecoderRegistry` also decodes AAC (low complexity, and high efficiency in both
+  versions). It is off by default, because AAC needs patent licences in some countries. `MediaReader` reads `.aac` files.
+- `Darkraise.Video`: `VideoReader` decodes the VP8, VP9 and AV1 of WebM, Matroska, MP4 and IVF files, bit for bit as libvpx and
+  libaom do, in every depth and layout of colours, and seeks to any picture. `VideoPacketDecoder` decodes the packets of a
+  `MediaTrack`. Fuzz target `video-decode`; README `src/Darkraise/Video/README.md`.
+- `Darkraise.Video.H264`: `WithH264()` on `VideoDecodeOptions` also decodes H.264, up to 4:4:4 and 14 bits, fields included. It is off
+  by default, because H.264 needs patent licences in some countries. `VideoPacketDecoder.Finish` gives the frames that still wait.
+- `Darkraise.Video.Hevc`: `WithHevc()` on `VideoDecodeOptions` also decodes HEVC (H.265) in 4:2:0 and gray with 8 to 10 bits. It is off
+  by default for the same reason.
+- `Darkraise.Video.Encoders`: `VideoPacketEncoder` encodes VP9 and AV1 with 8 or 10 bits, by quality or bit rate, from pictures or
+  from the frames of a decoder, for the files `MediaWriter` writes. `H264EncoderOptions` in `Darkraise.Video.H264` encodes H.264
+  and `HevcEncoderOptions` in `Darkraise.Video.Hevc` HEVC, which need patent licences in some countries.
+- `Darkraise.Audio.Encoders`: `AudioFileWriter` and `AudioPacketEncoder` encode FLAC, Opus, AAC and Vorbis, up to eight channels, into
+  Ogg, Matroska, WebM, MP4 and FLAC files. AAC is chosen by its own options in `Darkraise.Audio.Aac`, because it needs patent
+  licences in some countries. `AudioResampler` converts between sample rates.
+- `VorbisEncoder` is new inside: files are far smaller at the same `Quality`, and sudden sounds stay sharp.
+- AVIF: animations whose frames depend on each other play, where only the first picture was shown before (the warning
+  `avif.inter-sequence` is gone), and layered pictures decode to their last layer. Large pictures decode and encode faster: a
+  transform of 64 x 64 samples takes a sixth of the time or less.
+- `Darkraise.Media.Streaming`: `StreamPackager` packages files for HLS and DASH, as segments of MP4 or of transport streams, with
+  several videos to choose from, sound and subtitles; `CodecStrings` names codecs as browsers do. README `src/Darkraise/Media/README.md`,
+  section "Streaming".
+- `Darkraise.Media`: reads and writes MP4 (also in fragments), Matroska and WebM, MPEG transport streams, Ogg sound and IVF
+  without decoding. `MediaReader` gives the tracks and packets, in one form whatever the container, and seeks; `MediaWriter`
+  writes packets or copies a file into another container. Fuzz target `media-read`; README `src/Darkraise/Media/README.md`.
+- `Darkraise.Ocr`: `TextRecognizer` reads the text of pictures with the models of Tesseract 4 and 5, which are not in the package.
+  `Darkraise.Pdf.Ocr` makes searchable PDF files of scans. README `src/Darkraise/Ocr/README.md`.
+- `Darkraise.Audio.Metadata`: `AudioTagFile` reads and writes the tags, chapters and pictures of MP3, MP4, FLAC, Ogg Vorbis and
+  Opus files without touching the sound.
+- `Darkraise.Archives`: `ArchiveFile` reads ZIP, 7z, RAR 2.9 to 5 and tar, volumes and self-extracting programs included.
+- `Darkraise.Documents`: books and documents beside EPUB. `.Kindle` reads MOBI, KF8, KFX and PalmDOC, `.Comics` archives of pictures,
+  `.Djvu` DjVu with text and drawing, `.Markdown` CommonMark with GitHub's additions, and `.Office` reads and writes Word, Excel
+  and PowerPoint files as a model; `EpubWriter` and `FictionBookFile` convert any book. README
+  `src/Darkraise/Documents/README.md`.
+- `Darkraise.Graphics`: a portable vector canvas on `PixelBuffer`. `Canvas` fills and strokes paths and draws pictures with
+  exact area coverage (FreeType 2.15.0's, bit for bit), clips, the 16 blend modes of PDF, masks, and isolated and knockout
+  groups; `Stroke` has caps, joins, dashes and hairlines; paints are solid, linear, radial, conic, pictures with four tile
+  modes, and triangle, Coons and tensor-product meshes. `GraphicsPath.Combine` gives the union, intersection, difference
+  or exclusion of two shapes. Bands of a picture equal the whole, and `GraphicsLimits` bounds what a drawing costs. Fuzz
+  target `graphics-canvas`; README `src/Darkraise/Graphics/README.md`.
+- `Darkraise.Graphics.Text`: `GlyphPainter` draws a font's glyphs or a shaped `GlyphRun` on a `Canvas`, unhinted, at any size
+  and any place between pixels, with colour glyphs (`COLR` versions 0 and 1) and bitmap strikes (`sbix`, `CBDT`, and `EBDT`
+  in a font without outlines); `GlyphStyle` makes them bold or slanted and picks a palette. Fuzz target `graphics-glyphs`.
+- `Darkraise.Graphics.Svg`: `SvgRasterizer` draws SVG on any system, with text, filters, masks, patterns and markers, from
+  resvg 0.45.1. It reads nothing outside the document, and `SvgLimits` bounds what one costs. Asset previews, the PNG export
+  and web pages use it when the host names no rasterizer; the Win32UI `WebView` keeps Direct2D and falls back to it.
+  `SvgDocument` reads documents that declare entities of their own. Fuzz target `svg-draw`.
+- `Darkraise.Pdf`: `PdfDocument` opens PDF files on any system, damaged and encrypted ones too (RC4 and AES, revisions 2 to
+  6), and gives their pages with their boxes and rotation. It opens what PDFium opens; `PdfLimits` bounds what a file costs.
+  `PdfPage.GetText` gives a page's text as PDFium does, each character with its place, and the words, lines and blocks in the
+  order they are read; `Outline` and `Attachments` give the bookmarks and the files a document carries. Drawing is to follow. Fuzz target `pdf-read`; README `src/Darkraise/Pdf/README.md`.
+- `Darkraise.Imaging.Text.Portable`: text layers without an operating system. `EngineOptions.UsePortableText()` sets a text
+  backend and a font list that lay out and draw paragraphs, runs, right-to-left text, colour emoji and fallback fonts with
+  the framework's own shaper and canvas, by the rules of the DirectWrite backend. A run's own colour is honoured; tracking
+  and baseline shifts are not.
+- `Darkraise.Text.Fonts.Subsetting`: `FontSubsetter.Create` makes a font of a document's glyphs for embedding in PDF, from
+  every outline format the font reader takes and at any place on a variable font's axes. Fuzz target `font-subset`.
+- `Darkraise.Text.FontCollections`: `FontCollection` finds fonts by family and style, and for the characters of a text, in
+  files, folders, bytes or the system's font folders. README `src/Darkraise/Text/FontCollections/README.md`.
+- `HeicCodec.Encode` and `HeicEncoderOptions` (`Darkraise.Imaging.Codecs.Heic`): HEIC stills through an HEVC intra
+  encoder ported from Kvazaar 2.3.1, whose slices it writes byte for byte on `conformance/heic-encode`. It takes 8- and
+  16-bit gray, RGB and RGBA and codes 4:2:0 or, for gray, 4:0:0 at 8 or 10 bits, with alpha as an auxiliary image,
+  ICC, EXIF, XMP and the orientation; a picture no HEVC level holds becomes a grid of tiles and an odd side is cut by a
+  clean aperture. `HeicCodec.Capabilities` now holds `Encode`, so the default registry encodes `heic`, and `heic` is a
+  serving output. Fuzz target `heic-encode`.
+- `Jpeg2000Codec` (`Darkraise.Imaging.Codecs.Jpeg2000`, in the default registry): a portable JPEG 2000 codec, a port of
+  OpenJPEG 2.5.4. It decodes JP2 files and bare codestreams, HTJ2K included, with OpenJPEG's samples on
+  `conformance/jpeg2000`; `TargetSize` decodes a stored smaller resolution and `Region` only the tiles and code-blocks
+  it needs. It encodes 8- and 16-bit gray and RGB, with or without alpha, losslessly or to compression ratios or
+  decibels per quality layer (`Jpeg2000EncoderOptions`), and carries ICC, EXIF and XMP in a JP2 file. Fuzz target
+  `jpeg2000-decode`.
+- `JpegXlCodec` encodes: stills and animations, lossy at a visual distance (the default, distance 1) or lossless, at
+  efforts 3 to 7 with cjxl 0.11.2's choices, from 8- and 16-bit gray and RGB, with or without alpha, carrying ICC, EXIF
+  and XMP (`JpegXlEncoderOptions`). `JpegXlCodec.TryRecompressJpeg` stores a JPEG in a smaller JPEG XL file from which
+  `TryReconstructJpeg` gives it back byte for byte. `Encode` no longer throws `NotSupportedException`. A host's own
+  JPEG XL encoder must now be added above `CodecPriority.Default`, because at the default priority `JpegXlCodec` comes
+  first. Serving refuses a `jxl` output of `JpegXlCodec`, whose memory is not measured, and takes such a host encoder.
+  Fuzz target `jxl-encode`.
 - `Darkraise.Remote`, a client for remote hosts over SSH 2, with no package and no native import: shells, commands,
   subsystems, tunnels, SFTP with resumed transfers and whole trees, port forwards, jump hosts, forwarded agents and a
   connection that comes back after a loss; `known_hosts`, `ssh_config`, certificates, security keys, OpenSSH's and
@@ -33,6 +118,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   libtiff's pixels on `conformance/tiff`. It encodes one page in None, PackBits, LZW or Deflate from 8- and 16-bit gray
   and RGB, with or without alpha, carrying ICC, XMP, IPTC and EXIF. `TiffCompression.PackBits` is new. Fuzz targets
   `tiff-decode` and `ccitt-fax`.
+- `Jbig2Codec` (`Darkraise.Imaging.Codecs.Jbig2`, in the default registry): a portable JBIG2 decoder, every page of a
+  sequential or random-access file as `Gray8`. It covers every bitmap coding of ITU-T T.88 but those its
+  amendments add: generic, refinement, symbol, text, pattern and halftone regions, arithmetic, Huffman and MMR, stripes,
+  unknown lengths and every combination operator. The procedures are ported from PDFium, whose pixels it gives on
+  `conformance/jbig2` and the nightly `conformance/jbig2-full`, but for refined symbol instances in Huffman-coded text
+  regions, where it follows T.88, poppler and the source bitmaps. Fuzzed as `jbig2-decode`, benchmarked by the `jbig2.*`
+  rows and checked under NativeAOT (`src/Darkraise/Imaging/README.md` § JBIG2). `ImageServer` measures its memory and
+  serves scans of 1,200 dpi within the default budget.
+- `RawDecoder` reads the camera makers' own raw formats besides DNG: Canon CR2, CR3 and CRW, Nikon NEF and NRW, Sony ARW and
+  SR2, Fujifilm RAF, Olympus and OM System ORF, Panasonic and Leica RW2 and RWL, Pentax PEF, Samsung SRW, GoPro GPR, Phase
+  One IIQ, Hasselblad 3FR and FFF, Kodak KDC and DCR, Leaf MOS, Minolta MRW, Epson ERF and Sigma X3F, known by their content
+  and with LibRaw 0.22.1's samples bit for bit (`src/Darkraise/Imaging/README.md` § The makers' formats, with what is
+  refused). An engine without `EngineOptions.RawDecoder` now opens them, and `AssetCatalog` gives their size and preview.
+  The files in `Formats/Raw/LibRaw` (CR3, compressed RAF, Panasonic since 2017 and three more) are ported from LibRaw under
+  CDDL-1.0, the others from dcraw 9.28, GoPro's gpr (MIT) and x3f (BSD 3-clause); `THIRD-PARTY-NOTICES.md` holds the
+  licences. Nine fuzz targets, `raw-canon` to `raw-x3f`.
+- `RawDecoder` (`Darkraise.Imaging.Formats.Raw`): camera raw decoding without a native library, for DNG 1.7.1.0 and
+  earlier. It reads every compression of the format (none, lossless JPEG, Deflate, lossy JPEG, JPEG XL), integers of 8 to 32
+  bits and floats of 16, 24 and 32, applies the level tags and all three opcode lists, demosaics Bayer sensors by AHD
+  and X-Trans sensors in three passes (ported from dcraw 9.28), and gives linear camera-space rows with the camera's
+  colour facts; `DecodePreview` draws the preview a camera stored. Without `EngineOptions.RawDecoder` an engine now opens a
+  DNG with it, and refuses a camera raw without a reader by name from its header, still with `CodecUnavailableException`.
+  `AssetCatalog` lists camera raws as images, with the size and the preview of one it reads; thumbnails cached before are drawn
+  once more. Fuzz targets `raw-dng` and `raw-lossless-jpeg`.
 - `Control.BindTokens(apply)`: runs `apply` with the active tokens now and again after each theme change, once the control
   and everything in it have taken the change up, so a padding, margin, gap, width or height a view reads from the tokens
   follows a live density change. The window still lays out once. A window, a popover and a `NotificationBanner` are
@@ -603,6 +712,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Sound with more than two channels comes in the order of WAVE files, also from Vorbis, and `VorbisEncoder` takes it so. Vorbis
+  files put behind each other play whole when their channels and sample rates are the same. The portable decoder of MP3 comes before
+  the one that `WithWindowsAudio()` adds.
+- TIFF pages of 1, 2 or 4 bits a sample decode many times as fast (a 35-megapixel one-bit page in 12 ms instead of
+  165 on the development host), and LZW data, in TIFF and GIF, about twice as fast.
+- Resizing is three to four times as fast at 8 and 16 bits. The horizontal filter now adds its taps in four partial
+  sums, so a sample can differ by one level where the exact value lies halfway between two.
+- Colour conversion: 8-bit matrix conversions are about four times as fast, 8-bit CMYK about seven times and 16-bit
+  conversions from an RGB table profile about eight times. A table's interpolation now sums in another order, so an
+  8-bit sample can move by one level.
+- `ColorProfile.AdobeRgbCompatible` uses the primaries its written profile stores, rounded as ICC rounds them, so a
+  conversion through the built-in and one through its bytes agree; 16-bit conversions move slightly.
+- JPEG XL: `DecodeLimits.MaxDecompressedBytes` now bounds what decoding costs, not only the size of the frames: at the
+  default 2 GiB, 358 megapixels of RGB in all frames together (715 before) and 268 of RGBA. Patches, splines, deep trees
+  and repeated transforms are charged too, so a file of a few kilobytes that would take a minute is refused. The loop
+  filters hold one set of copies instead of one for each pass.
 - TIFF decodes and encodes through the portable `TiffCodec` on Windows too: `AddWindowsCodecs()` skips `WicTiffCodec`
   as it skips WIC JPEG and WIC GIF, and a host that wants WIC adds `WicTiffCodec` above `CodecPriority.Default`.
   Exported TIFF bytes differ from WIC's, ICC profiles are exported, BigTIFF and later pages open, and a file that only
@@ -1351,6 +1476,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- `AudioLimits.MaxPages`: no list of the pages of an Ogg file is kept any more, so there is nothing to limit.
 - **Breaking:** the enum `PixelLayout` of `Darkraise.Imaging.Color`, which collided with
   `Darkraise.Imaging.Pixels.PixelLayout`; `ColorTransformKey` takes a `PixelFormat` instead.
 
@@ -1444,6 +1570,47 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Thumbnails of photographs taken sideways stand upright, and thumbnails kept from before are drawn again.
+- The NuGet packages carry `THIRD-PARTY-NOTICES.md`, the licence texts of the code they contain.
+- An Ogg file made of nothing but starts of pages is refused as damaged and no longer keeps a core busy.
+- A damaged Ogg Vorbis stream no longer gives samples that are not numbers.
+- Ogg Vorbis files with lost, repeated or moved pages: a seek gives the sound that playing gives, and a lost page keeps its time.
+- PDF pages with a pattern whose tiles are more than 46,340 pixels high are drawn and no longer fail.
+- Ogg Vorbis files whose last page has no packet, as `VorbisEncoder` writes them, lost up to a block of samples at the start.
+- Icons: the profile, EXIF and text of a PNG image inside an icon are no longer read, since an icon reports none of them,
+  and each image is decoded under what the images before it left of `DecodeLimits.MaxDecompressedBytes`.
+- Raw develop: sharpening keeps a sample that is not a number where it was instead of spreading it.
+- PSD: opening can be cancelled. A layer that declares a channel twice, a length no array can hold and a layer count of
+  -32,768 are refused as corrupt, and a layer without a colour channel no longer allocates its pixels.
+- `.dfp`: tiles that share a chunk cost one read of it, a chunk inflates to no more than its tiles cover, and opening can
+  be cancelled. A stored colour profile that is corrupt gives a `ProfileDiscarded` warning instead of refusing the document.
+  A raw source path that names a device or a pipe is reported as changed and never read. A damaged zip directory, and a
+  manifest that lacks a part or holds a null where one belongs, throw `MalformedFileException`; they used to escape as
+  .NET's `InvalidDataException` and `NullReferenceException`.
+- GIF: the encoder holds at most 42 bytes a pixel where it held up to 112, its output is the same byte for byte, and serving
+  now fits a GIF of 2,048 pixels a side in its default 256 MiB budget.
+- Image engine: a cancelled gesture whose document has closed ends as cancelled, not with `ObjectDisposedException`; a save
+  that races an autosave no longer marks as saved a recovery copy that holds newer edits.
+- Export: AVIF, HEIC, JPEG XL, JPEG 2000, BMP, TGA, ICO, PNM and QOI (`AvifOptions`, `HeicOptions`, `JpegXlOptions`,
+  `Jpeg2000Options`, `BmpOptions`, `TgaOptions`, `IcoOptions`, `PnmOptions`, `QoiOptions`), each with its pane in the
+  editor's Export As dialog, and PackBits for TIFF. A deep AVIF or HEIC is written with 10 bits a channel. What an encoder
+  refuses is a message in the dialog, and AVIF, HEIC and JPEG XL ask before they estimate the size of a picture over
+  4 million pixels.
+- Export and Image Size: an opaque picture stays opaque to its border when it is resized. All filters but `Nearest` used
+  to count what lies beyond the picture as transparent.
+- WIC codecs: a colour profile and metadata blocks over `DecodeLimits.MaxMetadataBytes` together are refused before their
+  memory is taken.
+- Serving: an output over 256 pixels a side for an icon or cursor, or over 65,535 for a TGA, is refused before decoding.
+- Camera profiles: a tag that a directory repeats is read once, from its last entry, and reading can be cancelled.
+- Image engine: work still queued when its document closes or its engine is disposed (saves, recovery snapshots,
+  commands, undo, previews) ends with `ObjectDisposedException`, and queued work whose token is cancelled ends as
+  cancelled, instead of never ending. A cancelled Move commit restores the baseline and frees the gesture.
+- Git: on Linux and macOS a password or editor prompt that waited while another connection ended at once is answered
+  instead of refused, and a refused peer or a lack of file handles no longer stops the prompt server.
+- `ImageServer.Serve` no longer refuses a thin, noisy JPEG or AVIF output (2x16000 pixels at quality 100, say) with
+  `ImageLimitExceededException`: it reserves the whole blocks those encoders code. A JPEG or AVIF output whose sides are
+  no multiple of the block therefore needs a slightly larger `ServeRequest.MemoryBudget`.
+- `TiffCodec.EncodeFormats` is read-only: a caller could cast it to an array and change what the encoder accepts.
 - `Banner`, `Chart`, `CodeDisplay`, `EmptyState`, `FormGrid`, `MergePanes` and `StatusLine` follow a live density change:
   their paddings and gaps, and the editor's font size, kept the density they were built at. A layout or a font size the
   caller set stays, and so does a padding that differs from the current default. `CodeDisplay.ResetZoom` goes back to the

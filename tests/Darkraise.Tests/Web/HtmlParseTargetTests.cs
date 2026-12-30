@@ -37,6 +37,7 @@ public sealed class HtmlParseTargetTests
     [InlineData(1)]
     [InlineData(2)]
     [InlineData(3)]
+    [InlineData(4)]
     public void Invalid_utf8_and_an_empty_body_pass_in_every_mode(byte selector)
     {
         Assert.Equal(FuzzKind.Pass, Evaluate([selector]).Kind);

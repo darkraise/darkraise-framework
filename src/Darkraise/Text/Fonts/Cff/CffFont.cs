@@ -35,7 +35,7 @@ internal sealed partial class CffFont
     private readonly CffIndex _strings;
     private readonly CffFontPart[] _parts;
     private readonly byte[] _partOfGlyph;
-    private readonly FontLimits _limits;
+    private ReadOnlyMemory<byte> _table;
 
     private CffFont(
         CffIndex names,
@@ -61,7 +61,7 @@ internal sealed partial class CffFont
         Matrix = matrix;
         _parts = parts;
         _partOfGlyph = partOfGlyph;
-        _limits = limits;
+        Limits = limits;
     }
 
     public CffFontDict Top { get; }
@@ -134,8 +134,13 @@ internal sealed partial class CffFont
             parts,
             partOfGlyph,
             context.Limits
-        );
+        )
+        {
+            _table = table,
+        };
     }
+
+    public FontLimits Limits { get; }
 
     public CffFontPart PartOf(int glyphId) => _parts[GetPartIndex(glyphId)];
 
@@ -157,6 +162,26 @@ internal sealed partial class CffFont
 
         return Decode(_strings, value - shared.Length);
     }
+
+    // Empty when the font does not hold the string.
+    public ReadOnlySpan<byte> GetStringBytes(int? id)
+    {
+        int shared = CffStandardStrings.All.Length;
+        if (id is not { } value || value < 0)
+        {
+            return [];
+        }
+
+        return value < shared ? System.Text.Encoding.Latin1.GetBytes(CffStandardStrings.All[value])
+            : _strings.TryGet(value - shared, out ReadOnlyMemory<byte> text) ? text.Span
+            : [];
+    }
+
+    public ReadOnlySpan<byte> GetNameBytes() => _names.TryGet(0, out ReadOnlyMemory<byte> name) ? name.Span : [];
+
+    // The private dictionary of one of the font's own dictionaries, as it is in a table of version 1.
+    public ReadOnlyMemory<byte> GetPrivateDict(CffFontDict dict) =>
+        dict.Private is { } place ? _table.Slice(place.Offset, place.Length) : default;
 
     // Null for a glyph the font does not name; a CID-keyed font names none.
     public string? GetGlyphName(int glyphId) => Top.IsCidKeyed ? null : GetString(Charset.GetId(glyphId));
@@ -224,11 +249,12 @@ internal sealed partial class CffFont
         int glyphId,
         ReadOnlyMemory<float> scales,
         IGlyphOutlineSink? sink,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        MetricWork? metric = null
     )
     {
         var bounded = new BoundingSink(sink);
-        Build(glyphId, scales, cancellationToken).Send(bounded);
+        Build(glyphId, scales, cancellationToken, metric).Send(bounded);
         return bounded.Bounds;
     }
 
@@ -252,7 +278,7 @@ internal sealed partial class CffFont
         MetricWork? metric = null
     )
     {
-        var work = new GlyphWork(_limits, cancellationToken, metric);
+        var work = new GlyphWork(Limits, cancellationToken, metric);
         var outline = new OutlineBuffer(work, PartOf(glyphId).Transform);
         try
         {
@@ -426,10 +452,7 @@ internal sealed partial class CffFont
                 covered = first = next;
             }
 
-            if (covered < glyphCount)
-            {
-                throw new MalformedFileException($"The FDSelect covers {covered} of the font's {glyphCount} glyphs in order.");
-            }
+            // The glyphs that are left use the first font dictionary, as in other readers.
         }
 
         return selection.AsSpan().ContainsAnyExceptInRange((byte)0, (byte)(partCount - 1)) ? throw PastLastPart() : selection;

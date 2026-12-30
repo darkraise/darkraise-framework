@@ -10,14 +10,14 @@ public sealed class AudioDecodeTargetTests
     private const long MiB = 1024 * 1024;
 
     [Theory]
-    [InlineData("wav-decode", "src/Darkraise/Audio/Wav")]
-    [InlineData("vorbis-decode", "src/Darkraise/Audio/Vorbis")]
-    public void The_target_is_registered_with_its_sources_and_dictionary(string id, string decoder)
+    [InlineData("wav-decode", "src/Darkraise/Audio/Wav", "Darkraise.Audio")]
+    [InlineData("vorbis-decode", "src/Darkraise/Audio/Vorbis", "Darkraise.Audio,Darkraise.Media")]
+    public void The_target_is_registered_with_its_sources_and_dictionary(string id, string decoder, string prefixes)
     {
         FuzzTarget? target = FuzzTargets.Find(id);
 
         Assert.NotNull(target);
-        Assert.Equal(["Darkraise.Audio"], target.InstrumentPrefixes);
+        Assert.Equal(prefixes.Split(','), target.InstrumentPrefixes);
         Assert.Equal(id + ".dict", target.Dictionary);
         Assert.False(target.SelfTest);
         Assert.Contains(decoder, target.SourcePaths);
@@ -80,7 +80,8 @@ public sealed class AudioDecodeTargetTests
     }
 
     // The most a file can make the setup header allocate: one codebook of exactly MaxCodebookValues entries, every
-    // length 22 (a complete code), declared in a few bits by the ordered length form.
+    // length 22 (a complete code), declared in a few bits by the ordered length form. The one mode at the end is what the
+    // container asks for before it hands the header on.
     [Fact]
     public void The_peak_codebook_passes_within_its_heap_ceiling()
     {
@@ -95,6 +96,11 @@ public sealed class AudioDecodeTargetTests
         setup.Write(21, 5);
         setup.Write((uint)entries, 23);
         setup.Write(0, 4);
+        setup.Write(0, 6);
+        setup.Write(0, 1);
+        setup.Write(0, 32);
+        setup.Write(0, 8);
+        setup.Write(1, 1);
         byte[] file = Ogg(Identification(), Comment(), setup.ToArray());
 
         FuzzVerdict verdict = Evaluate("vorbis-decode", file);

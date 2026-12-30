@@ -17,7 +17,7 @@ class InputTests(unittest.TestCase):
         pins = generate.load_pins()
         paths = [entry["path"] for entry in pins["files"]]
         self.assertEqual(len(paths), len(set(paths)))
-        self.assertEqual(17, sum(1 for p in paths if p.startswith("ucd/") and p != "ucd/license.txt"))
+        self.assertEqual(18, sum(1 for p in paths if p.startswith("ucd/") and p != "ucd/license.txt"))
         self.assertEqual(4, sum(1 for p in paths if p.startswith("ms-use/")))
         self.assertEqual("16.0.0", pins["unicode"])
         for entry in pins["files"]:
@@ -53,7 +53,7 @@ class OutputTests(unittest.TestCase):
         cls.files = generate.outputs(cls.model)
 
     def test_the_committed_tables_are_the_generator_s_output(self):
-        self.assertEqual(18, len(self.files))
+        self.assertEqual(19, len(self.files))
         for relative, text in self.files.items():
             path = os.path.join(ROOT, relative)
             self.assertTrue(os.path.isfile(path), f"{relative} is not committed")

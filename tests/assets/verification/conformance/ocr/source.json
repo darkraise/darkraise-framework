@@ -1,0 +1,16 @@
+{
+  "generator": "tools/conformance/ocr_generate.py",
+  "tesseract": "https://github.com/tesseract-ocr/tesseract/archive/refs/tags/5.5.0.tar.gz",
+  "leptonica": "https://github.com/DanBloomberg/leptonica",
+  "models": "https://github.com/tesseract-ocr/tessdata_fast",
+  "licence": "The models are Apache-2.0; the lines and pages were drawn by the generator",
+  "models_sha256": {
+    "eng": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2",
+    "vie": "79df64caf7bcfb2a27df5042ecb6121e196eada34da774956995747636d5bfa1",
+    "jpn": "1f5de9236d2e85f5fdf4b3c500f2d4926f8d9449f28f5394472d9e8d83b91b4d",
+    "ara": "e3206d3dc87fd50c24a0fb9f01838615911d25168f4e64415244b67d2bb3e729"
+  },
+  "sha256": {
+    "cases/ocr.zip": "a978c19ff5eb24793b33c2fd9fda0ef83c6faed95a2583b3f5dcfa1abad0a2fb"
+  }
+}

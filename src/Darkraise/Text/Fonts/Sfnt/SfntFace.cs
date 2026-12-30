@@ -1,5 +1,7 @@
 using Darkraise.Imaging;
+using Darkraise.Text.Fonts.Bitmaps;
 using Darkraise.Text.Fonts.Cff;
+using Darkraise.Text.Fonts.Color;
 using Darkraise.Text.Fonts.TrueType;
 using Darkraise.Text.Fonts.Variations;
 
@@ -164,8 +166,40 @@ internal sealed class SfntFace : FaceData
             trueType,
             cff,
             variations
-        );
+        )
+        {
+            ColorGlyphs = SfntDescription.Optional(
+                directory,
+                SfntTag.Colr,
+                warnings,
+                record => context.Share(record, () => ColrTable.Parse(directory.Data(record), context))
+            ),
+            Palettes = SfntDescription.Optional(
+                directory,
+                SfntTag.Cpal,
+                warnings,
+                record => CpalTable.Parse(directory.Data(record))
+            ),
+            ColorBitmaps =
+                SfntDescription.Optional(
+                    directory,
+                    SfntTag.Sbix,
+                    warnings,
+                    record => (BitmapStrikes)SbixTable.Parse(directory.Data(record), glyphs)
+                ) ?? LoadBitmaps(directory, SfntTag.Cblc, SfntTag.Cbdt, warnings),
+            Bitmaps = LoadBitmaps(directory, SfntTag.Eblc, SfntTag.Ebdt, warnings),
+        };
     }
+
+    private static BitmapTables? LoadBitmaps(SfntDirectory directory, uint places, uint data, List<FontWarning> warnings) =>
+        directory.TryGet(data, out TableRecord bitmaps)
+            ? SfntDescription.Optional(
+                directory,
+                places,
+                warnings,
+                record => BitmapTables.Parse(directory.Data(record), directory.Data(bitmaps), data == SfntTag.Cbdt)
+            )
+            : null;
 
     public override InstanceData At(ReadOnlySpan<FontVariation> settings)
     {
@@ -269,7 +303,12 @@ internal sealed class SfntFace : FaceData
         return false;
     }
 
-    public override FontBounds? SendOutline(int glyphId, IGlyphOutlineSink sink, CancellationToken cancellationToken)
+    public override FontBounds? SendOutline(
+        int glyphId,
+        IGlyphOutlineSink sink,
+        CancellationToken cancellationToken,
+        MetricWork? work = null
+    )
     {
         if (glyphId >= GlyphCount)
         {
@@ -277,8 +316,8 @@ internal sealed class SfntFace : FaceData
         }
 
         return TrueType is null
-            ? Cff?.Send(glyphId, default, sink, cancellationToken)
-            : TrueType.Send(glyphId, default, sink, cancellationToken);
+            ? Cff?.Send(glyphId, default, sink, cancellationToken, work)
+            : TrueType.Send(glyphId, default, sink, cancellationToken, work);
     }
 
     public override string? GetGlyphName(int glyphId) =>

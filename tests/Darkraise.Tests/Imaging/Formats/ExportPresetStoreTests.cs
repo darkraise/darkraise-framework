@@ -29,6 +29,105 @@ namespace Darkraise.Imaging.Tests.Formats;
 [Collection("VerificationHooks")]
 public sealed class ExportPresetStoreTests
 {
+    // Written by the build before Export gained its nine newer formats: the names in it do not change.
+    private const string FilePresetsOfFiveFormats = """
+        {"presets":[
+        {"name":"Web JPEG","settings":{"options":{"kind":"jpeg","quality":82,"subsampling":"Y422"},"resize":{"axis":"LongEdge","value":2048,"filter":"Bicubic"},"metadata":"StripLocation","colorMode":"ConvertToSRgb","format":"jpeg"}},
+        {"name":"Deep PNG","settings":{"options":{"kind":"png","depth":"Bpc16","alpha":false},"metadata":"Preserve","colorMode":"KeepWorkingProfile","format":"png"}},
+        {"name":"Archive TIFF","settings":{"options":{"kind":"tiff","compression":"Zip","depth":"Bpc16"},"metadata":"Preserve","colorMode":"KeepWorkingProfile","format":"tiff"}},
+        {"name":"Half WebP","settings":{"options":{"kind":"webp","lossless":true,"quality":75},"resize":{"axis":"Percent","value":50,"filter":"Lanczos3"},"metadata":"CopyrightOnly","colorMode":"ConvertToSRgb","format":"webp"}},
+        {"name":"GIF","settings":{"options":{"kind":"gif","dither":true},"resize":{"axis":"Width","value":640,"filter":"Nearest"},"metadata":"StripAll","colorMode":"ConvertToSRgb","format":"gif"}}
+        ]}
+        """;
+
+    [Fact]
+    public void A_file_of_the_five_first_formats_loads_unchanged()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-presets-{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(path, FilePresetsOfFiveFormats);
+
+            var presets = new ExportPresetStore(path).Load();
+
+            var srgb = ExportColorMode.ConvertToSRgb;
+            var kept = ExportColorMode.KeepWorkingProfile;
+            var half = new ResizeOnExport(ResizeAxis.Percent, 50, ResampleFilter.Lanczos3);
+            var small = new ResizeOnExport(ResizeAxis.Width, 640, ResampleFilter.Nearest);
+            var web = new ResizeOnExport(ResizeAxis.LongEdge, 2048, ResampleFilter.Bicubic);
+            Assert.Equal(
+                [
+                    new(
+                        "Web JPEG",
+                        new("jpeg", new JpegOptions(82, ChromaSubsampling.Y422), web, MetadataPolicy.StripLocation, srgb)
+                    ),
+                    new(
+                        "Deep PNG",
+                        new("png", new PngOptions(PixelDepthOption.Bpc16, false), null, MetadataPolicy.Preserve, kept)
+                    ),
+                    new(
+                        "Archive TIFF",
+                        new(
+                            "tiff",
+                            new TiffOptions(TiffCompression.Zip, PixelDepthOption.Bpc16),
+                            null,
+                            MetadataPolicy.Preserve,
+                            kept
+                        )
+                    ),
+                    new("Half WebP", new("webp", new WebPOptions(true, 75), half, MetadataPolicy.CopyrightOnly, srgb)),
+                    new("GIF", new("gif", new GifOptions(true), small, MetadataPolicy.StripAll, srgb)),
+                ],
+                presets
+            );
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Presets_of_the_nine_newer_formats_round_trip()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-presets-{Guid.NewGuid():N}.json");
+        FormatOptions[] options =
+        [
+            new BmpOptions(false),
+            new TgaOptions(true, true),
+            new PnmOptions(PixelDepthOption.Bpc16, true),
+            new QoiOptions(false),
+            new IcoOptions(IcoSizes.S16 | IcoSizes.S256),
+            new AvifOptions(true, 61, PixelDepthOption.Bpc16),
+            new HeicOptions(52, PixelDepthOption.Bpc16),
+            new JpegXlOptions(false, 1.5, PixelDepthOption.Bpc16),
+            new Jpeg2000Options(false, 12.5, PixelDepthOption.Bpc16),
+        ];
+        ImmutableArray<ExportPreset> presets =
+        [
+            .. options.Select(o => new ExportPreset(
+                o.GetType().Name,
+                new ExportSettings(
+                    ExportSettings.FormatIdOf(o),
+                    o,
+                    null,
+                    MetadataPolicy.Preserve,
+                    ExportColorMode.KeepWorkingProfile
+                )
+            )),
+        ];
+        try
+        {
+            new ExportPresetStore(path).Save(presets);
+
+            Assert.Equal(presets, new ExportPresetStore(path).Load());
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Fact]
     public void SaveThenLoad_RoundTripsPresets()
     {
@@ -238,14 +337,14 @@ public sealed class ExportPresetStoreTests
         }
     }
 
-    // The bytes each filter's resize exported before the engine's kernels moved onto the shared table, recorded with
-    // the kernels as they then were.
+    // The bytes each filter's resize exports. Moving the kernels onto the shared table changed none of them; keeping an
+    // opaque picture's border opaque changed all but Nearest.
     private static readonly (string Filter, string Sha256)[] PinnedResizes =
     [
         ("Nearest", "73b028f2d479cf143ab4c6ac54b151299c74e4c7554ca44200420219ee984c7f"),
-        ("Bilinear", "eeb580be4572fb38568343df87ed8b35bb10806c398d1a71083e4496e3285ca1"),
-        ("Bicubic", "852147c8d2e47ac45277285a5c09e3d4b34a72a528a96894423b6ad6f4f03076"),
-        ("Lanczos3", "1e8af205829fab2a33beab0dbf0d0bd9128174ad7d79722f1c64d909ba6bd446"),
+        ("Bilinear", "8784762dd82edbcdb888093eb138995219a033ec2d298b4bd1e77d305daa1d11"),
+        ("Bicubic", "43fe1cac5e81cb5c46b9651f06916dcf177090e7664131ecddda5f50a54d2509"),
+        ("Lanczos3", "e73b294f88e6ed25c7a84f6d8055879e932fbaccc32b78b08fe5ca36d214d92a"),
     ];
 
     // Lanczos3 is the one kernel that calls the platform's sine, whose last bit differs between C runtimes and moves

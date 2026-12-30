@@ -1,3 +1,4 @@
+using Darkraise.Graphics.Svg;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
@@ -5,13 +6,10 @@ using Darkraise.Imaging.Svg;
 
 namespace Darkraise.Assets;
 
-/// <summary>Previews SVG files through a host's <see cref="ISvgRasterizer"/>.</summary>
-/// <param name="rasterizer">The rasteriser; without one every SVG fails with <see cref="NoRasterizerMessage"/>.</param>
-public sealed class SvgPreviewProvider(ISvgRasterizer? rasterizer) : IAssetPreviewProvider
+/// <summary>Previews SVG files.</summary>
+/// <param name="rasterizer">What draws them; null for <see cref="SvgRasterizer.Default"/>.</param>
+public sealed class SvgPreviewProvider(ISvgRasterizer? rasterizer = null) : IAssetPreviewProvider
 {
-    /// <summary>The failure of an SVG preview when no rasteriser is installed.</summary>
-    public const string NoRasterizerMessage = "No SVG renderer is installed.";
-
     /// <inheritdoc/>
     public bool CanPreview(AssetEntry entry)
     {
@@ -25,12 +23,10 @@ public sealed class SvgPreviewProvider(ISvgRasterizer? rasterizer) : IAssetPrevi
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxDimension);
         cancellationToken.ThrowIfCancellationRequested();
-        if (rasterizer is null)
-            throw new FileFormatException(NoRasterizerMessage);
 
         byte[] document = ReadDocument(entry.Path);
         SvgDocumentInfo info = SvgDocument.Read(document, cancellationToken);
-        return rasterizer.Rasterize(document, info, Fill(info, maxDimension), cancellationToken);
+        return (rasterizer ?? SvgRasterizer.Default).Rasterize(document, info, Fill(info, maxDimension), cancellationToken);
     }
 
     /// <summary>

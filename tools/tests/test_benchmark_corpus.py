@@ -20,6 +20,8 @@ BENCHMARK = os.path.join(ROOT, "tests", "assets", "verification", "benchmark", "
 GIF_BENCHMARK = os.path.join(ROOT, "tests", "assets", "verification", "benchmark", "gif")
 GIF_ENCODER = "Wu, 256 colours, no dither"
 WEBP_BENCHMARK = os.path.join(ROOT, "tests", "assets", "verification", "benchmark", "webp")
+JBIG2_BENCHMARK = os.path.join(ROOT, "tests", "assets", "verification", "benchmark", "jbig2")
+JBIG2_PINS = os.path.join(ROOT, "tools", "conformance", "jbig2_tools.json")
 SIMPLE_BENCH = os.path.join(ROOT, "tools", "benchmarks", "simple_bench.c")
 SIMPLE_BENCHMARK = os.path.join(ROOT, "tests", "assets", "verification", "benchmark", "simple")
 # Each extension of benchmark.simple: its codec id and the setting source.json's encoder line must name.
@@ -199,6 +201,43 @@ class SimpleCorpusTests(unittest.TestCase):
                                       timeout=60)
                 self.assertEqual(proc.returncode, 0, proc.stderr)
                 self.assertTrue(proc.stdout.strip().endswith(f"filter: {expected}"), proc.stdout)
+
+
+class Jbig2Corpus(unittest.TestCase):
+    PAGES = ("article", "letter", "table")
+    KINDS = ("generic", "mmr", "symbol")
+
+    def setUp(self):
+        with open(os.path.join(JBIG2_BENCHMARK, "source.json"), encoding="utf-8") as f:
+            self.source = json.load(f)
+
+    def test_every_file_matches_its_pin(self):
+        images = os.path.join(JBIG2_BENCHMARK, "images")
+        pins = {entry["name"]: entry for entry in self.source["files"]}
+        self.assertEqual(sorted(os.listdir(images)), sorted(pins))
+        for name, pin in sorted(pins.items()):
+            with self.subTest(name):
+                check_pin(self, os.path.join(images, name), pin)
+
+    def test_every_page_has_its_three_codings(self):
+        self.assertEqual(self.source["schemaVersion"], 1)
+        files = {entry["name"]: entry for entry in self.source["files"]}
+        self.assertEqual(list(files), [f"{page}-{kind}.jb2" for page in self.PAGES for kind in self.KINDS])
+        for page in self.PAGES:
+            for kind in self.KINDS:
+                self.assertEqual(files[f"{page}-{kind}.jb2"]["kind"], kind)
+            # The symbol coder replaces a letter by a similar one; the other two codings keep the page.
+            self.assertEqual(files[f"{page}-generic.jb2"]["pageSha256"], files[f"{page}-mmr.jb2"]["pageSha256"])
+
+    def test_the_tools_are_the_pinned_ones(self):
+        with open(JBIG2_PINS, encoding="utf-8") as f:
+            pins = json.load(f)
+        with open(ROWS, encoding="utf-8") as f:
+            build = json.load(f)["natives"]["pdfium"]["build"]
+        self.assertIn(f"jbig2enc {pins['jbig2enc']['version']} with Leptonica {pins['leptonica']['version']}",
+                      self.source["encoder"])
+        version = re.search(r"PDFium ([0-9.]+)", pins["pdfium"]["version"]).group(1)
+        self.assertIn(f"-DPDFIUM_VERSION='\"{version}\"'", build)
 
 
 class WebPCorpus(unittest.TestCase):

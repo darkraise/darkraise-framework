@@ -4,7 +4,9 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
+using Darkraise.Imaging.Codecs.JpegXl.Encoding.Simd;
 using Darkraise.Imaging.Codecs.JpegXl.Modular;
 
 namespace Darkraise.Imaging.Codecs.JpegXl.VarDct;
@@ -36,8 +38,9 @@ internal sealed record JxlQuantEncoding(
 );
 
 // DequantMatrices: the 17 quantisation tables, decoded (Decode, DecodeDC) and computed for the strategies in use
-// (EnsureComputed). A table holds the reciprocals of its weights, the dequantisation multipliers.
-internal sealed class JxlQuantWeights
+// (EnsureComputed). A table holds the reciprocals of its weights, the dequantisation multipliers. An encoder's weights
+// come from multiply-adds that round twice, as all its stages do (JxlFloat8), a decoder's from fused ones.
+internal sealed class JxlQuantWeights(bool encoder = false)
 {
     public const int NumQuantTables = 17;
     private const float AlmostZero = 1e-8f;
@@ -56,6 +59,7 @@ internal sealed class JxlQuantWeights
 
     private readonly JxlQuantEncoding[] _encodings = [.. Library];
     private readonly float[]?[] _tables = new float[NumQuantTables][];
+    private readonly float[]?[] _weights = new float[NumQuantTables][];
 
     public float[] DcQuant { get; } = [1.0f / InvDcQuantDefault[0], 1.0f / InvDcQuantDefault[1], 1.0f / InvDcQuantDefault[2]];
 
@@ -69,6 +73,14 @@ internal sealed class JxlQuantWeights
         int table = StrategyTable[(int)strategy];
         float[] values = _tables[table] ?? throw new InvalidOperationException("The quantisation table is not computed.");
         return (values, c * RequiredSizeX[table] * RequiredSizeY[table] * 64);
+    }
+
+    // The weights that Matrix's table is the reciprocal of, for all three channels: InvMatrix, which only an encoder reads.
+    // A reciprocal of the table would not always give them back. The array is not to be changed.
+    public float[] InverseMatrix(JxlAcStrategyType strategy)
+    {
+        int table = StrategyTable[(int)strategy];
+        return _weights[table] ??= ComputeQuantWeights(_encodings[table], table);
     }
 
     // DecodeDC.
@@ -99,6 +111,7 @@ internal sealed class JxlQuantWeights
         bool allDefault = reader.ReadBool();
         Array.Copy(Library, _encodings, NumQuantTables);
         Array.Clear(_tables);
+        Array.Clear(_weights);
         if (allDefault)
         {
             return;
@@ -286,8 +299,11 @@ internal sealed class JxlQuantWeights
         return new JxlQuantEncoding(JxlQuantMode.Raw, RawTable: table, RawDenominator: denominator);
     }
 
-    // ComputeQuantTable: the weights of encoding for table index, then their reciprocals.
-    private static float[] ComputeQuantTable(JxlQuantEncoding encoding, int index)
+    private float[] ComputeQuantTable(JxlQuantEncoding encoding, int index) =>
+        Array.ConvertAll(ComputeQuantWeights(encoding, index), weight => 1.0f / weight);
+
+    // ComputeQuantTable: the weights of encoding for table index.
+    private float[] ComputeQuantWeights(JxlQuantEncoding encoding, int index)
     {
         const int n = 8;
         int wrows = 8 * RequiredSizeX[index];
@@ -381,19 +397,15 @@ internal sealed class JxlQuantWeights
                 throw new InvalidOperationException("A library encoding is not computed directly.");
         }
 
-        var result = new float[3 * num];
-        for (int i = 0; i < weights.Length; i++)
+        foreach (float weight in weights)
         {
-            float weight = weights[i];
             if (weight >= 1.0f / AlmostZero || weight < AlmostZero)
             {
                 throw new MalformedFileException("A JPEG XL quantisation table holds an invalid weight.");
             }
-
-            result[i] = 1.0f / weight;
         }
 
-        return result;
+        return weights;
     }
 
     // GetQuantWeightsDCT2.
@@ -443,7 +455,7 @@ internal sealed class JxlQuantWeights
     }
 
     // The AFV case of ComputeQuantTable.
-    private static void AfvWeights(JxlQuantEncoding encoding, float[] weights, int num)
+    private void AfvWeights(JxlQuantEncoding encoding, float[] weights, int num)
     {
         ReadOnlySpan<float> freqs =
         [
@@ -536,7 +548,7 @@ internal sealed class JxlQuantWeights
     }
 
     // Interpolate: array's value at pos of [0, max], geometrically between its entries.
-    private static float Interpolate(float pos, float max, ReadOnlySpan<float> array)
+    private float Interpolate(float pos, float max, ReadOnlySpan<float> array)
     {
         float scaledPos = pos * (array.Length - 1) / max;
         int idx = (int)scaledPos;
@@ -547,14 +559,19 @@ internal sealed class JxlQuantWeights
 
         float a = array[idx];
         float b = array[idx + 1];
-        return a * JxlFastMath.FastPowf(b / a, scaledPos - idx);
+        return a * FastPowf(b / a, scaledPos - idx);
     }
+
+    private float FastPowf(float value, float exponent) =>
+        encoder
+            ? JxlFastMath.FastPowf(JxlFloat8.Splat(value), JxlFloat8.Splat(exponent)).Value.ToScalar()
+            : JxlFastMath.FastPowf(value, exponent);
 
     private static float Mult(float v) => v > 0.0f ? 1.0f + v : 1.0f / (1.0f - v);
 
     // GetQuantWeights: rows x cols weights per channel, interpolated over the distance bands by the distance from the
     // top left corner.
-    private static float[] GetQuantWeights(int rows, int cols, JxlDctQuantParams parameters)
+    private float[] GetQuantWeights(int rows, int cols, JxlDctQuantParams parameters)
     {
         int numBands = parameters.Bands;
         var output = new float[3 * rows * cols];
@@ -587,7 +604,7 @@ internal sealed class JxlQuantWeights
                 for (int x = 0; x < cols; x++)
                 {
                     float dx = x * rcpcol;
-                    float scaledDistance = MathF.Sqrt(MathF.FusedMultiplyAdd(dx, dx, dy2));
+                    float scaledDistance = MathF.Sqrt(encoder ? (dx * dx) + dy2 : MathF.FusedMultiplyAdd(dx, dx, dy2));
                     float weight;
                     if (numBands == 1)
                     {
@@ -600,7 +617,7 @@ internal sealed class JxlQuantWeights
                         float frac = scaledDistance - idx;
                         float a = bands[idx];
                         float b = bands[idx + 1];
-                        weight = a * JxlFastMath.FastPowf(b / a, frac);
+                        weight = a * FastPowf(b / a, frac);
                     }
 
                     output[(c * cols * rows) + (y * cols) + x] = weight;

@@ -57,7 +57,7 @@ internal sealed record JxlMaTree(JxlTreeNode[] Nodes, JxlEntropyCode Code, long 
     private const int NumTreeContexts = 6;
     private const int NumPredictors = (int)JxlPredictor.Average4 + 1;
     private const int HeightLimit = 2048;
-    private const int NodeBytes = 32;
+    internal static readonly int NodeBytes = System.Runtime.CompilerServices.Unsafe.SizeOf<JxlTreeNode>();
 
     // DecodeTree then DecodeHistograms over its leaves: a tree of at most min(sizeLimit, 2^22) + 1 nodes, checked by
     // ValidateTree.

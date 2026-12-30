@@ -15,6 +15,20 @@ internal static class PathExt
         return dir;
     }
 
+    /// <summary>The way from one file to another, both as paths from the same place.</summary>
+    public static string MakeRelative(string from, string to)
+    {
+        string[] start = from.TrimStart('/').Split('/')[..^1],
+            end = to.TrimStart('/').Split('/');
+        int same = 0;
+        while (same < start.Length && same < end.Length - 1 && start[same] == end[same])
+            same++;
+        return string.Concat(Enumerable.Repeat("../", start.Length - same)) + string.Join('/', end[same..]);
+    }
+
+    /// <summary>A path as it is written in a URL.</summary>
+    public static string Escape(string path) => string.Join('/', path.Split('/').Select(Uri.EscapeDataString));
+
     public static string Combine(string directory, string filename)
     {
         static string ensurePrefix(string str, string prefix)

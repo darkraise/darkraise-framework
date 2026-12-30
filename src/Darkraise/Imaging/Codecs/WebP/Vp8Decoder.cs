@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using Darkraise.IO;
 using Darkraise.IO.Compression;
 
 namespace Darkraise.Imaging.Codecs.WebP;
@@ -253,9 +254,9 @@ internal sealed class Vp8Decoder
         int height = Header.Height;
         int uvWidth = (width + 1) / 2;
         int uvHeight = (height + 1) / 2;
-        byte[] y = new byte[width * height];
-        byte[] u = new byte[uvWidth * uvHeight];
-        byte[] v = new byte[uvWidth * uvHeight];
+        byte[] y = AllocationHook.Allocate<byte>(width * height);
+        byte[] u = AllocationHook.Allocate<byte>(uvWidth * uvHeight);
+        byte[] v = AllocationHook.Allocate<byte>(uvWidth * uvHeight);
         DecodeRows(y, width, u, v, uvWidth, ct);
         int rows =
             RowsAvailable >= height ? height

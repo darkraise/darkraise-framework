@@ -240,6 +240,9 @@ public sealed class SimpleFormatsCrossTests
     [InlineData("tga")]
     [InlineData("pnm")]
     [InlineData("qoi")]
+    [InlineData("tiff")]
+    [InlineData("avif")]
+    [InlineData("heic")]
     public void EncodeFormats_cannot_be_written_through(string id)
     {
         IImageCodec codec = Registry.Find(id, CodecCapabilities.Encode)!;

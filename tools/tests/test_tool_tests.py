@@ -47,15 +47,13 @@ def invokes_dotnet_build(path):
     with open(path, encoding="utf-8") as handle:
         tree = ast.parse(handle.read(), path)
     for node in ast.walk(tree):
-        if isinstance(node, (ast.List, ast.Tuple)) and len(node.elts) > 1:
-            first, second = node.elts[0], node.elts[1]
-            if (
-                isinstance(first, ast.Constant)
-                and first.value == "dotnet"
-                and isinstance(second, ast.Constant)
-                and second.value in DOTNET_BUILDS
-            ):
+        if isinstance(node, (ast.List, ast.Tuple)):
+            words = [item.value if isinstance(item, ast.Constant) else None for item in node.elts]
+            if any(first == "dotnet" and second in DOTNET_BUILDS for first, second in zip(words, words[1:])):
                 return True
+        # A helper another test file defines around such a command.
+        if isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "build_host":
+            return True
     return False
 
 

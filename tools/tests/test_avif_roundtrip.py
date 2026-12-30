@@ -33,7 +33,7 @@ def build_host(out_dir):
     """Builds avif-encode-host into out_dir and returns the command that runs it."""
     result = subprocess.run(
         capped(["timeout", str(HOST_BUILD_TIMEOUT_SECONDS), "dotnet", "build", HOST_PROJECT, "-c", "Release", "-o",
-                out_dir, "-m:2", "--disable-build-servers", "-nologo", "-v:q"]),
+                out_dir, "-m:2", "--disable-build-servers", "-p:RunAnalyzers=false", "-nologo", "-v:q"]),
         capture_output=True, text=True, timeout=HOST_BUILD_TIMEOUT_SECONDS + 60, cwd=ROOT)
     if result.returncode != 0:
         raise AssertionError(f"avif-encode-host did not build:\n{result.stdout}\n{result.stderr}")

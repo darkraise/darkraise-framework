@@ -35,6 +35,15 @@ def git(repo, *args):
     return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, timeout=120)
 
 
+def head_objects(repo):
+    # One listing for every ledger line: a git process for each path of each line took many minutes.
+    listing = git(repo, "ls-tree", "-r", "-t", "-z", "HEAD")
+    if listing.returncode != 0:
+        raise GateError(f"git ls-tree failed: {listing.stderr.strip()}")
+    entries = (entry.split("\t", 1) for entry in listing.stdout.split("\0") if entry)
+    return {path: meta.split()[2] for meta, path in entries}
+
+
 def read_json(path, what):
     try:
         with open(path, encoding="utf-8") as handle:
@@ -86,17 +95,17 @@ def unique_runs(run, target, lines):
     return list(runs.values())
 
 
-def valid_lines(repo, run, target, lines, out):
+def valid_lines(objects, run, target, lines, out):
     valid = []
     for line in lines:
         paths = line.get("sourcePaths") or []
         if not paths:
             continue
-        missing = [p for p in paths if git(repo, "cat-file", "-e", f"HEAD:{p}").returncode != 0]
+        missing = [p for p in paths if p.rstrip("/") not in objects]
         attempt = f" attempt {line['runAttempt']}" if line.get("runAttempt") is not None else ""
         for path in missing:
             out.append(f"{target}: {path} missing at HEAD (line {line['runId']}{attempt} not counted)")
-        if not missing and run.code_hash(repo, paths) == line["codeHash"]:
+        if not missing and run.hash_of_ids(objects[p.rstrip("/")] for p in paths) == line["codeHash"]:
             valid.append(line)
     return valid
 
@@ -134,8 +143,9 @@ def main(argv):
     try:
         run = load_run()
         ids = targets(repo)
+        objects = head_objects(repo)
         for target in ids:
-            valid = valid_lines(repo, run, target, unique_runs(run, target, ledger_lines(repo, run, target)), out)
+            valid = valid_lines(objects, run, target, unique_runs(run, target, ledger_lines(repo, run, target)), out)
             require_clean(repo, target, valid)
             ok, line = verdict(target, valid)
             met = met and ok

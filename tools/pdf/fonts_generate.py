@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""Writes the data of src/Darkraise/Pdf/Fonts from PDFium's sources, never by hand.
+
+    fonts_generate.py PDFIUM [--out DIR]
+
+PDFIUM is a checkout of https://pdfium.googlesource.com/pdfium/ at the commit named in COMMIT, of which only
+core/fpdfapi/cmaps, core/fpdfapi/font, core/fpdfapi/parser,
+core/fpdftext and core/fxge/fontdata are read.
+
+    GB1.bin, CNS1.bin, Japan1.bin, Korea1.bin   zlib: the character of each CID, then the CMaps of the collection
+    standard-fonts.bin                          the 14 standard fonts: a count and lengths, then CFF fonts
+    FontEncodings.g.cs                          the encodings a font dictionary can name
+    ../../Text/PresentationForms.g.cs           the letters that Hebrew and Arabic forms and Latin ligatures stand for
+"""
+
+import argparse
+import re
+import struct
+import sys
+import unicodedata
+import zlib
+from pathlib import Path
+
+COMMIT = "5f9b5daac01fad24c0d6604d120922ce10a7b910"
+COLLECTIONS = ["GB1", "CNS1", "Japan1", "Korea1"]
+FONTS = [
+    "Fixed", "FixedBold", "FixedBoldItalic", "FixedItalic",
+    "Sans", "SansBold", "SansBoldItalic", "SansItalic",
+    "Serif", "SerifBold", "SerifBoldItalic", "SerifItalic",
+    "Symbol", "Dingbats",
+]  # fmt: skip
+ENCODINGS = [
+    # The member of FontEncodingKind, the table of characters, the table of names, and the first code that has one.
+    ("WinAnsi", "kAdobeWinAnsiEncoding", "kAdobeWinAnsiEncodingNames", 32),
+    ("MacRoman", "kMacRomanEncoding", "kMacRomanEncodingNames", 32),
+    ("MacExpert", "kMacExpertEncoding", "kMacExpertEncodingNames", 32),
+    ("Standard", "kStandardEncoding", "kStandardEncodingNames", 32),
+    ("AdobeSymbol", "kAdobeSymbolEncoding", "kAdobeSymbolEncodingNames", 32),
+    ("ZapfDingbats", "kZapfEncoding", "kZapfEncodingNames", 32),
+    ("PdfDoc", "kPDFDocEncoding", "kPDFDocEncodingNames", 24),
+    ("MsSymbol", "kMSSymbolEncoding", None, 0),
+]
+
+
+def strip(text):
+    return re.sub(r"//[^\n]*|/\*.*?\*/", "", text, flags=re.S)
+
+
+def numbers(body):
+    return [int(value, 0) for value in re.findall(r"0[xX][0-9a-fA-F]+|\d+", body)]
+
+
+def read_tables(folder):
+    """Every array of numbers in a folder, by its name; one of DWordCIDMap has four numbers an entry."""
+    tables = {}
+    for file in sorted(folder.iterdir()):
+        text = strip(file.read_text(encoding="utf-8"))
+        for match in re.finditer(r"(k\w+)\s*(?:\[[^\]]*\])?\s*=\s*\{(.*?)\};", text, flags=re.S):
+            if "CMap::Type" not in match[2]:
+                tables[match[1]] = numbers(match[2])
+    return tables
+
+
+def columns(values, count):
+    """Numbers in entries of `count`, a column after the other, each as the differences from the one before."""
+    out = bytearray()
+    for column in range(count):
+        last = 0
+        part = []
+        for value in values[column::count]:
+            part.append((value - last) & 0xFFFF)
+            last = value
+        out += bytes(value & 0xFF for value in part) + bytes(value >> 8 for value in part)
+    return bytes(out)
+
+
+def pack_collection(root, name):
+    folder = root / "core/fpdfapi/cmaps" / name
+    tables = read_tables(folder)
+    [texts] = [table for key, table in tables.items() if "CID2Unicode" in key]
+    listing = strip(next(folder.glob("cmaps_*.inc")).read_text(encoding="utf-8"))
+    maps = re.findall(
+        r'\{\s*"([^"]+)",\s*(\w+),\s*(\w+),\s*(\d+),\s*(\d+),\s*CMap::Type::k(\w+),\s*(-?\d+)\s*\}', listing
+    )
+    out = bytearray(struct.pack("<H", len(texts)) + columns(texts, 1))
+    out += struct.pack("<B", len(maps))
+    for key, words, doubles, word_count, double_count, kind, other in maps:
+        size = 3 if kind == "Range" else 2
+        word_values = tables[words][: int(word_count) * size]
+        double_values = [] if doubles == "nullptr" else tables[doubles][: int(double_count) * 4]
+        if len(word_values) != int(word_count) * size or len(double_values) != int(double_count) * 4:
+            sys.exit(f"{key}: a table is shorter than its count")
+        out += struct.pack("<B", len(key)) + key.encode()
+        out += struct.pack("<BbHH", size, int(other), int(word_count), int(double_count))
+        out += columns(word_values, size) + columns(double_values, 4)
+    print(f"{name}: {len(texts)} characters, {len(maps)} maps, {len(out)} bytes")
+    return zlib.compress(bytes(out), 9)
+
+
+def pack_fonts(root):
+    fonts = []
+    for name in FONTS:
+        text = strip((root / f"core/fxge/fontdata/chromefontdata/Foxit{name}.cpp").read_text(encoding="utf-8"))
+        size, body = re.search(r"std::array<uint8_t, (\d+)>[^{]*\{\{(.*?)\}\}", text, flags=re.S).groups()
+        data = bytes(numbers(body))
+        if len(data) != int(size):
+            sys.exit(f"{name}: {len(data)} bytes, not {size}")
+        fonts.append(data)
+    return struct.pack("<B", len(fonts)) + struct.pack(f"<{len(fonts)}I", *map(len, fonts)) + b"".join(fonts)
+
+
+def header(source):
+    return [
+        "// <auto-generated>tools/pdf/fonts_generate.py</auto-generated>",
+        f"// Origin: https://pdfium.googlesource.com/pdfium/ ({source})",
+        f"// Version: PDFium {COMMIT}.",
+        "// Licence: BSD-3-Clause (THIRD-PARTY-NOTICES.md).",
+        "// Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use",
+        "// and public NuGet distribution.",
+        "",
+    ]
+
+
+def write_forms(root):
+    """The entries of PDFium's table that extraction uses: those of letters that run to the left, and seven ligatures."""
+    text = strip((root / "core/fpdftext/unicodenormalizationdata.cpp").read_text(encoding="utf-8"))
+    tables = {
+        match[1]: numbers(match[2])
+        for match in re.finditer(r"kUnicodeDataNormalization(\w*)(?:\[\w*\])?\s*=\s*\{(.*?)\};", text, flags=re.S)
+    }
+    entries = []
+    for code in range(0x10000):
+        found = tables[""][code]
+        if not found or not (0xFB00 <= code <= 0xFB06 or unicodedata.bidirectional(chr(code)) in ("R", "AL")):
+            continue
+        if found >= 0x8000:
+            letters = [tables["Map1"][found - 0x8000]]
+        else:
+            table, place, count = tables[f"Map{found >> 12}"], found & 0xFFF, found >> 12
+            letters = table[place + 1 : place + 1 + table[place]] if count == 4 else table[place : place + count]
+        entries.append("".join(f"\\u{value:04X}" for value in [code, *letters]))
+    lines = header("core/fpdftext/unicodenormalizationdata.cpp") + [
+        "namespace Darkraise.Pdf.Text;",
+        "",
+        "internal static partial class PresentationForms",
+        "{",
+        "    // A form and its letters, then the next form after a bar.",
+        "    private const string Entries =",
+    ]
+    rows = ["|".join(entries[i : i + 6]) for i in range(0, len(entries), 6)]
+    for i, row in enumerate(rows):
+        last = i == len(rows) - 1
+        lines.append(f'        {"" if i == 0 else "+ "}"{row}{"" if last else "|"}"{";" if last else ""}')
+    return "\n".join(lines + ["}"]) + "\n"
+
+
+def write_encodings(root):
+    text = strip((root / "core/fpdfapi/font/cpdf_fontencoding.cpp").read_text(encoding="utf-8"))
+    text += strip((root / "core/fpdfapi/parser/fpdf_parser_decode.cpp").read_text(encoding="utf-8"))
+    lines = header("core/fpdfapi/font/cpdf_fontencoding.cpp") + [
+        "namespace Darkraise.Pdf.Fonts;",
+        "",
+        "internal static partial class FontEncodings",
+        "{",
+    ]
+    for kind, characters, names, first in ENCODINGS:
+        body = re.search(rf"\b{characters}(?:\[[^\]]*\])?\s*=\s*\{{(.*?)\}};", text, flags=re.S)[1]
+        values = numbers(body)
+        if len(values) != 256:
+            sys.exit(f"{characters}: {len(values)} characters")
+        lines.append(f"    private static ReadOnlySpan<char> {kind}Characters =>")
+        literal = [f"\\u{value:04X}" for value in values]
+        for start in range(0, 256, 16):
+            end = ";" if start == 240 else ""
+            lead = "        " if start == 0 else "            + "
+            lines.append(f'{lead}"{"".join(literal[start:start + 16])}"{end}')
+        lines.append("")
+        if names:
+            body = re.search(rf"\b{names}\s*=\s*\{{(.*?)\}};", text, flags=re.S)[1]
+            entries = [m[1] or "" for m in re.finditer(r'"([^"]*)"|nullptr', body)]
+            if len(entries) != 256 - first:
+                sys.exit(f"{names}: {len(entries)} names")
+            words = " ".join([""] * first + entries)
+            lines.append(f"    private const string {kind}Names =")
+            parts = [words[i : i + 100] for i in range(0, len(words), 100)]
+            for i, part in enumerate(parts):
+                lead = "        " if i == 0 else "        + "
+                lines.append(f'{lead}"{part}"{";" if i == len(parts) - 1 else ""}')
+            lines.append("")
+    lines[-1] = "}"
+    return "\n".join(lines) + "\n"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("pdfium", type=Path)
+    default = Path(__file__).resolve().parents[2] / "src/Darkraise/Pdf/Fonts/Data"
+    parser.add_argument("--out", type=Path, default=default)
+    options = parser.parse_args()
+    options.out.mkdir(parents=True, exist_ok=True)
+    for name in COLLECTIONS:
+        (options.out / f"{name}.bin").write_bytes(pack_collection(options.pdfium, name))
+    (options.out / "standard-fonts.bin").write_bytes(pack_fonts(options.pdfium))
+    (options.out / "FontEncodings.g.cs").write_text(write_encodings(options.pdfium), encoding="utf-8")
+    forms = options.out.parents[1] / "Text"
+    forms.mkdir(parents=True, exist_ok=True)
+    (forms / "PresentationForms.g.cs").write_text(write_forms(options.pdfium), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

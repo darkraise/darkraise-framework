@@ -203,7 +203,7 @@ public sealed class HtmlParser
     {
         try
         {
-            var builder = new HtmlTreeBuilder(options, cancellationToken);
+            var builder = new HtmlTreeBuilder(options, cancellationToken) { MarkupLength = html.Length };
             var tokenizer = TokenizerFor(builder, html, options, cancellationToken);
             if (context is { IsSvg: false, IsMathMl: false })
             {
@@ -317,7 +317,7 @@ public sealed class HtmlParser
     {
         try
         {
-            var builder = new HtmlTreeBuilder(options, cancellationToken);
+            var builder = new HtmlTreeBuilder(options, cancellationToken) { MarkupLength = html.Length };
             var tokenizer = TokenizerFor(builder, html, options, cancellationToken);
             var document = builder.Build(tokenizer.Tokenize());
             document.LimitsHit = tokenizer.LimitsHit | builder.LimitsHit;

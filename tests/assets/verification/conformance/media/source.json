@@ -1,0 +1,8 @@
+{
+  "generator": "tools/conformance/media_generate.py",
+  "ffmpeg": "7.1.5-0+deb13u1",
+  "licence": "Made by the generator from FFmpeg's own test pictures and tones",
+  "sha256": {
+    "cases/media.zip": "d8b46c0a25f5ff3bc75708766327094e6eebfd90f66ec08e3522070a8c56174d"
+  }
+}

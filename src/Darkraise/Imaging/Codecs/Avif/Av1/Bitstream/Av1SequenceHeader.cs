@@ -142,7 +142,7 @@ internal static class Av1SequenceHeader
     }
 
     // write_color_config, with chroma_sample_position 0 (unknown) as libavif leaves it and no separate UV delta q.
-    private static void WriteColorConfig(BitWriter w, Av1EncodeSettings settings, int profile)
+    internal static void WriteColorConfig(BitWriter w, Av1EncodeSettings settings, int profile)
     {
         w.WriteBit(settings.BitDepth != 8);
         if (profile == 2 && settings.BitDepth != 8)

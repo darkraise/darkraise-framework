@@ -12,5 +12,8 @@ public static class DocumentFormats
 {
     /// <summary>Every document format, DFP first.</summary>
     public static IReadOnlyList<DocumentFormatInfo> All { get; } =
-    [new DocumentFormatInfo("dfp", [".dfp"], CanOpen: true, CanSave: true), new DocumentFormatInfo("psd", [".psd"], CanOpen: true, CanSave: false)];
+    [
+        new DocumentFormatInfo("dfp", [".dfp"], CanOpen: true, CanSave: true),
+        new DocumentFormatInfo("psd", [".psd"], CanOpen: true, CanSave: false),
+    ];
 }

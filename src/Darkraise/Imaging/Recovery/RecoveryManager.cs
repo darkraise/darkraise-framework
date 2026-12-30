@@ -148,25 +148,37 @@ public sealed class RecoveryManager : IDisposable
     // Stamps cleanAtGeneration via the background lane (doc 11: called by SaveAsync on success).
     // Fire-and-forget by design (the public API sketch's `void` return) — a document with no recovery
     // store yet (never autosaved) is a silent no-op, correctly: there is nothing to mark clean.
-    public void NotifySaved(DocumentId id, int generation) =>
-        _ = RunBackground(() =>
+    public void NotifySaved(DocumentId id, int generation)
+    {
+        try
         {
-            if (!_enabled || _closing.ContainsKey(id))
-                return;
-            object gate = GateFor(id);
-            Monitor.Enter(gate);
-            try
-            {
-                if (_closing.ContainsKey(id))
-                    return; // close won the gate race and removed the store; nothing to stamp
-                if (_stores.TryGetValue(id, out var store))
-                    store.StampClean(generation);
-            }
-            finally
-            {
-                Monitor.Exit(gate);
-            }
-        });
+            _runtime.Workers.Enqueue(EngineJob.FromAction(JobLane.Background, _ => StampClean(id, generation)));
+        }
+        catch (ObjectDisposedException)
+        {
+            // The engine is being disposed, which closed the document: nothing is left to stamp, and the save that
+            // calls this has written its file and must not be reported as failed.
+        }
+    }
+
+    private void StampClean(DocumentId id, int generation)
+    {
+        if (!_enabled || _closing.ContainsKey(id))
+            return;
+        object gate = GateFor(id);
+        Monitor.Enter(gate);
+        try
+        {
+            if (_closing.ContainsKey(id))
+                return; // close won the gate race and removed the store; nothing to stamp
+            if (_stores.TryGetValue(id, out var store))
+                store.StampClean(generation);
+        }
+        finally
+        {
+            Monitor.Exit(gate);
+        }
+    }
 
     public int HeadGeneration(DocumentId id) => _stores.TryGetValue(id, out var store) ? store.HeadGeneration : -1;
 
@@ -488,8 +500,7 @@ public sealed class RecoveryManager : IDisposable
     // in-flight snapshot for this document the same way Document.CloseAsync drains the RenderDirector
     // before releasing tiles: the snapshot may be stalled between its document lookup and Revisions.Pin(),
     // and at THIS point the current revision is still live, so waiting the snapshot out lets its Pin()
-    // resolve against a live revision instead of spinning forever on a revision the teardown would
-    // otherwise have already zeroed (and never republishes). Marking the document closing first stops any
+    // resolve against a live revision instead of failing on one the teardown has already released. Marking the document closing first stops any
     // not-yet-started snapshot from re-creating the state released here; a queued-but-unstarted snapshot
     // does not hold the gate, so acquiring it never blocks on work that will not run.
     internal void PrepareForClose(DocumentId id)
@@ -555,6 +566,7 @@ public sealed class RecoveryManager : IDisposable
                 {
                     try
                     {
+                        ct.ThrowIfCancellationRequested();
                         action();
                         tcs.TrySetResult();
                     }
@@ -566,9 +578,10 @@ public sealed class RecoveryManager : IDisposable
                     {
                         tcs.TrySetException(ex);
                     }
-                }
+                },
+                ex => tcs.TrySetException(ex)
             ),
-            ct
+            CancellationToken.None // WorkerPool skips a cancelled entry, and this job alone completes the task
         );
         return tcs.Task;
     }
@@ -583,6 +596,7 @@ public sealed class RecoveryManager : IDisposable
                 {
                     try
                     {
+                        ct.ThrowIfCancellationRequested();
                         tcs.TrySetResult(func());
                     }
                     catch (OperationCanceledException)
@@ -593,9 +607,10 @@ public sealed class RecoveryManager : IDisposable
                     {
                         tcs.TrySetException(ex);
                     }
-                }
+                },
+                ex => tcs.TrySetException(ex)
             ),
-            ct
+            CancellationToken.None // WorkerPool skips a cancelled entry, and this job alone completes the task
         );
         return tcs.Task;
     }

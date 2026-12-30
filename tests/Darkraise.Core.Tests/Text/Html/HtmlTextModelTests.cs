@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Darkraise.Documents.Epub.Validation;
 using Darkraise.Text.Html;
 using Darkraise.Text.Html.Core;
 using Darkraise.Text.Html.Parsing;
@@ -553,12 +554,25 @@ public class HtmlTextModelTests
 
         Assert.Equal("&lang=en", FirstElement("<p>&lang=en</p>", "p").InnerText);
         Assert.Equal("©right", FirstElement("<p>&copyright</p>", "p").InnerText);
+        Assert.Equal("&copyright", FirstElement("<a href=\"&copyright\">l</a>", "a").GetAttribute("href"));
+        Assert.Equal("¬it; ∉", FirstElement("<p>&notit; &notin;</p>", "p").InnerText);
         Assert.Equal("© 2026", FirstElement("<p>&copy 2026</p>", "p").InnerText);
-        Assert.Equal("⟨", FirstElement("<p>&lang;</p>", "p").InnerText);
+        Assert.Equal("\u27E8", FirstElement("<p>&lang;</p>", "p").InnerText);
         Assert.Equal("&amp=1", FirstElement("<a href=\"&amp=1\">l</a>", "a").GetAttribute("href"));
         Assert.Equal("©=1", FirstElement("<a href=\"&copy;=1\">l</a>", "a").GetAttribute("href"));
         Assert.Equal("© 2026 &lang=en", FirstElement("<title>&copy 2026 &lang=en</title>", "title").InnerText);
     }
+
+    [Theory]
+    [InlineData("&Dcaron;&HilbertSpace;", "Ďℋ")]
+    [InlineData("&ngE;", "≧̸")]
+    [InlineData("&AMP&LT", "&<")]
+    [InlineData("&#x41;&#65&#X42;", "AAB")]
+    [InlineData("&#; &#x; &#Xg", "&#; &#x; &#Xg")]
+    [InlineData("&#99999999999999999999;&#0;&#xD800;", "\uFFFD\uFFFD\uFFFD")]
+    [InlineData("&nosuchname;", "&nosuchname;")]
+    public void Characters_are_read_as_html_has_them(string html, string text) =>
+        Assert.Equal(text, FirstElement($"<p>{html}</p>", "p").InnerText);
 
     [Fact]
     public void The_names_of_older_html_are_decoded_without_a_semicolon()
@@ -572,5 +586,9 @@ public class HtmlTextModelTests
 
         Assert.DoesNotContain("lang", names);
         Assert.DoesNotContain("apos", names);
+        Assert.True(names.IsSubsetOf(NamedReferences.Texts.Keys));
+        Assert.Equal(2125, HtmlConstants.NamedEntities.Count);
+        Assert.Equal(252, XhtmlEntities.Names.Count());
+        Assert.True(XhtmlEntities.Names.All(name => NamedReferences.Texts[name].Length == 1));
     }
 }

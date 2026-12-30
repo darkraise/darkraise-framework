@@ -155,7 +155,11 @@ public sealed class CssGrammarTests
 
     [Theory]
     [InlineData("--accent", "{ x }", "Custom")]
-    [InlineData("break-after", "auto", "Ignored")]
+    [InlineData("break-after", "auto", "Valid")]
+    [InlineData("page-break-before", "always", "Valid")]
+    [InlineData("break-inside", "page", "Invalid")]
+    [InlineData("orphans", "0", "Invalid")]
+    [InlineData("widows", "3", "Valid")]
     [InlineData("will-change", "anything at all", "Ignored")]
     [InlineData("float", "left", "Valid")]
     [InlineData("float", "block-start", "Invalid")]

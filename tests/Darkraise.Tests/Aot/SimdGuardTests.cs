@@ -13,6 +13,7 @@ public sealed class SimdGuardTests
     // the IL call graph does not follow to the lane type, so no check can list them as helpers.
     private static readonly string[] AvifLaneMembers =
     [
+        "AddTo",
         "Clamp",
         "Dot4RoundShift",
         "HalfBtf",
@@ -50,9 +51,113 @@ public sealed class SimdGuardTests
         "op_Subtraction",
     ];
 
+    // The demosaic lanes, reached the same way.
+    private static readonly string[] RawLaneMembers =
+    [
+        .. new[]
+        {
+            "Abs",
+            "Less",
+            "LessOrEqual",
+            "Load",
+            "Lookup",
+            "Max",
+            "Min",
+            "Select",
+            "Splat",
+            "Store",
+            "ToFloat",
+            "op_Addition",
+            "op_BitwiseAnd",
+            "op_LeftShift",
+            "op_Multiply",
+            "op_RightShift",
+            "op_Subtraction",
+        }.Select(member => $"IntLane{{0}}.{member}"),
+        .. new[]
+        {
+            "Less",
+            "LessOrEqual",
+            "Load",
+            "Min",
+            "Splat",
+            "Store",
+            "Truncate",
+            "op_Addition",
+            "op_Division",
+            "op_Multiply",
+            "op_Subtraction",
+        }.Select(member => $"FloatLane{{0}}.{member}"),
+    ];
+
+    // The JPEG XL encoder's code over JxlFloat8, by member of its type.
+    private static readonly string[] JxlEightLaneMembers =
+    [
+        .. JxlLaneMembers.Append("Sum").Append("get_Value").Select(m => $"JxlFloat8.{m}"),
+        "JxlAcQuantizer.Levels",
+        "JxlAnsEncoder.FastLog2f",
+        "JxlHistogram.Distance",
+        "JxlHistogram.Lanes",
+        "JxlHistogram.UpdateEntropy",
+        "JxlQuantWeights.FastPowf",
+        "JxlStrategySearch.QuantNorm",
+        "JxlStrategySearch.Quantise",
+        "JxlTreeLearner.Bits",
+        "JxlTreeLearner.EstimateBits",
+        "JxlTreeLearner.Move",
+        "JxlTreeLearner.Sum",
+        "JxlXybConverter.BiasedCubeRoot",
+    ];
+
+    // The lanes of VP9's transforms, reached the same way.
+    private static readonly string[] Vp9LaneMembers =
+    [
+        "Add",
+        "Load",
+        "Mix",
+        "Store",
+        "Transpose",
+        "op_Addition",
+        "op_Subtraction",
+        "op_UnaryNegation",
+    ];
+
+    private const string Vp9Lane = "a lane of VP9's transforms; simd Vp9Transforms.Add runs them at every width",
+        Vp9Wide = "16 samples of VP9 at a time with Avx2; Arm takes 8, which simd Vp9Motion.Filter compares";
+
+    // The video encoders' code that takes 256 bits.
+    private static readonly string[] VideoEncoderMembers =
+    [
+        "Av1ForwardTransforms.Flat",
+        "Av1ForwardTransforms.Load",
+        "Av1ForwardTransforms.Upright",
+        "H264Quantiser.TurnLarge",
+        "SampleMatch.Differences",
+        "SampleMatch.Squares",
+        "SampleMatch.Subtract",
+        "Vp9ForwardTransforms.Multiply",
+        "Vp9ForwardTransforms.MultiplyOdd",
+        "Vp9ForwardTransforms.Ones",
+        "Vp9ForwardTransforms.Pass",
+        "Vp9ForwardTransforms.Transform",
+        "Vp9ForwardTransforms.Transpose",
+        "Vp9ForwardTransforms.Twos",
+        "Vp9Quantiser.Divide",
+    ];
+
+    private const string VideoEncoderLanes =
+        "the video encoders always take 256 bits, so that a video is the same everywhere; the runtime splits a vector where the "
+        + "processor has none, and the simd checks compare each with plain code";
+
+    private const string JxlEightLanes =
+        "the JPEG XL encoder always sums and rounds in eight lanes, the order of libjxl's AVX2 build, because its choices and "
+        + "so its files must be libjxl's; the runtime splits a vector where the processor has none of 256 bits, and the "
+        + "check app's jpegxl.encode checks pin the files' hashes at every width";
+
     private static readonly Dictionary<string, string> Allowlist = new Dictionary<string, string>
     {
         ["ColorRows.Gather"] = "the 256-bit Avx2 gather has no Arm counterpart; arm64 runs the element-wise fallback",
+        ["Vp9Quantiser.Divide"] = VideoEncoderLanes,
     }
         .Concat(
             AvifLaneMembers
@@ -74,6 +179,32 @@ public sealed class SimdGuardTests
                     )
                 )
         )
+        .Concat(
+            RawLaneMembers
+                .SelectMany(m => new[] { m.Replace("{0}", "4"), m.Replace("{0}", "8") })
+                .Select(key =>
+                    KeyValuePair.Create(key, "a demosaic lane; the simd checks of RawDemosaic run every method at every width")
+                )
+        )
+        .Concat(JxlEightLaneMembers.Select(key => KeyValuePair.Create(key, JxlEightLanes)))
+        .Concat(
+            Vp9LaneMembers
+                .SelectMany(m => new[] { $"Vp9Four`1.{m}", $"Vp9Eight`1.{m}" })
+                .Append("Vp9Four`1.Zip")
+                .Append("Vp9Eight`1.Quarter")
+                .Select(key => KeyValuePair.Create(key, Vp9Lane))
+        )
+        .Concat(
+            new[] { "Vp9Motion.AddWide", "Vp9Motion.Filter", "Vp9Motion.FilterWide" }.Select(key =>
+                KeyValuePair.Create(key, Vp9Wide)
+            )
+        )
+        .Append(
+            KeyValuePair.Create(
+                "SimdOps.NarrowHalves",
+                "Arm takes two halves with Vector128; simd MotionSimd.Filter runs it at every width"
+            )
+        )
         .ToDictionary();
 
     // 256-bit helpers whose 128-bit twin carries another name than an overload or a V128 suffix.
@@ -90,15 +221,20 @@ public sealed class SimdGuardTests
         ["PixelConverter.Widen256"] = "PixelConverter.Widen128",
         ["PyramidMath.Downsample8Bgra"] = "PyramidMath.Downsample8Bgra128",
         ["YCbCrMatrix.Vector256Path"] = "YCbCrMatrix.Vector128Path",
+        ["Vp9Motion.AddWide"] = "Vp9Motion.Add",
+        ["Vp9Eight`1.Quarter"] = "Vp9Four`1.Zip",
     }
+        .Concat(Vp9LaneMembers.Select(m => KeyValuePair.Create($"Vp9Eight`1.{m}", $"Vp9Four`1.{m}")))
         .Concat(AvifLaneMembers.Select(m => KeyValuePair.Create($"Vector256Lane.{m}", $"Vector128Lane.{m}")))
         .Concat(JxlLaneMembers.Select(m => KeyValuePair.Create($"JxlLane256.{m}", $"JxlLane128.{m}")))
+        .Concat(RawLaneMembers.Select(m => KeyValuePair.Create(m.Replace("{0}", "8"), m.Replace("{0}", "4"))))
         .ToDictionary();
 
-    private static readonly Dictionary<string, string> TwinAllowlist = NamedTwins.ToDictionary(
-        pair => pair.Key,
-        pair => $"its 128-bit twin is {pair.Value}"
-    );
+    private static readonly Dictionary<string, string> TwinAllowlist = NamedTwins
+        .Select(pair => KeyValuePair.Create(pair.Key, $"its 128-bit twin is {pair.Value}"))
+        .Concat(JxlEightLaneMembers.Select(key => KeyValuePair.Create(key, JxlEightLanes)))
+        .Concat(VideoEncoderMembers.Select(key => KeyValuePair.Create(key, VideoEncoderLanes)))
+        .ToDictionary();
 
     private static readonly Dictionary<string, IReadOnlyList<string>> NoHelpers = new();
 

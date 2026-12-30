@@ -457,8 +457,7 @@ internal sealed class RecoveryStore
         }
         try
         {
-            return JsonSerializer.Deserialize(bytes, DfpJsonContext.Default.DfpManifest)
-                ?? throw new MalformedFileException("The recovery manifest is empty.");
+            return DfpJson.Read(bytes, DfpJsonContext.Default.DfpManifest);
         }
         catch (JsonException ex)
         {

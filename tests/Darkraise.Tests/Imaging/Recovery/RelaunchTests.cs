@@ -314,7 +314,7 @@ public sealed class RelaunchTests
                         + "\"embeddedSurfaceId\":null},\"baseLayerId\":1,\"schemaVersion\":1}"
                 );
                 var opened = (await a.Documents.OpenAsync(path, ct: Ct)).Document;
-                Assert.Equal("future", opened.UnknownNodes?.PreservedDevelop?.Source.Kind); // presence control
+                Assert.Equal("future", opened.UnknownNodes?.PreservedDevelop?.Source?.Kind); // presence control
                 Assert.True((await opened.ExecuteAsync(new SetPpiCommand(144), ct: Ct)).Succeeded);
                 await a.Recovery.SnapshotNowAsync(opened.Id, Ct);
             }
@@ -323,7 +323,7 @@ public sealed class RelaunchTests
             var candidate = Assert.Single(await b.Recovery.ScanAsync(Ct));
             var recovered = await b.Recovery.RecoverAsync(candidate.Id, ct: Ct);
 
-            Assert.Equal("future", recovered.UnknownNodes?.PreservedDevelop?.Source.Kind);
+            Assert.Equal("future", recovered.UnknownNodes?.PreservedDevelop?.Source?.Kind);
         }
         finally
         {

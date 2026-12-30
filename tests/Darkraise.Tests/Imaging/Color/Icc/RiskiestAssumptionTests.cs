@@ -28,7 +28,7 @@ public sealed class RiskiestAssumptionTests
         Assert.Equal(SliceSamples * 4, samples.Length);
 
         FastTable8 table = FastTable8.Build(Link(row));
-        Assert.Equal(17 * 17 * 17 * 17 * 3, table.Nodes.Length);
+        Assert.Equal(17 * 17 * 17 * 17 * 3, table.NodeValues);
 
         var source = new byte[samples.Length];
         for (int i = 0; i < samples.Length; i++)

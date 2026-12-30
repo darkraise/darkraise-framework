@@ -20,7 +20,7 @@ internal sealed class MediaQueryList
         IsPrintOnly = printOnly;
     }
 
-    // Every query names the print type, so the rules are for printing only (D4 Ignored).
+    // Every query names the print type, so the rules are for printing only (D4 Ignored unless the page is printed).
     internal bool IsPrintOnly { get; }
 
     internal bool Matches(CssMedia media)
@@ -66,7 +66,13 @@ internal sealed class MediaQueryList
                 && name is not ("not" or "only" or "and" or "or")
             )
             {
-                bool typeMatches = name is "all" or "screen";
+                Func<CssMedia, bool> typeMatches = name switch
+                {
+                    "all" => static _ => true,
+                    "screen" => static m => !m.IsPrint,
+                    "print" => static m => m.IsPrint,
+                    _ => static _ => false,
+                };
                 Func<CssMedia, bool?> condition = static _ => true;
                 if (reader.TryIdent("and"))
                 {
@@ -74,7 +80,7 @@ internal sealed class MediaQueryList
                         return (null, false);
                     condition = c;
                 }
-                return (m => (typeMatches && condition(m) == true) != negate, name == "print" && !negate);
+                return (m => (typeMatches(m) && condition(m) == true) != negate, name == "print" && !negate);
             }
             reader.Position = start;
         }

@@ -1,0 +1,27 @@
+{
+  "set": "commit",
+  "byteCap": 8388608,
+  "contents": "the matrix jpeg2000_generate.py writes: seeded pictures through opj_compress and, for HTJ2K, ojph_compress, with edited boxes and markers for what neither writes",
+  "sources": [
+    {
+      "name": "openjpeg",
+      "kind": "library",
+      "url": "https://github.com/uclouvain/openjpeg/archive/refs/tags/v2.5.4.tar.gz",
+      "sha256": "a695fbe19c0165f295a8531b1e4e855cd94d0875d2f88ec4b61080677e27188a",
+      "size": 2157028,
+      "version": "2.5.4",
+      "origin": "OpenJPEG 2.5.4 source archive (commit 6c4a29b00211eb0430fa0e5e890f1ce5c80f409f); jpeg2000_build.py compiles it without -ffast-math",
+      "licence": "BSD 2-Clause (LICENSE)"
+    },
+    {
+      "name": "openjph",
+      "kind": "library",
+      "url": "https://github.com/aous72/OpenJPH/archive/refs/tags/0.33.0.tar.gz",
+      "sha256": "3437f296ff8531b35558650b0ed7fde45cad39394329eef4064a3d4900cf101f",
+      "size": 584955,
+      "version": "0.33.0",
+      "origin": "OpenJPH 0.33.0 source archive; its ojph_compress writes the HTJ2K cases, which OpenJPEG cannot encode",
+      "licence": "BSD 2-Clause (LICENSE)"
+    }
+  ]
+}

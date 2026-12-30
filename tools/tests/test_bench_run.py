@@ -401,8 +401,8 @@ class SelectionTests(unittest.TestCase):
         proc = self.plan()
         self.assertEqual(
             (proc.returncode, proc.stdout),
-            (0, "corpora: benchmark.colour benchmark.gif benchmark.jpeg benchmark.png benchmark.resample "
-                "benchmark.serve benchmark.simple benchmark.webp\n"
+            (0, "corpora: benchmark.colour benchmark.gif benchmark.jbig2 benchmark.jpeg benchmark.png benchmark.raw "
+                "benchmark.raw-vendor benchmark.resample benchmark.serve benchmark.simple benchmark.webp\n"
                 "services: mysql-8.4 postgres-18 sqlserver-2022\n"),
             proc.stderr,
         )
@@ -445,7 +445,7 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(
             proc.stdout.strip(),
-            "cc=gcc pkg-config=pkg-config pkg:libpng=libpng-dev cmake nasm perl make pkg:libcrypto=libssl-dev clang "
+            "cc=gcc pkg-config=pkg-config pkg:libpng=libpng-dev cmake nasm c++=g++ make perl pkg:libcrypto=libssl-dev clang "
             "pkg:zlib=zlib1g-dev python3 git-lfs taskset=util-linux",
         )
         fixture = Fixture(self)

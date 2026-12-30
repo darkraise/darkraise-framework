@@ -68,6 +68,28 @@ public sealed class SharpeningTests
         Assert.True(after < before, $"{before} samples inside the 10-90% band before, {after} after");
     }
 
+    // An all-NaN neighbourhood has no range: its bounds cross. The patch reaches the last columns, which the scalar loop
+    // takes.
+    [Theory]
+    [InlineData(SharpeningPreview.None)]
+    [InlineData(SharpeningPreview.Detail)]
+    public void NaN_samples_stay_where_they_are(SharpeningPreview preview)
+    {
+        var pool = new PlanePool();
+        var (r, g, b) = Grey(pool, (x, y) => x >= W - 6 && y < 6 ? float.NaN : SoftStep(x, y));
+        SpatialSettings settings = Settings(100) with { Preview = preview };
+
+        if (preview == SharpeningPreview.None)
+            Sharpening.Apply(r, g, b, settings, level: 0, pool);
+        else
+            Sharpening.Analyse(r, g, b, settings, level: 0, pool);
+
+        Assert.True(float.IsNaN(r.Data[W - 1]));
+        for (int y = 16; y < H; y++)
+        for (int x = 0; x < W; x++)
+            Assert.True(float.IsFinite(r.Data[(y * W) + x]), $"({x}, {y})");
+    }
+
     [Fact]
     public void Detail0_NeverLeavesTheNeighbourhoodRange()
     {

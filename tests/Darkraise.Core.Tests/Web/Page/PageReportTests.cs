@@ -109,15 +109,19 @@ public sealed class PageReportTests
             .ToDictionary(group => group.Key, group => group.Count());
         Assert.Equal(40, listed.Values.Sum());
 
-        (WebPage page, WebLoadResult result) = WebPages.Load(new ManualWebHost(), path);
+        var host = new ManualWebHost();
+        WebPage page = WebPage.Create(new() { TextMeasurer = WebPages.Options().TextMeasurer, SvgRasterizer = null }, host);
+        Task<WebLoadResult> load = page.LoadAsync(path);
+        host.RunUntilIdle();
         using (page)
         {
-            Assert.True(result.IsLoaded);
+            Assert.True(load.IsCompletedSuccessfully && load.Result.IsLoaded);
             page.Update();
             PageReportItem[] shown = [.. page.Report.Items.Where(item => item.Severity == PageIssueSeverity.NotShown)];
             string all = string.Join("\n", shown.Select(item => $"{item.Kind} {item.Message} x{item.Count}"));
             Assert.True(shown.Length == 40, all);
-            // The comment's SVG line is the HTML kind: SVG text is an element the renderer does not draw.
+            // The comment's SVG line is the HTML kind: SVG text is not drawn by every host's rasterizer,
+            // and by none here.
             Dictionary<string, int> reported = shown
                 .GroupBy(item =>
                     item.Kind switch

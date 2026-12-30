@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "set": "commit",
+  "name": "resvg",
+  "version": "0.45.1",
+  "url": "https://github.com/linebender/resvg/archive/refs/tags/v0.45.1.tar.gz",
+  "sha256": "02915519b7409f43110f3cbdc5f87724efd58da1d8516914bdabf060c8a9a178",
+  "size": 8341152,
+  "members": "crates/resvg/tests/{tests,fonts}/**",
+  "licence": "Apache-2.0 OR MIT (documents and pictures); the fonts OFL-1.1, Apache-2.0 or MIT, each licence beside its font in the archive",
+  "origin": "tools/conformance/svg_generate.py"
+}

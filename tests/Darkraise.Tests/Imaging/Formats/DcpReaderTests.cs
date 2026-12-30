@@ -70,6 +70,14 @@ public sealed class DcpReaderTests
     }
 
     [Fact]
+    public void ACancelledRead_Stops()
+    {
+        byte[] bytes = [.. DcpTestCorpus.SonyAdobeStandard()];
+
+        Assert.Throws<OperationCanceledException>(() => DcpReader.Read(bytes, new CancellationToken(canceled: true)));
+    }
+
+    [Fact]
     public void ATruncatedProfile_IsRejected()
     {
         byte[] whole = [.. DcpTestCorpus.SonyAdobeStandard()];

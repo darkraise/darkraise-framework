@@ -172,7 +172,7 @@ public sealed class JxlDecodeTargetTests(ITestOutputHelper output)
 
     // The peak input's four frames take about 2.5 s in Release and many times that in Debug, past TheoryDeadline; the
     // budgets are measured here and the time by the Release-only test above.
-    private static readonly TimeSpan WorstSeedDeadline = TimeSpan.FromMinutes(4);
+    private static readonly TimeSpan WorstSeedDeadline = TimeSpan.FromSeconds(30);
 
     private (FuzzVerdict Verdict, TimeSpan Time) RunWorstSeed()
     {

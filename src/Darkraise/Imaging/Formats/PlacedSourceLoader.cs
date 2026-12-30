@@ -14,6 +14,11 @@ namespace Darkraise.Imaging.Formats;
 // reference. Because the surface is entirely fresh — no tile is shared with any other surface —
 // ReleaseAll's blanket walk is exactly equivalent to the TileDeltaSet.ReleaseAfters() handoff OpenAsync
 // performs for the same reason, so no delta needs to travel with the result.
+/// <summary>
+/// A picture that was read to be placed. The caller disposes it once it holds the surface itself, or does not want it.
+/// </summary>
+/// <param name="Surface">The pixels.</param>
+/// <param name="Warnings">What the file holds and the pixels do not.</param>
 public sealed record PlacedSourceResult(TileSurface Surface, ImmutableArray<ImportWarning> Warnings) : IDisposable
 {
     private int _disposed;
@@ -34,6 +39,7 @@ public sealed record PlacedSourceResult(TileSurface Surface, ImmutableArray<Impo
 // placed layer, leaving the file on disk untouched. The decode runs through DocumentManager's one hardened
 // path — probe by signature, camera-raw divert, declared-dimension guard, then the codec — rather than a
 // second implementation of it, which is what keeps NFR-10 applying to Place as well as to Open.
+/// <summary>Reads a file as the picture of one placed layer.</summary>
 public sealed class PlacedSourceLoader
 {
     private readonly DocumentManager _documents;
@@ -49,6 +55,9 @@ public sealed class PlacedSourceLoader
     // DecodeToSurfaceAsync's indeterminate "Decoding" (doc 10 §Open flow reports the whole decode as one
     // step, Fraction null, because WIC/libwebp give no mid-decode callback). Both are forwarded verbatim;
     // neither is collapsed into a concrete fraction here.
+    /// <summary>Reads the picture of a file.</summary>
+    /// <exception cref="UnsupportedPlaceSourceException">The file holds more than one picture's worth, such as a document.</exception>
+    /// <exception cref="NeedsDevelopException">The file is a camera raw file.</exception>
     public async Task<PlacedSourceResult> LoadAsync(
         string path,
         IProgress<OperationProgress>? progress,

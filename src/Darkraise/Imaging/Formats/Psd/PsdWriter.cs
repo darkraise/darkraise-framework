@@ -44,6 +44,9 @@ public static class PsdWriter
 
     private readonly record struct FlatRecord(string Name, RectI Bounds, byte[]? BgraStraight, PsdSectionKind Section);
 
+    /// <summary>Writes the document.</summary>
+    /// <param name="output">Takes the file.</param>
+    /// <param name="doc">The document.</param>
     public static void Write(Stream output, PsdDocument doc)
     {
         ArgumentNullException.ThrowIfNull(output);

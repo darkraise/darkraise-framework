@@ -141,6 +141,31 @@ on `View`.
 `TryCreate` returns null where Direct2D has none. `WithWindowsAudio()` adds MP3 through Media Foundation to an
 `AudioDecoderRegistry`, and `AddWindowsAudio()` registers that registry.
 
+## Image engine on Windows
+
+```csharp
+var engine = EngineRuntime.Create(new EngineOptions().UseWindowsImaging());
+```
+
+The image engine is in `Darkraise` and needs nothing from Windows. `UseWindowsImaging()` gives it what Windows does
+better or what a user of Windows expects, and leaves alone what the host has set itself:
+
+- **Text** is set and drawn with DirectWrite (`WindowsImaging.Text`), and fonts are found as Windows finds them
+  (`WindowsImaging.Fonts`). Without it, `EngineOptions.UsePortableText()` sets text the same way on every system.
+- **Codecs** of the Windows Imaging Component stand behind the framework's own (`AddWindowsCodecs()`). The framework
+  reads and writes JPEG, GIF and TIFF itself, so none of them is used unless the host prefers it:
+
+```csharp
+CodecRegistry codecs = CodecRegistry
+    .CreateDefault()
+    .ToBuilder()
+    .Add(new WicJpegCodec(), CodecPriority.Default + 1)
+    .Build();
+```
+
+`WindowsCodecStore.Query()` says whether Windows itself can read HEIF and AVIF pictures and which extension of the
+Microsoft Store is missing. The framework's codecs need none of them.
+
 ## Web pages
 
 ```csharp

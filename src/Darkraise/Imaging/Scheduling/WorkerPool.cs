@@ -8,6 +8,7 @@ internal sealed class WorkerPool : IDisposable
 
     private readonly ConcurrentQueue<Entry>[] _lanes = [new(), new(), new()]; // Interactive, Refine, Background
     private readonly SemaphoreSlim _work = new(0);
+    private readonly Lock _gate = new(); // orders every enqueue against Dispose, so no job slips in after the queues are emptied
     private readonly Thread[] _threads;
     private volatile bool _disposed;
 
@@ -29,9 +30,20 @@ internal sealed class WorkerPool : IDisposable
 
     public void Enqueue(IEngineJob job, CancellationToken ct = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        _lanes[(int)job.Lane].Enqueue(new Entry(job, ct));
-        _work.Release();
+        bool queued = TryEnqueue(new Entry(job, ct));
+        ObjectDisposedException.ThrowIf(!queued, this);
+    }
+
+    private bool TryEnqueue(Entry entry)
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+                return false;
+            _lanes[(int)entry.Job.Lane].Enqueue(entry);
+            _work.Release();
+            return true;
+        }
     }
 
     public bool HasQueuedWork(JobLane lane) => !_lanes[(int)lane].IsEmpty;
@@ -69,21 +81,39 @@ internal sealed class WorkerPool : IDisposable
                 {
                     finished = true; /* engine event/job faults are logged, scheduler continues (doc 01 §Error handling; NFR-09 logging lands Stage 6) */
                 }
-                if (!finished)
-                {
-                    _lanes[lane].Enqueue(entry);
-                    _work.Release();
-                }
+                if (!finished && !TryEnqueue(entry))
+                    Abandon(entry.Job);
                 break;
             }
         }
     }
 
+    private static void Abandon(IEngineJob job)
+    {
+        try
+        {
+            job.Abandon(new ObjectDisposedException(nameof(EngineRuntime), "The engine was disposed before this work ran."));
+        }
+        catch (Exception)
+        {
+            // as for a job's own fault: the jobs behind it still have to be told
+        }
+    }
+
+    // Jobs already running are waited for, up to a limit; jobs still queued are abandoned rather than run, and before that
+    // wait, so whoever awaits one learns it at once.
     public void Dispose()
     {
-        _disposed = true;
-        for (int i = 0; i < _threads.Length; i++)
-            _work.Release();
+        lock (_gate)
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+            _work.Release(_threads.Length);
+        }
+        foreach (var lane in _lanes)
+            while (lane.TryDequeue(out var entry))
+                Abandon(entry.Job);
         foreach (var t in _threads)
             t.Join(TimeSpan.FromSeconds(5));
         _work.Dispose();

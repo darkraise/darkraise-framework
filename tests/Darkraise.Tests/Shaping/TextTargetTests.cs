@@ -29,7 +29,12 @@ public sealed class TextTargetTests
         )
         {
             string folder = Path.Combine(root, module);
-            string[] parts = [.. Directory.EnumerateDirectories(folder), .. Directory.EnumerateFiles(folder, "*.cs")];
+            // Making a subset is no part of reading a font, and font-subset runs it.
+            string[] parts =
+            [
+                .. Directory.EnumerateDirectories(folder).Where(part => Path.GetFileName(part) != "Subsetting"),
+                .. Directory.EnumerateFiles(folder, "*.cs"),
+            ];
             Assert.Equal(
                 parts.Select(part => $"{module}/{Path.GetFileName(part)}").Order(StringComparer.Ordinal),
                 target

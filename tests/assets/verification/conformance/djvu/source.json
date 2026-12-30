@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "set": "commit",
+  "sources": [
+    {
+      "name": "rola.djvu: a page of the weekly Rola, 1911",
+      "version": "file of 2026-12-27",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/9/9a/Maciek_Bzdura_gada_-_Rola_1911_05s9.djvu",
+      "licence": "Public domain (Public Domain Mark on Wikimedia Commons)"
+    },
+    {
+      "name": "mirbeau.djvu: the mask of a page of L'Echo de Paris, 8 September 1891",
+      "version": "file of 2026-12-27",
+      "url": "https://commons.wikimedia.org/wiki/File:Mirbeau_-_Le_Mal_moderne,_paru_dans_l%E2%80%99%C3%89cho_de_Paris,_8_septembre_1891.djvu",
+      "licence": "Public domain (Public Domain Mark on Wikimedia Commons)"
+    },
+    {
+      "name": "The other files, which the generator draws and DjVuLibre and minidjvu pack",
+      "version": "djvulibre-bin 3.5.28 and minidjvu of Debian 13",
+      "url": "https://packages.debian.org/trixie/djvulibre-bin",
+      "licence": "MIT, as this repository"
+    }
+  ],
+  "origin": "tools/conformance/djvu_generate.py"
+}

@@ -31,6 +31,7 @@ public static class MetadataReadTarget
             "src/Darkraise/Imaging/Metadata",
             "src/Darkraise/Imaging/Codecs/JpegXl/Bitstream",
             "src/Darkraise/Imaging/Codecs/JpegXl/Container",
+            "src/Darkraise/Imaging/Codecs/JpegXl/Encoding/Bitstream/JxlBitWriter.cs",
             "src/Darkraise/IO/Containers",
             "src/Darkraise/IO/AllocationHook.cs",
             "src/Darkraise/IO/ByteSource.cs",

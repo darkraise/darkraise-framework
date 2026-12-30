@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using Darkraise.Imaging;
 
 namespace Darkraise.Audio;
@@ -9,6 +10,7 @@ namespace Darkraise.Audio;
 public abstract class AudioStream : IDisposable
 {
     private bool _disposed;
+    private ExceptionDispatchInfo? _failure;
 
     /// <summary>Creates a stream at frame 0.</summary>
     /// <param name="info">What the stream holds.</param>
@@ -42,6 +44,12 @@ public abstract class AudioStream : IDisposable
         if (frames == 0)
             return 0;
         cancellationToken.ThrowIfCancellationRequested();
+        if (_failure is { } failure)
+        {
+            _failure = null;
+            failure.Throw();
+        }
+
         int read = ReadFrames(destination[..(frames * Info.Channels)], cancellationToken);
         Position += read;
         return read;
@@ -59,6 +67,7 @@ public abstract class AudioStream : IDisposable
         ArgumentOutOfRangeException.ThrowIfNegative(frame);
         if (Info.FrameCount is long count && frame > count)
             frame = count;
+        _failure = null;
         Position = SeekFrames(frame, cancellationToken);
     }
 
@@ -71,6 +80,27 @@ public abstract class AudioStream : IDisposable
         Dispose(true);
         OwnedSource?.Dispose();
         GC.SuppressFinalize(this);
+    }
+
+    /// <summary>
+    /// Decodes on in the middle of a read. When that fails and there are frames that can be returned, it ends the read, and the next
+    /// one fails.
+    /// </summary>
+    private protected bool TryGo(Func<CancellationToken, bool> decode, int done, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return decode(cancellationToken);
+        }
+        catch (OperationCanceledException) when (done > 0)
+        {
+            return false;
+        }
+        catch (Exception failure) when (done > 0)
+        {
+            _failure = ExceptionDispatchInfo.Capture(failure);
+            return false;
+        }
     }
 
     /// <summary>Decodes whole frames into <paramref name="destination"/>, whose length is a non-zero multiple of the channel count.</summary>
@@ -93,7 +123,7 @@ public abstract class AudioStream : IDisposable
 /// <summary>What an audio stream holds.</summary>
 /// <param name="Codec">The codec's name, such as <c>PCM</c> or <c>Vorbis</c>.</param>
 /// <param name="SampleRate">Frames per second.</param>
-/// <param name="Channels">Samples per frame.</param>
+/// <param name="Channels">Samples per frame. They have the order of WAVE files, such as left, right, centre, low, back left, back right.</param>
 /// <param name="FrameCount">The number of frames, or null when the file does not say.</param>
 /// <param name="BitRate">The encoded bits per second (nominal for a variable rate), or null when unknown.</param>
 /// <param name="BitsPerSample">The stored bits per sample of an uncompressed codec, or null.</param>

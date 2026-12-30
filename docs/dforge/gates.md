@@ -6,7 +6,9 @@ must merge `master` and push again. A milestone close runs the gates from a `fea
 commit, with `GATES_BASE=all`.
 
 Gates 5, 15 and 16 are proven by one push run of `ci.yml`, and gate 13 reads the same run's jobs, so they wait together,
-not in turn. A branch whose name starts with `feat/remote` has a shorter push run, which holds what a change to the
+not in turn. A full local run counts in place of the Linux jobs (owner 2026-12-26): `python3 tools/gates/local_run.py run
+--set push` for gates 5, 15 and 16 at the same commit, `--set sweep` for gate 14. Windows, macOS and Arm stay with GitHub.
+A branch whose name starts with `feat/remote` has a shorter push run, which holds what a change to the
 Remote module can turn red; gate 20 dispatches the rest of the suite there, on the head that lands. `Tier: sweep` gates
 (4, 6 and 10) run in the nightly sweep (`nightly.yml`), not at a merge; gate 14 holds a merge while the last sweep is
 red or stale. `Evidence: review` gates (7, 8, 9 and 19) are judged by the final reviewer beside the review, not in the
@@ -67,8 +69,8 @@ Paths: src/Darkraise/* tests/* tools/* .github/* Directory.Build.props Directory
 CI: nightly.yml
 Applies: changes under the programme paths: `src/Darkraise/`, `tests/`, `tools/`, `.github/`,
   `Directory.Build.props`, `Directory.Packages.props`, `global.json`, `.editorconfig`, `Darkraise Framework.slnx`
-Why: R2 and R3, each target's current code has had at least one clean hour; the nightly sweep runs every registered
-  target's 61-minute campaign, and the push run keeps the fuzz replay rows (gate 5); one target is also satisfied by
+Why: R2 and R3, each target's current code has had at least one clean hour; the nightly sweep runs the
+  61-minute campaign of every target whose current code has none and of one seventh of the others (`tools/fuzz/pick.py`), and the push run keeps the fuzz replay rows (gate 5); one target is also satisfied by
   hand with `gh workflow run ci.yml --ref <branch> -f fuzz=<id> -f fuzz_minutes=61`,
   `python3 tools/fuzz/run.py take <artifact dir>` and a commit of the ledger line; the full 24 hours belong to M13.
   data R4 gives every database parser a fuzz target; a driver epic registers it as a `fuzz.` asset, which this gate
@@ -76,7 +78,7 @@ Why: R2 and R3, each target's current code has had at least one clean hour; the 
   adds the parser registers it as a `fuzz.` asset, which this gate then reads.
 
 ## 5. Push run green
-Command: `tools/ci-wait.sh --event push`
+Command: `python3 tools/gates/push_green.py`
 Green: exit 0
 Evidence: exit
 Tier: branch
@@ -90,7 +92,9 @@ Applies: changes under the programme paths: `src/Darkraise/`, `src/Darkraise.Win
 Why: the push run enforces the core build at zero warnings with CS1591 an error in the documented folders (R1, R7),
   `CorePortabilityTests` (R1), the fuzz replay rows (R2, R3), the commit-gate conformance rows (R5) and the
   origin-header scan (R6); a push that got no run is remedied by pushing an empty commit; a red run prints its failed
-  log. For the data module the run also holds the guard rules and the namespace guard of
+  log. While hosted runners queue, a green `local_run.py run --set push` of the same commit stands for the run's Linux
+  jobs, whose steps it reads from the workflow, and only the `scenes` job of a `ci.yml` run of that commit is awaited;
+  a job that already failed in the commit's push run still counts, until it is rerun. For the data module the run also holds the guard rules and the namespace guard of
   `src/Darkraise/Data/README.md` (data R1, data R2), the origin-header scan over data ports (data R6), and the
   `Category=Database` tests and the NativeAOT data test app against the same servers with matching counts (data R3 on
   linux-x64). For this programme the run also holds the native-reference ratchet test in the portable core suite
@@ -124,7 +128,8 @@ Applies: changes under the corpus paths: `src/Darkraise/Imaging/`, `src/Darkrais
   `tests/Darkraise.Acceptance.Tests/Imaging/`, `tests/Darkraise.Acceptance.Tests/Games/DontStarve/`,
   `tools/conformance/`, `tools/lfs-include.py`, `.github/workflows/`
 Why: R5, the `Category=Corpus` tests and every conformance gate run only in the nightly sweep's corpus leg and in this
-  dispatch.
+  dispatch, as do the serving memory measures (`Category=ServingMemory`); a change to the image engine's memory use is
+  measured before its merge by a nightly dispatched on the branch.
 
 ## 7. Untrusted-input contract
 Command: `true`
@@ -255,8 +260,11 @@ Budget: 5s
 Applies: always
 Why: gates 4, 6 and 10 run in the nightly sweep, not at a merge, so a merge waits on the sweep's last result: green
   when the newest `nightly.yml` run on `master` succeeded within 36 hours, or when a `nightly.yml` run dispatched on
-  the branch at its head succeeded (`gh workflow run nightly.yml --ref <branch>`), so the merge that fixes a red sweep
-  can prove itself; until `nightly.yml` is on `master` it is green by its bootstrap rule. Deleted once the dforge
+  the branch at its head succeeded (`gh workflow run nightly.yml --ref <branch>`; later commits that change only `docs/`
+  and `tests/assets/verification/fuzz/` keep it valid), so the merge that fixes a red sweep
+  can prove itself; or when the sweep's parts are green each on its own under the same rule: a local `local_run.py run
+  --set sweep` (the corpus job, the serving memory tests and the fuzz floor of gate 4 from the ledgers) and a `ci.yml`
+  dispatch with `aot=true`; until `nightly.yml` is on `master` it is green by its bootstrap rule. Deleted once the dforge
   verification-timing release checks sweep gates itself.
 
 ## 15. Core suite
@@ -274,7 +282,7 @@ Why: the portable core suite (`Darkraise.Tests`, `Darkraise.Acceptance.Tests` an
   `**Integration check:**` is this command and whose `**CI:**` line names `ci.yml` has it covered by that run and does
   not run it on the dev host. On a branch whose name starts with `feat/remote` the push run holds the two framework
   jobs and, in its job `test-remote`, the xUnit namespaces a Remote change can turn red; gate 20 holds the
-  `test` shards.
+  `test` shards. A local run that gate 5 accepts covers it too.
 
 ## 16. Tool tests
 Command: `python3 tools/tool-tests.py`
@@ -287,7 +295,7 @@ Applies: always
 Why: the Python tool tests (`tools/tests`, the gate scripts' own tests and the manifest's checks included) run in the
   push run's `tools` job, the run gate 5 waits for, so a plan whose `**CI:**` line names `ci.yml` has them covered by
   that run. On a branch whose name starts with `feat/remote` that job leaves out the files `tools/tool-tests.py` lists
-  as the rest, the tools of other areas, and gate 20 holds them.
+  as the rest, the tools of other areas, and gate 20 holds them. A local run that gate 5 accepts covers them too.
 
 ## 17. Asset sweep
 Command: `tools/assets-sweep.sh sweep`
@@ -354,5 +362,5 @@ Applies: a branch whose name starts with `feat/remote`
 Why: the push run of such a branch holds only what a change to the Remote module can turn red (gates 5, 15 and 16), so
   that nobody waits more than 30 minutes for it; this dispatch runs every other portable job on the head that lands:
   the `test` shards, the data module's jobs, the web renderer's tests, the coverage run and the other tool tests.
-  `serving-memory` runs on `master` alone and the scenes in gate 13. The two steps are named because a dispatch with
+  `serving-memory` runs in the nightly and the scenes in gate 13. The two steps are named because a dispatch with
   another input beside `rest` skips these jobs and still ends green.

@@ -5,6 +5,7 @@
 // and public NuGet distribution.
 
 using Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
+using Darkraise.Imaging.Codecs.Avif.Av1.Entropy;
 using Darkraise.Imaging.Codecs.Avif.Av1.Filters;
 using Darkraise.Imaging.Codecs.Avif.Av1.Intra;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
@@ -25,12 +26,12 @@ internal sealed record Av1DecodedFrame(Av1Picture Picture, FrameHeader Header, S
 // aom_codec_decode of a stream's temporal units (aom_decode_frame_from_obus): the sequence header, then each frame's
 // header and tile groups, each tile reconstructed block by block (FrameReconstruction), then deblocking, CDEF,
 // superres and loop restoration over the decoded mode info. The eight reference slots keep decoded frames, shown or
-// hidden, for show_existing_frame. OBUs outside the operating point are dropped. An inter frame, a large-scale tile
-// list and an operating point of more than one spatial layer are UnsupportedFormatException; a temporal unit of more
+// hidden, for the inter frames behind them and for show_existing_frame. OBUs outside the operating point are dropped,
+// and of several spatial layers a temporal unit shows one. A large-scale tile list is UnsupportedFormatException; a temporal unit of more
 // than eight frames is ImageLimitExceededException.
 internal sealed class Av1Decoder
 {
-    // The frame headers one temporal unit may hold: one per reference slot, all an intra decoder can use.
+    // The frame headers one temporal unit may hold: one per reference slot, all a decoder can use.
     internal const int MaxFramesPerUnit = FrameHeader.RefFrames;
 
     private readonly int _operatingPoint;
@@ -38,7 +39,7 @@ internal sealed class Av1Decoder
 
     // pbi->sequence_header_changed: a sequence header that differs from the previous one waits for its key frame.
     private bool _sequenceChanged;
-    private readonly Av1Picture?[] _slots = new Av1Picture?[FrameHeader.RefFrames];
+    private readonly DecodedFrame?[] _slots = new DecodedFrame?[FrameHeader.RefFrames];
     private SequenceHeader? _sequence;
 
     internal Av1Decoder(int operatingPoint = 0)
@@ -50,29 +51,45 @@ internal sealed class Av1Decoder
     // The sequence header read last, null before the first.
     internal SequenceHeader? Sequence => _sequence;
 
-    // When set, the sequence header's maximum frame size and each frame's size are checked against these limits before
-    // anything is allocated for them.
+    // Whether the stream is a video and not a picture, which may allow larger frames than it has.
+    internal bool IsVideo { get; init; }
+
+    // The spatial layer each temporal unit shows, null for the highest it has (output_all_layers 0).
+    internal int? Layer { get; init; }
+
+    // The threads that decode a frame.
+    internal int Threads { get; init; } = 1;
+
+    // When set, each frame's size, and for a picture the sequence header's maximum frame size, are checked against these
+    // limits before anything is allocated for them.
     internal DecodeLimits? Limits { get; init; }
 
     // When set, each frame's working memory (FrameBytes) is charged through it before the frame is decoded.
     internal Action<long, string>? Charge { get; init; }
 
-    // The bytes of the decoded frames the reference slots hold, each picture counted once.
+    // The bytes of the decoded frames the reference slots hold, each frame counted once.
     internal long HeldBytes
     {
         get
         {
-            var seen = new HashSet<Av1Picture>(ReferenceEqualityComparer.Instance);
+            var seen = new HashSet<DecodedFrame>(ReferenceEqualityComparer.Instance);
             long bytes = 0;
-            foreach (Av1Picture? picture in _slots)
+            foreach (DecodedFrame? frame in _slots)
             {
-                if (picture is not null && seen.Add(picture))
-                    bytes += PictureBytes(picture);
+                if (frame is not null && seen.Add(frame))
+                    bytes += FrameBytes(frame);
             }
 
             return bytes;
         }
     }
+
+    // A held frame's bytes: its picture, its CDFs, its motion and its segments.
+    private static long FrameBytes(DecodedFrame frame) =>
+        PictureBytes(frame.Picture)
+        + sizeof(ushort) * (long)FrameContext.Length
+        + (frame.Motion?.Bytes ?? 0)
+        + (frame.Segments?.Length ?? 0);
 
     // A picture's sample bytes.
     internal static long PictureBytes(Av1Picture picture) =>
@@ -105,8 +122,8 @@ internal sealed class Av1Decoder
         return (width * height) + (2 * chromaWidth * chromaHeight);
     }
 
-    // The first frame a temporal unit shows, from its headers alone (no tile is decoded): the sequence header in force
-    // and the frame's size, upscaled. Null when the unit shows no frame. A hidden frame's tile groups are skipped, its
+    // The first frame a temporal unit shows, or of several spatial layers the one Decode gives, from its headers alone
+    // (no tile is decoded): the sequence header in force and the frame's size, upscaled. Null when the unit shows no frame. A hidden frame's tile groups are skipped, its
     // header state kept for a show_existing_frame of it; the refusals are Decode's.
     internal (SequenceHeader Sequence, int Width, int Height)? ReadFirstShown(ReadOnlySpan<byte> unit)
     {
@@ -114,6 +131,7 @@ internal sealed class Av1Decoder
         FrameHeader? pending = null;
         int nextTile = 0;
         int frames = 0;
+        (SequenceHeader Sequence, int Width, int Height)? found = null;
         for (int at = 0; at < unit.Length; )
         {
             Obu obu = ObuReader.Read(unit, at);
@@ -153,18 +171,25 @@ internal sealed class Av1Decoder
                         frameObu,
                         out _
                     );
-                    if (header.IsInter)
-                        throw new UnsupportedFormatException("Only AV1 key and intra-only frames are decoded.");
                     if (header.ShowExistingFrame)
                     {
                         (int width, int height) = sizes[header.FrameToShowMapIdx];
                         if (width == 0)
-                            throw new UnsupportedFormatException("An AV1 reference slot shown again holds no decoded frame.");
-                        return (_sequence, width, height);
+                            throw new MalformedFileException("An AV1 reference slot shown again holds no decoded frame.");
+                        if (!HasLayers(_sequence) || Layer == header.SpatialId)
+                            return (_sequence, width, height);
+                        found = (_sequence, width, height);
+                        _state.Refresh(header, _sequence);
+                        break;
                     }
 
                     if (header.ShowFrame)
-                        return (_sequence, header.UpscaledWidth, header.FrameHeight);
+                    {
+                        if (!HasLayers(_sequence) || Layer == header.SpatialId)
+                            return (_sequence, header.UpscaledWidth, header.FrameHeight);
+                        found = (_sequence, header.UpscaledWidth, header.FrameHeight);
+                    }
+
                     _state.Refresh(header, _sequence);
                     for (int slot = 0; slot < sizes.Length; slot++)
                     {
@@ -192,7 +217,7 @@ internal sealed class Av1Decoder
             }
         }
 
-        return null;
+        return Layer is null ? found : null;
     }
 
     // obu.c read_sequence_header_obu: a header that differs from the one in force (are_seq_headers_consistent) starts a
@@ -200,9 +225,8 @@ internal sealed class Av1Decoder
     private void ReadSequenceHeader(ReadOnlySpan<byte> payload, bool frameInProgress)
     {
         SequenceHeader sequence = SequenceHeaderReader.Read(payload);
-        if (System.Numerics.BitOperations.PopCount((uint)OperatingPointIdc(sequence) >> 8) > 1)
-            throw new UnsupportedFormatException("AV1 operating points of more than one spatial layer are not decoded.");
-        Limits?.CheckImage(sequence.MaxFrameWidth, sequence.MaxFrameHeight);
+        if (!IsVideo)
+            Limits?.CheckImage(sequence.MaxFrameWidth, sequence.MaxFrameHeight);
         if (_sequence is not null && !_sequence.ConsistentWith(sequence))
             _sequenceChanged = true;
         if (_sequenceChanged && frameInProgress)
@@ -232,6 +256,18 @@ internal sealed class Av1Decoder
         return true;
     }
 
+    // The sequence header among what a track says of all its samples; frames there are not decoded.
+    internal void ReadSequence(ReadOnlySpan<byte> data)
+    {
+        for (int at = 0; at < data.Length; )
+        {
+            Obu obu = ObuReader.Read(data, at);
+            at = obu.End;
+            if (obu.Type == ObuType.SequenceHeader)
+                ReadSequenceHeader(data.Slice(obu.PayloadOffset, obu.PayloadLength), frameInProgress: false);
+        }
+    }
+
     // One temporal unit's OBUs (an item's payload, a track's sample or an IVF frame): the frames it shows, in order.
     // The token is checked once per superblock row of each tile and of each filter.
     internal IReadOnlyList<Av1DecodedFrame> Decode(byte[] data, int offset, int length, CancellationToken cancellationToken)
@@ -254,6 +290,8 @@ internal sealed class Av1Decoder
                 continue;
             }
 
+            if (IsVideo && _sequence is null && obu.Type is ObuType.FrameHeader or ObuType.Frame)
+                throw new MalformedFileException("An AV1 frame has no sequence header before it.");
             if (obu.Type == ObuType.TemporalDelimiter || _sequence is null)
                 continue;
             if (!ObuReader.InOperatingPoint(obu, OperatingPointIdc(_sequence)))
@@ -281,8 +319,6 @@ internal sealed class Av1Decoder
                         frameObu,
                         out int headerBytes
                     );
-                    if (header.IsInter)
-                        throw new UnsupportedFormatException("Only AV1 key and intra-only frames are decoded.");
                     if (header.ShowExistingFrame)
                     {
                         ShowExisting(header, shown);
@@ -291,7 +327,7 @@ internal sealed class Av1Decoder
 
                     Limits?.CheckImage(header.UpscaledWidth, header.FrameHeight);
                     Charge?.Invoke(FrameBytes(_sequence, header), $"an AV1 {header.UpscaledWidth}x{header.FrameHeight} frame");
-                    current = new FrameDecoding(_sequence, header);
+                    current = new FrameDecoding(_sequence, header, Start(header), References(header), Threads);
                     if (frameObu)
                         current = TileGroup(current, data, obu, headerBytes, implicitStart: true, shown, cancellationToken);
                     break;
@@ -307,29 +343,63 @@ internal sealed class Av1Decoder
 
         if (current is not null)
             throw new MalformedFileException("An AV1 temporal unit ends before its frame's last tile.");
-        return shown;
+        return shown.Count > 0 && HasLayers(_sequence!) ? [Chosen(shown)] : shown;
     }
 
     // show_existing_frame: the slot's frame shown again; a key frame also refreshes every slot with itself.
     private void ShowExisting(FrameHeader header, List<Av1DecodedFrame> shown)
     {
-        Av1Picture picture =
+        DecodedFrame frame =
             _slots[header.FrameToShowMapIdx]
-            ?? throw new UnsupportedFormatException("An AV1 reference slot shown again holds no decoded frame.");
-        Refresh(header, picture);
-        shown.Add(new Av1DecodedFrame(picture, header, _sequence!));
+            ?? throw new MalformedFileException("An AV1 reference slot shown again holds no decoded frame.");
+        Refresh(header, frame);
+        shown.Add(new Av1DecodedFrame(frame.Picture, header, _sequence!));
     }
 
-    // The reference update: the header state, and the picture in every slot of refresh_frame_flags.
-    private void Refresh(FrameHeader header, Av1Picture picture)
+    private DecodedFrame? Primary(FrameHeader header) =>
+        header.PrimaryRefFrame == FrameHeader.PrimaryRefNone ? null : _slots[header.RefFrameIdx[header.PrimaryRefFrame]];
+
+    // The CDFs a frame starts with: its primary reference's, or the default ones.
+    private FrameContext Start(FrameHeader header) => Primary(header)?.Context ?? DefaultCdfs.Create(header.BaseQIdx);
+
+    // What an inter frame is decoded from, null for an intra frame. The primary reference's segments serve a frame of
+    // the same size (cm->last_frame_seg_map).
+    private FrameReferences? References(FrameHeader header)
+    {
+        if (!header.IsInter)
+            return null;
+        var frames = new DecodedFrame[FrameHeader.InterRefs];
+        for (int i = 0; i < frames.Length; i++)
+        {
+            frames[i] =
+                _slots[header.RefFrameIdx[i]]
+                ?? throw new MalformedFileException("An AV1 frame refers to a reference slot that holds no frame.");
+        }
+
+        DecodedFrame? primary = Primary(header);
+        bool isSameSize = primary is not null && primary.Header.MiRows == header.MiRows && primary.Header.MiCols == header.MiCols;
+        return new FrameReferences(_sequence!, header, frames, isSameSize ? primary!.Segments : null);
+    }
+
+    // The reference update: the header state, and the frame in every slot of refresh_frame_flags.
+    private void Refresh(FrameHeader header, DecodedFrame frame)
     {
         _state.Refresh(header, _sequence!);
         for (int slot = 0; slot < _slots.Length; slot++)
         {
             if (((header.RefreshFrameFlags >> slot) & 1) != 0)
-                _slots[slot] = picture;
+                _slots[slot] = frame;
         }
     }
+
+    private Av1DecodedFrame Chosen(List<Av1DecodedFrame> shown) =>
+        Layer is not int layer
+            ? shown[^1]
+            : shown.Find(frame => frame.Header.SpatialId == layer)
+                ?? throw new MalformedFileException($"An AV1 temporal unit shows no frame of layer {layer}.");
+
+    private bool HasLayers(SequenceHeader sequence) =>
+        System.Numerics.BitOperations.PopCount((uint)OperatingPointIdc(sequence) >> 8) > 1;
 
     // libaom's read_sequence_header_obu: an operating point the sequence does not have selects operating point 0.
     private int OperatingPointIdc(SequenceHeader sequence) =>
@@ -349,19 +419,14 @@ internal sealed class Av1Decoder
     {
         ReadOnlySpan<byte> payload = data.AsSpan(obu.PayloadOffset, obu.PayloadLength);
         TileGroup group = FrameHeaderReader.ReadTileGroup(payload, offset, frame.Header, frame.NextTile, implicitStart);
-        for (int tile = group.Start; tile <= group.End; tile++)
-        {
-            (int tileOffset, int tileLength) = group.Tiles[tile - group.Start];
-            frame.DecodeTile(data, obu.PayloadOffset + tileOffset, tileLength, tile, cancellationToken);
-        }
-
+        frame.DecodeTiles(data, obu.PayloadOffset, group, cancellationToken);
         frame.NextTile = group.End + 1;
         if (frame.NextTile < frame.Header.Tiles.Count)
             return frame;
-        Av1Picture picture = frame.Finish(cancellationToken);
-        Refresh(frame.Header, picture);
+        DecodedFrame decoded = frame.Finish(cancellationToken);
+        Refresh(frame.Header, decoded);
         if (frame.Header.ShowFrame)
-            shown.Add(new Av1DecodedFrame(picture, frame.Header, _sequence!));
+            shown.Add(new Av1DecodedFrame(decoded.Picture, frame.Header, _sequence!));
         return null;
     }
 
@@ -370,34 +435,74 @@ internal sealed class Av1Decoder
     {
         private readonly TileDecoder _tiles;
         private readonly FrameReconstruction _reconstruction;
+        private readonly int _threads;
+        private readonly (TileDecoder Tiles, FrameReconstruction Reconstruction)?[] _workers;
+        private FrameContext _end;
 
-        internal FrameDecoding(SequenceHeader sequence, FrameHeader header)
+        internal FrameDecoding(
+            SequenceHeader sequence,
+            FrameHeader header,
+            FrameContext start,
+            FrameReferences? references,
+            int threads
+        )
         {
             Header = header;
+            _threads = threads;
+            _workers = new (TileDecoder, FrameReconstruction)?[threads];
+            _end = start;
             _reconstruction = new FrameReconstruction(sequence, header);
-            _tiles = new TileDecoder(sequence, header, _reconstruction);
-            _reconstruction.ModeInfo = _tiles.ModeInfo;
-            _reconstruction.Restoration = _tiles.Restoration;
+            _tiles = new TileDecoder(sequence, header, _reconstruction, start, references);
+            _reconstruction.Start(_tiles, references);
         }
 
         internal FrameHeader Header { get; }
 
         internal int NextTile { get; set; }
 
-        internal void DecodeTile(byte[] data, int offset, int length, int tile, CancellationToken cancellationToken)
+        // Tiles need nothing of one another.
+        internal void DecodeTiles(byte[] data, int payload, TileGroup group, CancellationToken cancellationToken)
         {
-            _reconstruction.StartTile(tile);
-            _tiles.DecodeTile(data, offset, length, tile, cancellationToken);
+            Av1Rows.Run(group.End - group.Start + 1, _threads, Begin, DecodeTile);
+
+            (TileDecoder Tiles, FrameReconstruction Reconstruction) Begin(int thread)
+            {
+                if (thread == 0)
+                    return (_tiles, _reconstruction);
+                if (_workers[thread] is { } worker)
+                    return worker;
+                var reconstruction = new FrameReconstruction(_reconstruction);
+                worker = (reconstruction.Share(_tiles), reconstruction);
+                _workers[thread] = worker;
+                return worker;
+            }
+
+            void DecodeTile((TileDecoder Tiles, FrameReconstruction Reconstruction) worker, int index)
+            {
+                int tile = group.Start + index;
+                (int offset, int length) = group.Tiles[index];
+                worker.Reconstruction.StartTile(tile);
+                worker.Tiles.DecodeTile(data, payload + offset, length, tile, cancellationToken);
+                if (tile == Header.Tiles.ContextUpdateTileId)
+                    _end = worker.Tiles.EndContext;
+            }
         }
 
-        internal Av1Picture Finish(CancellationToken cancellationToken) => _reconstruction.Finish(cancellationToken);
+        internal DecodedFrame Finish(CancellationToken cancellationToken) =>
+            new(
+                _reconstruction.Finish(_threads, cancellationToken),
+                Header,
+                _end,
+                _tiles.ModeInfo.Motion,
+                _tiles.ModeInfo.Segments
+            );
     }
 
     // The ITileBlockVisitor that reconstructs a frame (decode_token_recon_block's predict_and_reconstruct_intra_block):
     // each transform block predicted (av1_predict_intra_block_facade, chroma from luma included), its levels
-    // dequantised and inverse transformed onto the prediction, and the luma CfL needs stored. An intra block copy
-    // block is predicted whole from the frame's decoded samples before its transform blocks (predict_inter_block),
-    // and stores its luma for CfL after them (cfl_store_inter_block). The planes are
+    // dequantised and inverse transformed onto the prediction, and the luma CfL needs stored. An inter block, and an
+    // intra block copy block from the frame's decoded samples, is predicted whole before its transform blocks
+    // (predict_inter_block), and stores its luma for CfL after them (cfl_store_inter_block). The planes are
     // superblock-aligned, since a transform block may reach past the coded size; Finish crops them to it for the loop
     // filters, then upscaled (superres) or cropped to the frame's size for loop restoration.
     private sealed class FrameReconstruction : ITileBlockVisitor
@@ -412,6 +517,8 @@ internal sealed class Av1Decoder
         private readonly int _bitDepth;
         private readonly int _subX;
         private readonly int _subY;
+        private InterPredictor? _inter;
+        private FrameReferences? _references;
         private int _tileRowEnd;
         private int _tileColEnd;
 
@@ -435,9 +542,42 @@ internal sealed class Av1Decoder
                 _deblock = new DeblockGrid(header.MiRows, header.MiCols, blockLevels: true);
         }
 
-        internal ModeInfoReader? ModeInfo { get; set; }
+        // Another that writes the same frame.
+        internal FrameReconstruction(FrameReconstruction other)
+        {
+            _sequence = other._sequence;
+            _header = other._header;
+            _dequantizer = other._dequantizer;
+            _planes = other._planes;
+            _deblock = other._deblock;
+            _bitDepth = other._bitDepth;
+            _subX = other._subX;
+            _subY = other._subY;
+            _references = other._references;
+            if (other._cfl is not null)
+                _cfl = new ChromaFromLuma(_subX, _subY);
+        }
 
-        internal IReadOnlyList<RestorationPlane?>? Restoration { get; set; }
+        private ModeInfoReader? ModeInfo { get; set; }
+
+        private IReadOnlyList<RestorationPlane?>? Restoration { get; set; }
+
+        // A decoder of other tiles whose blocks come here.
+        internal TileDecoder Share(TileDecoder tiles)
+        {
+            var own = new TileDecoder(tiles, this);
+            Start(own, _references);
+            return own;
+        }
+
+        internal void Start(TileDecoder tiles, FrameReferences? references)
+        {
+            _references = references;
+            ModeInfo = tiles.ModeInfo;
+            Restoration = tiles.Restoration;
+            if (references is not null)
+                _inter = new InterPredictor(_sequence, _header, references, ModeInfo, _planes, Geometry);
+        }
 
         // tile->mi_row_end and mi_col_end of the tile about to be decoded.
         internal void StartTile(int tile)
@@ -447,12 +587,14 @@ internal sealed class Av1Decoder
             _tileColEnd = Math.Min(tiles.MiColStarts[tile % tiles.Cols + 1], _header.MiCols);
         }
 
-        // An intra block copy block's prediction; the block's size, transform size, losslessness and six loop filter
-        // levels, for deblocking.
+        // An inter block's prediction; the block's size, transform sizes, losslessness and six loop filter levels, for
+        // deblocking.
         public void Block(BlockInfo block)
         {
             if (block.UseIntrabc)
                 PredictIntrabc(block);
+            else if (block.IsInter)
+                _inter!.Predict(block);
             if (_deblock is null)
                 return;
             Span<byte> levels = stackalloc byte[6];
@@ -461,12 +603,34 @@ internal sealed class Av1Decoder
                 for (int direction = 0; direction < 2; direction++)
                 {
                     levels[plane * 2 + direction] = (byte)
-                        Deblock.FilterLevel(_header, block.SegmentId, block.DeltaLfFromBase, block.DeltaLf, plane, direction);
+                        Deblock.FilterLevel(
+                            _header,
+                            block.SegmentId,
+                            block.DeltaLfFromBase,
+                            block.DeltaLf,
+                            plane,
+                            direction,
+                            block.Ref0,
+                            block.InterMode is InterMode.Global or InterMode.GlobalGlobal
+                        );
                 }
             }
 
             ref readonly BlockModeInfo mode = ref block.Mode;
-            _deblock.Record(block.MiRow, block.MiCol, mode.Size, mode.TxSize, _header.Lossless[block.SegmentId], levels);
+            _deblock.Record(
+                block.MiRow,
+                block.MiCol,
+                mode.Size,
+                mode.TxSize,
+                _header.Lossless[block.SegmentId],
+                mode.Skip && block.IsInter,
+                levels
+            );
+            if (block.InterTxSizes is not TxSize[] sizes)
+                return;
+            int wide = BlockSizes.MiWidth(mode.Size);
+            for (int i = 0; i < sizes.Length; i++)
+                _deblock.Record(block.MiRow + i / wide, block.MiCol + i % wide, sizes[i]);
         }
 
         public void TransformBlock(
@@ -493,7 +657,7 @@ internal sealed class Av1Decoder
             int angleDelta = plane == 0 ? mode.YAngleDelta : mode.UvAngleDelta;
             FilterIntraMode? filter = plane == 0 ? mode.Filter : null;
 
-            if (block.UseIntrabc)
+            if (block.IsInter)
             {
                 // inverse_transform_inter_block: the block was predicted whole in Block.
             }
@@ -534,17 +698,17 @@ internal sealed class Av1Decoder
             if (
                 plane == 0
                 && _cfl is not null
-                && !block.UseIntrabc
+                && !block.IsInter
                 && (!block.ChromaReference || mode.UvMode == UvPredictionMode.Cfl)
             )
                 StoreCfl(block, samples, offset, stride, rowOff, colOff, txSize);
         }
 
-        // cfl_store_inter_block: an intra block copy block that is not a chroma reference stores its whole luma
+        // cfl_store_inter_block: an inter block that is not a chroma reference stores its whole luma
         // (cfl_store_block), at the frame's edge as far as its transform size rounds up to.
         public void BlockDone(BlockInfo block)
         {
-            if (!block.UseIntrabc || _cfl is null || block.ChromaReference)
+            if (!block.IsInter || _cfl is null || block.ChromaReference)
                 return;
             BlockSize size = block.Mode.Size;
             TxSize txSize = block.Mode.TxSize;
@@ -685,7 +849,7 @@ internal sealed class Av1Decoder
         // The planes cropped to the coded size, deblocked (av1_loop_filter_frame), their stripe boundaries saved for
         // loop restoration, CDEF-filtered (av1_cdef_frame), upscaled (superres_post_decode) or cropped to the frame's
         // size, and restored (av1_loop_restoration_filter_frame), as av1_decode_tg_tiles_and_wrapup orders them.
-        internal Av1Picture Finish(CancellationToken cancellationToken)
+        internal Av1Picture Finish(int threads, CancellationToken cancellationToken)
         {
             var coded = new Av1Plane[_planes.Length];
             for (int p = 0; p < _planes.Length; p++)
@@ -707,7 +871,7 @@ internal sealed class Av1Decoder
             {
                 int[] levels = _header.LoopFilterLevel;
                 var loopFilter = new LoopFilterLevels(levels[0], levels[1], levels[2], levels[3], _header.LoopFilterSharpness);
-                Deblock.Apply(coded, widths, heights, _deblock, loopFilter, _subX, _subY, cancellationToken);
+                Deblock.Apply(coded, widths, heights, _deblock, loopFilter, _subX, _subY, cancellationToken, threads);
             }
 
             bool superres = _header.FrameWidth != _header.UpscaledWidth;
@@ -744,7 +908,8 @@ internal sealed class Av1Decoder
                     _header.MiRows,
                     _header.MiCols,
                     _bitDepth,
-                    cancellationToken
+                    cancellationToken,
+                    threads
                 );
             }
 
@@ -758,7 +923,7 @@ internal sealed class Av1Decoder
             }
 
             if (_header.UsesLr)
-                frame = LoopRestoration.Apply(frame, restoration, boundaries, _subX, _subY, cancellationToken);
+                frame = LoopRestoration.Apply(frame, restoration, boundaries, _subX, _subY, cancellationToken, threads);
             if (frame.Length == 1)
                 return new Av1Picture(frame[0], null, null, Av1ChromaLayout.Mono);
             Av1ChromaLayout layout = (_subX, _subY) switch

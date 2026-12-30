@@ -14,6 +14,7 @@ using Darkraise.Imaging.Codecs.Pnm;
 using Darkraise.Imaging.Codecs.Qoi;
 using Darkraise.Imaging.Codecs.Tga;
 using Darkraise.Imaging.Codecs.WebP;
+using Darkraise.Imaging.Formats.Raw;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
@@ -22,6 +23,7 @@ using Darkraise.Imaging.Tests.Codecs.Pnm;
 using Darkraise.Imaging.Tests.Codecs.Qoi;
 using Darkraise.Imaging.Tests.Codecs.Tga;
 using Darkraise.IO;
+using Darkraise.Tests.Imaging.Codecs.Raw.Dng;
 using Xunit;
 using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 
@@ -65,6 +67,7 @@ public sealed class CodecDocumentationTests
     [InlineData("## TGA", "tga")]
     [InlineData("## PNM", "pnm")]
     [InlineData("## QOI", "qoi")]
+    [InlineData("## Camera raw", "raw")]
     public void ReadmeSample_IsTheRunnableMethod(string heading, string marker)
     {
         string[] readme = File.ReadAllLines(Path.Combine(RepositoryRoot(), "src", "Darkraise", "Imaging", "README.md"));
@@ -107,9 +110,33 @@ public sealed class CodecDocumentationTests
     }
 
     [Fact]
-    public void ReadmeJpegXlSample()
+    public void ReadmeRawSample()
     {
-        var (corpus, row) = JxlCorpus.Find("jbrd-icc");
+        byte[] dng = DngTestFile.BuildWithPreview((_, _) => { });
+        // README:raw
+        var decoder = new RawDecoder();
+        using IByteSource source = ByteSource.FromMemory(dng);
+        using var pixels = new BufferSink();
+        RawCameraColor color = decoder.DecodeCameraSpace(source, DecodeLimits.Default, pixels);
+        using PixelBuffer linear = pixels.TakeBuffer();
+
+        using var stored = new BufferSink();
+        bool hasPreview = decoder.DecodePreview(source, DecodeLimits.Default, new SizeI(512, 512), stored);
+        // README:end
+
+        Assert.Equal((DngTestFile.Width, DngTestFile.Height, PixelFormat.Bgra16), (linear.Width, linear.Height, linear.Format));
+        Assert.All(color.PreMul[..3], gain => Assert.True(gain > 0));
+        Assert.True(hasPreview);
+        using PixelBuffer preview = stored.TakeBuffer();
+        Assert.Equal(PixelFormat.Rgb8, preview.Format);
+    }
+
+    [Theory]
+    [InlineData("jbrd-icc", true)]
+    [InlineData("synth-vardct-groups", false)]
+    public void ReadmeJpegXlSample(string name, bool isRecompressedJpeg)
+    {
+        var (corpus, row) = JxlCorpus.Find(name);
         byte[] jxl = corpus.Read(row, "input.jxl").Data!;
         // README:jpeg-xl
         CodecRegistry registry = CodecRegistry.CreateDefault();
@@ -123,13 +150,35 @@ public sealed class CodecDocumentationTests
         using var jpeg = new MemoryStream();
         bool rebuilt =
             details.HasJpegReconstruction && codec.TryReconstructJpeg(source, jpeg, DecodeLimits.Default, CancellationToken.None);
+
+        using var lossless = new MemoryStream();
+        var options = new JpegXlEncoderOptions
+        {
+            Lossless = true,
+            Effort = 3,
+            Metadata = new ImageMetadata(info.IccProfile, info.Exif, info.Xmp),
+        };
+        registry.Encode("jxl", [new EncodeFrame(image)], lossless, options);
+
+        using var smaller = new MemoryStream();
+        using IByteSource original = ByteSource.FromMemory(jpeg.ToArray());
+        bool recompressed =
+            rebuilt && codec.TryRecompressJpeg(original, smaller, null, DecodeLimits.Default, CancellationToken.None);
         // README:end
 
         Assert.Equal("jxl", info.FormatId);
         Assert.Equal((info.Width, info.Height), (image.Width, image.Height));
-        Assert.NotNull(info.IccProfile);
-        Assert.True(rebuilt);
-        Assert.Equal(corpus.Read(row, "reconstructed.jpg").Data!, jpeg.ToArray());
+        Assert.True(info.IccProfile is not null || !isRecompressedJpeg);
+        Assert.Equal(isRecompressedJpeg, rebuilt);
+        Assert.Equal(isRecompressedJpeg ? corpus.Read(row, "reconstructed.jpg").Data! : [], jpeg.ToArray());
+        using IByteSource again = ByteSource.FromMemory(lossless.ToArray());
+        Assert.Equal(info.IccProfile, codec.Identify(again, DecodeLimits.Default, CancellationToken.None).IccProfile);
+        using PixelBuffer same = registry.DecodeToBuffer(again);
+        Assert.Equal(image.Format, same.Format);
+        for (int y = 0; y < image.Height; y++)
+            Assert.True(image.GetRow(0, y).SequenceEqual(same.GetRow(0, y)), $"row {y} differs");
+        Assert.Equal(isRecompressedJpeg, recompressed);
+        Assert.True(recompressed ? smaller.Length < jpeg.Length : smaller.Length == 0, $"{smaller.Length} bytes");
     }
 
     [Fact]

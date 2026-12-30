@@ -25,6 +25,8 @@ FILE_TIMEOUT = 1800
 NO_TESTS_RAN = 5
 # Files that build or run .NET projects share src/*/obj with each other, so they run one at a time in one lane.
 SERIAL = {
+    "test_avif_roundtrip.py",
+    "test_avif_tools.py",
     "test_benchmark_corpus.py",
     "test_data_base_exit_acceptance.py",
     "test_jpeg_codec_acceptance.py",

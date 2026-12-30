@@ -665,6 +665,8 @@ public sealed class RestClientBodyTimeoutTests
                 }
             }
             catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
+            // A listener stopped between two accepts refuses the next one as not listening before it looks at the token.
+            catch (InvalidOperationException) when (_stop.IsCancellationRequested) { }
         }
 
         public async ValueTask DisposeAsync()

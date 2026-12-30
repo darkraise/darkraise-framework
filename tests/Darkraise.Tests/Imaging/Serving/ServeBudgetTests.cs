@@ -1,5 +1,7 @@
 using System.Text.Json.Nodes;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Heic;
+using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Metadata;
 using Darkraise.Imaging.Pixels;
@@ -8,6 +10,7 @@ using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Serving;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Testing.Memory;
+using Darkraise.Imaging.Tests.Codecs.Jbig2;
 using Darkraise.IO;
 using Xunit;
 using RectI = Darkraise.Imaging.Primitives.RectI;
@@ -98,6 +101,58 @@ public sealed class ServeBudgetTests
         Assert.Equal(0, codec.Decodes);
     }
 
+    [Fact]
+    public void A_gif_of_2048_pixels_a_side_fits_the_default_budget()
+    {
+        ImageInfo info = new()
+        {
+            FormatId = "jpeg",
+            Width = 4000,
+            Height = 4000,
+            PixelFormat = PixelFormat.Rgb8,
+            BitsPerSample = 8,
+        };
+        var gif = new ServeOutput
+        {
+            Destination = Stream.Null,
+            FormatId = "gif",
+            Size = new SizeI(2048, 2048),
+        };
+        var request = new ServeRequest { Outputs = [gif] };
+        ServePlan plan = ServePlanner.Plan(info, request, CodecRegistry.CreateDefault());
+
+        BudgetReservation reservation = ServeBudget.Reserve(plan, info, 3_000_000, request);
+
+        Assert.Equal(256L * 1024 * 1024, request.MemoryBudget);
+        Assert.True(reservation.DecoderShare > 0);
+    }
+
+    // The fake above counts calls; this counts the bytes the framework's own codecs read before the refusal.
+    [Theory]
+    [InlineData("png")]
+    [InlineData("jpeg")]
+    [InlineData("webp")]
+    [InlineData("tiff")]
+    public void A_refusal_reads_no_pixel_data(string formatId)
+    {
+        CodecRegistry codecs = CodecRegistry.CreateDefault();
+        using var picture = Darkraise.Imaging.Pixels.PixelBuffer.Allocate(
+            1024,
+            1024,
+            formatId == "webp" ? PixelFormat.Rgba8 : PixelFormat.Rgb8
+        );
+        new Random(5).NextBytes(picture.GetPlane(0).Span);
+        using var file = new MemoryStream();
+        codecs.Find(formatId, CodecCapabilities.Encode)!.Encode([new EncodeFrame(picture)], file, new EncoderOptions(), default);
+        using var source = new RecordingByteSource(ByteSource.FromMemory(file.ToArray()));
+        var request = new ServeRequest { Outputs = [WebP(1024)], MemoryBudget = 1_048_576 };
+
+        Assert.Throws<ImageLimitExceededException>(() => ImageServer.Serve(source, request, codecs));
+
+        long read = source.Reads.Sum(r => (long)r.Count);
+        Assert.True(read < file.Length / 4, $"{read} bytes were asked for of the file's {file.Length}");
+    }
+
     [Theory]
     [InlineData(2_000_000_000, 2_000_000_000, ResampleFilter.Nearest)]
     [InlineData(1, 59_000_000, ResampleFilter.Lanczos3)]
@@ -150,6 +205,74 @@ public sealed class ServeBudgetTests
         Assert.Contains($"share of {share} bytes", error.Message, StringComparison.Ordinal);
         Assert.Contains($"memory budget is {request.MemoryBudget} bytes", error.Message, StringComparison.Ordinal);
         Assert.Contains($"reserved {reservation.Total}", error.Message, StringComparison.Ordinal);
+    }
+
+    // An A4 page of 600 dpi under a region whose first adaptive pixel is moved: 179 million units of decoding, one a
+    // pixel of the page and four of the region, and 8.7 MB of memory for the two bitmaps.
+    [Fact]
+    public void A_decoder_that_counts_its_work_gets_its_share_in_units()
+    {
+        const uint width = 4960;
+        const uint height = 7016;
+        using IByteSource source = ByteSource.FromMemory(
+            Jbig2TestStream.File(
+                Jbig2TestStream.PageInformation(0, 1, width, height),
+                Jbig2TestStream.Segment(
+                    1,
+                    38,
+                    1,
+                    [],
+                    Jbig2TestStream.Region(width, height, 0, 0, Jbig2TestStream.Or),
+                    [0, 3, 0xFF, 0xFD, 0xFF, 2, 0xFE, 0xFD, 0xFE],
+                    [0]
+                )
+            )
+        );
+        var output = new ServeOutput
+        {
+            Destination = Stream.Null,
+            FormatId = "png",
+            Size = new SizeI(100, 100),
+        };
+        CodecRegistry codecs = CodecRegistry.CreateDefault();
+
+        ServedImage served = Assert.Single(Serve(32).Outputs);
+        var error = Assert.Throws<ImageLimitExceededException>(() => Serve(16));
+
+        Assert.Equal(new SizeI(71, 100), served.Size);
+        ImageInfo info = codecs.Identify(source);
+        ServeRequest request = Request(16);
+        BudgetReservation reservation = ServeBudget.Reserve(
+            ServePlanner.Plan(info, request, codecs),
+            info,
+            source.Length,
+            request
+        );
+        Assert.Contains(
+            $"share of {reservation.DecoderShare} bytes ({8 * reservation.DecoderShare} units of decoding): the memory budget",
+            error.Message,
+            StringComparison.Ordinal
+        );
+
+        ServeRequest Request(long mebibytes) => new() { Outputs = [output], MemoryBudget = mebibytes * 1024 * 1024 };
+        ServeResult Serve(long mebibytes) => ImageServer.Serve(source, Request(mebibytes), codecs);
+    }
+
+    // A host's codec counts bytes, as DecodeLimits says, whatever the framework's own codec of its format counts.
+    [Fact]
+    public void A_hosts_codec_of_a_format_that_counts_its_work_gets_its_share_in_bytes()
+    {
+        var codec = new FakeCodec(1000, 800) { Id = "jbig2", Need = long.MaxValue };
+        CodecRegistry codecs = codec.Registry();
+        using IByteSource source = FakeCodec.Source();
+        var request = new ServeRequest { Outputs = [WebP(256)], MemoryBudget = 64L * 1024 * 1024 };
+
+        var error = Assert.Throws<ImageLimitExceededException>(() => ImageServer.Serve(source, request, codecs));
+
+        ImageInfo info = codec.Info();
+        long share = ServeBudget.Reserve(ServePlanner.Plan(info, request, codecs), info, source.Length, request).DecoderShare;
+        Assert.Equal(share, codec.SeenDecompressedBytes);
+        Assert.Contains($"share of {share} bytes: the memory budget", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -207,7 +330,8 @@ public sealed class ServeBudgetTests
             var measured = new DecoderAllowance(
                 row!["fixedBytes"]!.GetValue<long>(),
                 row["rowMultiple"]!.GetValue<int>(),
-                row["divisor"]!.GetValue<int>()
+                row["divisor"]!.GetValue<int>(),
+                row["unitsPerByte"]?.GetValue<int>() ?? 1
             );
             Assert.Equal(measured, ServingDecoderTable.For(id));
             fixedMax = Math.Max(fixedMax, measured.FixedBytes);
@@ -224,6 +348,43 @@ public sealed class ServeBudgetTests
     {
         Assert.Equal(new EncoderCost(16, 16), ServingEncoderTable.For("host-format", new EncoderOptions()));
     }
+
+    // Alpha is a second picture of the colour's size, so whichever quality is higher sets the row.
+    [Theory]
+    [InlineData(40, null, 17.5, 1.5)]
+    [InlineData(40, 60, 19, 3)]
+    [InlineData(40, 100, 19.25, 3.5)]
+    [InlineData(100, 40, 19.25, 3.5)]
+    public void The_better_quality_of_a_heic_sets_its_cost(int quality, int? alphaQuality, double working, double encoded) =>
+        Assert.Equal(
+            new EncoderCost(working, encoded),
+            ServingEncoderTable.For("heic", new HeicEncoderOptions { Quality = quality, AlphaQuality = alphaQuality })
+        );
+
+    public static TheoryData<string, EncoderOptions, long> CodedPixels() =>
+        new()
+        {
+            { "heic", new EncoderOptions(), 24 * 8 },
+            { "avif", new EncoderOptions(), 24 * 8 },
+            { "jpeg", new EncoderOptions(), 32 * 16 },
+            {
+                "jpeg",
+                new JpegEncoderOptions { Subsampling = ChromaSubsampling.Y422 },
+                32 * 16
+            },
+            {
+                "jpeg",
+                new JpegEncoderOptions { Subsampling = ChromaSubsampling.Y444 },
+                24 * 8
+            },
+            { "webp", new EncoderOptions(), 17 * 3 },
+            { "host-format", new EncoderOptions(), 17 * 3 },
+        };
+
+    [Theory]
+    [MemberData(nameof(CodedPixels))]
+    public void An_encoder_is_reserved_the_blocks_it_codes(string format, EncoderOptions options, long expected) =>
+        Assert.Equal(expected, ServingEncoderTable.CodedPixels(format, options, new SizeI(17, 3)));
 
     [Theory]
     [InlineData(3000, 2000, 1024, 683, ResampleFilter.Lanczos3, false)]
@@ -299,11 +460,12 @@ public sealed class ServeBudgetTests
     }
 
     // The heap is the test host's too: what the host keeps during a measure, up to about 110 KiB, adds to the peak and
-    // never takes from it, so a peak over the bound is measured again and the least of five judges the bound.
+    // never takes from it: the median of five judges the bound, with that much slack.
     private static void AssertCovers(long bound, Func<LiveBytesMeter, long> measure)
     {
-        long least = long.MaxValue;
-        for (int attempt = 0; attempt < 5 && least > bound; attempt++)
+        const long hostSlack = 128 * 1024;
+        long[] peaks = new long[5];
+        for (int attempt = 0; attempt < peaks.Length; attempt++)
         {
             // A tick of bound / 32 samples while the sink's buffers are live; the suite's 256 MiB budget ticked every
             // 8 MiB, coarser than the buffers checked, so whether a sample landed depended on timing.
@@ -311,10 +473,12 @@ public sealed class ServeBudgetTests
             long peak = measure(meter);
             Assert.Null(meter.UnknownPoolOn(Environment.CurrentManagedThreadId));
             Assert.True(peak > 0, "the meter saw nothing");
-            least = Math.Min(least, peak);
+            peaks[attempt] = peak;
         }
 
-        Assert.True(bound >= least, $"bound {bound} is below the least of five measures, {least}");
+        Array.Sort(peaks);
+        long median = peaks[peaks.Length / 2];
+        Assert.True(bound + hostSlack >= median, $"bound {bound} is below the median of five measures, {median}");
     }
 
     private static long RoundUpToChunk(long bytes) =>
@@ -342,6 +506,7 @@ public sealed class ServeBudgetTests
         public const string FramesMessage = "The fake file has more frames than the limit of 10000.";
         private static readonly byte[] Header = "FAKE"u8.ToArray();
 
+        public string Id { get; init; } = "fake";
         public long Need { get; init; }
         public bool RefuseOtherCap { get; init; }
         public int Identifies { get; private set; }
@@ -349,7 +514,7 @@ public sealed class ServeBudgetTests
         public long SeenDecompressedBytes { get; private set; }
         public long SeenMetadataBytes { get; private set; }
 
-        public ImageFormatInfo Format { get; } = new("fake", "Fake", ["image/x-fake"], [".fake"]);
+        public ImageFormatInfo Format => new(Id, "Fake", ["image/x-fake"], [".fake"]);
         public CodecCapabilities Capabilities => CodecCapabilities.Decode;
         public IReadOnlyList<PixelFormat> EncodeFormats => [];
         public MetadataSupport MetadataSupport => MetadataSupport.None;
@@ -397,7 +562,7 @@ public sealed class ServeBudgetTests
         public ImageInfo Info() =>
             new()
             {
-                FormatId = "fake",
+                FormatId = Id,
                 Width = width,
                 Height = height,
                 PixelFormat = PixelFormat.Rgba8,

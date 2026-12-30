@@ -23,6 +23,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "jpeg-decode",
         "jxl-decode",
         "jxl-jbrd",
+        "jxl-encode",
         "gif-decode",
         "dds-decode",
         "webp-decode",
@@ -71,18 +72,54 @@ public sealed class FuzzHarnessAcceptanceTests
         "avif-decode",
         "av1-frame",
         "heic-decode",
+        "heic-encode",
         "hevc-stream",
         "font-sfnt",
         "font-woff2",
         "font-charstrings",
+        "font-subset",
         "html-parse",
         "css-parse",
         "web-layout",
+        "graphics-canvas",
+        "graphics-glyphs",
+        "svg-draw",
+        "pdf-read",
+        "pdf-draw",
+        "pdf-signature",
+        "book-read",
+        "book-pages",
+        "archive-read",
+        "kindle-read",
+        "djvu-read",
+        "markdown-read",
+        "office-read",
+        "ocr-read",
+        "media-read",
+        "audio-tags",
+        "sound-decode",
+        "video-decode",
         "js-parse",
         "text-shaping",
         "text-paragraph",
         "tiff-decode",
         "ccitt-fax",
+        "jbig2-decode",
+        "raw-dng",
+        "raw-lossless-jpeg",
+        "raw-canon",
+        "raw-crx",
+        "raw-nikon-sony",
+        "raw-fujifilm",
+        "raw-compact",
+        "raw-medium",
+        "raw-vc5",
+        "raw-legacy",
+        "raw-x3f",
+        "jpeg2000-decode",
+        "psd-read",
+        "dfp-read",
+        "dcp-read",
         "remote-connections-proxies",
         "remote-ssh-keys-public",
         "remote-ssh-keys-private",
@@ -179,11 +216,39 @@ public sealed class FuzzHarnessAcceptanceTests
                 continue;
             }
 
+            // The raw targets instrument the raw decoder, and raw-dng the codecs it calls too; RawDngTargetTests and
+            // RawLosslessJpegTargetTests pin the rest.
+            if (id is "raw-dng" or "raw-lossless-jpeg")
+            {
+                string[] codecs = ["Darkraise.Imaging.Codecs", "Darkraise.Imaging.Pixels", "Darkraise.IO"];
+                Assert.Equal(["Darkraise.Imaging.Formats.Raw", .. id == "raw-dng" ? codecs : []], prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The targets of the makers' raw files instrument the raw decoder and its containers; RawVendorTargetsTests pins
+            // the rest.
+            if (id.StartsWith("raw-", StringComparison.Ordinal))
+            {
+                Assert.Equal(["Darkraise.Imaging.Formats.Raw", "Darkraise.IO"], prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
             // The model reader targets instrument the model module; GltfReadTargetTests, ObjReadTargetTests and
             // FbxReadTargetTests pin the rest.
             if (id is "gltf-read" or "obj-read" or "fbx-read")
             {
                 Assert.Equal(new[] { "Darkraise.Models" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The document format targets instrument the readers, and dcp-read the containers too; FormatReadTargetTests pins
+            // the rest.
+            if (id is "psd-read" or "dfp-read" or "dcp-read")
+            {
+                Assert.Equal(["Darkraise.Imaging.Formats", .. id == "dcp-read" ? new[] { "Darkraise.IO" } : []], prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }
@@ -221,6 +286,130 @@ public sealed class FuzzHarnessAcceptanceTests
                 continue;
             }
 
+            // PdfReadTargetTests, PdfDrawTargetTests and PdfSignatureTargetTests pin the rest of them.
+            if (id is "pdf-read" or "pdf-draw" or "pdf-signature")
+            {
+                Assert.Equal(new[] { "Darkraise.Pdf" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // BookReadTargetTests pins the rest of it.
+            if (id is "book-read")
+            {
+                Assert.Equal(new[] { "Darkraise.Documents" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // BookPagesTargetTests pins the rest of it.
+            if (id is "book-pages")
+            {
+                Assert.Equal(
+                    new[]
+                    {
+                        "Darkraise.Documents.Rendering",
+                        "Darkraise.Documents.Conversion",
+                        "Darkraise.Layout",
+                        "Darkraise.Text.Hyphenation",
+                    },
+                    prefixes
+                );
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // ArchiveReadTargetTests pins the rest of it.
+            if (id is "archive-read")
+            {
+                Assert.Equal(new[] { "Darkraise.Archives", "Darkraise.Documents.Comics" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // KindleReadTargetTests pins the rest of it.
+            if (id is "kindle-read")
+            {
+                Assert.Equal(new[] { "Darkraise.Documents.Kindle" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // MarkdownReadTargetTests pins the rest of it.
+            if (id is "markdown-read")
+            {
+                Assert.Equal(new[] { "Darkraise.Documents.Markdown", "Darkraise.Text.Html.Sanitizing" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // AudioTagsTargetTests pins the rest of it.
+            if (id is "audio-tags")
+            {
+                Assert.Equal(new[] { "Darkraise.Audio" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // OcrReadTargetTests pins the rest of it.
+            if (id is "ocr-read")
+            {
+                Assert.Equal(new[] { "Darkraise.Ocr" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // SoundDecodeTargetTests pins the rest of it.
+            if (id is "sound-decode")
+            {
+                Assert.Equal(new[] { "Darkraise.Audio" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // VideoDecodeTargetTests pins the rest of it.
+            if (id is "video-decode")
+            {
+                Assert.Equal(
+                    new[] { "Darkraise.Video", "Darkraise.Imaging.Codecs.Avif.Av1", "Darkraise.Imaging.Codecs.Heic.Hevc" },
+                    prefixes
+                );
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // MediaReadTargetTests pins the rest of it.
+            if (id is "media-read")
+            {
+                Assert.Equal(new[] { "Darkraise.Media" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // OfficeReadTargetTests pins the rest of it.
+            if (id is "office-read")
+            {
+                Assert.Equal(new[] { "Darkraise.Documents.Office" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // DjvuReadTargetTests pins the rest of it.
+            if (id is "djvu-read")
+            {
+                Assert.Equal(new[] { "Darkraise.Documents.Djvu" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // SvgDrawTargetTests pins the rest of it.
+            if (id is "svg-draw")
+            {
+                Assert.Equal(new[] { "Darkraise.Graphics.Svg" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
             // The Unity target instruments the asset module; UnityMetaTargetTests pins the rest.
             if (id is "unity-meta")
             {
@@ -229,10 +418,12 @@ public sealed class FuzzHarnessAcceptanceTests
                 continue;
             }
 
-            // The audio decoder targets instrument the audio module; AudioDecodeTargetTests pins the rest.
+            // The audio decoder targets instrument the audio module, and Vorbis the container it comes in too;
+            // AudioDecodeTargetTests pins the rest.
             if (id is "wav-decode" or "vorbis-decode")
             {
-                Assert.Equal(new[] { "Darkraise.Audio" }, prefixes);
+                string[] expected = id == "wav-decode" ? ["Darkraise.Audio"] : ["Darkraise.Audio", "Darkraise.Media"];
+                Assert.Equal(expected, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }
@@ -312,7 +503,7 @@ public sealed class FuzzHarnessAcceptanceTests
             }
 
             // The font targets instrument the font module; FontTargetTests pins the rest of them.
-            if (id.StartsWith("font-", StringComparison.Ordinal))
+            if (id != "font-subset" && id.StartsWith("font-", StringComparison.Ordinal))
             {
                 Assert.Equal(new[] { "Darkraise.Text.Fonts" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
@@ -357,6 +548,33 @@ public sealed class FuzzHarnessAcceptanceTests
                 continue;
             }
 
+            // CanvasTargetTests pins the rest of it.
+            if (id == "graphics-canvas")
+            {
+                Assert.Equal(new[] { "Darkraise.Graphics" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // FontSubsetTargetTests pins the rest of it.
+            if (id == "font-subset")
+            {
+                Assert.Equal(new[] { "Darkraise.Text.Fonts.Subsetting" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // GlyphsTargetTests pins the rest of it.
+            if (id == "graphics-glyphs")
+            {
+                Assert.Equal(
+                    new[] { "Darkraise.Graphics.Text", "Darkraise.Text.Fonts.Bitmaps", "Darkraise.Text.Fonts.Color" },
+                    prefixes
+                );
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
             // The web targets instrument the HTML parser, the CSS module, layout and the script front end;
             // HtmlParseTargetTests, CssParseTargetTests, WebLayoutTargetTests and JsParseTargetTests pin the rest.
             if (id is "html-parse" or "css-parse" or "web-layout" or "js-parse")
@@ -378,8 +596,8 @@ public sealed class FuzzHarnessAcceptanceTests
             Assert.Equal(new[] { "Darkraise.Imaging.Codecs", "Darkraise.Imaging.Pixels", "Darkraise.IO" }, prefixes);
 
             // JpegDecodeTargetTests, GifDecodeTargetTests, WebPDecodeTargetTests, SimpleDecodeTargetTests and
-            // DdsDecodeTargetTests, AvifEncodeTargetTests and the JPEG XL, AVIF, HEIC and TIFF target tests pin the
-            // rest of those targets.
+            // DdsDecodeTargetTests, AvifEncodeTargetTests and the JPEG XL, AVIF, HEIC, TIFF, JBIG2 and JPEG 2000 target
+            // tests pin the rest of those targets.
             if (
                 id
                 is "jpeg-decode"
@@ -394,9 +612,13 @@ public sealed class FuzzHarnessAcceptanceTests
                     or "avif-encode"
                     or "jxl-decode"
                     or "jxl-jbrd"
+                    or "jxl-encode"
                     or "avif-decode"
                     or "heic-decode"
+                    or "heic-encode"
                     or "tiff-decode"
+                    or "jbig2-decode"
+                    or "jpeg2000-decode"
             )
             {
                 Assert.False(item.GetProperty("selfTest").GetBoolean());

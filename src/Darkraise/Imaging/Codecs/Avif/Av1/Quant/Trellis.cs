@@ -272,7 +272,8 @@ internal static class Trellis
         int dc = qcoeffs[pos];
         int dcLevel = Math.Abs(dc);
         cost += costs.Base[
-            CoefficientWriter.NzMapContext(levels, pos, block.Bhl, txSize, block.Class) * TxbCosts.BaseWidth + Math.Min(dcLevel, 3)
+            CoefficientWriter.NzMapContext(levels, pos, block.Bhl, txSize, block.Class) * TxbCosts.BaseWidth
+                + Math.Min(dcLevel, 3)
         ];
         if (dcLevel != 0)
         {

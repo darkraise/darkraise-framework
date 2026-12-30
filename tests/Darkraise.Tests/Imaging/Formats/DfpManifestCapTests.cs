@@ -110,7 +110,7 @@ public sealed class DfpManifestCapTests
                 {
                     ["startUtf16"] = 0,
                     ["lengthUtf16"] = 1,
-                    ["overrides"] = null,
+                    ["overrides"] = new JsonObject(),
                 }
             );
         return AssertInjectedNodeRejected(

@@ -24,6 +24,7 @@ internal sealed record HevcDepthRepresentation(
 // sei_rbsp(), 7.3.2.4, and sei_message(), 7.3.5. Messages other than the two above are skipped by their size.
 internal static class HevcSei
 {
+    private const int RecoveryPoint = 6;
     private const int DecodedPictureHash = 132;
     private const int DepthRepresentationInfo = 177;
 
@@ -54,6 +55,23 @@ internal static class HevcSei
         } while (reader.MoreRbspData());
 
         return (hash, depth);
+    }
+
+    // recovery_poc_cnt, D.2.8: how much later in the order of output all is right when decoding begins at this picture; null
+    // when nothing is said of it.
+    internal static int? ReadRecovery(HevcNalUnit unit)
+    {
+        var reader = new HevcBitReader(unit.Rbsp, null);
+        do
+        {
+            long type = ReadVariable(ref reader, "last_payload_type_byte");
+            long size = ReadVariable(ref reader, "last_payload_size_byte");
+            if (type == RecoveryPoint)
+                return reader.Se("recovery_poc_cnt");
+            reader.SkipBits(size * 8);
+        } while (reader.MoreRbspData());
+
+        return null;
     }
 
     // The ff_byte run and its last byte, (7-41).

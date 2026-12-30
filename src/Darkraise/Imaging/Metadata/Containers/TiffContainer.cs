@@ -140,7 +140,17 @@ internal sealed class TiffContainer : IMetadataContainer
         }
 
         target = WithBlocks(target, file, edit, source, options, warnings);
-        TiffAppendWriter.Write(source, file, target, output, options.Limits, warnings, cancellationToken);
+        TiffAppendWriter.Write(
+            source,
+            file,
+            target,
+            edit.Exif.Action,
+            edit.RemovedPointers ?? new HashSet<ushort>(),
+            output,
+            options.Limits,
+            warnings,
+            cancellationToken
+        );
         return outcome;
     }
 
@@ -648,8 +658,8 @@ internal sealed class TiffContainer : IMetadataContainer
             Fill(camera.Ifd0, raw.Ifd0)!,
             camera.Ifd1 ?? raw.Ifd1,
             Fill(camera.ExifIfd, raw.ExifIfd),
-            camera.Gps ?? raw.Gps,
-            camera.Interop ?? raw.Interop,
+            Fill(camera.Gps, raw.Gps),
+            Fill(camera.Interop, raw.Interop),
             raw.SubIfds,
             camera.MakerNote ?? raw.MakerNote,
             camera.IsIncomplete || raw.IsIncomplete,

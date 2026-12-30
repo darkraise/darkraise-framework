@@ -126,8 +126,25 @@ public sealed class ControlProviderTests : IDisposable
     {
         var window = Open(panel =>
         {
-            panel.Add(new NotificationCard { AutomationId = "message-only", Message = "Repaired 2 books", Width = 200, Height = 40 });
-            panel.Add(new NotificationCard { AutomationId = "titled", Title = "Saved", Message = "3 books written", Width = 200, Height = 60 });
+            panel.Add(
+                new NotificationCard
+                {
+                    AutomationId = "message-only",
+                    Message = "Repaired 2 books",
+                    Width = 200,
+                    Height = 40,
+                }
+            );
+            panel.Add(
+                new NotificationCard
+                {
+                    AutomationId = "titled",
+                    Title = "Saved",
+                    Message = "3 books written",
+                    Width = 200,
+                    Height = 60,
+                }
+            );
         });
         var root = _client.ElementFromHandle(window.Handle);
 

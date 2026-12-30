@@ -23,7 +23,7 @@ public sealed class SvgPreviewProviderTests : IDisposable
     {
         var entry = new AssetEntry(name, name, AssetKind.Image, 0, default);
 
-        Assert.Equal(expected, new SvgPreviewProvider(null).CanPreview(entry));
+        Assert.Equal(expected, new SvgPreviewProvider().CanPreview(entry));
     }
 
     [Fact]
@@ -35,13 +35,16 @@ public sealed class SvgPreviewProviderTests : IDisposable
     }
 
     [Fact]
-    public void WithoutARasterizer_APreviewFails_SayingSo()
+    public void WithoutARasterizer_TheFrameworksOwnDraws()
     {
-        AssetEntry entry = WriteSvg("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"4\"/>");
+        AssetEntry entry = WriteSvg(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"2\"><rect width=\"4\" height=\"2\" fill=\"red\"/></svg>"
+        );
 
-        var failure = Assert.Throws<FileFormatException>(() => new SvgPreviewProvider(null).CreatePreview(entry, 64));
+        using PixelBuffer preview = new SvgPreviewProvider().CreatePreview(entry, 64);
 
-        Assert.Equal(SvgPreviewProvider.NoRasterizerMessage, failure.Message);
+        Assert.Equal((64, 32), (preview.Width, preview.Height));
+        Assert.Equal<byte>([0, 0, 255, 255], preview.GetRow(0, 16).Slice(32 * 4, 4).ToArray());
     }
 
     [Fact]

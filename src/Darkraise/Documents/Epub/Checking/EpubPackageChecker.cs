@@ -174,7 +174,15 @@ public sealed class EpubPackageChecker
             isWrapped,
             false,
             null,
-            [new EpubCheckFinding(EpubCheckCodes.ArchiveUnreadable, EpubCheckSeverity.Error, location, message, EpubCheckContext.NoData)],
+            [
+                new EpubCheckFinding(
+                    EpubCheckCodes.ArchiveUnreadable,
+                    EpubCheckSeverity.Error,
+                    location,
+                    message,
+                    EpubCheckContext.NoData
+                ),
+            ],
             []
         );
 

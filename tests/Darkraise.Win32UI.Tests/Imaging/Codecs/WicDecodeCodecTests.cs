@@ -126,6 +126,25 @@ public sealed class WicDecodeCodecTests
     }
 
     [Fact]
+    public void MetadataPastTheLimit_IsRefused()
+    {
+        IByteSource tagged = Source(WithBlocks(WicEncoded(Wic.ContainerFormatJpeg)));
+
+        Assert.Throws<ImageLimitExceededException>(() =>
+            WicRegistry().Identify(tagged, new DecodeLimits { MaxMetadataBytes = 16 }, cancellationToken: Ct)
+        );
+    }
+
+    [Fact]
+    public void ATiffDirectoryPastTheMetadataLimit_IsLeftOut()
+    {
+        IByteSource tiff = Source(WicEncoded(Wic.ContainerFormatTiff));
+        Assert.NotNull(WicRegistry().Identify(tiff, cancellationToken: Ct).Exif);
+
+        Assert.Null(WicRegistry().Identify(tiff, new DecodeLimits { MaxMetadataBytes = 16 }, cancellationToken: Ct).Exif);
+    }
+
+    [Fact]
     public void OnlyFrameZero_Decodes()
     {
         byte[] gif = Gif(3);

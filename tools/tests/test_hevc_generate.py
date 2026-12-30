@@ -499,7 +499,17 @@ class JctvcCommittedTests(unittest.TestCase):
                          "TComSlice.cpp:912: Void f(): Assertion `a' failed.")
 
 
+def photographs_fetched():
+    """False on a checkout that holds the benchmark photographs as Git LFS pointers."""
+    try:
+        g.read_png(os.path.join(g.KODAK, "kodim23.png"))
+        return True
+    except g.CorpusError:
+        return False
+
+
 @unittest.skipUnless(references_built(), "hevc_build.py's references are not built")
+@unittest.skipUnless(photographs_fetched(), "the benchmark photographs are Git LFS pointers")
 class ReferenceTests(unittest.TestCase):
     def test_a_case_encodes_decodes_and_rewrites(self):
         tools = g.Tools(hevc_build.load_pins())

@@ -47,7 +47,8 @@ internal static class EpubNavigation
                 previous.Next = chapter;
             }
 
-            var link = listItem.Element(ns + NavElements.A);
+            // A heading without a link still has the entries under it.
+            var link = listItem.Element(ns + NavElements.A) ?? listItem.Element(ns + NavElements.Span);
             if (link != null)
             {
                 chapter.Id = link.Attribute("id")?.Value;

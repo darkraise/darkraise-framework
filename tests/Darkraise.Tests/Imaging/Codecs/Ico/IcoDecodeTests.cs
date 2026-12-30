@@ -454,6 +454,38 @@ public sealed class IcoDecodeTests
         Assert.Equal(alone.GetType(), Record.Exception(() => Decode(file, frame: 1))?.GetType());
     }
 
+    // The icon carries no metadata, so a profile inside an entry's PNG is neither inflated nor held to a limit.
+    [Fact]
+    public void Metadata_of_a_png_entry_is_not_read()
+    {
+        byte[] png = PngWithProfile(5000);
+        DecodeLimits limits = DecodeLimits.Default with { MaxMetadataBytes = 1000 };
+        using IByteSource alone = ByteSource.FromMemory(png);
+        Assert.Throws<ImageLimitExceededException>(() =>
+            new PngCodec().Decode(alone, new DecodeRequest { Limits = limits }, new MemoryPixelSink(), default)
+        );
+
+        byte[] file = IcoFiles.Icon(new IcoFiles.Image(png, 4, 4, 1, 32));
+
+        Assert.Equal(4, Decode(file, frame: 0, limits: limits).Sink.RowsWritten);
+    }
+
+    // A 4x4 PNG whose profile of random bytes makes it a little larger than profileBytes.
+    private static byte[] PngWithProfile(int profileBytes)
+    {
+        using var pixels = Darkraise.Imaging.Pixels.PixelBuffer.Allocate(4, 4, PixelFormat.Rgba8);
+        byte[] profile = new byte[profileBytes];
+        new Random(1).NextBytes(profile);
+        using var stream = new MemoryStream();
+        new PngCodec().Encode(
+            [new EncodeFrame(pixels)],
+            stream,
+            new PngEncoderOptions { Metadata = new ImageMetadata(profile, null, null) },
+            default
+        );
+        return stream.ToArray();
+    }
+
     [Fact]
     public void Delivered_bytes_are_charged_across_frames()
     {

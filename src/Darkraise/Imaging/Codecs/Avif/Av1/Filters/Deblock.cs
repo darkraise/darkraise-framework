@@ -17,6 +17,9 @@ namespace Darkraise.Imaging.Codecs.Avif.Av1.Filters;
 internal readonly record struct LoopFilterLevels(int Luma0, int Luma1, int U, int V, int Sharpness)
 {
     internal bool FiltersLuma => Luma0 != 0 || Luma1 != 0;
+
+    // mode_ref_delta_enabled 0: no block's level differs from the frame's.
+    internal bool HasNoDeltas { get; init; }
 }
 
 // The block size and luma transform size of every 4x4 unit of the frame (the mi grid's fields deblocking reads). A
@@ -32,6 +35,7 @@ internal sealed class DeblockGrid
     private readonly TxSize[] _txSizes;
     private readonly byte[]? _levels;
     private readonly bool[]? _lossless;
+    private readonly bool[]? _isWhole;
 
     internal DeblockGrid(int miRows, int miCols, bool blockLevels = false)
     {
@@ -44,6 +48,7 @@ internal sealed class DeblockGrid
         {
             _levels = AllocationHook.Allocate<byte>(units * LevelsPerUnit);
             _lossless = AllocationHook.Allocate<bool>(units);
+            _isWhole = AllocationHook.Allocate<bool>(units);
         }
     }
 
@@ -53,10 +58,18 @@ internal sealed class DeblockGrid
 
     internal bool HasBlockLevels => _levels is not null;
 
-    internal void Record(int r, int c, BlockSize size, TxSize txSize) => Record(r, c, size, txSize, false, default);
+    internal void Record(int r, int c, BlockSize size, TxSize txSize) => Record(r, c, size, txSize, false, false, default);
 
-    // levels holds the block's six levels, plane * 2 + direction (0 vertical edges, 1 horizontal).
-    internal void Record(int r, int c, BlockSize size, TxSize txSize, bool lossless, ReadOnlySpan<byte> levels)
+    // The luma transform of one unit of a block recorded before, where they differ.
+    internal void Record(int r, int c, TxSize txSize)
+    {
+        if (r < _miRows && c < _miCols)
+            _txSizes[r * _miCols + c] = txSize;
+    }
+
+    // levels holds the block's six levels, plane * 2 + direction (0 vertical edges, 1 horizontal). isWhole says that
+    // nothing was added to its prediction from another frame, so that it has no edges inside.
+    internal void Record(int r, int c, BlockSize size, TxSize txSize, bool lossless, bool isWhole, ReadOnlySpan<byte> levels)
     {
         int rows = Math.Min(BlockSizes.MiHeight(size), _miRows - r);
         int cols = Math.Min(BlockSizes.MiWidth(size), _miCols - c);
@@ -68,6 +81,7 @@ internal sealed class DeblockGrid
             if (_levels is null)
                 continue;
             _lossless.AsSpan(at, cols).Fill(lossless);
+            _isWhole.AsSpan(at, cols).Fill(isWhole);
             for (int x = 0; x < cols; x++)
                 levels.CopyTo(_levels.AsSpan((at + x) * LevelsPerUnit, LevelsPerUnit));
         }
@@ -79,15 +93,17 @@ internal sealed class DeblockGrid
 
     internal bool Lossless(int r, int c) => _lossless is not null && _lossless[r * _miCols + c];
 
+    internal bool IsWhole(int r, int c) => _isWhole is not null && _isWhole[r * _miCols + c];
+
     internal int Level(int r, int c, int plane, int direction) =>
         _levels![(r * _miCols + c) * LevelsPerUnit + plane * 2 + direction];
 }
 
-// The deblocking filter of an intra frame (av1_loop_filter_frame on one thread): superblock row by superblock row,
-// each plane's vertical edges and then its horizontal edges. Every block is intra, so none counts as skipped and every
-// transform edge is filtered, at the level of the block on its right or below, else of the block before it
-// (set_lpf_parameters). The grid's block levels give those levels; a grid without them gives each plane and direction
-// its one intra level.
+// The deblocking filter of a frame (av1_loop_filter_frame): on one thread superblock row by superblock row, each plane's
+// vertical edges and then its horizontal edges; on several, all vertical edges and then all horizontal ones. Every
+// transform edge is filtered, but those inside blocks that only move, at the level of the block on its right or below,
+// else of the block before it (set_lpf_parameters). The grid's block levels give those levels; a grid without them gives
+// each plane and direction its one intra level.
 internal static class Deblock
 {
     private const int MaxLoopFilter = 63;
@@ -132,19 +148,22 @@ internal static class Deblock
         };
         if (plane > 0 && level == 0)
             return 0;
-        return Math.Clamp(level + (1 << (level >> 5)), 0, MaxLoopFilter);
+        return levels.HasNoDeltas ? level : Math.Clamp(level + (1 << (level >> 5)), 0, MaxLoopFilter);
     }
 
-    // av1_get_filter_level for an intra block of segment segmentId with the frame's delta_lf values deltaLfFromBase and
-    // deltaLf (the four delta_lf_multi values): the frame's level plus the block's delta (delta_lf_present), its
-    // segment's ALT_LF feature, and the intra reference delta (mode_ref_delta_enabled), each clamped to 0 to 63.
+    // av1_get_filter_level for a block of segment segmentId with the frame's delta_lf values deltaLfFromBase and deltaLf
+    // (the four delta_lf_multi values): the frame's level plus the block's delta (delta_lf_present), its segment's
+    // ALT_LF feature, and the deltas of its reference and, from another frame, its mode (mode_ref_delta_enabled), each
+    // clamped to 0 to 63.
     internal static int FilterLevel(
         FrameHeader header,
         int segmentId,
         int deltaLfFromBase,
         ReadOnlySpan<int> deltaLf,
         int plane,
-        int direction
+        int direction,
+        int reference = 0,
+        bool isGlobal = false
     )
     {
         int index = plane * 2 + direction;
@@ -155,7 +174,13 @@ internal static class Deblock
         if (header.SegmentationEnabled && header.FeatureEnabled[segmentId, feature])
             level = Math.Clamp(level + header.FeatureData[segmentId, feature], 0, MaxLoopFilter);
         if (header.LoopFilterDeltaEnabled)
-            level = Math.Clamp(level + header.LoopFilterRefDeltas[0] * (1 << (level >> 5)), 0, MaxLoopFilter);
+        {
+            int delta = header.LoopFilterRefDeltas[reference];
+            if (reference > 0)
+                delta += header.LoopFilterModeDeltas[isGlobal ? 0 : 1];
+            level = Math.Clamp(level + delta * (1 << (level >> 5)), 0, MaxLoopFilter);
+        }
+
         return level;
     }
 
@@ -169,7 +194,8 @@ internal static class Deblock
         in LoopFilterLevels levels,
         int subX,
         int subY,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        int threads = 1
     )
     {
         if (!levels.FiltersLuma)
@@ -177,32 +203,106 @@ internal static class Deblock
         Span<int> limits = stackalloc int[3 * (MaxLoopFilter + 1)];
         for (int level = 0; level <= MaxLoopFilter; level++)
             (limits[3 * level], limits[3 * level + 1], limits[3 * level + 2]) = Limits(level, levels.Sharpness);
-        int row = 0;
-        for (int miRow = 0; miRow < grid.MiRows; miRow += SuperblockMi)
+        int rows = (grid.MiRows + SuperblockMi - 1) / SuperblockMi;
+        if (threads <= 1)
         {
-            RowHook?.Invoke(row++);
-            AvifCheckpoints.Check(AvifCheckpoint.Deblock, miRow, cancellationToken);
-            for (int p = 0; p < planes.Length; p++)
+            for (int row = 0; row < rows; row++)
             {
-                if ((p == 1 && levels.U == 0) || (p == 2 && levels.V == 0))
-                    continue;
-                int sx = p == 0 ? 0 : subX;
-                int sy = p == 0 ? 0 : subY;
-                for (int direction = 0; direction < 2; direction++)
+                RowHook?.Invoke(row);
+                AvifCheckpoints.Check(AvifCheckpoint.Deblock, row * SuperblockMi, cancellationToken);
+                for (int p = 0; p < planes.Length; p++)
                 {
-                    int uniform = grid.HasBlockLevels ? -1 : IntraLevel(levels, p, direction);
-                    if (uniform == 0)
-                        continue;
-                    var plane = new PlaneEdges(planes[p], widths[p], heights[p], grid, p, direction, uniform, sx, sy, limits);
-                    for (int miCol = 0; miCol < grid.MiCols; miCol += SuperblockMi)
-                    {
-                        if (direction == 0)
-                            plane.Vertical(miRow, miCol);
-                        else
-                            plane.Horizontal(miRow, miCol);
-                    }
+                    FilterRow(planes, widths, heights, grid, levels, subX, subY, limits, row * SuperblockMi, p, 0);
+                    FilterRow(planes, widths, heights, grid, levels, subX, subY, limits, row * SuperblockMi, p, 1);
                 }
             }
+
+            return;
+        }
+
+        // With every upright edge done, a row's lying edges need no other row.
+        int[] ownWidths = [.. widths];
+        int[] ownHeights = [.. heights];
+        int[] ownLimits = [.. limits];
+        LoopFilterLevels ownLevels = levels;
+        for (int direction = 0; direction < 2; direction++)
+        {
+            int way = direction;
+            Av1Rows.Run(
+                rows,
+                threads,
+                row =>
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    int miRow = row * SuperblockMi;
+                    for (int p = 0; p < planes.Length; p++)
+                        FilterRow(planes, ownWidths, ownHeights, grid, ownLevels, subX, subY, ownLimits, miRow, p, way);
+                }
+            );
+        }
+    }
+
+    // One plane alone at one level, for whoever looks for the best.
+    internal static void ApplyTo(
+        Av1Plane plane,
+        int index,
+        int width,
+        int height,
+        DeblockGrid grid,
+        int level,
+        int subX,
+        int subY,
+        int threads
+    )
+    {
+        var planes = new Av1Plane[index + 1];
+        planes[index] = plane;
+        var widths = new int[index + 1];
+        var heights = new int[index + 1];
+        (widths[index], heights[index]) = (width, height);
+        var limits = new int[3 * (MaxLoopFilter + 1)];
+        for (int i = 0; i <= MaxLoopFilter; i++)
+            (limits[3 * i], limits[3 * i + 1], limits[3 * i + 2]) = Limits(i, 0);
+        var levels = new LoopFilterLevels(level, level, level, level, Sharpness: 0) { HasNoDeltas = true };
+        for (int direction = 0; direction < 2; direction++)
+        {
+            int way = direction;
+            Av1Rows.Run(
+                (grid.MiRows + SuperblockMi - 1) / SuperblockMi,
+                threads,
+                row => FilterRow(planes, widths, heights, grid, levels, subX, subY, limits, row * SuperblockMi, index, way)
+            );
+        }
+    }
+
+    private static void FilterRow(
+        Av1Plane[] planes,
+        ReadOnlySpan<int> widths,
+        ReadOnlySpan<int> heights,
+        DeblockGrid grid,
+        in LoopFilterLevels levels,
+        int subX,
+        int subY,
+        ReadOnlySpan<int> limits,
+        int miRow,
+        int p,
+        int direction
+    )
+    {
+        if ((p == 1 && levels.U == 0) || (p == 2 && levels.V == 0))
+            return;
+        int uniform = grid.HasBlockLevels ? -1 : IntraLevel(levels, p, direction);
+        if (uniform == 0)
+            return;
+        int sx = p == 0 ? 0 : subX;
+        int sy = p == 0 ? 0 : subY;
+        var plane = new PlaneEdges(planes[p], widths[p], heights[p], grid, p, direction, uniform, sx, sy, limits);
+        for (int miCol = 0; miCol < grid.MiCols; miCol += SuperblockMi)
+        {
+            if (direction == 0)
+                plane.Vertical(miRow, miCol);
+            else
+                plane.Horizontal(miRow, miCol);
         }
     }
 
@@ -368,6 +468,14 @@ internal static class Deblock
             int previousLevel = LevelAt(previousRow, previousCol);
             if (level == 0 && previousLevel == 0)
                 return (ts, 0, 0);
+            if (grid.IsWhole(miRow, miCol) && grid.IsWhole(previousRow, previousCol))
+            {
+                BlockSize size = grid.Size(miRow, miCol);
+                int extent = vertical ? BlockSizes.Width(size) >> subX : BlockSizes.Height(size) >> subY;
+                if ((coord & (Math.Max(extent, 4) - 1)) != 0)
+                    return (ts, 0, 0);
+            }
+
             TxSize previous = TxSizeAt(previousRow, previousCol);
             int dim = vertical
                 ? Math.Min(Log2Units(TxSizes.Width(ts)), Log2Units(TxSizes.Width(previous)))
@@ -381,7 +489,7 @@ internal static class Deblock
 
         private int LevelAt(int miRow, int miCol) => uniform >= 0 ? uniform : grid.Level(miRow, miCol, index, direction);
 
-        // get_transform_size for an intra block: 4x4 in a lossless segment.
+        // get_transform_size: 4x4 in a lossless segment.
         private TxSize TxSizeAt(int miRow, int miCol) =>
             index == 0 ? grid.TxSize(miRow, miCol)
             : grid.Lossless(miRow, miCol) ? Transform.TxSize.Tx4x4

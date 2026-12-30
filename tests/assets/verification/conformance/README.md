@@ -125,6 +125,23 @@ streams; it takes a single uncompressed strip's byte count that is zero, too sma
 derives it, as for a missing one; it reads SampleFormat 4 as unsigned. No `decode` row is `pending`; a row was marked
 on the frozen register's TIFF row (`docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3`) until the codec read it.
 
+**JBIG2.** JBIG2 has two directories of values corpora: `jbig2` (gate `commit`, in LFS, 296 rows in 2 MB) and
+`jbig2-full` (gate `nightly`, storage `generated`, 45 files of 117 scanned pages). `tools/conformance/jbig2_generate.py`
+writes both. `jbig2` holds SerenityOS's JBIG2 test files (`suite-*`: every coding procedure, each file the same 399x400
+bitmap, and the datastream of T.88's Annex H), pages jbig2enc writes, files of `jbig2_writer.py` for what the suite
+leaves out (`generic-*`, `refine-*`, `halftone-*` and `text-*` at widths about a byte and with moved adaptive pixels,
+`clip-*` for regions past every side of the page under each operator, `operator*-not-overridden`, stripes, and pages out
+of order), thirteen images as a PDF holds them (`embedded-*`: a `.page` stream and, for five, a `.globals` one, both
+without a file header; three name another page in a segment, which decoders of a PDF pass over) and 29 files a decoder
+refuses. `jbig2-full` holds the UBC suite's and Apache PDFBox's scanned pages, which
+state no licence: `generate.py jbig2-full --materialize <dir>` fetches them by the pins of its `source.json`.
+A `cases.json` row lists each page's size and the SHA-256 of its packed rows, 1 black (the tolerance row
+`conformance/jbig2` is 0), and the page's `witnesses`: PDFium must reproduce every page, and the file's source bitmap,
+jbig2dec or poppler's `pdfimages` must agree. In the files where PDFium departs from T.88 the row's note says so, the
+page is the source bitmap and poppler must reproduce it. A `refuse` row names the failure instead (`malformed`,
+`unsupported` or `limit` at the default `DecodeLimits`). `Jbig2ConformanceTests` runs every row through the registry,
+and the embedded ones, which have no signature, through the decoder's internal entry.
+
 **TIFF encode.** `tiff-encode` (gate `commit`, LFS) is laid out as the simple formats' encode corpora are (below):
 `source.json` (the photograph's pin, and `referencePin` `tiff`, whose `libtiff` recipe builds the reader), `encode.json`
 and `sources/`, with no output stored. Its cases encode each of `TiffCodec`'s ten formats in each `TiffCompression`, the
@@ -133,6 +150,31 @@ photograph with an ICC profile in LZW and Deflate. `tiff_reference` must read ev
 message (no `diag` line) and give the managed decoder's pixels, and every case is exact. A Deflate case's `hashMode` is
 `inflated`: its hash is the SHA-256 of its strips inflated, in order, because zlib's output depends on the runtime; every
 other case hashes the file. `generate.py tiff-encode` writes the directory in place, through `simple-encode-host`.
+
+**JPEG 2000.** JPEG 2000 has three directories: `jpeg2000` and `jpeg2000-encode` (gate `commit`, in LFS) and
+`jpeg2000-t803` (gate `nightly`, storage `generated`). `tools/conformance/jpeg2000_build.py` builds the references at the
+pins of `jpeg2000/source.json`: OpenJPEG 2.5.4 as `opj_compress`, `opj_decompress` and `jpeg2000_reference` (from
+`jpeg2000_reference.c`), and OpenJPH 0.33.0 as `ojph_compress`, which writes the high throughput cases. It compiles
+OpenJPEG without the `-ffast-math` its own CMake sets, so its lossy samples and files do not depend on the compiler or
+the instruction set, and the codec is held to them exactly (tolerance 0). `tools/conformance/jpeg2000_generate.py`
+writes all three; `generate.py jpeg2000`, `jpeg2000-encode` and `jpeg2000-t803` call it.
+
+`jpeg2000` holds 193 rows made from seeded pictures, 181 that decode and 12 that are refused, with two files beside the
+manifest: `components.json` (265 decodes to integer planes: whole, reduced, windowed and with the palette unapplied, a
+SHA-256 per component, and 66 reduced decodes as pixels) and `vectors.json` (313 single code-blocks and wavelet planes,
+recorded from OpenJPEG's own calls). A file is damaged, refused or given an unusual marker by editing the encoder's
+output. Two kinds of case are not what one tool wrote or read alone: no free encoder writes high throughput refinement
+passes, so the generator adds seeded ones to OpenJPH's streams (`refined`), and OpenJPEG leaves high throughput blocks
+out of a windowed decode, so the expected window is cut from its whole decode, which the other cases' windows must equal.
+
+`jpeg2000-encode` has no output stored: `encode.json` gives 88 sets of `opj_compress` arguments over the eight pictures of
+`sources/` and the SHA-256 of the file each must give.
+
+`jpeg2000-t803` is the 57 codestreams of ITU-T T.803 in OpenJPEG's test data and 4 high throughput ones, pinned file by
+file in its `source.json`. Their notice allows conformance testing and nothing else, so no file of it, and no picture
+decoded from one, is committed or uploaded: `.gitignore` leaves `cases/` and `references/` out, and the manifest holds
+hashes. Given the standard's own reference pictures (`--t803 <cases> --baseline <references>`) the generator also checks
+OpenJPEG against the class 1 limits of T.803.
 
 **glTF.** `gltf` is the model reader's set, not an image corpus: it has no `manifest.json`, so no image tool or gate 3
 reads it, and it is in plain git (gate `commit`, under `models/`, which `.gitattributes` keeps byte for byte). It holds
@@ -709,7 +751,8 @@ Conventions the readings follow:
   per em in pixels.
 
 To regenerate, run `python3 tools/conformance/generate.py fonts --out <new dir>` (or dispatch `references=fonts`)
-and replace the directory's files with the result; `references=fonts:verify` compares byte for byte.
+and replace the directory's files with the result; `references=fonts:verify` compares byte for byte, the gzipped readings
+unpacked.
 
 ## Unicode and shaping corpora
 
@@ -785,6 +828,157 @@ To regenerate, run `python3 tools/conformance/generate.py <unicode|shaping|shapi
 replace the directory's files; the shaping sets need the pinned fontTools environment `fonts_generate.py` builds.
 `python3 tools/conformance/generate.py shaping-nightly --materialize tests/assets/verification/conformance/shaping-nightly`
 copies the nightly fonts.
+
+## SVG corpus
+
+`svg/cases/resvg.zip` holds the tests of resvg 0.45.1 unchanged (`source.json` names the archive and its licence): 1,695
+documents with resvg's picture of each, the fonts and the pictures they use. `SvgConformanceTests` draws every one with those
+fonts and counts the pixels whose colour differs by more than 24 of 255 in a channel; up to 0.2 % of a picture may.
+
+250 pictures differ by more. For each, `approved/` in the archive holds the framework's own picture, which is then what the
+drawing is compared with, and `cases.json` one of thirteen reasons. Most are smoothing of edges (134) and of enlarged pictures
+(33), and files linked from the document, which the framework never reads (22). Where the two differ in more than smoothing the
+pictures were compared with Chrome's, and the framework's is as near to it or nearer, but for three: the fonts of the generic
+families, the picture size chosen for a colour glyph, and one shift in a text with letter spacing.
+
+To approve a picture that changed for a good reason: run the tests with `DARKRAISE_SVG_PICTURES=<new dir>`, look at the
+pictures written there, and pack them with `python3 tools/conformance/svg_generate.py ARCHIVE <dir>`. A picture that no rule in
+the tool gives a reason fails the run.
+
+## EPUB corpus
+
+`epub/cases/epubcheck.zip` holds the books and files of epubcheck 5.4.0's tests (`source.json` names the archive and its
+licence), each content once; its `files.json` says which scenario has which. Fonts and pictures over 60 KB are replaced, because
+no check reads more than their first bytes. `cases.json` holds, for each of the 922 scenarios, the messages epubcheck has for it,
+and `EpubValidatorConformanceTests` compares the findings of `EpubValidator` with them: the same ids at the same level, the same
+number of times except for usages, and no other where the scenario says that there is none. `cases.json` gives the reason of the
+six scenarios that differ; one that agrees again fails until it is taken out.
+
+To regenerate, run `python3 tools/conformance/epub_generate.py ARCHIVE`, which keeps the reasons.
+
+## Archive corpus
+
+`archives/cases/archives.zip` holds test files up to 64 KB of libarchive 3.8.12 (BSD-2-Clause) and SharpCompress 0.50.12 (MIT);
+`source.json` pins both. `cases.json` holds the length and the MD5 of every file that bsdtar, 7-Zip or unar unpacks from each,
+the password or the encoding of its names where it needs one, and `isRefused` where `ArchiveFile` does not read it by design.
+`ArchiveConformanceTests` compares them. `cases.json` gives the reason of the seven that differ; one that agrees again fails until it
+is taken out. Files damaged on purpose are left out; the fuzz target covers such ones.
+
+To regenerate, run `python3 tools/conformance/archives_generate.py LIBARCHIVE SHARPCOMPRESS TOOLS`, which keeps the reasons.
+
+## Kindle corpus
+
+`kindle/cases/kindle.zip` holds two books of Project Gutenberg, each as the KF8 and the older file its site offers, and nine
+small books the generator writes itself, one for each part of the formats. `cases.json` holds for the first the hash of the text
+of the EPUB of the same book, without white space, and for the others their text and table of contents.
+`KindleConformanceTests` compares them, and checks that every link leads to a place that is there. The small books were read
+with libmobi's `mobitool` when they were made, which gave the same parts.
+
+To regenerate, run `python3 tools/conformance/kindle_generate.py FOLDER`; the tool names the files it needs. With `--seeds DIR` it
+writes the small books for the fuzz target `kindle-read` too.
+
+## HTML corpus
+
+`html/cases/html.zip` holds the tree tests of web-platform-tests (`trees/`) and the tokenizer tests of html5lib (`tokens/`),
+unchanged. `HtmlConformanceTests` runs all but those that need scripts, processing instructions or `selectedcontent`: 1,823
+trees and 6,913 token lists, with no tolerance; only the case of SVG and MathML names is not compared.
+
+## Audio tags
+
+`audio-tags/cases/audio-tags.zip` holds 18 tones of one second in MP3, MP2, MP4, FLAC, Ogg Vorbis and Opus, made by FFmpeg, some
+with tags that mutagen wrote, and in `cases.json` what mutagen and ffprobe read in them. `AudioTagsConformanceTests` compares
+all of it, and checks of rewritten copies that they have the new tags and the same sound.
+`tools/conformance/audio_tags_generate.py` writes the archive.
+
+## Audio decoding
+
+`audio/cases/audio.zip` holds 38 short sounds that FFmpeg 7.1 encodes: FLAC, MP3, MP2, Opus, Vorbis and uncompressed sound, in their
+own files and in the containers, with the samples that FFmpeg, or libopus for Opus, decodes from them. `AudioConformanceTests` compares
+the samples. `tools/conformance/audio_generate.py` writes the archive.
+
+`aac/cases/aac.zip` holds 25 short sounds of AAC, encoded by FFmpeg (low complexity) and fdkaac (high efficiency), with what FFmpeg
+decodes; the same test compares them. `tools/conformance/aac_generate.py` writes the archive.
+
+## Video decoding
+
+`video/cases/video.zip` holds 40 short clips of VP8 and VP9 and in `cases.json` the MD5 of every frame: 27 that FFmpeg 7.1 writes with
+libvpx in every depth and layout of colours, and 13 test vectors of libvpx for what its encoder cannot be asked for, such as pictures
+that change their size. `VideoConformanceTests` compares all frames, on one thread and on four, and after seeks.
+`tools/conformance/video_generate.py` writes the archive.
+
+## Media containers
+
+`media/cases/media.zip` holds 43 small files of MP4, Matroska, transport streams, Ogg and IVF that FFmpeg 7.1 writes from its own test
+pictures and tones, a chained Ogg file, and `cases.json`: the tracks and packets that ffprobe finds, with their times, keys, sizes
+and SHA-256. `MediaConformanceTests` compares what the reader finds, and copies each file into every container that can hold it.
+`tools/conformance/media_generate.py` writes the archive and says where ffprobe's answer is changed and why. With
+`DARKRAISE_MEDIA_DIR` naming a folder the test writes the copies there, and `media_generate.py --check <folder>` decodes each with
+FFmpeg beside its source and exits 1 when pictures or sound differ.
+
+## OCR
+
+`ocr/cases/ocr.zip` holds four models of tessdata_fast (that for Vietnamese whole, those for English, Japanese and Arabic without
+their lists of words), 188 drawn lines and 13 pages that Chrome draws, and in `cases.json` what Tesseract 5.5.0 reads in the
+lines and what the pages say. `OcrConformanceTests` compares the words of the lines, where they come from and the place of each
+character exactly, and how sure they are within 0.001; the pages may have at most the share of wrong characters that the test
+names, because the layout of pages is not Tesseract's. `tools/conformance/ocr_generate.py` writes the archive.
+
+## Office files
+
+`office/cases/office.zip` holds the sample files of calamine, python-docx, python-mammoth and python-pptx, 210 in all, and in
+`cases.json` what other programs read in them: python-docx the paragraphs and tables of a document, openpyxl the values, formats
+and formulas of a workbook, LibreOffice the text a cell shows, python-pptx the shapes and notes of a presentation. SheetJS's
+tables add about 2,400 numbers in formats as Excel shows them. `OfficeConformanceTests` compares all of it, and a saved copy with
+its original. `tools/conformance/office_generate.py` writes the archive and says of each file it does not compare why the other
+program is wrong or reads something else on purpose.
+
+## Markdown corpus
+
+`markdown/cases/markdown.zip` holds the specifications of CommonMark 0.31.2 and of GitHub Flavored Markdown 0.29 with their
+examples, and the regression and extension tests of cmark and cmark-gfm, unchanged. `MarkdownConformanceTests` compares the HTML
+of each example; fifteen of GitHub's are left out by name, for the differences that `src/Darkraise/Documents/README.md` lists.
+
+`python3 tools/conformance/markup_fetch.py` fetches both corpora from the pinned commits and tags; `--check` compares them with
+the committed ones.
+
+## DjVu corpus
+
+`djvu/cases/djvu.zip` holds pages the generator draws and the tools of DjVuLibre 3.5.28 and minidjvu pack, one for each part of
+the format (masks, shared shapes, wavelet pictures of odd sizes, palettes, layers, fax masks, turned pages, a document in one
+file and in four), and two newspaper pages in the public domain, whose masks have refined shapes and start their decoder anew.
+`cases.json` holds the size, the SHA-256 of the pixels and the text of each page as `ddjvu` and `djvutxt` give them.
+`DjvuConformanceTests` compares them, with no tolerance.
+
+To regenerate, run `python3 tools/conformance/djvu_generate.py FOLDER` (Docker and numpy); `source.json` has the addresses of the
+two pages it needs. With `--seeds DIR` it writes the small files for the fuzz target `djvu-read` too.
+
+## PDF corpus
+
+`pdf/cases/pdfium.zip` holds the PDF files of PDFium's tests, unchanged (`source.json`), and under `made/` six that qpdf wrote for
+the kinds of encryption and packing they lack. One file of PDFium's is left out, because virus scanners rightly know it as an
+exploit. `cases.json` has for each of the 358 files its pages, which are PDFium's, and a hash of a dump of all its objects, which
+are qpdf's, streams unpacked. Where they are not, `pages` and `differs` name the reason: PDFium counts pages that are not
+there (8 files) or refuses a file that can be read (4), and qpdf keeps a line break that is not data, writes null for a missing
+object, adds what a damaged object lacks, or refuses the file.
+
+`texts.json` has the characters of each page with their kinds and places (tenths of a point), the bookmarks and the attachments of
+the 149 files that have any. They are PDFium's, run without the fonts of the system, in every file whose pages are; the glyphs'
+boxes were compared too, and differ only where the font is not in the file (`boxes`, 8 files).
+
+To renew it after a change of the reader: run `PdfConformanceTests` with `DARKRAISE_PDF_DUMPS=<new dir>` and then
+`python3 tools/conformance/pdf_generate.py cases <dir>`, which compares the dumps with both programs, writes `cases.json` and `texts.json`, and prints every
+difference. One of no known kind fails it.
+
+`pdf/cases/pages.zip` is for the drawing of pages. It holds the files that PDFium's `pixel` tests have as templates (`pdf/`),
+PDFium's picture of the first three pages of each file of both archives (`pdfium/`, a pixel a point, without the fonts of the
+system), and the framework's own picture of each page that differs from it in more than 0.5 % of the pixels (`approved/`), where
+a pixel differs when one of its colours is more than 48 of 255 away. `pages.json` names the reason of each approved picture. No
+page may differ from its picture by more than that share, so an approved one also notices a change.
+
+To renew it after a change of the drawing, look at the pages that fail, build `tests/Darkraise.Tests`, run `PdfPictureTests` with
+`DARKRAISE_PDF_PICTURES=<new dir>`, and then `python3 tools/conformance/pdf_pages.py approve <dir>`. A page that differs needs its
+reason in the script first, and one that no longer does must lose it. `pdf_pages.py pack <PDFium's testing/resources>` makes the
+archive anew. Scan it with a virus scanner before committing it.
 
 ## Serving corpus
 
@@ -1073,6 +1267,36 @@ Git LFS): `python3 tools/conformance/heic_generate.py --probe-out <dir>` writes 
 at 1008x756, 2016x1512, 3024x2268 and 4032x3024 with `probe.json`, under 400 KB. The probe cannot encode HEIC, so
 `MemoryProbeTests` decodes these files for the `heic` row of `serving-memory.json`.
 
+## HEIC encode corpus
+
+`conformance/heic-encode` (asset `conformance.heic-encode`, gate `commit`, `references/` in Git LFS, 1.4 MB) checks
+`HeicCodec`'s encoder against Kvazaar 2.3.1, from which it is ported. `tools/conformance/heic_encode_generate.py` writes
+it with the programs of `heic_encode_build.py` (Kvazaar once per bit depth, and libavif's plane conversion) and
+`hevc_build.py` (HM and libde265); its docstring describes the traces.
+
+```
+conformance/heic-encode/
+  source.json                     the generator, Kvazaar's options for both speeds, and its archive's pin and licence (git)
+  encode.json                     the cases, the kernel and alpha files, and the SHA-256 of the sources and of every
+                                  reference, a .gz one's of its unpacked content (git)
+  lambda.json                     the bits of Kvazaar's lambda and its square root for each QP (git)
+  references/<planes>.yuv         the planes a case is coded from, and the alpha planes of alpha.png (LFS)
+  references/<case>.hevc          Kvazaar's stream: parameter sets and one slice (LFS)
+  references/<case>.ctus.gz, *.kernels.gz   records of the search and of its kernels (LFS)
+```
+
+The 58 cases are 11 of `avif-encode`'s pictures and one computed picture (`smooth`) at 8 and 10 bits, 4:2:0 and 4:0:0, both
+speeds and QP 0 to 51. Kvazaar's generic and vector kernels write one stream for each, and HM and libde265 both decode it
+to Kvazaar's reconstruction. `HeicEncodeConformanceTests` (trait `Category=Conformance`) converts each source picture,
+compares its planes, and codes them into the slice, byte for byte; the parameter sets are the encoder's own. The tests under
+`tests/Darkraise.Tests/Imaging/Codecs/Heic/Encoding` read the traces, a stage each.
+
+Three patches change Kvazaar (`tools/conformance/heic_kvazaar_patches`): the traces, the conformance window of a 4:0:0
+picture, and the padding of 10-bit pictures, whose file reader leaves half of each padding row unwritten. To regenerate,
+run `python3 tools/conformance/generate.py heic-encode <new dir>` and replace the directory with the result.
+`heic_encode_generate.py --random N` and `--judge DIR` check random pictures and the encoder's own files without
+writing to the corpus.
+
 ## JPEG XL corpora
 
 Two `values` corpora check the JPEG XL decoder (plan `docs/dforge/plans/2026-12-16-jpeg-xl-decode.md`, D15 and D16).
@@ -1136,3 +1360,109 @@ To regenerate, run `python3 tools/conformance/generate.py jpeg-xl <new dir>` (ab
 cached) or `jpeg-xl-full <new dir>` and replace the directory's files with the result; two runs write the same bytes.
 `generate.py jpeg-xl-full --materialize tests/assets/verification/conformance/jpeg-xl-full` fetches the suite's files;
 the nightly corpus job does that for every `generated` asset.
+
+## DNG corpora
+
+Two `values` corpora check the camera raw decoder on DNG: `raw-dng` (gate `commit`, in LFS, 105 cases in 10 MB) and
+`raw-dng-full` (gate `nightly`, storage `generated`, 35 files in 240 MB). Both compare the decoder stage by stage with
+LibRaw 0.22.1 and with Adobe's `dng_validate` of DNG SDK 1.7.1; `tools/conformance/raw_build.py` builds the two at the pins
+of `raw-dng/source.json` (gcc, g++ and make; about five minutes the first time).
+
+`tools/conformance/raw_generate.py` writes `raw-dng`: DNGs of 32x32 to 528x520 pixels and a refused header of 60000x60000, one for each compression, sample
+format, predictor, layout, level tag, opcode and colour tag of the DNG specification 1.7.1.0, mosaics for the demosaic
+methods, and nine files a decoder refuses. Its docstring names the stages a case may have (`samples`, `linear`, `picture`,
+`facts`) and the format of a stage file. Where both tools read a case, the generator compares them and stops on a
+difference; where one of them departs from the specification the case has the other's stages. Each reference states its
+tolerance: 0 for lossless samples and for demosaiced pictures, 1 and 2 where the SDK computes in 32-bit floating point or
+rounds elsewhere, and 8 for the one 4:2:0 JPEG segment. The row `conformance/raw-dng` of `tolerances.json` is the most any
+may state. `RawDngCorpusTests` runs every case through the DNG reader and the stages after it.
+
+`tools/conformance/raw_full.py` describes `raw-dng-full`: twenty-one files of raw.pixls.us (CC0) and the fourteen sample
+files of the DNG SDK, whose licence does not let them be redistributed. `source.json` pins every file by URL and SHA-256;
+`cases.json` holds the hash of the stored samples, or none where they are lossy, probes of the samples and of the linear
+picture on a grid of eight columns and six rows, and LibRaw's colour facts. The files come with
+`generate.py raw-dng-full --materialize tests/assets/verification/conformance/raw-dng-full`, which the nightly corpus job
+runs for every `generated` asset; `RawDngFullCorpusTests` skips until they are there.
+
+## Vendor raw corpora
+
+Eleven corpora check `RawDecoder` on the camera makers' formats. Ten of them, `raw-vendor-<part>` (gate `commit`, in LFS, 95
+cases in 23 MB, at most 25), hold cuts: a camera's own file of raw.pixls.us (CC0) with its height, and for tiles its width,
+patched to a few rows and only the bytes the decoder then reads. The parts are `canon`, `nikon-sony`, `fujifilm`, `compact`
+(Pentax, Olympus, Samsung and Panasonic's formats 2 to 4), `medium`, `gopro`, `legacy`, `sigma`, and of the decoders ported from LibRaw
+`libraw` and `crx`. The eleventh, `raw-vendor-full` (gate `nightly`, storage `generated`), is 102 whole files of 2.44 GB, one
+for each decoder, depth and layout found among the CC0 files, five of them of a form the decoder refuses.
+
+`tools/conformance/raw_vendor_build.py` builds the reference, `raw_vendor_reference`, at the pins of `raw-vendor/source.json`:
+LibRaw 0.22.1 with its X3F reader, and GoPro's own VC-5 decoder, because LibRaw reads no GPR (gcc and g++, half a minute).
+
+- `raw_vendor_cut.py PART [ID...]` makes the cuts from the recipes of `raw_vendor_cuts_<part>.py`; `--check` makes them again
+  and compares bytes and references. It refuses a cut whose reference is not that of the patched file with nothing left out.
+  A case's `ranges` are the places of the kept bytes in a file of `length` bytes, the others zero; `rows` are the first eight
+  digits of each row's SHA-256 and `facts` what the reference says of area, levels, gains and matrix.
+  A case named `<source>--<form>` is a recipe's own stream, for a form no CC0 file has or whose file cannot be cut.
+- `raw_vendor_full.py --materialize DIR [ID...]` fetches the whole files, one hash for all samples and 48 probes each in
+  `cases.json`; `--write` records them again. The nightly corpus job fetches them through `generate.py raw-vendor-full`.
+- `raw_vendor_cameras.py [--check]` writes the camera tables of the module from dcraw's and LibRaw's.
+
+`VendorRawCorpusTests` compares every cut and `VendorRawFullCorpusTests` (`Category=Corpus`) every file, the samples with no
+tolerance. The facts are LibRaw's but in these cases, which the tests name: a GPR's are its DNG tags; a Phase One's levels hold
+after its own corrections; a SuperCCD's area is that of the stored picture; the area of an EOS R5, R6 and 5DS is the file's,
+a column and a row larger; the matrices of the H3D and X1D are the files', within 5e-4 of LibRaw's, and so is that of the
+H4D-40, for which LibRaw has another; the daylight gains of the IQ3 100MP are LibRaw's, which are 1 because the matrix is from
+balanced samples, times the as-shot balance; the corrected samples of the H 25 and P25 differ where LibRaw mends columns by a
+rule of its own; a small NEF has gains of 1; an X3F's come from its own settings.
+
+## JPEG XL encode corpus
+
+`conformance/jpeg-xl-encode` (asset `conformance.jpeg-xl-encode`, gate `commit`, 5.6 MB) checks `JpegXlCodec`'s encoder
+and its JPEG recompression against libjxl 0.11.2, from which they are ported. `tools/conformance/jxl_encode_generate.py`
+writes it with the programs of `jxl_encode_build.py`: the released `cjxl`, `djxl`, `cjpegli` and `ssimulacra2`, and
+`jxl_trace`, a build of the same release for AVX2 whose results are the same on every such processor. It has no fused
+multiply-adds, and two patches (`tools/conformance/jxl_encode_patches`, pinned in `jxl_encode_tools.json`):
+`0001-trace.patch` writes the stages of an encode, and `0002-exact-reciprocal.patch` divides where Highway takes the
+processor's approximate reciprocal. `jxl_trace.cc` brings its own single precision functions (`log1pf`, `powf` and four
+others), because those of the C library differ between versions.
+
+Every SSIMULACRA 2 score, in `encode.json` and in `--check`, is of the pixels `jxl_trace --decode` gives. The released
+`djxl` picks its vector code by the processor, so a lossy file has other pixels, and another score, on another one.
+
+```
+conformance/jpeg-xl-encode/
+  source.json                   the generator, the photographs' and profiles' sources, the reference's licence (git)
+  encode.json                   the cases, the photographs' sizes and scores, the recompressed sizes, SHA-256 per file (git)
+  cases/<source>                pictures (PPM, PGM, PAM), JPEGs and ICC profiles (LFS)
+  references/<case>.jxl         what jxl_trace writes for the case (LFS)
+  references/<case>.trace.gz    the stages of that encode (LFS)
+```
+
+Of the 52 cases 21 are lossless (efforts 3 to 7), 25 lossy (efforts 3 to 7, distances 0.1 to 19) and 6 recompressed
+JPEGs; the released `djxl` gives each lossless source and each JPEG back exactly. The tests under
+`tests/Darkraise.Tests/Imaging/Codecs/JpegXl/Encoding` read the traces, a stage each: integers must be equal, and
+floats within 2^-18. The XYB samples of the three lossy cases with a profile (`lossy-odd-p3-d1-e7`,
+`lossy-odd-adobe-d1-e7`, `lossy-gray8-profile-d1-e7`) are held to 2^-12: libjxl's colour library, skcms, approximates the
+power function of a curve, and this encoder computes it. Without fused multiply-adds a file's size differs from the
+released `cjxl`'s by up to 0.03 %.
+
+Whole files are compared in one of two ways:
+
+- **Byte for byte** with `references/<case>.jxl`: every lossless case but `lossless-wide-e7`, and every lossy case
+  without a profile.
+- **By size and score**: `lossless-wide-e7`, which libjxl codes in streaming mode, at most 2 % larger; the three lossy
+  cases with a profile, within 1.5 % of the size; the recompressed JPEGs, whose reconstruction data another Brotli encoder
+  writes, at most 0.5 % larger; and six Kodak photographs (`benchmark/png`, gate `milestone`), for which `encode.json` has
+  the reference's sizes, lossless at efforts 3, 5 and 7, and its sizes and SSIMULACRA 2 scores at distances 0.5, 1, 2 and
+  4 with those efforts. A lossless photograph has the reference's size exactly; a lossy one is at most 1.5 % larger and
+  scores at most 0.4 lower, and per distance and effort the six together are at most 0.5 % larger with a mean score at most
+  0.1 lower.
+
+With `DARKRAISE_JXL_ENCODE_DIR` naming a folder the tests write their files there, and `jxl_encode_generate.py --check
+<folder>` decodes each with the released `djxl`, compares pixels, alpha, profile, colour space and orientation, scores
+the lossy photographs with the released `ssimulacra2` and exits 1 on any fault. It never compares bytes: its limits,
+constants of the script, are those of the second list, and 0.1 % over the reference's size for a lossless case and 0.2 %
+for the lossless photographs of one effort together. The rows of the photographs need trait `Category=Corpus`; the push
+run holds the lossy limits on the corpus's own pictures.
+
+To regenerate, run `python3 tools/conformance/generate.py jpeg-xl-encode <new dir>` (Linux x86-64 with AVX2; the
+first run builds libjxl in about four minutes of CPU) and replace the directory with the result, or
+`jxl_encode_generate.py --verify` to compare; two runs write the same bytes.

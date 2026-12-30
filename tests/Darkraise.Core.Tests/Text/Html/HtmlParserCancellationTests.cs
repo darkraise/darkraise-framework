@@ -22,7 +22,7 @@ public sealed class HtmlParserCancellationTests
     public void The_tree_builder_checks_the_token_before_each_token()
     {
         HtmlToken[] tokens = [new TextToken("x"), new EndOfFileToken()];
-        var builder = new HtmlTreeBuilder(HtmlParser.DefaultOptions, Cancelled());
+        var builder = new HtmlTreeBuilder(HtmlParser.DefaultOptions, cancellationToken: Cancelled());
 
         Assert.Throws<OperationCanceledException>(() => builder.Build(tokens));
     }

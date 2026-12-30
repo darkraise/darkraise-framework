@@ -21,14 +21,16 @@ public sealed class ZipCopyRefusedException : Exception
 
     public ZipCopyRefusal Reason { get; }
 
-    private static string Describe(ZipCopyRefusal reason) => reason switch
-    {
-        ZipCopyRefusal.DuplicateEntryName => "Two entries share one name.",
-        ZipCopyRefusal.EncryptedEntry => "The archive holds an encrypted entry.",
-        ZipCopyRefusal.MultiDisk => "The archive spans several disks.",
-        ZipCopyRefusal.UnsupportedMethod => "The archive holds an entry compressed with a method other than store or deflate.",
-        _ => "The archive cannot be copied.",
-    };
+    private static string Describe(ZipCopyRefusal reason) =>
+        reason switch
+        {
+            ZipCopyRefusal.DuplicateEntryName => "Two entries share one name.",
+            ZipCopyRefusal.EncryptedEntry => "The archive holds an encrypted entry.",
+            ZipCopyRefusal.MultiDisk => "The archive spans several disks.",
+            ZipCopyRefusal.UnsupportedMethod =>
+                "The archive holds an entry compressed with a method other than store or deflate.",
+            _ => "The archive cannot be copied.",
+        };
 }
 
 /// <summary>One entry of the output archive, in output order.</summary>
@@ -106,7 +108,8 @@ public static class ZipEntryCopier
         Stream source,
         Stream destination,
         IReadOnlyList<ZipEntryPlan> plan,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(destination);
@@ -131,7 +134,14 @@ public static class ZipEntryCopier
                 var header = step.LocalHeader!;
                 await destination.WriteAsync(header, cancellationToken);
                 position += header.Length;
-                position += await CopyRangeAsync(source, destination, step.DataStart, entry.CompressedSize + step.DescriptorLength, buffer, cancellationToken);
+                position += await CopyRangeAsync(
+                    source,
+                    destination,
+                    step.DataStart,
+                    entry.CompressedSize + step.DescriptorLength,
+                    buffer,
+                    cancellationToken
+                );
                 central.Add(CopiedCentralRecord(entry, step.TargetNameBytes, step.Flags, offset));
             }
             else
@@ -173,7 +183,8 @@ public static class ZipEntryCopier
         byte[] Comment,
         ushort InternalAttributes,
         uint ExternalAttributes,
-        long LocalHeaderOffset);
+        long LocalHeaderOffset
+    );
 
     private sealed record Step(
         ZipEntryPlan Plan,
@@ -182,7 +193,8 @@ public static class ZipEntryCopier
         ushort Flags,
         byte[]? LocalHeader,
         long DataStart,
-        int DescriptorLength);
+        int DescriptorLength
+    );
 
     private sealed record WrittenEntry(ushort Method, ushort Time, ushort Date, uint Crc, int UncompressedSize, byte[] Data);
 
@@ -197,8 +209,10 @@ public static class ZipEntryCopier
         var end = -1;
         for (var candidate = tailLength - EndRecordSize; candidate >= 0; candidate--)
         {
-            if (BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(candidate)) == EndSignature
-                && candidate + EndRecordSize + BinaryPrimitives.ReadUInt16LittleEndian(tail.AsSpan(candidate + 20)) == tailLength)
+            if (
+                BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(candidate)) == EndSignature
+                && candidate + EndRecordSize + BinaryPrimitives.ReadUInt16LittleEndian(tail.AsSpan(candidate + 20)) == tailLength
+            )
             {
                 end = candidate;
                 break;
@@ -216,10 +230,16 @@ public static class ZipEntryCopier
         long centralSize = BinaryPrimitives.ReadUInt32LittleEndian(record[12..]);
         long centralOffset = BinaryPrimitives.ReadUInt32LittleEndian(record[16..]);
 
-        if (end >= LocatorSize && BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(end - LocatorSize)) == Zip64LocatorSignature)
+        if (
+            end >= LocatorSize
+            && BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(end - LocatorSize)) == Zip64LocatorSignature
+        )
         {
             var locator = tail.AsSpan(end - LocatorSize);
-            if (BinaryPrimitives.ReadUInt32LittleEndian(locator[4..]) != 0 || BinaryPrimitives.ReadUInt32LittleEndian(locator[16..]) > 1)
+            if (
+                BinaryPrimitives.ReadUInt32LittleEndian(locator[4..]) != 0
+                || BinaryPrimitives.ReadUInt32LittleEndian(locator[16..]) > 1
+            )
                 throw new ZipCopyRefusedException(ZipCopyRefusal.MultiDisk);
             var zip64Offset = checked((long)BinaryPrimitives.ReadUInt64LittleEndian(locator[8..]));
             var zip64End = await ReadAtAsync(source, zip64Offset, Zip64EndSize, cancellationToken);
@@ -260,8 +280,10 @@ public static class ZipEntryCopier
 
     private static CentralEntry ParseCentralEntry(byte[] directory, ref int position, long archiveLength)
     {
-        if (position + CentralFixedSize > directory.Length
-            || BinaryPrimitives.ReadUInt32LittleEndian(directory.AsSpan(position)) != CentralSignature)
+        if (
+            position + CentralFixedSize > directory.Length
+            || BinaryPrimitives.ReadUInt32LittleEndian(directory.AsSpan(position)) != CentralSignature
+        )
             throw new InvalidDataException("A central directory record is malformed.");
 
         var record = directory.AsSpan(position);
@@ -293,10 +315,14 @@ public static class ZipEntryCopier
             if (id == Zip64ExtraId)
             {
                 var read = 0;
-                if (uncompressed32 == Marker32) uncompressed = ReadZip64Field(field, ref read);
-                if (compressed32 == Marker32) compressed = ReadZip64Field(field, ref read);
-                if (offset32 == Marker32) offset = ReadZip64Field(field, ref read);
-                if (diskStart == Marker16 && read + 4 <= field.Length) diskStart = BinaryPrimitives.ReadUInt32LittleEndian(field[read..]);
+                if (uncompressed32 == Marker32)
+                    uncompressed = ReadZip64Field(field, ref read);
+                if (compressed32 == Marker32)
+                    compressed = ReadZip64Field(field, ref read);
+                if (offset32 == Marker32)
+                    offset = ReadZip64Field(field, ref read);
+                if (diskStart == Marker16 && read + 4 <= field.Length)
+                    diskStart = BinaryPrimitives.ReadUInt32LittleEndian(field[read..]);
             }
             else
             {
@@ -329,7 +355,8 @@ public static class ZipEntryCopier
             record.Slice(CentralFixedSize + nameLength + extraLength, commentLength).ToArray(),
             BinaryPrimitives.ReadUInt16LittleEndian(record[36..]),
             BinaryPrimitives.ReadUInt32LittleEndian(record[38..]),
-            offset);
+            offset
+        );
         position += size;
         return entry;
     }
@@ -347,7 +374,8 @@ public static class ZipEntryCopier
         Stream source,
         List<CentralEntry> entries,
         IReadOnlyList<ZipEntryPlan> plan,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         var byName = entries.ToDictionary(entry => entry.Name, StringComparer.Ordinal);
         var targets = new HashSet<string>(StringComparer.Ordinal);
@@ -383,14 +411,20 @@ public static class ZipEntryCopier
         CentralEntry entry,
         byte[] nameBytes,
         ushort nameFlag,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         var fixedPart = await ReadAtAsync(source, entry.LocalHeaderOffset, LocalFixedSize, cancellationToken);
         if (BinaryPrimitives.ReadUInt32LittleEndian(fixedPart) != LocalSignature)
             throw new InvalidDataException($"The local header of '{entry.Name}' is missing.");
         var localNameLength = BinaryPrimitives.ReadUInt16LittleEndian(fixedPart.AsSpan(26));
         var localExtraLength = BinaryPrimitives.ReadUInt16LittleEndian(fixedPart.AsSpan(28));
-        var variable = await ReadAtAsync(source, entry.LocalHeaderOffset + LocalFixedSize, localNameLength + localExtraLength, cancellationToken);
+        var variable = await ReadAtAsync(
+            source,
+            entry.LocalHeaderOffset + LocalFixedSize,
+            localNameLength + localExtraLength,
+            cancellationToken
+        );
         var localFlags = BinaryPrimitives.ReadUInt16LittleEndian(fixedPart.AsSpan(6));
         var dataStart = entry.LocalHeaderOffset + LocalFixedSize + localNameLength + localExtraLength;
 
@@ -440,7 +474,8 @@ public static class ZipEntryCopier
         long start,
         long count,
         byte[] buffer,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         source.Position = start;
         var remaining = count;
@@ -529,7 +564,8 @@ public static class ZipEntryCopier
             comment: [],
             internalAttributes: 0,
             externalAttributes: 0,
-            offset);
+            offset
+        );
 
     private static byte[] CopiedCentralRecord(CentralEntry entry, byte[] name, ushort flags, long offset) =>
         CentralRecord(
@@ -549,7 +585,8 @@ public static class ZipEntryCopier
             entry.Comment,
             entry.InternalAttributes,
             entry.ExternalAttributes,
-            offset);
+            offset
+        );
 
     /// <summary>
     /// Sizes go to the ZIP64 field when they do not fit or the source already kept them there (so a copied local
@@ -572,7 +609,8 @@ public static class ZipEntryCopier
         byte[] comment,
         ushort internalAttributes,
         uint externalAttributes,
-        long offset)
+        long offset
+    )
     {
         var zip64Uncompressed = uncompressedAsZip64 || uncompressedSize >= Marker32;
         var zip64Compressed = compressedAsZip64 || compressedSize >= Marker32;
@@ -586,7 +624,10 @@ public static class ZipEntryCopier
         var span = record.AsSpan();
         BinaryPrimitives.WriteUInt32LittleEndian(span, CentralSignature);
         BinaryPrimitives.WriteUInt16LittleEndian(span[4..], versionMadeBy);
-        BinaryPrimitives.WriteUInt16LittleEndian(span[6..], zip64Length == 0 ? versionNeeded : Math.Max(versionNeeded, Zip64Version));
+        BinaryPrimitives.WriteUInt16LittleEndian(
+            span[6..],
+            zip64Length == 0 ? versionNeeded : Math.Max(versionNeeded, Zip64Version)
+        );
         BinaryPrimitives.WriteUInt16LittleEndian(span[8..], flags);
         BinaryPrimitives.WriteUInt16LittleEndian(span[10..], method);
         BinaryPrimitives.WriteUInt16LittleEndian(span[12..], time);
@@ -609,9 +650,21 @@ public static class ZipEntryCopier
             BinaryPrimitives.WriteUInt16LittleEndian(span[cursor..], Zip64ExtraId);
             BinaryPrimitives.WriteUInt16LittleEndian(span[(cursor + 2)..], (ushort)zip64Size);
             cursor += 4;
-            if (zip64Uncompressed) { BinaryPrimitives.WriteUInt64LittleEndian(span[cursor..], (ulong)uncompressedSize); cursor += 8; }
-            if (zip64Compressed) { BinaryPrimitives.WriteUInt64LittleEndian(span[cursor..], (ulong)compressedSize); cursor += 8; }
-            if (zip64Offset) { BinaryPrimitives.WriteUInt64LittleEndian(span[cursor..], (ulong)offset); cursor += 8; }
+            if (zip64Uncompressed)
+            {
+                BinaryPrimitives.WriteUInt64LittleEndian(span[cursor..], (ulong)uncompressedSize);
+                cursor += 8;
+            }
+            if (zip64Compressed)
+            {
+                BinaryPrimitives.WriteUInt64LittleEndian(span[cursor..], (ulong)compressedSize);
+                cursor += 8;
+            }
+            if (zip64Offset)
+            {
+                BinaryPrimitives.WriteUInt64LittleEndian(span[cursor..], (ulong)offset);
+                cursor += 8;
+            }
         }
 
         extra.CopyTo(span[cursor..]);

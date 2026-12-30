@@ -364,7 +364,9 @@ public sealed partial class InlineSvgTests
         folder.Write("icon.svg", "<svg xmlns='http://www.w3.org/2000/svg' width='30' height='15'/>");
         string path = folder.Write("page.html", "<img src='icon.svg' alt='icon'><svg width='5' height='5'></svg>");
         var host = new ManualWebHost();
-        (WebPage page, _) = WebPages.Load(host, path);
+        WebPage page = WebPage.Create(new() { TextMeasurer = WebPages.Options().TextMeasurer, SvgRasterizer = null }, host);
+        _ = page.LoadAsync(path);
+        host.RunUntilIdle();
         using (page)
         {
             page.Update();

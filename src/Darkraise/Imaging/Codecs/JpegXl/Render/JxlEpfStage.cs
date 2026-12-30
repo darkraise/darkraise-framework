@@ -43,19 +43,33 @@ internal static class JxlEpfStage
         CancellationToken cancellationToken
     )
     {
+        if (filter.EpfIterations < 1)
+        {
+            return;
+        }
+
+        // One set of input copies for every pass, as large as the first pass's border needs.
+        long size = JxlStageBorders.PaddedSize(width, height, filter.EpfIterations >= 3 ? 3 : 2);
+        var input = new float[3][];
+        for (int c = 0; c < input.Length; c++)
+        {
+            input[c] = budget.Allocate<float>(size, "filter plane");
+        }
+
         if (filter.EpfIterations >= 3)
         {
-            Run(0, filter, sigma, xBlocks, planes, width, height, budget, cancellationToken);
+            Run(0, filter, sigma, xBlocks, planes, width, height, input, cancellationToken);
         }
 
-        if (filter.EpfIterations >= 1)
-        {
-            Run(1, filter, sigma, xBlocks, planes, width, height, budget, cancellationToken);
-        }
-
+        Run(1, filter, sigma, xBlocks, planes, width, height, input, cancellationToken);
         if (filter.EpfIterations >= 2)
         {
-            Run(2, filter, sigma, xBlocks, planes, width, height, budget, cancellationToken);
+            Run(2, filter, sigma, xBlocks, planes, width, height, input, cancellationToken);
+        }
+
+        foreach (float[] plane in input)
+        {
+            budget.Release(plane);
         }
     }
 
@@ -104,7 +118,7 @@ internal static class JxlEpfStage
         float[][] planes,
         int width,
         int height,
-        JxlDecodeBudget budget,
+        float[][] input,
         CancellationToken cancellationToken
     )
     {
@@ -116,12 +130,12 @@ internal static class JxlEpfStage
             _ => (float)(filter.EpfPass2SigmaScale * 1.65),
         };
         float bsm = sm * filter.EpfBorderSadMul;
-        float[][] input = [.. planes.Take(3).Select(plane => JxlStageBorders.Padded(plane, width, height, border, budget))];
-        Filter(pass, input, planes, width, height, sigma, xBlocks, sm, bsm, filter.EpfChannelScale, cancellationToken);
-        foreach (float[] plane in input)
+        for (int c = 0; c < input.Length; c++)
         {
-            budget.Release(plane);
+            JxlStageBorders.Pad(planes[c], width, height, border, input[c]);
         }
+
+        Filter(pass, input, planes, width, height, sigma, xBlocks, sm, bsm, filter.EpfChannelScale, cancellationToken);
     }
 
     // The SAD multiplier of a sample: the border one on a block's first and last rows and columns.

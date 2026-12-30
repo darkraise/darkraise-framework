@@ -1424,7 +1424,7 @@ internal sealed class DisplayListBuilder
         return (start + offset, 0, repeats);
     }
 
-    private DisplayRect Viewport => new(0, 0, _layout.ViewportWidth, _layout.ViewportHeight);
+    private DisplayRect Viewport => new(0, 0, _layout.ViewportWidth, _layout.PagedHeight ?? _layout.ViewportHeight);
 
     // The canvas: the Canvas system colour, then the root's background, or the body's when the root's is transparent
     // with no image (CSS Backgrounds 3 §2.11.2), over the whole viewport, its images positioned against the root's box;

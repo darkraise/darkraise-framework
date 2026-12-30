@@ -23,9 +23,6 @@ public sealed record AudioLimits
     /// <summary>The largest compressed packet, in bytes, a header packet included.</summary>
     public int MaxPacketBytes { get; init; } = 16_777_216;
 
-    /// <summary>The most container pages a stream indexes.</summary>
-    public int MaxPages { get; init; } = 4_194_304;
-
     /// <summary>The most values, over every codebook, a decoder's setup tables hold.</summary>
     public long MaxCodebookValues { get; init; } = 16_777_216;
 }

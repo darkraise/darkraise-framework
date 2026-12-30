@@ -40,6 +40,27 @@ public sealed class PamFileTests
         return path;
     }
 
+    // 8-bit ink is read as the 16-bit samples the runner compares.
+    [Fact]
+    public void Reads_an_8_bit_CMYK_file_as_16_bit_samples()
+    {
+        var path = WriteTemp(Header(maxval: "MAXVAL 255", tupltype: "TUPLTYPE CMYK"), [0x00, 0x01, 0x80, 0xFF, 0x12, 0, 0, 0]);
+        try
+        {
+            var pam = PamFile.Read(path);
+            Assert.Equal((2, 1, 4, BitDepth.Sixteen), (pam.Width, pam.Height, pam.Channels, pam.Depth));
+            Assert.Equal(0x0000, pam.SampleAt(0, 0, 0));
+            Assert.Equal(0x0101, pam.SampleAt(0, 0, 1));
+            Assert.Equal(0x8080, pam.SampleAt(0, 0, 2));
+            Assert.Equal(0xFFFF, pam.SampleAt(0, 0, 3));
+            Assert.Equal(0x1212, pam.SampleAt(1, 0, 0));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Fact]
     public void Reads_a_16_bit_RGB_ALPHA_file()
     {

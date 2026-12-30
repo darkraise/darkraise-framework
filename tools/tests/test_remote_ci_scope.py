@@ -21,8 +21,6 @@ REMOTE = {"tools", "test-remote", "framework-jit", "framework-aot", "framework-a
 REMOTE |= {"remote", "remote-sample", "remote-windows", "remote-sample-windows"}
 DATA = {"data-jit", "data-aot", "data-agree", "data-selection", "data-sample"}
 REST = {"tools", "test", "framework-coverage", "webview", "sqlite-reference"} | DATA
-# Measured only on master: a Remote change cannot move it, and alone it takes up to 34 minutes.
-MASTER_ONLY = {"serving-memory"}
 # The tool tests of other areas (imaging, data, benchmarks, scenes, captures, assets). A file moves here only when it reads
 # neither a workflow nor gates.md; a new file runs at every push.
 REST_FILES = [
@@ -117,7 +115,7 @@ class RemotePushTests(unittest.TestCase):
         self.assertEqual({"portable", "scenes"}, outer_jobs("push", {}, "feat/fixture"))
         # test-remote runs a part of test, so a full run leaves it out; those named remote need a Remote ref.
         alone = {"test-remote", "remote", "remote-sample", "remote-windows", "remote-sample-windows"}
-        self.assertEqual((REMOTE | REST | MASTER_ONLY) - alone, full)
+        self.assertEqual((REMOTE | REST) - alone, full)
         # master runs all of them: publish.yml names no part.
         self.assertNotIn("only", call_with(jobs(read("publish.yml"))["portable"]))
 

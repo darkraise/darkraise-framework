@@ -217,7 +217,10 @@ internal static class HevcSaoFilter
     internal static long CopyBytes(HevcSps sps) => sps.SaoEnabled ? HevcPicture.Bytes(sps) : 0;
 
     // The whole deblocked picture (HM's SAOProcess and PCMLFDisableProcess).
-    internal static void Apply(HevcPicture picture, HevcPictureDecoder maps, CancellationToken cancellationToken)
+    internal static void Apply(HevcPicture picture, HevcPictureMaps maps, CancellationToken cancellationToken) =>
+        Apply(picture, maps, 1, cancellationToken);
+
+    internal static void Apply(HevcPicture picture, HevcPictureMaps maps, int threads, CancellationToken cancellationToken)
     {
         HevcSaoParameters[] parameters = maps.Sao;
         int components = picture.ChromaFormatIdc == 0 ? 1 : 3;
@@ -231,15 +234,31 @@ internal static class HevcSaoFilter
         var sources = new ushort[components][];
         for (int c = 0; c < components; c++)
         {
-            ushort[] plane = picture.Plane(c);
-            sources[c] = AllocationHook.Allocate<ushort>(plane.Length);
-            plane.CopyTo(sources[c], 0);
+            sources[c] = maps.CopyOf(c, picture.Plane(c).Length);
         }
 
-        Span<int> offsets = stackalloc int[32];
         int log2Ctb = sps.Log2CtbSize;
-        for (int ctbY = 0; ctbY < sps.PicHeightInCtbs; ctbY++)
+        HevcRows.ForEach(sps.PicHeightInCtbs, threads, Copy);
+        HevcRows.ForEach(sps.PicHeightInCtbs, threads, Filter);
+        bool pcmExempt = sps.PcmEnabled && sps.PcmLoopFilterDisabled;
+        if (pcmExempt || maps.Pps.TransquantBypassEnabled)
+            Restore(picture, maps, sources, pcmExempt);
+
+        void Copy(int ctbY)
         {
+            for (int c = 0; c < components; c++)
+            {
+                int shift = c == 0 ? 0 : 1;
+                int stride = c == 0 ? picture.Width : picture.ChromaWidth;
+                int from = ((ctbY << log2Ctb) >> shift) * stride;
+                int to = (Math.Min((ctbY + 1) << log2Ctb, picture.Height) >> shift) * stride;
+                picture.Plane(c).AsSpan(from, to - from).CopyTo(sources[c].AsSpan(from));
+            }
+        }
+
+        void Filter(int ctbY)
+        {
+            Span<int> offsets = stackalloc int[32];
             HeicCheckpoints.Check(HeicCheckpoint.FilterRow, ctbY, cancellationToken);
             for (int ctbX = 0; ctbX < sps.PicWidthInCtbs; ctbX++)
             {
@@ -274,10 +293,6 @@ internal static class HevcSaoFilter
                 }
             }
         }
-
-        bool pcmExempt = sps.PcmEnabled && sps.PcmLoopFilterDisabled;
-        if (pcmExempt || maps.Pps.TransquantBypassEnabled)
-            Restore(picture, maps, sources, pcmExempt);
     }
 
     // SaoOffsetVal in HM's layout (log2_sao_offset_scale is a range extension, 0 here); returns HM's type.
@@ -303,7 +318,7 @@ internal static class HevcSaoFilter
     // HM's deriveLoopFilterBoundaryAvailibility: a neighbour inside the picture is available when it is in the same
     // slice, or else when the later of the two slices in tile scan filters across its boundaries; and, unless the PPS
     // filters across tiles, when it is in the same tile.
-    private static HevcSaoNeighbours Neighbours(HevcPictureDecoder maps, int ctbX, int ctbY)
+    private static HevcSaoNeighbours Neighbours(HevcPictureMaps maps, int ctbX, int ctbY)
     {
         int widthInCtbs = maps.Sps.PicWidthInCtbs;
         bool left = ctbX > 0;
@@ -336,7 +351,7 @@ internal static class HevcSaoFilter
         }
     }
 
-    private static void Restore(HevcPicture picture, HevcPictureDecoder maps, ushort[][] sources, bool pcmExempt)
+    private static void Restore(HevcPicture picture, HevcPictureMaps maps, ushort[][] sources, bool pcmExempt)
     {
         ReadOnlySpan<byte> flags = maps.Flags;
         int unitsWide = maps.UnitsWide;

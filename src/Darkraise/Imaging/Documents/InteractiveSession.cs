@@ -80,6 +80,28 @@ internal sealed class InteractiveSession : IInteractiveSession
         if (Interlocked.Exchange(ref _draining, 1) == 1)
             return; // one drain job in flight
         Interlocked.Increment(ref _outstanding);
+        try
+        {
+            EnqueueDrain();
+        }
+        catch (ObjectDisposedException)
+        {
+            AbandonDrain();
+        }
+    }
+
+    // The engine is disposed, so no drain will run again: forget the input, or a commit, cancel or dispose of this
+    // session would wait for it for ever.
+    private void AbandonDrain()
+    {
+        // Ahead of the clearing: an Update that still saw this drain in flight left its input to it.
+        Interlocked.Exchange(ref _draining, 0);
+        _queue.Clear();
+        Volatile.Write(ref _hasLatest, 0);
+        Interlocked.Decrement(ref _outstanding);
+    }
+
+    private void EnqueueDrain() =>
         _doc.Runtime.Workers.Enqueue(
             EngineJob.Sliced(
                 JobLane.Interactive,
@@ -111,10 +133,10 @@ internal sealed class InteractiveSession : IInteractiveSession
                         Interlocked.Decrement(ref _outstanding);
                     }
                     return true;
-                }
+                },
+                _ => AbandonDrain()
             )
         );
-    }
 
     // Drain job only: reads the handler's stroke state on the lane that writes it.
     private bool PreviewDue() =>

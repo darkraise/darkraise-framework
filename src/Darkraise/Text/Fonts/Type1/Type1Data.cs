@@ -51,11 +51,16 @@ internal static class Type1Data
         int length = 0;
         ReadOnlySpan<byte> rest = file.Span;
 
-        // A font that ends without the closing segment is read too.
+        // A font that ends without the closing segment, or within one, is read as far as it goes.
         while (rest.Length > 0)
         {
             if (rest[0] != SegmentMarker || rest.Length < 2)
             {
+                if (length > 0)
+                {
+                    break;
+                }
+
                 throw new MalformedFileException($"The PFB font has no segment at {file.Length - rest.Length}.");
             }
 
@@ -70,16 +75,12 @@ internal static class Type1Data
                 throw new MalformedFileException($"The PFB font has a damaged segment at {file.Length - rest.Length}.");
             }
 
-            uint bytes = BinaryPrimitives.ReadUInt32LittleEndian(rest[2..]);
+            uint declared = BinaryPrimitives.ReadUInt32LittleEndian(rest[2..]);
             rest = rest[SegmentHeaderBytes..];
-            if (bytes > rest.Length)
-            {
-                throw new MalformedFileException($"A segment of the PFB font has {bytes} bytes; {rest.Length} are left.");
-            }
-
-            rest[..(int)bytes].CopyTo(joined.AsSpan(length));
-            length += (int)bytes;
-            rest = rest[(int)bytes..];
+            int bytes = (int)Math.Min(declared, (uint)rest.Length);
+            rest[..bytes].CopyTo(joined.AsSpan(length));
+            length += bytes;
+            rest = rest[bytes..];
             context.CancellationToken.ThrowIfCancellationRequested();
         }
 

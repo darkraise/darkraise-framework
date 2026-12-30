@@ -1,0 +1,493 @@
+scene corner-miter-butt 64 64
+pen 9 butt miter 4 0 -
+matrix 1 0 0 1 0 0
+M 10 50
+L 32 12
+L 54 50
+scene corner-miter-round 64 64
+pen 9 round miter 4 0 -
+matrix 1 0 0 1 0 0
+M 10 50
+L 32 12
+L 54 50
+scene corner-miter-square 64 64
+pen 9 square miter 4 0 -
+matrix 1 0 0 1 0 0
+M 10 50
+L 32 12
+L 54 50
+scene sharp-miter 64 64
+pen 6 butt miter 10 0 -
+matrix 1 0 0 1 0 0
+M 10 20
+L 50 30
+L 10 40
+scene closed-miter 64 64
+pen 10 butt miter 4 0 -
+matrix 1 0 0 1 0 0
+M 14 14
+L 50 18
+L 44 50
+L 16 40
+Z
+scene back-miter 64 64
+pen 9 round miter 4 0 -
+matrix 1 0 0 1 0 0
+M 12 32
+L 52 32
+L 24 32
+scene corner-round-butt 64 64
+pen 9 butt round 4 0 -
+matrix 1 0 0 1 0 0
+M 10 50
+L 32 12
+L 54 50
+scene corner-round-round 64 64
+pen 9 round round 4 0 -
+matrix 1 0 0 1 0 0
+M 10 50
+L 32 12
+L 54 50
+scene corner-round-square 64 64
+pen 9 square round 4 0 -
+matrix 1 0 0 1 0 0
+M 10 50
+L 32 12
+L 54 50
+scene sharp-round 64 64
+pen 6 butt round 10 0 -
+matrix 1 0 0 1 0 0
+M 10 20
+L 50 30
+L 10 40
+scene closed-round 64 64
+pen 10 butt round 4 0 -
+matrix 1 0 0 1 0 0
+M 14 14
+L 50 18
+L 44 50
+L 16 40
+Z
+scene back-round 64 64
+pen 9 round round 4 0 -
+matrix 1 0 0 1 0 0
+M 12 32
+L 52 32
+L 24 32
+scene corner-bevel-butt 64 64
+pen 9 butt bevel 4 0 -
+matrix 1 0 0 1 0 0
+M 10 50
+L 32 12
+L 54 50
+scene corner-bevel-round 64 64
+pen 9 round bevel 4 0 -
+matrix 1 0 0 1 0 0
+M 10 50
+L 32 12
+L 54 50
+scene corner-bevel-square 64 64
+pen 9 square bevel 4 0 -
+matrix 1 0 0 1 0 0
+M 10 50
+L 32 12
+L 54 50
+scene sharp-bevel 64 64
+pen 6 butt bevel 10 0 -
+matrix 1 0 0 1 0 0
+M 10 20
+L 50 30
+L 10 40
+scene closed-bevel 64 64
+pen 10 butt bevel 4 0 -
+matrix 1 0 0 1 0 0
+M 14 14
+L 50 18
+L 44 50
+L 16 40
+Z
+scene back-bevel 64 64
+pen 9 round bevel 4 0 -
+matrix 1 0 0 1 0 0
+M 12 32
+L 52 32
+L 24 32
+scene miter-past-limit 64 64
+pen 6 butt miter 2 0 -
+matrix 1 0 0 1 0 0
+M 10 20
+L 50 30
+L 10 40
+scene miter-limit-one 64 64
+pen 6 butt miter 1 0 -
+matrix 1 0 0 1 0 0
+M 10 50
+L 32 12
+L 54 50
+scene curves 64 64
+pen 5 butt round 4 0 -
+matrix 1 0 0 1 0 0
+M 8 50
+C 8 0 56 0 56 50
+Q 32 20 8 58
+scene tight-curve 64 64
+pen 22 square miter 4 0 -
+matrix 1 0 0 1 0 0
+M 20 50
+C 20 4 44 4 44 50
+scene cusp 64 64
+pen 6 butt miter 4 0 -
+matrix 1 0 0 1 0 0
+M 10 50
+C 60 8 4 8 54 50
+scene loop 64 64
+pen 4 round miter 4 0 -
+matrix 1 0 0 1 0 0
+M 10 54
+C 80 4 -16 4 54 54
+scene inflection 64 64
+pen 8 butt miter 4 0 -
+matrix 1 0 0 1 0 0
+M 6 32
+C 30 -20 34 84 58 32
+scene flat-quadratic 64 64
+pen 8 butt miter 4 0 -
+matrix 1 0 0 1 0 0
+M 10 32
+Q 70 32 30 32
+scene flat-cubic 64 64
+pen 6 butt miter 4 0 -
+matrix 1 0 0 1 0 0
+M 20 20
+C 70 45 -6 7 44 32
+scene control-on-end 64 64
+pen 7 butt miter 4 0 -
+matrix 1 0 0 1 0 0
+M 10 10
+C 10 10 50 10 50 50
+C 50 60 20 54 20 54
+scene dot-round 64 64
+pen 20 round miter 4 0 -
+matrix 1 0 0 1 0 0
+M 32 32
+L 32 32
+scene dot-square 64 64
+pen 20 square miter 4 0 -
+matrix 1 0 0 1 0 0
+M 32 32
+L 32 32
+scene dot-closed 64 64
+pen 20 round miter 4 0 -
+matrix 1 0 0 1 0 0
+M 32 32
+Z
+scene dot-butt 64 64
+pen 8 butt miter 4 0 -
+matrix 1 0 0 1 0 0
+M 32 32
+L 32 32
+M 5 5
+L 9 9
+scene repeated-points 64 64
+pen 8 square miter 4 0 -
+matrix 1 0 0 1 0 0
+M 10 10
+L 10 10
+L 50 10
+L 50 10
+L 50 50
+scene circle 64 64
+pen 7 butt miter 4 0 -
+matrix 1 0 0 1 0 0
+M 54 32
+C 54 44.15 44.15 54 32 54
+C 19.85 54 10 44.15 10 32
+C 10 19.85 19.85 10 32 10
+C 44.15 10 54 19.85 54 32
+Z
+scene two-contours 64 64
+pen 5 butt round 4 0 -
+matrix 1 0 0 1 0 0
+M 6 6
+L 58 6
+M 6 30
+L 58 30
+L 32 56
+Z
+scene uneven-scale 64 64
+pen 1.5 butt miter 4 0 -
+matrix 4 0 0 5 0 4
+M 2 2
+L 14 2
+L 14 10
+Z
+scene skewed 64 64
+pen 2 round miter 4 0 -
+matrix 4 1.5 0 4 0 10
+M 2 8
+C 4 0 10 0 12 8
+scene scaled-up 64 64
+pen 0.1 butt round 4 0 -
+matrix 64 0 0 64 0 0
+M 0.1 0.5
+C 0.1 0 0.9 0 0.9 0.5
+L 0.5 0.9
+scene scaled-down 64 64
+pen 500 butt miter 4 0 -
+matrix 0.01 0 0 0.01 0 0
+M 1000 5000
+C 1000 0 5400 0 5400 5000
+scene mirrored 64 64
+pen 7 butt miter 4 0 -
+matrix -1 0 0 1 64 0
+M 10 50
+L 32 12
+L 54 50
+scene thin 64 64
+pen 0.4 butt miter 4 0 -
+matrix 1 0 0 1 0 0
+M 10 50
+L 32 12
+L 54 50
+scene dash-line-butt 64 64
+pen 5 butt miter 4 0 9,8
+matrix 1 0 0 1 0 0
+M 4 20
+L 60 20
+L 60 50
+scene dash-wave-butt 64 64
+pen 5 butt miter 4 4 6,9
+matrix 1 0 0 1 0 0
+M 4 40
+C 20 -10 40 90 60 20
+scene dash-line-round 64 64
+pen 5 round miter 4 0 9,8
+matrix 1 0 0 1 0 0
+M 4 20
+L 60 20
+L 60 50
+scene dash-wave-round 64 64
+pen 5 round miter 4 4 6,9
+matrix 1 0 0 1 0 0
+M 4 40
+C 20 -10 40 90 60 20
+scene dash-line-square 64 64
+pen 5 square miter 4 0 9,8
+matrix 1 0 0 1 0 0
+M 4 20
+L 60 20
+L 60 50
+scene dash-wave-square 64 64
+pen 5 square miter 4 4 6,9
+matrix 1 0 0 1 0 0
+M 4 40
+C 20 -10 40 90 60 20
+scene dash-closed 64 64
+pen 6 butt miter 4 5 12,7
+matrix 1 0 0 1 0 0
+M 10 10
+L 54 10
+L 54 54
+L 10 54
+Z
+scene dash-closed-starts-off 64 64
+pen 6 butt miter 4 15 12,7
+matrix 1 0 0 1 0 0
+M 10 10
+L 54 10
+L 54 54
+L 10 54
+Z
+scene dash-uneven 64 64
+pen 4 butt miter 4 -7 10,3,2,3
+matrix 1 0 0 1 0 0
+M 10 10
+L 54 10
+L 54 54
+L 10 54
+Z
+scene dash-longer-than-path 64 64
+pen 6 butt miter 4 20 500,10
+matrix 1 0 0 1 0 0
+M 4 40
+C 20 -10 40 90 60 20
+scene dash-tiny 64 64
+pen 6 butt miter 4 0 1,1
+matrix 1 0 0 1 0 0
+M 4 40
+C 20 -10 40 90 60 20
+scene dash-scaled 64 64
+pen 1 butt miter 4 0 2,1.5
+matrix 4 0 0 4 0 0
+M 1 1
+Q 15 1 15 15
+scene random-00 64 64
+pen 2.5 square bevel 4 0 -
+matrix 1 0 0 1 0 0
+M 29.21 29.54
+L 48.74 9.8
+Q 31.84 17.66 42.01 16.97
+L 30.26 55.07
+C 18.85 45.12 19.01 26.53 9.59 23.73
+Z
+scene random-01 64 64
+pen 2.5 square round 4 0 -
+matrix 1 0 0 1 0 0
+M 37.25 46.52
+Q 44.55 15.39 14.44 26.37
+L 18.96 45.15
+Q 41.29 22.42 18.67 24.16
+scene random-02 64 64
+pen 11 square round 4 0 -
+matrix 1 0 0 1 0 0
+M 5.13 37.85
+L 45.19 49.76
+Q 15.4 36.61 8.67 34.68
+scene random-03 64 64
+pen 11 square miter 4 0 7,5
+matrix 1 0 0 1 0 0
+M 39.28 11.68
+L 23.65 31.26
+L 47.8 39.44
+C 12.98 16.56 34.81 40.38 33.91 7.4
+Q 29.54 9.46 50.55 38.36
+Z
+scene random-04 64 64
+pen 11 butt round 4 0 -
+matrix 1 0 0 1 0 0
+M 52.77 31.72
+Q 21.22 14.46 50.23 50.08
+L 18.69 53.53
+C 12.28 53.75 8.68 28.88 29.7 5.3
+scene random-05 64 64
+pen 5 round miter 4 0 -
+matrix 1 0 0 1 0 0
+M 48.68 23.91
+L 32.15 23.8
+Q 34.56 17.25 15.64 46.58
+scene random-06 64 64
+pen 1 round round 4 0 -
+matrix 1 0 0 1 0 0
+M 9.83 51.18
+Q 45.15 41.88 57.59 19.21
+C 36.33 29.15 24.3 38.09 5.3 48.91
+Z
+scene random-07 64 64
+pen 11 butt round 4 0 7,5
+matrix 1 0 0 1 0 0
+M 35.38 14.56
+L 35.52 32.68
+L 28.09 11.41
+L 26.51 58.75
+scene random-08 64 64
+pen 2.5 square bevel 4 0 -
+matrix 1 0 0 1 0 0
+M 41.31 10.2
+Q 56.09 47.73 55.73 58.0
+L 6.81 56.04
+C 7.38 49.44 35.27 56.57 48.67 40.77
+scene random-09 64 64
+pen 1 square bevel 4 0 -
+matrix 1 0 0 1 0 0
+M 45.34 24.01
+C 57.36 42.5 18.87 38.58 28.22 46.76
+Q 44.61 49.23 24.66 19.7
+Q 54.55 11.28 46.25 42.75
+Z
+scene random-10 64 64
+pen 11 round round 4 0 -
+matrix 1 0 0 1 0 0
+M 11.18 42.86
+C 6.72 45.1 38.86 5.98 16.47 52.46
+L 55.98 7.58
+C 7.91 7.49 26.12 24.39 37.57 15.36
+scene random-11 64 64
+pen 11 square bevel 4 0 7,5
+matrix 1 0 0 1 0 0
+M 11.91 10.54
+L 31.71 17.63
+C 35.78 39.67 44.92 18.39 18.54 53.62
+Q 53.26 44.96 43.45 29.38
+scene random-12 64 64
+pen 11 round miter 4 0 -
+matrix 1 0 0 1 0 0
+M 30.8 5.34
+C 37.44 24.42 35.87 54.13 20.08 58.96
+Q 17.19 20.95 55.24 42.35
+Z
+scene random-13 64 64
+pen 2.5 square round 4 0 -
+matrix 1 0 0 1 0 0
+M 48.04 10.72
+L 24.36 22.16
+Q 52.67 29.87 10.82 26.31
+scene random-14 64 64
+pen 11 round bevel 4 0 -
+matrix 1 0 0 1 0 0
+M 48.65 36.87
+Q 27.48 56.08 18.71 27.6
+L 13.87 44.96
+scene random-15 64 64
+pen 5 butt bevel 4 0 7,5
+matrix 1 0 0 1 0 0
+M 46.75 31.89
+L 20.7 11.85
+C 57.66 55.22 31.1 20.07 5.8 54.91
+Z
+scene random-16 64 64
+pen 1 butt bevel 4 0 -
+matrix 1 0 0 1 0 0
+M 56.53 5.51
+L 9.71 17.21
+Q 17.52 51.73 19.62 43.38
+C 12.13 18.47 39.72 23.51 34.09 47.13
+scene random-17 64 64
+pen 5 square round 4 0 -
+matrix 1 0 0 1 0 0
+M 28.18 12.86
+Q 49.95 35.95 27.44 13.03
+L 19.3 9.78
+scene random-18 64 64
+pen 1 butt round 4 0 -
+matrix 1 0 0 1 0 0
+M 39.62 34.52
+C 26.32 26.09 45.1 27.17 44.62 32.06
+L 5.87 12.07
+L 33.75 57.74
+C 14.61 47.82 31.46 10.57 47.57 57.88
+Z
+scene random-19 64 64
+pen 5 square bevel 4 0 7,5
+matrix 1 0 0 1 0 0
+M 19.54 41.4
+Q 51.86 14.88 28.23 51.48
+Q 32.04 28.16 35.31 56.75
+scene random-20 64 64
+pen 1 butt round 4 0 -
+matrix 1 0 0 1 0 0
+M 43.8 35.92
+Q 55.05 11.49 38.2 54.13
+C 36.6 46.33 38.61 18.51 16.6 28.78
+scene random-21 64 64
+pen 5 round bevel 4 0 -
+matrix 1 0 0 1 0 0
+M 22.49 7.97
+C 46.45 24.42 23.71 35.29 47.78 24.06
+C 18.46 33.28 23.25 7.93 19.16 27.14
+L 27.74 54.55
+C 17.95 31.11 8.3 9.39 39.22 35.6
+Z
+scene random-22 64 64
+pen 5 round bevel 4 0 -
+matrix 1 0 0 1 0 0
+M 53.43 44.72
+Q 52.43 31.64 49.38 46.28
+C 34.12 30.51 41.54 14.47 52.62 54.47
+Q 35.82 14.06 26.99 21.02
+scene random-23 64 64
+pen 5 square bevel 4 0 7,5
+matrix 1 0 0 1 0 0
+M 36.49 32.16
+L 24.73 35.47
+Q 5.51 46.66 7.4 27.53
+L 34.16 52.88

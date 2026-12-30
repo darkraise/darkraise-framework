@@ -29,13 +29,11 @@ public sealed class GifReductionTests
 
         Assert.Equal(entries, first.Count);
         Assert.Equal(first.Count * 3, first.Palette.Length);
-        Assert.Equal(colours.Length, first.Assignment.Count);
-        foreach (GifColorCount colour in colours)
-            Assert.InRange(first.Assignment[colour.Rgb], 0, first.Count - 1);
+        Assert.Equal(colours.Length, first.Entries.Length);
+        Assert.All(first.Entries, entry => Assert.InRange(entry, 0, first.Count - 1));
         Assert.Equal(first.Count, second.Count);
         Assert.Equal(first.Palette, second.Palette);
-        foreach (GifColorCount colour in colours)
-            Assert.Equal(first.Assignment[colour.Rgb], second.Assignment[colour.Rgb]);
+        Assert.Equal(first.Entries, second.Entries);
         if (entries == 1)
             Assert.Equal(WeightedMean(colours, rounded: kind == PaletteQuantizer.MedianCut), first.Palette);
     }
@@ -65,9 +63,10 @@ public sealed class GifReductionTests
 
         Assert.Equal(10, reduction.Count);
         Assert.Equal(30, reduction.Palette.Length);
-        foreach (uint colour in rgb)
+        for (int c = 0; c < rgb.Length; c++)
         {
-            int entry = reduction.Assignment[colour];
+            uint colour = rgb[c];
+            int entry = reduction.Entries[c];
             Assert.Equal((byte)(colour >> 16), reduction.Palette[entry * 3]);
             Assert.Equal((byte)(colour >> 8), reduction.Palette[(entry * 3) + 1]);
             Assert.Equal((byte)colour, reduction.Palette[(entry * 3) + 2]);
