@@ -65,6 +65,9 @@ public sealed partial class WebPage
 
         public bool IsRead { get; set; }
 
+        // Where that was read from, after the redirects.
+        public string? Answered { get; set; }
+
         // An inserted script of the web runs as soon as it is read, before those that a script put there earlier.
         public bool IsAsync { get; init; }
     }
@@ -156,6 +159,7 @@ public sealed partial class WebPage
                     return;
                 script.Text = read.Text;
                 script.IsRead = true;
+                script.Answered = read.File.Location;
                 done(read.File);
             },
             ReferrerPolicies.OfElement(script.Element)
@@ -281,12 +285,15 @@ public sealed partial class WebPage
         if (script.File is { } file)
             return new ScriptOrigin(load.Shown(file.Location), 1, 1)
             {
-                IsMuted = file.Kind == WebReferenceKind.Web && !WebOrigin.Of(file.Location).Equals(load.Identity.Origin),
+                // An address of the page's own may lead to another origin, whose words the page is not told either.
+                IsMuted = file.Kind == WebReferenceKind.Web && !(IsOwn(file.Location) && IsOwn(script.Answered ?? file.Location)),
             };
         HtmlSourcePosition at = script.Element.FirstChild is { SourcePosition.IsKnown: true } text
             ? text.SourcePosition
             : script.Element.SourcePosition;
         return new ScriptOrigin(load.FileName, Math.Max(at.Line, 1), Math.Max(at.Column, 1));
+
+        bool IsOwn(string address) => WebOrigin.Of(address).Equals(load.Identity.Origin);
     }
 
     // The page's side of its scripts: the engine and its DOM, and what the bindings ask of the page.

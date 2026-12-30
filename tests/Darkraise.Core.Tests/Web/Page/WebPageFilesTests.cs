@@ -326,4 +326,25 @@ public sealed class WebPageFilesTests
         Assert.Equal("https://site.test/far.png", network.Asked.Last());
         Assert.Equal(4, network.Requests.Count);
     }
+
+    private const string AddsScript =
+        "const add = src => { const s = document.createElement('script'); s.src = src; document.head.append(s); };";
+
+    [Fact]
+    public void A_script_that_its_own_site_sends_to_another_is_not_told_either()
+    {
+        FakeNetwork network = new FakeNetwork().Give(
+            "https://site.test/r.js",
+            _ => FakeNetwork.Answer("https://other.test/secret.js", "text/javascript", "secretWord"u8.ToArray())
+        );
+        using NetworkPage page = network.OpenHtml(
+            "<script>const log = []; onerror = (...all) => { log.push(all.join('|')); };"
+                + AddsScript
+                + "</script><script src=/r.js></script>"
+        );
+        page.Run("add('/r.js')");
+        page.Settle();
+
+        Assert.Equal("Script error.||0|0|,Script error.||0|0|", page.Eval("log.join()"));
+    }
 }
