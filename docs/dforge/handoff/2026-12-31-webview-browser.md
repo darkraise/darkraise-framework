@@ -36,3 +36,14 @@ over Web, Layout and Scripting, CI over the rest. Fonts of the book tests and `d
 
 For the owner: may an address of the internet that the user opened lead the browser on, by a redirect, into the local
 network? Now it may, as in browsers without private network access. The other way is to stop with "Open anyway".
+
+## Open findings of the browser's model (`feat/webview-browser-model`, automated reviews)
+
+30. `DisplayText`: a host whose label is of one other script alone is shown in its letters, so Cyrillic look-alikes of a Latin
+    name (`xn--80ak6aa92e.com`, which reads "apple") pass. As Chrome does: such a label made only of letters that look Latin
+    stays `xn--`, unless the top-level domain is of that script.
+31. `DisplayText`: signs without a script pass in a host, such as U+2044 and U+2215, which look like `/` and end the host for
+    the eye. A shown label holds letters, marks, digits and the hyphen alone; U+01C3 (looks like `!`) and its like do not pass.
+32. `BrowserWindowModel`: "Reopen closed tab" keeps the address alone and loads it as the user's own. A tab that a page opened
+    to a local address, and that was refused, then loads. The closed tab keeps who led there, and is loaded in that name;
+    the session file of the last time likewise.
