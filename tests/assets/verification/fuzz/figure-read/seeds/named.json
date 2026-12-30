@@ -1,0 +1,6 @@
+{ "dlender": 1, "name": "bag", "views": { "metresPerDot": 0.01, "groundRow": "=ground" },
+"named": { "seed": 3, "ground": 60, "wide": 12, "half": "=-(wide+1.5e0)/-2", "lean": "=any(-4, 4)*0.5+any(0,1)", "cloth": "#5A78B8", "same": "=cloth", "none": "=0*-1" },
+"parts": [
+{ "name": "bag", "shape": "loft", "colour": "=same", "steps": 6, "lids": false,
+  "rows": { "=ground-50": ["=lean-half", "=lean + half", -6, 6], "60": ["=-wide", "=wide", "=(2-10)", "=((8))"] },
+  "modifiers": [{ "kind": "folds", "every": 5, "run": ["=none", 0, 1], "depth": 1, "seed": "=seed" }, { "kind": "thickness", "by": "=wide/8" }] } ] }

@@ -59,6 +59,8 @@ public static class PolygonMeshReadTarget
                 "src/Darkraise/Models/Polygons",
                 "src/Darkraise/Models/Fbx",
                 "src/Darkraise/Models/Inspection",
+                "src/Darkraise/Models/Building/Dice.cs",
+                "src/Darkraise/Models/Building/NamedValues.cs",
                 "src/Darkraise/Models/Comparing/FileNode.cs",
                 "src/Darkraise/Models/Editing/EditTools.cs",
                 "src/Darkraise/Models/Editing/MeshSurfaceIndex.cs",

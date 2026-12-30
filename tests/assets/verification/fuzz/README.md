@@ -432,7 +432,7 @@ on an edge, faces turned against each other or without area, fans that share one
 allowed, a finished thing made lighter with its look baked, one of three in a row cut out, a torn body with a fin and a hole, an
 open sheet, a soup of crumbs, a doll that is given bones, weights and fingers from marks, posed, creased and reduced, a
 signal whose bones are dropped, merged and renamed, a skirt that gets backs, a doll with a walk and a fall typed, put on the ground and checked, the signal with two clips given frame by frame, one with a frame too few,
-bones that hang on themselves, a misspelt step, a model named, meshes past a limit and the costliest found (`peak-*`). Until the first campaign `corpus/`
+bones that hang on themselves, a wedge whose numbers are names, sums and a draw, a misspelt step, a model named, meshes past a limit and the costliest found (`peak-*`). Until the first campaign `corpus/`
 holds a copy of `seeds/`.
 
 ## Running a campaign

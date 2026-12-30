@@ -19,6 +19,8 @@ public sealed class PolygonMeshReadTargetTests
         Assert.False(Target.SelfTest);
         Assert.Contains("src/Darkraise/Models/Polygons", Target.SourcePaths);
         Assert.Contains("src/Darkraise/Models/Fbx", Target.SourcePaths);
+        // The sums and draws under named, which the parts file has too.
+        Assert.Contains("src/Darkraise/Models/Building/NamedValues.cs", Target.SourcePaths);
         // Every mark goes through the one, every baked picture through the other.
         Assert.Contains("src/Darkraise/Models/Editing/ModelPicking.cs", Target.SourcePaths);
         Assert.Contains("src/Darkraise/Models/Rendering/SoftwareTexture.cs", Target.SourcePaths);

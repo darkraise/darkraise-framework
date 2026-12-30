@@ -36,6 +36,7 @@ internal static class CheckRegistry
         ModelsChecks.Register(checks);
         FigureChecks.Register(checks);
         PolygonChecks.Register(checks);
+        NamedChecks.Register(checks);
         ClipChecks.Register(checks);
         AssetsChecks.Register(checks);
         SvgChecks.Register(checks);
