@@ -226,6 +226,50 @@ public sealed class WebLeavingTests
         Assert.Equal(["mailto:a@b.test"], page.Asked.Select(e => e.Location));
     }
 
+    // Else a page of the internet could show a file of this computer that the user has opened before.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_script_of_a_web_page_does_not_go_back_to_a_local_file(bool afterClick)
+    {
+        using var folder = new TempFolder();
+        string path = folder.Write("private.html", "<title>Mine</title>" + Script);
+        FakeNetwork network = new FakeNetwork().Html("https://b.test/", Script);
+        using NetworkPage page = network.Page();
+        _ = page.View.LoadAsync(path);
+        page.Host.RunUntilIdle();
+        page.Load(new WebNavigation { Address = "https://b.test/" });
+
+        if (afterClick)
+            Press(page);
+        page.Run("history.back()");
+        page.Settle();
+
+        Assert.Empty(page.Asked);
+        Assert.Equal(PageIssueKind.File, Assert.Single(page.Issues).Kind);
+        Assert.DoesNotContain("private", page.Issues.First().Message, StringComparison.Ordinal);
+        // The user's own way there stays open, and so does a local page's.
+        page.Go(-1);
+        Assert.Equal("Mine", page.View.Title);
+        page.Load(new WebNavigation { Address = folder.Write("other.html", Script) });
+        page.Run("history.back()");
+        page.Settle();
+        Assert.True(page.Follow().IsLoaded);
+        Assert.Equal("Mine", page.View.Title);
+    }
+
+    [Fact]
+    public void An_entry_of_a_local_file_is_not_loaded_in_the_name_of_a_web_page()
+    {
+        using var folder = new TempFolder();
+        FakeNetwork network = new FakeNetwork();
+        using NetworkPage page = network.Page();
+        page.Load(new WebNavigation { Address = folder.Write("private.html", Script) });
+        WebOrigin origin = WebOrigin.Of("https://b.test/");
+        WebNavigation navigation = page.View.NavigationTo(0)! with { Initiator = new NetworkInitiator(origin, origin, false) };
+        Assert.Equal(ResourceFailure.Refused, page.Load(navigation).Failure);
+    }
+
     // The URL standard takes the controls and the space off an address, and no other space.
     [Theory]
     [InlineData("\u00a0file:///etc/passwd", null)]

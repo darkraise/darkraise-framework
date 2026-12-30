@@ -78,7 +78,9 @@ public sealed partial class WebPage
             if (entry.Document.Markup is var (html, folder))
                 return LoadMarkup(html, folder, navigation, cancellationToken);
             if (entry.Document.FilePath is { } file)
-                return LoadFile(file, entry.Hash.TrimStart('#'), navigation, cancellationToken);
+                return navigation.Initiator is { Origin.IsOpaque: false }
+                    ? Task.FromResult(WebLoadResult.Failed(ResourceFailure.Refused, ReportClassification.FileNotOpened))
+                    : LoadFile(file, entry.Hash.TrimStart('#'), navigation, cancellationToken);
         }
         WebAddress? parsed = WebAddress.Parse(address, null);
         if (parsed is { Scheme: "http" or "https" })
@@ -521,9 +523,19 @@ public sealed partial class WebPage
     private bool NeedsUser(PageDestinationKind kind) => HasNetwork && kind == PageDestinationKind.Program;
 
     // To an entry of the history that is of another document. The page asks for it, whoever led there first: else it could
-    // have the address of a page that the user once opened asked for as if the user did.
-    private static WebNavigationEventArgs WayTo(Load page, HistoryEntry entry)
+    // have the address of a page that the user once opened asked for as if the user did. A web page leads to no local file
+    // this way either: null, which is reported.
+    private static WebNavigationEventArgs? WayTo(Load page, HistoryEntry entry)
     {
+        if (page.Identity.IsWeb && entry.Document.FilePath is not null)
+        {
+            page.Runtime.Add(
+                PageIssueKind.File,
+                $"A step in the history was refused: {ReportClassification.FileNotOpened}",
+                page.FileName
+            );
+            return null;
+        }
         string location = entry.Document.FilePath is { } path ? path + entry.Hash : entry.Address;
         return new WebNavigationEventArgs(entry.Address, location, newWindow: false)
         {

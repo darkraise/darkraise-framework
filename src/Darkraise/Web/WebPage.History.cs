@@ -340,7 +340,8 @@ public sealed partial class WebPage
         {
             if (!IsShown)
                 return;
-            _page.LeaveLater(_load, WayTo(_load, entry));
+            if (WayTo(_load, entry) is { } to)
+                _page.LeaveLater(_load, to);
         }
     }
 }
