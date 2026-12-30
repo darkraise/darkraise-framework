@@ -17,8 +17,8 @@ public sealed class PictureSheet : IDisposable
     /// <summary>The most columns and rows a sheet has: a larger one is shown smaller by programs that look at pictures.</summary>
     public const int MostSide = 1900;
 
-    /// <summary>What lies between two pictures.</summary>
-    private const int Gap = 4;
+    /// <summary>What lies between two pictures, in dots.</summary>
+    public const int Gap = 4;
     private static readonly (byte R, byte G, byte B) Ground = (255, 255, 255);
 
     private readonly List<RectI> _cells = [];

@@ -39,7 +39,7 @@ internal static class HelpText
           mesh    --glb <file>, --fbx <file>, --clips <file>, --sheet <file> (all the file's "views" and moments in one PNG,
                   numbered), --picture <file> (a PNG for each of them)
           both    --set <name>=<value>: another value for a name of the file, which stays as it is; the page named explains names
-          mesh    --variant <name>:<value>=<it>,…, often: several things of one file in one call; --seeds 1-8: draws of chance
+          both    --variant <name>:<value>=<it>,…, often: several things of one file in one call; --seeds 1-8: draws of chance
 
         The answer is JSON. Exit code 0: the work was done, and "ok" says whether every gate holds. 1: a file is wrong. 2: the
         arguments are wrong. "errors" says what, and nothing is written then.
@@ -163,7 +163,7 @@ internal static class HelpText
                                  dlender-out too: give it a folder of its own when those of the last build are still wanted
         """;
 
-    // Several things of one file. Of mesh; build has a text of its own.
+    // Several things of one file, of mesh and of build.
     private const string MeshVariants = """
             --variant <name>:<value>=<it>,<value>=<it>
                                  one of several things made of the file in one call, each with other values for the names under
@@ -174,6 +174,20 @@ internal static class HelpText
                                  the same for draws of chance: --seeds 1-8 --glb rock.glb --sheet rocks.png makes seed1 to seed8.
                                  As each is done, a line on the error output says so. Many shells give a call two minutes:
                                  start one that takes longer in the background, or with fewer
+        """;
+
+    private const string BuildVariants = """
+            --variant <name>:<value>=<it>,<value>=<it>
+                                 one of several figures made of the file in one call, each with other values for the names under
+                                 "named": --variant slim:wide=14 --variant broad:wide=26,cloth=#AA5533. Up to 16. Each gets a
+                                 folder of its name in that of --out and is a round of its own; variants.png in that of --out
+                                 shows all at one scale, from the front and at 45°, with the numbers of "sheet" in the answer.
+                                 "variants" there tells of each whether it is ok, the gates it misses, its verdict and its
+                                 files. --set is for all. When one fails, nothing is written
+            --seeds <first>-<last>
+                                 the same for draws of chance: --seeds 1-8 makes seed1 to seed8.
+                                 As each is done, a line on the error output says so. A painted figure takes up to half a
+                                 minute, and many shells give a call two: start more than four in the background
         """;
 
     // The option of the commands whose file may have a key named.
@@ -266,7 +280,21 @@ internal static class HelpText
     internal static readonly IReadOnlyDictionary<string, string> Topics = new Dictionary<string, string>
     {
         ["build"] =
-            Build + "\n" + SetOption + "\n" + SetRound + "\n" + Out + "\n" + SinceOption + Gap + Measures + Gap + SeeAnswer,
+            Build
+            + "\n"
+            + SetOption
+            + "\n"
+            + SetRound
+            + "\n"
+            + BuildVariants
+            + "\n"
+            + Out
+            + "\n"
+            + SinceOption
+            + Gap
+            + Measures
+            + Gap
+            + SeeAnswer,
         ["mesh"] = Mesh + "\n" + SetOption + "\n" + MeshVariants + "\n" + SinceOption + Gap + MeshAnswers,
         ["look"] = Look + "\n" + Out + "\n" + SinceOption + Gap + Measures + Gap + ViewsFile,
         ["compare"] = Compare + "\n" + Out + "\n" + SinceOption + Gap + Measures + Gap + ViewsFile + Gap + SeeAnswer,

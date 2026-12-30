@@ -26,6 +26,12 @@ internal sealed class OutputFiles(string? folder) : IDisposable
     private readonly List<FileStream> _held = [];
     private readonly List<string> _made = [];
 
+    /// <summary>
+    /// The variant whose files are written now, or nothing: its name stands before those of the files, which go into a folder of
+    /// that name.
+    /// </summary>
+    public string Variant { get; set; } = "";
+
     /// <summary>What was written: a name for each file and its path.</summary>
     public Dictionary<string, string> Written { get; } = [];
 
@@ -44,7 +50,7 @@ internal sealed class OutputFiles(string? folder) : IDisposable
 
     public void Write(string name, string file, Action<Stream> write)
     {
-        string path = folder is null ? Path.GetFullPath(file) : Path.Combine(folder, file);
+        string path = folder is null ? Path.GetFullPath(file) : Path.Combine(folder, Variant, file);
         string beside = Path.GetDirectoryName(path)!;
         MakeFolder(beside);
         // Two names that differ in their case alone are one file on Windows.
@@ -56,7 +62,7 @@ internal sealed class OutputFiles(string? folder) : IDisposable
         ClearLeft(path);
         using (FileStream stream = File.Create(waiting.New))
             write(stream);
-        Written[name] = path.Replace('\\', '/');
+        Written[Variant.Length == 0 ? name : Variant + Variants.Parts + name] = path.Replace('\\', '/');
     }
 
     /// <summary>

@@ -156,8 +156,9 @@ internal sealed class CompareAnswer : FigureAnswer
 
 internal sealed class BuildAnswer : FigureAnswer
 {
+    /// <summary>What the round was, which is known once all is in place.</summary>
     [JsonPropertyOrder(-6)]
-    public required RoundAnswer Round { get; init; }
+    public RoundAnswer? Round { get; set; }
 
     [JsonPropertyOrder(-6)]
     public required InputAnswer Input { get; init; }
@@ -170,11 +171,47 @@ internal sealed class BuildAnswer : FigureAnswer
     [JsonPropertyOrder(-5)]
     public required Raw? Rig { get; init; }
 
+    /// <summary>The triangles of all parts: told of variants, of which many stand in one answer.</summary>
+    [JsonIgnore]
+    public int Triangles { get; init; }
+
     /// <summary>The triangles of each part and the numbers typed for it.</summary>
     public required IReadOnlyDictionary<string, Raw> Parts { get; init; }
 
     public override string ToJson() => JsonSerializer.Serialize(this, AnswerJson.Plain.BuildAnswer);
 }
+
+/// <summary>What <c>dlender build</c> has made of one file with several sets of values.</summary>
+internal sealed class BuildVariantsAnswer : Answer
+{
+    public required IReadOnlyList<BuildVariantAnswer> Variants { get; init; }
+
+    /// <summary>What was not measured, and why, of all variants alike or behind the name of one.</summary>
+    public required IReadOnlyDictionary<string, string> NotMeasured { get; init; }
+
+    /// <summary>What each number on the picture of all variants is.</summary>
+    public required IReadOnlyDictionary<string, string> Sheet { get; init; }
+
+    /// <summary>The files that belong to no variant.</summary>
+    public required IReadOnlyDictionary<string, string> Files { get; init; }
+
+    public override string ToJson() => JsonSerializer.Serialize(this, AnswerJson.Plain.BuildVariantsAnswer);
+}
+
+/// <param name="Name">What the variant is called.</param>
+/// <param name="Ok">Whether it holds every gate.</param>
+/// <param name="Gates">Those it misses, with number and bar.</param>
+/// <param name="Round">Its round.</param>
+/// <param name="Triangles">Its triangles.</param>
+/// <param name="Files">Its files.</param>
+internal sealed record BuildVariantAnswer(
+    string Name,
+    bool Ok,
+    IReadOnlyDictionary<string, FigureGate> Gates,
+    RoundAnswer Round,
+    int Triangles,
+    IReadOnlyDictionary<string, string> Files
+);
 
 /// <param name="Number">The round's number in its folder.</param>
 /// <param name="Tries">How many rounds of the whole figure, or of this part alone, the folder holds.</param>
@@ -458,6 +495,7 @@ internal sealed class RawConverter : JsonConverter<Raw>
 [JsonSerializable(typeof(LookAnswer))]
 [JsonSerializable(typeof(CompareAnswer))]
 [JsonSerializable(typeof(BuildAnswer))]
+[JsonSerializable(typeof(BuildVariantsAnswer))]
 [JsonSerializable(typeof(MeshAnswer))]
 [JsonSerializable(typeof(MeshVariantsAnswer))]
 internal sealed partial class AnswerJson : JsonSerializerContext
