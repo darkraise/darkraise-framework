@@ -523,6 +523,8 @@ internal sealed partial class DomBindings
                     AddId(ids, element, element.GetAttributeValue("id"));
                 if (element.LocalName == "base")
                     dom.Page.Identity.BaseChanged();
+                if (attached && element.LocalName == "meta")
+                    dom.Page.MetaCame(element);
                 if (attached && element.HasAttribute("autofocus"))
                     dom.Page.AutofocusCame(element);
                 dom.RememberName(element);
@@ -904,6 +906,8 @@ internal interface IScriptPage
     // A node left a parent, where it stood after a sibling, or first: what the user was doing with it ends.
     void NodeRemoved(HtmlNode parent, HtmlNode? previous);
 
+    // A meta element came into the document, which may ask for another page or say what others are told of this one.
+    void MetaCame(HtmlElement element);
     // An element that asks for the focus came into the document.
     void AutofocusCame(HtmlElement element);
 

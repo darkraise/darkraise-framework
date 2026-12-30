@@ -394,3 +394,21 @@ public sealed class WebNavigationTests
         Assert.Null(page.View.NextWake);
     }
 }
+
+    [Fact]
+    public void A_refresh_that_a_script_puts_there_counts()
+    {
+        using NetworkPage page = new FakeNetwork().OpenHtml($"<p>Text{Script}");
+        page.Run(
+            """
+            for (const url of ['/one', '/two']) {
+                const meta = document.createElement('meta');
+                meta.setAttribute('http-equiv', 'refresh'); meta.setAttribute('content', '1;url=' + url);
+                document.head.append(meta);
+            }
+            """
+        );
+        page.Host.Advance(TimeSpan.FromSeconds(1));
+        page.View.Update();
+        Assert.Equal("https://site.test/one", page.Next.Address);
+    }

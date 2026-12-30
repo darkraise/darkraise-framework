@@ -241,22 +241,30 @@ public sealed partial class WebPage
         if (!HasNetwork)
             return;
         string? text = load.Refresh;
-        if (text is null)
-            foreach (HtmlElement element in load.Document.DescendantElements())
-                if (
-                    element is { LocalName: "meta", IsSvg: false }
-                    && "refresh".Equals(element.GetAttributeValue("http-equiv")?.Trim(), StringComparison.OrdinalIgnoreCase)
-                    && element.GetAttributeValue("content") is { } content
-                )
-                {
-                    text = content;
-                    break;
-                }
-        if (text is null || RefreshOf(text) is not { } refresh)
-            return;
-        if (refresh.Href is { } href && WebReference.ScriptOf(href) is not null)
-            return;
-        _refresh = (_host.Now + refresh.After, refresh.Href);
+        text ??= load.Document.DescendantElements().Select(RefreshIn).FirstOrDefault(content => content is not null);
+        if (text is not null)
+            StartRefresh(text);
+    }
+
+    private static string? RefreshIn(HtmlElement element) =>
+        element is { LocalName: "meta", IsSvg: false }
+        && "refresh".Equals(element.GetAttributeValue("http-equiv")?.Trim(), StringComparison.OrdinalIgnoreCase)
+            ? element.GetAttributeValue("content")
+            : null;
+
+    private void StartRefresh(string text)
+    {
+        if (RefreshOf(text) is { } refresh && (refresh.Href is not { } href || WebReference.ScriptOf(href) is null))
+            _refresh = (_host.Now + refresh.After, refresh.Href);
+    }
+
+    // A script put a meta element into the page. A refresh that waits is not replaced.
+    private void MetaCame(Load page, HtmlElement meta)
+    {
+        if (page.Identity.IsWeb && ReferrerPolicies.OfMeta(meta) is { } policy)
+            page.Identity.ReferrerPolicy = policy;
+        if (HasNetwork && _refresh is null && RefreshIn(meta) is { } text)
+            StartRefresh(text);
     }
 
     // HTML §4.2.5.3's shared declarative refresh steps: "5", "0; url=next.html", "3;URL='next.html'".

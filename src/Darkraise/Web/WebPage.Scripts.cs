@@ -826,6 +826,12 @@ public sealed partial class WebPage
         }
 
         public bool IsMuted(ScriptError error) => error.Origin is ScriptOrigin { IsMuted: true };
+
+        public void MetaCame(HtmlElement element)
+        {
+            if (IsShown)
+                _page.MetaCame(_load, element);
+        }
         public void AutofocusCame(HtmlElement element)
         {
             if (IsShown)
