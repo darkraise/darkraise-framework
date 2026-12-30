@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
+using Darkraise.Web.Bindings;
 
 namespace Darkraise.Web.Networking;
 
@@ -20,6 +21,27 @@ internal static class LocalNetwork
         host = host.TrimEnd('.');
         return host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
             || host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Gets whether the way to a server cannot be read by others (the Fetch standard's trustworthy addresses).</summary>
+    public static bool IsTrustworthy(WebAddress address) => address.Scheme == "https" || IsThisComputer(address.Hostname!);
+
+    // A name or number that says so by itself; nothing is looked up.
+    public static bool IsThisComputer(string host) =>
+        IsLocalhost(host) || IPAddress.TryParse(host, out IPAddress? address) && IPAddress.IsLoopback(address);
+
+    public static bool IsLinkLocal(IPAddress address) =>
+        address.IsIPv6LinkLocal
+        || address.AddressFamily == AddressFamily.InterNetwork && address.GetAddressBytes() is [169, 254, ..];
+
+    // Names that nobody has on the internet: those without a dot, and those under the ends that networks at home and at work use.
+    public static bool IsIntranetName(ReadOnlySpan<char> host)
+    {
+        host = host.TrimEnd('.');
+        ReadOnlySpan<char> end = host[(host.LastIndexOf('.') + 1)..];
+        return end.Length == host.Length
+            || host.EndsWith(".home.arpa", StringComparison.OrdinalIgnoreCase)
+            || end.ToString().ToLowerInvariant() is "local" or "lan" or "internal" or "intranet" or "corp" or "home";
     }
 
     private static bool ContainsV4(ReadOnlySpan<byte> address) =>

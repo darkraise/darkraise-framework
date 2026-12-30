@@ -13,6 +13,7 @@ namespace Darkraise.Web.Networking;
 /// <param name="IsSecure">Whether <c>Secure</c> is there.</param>
 /// <param name="IsHttpOnly">Whether <c>HttpOnly</c> is there.</param>
 /// <param name="SameSite">The <c>SameSite</c>.</param>
+/// <param name="SaysSameSite">Whether one that is known was there.</param>
 internal readonly record struct CookieText(
     string Name,
     string Value,
@@ -21,7 +22,8 @@ internal readonly record struct CookieText(
     DateTimeOffset? Expires,
     bool IsSecure,
     bool IsHttpOnly,
-    CookieSameSite SameSite
+    CookieSameSite SameSite,
+    bool SaysSameSite
 )
 {
     /// <summary>The most bytes of a name and its value.</summary>
@@ -60,7 +62,7 @@ internal readonly record struct CookieText(
         DateTimeOffset? ends = null;
         bool isSecure = false;
         bool isHttpOnly = false;
-        var sameSite = CookieSameSite.Lax;
+        CookieSameSite? sameSite = null;
         while (!rest.IsEmpty)
         {
             ReadOnlySpan<char> content = Cut(ref rest, ';');
@@ -86,12 +88,23 @@ internal readonly record struct CookieText(
                 sameSite =
                     Is(content, "none") ? CookieSameSite.None
                     : Is(content, "strict") ? CookieSameSite.Strict
-                    : CookieSameSite.Lax;
+                    : Is(content, "lax") ? CookieSameSite.Lax
+                    : null;
         }
         expires = ends ?? expires;
         if (expires > now + MaxLifetime)
             expires = now + MaxLifetime;
-        return new CookieText(name.ToString(), value.ToString(), domain, path, expires, isSecure, isHttpOnly, sameSite);
+        return new CookieText(
+            name.ToString(),
+            value.ToString(),
+            domain,
+            path,
+            expires,
+            isSecure,
+            isHttpOnly,
+            sameSite ?? CookieSameSite.Lax,
+            sameSite is not null
+        );
     }
 
     /// <summary>Gets whether a text has a character that would break a header.</summary>

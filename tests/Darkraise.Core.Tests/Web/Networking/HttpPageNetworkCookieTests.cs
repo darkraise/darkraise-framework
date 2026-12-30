@@ -39,7 +39,8 @@ public sealed class HttpPageNetworkCookieTests
     [InlineData(Wiki, "GET", NetworkDestination.Image, "lax=1; strict=1; none=1")]
     [InlineData("https://www.wiki.example/", "POST", NetworkDestination.Fetch, "lax=1; strict=1; none=1")]
     [InlineData(Other, "GET", NetworkDestination.Document, "lax=1; none=1")]
-    [InlineData(Other, "POST", NetworkDestination.Document, "none=1")]
+    // "lax" does not say what it is, and is new.
+    [InlineData(Other, "POST", NetworkDestination.Document, "lax=1; none=1")]
     [InlineData(Other, "GET", NetworkDestination.Image, "none=1")]
     [InlineData(Other, "GET", NetworkDestination.Frame, "none=1")]
     [InlineData("http://wiki.example/", "GET", NetworkDestination.Image, "none=1")]
@@ -90,6 +91,21 @@ public sealed class HttpPageNetworkCookieTests
         using NetworkResponse answer = await sites.GetAsync(Wiki, PageSites.Page(Other));
 
         Assert.Equal("none=1", sites.Network.GetScriptCookies(Wiki));
+    }
+
+    [Fact]
+    public async Task One_answer_sets_no_more_cookies_than_a_site_may_have()
+    {
+        await using var sites = new PageSites();
+        sites.Options.MaxCookiesPerSite = 3;
+        sites.Serve(
+            "wiki.example",
+            _ => PageSites.Reply(200, "", [.. Enumerable.Range(0, 9).Select(i => $"Set-Cookie: c{i}=1")])
+        );
+
+        using NetworkResponse answer = await sites.GetAsync("http://wiki.example/");
+
+        Assert.Equal("c0=1; c1=1; c2=1", sites.Network.GetScriptCookies("http://wiki.example/"));
     }
 
     [Fact]
@@ -146,7 +162,7 @@ public sealed class HttpPageNetworkCookieTests
             3,
             pages.Sum(page => few.Network.GetScriptCookies(page).Split("; ", StringSplitOptions.RemoveEmptyEntries).Length)
         );
-        Assert.Equal("b=1; c=1", few.Network.GetScriptCookies(pages[2]));
+        Assert.Equal("c=1", few.Network.GetScriptCookies(pages[2]));
         Assert.All(pages, page => Assert.Equal("", none.Network.GetScriptCookies(page)));
     }
 

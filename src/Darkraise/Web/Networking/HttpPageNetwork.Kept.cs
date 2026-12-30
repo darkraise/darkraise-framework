@@ -80,7 +80,8 @@ public sealed partial class HttpPageNetwork
     {
         StepAnswer answer = await SendAsync(step, headers, exchange).ConfigureAwait(false);
         if (step.Request.UsesCookies)
-            foreach (string cookie in answer.Cookies)
+            // One answer sets no more than its site may have, however many it sends.
+            foreach (string cookie in answer.Cookies.Take(_options.MaxCookiesPerSite))
                 _cookies.Take(step.Text, cookie, relation);
         return answer;
     }

@@ -54,6 +54,7 @@ public sealed class CookieJarTests
     [InlineData("a=b; Domain=x.www.example.com", "https://x.www.example.com/shop/", false)]
     [InlineData("a=b; Domain=example.org", "https://example.org/shop/", false)]
     [InlineData("a=b; Domain=com", "https://www.example.com/shop/", false)]
+    [InlineData("a=b; Domain=m\u00fcnchen.de", "https://www.example.com/shop/", false)]
     [InlineData("a=b; Domain=example.com.", "https://www.example.com/shop/", false)]
     public void A_domain_says_which_hosts_get_a_cookie(string set, string address, bool expected)
     {
@@ -74,6 +75,38 @@ public sealed class CookieJarTests
 
         Assert.Equal("a=b", _jar.HeaderFor(address, CookieRelation.SameSite));
         Assert.Null(_jar.HeaderFor(under, CookieRelation.SameSite));
+    }
+
+    [Fact]
+    public void A_domain_is_not_that_of_another_owner_above_a_public_suffix()
+    {
+        // Anybody rents x under s3.amazonaws.com, a public suffix, and Amazon has amazonaws.com.
+        _jar.Take("https://x.s3.amazonaws.com/", "a=evil; Domain=amazonaws.com", CookieRelation.SameSite);
+        _jar.Take("https://x.s3.amazonaws.com/", "b=own; Domain=x.s3.amazonaws.com", CookieRelation.SameSite);
+
+        Assert.Null(_jar.HeaderFor("https://signin.amazonaws.com/", CookieRelation.SameSite));
+        Assert.Equal("b=own", _jar.HeaderFor("https://y.x.s3.amazonaws.com/", CookieRelation.SameSite));
+    }
+
+    [Fact]
+    public void An_international_domain_is_named_in_its_own_letters()
+    {
+        _jar.Take("https://www.xn--mnchen-3ya.de/", "a=b; Domain=M\u00fcnchen.de", CookieRelation.SameSite);
+        _jar.Take("https://www.xn--mnchen-3ya.de/", "c=d; Domain=m\u00fcnchen.de/x", CookieRelation.SameSite);
+
+        Assert.Equal("a=b", _jar.HeaderFor("https://xn--mnchen-3ya.de/", CookieRelation.SameSite));
+    }
+
+    [Theory]
+    [InlineData("http://localhost:3000/")]
+    [InlineData("http://app.localhost/")]
+    [InlineData("http://127.0.0.1/")]
+    [InlineData("http://[::1]/")]
+    public void This_computer_is_as_safe_as_https(string address)
+    {
+        _jar.Take(address, "a=b; Secure", CookieRelation.SameSite);
+
+        Assert.Equal("a=b", _jar.HeaderFor(address, CookieRelation.SameSite));
     }
 
     [Theory]
@@ -188,6 +221,7 @@ public sealed class CookieJarTests
     [InlineData("__Host-a=b; Secure; Path=/; Domain=www.example.com", false)]
     [InlineData("__Host-a=b; Secure; Path=/shop", false)]
     [InlineData("=__Host-a=b; Secure; Path=/", false)]
+    [InlineData("=id=1", false)]
     [InlineData("__secure-a; Secure", false)]
     public void A_prefix_holds_a_cookie_to_what_it_promises(string set, bool expected) =>
         Assert.Equal(expected, After(set) is not null);
@@ -238,8 +272,16 @@ public sealed class CookieJarTests
 
         Assert.Equal("n=1; l=1; s=1; d=1; u=1", _jar.HeaderFor(Page, CookieRelation.SameSite));
         Assert.Equal("n=1; l=1; d=1; u=1", _jar.HeaderFor(Page, CookieRelation.CrossSiteNavigation));
-        Assert.Equal("n=1", _jar.HeaderFor(Page, CookieRelation.CrossSiteSubmission));
+        // A sign-in that comes back by a form finds the cookie that its site has just set.
+        Assert.Equal("n=1; d=1; u=1", _jar.HeaderFor(Page, CookieRelation.CrossSiteSubmission));
         Assert.Equal("n=1", _jar.HeaderFor(Page, CookieRelation.CrossSite));
+
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        After("d=2");
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal("n=1; d=2", _jar.HeaderFor(Page, CookieRelation.CrossSiteSubmission));
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal("n=1", _jar.HeaderFor(Page, CookieRelation.CrossSiteSubmission));
     }
 
     [Fact]
@@ -331,6 +373,38 @@ public sealed class CookieJarTests
         }
 
         Assert.Equal(["b.com", "c.com", "d.com"], jar.Export().Select(cookie => cookie.Domain));
+    }
+
+    [Theory]
+    [InlineData(17, 180)]
+    [InlineData(3000, 1)]
+    public void Many_sites_in_one_page_do_not_push_out_what_signs_the_user_in(int sites, int cookies)
+    {
+        _jar.Take("https://bank.com/", "a=1; Secure; HttpOnly", CookieRelation.SameSite);
+        _jar.Take("https://bank.com/", "b=1; Secure; HttpOnly", CookieRelation.CrossSiteNavigation);
+        Assert.Equal("a=1; b=1", _jar.HeaderFor("https://bank.com/", CookieRelation.SameSite));
+
+        for (int site = 0; site < sites; site++)
+        {
+            _clock.Advance(TimeSpan.FromSeconds(1));
+            for (int i = 0; i < cookies; i++)
+                _jar.Take($"https://evil{site}.github.io/", $"c{i}=1; Secure; SameSite=None", CookieRelation.CrossSite);
+        }
+
+        Assert.Equal("a=1; b=1", _jar.HeaderFor("https://bank.com/", CookieRelation.SameSite));
+    }
+
+    [Fact]
+    public void One_site_with_many_cookies_loses_its_own()
+    {
+        var jar = new CookieJar(_clock, maxCount: 4);
+        jar.Take("https://bank.com/", "a=1", CookieRelation.SameSite);
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        foreach (string name in new[] { "b", "c", "d", "e" })
+            jar.Take("https://shop.com/", $"{name}=1", CookieRelation.SameSite);
+
+        Assert.Equal("a=1", jar.HeaderFor("https://bank.com/", CookieRelation.SameSite));
+        Assert.Equal("c=1; d=1; e=1", jar.HeaderFor("https://shop.com/", CookieRelation.SameSite));
     }
 
     [Fact]

@@ -56,4 +56,11 @@ public sealed record WebCookie(
     bool IsSecure,
     bool IsHttpOnly,
     CookieSameSite SameSite
-);
+)
+{
+    // When a cookie that says no SameSite got its value; null for one that says it, and for a saved one.
+    internal DateTimeOffset? LaxSince { get; init; }
+
+    // Set at the word of another site's page, and not used by its own site since.
+    internal bool IsForeign { get; init; }
+}
