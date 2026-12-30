@@ -39,3 +39,15 @@ All on Linux x64; Windows (with the moved `TextOutline` in Win32UI, which only c
 Known differences from Chrome, on purpose: no empty page after a cover as high as the page, none between two forced breaks, a heading of two lines and a paragraph of three stay whole. In 11 the monospace font is another one; the pages that differ in 2701 move one line at a time.
 
 Reviews: two by machine of the commits (6 findings on limits) and one of the whole module (18 findings, the worst: pictures of backgrounds never drawn, files of large books missing without a word, floated and positioned chapters cut to one page). All are fixed; each wrong result has a test, limits only where one is cheap.
+
+## KFX books (2026-12-30)
+
+KFX books come through the same `IBook`, so they become pages and PDF files too. Found on the way and fixed: one letter of a font that has only pictures of its letters, such as most emoji, stopped a whole conversion to PDF.
+
+| Check | Result |
+| --- | --- |
+| Core tests of `Documents` | 671 pass |
+| Kindle corpus and fuzz target, architecture | 119 pass |
+| Five books of three converters (boko, kfx_converter, fb2cng) | open, and are valid as EPUB; the text of "War and Peace" equals its source |
+
+Reviews: one by machine (3 findings on limits) and one of the module (26 findings; the worst: MOBI books and comics whose first name begins with `CONT` no longer opened, and files under 2 MB cost up to 18 s or 1.5 GB). All are fixed. No file of Amazon's without a protection was found, so none is tested.
