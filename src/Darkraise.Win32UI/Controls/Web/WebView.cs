@@ -323,14 +323,8 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
     /// </summary>
     public void Reload()
     {
-        if (_isNavigated && _page is { HistoryIndex: >= 0 and var at } page)
-        {
-            string address = page.History[at].Address;
-            if (IsPageCurrent)
-                Go(0);
-            else
-                Navigate(new WebNavigation { Address = address, CacheMode = NetworkCacheMode.Revalidate });
-        }
+        if (_isNavigated && _page is { HistoryIndex: >= 0 })
+            Go(0);
         else if (_source is not null || _html is not null)
             StartLoad(keepScroll: true);
     }
