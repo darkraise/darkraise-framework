@@ -86,6 +86,20 @@ internal sealed class PageRequestHeaders
         return headers;
     }
 
+    /// <summary>
+    /// Writes what a reload tells the caches on the way to the server (Fetch, HTTP-network-or-cache fetch). It says nothing
+    /// about the answer, so it is no part of what the own cache compares.
+    /// </summary>
+    public static NetworkHeader[] ForCaches(NetworkRequest request) =>
+        request.Headers.Any(static header => header.Name.Equals("Cache-Control", StringComparison.OrdinalIgnoreCase))
+            ? []
+            : request.CacheMode switch
+            {
+                NetworkCacheMode.Revalidate => [new("Cache-Control", "max-age=0")],
+                NetworkCacheMode.Reload => [new("Cache-Control", "no-cache"), new("Pragma", "no-cache")],
+                _ => [],
+            };
+
     private static void AddOfPage(List<NetworkHeader> headers, PageStep step)
     {
         int length = 0;

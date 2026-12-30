@@ -341,9 +341,9 @@ public sealed class CookieJarTests
         After("short=1; Max-Age=5");
         _clock.Advance(TimeSpan.FromSeconds(10));
 
-        Cookie saved = Assert.Single(_jar.Export());
+        WebCookie saved = Assert.Single(_jar.Export());
         Assert.Equal(
-            new Cookie("a", "1", "example.com", false, "/", At(60), At(0), At(0), true, true, CookieSameSite.Strict),
+            new WebCookie("a", "1", "example.com", false, "/", At(60), At(0), At(0), true, true, CookieSameSite.Strict),
             saved
         );
 
@@ -358,9 +358,18 @@ public sealed class CookieJarTests
     [Fact]
     public void A_damaged_saved_cookie_is_left_out()
     {
-        var good = new Cookie("a", "1", "example.com", false, "/", At(60), At(0), At(0), true, false, CookieSameSite.Lax);
+        var good = new WebCookie("a", "1", "example.com", false, "/", At(60), At(0), At(0), true, false, CookieSameSite.Lax);
 
         _jar.Import([
+            null!,
+            good with
+            {
+                Name = null!,
+            },
+            good with
+            {
+                SameSite = (CookieSameSite)7,
+            },
             good with
             {
                 Domain = "com",

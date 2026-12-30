@@ -10,8 +10,8 @@ namespace Darkraise.Web.Networking;
 /// <remarks>
 /// Every step of a request is checked, redirects included: only http and https are opened, no port of another protocol, no
 /// http part of an https page, and no server of the local network unless the request may go there. A certificate that the
-/// system does not trust ends the request, and nothing gets past it. Disposing the network ends its requests as if they were
-/// cancelled.
+/// system does not trust ends the request, and nothing gets past it. Cookies and answers are kept in memory alone; a host saves
+/// the cookies with <see cref="ExportCookies"/>. Disposing the network ends its requests as if they were cancelled.
 /// </remarks>
 public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
 {
@@ -36,6 +36,12 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
         _seams = seams;
         _headers = new PageRequestHeaders(_options);
         _dialer = new PageDialer(seams, _options.ConnectTimeout);
+        _cookies = new CookieJar(seams.Time, _options.MaxCookiesPerSite, _options.MaxCookies);
+        _cache = new AnswerCache(
+            seams.Time,
+            _options.MaxCacheBytes,
+            (int)Math.Min(_options.MaxCacheBytes, _options.MaxCachedAnswerBytes)
+        );
         _internet = CreateClient(NetworkSide.Internet);
         _localNetwork = CreateClient(NetworkSide.LocalNetwork);
     }
@@ -83,20 +89,18 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
             return NetworkResponse.Failed(request.Address, NetworkFailure.RefusedAddress, "The address is not a valid one.");
         PageStep step = PageStep.First(request, address);
         var exchange = new PageExchange(_options, _seams.Time, cancellationToken, _ended.Token);
-        bool isAnswered = false;
         try
         {
             while (true)
             {
                 if (step.Refusal() is { } refusal)
                     throw refusal;
-                StepAnswer answer = await AnswerAsync(step, exchange).ConfigureAwait(false);
-                string[] locations = LocationsOf(answer);
+                NetworkResponse answer = await AnswerAsync(step, exchange).ConfigureAwait(false);
+                string[] locations = LocationsOf(answer.Status, answer.Headers);
                 if (locations.Length == 0)
-                {
-                    isAnswered = true;
-                    return Answer(step, answer, exchange);
-                }
+                    return answer;
+                // The cache takes an answer once its body, which is empty here, was read to its end.
+                await answer.ReadAsync(1, cancellationToken: cancellationToken).ConfigureAwait(false);
                 answer.Dispose();
                 if (step.Redirects == _options.MaxRedirects)
                     throw new PageNetworkException(
@@ -118,29 +122,43 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
         }
         finally
         {
-            if (!isAnswered)
+            if (!exchange.BelongsToBody)
                 exchange.Dispose();
         }
     }
 
     // Empty for an answer that is no redirect, or one that does not say where to.
-    private static string[] LocationsOf(StepAnswer answer) =>
-        answer.Status is 301 or 302 or 303 or 307 or 308 ? [.. answer.Values("Location").Distinct(StringComparer.Ordinal)] : [];
+    private static string[] LocationsOf(int status, IReadOnlyList<NetworkHeader> headers) =>
+        status is 301 or 302 or 303 or 307 or 308
+            ?
+            [
+                .. headers
+                    .Where(static header => header.Name.Equals("Location", StringComparison.OrdinalIgnoreCase))
+                    .Select(static header => header.Value)
+                    .Distinct(StringComparer.Ordinal),
+            ]
+            : [];
 
-    private static NetworkResponse Answer(PageStep step, StepAnswer answer, PageExchange exchange)
+    private static NetworkResponse Open(PageStep step, StepAnswer answer, PageExchange exchange)
     {
+        // Nobody sees the body of a redirect, and a slow one would hold the request up.
+        bool isRedirect = LocationsOf(answer.Status, answer.Headers).Length > 0;
+        if (isRedirect)
+            answer.Dispose();
+        else
+            exchange.BelongsToBody = true;
         (string? type, string? charset) = PageMediaType.Parse(answer.Header("Content-Type"));
         return new NetworkResponse(
             step.Address.ToString(),
             answer.Status,
-            new AnswerBody(answer.Content, answer.Owner, exchange, step.Host)
+            isRedirect ? Stream.Null : new AnswerBody(answer.Content, answer.Owner, exchange, step.Host)
         )
         {
             StatusText = answer.StatusText,
             Headers = answer.Headers,
             MediaType = type,
             Charset = charset,
-            Length = answer.Length,
+            Length = isRedirect ? 0 : answer.Length,
             IsLocalNetwork = answer.IsLocalNetwork,
         };
     }

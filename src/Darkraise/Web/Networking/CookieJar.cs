@@ -15,7 +15,7 @@ internal sealed class CookieJar(TimeProvider clock, int maxPerSite = 180, int ma
     private readonly Lock _gate = new();
 
     // By the registrable domain, under which every cookie that a host may see or set is; each list in the order they were set.
-    private readonly Dictionary<string, List<Cookie>> _cookies = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<WebCookie>> _cookies = new(StringComparer.Ordinal);
     private int _count;
 
     /// <summary>Gets how a request, or a redirect of it, stands to the site it goes to.</summary>
@@ -59,7 +59,7 @@ internal sealed class CookieJar(TimeProvider clock, int maxPerSite = 180, int ma
 
     /// <summary>Gets the cookies that outlive the session, to save them.</summary>
     /// <returns>Those with an expiry that has not come.</returns>
-    public IReadOnlyList<Cookie> Export()
+    public IReadOnlyList<WebCookie> Export()
     {
         DateTimeOffset now = clock.GetUtcNow();
         lock (_gate)
@@ -71,14 +71,14 @@ internal sealed class CookieJar(TimeProvider clock, int maxPerSite = 180, int ma
     /// come from may be damaged.
     /// </summary>
     /// <param name="cookies">The cookies.</param>
-    public void Import(IEnumerable<Cookie> cookies)
+    public void Import(IEnumerable<WebCookie> cookies)
     {
         DateTimeOffset now = clock.GetUtcNow();
-        foreach (Cookie cookie in cookies)
+        foreach (WebCookie cookie in cookies)
         {
             if (!IsSound(cookie) || cookie.Expires is not { } expires || expires <= now)
                 continue;
-            Cookie kept = cookie with
+            WebCookie kept = cookie with
             {
                 Expires = Earlier(expires, now + CookieText.MaxLifetime),
                 Created = Earlier(cookie.Created, now),
@@ -104,9 +104,9 @@ internal sealed class CookieJar(TimeProvider clock, int maxPerSite = 180, int ma
         DateTimeOffset now = clock.GetUtcNow();
         lock (_gate)
         {
-            if (!_cookies.TryGetValue(WebSite.OwnerOf(url.Hostname!), out List<Cookie>? cookies))
+            if (!_cookies.TryGetValue(WebSite.OwnerOf(url.Hostname!), out List<WebCookie>? cookies))
                 return null;
-            var found = new List<Cookie>();
+            var found = new List<WebCookie>();
             for (int i = 0; i < cookies.Count; i++)
                 if (
                     Matches(cookies[i], url, now)
@@ -117,7 +117,7 @@ internal sealed class CookieJar(TimeProvider clock, int maxPerSite = 180, int ma
             if (found.Count == 0)
                 return null;
             var text = new StringBuilder();
-            foreach (Cookie cookie in found.OrderByDescending(cookie => cookie.Path.Length).ThenBy(cookie => cookie.Created))
+            foreach (WebCookie cookie in found.OrderByDescending(cookie => cookie.Path.Length).ThenBy(cookie => cookie.Created))
             {
                 if (text.Length > 0)
                     text.Append("; ");
@@ -129,7 +129,7 @@ internal sealed class CookieJar(TimeProvider clock, int maxPerSite = 180, int ma
         }
     }
 
-    private static bool Matches(Cookie cookie, WebAddress url, DateTimeOffset now) =>
+    private static bool Matches(WebCookie cookie, WebAddress url, DateTimeOffset now) =>
         (cookie.Expires is not { } expires || expires > now)
         && (!cookie.IsSecure || url.Scheme == "https")
         && (cookie.IsHostOnly ? cookie.Domain == url.Hostname : IsUnder(url.Hostname!, cookie.Domain))
@@ -163,7 +163,7 @@ internal sealed class CookieJar(TimeProvider clock, int maxPerSite = 180, int ma
         bool isSecureAddress = url.Scheme == "https";
         if (given.IsSecure && !isSecureAddress || relation == CookieRelation.CrossSite && given.SameSite != CookieSameSite.None)
             return;
-        var cookie = new Cookie(
+        var cookie = new WebCookie(
             given.Name,
             given.Value,
             isHostOnly ? host : given.Domain!,
@@ -202,7 +202,7 @@ internal sealed class CookieJar(TimeProvider clock, int maxPerSite = 180, int ma
     }
 
     // What SameSite=None and the prefixes of a name promise a server (§4.1.3).
-    private static bool KeepsPromises(Cookie cookie, bool hasDomain, bool isRoot)
+    private static bool KeepsPromises(WebCookie cookie, bool hasDomain, bool isRoot)
     {
         if (cookie.SameSite == CookieSameSite.None && !cookie.IsSecure)
             return false;
@@ -216,8 +216,8 @@ internal sealed class CookieJar(TimeProvider clock, int maxPerSite = 180, int ma
         static bool Begins(string text, string prefix) => text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
     }
 
-    private bool HidesSecure(Cookie cookie) =>
-        _cookies.TryGetValue(WebSite.OwnerOf(cookie.Domain), out List<Cookie>? cookies)
+    private bool HidesSecure(WebCookie cookie) =>
+        _cookies.TryGetValue(WebSite.OwnerOf(cookie.Domain), out List<WebCookie>? cookies)
         && cookies.Exists(old =>
             old.IsSecure
             && old.Name == cookie.Name
@@ -225,8 +225,8 @@ internal sealed class CookieJar(TimeProvider clock, int maxPerSite = 180, int ma
             && IsPathUnder(cookie.Path, old.Path)
         );
 
-    private Cookie? Find(Cookie cookie) =>
-        _cookies.TryGetValue(WebSite.OwnerOf(cookie.Domain), out List<Cookie>? cookies)
+    private WebCookie? Find(WebCookie cookie) =>
+        _cookies.TryGetValue(WebSite.OwnerOf(cookie.Domain), out List<WebCookie>? cookies)
             ? cookies.Find(old =>
                 old.Name == cookie.Name
                 && old.Domain == cookie.Domain
@@ -235,13 +235,13 @@ internal sealed class CookieJar(TimeProvider clock, int maxPerSite = 180, int ma
             )
             : null;
 
-    private void Replace(Cookie old, Cookie cookie)
+    private void Replace(WebCookie old, WebCookie cookie)
     {
-        List<Cookie> cookies = _cookies[WebSite.OwnerOf(old.Domain)];
+        List<WebCookie> cookies = _cookies[WebSite.OwnerOf(old.Domain)];
         cookies[cookies.IndexOf(old)] = cookie;
     }
 
-    private void Remove(Cookie cookie)
+    private void Remove(WebCookie cookie)
     {
         string owner = WebSite.OwnerOf(cookie.Domain);
         _count--;
@@ -252,7 +252,7 @@ internal sealed class CookieJar(TimeProvider clock, int maxPerSite = 180, int ma
 
     private void Purge(string owner, DateTimeOffset now)
     {
-        if (!_cookies.TryGetValue(owner, out List<Cookie>? cookies))
+        if (!_cookies.TryGetValue(owner, out List<WebCookie>? cookies))
             return;
         _count -= cookies.RemoveAll(cookie => cookie.Expires <= now);
         if (cookies.Count == 0)
@@ -260,10 +260,10 @@ internal sealed class CookieJar(TimeProvider clock, int maxPerSite = 180, int ma
     }
 
     // After the purge of the cookie's owner.
-    private void Add(Cookie cookie, DateTimeOffset now)
+    private void Add(WebCookie cookie, DateTimeOffset now)
     {
         string owner = WebSite.OwnerOf(cookie.Domain);
-        if (!_cookies.TryGetValue(owner, out List<Cookie>? cookies))
+        if (!_cookies.TryGetValue(owner, out List<WebCookie>? cookies))
             _cookies[owner] = cookies = [];
         cookies.Add(cookie);
         _count++;
@@ -278,8 +278,10 @@ internal sealed class CookieJar(TimeProvider clock, int maxPerSite = 180, int ma
             Remove(_cookies.Values.SelectMany(all => all).MinBy(old => old.LastUsed)!);
     }
 
-    private static bool IsSound(Cookie cookie) =>
-        (cookie.Name.Length > 0 || cookie.Value.Length > 0)
+    private static bool IsSound(WebCookie cookie) =>
+        cookie is { Name: not null, Value: not null, Domain: not null, Path: not null }
+        && cookie.SameSite is CookieSameSite.Lax or CookieSameSite.Strict or CookieSameSite.None
+        && (cookie.Name.Length > 0 || cookie.Value.Length > 0)
         && CookieText.Fits(cookie.Name, cookie.Value)
         && !cookie.Name.AsSpan().ContainsAny('=', ';')
         && !cookie.Value.Contains(';')

@@ -32,6 +32,9 @@ internal sealed class PageExchange : IDisposable
 
     public CancellationToken Token => _end.Token;
 
+    /// <summary>Gets or sets whether the body of the last answer ends this, and no longer the request.</summary>
+    public bool BelongsToBody { get; set; }
+
     public bool IsTimedOut
     {
         get

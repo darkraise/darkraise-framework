@@ -39,6 +39,24 @@ public sealed class PageNetworkOptions
     /// <summary>Gets or sets the most KiB of headers an answer may have. Defaults to 300.</summary>
     public int MaxHeaderKiB { get; set; } = 300;
 
+    /// <summary>
+    /// Gets or sets the most bytes of answers to keep in memory for later requests, their headers included. Defaults to 64 MiB;
+    /// zero keeps none.
+    /// </summary>
+    public long MaxCacheBytes { get; set; } = 64L << 20;
+
+    /// <summary>Gets or sets the largest body that is kept, in bytes. Defaults to 8 MiB.</summary>
+    public int MaxCachedAnswerBytes { get; set; } = 8 << 20;
+
+    /// <summary>
+    /// Gets or sets how many cookies one site may have, before the least used ones go. A site is what one owner registered,
+    /// such as example.com with all names under it. Defaults to 180.
+    /// </summary>
+    public int MaxCookiesPerSite { get; set; } = 180;
+
+    /// <summary>Gets or sets how many cookies are kept in all. Defaults to 3,000; zero keeps none.</summary>
+    public int MaxCookies { get; set; } = 3000;
+
     internal PageNetworkOptions Copy()
     {
         var copy = (PageNetworkOptions)MemberwiseClone();
@@ -54,6 +72,10 @@ public sealed class PageNetworkOptions
         ArgumentOutOfRangeException.ThrowIfNegative(MaxRedirects);
         ArgumentOutOfRangeException.ThrowIfLessThan(MaxConnectionsPerServer, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(MaxHeaderKiB, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(MaxCacheBytes);
+        ArgumentOutOfRangeException.ThrowIfNegative(MaxCachedAnswerBytes);
+        ArgumentOutOfRangeException.ThrowIfNegative(MaxCookiesPerSite);
+        ArgumentOutOfRangeException.ThrowIfNegative(MaxCookies);
         ArgumentException.ThrowIfNullOrWhiteSpace(UserAgent);
         ArgumentNullException.ThrowIfNull(Languages);
         if (UserAgent.AsSpan().ContainsAnyExceptInRange(' ', '~'))

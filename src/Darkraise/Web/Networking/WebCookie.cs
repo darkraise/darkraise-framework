@@ -1,7 +1,7 @@
 namespace Darkraise.Web.Networking;
 
 /// <summary>Which requests from other sites a cookie goes with.</summary>
-internal enum CookieSameSite
+public enum CookieSameSite
 {
     /// <summary>Those that open a page in the window with a safe method. What a cookie that says nothing gets.</summary>
     Lax,
@@ -29,7 +29,10 @@ internal enum CookieRelation
     CrossSite,
 }
 
-/// <summary>A cookie as it is kept, and as a profile saves it.</summary>
+/// <summary>
+/// A cookie as an <see cref="HttpPageNetwork"/> keeps it, and as a host saves it in the user's profile
+/// (<see cref="HttpPageNetwork.ExportCookies"/>).
+/// </summary>
 /// <param name="Name">The name; may be empty.</param>
 /// <param name="Value">The value.</param>
 /// <param name="Domain">The host it belongs to, as <see cref="WebOrigin.Host"/> gives it.</param>
@@ -41,7 +44,7 @@ internal enum CookieRelation
 /// <param name="IsSecure">Whether it goes over https alone.</param>
 /// <param name="IsHttpOnly">Whether scripts do not see it.</param>
 /// <param name="SameSite">Which requests from other sites it goes with.</param>
-internal sealed record Cookie(
+public sealed record WebCookie(
     string Name,
     string Value,
     string Domain,

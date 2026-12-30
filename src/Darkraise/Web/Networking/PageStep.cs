@@ -131,7 +131,7 @@ internal sealed record PageStep
     private static PageRelation RelationTo(NetworkInitiator? page, WebOrigin origin) =>
         page is null ? PageRelation.None
         : page.Origin.Equals(origin) ? PageRelation.SameOrigin
-        : HttpPageNetwork.AreSameSite(page.Origin, origin) ? PageRelation.SameSite
+        : WebSite.AreSame(page.Origin, origin) ? PageRelation.SameSite
         : PageRelation.CrossSite;
 
     private void SetAddress(WebAddress address)

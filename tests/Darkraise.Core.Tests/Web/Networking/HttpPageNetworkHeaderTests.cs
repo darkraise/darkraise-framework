@@ -51,6 +51,7 @@ public sealed class HttpPageNetworkHeaderTests
     [Theory]
     [InlineData(NetworkDestination.Style, "https://wiki.example/", "style", "no-cors", "same-origin", null)]
     [InlineData(NetworkDestination.Script, "https://wiki.example:8443/", "script", "no-cors", "same-site", null)]
+    [InlineData(NetworkDestination.Script, "https://www.wiki.example/", "script", "no-cors", "same-site", null)]
     [InlineData(NetworkDestination.Image, "https://other.example/", "image", "no-cors", "cross-site", null)]
     [InlineData(NetworkDestination.Frame, "https://other.example/", "iframe", "navigate", "cross-site", null)]
     [InlineData(NetworkDestination.Fetch, "https://wiki.example/", "empty", "cors", "same-origin", null)]

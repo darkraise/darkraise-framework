@@ -47,17 +47,21 @@ internal sealed class AnswerCache(TimeProvider clock, long maxBytes = 64L << 20,
 
     /// <summary>
     /// Gets whose cache a request uses: that of the site in the window. Without this split a site could find out by the time
-    /// an answer takes what the user has seen on another.
+    /// an answer takes what the user has seen on another. A request without cookies has one of its own: what a server showed
+    /// a signed-in user is no answer to it.
     /// </summary>
     /// <param name="request">The request.</param>
     /// <param name="address">The address that this step of the request goes to.</param>
-    /// <returns>The site; for the page of the window its own.</returns>
-    public static string PartitionOf(NetworkRequest request, string address) =>
-        WebSite.Of(
+    /// <returns>The key of the site's cache; for the page of the window its own site's.</returns>
+    public static string PartitionOf(NetworkRequest request, string address)
+    {
+        string site = WebSite.Of(
             request.Destination != NetworkDestination.Document && request.Initiator is { } initiator
                 ? initiator.TopLevel
                 : WebOrigin.Of(address)
         );
+        return request.UsesCookies ? site : $"{site} without cookies";
+    }
 
     /// <summary>Looks for the answer to a request.</summary>
     /// <param name="request">The request.</param>

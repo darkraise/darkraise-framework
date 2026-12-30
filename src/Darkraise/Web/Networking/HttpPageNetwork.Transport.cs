@@ -28,7 +28,7 @@ public sealed partial class HttpPageNetwork
         if (!Uri.TryCreate(step.Text, in AsWritten, out Uri? address))
             throw new PageNetworkException(NetworkFailure.RefusedAddress, "The address is not a valid one.");
         NetworkInitiator? page = step.Request.Initiator;
-        bool mayReachLocal = page is null || page.IsLocalNetwork || _allowed.ContainsKey(page.Origin);
+        bool mayReachLocal = MayReachLocalNetwork(step);
         try
         {
             if (_options.UseProxy && ProxyFor(address) is { } proxy)
@@ -57,6 +57,9 @@ public sealed partial class HttpPageNetwork
             throw PageFault.TimedOut(step.Host);
         }
     }
+
+    private bool MayReachLocalNetwork(PageStep step) =>
+        step.Request.Initiator is not { } page || page.IsLocalNetwork || _allowed.ContainsKey(page.Origin);
 
     private HttpMessageInvoker ClientOf(bool isLocal) => isLocal ? _localNetwork : _internet;
 
