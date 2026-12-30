@@ -271,6 +271,7 @@ internal sealed class CascadeRuleSet
     private readonly CascadeLayer _layers = new();
     private readonly List<(CascadeLayer Layer, CssKeyframes Keyframes)> _declaredKeyframes = [];
     private readonly List<(CascadeLayer Layer, CssFontFace Face)> _declaredFaces = [];
+    private readonly PageRules _pages = new();
     private int _order;
     private bool _full;
 
@@ -296,6 +297,9 @@ internal sealed class CascadeRuleSet
     internal IReadOnlyDictionary<string, CssKeyframes> Keyframes => _keyframes;
 
     internal IReadOnlyList<CssFontFace> FontFaces { get; private set; } = [];
+
+    // Empty unless the page is printed.
+    internal PageRules Pages => _pages;
 
     internal static CascadeRuleSet Build(
         IEnumerable<CssSheetInput> sheets,
@@ -559,7 +563,7 @@ internal sealed class CascadeRuleSet
             {
                 case "media":
                     MediaQueryList list = MediaQueryList.Parse(rule.Prelude);
-                    if (list.IsPrintOnly)
+                    if (list.IsPrintOnly && !media.IsPrint)
                         Report(CssIssueKind.IgnoredAtRule, "@media print", rule.Position);
                     else if (rule.HasBlock && list.Matches(media))
                         Conditional(rule, parent);
@@ -581,6 +585,14 @@ internal sealed class CascadeRuleSet
                     FontFace(rule);
                     break;
                 case "charset":
+                    break;
+                case "page" when media.IsPrint:
+                    if (Take(CssMemory.Object + FrameBytes * rule.Declarations.Count) && !set._pages.Add(rule, _layer))
+                        Report(
+                            CssIssueKind.IgnoredAtRule,
+                            "@page " + CssComponentWriter.Write(rule.Prelude, 60).Trim(),
+                            rule.Position
+                        );
                     break;
                 case "page" or "namespace":
                     Report(CssIssueKind.IgnoredAtRule, "@" + rule.Name, rule.Position);

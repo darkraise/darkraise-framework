@@ -209,3 +209,5 @@ string size = style.GetPropertyValue("font-size");
 - What the subset leaves out is recorded for the page report (D4): unknown properties and at-rules, unsupported
   values and selectors, sheets not loaded and invalid variables (`NotShown`), and D4's ignored properties,
   vendor-prefixed duplicates of a supported property in the same block, `@media print` and `@page` (`Ignored`).
+- With `CssMedia.IsPrint`, `@media print` applies in place of `@media screen`, and `@page` rules give the size and the margins of the
+  paper (`:first`, `:left`, `:right`; pages with names and margin boxes are left out).

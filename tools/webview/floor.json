@@ -56,13 +56,14 @@
       "src", "font-display", "unicode-range", "color-scheme", "resize", "clip", "fill", "stroke", "stroke-width",
       "fill-opacity", "stroke-opacity", "fill-rule", "clip-rule", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit",
       "stroke-dasharray", "stroke-dashoffset", "stop-color", "stop-opacity",
-      "text-anchor", "dominant-baseline", "alignment-baseline", "marker", "marker-start", "marker-mid", "marker-end"
+      "text-anchor", "dominant-baseline", "alignment-baseline", "marker", "marker-start", "marker-mid", "marker-end",
+      "break-before", "break-after", "break-inside", "page-break-before", "page-break-after", "page-break-inside",
+      "orphans", "widows"
     ],
     "ignoredProperties": [
       "will-change", "contain", "-webkit-font-smoothing", "-moz-osx-font-smoothing",
       "-ms-interpolation-mode", "-webkit-user-drag", "touch-action", "font-kerning", "text-rendering",
-      "text-size-adjust", "print-color-adjust", "break-before", "break-after", "break-inside", "page-break-before",
-      "page-break-after", "page-break-inside", "orphans", "widows"
+      "text-size-adjust", "print-color-adjust"
     ],
     "functions": [
       "var", "calc", "min", "max", "clamp", "rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch",

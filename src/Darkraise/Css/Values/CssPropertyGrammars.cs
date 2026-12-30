@@ -77,6 +77,9 @@ internal static class CssPropertyGrammars
         return math ? number.WithText(CssValueWriter.Folded(number)) : number;
     }
 
+    internal static CssValue? PositiveInteger(CssValueReader reader) =>
+        IntegerValue(reader) is CssNumeric number && (!number.IsLiteral(out double value, out _) || value >= 1) ? number : null;
+
     private static readonly Func<CssValueReader, CssValue?> DisplayKeyword = Keywords(
         "block inline inline-block flex inline-flex grid inline-grid flow-root table inline-table table-row table-cell "
             + "table-caption table-row-group table-header-group table-footer-group table-column table-column-group "
