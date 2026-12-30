@@ -14,6 +14,9 @@ internal sealed class MemoryProfile : IProfileFolder, ISecretBox, IWebMark
     // What a write fails with; null for a disk that works.
     public Exception? WriteFailure { get; set; }
 
+    // What a deletion fails with.
+    public Exception? DeleteFailure { get; set; }
+
     public byte[]? Read(string name) => Files.GetValueOrDefault(name);
 
     public void Write(string name, ReadOnlyMemory<byte> content)
@@ -31,8 +34,20 @@ internal sealed class MemoryProfile : IProfileFolder, ISecretBox, IWebMark
 
     public void Delete(string name)
     {
+        if (DeleteFailure is { } failure)
+            throw failure;
         Files.TryRemove(name, out _);
         Files.TryRemove(name + ".bad", out _);
+    }
+
+    // The locks that somebody has.
+    public ConcurrentDictionary<string, bool> Locks { get; } = new(StringComparer.Ordinal);
+
+    public IDisposable? TryLock(string name) => Locks.TryAdd(name, true) ? new Hold(this, name) : null;
+
+    private sealed class Hold(MemoryProfile profile, string name) : IDisposable
+    {
+        public void Dispose() => profile.Locks.TryRemove(name, out _);
     }
 
     // No cipher, but nothing that a test could take for the bytes themselves.

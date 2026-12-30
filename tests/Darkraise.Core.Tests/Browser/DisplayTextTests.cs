@@ -33,9 +33,23 @@ public sealed class DisplayTextTests
     [InlineData("https://xn--r8jz45g.example/", "https://例え.example/", "例え.example")]
     // A Cyrillic letter among Latin ones: "pаypal".
     [InlineData("https://xn--pypal-4ve.example/", "https://xn--pypal-4ve.example/", "xn--pypal-4ve.example")]
+    // Cyrillic letters alone that read as "apple", below a Latin domain and below their own.
+    [InlineData("https://www.xn--80ak6aa92e.com/", "https://www.xn--80ak6aa92e.com/", "www.xn--80ak6aa92e.com")]
+    [InlineData("https://xn--80ak6aa92e.xn--p1ai/", "https://аррӏе.рф/", "аррӏе.рф")]
+    // A host that only the engine reads.
+    [InlineData("https://bank.example:x@a..b/x", "https://a..b/…", "a..b")]
     [InlineData("http://[2001:db8::1]:81/", "http://[2001:db8::1]:81/", "[2001:db8::1]")]
     [InlineData("file:///home/me/a%20b.html", "/home/me/a b.html", "a b.html")]
     [InlineData("about:blank", "about:blank", "")]
     public void An_address_shows_whose_it_is(string address, string shown, string host) =>
         Assert.Equal((shown, host), (DisplayText.Address(address), DisplayText.Host(address)));
+
+    [Fact]
+    public void An_address_of_any_length_shows_whose_it_is()
+    {
+        string address = "https://bank.example:x@evil.example/" + new string('a', 70_000);
+
+        Assert.Equal("https://evil.example/" + new string('a', 491) + "…", DisplayText.Address(address));
+        Assert.Equal("evil.example", DisplayText.Host(address));
+    }
 }

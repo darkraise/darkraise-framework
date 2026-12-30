@@ -24,9 +24,12 @@ public interface ISecretBox
 /// </summary>
 public sealed class CookieFile
 {
-    private readonly IProfileFolder _folder;
-    private readonly ProfileWriter _writer;
-    private readonly ISecretBox _box;
+    private readonly ProfileFile<IReadOnlyList<WebCookie>> _file;
+
+    // What the file has of this browser, as far as it knows. Another browser may keep other cookies there.
+    private Dictionary<Key, WebCookie> _saved = [];
+
+    private bool _isCleared;
 
     /// <summary>Creates the file; nothing is read yet.</summary>
     /// <param name="folder">The profile.</param>
@@ -37,18 +40,68 @@ public sealed class CookieFile
         ArgumentNullException.ThrowIfNull(folder);
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(box);
-        (_folder, _writer, _box) = (folder, writer, box);
+        _file = new(
+            "cookies.bin",
+            folder,
+            writer,
+            [],
+            bytes =>
+                box.Open(bytes) is { } open && ProfileJson.Read(open, ProfileJson.Files.ListWebCookie) is { } cookies
+                    ?
+                    [
+                        .. cookies.Where(cookie =>
+                            cookie is { Name: not null, Value: not null, Domain: not null, Path: not null }
+                        ),
+                    ]
+                    : null,
+            cookies => box.Close(ProfileJson.Write([.. cookies], ProfileJson.Files.ListWebCookie))
+        );
+    }
+
+    private readonly record struct Key(string Domain, bool IsHostOnly, string Path, string Name)
+    {
+        public static Key Of(WebCookie cookie) => new(cookie.Domain, cookie.IsHostOnly, cookie.Path, cookie.Name);
     }
 
     /// <summary>Reads the cookies, for <see cref="HttpPageNetwork.ImportCookies"/> before the first load.</summary>
     /// <returns>The cookies; none when there is no file, or one that cannot be read, which is set aside.</returns>
-    public IReadOnlyList<WebCookie> Read() => throw new NotImplementedException();
+    public IReadOnlyList<WebCookie> Read()
+    {
+        if (_isCleared)
+            return [];
+        IReadOnlyList<WebCookie> cookies = _file.Read();
+        _saved = ByKey(cookies);
+        return cookies;
+    }
 
     /// <summary>Has the cookies written soon. The same ones as last time are not written again.</summary>
     /// <param name="cookies">What <see cref="HttpPageNetwork.ExportCookies"/> gave.</param>
-    public void Save(IReadOnlyList<WebCookie> cookies) => throw new NotImplementedException();
+    public void Save(IReadOnlyList<WebCookie> cookies)
+    {
+        ArgumentNullException.ThrowIfNull(cookies);
+        Dictionary<Key, WebCookie> now = ByKey(cookies.Where(cookie => cookie.Expires is not null));
+        WebCookie[] changed = [.. now.Values.Where(cookie => _saved.GetValueOrDefault(Key.Of(cookie)) != cookie)];
+        HashSet<Key> replaced = [.. changed.Select(Key.Of), .. _saved.Keys.Where(key => !now.ContainsKey(key))];
+        if (replaced.Count == 0)
+            return;
+        _saved = now;
+        _file.Change(others => [.. others.Where(cookie => !replaced.Contains(Key.Of(cookie))), .. changed]);
+    }
 
-    /// <summary>Deletes the file at once.</summary>
+    /// <summary>Deletes the file at once. The cookies of the network are to be cleared before, or the next save brings them back.</summary>
     /// <returns>A task that ends when it is gone.</returns>
-    public Task ClearAsync() => throw new NotImplementedException();
+    public Task ClearAsync()
+    {
+        _saved = [];
+        _isCleared = true;
+        return _file.DeleteAsync();
+    }
+
+    private static Dictionary<Key, WebCookie> ByKey(IEnumerable<WebCookie> cookies)
+    {
+        var byKey = new Dictionary<Key, WebCookie>();
+        foreach (WebCookie cookie in cookies)
+            byKey[Key.Of(cookie)] = cookie;
+        return byKey;
+    }
 }

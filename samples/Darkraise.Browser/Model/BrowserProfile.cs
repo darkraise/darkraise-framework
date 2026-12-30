@@ -1,8 +1,30 @@
 namespace Darkraise.Browser.Model;
 
+/// <summary>What "Clear browsing data" clears. The window sees to what the profile does not have: the cache and the closed tabs.</summary>
+[Flags]
+public enum BrowsingData
+{
+    /// <summary>Nothing.</summary>
+    None = 0,
+
+    /// <summary>Where the user has been: visits, files opened last, tabs of the last time and the zoom of sites.</summary>
+    History = 1,
+
+    /// <summary>The saved cookies. Those of the network are to be cleared before.</summary>
+    Cookies = 2,
+
+    /// <summary>The list of the downloads that have ended; their files stay.</summary>
+    Downloads = 4,
+
+    /// <summary>All of it.</summary>
+    All = History | Cookies | Downloads,
+}
+
 /// <summary>All that the browser keeps for its user, read when it starts. It belongs to the window's thread.</summary>
 public sealed class BrowserProfile
 {
+    private readonly IDisposable? _hold;
+
     /// <summary>Reads the profile.</summary>
     /// <param name="folder">Where it is.</param>
     /// <param name="box">What encrypts the cookies.</param>
@@ -18,7 +40,26 @@ public sealed class BrowserProfile
         Recent = new RecentFiles(folder, Writer, clock);
         Downloads = new Downloads(folder, Writer, clock, mark, post);
         Cookies = new CookieFile(folder, Writer, box);
+        Session = new LastSession(folder, Writer, clock);
+        try
+        {
+            _hold = folder.TryLock("browser");
+            IsShared = _hold is null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        // The browser broke off before it could do so.
+        if (Settings.Values.ClearsOnExit && !IsShared)
+            _ = ClearAsync(BrowsingData.All);
     }
+
+    /// <summary>
+    /// Gets whether another browser that runs used the profile already when this one started. The tabs of <see cref="Session"/> are
+    /// that one's then: <see cref="BrowserWindowModel.Restore"/> does not open them, but may keep them for "Reopen closed tab".
+    /// </summary>
+    public bool IsShared { get; }
+
+    /// <summary>Gets the tabs of the last time.</summary>
+    public LastSession Session { get; }
 
     /// <summary>Gets what writes the files.</summary>
     public ProfileWriter Writer { get; }
@@ -41,11 +82,38 @@ public sealed class BrowserProfile
     /// <summary>Gets the saved cookies.</summary>
     public CookieFile Cookies { get; }
 
-    /// <summary>Ends the browser's work on files: stops the downloads and writes what is not written yet.</summary>
+    /// <summary>Clears what the user chose, from the memory now and from the disk at once.</summary>
+    /// <param name="data">What to clear.</param>
+    /// <returns>A task that ends when it is gone from the disk, or when <see cref="ProfileWriter.Failed"/> was told that it is not.</returns>
+    public Task ClearAsync(BrowsingData data)
+    {
+        var tasks = new List<Task>();
+        if (data.HasFlag(BrowsingData.History))
+        {
+            Settings.ClearZooms();
+            tasks.AddRange([History.ClearAsync(), Recent.ClearAsync(), Session.ClearAsync()]);
+        }
+        if (data.HasFlag(BrowsingData.Cookies))
+            tasks.Add(Cookies.ClearAsync());
+        if (data.HasFlag(BrowsingData.Downloads))
+            Downloads.RemoveEnded();
+        tasks.Add(Writer.FlushAsync());
+        return Task.WhenAll(tasks);
+    }
+
+    /// <summary>
+    /// Ends the browser's work on files: stops the downloads, clears the browsing data when the user wants that, and writes what is
+    /// not written yet. The window saves the cookies and the tabs before.
+    /// </summary>
     /// <returns>A task that ends when the program may end.</returns>
     public async Task CloseAsync()
     {
         await Downloads.StopAsync().ConfigureAwait(true);
+        if (Settings.Values.ClearsOnExit)
+            await ClearAsync(BrowsingData.All).ConfigureAwait(true);
+        else
+            Session.End();
         await Writer.FlushAsync().ConfigureAwait(false);
+        _hold?.Dispose();
     }
 }

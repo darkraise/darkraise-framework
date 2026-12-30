@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Globalization;
 using System.Text;
 using Darkraise.Text.Unicode;
+using Darkraise.Web.Networking;
 
 namespace Darkraise.Browser.Model;
 
@@ -21,6 +22,9 @@ public static class DisplayText
         [UnicodeScript.Latin, UnicodeScript.Han, UnicodeScript.Bopomofo],
         [UnicodeScript.Latin, UnicodeScript.Han, UnicodeScript.Hangul],
     ];
+
+    // Small letters of Cyrillic, then of Greek, that look like a Latin one.
+    private static readonly SearchValues<char> LatinLookalikes = SearchValues.Create("асԁеһіјӏорԗԛѕԝхуъьҽпгѵѡ" + "αικνρυωηοτς");
 
     private static readonly SearchValues<char> Escapes = SearchValues.Create("/?#");
 
@@ -64,7 +68,7 @@ public static class DisplayText
     {
         ArgumentNullException.ThrowIfNull(address);
         if (!Uri.TryCreate(address, UriKind.Absolute, out Uri? uri))
-            return Line(address);
+            return WebOrigin.Of(address) is { IsOpaque: false } origin ? $"{origin}/…" : Line(address);
         if (uri.IsFile)
             return Line(uri.LocalPath);
         if (uri.Scheme is not ("http" or "https"))
@@ -79,8 +83,8 @@ public static class DisplayText
     }
 
     /// <summary>
-    /// Gets the host of a web address: with the letters of its language, or in its <c>xn--</c> form when it mixes scripts that no
-    /// language writes together, because it may then look like another one.
+    /// Gets the host of a web address: with the letters of its language, or in its <c>xn--</c> form when it may look like another one:
+    /// when it mixes scripts that no language writes together, or has a word of another script whose letters all look Latin.
     /// </summary>
     /// <param name="address">The address.</param>
     /// <returns>The host without its port; of a file its name; empty for any other address.</returns>
@@ -88,7 +92,7 @@ public static class DisplayText
     {
         ArgumentNullException.ThrowIfNull(address);
         if (!Uri.TryCreate(address, UriKind.Absolute, out Uri? uri))
-            return "";
+            return WebOrigin.Of(address).Host;
         if (uri.IsFile)
             return Line(Path.GetFileName(uri.LocalPath.Replace('\\', '/')));
         return uri.Scheme is "http" or "https" ? HostOf(uri) : "";
@@ -108,8 +112,19 @@ public static class DisplayText
         {
             return ascii;
         }
-        return host.Split('.').All(IsOfOneLanguage) && Line(host) == host ? host : ascii;
+        string[] labels = host.Split('.');
+        return
+            labels.All(IsOfOneLanguage)
+            && !(Ascii.IsValid(labels[^1]) && labels.SkipLast(1).Any(LooksLatin))
+            && Line(host) == host
+            ? host
+            : ascii;
     }
+
+    // A word that is written in another script and reads as a Latin one, as "аррӏе" does.
+    private static bool LooksLatin(string label) =>
+        !Ascii.IsValid(label)
+        && label.All(letter => char.IsAsciiDigit(letter) || letter == '-' || LatinLookalikes.Contains(letter));
 
     private static bool IsOfOneLanguage(string label)
     {

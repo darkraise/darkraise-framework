@@ -7,7 +7,7 @@ namespace Darkraise.Browser.Model;
 /// </summary>
 public sealed class BrowserWindowModel
 {
-    private const int MaxClosed = 25;
+    internal const int MaxClosed = 25;
 
     private readonly List<BrowserTab> _tabs = [];
     private readonly List<(string Address, int Index)> _closed = [];
@@ -60,9 +60,7 @@ public sealed class BrowserWindowModel
         tab.Close();
         if (tab.Address.Length > 0)
         {
-            _closed.Add((tab.Address, index));
-            if (_closed.Count > MaxClosed)
-                _closed.RemoveAt(0);
+            Remember(tab.Address, index);
         }
         bool wasActive = tab == ActiveTab;
         if (wasActive)
@@ -94,6 +92,46 @@ public sealed class BrowserWindowModel
 
     /// <summary>Forgets the closed tabs, as "Clear browsing data" does.</summary>
     public void ForgetClosed() => _closed.Clear();
+
+    /// <summary>Gets the tabs as <see cref="LastSession.Save"/> takes them. At the end the window calls it before it closes them.</summary>
+    /// <returns>The tabs and the closed ones.</returns>
+    public Session TakeSession()
+    {
+        BrowserTab[] tabs = [.. _tabs.Where(tab => tab.Address.Length > 0)];
+        int active = ActiveTab is null ? 0 : _tabs.TakeWhile(tab => tab != ActiveTab).Count(tab => tab.Address.Length > 0);
+        return new Session(
+            [.. tabs.Select(tab => tab.Address)],
+            Math.Clamp(active, 0, Math.Max(0, tabs.Length - 1)),
+            [.. _closed.Select(closed => closed.Address)]
+        );
+    }
+
+    /// <summary>
+    /// Takes over the tabs of the last time, before any other tab is opened. They are opened again, or else "Reopen closed tab"
+    /// brings them back one by one, after which it goes on with those that had been closed.
+    /// </summary>
+    /// <param name="session">The tabs, <see cref="LastSession.Before"/>.</param>
+    /// <param name="opensTabs">
+    /// Whether to open them: <see cref="SettingsValues.OpensLastTabs"/>, or the user agreed after
+    /// <see cref="LastSession.HasBrokenOff"/>.
+    /// </param>
+    /// <returns>The new tabs, still empty, with the address that the caller goes to.</returns>
+    public IReadOnlyList<(BrowserTab Tab, string Address)> Restore(Session session, bool opensTabs)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        foreach (string address in session.Closed)
+            Remember(address, int.MaxValue);
+        if (!opensTabs)
+        {
+            for (int i = Math.Min(session.Tabs.Count, MaxClosed) - 1; i >= 0; i--)
+                Remember(session.Tabs[i], i);
+            return [];
+        }
+        var opened = new List<(BrowserTab Tab, string Address)>();
+        for (int i = 0; i < session.Tabs.Count; i++)
+            opened.Add((Open(activate: i == session.Active), session.Tabs[i]));
+        return opened;
+    }
 
     /// <summary>Shows a tab.</summary>
     /// <param name="tab">The tab; one that is not here does nothing.</param>
@@ -138,6 +176,13 @@ public sealed class BrowserWindowModel
         _tabs.RemoveAt(from);
         _tabs.Insert(index, tab);
         TabsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void Remember(string address, int index)
+    {
+        _closed.Add((address, index));
+        if (_closed.Count > MaxClosed)
+            _closed.RemoveAt(0);
     }
 
     private BrowserTab Insert(BrowserTab tab, int index, bool activate)
