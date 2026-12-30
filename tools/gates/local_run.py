@@ -71,6 +71,8 @@ SKIPPED = (
     "Summary",
     "Shut down the build server",
 )
+# The jobs that compare what two others left, and those two.
+COMPARED = {"data-agree": ("data-jit", "data-aot"), "framework-agree": ("framework-jit", "framework-aot")}
 SKIPPED_ACTIONS = ("actions/checkout@", "actions/setup-node@", "./.github/actions/setup-dotnet", "actions/cache@")
 STEP_MINUTES = 60
 MEMORY = "6G"
@@ -412,13 +414,14 @@ class Run:
                     continue
                 known.pop(key, None)
                 self.pending.append((job, key, matrix))
-        # The comparison reads the files both runs left, so it needs them in this run.
-        if any(job == "data-agree" for job, _, _ in self.pending):
-            have = {job for job, _, _ in self.pending}
-            for job in ("data-jit", "data-aot"):
+        # A comparison reads the files both runs left, so it needs them in this run.
+        for comparison, (jit, aot) in COMPARED.items():
+            if not any(job == comparison for job, _, _ in self.pending):
+                continue
+            for job in (jit, aot):
                 rows = instances(job, workflow["jobs"][job])
-                if job not in have or sum(1 for other, _, _ in self.pending if other == job) != len(rows):
-                    raise HarnessError("data-agree compares files of data-jit and data-aot: name all three, without --failed")
+                if sum(1 for other, _, _ in self.pending if other == job) != len(rows):
+                    raise HarnessError(f"{comparison} compares files of {jit} and {aot}: name all three, without --failed")
         self.asked = [key for _, key, _ in self.pending]
         self.save()
 
@@ -543,6 +546,12 @@ class Run:
             for folder in found:
                 shutil.copytree(folder, path / folder.name, dirs_exist_ok=True)
             return 0 if found else 1
+        if action.startswith("actions/download-artifact@") and "name" in options:
+            folder = self.artifacts / options["name"]
+            if not folder.is_dir():
+                return 1
+            shutil.copytree(folder, path, dirs_exist_ok=True)
+            return 0
         raise HarnessError(f"an action local_run.py does not know: {action}")
 
     def cancel(self, *_):
