@@ -149,19 +149,16 @@ public sealed class BrowserViewTests : IDisposable
     }
 
     [Fact]
-    public async Task A_file_is_saved_and_the_page_stays()
+    public void A_file_is_saved_and_the_page_stays()
     {
         _browser.Network.File("https://site.test/f", "content", "report.txt");
         _browser.Go(A).Go("https://site.test/f");
         Assert.Equal("Page A", _browser.Active.Title);
         DownloadItem item = Assert.Single(_browser.Profile.Downloads.Items);
-        for (int i = 0; i < 200 && item.State == DownloadState.Running; i++)
-        {
-            await Task.Delay(10, TestContext.Current.CancellationToken);
-            _browser.Settle();
-        }
+        // Without await: a page is run by the thread that made it.
+        SpinWait.SpinUntil(() => _browser.Settle() is not null && item.State != DownloadState.Running, TimeSpan.FromSeconds(5));
         Assert.Equal(DownloadState.Finished, item.State);
-        Assert.Equal("content", await File.ReadAllTextAsync(item.Path, TestContext.Current.CancellationToken));
+        Assert.Equal("content", File.ReadAllText(item.Path));
         Assert.StartsWith(_browser.Host.DownloadsFolder, item.Path, StringComparison.Ordinal);
     }
 
@@ -252,6 +249,93 @@ public sealed class BrowserViewTests : IDisposable
         Assert.Single(_browser.Active.View!.History);
     }
 
+    [Fact]
+    public void A_file_that_a_page_saves_by_itself_is_asked_about()
+    {
+        _browser.Network.Page(A, "<title>Page A</title><script>location.href='/f'</script>");
+        _browser.Network.File("https://site.test/f", "content", "evil\u202Etxt.exe");
+        _browser.Go(A);
+        Assert.True(View.QuestionBar.Visible);
+        Assert.Contains("site.test wants to save", View.QuestionBar.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain('\u202E', View.QuestionBar.Text);
+        Assert.Empty(_browser.Profile.Downloads.Items);
+        View.No.PerformClick();
+        Assert.Empty(_browser.Profile.Downloads.Items);
+        Assert.Empty(Directory.GetFiles(_browser.Host.DownloadsFolder));
+    }
+
+    [Fact]
+    public void A_page_opens_no_other_program_by_itself()
+    {
+        _browser.Network.Page(A, "<title>Page A</title><script>location.href='mailto:x@site.test'</script>");
+        _browser.Go(A);
+        Assert.Empty(_browser.Host.Opened);
+    }
+
+    [Fact]
+    public void A_page_never_leads_to_a_file_of_this_computer()
+    {
+        _browser.Network.Page(A, "<title>Page A</title><a href='file:///etc/hostname' style='display:block;height:40px'>f</a>");
+        _browser.Go(A);
+        Click(_browser);
+        Assert.Equal("Page A", _browser.Active.Title);
+        Assert.False(View.QuestionBar.Visible);
+        Assert.Single(_browser.Session.Tabs.Tabs);
+        Assert.Equal([A], _browser.Network.Asked.Where(address => !address.EndsWith("favicon.ico", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Dropped_links_open_each_in_a_tab()
+    {
+        View.Drop([A, B]);
+        _browser.Settle();
+        Assert.Equal(["Page A", "Page B"], _browser.Session.Tabs.Tabs.Select(tab => tab.Title));
+    }
+
+    [Fact]
+    public void Every_button_of_the_window_has_a_name_for_a_screen_reader()
+    {
+        _browser.Go(A);
+        Button[] nameless =
+        [
+            .. All(View)
+                .OfType<Button>()
+                .Where(button => button.Visible && string.IsNullOrEmpty(button.Text + button.AutomationName)),
+        ];
+        Assert.Empty(nameless);
+    }
+
+    [Theory]
+    [InlineData(480)]
+    [InlineData(520)]
+    [InlineData(1200)]
+    public void The_toolbar_fits_the_window(int width)
+    {
+        using var narrow = new BrowserHarness(width);
+        narrow.Network.Page(A, "<title>Page A</title>");
+        narrow.Go(A);
+        var toolbar = narrow.View.Address.Parent!;
+        toolbar.LayOutForHostTest(width, 40);
+        Assert.True(narrow.View.Address.Width >= 120, $"the address bar is {narrow.View.Address.Width} wide");
+        Assert.True(RightOf(narrow.View.MenuButton, toolbar) <= width);
+        Assert.True(narrow.View.MenuButton.Width > 0);
+        Directory.Delete(narrow.Host.DownloadsFolder);
+    }
+
+    [Theory]
+    [InlineData("de-DE_phoneb", new[] { "de-DE", "de" })]
+    [InlineData("", new[] { "en-US", "en" })]
+    [InlineData("x\r\nEvil: 1", new[] { "en-US", "en" })]
+    public void The_language_sent_is_a_plain_tag(string locale, string[] languages) =>
+        Assert.Equal(languages, UserFolders.ToLanguages(locale).Take(languages.Length));
+
+    [Fact]
+    public void The_mark_of_the_web_takes_one_address_and_no_second_line()
+    {
+        Assert.Equal("[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=https://site.test/f\r\n", WebMark.Text("https://site.test/f"));
+        Assert.Equal("[ZoneTransfer]\r\nZoneId=3\r\n", WebMark.Text("https://site.test/\r\nZoneId=0"));
+    }
+
     [Theory]
     [InlineData("mailto", "mailto:a@b.test", true)]
     [InlineData("tel", "tel:+123", true)]
@@ -270,5 +354,18 @@ public sealed class BrowserViewTests : IDisposable
         view.OnMouseDown(MouseButton.Left, 10, 10);
         view.OnMouseUp(MouseButton.Left, 10, 10);
         browser.Settle();
+    }
+
+    private static IEnumerable<Control> All(ContainerControl control) =>
+        control
+            .Children.Where(child => child.Visible)
+            .SelectMany(child => (child is ContainerControl inner ? All(inner) : []).Prepend(child));
+
+    private static int RightOf(Control control, Control within)
+    {
+        int right = control.Width;
+        for (Control? at = control; at is not null && at != within; at = at.Parent)
+            right += at.X;
+        return right;
     }
 }

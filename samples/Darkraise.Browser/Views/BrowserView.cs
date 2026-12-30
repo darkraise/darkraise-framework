@@ -167,7 +167,7 @@ internal sealed class BrowserView : LPC.DockPanel
         _window = window;
         window.TitleBar = new WindowTitleBar { TitleVisible = false, Content = Tabs };
         window.PreviewKeyDown += HandleKey;
-        window.FullScreenChanged += on => _toolbar.Visible = !on;
+        window.FullScreenChanged += OnFullScreen;
         var drop = new DropTargetStateMachine(CanDrop) { AcceptsLinks = true };
         drop.FilesDropped += (_, e) => Drop(e.Files);
         window.EnableFileDrop(drop);
@@ -323,7 +323,7 @@ internal sealed class BrowserView : LPC.DockPanel
         }
     }
 
-    /// <summary>Whether something dragged over the window opens here: files, a link, or words to search for.</summary>
+    /// <summary>Whether something dragged over the window opens here: files or a link.</summary>
     internal static bool CanDrop(IReadOnlyList<string> what) => what.Any(text => !string.IsNullOrWhiteSpace(text));
 
     /// <summary>Opens what was dropped: the first in the empty tab, each other one in a tab of its own.</summary>
@@ -395,8 +395,16 @@ internal sealed class BrowserView : LPC.DockPanel
         profile.Downloads.ItemChanged -= OnDownloadChanged;
         profile.Settings.Changed -= OnListChanged;
         _editor.Dispose();
+        if (_window is { } window)
+        {
+            window.PreviewKeyDown -= HandleKey;
+            window.FullScreenChanged -= OnFullScreen;
+            window.DisableFileDrop();
+        }
         base.OnDisposing();
     }
+
+    private void OnFullScreen(bool isFull) => _toolbar.Visible = !isFull;
 
     private static void Dock(LPC.DockPanel panel, Control child, DockPosition position)
     {
