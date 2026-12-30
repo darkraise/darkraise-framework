@@ -24,6 +24,7 @@
   <ItemGroup>
     <Using Include="Darkraise.Testing" />
     <Compile Include="../../src/Darkraise/Web/**/*.cs" LinkBase="module/Web" />
+    <EmbeddedResource Include="../../src/Darkraise/Web/Networking/public_suffixes.bin" LogicalName="Darkraise.Web.Networking.public_suffixes.bin" />
     <Compile Include="../../src/Darkraise/Layout/**/*.cs" LinkBase="module/Layout" />
     <Compile Include="../../src/Darkraise/Scripting/**/*.cs" LinkBase="module/Scripting" />
     <Compile Include="../Darkraise.Core.Tests/Web/**/*.cs" LinkBase="tests/Web" />
