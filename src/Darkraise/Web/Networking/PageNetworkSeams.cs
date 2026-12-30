@@ -17,6 +17,9 @@ internal sealed class PageNetworkSeams
 
     public Func<bool> IsOnline { get; init; } = static () => NetworkInterface.GetIsNetworkAvailable();
 
+    // The authorities that are trusted in place of the system's. Null outside of tests.
+    public X509Certificate2Collection? Authorities { get; init; }
+
     // A certificate that is taken though the system does not trust it. Null outside of tests.
     public Func<X509Certificate2, bool>? Trusts { get; init; }
 

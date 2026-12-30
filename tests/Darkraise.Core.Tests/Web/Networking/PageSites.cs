@@ -39,6 +39,8 @@ internal sealed class PageSites : IAsyncDisposable
 
     public IWebProxy Proxy { get; init; } = new WebProxy();
 
+    public X509Certificate2Collection? Authorities { get; init; }
+
     // Addresses that never answer a connection.
     public HashSet<IPAddress> Silent { get; } = [];
 
@@ -53,6 +55,7 @@ internal sealed class PageSites : IAsyncDisposable
                 IsOnline = () => IsOnline,
                 Trusts = certificate => TrustsServers && certificate.Subject == "CN=127.0.0.1",
                 Proxy = Proxy,
+                Authorities = Authorities,
             }
         );
 
@@ -71,7 +74,13 @@ internal sealed class PageSites : IAsyncDisposable
     public static NetworkInitiator Page(string address, bool isLocal = false) =>
         new(WebOrigin.Of(address), WebOrigin.Of(address), isLocal);
 
-    public LoopbackServer Serve(string host, Func<PageAsk, byte[]> answer, bool tls = false, string? address = null) =>
+    public LoopbackServer Serve(
+        string host,
+        Func<PageAsk, byte[]> answer,
+        bool tls = false,
+        string? address = null,
+        X509Certificate2? certificate = null
+    ) =>
         Serve(
             host,
             async connection =>
@@ -84,7 +93,8 @@ internal sealed class PageSites : IAsyncDisposable
                 }
             },
             tls,
-            address
+            address,
+            certificate: certificate
         );
 
     public LoopbackServer Serve(
@@ -92,10 +102,11 @@ internal sealed class PageSites : IAsyncDisposable
         Func<LoopbackConnection, Task> serve,
         bool tls = false,
         string? address = null,
-        SslApplicationProtocol? protocol = null
+        SslApplicationProtocol? protocol = null,
+        X509Certificate2? certificate = null
     )
     {
-        var server = new LoopbackServer(serve, tls, protocol);
+        var server = new LoopbackServer(serve, tls, protocol, certificate);
         IPAddress place = IPAddress.Parse(
             address ?? string.Create(CultureInfo.InvariantCulture, $"203.0.113.{_servers.Count + 1}")
         );
@@ -123,9 +134,8 @@ internal sealed class PageSites : IAsyncDisposable
     }
 
     private Task<IPAddress[]> Resolve(string host, CancellationToken cancellationToken) =>
-        Names.TryGetValue(host, out IPAddress[]? addresses)
-            ? Task.FromResult(addresses)
-            : Task.FromException<IPAddress[]>(new SocketException((int)SocketError.HostNotFound));
+        Names.TryGetValue(host, out IPAddress[]? addresses) ? Task.FromResult(addresses)
+        : Task.FromException<IPAddress[]>(new SocketException((int)SocketError.HostNotFound));
 
     private async Task<Stream> ConnectAsync(IPEndPoint server, CancellationToken cancellationToken)
     {

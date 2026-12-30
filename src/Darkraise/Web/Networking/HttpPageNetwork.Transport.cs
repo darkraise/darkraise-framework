@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Security;
+using System.Security.Authentication;
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 
@@ -184,7 +186,12 @@ public sealed partial class HttpPageNetwork
                     await _dialer
                         .DialAsync(context.DnsEndPoint.Host, context.DnsEndPoint.Port, side, token)
                         .ConfigureAwait(false),
-                SslOptions = new SslClientAuthenticationOptions { RemoteCertificateValidationCallback = CheckCertificate },
+                SslOptions = new SslClientAuthenticationOptions
+                {
+                    EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+                    CertificateChainPolicy = CreateChainPolicy(),
+                    RemoteCertificateValidationCallback = CheckCertificate,
+                },
                 RequestHeaderEncodingSelector = static (name, request) =>
                 {
                     // Called when the headers are written: the request has its connection, and the server's time begins.
@@ -199,6 +206,20 @@ public sealed partial class HttpPageNetwork
                         : Encoding.Latin1,
             }
         );
+
+    // A certificate names addresses at which its issuer and its revocation are found. To fetch from there would let any server
+    // make this computer ask any other one, in the local network too.
+    private X509ChainPolicy CreateChainPolicy()
+    {
+        var policy = new X509ChainPolicy { DisableCertificateDownloads = true, RevocationMode = X509RevocationMode.NoCheck };
+        policy.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.1"));
+        if (_seams.Authorities is { } authorities)
+        {
+            policy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+            policy.CustomTrustStore.AddRange(authorities);
+        }
+        return policy;
+    }
 
     private bool CheckCertificate(object sender, X509Certificate? certificate, X509Chain? chain, SslPolicyErrors errors)
     {
