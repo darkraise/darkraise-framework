@@ -70,7 +70,8 @@ them for anything but style sheets and scripts, which go first; answers are kept
 `WebLimits.ImageMemoryBudget`, so that an image is decoded from the bytes its size was read from. A part that failed is
 asked for again only when a script names it after the page has loaded. Style sheets must be `text/css` (in quirks mode any type
 from the page's own origin), scripts must not be an image, a sound, a video or CSV, and under `nosniff` must say that they are
-scripts; neither counts with a status that is an error, while an image does. The text of a sheet or script is in the encoding
+scripts. The page's `onerror` hears of an error in a script of another origin as `Script error.` alone, while the report has it
+whole. Neither counts with a status that is an error, while an image does. The text of a sheet or script is in the encoding
 its server names, else in the document's. References in a sheet start from the address that answered.
 
 ## Navigation
@@ -85,17 +86,45 @@ server, a `meta` within the first 1,024 bytes, else UTF-8. `Address` and `Origin
 it in the fragment alone scrolls.
 
 A page never loads another by itself: `NavigationRequested` gives the host a `WebNavigation` with the initiator and the
-referrer (none for `rel=noreferrer`), and the host passes it to `LoadAsync`. With a network, `target` and `<base target>` ask
+referrer, and the host passes it to `LoadAsync`. The referrer follows `Referrer-Policy`, `meta name=referrer`,
+`referrerpolicy` of links, scripts and images, and `rel=noreferrer`; the network cuts it once more, so that `unsafe-url` and
+`no-referrer-when-downgrade` act as the default does. A link with `download` to the page's own origin gives a navigation with a
+`DownloadName`, whose load always ends with a file to save. With a network, `target` and `<base target>` ask
 for a new window, a script leaves the page without the user's doing (a new window still needs it), and `<meta
 http-equiv=refresh>` and the `Refresh` header lead on when they are due, through `NextWake`. `ReplacesEntry` is set for
 `location.replace`, a refresh, a reload, a link to the page's own address and a script's navigation before the page has loaded.
 
-Not there yet: referrer policies other than the default, `download` on a link to a web address (it is loaded), the reload of
-a form's answer (it is asked for with GET) and lazy loading (every image is read at once).
+### History
+
+The history is the `WebPage`'s: one list (`History`, `HistoryIndex`, 50 entries at most) for its whole life, of documents and of
+the places that fragments and `pushState` made in them. `GoAsync(by)` goes through it, 0 loads the page shown again, and a
+script's `history.back()` into another document raises `NavigationRequested` with a navigation that does the same. A place in the
+document shown needs no load: `popstate` and `hashchange` tell of it. Any other loads its document with the network's kept
+answer (`PreferKept`) and brings back `history.state`, unless `scrollRestoration` is `manual` the scroll position, and the
+fragment as `:target`; a page that its scripts make longer is scrolled on until it has loaded or something else scrolls it.
+What a script gave an entry is kept as data (`ClonedData`), because the engine that made it is gone by then. Fields, and the
+scroll positions of boxes in the page, are not brought back.
+
+- The same address again takes the place of its entry; with `Revalidate` or `Reload` it is a reload, which keeps the entry with
+  its state and place, as `location.reload()` does.
+- A page that a form was sent for with POST is asked for again only if `IWebHost.ConfirmResend` says so; otherwise the task is
+  cancelled. A redirect to a GET (`NetworkResponse.Method`) ends that.
+- A load that failed has an entry, and the page before is one step back; a file to save, an answer without content and a load
+  that was stopped have none.
+- Forms, states and markup are kept up to `WebLimits.MaxResourceBytes` together: past it the farthest entries lose theirs, and
+  such a form or markup is not loaded again.
+- Without a network a script sees the entries of its own document and cannot leave it; the host goes anywhere.
+
+### Progress
+
+`Progress` says how far a load is (`Waiting`, `Receiving` with the bytes, `LoadingFiles` with the files asked for and read), and
+`ProgressChanged` tells of it at most once in 16 ms, through a post or `NextWake`. `StopLoading()` ends it: before the document
+has arrived the page shown stays and the task is cancelled; after that the page is shown with the files it has.
 
 ## Images
 
-With a network, `srcset`, `sizes` and the `source` elements of a `picture` choose the file for the window's width and pixel
+With a network, an `img` with `loading=lazy` is read once its box comes within 1,250 px of the viewport, and the load does not
+wait for it. With a network, `srcset`, `sizes` and the `source` elements of a `picture` choose the file for the window's width and pixel
 ratio when the image is asked for (`ImageCandidates`); a later resize does not choose again. Without one the `src` is
 shown, because a page saved to disk has only that beside it.
 
@@ -207,8 +236,9 @@ The control of a hovered or pressed label is hovered or `:active` with it.
   `submit` event. With one the page raises `NavigationRequested`, whose `Navigation` has the address, the method, the body and
   its type; the page sends nothing itself. `method=dialog` closes the dialog around the form in both cases.
   - A button (an image button too), Enter in a field and `requestSubmit()` check the controls and fire `submit`; `form.submit()`
-    does neither. All fire `formdata`, whose listeners may change what is sent. What a script submits needs a click or key press
-    of the user as its other navigations do, uses it up, and leaves once the script has ended: the last place it named counts.
+    does neither. All fire `formdata`, whose listeners may change what is sent. What a script submits leaves once the script has
+    ended, and the last place it named counts; only for a new window does it need a click or key press of the user, which it uses
+    up. The action starts from the page's base address.
   - The entries (`FormSubmissionEntries`, which `new FormData(form)` shares) are Chrome's: the submitting button, an image
     button's `x` and `y`, `dirname`, `_charset_`, controls tied by `form=`, line breaks as CR LF and those of `wrap=hard`.
     `<input type=file>` cannot be given a file: it sends an empty one, as in a browser where none was chosen.
@@ -369,12 +399,13 @@ Left out, so undefined for a script, which can only test for them (a call or `ne
 - the interfaces of SVG elements (`SVGElement`, `createSVGPoint`), which are `HTMLElement`s here, and those of the
   elements without members of their own (`HTMLDivElement`).
 
-`history` keeps the entries of the one document, at most 50: `pushState` and `replaceState` give the address another
+`history` is the page's (Navigation, History) and, without a network, shows a script the entries of its document alone:
+`pushState` and `replaceState` give the address another
 fragment or, as Chrome does for a file, another query (`location.search`); another path is a `SecurityError`, and calls
 past 200 in ten seconds do nothing. A fragment of the page makes an entry too, except through `location.replace` and
 what a script sets `location` to before the page has loaded. `back`, `forward` and `go` show an entry
-in a task of its own: `popstate`, where it was scrolled to unless `scrollRestoration` is `manual`, `hashchange`. Going
-past either end does nothing, so the page is never left that way, and `go(0)` asks the host for a reload.
+in a task of its own: `popstate`, where it was scrolled to unless `scrollRestoration` is `manual`, `hashchange`. An
+entry of another document asks the host for it. Going past either end does nothing, and `go(0)` asks the host for a reload.
 
 `URL` and `URLSearchParams` read addresses as links do (`WebAddress`). `AbortSignal` has
 `abort`, `any` and `timeout`, and a listener takes a `signal`.
