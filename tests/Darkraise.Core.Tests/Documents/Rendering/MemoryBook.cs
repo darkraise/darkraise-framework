@@ -6,7 +6,7 @@ using Darkraise.Text.FontCollections;
 
 namespace Darkraise.Tests.Documents.Rendering;
 
-/// <summary>A book of files in memory. Its sections are those that end in <c>.xhtml</c>, by name.</summary>
+/// <summary>A book of files in memory. Its sections are those that end in <c>.xhtml</c> , by name, or <c>a.svg</c>.</summary>
 internal sealed class MemoryBook(params (string Path, string Text)[] texts) : IBook
 {
     private const string Fonts = "tests/assets/verification/conformance/fonts/cases/truetype/";
@@ -36,9 +36,12 @@ internal sealed class MemoryBook(params (string Path, string Text)[] texts) : IB
     public IReadOnlyList<BookSection> Sections =>
         field ??= [
             .. _files
-                .Keys.Where(path => path.EndsWith(".xhtml", StringComparison.Ordinal))
+                .Keys.Where(path => path.EndsWith(".xhtml", StringComparison.Ordinal) || path == "a.svg")
                 .Order(StringComparer.Ordinal)
-                .Select(path => new BookSection(path, "application/xhtml+xml") { IsFixedLayout = path.Contains("fixed") }),
+                .Select(path => new BookSection(path, path.EndsWith("svg") ? "image/svg+xml" : "application/xhtml+xml")
+                {
+                    IsFixedLayout = path.Contains("fixed"),
+                }),
         ];
 
     public IReadOnlyList<BookResource> Resources => [];
@@ -53,8 +56,13 @@ internal sealed class MemoryBook(params (string Path, string Text)[] texts) : IB
         return this;
     }
 
+    /// <summary>A file that is over the limits.</summary>
+    internal string? Refused { get; init; }
+
     public byte[] ReadResource(string path) =>
-        _files.TryGetValue(path, out byte[]? bytes) ? bytes : throw new MalformedFileException($"No file {path}.");
+        path == Refused ? throw new ImageLimitExceededException("Too much.")
+        : _files.TryGetValue(path, out byte[]? bytes) ? bytes
+        : throw new MalformedFileException($"No file {path}.");
 
     public void Dispose() { }
 

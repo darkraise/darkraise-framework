@@ -5,20 +5,22 @@ namespace Darkraise.Documents.Rendering;
 /// <summary>How the pages of a book look. Lengths are CSS pixels, of which an inch has 96.</summary>
 public sealed record BookPageOptions
 {
+    internal const double MaxSide = 19_200;
+
     /// <summary>How wide a page is; that of A5 paper unless it is set.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The width is not from 50 to 20,000.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The width is not from 50 to 19,200, which is the most a page of a PDF file may have.</exception>
     public double Width
     {
         get;
-        init => field = Checked(value, 50, 20_000, nameof(Width));
+        init => field = Checked(value, 50, MaxSide, nameof(Width));
     } = 148 * 96 / 25.4;
 
     /// <summary>How high a page is; that of A5 paper unless it is set.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The height is not from 50 to 20,000.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The height is not from 50 to 19,200, which is the most a page of a PDF file may have.</exception>
     public double Height
     {
         get;
-        init => field = Checked(value, 50, 20_000, nameof(Height));
+        init => field = Checked(value, 50, MaxSide, nameof(Height));
     } = 210 * 96 / 25.4;
 
     /// <summary>
@@ -64,7 +66,7 @@ public sealed record BookPageOptions
     /// <summary>The fonts the text is set in where the book has none of its own; null for the system's.</summary>
     public FontCollection? Fonts { get; init; }
 
-    /// <summary>How long the layout of one section may take before it is given up.</summary>
+    /// <summary>How long each step of the layout of one section may take before it is given up: styles, boxes, pages.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The time is not more than zero.</exception>
     public TimeSpan SectionTimeout
     {

@@ -1,7 +1,9 @@
 using System.Numerics;
 using Darkraise.Graphics;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Svg;
 using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
 using Darkraise.Text.Fonts;
@@ -26,10 +28,19 @@ internal sealed partial class PagePainter
 
     // A blurred shadow of text is made of this many faint copies.
     private const int ShadowCopies = 16;
+    private const int MostShadowWork = 500_000;
+
+    // Each layer in another one has a picture of its own.
+    private const int MostLayers = 16;
+
+    // More tiles of a gradient than this are copies of one picture.
+    private const int MostGradientTiles = 32;
+    private const int MostTilePixels = 1024;
 
     private readonly PageSurface _surface;
     private readonly ShapedTextMeasurer _measurer;
     private readonly WebImageStore? _images;
+    private readonly PageItems _items;
     private readonly CancellationToken _cancellationToken;
 
     // Shadows and tiles of gradients are rasterized with this many pixels to a CSS pixel.
@@ -41,8 +52,14 @@ internal sealed partial class PagePainter
 
     // From where the items are now to the list.
     private Matrix3x2 _matrix = Matrix3x2.Identity;
+    private int _layerCount;
+
+    // How many lines and curves the shadows of text on this page may still have.
+    private int _shadowWork = MostShadowWork;
+    private bool _isComplete = true;
 
     private PagePainter(
+        PageItems items,
         DisplayRect part,
         bool isPaper,
         PageSurface surface,
@@ -52,6 +69,7 @@ internal sealed partial class PagePainter
         CancellationToken cancellationToken
     )
     {
+        _items = items;
         _part = part;
         _isPaper = isPaper;
         _surface = surface;
@@ -70,12 +88,14 @@ internal sealed partial class PagePainter
     }
 
     /// <summary>
-    /// Draws what shows in a part of the list; that part's top left corner is where the surface's origin is. A line of text is
+    /// Draws a page, which is a part of the list; that part's top left corner is where the surface's origin is. A line of text is
     /// drawn whole in the part its middle is in, and in no other: a page would cut the tips of its letters, and a PDF file would
     /// have it twice. Only of a whole sheet of paper, <paramref name="isPaper"/>, nothing sticks out.
     /// </summary>
-    internal static void Paint(
-        IReadOnlyList<DisplayItem> items,
+    /// <returns>Whether all of it could be drawn; false when a picture is larger than the limits allow.</returns>
+    internal static bool Paint(
+        PageItems items,
+        int page,
         DisplayRect part,
         bool isPaper,
         PageSurface surface,
@@ -85,13 +105,14 @@ internal sealed partial class PagePainter
         CancellationToken cancellationToken
     )
     {
-        var painter = new PagePainter(part, isPaper, surface, measurer, images, scale, cancellationToken);
+        var painter = new PagePainter(items, part, isPaper, surface, measurer, images, scale, cancellationToken);
         surface.Save();
         surface.Transform(Matrix3x2D.Translation(-part.X, -part.Y));
         if (isPaper)
             surface.Clip(GraphicsPath.Rectangle(ToRect(part)));
-        painter.PaintItems(items);
+        painter.PaintItems(items.Of(page));
         surface.Restore();
+        return painter._isComplete;
     }
 
     private void PaintItems(IReadOnlyList<DisplayItem> items)
@@ -128,10 +149,11 @@ internal sealed partial class PagePainter
                     _matrix = transform.Transform * _matrix;
                     break;
                 case PushOpacityItem opacity:
-                    OpenLayer(opacity.Opacity, PaintBlend.Normal);
+                    OpenLayer(opacity, opacity.Opacity, PaintBlend.Normal);
                     break;
                 case PushLayerItem layer:
                     OpenLayer(
+                        layer,
                         layer.Opacity,
                         layer.Blend <= DisplayBlend.Luminosity ? (PaintBlend)(int)layer.Blend : PaintBlend.Screen
                     );
@@ -141,7 +163,7 @@ internal sealed partial class PagePainter
                     if (kind == Group.State)
                         _surface.Restore();
                     else if (kind == Group.Layer)
-                        _surface.EndGroup();
+                        CloseLayer();
                     break;
                 default:
                     PaintItem(item);
@@ -163,12 +185,18 @@ internal sealed partial class PagePainter
                     _surface.Save();
             }
 
-            void OpenLayer(float opacity, PaintBlend blend)
+            void OpenLayer(DisplayItem layer, float opacity, PaintBlend blend)
             {
-                bool isPlain = blend == PaintBlend.Normal && !(opacity < 1);
+                bool isPlain = (blend == PaintBlend.Normal && !(opacity < 1)) || _layerCount == MostLayers;
                 Open(isPlain ? Group.Nothing : Group.Layer);
-                if (!isPlain)
-                    _surface.BeginGroup(Math.Clamp(opacity, 0, 1), blend);
+                if (isPlain)
+                    return;
+                // A layer is as large as the clip around it.
+                _layerCount++;
+                _surface.Save();
+                if (_items.BoundsOf(layer) is { } bounds)
+                    ClipTo(Common(Grown(bounds, 1), Grown(_part, Hair)));
+                _surface.BeginGroup(Math.Clamp(opacity, 0, 1), blend);
             }
         }
 
@@ -176,7 +204,14 @@ internal sealed partial class PagePainter
             if (left.Kind == Group.State)
                 _surface.Restore();
             else if (left.Kind == Group.Layer)
-                _surface.EndGroup();
+                CloseLayer();
+    }
+
+    private void CloseLayer()
+    {
+        _layerCount--;
+        _surface.EndGroup();
+        _surface.Restore();
     }
 
     private static int EndOf(IReadOnlyList<DisplayItem> items, int start)
@@ -188,18 +223,51 @@ internal sealed partial class PagePainter
                 if (--depth == 0)
                     return i;
             }
-            else if (
-                items[i]
-                is PushClipItem
-                    or PushScrollItem
-                    or PushTextClipItem
-                    or PushTransformItem
-                    or PushOpacityItem
-                    or PushLayerItem
-            )
+            else if (PageItems.IsGroup(items[i]))
                 depth++;
         return items.Count - 1;
     }
+
+    /// <summary>
+    /// What an item may cover, more rather than less, and for what is on one page alone the place that tells which; null for an
+    /// item that is not drawn.
+    /// </summary>
+    internal static (DisplayRect Bounds, Vector2? Middle)? ReachOf(DisplayItem item, Func<TextRunItem, float> ascentOf)
+    {
+        switch (item)
+        {
+            case FillItem { Color.IsTransparent: false } fill:
+                return (fill.Bounds, null);
+            case BorderItem border:
+                return (border.Bounds, null);
+            case BoxShadowItem { Color.IsTransparent: false } shadow:
+                return (ReachOf(shadow), null);
+            case GradientItem gradient:
+                return (gradient.Bounds, null);
+            case ImageItem image:
+                return (image.Clip, null);
+            case FormFieldItem { Bounds.IsEmpty: false } field:
+                return (Grown(field.Bounds, 16), null);
+            case TextRunItem run:
+                float ascent = ascentOf(run),
+                    width = 0;
+                foreach (float advance in run.Advances)
+                    width += advance;
+                var line = new DisplayRect(run.X, run.Baseline - ascent, width, 1.5f * ascent);
+                return (Grown(line, ascent + MostOffset(run.Shadows)), MiddleOf(run, ascent));
+            case DecorationItem decoration:
+                float reach = 4 * decoration.Bounds.Height + 2 + MostOffset(decoration.Shadows);
+                return (Grown(decoration.Bounds, reach), MiddleOf(decoration.Bounds));
+            case MarkerItem { Color.IsTransparent: false } marker:
+                return (Grown(marker.Bounds, 1), MiddleOf(marker.Bounds));
+            default:
+                return null;
+        }
+    }
+
+    private static Vector2 MiddleOf(TextRunItem run, float ascent) => new(run.X, run.Baseline - ascent / 3);
+
+    private static Vector2 MiddleOf(DisplayRect rect) => new(rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
 
     private void PaintItem(DisplayItem item)
     {
@@ -223,13 +291,13 @@ internal sealed partial class PagePainter
             case FormFieldItem field when !field.Bounds.IsEmpty:
                 Within(Grown(field.Bounds, 16), () => PaintField(field));
                 break;
-            case TextRunItem run when Holds(run.X, run.Baseline - _measurer.GetMetrics(run.Font).Ascent / 3):
+            case TextRunItem run when Holds(MiddleOf(run, _measurer.GetMetrics(run.Font).Ascent)):
                 PaintRun(run);
                 break;
-            case DecorationItem decoration when HoldsMiddle(decoration.Bounds):
+            case DecorationItem decoration when Holds(MiddleOf(decoration.Bounds)):
                 PaintDecoration(decoration);
                 break;
-            case MarkerItem marker when !marker.Color.IsTransparent && HoldsMiddle(marker.Bounds):
+            case MarkerItem marker when !marker.Color.IsTransparent && Holds(MiddleOf(marker.Bounds)):
                 PaintMarker(marker);
                 break;
         }
@@ -241,44 +309,58 @@ internal sealed partial class PagePainter
     {
         if (!Shows(bounds))
             return;
-        DisplayRect placed = Placed(bounds);
-        if (
-            _isPaper
-            || (placed.Y >= _part.Y - Hair && placed.Bottom <= _part.Bottom + Hair)
-            || !Matrix3x2.Invert(_matrix, out Matrix3x2 back)
-        )
+        DisplayRect placed = Placed(bounds, _matrix);
+        if (_isPaper || (placed.Y >= _part.Y - Hair && placed.Bottom <= _part.Bottom + Hair))
         {
             paint();
             return;
         }
 
-        var page = new PathBuilder();
-        Vector2 corner = Vector2.Transform(new Vector2(_part.X, _part.Y), back);
-        page.MoveTo(corner.X, corner.Y);
-        foreach (
-            Vector2 next in (ReadOnlySpan<Vector2>)
-                [new(_part.Right, _part.Y), new(_part.Right, _part.Bottom), new(_part.X, _part.Bottom)]
-        )
-        {
-            corner = Vector2.Transform(next, back);
-            page.LineTo(corner.X, corner.Y);
-        }
-
-        page.Close();
         _surface.Save();
-        _surface.Clip(page.ToPath());
+        ClipTo(_part);
         paint();
         _surface.Restore();
     }
 
-    private DisplayRect Placed(DisplayRect rect)
+    // Clips to a rectangle of the list, which may be turned where the items are now.
+    private void ClipTo(DisplayRect rect)
     {
-        if (_matrix.IsIdentity)
+        if (!Matrix3x2.Invert(_matrix, out Matrix3x2 back))
+            return;
+        var path = new PathBuilder();
+        Vector2 corner = Vector2.Transform(new Vector2(rect.X, rect.Y), back);
+        path.MoveTo(corner.X, corner.Y);
+        foreach (
+            Vector2 next in (ReadOnlySpan<Vector2>)
+                [new(rect.Right, rect.Y), new(rect.Right, rect.Bottom), new(rect.X, rect.Bottom)]
+        )
+        {
+            corner = Vector2.Transform(next, back);
+            path.LineTo(corner.X, corner.Y);
+        }
+
+        _surface.Clip(path.Close().ToPath());
+    }
+
+    private static DisplayRect Common(DisplayRect a, DisplayRect b)
+    {
+        float x = Math.Max(a.X, b.X),
+            y = Math.Max(a.Y, b.Y);
+        return new DisplayRect(x, y, Math.Max(0, Math.Min(a.Right, b.Right) - x), Math.Max(0, Math.Min(a.Bottom, b.Bottom) - y));
+    }
+
+    // What of a rectangle may show on the page, where the items are now.
+    private DisplayRect SeenOf(DisplayRect rect) =>
+        Matrix3x2.Invert(_matrix, out Matrix3x2 back) ? Common(rect, Placed(Grown(_part, Hair), back)) : rect;
+
+    internal static DisplayRect Placed(DisplayRect rect, Matrix3x2 matrix)
+    {
+        if (matrix.IsIdentity)
             return rect;
-        Vector2 a = Vector2.Transform(new Vector2(rect.X, rect.Y), _matrix),
-            b = Vector2.Transform(new Vector2(rect.Right, rect.Y), _matrix),
-            c = Vector2.Transform(new Vector2(rect.X, rect.Bottom), _matrix),
-            d = Vector2.Transform(new Vector2(rect.Right, rect.Bottom), _matrix),
+        Vector2 a = Vector2.Transform(new Vector2(rect.X, rect.Y), matrix),
+            b = Vector2.Transform(new Vector2(rect.Right, rect.Y), matrix),
+            c = Vector2.Transform(new Vector2(rect.X, rect.Bottom), matrix),
+            d = Vector2.Transform(new Vector2(rect.Right, rect.Bottom), matrix),
             least = Vector2.Min(Vector2.Min(a, b), Vector2.Min(c, d)),
             most = Vector2.Max(Vector2.Max(a, b), Vector2.Max(c, d));
         return new DisplayRect(least.X, least.Y, most.X - least.X, most.Y - least.Y);
@@ -286,21 +368,19 @@ internal sealed partial class PagePainter
 
     private bool Shows(DisplayRect rect)
     {
-        rect = Placed(rect);
+        rect = Placed(rect, _matrix);
         float hair = _isPaper ? 0 : Math.Min(Hair, rect.Height / 2);
         return rect.X < _part.Right && rect.Right > _part.X && rect.Y + hair < _part.Bottom && rect.Bottom - hair > _part.Y;
     }
 
     // The end of a page belongs to the next one.
-    private bool Holds(float x, float y)
+    private bool Holds(Vector2 middle)
     {
         if (_isPaper)
             return true;
-        y = Vector2.Transform(new Vector2(x, y), _matrix).Y;
+        float y = Vector2.Transform(middle, _matrix).Y;
         return y >= _part.Y && y < _part.Bottom;
     }
-
-    private bool HoldsMiddle(DisplayRect rect) => Holds(rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
 
     private static DisplayRect Grown(DisplayRect rect, float by) =>
         new(rect.X - by, rect.Y - by, rect.Width + 2 * by, rect.Height + 2 * by);
@@ -360,18 +440,17 @@ internal sealed partial class PagePainter
             var letters = new PathSink(new PathBuilder(), x, baseline);
             _measurer.TryWriteOutline(font, text, advances, letters);
             GraphicsPath path = letters.Path.ToPath();
-            CastShadows(shadows, paint => _surface.Fill(path, paint));
+            CastShadows(shadows, paint => _surface.Fill(path, paint), path.Verbs.Length);
         }
 
-        if (color.IsTransparent)
-            return;
-        SolidPaint own = PaintOf(color);
+        // Text that is not seen can still be found, as that over a scanned page.
+        SolidPaint? own = color.IsTransparent ? null : PaintOf(color);
         foreach (ShapedTextMeasurer.PlacedRun placed in runs)
             _surface.DrawText(text, placed, new PointD(x, baseline), own);
     }
 
     // The last shadow lies lowest.
-    private void CastShadows(IReadOnlyList<TextShadow> shadows, Action<Paint> draw)
+    private void CastShadows(IReadOnlyList<TextShadow> shadows, Action<Paint> draw, int work)
     {
         for (int s = shadows.Count - 1; s >= 0; s--)
         {
@@ -383,6 +462,8 @@ internal sealed partial class PagePainter
             SolidPaint paint = PaintOf(shadow.Color with { A = alpha });
             for (int i = 0; i < copies; i++)
             {
+                if ((_shadowWork -= work) < 0)
+                    return;
                 // Sunflower seeds: even over a disc, denser in the middle as a blur is.
                 double angle = i * 2.399963,
                     away = copies == 1 ? 0 : shadow.Blur * ((i + 0.5) / copies);
@@ -402,7 +483,7 @@ internal sealed partial class PagePainter
         List<(float From, float To)> parts = PartsOf(decoration);
         if (parts.Count == 0 || line.IsEmpty)
             return;
-        CastShadows(decoration.Shadows, Draw);
+        CastShadows(decoration.Shadows, Draw, 8 * parts.Count);
         if (!decoration.Color.IsTransparent)
             Draw(PaintOf(decoration.Color));
 
@@ -530,54 +611,23 @@ internal sealed partial class PagePainter
 
     private void PaintImage(ImageItem image)
     {
-        if (_images is null)
+        if (_images is null || image.Destination.IsEmpty)
             return;
         ImageSampling sampling =
             image.Interpolation == ImageInterpolation.NearestNeighbor ? ImageSampling.Nearest : ImageSampling.Linear;
+        if (!image.RepeatX && !image.RepeatY && _images.LocationOf(image) is { } location && _surface.HasFile(location))
+        {
+            InClip(image, () => _surface.DrawFile(location, ToRect(image.Destination)));
+            return;
+        }
+
         switch (_images.StateOf(image))
         {
+            case WebImageState.NotShown:
+                _isComplete = false;
+                break;
             case WebImageState.Shown when _images.FrameOf(image) is { Width: > 0, Height: > 0 } frame:
-                if (image.Destination.IsEmpty)
-                    return;
-                bool isCut = !image.ClipRadii.IsSquare || !Holds(image.Clip, image.Destination) || image.RepeatX || image.RepeatY;
-                if (isCut)
-                {
-                    _surface.Save();
-                    _surface.Clip(BoxOf(image.Clip, image.ClipRadii));
-                }
-
-                if ((image.RepeatX || image.RepeatY) && image is { SpacingX: <= 0, SpacingY: <= 0 })
-                {
-                    DisplayRect tile = image.Destination;
-                    DisplayRect area = new(
-                        image.RepeatX ? image.Clip.X : tile.X,
-                        image.RepeatY ? image.Clip.Y : tile.Y,
-                        image.RepeatX ? image.Clip.Width : tile.Width,
-                        image.RepeatY ? image.Clip.Height : tile.Height
-                    );
-                    _surface.Fill(
-                        GraphicsPath.Rectangle(ToRect(area)),
-                        _surface
-                            .PaintOf(frame, isTile: true, sampling)
-                            .WithMatrix(
-                                new Matrix3x2D(tile.Width / frame.Width, 0, 0, tile.Height / frame.Height, tile.X, tile.Y)
-                            )
-                    );
-                }
-                else
-                    foreach (
-                        DisplayRect place in Tiles(
-                            image.Destination,
-                            image.Clip,
-                            image.RepeatX,
-                            image.RepeatY,
-                            image.SpacingX,
-                            image.SpacingY
-                        )
-                    )
-                        _surface.DrawImage(frame, _images.LocationOf(image), ToRect(place), sampling);
-                if (isCut)
-                    _surface.Restore();
+                InClip(image, () => PaintFrame(image, frame, sampling));
                 break;
             case WebImageState.Broken when !image.IsBackground && image.AltText is { Length: > 0 } alt:
                 float[] carets = new float[alt.Length + 1];
@@ -592,6 +642,49 @@ internal sealed partial class PagePainter
                 break;
         }
     }
+
+    private void InClip(ImageItem image, Action paint)
+    {
+        if (image.ClipRadii.IsSquare && Holds(image.Clip, image.Destination) && !image.RepeatX && !image.RepeatY)
+        {
+            paint();
+            return;
+        }
+
+        _surface.Save();
+        _surface.Clip(BoxOf(image.Clip, image.ClipRadii));
+        paint();
+        _surface.Restore();
+    }
+
+    private void PaintFrame(ImageItem image, WebImageFrame frame, ImageSampling sampling)
+    {
+        DisplayRect tile = image.Destination;
+        if ((image.RepeatX || image.RepeatY) && image is { SpacingX: <= 0, SpacingY: <= 0 })
+        {
+            Matrix3x2D place = new(tile.Width / frame.Width, 0, 0, tile.Height / frame.Height, tile.X, tile.Y);
+            _surface.Fill(
+                GraphicsPath.Rectangle(ToRect(AreaOf(tile, SeenOf(image.Clip), image.RepeatX, image.RepeatY))),
+                _surface.PaintOf(frame, isTile: true, sampling).WithMatrix(place)
+            );
+            return;
+        }
+
+        string? location = _images!.LocationOf(image);
+        foreach (
+            DisplayRect place in Tiles(tile, SeenOf(image.Clip), image.RepeatX, image.RepeatY, image.SpacingX, image.SpacingY)
+        )
+            _surface.DrawImage(frame, location, ToRect(place), sampling);
+    }
+
+    // Where the copies of a tile lie.
+    private static DisplayRect AreaOf(DisplayRect tile, DisplayRect clip, bool repeatX, bool repeatY) =>
+        new(
+            repeatX ? clip.X : tile.X,
+            repeatY ? clip.Y : tile.Y,
+            repeatX ? clip.Width : tile.Width,
+            repeatY ? clip.Height : tile.Height
+        );
 
     private static bool Holds(DisplayRect outer, DisplayRect inner) =>
         outer.X <= inner.X + 0.01f
@@ -646,9 +739,39 @@ internal sealed partial class PagePainter
 
         _surface.Save();
         _surface.Clip(BoxOf(item.Bounds, item.Radii));
-        foreach (DisplayRect tile in Tiles(item.Tile, item.Bounds, item.RepeatX, item.RepeatY, item.SpacingX, item.SpacingY))
-            _surface.Fill(GraphicsPath.Rectangle(ToRect(tile)), paint.WithMatrix(Matrix3x2D.Translation(tile.X, tile.Y)));
+        DisplayRect seen = SeenOf(item.Bounds);
+        DisplayRect[] tiles =
+        [
+            .. Tiles(item.Tile, seen, item.RepeatX, item.RepeatY, item.SpacingX, item.SpacingY).Take(MostGradientTiles + 1),
+        ];
+        if (tiles.Length is > 0 and <= MostGradientTiles)
+            foreach (DisplayRect tile in tiles)
+                _surface.Fill(GraphicsPath.Rectangle(ToRect(tile)), paint.WithMatrix(Matrix3x2D.Translation(tile.X, tile.Y)));
+        else if (!seen.IsEmpty)
+            PaintTiles(item, paint, seen);
         _surface.Restore();
+    }
+
+    // Copies of one picture of the tile and the gap after it.
+    private void PaintTiles(GradientItem item, Paint paint, DisplayRect seen)
+    {
+        DisplayRect tile = item.Tile;
+        double width = tile.Width + (item.RepeatX ? Math.Max(0, item.SpacingX) : 0),
+            height = tile.Height + (item.RepeatY ? Math.Max(0, item.SpacingY) : 0);
+        using PixelBuffer pixels = PixelBuffer.Allocate(
+            (int)Math.Clamp(Math.Ceiling(width * _scale), 1, MostTilePixels),
+            (int)Math.Clamp(Math.Ceiling(height * _scale), 1, MostTilePixels),
+            SvgDocument.PixelFormat
+        );
+        var canvas = new Canvas(pixels, cancellationToken: _cancellationToken);
+        canvas.Transform(Matrix3x2D.Scale(pixels.Width / width, pixels.Height / height));
+        canvas.Fill(GraphicsPath.Rectangle(new RectD(0, 0, tile.Width, tile.Height)), paint);
+        _surface.Fill(
+            GraphicsPath.Rectangle(ToRect(AreaOf(tile, seen, item.RepeatX, item.RepeatY))),
+            new ImagePaint(pixels, TileMode.Repeat, TileMode.Repeat, ImageSampling.Linear).WithMatrix(
+                new Matrix3x2D(width / pixels.Width, 0, 0, height / pixels.Height, tile.X, tile.Y)
+            )
+        );
     }
 
     // The gradient in the coordinates of its tile.

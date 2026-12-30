@@ -9,6 +9,10 @@ namespace Darkraise.Documents.Rendering;
 /// </summary>
 internal static class SectionHtml
 {
+    internal static XNamespace Namespace => s_html;
+
+    private const double MaxSide = 200_000;
+
     private static readonly XNamespace s_html = "http://www.w3.org/1999/xhtml";
 
     private static readonly HashSet<string> s_void =
@@ -88,8 +92,9 @@ internal static class SectionHtml
                     height = value;
             }
 
-            if (width is >= 1 and <= 20_000 && height is >= 1 and <= 20_000)
-                return (width, height);
+            // Comics are published as strips a hundred times as long as they are wide.
+            if (width >= 1 && height >= 1)
+                return (Math.Min(width, MaxSide), Math.Min(height, MaxSide));
         }
 
         return null;

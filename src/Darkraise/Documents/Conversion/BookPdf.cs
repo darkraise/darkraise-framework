@@ -36,6 +36,8 @@ public static class BookPdf
     {
         ArgumentNullException.ThrowIfNull(book);
         ArgumentNullException.ThrowIfNull(output);
+        if (book.Sections.Count == 0)
+            throw new MalformedFileException("The book has no sections.");
         var renderer = new BookRenderer(book, options);
         BookMetadata about = book.Metadata;
         using var writer = new PdfWriter(
@@ -64,8 +66,6 @@ public static class BookPdf
             string path = book.Sections[section].Path;
             int first = writer.PageCount;
             using BookPages pages = renderer.Open(section, startsLeft: first % 2 == 1, cancellationToken);
-            if (!pages.IsComplete)
-                incomplete.Add(path);
             places.TryAdd((path, null), (first, null));
             foreach ((string name, (int page, double top)) in pages.Anchors)
                 places.TryAdd((path, name), (first + page, top * Points));
@@ -84,6 +84,8 @@ public static class BookPdf
                 sheet.Restore();
             }
 
+            if (!pages.IsComplete)
+                incomplete.Add(path);
             progress?.Report((section + 1.0) / renderer.SectionCount);
         }
 
@@ -123,6 +125,6 @@ public static class BookPdf
 /// <summary>What <see cref="BookPdf.Write"/> made.</summary>
 /// <param name="PageCount">How many pages the file has.</param>
 /// <param name="IncompleteSections">
-/// The paths of the sections that passed a limit of the layout or took too long, of which a part or nothing is in the file.
+/// The paths of the sections that passed a limit or took too long, of which something is not in the file.
 /// </param>
 public sealed record BookPdfResult(int PageCount, IReadOnlyList<string> IncompleteSections);

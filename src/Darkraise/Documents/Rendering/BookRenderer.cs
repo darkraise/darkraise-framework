@@ -10,7 +10,7 @@ namespace Darkraise.Documents.Rendering;
 public sealed class BookRenderer
 {
     private readonly IBook _book;
-    private readonly BookFiles _files;
+    private readonly BookCache _files;
 
     /// <summary>Creates a renderer.</summary>
     /// <param name="book">The book.</param>
@@ -19,7 +19,7 @@ public sealed class BookRenderer
     {
         ArgumentNullException.ThrowIfNull(book);
         _book = book;
-        _files = new BookFiles(book);
+        _files = new BookCache(book);
         Options = options ?? new BookPageOptions();
     }
 
@@ -56,7 +56,7 @@ public sealed class BookRenderer
         if (section < 0 || section >= _book.Sections.Count)
             throw new ArgumentOutOfRangeException(nameof(section), section, "There is no such section.");
         return new BookPages(
-            _files,
+            new BookFiles(_files),
             _book.Sections[section],
             Options,
             _book.Metadata.Languages.Count > 0 ? _book.Metadata.Languages[0] : null,
@@ -67,7 +67,7 @@ public sealed class BookRenderer
 
     internal byte[]? JpegAt(string location)
     {
-        if (BookFiles.PathOf(location) is not { } path || _files.Read(path) is not [0xFF, 0xD8, 0xFF, ..] bytes)
+        if (BookFiles.PathOf(location) is not { } path || new BookFiles(_files).Read(path) is not [0xFF, 0xD8, 0xFF, ..] bytes)
             return null;
         // One that has to be turned is written as it is shown.
         return Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault() is { } codecs && IsUpright(codecs, bytes) ? bytes : null;

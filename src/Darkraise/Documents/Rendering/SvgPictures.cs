@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Xml.Linq;
 
 namespace Darkraise.Documents.Rendering;
@@ -11,6 +12,31 @@ internal static class SvgPictures
 {
     // For all that is read for the drawings of a document and written into them.
     private const int MaxTotal = 32 << 20;
+
+    /// <summary>Gives a drawing that is a file of its own as the address of a picture that has all its parts.</summary>
+    /// <returns>The address; null when the file can be used as it is.</returns>
+    internal static string? AddressOf(
+        string svg,
+        XNamespace html,
+        Func<string, byte[]?> read,
+        CancellationToken cancellationToken
+    )
+    {
+        if (LooseXml.Read(svg, "http://www.w3.org/2000/svg", isHtml: false, out _, cancellationToken) is not { } root)
+            return null;
+        var around = new XElement(html + "body", root);
+        string before = around.ToString(SaveOptions.DisableFormatting);
+        Settle(around, html, read, cancellationToken);
+        if (around.Elements().FirstOrDefault() is not { } settled)
+            return null;
+        if (settled.Name == html + "img")
+            return (string?)settled.Attribute("src");
+        string after = around.ToString(SaveOptions.DisableFormatting);
+        return after == before
+            ? null
+            : "data:image/svg+xml;base64,"
+                + Convert.ToBase64String(Encoding.UTF8.GetBytes(settled.ToString(SaveOptions.DisableFormatting)));
+    }
 
     /// <summary>Changes the drawings of a document.</summary>
     /// <param name="root">The document.</param>

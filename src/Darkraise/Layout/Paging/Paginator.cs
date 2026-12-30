@@ -17,6 +17,8 @@ internal sealed class Paginator
     // What rounding may leave over a page's end.
     internal const float Slack = 1 / 32f;
 
+    private const float HiddenAt = 500;
+
     private static readonly CssProperty BreakBefore = CssProperties.Find("break-before")!;
     private static readonly CssProperty BreakAfter = CssProperties.Find("break-after")!;
     private static readonly CssProperty BreakInside = CssProperties.Find("break-inside")!;
@@ -28,6 +30,9 @@ internal sealed class Paginator
 
     // How far down something has been put that a page would not be left empty without.
     private float _placed;
+
+    // A place far down is a rounder number.
+    private float Give => Math.Max(Slack, _placed * 2.4e-7f);
 
     private Paginator(PageStack pages, LayoutContext context)
     {
@@ -62,9 +67,10 @@ internal sealed class Paginator
             return 0;
         }
 
-        if (box.ChildrenInline)
+        if (box.ChildrenInline && box.Lines is { Count: > 0 })
             return FlowLines(box, top);
-        List<LayoutBox> children = InFlow(box);
+        float before = _placed;
+        List<LayoutBox> children = box.ChildrenInline ? [.. FloatsIn(box).OrderBy(one => one.Y)] : InFlow(box);
         float[]? rowTops = box.Table is null ? null : [.. box.Table.Rows.Select(TopOfRow)];
         float[]? rowBottoms = box.Table is null ? null : [.. box.Table.Rows.Select(row => TopOfRow(row) + row.Box.Height)];
         float extra = 0;
@@ -90,13 +96,14 @@ internal sealed class Paginator
             i = next;
         }
 
-        foreach (LayoutBox child in box.Children)
-            if (child.IsOutOfFlow && child.Style.PositionScheme() != "fixed")
-            {
-                _context.Step(1);
-                child.Y += ShiftAt(child.Y);
-            }
+        List<LayoutBox> aside = Aside(box);
+        foreach (LayoutBox child in aside)
+        {
+            _context.Step(1);
+            child.Y += ShiftAt(child.Y);
+        }
 
+        FlowAside(aside, top, before);
         if (children.Count == 0 && box.Height > 0 && box.Border != default)
             Place(top + box.Height);
         if (rowTops is not null)
@@ -175,9 +182,9 @@ internal sealed class Paginator
         Break before = from == 0 ? Break.None : Between(children, from);
         if (before >= Break.Page)
         {
-            if (_placed <= Slack)
+            if (_placed <= Give)
                 return y;
-            int target = _pages.PageAt(Math.Max(0, _placed - Slack)) + 1;
+            int target = _pages.PageAt(Math.Max(0, _placed - Give)) + 1;
             if (before != Break.Page && _pages.IsLeft(target) != (before == Break.Left))
                 target++;
             // What was put on pages from elsewhere, as beside this, may reach further.
@@ -185,7 +192,7 @@ internal sealed class Paginator
         }
 
         float top = _pages.TopOf(page);
-        if (_placed <= top + Slack)
+        if (_placed <= top + Give)
         {
             // Margins at a break take no room.
             float margin = from == 0 ? 0 : Math.Max(children[from - 1].Margin.Bottom, children[from].Margin.Top);
@@ -205,11 +212,11 @@ internal sealed class Paginator
             last = end;
         }
 
-        if (chain <= _pages.HeightOf(page + 1) + Slack)
+        if (chain <= _pages.HeightOf(page + 1) + Give)
             needed = chain;
 
         float bottom = _pages.TopOf(page + 1);
-        return y + needed > bottom + Slack && needed <= _pages.HeightOf(page + 1) + Slack ? bottom : y;
+        return y + needed > bottom + Give && needed <= _pages.HeightOf(page + 1) + Give ? bottom : y;
     }
 
     private float NeededBy(List<LayoutBox> children, int from, int next, int page)
@@ -269,8 +276,8 @@ internal sealed class Paginator
 
     private float FlowLines(LayoutBox box, float top)
     {
-        if (box.Lines is not { Count: > 0 } lines)
-            return 0;
+        List<LineBox> lines = box.Lines!;
+        float before = _placed;
         _context.Step(lines.Count);
         float[] shifts = new float[lines.Count],
             ends = [.. lines.Select(line => line.Top + line.Height)];
@@ -291,9 +298,9 @@ internal sealed class Paginator
             for (; nextFloat < floats.Length && (i + 1 == lines.Count || floats[nextFloat].Y < lines[i + 1].Top); nextFloat++)
                 if (floats[nextFloat].Y + floats[nextFloat].Height - line.Top is var beside && beside <= room)
                     needed = Math.Max(needed, beside);
-            bool isCut = y + needed > _pages.TopOf(page + 1) + Slack && _placed > _pages.TopOf(page) + Slack;
+            bool isCut = y + needed > _pages.TopOf(page + 1) + Give && _placed > _pages.TopOf(page) + Give;
             // A line that comes to lie at the top of a page has nothing cut, but may leave too few there.
-            if (isCut || (i > first && page > 0 && _placed <= _pages.TopOf(page) + Slack))
+            if (isCut || (i > first && page > 0 && _placed <= _pages.TopOf(page) + Give))
             {
                 int at = i;
                 if (line.Block is null && lines.Count - i < widows && lines.Count - widows - first >= orphans)
@@ -323,7 +330,60 @@ internal sealed class Paginator
 
         if (extra != 0 || shifts.AsSpan().ContainsAnyExcept(0f))
             MoveLines(box, lines, shifts, ends);
+        foreach (LayoutBox one in floats)
+        {
+            float bottom = one.Y + one.Height;
+            FlowAside([one], top, before);
+            // The box may hold its floats, and then grows with them.
+            if (bottom <= box.Height + extra + Give)
+                extra = Math.Max(extra, one.Y + one.Height - box.Height);
+        }
+
+        FlowAside(Aside(box), top, before);
         return extra;
+    }
+
+    // Parts boxes that lie beside the text or over it, each for itself.
+    private void FlowAside(List<LayoutBox> boxes, float top, float before)
+    {
+        float most = _placed;
+        foreach (LayoutBox box in boxes)
+        {
+            _context.Step(1);
+            // Style sheets hide things far to the left or above the page.
+            if (top + box.Y + box.Height <= 0 || box.X + box.Width < -HiddenAt)
+                continue;
+            int page = _pages.PageAt(top + box.Y);
+            float end = _pages.TopOf(page + 1),
+                room = _pages.HeightOf(page + 1),
+                needed = NeededBy(box, room);
+            if (top + box.Y + needed > end + Give && needed <= room + Give && box.Height > 0)
+                box.Y = end - top;
+            _placed = Math.Max(before, top + box.Y);
+            box.Height += Flow(box, top + box.Y);
+            most = Math.Max(most, _placed);
+        }
+
+        _placed = most;
+    }
+
+    private static List<LayoutBox> Aside(LayoutBox box)
+    {
+        var found = new List<LayoutBox>();
+        Find(box);
+        return found;
+
+        void Find(LayoutBox around)
+        {
+            foreach (LayoutBox child in around.Children)
+                if (child.IsOutOfFlow)
+                {
+                    if (child.Style.PositionScheme() != "fixed")
+                        found.Add(child);
+                }
+                else if (child.Kind == BoxKind.Inline)
+                    Find(child);
+        }
     }
 
     // A line of pictures alone has room below them for letters that go under the baseline. A picture as high as the page would
@@ -395,7 +455,12 @@ internal sealed class Paginator
 
     // What no page ends in: what is not made of boxes, scrolls, or is turned.
     private static bool IsWhole(LayoutBox box) =>
-        box.Replaced != ReplacedKind.None || box.IsScrollContainer || box.HidesContent || box.IsTransformed || box.IsButton;
+        box.Replaced != ReplacedKind.None || Scrolls(box) || box.HidesContent || box.IsTransformed || box.IsButton;
+
+    // One that is as high as its content has nothing to scroll: that is how style sheets hold floats.
+    private static bool Scrolls(LayoutBox box) =>
+        box.IsScrollContainer
+        && !(box.Style.IsAuto(BoxStyles.Height) && box.Style.Get(BoxStyles.MaxHeight) is CssKeyword { Name: "none" });
 
     private static List<LayoutBox> InFlow(LayoutBox box)
     {

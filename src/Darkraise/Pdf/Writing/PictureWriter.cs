@@ -32,6 +32,8 @@ internal static class PictureWriter
         int channels = target.ChannelCount;
         bool hasAlpha = target.AlphaMode != AlphaMode.None;
         int colors = hasAlpha ? channels - 1 : channels;
+        if (colors == 3 && picture.IccProfile is null && IsGray(picture, target))
+            colors = 1;
         var rows = new RowPacker(picture.Width, picture.Height, colors);
         RowPacker? levels = hasAlpha ? new RowPacker(picture.Width, picture.Height, 1) : null;
         byte[] row = new byte[picture.Width * channels];
@@ -44,19 +46,21 @@ internal static class PictureWriter
             else
                 PixelConverter.ConvertRows(picture.Format, from, from.Length, target, row, row.Length, picture.Width, 1);
             Span<byte> to = rows.Row;
-            if (levels is null)
+            if (colors == channels)
             {
                 row.CopyTo(to);
             }
             else
             {
+                for (int x = 0; x < picture.Width; x++)
+                    row.AsSpan(x * channels, colors).CopyTo(to[(x * colors)..]);
+            }
+
+            if (levels is not null)
+            {
                 Span<byte> level = levels.Row;
                 for (int x = 0; x < picture.Width; x++)
-                {
-                    row.AsSpan(x * channels, colors).CopyTo(to[(x * colors)..]);
-                    level[x] = row[(x * channels) + colors];
-                }
-
+                    level[x] = row[(x * channels) + channels - 1];
                 isOpaque &= !level.ContainsAnyExcept((byte)OpaqueLevel);
                 levels.Add();
             }
@@ -86,6 +90,23 @@ internal static class PictureWriter
                 ("Decode", info.PixelFormat.Inverted ? Values.Numbers(1, 0, 1, 0, 1, 0, 1, 0) : null)
             );
         return (file.AddStream(dictionary, jpeg, isPacked: false), info.Width, info.Height);
+    }
+
+    // A scanned page is seldom said to be gray, and is a third of the size then.
+    private static bool IsGray(PixelBuffer picture, PixelFormat target)
+    {
+        int channels = target.ChannelCount;
+        byte[] row = new byte[picture.Width * channels];
+        for (int y = 0; y < picture.Height; y++)
+        {
+            ReadOnlySpan<byte> from = picture.GetRow(0, y);
+            PixelConverter.ConvertRows(picture.Format, from, from.Length, target, row, row.Length, picture.Width, 1);
+            for (int x = 0; x < row.Length; x += channels)
+                if (row[x] != row[x + 1] || row[x] != row[x + 2])
+                    return false;
+        }
+
+        return true;
     }
 
     private static bool IsInk(PixelFormat format) =>

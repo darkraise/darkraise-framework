@@ -31,4 +31,16 @@ public sealed partial class WebPage
         );
         return inTime ? (items!, pages, layout) : null;
     }
+
+    /// <summary>
+    /// Paints pages again, for the backgrounds whose pictures had no size before; null when that took too long.
+    /// </summary>
+    internal DisplayList? PaintPages(DocumentLayout layout)
+    {
+        CheckAccess();
+        if (_current is not { } page)
+            return null;
+        DisplayList? items = null;
+        return Bounded(page, _host.Now, () => items = layout.Paint()) ? items : null;
+    }
 }

@@ -26,6 +26,7 @@ public sealed class BookPages : IDisposable
     // A page of a book has seldom more; the rest of a document with more has no names to go to.
     private const int MaxAnchors = 100_000;
     private const int MaxFonts = 64;
+    private const int MaxLinkAreas = 200_000;
     private const double MinContent = 20;
 
     // More than the longer side of A0.
@@ -42,6 +43,8 @@ public sealed class BookPages : IDisposable
     private readonly PageStack _stack;
     private readonly DocumentLayout? _layout;
     private readonly IReadOnlyList<DisplayItem> _items = [];
+    private readonly PageItems? _shown;
+    private Dictionary<int, List<BookLink>>? _links;
     private Dictionary<string, float>? _anchors;
     private readonly Func<int, PlacedBox> _boxOf;
     private double _imageScale;
@@ -92,13 +95,37 @@ public sealed class BookPages : IDisposable
             _boxOf = page =>
                 BoxOf(pageRules?.BoxOf(page == 0, page % 2 == 0 == startsLeft, (options.Width, options.Height)) ?? PageBox.None);
             _stack = new PageStack(page => (float)SizeOf(_boxOf(page)).Height, startsLeft);
-            (contentWidth, contentHeight) = SizeOf(_boxOf(0));
+            // All pages have the text laid out once, so as wide as the narrowest of the first, a left and a right one.
+            contentHeight = SizeOf(_boxOf(0)).Height;
+            contentWidth = Enumerable.Range(0, 3).Min(page => SizeOf(_boxOf(page)).Width);
             _page.SetViewport(contentWidth, contentHeight);
             Hyphenate(language);
             if (_page.Paginate(_stack) is { } laidOut)
             {
-                (_items, _layout) = (laidOut.Items.Items, laidOut.Layout);
-                IsComplete = laidOut.Items.Cut == DisplayListCut.None && _layout.Issues.Count == 0 && !_stack.IsFull;
+                _layout = laidOut.Layout;
+                DisplayList list = laidOut.Items;
+                // The size of a background's picture is asked for when it is first painted.
+                if (_page.Images is { IsDecoding: true })
+                {
+                    _host.Run(cancellationToken);
+                    list = _page.PaintPages(_layout) ?? list;
+                }
+
+                _items = list.Items;
+                IsComplete =
+                    list.Cut == DisplayListCut.None
+                    && _layout.Issues.Count == 0
+                    && !_stack.IsFull
+                    && !_page.HasStopped
+                    && !files.HasRefused;
+                _shown = new PageItems(
+                    _items,
+                    [.. Enumerable.Range(0, Count + 1).Select(page => page == 0 ? 0 : StripOf(page - 1).Bottom)],
+                    _fixedSize is not null,
+                    run => _measurer.GetMetrics(run.Font).Ascent,
+                    cancellationToken
+                );
+                IsComplete &= _shown.IsComplete;
             }
         }
         catch
@@ -115,9 +142,10 @@ public sealed class BookPages : IDisposable
     public int Count => _fixedSize is null ? _stack.Count : 1;
 
     /// <summary>
-    /// Whether all of the section is on the pages; false when it passed a limit of the layout or took too long.
+    /// Whether all of the section is on the pages; false when it passed a limit or took too long, or when a page that was drawn
+    /// has a picture that is too large.
     /// </summary>
-    public bool IsComplete { get; }
+    public bool IsComplete { get; private set; }
 
     /// <summary>Gets how large a page is, in CSS pixels.</summary>
     /// <param name="page">The page, from 0.</param>
@@ -145,6 +173,7 @@ public sealed class BookPages : IDisposable
     /// <param name="scale">How many pixels a CSS pixel becomes.</param>
     /// <returns>The picture, opaque.</returns>
     /// <exception cref="ArgumentOutOfRangeException">There is no such page, or the scale is not from 0.01 to 20.</exception>
+    /// <exception cref="ImageLimitExceededException">What is drawn together needs too much memory at this scale.</exception>
     public PixelBuffer Render(int page, double scale = 1)
     {
         if (!(scale is >= 0.01 and <= 20))
@@ -187,38 +216,9 @@ public sealed class BookPages : IDisposable
     /// <exception cref="ArgumentOutOfRangeException">There is no such page.</exception>
     public IReadOnlyList<BookLink> GetLinks(int page)
     {
-        PlacedBox box = _boxOf(Checked(page));
-        if (_layout is not { } layout || _page.Document?.DocumentElement is not { } root)
-            return [];
-        (float top, float bottom) = StripOf(page);
-        double scale = ScaleOf(box);
-        var links = new List<BookLink>();
-        foreach (HtmlElement element in root.DescendantElements())
-        {
-            if (element.LocalName is not ("a" or "area") || element.GetAttributeValue("href") is not { Length: > 0 } href)
-                continue;
-            if (Resolve(href) is not { } link)
-                continue;
-            foreach (LayoutRect part in layout.PartsOf(element))
-            {
-                float from = Math.Max(part.Y, top),
-                    to = Math.Min(part.Bottom, bottom);
-                if (part.Width > 0 && to - from > Math.Min(PagePainter.Hair, part.Height / 2))
-                    links.Add(
-                        link with
-                        {
-                            Area = new RectD(
-                                box.Left + part.X * scale,
-                                box.Top + (from - top) * scale,
-                                part.Width * scale,
-                                (to - from) * scale
-                            ),
-                        }
-                    );
-            }
-        }
-
-        return links;
+        Checked(page);
+        _links ??= FindLinks();
+        return _links.TryGetValue(page, out List<BookLink>? links) ? links : [];
     }
 
     /// <summary>Frees the section. Pages that were drawn stay.</summary>
@@ -235,11 +235,14 @@ public sealed class BookPages : IDisposable
         double fit = ScaleOf(box);
         // What sticks out at the sides shows in the margins.
         var part = new DisplayRect((float)(-box.Left / fit), top, (float)(box.Width / fit), bottom - top);
-        ReadPictures(part, scale * fit);
+        if (_shown is null)
+            return;
+        ReadPictures(_shown.Of(page), surface, scale * fit);
         surface.Save();
         surface.Transform(new Matrix3x2D(fit, 0, 0, fit, 0, box.Top));
-        PagePainter.Paint(
-            _items,
+        IsComplete &= PagePainter.Paint(
+            _shown,
+            page,
             part,
             _fixedSize is not null,
             surface,
@@ -274,7 +277,7 @@ public sealed class BookPages : IDisposable
             return null;
         if (_fixedSize is not null)
             return (0, 0);
-        int page = Math.Min(_stack.PageAt(Math.Max(0, y)), Count - 1);
+        int page = PageOf(y);
         return (page, Math.Max(0, _boxOf(page).Top + y - _stack.TopOf(page)));
     }
 
@@ -296,8 +299,8 @@ public sealed class BookPages : IDisposable
         (double width, double height) = rules.Size is { } asked
             ? (Math.Min(asked.Width, MaxAskedSide), Math.Min(asked.Height, MaxAskedSide))
             : (_options.Width, _options.Height);
-        width = Math.Clamp(width, 50, 20_000);
-        height = Math.Clamp(height, 50, 20_000);
+        width = Math.Clamp(width, 50, BookPageOptions.MaxSide);
+        height = Math.Clamp(height, 50, BookPageOptions.MaxSide);
         if (_fixedSize is { } size)
         {
             double fit = Math.Min(width / size.Width, height / size.Height),
@@ -320,11 +323,27 @@ public sealed class BookPages : IDisposable
         if (section.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
         {
             viewport = null;
-            string name = Uri.EscapeDataString(section.Path[(section.Path.LastIndexOf('/') + 1)..]);
-            return $"<!DOCTYPE html><style>{css} img {{ display: block; width: 100%; height: 100vh; object-fit: contain }}</style><img src=\"./{name}\">";
+            string address = "./" + Uri.EscapeDataString(section.Path[(section.Path.LastIndexOf('/') + 1)..]);
+            if (
+                section.MediaType.StartsWith("image/svg", StringComparison.OrdinalIgnoreCase)
+                && _files.Read(section.Path) is { } svg
+            )
+                address =
+                    SvgPictures
+                        .AddressOf(XmlText.Decode(svg), SectionHtml.Namespace, ReadReference, _cancellationToken)
+                        ?.Replace("&", "&amp;", StringComparison.Ordinal)
+                        .Replace("\"", "&quot;", StringComparison.Ordinal)
+                    ?? address;
+            return $"<!DOCTYPE html><style>{css} img {{ display: block; width: 100%; height: 100vh; object-fit: contain }}</style><img src=\"{address}\">";
         }
 
-        byte[] bytes = _files.Read(section.Path) ?? throw new MalformedFileException($"The book has no file '{section.Path}'.");
+        byte[] bytes =
+            _files.Read(section.Path)
+            ?? throw (
+                _files.HasRefused
+                    ? new ImageLimitExceededException($"The file '{section.Path}' is over the limits the book was opened with.")
+                    : new MalformedFileException($"The book has no file '{section.Path}'.")
+            );
         return SectionHtml.Write(XmlText.Decode(bytes), css, _options.Css ?? "", ReadReference, out viewport, _cancellationToken);
     }
 
@@ -408,6 +427,8 @@ public sealed class BookPages : IDisposable
                 if (element.GetAttributeValue("lang") is { } own)
                     hyphenator = Hyphenator.For(own);
                 bool isParted = hyphenator is not null && styles.GetComputedStyle(element).Keyword(BoxStyles.Hyphens) == "auto";
+                if (element.LocalName is "style" or "script" or "title" or "textarea" or "svg" or "math")
+                    continue;
                 foreach (HtmlNode child in element.ChildNodes)
                     if (child is not HtmlTextNode text)
                         pending.Push((child, hyphenator));
@@ -444,34 +465,80 @@ public sealed class BookPages : IDisposable
         };
 
     // The pictures of a page are read when it is drawn, so that a book of many has only those of one page in memory.
-    private void ReadPictures(DisplayRect part, double scale)
+    private void ReadPictures(IReadOnlyList<DisplayItem> items, PageSurface surface, double scale)
     {
         if (_page.Images is not { } images)
             return;
-        var shown = new List<DisplayItem>();
-        var moved = new Stack<bool>();
-        foreach (DisplayItem item in _items)
-            switch (item)
-            {
-                case PushClipItem or PushScrollItem or PushTextClipItem or PushOpacityItem or PushLayerItem or PushTransformItem:
-                    moved.Push(item is PushTransformItem || (moved.TryPeek(out bool outer) && outer));
-                    shown.Add(item);
-                    break;
-                case PopItem:
-                    moved.TryPop(out _);
-                    shown.Add(item);
-                    break;
-                case ImageItem image
-                    when (moved.TryPeek(out bool isMoved) && isMoved)
-                        || (image.Clip.Y < part.Bottom && image.Clip.Bottom > part.Y):
-                    shown.Add(item);
-                    break;
-            }
-
+        List<DisplayItem> shown =
+        [
+            .. items.Where(item =>
+                item is PopItem
+                || PageItems.IsGroup(item)
+                || (
+                    item is ImageItem image
+                    && (
+                        image.RepeatX
+                        || image.RepeatY
+                        || images.LocationOf(image) is not { } location
+                        || !surface.HasFile(location)
+                    )
+                )
+            ),
+        ];
         _imageScale = Math.Max(_imageScale, scale);
         images.Paint(shown, _imageScale);
         _host.Run(_cancellationToken);
     }
+
+    private Dictionary<int, List<BookLink>> FindLinks()
+    {
+        var found = new Dictionary<int, List<BookLink>>();
+        if (_layout is not { } layout || _page.Document?.DocumentElement is not { } root)
+            return found;
+        int left = MaxLinkAreas;
+        foreach (HtmlElement element in root.DescendantElements())
+        {
+            if (element.LocalName is not ("a" or "area") || element.GetAttributeValue("href") is not { Length: > 0 } href)
+                continue;
+            _cancellationToken.ThrowIfCancellationRequested();
+            if (Resolve(href) is not { } link)
+                continue;
+            foreach (LayoutRect part in layout.PartsOf(element).Select(part => layout.Placed(element, part)))
+            {
+                if (!(part.Width > 0 && part.Bottom > 0))
+                    continue;
+                for (int page = PageOf(part.Y); page <= PageOf(part.Bottom); page++)
+                {
+                    (float top, float bottom) = StripOf(page);
+                    float from = Math.Max(part.Y, top),
+                        to = Math.Min(part.Bottom, bottom);
+                    if (!(to - from > Math.Min(PagePainter.Hair, part.Height / 2)))
+                        continue;
+                    if (--left < 0)
+                        return found;
+                    PlacedBox box = _boxOf(page);
+                    double scale = ScaleOf(box);
+                    if (!found.TryGetValue(page, out List<BookLink>? links))
+                        found[page] = links = [];
+                    links.Add(
+                        link with
+                        {
+                            Area = new RectD(
+                                box.Left + part.X * scale,
+                                box.Top + (from - top) * scale,
+                                part.Width * scale,
+                                (to - from) * scale
+                            ),
+                        }
+                    );
+                }
+            }
+        }
+
+        return found;
+    }
+
+    private int PageOf(float y) => _fixedSize is null ? Math.Min(_stack.PageAt(Math.Max(0, y)), Count - 1) : 0;
 
     private void FindAnchors()
     {
@@ -490,7 +557,11 @@ public sealed class BookPages : IDisposable
                 waiting.Add(id);
             if (!string.IsNullOrEmpty(name))
                 waiting.Add(name);
-            if (waiting.Count == 0 || layout.PartsOf(element).Select(part => (float?)TopOf(part)).FirstOrDefault() is not { } y)
+            if (
+                waiting.Count == 0
+                || layout.PartsOf(element).Select(part => (float?)TopOf(layout.Placed(element, part))).FirstOrDefault()
+                    is not { } y
+            )
                 continue;
             foreach (string found in waiting)
                 _anchors.TryAdd(found, y);

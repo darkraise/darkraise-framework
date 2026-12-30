@@ -1,4 +1,6 @@
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
 using Darkraise.Graphics;
 using Darkraise.Graphics.Text;
 using Darkraise.Imaging;
@@ -30,7 +32,14 @@ internal abstract class PageSurface
 
     internal abstract void DrawImage(WebImageFrame frame, string? location, RectD place, ImageSampling sampling);
 
-    internal abstract void DrawText(string text, ShapedTextMeasurer.PlacedRun run, PointD origin, Paint paint);
+    /// <summary>Draws text; with no paint it is only there to be found, where that means something.</summary>
+    internal abstract void DrawText(string text, ShapedTextMeasurer.PlacedRun run, PointD origin, Paint? paint);
+
+    /// <summary>Whether the surface takes the file of a picture as it is, so that nobody has to decode it.</summary>
+    internal virtual bool HasFile(string location) => false;
+
+    /// <summary>Draws a picture <see cref="HasFile"/> is true for.</summary>
+    internal virtual void DrawFile(string location, RectD place) => throw new NotSupportedException();
 
     /// <summary>Begins what is drawn together, then with this opacity and blend.</summary>
     internal abstract void BeginGroup(double opacity, PaintBlend blend);
@@ -74,8 +83,11 @@ internal sealed class CanvasSurface(Canvas canvas, CancellationToken cancellatio
                 .WithMatrix(new Matrix3x2D(place.Width / frame.Width, 0, 0, place.Height / frame.Height, place.X, place.Y))
         );
 
-    internal override void DrawText(string text, ShapedTextMeasurer.PlacedRun run, PointD origin, Paint paint) =>
-        run.Font.Painter.Draw(canvas, run.Run, origin with { X = origin.X + run.X }, run.Size, paint, cancellationToken);
+    internal override void DrawText(string text, ShapedTextMeasurer.PlacedRun run, PointD origin, Paint? paint)
+    {
+        if (paint is not null)
+            run.Font.Painter.Draw(canvas, run.Run, origin with { X = origin.X + run.X }, run.Size, paint, cancellationToken);
+    }
 
     internal override void BeginGroup(double opacity, PaintBlend blend)
     {
@@ -117,9 +129,19 @@ internal sealed class PdfSurface(PdfPageWriter page, PdfPictures pictures, Cance
     internal override void DrawImage(WebImageFrame frame, string? location, RectD place, ImageSampling sampling) =>
         page.DrawPicture(pictures.PictureOf(frame, location), place);
 
-    internal override void DrawText(string text, ShapedTextMeasurer.PlacedRun run, PointD origin, Paint paint)
+    internal override bool HasFile(string location) => pictures.JpegAt(location) is not null;
+
+    internal override void DrawFile(string location, RectD place) => page.DrawPicture(pictures.JpegAt(location)!, place);
+
+    internal override void DrawText(string text, ShapedTextMeasurer.PlacedRun run, PointD origin, Paint? paint)
     {
         var start = origin with { X = origin.X + run.X };
+        if (paint is null)
+        {
+            page.DrawText(text, run.Run, start, run.Size, paint: null);
+            return;
+        }
+
         if (HasPictures(run))
         {
             DrawColorGlyphs(text, run, start, paint);
@@ -216,13 +238,16 @@ internal sealed class PdfSurface(PdfPageWriter page, PdfPictures pictures, Cance
 /// <param name="jpegOf">The bytes at a location when they are a JPEG file that is shown as it is stored; else null.</param>
 internal sealed class PdfPictures(PdfWriter writer, Func<string, byte[]?>? jpegOf)
 {
+    private const int LongAddress = 1024;
+
     private readonly Dictionary<(string? Location, long Version, int Width, int Height), PdfPicture> _known = [];
     private readonly Dictionary<string, PdfPicture?> _jpegs = new(StringComparer.Ordinal);
 
     internal PdfPicture PictureOf(WebImageFrame frame, string? location)
     {
-        if (location is not null && JpegAt(location) is { } jpeg)
-            return jpeg;
+        // An address may hold the picture itself.
+        if (location is { Length: > LongAddress })
+            location = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(location)));
         // A picture that is read again for a later page has another version, and the same pixels.
         (string?, long, int, int) key = (location, location is null ? frame.Version : 0, frame.Width, frame.Height);
         if (_known.TryGetValue(key, out PdfPicture? picture))
@@ -233,8 +258,10 @@ internal sealed class PdfPictures(PdfWriter writer, Func<string, byte[]?>? jpegO
 
     internal PdfPicture Add(PixelBuffer pixels) => writer.AddPicture(pixels);
 
-    private PdfPicture? JpegAt(string location)
+    internal PdfPicture? JpegAt(string location)
     {
+        if (location.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+            return null;
         if (_jpegs.TryGetValue(location, out PdfPicture? picture))
             return picture;
         if (jpegOf?.Invoke(location) is { } jpeg)

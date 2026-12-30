@@ -203,12 +203,16 @@ internal sealed class DocumentLayout
         return true;
     }
 
+    // How high all pages are together, which the canvas covers; null when there are none.
+    internal float? PagedHeight { get; private set; }
+
     // Parts the document into pages, each as high as told: its boxes move, and its strips are the pages from then on.
     internal PageStack Paginate(PageStack pages)
     {
         if (Root is null || Context is null)
             return pages;
         Paginator.Run(Root, pages, Context);
+        PagedHeight = pages.TopOf(pages.Count);
         MeasureOverflow(Root);
         return pages;
     }

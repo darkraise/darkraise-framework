@@ -1,6 +1,7 @@
 using Darkraise.Documents;
 using Darkraise.Documents.Conversion;
 using Darkraise.Documents.Rendering;
+using Darkraise.Imaging;
 using Darkraise.Pdf;
 
 namespace Darkraise.Tests.Documents.Rendering;
@@ -53,5 +54,21 @@ public sealed class BookPdfTests
         using PdfDocument pdf = Convert(book, out _);
 
         Assert.Equal("cooperate", pdf.Pages[0].GetText().Text.Trim());
+    }
+
+    [Fact]
+    public void Text_that_is_not_seen_is_found()
+    {
+        using var book = new MemoryBook(("a.xhtml", MemoryBook.Page("<p style=\"color: transparent\">Scanned</p>")));
+        using PdfDocument pdf = Convert(book, out _);
+
+        Assert.Equal("Scanned", pdf.Pages[0].GetText().Text.Trim());
+    }
+
+    [Fact]
+    public void A_book_without_sections_is_refused()
+    {
+        using var book = new MemoryBook();
+        Assert.Throws<MalformedFileException>(() => BookPdf.Write(book, new MemoryStream()));
     }
 }

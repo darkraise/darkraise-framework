@@ -31,7 +31,7 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
     private readonly Dictionary<FontQuery, int> _handles = [];
     private readonly List<Entry> _entries = [];
     private readonly Dictionary<FontMatch, PageFont?> _loaded = [];
-    private readonly Dictionary<(string Family, int Weight, bool IsItalic), PageFont?> _own = [];
+    private readonly Dictionary<(string Family, int Weight, bool IsItalic), IReadOnlyList<PageFont>> _own = [];
     private readonly Dictionary<string, List<OwnFont>> _ownFamilies = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Creates a measurer.</summary>
@@ -76,9 +76,10 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
         var fonts = new List<PageFont>();
         foreach (string family in query.Families ?? [])
         {
-            if (OwnFontOf(family, request) is { } own)
-                Add(own);
-            else if (IsKnown(family) && _fonts.Match(family, request) is { } match)
+            IReadOnlyList<PageFont> own = OwnFontsOf(family, request);
+            foreach (PageFont one in own)
+                Add(one);
+            if (own.Count == 0 && IsKnown(family) && _fonts.Match(family, request) is { } match)
                 Add(Load(match));
         }
 
@@ -327,26 +328,35 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
         return _loaded[match] = font;
     }
 
-    private PageFont? OwnFontOf(string family, FontRequest request)
+    // The faces nearest to a request, the last first. A document may give one in parts, each with some of the letters.
+    private IReadOnlyList<PageFont> OwnFontsOf(string family, FontRequest request)
     {
         if (!_ownFamilies.TryGetValue(family, out List<OwnFont>? fonts))
-            return null;
+            return [];
         (string, int, bool) key = (family, request.Weight, request.IsItalic);
-        if (_own.TryGetValue(key, out PageFont? known))
+        if (_own.TryGetValue(key, out IReadOnlyList<PageFont>? known))
             return known;
-        OwnFont nearest = fonts.MinBy(font =>
+        (int, int) best = fonts.Min(DistanceTo);
+        return _own[key] = [.. fonts.Where(font => DistanceTo(font) == best).Reverse().Select(Create).OfType<PageFont>()];
+
+        (int, int) DistanceTo(OwnFont font) =>
             (
                 font.IsItalic == request.IsItalic ? 0 : 1,
                 Math.Abs(request.Weight - Math.Clamp(request.Weight, font.Lightest, font.Heaviest))
-            )
-        )!;
+            );
+
+        PageFont? Create(OwnFont font) => CreateOwn(font, request);
+    }
+
+    private PageFont? CreateOwn(OwnFont nearest, FontRequest request)
+    {
         int weight = Math.Clamp(request.Weight, nearest.Lightest, nearest.Heaviest);
         try
         {
             FontInstance instance = nearest.Face.Axes.Any(axis => axis.Tag == "wght")
                 ? nearest.Face.CreateInstance(new FontVariation("wght", weight))
                 : nearest.Face.DefaultInstance;
-            known = new PageFont(
+            return new PageFont(
                 instance,
                 StyleOf(request.Weight >= 600 && weight < 600, request.IsItalic && !nearest.IsItalic),
                 _cancellationToken
@@ -354,10 +364,8 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
         }
         catch (FileFormatException)
         {
-            known = null;
+            return null;
         }
-
-        return _own[key] = known;
     }
 
     private static GlyphStyle StyleOf(bool isMadeBold, bool isMadeSlanted) =>
