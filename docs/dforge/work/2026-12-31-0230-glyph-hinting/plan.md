@@ -35,4 +35,4 @@ All on Linux x64; Windows, macOS and Arm wait for the one CI run at the end.
 | Strict builds | .NET 10 and .NET 11: clean |
 | Tests | fonts, graphics, architecture and fuzz replays (54,133), shaping, PDF and SVG (3,795), documents, pages and layout (4,958), tools (2,082): none failed |
 | Campaigns of an hour: `font-sfnt`, `font-woff2`, `font-charstrings`, `font-subset`, `graphics-glyphs`, `text-shaping`, `text-paragraph` | clean at `e7b9cf4b64` |
-| Campaign of `graphics-canvas` | found an older fault: under a scale of about 1e86 a band of a picture left out dashes that the whole one drew. Fixed; the input is a test |
+| Campaign of `graphics-canvas` | found an older fault: under a scale of about 1e86 a band of a picture left out dashes that the whole one drew. Fixed; the input is a test, and the hour after it was clean at `d05bb322a9` |
