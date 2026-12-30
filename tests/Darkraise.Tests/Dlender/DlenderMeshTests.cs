@@ -545,12 +545,13 @@ public sealed class DlenderMeshTests : IDisposable
         [
             .. page.Split("\n{").Skip(1).Select(rest => "{" + rest[..(rest.IndexOf("\n}", StringComparison.Ordinal) + 2)]),
         ];
-        // The four last are built by ModelsDocumentationTests and TypedSetTests, which have the models for them.
-        Assert.Equal(6, examples.Length);
+        // The four before the last are built by ModelsDocumentationTests and TypedSetTests, which have the models for them.
+        Assert.Equal(7, examples.Length);
         Assert.Equal(PolygonFormat.GuardExample.ReplaceLineEndings("\n"), examples[2]);
         Assert.Equal(PolygonFormat.TypedExample.ReplaceLineEndings("\n"), examples[3]);
         Assert.Equal(PolygonFormat.MovedExample.ReplaceLineEndings("\n"), examples[4]);
         Assert.Equal(PolygonFormat.RigExample.ReplaceLineEndings("\n"), examples[5]);
+        Assert.Equal(PolygonFormat.NamedExample.ReplaceLineEndings("\n"), examples[6]);
         (int code, JsonElement answer) = Run("mesh", Write("gutter.json", examples[0]), "--fbx", In("gutter.fbx"));
 
         Assert.True(code == 0, answer.ToString());
@@ -570,6 +571,13 @@ public sealed class DlenderMeshTests : IDisposable
         Assert.True(code == 0, answer.ToString());
         Assert.Equal(0, answer.GetProperty("openEdges").GetInt32());
         Assert.True(File.Exists(In("new-colour.png")) && File.Exists(In("new-front.png")) && File.Exists(In("new-side.png")));
+
+        (code, answer) = Run("mesh", Write("wedge.json", examples[6]), "--glb", In("wedge.glb"));
+
+        Assert.True(code == 0, answer.ToString());
+        Assert.Equal((8, 0, 0), (Whole("triangles"), Whole("openEdges"), Whole("inward")));
+
+        int Whole(string key) => answer.GetProperty(key).GetInt32();
     }
 
     [Fact]

@@ -3,6 +3,31 @@ namespace Darkraise.Models.Polygons;
 // Of the pages of a mesh file: the file typed by hand, and its views.
 internal static partial class PolygonPages
 {
+    internal const string Named = $$"""
+        named - names for numbers and texts, at the top of the file
+
+        One change then moves everything that hangs on it. Elsewhere in the file a text that begins with = is worked out before
+        the mesh is made, and counts as the number typed there: "points": ["=-wide/2", 0, "=high+0.02"]. A key that is a number
+        may be one too. A name for a text stands alone, as in "name": "=what". A file without named has no sums, and a row in
+        base64 none either.
+
+          "named": { "wide": 0.2, "half": "=wide/2", "what": "clay", "seed": 4, "lean": "=any(-0.02, 0.02)" }
+
+        A name has 1 to 40 letters a to z, digits and _, no digit first; up to 256 of them. Each stands for a number, a text of
+        up to 200 characters, or a sum of the names before it.
+
+        A sum, up to 200 characters:
+          + - * /        numbers and names, * and / before + and -; a minus may stand first, as in "=-wide"
+          ( )            brackets, up to 16 in each other
+          any(a, b)      in named alone: a number between the two, by the seed and the name it is for. The same seed gives the
+                         same number on every computer, and another name added moves no other one's
+
+        seed is a whole number, 0 to 1000000, and always there: 1 when it is not named. Chance starts from it.
+
+        Example, wedge.json, whose slope is a little steeper or flatter with each seed; dlender mesh wedge.json --glb wedge.glb:
+        {{PolygonFormat.NamedExample}}
+        """;
+
     internal const string File = """
         mesh - the file of dlender mesh
 
@@ -16,6 +41,8 @@ internal static partial class PolygonPages
         Keys of the file; version and either model or points, sizes, corners and materials have to be there:
           version        1
           name           a text; when missing the name of the model's file, or "mesh"
+          named          { "wide": 0.2, "half": "=wide/2", … }: names for numbers and texts. Elsewhere a text that begins with =
+                         is a sum of them; the page named explains it, and chance
           model          the path of a GLB, glTF, FBX or OBJ file of up to 256 MB and 1,000,000 corners: from the folder of
                          this file, or a whole one on this computer; one of the network is refused. All its meshes become
                          one mesh, with their materials and pictures, and with the bones that bend them. The keys from

@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using Darkraise.Imaging;
 using Darkraise.IO;
+using Darkraise.Models.Building;
 using Darkraise.Models.Comparing;
 using Darkraise.Models.Painting;
 
@@ -74,6 +75,9 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
     /// <summary>The pictures it asks for; none for the usual one.</summary>
     public IReadOnlyList<PolygonView> Views { get; init; } = [];
 
+    /// <summary>Whether another seed could give another mesh: a value of its <c>named</c> is drawn, or the seed is used.</summary>
+    public bool UsesSeed { get; init; }
+
     /// <summary>
     /// The files that were read for it beside itself, as full paths: the model, the buffers, materials and pictures which that
     /// names, and the pictures it names itself.
@@ -112,14 +116,32 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         IReadOnlyDictionary<string, AnimateStep> typed,
         PolygonLimits? limits = null,
         CancellationToken cancellationToken = default
+    ) => Read(path, typed, NothingSet, limits, cancellationToken);
+
+    /// <summary>Reads a mesh file with other values for some of its names.</summary>
+    /// <param name="path">The file.</param>
+    /// <param name="typed">The clips that a step <c>animate</c> may <c>use</c>, by the names it has for them.</param>
+    /// <param name="set">What takes the place of a value under <c>named</c>, by its name; <c>seed</c> is always there.</param>
+    /// <param name="limits">The limits to hold; <see cref="PolygonLimits.Default"/> when null.</param>
+    /// <param name="cancellationToken">Stops the reading.</param>
+    /// <returns>The mesh and its steps.</returns>
+    /// <exception cref="FileFormatException">Something in the file is wrong or past a limit; the message names the place.</exception>
+    /// <exception cref="IOException">The file cannot be read.</exception>
+    public static PolygonMeshFile Read(
+        string path,
+        IReadOnlyDictionary<string, AnimateStep> typed,
+        IReadOnlyDictionary<string, string> set,
+        PolygonLimits? limits = null,
+        CancellationToken cancellationToken = default
     )
     {
         ArgumentNullException.ThrowIfNull(typed);
+        ArgumentNullException.ThrowIfNull(set);
         ArgumentException.ThrowIfNullOrEmpty(path);
         limits ??= PolygonLimits.Default;
         using IByteSource source = ByteSource.FromFile(path);
         string folder = Path.GetDirectoryName(Path.GetFullPath(path)) ?? "";
-        return Read(ReferenceSet.ReadAll(source, limits.MaxFileBytes, "the file"), folder, typed, limits, cancellationToken);
+        return Read(ReferenceSet.ReadAll(source, limits.MaxFileBytes, "the file"), folder, typed, set, limits, cancellationToken);
     }
 
     /// <summary>
@@ -139,6 +161,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
     }
 
     private static readonly Dictionary<string, AnimateStep> NoneTyped = [];
+    private static readonly Dictionary<string, string> NothingSet = [];
 
     /// <summary>Reads a mesh file from its bytes. One that names a model is refused: only a file has a folder to look in.</summary>
     /// <param name="file">The file, JSON in UTF-8.</param>
@@ -150,12 +173,13 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         ReadOnlyMemory<byte> file,
         PolygonLimits? limits = null,
         CancellationToken cancellationToken = default
-    ) => Read(file, null, NoneTyped, limits ?? PolygonLimits.Default, cancellationToken);
+    ) => Read(file, null, NoneTyped, NothingSet, limits ?? PolygonLimits.Default, cancellationToken);
 
     private static PolygonMeshFile Read(
         ReadOnlyMemory<byte> file,
         string? folder,
         IReadOnlyDictionary<string, AnimateStep> typed,
+        IReadOnlyDictionary<string, string> set,
         PolygonLimits limits,
         CancellationToken cancellationToken
     )
@@ -163,7 +187,8 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         cancellationToken.ThrowIfCancellationRequested();
         if (file.Length > limits.MaxFileBytes)
             throw new ModelLimitExceededException($"the file has {file.Length} bytes, allowed are {limits.MaxFileBytes}");
-        using JsonDocument document = FileNode.Parse(file, Depth);
+        (JsonDocument workedOut, bool usesSeed) = NamedValues.Parse(file, Depth, limits.MaxFileBytes, set, cancellationToken);
+        using JsonDocument document = workedOut;
         FileNode root = FileNode.Root(document);
         root.Allow(PolygonFormat.FileKeys);
         root.Need("version").Number(Version, Version);
@@ -199,6 +224,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         {
             FilesRead = [.. read, .. state.FilesRead.Where(one => !read.Contains(one, StringComparer.Ordinal))],
             Notes = notes,
+            UsesSeed = usesSeed,
             Views = [.. views.Select(view => ReadView(view, state, limits, cancellationToken))],
         };
         // Their names become names of files, of which Windows takes two that differ in their case alone for one.

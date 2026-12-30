@@ -12,6 +12,7 @@ public static class PolygonFormat
     [
         "version",
         "name",
+        "named",
         "model",
         "apart",
         "bound",
@@ -341,6 +342,22 @@ public static class PolygonFormat
         {{PolygonPages.Moving}}
 
         {{PolygonPages.Rig}}
+
+        {{PolygonPages.Named}}
+        """;
+
+    /// <summary>A whole mesh file whose numbers have names: a wedge, whose slope is a little steeper or flatter by the seed.</summary>
+    public const string NamedExample = """
+        {
+          "version": 1,
+          "name": "wedge",
+          "named": { "wide": 0.6, "long": "=wide*1.5", "high": "=any(0.25, 0.35)", "grey": 0.4, "seed": 1 },
+          "points": ["=-wide/2",0,0, "=wide/2",0,0, "=wide/2","=long",0, "=-wide/2","=long",0,
+                     "=-wide/2","=long","=high", "=wide/2","=long","=high"],
+          "sizes": [4, 4, 4, 3, 3],
+          "corners": [0,3,2,1, 0,1,5,4, 2,3,4,5, 0,4,3, 1,2,5],
+          "materials": [{ "name": "stone", "colour": ["=grey", "=grey", "=grey*0.9"] }]
+        }
         """;
 
     /// <summary>The names of the pages: those of the file and of whole jobs, then those of the steps.</summary>

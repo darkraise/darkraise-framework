@@ -932,7 +932,7 @@ public sealed class DlenderProgramTests : IDisposable
     {
         string[] both = [.. FigureFormat.Names.Intersect(PolygonFormat.Names)];
 
-        Assert.Equal(["bones", "rig", "views"], both.Order(StringComparer.Ordinal));
+        Assert.Equal(["bones", "named", "rig", "views"], both.Order(StringComparer.Ordinal));
         foreach (string name in both)
             Assert.Contains($"dlender format mesh {name}", Printed("format", name).Split('\n')[0], StringComparison.Ordinal);
         Assert.DoesNotContain("format mesh", Printed("format", "loft").Split('\n')[0], StringComparison.Ordinal);

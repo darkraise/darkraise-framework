@@ -29,6 +29,25 @@ internal readonly struct FileNode
 
     public bool IsText => _element.ValueKind == JsonValueKind.String;
 
+    public bool IsNumber => _element.ValueKind == JsonValueKind.Number;
+
+    /// <summary>Whether it is a list of numbers alone.</summary>
+    public bool IsRowOfNumbers
+    {
+        get
+        {
+            if (!IsArray)
+                return false;
+            foreach (JsonElement item in _element.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Number)
+                    return false;
+            }
+
+            return true;
+        }
+    }
+
     public bool IsNull => _element.ValueKind == JsonValueKind.Null;
 
     /// <summary>The key of the member this value belongs to, or the last part of its place.</summary>
@@ -217,6 +236,24 @@ internal readonly struct FileNode
     /// <summary>How many numbers were typed in this value, keys that are numbers included.</summary>
     public int CountNumbers() => Count(_element);
 
+    /// <summary>
+    /// Whether it is a text that begins with the letter or with an escape, which may be that letter: told without reading the
+    /// text, which may be a whole mesh in base64.
+    /// </summary>
+    public bool MayBeginWith(char letter) =>
+        IsText && JsonMarshal.GetRawUtf8Value(_element) is [_, var first, ..] && (first == letter || first == '\\');
+
+    /// <summary>Writes it as it was read.</summary>
+    public void WriteTo(Utf8JsonWriter writer) =>
+        Unicode(
+            _element,
+            element =>
+            {
+                element.WriteTo(writer);
+                return true;
+            }
+        );
+
     public string String()
     {
         if (!IsText)
@@ -259,12 +296,12 @@ internal readonly struct FileNode
                 count += Count(item);
         if (element.ValueKind == JsonValueKind.Object)
             foreach (JsonProperty member in element.EnumerateObject())
-                count += Count(member.Value) + (IsNumber(member) ? 1 : 0);
+                count += Count(member.Value) + (IsNumberKey(member) ? 1 : 0);
         return count;
     }
 
     /// <summary>Whether a key is a number. One that is no Unicode is none; whoever reads its member refuses it at its place.</summary>
-    private static bool IsNumber(JsonProperty member)
+    private static bool IsNumberKey(JsonProperty member)
     {
         try
         {

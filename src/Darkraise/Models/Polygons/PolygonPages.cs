@@ -61,6 +61,7 @@ internal static partial class PolygonPages
     internal static readonly PolygonPage[] About =
     [
         new("file", "a mesh typed by hand: points, materials, layers, marks, nodes, bones, weights and clips", File),
+        new("named", "names for numbers and texts, sums of them, and chance by a seed", Named),
         new("views", "the pictures: from where, how large, in a pose, of the moments of a clip", Views),
         new("heavy", "how to make a finished model lighter, with new pictures of its look", Heavy),
         new("change", "how to change a finished model that has bones", Change),
