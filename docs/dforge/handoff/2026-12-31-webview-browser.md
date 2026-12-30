@@ -5,10 +5,10 @@ Plan: `docs/dforge/plans/2026-12-31-webview-browser.md`. Contracts and window st
 
 - 2026-12-31: phase 0 done: contract types with tests, the spec, and `tools/web-check.sh`, the quick check of the web folders
   (17 s with a filter, 66 s whole).
-- 2026-12-31: phase 1 runs as two workflows in temporary checkouts, one branch each: `feat/webview-browser-net` and
-  `-cookies` (network), `-page` and `-forms` (page). `git worktree list` names the checkouts. Next: merge net and page into
-  `feat/webview-browser`, join the page with the real network in one test over a local server, run every web test, the
-  control's tests and a strict build of core, then remove the checkouts and branches.
+- 2026-12-31: phase 1: network and page loading are merged and joined (`WebPageOverNetworkTests` loads whole pages from
+  local servers through both). The findings 8 to 25 below are being fixed on `feat/webview-browser-leave` and `-keep`, which
+  one review then merges into `-leave`. Next: merge `-leave`, take the closed findings out of this file, run every web test,
+  the control's tests, the encoding tests and a strict build of core, remove the checkouts and branches.
 - Then phase 2: the window, `samples/Darkraise.Browser`. At hand in Win32UI: `TabControl`, `ToolBar`, `ProgressBar`,
   `EmptyState`, `IDropTarget`, `DropdownMenu`; `SettingsStore` in core; the issue panel in
   `samples/Shared/WebViewer/WebViewerView.cs`, to be split from the viewer.
