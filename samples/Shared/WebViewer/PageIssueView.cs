@@ -120,6 +120,12 @@ internal sealed class PageIssueView : LPC.DockPanel
     /// </summary>
     public Func<string, string> ToShown { get; init; } = text => text;
 
+    /// <summary>Hides the strip while the panel is closed, for a host whose own button opens it.</summary>
+    public bool HidesWhenClosed { get; init; }
+
+    /// <summary>What the strip says of a number of issues; null for "3 issues".</summary>
+    public Func<int, string>? SummaryOf { get; init; }
+
     /// <summary>What a row offers to do about its issue, such as "Allow for this site"; null, as by default, for nothing.</summary>
     public Func<PageReportItem, Button?>? ActionFor { get; init; }
 
@@ -156,7 +162,7 @@ internal sealed class PageIssueView : LPC.DockPanel
         _ignoredToggle.Text = $"Ignored ({ignored.Length})";
         _ignoredToggle.Visible = ignored.Length > 0;
         _ignoredRows.Visible = _showsIgnored && ignored.Length > 0;
-        _summary.Text = Issues.Count == 1 ? "1 issue" : $"{Issues.Count} issues";
+        _summary.Text = SummaryOf?.Invoke(Issues.Count) ?? (Issues.Count == 1 ? "1 issue" : $"{Issues.Count} issues");
         Arrange();
     }
 
@@ -281,7 +287,7 @@ internal sealed class PageIssueView : LPC.DockPanel
         bool panel = issues && _isOpen;
         if (_split.IsPanelCollapsed(1) == panel)
             _split.SetPanelCollapsed(1, !panel);
-        Strip.Visible = issues;
+        Strip.Visible = issues && (_isOpen || !HidesWhenClosed);
         RequestHostLayout();
         Invalidate();
     }
