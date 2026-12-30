@@ -1,6 +1,7 @@
 namespace Darkraise.Graphics.Text;
 
-/// <summary>How a font's glyphs are drawn: a bold or slanted look for a font without such a face, and the colours.</summary>
+/// <summary>How a font's glyphs are drawn: a bold or slanted look for a font without such a face, the
+/// colours, and whether they are fitted to the pixels.</summary>
 public sealed record GlyphStyle
 {
     /// <summary>The outlines as they are.</summary>
@@ -41,7 +42,8 @@ public sealed record GlyphStyle
     /// Whether outlines are fitted to the canvas's pixels by the font's own hinting programs, which makes small text crisper;
     /// see <see cref="Darkraise.Text.Fonts.HintedFont"/>. Baselines then lie on whole pixels and advances stay as they are. It
     /// serves upright text on a canvas scaled the same both ways, and is left out for other text, for <see cref="Embolden"/>
-    /// and <see cref="Slant"/>, and for a font without TrueType outlines or with damaged programs.
+    /// and <see cref="Slant"/>, and for a font without TrueType outlines, or for a glyph
+    /// whose programs are damaged or take too long. A font that knows whole sizes alone is drawn as tall as the nearest one.
     /// </summary>
     public bool Hint { get; init; }
 }

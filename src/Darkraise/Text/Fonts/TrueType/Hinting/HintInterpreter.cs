@@ -595,6 +595,11 @@ internal sealed partial class HintInterpreter
             case 0x92 when _programs.IsVariable:
                 args[0] = 17;
                 break;
+            case 0x92:
+                // A font may define the instruction itself, which then finds what lay on the stack.
+                args[0] = 0;
+                CallInstruction();
+                break;
             case 0x40:
                 PushCounted(isWord: false);
                 break;

@@ -82,6 +82,8 @@ internal sealed class SfntFace : FaceData
     // Null for a face with TrueType outlines.
     public CffFont? Cff { get; }
 
+    private HintPrograms? _hintPrograms;
+
     public MetricsHeader Header => _header;
 
     public ReadOnlySpan<TableRecord> Tables => _directory.Records;
@@ -324,7 +326,7 @@ internal sealed class SfntFace : FaceData
     }
 
     public override HintedGlyphs? Hint(int size, CancellationToken cancellationToken) =>
-        TrueType is null ? null : HintedGlyphs.Create(this, default, null, null, size, cancellationToken);
+        TrueType is null ? null : HintedGlyphs.Create(this, default, null, null, size, ref _hintPrograms, cancellationToken);
 
     public override string? GetGlyphName(int glyphId) =>
         glyphId < GlyphCount ? Cff?.GetGlyphName(glyphId) ?? _glyphNames?.GetName(glyphId) : null;

@@ -147,7 +147,8 @@ public sealed class FontInstance
     /// <summary>
     /// Makes the font's glyphs ready for one size with its own hinting programs. PostScript outlines are not hinted.
     /// </summary>
-    /// <param name="size">How many pixels an em takes, <see cref="HintedFont.MinSize"/> to <see cref="HintedFont.MaxSize"/>, in steps of a 64th.</param>
+    /// <param name="size">How many pixels an em takes, <see cref="HintedFont.MinSize"/> to <see cref="HintedFont.MaxSize"/>, in steps of a 64th.
+    /// Many fonts ask for a whole number, which <see cref="HintedFont.Size"/> then tells.</param>
     /// <param name="cancellationToken">Stops the font's programs.</param>
     /// <returns>
     /// The hinted font, or null when there is nothing to hint its glyphs by at this size: it has no TrueType outlines, its
@@ -170,8 +171,6 @@ public sealed class FontInstance
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        return _data.Hint((int)Math.Round(size * 64), cancellationToken) is { } glyphs
-            ? new HintedFont(this, size, glyphs)
-            : null;
+        return _data.Hint((int)Math.Round(size * 64), cancellationToken) is { } glyphs ? new HintedFont(this, glyphs) : null;
     }
 }

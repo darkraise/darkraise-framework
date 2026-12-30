@@ -16,6 +16,9 @@ namespace Darkraise.Text.Fonts.TrueType.Hinting;
 internal sealed class HintPrograms
 {
     private const int ProfileBytes = 32;
+
+    // More than an instruction's operand of two bytes can name.
+    private const int MaxControlValues = 65_536;
     private const int SmoothsBothWaysFlag = 0x0008;
 
     // From this size on glyphs are smoothed both ways when the font does not say.
@@ -145,7 +148,7 @@ internal sealed class HintPrograms
         GlyphWork work
     )
     {
-        int[] values = AllocationHook.Allocate<int>(data.Length / 2);
+        int[] values = AllocationHook.Allocate<int>(Math.Min(data.Length / 2, MaxControlValues));
         var reader = new FontReader(data, "control values");
         for (int i = 0; i < values.Length; i++)
         {

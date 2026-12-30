@@ -12,10 +12,10 @@ public sealed class HintedFont
 {
     private readonly HintedGlyphs _glyphs;
 
-    internal HintedFont(FontInstance font, double size, HintedGlyphs glyphs)
+    internal HintedFont(FontInstance font, HintedGlyphs glyphs)
     {
         Font = font;
-        Size = size;
+        Size = glyphs.Size / 64.0;
         _glyphs = glyphs;
     }
 
@@ -28,7 +28,10 @@ public sealed class HintedFont
     /// <summary>The font.</summary>
     public FontInstance Font { get; }
 
-    /// <summary>How many pixels an em takes.</summary>
+    /// <summary>
+    /// How many pixels an em takes: the size asked for in steps of a 64th, or the nearest whole one for a font that asks for
+    /// whole sizes, as many hinted fonts do.
+    /// </summary>
     public double Size { get; }
 
     /// <summary>
@@ -57,7 +60,7 @@ public sealed class HintedFont
     }
 
     /// <summary>
-    /// The distance to the next glyph's origin, in pixels. It is the font's own advance at this size, except for a font that
+    /// The distance to the next glyph's origin, in pixels. It is the font's own advance at <see cref="Size"/>, except for a font that
     /// moves its glyphs across, whose advances are most often whole pixels.
     /// </summary>
     /// <param name="glyphId">The glyph.</param>

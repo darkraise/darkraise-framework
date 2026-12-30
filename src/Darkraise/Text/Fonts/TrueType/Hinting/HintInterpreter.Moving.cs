@@ -591,7 +591,7 @@ internal sealed partial class HintInterpreter
             _compatibility |= isX ? 2 : 1;
         }
 
-        _work.Charge(1 + (_glyph.Count / 4));
+        _work.Charge(1 + ((_glyph.Count + _glyph.ContourCount) / 4));
         int touched = isX ? HintZone.TouchedX : HintZone.TouchedY;
         int[] now = isX ? _glyph.X : _glyph.Y;
         int[] scaled = isX ? _glyph.ScaledX : _glyph.ScaledY;

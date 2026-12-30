@@ -110,6 +110,9 @@ FontBounds? box = hinted?.GetOutline(glyphId, sink);
   differ by a 64th of a pixel. Reference: `graphics/hinting`, `tools/graphics/hinting_reference.py`.
 - It gives null when there is nothing to hint by: PostScript outlines, whose hints are read past, damaged programs, or programs
   that switch themselves off at that size. A wrong program of one glyph ends there and the glyph is still drawn.
+- `HintedFont.Size` is the size really used: many fonts ask for whole pixels. `GlyphPainter` keeps the text as wide as asked for.
+- A component whose offset is scaled with it is placed by its matrix, as in the plain outline; FreeType takes the lengths of the
+  matrix's rows, which differs for a mirrored part.
 - A program's steps count as glyph work, so `FontLimits` bounds what a hostile font may take.
 - A `HintedFont` serves one thread at a time. Glyphs without programs of their own are not hinted automatically.
 

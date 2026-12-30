@@ -61,6 +61,7 @@ internal sealed class HintedGlyphs
         MetricsVariations.AtLocation? vertical,
         HintInterpreter interpreter,
         bool needsHinting,
+        int size,
         int scale,
         GlyphWork work
     )
@@ -72,22 +73,27 @@ internal sealed class HintedGlyphs
         _vertical = vertical;
         _interpreter = interpreter;
         _needsHinting = needsHinting;
+        Size = size;
         _scale = scale;
         _work = work;
     }
+
+    // How many 64ths of a pixel an em takes, which is a whole pixel for a font that asks for it.
+    public int Size { get; }
 
     // Where a glyph's origin, its advance and the ends of its vertical advance lie, in 64ths of a pixel.
     private readonly record struct Phantoms(Place Origin, Place Advance, Place Top, Place Bottom);
 
     private readonly record struct Place(int X, int Y);
 
-    // Null when the font's programs are damaged, or ask at this size for the glyphs to be left as they are.
+    // The programs are read once for all sizes. Null when they are damaged, or ask at this size for the glyphs to be left as they are.
     public static HintedGlyphs? Create(
         SfntFace face,
         ReadOnlyMemory<float> location,
         MetricsVariations.AtLocation? horizontal,
         MetricsVariations.AtLocation? vertical,
         int size,
+        ref HintPrograms? programs,
         CancellationToken cancellationToken
     )
     {
@@ -99,9 +105,9 @@ internal sealed class HintedGlyphs
 
         int scale = HintMath.DivFix(size, face.UnitsPerEm);
         var work = new GlyphWork(face.TrueType!.Limits, cancellationToken);
-        var programs = HintPrograms.Read(face, location, work);
+        programs ??= HintPrograms.Read(face, location, work);
         return HintInterpreter.Create(programs, pixels, scale, work) is { IsSwitchedOff: false } interpreter
-            ? new HintedGlyphs(face, location, horizontal, vertical, interpreter, programs.NeedsHinting, scale, work)
+            ? new HintedGlyphs(face, location, horizontal, vertical, interpreter, programs.NeedsHinting, size, scale, work)
             : null;
     }
 
@@ -175,6 +181,7 @@ internal sealed class HintedGlyphs
     private Phantoms GetPhantoms(int glyphId, TrueTypeGlyph glyph)
     {
         FontBounds? box = glyph.Points.Length > 0 || glyph.Components.Length > 0 ? glyph.Bounds : null;
+        _work.Charge(((_horizontal?.GetAdvanceWork(glyphId) ?? 0) + (_vertical?.GetAdvanceWork(glyphId) ?? 0)) / 8);
         int left = (int)(box?.XMin ?? 0) - (int)_face.GetLeftSideBearing(glyphId);
         int width = (int)_face.GetAdvanceWidth(glyphId) + Whole(_horizontal?.GetAdvanceDelta(glyphId) ?? 0);
         int top;

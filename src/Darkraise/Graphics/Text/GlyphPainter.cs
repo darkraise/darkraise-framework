@@ -102,7 +102,7 @@ public sealed class GlyphPainter
             return false;
         if (_hinted.Get(glyph.GlyphId, size * matrix.M11, cancellationToken) is not { } outline)
             return false;
-        double baseline = Math.Round((glyph.Origin.Y * matrix.M22) + matrix.Ty);
+        double baseline = Math.Floor((glyph.Origin.Y * matrix.M22) + matrix.Ty + 0.5);
         var place = new Matrix3x2D(1 / matrix.M11, 0, 0, 1 / matrix.M22, glyph.Origin.X, (baseline - matrix.Ty) / matrix.M22);
         canvas.Fill(outline, place, paint);
         return true;

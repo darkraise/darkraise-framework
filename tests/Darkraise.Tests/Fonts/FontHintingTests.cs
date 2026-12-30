@@ -169,6 +169,41 @@ public sealed class FontHintingTests
         Assert.Throws<ImageLimitExceededException>(() => Font(MoveTop, prepare: endless, limits: limits).Hint(10, Token));
     }
 
+    // Contours may end at the same point, so that few points have many of them.
+    [Fact]
+    public void Contours_without_points_count_as_work()
+    {
+        const int Contours = 30_000;
+        byte[] program = [.. Enumerable.Repeat((byte)0x30, 1_000)];
+        byte[] glyph = [.. Words(Contours, 0, 0, 0, 0), .. new byte[2 * Contours], .. Words(program.Length), .. program, 0x31];
+        HintedFont hinted = Load(glyph).Hint(10, Token)!;
+
+        Assert.Throws<ImageLimitExceededException>(() => hinted.GetOutline(1, new OutlineRecorder(), Token));
+    }
+
+    [Fact]
+    public void An_instruction_a_font_defines_finds_nothing_of_the_glyph_before()
+    {
+        // The glyph leaves 77 on the stack's first place, calls instruction 0x92 and puts its top at what that left there.
+        byte[] program = [0x00, 0xB0, 77, 0x21, 0x92, 0xB0, 2, 0x23, 0x48];
+        HintedFont hinted = Font(program, font: [0xB0, 0x92, 0x89, 0x2D]).Hint(10, Token)!;
+        var recorder = new OutlineRecorder();
+
+        hinted.GetOutline(1, recorder, Token);
+
+        Assert.Equal("M 1 0 L 6 0 L 6 0 L 1 4.796875 Z", recorder.ToString());
+    }
+
+    [Fact]
+    public void A_font_that_knows_whole_sizes_alone_says_which_it_took()
+    {
+        byte[] file = File.ReadAllBytes(VerificationAssets.Path("conformance/fonts/cases/small/roboto-flex-small.ttf"));
+        FontInstance font = FontFile.Load(file, cancellationToken: Token).Faces[0].DefaultInstance;
+
+        Assert.Equal(14, font.Hint(13.5, Token)!.Size);
+        Assert.Equal(13.5, Font(MoveTop).Hint(13.5, Token)!.Size);
+    }
+
     [Fact]
     public void A_font_without_sound_programs_is_not_hinted()
     {
@@ -190,13 +225,18 @@ public sealed class FontHintingTests
         Assert.Throws<ArgumentOutOfRangeException>(() => Font(MoveTop).Hint(size, Token));
 
     // Glyph 1 is the square with a program; function 0 calls itself.
-    private static FontInstance Font(byte[] program, byte[]? font = null, byte[]? prepare = null, FontLimits? limits = null)
+    internal static FontInstance Font(byte[] program, byte[]? font = null, byte[]? prepare = null, FontLimits? limits = null)
     {
         const int Header = 12;
         byte[] glyph = [.. Square[..Header], .. Words(program.Length), .. program, .. Square[(Header + 2)..]];
+        return Load(glyph, font, prepare, limits);
+    }
+
+    internal static FontInstance Load(byte[] glyph, byte[]? font = null, byte[]? prepare = null, FontLimits? limits = null)
+    {
         byte[] file = new SfntBuilder()
             .Glyphs([], glyph)
-            .Set("maxp", Words(1, 0, 2, 4, 1, 0, 0, 2, 4, 4, 4, 0, 16, 64, 0, 0))
+            .Set("maxp", Words(1, 0, 2, 4, 1, 0, 0, 2, 4, 4, 4, 1, 16, 64, 0, 0))
             .Set("fpgm", font ?? [0xB0, 0, 0x2C, 0xB0, 0, 0x2B, 0x2D])
             .Set("prep", prepare ?? [])
             .Set("cvt ", Words(100, 200))
