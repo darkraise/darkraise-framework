@@ -64,13 +64,7 @@ public sealed class ComicInfo
 
     internal static ComicInfo? Read(byte[] file)
     {
-        XElement? root = LooseXml.Read(
-            FictionBookText.Decode(file),
-            XNamespace.None,
-            isHtml: false,
-            out _,
-            CancellationToken.None
-        );
+        XElement? root = LooseXml.Read(XmlText.Decode(file), XNamespace.None, isHtml: false, out _, CancellationToken.None);
         return root?.Name.LocalName == "ComicInfo" ? new ComicInfo(root) : null;
     }
 

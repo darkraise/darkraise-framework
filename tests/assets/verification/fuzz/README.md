@@ -200,6 +200,10 @@ with keys made for them and thrown away: with and without a field of the form, t
 is well formed, and the second has no faults in its package and text when it was made of a FictionBook. `seeds/` was written for
 the target.
 
+`book-pages` takes one XHTML page of a book with its styles, up to 8 KiB (`BookPagesTarget.cs`). It is laid out on pages of five
+lines, once by its own `@page` rules, its first and last page are drawn, and the PDF file made of it is opened again and has as many
+pages as were said. `seeds/` was written for the target.
+
 ## The archive target
 
 `archive-read` takes an archive of any format up to 64 KiB, with the checksums of its headers not compared

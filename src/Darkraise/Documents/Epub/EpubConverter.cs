@@ -158,7 +158,7 @@ internal static class EpubConverter
         CancellationToken cancellationToken
     )
     {
-        XElement? root = LooseXml.Read(FictionBookText.Decode(bytes), s_html, isHtml: true, out _, cancellationToken);
+        XElement? root = LooseXml.Read(XmlText.Decode(bytes), s_html, isHtml: true, out _, cancellationToken);
         foreach (XElement element in root?.DescendantsAndSelf() ?? [])
         {
             string name = element.Name.LocalName;

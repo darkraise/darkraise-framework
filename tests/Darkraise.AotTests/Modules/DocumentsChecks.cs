@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Darkraise.Documents;
+using Darkraise.Documents.Conversion;
 using Darkraise.Documents.Djvu;
 using Darkraise.Documents.Epub;
 using Darkraise.Documents.Epub.Validation;
@@ -11,8 +12,12 @@ using Darkraise.Documents.Office;
 using Darkraise.Documents.Office.Presentation;
 using Darkraise.Documents.Office.Spreadsheet;
 using Darkraise.Documents.Office.Word;
+using Darkraise.Documents.Rendering;
 using Darkraise.Imaging.Pixels;
 using Darkraise.IO;
+using Darkraise.Pdf;
+using Darkraise.Text.FontCollections;
+using Darkraise.Text.Hyphenation;
 
 namespace Darkraise.AotTests.Modules;
 
@@ -33,6 +38,36 @@ internal static class DocumentsChecks
         checks.Add(new("Documents", "A DjVu page is drawn", DrawDjvuPage));
         checks.Add(new("Documents", "Markdown becomes harmless HTML", WriteMarkdown));
         checks.Add(new("Documents", "Office files are written and read", WriteOfficeFiles));
+        checks.Add(new("Layout/Paging", "A book is laid out on pages and becomes a PDF file", LayOutPages));
+        checks.Add(new("Text/Hyphenation", "A word is parted by the patterns in the library", PartWords));
+    }
+
+    private static void LayOutPages(CheckContext context)
+    {
+        using FictionBookFile book = FictionBookFile.Read(Encoding.UTF8.GetBytes(Book));
+        var options = new BookPageOptions
+        {
+            Width = 200,
+            Height = 140,
+            Margin = 20,
+            Css = "p { line-height: 60px; margin: 0; orphans: 1; widows: 1 }",
+            Fonts = new FontCollectionBuilder().Add(FontSamples.TrueType).Build(),
+        };
+        using BookPages pages = new BookRenderer(book, options).Open(0);
+        context.Require(pages.Count > 1, $"the section has {pages.Count} pages");
+        using PixelBuffer picture = pages.Render(0);
+        context.Require(picture.Width == 200 && picture.Height == 140, $"the page has {picture.Width}x{picture.Height} pixels");
+
+        using var file = new MemoryStream();
+        BookPdfResult written = BookPdf.Write(book, file, options);
+        using PdfDocument pdf = PdfDocument.Open(file.ToArray());
+        context.Require(pdf.Pages.Count == written.PageCount, $"the file has {pdf.Pages.Count} pages of {written.PageCount}");
+    }
+
+    private static void PartWords(CheckContext context)
+    {
+        string? parted = Hyphenator.For("en-US")?.Hyphenate("hyphenation").Replace(Hyphenator.SoftHyphen, '-');
+        context.Require(parted == "hy-phen-ation", $"the word is '{parted}'");
     }
 
     private static void WriteOfficeFiles(CheckContext context)

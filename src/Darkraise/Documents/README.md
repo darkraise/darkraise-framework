@@ -4,6 +4,8 @@
 references only .NET, `Darkraise.IO`, the HTML and CSS modules, and the file-format failures of `Darkraise.Imaging`;
 `BookFile`, the comics and the Office files also reference `Darkraise.Archives`, the comics the image codecs, `EpubWriter` the
 codecs and the colour management, and the DjVu reader the codecs, the resizing and the fax decoder of `Darkraise.IO.Compression`.
+The pages of books (`Rendering`, `Conversion`) reference `Darkraise.Web`, `Darkraise.Layout`, the fonts and their shaping,
+`Darkraise.Graphics` and `Darkraise.Pdf`; nothing else in the folder does.
 
 ## Any book
 
@@ -24,6 +26,32 @@ made.Save(file);
 
 A damaged file throws a `FileFormatException`; one over a limit throws `ImageLimitExceededException`. A book is used by one
 thread at a time.
+
+## Pages (`Darkraise.Documents.Rendering`, `Darkraise.Documents.Conversion`)
+
+`BookRenderer` lays any `IBook` out on pages, with the book's style sheets, pictures and fonts, and `BookPdf` makes a PDF file of it:
+
+```csharp
+using IBook book = BookFile.Open("book.epub");
+var options = new BookPageOptions { FontSize = 18, Css = "p { hyphens: auto; text-align: justify }" };
+
+using (BookPages chapter = new BookRenderer(book, options).Open(0))
+using (PixelBuffer page = chapter.Render(page: 0, scale: 2))
+    Console.WriteLine($"{chapter.Count} pages of {page.Width} by {page.Height} pixels");
+
+using FileStream pdf = File.Create("book.pdf");
+BookPdfResult result = BookPdf.Write(book, pdf, options);
+```
+
+- **Layout:** the engine of `Darkraise.Web`, with `@media print`, `break-before`, `break-after`, `break-inside`, `orphans`, `widows`
+  and hyphens (`Darkraise.Text.Hyphenation`, 18 languages). Scripts do not run, and nothing outside of the book is read.
+- **Settings:** the size of a page, its margins, the font and its size stand in `BookPageOptions`; `Css` goes over the styles of the
+  book. The book's own `@page` rules count when `UsesPageRules` is true.
+- **Places:** `FindPage` finds the page of an `id`, and `GetLinks` gives what a page leads to.
+- **PDF:** text stays text that can be found and copied, JPEG pictures keep their bytes, and the links and the table of contents work.
+  The languages, authors and subjects of the book are kept.
+- **Not supported:** paragraphs from right to left, vertical writing, columns, ruby, repeated heads of tables, boxes in the margins
+  of a page, masks and blur. A section past a limit of the layout is told by `IsComplete`.
 
 ## EPUB (`Darkraise.Documents.Epub`)
 

@@ -88,6 +88,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "pdf-draw",
         "pdf-signature",
         "book-read",
+        "book-pages",
         "archive-read",
         "kindle-read",
         "djvu-read",
@@ -297,6 +298,23 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id is "book-read")
             {
                 Assert.Equal(new[] { "Darkraise.Documents" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // BookPagesTargetTests pins the rest of it.
+            if (id is "book-pages")
+            {
+                Assert.Equal(
+                    new[]
+                    {
+                        "Darkraise.Documents.Rendering",
+                        "Darkraise.Documents.Conversion",
+                        "Darkraise.Layout",
+                        "Darkraise.Text.Hyphenation",
+                    },
+                    prefixes
+                );
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }

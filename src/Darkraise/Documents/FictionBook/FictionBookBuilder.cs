@@ -143,13 +143,7 @@ internal sealed partial class FictionBookBuilder(IBook book, CancellationToken c
                 Html + "body",
                 new XElement(Html + "img", new XAttribute("src", $"/{Epub.PathExt.Escape(section.Path)}"))
             );
-        XElement? root = LooseXml.Read(
-            FictionBookText.Decode(book.ReadResource(section.Path)),
-            Html,
-            isHtml: true,
-            out _,
-            cancellation
-        );
+        XElement? root = LooseXml.Read(XmlText.Decode(book.ReadResource(section.Path)), Html, isHtml: true, out _, cancellation);
         return root?.Name.LocalName == "body" ? root : root.First("body") ?? root;
     }
 
