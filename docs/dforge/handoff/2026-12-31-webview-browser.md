@@ -62,3 +62,14 @@ To fix with a failing test each when `feat/webview-browser-net` is merged, unles
     uploaded to a site could be shown as HTML. With `nosniff` such an answer is text or a download, never markup.
 13. `WebPage.Scripts.cs`: errors of a script from another origin reach the page whole. As in a browser, `onerror` and
     `unhandledrejection` then say "Script error." without file, line and error; the report keeps the details.
+    Seems done on the branch (3b06452fa5); check at the merge.
+
+`<a download>` to a web address (46a7c2e4fe, `WebPage.Navigation.cs` and `WebDocumentReader.cs`):
+
+14. Only the link's own address is held to the page's origin. After a redirect to another origin the link's file name goes
+    on being used, so another site's answer is saved under a name this page chose. Then `download` no longer counts, and
+    the answer is an ordinary page or download.
+15. `Navigate` reads `download` from the element again, after the script has ended, while the address was taken before: a
+    script can change the link in between. The name, the address and the referrer rule are read once, into `Departure`.
+16. A script's `click()` on such a link needs no action of the user and does not use up `_downloadSpent`, as a `blob:`
+    link's download does: a page could ask to save file after file. The same gate for both, one file for each action.
