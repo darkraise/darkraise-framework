@@ -18,7 +18,7 @@ internal static class MeshCommand
     // So many things that were left out are told one by one.
     private const int MostNotes = 8;
 
-    public static MeshAnswer Run(Arguments arguments, CancellationToken cancellationToken)
+    public static MeshAnswer Run(Arguments arguments, TextWriter progress, CancellationToken cancellationToken)
     {
         string? meshPath = arguments.Text("--out-mesh");
         string? fbxPath = arguments.Text("--fbx");
@@ -253,12 +253,7 @@ internal static class MeshCommand
             return [.. paths];
         }
 
-        string ViewPath(string shot)
-        {
-            string path = Path.GetFullPath(picturePath);
-            string name = $"{Path.GetFileNameWithoutExtension(path)}-{shot}{Path.GetExtension(path)}";
-            return Path.Combine(Path.GetDirectoryName(path)!, name);
-        }
+        string ViewPath(string shot) => OutputFiles.PathOf(Path.GetFullPath(picturePath), shot);
 
         void WriteClip(int clip, Stream stream)
         {

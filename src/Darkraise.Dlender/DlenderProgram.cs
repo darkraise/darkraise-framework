@@ -14,15 +14,21 @@ internal static class DlenderProgram
 
     private const int WrongArguments = 2;
 
-    internal static readonly Dictionary<string, Func<Arguments, CancellationToken, Answer>> Commands = new()
+    internal static readonly Dictionary<string, Func<Arguments, TextWriter, CancellationToken, Answer>> Commands = new()
     {
-        ["look"] = LookCommand.Run,
+        ["look"] = (arguments, _, cancellationToken) => LookCommand.Run(arguments, cancellationToken),
         ["build"] = BuildCommand.Run,
-        ["compare"] = CompareCommand.Run,
+        ["compare"] = (arguments, _, cancellationToken) => CompareCommand.Run(arguments, cancellationToken),
         ["mesh"] = MeshCommand.Run,
     };
 
-    public static int Run(IReadOnlyList<string> args, TextWriter output, CancellationToken cancellationToken)
+    /// <summary>Runs a command.</summary>
+    /// <param name="args">What was typed.</param>
+    /// <param name="output">Where the answer goes, and nothing else.</param>
+    /// <param name="progress">Where a command that makes several things tells of each that is done.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>The exit code.</returns>
+    public static int Run(IReadOnlyList<string> args, TextWriter output, TextWriter progress, CancellationToken cancellationToken)
     {
         long started = Stopwatch.GetTimestamp();
         try
@@ -41,14 +47,14 @@ internal static class DlenderProgram
                 return Done;
             }
 
-            if (!Commands.TryGetValue(args[0], out Func<Arguments, CancellationToken, Answer>? command))
+            if (!Commands.TryGetValue(args[0], out Func<Arguments, TextWriter, CancellationToken, Answer>? command))
                 throw new ArgumentsException(
                     $"'{args[0]}' is no command; the nearest is '{Arguments.Nearest(args[0], [.. Commands.Keys, "format"])}'"
                 );
             Arguments arguments = Arguments.Parse(args.Skip(1));
             // Before the work, so that a name that cannot be used costs none.
             Since? since = Since.Of(arguments);
-            Answer answer = command(arguments, cancellationToken);
+            Answer answer = command(arguments, progress, cancellationToken);
             answer.Seconds = Math.Round(Stopwatch.GetElapsedTime(started).TotalSeconds, 2);
             string? part = arguments.Text("--only") ?? arguments.Text("--part");
             var asked = new Asked(args[0], arguments.Input, part, arguments.Set());

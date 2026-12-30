@@ -11,7 +11,7 @@ namespace Darkraise.Dlender;
 /// <summary><c>dlender build</c>: a parts file made to a model, measured and counted as a round.</summary>
 internal static class BuildCommand
 {
-    public static BuildAnswer Run(Arguments arguments, CancellationToken cancellationToken)
+    public static BuildAnswer Run(Arguments arguments, TextWriter progress, CancellationToken cancellationToken)
     {
         double? over = arguments.Number("--over", 0, 100);
         bool strict = arguments.Flag("--strict");

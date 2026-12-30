@@ -146,7 +146,7 @@ public sealed class DlenderMeshSheetTests : IDisposable
     private static (int Code, JsonElement Answer) Run(params string[] arguments)
     {
         using var output = new StringWriter();
-        int code = DlenderProgram.Run(["mesh", .. arguments], output, CancellationToken.None);
+        int code = DlenderProgram.Run(["mesh", .. arguments], output, TextWriter.Null, CancellationToken.None);
         return (code, JsonElement.Parse(output.ToString()));
     }
 

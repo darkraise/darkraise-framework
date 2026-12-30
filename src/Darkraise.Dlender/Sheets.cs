@@ -30,7 +30,15 @@ internal sealed class Sheets : IDisposable
                 )
             );
         _sheets = PictureSheet.Place([.. views.SelectMany(view => view.ShotNames.Select(_ => new SizeI(view.Size, view.Size)))]);
-        Files = [.. _sheets.Select((_, i) => i == 0 ? Path.GetFullPath(path) : Numbered(Path.GetFullPath(path), i + 1))];
+        Files =
+        [
+            .. _sheets.Select(
+                (_, i) =>
+                    i == 0
+                        ? Path.GetFullPath(path)
+                        : OutputFiles.PathOf(Path.GetFullPath(path), (i + 1).ToString(CultureInfo.InvariantCulture))
+            ),
+        ];
         var shown = new OrderedDictionary<string, string>();
         foreach (PolygonView view in views)
             for (int i = 0; i < view.ShotNames.Count; i++)
@@ -73,13 +81,4 @@ internal sealed class Sheets : IDisposable
         foreach (PictureSheet sheet in _sheets)
             sheet.Dispose();
     }
-
-    private static string Numbered(string path, int number) =>
-        Path.Combine(
-            Path.GetDirectoryName(path)!,
-            string.Create(
-                CultureInfo.InvariantCulture,
-                $"{Path.GetFileNameWithoutExtension(path)}-{number}{Path.GetExtension(path)}"
-            )
-        );
 }

@@ -193,7 +193,7 @@ public sealed class DlenderProgramSetTests : IDisposable
     private static (int Code, JsonElement Answer) Run(string[] arguments)
     {
         using var output = new StringWriter();
-        int code = DlenderProgram.Run(arguments, output, CancellationToken.None);
+        int code = DlenderProgram.Run(arguments, output, TextWriter.Null, CancellationToken.None);
         return (code, JsonElement.Parse(output.ToString()));
     }
 

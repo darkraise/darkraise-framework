@@ -724,7 +724,12 @@ public sealed class DlenderProgramTests : IDisposable
         (int code, JsonElement wrong) = Run("build", misspelt, "--out", In("out"));
         Write("doll.json", FigureFormat.Doll);
         using var output = new StringWriter();
-        int stopped = DlenderProgram.Run(["build", doll, "--out", In("out")], output, new CancellationToken(true));
+        int stopped = DlenderProgram.Run(
+            ["build", doll, "--out", In("out")],
+            output,
+            TextWriter.Null,
+            new CancellationToken(true)
+        );
 
         Assert.Equal((1, 1), (code, stopped));
         Assert.StartsWith(
@@ -902,9 +907,9 @@ public sealed class DlenderProgramTests : IDisposable
     {
         using var output = new StringWriter();
 
-        Assert.Equal(0, DlenderProgram.Run(["format"], output, CancellationToken.None));
+        Assert.Equal(0, DlenderProgram.Run(["format"], output, TextWriter.Null, CancellationToken.None));
         foreach (string name in FigureFormat.Names)
-            Assert.Equal(0, DlenderProgram.Run(["format", name], output, CancellationToken.None));
+            Assert.Equal(0, DlenderProgram.Run(["format", name], output, TextWriter.Null, CancellationToken.None));
 
         Assert.Contains(FigureFormat.Doll, output.ToString(), StringComparison.Ordinal);
         Assert.Contains("over 95 %", output.ToString(), StringComparison.Ordinal);
@@ -987,11 +992,11 @@ public sealed class DlenderProgramTests : IDisposable
     [Fact]
     public void Every_option_a_command_knows_stands_in_its_help()
     {
-        foreach ((string name, Func<Arguments, CancellationToken, Answer> command) in DlenderProgram.Commands)
+        foreach ((string name, Func<Arguments, TextWriter, CancellationToken, Answer> command) in DlenderProgram.Commands)
         {
             // An option that is not there is refused once the command has asked for all that are.
             Arguments arguments = Arguments.Parse(["--no-such-option=1"]);
-            Assert.Throws<ArgumentsException>(() => command(arguments, CancellationToken.None));
+            Assert.Throws<ArgumentsException>(() => command(arguments, TextWriter.Null, CancellationToken.None));
 
             Assert.NotEmpty(arguments.Known);
             string help = Printed("help", name);
@@ -1021,7 +1026,12 @@ public sealed class DlenderProgramTests : IDisposable
     {
         using var output = new StringWriter();
 
-        int code = DlenderProgram.Run(["look", WriteViews(), "--out", In("out")], output, new CancellationToken(true));
+        int code = DlenderProgram.Run(
+            ["look", WriteViews(), "--out", In("out")],
+            output,
+            TextWriter.Null,
+            new CancellationToken(true)
+        );
 
         Assert.Equal(1, code);
         Assert.Contains("stopped", output.ToString(), StringComparison.Ordinal);
@@ -1031,7 +1041,7 @@ public sealed class DlenderProgramTests : IDisposable
     private static string Printed(params string[] arguments)
     {
         using var output = new StringWriter();
-        Assert.Equal(0, DlenderProgram.Run(arguments, output, CancellationToken.None));
+        Assert.Equal(0, DlenderProgram.Run(arguments, output, TextWriter.Null, CancellationToken.None));
         return output.ToString()[..^Environment.NewLine.Length];
     }
 
@@ -1053,7 +1063,7 @@ public sealed class DlenderProgramTests : IDisposable
     private static (int Code, JsonElement Answer) Run(params string[] arguments)
     {
         using var output = new StringWriter();
-        int code = DlenderProgram.Run(arguments, output, CancellationToken.None);
+        int code = DlenderProgram.Run(arguments, output, TextWriter.Null, CancellationToken.None);
         return (code, JsonElement.Parse(output.ToString()));
     }
 

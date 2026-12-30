@@ -530,7 +530,7 @@ public sealed class DlenderMeshTests : IDisposable
     {
         using var output = new StringWriter();
 
-        Assert.Equal(0, DlenderProgram.Run(["--help"], output, CancellationToken.None));
+        Assert.Equal(0, DlenderProgram.Run(["--help"], output, TextWriter.Null, CancellationToken.None));
 
         Assert.Contains("dlender mesh <mesh file>", output.ToString(), StringComparison.Ordinal);
     }
@@ -540,7 +540,7 @@ public sealed class DlenderMeshTests : IDisposable
     {
         using var output = new StringWriter();
 
-        Assert.Equal(0, DlenderProgram.Run(["format", "mesh", "all"], output, CancellationToken.None));
+        Assert.Equal(0, DlenderProgram.Run(["format", "mesh", "all"], output, TextWriter.Null, CancellationToken.None));
         string page = output.ToString().ReplaceLineEndings("\n");
         string[] examples =
         [
@@ -594,7 +594,7 @@ public sealed class DlenderMeshTests : IDisposable
         static string Page(params string[] args)
         {
             using var output = new StringWriter();
-            Assert.Equal(0, DlenderProgram.Run(args, output, CancellationToken.None));
+            Assert.Equal(0, DlenderProgram.Run(args, output, TextWriter.Null, CancellationToken.None));
             return output.ToString()[..^Environment.NewLine.Length];
         }
     }
@@ -698,7 +698,7 @@ public sealed class DlenderMeshTests : IDisposable
     private static (int Code, JsonElement Answer) Run(params string[] arguments)
     {
         using var output = new StringWriter();
-        int code = DlenderProgram.Run(arguments, output, CancellationToken.None);
+        int code = DlenderProgram.Run(arguments, output, TextWriter.Null, CancellationToken.None);
         return (code, JsonElement.Parse(output.ToString()));
     }
 

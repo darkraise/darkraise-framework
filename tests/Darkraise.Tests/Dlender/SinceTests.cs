@@ -509,7 +509,7 @@ public sealed class SinceTests : IDisposable
     private static string Print(string[] arguments)
     {
         using var output = new StringWriter();
-        int code = DlenderProgram.Run(arguments, output, CancellationToken.None);
+        int code = DlenderProgram.Run(arguments, output, TextWriter.Null, CancellationToken.None);
         Assert.True(code == 0, output.ToString());
         return output.ToString();
     }
@@ -517,7 +517,7 @@ public sealed class SinceTests : IDisposable
     private static (int Code, JsonObject Answer) Run(string[] arguments)
     {
         using var output = new StringWriter();
-        int code = DlenderProgram.Run(arguments, output, CancellationToken.None);
+        int code = DlenderProgram.Run(arguments, output, TextWriter.Null, CancellationToken.None);
         return (code, Json(output.ToString()));
     }
 
