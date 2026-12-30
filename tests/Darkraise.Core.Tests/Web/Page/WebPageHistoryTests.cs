@@ -449,4 +449,86 @@ public sealed class WebPageHistoryTests
             Assert.Equal(headers.All(header => header.IsKept) ? "typednull" : "null", page.View.Title);
         }
     }
+
+    [Fact]
+    public void Another_page_goes_on_from_an_entry_as_it_was_left()
+    {
+        WebOrigin other = WebOrigin.Of("https://other.test");
+        FakeNetwork network = Site().Html(Login, Told2 + "<div style='height:5000px'></div>").Html(Login + "?kept", Told2);
+        using NetworkPage page = network.Open("https://site.test/a");
+        page.Load(To("/login") with { Initiator = new NetworkInitiator(other, other, false), Referrer = "https://other.test/x" });
+        page.Eval("history.replaceState('state', '')");
+        page.View.SetFieldValue(page.View.FieldOf("input")!, "typed");
+        page.View.ScrollTo(null, 0, 500);
+        Assert.Null(page.View.NavigationTo(1));
+        Assert.Null(page.View.NavigationTo(-2));
+
+        WebNavigation here = page.View.NavigationTo(0)!;
+        page.View.SetFieldValue(page.View.FieldOf("input")!, "later");
+        page.Eval("history.replaceState('later', '')");
+        foreach (int _ in (int[])[1, 2])
+        {
+            using NetworkPage next = network.Page();
+            Assert.True(next.Load(here).IsLoaded);
+
+            NetworkRequest asked = network.Requests[^1];
+            Assert.Equal(
+                (Login, other, "https://other.test/x", NetworkCacheMode.Revalidate),
+                (asked.Address, asked.Initiator!.Origin, asked.Referrer, asked.CacheMode)
+            );
+            Assert.Equal(("typedstate", "[/login]", "500"), (next.View.Title, next.Places, next.Eval("scrollY")));
+            next.Eval("history.replaceState('changed', '')");
+        }
+        Assert.Equal("later", page.Eval("history.state"));
+
+        page.Load(To("/b"));
+        WebNavigation back = page.View.NavigationTo(-1)!;
+        Assert.Equal((Login, NetworkCacheMode.PreferKept), (back.Address, back.CacheMode));
+        using NetworkPage last = network.Page();
+        last.Load(back);
+        Assert.Equal("laterlater", last.View.Title);
+        last.Load(To("/c"));
+        last.Go(-1);
+        Assert.Equal(("laterlater", "[/login] /c"), (last.View.Title, last.Places));
+    }
+
+    [Fact]
+    public void Another_page_sends_a_form_again_only_when_the_host_agreed()
+    {
+        FakeNetwork network = Site();
+        using NetworkPage page = network.Page();
+        page.Load(To("/a") with { Method = "POST", Body = "a=1"u8.ToArray(), ContentType = "text/plain" });
+        Assert.Null(page.View.NavigationTo(0));
+        page.Host.AllowsResend = true;
+
+        WebNavigation again = page.View.NavigationTo(0)!;
+        using NetworkPage next = network.Page();
+        next.Load(again);
+
+        Assert.Equal(
+            ("POST", "a=1"),
+            (network.Requests[^1].Method, Encoding.ASCII.GetString(network.Requests[^1].Body!.Value.Span))
+        );
+        Assert.Equal((2, 0), (page.Host.Resends.Count, next.Host.Resends.Count));
+        // From then on that page asks its own host.
+        Assert.True(next.View.GoAsync(0)!.IsCanceled);
+        Assert.Single(next.Host.Resends);
+    }
+
+    [Fact]
+    public void Another_origins_page_is_told_nothing_in_another_page_either()
+    {
+        FakeNetwork network = Site().Html(Login, Told2);
+        using NetworkPage page = network.Open(Login);
+        page.View.SetFieldValue(page.View.FieldOf("input")!, "typed");
+        page.Eval("history.replaceState('state', '')");
+        WebNavigation here = page.View.NavigationTo(0)!;
+        network.Give(Login, _ => FakeNetwork.Answer("https://other.test/", "text/html", Encoding.UTF8.GetBytes(Told2)));
+
+        using NetworkPage next = network.Page();
+        next.Load(here);
+
+        Assert.Equal(("https://other.test/", "null"), (next.View.Address, next.View.Title));
+        Assert.Single(next.View.History);
+    }
 }

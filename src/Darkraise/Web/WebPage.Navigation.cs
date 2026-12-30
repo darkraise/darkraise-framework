@@ -66,7 +66,7 @@ public sealed partial class WebPage
         ArgumentNullException.ThrowIfNull(navigation);
         string address = navigation.Address;
         ArgumentException.ThrowIfNullOrWhiteSpace(address, nameof(navigation));
-        if (navigation.Entry is { } entry && _history.Contains(entry))
+        if (EntryOf(navigation) is { } entry)
         {
             if (entry.IsSpent)
                 return Task.FromResult(
@@ -133,7 +133,8 @@ public sealed partial class WebPage
         if (
             isShown
             && last!.Posted is null
-            && navigation is { Entry: null, CacheMode: NetworkCacheMode.Revalidate or NetworkCacheMode.Reload }
+            && navigation
+                is { Entry: null, EntryElsewhere: null, CacheMode: NetworkCacheMode.Revalidate or NetworkCacheMode.Reload }
         )
             navigation = navigation with { Entry = last };
         if (navigation.Entry?.Posted is not null && (!_host.ConfirmResend(text) || _disposed))

@@ -118,6 +118,9 @@ it did, that page gets nothing of this and an entry of its own (`HistoryDocument
 itself, by a script or a refresh, before the user did anything on it, so that no page can hold the user. `GoAsync` with another
 number and a script's `history.back()` go exactly where they say.
 
+`NavigationTo(by)` gives what loads an entry in another `WebPage`, for a host that makes its page anew with other options: who
+led to it, what a form sent and what was left there go along, as a copy.
+
 - The same address again takes the place of its entry; with `Revalidate` or `Reload` it is a reload, which keeps the entry with
   its state and place, as `location.reload()` does.
 - A page that a form was sent for with POST is asked for again only if `IWebHost.ConfirmResend` says so; otherwise the task is

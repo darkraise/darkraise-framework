@@ -25,6 +25,8 @@ internal sealed class HistoryDocument
         2L * (Markup?.Html.Length ?? 0)
         + Fields.Sum(kept => kept.Key.Bytes + 2L * (kept.Value.Value?.Length ?? 0) + 4L * (kept.Value.Chosen?.Length ?? 0));
 
+    public HistoryDocument Copy() => (HistoryDocument)MemberwiseClone();
+
     public void Spend()
     {
         Fields = [];
@@ -57,7 +59,7 @@ internal sealed class HistoryDocument
 /// <summary>A place in the history: its address and what brings the page back to how it was left.</summary>
 internal sealed class HistoryEntry(HistoryDocument document)
 {
-    public HistoryDocument Document { get; } = document;
+    public HistoryDocument Document { get; private set; } = document;
 
     // The address without its query and fragment, the query with its mark and the fragment with its.
     public string Location { get; set; } = "about:blank";
@@ -92,6 +94,14 @@ internal sealed class HistoryEntry(HistoryDocument document)
 
     /// <summary>Gets the bytes that this entry alone holds.</summary>
     public long Bytes => (State?.Bytes ?? 0) + (Posted?.Body.Length ?? 0);
+
+    /// <summary>Copies the entry for the history of another page: what one of them lets go of or changes, the other one keeps.</summary>
+    public HistoryEntry Copy()
+    {
+        var copy = (HistoryEntry)MemberwiseClone();
+        copy.Document = Document.Copy();
+        return copy;
+    }
 
     /// <summary>Lets go of what the entry holds beside its address.</summary>
     public void Spend()

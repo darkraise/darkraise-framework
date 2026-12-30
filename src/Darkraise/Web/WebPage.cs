@@ -489,7 +489,7 @@ public sealed partial class WebPage : IDisposable
     )
     {
         _loading?.Cancel();
-        HistoryEntry? known = navigation.Entry is { } entry && _history.Contains(entry) ? entry : null;
+        HistoryEntry? known = EntryOf(navigation);
         var load = new Load(CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token), cancellationToken)
         {
             Entry = known ?? new HistoryEntry(document),
