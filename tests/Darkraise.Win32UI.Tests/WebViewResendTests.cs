@@ -4,7 +4,8 @@ using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.Tests;
 
-// The question whether a form is sent again, without its box: what it asks, what answers it, and when it is not asked.
+// The question whether a form is sent again, without its box: what it asks, what answers it, and when it is not asked. The
+// messages of a page's script wait for a held key as it does.
 public sealed class WebViewResendTests : IDisposable
 {
     private readonly SynchronizationContext? _outer = SynchronizationContext.Current;
@@ -17,8 +18,10 @@ public sealed class WebViewResendTests : IDisposable
 
     public void Dispose() => SynchronizationContext.SetSynchronizationContext(_outer);
 
-    private bool Ask(string address = "https://shop.test/buy?card=1234") =>
-        new WebViewHost(() => { }, _ => false, () => throw new InvalidOperationException("A window was asked for."))
+    private bool Ask(string address = "https://shop.test/buy?card=1234") => Host().ConfirmResend(address);
+
+    private WebViewHost Host() =>
+        new(() => { }, _ => false, () => throw new InvalidOperationException("A window was asked for."))
         {
             ShowBox = (text, title, type) =>
             {
@@ -28,7 +31,7 @@ public sealed class WebViewResendTests : IDisposable
             DeliverKeys = () => _keysWaiting-- > 0,
             IsPressed = key => _isPressed(key),
             KeyWait = TimeSpan.FromMilliseconds(100),
-        }.ConfirmResend(address);
+        };
 
     [Theory]
     [InlineData(NativeMethods.IDOK, true)]
@@ -80,6 +83,40 @@ public sealed class WebViewResendTests : IDisposable
         _isPressed = _ => true;
 
         Assert.False(Ask());
+
+        Assert.Empty(_asked);
+    }
+
+    [Theory]
+    [InlineData(NativeMethods.IDOK, true)]
+    [InlineData(NativeMethods.IDCANCEL, false)]
+    public void A_message_of_a_script_waits_for_the_key_that_would_close_it(int answer, bool expected)
+    {
+        int asks = 0;
+        _answer = answer;
+        _isPressed = key => key == KeyCode.Enter && ++asks % 4 != 0;
+        WebViewHost host = Host();
+
+        Assert.Equal(expected, host.ShowConfirm("Sure?"));
+        Assert.Equal(4, asks);
+        host.ShowAlert("Hello");
+        Assert.Equal(8, asks);
+
+        Assert.Equal(
+            [("Sure?", "Message from the page", NativeMethods.MB_OKCANCEL), ("Hello", "Message from the page", 0u)],
+            _asked
+        );
+    }
+
+    [Fact]
+    public void A_key_that_stays_down_cancels_the_messages_of_a_script()
+    {
+        _answer = NativeMethods.IDOK;
+        _isPressed = _ => true;
+
+        Assert.False(Host().ShowConfirm("Sure?"));
+        Host().ShowAlert("Hello");
+        Assert.Null(Host().ShowPrompt("Name?", "me"));
 
         Assert.Empty(_asked);
     }

@@ -68,8 +68,9 @@ internal sealed class WebViewHost : IWebHost
     // How a message box is shown, by its text, caption and style.
     internal Func<string, string, uint, int> ShowBox { get; set; }
 
-    // A page can have a file saved or a form sent again while the user holds Enter down: the key's repeats would answer the
-    // dialog, so it opens once the key is up and its messages have gone to the page, and not at all for one that stays down.
+    // A page can have a file saved, a form sent again or a message shown while the user holds Enter down: the key's repeats
+    // would answer the dialog, so it opens once the key is up and its messages have gone to the page, and not at all for one
+    // that stays down.
     private bool AreKeysReleased()
     {
         long start = Stopwatch.GetTimestamp();
@@ -121,9 +122,14 @@ internal sealed class WebViewHost : IWebHost
     private const int PromptLines = 12;
     private const int PromptCharacters = 600;
 
-    public void ShowAlert(string message) => AutomationDialog.ShowOver(_owner(), message, Caption);
+    public void ShowAlert(string message)
+    {
+        if (AreKeysReleased())
+            ShowBox(message, Caption, 0);
+    }
 
-    public bool ShowConfirm(string message) => AutomationDialog.AskOver(_owner(), message, Caption);
+    public bool ShowConfirm(string message) =>
+        AreKeysReleased() && ShowBox(message, Caption, NativeMethods.MB_OKCANCEL) == NativeMethods.IDOK;
 
     // The answer that sends nothing is the default, and the one given while a held key would press a button.
     public bool ConfirmResend(string address) =>
@@ -145,7 +151,7 @@ internal sealed class WebViewHost : IWebHost
     }
 
     public string? ShowPrompt(string message, string defaultText) =>
-        ThemedDialogs.Prompt(PromptQuestion(message), Caption, defaultText);
+        AreKeysReleased() ? ThemedDialogs.Prompt(PromptQuestion(message), Caption, defaultText) : null;
 
     internal static string PromptQuestion(string message)
     {
