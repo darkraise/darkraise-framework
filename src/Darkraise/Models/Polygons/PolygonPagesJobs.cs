@@ -22,26 +22,31 @@ internal static partial class PolygonPages
         How to type a clip. The figure has bones, stands upright on the ground and looks along -y; else turn and place it first:
         1. Think of the few poses that make the movement: the stand, the wind-up, the farthest point, a moment of rest there, the
            way back to the stand. A strike lands between 0.3 and 0.6 of its clip, 0.1 to 0.15 of it after the end of the wind-up.
-        2. Type them as keys. First hips and feet, then turn of Hips, spine and Head, then the arms by aim. Begin with hips at
-           [0, 0, -0.08]: a leg that is all but straight snaps. The trunk goes first in a strike: turn Hips and spine one way in
-           the wind-up and the other way in the blow, and Head against them, so that the eyes stay on the goal.
+        2. Type them as keys; a foot that stays where it is stands in none, or in the first alone. First hips and feet, then turn
+           of Hips, spine and Head, then the arms by aim. Begin with hips at [0, 0, -0.08]: a leg that is all but straight snaps.
+           The trunk goes first in a strike: turn Hips and spine one way in the wind-up and the other way in the blow, and Head
+           against them, so that the eyes stay on the goal.
         3. A foot that goes elsewhere is lifted straight up, goes over and comes straight down, or it slides: a key at which it
            still stands, one 0.05 to 0.07 leg lengths above that place, one as high above the new place, one down on it. Leave it off the
            ground for 0.15 seconds or more, else it counts as standing. While one foot is up the other stands, but in a jump.
-        4. Behind it ground, with hold and for a walk or a run with speed, then check, then two views, "turn" 0 and 90, with
-           "parallel": true and ten or more moments. A walk is typed by one half: "loop" and "mirror" true, keys before 0.5.
+        4. Behind it ground, with hold and for a walk or a run with speed, then check, then two views, "turn" 0 and 90, or 270
+           when the right arm or leg does it, with "parallel": true and ten or more moments. A walk is typed by one half: "loop"
+           and "mirror" true, keys before 0.5.
         5. Look at the pictures, then at "checks" of the answer. "strays" over 0.01, or with a speed "slide" over 0.2: a foot
            that moves while it is down; give it the keys of 3, or for a walk places that go back as fast as the speed. "depth"
            over 0.01: a foot too low, or a leg asked to go too far, which "notes" tells. A foot that does not stand when it
            should: see "from". "torn": look at its moment and bone; an upper arm far behind the body with the forearm in front
            tears a shoulder, a thigh drawn far up a skirt. "seam" over 0.9 in a loop: its first and last poses move unalike.
-        Numbers to begin with, as [left, back, up]: an arm that hangs [0.2, 0, -1], a fist before the chest aim LeftArm
-        [0.45, -0.3, -0.85] and LeftForeArm [-0.1, -0.9, 0.4], an arm straight ahead [0, -1, 0]; of the right the first number
-        has the other sign. A step forwards is a foot at [0, -0.4, 0]; a run lifts its heel to about 0.45. A kick with the
-        right foot: hips over the left one [0.28, -0.05, -0.08], the foot under the raised thigh [0.25, -0.1, 0.6] with pitch 25,
-        stretched at the height of the hips [0.4, -1.4, 1.05] with pitch -50, folded again on its way
-        back. Places count from where the foot itself is at rest: one that is to come before the middle of the body, or before
-        hips that went aside, needs that way too, in the first number.
+        Numbers to begin with, as [left, back, up]: an arm that hangs [0.2, 0, -1], a fist before the chest aim LeftArm [0.45,
+        -0.3, -0.85] and LeftForeArm [-0.1, -0.9, 0.4], an arm straight ahead [0, -1, 0]; of the right the first number has the
+        other sign. A step forwards is a foot at [0, -0.4, 0]; a run lifts its heel to about 0.45. A kick with the right foot:
+        hips over the left one [0.28, -0.05, -0.08], the foot under the raised thigh [0.25, -0.1, 0.6] with pitch 25, stretched at
+        the height of the hips [0.4, -1.4, 1.05] with pitch -50, folded again on its way back. Wound up at 0.17, off the ground at
+        0.23, folded at 0.35, stretched from 0.44 to 0.5, folded at 0.62, down at 0.8; while it is stretched the right arm goes
+        back [-0.65, 0.4, -0.6] and the left fist before the chest. The wider a figure stands, the farther the folded foot goes
+        in, up to 0.4 in the first number: from the front it lies under the knee. Places count from where the foot itself is at
+        rest: one that is to come before the middle of the body, or before hips that went aside, needs that way too, in the first
+        number.
 
         Example of a typed clip, dodge.json beside guard.glb; dlender mesh dodge.json --clips new.fbx --picture new.png, which
         writes new@dodge.fbx, new-front-0.png and so on:
@@ -49,10 +54,10 @@ internal static partial class PolygonPages
         """;
 
     internal const string Moving = $$"""
-        How to move a clip from another figure. Name its file in a step clip with "way": "moved"; when the file holds several
-        and none is named, the answer tells which. "loop" closes one that is to run round. Then ground and check as above: the
-        speed at which "slide" is least is the one the clip was made for, so try some with one check each. When a bone is
-        not found, the answer says which, and "bones" of the step tells it.
+        How to move a clip from another figure. Name its file in a step clip with "way": "moved"; when the file holds several and
+        none is named, the answer tells which. "loop" closes one that is to run round. Then ground and check, whose numbers the
+        pages typing and check explain: the speed at which "slide" is least is the one the clip was made for, so try some with one
+        check each. When a bone is not found, the answer says which, and "bones" of the step tells it.
 
         Example of a moved clip, and of one that is typed already, moves.json beside guard.glb and library.glb; dlender mesh
         moves.json --glb new.glb --picture new.png:

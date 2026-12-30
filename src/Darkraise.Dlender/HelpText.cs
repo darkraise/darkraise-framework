@@ -148,15 +148,27 @@ internal static class HelpText
         -1: dlender itself failed. It prints nothing; the error lies in the newest file of %LOCALAPPDATA%/dlender/crashes.
         """;
 
+    private static string MeshPageOf(string name) =>
+        PolygonFormat.Names.Contains(name)
+            ? PolygonFormat.PageOf(name)
+            : throw new ArgumentsException(
+                $"the mesh file has no page '{name}'; the nearest is '{Arguments.Nearest(name, [.. PolygonFormat.Names, "all"])}'"
+            );
+
     /// <summary>The text of <c>dlender format</c>: the overview, or the page named.</summary>
     public static string Format(IReadOnlyList<string> names)
     {
+        if (names is [MeshPage, ..])
+            return names.Skip(1).ToArray() switch
+            {
+                [] => PolygonFormat.Overview,
+                ["all"] => PolygonFormat.Page,
+                var pages => string.Join(Environment.NewLine + Environment.NewLine, pages.Select(MeshPageOf)),
+            };
         if (names.Count > 1)
             throw new ArgumentsException("dlender format takes one name at a time");
         if (names.Count == 1)
         {
-            if (names[0] == MeshPage)
-                return PolygonFormat.Page;
             if (!FigureFormat.Names.Contains(names[0]))
                 throw new ArgumentsException(
                     $"there is no page '{names[0]}'; the nearest is '{Arguments.Nearest(names[0], [.. FigureFormat.Names, MeshPage])}'"

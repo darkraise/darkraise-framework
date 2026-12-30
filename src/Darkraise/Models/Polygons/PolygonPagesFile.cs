@@ -102,7 +102,8 @@ internal static partial class PolygonPages
         Keys of a view:
           name           letters, digits, - and _, no two the same: --picture chair.png writes chair-<name>.png
           turn           -360 to 360, how far the viewer has walked round the mesh in degrees: 0, when missing, stands before
-                         it at -y and looks along y, 90 stands at x
+                         it at -y and looks along y, 90 stands at x: the left side of a figure that looks along -y, and
+                         270 its right
           up             -90 to 90, how far up the viewer has climbed in degrees; 0 when missing
           size           16 to 8192, the side of the picture in dots; 512 when missing
           light          "lit", or "flat" for the colours as they are; lit when missing

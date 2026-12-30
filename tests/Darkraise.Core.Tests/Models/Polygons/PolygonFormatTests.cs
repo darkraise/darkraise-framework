@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using Darkraise.Models.Polygons;
 
 namespace Darkraise.Tests.Models.Polygons;
@@ -91,6 +92,48 @@ public sealed class PolygonFormatTests
         Assert.Contains(PolygonFormat.TypedExample, PolygonFormat.PageOf("typing"), StringComparison.Ordinal);
         Assert.Contains(PolygonFormat.MovedExample, PolygonFormat.PageOf("moving"), StringComparison.Ordinal);
         Assert.Contains(PolygonFormat.RigExample, PolygonFormat.PageOf("rig"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheShortPage_HasALineForEveryPage_AndAWholeExample()
+    {
+        string pages = PolygonFormat.Overview[PolygonFormat.Overview.IndexOf("Pages on the file", StringComparison.Ordinal)..];
+        string[] lines = pages.ReplaceLineEndings("\n").Split('\n');
+
+        foreach (string name in PolygonFormat.Names)
+        {
+            string line = Assert.Single(lines, line => line.StartsWith($"  {name} ", StringComparison.Ordinal));
+            Assert.True(line[(name.Length + 2)..].Trim().Length > 10, line);
+        }
+        Assert.Contains(PolygonFormat.ModelExample, PolygonFormat.Overview, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NoPage_IsLongerThanItMayBe()
+    {
+        Assert.True(Bytes(PolygonFormat.Overview) <= 6500, $"the short page has {Bytes(PolygonFormat.Overview)} bytes");
+        foreach (string name in PolygonFormat.Names)
+            Assert.True(Bytes(PolygonFormat.PageOf(name)) <= 7000, $"{name} has {Bytes(PolygonFormat.PageOf(name))} bytes");
+
+        static int Bytes(string page) => Encoding.UTF8.GetByteCount(page.ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public void NoPage_SendsToALineThatStandsOnAnother()
+    {
+        // Each page is read by itself: "above" and "below" have to be on it.
+        foreach (string name in PolygonFormat.Names)
+            Assert.DoesNotContain("as above", PolygonFormat.PageOf(name), StringComparison.Ordinal);
+        Assert.DoesNotContain("see below", PolygonFormat.PageOf("shade"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ThePageOfCheck_ExplainsEveryNumberOfTheFeetAndTheGround()
+    {
+        foreach (
+            string word in (string[])["worstSlide", "worstAt", "strays", "depth", "lift", "lowest", "highest", "stretch", "seam"]
+        )
+            Assert.Contains($"\"{word}\"", PolygonFormat.PageOf("check"), StringComparison.Ordinal);
     }
 
     [Fact]

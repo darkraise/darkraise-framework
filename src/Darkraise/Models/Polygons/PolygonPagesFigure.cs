@@ -22,7 +22,7 @@ internal static partial class PolygonPages
           name           its name
           parent         the name of the bone it hangs on; none when missing
           at             [x, y, z], where its joint is
-          turn           as the turn of a bone; not turned when missing
+          turn           [x, y, z, w], as the turn of a bone on the page file; not turned when missing
         """;
 
     internal const string Cut = """
@@ -59,7 +59,8 @@ internal static partial class PolygonPages
           by             "share", when the weight its corners have on them is over a half on the mean, or "main", when for every
                          corner the bone it goes with most is one of them; share when missing
           materials      names of materials, one of which it has
-          rects          as in cut: all its corners lie in one of them
+          rects          as in cut, [[left, top, right, bottom], …] in shares of the picture from its upper left corner: all
+                         its corners lie in one of them
           without        names of materials that it does not have
         """;
 
@@ -67,7 +68,8 @@ internal static partial class PolygonPages
         Step smooth: gives the mesh new normals, smooth but for an edge where two faces meet at more than an angle. Edges of
         one face, of three, and between faces turned against each other are edges always.
           do             "smooth"
-          angle          0 to 180, as in crease of soften. It has to be there
+          angle          0 to 180, as in crease of soften: an edge stays where two faces meet at more degrees than this. It
+                         has to be there
           over           { "a mark": "both", … }: marks over whose edges all is smooth, whatever the angle: "both" for edges
                          between two marked faces, "either" for those with a marked face on one side at least; none when missing
         """;

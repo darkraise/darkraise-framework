@@ -7,7 +7,7 @@ internal static partial class PolygonPages
         Step clip: gives the mesh a clip of another file, which may be a skeleton alone. Clips come after pose, skeleton and
         weights, which change what a clip stands on; turn, place and bones take the clips along.
           do             "clip"
-          from           the path of a GLB, glTF or FBX file, as that of model
+          from           the path of a GLB, glTF or FBX file, from the folder of this file, as that of model
           clip           which of its clips: its name, or what stands in it behind the last "|". May be missing when there is one
           as             the name it gets here, which no other clip of the mesh has
           way            "as it is": onto the same skeleton. Every bone stands in each frame just where the clip has it.
@@ -37,11 +37,11 @@ internal static partial class PolygonPages
           mirror         true or false: whether the keys, all before "at" 0.5, come once more half a cycle later with left and right
                          exchanged, as in a walk; only with "loop"; false when missing
           keys           2 to 256 poses in the order of their moments, each a key of a pose
-          bones          which bone is what where the names do not tell it, as in step ground
+          bones          which bone is what where the names do not tell it, { "LeftFoot": "bone_17" }, as in step ground
 
         A key of a pose: what one does not name goes on from the key before to the next one that names it. Between two keys nothing
         ever goes past either: a value turns round at its key, coming to rest there, and runs through a key that lies on its way.
-          at             its moment, from 0, the beginning of the clip, to 1, its end
+          at             its moment, from 0, the beginning of the clip, to 1, its end: a share, where views and check have seconds
           hips           [left, back, up], how far the hips are from where they are at rest, in leg lengths: [0, 0, -0.1] is lower
           turn           { "spine": [4, 0, -12], "Head": [0, 0, 10], … }: how many degrees something is turned on top of what it hangs
                          on. The first leans it forwards, the second to its left, the third turns it to its left. "spine" is all of
@@ -60,11 +60,12 @@ internal static partial class PolygonPages
           pitch          by how many degrees its toes point down, or up when negative; 0 when missing. For it the foot rolls
                          over the ball of its toes, or over its heel, and its lowest point stays as high as at says, however
                          long the foot is; the toes themselves stay flat up to 35 degrees. So with the toes up the ankle
-                         ends up behind and above at: a leg is stretched only by a place well beyond its length, up to 1.4.
+                         ends up behind and above at: a leg is stretched only by a place well beyond its length, about 1.4.
+                         Farther is no mistake: the foot goes as far as the leg does, and "notes" tells what is lacking.
                          To pivot a foot that stands, turn it by the third number of its turn beside this
-          under          how far it has come sideways from its place at rest to right under its hip joint, 0 to 1; 0 when
-                         missing, and at counts from there. Figures stand more or less astride: in a run take 1, or the shins
-                         of one that stands wide swing outwards as they are lifted
+          under          how far it has come sideways from its place at rest to right under its hip joint, where that is at rest
+                         and not where hips has moved it, 0 to 1; 0 when missing, and at counts from there. Figures stand more or
+                         less astride: in a run take 1, or the shins of one that stands wide swing outwards as they are lifted
         """;
 
     internal const string Ground = """
@@ -99,16 +100,19 @@ internal static partial class PolygonPages
           do             "check"
           clip           which clip
           speed          how fast the figure walks or runs by it, in metres a second; 0, on the spot, when missing
-        What it says: "loop" is whether the clip ends as it begins, and the bone that jumps most from its end to its beginning;
-        its "seam" is that jump against its steps beside it: 1 is a motion that stops dead there, 0 one that nobody sees. "feet"
-        are the shares of the time each stands, from when to when, and how far it slides while it does: with a speed as a share
-        of that, 0 being none, else as a share of the height; "inTheAir" is the longest time without a standing foot, in
-        seconds. A clip that carries the hips along, as a fall does, is measured by
-        the speed of that; "strays" is always how far a foot gets from where it came down, as a share of the height. "ground" is
-        how deep the lowest sole goes and how high a standing one hangs, as shares of the height, and the lowest and highest the
-        lowest point of the skin gets, in metres. "torn" are the edges of the skin that are drawn out to more than three times
-        their length, at the worst moment, and where; how many are too many depends on the skin, so hold it against another
-        clip of the same figure, such as "use": "slash". Moments are told in seconds, those of keys alone as shares of the clip.
-        Nothing tells that a hand goes through a knee, or that a leg stays bent which was to be straight: only the pictures do.
+        What it says; "ok" of the answer counts nothing of it: "loop" is whether the clip ends as it begins, and the bone that
+        jumps most from its end to its beginning; its "seam" is that jump against its steps beside it: 1 is a motion that stops
+        dead there, 0 one that nobody sees. "feet" are the shares of the time each stands, from when to when, and how far it
+        slides while it does: with a speed as a share of that, 0 being none, else as a share of the height; "worstSlide" is
+        the same for its worst two frames, at "worstAt"; "inTheAir" is the longest time without a standing foot, in
+        seconds. A clip that carries the hips along, as a fall does, is measured by the speed of that; "strays" is always how far
+        a foot gets from where it came down, as a share of the height. "ground" is how deep the lowest sole goes, "depth", and how
+        high a standing one hangs, "lift", as shares of the height, and the "lowest" and "highest" the lowest point of the skin
+        gets, in metres. "torn" are the edges of the skin that are drawn out to more than three times their length, at the worst
+        moment, and where, and "stretch" is how many times its length the worst has; how many are too many depends on the skin, so
+        hold it against another clip of the same figure, such as "use": "slash". Moments are told in seconds, those of keys alone
+        as shares of the clip. Good are "strays" and "depth" up to 0.01, with a speed "slide" up to 0.2, and in a loop "seam" up
+        to 0.9. Nothing tells that a hand goes through a knee, or that a leg stays bent which was to be straight: only the
+        pictures do.
         """;
 }

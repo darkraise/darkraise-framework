@@ -267,6 +267,12 @@ public static class PolygonFormat
         """;
 
     /// <summary>
+    /// The short page: the keys that most files need, a line for each page there is, the usual orders of the steps and
+    /// <see cref="ModelExample"/>.
+    /// </summary>
+    public static string Overview => PolygonPages.Overview;
+
+    /// <summary>
     /// All pages of a mesh file, one after the other: what it is, its keys with their ranges, <see cref="Example"/>,
     /// <see cref="ModelExample"/>, <see cref="GuardExample"/>, <see cref="RigExample"/>,
     /// <see cref="TypedExample"/> and <see cref="MovedExample"/>.

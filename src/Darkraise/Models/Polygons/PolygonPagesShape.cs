@@ -42,7 +42,8 @@ internal static partial class PolygonPages
           rays           1 to 1024, how many leave each corner; 32 when missing
           distance       how far a ray looks, in metres; what is farther away casts no shade. It has to be there
           least          0 to 1, the darkest a colour gets; 0 when missing
-          rounded        true or false, see below; false when missing
+          rounded        true or false, only to match a file that a modelling program made: the page evenNormals tells
+                         what it does; false when missing
         """;
 
     internal const string Reduce = """
@@ -90,7 +91,7 @@ internal static partial class PolygonPages
         The faces come back as triangles, and none that stays is turned over. What a hole is closed with has the UVs,
         colours and material of its rim. The outline of an open sheet is no hole.
           do             "mend"
-          share          as in weld; 0.0005 when missing
+          share          as in weld, how close points are that are joined; 0.0005 when missing
           hole           0 to 64, the most edges round a hole that is closed; 32 when missing
           piece          pieces of so many triangles or fewer go when they end in the open; 16 when missing
         """;

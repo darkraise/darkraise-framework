@@ -539,7 +539,7 @@ public sealed class DlenderMeshTests : IDisposable
     {
         using var output = new StringWriter();
 
-        Assert.Equal(0, DlenderProgram.Run(["format", "mesh"], output, CancellationToken.None));
+        Assert.Equal(0, DlenderProgram.Run(["format", "mesh", "all"], output, CancellationToken.None));
         string page = output.ToString().ReplaceLineEndings("\n");
         string[] examples =
         [
@@ -570,6 +570,24 @@ public sealed class DlenderMeshTests : IDisposable
         Assert.True(code == 0, answer.ToString());
         Assert.Equal(0, answer.GetProperty("openEdges").GetInt32());
         Assert.True(File.Exists(In("new-colour.png")) && File.Exists(In("new-front.png")) && File.Exists(In("new-side.png")));
+    }
+
+    [Fact]
+    public void ThePageOfTheMeshFile_IsShort_AndThoseNamedBehindItFollowInTheirOrder()
+    {
+        Assert.Equal(PolygonFormat.Overview, Page("format", "mesh"));
+        Assert.Equal(PolygonFormat.PageOf("ground"), Page("format", "mesh", "ground"));
+        Assert.Equal(
+            PolygonFormat.PageOf("views") + Environment.NewLine + Environment.NewLine + PolygonFormat.PageOf("animate"),
+            Page("format", "mesh", "views", "animate")
+        );
+
+        static string Page(params string[] args)
+        {
+            using var output = new StringWriter();
+            Assert.Equal(0, DlenderProgram.Run(args, output, CancellationToken.None));
+            return output.ToString()[..^Environment.NewLine.Length];
+        }
     }
 
     [Fact]

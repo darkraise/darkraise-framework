@@ -9,14 +9,62 @@ internal sealed record PolygonPage(string Name, string About, string Text);
 [Experimental("DRMODEL001")]
 internal static partial class PolygonPages
 {
+    // The short page: what most files need, then a line for each page, then the orders and an example.
+    private const string Beginning = """
+        mesh - the file of dlender mesh, in short
+
+        One mesh and what is to be done to it, as JSON, in metres with Z up. The mesh is a finished model or typed by hand; a new
+        object made of simple shapes is less work with dlender build, whose parts file dlender format explains.
+
+        dlender format mesh <page> … prints the pages named, several at once: dlender format mesh animate ground check
+        dlender format mesh all prints every page, 50 KB; the few that a job needs are enough.
+
+        Keys that most files need; the page file has the others:
+          version   1
+          model     the path of a GLB, glTF, FBX or OBJ file, from the folder of this file; or in its place points, sizes, corners
+                    and materials, typed by hand
+          clips     beside model the names of its clips that come along, or ["*"] for all; else they are left out
+          steps     [{ "do": "reduce", "triangles": 6000 }, …], done in this order; without any the mesh is written as it is
+          views     [{ "name": "side", "turn": 90 }, …], the pictures that --picture writes
+        """;
+
+    private const string Orders = """
+        Usual orders of the steps:
+          a mesh typed coarsely      soften, evenNormals, shade, reduce
+          a model that is too heavy  keep, weld with bare, mend, turnOut, reduce, mend, turnOut, unwrap, bake, place
+          a model with bones         bones, pose, mark, soften, reduce, smooth, backs, of these what is needed
+          a figure without bones     skeleton, weights, then pose, soften, reduce
+          an animation               animate or clip, then ground, then check
+        """;
+
+    /// <summary>The short page: a line for each page there is.</summary>
+    internal static string Overview =>
+        $"""
+            {Beginning}
+
+            Pages on the file and on whole jobs; those that begin with "how to" end in a whole example:
+            {Lines(About)}
+
+            Pages of the steps:
+            {Lines(Steps)}
+
+            {Orders}
+
+            Example, chair.json beside chair.glb; dlender mesh chair.json --fbx new.fbx --colour new-colour.png --picture new.png:
+            {PolygonFormat.ModelExample}
+            """;
+
+    private static string Lines(PolygonPage[] pages) =>
+        string.Join(Environment.NewLine, pages.Select(page => $"  {page.Name, -12} {page.About}"));
+
     /// <summary>The file itself, its pictures, and whole jobs.</summary>
     internal static readonly PolygonPage[] About =
     [
         new("file", "a mesh typed by hand: points, materials, layers, marks, nodes, bones, weights and clips", File),
         new("views", "the pictures: from where, how large, in a pose, of the moments of a clip", Views),
-        new("heavy", "how to make a finished model lighter, with new pictures", Heavy),
-        new("change", "how to change a finished model with bones", Change),
-        new("typing", "how to type a clip as poses", Typing),
+        new("heavy", "how to make a finished model lighter, with new pictures of its look", Heavy),
+        new("change", "how to change a finished model that has bones", Change),
+        new("typing", "how to type a clip, an animation, as poses: a kick, a walk, with numbers to begin with", Typing),
         new("moving", "how to move a clip from another figure", Moving),
         new("rig", "how to give a figure bones and weights", Rig),
     ];
