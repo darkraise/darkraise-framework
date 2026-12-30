@@ -541,10 +541,22 @@ public sealed partial class WebPage
         {
             Navigation = NavigationTo(entry, NetworkCacheMode.PreferKept, isUsers: false) with
             {
-                Initiator = page.Identity.Initiator,
+                Initiator = Farther(page.Identity.Initiator, entry),
             },
         };
     }
+
+    // A page does not make the request of another site its own by stepping back to it.
+    private static NetworkInitiator Farther(NetworkInitiator page, HistoryEntry entry) =>
+        entry.Document.Initiator is { } first
+        && WebOrigin.Of(entry.Address) is var there
+        && !WebSite.AreSame(first.Origin, there)
+        && WebSite.AreSame(page.Origin, there)
+            ? first with
+            {
+                IsLocalNetwork = first.IsLocalNetwork && page.IsLocalNetwork,
+            }
+            : page;
 
     // The one way out of the page: the host goes there, opens a window or does nothing.
     private void Leave(WebNavigationEventArgs to, bool isUsers)

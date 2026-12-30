@@ -92,6 +92,23 @@ public sealed class WebLeavingTests
         Assert.Null(network.Requests[^1].Initiator);
     }
 
+    // Else a page of the bank that steps back makes its own request of the form that another site sent there.
+    [Fact]
+    public void A_step_back_does_not_bring_a_page_nearer_than_who_led_there()
+    {
+        FakeNetwork network = new FakeNetwork().Html("https://bank.test/pay", "").Html("https://bank.test/", Script);
+        using NetworkPage page = network.Page();
+        var evil = new NetworkInitiator(WebOrigin.Of("https://evil.test/"), WebOrigin.Of("https://evil.test/"), true);
+        page.Load(new WebNavigation { Address = "https://bank.test/pay", Initiator = evil });
+        page.Load(new WebNavigation { Address = "https://bank.test/" });
+
+        page.Run("history.back()");
+        page.Settle();
+
+        AssertInTheNameOf("https://evil.test", page.Next);
+        Assert.False(page.Next.Initiator!.IsLocalNetwork);
+    }
+
     [Theory]
     [InlineData("l.click()")]
     [InlineData("f.submit()")]

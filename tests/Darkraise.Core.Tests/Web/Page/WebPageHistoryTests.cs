@@ -412,6 +412,26 @@ public sealed class WebPageHistoryTests
     private const string Told2 =
         "<input name=t><script>document.title = document.querySelector('input').value + history.state</script>";
 
+    [Fact]
+    public void A_page_of_another_origin_is_not_shown_at_the_places_of_the_page_before()
+    {
+        FakeNetwork network = Site();
+        using NetworkPage page = network.Page();
+        page.Load(To("/a"));
+        page.Run("history.pushState(1, '', '/a2')");
+        page.Load(To("/b"));
+        network.Give(
+            "https://site.test/a",
+            _ => FakeNetwork.Answer("https://bank.test/", "text/html", "<title>Bank</title>"u8.ToArray())
+        );
+        page.Go(-2);
+        Assert.Equal(("Bank", "https://bank.test/"), (page.View.Title, page.View.Address));
+
+        network.Html("https://site.test/a2", "<title>Second</title>");
+        Assert.NotNull(page.Go(1));
+        Assert.Equal(("Second", "https://site.test/a2"), (page.View.Title, page.View.Address));
+    }
+
     [Theory]
     [InlineData("https://other.test/login?kept")]
     [InlineData("http://site.test/login?kept")]
