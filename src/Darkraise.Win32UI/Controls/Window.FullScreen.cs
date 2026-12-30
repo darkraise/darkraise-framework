@@ -56,8 +56,8 @@ public partial class Window
             return;
         IntPtr style = NativeMethods.GetWindowLongPtrW(Handle, NativeConstants.GWL_STYLE);
         _beforeFullScreen = (placement, style);
-        long frameless = style.ToInt64() & ~(long)(NativeConstants.WS_CAPTION | NativeConstants.WS_THICKFRAME);
-        NativeMethods.SetWindowLongPtrW(Handle, NativeConstants.GWL_STYLE, (IntPtr)frameless);
+        IntPtr frameless = style & ~(nint)(NativeConstants.WS_CAPTION | NativeConstants.WS_THICKFRAME);
+        NativeMethods.SetWindowLongPtrW(Handle, NativeConstants.GWL_STYLE, frameless);
         NativeMethods.SetWindowPos(
             Handle,
             NativeConstants.HWND_TOP,
