@@ -26,8 +26,9 @@ To fix with a failing test each when `feat/webview-browser-net` is merged, unles
    protection of `Secure` cookies and prefixes by name. Refuse it in `Write` and in the import, as Chrome does.
 3. For phase 3: `GetScriptCookies` and `SetScriptCookie` take every page as its own top page. There are no frames yet, so
    nothing reaches it. Before `iframe` is built, both take the `NetworkInitiator`, and a frame of another site gets and
-   sets `SameSite=None` cookies alone.
-4. `AnswerCache`: an answer that was asked for with cookies is found by a request without them. Within one top page's
+   sets `SameSite=None` cookies alone. The cache's partition then also tells whether the page that asks is of the top
+   page's site: else a frame of another site finds an answer that the top page got with its `Lax` or `Strict` cookies.
+4. Done by the wiring lane (cookies are part of `PartitionOf`); check its test at the merge. `AnswerCache`: an answer that was asked for with cookies is found by a request without them. Within one top page's
    partition, a script's `fetch` without credentials could then read what an image request brought with the user's
    cookies. `NetworkRequest.UsesCookies` becomes part of the match, in `Match` and `Store`, before `fetch` is built.
 5. `AnswerCache`, accepted as it is: pages from local files share the partition `null`, as Chrome's `file:` pages share
