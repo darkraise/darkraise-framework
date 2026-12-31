@@ -123,4 +123,37 @@ public sealed class AtomicFileTests
             File.Delete(path);
         }
     }
+
+    [Fact]
+    public void Replace_WithAWriter_WritesTheFile_AndAFailingWriterLeavesTheOldOne()
+    {
+        string path = NewPath();
+        File.WriteAllBytes(path, Old);
+        try
+        {
+            Assert.Throws<InvalidOperationException>(() =>
+                AtomicFile.Replace(
+                    path,
+                    file =>
+                    {
+                        file.Write(New);
+                        throw new InvalidOperationException("halfway");
+                    },
+                    AtomicWriteChannel.Save,
+                    NewScope()
+                )
+            );
+            Assert.Equal(Old, File.ReadAllBytes(path));
+            Assert.Empty(TempsOf(path));
+
+            AtomicFile.Replace(path, file => file.Write(New), AtomicWriteChannel.Save, NewScope());
+
+            Assert.Equal(New, File.ReadAllBytes(path));
+            Assert.Empty(TempsOf(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
 }

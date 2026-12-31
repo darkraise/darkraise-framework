@@ -163,4 +163,53 @@ public sealed class UvPaintingTests
         using PixelBuffer small = TextureImages.Gray(4, 4, (_, _) => 255);
         Assert.Throws<ArgumentException>(() => UvPainting.DilateEdges(texture, small, 1, Ct));
     }
+
+    [Fact]
+    public void A_wrapped_stroke_longer_than_the_texture_paints_its_whole_length()
+    {
+        using PixelBuffer partial = TextureImages.Solid(16, 16, 0, 0, 0);
+        UvPainting.Stroke(partial, new Vector2(0.5f, 0.5f), new Vector2(1.2f, 0.5f), 2f, Red, hardness: 1f, wrap: true);
+        foreach (int x in Enumerable.Range(0, 16).Except([5, 6])) // where the round ends of the stroke meet
+            Assert.Equal(255, TextureImages.At(partial, x, 8).R);
+        Assert.Equal((0, 0, 0, 255), TextureImages.At(partial, 8, 2));
+
+        using PixelBuffer full = TextureImages.Solid(16, 16, 0, 0, 0);
+        RectI dirty = UvPainting.Stroke(
+            full,
+            new Vector2(1.1f, 0.5f),
+            new Vector2(2.05f, 0.5f),
+            2f,
+            Red,
+            hardness: 1f,
+            wrap: true
+        );
+        for (int x = 0; x < 16; x++)
+            Assert.Equal(255, TextureImages.At(full, x, 8).R);
+        Assert.Equal((0, 16), (dirty.X, dirty.Width));
+
+        using PixelBuffer down = TextureImages.Solid(16, 16, 0, 0, 0);
+        UvPainting.Stroke(down, new Vector2(0.5f, -1.4f), new Vector2(0.5f, 0.1f), 2f, Red, hardness: 1f, wrap: true);
+        for (int y = 0; y < 16; y++)
+            Assert.Equal(255, TextureImages.At(down, 8, y).R);
+    }
+
+    [Fact]
+    public void A_wrapped_stroke_that_crosses_itself_is_painted_once()
+    {
+        using PixelBuffer texture = TextureImages.Solid(16, 16, 0, 0, 0);
+
+        UvPainting.Stroke(
+            texture,
+            new Vector2(0f, 0.5f),
+            new Vector2(3f, 0.5f),
+            2f,
+            Red,
+            hardness: 1f,
+            opacity: 0.5f,
+            wrap: true
+        );
+
+        for (int x = 0; x < 16; x++)
+            Assert.InRange(TextureImages.At(texture, x, 8).R, 127, 128);
+    }
 }

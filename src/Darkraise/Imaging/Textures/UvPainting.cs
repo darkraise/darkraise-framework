@@ -100,21 +100,7 @@ public static class UvPainting
         int right = (int)MathF.Ceiling(MathF.Max(ax, bx) + reach);
         int top = (int)MathF.Floor(MathF.Min(ay, by) - reach);
         int bottom = (int)MathF.Ceiling(MathF.Max(ay, by) + reach);
-        if (wrap)
-        {
-            // More than one period would paint a pixel twice; one period covers every pixel the stroke can reach.
-            if (right - left > width)
-            {
-                left = 0;
-                right = width;
-            }
-            if (bottom - top > height)
-            {
-                top = 0;
-                bottom = height;
-            }
-        }
-        else
+        if (!wrap)
         {
             left = Math.Max(left, 0);
             top = Math.Max(top, 0);
@@ -124,6 +110,8 @@ public static class UvPainting
         if (right <= left || bottom <= top)
             return default;
 
+        int spanX = Math.Min(right - left, width);
+        int spanY = Math.Min(bottom - top, height);
         float strength = opacity * (color.A / 255f);
         if (strength > 0f)
         {
@@ -131,25 +119,38 @@ public static class UvPainting
             int pixelBytes = format.BytesPerPixel(0);
             Span<byte> paint = stackalloc byte[4];
             int channels = PaintOf(format, color, paint, out int alphaAt);
-            for (int y = top; y < bottom; y++)
+            // A stroke longer than the texture passes the same pixel more than once; the pixel takes its strongest
+            // coverage and is painted once.
+            float[] amounts = new float[spanX];
+            for (int line = 0; line < spanY; line++)
             {
-                Span<byte> row = texture.GetRow(0, TexturePixels.Wrap(y, height));
-                for (int x = left; x < right; x++)
+                Array.Clear(amounts);
+                for (int y = top + line; y < bottom; y += height)
                 {
-                    float amount = brush.Coverage(x + 0.5f, y + 0.5f);
-                    if (amount <= 0f)
+                    var (from, to) = brush.Across(y + 0.5f, reach);
+                    int end = Math.Min(right, (int)MathF.Ceiling(to));
+                    for (int x = Math.Max(left, (int)MathF.Floor(from)); x < end; x++)
+                    {
+                        ref float amount = ref amounts[(x - left) % width];
+                        amount = MathF.Max(amount, brush.Coverage(x + 0.5f, y + 0.5f));
+                    }
+                }
+                Span<byte> row = texture.GetRow(0, TexturePixels.Wrap(top + line, height));
+                for (int i = 0; i < spanX; i++)
+                {
+                    if (amounts[i] <= 0f)
                         continue;
-                    Span<byte> pixel = row.Slice(TexturePixels.Wrap(x, width) * pixelBytes, pixelBytes);
-                    Blend(pixel, paint, channels, alphaAt, amount);
+                    Span<byte> pixel = row.Slice(TexturePixels.Wrap(left + i, width) * pixelBytes, pixelBytes);
+                    Blend(pixel, paint, channels, alphaAt, amounts[i]);
                 }
             }
         }
 
         int rectX = TexturePixels.Wrap(left, width);
         int rectY = TexturePixels.Wrap(top, height);
-        bool splitX = rectX + (right - left) > width;
-        bool splitY = rectY + (bottom - top) > height;
-        return new RectI(splitX ? 0 : rectX, splitY ? 0 : rectY, splitX ? width : right - left, splitY ? height : bottom - top);
+        bool splitX = rectX + spanX > width;
+        bool splitY = rectY + spanY > height;
+        return new RectI(splitX ? 0 : rectX, splitY ? 0 : rectY, splitX ? width : spanX, splitY ? height : spanY);
     }
 
     /// <summary>
@@ -350,6 +351,25 @@ public static class UvPainting
         private readonly float _lengthSquared = ((bx - ax) * (bx - ax)) + ((by - ay) * (by - ay));
         private readonly float _band = MathF.Max(radius * (1f - hardness), 1f);
         private readonly float _start = radius * (1f - hardness) >= 1f ? radius * hardness : radius - 0.5f;
+
+        // Where on the line at y the brush can reach; empty when it does not come near it.
+        public (float From, float To) Across(float y, float reach)
+        {
+            float start = 0f;
+            float end = 1f;
+            if (_dy != 0f)
+            {
+                float a = (y - reach - ay) / _dy;
+                float b = (y + reach - ay) / _dy;
+                start = MathF.Max(start, MathF.Min(a, b));
+                end = MathF.Min(end, MathF.Max(a, b));
+            }
+            if (start > end)
+                return default;
+            float x0 = ax + (start * _dx);
+            float x1 = ax + (end * _dx);
+            return (MathF.Min(x0, x1) - reach, MathF.Max(x0, x1) + reach);
+        }
 
         public float Coverage(float x, float y)
         {

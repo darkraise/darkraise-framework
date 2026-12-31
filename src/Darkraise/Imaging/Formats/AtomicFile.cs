@@ -43,7 +43,30 @@ internal static class AtomicFile
     // faultScope identifies WHICH writer this is (an engine session, a recovery document), so an armed fault
     // can be narrowed past the channel to one of them. Channels stop subsystems colliding; the scope stops
     // two engines on the same channel colliding. Null means "unscoped", which every armed fault still matches.
-    public static void Replace(string finalPath, ReadOnlySpan<byte> bytes, AtomicWriteChannel channel, string? faultScope = null)
+    public static void Replace(
+        string finalPath,
+        ReadOnlySpan<byte> bytes,
+        AtomicWriteChannel channel,
+        string? faultScope = null
+    ) => Replace(finalPath, bytes, static (file, content) => file.Write(content), bytes.Length, channel, faultScope);
+
+    // For content too large to build in memory first: `write` streams it into the temporary file, which can seek.
+    // An exception it throws leaves the destination as it was.
+    public static void Replace(string finalPath, Action<Stream> write, AtomicWriteChannel channel, string? faultScope = null)
+    {
+        ArgumentNullException.ThrowIfNull(write);
+        Replace(finalPath, write, static (file, action) => action(file), 0, channel, faultScope);
+    }
+
+    private static void Replace<TContent>(
+        string finalPath,
+        TContent content,
+        Action<FileStream, TContent> write,
+        long neededBytes,
+        AtomicWriteChannel channel,
+        string? faultScope
+    )
+        where TContent : allows ref struct
     {
         ArgumentNullException.ThrowIfNull(finalPath);
         ArgumentNullException.ThrowIfNull(channel);
@@ -53,7 +76,7 @@ internal static class AtomicFile
 
         try
         {
-            WriteTemp(tmp, bytes, channel, faultScope);
+            WriteTemp(tmp, content, write, ref neededBytes, channel, faultScope);
             VerificationHooks.Checkpoint(channel.TempWritten);
             VerificationHooks.Checkpoint(channel.PreRename);
             Rename(tmp, fullPath);
@@ -61,11 +84,20 @@ internal static class AtomicFile
         catch (Exception ex)
         {
             SafeDelete(tmp);
-            throw Translate(ex, fullPath, bytes.Length);
+            throw Translate(ex, fullPath, neededBytes);
         }
     }
 
-    private static void WriteTemp(string tmp, ReadOnlySpan<byte> bytes, AtomicWriteChannel channel, string? faultScope)
+    // neededBytes grows to what was written when the content's size was not known before.
+    private static void WriteTemp<TContent>(
+        string tmp,
+        TContent content,
+        Action<FileStream, TContent> write,
+        ref long neededBytes,
+        AtomicWriteChannel channel,
+        string? faultScope
+    )
+        where TContent : allows ref struct
     {
         using var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         // Per-channel fault id. Distinct from doc-01's ScratchFile "scratch.write" for the same reason it
@@ -74,7 +106,14 @@ internal static class AtomicFile
         // a lost hit on the other).
         if (VerificationHooks.FaultPoint(channel.TempWrite, faultScope, out int err))
             throw new IOException($"Injected {channel.TempWrite} fault", IoErrors.ToHResult(err));
-        fs.Write(bytes);
+        try
+        {
+            write(fs, content);
+        }
+        finally
+        {
+            neededBytes = Math.Max(neededBytes, fs.Position);
+        }
         fs.Flush(flushToDisk: true); // FlushFileBuffers: bytes are physically committed before the checkpoint
     }
 

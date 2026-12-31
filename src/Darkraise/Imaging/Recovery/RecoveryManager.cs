@@ -503,14 +503,17 @@ public sealed class RecoveryManager : IDisposable
     // resolve against a live revision instead of failing on one the teardown has already released. Marking the document closing first stops any
     // not-yet-started snapshot from re-creating the state released here; a queued-but-unstarted snapshot
     // does not hold the gate, so acquiring it never blocks on work that will not run.
-    internal void PrepareForClose(DocumentId id)
+    // discardStore is false when the engine closes the documents left open at its own shutdown: nobody decided
+    // about their unsaved work, so the store stays for the next start to offer.
+    internal void PrepareForClose(DocumentId id, bool discardStore)
     {
         _closing[id] = 0;
         object gate = GateFor(id);
         Monitor.Enter(gate);
         try
         {
-            _stores.TryRemove(id, out _);
+            if (_stores.TryRemove(id, out var store) && discardStore)
+                TryDelete(store);
             if (_lastSnapshotted.TryRemove(id, out var last))
                 last.Release();
             ReleaseHostStore(id);
@@ -520,6 +523,18 @@ public sealed class RecoveryManager : IDisposable
             Monitor.Exit(gate);
         }
         _docGates.TryRemove(id, out _);
+    }
+
+    private static void TryDelete(Recovery.RecoveryStore store)
+    {
+        try
+        {
+            store.Delete();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The close must go on; what is left of the store ages out in the hygiene sweep.
+        }
     }
 
     private void ReleaseDocumentState(DocumentId id)

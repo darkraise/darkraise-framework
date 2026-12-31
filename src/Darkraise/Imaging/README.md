@@ -53,6 +53,10 @@ calls `ImagingProcess.Configure(name)` once at start-up, before anything can mar
 darkfoto configures `darkfoto`, so its users' files stay where they were. The `.dfp` mime type,
 `application/x-darkfoto`, is format and does not change.
 
+**Autosave and closing.** `DocumentManager.CloseAsync` gives up the document's unsaved work, so it deletes the
+document's autosaved recovery data. A document still open when the engine is disposed, or when the process dies,
+keeps it, and the next start's `RecoveryManager.ScanAsync` offers it.
+
 darkfoto's design documents remain its design record: `docs/design/` in the darkfoto repository.
 
 ## Codecs
