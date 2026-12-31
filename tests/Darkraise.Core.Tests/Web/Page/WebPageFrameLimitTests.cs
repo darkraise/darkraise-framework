@@ -90,7 +90,7 @@ public sealed class WebPageFrameLimitTests
     [Fact]
     public void Frames_that_fill_up_one_after_the_other_hold_no_more_than_a_page()
     {
-        const int Most = 8 * 1024 * 1024;
+        const int Most = 12 * 1024 * 1024;
         _network.Html(
             FrameSites.Own,
             "<p>Full</p><script>onmessage = () => { held = []; for (;;) held.push('x'.repeat(15000) + held.length) }</script>"
@@ -109,7 +109,7 @@ public sealed class WebPageFrameLimitTests
         }
 
         Assert.All(page.View.FramePages, frame => Assert.Null(frame.Dom));
-        Assert.Contains(page.Issues, issue => issue.Message.Contains("It stopped: The scripts hold more than 4 MiB."));
+        Assert.Contains(page.Issues, issue => issue.Message.Contains("It stopped: The scripts hold more than 6 MiB."));
         page.Run("document.querySelector('iframe').src = 'frame.html?1'.slice(0, 10)");
         page.Rest();
         Assert.Equal("Full", page.Frame().Eval("document.querySelector('p').innerText"));

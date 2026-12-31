@@ -659,9 +659,9 @@ internal sealed class NumberFormatOptions
         else
         {
             symbol = CurrencyDisplay == "code" ? Currency! : shapes.SymbolOf(Currency!, CurrencyDisplay == "narrowSymbol");
-            // What stands between a symbol and the digits depends on the symbol's side to them.
+            // What stands between a symbol and the digits depends on the symbol's side to them; NaN and infinity have none.
             bool isBefore = shapes.Money[0].IndexOf(LocaleShapes.First) < shapes.Money[0].IndexOf(LocaleShapes.Second);
-            bool isWord = char.IsLetter(isBefore ? symbol[^1] : symbol[0]);
+            bool isWord = char.IsLetter(isBefore ? symbol[^1] : symbol[0]) && char.IsDigit(isBefore ? body[0] : body[^1]);
             int kind =
                 !minus && !plus ? 0
                 : minus && CurrencySign == "accounting" ? 2

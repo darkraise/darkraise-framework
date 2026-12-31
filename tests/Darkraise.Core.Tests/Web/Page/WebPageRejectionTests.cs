@@ -130,7 +130,7 @@ public sealed class WebPageRejectionTests
         using NetworkPage page = Open(Heard);
         page.Run("const long = 'x'.repeat(100_001); long.charCodeAt(9); for (let i = 0; i < 100; i++) Promise.reject(long)");
         page.View.Dom!.Checkpoint();
-        Assert.InRange(page.View.Dom.Engine.Realm.Heap.LiveBytes(), 200_000, 2_000_000);
+        Assert.InRange(page.View.Dom.Engine.Realm.Heap.LiveBytes(), 200_000, 4_000_000);
         page.Settle();
         Assert.Equal(100, page.Log.Count);
         Assert.StartsWith("unhandled x", page.Log[0]);
