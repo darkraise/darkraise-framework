@@ -12,7 +12,8 @@ public abstract record LayerEffect
 {
     /// <summary>
     /// The largest size, distance or width of an effect, in document pixels. A tile is rendered with everything that
-    /// reaches into it, so the work and the memory of one tile grow with the square of these.
+    /// reaches into it, so the work and the memory of one tile grow with the square of these: at most about half a
+    /// second and a hundred megabytes for one effect.
     /// </summary>
     public const double MaxLengthPx = 1_000;
 

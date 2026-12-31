@@ -3,6 +3,7 @@ using Darkraise.AotTests.Simd;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Effects;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 
@@ -26,6 +27,23 @@ internal static partial class SimdChecks
         checks.Add(new(CompositingModule, "simd CompositeKernels.OverNormal8", c => CompositeOverSource(c, wide: false)));
         checks.Add(new(CompositingModule, "simd CompositeKernels.OverNormal16", c => CompositeOverSource(c, wide: true)));
         checks.Add(new(CompositingModule, "simd CompositeKernels.OverNormalUniform", CompositeOverUniform));
+        checks.Add(new(CompositingModule, "simd LayerEffectRenderer.AddPair", EffectAddPair));
+    }
+
+    private static void EffectAddPair(CheckContext context)
+    {
+        Random random = context.Random(75);
+        for (int length = 0; length <= 34; length++)
+            foreach (bool both in new[] { false, true })
+            {
+                uint weight = (uint)random.Next(65537);
+                uint[] sums = SimdHarness.Integers<uint>(random, length);
+                ushort[] first = SimdHarness.Integers<ushort>(random, length);
+                ushort[] second = SimdHarness.Integers<ushort>(random, length);
+                uint[] expected = [.. sums.Select((sum, i) => unchecked(sum + ((first[i] + (both ? second[i] : 0u)) * weight)))];
+                LayerEffectRenderer.AddPair(sums, first, both ? second : [], weight);
+                context.Require(sums.AsSpan().SequenceEqual(expected), $"LayerEffectRenderer.AddPair: {length} sums differ");
+            }
     }
 
     private static void CompositeQuantize(CheckContext context)
