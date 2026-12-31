@@ -1,6 +1,3 @@
-using System.Diagnostics;
-using Darkraise.Css;
-using Darkraise.Tests.Layout;
 using Darkraise.Tests.Web.Images;
 using Darkraise.Web;
 using Darkraise.Web.Networking;
@@ -46,7 +43,7 @@ public sealed class WebPageOverNetworkTests
                 },
             tls: true
         );
-        using var page = new Opened(sites);
+        using var page = new OpenedPage(sites);
 
         WebLoadResult result = page.Load("http://old.example/");
 
@@ -83,7 +80,7 @@ public sealed class WebPageOverNetworkTests
                 },
             tls: true
         );
-        using var page = new Opened(sites);
+        using var page = new OpenedPage(sites);
         page.Load("https://www.shop.example/");
 
         page.View.Dom!.Engine.Evaluate(
@@ -158,7 +155,7 @@ public sealed class WebPageOverNetworkTests
                 },
             tls: true
         );
-        using var page = new Opened(sites);
+        using var page = new OpenedPage(sites);
         page.Load("https://www.shop.example/");
         page.RunUntil(() => page.View.IsComplete);
 
@@ -194,7 +191,7 @@ public sealed class WebPageOverNetworkTests
                     ? PageSites.Reply(status, "", "Location: /done")
                     : PageSites.Reply(200, "<title>Done</title>", Html)
         );
-        using var page = new Opened(sites);
+        using var page = new OpenedPage(sites);
         page.Host.AllowsResend = true;
 
         page.Load(
@@ -219,7 +216,7 @@ public sealed class WebPageOverNetworkTests
             "shop.example",
             ask => PageSites.Reply(200, $"<title>{ask.Method} {ask.Body}</title>", Html, "Cache-Control: max-age=600")
         );
-        using var page = new Opened(sites);
+        using var page = new OpenedPage(sites);
 
         page.Load("http://shop.example/cart");
         page.Load(
@@ -242,7 +239,7 @@ public sealed class WebPageOverNetworkTests
         await using var sites = new PageSites();
         sites.Serve("news.example", _ => PageSites.Reply(200, "<img src=http://router.example/a.png>", Html));
         sites.Serve("router.example", _ => PageSites.Reply(200, "secret"), address: "192.168.0.1");
-        using var page = new Opened(sites);
+        using var page = new OpenedPage(sites);
 
         page.Load("http://news.example/");
         page.RunUntil(() => page.View.Report.Items.Count > 0);
@@ -256,57 +253,12 @@ public sealed class WebPageOverNetworkTests
     {
         await using var sites = new PageSites();
         sites.Serve("news.example", _ => PageSites.Reply(200, "<title>News</title>", Html));
-        using var page = new Opened(sites);
+        using var page = new OpenedPage(sites);
         page.Load("http://news.example/");
 
         WebLoadResult result = page.Load("http://nowhere.example/");
 
         Assert.Equal((false, NetworkFailure.HostNotFound), (result.IsLoaded, result.NetworkFailure));
         Assert.Equal(("News", "http://news.example/"), (page.View.Title, page.View.Address));
-    }
-
-    // The page's thread is the test's; answers come from others, so it runs the host until what it waits for is there.
-    private sealed class Opened : IDisposable
-    {
-        internal Opened(PageSites sites) =>
-            View = WebPage.Create(
-                new WebPageOptions
-                {
-                    TextMeasurer = WebUnitLayout.Measurer(),
-                    Network = sites.Network,
-                    Media = new CssMedia { ViewportWidth = 800, ViewportHeight = 600 },
-                },
-                Host
-            );
-
-        internal ManualWebHost Host { get; } = new();
-
-        internal WebPage View { get; }
-
-        internal WebLoadResult Load(string address) => Load(new WebNavigation { Address = address });
-
-        internal WebLoadResult Load(WebNavigation navigation) => RunUntilDone(View.LoadAsync(navigation));
-
-        internal WebLoadResult RunUntilDone(Task<WebLoadResult> load)
-        {
-            RunUntil(() => load.IsCompleted);
-            return load.GetAwaiter().GetResult();
-        }
-
-        internal void RunUntil(Func<bool> isSo)
-        {
-            long start = Stopwatch.GetTimestamp();
-            while (!isSo())
-            {
-                Assert.True(Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(20), "It did not happen in 20 seconds.");
-                Thread.Sleep(1);
-                Host.RunUntilIdle();
-                View.Update();
-            }
-        }
-
-        internal string? Eval(string source) => View.Dom!.Engine.Evaluate(source).Value.ToString();
-
-        public void Dispose() => View.Dispose();
     }
 }

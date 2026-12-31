@@ -17,6 +17,8 @@ namespace Darkraise.Tests.Web.Networking;
 //   sites.Serve("router.example", ..., address: "192.168.0.1")
 //   sites.Names["wiki.example"] = [...]                                    other addresses; what nobody serves refuses
 //   sites.Network, sites.GetAsync("http://wiki.example/a")                 the network is made at the first use
+//   sites.Hold("wiki.example/a.css"), sites.LetGo(...)                     an answer that comes when the test says so
+//   sites.Restart()                                                       another network for the same servers
 //   sites.Asked, sites.Dialed                                              the requests in their order; the addresses tried
 internal sealed class PageSites : IAsyncDisposable
 {
@@ -30,6 +32,8 @@ internal sealed class PageSites : IAsyncDisposable
     public ConcurrentQueue<IPEndPoint> Dialed { get; } = new();
 
     public PageNetworkOptions Options { get; } = new();
+
+    private readonly ConcurrentDictionary<string, TaskCompletionSource> _held = new();
 
     public TimeProvider Time { get; init; } = TimeProvider.System;
 
@@ -95,6 +99,8 @@ internal sealed class PageSites : IAsyncDisposable
                 {
                     var ask = new PageAsk(host, head, Encoding.UTF8.GetString(await connection.ReadBodyAsync(head)));
                     Asked.Enqueue(ask);
+                    if (_held.TryGetValue(host + ask.Target, out TaskCompletionSource? gate))
+                        await gate.Task;
                     await connection.SendAsync(answer(ask));
                 }
             },
@@ -121,6 +127,17 @@ internal sealed class PageSites : IAsyncDisposable
         return server;
     }
 
+    // The browser ends and starts again: another network, with the same servers.
+    public void Restart()
+    {
+        _network?.Dispose();
+        _network = null;
+    }
+
+    public void Hold(string place) => _held[place] = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public void LetGo(string place) => _held[place].TrySetResult();
+
     public Task<NetworkResponse> GetAsync(string address, NetworkInitiator? page = null, CancellationToken token = default) =>
         Network.SendAsync(
             new NetworkRequest
@@ -135,6 +152,8 @@ internal sealed class PageSites : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _network?.Dispose();
+        foreach (TaskCompletionSource gate in _held.Values)
+            gate.TrySetResult();
         foreach (LoopbackServer server in _servers.Values)
             await server.DisposeAsync();
     }
