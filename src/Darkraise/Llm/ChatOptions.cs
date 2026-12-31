@@ -41,7 +41,7 @@ public sealed record ChatOptions
     /// <summary>Asks for a readable summary of the reasoning where the provider gives one only on request.</summary>
     public bool ShowReasoning { get; init; }
 
-    /// <summary>The tools the model may call. <c>ChatSession</c> runs them; a client only reports the calls.</summary>
+    /// <summary>The tools the model may call. <see cref="ChatSession"/> runs them; a client only reports the calls.</summary>
     public IReadOnlyList<ChatTool> Tools { get; init; } = [];
 
     /// <summary>Whether the model has to call a tool; null leaves it to the model.</summary>

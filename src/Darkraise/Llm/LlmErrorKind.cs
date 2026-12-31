@@ -54,6 +54,6 @@ public enum LlmErrorKind
     /// <summary>The answer is not the JSON that was asked for.</summary>
     InvalidOutput,
 
-    /// <summary>A <c>ChatSession</c> reached its limit of tool rounds or calls.</summary>
+    /// <summary>A <see cref="ChatSession"/> reached its limit of tool rounds or calls.</summary>
     ToolLimit,
 }

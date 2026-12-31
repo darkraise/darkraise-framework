@@ -6,6 +6,24 @@ namespace Darkraise.Llm;
 /// <summary>An answer, or why there is none.</summary>
 public class ChatResponse
 {
+    /// <summary>An answer whose members the client sets.</summary>
+    public ChatResponse() { }
+
+    /// <summary>A copy of another answer, of which some members are then set anew.</summary>
+    internal ChatResponse(ChatResponse other)
+    {
+        Message = other.Message;
+        FinishReason = other.FinishReason;
+        RawFinishReason = other.RawFinishReason;
+        Usage = other.Usage;
+        Model = other.Model;
+        RequestId = other.RequestId;
+        Error = other.Error;
+        Warnings = other.Warnings;
+        Headers = other.Headers;
+        Raw = other.Raw;
+    }
+
     /// <summary>Whether there is an answer. One that was cut off is an answer too: see <see cref="FinishReason"/>.</summary>
     [MemberNotNullWhen(true, nameof(Message))]
     [MemberNotNullWhen(false, nameof(Error))]
@@ -51,6 +69,13 @@ public class ChatResponse
 /// <summary>An answer read as a <typeparamref name="T"/>.</summary>
 public sealed class ChatResponse<T> : ChatResponse
 {
+    /// <summary>An answer whose members the client sets.</summary>
+    public ChatResponse() { }
+
+    /// <summary>A copy of an answer, without a value yet.</summary>
+    internal ChatResponse(ChatResponse other)
+        : base(other) { }
+
     /// <inheritdoc/>
     [MemberNotNullWhen(true, nameof(Value))]
     public override bool IsSuccessful => base.IsSuccessful;

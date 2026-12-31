@@ -18,6 +18,12 @@ public sealed record TokenUsage
     /// <summary>The part of <see cref="OutputTokens"/> that was reasoning; 0 when the provider does not say.</summary>
     public long ReasoningTokens { get; init; }
 
+    /// <summary>Adds two usages of which either may be unknown.</summary>
+    internal static TokenUsage? Sum(TokenUsage? left, TokenUsage? right) =>
+        left is null ? right
+        : right is null ? left
+        : left + right;
+
     /// <summary>Adds two usages.</summary>
     public static TokenUsage operator +(TokenUsage left, TokenUsage right)
     {
