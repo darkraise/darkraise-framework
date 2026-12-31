@@ -316,10 +316,7 @@ internal sealed partial class DomBindings
         foreach (PropertyKey member in members)
             if (!member.IsSymbol)
                 StorageMembers.Add(member.Name);
-        _localStorage = new DomStorage(p, this, isSession: false);
-        Realm.GlobalObject.Add("localStorage", _localStorage.AsValue(), PropertyFlags.Enumerable);
-        var session = new DomStorage(p, this, isSession: true);
-        Realm.GlobalObject.Add("sessionStorage", session.AsValue(), PropertyFlags.Enumerable);
+        AddStorages(p);
     }
 
     private static DomStorage StorageThis(JsValue self) =>
@@ -428,7 +425,7 @@ internal sealed class DomStorage(JsObject prototype, DomBindings dom, bool isSes
     // Null until a script uses it: only then is it read from where it is kept.
     private StorageArea? _used;
 
-    public StorageArea Area => _used = dom.Page.StorageOf(isSession);
+    public StorageArea Area => _used = dom.Page.StorageOf(isSession)!;
 
     public void SetItem(Realm realm, string key, string value, string failed)
     {

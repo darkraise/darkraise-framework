@@ -206,9 +206,11 @@ deep; the others are an empty box and an item of the report.
 - **Time and memory** - The frames of a window have together what the scripts of one page have: past it they are held, and the one that took the
   most is stopped, with a sentence in its box. One update gives them a quarter of `LayoutTimeout`, the next goes on with the others. Their scripts
   hold together at most `ScriptLimits.MaxLiveBytes`, one of them half of that; a layout has half the time, and pictures a sixteenth of the memory.
+  Their documents hold together the nodes and the markup that one page may (1,000,000 nodes): a frame that finds nothing left says so in its box. Markup that a page gives a
+  frame is read one frame after the other, and after a tenth of a second the window has its turn.
 - **Input** - The pointer is a frame's when it is over its content box, and until the button is up when that went down there. Wheel and scroll keys that a
   frame does not use scroll the page around it. Tab goes through a frame. `FocusedField`, `SelectedText`, `Cursor`, `HoveredLink` and `HoveredTitle` are the frame's where
-  it has the focus or the pointer. The host's field editor lies over a frame's field only where the whole field is seen. `Find` looks into every frame that has a box, after
+  it has the focus or the pointer. The host's field editor lies over a frame's field only where the whole field is seen, and the list of a `select` opens only there. `Find` looks into every frame that has a box, after
   the page around it, and shows a match in all pages around it.
 - **Windows** - Pages know each other's windows by `contentWindow`, `parent`, `top` and `window[name]`, whatever their origins: `postMessage` with the origin checked,
   `closed`, `length`, `location` to be set, and nothing else (a `SecurityError`). A message takes the ports of a `MessageChannel` along (below). `contentDocument` is null also for a page of the same origin. 1,000 messages or 64 MiB
@@ -228,7 +230,7 @@ What a frame may do beyond its box is decided in `WebPage.FrameRights.cs`:
 | `print()`, asking to send a form again | never |
 | The focus | when it has it already, after an act in it, or of the window's origin |
 | Cookies | with the page of the window in mind (`NetworkInitiator`): of another site only `SameSite=None` |
-| Storage and cache | apart for each site of the window; none that lasts in an opaque origin |
+| Storage and cache | apart for each site of the window, the cache also for each site that is framed; `localStorage`, `sessionStorage` and `document.cookie` throw a `SecurityError` in an opaque origin |
 | Files of this computer | never in a page of the web |
 | The local network | never from a page of the internet, as for its other requests |
 | Its server's say | `X-Frame-Options`, or `frame-ancestors` of a Content-Security-Policy, for every page around it |
@@ -558,7 +560,8 @@ entry of another document asks the host for it. Going past either end does nothi
 `MessageChannel` makes two `MessagePort`s (`DomBindings.Messages.cs`): what is posted to one comes to the other as a copy, each message in a
 task of its own, once that has an `onmessage` or was started. A port that is named to go along with a message belongs to the window that gets
 it, with the messages that wait for it. Of an `ArrayBuffer` named so a copy goes, and the sender keeps its own; no other object can be named.
-What waits counts to the page's heap; from another page at most 1,000 messages or 64 MiB wait at a port.
+What waits counts to the page's heap, with what waits in the ports that a message has with it; from another page at most 1,000 messages or 64 MiB wait at a port.
+Ports lie at most 16 deep in the messages of other ports, and never in themselves: such a message is left out.
 
 `URL` and `URLSearchParams` read addresses as links do (`WebAddress`). `AbortSignal` has
 `abort`, `any` and `timeout`, and a listener takes a `signal`.
@@ -619,12 +622,12 @@ into its popover. One whose `popover` attribute changes while it is open closes 
 An `on<event>` attribute is compiled when its handler is first asked for, with the element, its form and the document
 in scope; an error stands at its element. An attribute of an event outside the DOM surface never runs and is reported.
 
-`localStorage` and `sessionStorage` hold 5 MiB of UTF-16 text each (`QuotaExceededError` past it). `sessionStorage` is the
-`WebPage`'s own, by origin, and lasts as long as it. `localStorage` of a web page is in the `WebStorage` of
-`WebPageOptions.Storage`, one object for all pages of a program: an area for each site of the top page and origin, 50 MiB in all,
-where the area that no page shown uses and that is unused for longest goes first. Each change goes to the storage's
+`localStorage` and `sessionStorage` hold 5 Mi characters each (`QuotaExceededError` past it), as in Chrome. `sessionStorage` is the
+window's, shared with its frames of the same origin, and lasts as long as the `WebPage`. `localStorage` of a web page is in the `WebStorage` of
+`WebPageOptions.Storage`, one object for all pages of a program: an area for each site of the top page and origin, 20 MiB for a site and
+50 MiB in all. The site that has the most gives room, by the area that no page shown uses and that is unused for longest. Each change goes to the storage's
 `IWebStorageKeeper`, if it has one, which writes it later, and to the other pages of the same site and origin as a `storage`
-event, in a turn of their own. Without a `WebStorage`, and always for a page file, `localStorage` too is the `WebPage`'s own.
+event, in a turn of their own. Changes of `sessionStorage` are told in the window alone. Without a `WebStorage`, and always for a page file, `localStorage` too is the `WebPage`'s own.
 Leaving the page (`location`, `click()` on a link) and
 `navigator.clipboard.writeText` or `execCommand('copy')` need user activation: a button pressed or released or a key
 other than Escape and the modifiers in the last five seconds. The page is left when the script and the input it runs
@@ -811,7 +814,7 @@ where the script hears of it in a task of its own (`DomBindings.Fetch.cs`, `DomX
 script that takes it as a stream, up to `WebLimits.MaxResourceBytes` for one that is read whole, and its request ends when the
 answer is collected. 64 run at once (`WebLimits.MaxScriptRequests`) and 4,096 wait. One may take 30 minutes
 (`WebLimits.ScriptRequestTimeout`), unless the script goes on reading a stream. All end with the page or its scripts, but a
-beacon and a request with `keepalive`, which have 64 KiB of body together and 30 seconds after the page is gone. A script
+beacon and a request with `keepalive`, which are at most 64 in a window with 64 KiB of body together, its frames included, and have 30 seconds after the page is gone. A script
 learns that a request failed and never why; the report has the reason and the address without its user, query and fragment.
 
 A synchronous `XMLHttpRequest` fails with a `NetworkError`, because nothing here waits for the network. A stream that is sent

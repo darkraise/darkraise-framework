@@ -224,6 +224,8 @@ internal sealed partial class DomBindings
         if (Page.Requests is { } requests)
             tracer.Add(requests.HeldBytes);
         tracer.Visit(_selectionObject);
+        tracer.Visit(_localStorage);
+        tracer.Visit(_sessionStorage);
         tracer.Add(Page.Styles.HeldBytes(Realm.Limits.MaxLiveBytes));
     }
 
@@ -937,7 +939,11 @@ internal interface IScriptPage
 
     WebImageStore Images { get; }
 
-    StorageArea StorageOf(bool isSession);
+    /// <summary>The items of the page's origin; null for one that has none.</summary>
+    StorageArea? StorageOf(bool isSession);
+
+    /// <summary>Whether it is a page of the web that is of no origin: it has no cookies and keeps nothing.</summary>
+    bool HasOpaqueOrigin { get; }
 
     // Runs a script element that a script made and put into the document, or has its file read for a later turn.
     void RunInserted(HtmlElement script);

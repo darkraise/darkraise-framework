@@ -8,7 +8,7 @@ namespace Darkraise.Tests.Browser;
 [Trait("Category", "Webview")]
 public sealed class StorageFilesTests
 {
-    private const string File = "storage-75352f4b44d294891db3408ba065e9ac.bin";
+    private const string File = "storage-38612c965a9c4c3575352f4b44d294891db3408ba065e9ac.bin";
 
     private static readonly WebStorageKey Site = new("https://a.example", "https://www.a.example");
     private static readonly WebStorageKey Other = new("https://b.example", "https://b.example");
@@ -231,6 +231,26 @@ public sealed class StorageFilesTests
         Assert.Equal(10, FileNames().Length);
         Assert.Equal("", Items(keys[0]));
         Assert.Equal(big.Length + 2, Items(keys[1]).Length);
+    }
+
+    [Fact]
+    public async Task A_site_with_many_origins_does_not_delete_the_file_of_another_site()
+    {
+        (WebStorage storage, _, ProfileWriter writer) = Browser();
+        storage.AreaOf(Other).Set("token", "secret");
+        await writer.FlushAsync();
+        for (int run = 0; run < 2; run++)
+        {
+            (storage, _, writer) = Browser();
+            for (int i = 0; i < 11; i++)
+            {
+                storage.AreaOf(new("https://evil.test", $"https://{run}-{i}.evil.test")).Set("k", new('x', 2_600_000));
+                await writer.FlushAsync();
+            }
+        }
+        Assert.Equal("token=secret", Items(Other));
+        Assert.Equal("", Items(new("https://evil.test", "https://1-0.evil.test")));
+        Assert.NotEqual("", Items(new("https://evil.test", "https://1-10.evil.test")));
     }
 
     [Fact]

@@ -7,8 +7,8 @@ namespace Darkraise.Browser.Model;
 /// <summary>
 /// What sites keep with <c>localStorage</c>, encrypted, a file for each site and origin with a name that tells neither. Sites keep
 /// sign-ins there: the items go nowhere else, into no message either. An area is read when a page first uses it, and written on a
-/// thread of the pool about a second after a change; a large one less often. All files together hold 50 MiB, and those written
-/// longest ago go first. Members are called on the window's thread.
+/// thread of the pool about a second after a change; a large one less often. The files of a site hold 20 MiB and all of them 50 MiB:
+/// the site that has the most gives room, by the file written longest ago. Members are called on the window's thread.
 /// </summary>
 /// <param name="folder">The profile.</param>
 /// <param name="writer">What writes the files.</param>
@@ -22,6 +22,10 @@ internal sealed class StorageFiles(IProfileFolder folder, ProfileWriter writer, 
 
     private const string Prefix = "storage-";
     private const string Suffix = ".bin";
+
+    // How much of a name after the prefix stands for the site, so that its files are known without being read.
+    private const int SiteLength = 16;
+
     internal const int MaxFiles = 1024;
 
     // A page that changes an item of a large area all the time writes the area whole each time.
@@ -65,9 +69,12 @@ internal sealed class StorageFiles(IProfileFolder folder, ProfileWriter writer, 
     }
 
     internal static string NameOf(WebStorageKey key) =>
-        Prefix
-        + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{key.Site}\n{key.Origin}")).AsSpan(0, 16))
-        + Suffix;
+        Prefix + Hash(key.Site, SiteLength / 2) + Hash($"{key.Site}\n{key.Origin}", 16) + Suffix;
+
+    private static string Hash(string text, int bytes) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)).AsSpan(0, bytes));
+
+    private static string SiteOf(string name) => name[Prefix.Length..Math.Min(name.Length, Prefix.Length + SiteLength)];
 
     /// <summary>Gets whether the name of a file, as the writer tells it, is one of these.</summary>
     internal static bool Has(string name) => name.StartsWith(AllName, StringComparison.Ordinal);
@@ -246,20 +253,14 @@ internal sealed class StorageFiles(IProfileFolder folder, ProfileWriter writer, 
         return read.Items;
     }
 
-    // Deletes the files written longest ago when there are too many, with those set aside.
+    // Deletes files when there are too many, with those set aside.
     private void Trim(string written)
     {
-        ProfileEntry[] files = [.. Files().OrderBy(file => file.Written)];
-        long bytes = files.Sum(file => file.Bytes);
-        int count = files.Length;
-        foreach (ProfileEntry file in files)
+        List<ProfileEntry> files = [.. Files().OrderBy(file => file.Written)];
+        while (FileToDelete(files, written) is { } file)
         {
-            if (bytes <= WebStorage.MaxBytes && count <= MaxFiles)
-                break;
-            if (file.Name == written)
-                continue;
             folder.Delete(file.Name);
-            (bytes, count) = (bytes - file.Bytes, count - 1);
+            files.Remove(file);
             lock (_gate)
                 foreach (Area area in _areas.Values)
                     if (area.FileName == file.Name)
@@ -269,6 +270,25 @@ internal sealed class StorageFiles(IProfileFolder folder, ProfileWriter writer, 
                         (area.Known, area.IsTrimmed) = ([], true);
                     }
         }
+    }
+
+    // Of the site that has the most, the file written longest ago; null when all is within its limits.
+    private static ProfileEntry? FileToDelete(List<ProfileEntry> files, string written)
+    {
+        ILookup<string, ProfileEntry> sites = files.ToLookup(file => SiteOf(file.Name));
+        bool isFull = files.Sum(file => file.Bytes) > WebStorage.MaxBytes;
+        bool isMany = files.Count > MaxFiles;
+        if (!isFull && !isMany)
+            return sites[SiteOf(written)] is var own && own.Sum(file => file.Bytes) > WebStorage.MaxSiteBytes
+                ? OldestOf(own)
+                : null;
+        return sites
+            .OrderByDescending(site => isFull ? site.Sum(file => file.Bytes) : site.Count())
+            .Select(OldestOf)
+            .FirstOrDefault(file => file is not null);
+
+        ProfileEntry? OldestOf(IEnumerable<ProfileEntry> site) =>
+            site.Where(file => file.Name != written).Select(file => (ProfileEntry?)file).FirstOrDefault();
     }
 
     // A file with the one set aside and the rest of a write that broke off counts as one.

@@ -754,7 +754,9 @@ public sealed partial class WebPage
 
         public WebImageStore Images => _load.Images;
 
-        public StorageArea StorageOf(bool isSession) => _page.StorageOf(_load, isSession);
+        public StorageArea? StorageOf(bool isSession) => _page.StorageOf(_load, isSession);
+
+        public bool HasOpaqueOrigin => _load.Identity is { IsWeb: true, Origin.IsOpaque: true };
 
         // A layout is one long step, and so is moving every box of one: the script's deadline is checked right after. What the
         // user's last input scrolls to is there before a script reads or moves it.

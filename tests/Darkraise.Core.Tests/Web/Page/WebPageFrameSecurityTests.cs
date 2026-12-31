@@ -325,12 +325,12 @@ public sealed class WebPageFrameSecurityTests
     {
         _network.Cookies = "a=1";
         using NetworkPage page = _network.OpenFrame(
-            "<script>console.log(document.cookie); document.cookie = 'b=2'</script>",
+            "<script>for (const use of [() => document.cookie, () => document.cookie = 'b=2']) try { use() } catch (e) { console.log(e.name) }</script>",
             FrameSites.Own,
             "sandbox='allow-scripts'"
         );
 
-        Assert.Equal([""], page.Log);
+        Assert.Equal(["SecurityError", "SecurityError"], page.Log);
         Assert.Empty(_network.CookiesSet);
     }
 
@@ -434,5 +434,28 @@ public sealed class WebPageFrameSecurityTests
 
         Assert.Equal("", page.Eval("getSelection()"));
         Assert.Equal("f", page.Eval("document.activeElement.id"));
+    }
+
+    [Theory]
+    [InlineData("top:20px;left:20px", 1)]
+    [InlineData("top:205px;left:20px", 0)]
+    [InlineData("top:450px;left:20px", 0)]
+    [InlineData("top:-30px;left:450px", 0)]
+    public void The_list_of_a_select_opens_only_where_the_frame_shows_it(string place, int lists)
+    {
+        var editor = new RecordingEditor();
+        _network.Html(
+            FrameSites.Other,
+            $"<!doctype html><body style='margin:0'><select id=s style='position:fixed;width:80px;height:20px;{place}'><option>A</select>"
+                + "<script>onclick = () => s.focus()</script>"
+        );
+        _network.Html(FrameSites.Top, $"<!doctype html><iframe style='{FrameSites.Placed}' src='{FrameSites.Other}'></iframe>");
+        using NetworkPage page = _network.Page(editor: editor);
+        page.Load(new WebNavigation { Address = FrameSites.Top });
+        page.Rest();
+        page.ClickIn(150, 150);
+        WebInteraction.Key(page.View, "Enter");
+        page.Rest();
+        Assert.Equal(lists, editor.Calls.Count(call => call.StartsWith("options", StringComparison.Ordinal)));
     }
 }

@@ -90,6 +90,7 @@ internal sealed partial class DomBindings
             {
                 if (IsInert(self))
                     return "";
+                Of(realm).RequireOrigin("Failed to read the 'cookie' property from 'Document': ");
                 string cookies = Of(realm).Page.Cookies;
                 Heap.Allocate(Heap.StringBytes(cookies.Length));
                 return cookies;
@@ -98,6 +99,7 @@ internal sealed partial class DomBindings
             {
                 if (IsInert(self))
                     return JsValue.Undefined;
+                Of(realm).RequireOrigin("Failed to set the 'cookie' property on 'Document': ");
                 string cookie = Text(realm, Argument(arguments, 0));
                 Heap.StepText(cookie.Length);
                 Of(realm).Page.SetCookie(cookie);

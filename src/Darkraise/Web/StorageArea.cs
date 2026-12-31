@@ -1,8 +1,8 @@
 namespace Darkraise.Web;
 
 /// <summary>
-/// The items that the pages of one origin keep with <c>localStorage</c>, or that a tab keeps with <c>sessionStorage</c>: 5 MiB of
-/// keys and values at most, in the order they came.
+/// The items that the pages of one origin keep with <c>localStorage</c>, or that a tab keeps with <c>sessionStorage</c>: 5 Mi
+/// characters of keys and values at most, in the order they came.
 /// </summary>
 internal sealed class StorageArea
 {

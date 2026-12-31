@@ -151,7 +151,62 @@ public sealed class WebStorageTests
         Assert.Equal(1, storage.AreaOf(areas[0].Key).Count);
         Assert.Equal(1, storage.AreaOf(areas[2].Key).Count);
         Assert.Equal(0, storage.AreaOf(areas[1].Key).Count);
-        Assert.False(storage.AreaOf(areas[0].Key).Set("l", big));
+        Assert.False(storage.AreaOf(areas[0].Key).Set("l", big + big));
+    }
+
+    [Fact]
+    public void An_origin_keeps_as_many_characters_as_in_Chrome()
+    {
+        using NetworkPage page = _network.Open(Sites[0], _storage);
+        page.Run("localStorage.k = 'x'.repeat(5 * 1024 * 1024 - 1)");
+        Assert.Equal("5242879", page.Eval("localStorage.k.length"));
+        Assert.Equal("QuotaExceededError", page.Eval("(() => { try { localStorage.l = 1 } catch (e) { return e.name } })()"));
+    }
+
+    [Fact]
+    public void A_site_pushes_out_its_own_items_and_not_those_of_another()
+    {
+        var storage = new WebStorage();
+        storage.AreaOf(new("https://bank.test", "https://bank.test")).Set("token", "secret");
+        for (int site = 0; site < 3; site++)
+        for (int i = 0; i < 22; i++)
+            Assert.True(storage.AreaOf(new($"https://evil{site}.test", $"https://{i}.evil.test")).Set("k", new('x', 2_600_000)));
+
+        Assert.Equal("secret", storage.AreaOf(new("https://bank.test", "https://bank.test")).Get("token"));
+        Assert.Equal(1, storage.AreaOf(new("https://evil2.test", "https://21.evil.test")).Count);
+        Assert.Equal(0, storage.AreaOf(new("https://evil2.test", "https://0.evil.test")).Count);
+    }
+
+    [Fact]
+    public void Frames_share_the_storage_of_the_session_and_hear_of_each_change()
+    {
+        const string Frame = "https://site.test/frame.html";
+        _network
+            .Html(Frame, Listening + "<script>seen = sessionStorage.s; sessionStorage.f = 1</script>")
+            .Html("https://other.test/frame.html", "<script>seen = sessionStorage.s</script>");
+        using NetworkPage page = _network.OpenTop(
+            $"<script>sessionStorage.s = 'top'</script><iframe src='{Frame}'></iframe><iframe src='https://other.test/frame.html'></iframe>"
+        );
+        Assert.Equal("top", page.Frame().Eval("seen"));
+        Assert.Equal("undefined", page.Frame(1).Eval("seen"));
+        Assert.Equal("1", page.Eval("sessionStorage.f"));
+
+        page.Run("sessionStorage.s = 2");
+        page.Rest();
+        Assert.Equal("s:top>2 https://site.test/page.html false true;", page.Frame().Eval("p.textContent"));
+    }
+
+    [Fact]
+    public void A_page_without_an_origin_is_refused_what_it_would_keep()
+    {
+        using NetworkPage page = _network.OpenTop(
+            FrameSites.Srcdoc("<script></script>", "sandbox=allow-scripts")
+                + "<iframe src='data:text/html,<script></script>'></iframe>"
+        );
+        foreach (int frame in (int[])[0, 1])
+        foreach (string use in (string[])["localStorage", "sessionStorage", "document.cookie", "document.cookie = 'a=1'"])
+            Assert.Equal("SecurityError", page.Frame(frame).Throws(use));
+        Assert.Equal("[object Storage]", page.Eval("localStorage"));
     }
 
     // Keeps the items as they are told, and what it was asked.
