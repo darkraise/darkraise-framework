@@ -84,6 +84,8 @@ script finds undefined. Sites miss most:
 
 - `WebSocket`, `EventSource`, workers, `indexedDB` and notifications: a chat or a live list asks again with `fetch`, or shows nothing new.
 - Custom elements and shadow trees, `contentEditable`, and drawing on a `canvas`.
+- Code made from text: `eval`, `new Function`, a `setTimeout` with a string, and the `with` statement are refused. Sites that compile
+  their templates in the page, and some consent and analytics scripts, stop there.
 - Files picked in a form.
 - Of a Content-Security-Policy all but who may frame a page and `sandbox`: the site's rules for scripts are not kept.
 - A frame of the page's own origin is as far from it as one of another site: `contentDocument` is null.
