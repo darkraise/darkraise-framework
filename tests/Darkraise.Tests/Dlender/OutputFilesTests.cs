@@ -53,18 +53,22 @@ public sealed class OutputFilesTests : IDisposable
     public void What_a_killed_run_left_of_the_same_file_is_taken_away_and_nothing_else()
     {
         int gone = Gone();
+        string left = Waiting().Replace($"-{Environment.ProcessId}-", $"-{gone}-", StringComparison.Ordinal);
         string[] stay =
         [
             // Of a run that is still there, of another file, and what no run of this program has written.
-            $"a.txt.{Environment.ProcessId}-900.new",
-            $"b.txt.{gone}-1.new",
-            $"a.txt.{gone}-1.old",
-            $"a.txt.{gone}.new",
-            $"a.txt.{gone}-x.new",
-            $"xa.txt.{gone}-1.new",
+            left.Replace($"-{gone}-", $"-{Environment.ProcessId}-9", StringComparison.Ordinal),
+            "b" + left[1..],
+            left.Replace(".new", ".old", StringComparison.Ordinal),
+            left.Replace(".new", "x.new", StringComparison.Ordinal),
+            "x" + left,
             "a.txt.new",
+            $"a.txt.{gone}-1.new",
+            "a.txt.2026-12.new",
+            // Of another computer, where this number may be a run that is still there.
+            $"a.txt.dlender-00000000-{gone}-1.new",
         ];
-        foreach (string name in stay.Append($"a.txt.{gone}-1.new").Append($"a.txt.{gone}-27.new"))
+        foreach (string name in stay.Append(left).Append(left.Replace(".new", "7.new", StringComparison.Ordinal)))
             File.WriteAllText(In(name), name);
 
         using (var files = new OutputFiles(null))
@@ -91,6 +95,14 @@ public sealed class OutputFilesTests : IDisposable
 
         Assert.Equal(names.Length, names.Select(OutputFiles.NameOf).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.All(names, name => Assert.StartsWith("arm_", OutputFiles.NameOf(name), StringComparison.Ordinal));
+    }
+
+    /// <summary>What a file is called that this process has written beside <c>a.txt</c> and not put in place.</summary>
+    private string Waiting()
+    {
+        using var files = new OutputFiles(null);
+        files.Write("a", In("a.txt"), stream => stream.Write("a"u8));
+        return Assert.Single(Left());
     }
 
     /// <summary>The number of a process that has ended.</summary>

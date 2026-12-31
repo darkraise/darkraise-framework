@@ -47,7 +47,8 @@ internal static partial class PolygonPages
         0, 30] in the wind-up, [-6, 0, -2], [6, 0, -4] and [0, 0, 8] folded, [-20, 4, 18], [-14, 0, -30] and [26, -4, 14]
         stretched. Wound up at 0.17, off the ground at 0.23, folded at 0.35, stretched from 0.44 to 0.5, folded at 0.62, down at
         0.8; while it is stretched the right arm goes back [-0.65, 0.4, -0.6] and the left fist before the chest. The wider a
-        figure stands, the farther the folded foot goes in, up to 0.45 in the first number: from the front it lies under the knee.
+        figure stands, the farther the folded foot goes in, to about 0.36 in the first number: from the front it lies under the knee.
+        Farther in it goes through the standing leg, which no check tells: look at that moment from the front.
         Places count from where the foot itself is at rest: one that is to come before the middle of the body, or before hips that
         went aside, needs that way too, in the first number.
 

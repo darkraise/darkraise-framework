@@ -57,8 +57,15 @@ internal static class DlenderProgram
             Answer answer = command(arguments, progress, cancellationToken);
             answer.Seconds = Math.Round(Stopwatch.GetElapsedTime(started).TotalSeconds, 2);
             string? part = arguments.Text("--only") ?? arguments.Text("--part");
-            var asked = new Asked(args[0], arguments.Input, part, arguments.Set());
-            output.WriteLine(since is null ? answer.ToJson() : since.Tell(answer, asked));
+            if (since is null)
+            {
+                output.WriteLine(answer.ToJson());
+                return Done;
+            }
+
+            IReadOnlyDictionary<string, string> set = arguments.Set();
+            var asked = new Asked(args[0], arguments.Input, part, set, Variants.Given(arguments, set));
+            output.WriteLine(since.Tell(answer, asked));
             return Done;
         }
         catch (ArgumentsException error)

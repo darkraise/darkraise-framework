@@ -20,6 +20,11 @@ internal sealed class OutputFiles(string? folder) : IDisposable
     private const int SharedLocks = 64;
     private const string NewEnding = ".new";
 
+    // Stands in the name of a file that waits, so that none but this program's own is ever taken away; of this computer, because
+    // the number of a process says nothing on another that writes into the same folder.
+    private static readonly string s_mark =
+        $"dlender-{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Environment.MachineName)).AsSpan(0, 4))}-";
+
     private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(30);
     private static int s_count;
     private readonly List<Waiting> _files = [];
@@ -57,7 +62,7 @@ internal sealed class OutputFiles(string? folder) : IDisposable
         for (int i = 2; _files.Exists(other => other.Target.Equals(path, StringComparison.OrdinalIgnoreCase)); i++)
             path = Path.Combine(beside, $"{Path.GetFileNameWithoutExtension(file)}.{i}{Path.GetExtension(file)}");
         // Another run may write into the folder at the same time.
-        var waiting = new Waiting(path, $"{path}.{Environment.ProcessId}-{Interlocked.Increment(ref s_count)}");
+        var waiting = new Waiting(path, $"{path}.{s_mark}{Environment.ProcessId}-{Interlocked.Increment(ref s_count)}");
         _files.Add(waiting);
         ClearLeft(path);
         using (FileStream stream = File.Create(waiting.New))
@@ -146,7 +151,7 @@ internal sealed class OutputFiles(string? folder) : IDisposable
     /// </summary>
     private static void ClearLeft(string target)
     {
-        string start = Path.GetFileName(target) + ".";
+        string start = $"{Path.GetFileName(target)}.{s_mark}";
         foreach (string file in Directory.GetFiles(Path.GetDirectoryName(target)!, "*" + NewEnding))
         {
             string name = Path.GetFileName(file);

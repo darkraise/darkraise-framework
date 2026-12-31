@@ -9,6 +9,7 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
 using Darkraise.IO;
+using Darkraise.Models.Building;
 
 namespace Darkraise.Models.Comparing;
 
@@ -95,8 +96,15 @@ public sealed class ReferenceSet
         limits ??= ReferenceLimits.Default;
         if (file.Length > limits.MaxFileBytes)
             throw new ModelLimitExceededException($"the file has {file.Length} bytes, allowed are {limits.MaxFileBytes}");
-        using JsonDocument document = FileNode.Parse(file, limits.MaxDepth);
-        FileNode root = FileNode.Root(document);
+        using JsonDocument typed = FileNode.Parse(file, limits.MaxDepth);
+        FileNode root = FileNode.Root(typed);
+        // Only a parts file has names: in a file of views alone the key would be that of a view.
+        bool hasNames = root.Find(ViewsKey) is not null && root.Find(NamedValues.Key) is not null;
+        using JsonDocument? workedOut = hasNames
+            ? NamedValues.Parse(file, limits.MaxDepth, limits.MaxFileBytes, null, cancellationToken).Document
+            : null;
+        if (workedOut is not null)
+            root = FileNode.Root(workedOut);
         return Read(root.Find(ViewsKey) ?? root, open, limits, cancellationToken);
     }
 

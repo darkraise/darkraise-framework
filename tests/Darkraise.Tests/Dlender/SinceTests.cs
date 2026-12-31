@@ -71,6 +71,43 @@ public sealed class SinceTests : IDisposable
         AssertJson("""["files"]""", Told("""{ "files": { "glb": "1.glb" } }""", """{ "files": { "glb": "2.glb" } }""")["same"]);
     }
 
+    [Fact]
+    public void A_model_that_has_another_name_is_told()
+    {
+        // Nobody typed it: build names the file after what the parts file is called.
+        JsonObject told = Told(
+            """{ "files": { "model": "out/stair.glb", "figure": "out/figure.png" } }""",
+            """{ "files": { "model": "out/stair2.glb", "figure": "out/figure.png" } }"""
+        );
+
+        AssertJson("""{ "model": "out/stair2.glb" }""", told["files"]);
+        AssertJson(
+            """["files"]""",
+            Told("""{ "files": { "model": "a/stair.glb" } }""", """{ "files": { "model": "b/stair.glb" } }""")["same"]
+        );
+        AssertJson(
+            """[{ "name": "tall", "files": { "model": "out/tall/b.glb" } }]""",
+            Told(
+                """{ "variants": [{ "name": "tall", "files": { "model": "out/tall/a.glb" } }] }""",
+                """{ "variants": [{ "name": "tall", "files": { "model": "out/tall/b.glb" } }] }"""
+            )["variants"]
+        );
+    }
+
+    [Fact]
+    public void A_part_or_a_material_may_be_called_as_a_key_of_the_answer()
+    {
+        JsonObject told = Told(
+            """{ "materials": { "steps": 4, "wall": 1 }, "parts": { "steps": { "numbers": 3 }, "files": { "numbers": 11 } }, "steps": { "read": 1 } }""",
+            """{ "materials": { "wall": 1 }, "parts": { "files": { "numbers": 16 } } }"""
+        );
+
+        AssertJson("""{ "gone": ["steps"] }""", told["materials"]);
+        AssertJson("""{ "files": { "numbers": 16 }, "gone": ["steps"] }""", told["parts"]);
+        Assert.False(told.ContainsKey("gone"));
+        AssertJson("[]", told["same"]);
+    }
+
     [Theory]
     // look
     [InlineData("disagreements", """["front and back differ"]""", "[]")]
@@ -161,6 +198,45 @@ public sealed class SinceTests : IDisposable
         JsonObject taken = Json(Print(["mesh", flag, "--glb", In("m.glb"), "--variant", "a:it=1", "--since", In("m-a.glb")]));
         Assert.Contains("not kept", taken["since"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.Equal("glTF"u8, File.ReadAllBytes(In("m-a.glb")).AsSpan(0, 4));
+    }
+
+    [Fact]
+    public void What_a_variant_was_given_before_is_told_when_it_is_given_something_else()
+    {
+        string flag = Write("flag.json", $$"""{ "named": { "it": 1, "at": 1 }, {{DlenderMeshTests.Flag}} }""");
+        string kept = In("kept.json");
+
+        Print(["mesh", flag, "--set", "at=2", "--variant", "a:it=1", "--variant", "b:it=2", "--since", kept]);
+        JsonObject told = Json(Print(["mesh", flag, "--variant", "a:it=1", "--variant", "b:it=3", "--since", kept]));
+
+        AssertJson(
+            $$"""{ "input": {{JsonValue.Create(flag).ToJsonString()}}, "set": { "at": "2" }, "variants": { "b": { "it": "2" } } }""",
+            told["since"]
+        );
+
+        // One that an older program kept says nothing of them.
+        JsonObject old = Json(File.ReadAllText(kept));
+        Assert.True(old.Remove("variants"));
+        File.WriteAllText(kept, old.ToJsonString());
+        told = Json(Print(["mesh", flag, "--variant", "a:it=1", "--variant", "b:it=4", "--since", kept]));
+        AssertJson($$"""{ "input": {{JsonValue.Create(flag).ToJsonString()}} }""", told["since"]);
+    }
+
+    [Fact]
+    public void What_took_the_place_of_the_kept_answer_meanwhile_stays()
+    {
+        string flag = Write("flag.json", $$"""{ "named": { "it": 1 }, {{DlenderMeshTests.Flag}} }""");
+        string kept = In("kept.json");
+        string[] call = ["mesh", flag, "--glb", In("m.glb"), "--variant", "a:it=1", "--since", kept];
+        Print(call);
+
+        using var output = new StringWriter();
+        using var progress = new OnLine(() => File.WriteAllText(kept, "my notes"));
+        Assert.Equal(0, DlenderProgram.Run(call, output, progress, CancellationToken.None));
+
+        Assert.Equal("my notes", File.ReadAllText(kept));
+        Assert.Contains("meanwhile", Json(output.ToString())["since"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.True(File.Exists(In("m-a.glb")));
     }
 
     [Theory]
@@ -259,6 +335,7 @@ public sealed class SinceTests : IDisposable
         Assert.Equal(2, Run([.. mesh, "--since", mesh[1]]).Code);
         Assert.Equal(2, Run([.. mesh, "--glb", In("a.glb"), "--since", In("a.glb")]).Code);
         Assert.Equal(1, Run([.. mesh, "--since", _folder]).Code);
+        Assert.Equal(1, Run([.. mesh, "--glb", In("a.glb"), "--since", OperatingSystem.IsWindows() ? "nul" : "/dev/null"]).Code);
         Assert.False(File.Exists(In("a.glb")));
 
         // A file that the command makes by itself takes the name while it works: the work stands.

@@ -36,7 +36,7 @@ internal sealed class NamedValues
 
     public static readonly FormatPage Page = new(
         Key,
-        "Values that have a name, so that one change moves everything that hangs on it. Elsewhere in the file a text that begins with = is worked out before the figure is built, and counts as the number typed there: \"rows\": { \"=top+12\": [\"=-wide\", \"=wide\", \"=-wide*0.7\", 14] }. A key that is a number may be one too. A name for a text stands alone, as in \"colour\": \"=cloth\". A name is used by those that stand after it. A file without named has no sums. dlender build with --set wide=26 takes another value for a name and leaves the file as it is; --variant slim:wide=14 --variant broad:wide=26 builds several in one call, and --seeds 1-8 one for each of eight seeds.",
+        "Values that have a name, so that one change moves everything that hangs on it. Elsewhere in the file a text that begins with = is worked out before the figure is built, and counts as the number typed there: \"rows\": { \"=top+12\": [\"=-wide\", \"=wide\", \"=-wide*0.7\", 14] }. A key that is a number may be one too. A name for a text stands alone, as in \"colour\": \"=cloth\". A name is used by those that stand after it. A file without named has no sums. dlender build with --set wide=26 takes another value for a name and leaves the file as it is; --variant slim:wide=14 --variant broad:wide=26 builds several in one call, and --seeds 1-8 one for each of eight seeds. dlender look and compare read the views of the file with the values typed in it.",
         [
             new(
                 "any name",
@@ -124,9 +124,11 @@ internal sealed class NamedValues
 
     private void Read(FileNode named, IReadOnlyDictionary<string, string> set)
     {
+        // Counted before any is kept: a file may hold millions.
+        int count = named.Members().Count();
+        if (count > MostNames)
+            throw named.Refuse($"here are {count} names, allowed are {MostNames}");
         (string Name, FileNode Node)[] entries = [.. named.Members()];
-        if (entries.Length > MostNames)
-            throw named.Refuse($"here are {entries.Length} names, allowed are {MostNames}");
         foreach ((string name, FileNode node) in entries)
         {
             CheckName(name, node);
@@ -216,7 +218,7 @@ internal sealed class NamedValues
         else if (node.IsArray && !node.IsRowOfNumbers)
         {
             output.Writer.WriteStartArray();
-            foreach (FileNode item in node.Items(int.MaxValue))
+            foreach (FileNode item in node.Each())
                 Write(item, output);
             output.Writer.WriteEndArray();
         }
@@ -306,7 +308,10 @@ internal sealed class NamedValues
             double number = Add();
             if (_at < text.Length)
                 throw CannotStand();
-            return new Value(Finite(number), IsWorkedOut: _isWorkedOut);
+            var value = new Value(Finite(number), IsWorkedOut: _isWorkedOut);
+            // The largest numbers come out as none once they are written to 15 digits.
+            Finite(value.Typed);
+            return value;
         }
 
         private double Add()

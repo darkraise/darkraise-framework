@@ -6,7 +6,9 @@ using Darkraise.Imaging;
 using Darkraise.IO;
 using Darkraise.Models;
 using Darkraise.Models.Building;
+using Darkraise.Models.Comparing;
 using Darkraise.Models.Polygons;
+using Darkraise.Tests.Models.Painting;
 using Darkraise.Tests.Models.Polygons;
 using static Darkraise.Tests.Models.Polygons.Polygons;
 
@@ -106,6 +108,8 @@ public sealed class NamedValuesTests
     [InlineData("=(tint)", "'tint' is a text")]
     [InlineData("=1e300*1e300", "comes out too large")]
     [InlineData("=1e999", "comes out too large")]
+    // Past the largest number only once it is written to 15 digits.
+    [InlineData("=1.7976931348623157e308*1", "comes out too large")]
     [InlineData("=", "it ends where a number or a name is expected")]
     [InlineData("=1+", "it ends where a number or a name is expected")]
     [InlineData("=(1", "')' is expected, and it ends")]
@@ -244,6 +248,54 @@ public sealed class NamedValuesTests
             Assert.Equal("=wide", document.RootElement.GetProperty("a").GetString());
         }
         Assert.True(taken < 1_000_000, $"{taken} bytes");
+    }
+
+    [Fact]
+    public void AListWithATextInIt_TakesNoMoreForItsPlaces()
+    {
+        const int Deep = 30;
+        var file = new StringBuilder("""{ "named": {}, """);
+        for (int i = 0; i < Deep; i++)
+            file.Append('"').Append('a', 40).Append("\": {");
+        file.Append("\"list\": [").Insert(file.Length, "0,", 50_000).Append("\"\"]").Append('}', Deep + 1);
+        byte[] bytes = Encoding.UTF8.GetBytes(file.ToString());
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        (JsonDocument document, _) = NamedValues.Parse(bytes, 64, Room, null, default);
+        long taken = GC.GetAllocatedBytesForCurrentThread() - before;
+        document.Dispose();
+
+        // Its places alone, had each entry one, are 60 MB.
+        Assert.True(taken < 25_000_000, $"{taken} bytes");
+    }
+
+    [Fact]
+    public void TheViewsOfAPartsFile_AreReadWithItsNames()
+    {
+        byte[] picture = SeenFigure.Plain().Png();
+        const string Views =
+            """{ "metresPerDot": 0.01, "groundRow": "=ground", "front": { "picture": "=what", "centre": "=ground/2" } }""";
+
+        ReferenceSet named = Read($$"""{ "dlender": 1, "named": { "ground": 200, "what": "a.png" }, "views": {{Views}} }""");
+        ReferenceSet typed = Read(
+            Views
+                .Replace("\"=ground\"", "200", StringComparison.Ordinal)
+                .Replace("\"=ground/2\"", "100", StringComparison.Ordinal)
+                .Replace("=what", "a.png", StringComparison.Ordinal)
+        );
+
+        Assert.Equal(typed.GroundRow, named.GroundRow);
+        // In a file of views alone it is a view, as every other key.
+        ReferenceSet view = Read(
+            """{ "metresPerDot": 0.01, "groundRow": 200, "front": { "picture": "a.png", "centre": 100 }, "named": { "picture": "a.png", "centre": 100, "turn": 45 } }"""
+        );
+        Assert.Equal(["front", "named"], view.Views.Select(one => one.Name));
+
+        ReferenceSet Read(string file) =>
+            ReferenceSet.Read(
+                Encoding.UTF8.GetBytes(file),
+                name => name == "a.png" ? ByteSource.FromMemory(picture) : throw new FileNotFoundException(name)
+            );
     }
 
     [Theory]

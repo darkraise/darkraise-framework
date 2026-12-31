@@ -36,7 +36,8 @@ internal static class HelpText
           a model that needs bones     dlender format mesh rig skeleton weights views
           repair of a parts file       dlender help build answer, then dlender build it --since last.json, each time: the answer
                                        has the gates that are missed, and the triangles of each part in "parts"; then the pages
-                                       of those parts alone. dlender format without a page, 19 KB on new figures, is not needed
+                                       of those shapes. dlender format without a page, 19 KB, is needed only for "colours",
+                                       "paint" and the keys that every part has, such as "colour" and "modifiers"
 
         Options most used:
           all     --since <file>: from the second call on only what changed is told, and all that is wrong
@@ -263,7 +264,8 @@ internal static class HelpText
 
     private const string SinceAnswers = """
         With --since:
-        "since" names the input of the answer before and what was "set" for it, or says why all is told. "same" are the keys that
+        "since" names the input of the answer before, what was "set" for it, and under "variants" what each was given that is given
+        something else now; or it says why all is told. "same" are the keys that
         did not change. In a list of names, or of sentences on faults, "new" are those that came, "gone" those that went and
         "still" the number of those that stayed; an entry of a list goes by its name, with "nth" 2 for the second of that name,
         and tells what changed in it.

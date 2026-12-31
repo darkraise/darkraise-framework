@@ -46,6 +46,17 @@ internal static class Variants
         return variants;
     }
 
+    /// <summary>What each variant was given beside what is set for all, by its name; empty when there are none.</summary>
+    public static Dictionary<string, IReadOnlyDictionary<string, string>> Given(
+        Arguments arguments,
+        IReadOnlyDictionary<string, string> all
+    ) =>
+        Of(arguments, int.MaxValue)
+            .ToDictionary(
+                one => one.Name,
+                IReadOnlyDictionary<string, string> (one) => new OrderedDictionary<string, string>(one.Set.Except(all))
+            );
+
     /// <summary>Refuses seeds for a file that does not use any: all would come out the same.</summary>
     /// <param name="arguments">What was typed.</param>
     /// <param name="usesSeed">Whether another seed could change the file.</param>

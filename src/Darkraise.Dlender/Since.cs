@@ -9,7 +9,14 @@ namespace Darkraise.Dlender;
 /// <param name="Input">What it was given, as it was typed.</param>
 /// <param name="Part">The one part that was looked at, or null for all.</param>
 /// <param name="Set">What was set in place of the values its file names; null or empty for nothing.</param>
-internal sealed record Asked(string Command, string Input, string? Part, IReadOnlyDictionary<string, string>? Set = null);
+/// <param name="Variants">What each variant was given beside that, by its name; null or empty for none.</param>
+internal sealed record Asked(
+    string Command,
+    string Input,
+    string? Part,
+    IReadOnlyDictionary<string, string>? Set = null,
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? Variants = null
+);
 
 /// <summary>
 /// <c>--since</c>: a file that keeps the last answer whole, so that the next one tells only what differs from it. What is wrong is
@@ -22,6 +29,7 @@ internal sealed class Since
     private const long MostBytes = 64 << 20;
     private const string Mark = "dlenderSince";
     private const string Steps = "steps";
+    private const string FilesKey = "files";
     private const string SetKey = "set";
     private const string Variants = "variants";
 
@@ -76,23 +84,31 @@ internal sealed class Since
             );
         if (Directory.Exists(path))
             throw new IOException($"{Option}: {shown} is a folder; name a file that is new, or one this option has written");
+        // As nul and con of Windows, or a drive.
+        if (Path.GetDirectoryName(path) is null)
+            throw new IOException($"{Option}: {shown} is no name of a file");
         if (!File.Exists(path))
             return new Since(path, shown, null, null);
-        if (
-            Parse(InputFile.ReadAll(path, MostBytes)) is JsonObject kept
-            && Text(kept, "command") is string command
-            && Text(kept, "input") is string input
-            && kept["answer"] is JsonObject answer
-            && kept[Mark] is JsonValue mark
-            && mark.TryGetValue(out int version)
-            && version == 1
-            && SetOf(kept) is { } set
-        )
-            return new Since(path, shown, new Asked(command, input, Text(kept, "part"), set), answer);
+        if (ReadKept(path) is var (asked, answer))
+            return new Since(path, shown, asked, answer);
         throw new IOException(
             $"{Option}: {shown} is there and is no answer that this option has kept, so it stays as it is; name a file that is new"
         );
     }
+
+    /// <summary>Reads a kept answer and what it was of, or gives null when the file is none.</summary>
+    private static (Asked Asked, JsonObject Answer)? ReadKept(string path) =>
+        Parse(InputFile.ReadAll(path, MostBytes)) is JsonObject kept
+        && Text(kept, "command") is string command
+        && Text(kept, "input") is string input
+        && kept["answer"] is JsonObject answer
+        && kept[Mark] is JsonValue mark
+        && mark.TryGetValue(out int version)
+        && version == 1
+        && SetOf(kept) is { } set
+        && VariantsOf(kept) is { } variants
+            ? (new Asked(command, input, Text(kept, "part"), set, variants), answer)
+            : null;
 
     /// <summary>Keeps an answer and gives what is to be printed of it: what differs from the kept one, or all.</summary>
     public string Tell(Answer answer, Asked asked)
@@ -100,7 +116,7 @@ internal sealed class Since
         string whole = answer.ToJson();
         var now = (JsonObject)JsonNode.Parse(whole)!;
         string? why = WhyWhole(now, asked);
-        string? told = why is null ? JsonLines.Write(Shorten(_kept!, now, _before!)) : null;
+        string? told = why is null ? JsonLines.Write(Shorten(_kept!, now, Changed(_before!, asked))) : null;
         if (told?.Length >= whole.Length)
             why = $"so much differs from {_before!.Input} that it would be no shorter";
         why = Keep(asked, now) ?? why;
@@ -127,7 +143,7 @@ internal sealed class Since
                 told["since"] = WithSet(new JsonObject { ["input"] = asked.Input }, asked);
         }
 
-        Gone(before, now, told);
+        Gone(before, now, told, but: Steps);
         told["same"] = same;
         return told;
     }
@@ -136,7 +152,12 @@ internal sealed class Since
     private static bool IsTold(JsonObject before, string key, JsonNode? value, out JsonNode? part)
     {
         if (key != "seconds" && !s_always.Contains(key) && before.TryGetPropertyValue(key, out JsonNode? old))
-            return key == "gates" ? Gates(old, value, out part) : Differs(key, old, value, out part);
+            return key switch
+            {
+                "gates" => Gates(old, value, out part),
+                FilesKey => Files(old, value, out part),
+                _ => Differs(key, old, value, out part),
+            };
         part = value?.DeepClone();
         return true;
     }
@@ -174,12 +195,10 @@ internal sealed class Since
         JsonNode?[] made = [now, .. now[Variants] as JsonArray ?? []];
         if (
             made.Any(one =>
-                one?["files"] is JsonObject written && written.Any(file => IsSame(Text(written, file.Key) ?? "", _path))
+                one?[FilesKey] is JsonObject written && written.Any(file => IsSame(Text(written, file.Key) ?? "", _path))
             )
         )
             return $"{_shown} is one of the files written, so the answer was not kept";
-        if (_before is null && Path.Exists(_path))
-            return $"{_shown} has come to be meanwhile, so the answer was not kept";
         var kept = new JsonObject
         {
             [Mark] = 1,
@@ -190,6 +209,9 @@ internal sealed class Since
         WithSet(kept, asked)["answer"] = now.DeepClone();
         try
         {
+            // A call may take minutes, and what was put there meanwhile is not this program's to replace.
+            if (Path.Exists(_path) && (_before is null || ReadKept(_path) is null))
+                return $"{_shown} was put there by something else meanwhile, so the answer was not kept";
             using var files = new OutputFiles(null);
             files.Write(Option, _path, stream => stream.Write(Encoding.UTF8.GetBytes(JsonLines.Write(kept))));
             files.Commit(CancellationToken.None);
@@ -202,12 +224,45 @@ internal sealed class Since
         }
     }
 
-    /// <summary>Adds what was set, when there was something.</summary>
+    /// <summary>Of the variants only those that are given something else now: what the others were given is what was typed.</summary>
+    private static Asked Changed(Asked before, Asked now)
+    {
+        return before with { Variants = before.Variants?.Where(IsOther).ToDictionary() };
+
+        bool IsOther(KeyValuePair<string, IReadOnlyDictionary<string, string>> one) =>
+            now.Variants?.GetValueOrDefault(one.Key) is { } given
+            && (given.Count != one.Value.Count || given.Except(one.Value).Any());
+    }
+
+    /// <summary>Adds what was set, for all and for each variant, when there was something.</summary>
     private static JsonObject WithSet(JsonObject told, Asked asked)
     {
         if (asked.Set is { Count: > 0 } set)
-            told[SetKey] = new JsonObject(set.Select(one => KeyValuePair.Create(one.Key, (JsonNode?)one.Value)));
+            told[SetKey] = Entries(set);
+        if (asked.Variants is { Count: > 0 } variants)
+            told[Variants] = new JsonObject(variants.Select(one => KeyValuePair.Create(one.Key, (JsonNode?)Entries(one.Value))));
         return told;
+
+        static JsonObject Entries(IReadOnlyDictionary<string, string> set) =>
+            new(set.Select(one => KeyValuePair.Create(one.Key, (JsonNode?)one.Value)));
+    }
+
+    /// <summary>What each variant of a kept answer was given; empty when it does not say, or null when this is no such list.</summary>
+    private static Dictionary<string, IReadOnlyDictionary<string, string>>? VariantsOf(JsonObject kept)
+    {
+        var variants = new Dictionary<string, IReadOnlyDictionary<string, string>>();
+        if (!kept.TryGetPropertyValue(Variants, out JsonNode? node))
+            return variants;
+        if (node is not JsonObject entries)
+            return null;
+        foreach ((string name, JsonNode? given) in entries)
+        {
+            if (given is not JsonObject || SetOf(new JsonObject { [SetKey] = given.DeepClone() }) is not { } set)
+                return null;
+            variants.Add(name, set);
+        }
+
+        return variants;
     }
 
     /// <summary>What was set for a kept answer, empty for nothing, or null when this is no such list.</summary>
@@ -235,8 +290,7 @@ internal sealed class Since
         if (s_shouldBeNone.Contains(key) && !IsNone(now))
             told = now!.DeepClone();
         else if (old is JsonObject was && now is JsonObject has)
-            // Of files only the names count: the paths are those that were asked for.
-            told = Entries(was, has, key == "files" ? null : Differs);
+            told = Entries(was, has, Differs);
         else if (old is JsonArray wasList && now is JsonArray hasList && Lists(key, wasList, hasList, out told))
             return told is not null;
         else if (!JsonNode.DeepEquals(old, now))
@@ -250,14 +304,32 @@ internal sealed class Since
 
     private delegate bool Difference(string key, JsonNode? old, JsonNode? now, out JsonNode? told);
 
-    private static JsonObject? Entries(JsonObject old, JsonObject now, Difference? differs)
+    /// <summary>
+    /// Of files only the names count, for the paths are those that were asked for. A model that <c>build</c> makes is called as its
+    /// parts file says, which nobody typed: one that has another name is told.
+    /// </summary>
+    private static bool Files(JsonNode? old, JsonNode? now, out JsonNode? told)
+    {
+        told = old is JsonObject was && now is JsonObject has ? Entries(was, has, Model) : now?.DeepClone();
+        return told is not null;
+
+        static bool Model(string name, JsonNode? before, JsonNode? file, out JsonNode? told)
+        {
+            told = file?.DeepClone();
+            return name == "model" && NameIn(before) != NameIn(file);
+        }
+
+        static string? NameIn(JsonNode? path) => Path.GetFileName(path?.ToString());
+    }
+
+    private static JsonObject? Entries(JsonObject old, JsonObject now, Difference differs)
     {
         var told = new JsonObject();
         foreach ((string key, JsonNode? value) in now)
         {
             if (!old.TryGetPropertyValue(key, out JsonNode? was))
                 told[key] = value?.DeepClone();
-            else if (differs is not null && differs(key, was, value, out JsonNode? part))
+            else if (differs(key, was, value, out JsonNode? part))
                 told[key] = part;
         }
 
@@ -332,9 +404,9 @@ internal sealed class Since
         return titled;
     }
 
-    private static void Gone(JsonObject old, JsonObject now, JsonObject told)
+    private static void Gone(JsonObject old, JsonObject now, JsonObject told, string? but = null)
     {
-        string[] gone = [.. old.Select(one => one.Key).Where(key => key != Steps && !now.ContainsKey(key))];
+        string[] gone = [.. old.Select(one => one.Key).Where(key => key != but && !now.ContainsKey(key))];
         if (gone.Length > 0)
             told["gone"] = ListOf(gone);
     }
