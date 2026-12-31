@@ -174,10 +174,17 @@ public sealed class EngineRuntimeTests
                 string session = Assert.Single(Directory.GetDirectories(recoveryDir));
                 Assert.True(global::Darkraise.Imaging.Recovery.SessionLock.IsDead(Path.Combine(session, "session.lock")));
             }
+            // The system lists a thread for a moment after a join of it has returned.
             if (OperatingSystem.IsLinux())
-                Assert.DoesNotContain(
-                    Directory.GetDirectories("/proc/self/task"),
-                    task => ThreadName(task).StartsWith(application, StringComparison.Ordinal)
+                Assert.True(
+                    SpinWait.SpinUntil(
+                        () =>
+                            !Directory
+                                .GetDirectories("/proc/self/task")
+                                .Any(task => ThreadName(task).StartsWith(application, StringComparison.Ordinal)),
+                        TimeSpan.FromSeconds(10)
+                    ),
+                    "A thread of the engine is still there."
                 );
         }
         finally
