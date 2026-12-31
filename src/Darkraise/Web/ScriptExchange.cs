@@ -95,9 +95,9 @@ internal sealed class ScriptExchange
         OutlivesPage = outlivesPage;
         _page = page.UnsafeRegister(
             outlivesPage
-                ? static source => ((CancellationTokenSource)source!).CancelAfter(ScriptRequests.LastTime)
-                : static source => ((CancellationTokenSource)source!).Cancel(),
-            _end
+                ? static exchange => ((ScriptExchange)exchange!).EndSoon()
+                : static exchange => ((ScriptExchange)exchange!)._end.Cancel(),
+            this
         );
     }
 
@@ -171,6 +171,9 @@ internal sealed class ScriptExchange
         // The task that runs ends with it, and disposes what there is to dispose.
         _end.Cancel();
     }
+
+    /// <summary>Its page has nothing to do with it any more: it has a little time left. Any thread.</summary>
+    public void EndSoon() => _end.CancelAfter(_requests.LastTime);
 
     /// <summary>The user or a script stopped the loading: the client hears that it failed.</summary>
     public void Stop()

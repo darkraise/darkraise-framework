@@ -2,6 +2,7 @@ using System.Numerics;
 using Darkraise.Css;
 using Darkraise.Layout;
 using Darkraise.Layout.Painting;
+using Darkraise.Scripting;
 using Darkraise.Text.Html.Core;
 
 namespace Darkraise.Web;
@@ -171,11 +172,20 @@ public sealed partial class WebPage
             Refuse(frame, "It stopped: it took too long to lay out.");
             return true;
         }
+        // What its scripts hold is free for the other frames once it is gone.
+        if (frame is { IsGone: false, Page.FullEngine.StoppedBy.Message: var full })
+        {
+            Refuse(frame, $"It stopped: {full}.");
+            return true;
+        }
         if (list is null && (shown._current is not null || frame.View.List is null))
             return false;
         frame.View.List = list;
         return true;
     }
+
+    // The page's engine when it was stopped for its memory.
+    private ScriptEngine? FullEngine => _current?.Scripting?.Engine is { Realm.Heap.IsFull: true } engine ? engine : null;
 
     // A frame's page is about to run its scripts, which ask for its size, and the page around it has not come to it yet.
     private void PlaceOnce(PageFrame frame)
@@ -240,7 +250,7 @@ public sealed partial class WebPage
         // Frames that had their part of the time wait, whatever they have to do.
         if (_framesDue is { } own)
             return next <= own ? next : own;
-        if (page.Frames.Exists(frame => frame.IsDue || frame.OwesLoad))
+        if (page.Frames.Exists(frame => frame.IsDue || frame.OwesLoad || frame.Page.FullEngine is not null))
             return _host.Now;
         if (_layoutStopped is not null)
             return next;

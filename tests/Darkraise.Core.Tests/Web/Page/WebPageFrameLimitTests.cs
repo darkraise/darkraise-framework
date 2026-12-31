@@ -1,4 +1,8 @@
+using System.Text;
+using Darkraise.Css;
 using Darkraise.Scripting;
+using Darkraise.Text.Html.Core;
+using Darkraise.Text.Html.Parsing;
 using Darkraise.Web;
 
 namespace Darkraise.Tests.Web.Page;
@@ -84,6 +88,34 @@ public sealed class WebPageFrameLimitTests
     }
 
     [Fact]
+    public void Frames_that_fill_up_one_after_the_other_hold_no_more_than_a_page()
+    {
+        const int Most = 8 * 1024 * 1024;
+        _network.Html(
+            FrameSites.Own,
+            "<p>Full</p><script>onmessage = () => { held = []; for (;;) held.push('x'.repeat(15000) + held.length) }</script>"
+        );
+        using NetworkPage page = Open(
+            string.Concat(Enumerable.Repeat("<iframe src=frame.html></iframe>", 6)),
+            new WebLimits { Scripts = new ScriptLimits { MaxLiveBytes = Most } }
+        );
+        long Held() => page.View.FramePages.Sum(frame => frame.Dom is { } dom ? dom.Engine.Realm.Heap.LiveBytes() : 0);
+
+        for (int i = 0; i < 6; i++)
+        {
+            page.Run($"frames[{i}].postMessage(1, '*')");
+            page.Rest();
+            Assert.InRange(Held(), 0, Most);
+        }
+
+        Assert.All(page.View.FramePages, frame => Assert.Null(frame.Dom));
+        Assert.Contains(page.Issues, issue => issue.Message.Contains("It stopped: The scripts hold more than 4 MiB."));
+        page.Run("document.querySelector('iframe').src = 'frame.html?1'.slice(0, 10)");
+        page.Rest();
+        Assert.Equal("Full", page.Frame().Eval("document.querySelector('p').innerText"));
+    }
+
+    [Fact]
     public void What_a_frame_held_is_free_once_it_is_gone()
     {
         _network.Html(
@@ -120,6 +152,33 @@ public sealed class WebPageFrameLimitTests
         page.Run("document.querySelector('iframe').src = 'frame.html?1'.slice(0, 10)");
         page.Rest();
         Assert.Equal(FrameSites.Own, page.Frame().Address);
+    }
+
+    [Fact]
+    public void A_text_file_counts_whole_and_is_cut_where_markup_is()
+    {
+        PageFile file = PageFile.Of(
+            "https://site.test/frame.txt",
+            ResourceLoadResult.Loaded(Encoding.ASCII.GetBytes(new string('x', 5000)), "text/plain")
+        );
+        var all = new FrameDocuments();
+        var options = new HtmlParserOptions { MaxInputLength = 12_000 };
+        var parts = new List<(int Shown, long Counted, HtmlParseLimits Limits)>();
+
+        while (all.OptionsFor(options) is { } left)
+        {
+            HtmlDocument document = WebDocumentReader.Parse(file, DocumentKind.Text, left);
+            parts.Add((document.QuerySelector("pre")!.InnerText.Length, all.Take(document).Characters, document.LimitsHit));
+        }
+
+        Assert.Equal(
+            [
+                (5000, 5000L, HtmlParseLimits.None),
+                (5000, 5000L, HtmlParseLimits.None),
+                (2000, 2000L, HtmlParseLimits.InputLength),
+            ],
+            parts
+        );
     }
 
     // Each frame's markup takes half a second of the page's clock to run.
@@ -195,6 +254,36 @@ public sealed class WebPageFrameLimitTests
             page.Rest();
         }
         Assert.Single(_network.Asked, address => address == "https://other.test/log");
+    }
+
+    [Theory]
+    [InlineData("p.innerHTML = ''")]
+    [InlineData("p.firstChild.contentWindow.postMessage(1, '*')")]
+    public void Requests_that_outlive_their_page_end_soon_after_it_or_its_scripts(string script)
+    {
+        _network.Hold("https://other.test/log");
+        using NetworkPage page = Open(
+            "<p id=p></p>",
+            new WebLimits
+            {
+                LastRequestTimeout = TimeSpan.FromMilliseconds(20),
+                Scripts = new ScriptLimits { MaxLiveBytes = 8 * 1024 * 1024 },
+            }
+        );
+        string frame = FrameSites.Srcdoc(
+            "<script>navigator.sendBeacon('https://other.test/log');"
+                + "onmessage = () => { held = []; for (;;) held.push('x'.repeat(15000) + held.length) }</script>"
+        );
+        page.Run($"p.innerHTML = `{frame}`");
+        page.Rest();
+        CancellationToken ended = _network.Tokens[^1];
+        Assert.Equal("https://other.test/log", _network.Asked.Last());
+        Assert.False(ended.IsCancellationRequested);
+
+        page.Run(script);
+        page.Rest();
+
+        Assert.True(ended.WaitHandle.WaitOne(TimeSpan.FromSeconds(30)));
     }
 
     [Fact]

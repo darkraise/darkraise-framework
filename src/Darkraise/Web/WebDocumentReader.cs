@@ -175,6 +175,13 @@ internal static class WebDocumentReader
                 HtmlDocument text = HtmlDocument.Parse(TextPage, options);
                 text.Encoding = EncodingOf(file, isMarkup: false);
                 string content = PageText.Decode(file.Content.Span, text.Encoding);
+                if (content.Length > options.MaxInputLength)
+                {
+                    content = content[..options.MaxInputLength];
+                    text.LimitsHit |= HtmlParseLimits.InputLength;
+                }
+                text.ParsedLength = content.Length;
+                text.ParsedNodes++;
                 content = content.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
                 text.QuerySelector("pre")!.AppendChild(text.CreateTextNode(content));
                 return text;

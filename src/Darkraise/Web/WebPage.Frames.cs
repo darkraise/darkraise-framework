@@ -139,6 +139,7 @@ public sealed partial class WebPage
                     MaxAnimationBytes = Math.Max(1, limits.MaxAnimationBytes / FrameShare),
                     MaxScriptRequests = Math.Max(1, limits.MaxScriptRequests / 4),
                     ScriptRequestTimeout = limits.ScriptRequestTimeout,
+                    LastRequestTimeout = limits.LastRequestTimeout,
                 },
         };
     }
