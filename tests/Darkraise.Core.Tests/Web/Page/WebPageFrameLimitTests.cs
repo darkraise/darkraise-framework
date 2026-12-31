@@ -206,6 +206,25 @@ public sealed class WebPageFrameLimitTests
         );
     }
 
+    [Theory]
+    [InlineData(100)]
+    [InlineData(140)]
+    [InlineData(240)]
+    public void The_page_around_a_file_is_whole_however_little_is_left(int left)
+    {
+        PageFile file = PageFile.Of(
+            "https://site.test/frame.txt",
+            ResourceLoadResult.Loaded(Encoding.ASCII.GetBytes(new string('x', 5000)), "text/plain")
+        );
+        var options = new HtmlParserOptions { MaxInputLength = left, MaxNodes = 2 };
+
+        Assert.Equal(left, WebDocumentReader.Parse(file, DocumentKind.Text, options).QuerySelector("pre")!.InnerText.Length);
+        Assert.Equal(
+            "https://site.test/frame.txt",
+            WebDocumentReader.Parse(file, DocumentKind.Image, options).QuerySelector("img")!.GetAttributeValue("src")
+        );
+    }
+
     // Each frame's markup takes half a second of the page's clock to run.
     private const string Slow =
         "<script>const end = performance.now() + 500; while (performance.now() < end); console.log('ran')</script>";

@@ -169,10 +169,16 @@ internal static class WebDocumentReader
     /// <summary>Makes the document that shows a file.</summary>
     public static HtmlDocument Parse(PageFile file, DocumentKind kind, HtmlParserOptions options)
     {
+        // Of our own markup, which is small: what is left for frames may be less, and the page around a file is whole always.
+        HtmlDocument Around(string page) =>
+            HtmlDocument.Parse(
+                page,
+                new HtmlParserOptions { BrowserLineBreaks = options.BrowserLineBreaks, RunsScripts = options.RunsScripts }
+            );
         switch (kind)
         {
             case DocumentKind.Text:
-                HtmlDocument text = HtmlDocument.Parse(TextPage, options);
+                HtmlDocument text = Around(TextPage);
                 text.Encoding = EncodingOf(file, isMarkup: false);
                 string content = PageText.Decode(file.Content.Span, text.Encoding);
                 if (content.Length > options.MaxInputLength)
@@ -186,7 +192,7 @@ internal static class WebDocumentReader
                 text.QuerySelector("pre")!.AppendChild(text.CreateTextNode(content));
                 return text;
             case DocumentKind.Image:
-                HtmlDocument image = HtmlDocument.Parse(ImagePage, options);
+                HtmlDocument image = Around(ImagePage);
                 image.QuerySelector("img")!.SetAttribute("src", file.Location);
                 return image;
             default:
