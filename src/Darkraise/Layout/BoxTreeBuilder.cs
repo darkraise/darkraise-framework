@@ -57,6 +57,8 @@ internal sealed class BoxTreeBuilder(
         Fix(box);
         if (_top.Count > 0)
             OrderTopLayer();
+        if (styles.HasFlow)
+            new BoxFlows(styles, _budget).Assign(box, _top);
         return box;
     }
 
@@ -607,8 +609,7 @@ internal sealed class BoxTreeBuilder(
     private static bool IsOutOfFlow(ComputedStyle style) => style.PositionScheme() is "absolute" or "fixed";
 
     // Items of a flex or grid container do not float.
-    private static bool IsFloat(ComputedStyle style, LayoutBox into) =>
-        style.FloatSide() != FloatSides.None && !into.Style.BlockifiesChildren;
+    private static bool IsFloat(ComputedStyle style, LayoutBox into) => style.Floats() && !into.Style.BlockifiesChildren;
 
     // A list item's marker (CSS Lists 3 §3): inside, the first of its inline content; outside, beside its first line.
     private void AddMarker(HtmlElement element, ComputedStyle style, LayoutBox item)

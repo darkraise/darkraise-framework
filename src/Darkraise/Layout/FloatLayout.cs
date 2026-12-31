@@ -98,7 +98,7 @@ internal static class FloatLayout
     internal static void LayoutChild(LayoutBox child, FloatSpace.Level level, float width, float? height, LayoutContext context)
     {
         FloatSpace space = level.Space;
-        FloatSides sides = child.IsAnonymous ? FloatSides.None : child.Style.ClearedSides();
+        FloatSides sides = child.IsAnonymous ? FloatSides.None : child.ClearedSides;
         bool isParted = space.Part(sides);
         if (StandsBeside(child))
         {
@@ -141,7 +141,7 @@ internal static class FloatLayout
         FloatSpace space = level.Space;
         float margin = child.IsAnonymous || isParted ? 0 : child.Style.Margin(0, width) ?? 0;
         // The container keeps its own place where only its child goes below floats.
-        float cleared = child.IsAnonymous ? float.NegativeInfinity : space.Bottom(child.Style.ClearedSides());
+        float cleared = child.IsAnonymous ? float.NegativeInfinity : space.Bottom(child.ClearedSides);
         float y;
         float? laidOut = null;
         if (space.HasUnresolved)
@@ -256,7 +256,7 @@ internal static class FloatLayout
         {
             if (child.IsOutOfFlow || child.HidesContent)
                 continue;
-            FloatSides cleared = child.IsAnonymous ? FloatSides.None : child.Style.ClearedSides();
+            FloatSides cleared = child.IsAnonymous ? FloatSides.None : child.ClearedSides;
             if (cleared != FloatSides.None)
             {
                 max = Math.Max(max, left + right);
@@ -269,7 +269,7 @@ internal static class FloatLayout
             min = Math.Max(min, childMin);
             if (child.IsFloat)
             {
-                if (child.Style.FloatSide() == FloatSides.Left)
+                if (child.FloatSide == FloatSides.Left)
                     left += Math.Max(0, childMax);
                 else
                     right += Math.Max(0, childMax);

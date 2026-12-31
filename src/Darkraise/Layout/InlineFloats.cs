@@ -15,10 +15,10 @@ internal static partial class InlineLayout
 
         internal readonly float Sum => Math.Max(_most, _left + _right);
 
-        internal void Add(ComputedStyle style, float width)
+        internal void Add(LayoutBox box, float width)
         {
-            Clear(style.ClearedSides());
-            if (style.FloatSide() == FloatSides.Left)
+            Clear(box.ClearedSides);
+            if (box.FloatSide == FloatSides.Left)
                 _left += Math.Max(0, width);
             else
                 _right += Math.Max(0, width);
@@ -313,7 +313,7 @@ internal static partial class InlineLayout
                     space.Place(box, level, space.Edge);
                 _floatsUpTo = Math.Max(_floatsUpTo, end);
                 if (forced && BreakAtEnd(line) is { } lineBreak)
-                    space.Edge = Math.Max(space.Edge, space.Bottom(lineBreak.Style.ClearedSides()));
+                    space.Edge = Math.Max(space.Edge, space.Bottom(lineBreak.Box.ClearedSides));
                 return line;
             }
         }
@@ -346,7 +346,7 @@ internal static partial class InlineLayout
                 _below.Count > 0
                 || used + needed > limit
                 || space.LastTop > _lineTop
-                || space.Bottom(item.Style.ClearedSides()) > _lineTop
+                || space.Bottom(box.ClearedSides) > _lineTop
             )
             {
                 _below.Add(box);

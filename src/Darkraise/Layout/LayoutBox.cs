@@ -97,6 +97,19 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // A restyle that moves nothing gives a box its new one (StyleRebinding).
     internal ComputedStyle Style { get; set; } = style;
 
+    // Which way the box's own lines and children run: its style's flow, and for the root the body's (BoxFlows).
+    internal StyleFlow Flow { get; set; }
+
+    // The flow of the block, flex, grid or table container the box is in. It decides which margin gives way, where the static
+    // position is and which side inline-start is of. An out-of-flow box's insets go by its ContainingBlock instead.
+    internal StyleFlow OuterFlow { get; set; }
+
+    // The side the box floats to; None for one in flow. Whether it is one that can float is the box tree's to say.
+    internal FloatSides FloatSide => Style.FloatSide(OuterFlow);
+
+    // The floats the box goes below.
+    internal FloatSides ClearedSides => Style.ClearedSides(OuterFlow);
+
     // The element the box is for; null for an anonymous box, a text box and generated content.
     internal HtmlElement? Element { get; } = element;
 
@@ -293,6 +306,17 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // Inline, text and line-break boxes: one rectangle per line they appear on (border boxes; content areas for text).
     internal List<LayoutRect>? Fragments { get; set; }
 
+    // Which of an inline box's left and right edges each of its Fragments has. Null while they lie from left to right in their
+    // order: the first one then has the left edge and the last one the right.
+    internal List<BoxSides>? FragmentSides { get; set; }
+
+    // The edges of one of the box's fragments.
+    internal BoxSides SidesOf(int fragment) =>
+        FragmentSides is { } sides
+            ? sides[fragment]
+            : (fragment == 0 ? BoxSides.Left : BoxSides.None)
+                | (fragment == Fragments!.Count - 1 ? BoxSides.Right : BoxSides.None);
+
     internal List<LineBox>? Lines { get; set; }
 
     // What the lines count as against the pass's budget.
@@ -366,8 +390,27 @@ internal enum LineFragmentKind : byte
     Hyphen,
 }
 
-/// <summary>A piece of a line: a text box's characters, an atomic inline, or the hyphen a soft hyphen shows.</summary>
-internal readonly record struct LineFragment(LineFragmentKind Kind, LayoutBox Box, int Start, int End, LayoutRect Rect);
+// The edges of an inline box that a fragment of it shows with their margin, border and padding.
+[Flags]
+internal enum BoxSides : byte
+{
+    None = 0,
+    Left = 1,
+    Right = 2,
+    Both = Left | Right,
+}
+
+/// <summary>
+/// A piece of a line: a text box's characters of one bidi level, an atomic inline, or the hyphen a soft hyphen shows. The
+/// fragments of a line stand in the order of the text; only their rectangles say where each one lies.
+/// </summary>
+internal readonly record struct LineFragment(LineFragmentKind Kind, LayoutBox Box, int Start, int End, LayoutRect Rect)
+{
+    // The embedding level (UAX #9) of the characters.
+    internal byte Level { get; init; }
+
+    internal bool IsRightToLeft => (Level & 1) != 0;
+}
 
 /// <summary>One line of a block container, relative to the container's border box.</summary>
 internal sealed class LineBox

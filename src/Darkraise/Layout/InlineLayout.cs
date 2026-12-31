@@ -113,7 +113,7 @@ internal static partial class InlineLayout
                 widest = 0;
                 (float floatMin, float floatMax) = objects![nextObject++];
                 Raise(ref min, floatMin);
-                floats.Add(item.Style, floatMax);
+                floats.Add(item.Box, floatMax);
                 continue;
             }
             if (c < 0)

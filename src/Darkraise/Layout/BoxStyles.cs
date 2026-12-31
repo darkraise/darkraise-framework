@@ -129,24 +129,31 @@ internal static class BoxStyles
         };
     }
 
-    // The side a box floats to; None for one in flow. Whether it is one that can float is the box tree's to say.
-    internal static FloatSides FloatSide(this ComputedStyle style) =>
+    // The side a box of the style floats to in a container of a flow: a box's own is LayoutBox.FloatSide.
+    internal static FloatSides FloatSide(this ComputedStyle style, StyleFlow container) =>
         style.Keyword(Float) switch
         {
-            "left" or "inline-start" => FloatSides.Left,
-            "right" or "inline-end" => FloatSides.Right,
+            "left" => FloatSides.Left,
+            "right" => FloatSides.Right,
+            "inline-start" => container.IsRightToLeft ? FloatSides.Right : FloatSides.Left,
+            "inline-end" => container.IsRightToLeft ? FloatSides.Left : FloatSides.Right,
             _ => FloatSides.None,
         };
 
-    // The floats a box goes below.
-    internal static FloatSides ClearedSides(this ComputedStyle style) =>
+    // The floats a box of the style goes below in a container of a flow: a box's own are LayoutBox.ClearedSides.
+    internal static FloatSides ClearedSides(this ComputedStyle style, StyleFlow container) =>
         style.Keyword(Clear) switch
         {
-            "left" or "inline-start" => FloatSides.Left,
-            "right" or "inline-end" => FloatSides.Right,
+            "left" => FloatSides.Left,
+            "right" => FloatSides.Right,
             "both" => FloatSides.Both,
+            "inline-start" => container.IsRightToLeft ? FloatSides.Right : FloatSides.Left,
+            "inline-end" => container.IsRightToLeft ? FloatSides.Left : FloatSides.Right,
             _ => FloatSides.None,
         };
+
+    // Whether a style floats a box to either side, whatever its container's flow.
+    internal static bool Floats(this ComputedStyle style) => style.Keyword(Float) is not ("none" or "");
 
     // How much of a line's free width lies before a form field's text.
     internal static float FieldAlign(this ComputedStyle style) =>
