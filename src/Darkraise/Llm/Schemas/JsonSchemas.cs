@@ -100,7 +100,7 @@ internal static class JsonSchemas
         }
         if (node["enum"] is JsonArray names)
         {
-            JsonArray values = [.. Texts(names).Select(name => JsonValue.Create(name))];
+            var values = new JsonArray([.. Texts(names).Select(name => JsonValue.Create(name))]);
             return OrNull(new JsonObject { ["type"] = "string", ["enum"] = values }, isNullable);
         }
         return CloseScalar(node, type, place, isNullable);
