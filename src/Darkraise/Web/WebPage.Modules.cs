@@ -125,7 +125,8 @@ public sealed partial class WebPage
             _importMaps.Resolve(
                 specifier,
                 referrer.Address ?? (referrer.Origin as ScriptOrigin)?.Base ?? Identity.BaseAddress.ToString(),
-                referrer.IsCall
+                referrer.IsCall,
+                referrer.Origin is ScriptOrigin { IsMuted: true }
             );
 
         void IModuleHost.Fetch(ModuleRequest request)

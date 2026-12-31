@@ -199,10 +199,10 @@ public sealed class WebPageModuleTests
         Assert.Equal(
             [
                 "1,a3,1,5 interactive",
-                "TypeError: Failed to resolve module specifier \"gone\": the import map names no address for it.",
-                "TypeError: Failed to resolve module specifier \"bad\": the import map names no address for it.",
-                "TypeError: Failed to resolve module specifier \"dir/x\": the import map names no address for it.",
-                "TypeError: Failed to resolve module specifier \"lib/../../x.js\": it leads out of what the import map names for \"lib/\".",
+                "TypeError: Failed to resolve module specifier 'gone'",
+                "TypeError: Failed to resolve module specifier 'bad'",
+                "TypeError: Failed to resolve module specifier 'dir/x'",
+                "TypeError: Failed to resolve module specifier 'lib/../../x.js'",
                 "TypeError: Failed to resolve module specifier 'none'",
             ],
             page.Log.Where(line => line is not ("content interactive" or "load complete"))
@@ -250,11 +250,11 @@ public sealed class WebPageModuleTests
 
     [Theory]
     [InlineData("{", "SyntaxError: Failed to parse import map: invalid JSON")]
-    [InlineData("[]", "TypeError: Failed to parse import map: top-level value is not a JSON object")]
-    [InlineData("{\"imports\": 1}", "TypeError: Failed to parse import map: \"imports\" top-level key is not a JSON object")]
+    [InlineData("[]", "TypeError: Failed to parse import map: not an object")]
+    [InlineData("{\"imports\": 1}", "TypeError: Failed to parse import map: \"imports\" top-level key must be a JSON object")]
     [InlineData(
         "{\"scopes\": {\"/a/\": []}}",
-        "TypeError: Failed to parse import map: the value of the \"/a/\" scope prefix is not a JSON object"
+        "TypeError: Failed to parse import map: the value of the \"/a/\" scope prefix must be a JSON object"
     )]
     public void An_import_map_that_is_none_is_an_error_of_the_window(string map, string message)
     {
@@ -309,7 +309,7 @@ public sealed class WebPageModuleTests
         string[] told = [.. page.Log.Select(line => line[..line.LastIndexOf(' ')])];
         Assert.Equal(
             [
-                "Failed to resolve module specifier './no.js'",
+                "Failed to resolve module specifier './no.js'. The base URL is about:blank because import() is called from a CORS-cross-origin script.",
                 "again 7",
                 "content",
                 "f true",
@@ -515,6 +515,58 @@ public sealed class WebPageModuleTests
             page.Log.Select(line => line.Split(' ')[0]).Order(StringComparer.Ordinal)
         );
         Assert.Empty(page.Issues);
+    }
+
+    // What Chrome 150 logs for this page, but for where the calls fall among the rest.
+    [Fact]
+    public void Failures_are_kept_and_an_await_holds_nothing_up()
+    {
+        FakeNetwork network = Network(
+            """
+            <script type=module>import 'x'</script><script type=importmap>{"imports":{"x":"/x.js","y":"/y.js"}}</script>
+            <script type=module>import 'x'; tell('after')</script><script type=module src=m.js></script>
+            <script type=module>tell('before'); await new Promise(r => setTimeout(r, 200)); tell('awaited')</script>
+            <script type=module>import './thrower.js'; tell('never')</script><script type=module>import './thrower.js'; tell('never')</script>
+            <script>
+            Promise.all([import('./gone.js').catch(e => e), import('./gone.js').catch(e => e)]).then(([a, b]) => tell('same ' + (a === b)));
+            import('./thrower.js').catch(a => import('./thrower.js').catch(b => tell('thrown ' + (a === b) + a.message)));
+            </script>
+            <div id=d></div><script>d.innerHTML = '<script type=module>tell("no")<\/script>'; document.write('<script type=module>tell("written")<\/script>')</script>
+            """,
+            ("x.js", "tell('x')"),
+            ("y.js", "tell('y')"),
+            ("app/m.js", "import 'y'"),
+            ("app/thrower.js", "throw new Error('boom')")
+        );
+        using NetworkPage page = Run(network);
+        page.Advance(200);
+        page.Settle();
+        Assert.Equal(["same false", "thrown trueboom"], Calls(isCall: true).Order(StringComparer.Ordinal));
+        Assert.Equal(
+            [
+                "! Uncaught TypeError: Failed to resolve module specifier \"x\". Relative references must start with either \"/\", \"./\", or \"../\".",
+                "x interactive",
+                "after interactive",
+                "y interactive",
+                "before interactive",
+                "! Uncaught Error: boom",
+                "! Uncaught Error: boom",
+                "written interactive",
+                "content interactive",
+                "load complete",
+                "awaited complete",
+            ],
+            Calls(isCall: false)
+        );
+        Assert.Equal(1, network.Asked.Count(address => address == Site + "app/gone.js"));
+
+        IEnumerable<string> Calls(bool isCall) =>
+            page
+                .Log.Where(line =>
+                    (line.StartsWith("same ", StringComparison.Ordinal) || line.StartsWith("thrown ", StringComparison.Ordinal))
+                    == isCall
+                )
+                .Select(line => isCall ? line[..line.LastIndexOf(' ')] : line);
     }
 
     [Fact]

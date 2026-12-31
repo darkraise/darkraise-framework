@@ -35,7 +35,8 @@ internal sealed class ImportMaps
     /// <param name="specifier">The name as written.</param>
     /// <param name="from">The address that relative names start from.</param>
     /// <param name="isCall">Whether it stands in an <c>import()</c>.</param>
-    public ModuleAddress Resolve(string specifier, string from, bool isCall = false)
+    /// <param name="isHidden">Whether that is in a script whose address the page is not to know.</param>
+    public ModuleAddress Resolve(string specifier, string from, bool isCall = false, bool isHidden = false)
     {
         Heap.StepText(specifier.Length);
         bool isRelative = IsRelative(specifier);
@@ -43,28 +44,38 @@ internal sealed class ImportMaps
         string name = address?.ToString() ?? specifier;
         // A rule for all below a name does not hold for an address without a path, such as a data: one.
         bool hasPath = address is not { IsOpaque: true };
+        ModuleAddress? mapped = null;
         foreach (PrefixTable<string?> scope in _scopes.Matching(from))
-            if (Mapped(scope, name, hasPath) is { } scoped)
-                return Kept(scoped);
-        if (Mapped(_imports, name, hasPath) is { } mapped)
-            return Kept(mapped);
-        if (address is not null)
-            return Kept(ModuleAddress.At(name));
-        string shown = RuntimeIssues.Cut(specifier);
-        return ModuleAddress.Refused(
-            isCall ? $"Failed to resolve module specifier '{shown}'"
-            : isRelative
-                ? $"Failed to resolve module specifier \"{shown}\". Invalid relative url or base scheme isn't hierarchical."
-            : $"Failed to resolve module specifier \"{shown}\". Relative references must start with either \"/\", \"./\", or \"../\"."
-        );
-
-        // A name that stands for nothing may get a meaning yet.
-        ModuleAddress Kept(ModuleAddress found)
+            if ((mapped = Mapped(scope, name, hasPath)) is not null)
+                break;
+        mapped ??= Mapped(_imports, name, hasPath);
+        if (mapped is null && address is not null)
+            mapped = ModuleAddress.At(name);
+        if (mapped is { Address: not null } found)
         {
-            if (found.Address is not null)
-                Keep(from, name);
+            Keep(from, name);
             return found;
         }
+        // One that stands for nothing may get a meaning yet. These are Chrome's words, but for what a map refuses.
+        string shown = RuntimeIssues.Cut(specifier);
+        if (isCall)
+            return ModuleAddress.Refused(
+                $"Failed to resolve module specifier '{shown}'"
+                    + (
+                        isRelative && isHidden
+                            ? ". The base URL is about:blank because import() is called from a CORS-cross-origin script."
+                            : ""
+                    )
+            );
+        return mapped
+            ?? ModuleAddress.Refused(
+                $"Failed to resolve module specifier \"{shown}\". "
+                    + (
+                        isRelative
+                            ? "Invalid relative url or base scheme isn't hierarchical."
+                            : "Relative references must start with either \"/\", \"./\", or \"../\"."
+                    )
+            );
     }
 
     /// <summary>Joins a map to those before it, in a task of the engine.</summary>
@@ -83,7 +94,7 @@ internal sealed class ImportMaps
         WebAddress? basis = WebAddress.Parse(from, null);
         JsObject map = Parsed(realm, text).ObjectOrNull is { } given and not JsArray
             ? given
-            : throw JsException.Type(Failed + "top-level value is not a JSON object");
+            : throw JsException.Type(Failed + "not an object");
         JsObject? imports = Part(map, "imports");
         JsObject? scopes = Part(map, "scopes");
         Part(map, "integrity");
@@ -93,7 +104,7 @@ internal sealed class ImportMaps
         foreach ((string prefix, JsValue value) in Members(scopes))
         {
             if (value.ObjectOrNull is not { } inner || inner is JsArray)
-                throw JsException.Type($"{Failed}the value of the \"{Shown(prefix)}\" scope prefix is not a JSON object");
+                throw JsException.Type($"{Failed}the value of the \"{Shown(prefix)}\" scope prefix must be a JSON object");
             if (WebAddress.Parse(prefix, basis) is { } scope)
                 scoped.Add((scope.ToString(), RulesOf(inner, basis, warn)));
             else
@@ -229,7 +240,7 @@ internal sealed class ImportMaps
             return null;
         return part.ObjectOrNull is { } given and not JsArray
             ? given
-            : throw JsException.Type($"{Failed}\"{name}\" top-level key is not a JSON object");
+            : throw JsException.Type($"{Failed}\"{name}\" top-level key must be a JSON object");
     }
 
     private static IEnumerable<(string Name, JsValue Value)> Members(JsObject? given)
