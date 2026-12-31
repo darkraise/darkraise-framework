@@ -29,6 +29,13 @@ public sealed partial class ScriptEngine
         Load(entry, done);
     }
 
+    internal void LoadModuleText(ScriptCode code, Action<ScriptModule?, ModuleFailure?> done)
+    {
+        var entry = new ModuleEntry(code.Source.ModuleAddress!, ModuleType.JavaScript);
+        entry.Failure = TakeModule(code, entry);
+        Load(entry, done);
+    }
+
     // Asks for the text at an address before anything needs it, and for nothing that text names.
     internal void PreloadModule(string address, ModuleType type, object? tag)
     {
@@ -139,13 +146,30 @@ public sealed partial class ScriptEngine
         {
             (SourceModule? module, error) = Read<SourceModule>(() => (Compile(source), null), origin);
             entry.Record = module;
-            if (error is { Kind: ScriptErrorKind.Syntax })
-            {
-                var position = new SourcePosition(source, source.OffsetOf(error.Line, error.Column));
-                entry.Thrown = _realm.CreateError(ErrorType.SyntaxError, error.Message, position).AsValue();
-            }
         }
-        return error is null ? null : new ModuleFailure(error, address, IsFetch: false);
+        return FailureOf(error, source, entry);
+    }
+
+    // The same for a text that was read apart.
+    internal ModuleFailure? TakeModule(ScriptCode code, ModuleEntry entry)
+    {
+        if (StoppedBy is { } stopped)
+            return new ModuleFailure(stopped, code.Source.ModuleAddress, IsFetch: false);
+        _realm.Heap.Grow(code.Bytes);
+        entry.Record = code.Module is { } module ? new SourceModule(module, code.Source) : null;
+        return FailureOf(code.Error, code.Source, entry);
+    }
+
+    private ModuleFailure? FailureOf(ScriptError? error, ScriptSource source, ModuleEntry entry)
+    {
+        if (error is null)
+            return null;
+        if (error.Kind == ScriptErrorKind.Syntax && entry.Type == ModuleType.JavaScript)
+        {
+            var position = new SourcePosition(source, source.OffsetOf(error.Line, error.Column));
+            entry.Thrown = _realm.CreateError(ErrorType.SyntaxError, error.Message, position).AsValue();
+        }
+        return new ModuleFailure(error, source.ModuleAddress, IsFetch: false);
     }
 
     private SourceModule Compile(ScriptSource source)

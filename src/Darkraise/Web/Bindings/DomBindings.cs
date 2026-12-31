@@ -699,6 +699,8 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
     // An output's for attribute.
     public DomTokens? HtmlFor { get; set; }
 
+    public DomTokens? RelList { get; set; }
+
     // The controls and images a form was asked for by name, which it keeps under that name once they have another (HTML
     // §4.10.3, the past names map).
     public Dictionary<string, HtmlElement>? PastNames { get; set; }
@@ -761,6 +763,7 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
             }
         tracer.Visit(ClassList);
         tracer.Visit(HtmlFor);
+        tracer.Visit(RelList);
         if (PastNames is not null)
             foreach ((string name, HtmlElement element) in PastNames)
             {

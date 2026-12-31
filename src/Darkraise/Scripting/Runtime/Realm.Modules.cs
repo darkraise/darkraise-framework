@@ -48,7 +48,7 @@ internal sealed partial class Realm
             ModuleType type = ImportType(options);
             if (Modules is not { } modules)
                 throw RefusedImport(Operations.Shortened(name));
-            var referrer = new ModuleReferrer(source.ModuleAddress, source.Origin);
+            var referrer = new ModuleReferrer(source.ModuleAddress, source.Origin, IsCall: true);
             ModuleAddress address = modules.Resolve(name, referrer);
             if (address.Refusal is { } refusal)
                 throw JsException.Type(refusal);

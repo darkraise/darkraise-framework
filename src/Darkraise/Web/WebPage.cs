@@ -581,6 +581,7 @@ public sealed partial class WebPage : IDisposable
             Meter = _meter,
             LoadLink = load.LoadLink,
             IsReadable = load.IsReadable,
+            ModuleNamed = (link, href) => PreloadModule(load, link, href),
             DocumentBase = () => load.Identity.BaseSource,
         };
         SetMotion(load);

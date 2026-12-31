@@ -14,6 +14,8 @@ internal sealed class ModuleLoader(ScriptEngine engine, Realm realm, IModuleHost
     private readonly Dictionary<(string Address, ModuleType Type), ModuleEntry> _entries = [];
     private readonly HashSet<ModuleGraphLoad> _loads = [];
 
+    public ScriptEngine Engine => engine;
+
     public ModuleAddress Resolve(string specifier, ModuleReferrer referrer) => host.Resolve(specifier, referrer);
 
     // The entry of an address, whose text is asked for the first time it is named.
@@ -52,13 +54,13 @@ internal sealed class ModuleLoader(ScriptEngine engine, Realm realm, IModuleHost
         load.Start();
     }
 
-    public void Complete(ModuleEntry entry, string text, string address, object? origin)
+    public static void Complete(ModuleEntry entry, Func<ModuleFailure?> read)
     {
         if (entry.IsSettled)
             return;
         // What stands if a limit ends the reading within a script's task.
         entry.Failure = FetchFailure(entry, "The module was not read to its end");
-        entry.Failure = engine.ReadModule(text, address, origin, entry);
+        entry.Failure = read();
         Settle(entry);
     }
 

@@ -565,6 +565,24 @@ internal sealed partial class DomBindings
                 return true;
             }
         );
+        Method(
+            p,
+            "supports",
+            1,
+            static (realm, self, arguments) =>
+            {
+                DomTokens list = TokensThis(self);
+                RequireArguments(arguments, 1, "supports", "DOMTokenList");
+                if (list.Attribute != "rel")
+                    throw JsException.Type(
+                        "Failed to execute 'supports' on 'DOMTokenList': DOMTokenList has no supported tokens."
+                    );
+                string token = Text(realm, arguments[0]).ToLowerInvariant();
+                return list.Element.LocalName == "link"
+                    ? token is "alternate" or "icon" or "modulepreload" or "preload" or "stylesheet"
+                    : token is "noopener" or "noreferrer" or "opener";
+            }
+        );
         Method(p, "toString", 0, static (_, self, _) => TokensThis(self).Value);
         p.Add(Realm.SymbolIterator, Realm.ArrayValues, PropertyFlags.Hidden);
         foreach (string name in new[] { "forEach", "entries", "keys", "values" })

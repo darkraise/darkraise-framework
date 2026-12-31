@@ -125,6 +125,61 @@ public sealed class WebPageOverNetworkTests
         Assert.DoesNotContain(sites.Asked, ask => ask.Header("Host") == "127.0.0.1");
     }
 
+    [Fact]
+    public async Task Modules_come_from_servers_that_let_the_page_read_them()
+    {
+        const string Script = "Content-Type: text/javascript";
+        const string Any = "Access-Control-Allow-Origin: *";
+        await using var sites = new PageSites();
+        sites.Serve(
+            "www.shop.example",
+            ask =>
+                ask.Target == "/"
+                    ? PageSites.Reply(
+                        200,
+                        "<script>var told = []</script><script type=module src=/main.js></script>"
+                            + "<script type=module src=https://cdn.example/closed.js onerror=\"told.push('closed')\"></script>"
+                            + "<script type=module>import 'http://127.0.0.1/x.js'</script>",
+                        Html,
+                        "Set-Cookie: a=1"
+                    )
+                    : PageSites.Reply(200, "import u from 'https://cdn.example/latest.js'; told.push(u)", Script),
+            tls: true
+        );
+        sites.Serve(
+            "cdn.example",
+            ask =>
+                ask.Target switch
+                {
+                    "/latest.js" => PageSites.Reply(302, "", "Location: /v3/main.js", Any),
+                    "/v3/main.js" => PageSites.Reply(200, "export { default } from './part.js'", Script, Any),
+                    "/v3/part.js" => PageSites.Reply(200, "export default import.meta.url", Script, Any),
+                    _ => PageSites.Reply(200, "told.push('never')", Script),
+                },
+            tls: true
+        );
+        using var page = new Opened(sites);
+        page.Load("https://www.shop.example/");
+        page.RunUntil(() => page.View.IsComplete);
+
+        Assert.Equal("https://cdn.example/v3/part.js|closed", page.Eval("told.join('|')"));
+        PageAsk main = Assert.Single(sites.Asked, ask => ask.Target == "/main.js");
+        PageAsk part = Assert.Single(sites.Asked, ask => ask.Target == "/v3/part.js");
+        Assert.Equal(("a=1", null), (main.Header("Cookie"), main.Header("Origin")));
+        Assert.Equal(
+            (null, "https://www.shop.example", "cors", "script", "https://cdn.example/v3/main.js"),
+            (
+                part.Header("Cookie"),
+                part.Header("Origin"),
+                part.Header("Sec-Fetch-Mode"),
+                part.Header("Sec-Fetch-Dest"),
+                part.Header("Referer")
+            )
+        );
+        Assert.DoesNotContain(sites.Asked, ask => ask.Target == "/x.js");
+        Assert.Equal(2, page.View.Report.Items.Count(item => item.Message.StartsWith("Module http", StringComparison.Ordinal)));
+    }
+
     [Theory]
     [InlineData(303, 0, "GET /done")]
     [InlineData(302, 0, "GET /done")]

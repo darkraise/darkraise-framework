@@ -37,7 +37,10 @@ internal sealed class ModuleRequest
     // The text, the address it came from in the end (import.meta.url, and what its own specifiers are resolved against)
     // and what its errors name as their origin. After it the host runs the microtasks, unless a script runs.
     public void Complete(string text, string? address = null, object? origin = null) =>
-        _loader.Complete(_entry, text, address ?? _entry.Address, origin);
+        ModuleLoader.Complete(_entry, () => _loader.Engine.ReadModule(text, address ?? _entry.Address, origin, _entry));
+
+    // The same for a JavaScript module's text that was read apart.
+    public void Complete(ScriptCode code) => ModuleLoader.Complete(_entry, () => _loader.Engine.TakeModule(code, _entry));
 
     // Why there is no text, for the report: a script learns the address alone.
     public void Fail(string message) => ModuleLoader.Fail(_entry, message);

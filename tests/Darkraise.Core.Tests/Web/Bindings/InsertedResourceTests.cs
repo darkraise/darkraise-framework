@@ -56,7 +56,7 @@ public sealed class InsertedResourceTests
         Assert.Equal(
             [
                 "Script  not loaded: The reference is empty.",
-                "A module script's file is not loaded, so it does not run.",
+                "Module m.mjs not loaded: a page opened from a file runs only the modules written in it.",
                 "Script gone.js not loaded: The file does not exist.",
                 "Script gone too.js not loaded: The file does not exist.",
             ],

@@ -3,7 +3,7 @@
 `Darkraise.Web` is the webview renderer's page runtime (`docs/dforge/plans/2026-12-17-webview.md`, D4, D5, D11,
 D12 and D13): it loads a page, a local file or one of a web server, and the files it refers to, styles it with `Darkraise.Css`, lays it out and paints it with
 `Darkraise.Layout`, and reports what it could not show. It references only the BCL, the renderer's modules,
-`Darkraise.Text.Html`, the image modules, `Darkraise.Scripting` and `Darkraise.IO`, and the outline sink of `Darkraise.Text.Fonts`. Classic scripts and inline modules run, with the DOM of
+`Darkraise.Text.Html`, the image modules, `Darkraise.Scripting` and `Darkraise.IO`, and the outline sink of `Darkraise.Text.Fonts`. Classic scripts and modules run, with the DOM of
 [Scripts](#scripts) and the events of [Events](#events).
 
 ## Pages
@@ -176,7 +176,7 @@ waits for. A refresh counts from then. While another load is under way the page'
   medium holds up nothing.
 - **Scripts** (`WebPage.DocumentScripts.cs`) run in the turns of `Update`, those that are there already before the first frame: a
   classic one once it is read, those before it have run and the sheets that the markup names before it are read with their
-  imports; `async` as soon as it is read; deferred ones and inline modules in order after the classic ones and once all sheets of
+  imports; `async` as soon as it is read; deferred ones and modules in order after the classic ones and once all sheets of
   the markup are read; then `DOMContentLoaded`. A turn takes 8 ms, or as much more as the last layout took, 1 s at most. The
   element of a file hears `load` or `error`. A slow script holds only those behind it: timers, events and what the user does go
   on. A text of 16 Ki characters or more is read into code as background work, two at a time (`ScriptCode`), with the time and
@@ -387,12 +387,10 @@ ones, each followed by its microtask checkpoint, in one `Darkraise.Scripting` en
 `WebLimits.Scripts`. The whole document is parsed first, so a script sees elements after it, where a browser would not
 yet. A script that a script makes with `createElement` runs once it is in the document with a text or a `src`: an inline
 one before the call that put it there returns, a local file once it is read, one after the other in the order they were
-put in (`async` is not told apart), with its `load` or `error` event. One that `innerHTML` writes never runs, as in Chrome.
+put in (of the web, each `async` one as soon as it is read), with its `load` or `error` event. One that `innerHTML` writes never runs, as in Chrome.
 A page of the web runs its scripts while its files arrive (§A page appears early); what follows here holds for both.
-An inline `type=module` script runs after the document's other scripts, strict, in a scope of its own with `import.meta.url`
-and top-level `await`; one that imports or exports from another module is reported and gets an `error` event, and does not
-run. `nomodule` scripts are left out, as in Chrome.
-Module files, network scripts of a page without a network and timer code given as a string do not run and are reported. The DOM is in
+`nomodule` scripts are left out, as in Chrome.
+Network scripts of a page without a network and timer code given as a string do not run and are reported. The DOM is in
 `Bindings/`: an interface object and prototype for each node kind (`Node`, `Element`, `HTMLElement`, `Text`, `Comment`,
 `Document`, `DocumentFragment`, `NodeList`, `HTMLCollection`, `Window`, `MediaQueryList`), `EventTarget`, which a
 script can construct and extend, a wrapper made the first time a script reaches a node and kept on it, and Chrome's
@@ -402,6 +400,27 @@ creation, navigation, insertion and removal, `insertAdjacentElement`, `textConte
 `children` and `getElementsBy*`, static `querySelectorAll`, `document.forms`, the viewport, `scrollingElement`,
 scrolling, `matchMedia`, `performance.now`, `location`, `history`, timers, animation and idle callbacks, `queueMicrotask`, `btoa` and `atob`. An element is a member of the window by its `id` too (an image or a form
 also by its `name`), behind the window's own members and the scripts' variables (`WindowNames`).
+
+**Modules** (`WebPage.Modules.cs`, the `IModuleHost` of the engine, which links and runs them; [its
+README](../Scripting/README.md#modules)):
+
+- A module's file is asked for in the mode `Cors`, without the cookies of other origins unless the element has
+  `crossorigin=use-credentials`. What it imports is asked for as it was, with the importing file as the referrer. The server has
+  to say that it is JavaScript, or JSON for `with { type: 'json' }`, and `integrity` holds for the file that the element names.
+  `PageFiles` keeps these answers apart from those of classic scripts.
+- `data:` addresses and the page's own `blob:` ones are modules too. A page opened from a file loads no module file of this
+  computer, as in Chrome: it runs the modules written in it, which import from the web when the page has a network.
+- A module script takes its place among the classic scripts, where the parser would meet it: from there what it imports is loaded.
+  It runs with the deferred scripts in order or, with `async` or put in by a script, as soon as all of it is there. The files that the markup names itself
+  are asked for before that, while the page waits for its sheets, and a `modulepreload` link's too, which hears `load` or `error`.
+- `import()` in a script starts from the file it stands in, in a handler from the document. In a script of another origin, whose errors the page is not
+  told either, only whole addresses and names of an import map work (HTML's rule).
+- **Import maps** (`ImportMaps.cs`): `imports` and `scopes` of every inline `type=importmap` script, joined in order. A later map
+  changes no name that was imported before. `integrity` in a map is not used, and a map in a file is not read. Rules that are left out are reported.
+- A file that is missing is reported with its address, the reason and the file that imports it. The element of each script that needs it
+  hears `error`, and the scripts behind it run. Any other error is the window's, at its place in the module's file.
+- Limits: 10,000 modules, `ScriptLimits.MaxLiveBytes / 4` characters of all together (128 Mi), 1 Mi characters of import maps, and 50,000 names
+  imported before a later map. A text of 16 Ki characters or more is read into code as background work.
 
 **Other documents** (`DomBindings.InertDocuments.cs`) come from `DOMParser`, `document.implementation` and an
 `XMLHttpRequest`. Such an `HtmlDocument` has an `InertDocument`: nothing in it is loaded or runs, and no handler of its

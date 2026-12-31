@@ -20,7 +20,22 @@ public sealed partial class WebPage
         if (!load.IsEarly || text.Length < LongScript || text.Length > _options.Limits.Scripts.MaxSourceLength)
             return;
         script.IsCompiling = true;
-        load.ToCompile.Enqueue((script, text));
+        ScriptOrigin origin = OriginOf(load, script);
+        ScriptLimits limits = _options.Limits.Scripts;
+        Compile(
+            load,
+            () => ScriptCode.Read(text, origin, limits, load.Token),
+            code =>
+            {
+                script.Code = code;
+                script.IsCompiling = false;
+            }
+        );
+    }
+
+    private void Compile(Load load, Func<ScriptCode?> read, Action<ScriptCode?> done)
+    {
+        load.ToCompile.Enqueue((read, done));
         CompileNext(load);
     }
 
@@ -28,17 +43,14 @@ public sealed partial class WebPage
     {
         while (load.Compiling < MaxCompiling && load.ToCompile.TryDequeue(out var next))
         {
-            (PageScript script, string text) = next;
+            (Func<ScriptCode?> read, Action<ScriptCode?> done) = next;
             load.Compiling++;
-            ScriptOrigin origin = OriginOf(load, script);
-            ScriptLimits limits = _options.Limits.Scripts;
-            CancellationToken token = load.Token;
             _host.RunBackground(() =>
             {
                 ScriptCode? code = null;
                 try
                 {
-                    code = ScriptCode.Read(text, origin, limits, token);
+                    code = read();
                 }
                 // A fault of the reading is met again by the engine, which reports it; an exception that leaves background
                 // work ends the process.
@@ -48,8 +60,7 @@ public sealed partial class WebPage
                     if (!Continue(load))
                         return;
                     load.Compiling--;
-                    script.Code = code;
-                    script.IsCompiling = false;
+                    done(code);
                     CompileNext(load);
                 });
             });
@@ -58,7 +69,7 @@ public sealed partial class WebPage
 
     private sealed partial class Load
     {
-        internal Queue<(PageScript Script, string Text)> ToCompile { get; } = new();
+        internal Queue<(Func<ScriptCode?> Read, Action<ScriptCode?> Done)> ToCompile { get; } = new();
 
         internal int Compiling { get; set; }
     }
@@ -86,17 +97,32 @@ public sealed partial class WebPage
         /// <summary>Runs those that are there already, before the page is painted, and tells of the files that are.</summary>
         public void Begin()
         {
+            PreloadNamed();
             foreach (PageScript script in _load.Scripts)
+            {
                 if (script.IsAsync)
                     _async.Add(script);
-                else
-                    (script.Deferred ? _deferred : _classic).Enqueue(script);
+                else if (script.Deferred)
+                    _deferred.Enqueue(script);
+                // The parser meets a module among the classic scripts, and what it needs is asked for from then on.
+                if (script is { IsAsync: false, Deferred: false } or { IsModule: true })
+                    _classic.Enqueue(script);
+            }
             _phase = Phase.Classic;
             RunDocument(Now + FirstTurn);
             if (!IsShown)
                 return;
             TellLinks();
             Images.SettleNamed();
+        }
+
+        /// <summary>Goes on with the deferred scripts of a page that has its other files, as their modules come.</summary>
+        public void RunWhenReady(IReadOnlyList<PageScript> deferred)
+        {
+            foreach (PageScript script in deferred)
+                _deferred.Enqueue(script);
+            _phase = Phase.Deferred;
+            _load.HasEnded = false;
         }
 
         private void ClearDocumentScripts()
@@ -111,7 +137,7 @@ public sealed partial class WebPage
             _async.Exists(script => script.IsReady)
             || _phase switch
             {
-                Phase.Classic => _classic.Count == 0 || IsDue(_classic.Peek()),
+                Phase.Classic => !_classic.TryPeek(out PageScript? next) || next.IsModule || next.IsImportMap || IsDue(next),
                 Phase.Deferred => _deferred.Count == 0 || IsDue(_deferred.Peek()),
                 _ => false,
             };
@@ -143,7 +169,10 @@ public sealed partial class WebPage
                 RunAndTell(read);
             }
             else if (_phase == Phase.Classic && _classic.TryDequeue(out PageScript? next))
-                RunAndTakeWritten(next);
+            {
+                if (!Prepare(next))
+                    RunAndTakeWritten(next);
+            }
             else if (_phase == Phase.Deferred && _deferred.TryDequeue(out next))
                 RunAndTell(next);
             else if (_phase == Phase.Classic)
@@ -172,7 +201,11 @@ public sealed partial class WebPage
             PageScript[] added = [.. _load.Scripts.Skip(known)];
             PageScript[] waiting = [.. _classic];
             _classic.Clear();
-            foreach (PageScript next in added.Where(next => next is { IsAsync: false, Deferred: false }).Concat(waiting))
+            foreach (
+                PageScript next in added
+                    .Where(next => next is { IsAsync: false, Deferred: false } or { IsModule: true })
+                    .Concat(waiting)
+            )
                 _classic.Enqueue(next);
             foreach (PageScript next in added.Where(next => next.IsAsync || next.Deferred))
                 if (next.IsAsync)
