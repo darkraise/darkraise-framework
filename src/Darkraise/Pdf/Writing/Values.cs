@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
@@ -9,6 +10,11 @@ namespace Darkraise.Pdf.Writing;
 /// <summary>Makes the values of a file.</summary>
 internal static class Values
 {
+    // The bytes that PDFDocEncoding gives other characters than ASCII does, or none.
+    private static readonly SearchValues<char> s_otherInPdfDoc = SearchValues.Create(
+        "\u0018\u0019\u001A\u001B\u001C\u001D\u001E\u001F\u007F"
+    );
+
     internal static PdfNumber Integer(long value) => PdfNumber.Create(value, true);
 
     internal static PdfNumber Number(double value) => PdfNumber.Create(value, value == Math.Floor(value));
@@ -53,9 +59,32 @@ internal static class Values
         return new PdfDictionary(all);
     }
 
-    /// <summary>A text outside of pages: its characters when they are ASCII, or else UTF-16.</summary>
-    internal static PdfString Text(string text) =>
-        Ascii.IsValid(text) ? new PdfString(Encoding.ASCII.GetBytes(text), false) : new PdfString(Unicode(text), true);
+    /// <summary>
+    /// A text outside of pages: its characters when they are ASCII, or else UTF-16. U+001B is left out, which begins the name
+    /// of a language in such a text.
+    /// </summary>
+    internal static PdfString Text(string text)
+    {
+        text = text.Replace("\u001B", "", StringComparison.Ordinal);
+        return Ascii.IsValid(text) && !text.AsSpan().ContainsAny(s_otherInPdfDoc)
+            ? new PdfString(Encoding.ASCII.GetBytes(text), false)
+            : new PdfString(Unicode(text), true);
+    }
+
+    /// <summary>An address, which is ASCII (ISO 32000-2, 12.6.4.8): other characters are written as RFC 3987 says.</summary>
+    internal static PdfString Address(string address)
+    {
+        var bytes = new List<byte>(address.Length);
+        foreach (byte value in Encoding.UTF8.GetBytes(address))
+        {
+            if (value < 0x80)
+                bytes.Add(value);
+            else
+                bytes.AddRange(Encoding.ASCII.GetBytes($"%{value:X2}"));
+        }
+
+        return new PdfString([.. bytes], false);
+    }
 
     internal static byte[] Unicode(string text)
     {
