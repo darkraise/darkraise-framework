@@ -225,7 +225,10 @@ internal sealed partial class Interpreter(Realm realm)
     // Where the running code is: the instruction the innermost frame executes.
     public SourcePosition CurrentPosition => _current is { } f ? f.Template.PositionAt(f.Pc) : default;
 
-    public object? CurrentOrigin => _current?.Template.Source.Origin;
+    public object? CurrentOrigin => _current is { } frame ? frame.Template.Source.Origin : JobOrigin;
+
+    // Of the script that left the promise job that runs: built-in functions a job calls act for that script.
+    public object? JobOrigin { get; set; }
 
     public bool IsRunning => _reentry > 0;
 

@@ -22,8 +22,18 @@ internal sealed partial class Realm
 
     public JsValue DrainMicrotasks()
     {
-        while (_microtasks.TryDequeue(out Microtask? job))
-            job.Run(this);
+        try
+        {
+            while (_microtasks.TryDequeue(out Microtask? job))
+            {
+                Interpreter.JobOrigin = job.Origin;
+                job.Run(this);
+            }
+        }
+        finally
+        {
+            Interpreter.JobOrigin = null;
+        }
         return JsValue.Undefined;
     }
 
@@ -227,7 +237,7 @@ internal sealed partial class Realm
         if (exception is not null)
             RejectPromise(promise, Materialize(exception));
         else if (then.ObjectOrNull is JsFunction function)
-            Enqueue(new PromiseThenableJob(promise, resolution, function));
+            Enqueue(new PromiseThenableJob(promise, resolution, function, Interpreter.CurrentOrigin));
         else
             FulfillPromise(promise, resolution);
     }

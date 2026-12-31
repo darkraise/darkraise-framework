@@ -193,6 +193,9 @@ internal sealed class PromiseCapability : HeapItem
 /// <summary>A promise job: a reaction to run, or a thenable to adopt.</summary>
 internal abstract class Microtask(long bytes) : HeapItem(bytes)
 {
+    // Of the script that left it, or null for none.
+    public virtual object? Origin => null;
+
     public abstract void Run(Realm realm);
 }
 
@@ -200,6 +203,8 @@ internal abstract class Microtask(long bytes) : HeapItem(bytes)
 internal sealed class PromiseReactionJob(PromiseReaction reaction, bool rejected, JsValue argument) : Microtask(Bytes)
 {
     private const int Bytes = 48 + Heap.HeaderBytes;
+
+    public override object? Origin => reaction.MadeBy;
 
     public override void Run(Realm realm)
     {
@@ -253,9 +258,11 @@ internal sealed class PromiseReactionJob(PromiseReaction reaction, bool rejected
 }
 
 /// <summary>NewPromiseResolveThenableJob: calls a thenable's <c>then</c> with functions that settle the promise.</summary>
-internal sealed class PromiseThenableJob(JsPromise promise, JsValue thenable, JsFunction then) : Microtask(Bytes)
+internal sealed class PromiseThenableJob(JsPromise promise, JsValue thenable, JsFunction then, object? origin) : Microtask(Bytes)
 {
-    private const int Bytes = 40 + Heap.HeaderBytes;
+    private const int Bytes = 48 + Heap.HeaderBytes;
+
+    public override object? Origin => origin;
 
     public override void Run(Realm realm)
     {

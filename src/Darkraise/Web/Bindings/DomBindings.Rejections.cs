@@ -14,7 +14,7 @@ internal sealed partial class DomBindings
         {
             promise.IsToldRejected = false;
             if (Hears(null, "rejectionhandled"))
-                QueueRejection(promise, null);
+                QueueRejection(promise, isNew: false);
         };
     }
 
@@ -23,39 +23,39 @@ internal sealed partial class DomBindings
         // Of a script of another origin the page is told nothing, nor when somebody takes it later.
         if (Page.IsMuted(promise.RejectedBy))
             Page.Rejected(error);
-        else if (!IsRunnable || !Hears(null, "unhandledrejection") || !QueueRejection(promise, error))
+        else if (!IsRunnable || !Hears(null, "unhandledrejection") || !QueueRejection(promise, isNew: true))
         {
             promise.IsToldRejected = true;
             Page.Rejected(error);
         }
     }
 
-    // False when too many tasks wait. The text of the error is up to as long as the reason, and nobody else holds it.
-    private bool QueueRejection(JsPromise promise, ScriptError? error)
+    // False when too many tasks wait. The error is described again once it is told: its text can be long, and many wait.
+    private bool QueueRejection(JsPromise promise, bool isNew)
     {
         if (!HasRoomForTask)
             return false;
-        QueueTask(() => TellRejection(promise, error), promise, error?.Name, error?.Message);
+        QueueTask(() => TellRejection(promise, isNew), promise);
         return true;
     }
 
-    private void TellRejection(JsPromise promise, ScriptError? error)
+    private void TellRejection(JsPromise promise, bool isNew)
     {
-        if (error is not null && promise.IsHandled)
+        if (isNew && promise.IsHandled)
             return;
         bool stands = Fire(
             null,
             EventInterface.Rejection,
-            error is null ? "rejectionhandled" : "unhandledrejection",
+            isNew ? "unhandledrejection" : "rejectionhandled",
             bubbles: false,
-            cancelable: error is not null,
+            cancelable: isNew,
             ("promise", promise.AsValue()),
             ("reason", promise.Result)
         );
-        if (error is null || promise.IsHandled)
+        if (!isNew || promise.IsHandled)
             return;
         promise.IsToldRejected = true;
         if (stands)
-            Page.Rejected(error);
+            Page.Rejected(ScriptEngine.ErrorOf(promise.Result, default));
     }
 }

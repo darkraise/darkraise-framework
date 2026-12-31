@@ -70,6 +70,36 @@ public sealed class WebPageRejectionTests
         Assert.Equal(5, page.Issues.Count(issue => issue.Message.Contains("secret")));
     }
 
+    // No script runs when these go on to the promise that nobody takes.
+    [Theory]
+    [InlineData("(async () => Promise.reject(REASON))()")]
+    [InlineData("setTimeout(async () => Promise.reject(REASON))")]
+    [InlineData("setTimeout(async () => { await 0; return Promise.reject(REASON) })")]
+    [InlineData("Promise.resolve().then(() => Promise.reject(REASON))")]
+    [InlineData("new Promise(done => done(Promise.reject(REASON)))")]
+    [InlineData("Promise.all([1, Promise.reject(REASON)])")]
+    [InlineData("Promise.race([Promise.reject(REASON)])")]
+    [InlineData("Promise.any([Promise.reject(REASON)]).catch(e => Promise.reject(e.errors[0]))")]
+    [InlineData("Promise.reject(REASON).finally(() => {})")]
+    [InlineData("Promise.resolve().finally(() => Promise.reject(REASON))")]
+    public void A_rejection_that_goes_on_by_itself_stays_that_of_its_script(string rejects)
+    {
+        foreach (string reason in new[] { "'secret'", "new Error('secret')" })
+        {
+            string script = rejects.Replace("REASON", reason, StringComparison.Ordinal);
+            using NetworkPage strange = Open(Heard + $"<script src='{Library}'></script>", script);
+            strange.Advance(10);
+            strange.Settle();
+            Assert.Empty(strange.Log);
+            Assert.Contains(strange.Issues, issue => issue.Message.Contains("secret"));
+
+            using NetworkPage own = Open(Heard + $"<script>{script}</script>");
+            own.Advance(10);
+            own.Settle();
+            Assert.Single(own.Log);
+        }
+    }
+
     [Fact]
     public void The_script_that_rejects_decides_whether_the_page_is_told()
     {
@@ -95,14 +125,15 @@ public sealed class WebPageRejectionTests
     }
 
     [Fact]
-    public void A_waiting_rejection_counts_to_the_heap()
+    public void Rejections_that_wait_hold_no_text_of_their_own()
     {
         using NetworkPage page = Open(Heard);
-        long before = page.View.Dom!.Engine.Realm.Heap.LiveBytes();
-        page.Run("Promise.reject('x'.repeat(100001))");
-        page.View.Dom.Checkpoint();
-        Assert.True(page.View.Dom.Engine.Realm.Heap.LiveBytes() - before > 400_000);
+        page.Run("const long = 'x'.repeat(100_001); long.charCodeAt(9); for (let i = 0; i < 100; i++) Promise.reject(long)");
+        page.View.Dom!.Checkpoint();
+        Assert.InRange(page.View.Dom.Engine.Realm.Heap.LiveBytes(), 200_000, 2_000_000);
         page.Settle();
-        Assert.StartsWith("unhandled x", Assert.Single(page.Log));
+        Assert.Equal(100, page.Log.Count);
+        Assert.StartsWith("unhandled x", page.Log[0]);
+        Assert.Contains(page.Issues, issue => issue.Message.EndsWith("x…", StringComparison.Ordinal));
     }
 }
