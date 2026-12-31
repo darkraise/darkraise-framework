@@ -108,9 +108,9 @@ internal sealed partial class Realm
     }
 
     // What an import() asked for is there or failed; its promise's reactions run as microtasks.
-    private void ImportLoaded(ModuleGraphLoad load)
+    private void ImportLoaded(ModuleGraphLoad load, JsPromise? asked)
     {
-        JsPromise promise = load.Promise!;
+        JsPromise promise = asked!;
         if (load.Failure is null)
         {
             Enqueue(new ImportJob(load.Root.Record!, promise));

@@ -207,6 +207,8 @@ A host's own entries are on `ScriptEngine` (internal, `ScriptEngine.Modules.cs`)
 - `done` gets a `ScriptModule` or a `ModuleFailure`: the error for the report, the address of the file that failed and whether
   its text never came (`IsFetch`). It can come before the call returns, and while a script runs. An address that failed stays so, as
   in Chrome. A script learns of a missing text only by the address it asked for.
+- Whoever asks for a module that is loading waits for the one load of it. What a load has met counts to the memory, and all that wait at
+  once meet at most 2,000,000 modules together.
 - Without a host a module that imports is refused (`ScriptError.IsImport`), and each `import()` is rejected.
 - A module's text is compiled to one function (`FunctionTemplate.IsModule`) whose first call, when it is linked, makes its
   environment and its functions and waits (`InitialYield`); running the module resumes that frame once. It is async only when `await`

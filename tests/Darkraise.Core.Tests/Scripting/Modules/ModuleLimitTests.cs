@@ -96,4 +96,58 @@ public sealed class ModuleLimitTests
         site.Load("main.js");
         Assert.Equal("ended: RangeError: The scripts hold more than 32 MiB", site.Output);
     }
+
+    private static ModuleTexts Held(int modules) =>
+        new(path =>
+            path.StartsWith("root", StringComparison.Ordinal)
+                ? string.Concat(Enumerable.Range(0, modules).Select(i => $"import './m{i}.js';")) + "import './slow.js'"
+            : path == "bad.js" ? "import './slow.js'; import 'bare'"
+            : "export {}"
+        )
+        {
+            IsHeld = true,
+        };
+
+    private static void GiveAll(ModuleSite site)
+    {
+        while (site.Texts.Waiting.Find(waiting => !waiting.Address.EndsWith("slow.js", StringComparison.Ordinal)) is { } next)
+            site.Give(next.Address[ModuleTexts.AddressOf("").Length..]);
+    }
+
+    [Fact]
+    public void Imports_of_a_module_that_is_loading_wait_for_the_one_load()
+    {
+        ModuleSite site = new(Held(1000), new ScriptLimits { MaxLiveBytes = 32 << 20, MaxTaskAllocation = 32 << 20 });
+        site.Evaluate("n = 0; for (let i = 0; i < 2000; i++) import('./root.js').then(() => n++)");
+        GiveAll(site);
+        site.Evaluate("for (let i = 0; i < 2000; i++) import('./root.js').then(() => n++)");
+        site.Give("slow.js");
+        site.Evaluate("console.log(n)");
+        Assert.Equal("4000", site.Output);
+    }
+
+    [Fact]
+    public void What_loads_that_wait_have_met_counts_to_the_engines_memory()
+    {
+        ModuleSite site = new(Held(1000), new ScriptLimits { MaxLiveBytes = 32 << 20 });
+        site.Evaluate("import('./root.js')");
+        GiveAll(site);
+        site.Evaluate("for (let i = 0; i < 2000; i++) import(`./root.js?${i}`)");
+        while (site.Texts.Waiting.Find(waiting => waiting.Address.Contains("root", StringComparison.Ordinal)) is { } next)
+            site.Give(next.Address[ModuleTexts.AddressOf("").Length..]);
+        site.Evaluate("[]");
+        Assert.Equal(ScriptErrorKind.Limit, site.Engine.StoppedBy?.Kind);
+    }
+
+    [Fact]
+    public void A_load_that_failed_waits_for_nothing_more()
+    {
+        ModuleSite site = new(Held(0));
+        site.Evaluate("import('./bad.js').catch(e => console.log(e.name))");
+        GiveAll(site);
+        site.Evaluate("n = 0; for (let i = 0; i < 1000; i++) import('./bad.js').catch(() => n++)");
+        site.Give("slow.js");
+        site.Evaluate("console.log(n)");
+        Assert.Equal("TypeError|1000", site.Output);
+    }
 }

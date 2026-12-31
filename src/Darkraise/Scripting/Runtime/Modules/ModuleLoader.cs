@@ -9,10 +9,16 @@ internal sealed class ModuleLoader(ScriptEngine engine, Realm realm, IModuleHost
     // More than any site has, and few enough that an endless chain of imports ends.
     private const int MaxModules = 10_000;
 
+    // What all loads that wait may keep of the modules they met: each keeps its own list until its graph is there.
+    private const int MaxVisits = 2_000_000;
+
     private const int EntryBytes = 160;
 
     private readonly Dictionary<(string Address, ModuleType Type), ModuleEntry> _entries = [];
-    private readonly HashSet<ModuleGraphLoad> _loads = [];
+
+    // By the module at the root, which one load at a time gets.
+    private readonly Dictionary<ModuleEntry, ModuleGraphLoad> _loads = [];
+    private int _visits;
 
     public ScriptEngine Engine => engine;
 
@@ -36,22 +42,32 @@ internal sealed class ModuleLoader(ScriptEngine engine, Realm realm, IModuleHost
     }
 
     // Loads the graph of an entry; `finished` may come before this returns.
-    public void Load(ModuleEntry root, JsPromise? promise, Action<ModuleGraphLoad> finished)
+    public void Load(ModuleEntry root, JsPromise? promise, Action<ModuleGraphLoad, JsPromise?> finished)
     {
-        var load = new ModuleGraphLoad(
-            this,
-            root,
-            load =>
-            {
-                _loads.Remove(load);
-                finished(load);
-            }
-        )
+        if (_loads.TryGetValue(root, out ModuleGraphLoad? running))
         {
-            Promise = promise,
-        };
-        _loads.Add(load);
+            running.Join(promise, finished);
+            return;
+        }
+        var load = new ModuleGraphLoad(this, root);
+        load.Join(promise, finished);
+        _loads.Add(root, load);
         load.Start();
+    }
+
+    /// <summary>A load met one more module; false when all of them have met too many.</summary>
+    public bool Meet()
+    {
+        realm.Heap.Grow(ModuleGraphLoad.VisitBytes);
+        return ++_visits <= MaxVisits;
+    }
+
+    public void Forget(int visits) => _visits -= visits;
+
+    public void Finished(ModuleGraphLoad load)
+    {
+        _loads.Remove(load.Root);
+        Forget(load.Visits);
     }
 
     public static void Complete(ModuleEntry entry, Func<ModuleFailure?> read)
@@ -80,7 +96,7 @@ internal sealed class ModuleLoader(ScriptEngine engine, Realm realm, IModuleHost
             load.Settled(entry);
     }
 
-    private static ModuleFailure FetchFailure(ModuleEntry entry, string message) =>
+    public static ModuleFailure FetchFailure(ModuleEntry entry, string message) =>
         new(new ScriptError(ScriptErrorKind.Exception, "TypeError", message, 1, 1), entry.Address, IsFetch: true);
 
     // The entry a module's own import names, or why there is none.
@@ -126,7 +142,7 @@ internal sealed class ModuleLoader(ScriptEngine engine, Realm realm, IModuleHost
             tracer.Visit(entry.Record);
             tracer.Visit(entry.Thrown);
         }
-        foreach (ModuleGraphLoad load in _loads)
+        foreach (ModuleGraphLoad load in _loads.Values)
             load.Trace(tracer);
     }
 }

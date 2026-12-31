@@ -53,7 +53,7 @@ public sealed partial class ScriptEngine
             Finish(entry, entry.Failure, done);
             return;
         }
-        loader.Load(entry, null, load => Finish(entry, load.Failure, done));
+        loader.Load(entry, null, (load, _) => Finish(entry, load.Failure, done));
     }
 
     private void Finish(ModuleEntry entry, ModuleFailure? failure, Action<ScriptModule?, ModuleFailure?> done)
