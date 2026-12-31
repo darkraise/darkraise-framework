@@ -390,7 +390,7 @@ internal sealed class AvifImage
     }
 
     // The meta box beside the tracks, whose primary item stands for the sequence, holds its EXIF and XMP. The frames
-    // decode without it, so a damaged one costs the metadata alone.
+    // decode without it, so one that is damaged, or uses what the reader does not support, costs the metadata alone.
     private (byte[]? Exif, byte[]? Xmp) TrackMetadata(
         long profileBytes,
         List<DecodeWarning> warnings,
@@ -401,7 +401,7 @@ internal sealed class AvifImage
         {
             return HeifImageReader.ReadExifAndXmp(_source, _budget, profileBytes, cancellationToken);
         }
-        catch (MalformedFileException damage)
+        catch (FileFormatException damage) when (damage is MalformedFileException or UnsupportedFormatException)
         {
             warnings.Add(new DecodeWarning(MetadataIgnored, $"The EXIF and XMP of the sequence were left out: {damage.Message}"));
             return default;

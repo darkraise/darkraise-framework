@@ -211,6 +211,27 @@ public sealed class AvifSequenceTests
         Assert.Equal("avif.metadata-ignored", Assert.Single(info.Warnings).Code);
     }
 
+    [Theory]
+    [InlineData("iloc", 3)]
+    [InlineData("infe", 1)]
+    public void A_sequence_whose_meta_box_is_not_supported_loses_only_its_metadata(string box, byte version)
+    {
+        using PixelBuffer image = PixelBuffer.Allocate(8, 8, PixelFormat.Gray8);
+        EncodeFrame[] frames = [.. Enumerable.Repeat(new EncodeFrame(image, TimeSpan.FromMilliseconds(40)), 2)];
+        using var output = new MemoryStream();
+        var options = new AvifEncoderOptions { Speed = 9, Metadata = new ImageMetadata(Xmp: "<x/>"u8.ToArray()) };
+        new AvifCodec().Encode(frames, output, options, CancellationToken.None);
+        byte[] file = output.ToArray();
+        file[file.AsSpan().IndexOf(System.Text.Encoding.ASCII.GetBytes(box)) + 4] = version;
+
+        using var source = Darkraise.IO.ByteSource.FromMemory(file);
+        using var sink = new BufferSink();
+        ImageInfo info = new AvifCodec().Decode(source, new DecodeRequest(), sink, CancellationToken.None);
+
+        Assert.Equal((2, null), (info.FrameCount, info.Xmp));
+        Assert.Equal("avif.metadata-ignored", Assert.Single(info.Warnings).Code);
+    }
+
     [Fact]
     public void The_metadata_of_a_sequence_counts_against_its_limit()
     {
