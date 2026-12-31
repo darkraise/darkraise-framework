@@ -26,6 +26,27 @@ public sealed class WebPageHistoryTests
     private static WebNavigation To(string path) => new() { Address = "https://site.test" + path };
 
     [Fact]
+    public void A_title_without_an_end_is_cut_for_the_host_and_the_history()
+    {
+        FakeNetwork network = new FakeNetwork().Html(
+            "https://site.test/long",
+            "<title>\n a \t b </title><script>const long = 'y'.repeat(4094) + '\\u{1F600}'.repeat(4e5);</script>"
+        );
+        using NetworkPage page = network.Open("https://site.test/long");
+        Assert.Equal("a b", page.View.Title);
+
+        page.Run("document.title = long");
+        page.Settle();
+
+        Assert.Equal(new string('y', 4094) + "\U0001F600", page.View.Title);
+        Assert.Equal(page.View.Title, page.View.History[^1].Title);
+        page.Run("document.title = 'y' + long");
+        Assert.Equal(new string('y', 4095), page.View.Title);
+        page.Run("document.title = ' '.repeat(1e6) + 'z'");
+        Assert.Equal("", page.View.Title);
+    }
+
+    [Fact]
     public void Documents_and_the_entries_of_scripts_stand_in_one_list()
     {
         FakeNetwork network = Site();
