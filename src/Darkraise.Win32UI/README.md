@@ -97,6 +97,19 @@ public class ShellView : ViewBase<ShellViewModel>
 `Run()` builds the DI container, scans the configured assemblies for view models, resolves the `[RootViewModel]` and its
 view, then pumps the message loop until shutdown.
 
+## Words for a screen reader
+
+`Announce` has a screen reader say a text where the focus does not move, as for a choice in a list below a text box. `Banner` and
+`Toast` say theirs when they appear, and a `ListBox` that has the focus says the row chosen:
+
+```csharp
+searchBox.Announce(suggestions[chosen], interrupts: true);
+```
+
+`Window.HasOpenOverlay` says whether a menu, a popover or a dialog has the keys, for a `PreviewKeyDown` listener that acts on
+Escape or on plain keys. A right click or the Menu key opens the `ContextMenu` of a `Button`, and `ContextMenu.Opening` is where
+a menu is filled whose items depend on the moment.
+
 ## Asset controls
 
 ```csharp
@@ -193,16 +206,18 @@ drawn form controls, zoom, and the page's classic scripts with the DOM of `src/D
   again. `Reload` asks a web server whether the kept page still holds.
 - `IsLoading` says whether a load is under way, `HasStopped` whether the page gave its scripts up, and `ReadIconAsync` reads the
   site's icon as the bytes of a picture. `HoveredLink` is the address under the pointer, and `ContextMenuRequested` asks the host
-  for a menu, with the link it was opened on. `InBackground` of `NavigationRequested` tells a link the user opened beside the page
+  for a menu, with the link it was opened on, which `OpenLink` follows as it was then. `InBackground` of `NavigationRequested` tells a link the user opened beside the page
   from a window the page asked for.
 - A link with `download` to bytes of the page's own (`blob:`, `data:`) saves them, for a click or a key press only and one file
-  for each: the view always shows the system's save dialog, with the page's suggestion made a safe name, writes the file
+  for each. With a listener they come to `DownloadRequested` as any file does (`IsMadeByPage`, and `IsOfUser` when the user
+  clicked the link itself). Without one the view shows the system's save dialog, with the page's suggestion made a safe name, writes the file
   beside its place, marks it as from the web and renames it, and tells the user when that fails. The dialog opens once
   Enter and Space are up, so that a key held down does not answer it, and not at all if one stays down for three seconds. The page never learns the path or what came of it.
 - Scripts run in the page's own engine under time and memory limits, on the UI thread; `RunsScripts = false` leaves them out.
   Their errors are in `Report`, and `ReportChanged` tells of one that comes after `Loaded`, four times a second at most.
   `TitleChanged` tells when a script changed `Title` after `Loaded`.
-- A page's `alert`, `confirm` and `prompt` show dialogs titled "Message from the page", once Enter and Space are up; while one stays down they are cancelled. `window.open` raises `NavigationRequested`
+- A page's `alert`, `confirm` and `prompt` show dialogs titled "Message from the page", or as `MessageCaption` words it, once Enter and Space are up; while one stays down they are
+  cancelled. So they are while the view is hidden, or when `MessageCaption` gives null because the user does not see the page. `window.open` raises `NavigationRequested`
   with `NewWindow`, and `window.print` raises `PrintRequested`; the view opens and prints nothing itself.
   Their timers run by themselves: the view takes frame ticks only for what is due within 50 ms, and sleeps otherwise.
 - The page hears every key before the view acts on it, a letter, a lone modifier and a release included, and a script can
