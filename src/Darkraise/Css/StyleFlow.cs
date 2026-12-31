@@ -23,6 +23,11 @@ internal readonly record struct StyleFlow
 
     /// <summary>Whether lines begin at the right.</summary>
     internal bool IsRightToLeft => (_bits & RightToLeftBit) != 0;
+
+    /// <summary>How many flows there are, and the place of this one in a table of them: that of the default flow is 0.</summary>
+    internal const int Count = 2;
+
+    internal int Index => _bits;
 }
 
 /// <summary>The properties that decide the flow of an element or the order of its text: no animation changes them.</summary>
@@ -32,4 +37,7 @@ internal static class FlowProperties
     internal static readonly CssProperty UnicodeBidi = CssProperties.Find("unicode-bidi")!;
 
     internal static bool Contains(CssProperty property) => property == Direction || property == UnicodeBidi;
+
+    /// <summary>Whether the property decides which sides the logical properties of the same element are.</summary>
+    internal static bool SetsFlow(CssProperty property) => property == Direction;
 }

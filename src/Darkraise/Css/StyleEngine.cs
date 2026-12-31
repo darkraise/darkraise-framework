@@ -406,7 +406,7 @@ public sealed partial class StyleEngine : IDisposable
         Update();
         // Only a halted engine has elements it never styled.
         if (!_styles.TryGetValue(element, out ElementStyle? data))
-            return Finish(new CascadedValues([]), null, isRoot: false, pseudo);
+            return Finish(new CascadedValues(default, []), null, isRoot: false, pseudo);
         if (pseudo == CssPseudoElement.None)
             return data.Style;
         if (pseudo == CssPseudoElement.FileSelectorButton && data.Style.FileButton is { } button)
@@ -415,7 +415,7 @@ public sealed partial class StyleEngine : IDisposable
         if (!data.Pseudo.TryGetValue(pseudo, out ComputedStyle? style))
             data.Pseudo[pseudo] = style =
                 _halted && !StylesPseudoElements
-                    ? Finish(new CascadedValues([]), data.Style, isRoot: false, pseudo)
+                    ? Finish(new CascadedValues(default, []), data.Style, isRoot: false, pseudo)
                     : ComputePseudo(element, pseudo, data, before: null);
         return style;
     }
@@ -796,16 +796,16 @@ public sealed partial class StyleEngine : IDisposable
         Dictionary<CssProperty, MotionValue>? animated = motion.AnimatedValues(
             moving,
             basis,
-            frame => Finish(Cascade(made, frame, null, null), made.Parent, isRoot, pseudo),
+            frame => Finish(Cascade(basis.Flow, made, frame, null, null), made.Parent, isRoot, pseudo),
             Context.Meter
         );
         ComputedStyle style = animated is null
             ? basis
-            : Finish(Cascade(input, null, animated, null), input.Parent, isRoot, pseudo);
+            : Finish(Cascade(basis.Flow, input, null, animated, null), input.Parent, isRoot, pseudo);
         if (before is not null && (transits || moving.Transitions.Count > 0))
             motion.SetTransitions(moving, before, style, animated, Context.Meter);
         if (motion.TransitionValues(moving, style, Context.Meter) is { } passing)
-            style = Finish(Cascade(input, null, animated, passing), input.Parent, isRoot, pseudo);
+            style = Finish(Cascade(basis.Flow, input, null, animated, passing), input.Parent, isRoot, pseudo);
         motion.Settle(moving);
         // What the button of a file input inherits moves as well.
         if (basis.FileButton is not null && !ReferenceEquals(style, basis))
@@ -814,6 +814,7 @@ public sealed partial class StyleEngine : IDisposable
     }
 
     private CascadedValues Cascade(
+        StyleFlow flow,
         in CascadeInput input,
         DeclarationBlock? frame,
         Dictionary<CssProperty, MotionValue>? animated,
@@ -821,7 +822,7 @@ public sealed partial class StyleEngine : IDisposable
     )
     {
         Context.Meter?.Step(StepsPerElement);
-        var cascaded = new CascadedValues(input.Matched, input.Hints, input.Inline, Context.Meter);
+        var cascaded = new CascadedValues(flow, input.Matched, input.Hints, input.Inline, Context.Meter);
         cascaded.ApplyNormal();
         if (frame is not null)
             cascaded.ApplyAnimation(frame);
@@ -985,7 +986,7 @@ public sealed partial class StyleEngine : IDisposable
         if (_hidden is not null)
             return _hidden;
         _issues.AddOnce(CssIssueKind.StyleSize, "", default);
-        var cascaded = new CascadedValues([]);
+        var cascaded = new CascadedValues(default, []);
         cascaded.Slots[Display.Id] = new CascadeSlot { Value = CssKeyword.Of("none") };
         return _hidden = Finish(cascaded, null, isRoot, CssPseudoElement.None);
     }
@@ -1024,11 +1025,52 @@ public sealed partial class StyleEngine : IDisposable
         ComputedStyle? parent
     )
     {
-        var cascaded = new CascadedValues(matched, hints, inline, Context.Meter);
-        cascaded.ApplyNormal();
-        ApplyAnimations(cascaded, parent);
-        cascaded.ApplyImportant();
-        return cascaded;
+        StyleFlow flow = parent?.Flow ?? default;
+        CascadedValues cascaded = CascadeIn(flow);
+        if (hints is not { SetsFlow: true } && inline is not { SetsFlow: true } && !AnySetsFlow(matched))
+            return cascaded;
+        StyleFlow own = FlowOf(cascaded, parent);
+        if (own == flow)
+            return cascaded;
+        Context.Meter?.Step(StepsPerElement + (hints?.ValueCount ?? 0) + (inline?.ValueCount ?? 0));
+        foreach (CascadeRule rule in matched)
+            Context.Meter?.Step(1 + rule.Block.ValueCount);
+        return CascadeIn(own);
+
+        CascadedValues CascadeIn(StyleFlow flow)
+        {
+            var cascaded = new CascadedValues(flow, matched, hints, inline, Context.Meter);
+            cascaded.ApplyNormal();
+            ApplyAnimations(cascaded, parent);
+            cascaded.ApplyImportant();
+            return cascaded;
+        }
+    }
+
+    private static bool AnySetsFlow(CascadeRule[] matched)
+    {
+        foreach (CascadeRule rule in matched)
+            if (rule.Block.SetsFlow)
+                return true;
+        return false;
+    }
+
+    // The flow an element's own declarations give it (CSS Logical 1 §4), whichever flow they were applied in: what sets it is
+    // no logical property.
+    private StyleFlow FlowOf(CascadedValues cascaded, ComputedStyle? parent)
+    {
+        Dictionary<CascadeDeclaration, CssParsedDeclaration?>? substituted = null;
+        CssValue? direction = cascaded.Resolve(
+            FlowProperties.Direction.Id,
+            Variables(cascaded, parent),
+            ref substituted,
+            _issues
+        );
+        return direction switch
+        {
+            null or CssKeyword { Name: "inherit" or "unset" } => parent?.Flow ?? default,
+            _ => new StyleFlow(direction is CssKeyword { Name: "rtl" }),
+        };
     }
 
     // D3: a finite animation that fills forwards shows its last keyframe's declarations; any other shows the base style.

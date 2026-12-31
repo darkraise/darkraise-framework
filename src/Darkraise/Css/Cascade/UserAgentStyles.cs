@@ -101,7 +101,7 @@ internal static class UserAgentStyles
           margin: 2px; padding: initial; border: initial; color: rgb(157, 150, 142); cursor: default
         }
         input:is([type=date i], [type=time i], [type=datetime-local i], [type=month i], [type=week i]) {
-          padding: 0 0 0 1px; cursor: default
+          padding: 0; padding-inline-start: 1px; cursor: default
         }
         input[type=image i] {
           padding: initial; border: initial; background-color: initial; cursor: pointer; appearance: none

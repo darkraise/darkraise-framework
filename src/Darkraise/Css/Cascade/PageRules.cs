@@ -73,7 +73,7 @@ internal sealed class PageRules
                 continue;
             foreach ((CssProperty property, CssValue value) in CssDeclarationParser.Parse(name, declaration.Value).Values)
             {
-                int side = Array.IndexOf(MarginNames, property.Name);
+                int side = Array.IndexOf(MarginNames, property.In(default).Name);
                 if (side >= 0)
                     Set(
                         (PageProperty)side,

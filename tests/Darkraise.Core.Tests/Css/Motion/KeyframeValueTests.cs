@@ -149,6 +149,19 @@ public sealed class KeyframeValueTests
         "border-left-color",
         "rgb(191, 25, 0)"
     )]
+    [InlineData("from{margin-inline-start:0}to{margin-inline-start:100px}", "10s linear -5s paused", "margin-left", "50px")]
+    [InlineData(
+        "from{margin-inline-start:0;margin-left:40px}to{margin-inline-start:100px}",
+        "10s linear -5s paused",
+        "margin-left",
+        "70px"
+    )]
+    [InlineData(
+        "from{direction:rtl;margin-inline-start:0}to{direction:rtl;margin-inline-start:100px}",
+        "10s linear -5s paused",
+        "margin-left",
+        "50px"
+    )]
     [InlineData("from{width:10px}to{width:50%}", "1s linear -.5s paused", "width", "205px")]
     [InlineData("from{left:10px}to{left:50%}", "1s linear -.5s paused", "left", "205px")]
     [InlineData("from{width:auto}to{width:50px}", "1s linear -.6s paused", "width", "50px")]
