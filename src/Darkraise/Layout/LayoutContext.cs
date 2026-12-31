@@ -112,6 +112,9 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
     // How many flows of columns are being laid out around the current box.
     internal int ColumnDepth { get; set; }
 
+    // How many cells whose content may be laid out twice, for a percentage of their height, are being laid out around the box.
+    internal int FilledCells { get; set; }
+
     internal bool OverBudget => BoxLayouts > MaxBoxLayouts;
 
     // Layout skipped a measure or a relayout because the pass was over its budget.
@@ -175,11 +178,15 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
         _fonts[style] = font;
         return font;
 
-        // Chrome multiplies in single precision and cuts the product to a layout unit, and takes the nearest one of a length:
-        // 1.5 times 11.5pt is less than 23px.
+        // Chrome multiplies the nearest layout unit of the font size and cuts the product to one, and takes the nearest one of a
+        // length: 1.5 times 11.5pt is less than 23px, and 1.5 times 14.4px is more than 21.6px.
         float Multiplied(double number) =>
             (float)(
-                Math.Truncate(Math.Clamp((float)number * (float)(style.FontSize * pixels), 0f, 1 << 24) * 64.0) / 64 / pixels
+                Math.Truncate(
+                    Math.Clamp((float)number * (float)(Math.Floor(style.FontSize * pixels * 64 + 0.5) / 64), 0f, 1 << 24) * 64.0
+                )
+                / 64
+                / pixels
             );
 
         float LengthOf(CssNumeric length)

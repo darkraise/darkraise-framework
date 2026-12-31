@@ -158,4 +158,13 @@ public sealed class LineRulesTests
         "0 0 800 32, 0 0 160 32, 0 16 64.02 16"
     )]
     public void No_line_ends_in_front_of_an_isolate(string html, string boxes) => FuzzedLayoutTests.MatchesChrome(html, boxes);
+
+    // A multiple of the font size is one of the nearest layout unit to it: 21.609 px of 14.4 px, not 21.59.
+    [Theory]
+    [InlineData(
+        "<!doctype html><div style=\"width:16px;font-size:14.4px;line-height:1.5\">a a a a a a a a a a a a a a a a a a a a</div><div style=\"width:16px;font-size:14.3px;line-height:1.43\">a a a a a a a a a a a a a a a a a a a a</div>",
+        "8 8 784 840.94, 8 8 16 432.19, 8 440.19 16 408.75"
+    )]
+    public void A_number_for_a_line_height_counts_in_layout_units(string html, string boxes) =>
+        FuzzedLayoutTests.MatchDocument(html, boxes);
 }
