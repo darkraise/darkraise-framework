@@ -271,6 +271,7 @@ internal sealed class CascadeRuleSet
     private readonly CascadeLayer _layers = new();
     private readonly List<(CascadeLayer Layer, CssKeyframes Keyframes)> _declaredKeyframes = [];
     private readonly List<(CascadeLayer Layer, CssFontFace Face)> _declaredFaces = [];
+    private readonly Dictionary<string, RegisteredProperty> _registered = new(StringComparer.Ordinal);
     private readonly PageRules _pages = new();
     private int _order;
     private bool _full;
@@ -295,6 +296,9 @@ internal sealed class CascadeRuleSet
     internal List<ContainerCondition> ContainerConditions { get; } = [];
 
     internal IReadOnlyDictionary<string, CssKeyframes> Keyframes => _keyframes;
+
+    // What the @property rules register, the last of each name.
+    internal RegisteredProperties Registered { get; private set; } = RegisteredProperties.None;
 
     internal IReadOnlyList<CssFontFace> FontFaces { get; private set; } = [];
 
@@ -322,6 +326,8 @@ internal sealed class CascadeRuleSet
             walker.Sheet(input.Sheet);
         }
         set.OrderLayers();
+        if (set._registered.Count > 0)
+            set.Registered = new RegisteredProperties(set._registered);
         return set;
     }
 
@@ -397,6 +403,9 @@ internal sealed class CascadeRuleSet
                         break;
                     case PseudoClassSelector pseudo:
                         AttributeNames.UnionWith(FormStates.AttributesOf(pseudo.Kind));
+                        break;
+                    case DirectionSelector:
+                        AttributeNames.Add("dir");
                         break;
                     case LogicalSelector logical:
                         UsesHas |= logical.Kind == LogicalKind.Has;
@@ -532,7 +541,7 @@ internal sealed class CascadeRuleSet
                 return;
             foreach (ComplexSelector complex in selector.Selectors)
             {
-                if (complex.PseudoElement == CssPseudoElement.Unsupported)
+                if (complex.PseudoElement == CssPseudoElement.Unsupported || complex.IsAcrossTrees)
                     continue;
                 if (set.RuleCount >= MaxRules)
                 {
@@ -586,6 +595,10 @@ internal sealed class CascadeRuleSet
                     break;
                 case "font-face":
                     FontFace(rule);
+                    break;
+                case "property":
+                    if (Take(CssMemory.Object + RuleBytes) && rule.HasBlock && RegisteredProperty.Read(rule) is { } registered)
+                        set._registered[registered.Name] = registered;
                     break;
                 case "charset":
                     break;

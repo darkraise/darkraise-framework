@@ -76,7 +76,9 @@ internal sealed class DocumentLayout
     {
         // ex and ch follow the measurer's default font, as CSS Values 4 §6.1.1 allows for the element's own one.
         FontLineMetrics metrics = measurer.GetMetrics(measurer.ResolveFont(new FontQuery(["sans-serif"], 16)));
-        (double Ex, double Ch) ratios = (metrics.XHeight / 16, metrics.ZeroAdvance / 16);
+        float normalLine =
+            FontInfo.Rounded(metrics.Ascent, 1) + FontInfo.Rounded(metrics.Descent, 1) + FontInfo.Rounded(metrics.LineGap, 1);
+        (double Ex, double Ch, double NormalLine) ratios = (metrics.XHeight / 16, metrics.ZeroAdvance / 16, normalLine / 16);
         if (styles.FontRatios != ratios)
             styles.FontRatios = ratios;
         budget ??= new LayoutBudget(styles.Meter);

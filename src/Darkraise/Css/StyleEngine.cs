@@ -179,6 +179,8 @@ public sealed partial class StyleEngine : IDisposable
     private double _rootFontSize = StyleComputer.MediumFontSize;
     private double _exRatio = 0.5;
     private double _chRatio = 0.5;
+    private double _normalLineRatio = 1.2;
+    private double _rootLineHeight = StyleComputer.MediumFontSize * 1.2;
     private bool _halted;
     private bool _hasNewLinks;
     private bool _disposed;
@@ -380,14 +382,14 @@ public sealed partial class StyleEngine : IDisposable
     // Elements whose style the last update computed, shared styles included.
     internal int RestyledCount { get; private set; }
 
-    // The x-height and the "0" advance as fractions of the font size, which ex and ch read; layout sets them from its
-    // measurer. Half an em each until then, as CSS Values allows when the font is unknown.
-    internal (double Ex, double Ch) FontRatios
+    // The x-height, the "0" advance and the normal line height as fractions of the font size, which ex, ch and lh read; layout
+    // sets them from its measurer. Half an em each of the first two until then, as CSS Values allows when the font is unknown.
+    internal (double Ex, double Ch, double NormalLine) FontRatios
     {
-        get => (_exRatio, _chRatio);
+        get => (_exRatio, _chRatio, _normalLineRatio);
         set
         {
-            (_exRatio, _chRatio) = value;
+            (_exRatio, _chRatio, _normalLineRatio) = value;
             _allDirty = true;
             _pending = StyleImpact.Layout;
         }
@@ -884,7 +886,7 @@ public sealed partial class StyleEngine : IDisposable
                         _motion.Cancel(element);
                 }
                 if (isRoot)
-                    _rootFontSize = style.FontSize;
+                    (_rootFontSize, _rootLineHeight) = (style.FontSize, style.Lengths.LineHeight);
                 KeepContainer(element, style);
                 var data = new ElementStyle(style) { IsShown = isShown };
                 if (old is null)
@@ -904,7 +906,7 @@ public sealed partial class StyleEngine : IDisposable
                 style = styles[element].Style;
                 isShown = styles[element].IsShown;
                 if (parent is null)
-                    _rootFontSize = style.FontSize;
+                    (_rootFontSize, _rootLineHeight) = (style.FontSize, style.Lengths.LineHeight);
                 if (restyle)
                     KeepContainer(element, style);
             }
@@ -1125,14 +1127,19 @@ public sealed partial class StyleEngine : IDisposable
             for (int i = 0; i < cascaded.Slots.Length; i++)
                 _inheritedByRule[i] |= cascaded.Slots[i].Value is CssKeyword { Name: "inherit" };
         VarResolver resolver = Variables(cascaded, parent);
-        IReadOnlyDictionary<string, CustomValue> custom = parent?.CustomProperties ?? EmptyCustom;
-        if (cascaded.Custom is { } declared)
-        {
-            custom = resolver.ResolveAll();
-            if (resolver.FailureSubject is { } subject)
-                _issues.AddOnce(CssIssueKind.InvalidVariable, subject, declared.Values.First().Location);
-        }
-        var environment = new StyleEnvironment(_media, _rootFontSize, _exRatio, _chRatio, Context.Meter, _units);
+        IReadOnlyDictionary<string, CustomValue> custom = resolver.ResolveAll();
+        if (resolver.FailureSubject is { } subject && cascaded.Custom is { Count: > 0 } declared)
+            _issues.AddOnce(CssIssueKind.InvalidVariable, subject, declared.Values.First().Location);
+        var environment = new StyleEnvironment(
+            _media,
+            _rootFontSize,
+            _exRatio,
+            _chRatio,
+            _normalLineRatio,
+            _rootLineHeight,
+            Context.Meter,
+            _units
+        );
         ComputedStyle style = StyleComputer.Compute(cascaded, resolver, custom, parent, isRoot, pseudo, environment, _issues);
         long bytes = style.Bytes + resolver.LargeBytes + style.LargeValues.Sum(value => CssMemory.Of(value));
         _styleBytes += bytes;
@@ -1141,9 +1148,8 @@ public sealed partial class StyleEngine : IDisposable
     }
 
     private VarResolver Variables(CascadedValues cascaded, ComputedStyle? parent) =>
-        new(cascaded.Custom ?? EmptyDeclared, parent?.CustomProperties ?? EmptyCustom, _varBudget);
+        new(cascaded.Custom ?? EmptyDeclared, parent, _rules!.Registered, _varBudget);
 
-    private static readonly IReadOnlyDictionary<string, CustomValue> EmptyCustom = new Dictionary<string, CustomValue>();
     private static readonly IReadOnlyDictionary<string, CascadeDeclaration> EmptyDeclared =
         new Dictionary<string, CascadeDeclaration>();
 
@@ -1171,7 +1177,8 @@ public sealed partial class StyleEngine : IDisposable
     // image's pair to its aspect ratio.
     private DeclarationBlock? PresentationalHints(HtmlElement element)
     {
-        string css = DimensionHints(element) + FloatHints(element) + SvgPaintHints(element);
+        string css =
+            DimensionHints(element) + FloatHints(element) + SvgPaintHints(element);
         if (css.Length == 0)
             return null;
         return AttributeBlock(

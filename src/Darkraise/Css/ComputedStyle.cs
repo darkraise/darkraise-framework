@@ -39,6 +39,15 @@ public sealed class ComputedStyle
 
     internal IReadOnlyDictionary<string, CustomValue> CustomProperties { get; }
 
+    // Those that the children have without declarations of their own.
+    internal IReadOnlyDictionary<string, CustomValue> PassedCustomProperties
+    {
+        get => _passed ?? CustomProperties;
+        init => _passed = value;
+    }
+
+    private readonly IReadOnlyDictionary<string, CustomValue>? _passed;
+
     // The properties of StyleComputer.SvgPlacing the cascade set, as bits.
     internal int DeclaredPlacing { get; init; }
 

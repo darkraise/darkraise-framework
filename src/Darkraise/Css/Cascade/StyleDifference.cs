@@ -144,6 +144,7 @@ internal static class StyleDifference
             (CssNumericSum x, CssNumericSum y) => x.Kind == y.Kind && Same(x.Terms, y.Terms, meter),
             (CssNumericProduct x, CssNumericProduct y) => x.Factor.Equals(y.Factor) && Same(x.Term, y.Term, meter),
             (CssNumericMinMax x, CssNumericMinMax y) => x.IsMax == y.IsMax && Same(x.Arguments, y.Arguments, meter),
+            (CssNumericFunction x, CssNumericFunction y) => x.Function == y.Function && Same(x.Arguments, y.Arguments, meter),
             (CssNumericClamp x, CssNumericClamp y) => Same(x.Minimum, y.Minimum, meter)
                 && Same(x.Value, y.Value, meter)
                 && Same(x.Maximum, y.Maximum, meter),

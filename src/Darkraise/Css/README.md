@@ -62,9 +62,11 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
   other values and `font-stretch` are reported, and text looks the same whatever they, `font-variant-numeric`,
   `font-variant-ligatures` and `font-feature-settings` say.
 - `all` takes the CSS-wide keywords and sets every property of the subset; custom properties keep their values.
-- Units: px, pt, pc, in, cm, mm, Q, em, rem, ex, ch, %, vw, vh, vmin, vmax (the dynamic, small and large viewport
-  units as these), cqw, cqh, cqi, cqb, cqmin, cqmax, fr, deg, rad, grad, turn, s, ms. `calc()`, `min()`, `max()` and `clamp()` fold what they can (a
-  sum of absolute lengths is one length); a product needs a number on one side, as in Chrome.
+- Units: px, pt, pc, in, cm, mm, Q, em, rem, ex, ch, lh, rlh, %, vw, vh, vmin, vmax (the dynamic, small and large viewport
+  units as these), cqw, cqh, cqi, cqb, cqmin, cqmax, fr, deg, rad, grad, turn, s, ms. `calc()`, `min()`, `max()`, `clamp()` (with `none`),
+  `round()`, `mod()`, `rem()`, `abs()`, `sign()`, `sqrt()`, `pow()`, `hypot()`, `exp()`, `log()` and the trigonometric functions
+  fold what they can (a sum of absolute lengths is one length); a product needs a number on one side, and a length divided by
+  a length is a number, as in Chrome. Not read: `progress()`, `calc-size()`, `sibling-index()` and `sibling-count()`.
 - Colours: hex, the 148 named colours, `transparent`, `currentColor`, the system colours (light and dark, as headless
   Chrome 150 gives them), `rgb()`/`hsl()` in both syntaxes, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`,
   `light-dark()`, and `color-mix()` in `srgb`, `srgb-linear`, `lab`, `oklab`, `xyz`, `xyz-d50` or `xyz-d65`
@@ -99,15 +101,20 @@ CssSelector open = CssSelector.Parse("li:not(.done)");
 
 - Selectors: type, universal (with `*|` and `|`), class, id, attribute (every operator, the `i` flag), the four
   combinators, `&`, `:is() :where() :not() :has()`, `:nth-child() :nth-last-child()` (with `of`),
-  `:nth-of-type() :nth-last-of-type()`, the child and type positions, `:root :scope :empty :defined`, `:link
+  `:nth-of-type() :nth-last-of-type()`, the child and type positions, `:lang()` (one language, as in Chrome), `:dir()`, `:root :scope :empty :defined`, `:link
   :any-link :visited` (never matches), `:target`, `:hover :active :focus :focus-visible :focus-within`, `:checked
   :disabled :enabled`, `:required :optional :read-only :read-write :open` (a `details` or `dialog`), `:indeterminate` (a
   progress bar without a value, a checkbox a script put in that state and a radio group with nothing chosen), and those the
   page runtime answers from the live value of a field: `:placeholder-shown :default :valid :invalid :user-valid
   :user-invalid :in-range :out-of-range` (none matches in an engine without a page); `:modal` (a dialog the page runtime shows as modal); pseudo-elements
   `::before ::after ::marker ::placeholder ::selection ::backdrop ::file-selector-button` (with its older name
-  `::-webkit-file-upload-button`), the legacy `:before` and `:after`. `::first-line`, `::first-letter` and the other
-  `::-webkit-` names keep a rule valid and never match, as in Chrome; any other unknown name makes the selector invalid.
+  `::-webkit-file-upload-button`), the legacy `:before` and `:after`. `::first-line`, `::first-letter`, `::highlight()`, `::cue`,
+  the other `::-webkit-` names, the other pseudo-elements of Chrome that are not drawn here and the states of what is not shown
+  (`:fullscreen`, `:autofill`, `:picture-in-picture`, `:state()`, …) keep a rule valid and never match; any other unknown name
+  makes the selector invalid, and with it the whole of a plain list, while `:is()` and `:where()` drop that part alone.
+- Selectors across trees: `:host`, `:host()`, `:host-context()`, `::slotted()` and `::part()` are read, with their specificity, and
+  match nothing in a document's own sheet. `HostSelector` and `ComplexSelector.Tail` (`PseudoTail`: the slotted selector, the part
+  names and their states) hold what a match across trees needs, and `CascadeRules` leaves out rules with `IsAcrossTrees`.
 - Chrome 150 gives the same verdict and the same matches for every case of
   `tests/Darkraise.Core.Tests/Css/Selectors/CssSelectorChromeCases.cs`. Class and id compare with case, as in a
   document in no-quirks mode (`HtmlDocument.IsQuirksMode` is not looked at); the values of the HTML standard's listed
@@ -158,6 +165,9 @@ string size = style.GetPropertyValue("font-size");
   property that is one `var()` shares the value it names and adds nothing. An invalid value falls back to the
   property's inherited or initial value, as in Chrome. `env()` is substituted with it: the `safe-area-inset-*`
   variables are `0px`, and any other name takes its fallback.
+- `@property` (`RegisteredProperty`): the initial value, `inherits`, and a syntax of the usual types, `+`, `#`, `|` and words. A
+  value that does not fit it is invalid when it is computed. A registered value is checked and not computed, so that an `em`
+  stays one of the element that uses it, unlike in Chrome.
 - `@media` reads `CssMedia` (width, height, aspect ratio, orientation, `resolution`, `prefers-color-scheme`,
   `prefers-reduced-motion`, `hover`, `pointer`; plain, `min-`/`max-` and range forms); `@supports` answers from what
   the value grammar reads, and `selector()` from the selector parser. `link` elements and `@import` are loaded only by

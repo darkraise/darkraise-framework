@@ -8,6 +8,8 @@ internal sealed record StyleEnvironment(
     double RootFontSize,
     double ExRatio,
     double ChRatio,
+    double NormalLineRatio,
+    double RootLineHeight,
     Selectors.ISelectorMeter? Meter,
     ContainerUnits? Containers = null
 );
@@ -154,7 +156,19 @@ internal static class StyleComputer
             DevicePixelRatio = environment.Media.DevicePixelRatio,
             Zoom = environment.Media.Zoom,
             Containers = environment.Containers,
+            LineHeight = parent?.Lengths.LineHeight ?? MediumFontSize * environment.NormalLineRatio,
+            RootLineHeight = isRoot ? MediumFontSize * environment.NormalLineRatio : environment.RootLineHeight,
         };
+        // An lh in the line height itself is the parent's.
+        values[LineHeight.Id] =
+            Inherit(specified, LineHeight, parent) ?? ComputeValue(LineHeight, specified[LineHeight.Id]!, parent, lengths, false);
+        double lineHeight = values[LineHeight.Id] switch
+        {
+            CssNumericLiteral { Unit: CssUnit.None } number => number.Value * fontSize,
+            CssNumericLiteral length => length.Value,
+            _ => fontSize * environment.NormalLineRatio,
+        };
+        lengths = lengths with { LineHeight = lineHeight, RootLineHeight = isRoot ? lineHeight : environment.RootLineHeight };
 
         values[ColorScheme.Id] = Inherit(specified, ColorScheme, parent) ?? specified[ColorScheme.Id]!;
         bool dark = UsesDark(values[ColorScheme.Id], environment.Media);
@@ -216,6 +230,7 @@ internal static class StyleComputer
         {
             DeclaredPlacing = declared,
             KeepsControlFrame = KeepsControlFrame(values, cascaded),
+            PassedCustomProperties = variables.Passed,
             CustomBytes = variables.TableBytes,
             ValueBytes = OwnBytes(values, cascaded, parent, out List<CssValue>? large),
             LargeValues = large ?? [],
@@ -388,6 +403,8 @@ internal static class StyleComputer
                 {
                     Meter = environment.Meter,
                     Containers = environment.Containers,
+                    LineHeight = parent?.Lengths.LineHeight ?? MediumFontSize * environment.NormalLineRatio,
+                    RootLineHeight = isRoot ? MediumFontSize * environment.NormalLineRatio : environment.RootLineHeight,
                 };
                 return (Math.Max(0, numeric.Resolve(context, parentSize)), -1, 1);
             default:
@@ -630,6 +647,13 @@ internal static class StyleComputer
                     Absolutize(clamp.Value, lengths),
                     Absolutize(clamp.Maximum, lengths),
                     clamp.Kind
+                );
+            case CssNumericFunction function:
+                lengths.Meter?.Step(function.Arguments.Count);
+                return new CssNumericFunction(
+                    function.Function,
+                    [.. function.Arguments.Select(a => Absolutize(a, lengths))],
+                    function.Kind
                 );
             default:
                 return numeric;

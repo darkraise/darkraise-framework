@@ -1,0 +1,55 @@
+namespace Darkraise.Tests.Layout;
+
+// Boxes of small documents with the box font, as Chrome 150 lays them out.
+[Trait("Category", "Webview")]
+public sealed class StyledBoxesTests
+{
+    [Theory]
+    [InlineData(
+        "<style>:root,:host{--w:200px} #a{width:var(--w)} p{height:5px;margin:0} ::slotted(p),p{width:70px}</style><div id=a>x</div><p></p>",
+        "0 0 800 21, 0 0 0 0, 0 0 200 16, 0 16 70 5"
+    )]
+    [InlineData(
+        "<style>div{height:10px} .x:not(:lang(ar)){padding-top:5px} div:lang(vi){width:100px} div:lang(vi-VN){width:90px}</style><div class=x lang=ar></div><div class=x></div><section lang=vi-VN><div></div></section><section lang=vi><div></div></section>",
+        "0 0 800 45, 0 0 0 0, 0 0 800 10, 0 10 800 15, 0 25 800 10, 0 25 90 10, 0 35 800 10, 0 35 100 10"
+    )]
+    public void Selectors_of_shadow_trees_and_languages(string html, string boxes) =>
+        FuzzedLayoutTests.MatchesChrome(html, boxes);
+
+    [Theory]
+    [InlineData(
+        "<style>@property --bs{syntax:\"*\";inherits:false;initial-value:solid} @property --w{syntax:\"<length>\";inherits:true;initial-value:40px} div{border-left:10px var(--bs)} p{margin:0;height:4px;width:var(--w)}</style><div><p></p><p style=\"--w:foo\"></p><p style=\"--w:50px\"></p><p style=\"--w:12\"></p></div>",
+        "0 0 800 16, 0 0 0 0, 0 0 800 16, 10 0 40 4, 10 4 40 4, 10 8 50 4, 10 12 40 4"
+    )]
+    [InlineData(
+        "<style>@property --n{syntax:\"<length>|auto\";inherits:false;initial-value:40px} p{margin:0;height:4px;width:var(--n)} div{height:3px}</style><section style=\"--n:77px\"><p></p><p style=\"--n:inherit\"></p><p style=\"--n:auto\"></p><div style=\"width:var(--n)\"></div></section>",
+        "0 0 800 15, 0 0 0 0, 0 0 800 15, 0 0 40 4, 0 4 77 4, 0 8 800 4, 0 12 40 3"
+    )]
+    [InlineData(
+        "<style>@property --bad{syntax:\"<length>\";inherits:false} @property --b2{syntax:\"<length>\";inherits:false;initial-value:2em} @property --b3{syntax:\"<foo>\";inherits:true;initial-value:3px} @property --b4{syntax:\"<length>+\";inherits:true;initial-value:3px 4px} p{margin:0;height:4px}</style><p style=\"width:var(--bad,10px)\"></p><p style=\"width:var(--b2,11px)\"></p><p style=\"width:var(--b3,12px)\"></p><p style=\"padding:var(--b4,13px)\"></p>",
+        "0 0 800 22, 0 0 0 0, 0 0 10 4, 0 4 11 4, 0 8 12 4, 0 12 800 10"
+    )]
+    [InlineData(
+        "<style>@property --a{syntax:\"<color>#\";inherits:true;initial-value:red,blue} @property --c{syntax:\"<custom-ident>\";inherits:false;initial-value:foo} @property --d{syntax:\"*\";inherits:false} p{margin:0;height:4px}</style><section style=\"--d:20px\"><p style=\"width:var(--d)\"></p><p style=\"width:var(--d,30px)\"></p><p style=\"--d:initial;width:var(--d,31px)\"></p></section>",
+        "0 0 800 12, 0 0 0 0, 0 0 800 12, 0 0 800 4, 0 4 30 4, 0 8 31 4"
+    )]
+    public void Registered_custom_properties(string html, string boxes) => FuzzedLayoutTests.MatchesChrome(html, boxes);
+
+    [Theory]
+    [InlineData(
+        "<div style=\"line-height:30px;font-size:20px\"><p style=\"margin:0;height:1lh\"></p><p style=\"margin:0;height:2lh;line-height:15px\"></p><p style=\"margin:0;height:3px;line-height:2lh\"></p><p style=\"margin:0;line-height:2lh\">x</p><p style=\"margin:0;height:1rlh\"></p><p style=\"margin:0;font-size:1lh\">x</p></div>",
+        "0 0 800 169, 0 0 800 169, 0 0 800 30, 0 30 800 30, 0 60 800 3, 0 63 800 60, 0 123 800 16, 0 139 800 30"
+    )]
+    [InlineData(
+        "<div style=\"font-size:20px\"><p style=\"margin:0;height:1lh\"></p><p style=\"margin:0;height:3lh;line-height:1.5\"></p><p style=\"margin:0;height:1lh;line-height:150%\"></p></div>",
+        "0 0 800 140, 0 0 800 140, 0 0 800 20, 0 20 800 90, 0 110 800 30"
+    )]
+    public void Line_height_units(string html, string boxes) => FuzzedLayoutTests.MatchesChrome(html, boxes);
+
+    [Theory]
+    [InlineData(
+        "<div style=\"width:200px;height:3px\"><p style=\"margin:0;height:3px;width:round(33%,10px)\"></p><p style=\"margin:0;height:3px;width:round(up,33%,7%)\"></p><p style=\"margin:0;height:3px;width:abs(-10%)\"></p><p style=\"margin:0;height:3px;width:hypot(30%,40%)\"></p><p style=\"margin:0;height:3px;width:calc(1px*sign(10%) + 5px)\"></p><p style=\"margin:0;height:3px;width:calc(1px * (100% / 1px))\"></p><p style=\"margin:0;height:3px;width:mod(33%,20px)\"></p></div>",
+        "0 0 800 3, 0 0 200 3, 0 0 70 3, 0 3 70 3, 0 6 20 3, 0 9 100 3, 0 12 6 3, 0 15 200 3, 0 18 6 3"
+    )]
+    public void Math_functions_of_a_percentage(string html, string boxes) => FuzzedLayoutTests.MatchesChrome(html, boxes);
+}

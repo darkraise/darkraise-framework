@@ -1,17 +1,39 @@
 namespace Darkraise.Css.Values;
 
 /// <summary>
-/// <c>calc()</c>, <c>min()</c>, <c>max()</c> and <c>clamp()</c> by CSS Values 4, with the constants <c>e</c>,
-/// <c>pi</c>, <c>infinity</c>, <c>-infinity</c> and <c>NaN</c>. A product needs a number on one side and a divisor
-/// is a number, as Chrome reads them; <c>+</c> and <c>-</c> need whitespace on both sides.
+/// The math functions of CSS Values 4 with the constants <c>e</c>, <c>pi</c>, <c>infinity</c>, <c>-infinity</c> and
+/// <c>NaN</c>. A product needs a number on one side, and a divisor is a number or of the dividend's kind, which gives a
+/// number; <c>+</c> and <c>-</c> need whitespace on both sides.
 /// </summary>
 internal static class CssMath
 {
+    private static readonly Dictionary<string, CssMathFunction> Functions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["mod"] = CssMathFunction.Mod,
+        ["rem"] = CssMathFunction.Rem,
+        ["abs"] = CssMathFunction.Abs,
+        ["sign"] = CssMathFunction.Sign,
+        ["sin"] = CssMathFunction.Sin,
+        ["cos"] = CssMathFunction.Cos,
+        ["tan"] = CssMathFunction.Tan,
+        ["asin"] = CssMathFunction.Asin,
+        ["acos"] = CssMathFunction.Acos,
+        ["atan"] = CssMathFunction.Atan,
+        ["atan2"] = CssMathFunction.Atan2,
+        ["pow"] = CssMathFunction.Pow,
+        ["sqrt"] = CssMathFunction.Sqrt,
+        ["hypot"] = CssMathFunction.Hypot,
+        ["log"] = CssMathFunction.Log,
+        ["exp"] = CssMathFunction.Exp,
+    };
+
     internal static bool IsMathFunction(string name) =>
         name.Equals("calc", StringComparison.OrdinalIgnoreCase)
         || name.Equals("min", StringComparison.OrdinalIgnoreCase)
         || name.Equals("max", StringComparison.OrdinalIgnoreCase)
-        || name.Equals("clamp", StringComparison.OrdinalIgnoreCase);
+        || name.Equals("clamp", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("round", StringComparison.OrdinalIgnoreCase)
+        || Functions.ContainsKey(name);
 
     /// <summary>The function's value, or null when it does not parse or is of another kind than the caller accepts.</summary>
     internal static CssNumeric? Parse(CssFunction function, Func<CssNumericKind, bool> accepts)
@@ -44,16 +66,95 @@ internal static class CssMath
             {
                 if (arguments.Count != 3)
                     return null;
-                CssNumeric? minimum = ParseSum(arguments[0]);
                 CssNumeric? value = ParseSum(arguments[1]);
-                CssNumeric? maximum = ParseSum(arguments[2]);
+                bool isOpenBelow = IsWord(arguments[0], "none");
+                bool isOpenAbove = IsWord(arguments[2], "none");
+                CssNumeric? minimum = isOpenBelow ? null : ParseSum(arguments[0]);
+                CssNumeric? maximum = isOpenAbove ? null : ParseSum(arguments[2]);
+                if (value is not null && isOpenBelow)
+                    return isOpenAbove ? value
+                        : maximum is null ? null
+                        : MinMax(isMax: false, [value, maximum]);
+                if (value is not null && isOpenAbove)
+                    return minimum is null ? null : MinMax(isMax: true, [minimum, value]);
                 if (minimum is null || value is null || maximum is null)
                     return null;
                 return Clamp(minimum, value, maximum);
             }
+            case "round":
+            {
+                CssMathFunction? strategy = arguments[0] switch
+                {
+                    var word when IsWord(word, "nearest") => CssMathFunction.Nearest,
+                    var word when IsWord(word, "up") => CssMathFunction.Up,
+                    var word when IsWord(word, "down") => CssMathFunction.Down,
+                    var word when IsWord(word, "to-zero") => CssMathFunction.ToZero,
+                    _ => null,
+                };
+                if (strategy is not null)
+                    arguments.RemoveAt(0);
+                return Apply(strategy ?? CssMathFunction.Nearest, arguments);
+            }
             default:
-                return null;
+                return Functions.TryGetValue(name, out CssMathFunction kind) ? Apply(kind, arguments) : null;
         }
+    }
+
+    private static bool IsWord(List<CssComponentValue> argument, string word)
+    {
+        var reader = new CssValueReader(argument);
+        return reader.TryKeyword(word) && reader.AtEnd;
+    }
+
+    private static CssNumeric? Apply(CssMathFunction function, List<List<CssComponentValue>> written)
+    {
+        var arguments = new List<CssNumeric>(written.Count);
+        foreach (List<CssComponentValue> argument in written)
+        {
+            if (ParseSum(argument) is not { } value)
+                return null;
+            arguments.Add(value);
+        }
+        if (arguments.Count == 0 || Combine(arguments) is not { } shared)
+            return null;
+        bool isNumber = shared == CssNumericKind.Number;
+        CssNumericKind? kind = (function, arguments.Count) switch
+        {
+            (CssMathFunction.Abs, 1) or (CssMathFunction.Hypot, _) => shared,
+            (CssMathFunction.Mod or CssMathFunction.Rem, 2) => shared,
+            (CssMathFunction.Nearest or CssMathFunction.Up or CssMathFunction.Down or CssMathFunction.ToZero, 2) => shared,
+            (CssMathFunction.Nearest or CssMathFunction.Up or CssMathFunction.Down or CssMathFunction.ToZero, 1) when isNumber =>
+                shared,
+            (CssMathFunction.Sign, 1) => CssNumericKind.Number,
+            (CssMathFunction.Sin or CssMathFunction.Cos or CssMathFunction.Tan, 1)
+                when isNumber || shared == CssNumericKind.Angle => CssNumericKind.Number,
+            (CssMathFunction.Asin or CssMathFunction.Acos or CssMathFunction.Atan, 1) when isNumber => CssNumericKind.Angle,
+            (CssMathFunction.Atan2, 2) => CssNumericKind.Angle,
+            (CssMathFunction.Pow, 2) or (CssMathFunction.Log, 1 or 2) when isNumber => shared,
+            (CssMathFunction.Sqrt or CssMathFunction.Exp, 1) when isNumber => shared,
+            _ => null,
+        };
+        if (kind is null)
+            return null;
+        if (function <= CssMathFunction.ToZero && arguments.Count == 1)
+            arguments.Add(CssNumeric.Number(1));
+        return Fold(new CssNumericFunction(function, arguments, kind.Value));
+    }
+
+    // A function of what no element changes is its value.
+    private static CssNumeric Fold(CssNumericFunction function)
+    {
+        foreach (CssNumeric argument in function.Arguments)
+            if (argument is not CssNumericLiteral { Unit: CssUnit.None or CssUnit.Px or CssUnit.Deg or CssUnit.S })
+                return function;
+        CssUnit unit = function.Kind switch
+        {
+            CssNumericKind.Length => CssUnit.Px,
+            CssNumericKind.Angle => CssUnit.Deg,
+            CssNumericKind.Time => CssUnit.S,
+            _ => CssUnit.None,
+        };
+        return new CssNumericLiteral(function.Value(), unit);
     }
 
     private static List<List<CssComponentValue>> SplitArguments(IReadOnlyList<CssComponentValue> values)
@@ -122,9 +223,14 @@ internal static class CssMath
                 return null;
             if (op == '/')
             {
-                if (!operand.IsLiteral(out double divisor, out CssUnit unit) || unit != CssUnit.None)
+                if (operand.IsLiteral(out double divisor, out CssUnit unit) && unit == CssUnit.None)
+                    result = Scale(result, 1 / divisor);
+                else if (operand.Kind == CssNumericKind.Number)
+                    result = Fold(new CssNumericFunction(CssMathFunction.Quotient, [result, operand], result.Kind));
+                else if (Combine(result.Kind, operand.Kind) is not null)
+                    result = Fold(new CssNumericFunction(CssMathFunction.Quotient, [result, operand], CssNumericKind.Number));
+                else
                     return null;
-                result = Scale(result, 1 / divisor);
             }
             else if (result.IsLiteral(out double left, out CssUnit leftUnit) && leftUnit == CssUnit.None)
             {
@@ -133,6 +239,11 @@ internal static class CssMath
             else if (operand.IsLiteral(out double right, out CssUnit rightUnit) && rightUnit == CssUnit.None)
             {
                 result = Scale(result, right);
+            }
+            else if (result.Kind == CssNumericKind.Number || operand.Kind == CssNumericKind.Number)
+            {
+                CssNumericKind kind = result.Kind == CssNumericKind.Number ? operand.Kind : result.Kind;
+                result = new CssNumericFunction(CssMathFunction.Product, [result, operand], kind);
             }
             else
             {
