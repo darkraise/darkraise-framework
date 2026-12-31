@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Darkraise.Llm`: clients for the language models of Anthropic, OpenAI (Responses) and Google (Interactions), for Ollama, and for
+  servers that copy Chat Completions, with profiles of OpenRouter, DeepSeek, Groq, Mistral, vLLM, LM Studio and llama.cpp. One
+  `IChatClient` with streaming, answers as .NET types, tools, conversations, pictures and documents; also vectors, counting of
+  tokens and lists of models. OpenAI and Anthropic were called for real, the others are tested against their documentation. README
+  `src/Darkraise/Llm/README.md`.
+- `Darkraise.Translation`: `ChatTranslator` translates with any `IChatClient`, keeps tags and placeholders and uses a glossary;
+  `TranslationChecks` finds signs of a bad translation, and `IsoLanguageCodeMapper` has the codes of the languages.
+  `SpaceRangerText` finds what the texts of Space Rangers have to keep.
 - `Darkraise.Text.Fonts`: `FontInstance.Hint` fits the glyphs of a TrueType font to the pixels of one size with the font's own
   programs, as FreeType does, to within a 64th of a pixel; `GlyphStyle.Hint` draws text so. It is off by default.
 - `Darkraise.Transcoding`: `MediaTranscoder.Convert` makes a media file with other codecs, sizes or another container, `WriteLadder` an HLS
