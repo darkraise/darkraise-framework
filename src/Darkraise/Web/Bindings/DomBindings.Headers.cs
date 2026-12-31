@@ -39,7 +39,9 @@ internal sealed partial class DomBindings
             static (realm, self, _) =>
             {
                 var all = new JsArray(realm.ArrayPrototype);
-                foreach ((string name, string value) in Receiver<DomHeaders>(self).List)
+                IReadOnlyList<Networking.NetworkHeader> list = Receiver<DomHeaders>(self).List;
+                Heap.Step(1 + list.Count);
+                foreach ((string name, string value) in list)
                     if (name.Equals("Set-Cookie", StringComparison.OrdinalIgnoreCase))
                         all.Append(value);
                 return all.AsValue();
@@ -56,7 +58,7 @@ internal sealed partial class DomBindings
                 if (arguments[0].ObjectOrNull is not JsFunction callback)
                     throw JsException.Type("Failed to execute 'forEach' on 'Headers': parameter 1 is not of type 'Function'.");
                 JsValue receiver = Argument(arguments, 1);
-                List<(string Name, string Value)> sorted = headers.Sorted();
+                IReadOnlyList<(string Name, string Value)> sorted = headers.Sorted();
                 for (int i = 0; i < sorted.Count; i++, sorted = headers.Sorted())
                     callback.Call(receiver, [sorted[i].Value, sorted[i].Name, self]);
                 return JsValue.Undefined;

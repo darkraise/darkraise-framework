@@ -426,8 +426,7 @@ internal sealed partial class DomBindings
                 StatusText = own.StatusText,
                 Body = new DomBody(dom, bytes),
             };
-            foreach (NetworkHeader header in own.Headers)
-                response.Headers.Add(header.Name, header.Value);
+            response.Headers.Take(own.Headers);
             End();
             _isSettled = true;
             dom.Realm.ResolvePromise(promise, response.AsValue());
@@ -453,8 +452,7 @@ internal sealed partial class DomBindings
                 Body = isEmpty ? null : body,
             };
             if (!isHidden)
-                foreach (NetworkHeader header in ReadableHeaders(answer))
-                    response.Headers.Add(header.Name, header.Value);
+                response.Headers.Take(ReadableHeaders(answer));
             _isSettled = true;
             if (isEmpty)
                 Cancel();

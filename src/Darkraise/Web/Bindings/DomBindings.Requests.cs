@@ -74,7 +74,7 @@ internal sealed partial class DomBindings
                 if (request.Body?.IsUnusable == true)
                     throw JsException.Type("Failed to execute 'clone' on 'Request': Request body is already used");
                 DomRequest clone = CopyOf(request, _requestPrototype, HeadersGuard.Request);
-                clone.Headers.List.AddRange(request.Headers.List);
+                clone.Headers.Take(request.Headers.List);
                 clone.Headers.Guard = request.Headers.Guard;
                 clone.Body = request.Body?.Clone();
                 clone.Followed = SignalOf(request);
@@ -299,7 +299,7 @@ internal sealed partial class DomBindings
                     StatusText = response.StatusText,
                     Body = response.Body?.Clone(),
                 };
-                clone.Headers.List.AddRange(response.Headers.List);
+                clone.Headers.Take(response.Headers.List);
                 return clone.AsValue();
             }
         );

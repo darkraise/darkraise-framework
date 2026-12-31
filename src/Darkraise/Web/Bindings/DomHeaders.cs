@@ -17,26 +17,46 @@ internal enum HeadersGuard
 /// <summary>A <c>Headers</c>: names with values in the order they came, as they are sent.</summary>
 internal sealed class DomHeaders(JsObject prototype, HeadersGuard guard) : JsObject(prototype)
 {
+    /// <summary>How many a list has at most: a script that adds more gets an error, and of a server's the rest is left out.</summary>
+    internal const int MaxCount = 4096;
+
     private const string Blanks = " \t\r\n";
+    private const int HeaderBytes = Heap.HeaderBytes + 2 * 8;
+
+    private readonly List<NetworkHeader> _list = [];
+
+    // What a script iterates over, until the list changes.
+    private List<(string Name, string Value)>? _sorted;
 
     public HeadersGuard Guard { get; set; } = guard;
 
-    public List<NetworkHeader> List { get; } = [];
+    public IReadOnlyList<NetworkHeader> List => _list;
 
     public static string Normalized(string value) => value.Trim(Blanks.ToCharArray());
 
     /// <summary>What a script reads for a name: all values with commas between them, or null.</summary>
     public string? Get(string name)
     {
-        Heap.Step(1 + List.Count);
-        string? all = null;
-        foreach (NetworkHeader header in List)
+        Heap.Step(1 + _list.Count);
+        List<string>? values = null;
+        foreach (NetworkHeader header in _list)
             if (header.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-            {
-                all = all is null ? header.Value : $"{all}, {header.Value}";
-                Heap.Allocate(Heap.StringBytes(all.Length));
-            }
-        return all;
+                (values ??= []).Add(header.Value);
+        return values is null ? null : Joined(values);
+    }
+
+    /// <summary>Takes the headers of another list, as many as there is room for.</summary>
+    public void Take(IEnumerable<NetworkHeader> headers)
+    {
+        foreach (NetworkHeader header in headers)
+        {
+            if (_list.Count == MaxCount)
+                return;
+            Heap.Step();
+            Heap.Allocate(HeaderBytes);
+            _list.Add(header);
+        }
+        _sorted = null;
     }
 
     /// <summary>Adds a value, unless the guard drops it; a failure begins with <paramref name="doing"/>.</summary>
@@ -57,10 +77,14 @@ internal sealed class DomHeaders(JsObject prototype, HeadersGuard guard) : JsObj
     /// <summary>Adds a value that the page itself gives.</summary>
     public void Add(string name, string value)
     {
-        Heap.Allocate(Heap.HeaderBytes + 2 * IntPtr.Size);
+        if (_list.Count == MaxCount)
+            throw JsException.Range($"More than {MaxCount} headers");
+        Heap.Step(1 + _list.Count);
+        Heap.Allocate(HeaderBytes);
         // The first way a name is written stays.
-        name = List.Find(header => header.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Name ?? name;
-        List.Add(new NetworkHeader(name, value));
+        name = _list.Find(header => header.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Name ?? name;
+        _list.Add(new NetworkHeader(name, value));
+        _sorted = null;
     }
 
     public void Set(string name, string value, string doing)
@@ -68,16 +92,17 @@ internal sealed class DomHeaders(JsObject prototype, HeadersGuard guard) : JsObj
         value = Normalized(value);
         if (!MayChange(name, value, doing) || Guard == HeadersGuard.RequestNoCors && !CrossOriginRules.IsSafe(name, value))
             return;
-        Heap.Step(1 + List.Count);
-        int first = List.FindIndex(header => header.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        Heap.Step(1 + _list.Count);
+        int first = _list.FindIndex(header => header.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
         if (first < 0)
         {
             Add(name, value);
             return;
         }
-        List[first] = List[first] with { Value = value };
+        _sorted = null;
+        _list[first] = _list[first] with { Value = value };
         int at = 0;
-        List.RemoveAll(header => at++ > first && header.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        _list.RemoveAll(header => at++ > first && header.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
     }
 
     public void Remove(string name, string doing)
@@ -86,35 +111,60 @@ internal sealed class DomHeaders(JsObject prototype, HeadersGuard guard) : JsObj
             return;
         if (Guard == HeadersGuard.RequestNoCors && !CrossOriginRules.IsSafe(name, "") && !IsRange(name))
             return;
-        Heap.Step(1 + List.Count);
-        List.RemoveAll(header => header.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        Heap.Step(1 + _list.Count);
+        _sorted = null;
+        _list.RemoveAll(header => header.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>What a script iterates over: names in lower case and in order, each once but for the cookies set.</summary>
-    public List<(string Name, string Value)> Sorted()
+    public IReadOnlyList<(string Name, string Value)> Sorted()
     {
-        Heap.Step(1 + List.Count);
-        Heap.Allocate((long)List.Count * 2 * IntPtr.Size);
+        if (_sorted is not null)
+            return _sorted;
+        Heap.Step(1 + _list.Count);
+        Heap.Allocate((long)_list.Count * 4 * IntPtr.Size);
         var sorted = new List<(string Name, string Value)>();
         foreach (
-            IGrouping<string, NetworkHeader> header in List.GroupBy(static header => header.Name.ToLowerInvariant())
+            IGrouping<string, NetworkHeader> header in _list
+                .GroupBy(static header => header.Name.ToLowerInvariant())
                 .OrderBy(static group => group.Key, StringComparer.Ordinal)
         )
+        {
+            Heap.Allocate(Heap.StringBytes(header.Key.Length));
             if (header.Key == "set-cookie")
                 sorted.AddRange(header.Select(cookie => (header.Key, cookie.Value)));
             else
-                sorted.Add((header.Key, Get(header.Key)!));
-        return sorted;
+                sorted.Add((header.Key, Joined([.. header.Select(static one => one.Value)])));
+        }
+        return _sorted = sorted;
+    }
+
+    private static string Joined(List<string> values)
+    {
+        if (values.Count == 1)
+            return values[0];
+        long length = values.Sum(static value => (long)value.Length + 2);
+        if (length > Realm.MaxStringLength)
+            throw JsException.Range("Invalid string length");
+        Heap.Allocate(Heap.StringBytes(length));
+        Heap.StepText((int)length);
+        return string.Join(", ", values);
     }
 
     internal override void Trace(HeapTracer tracer)
     {
         base.Trace(tracer);
-        foreach (NetworkHeader header in List)
+        foreach (NetworkHeader header in _list)
         {
-            tracer.Add(Heap.HeaderBytes + 2 * IntPtr.Size);
+            tracer.Add(HeaderBytes);
             tracer.VisitReference(header.Name);
             tracer.VisitReference(header.Value);
+        }
+        foreach ((string name, string value) in _sorted ?? [])
+        {
+            tracer.Add(2 * IntPtr.Size);
+            tracer.VisitReference(name);
+            tracer.VisitReference(value);
         }
     }
 
@@ -148,7 +198,7 @@ internal sealed class HeadersIterator(JsObject prototype, DomHeaders headers, It
     public override bool MoveNext(Realm realm, out JsValue value)
     {
         value = default;
-        List<(string Name, string Value)> sorted = headers.Sorted();
+        IReadOnlyList<(string Name, string Value)> sorted = headers.Sorted();
         if (_next >= sorted.Count)
             return false;
         (string name, string text) = sorted[_next++];

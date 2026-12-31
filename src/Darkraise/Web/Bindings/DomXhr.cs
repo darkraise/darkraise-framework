@@ -231,7 +231,7 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
         )
             return false;
         _signIn = null;
-        _headers.Add("Authorization", "Basic " + Convert.ToBase64String(DomBindings.Utf8(signIn)));
+        _headers.Take([new("Authorization", "Basic " + Convert.ToBase64String(DomBindings.Utf8(signIn)))]);
         _exchange?.Cancel();
         SendNow(_address!);
         return true;
@@ -486,7 +486,7 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
     {
         DomHeaders headers = dom.NewHeaders(HeadersGuard.None);
         if (_answer is not null)
-            headers.List.AddRange(DomBindings.ReadableHeaders(_answer));
+            headers.Take(DomBindings.ReadableHeaders(_answer));
         return headers;
     }
 
