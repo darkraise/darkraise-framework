@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Darkraise.Layout.Painting;
 
 namespace Darkraise.Web.Command;
 
@@ -15,6 +16,9 @@ internal sealed class CommandHost : IWebHost
     private readonly Queue<Action> _queue = new();
     private readonly long _start = Stopwatch.GetTimestamp();
     private TimeSpan _skipped;
+
+    // What the page showed last.
+    internal DisplayList? Shown { get; private set; }
 
     public TimeSpan Now => Stopwatch.GetElapsedTime(_start) + _skipped;
 
@@ -38,7 +42,9 @@ internal sealed class CommandHost : IWebHost
         for (int round = 0; round < MaxRounds; round++)
         {
             RunQueue();
-            if (page.Update() is null && _queue.Count == 0)
+            DisplayList? frame = page.Update();
+            Shown = frame ?? Shown;
+            if (frame is null && _queue.Count == 0)
                 return;
         }
     }

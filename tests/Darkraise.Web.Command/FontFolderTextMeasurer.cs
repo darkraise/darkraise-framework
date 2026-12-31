@@ -44,6 +44,7 @@ internal sealed class FontFolderTextMeasurer : ITextMeasurer
     private readonly List<Face> _faces;
     private readonly ILookup<string, Face> _families;
     private readonly List<(FontFileTextMeasurer Measurer, FontHandle Font)> _fonts = [];
+    private readonly List<(string Family, FontQuery Asked)> _names = [];
     private readonly Dictionary<FontQuery, FontHandle> _handles = [];
 
     private FontFolderTextMeasurer(List<Face> faces)
@@ -99,14 +100,17 @@ internal sealed class FontFolderTextMeasurer : ITextMeasurer
     {
         if (!_handles.TryGetValue(query, out FontHandle handle))
         {
-            FontFileTextMeasurer measurer = Candidates(query.Families)
-                .Select(faces => Best(faces, query))
-                .First(found => found is not null)!;
+            Face face = Candidates(query.Families).Select(faces => Best(faces, query)).First(found => found is not null)!;
+            FontFileTextMeasurer measurer = face.Measurer!;
             _fonts.Add((measurer, measurer.ResolveFont(query)));
+            _names.Add((face.Family, query));
             _handles[query] = handle = new FontHandle(_fonts.Count - 1);
         }
         return handle;
     }
+
+    // The family that sets a font's text, and what the page asked for.
+    internal (string Family, FontQuery Asked) NameOf(FontHandle font) => _names[font.Value];
 
     public FontLineMetrics GetMetrics(FontHandle font)
     {
@@ -171,10 +175,9 @@ internal sealed class FontFolderTextMeasurer : ITextMeasurer
         yield return _faces;
     }
 
-    private static FontFileTextMeasurer? Best(IEnumerable<Face> faces, FontQuery query) =>
+    private static Face? Best(IEnumerable<Face> faces, FontQuery query) =>
         faces
             .OrderBy(face => face.IsSlanted != (query.Slant != FontSlant.Normal))
             .ThenBy(face => Math.Abs(face.Weight - query.Weight))
-            .Select(face => face.Measurer)
-            .FirstOrDefault(measurer => measurer is not null);
+            .FirstOrDefault(face => face.Measurer is not null);
 }

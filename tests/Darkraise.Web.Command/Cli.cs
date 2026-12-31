@@ -16,6 +16,10 @@ internal static class Cli
 
     private const int MaxMessage = 500;
 
+    // What a page may write to its console in a report.
+    private const int MaxConsoleLines = 500;
+    private const int MaxConsoleLine = 2000;
+
     internal static int Run(IReadOnlyList<string> args, TextReader input, TextWriter output, TextWriter errors)
     {
         CommandOptions options = CommandOptions.Read(args);
@@ -29,14 +33,21 @@ internal static class Cli
             errors.Write("darkraise-webpage: no font that can be read; name a folder with --fonts\n");
             return BadArguments;
         }
+        RecordedNetwork? network = null;
+        if (options.Replay is { } folder && (network = RecordedNetwork.Open(folder)) is null)
+        {
+            errors.Write($"darkraise-webpage: {folder} holds no recording that can be read\n");
+            return BadArguments;
+        }
+        using RecordedNetwork? opened = network;
         if (!options.IsBatch)
-            return Show(options.Page!, options, measurer, output, errors);
+            return Show(options.Page!, options, measurer, network, output, errors);
         int worst = Done;
         while (input.ReadLine() is { } page)
         {
             if (page.Length == 0)
                 continue;
-            int code = Show(page, options, measurer, output, errors);
+            int code = Show(page, options, measurer, network, output, errors);
             worst = Math.Max(worst, code);
             output.Write(FormattableString.Invariant($"\n== {code} {page}\n"));
             // The reader may wait for this page before it names the next.
@@ -50,15 +61,19 @@ internal static class Cli
         string path,
         CommandOptions options,
         FontFolderTextMeasurer measurer,
+        RecordedNetwork? network,
         TextWriter writer,
         TextWriter errors
     )
     {
         var host = new CommandHost();
+        var console = new List<string>();
         using WebPage page = WebPage.Create(
             new WebPageOptions
             {
                 TextMeasurer = measurer,
+                Network = network,
+                ScriptConsole = network is null ? null : (level, message) => Note(level.ToString(), message),
                 KeepsScriptEngine = options.Kind == OutputKind.Value,
                 Media = new CssMedia
                 {
@@ -69,7 +84,7 @@ internal static class Cli
             },
             host
         );
-        Task<WebLoadResult> load = page.LoadAsync(path);
+        Task<WebLoadResult> load = network is null ? page.LoadAsync(path) : page.LoadAsync(new WebNavigation { Address = path });
         host.RunQueue();
         if (!load.IsCompletedSuccessfully || !load.Result.IsLoaded)
         {
@@ -81,32 +96,60 @@ internal static class Cli
         bool isWhole = host.Wait(page, options.Wait);
         if (!isWhole)
             errors.Write($"darkraise-webpage: {path}: the wait was cut; the page's timers took too long\n");
-        var output = new BoundedText(writer, options.MaxChars);
         if (options.Kind == OutputKind.Value)
         {
-            if (Value(page, options.Script!, output) is { } problem)
+            var value = new BoundedText(writer, options.MaxChars);
+            if (Value(page, options.Script!, value) is { } problem)
             {
                 errors.Write($"darkraise-webpage: {path}: {problem}\n");
                 return ScriptFailed;
             }
+            return End(value.IsCut);
         }
-        else if (options.Kind == OutputKind.Report)
-            WriteReport(page.Report, output);
-        else if (page is { Document: { } document, Layout: { } layout })
+        bool isCut = Write(options.Kind!.Value, writer);
+        foreach ((OutputKind kind, string file) in options.Also)
         {
-            if (options.Kind == OutputKind.Boxes)
-                BoxList.Write(document, layout, output);
-            else
-                new PageTextWriter(layout, options.Kind == OutputKind.Markdown, output).Write();
+            using var also = new StreamWriter(file);
+            isCut |= Write(kind, also);
         }
-        if (output.IsCut)
+        return End(isCut);
+
+        void Note(string level, string message)
         {
-            errors.Write($"darkraise-webpage: {path}: the output was cut; see --max-chars\n");
-            return Cut;
+            if (console.Count < MaxConsoleLines)
+                console.Add(
+                    $"console\t{level}\t-\t{Line(message.Length > MaxConsoleLine ? message[..MaxConsoleLine] : message)}"
+                );
         }
-        if (page.HasStopped)
-            errors.Write($"darkraise-webpage: {path}: the page stopped updating; see its report\n");
-        return page.HasStopped || !isWhole ? Stopped : Done;
+
+        bool Write(OutputKind kind, TextWriter to)
+        {
+            var output = new BoundedText(to, options.MaxChars);
+            if (kind == OutputKind.Report)
+                WriteReport(page.Report, console, network, output);
+            else if (kind == OutputKind.Picture)
+                PictureWriter.Write(page, host, measurer, options.PictureHeight, to);
+            else if (page is { Document: { } document, Layout: { } layout })
+            {
+                if (kind == OutputKind.Boxes)
+                    BoxList.Write(document, layout, output);
+                else
+                    new PageTextWriter(layout, kind == OutputKind.Markdown, output).Write();
+            }
+            return output.IsCut;
+        }
+
+        int End(bool wasCut)
+        {
+            if (wasCut)
+            {
+                errors.Write($"darkraise-webpage: {path}: the output was cut; see --max-chars\n");
+                return Cut;
+            }
+            if (page.HasStopped)
+                errors.Write($"darkraise-webpage: {path}: the page stopped updating; see its report\n");
+            return page.HasStopped || !isWhole ? Stopped : Done;
+        }
     }
 
     // Null when the script ran, and what stopped it otherwise.
@@ -132,13 +175,19 @@ internal static class Cli
         return null;
     }
 
-    private static void WriteReport(PageReport report, BoundedText output)
+    private static string Line(string message) => message.ReplaceLineEndings(" ").Replace('\t', ' ');
+
+    private static void WriteReport(PageReport report, List<string> console, RecordedNetwork? network, BoundedText output)
     {
         foreach (PageReportItem item in report.Items)
         {
             string severity = item.Severity == PageIssueSeverity.NotShown ? "not shown" : "ignored";
             string count = item.Count == 1 ? "" : FormattableString.Invariant($" ({item.Count} times)");
-            output.WriteLine($"{severity}\t{item.Kind}\t{item.Location ?? "-"}\t{item.Message.ReplaceLineEndings(" ")}{count}");
+            output.WriteLine($"{severity}\t{item.Kind}\t{item.Location ?? "-"}\t{Line(item.Message)}{count}");
         }
+        foreach (string line in console)
+            output.WriteLine(line);
+        foreach (string missing in network?.Missing ?? [])
+            output.WriteLine($"not recorded\tNetwork\t-\t{missing}");
     }
 }

@@ -47,8 +47,10 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
             _options.MaxHeaderKiB * 1024
         );
         _agreements = new AgreementCache(seams.Time);
-        _internet = CreateClient(NetworkSide.Internet);
-        _localNetwork = CreateClient(NetworkSide.LocalNetwork);
+        _internet = Opened(NetworkSide.Internet);
+        _localNetwork = Opened(NetworkSide.LocalNetwork);
+
+        HttpMessageInvoker Opened(NetworkSide side) => seams.Transport is { } transport ? new(transport()) : CreateClient(side);
     }
 
     /// <summary>

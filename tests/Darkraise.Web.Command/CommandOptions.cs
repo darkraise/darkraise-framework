@@ -9,6 +9,7 @@ internal enum OutputKind
     Text,
     Markdown,
     Report,
+    Picture,
     Value,
 }
 
@@ -17,7 +18,8 @@ internal sealed record CommandOptions
 {
     internal const string Usage =
         "usage: darkraise-webpage [--size WxH] [--scheme light|dark] [--wait MS] [--fonts DIR] [--max-chars N]\n"
-        + "                         boxes|text|markdown|report|--eval SCRIPT  PAGE.html|--batch";
+        + "                         [--replay DIR] [--picture-height N] [--also OUTPUT=FILE]...\n"
+        + "                         boxes|text|markdown|report|picture|--eval SCRIPT  PAGE.html|ADDRESS|--batch";
 
     private const int MaxSide = 32_767;
 
@@ -35,6 +37,14 @@ internal sealed record CommandOptions
     internal bool IsBatch { get; private set; }
 
     internal string? Fonts { get; private set; }
+
+    // The folder of a recording, from which alone web addresses are answered.
+    internal string? Replay { get; private set; }
+
+    internal int PictureHeight { get; private set; } = 3000;
+
+    // Further outputs of the same page, each with its file.
+    internal List<(OutputKind Kind, string File)> Also { get; } = [];
 
     internal int Width { get; private set; } = 1280;
 
@@ -54,7 +64,18 @@ internal sealed record CommandOptions
         for (int i = 0; i < args.Count && options.Problem is null; i++)
         {
             string name = args[i];
-            if (name is "--size" or "--scheme" or "--wait" or "--fonts" or "--max-chars" or "--eval")
+            if (
+                name
+                is "--size"
+                    or "--scheme"
+                    or "--wait"
+                    or "--fonts"
+                    or "--max-chars"
+                    or "--eval"
+                    or "--replay"
+                    or "--picture-height"
+                    or "--also"
+            )
             {
                 if (++i == args.Count)
                     options.Problem = $"{name} needs a value";
@@ -76,6 +97,7 @@ internal sealed record CommandOptions
             options.Problem =
                 options.Kind is null ? "no output is chosen"
                 : options.IsBatch == options.Page is not null ? "give one page, or --batch"
+                : options.IsBatch && options.Also.Count > 0 ? "--also needs one page"
                 : null;
         return options;
     }
@@ -87,6 +109,7 @@ internal sealed record CommandOptions
             "text" => OutputKind.Text,
             "markdown" => OutputKind.Markdown,
             "report" => OutputKind.Report,
+            "picture" => OutputKind.Picture,
             _ => null,
         };
 
@@ -117,6 +140,20 @@ internal sealed record CommandOptions
                     return false;
                 MaxChars = most;
                 return true;
+            case "--picture-height":
+                if (Whole(value, 1, MaxSide) is not { } tall)
+                    return false;
+                PictureHeight = tall;
+                return true;
+            case "--also":
+                int equals = value.IndexOf('=', StringComparison.Ordinal);
+                if (equals < 0 || equals == value.Length - 1 || KindOf(value[..equals]) is not { } also)
+                    return false;
+                Also.Add((also, value[(equals + 1)..]));
+                return true;
+            case "--replay":
+                Replay = value;
+                return value.Length > 0;
             case "--eval":
                 if (Kind is not null)
                 {

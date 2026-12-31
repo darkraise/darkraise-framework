@@ -34,6 +34,9 @@ internal sealed class PageNetworkSeams
     // Null for the system's.
     public IWebProxy? Proxy { get; init; }
 
+    // What answers in place of every server, so that no connection is opened. Null outside of tests and replays.
+    public Func<HttpMessageHandler>? Transport { get; init; }
+
     public static async Task<Stream> ConnectAsync(IPEndPoint server, CancellationToken cancellationToken)
     {
         var socket = new Socket(server.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };

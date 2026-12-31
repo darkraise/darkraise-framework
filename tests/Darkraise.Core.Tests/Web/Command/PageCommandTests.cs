@@ -286,9 +286,102 @@ public sealed class PageCommandTests
         Assert.Equal($"one\n\n== 0 {first}\n\n== 1 {missing}\ntwo\n\n== 0 {second}\n", output);
     }
 
+    // Asks another origin with a header of its own, which needs that server's word first.
+    private const string RecordedPage = """
+        <!DOCTYPE html><p>static</p><script>
+        const ask = (address) => fetch(address, { headers: { 'x-own': '1' } }).then((r) => r.text(), () => 'none');
+        document.cookie = 'k=v';
+        console.warn('one\ntwo');
+        Promise.all([ask('/moved'), ask('https://other.test/api'), ask('/unknown')]).then((all) => {
+          document.querySelector('p').textContent = [...all, document.cookie].join(', ');
+        });
+        </script>
+        """;
+
+    private static string Record(TempFolder folder)
+    {
+        folder.Write("bodies/page", RecordedPage);
+        folder.Write("bodies/end", "moved here");
+        folder.Write("bodies/api", "of another site");
+        folder.Write(
+            "index.json",
+            """
+            { "answers": [
+              { "method": "GET", "url": "https://site.test/", "status": 200, "statusText": "OK",
+                "headers": [["content-type", "text/html"]], "body": "page" },
+              { "method": "GET", "url": "https://site.test/moved", "status": 302, "statusText": "",
+                "headers": [["location", "/end"]], "body": null },
+              { "method": "GET", "url": "https://site.test/end", "status": 200, "statusText": "", "headers": [], "body": "end" },
+              { "method": "GET", "url": "https://other.test/api", "status": 200, "statusText": "",
+                "headers": [["access-control-allow-origin", "https://site.test"]], "body": "api" }
+            ] }
+            """
+        );
+        return folder.Path;
+    }
+
+    [Fact]
+    public void A_recording_answers_in_place_of_the_servers()
+    {
+        using var folder = new TempFolder();
+        string recording = Record(folder);
+        string report = Path.Combine(folder.Path, "report");
+
+        (int code, string text, string errors) = Run(
+            "",
+            "--replay",
+            recording,
+            "--also",
+            $"report={report}",
+            "text",
+            "https://site.test/"
+        );
+
+        Assert.Equal((Cli.Done, "moved here, of another site, none, k=v\n", ""), (code, text, errors));
+        Assert.EndsWith(
+            "console\tWarn\t-\tone two\nnot recorded\tNetwork\t-\tGET https://site.test/unknown\n",
+            File.ReadAllText(report)
+        );
+        Assert.Equal(Cli.NotOpened, Run("", "--replay", recording, "text", "https://elsewhere.test/").Code);
+        Assert.Equal(Cli.BadArguments, Run("", "--replay", Path.Combine(recording, "bodies"), "text", "https://site.test/").Code);
+    }
+
+    [Fact]
+    public void A_picture_holds_what_the_page_draws_in_one_file()
+    {
+        string picture = Show(
+            "picture",
+            """
+            <style>body{margin:0;font:16px sans-serif}p{margin:0}</style>
+            <p style="width:100px;height:20px;background:#f00;border-radius:4px;opacity:.5">a &lt; b</p>
+            <img src="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'><rect width='4' height='4'/></svg>">
+            """,
+            "--picture-height",
+            "900"
+        );
+
+        Assert.Contains("width:1280px;height:900px", picture, StringComparison.Ordinal);
+        Assert.Contains(
+            "<div style=\"opacity:0.5\">\n"
+                + "<div style=\"left:0px;top:0px;width:100px;height:20px;border-radius:4px 4px 4px 4px/4px 4px 4px 4px;background:rgb(255 0 0/1)\">",
+            picture,
+            StringComparison.Ordinal
+        );
+        Assert.Contains(
+            "font:400 16px 'WebBox',sans-serif;fill:rgb(0 0 0/1)\">a &lt; b</text>",
+            picture,
+            StringComparison.Ordinal
+        );
+        Assert.Contains("url(data:image/png;base64,", picture, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("text")]
     [InlineData("page.html")]
+    [InlineData("--also text a.html")]
+    [InlineData("--also shape=b text a.html")]
+    [InlineData("--also text=b text --batch")]
+    [InlineData("--picture-height 0 picture a.html")]
     [InlineData("text a.html b.html")]
     [InlineData("text a.html --batch")]
     [InlineData("--size 10 text a.html")]
