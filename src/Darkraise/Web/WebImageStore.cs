@@ -371,6 +371,9 @@ public sealed class WebImageStore
     internal bool IsComplete(HtmlElement element) =>
         SourceOf(element) is not { Length: > 0 } || Known(element) is { } entry && entry.Status != Status.Reading;
 
+    // Whether an image's file was read and is none.
+    internal bool IsBroken(HtmlElement element) => Known(element) is { Status: Status.Broken };
+
     // The natural size layout gives an img or input type=image element, upright, in CSS pixels.
     internal ImageSize? SizeOf(HtmlElement element) =>
         Known(element)?.Size is not { } size ? null
@@ -384,7 +387,7 @@ public sealed class WebImageStore
     private ImageChoice ChoiceOf(HtmlElement element)
     {
         if (_options.Network is null)
-            return new ImageChoice(element.GetAttributeValue("src"));
+            return new ImageChoice(element.GetAttributeValue(ReplacedLayout.SourceAttribute(element)));
         if (!_choices.TryGetValue(element, out StrongBox<ImageChoice>? choice))
             _choices.Add(element, choice = new StrongBox<ImageChoice>(Choose(element, _page.BaseSource)));
         return choice.Value;
@@ -663,6 +666,7 @@ public sealed class WebImageStore
 
     private static bool IsImage(HtmlElement element) =>
         element.LocalName == "img"
+        || element.LocalName == "object" && ReplacedLayout.KindOf(element, scripting: true) == ReplacedKind.Image
         || (
             element.LocalName == "input"
             && string.Equals(element.GetAttributeValue("type"), "image", StringComparison.OrdinalIgnoreCase)
