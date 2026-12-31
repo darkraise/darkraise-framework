@@ -55,11 +55,13 @@ internal sealed class OggReader : MediaReader
     /// Whether of several files behind each other those are left out that come from the first one on that is damaged at its
     /// start or has other channels or another sample rate.
     /// </param>
+    /// <param name="mostWalked">How long a file may be of which all pages have to be read.</param>
     internal static OggReader Open(
         IByteSource bytes,
         MediaLimits limits,
         CancellationToken cancellationToken,
-        bool isUniform = false
+        bool isUniform = false,
+        long mostWalked = long.MaxValue
     )
     {
         var source = new MediaSource(bytes, limits);
@@ -94,19 +96,32 @@ internal sealed class OggReader : MediaReader
                 origin,
                 null
             );
+        if (source.Length - origin.Offset > mostWalked)
+            throw new ImageLimitExceededException(
+                $"The length of the Ogg file is not looked for in more than {mostWalked} bytes."
+            );
         (List<Link> links, TimeSpan end, long stop) = FindLinks(source, tracks, origin, isUniform, cancellationToken);
         return new OggReader(source, tracks, end, origin, links) { _stop = stop };
     }
 
-    /// <summary>Finds how long a file plays, with all that stand behind each other in it; null where that is not known.</summary>
+    /// <summary>
+    /// Finds how long a file plays, with all that stand behind each other in it; null where that is not known, or could only be found
+    /// by reading more than allowed.
+    /// </summary>
     /// <param name="bytes">Its bytes.</param>
     /// <param name="serial">The number of a stream in the first of them.</param>
     /// <param name="last">What the last page with that number tells; null where none is near the end.</param>
-    internal static TimeSpan? FindDuration(IByteSource bytes, uint serial, long? last)
+    /// <param name="mostBytes">How much may be read of a file whose end does not tell it.</param>
+    internal static TimeSpan? FindDuration(IByteSource bytes, uint serial, long? last, long mostBytes)
     {
+        // The start and the end of a file, and the places in it that IsOne looks at, all of them twice.
+        const int FixedBytes = 1 << 22;
+        MediaLimits limits = MediaLimits.Default;
+        limits = limits with { MaxIndexBytes = Math.Min(limits.MaxIndexBytes, mostBytes) };
+        bytes = new BoundedSource(bytes, mostBytes + FixedBytes);
         try
         {
-            var source = new MediaSource(bytes, MediaLimits.Default);
+            var source = new MediaSource(bytes, limits);
             // Next to sound of a codec that is not known, the last page of the file does not tell enough.
             if (
                 last is { } granule
@@ -114,12 +129,34 @@ internal sealed class OggReader : MediaReader
                 && IsOne(source, serial, granule)
             )
                 return MediaTimeBase.PerSecond(own.SampleRate).ToTimeSpan(own.LengthAt(granule));
-            return Open(bytes, MediaLimits.Default, CancellationToken.None).Duration;
+            return Open(bytes, limits, CancellationToken.None, mostWalked: mostBytes).Duration;
         }
         catch (FileFormatException)
         {
             return null;
         }
+    }
+
+    /// <summary>A file of which only so much is read: noise can make a walk read the same bytes again and again.</summary>
+    private sealed class BoundedSource(IByteSource source, long most) : IByteSource
+    {
+        private long _read;
+
+        public long Length => source.Length;
+
+        public int ReadAt(long offset, Span<byte> destination)
+        {
+            int read = source.ReadAt(offset, destination);
+            _read += read;
+            return _read <= most
+                ? read
+                : throw new ImageLimitExceededException(
+                    $"The length of the Ogg file is not looked for in more than {most} bytes."
+                );
+        }
+
+        // The file belongs to whoever opened it.
+        public void Dispose() { }
     }
 
     private protected override bool TryReadNext(out MediaPacket packet, CancellationToken cancellationToken)

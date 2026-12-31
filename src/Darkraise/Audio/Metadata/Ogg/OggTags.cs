@@ -106,7 +106,7 @@ internal sealed class OggTags
         _comment = VorbisComment.Parse(packets[0].AsSpan(mark.Length), source);
         Info = new(
             _isOpus ? AudioFormat.OggOpus : AudioFormat.OggVorbis,
-            OggReader.FindDuration(source.Bytes, _serial, FindEnd(page)) is { } played
+            OggReader.FindDuration(source.Bytes, _serial, FindEnd(page), source.MostBytes) is { } played
                 ? TagFields.ReadSeconds(played.TotalSeconds)
                 : null,
             _comment.Read([], source)

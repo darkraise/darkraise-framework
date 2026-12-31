@@ -215,7 +215,8 @@ AudioTagFile.Save("book.m4b", tags);
   and those with QuickTime's own form of tags (for writing), and Ogg files whose sound begins on a page of the headers (for
   writing).
 - `AudioTagOptions` limits what a file can make the reader load and do. `Duration` is null when the file does not say it and it
-  cannot be measured from its frames.
+  cannot be measured from its frames. Ogg files behind each other in one file, and one without a page of its sound in the last
+  MiB, are read whole to find it; past `MaxTagBytes` they are not, and `Duration` is null too.
 
 Checked against mutagen and FFmpeg (`tests/assets/verification/conformance/audio-tags`, fuzz target `audio-tags`).
 
