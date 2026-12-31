@@ -259,6 +259,32 @@ internal sealed class HasAnswers
             Count--;
     }
 
+    // Lets go of the answers for the tree of a host, or for the document, whose lists its sheets have no more: nothing tells of a
+    // change that turns one.
+    internal void Forget(HtmlElement? host, Func<ComplexSelector[], bool> isKnown, ISelectorMeter? meter)
+    {
+        foreach (HtmlElement element in _answers.Keys.ToList())
+        {
+            Answer? kept = null;
+            int gone = 0;
+            for (Answer? answer = _answers[element]; answer is not null; answer = answer.Next)
+            {
+                meter?.Step(1);
+                if (answer.Host == host && !isKnown(answer.List))
+                    gone++;
+                else
+                    kept = new Answer(answer.List, answer.Host, kept) { Holds = answer.Holds };
+            }
+            if (gone == 0)
+                continue;
+            Count -= gone;
+            if (kept is null)
+                _answers.Remove(element);
+            else
+                _answers[element] = kept;
+        }
+    }
+
     internal sealed class Answer(ComplexSelector[] list, HtmlElement? host, Answer? next)
     {
         internal ComplexSelector[] List => list;

@@ -279,12 +279,14 @@ public sealed partial class StyleChangeTests
                             .Append($"{name} --u={style.GetPropertyValue("--u")} --v={style.GetPropertyValue("--v")}")
                             .Append($"{name} --w={style.GetPropertyValue("--w")}")
                             .Append($"{name} own margins {style.HasOwnMarginTop} {style.HasOwnMarginBottom}")
-                            .Append($"{name}::before {before.GetPropertyValue("color")} {before.GetPropertyValue("width")}");
+                            .Append(
+                                $"{name}::before {before.GetPropertyValue("color")} {before.GetPropertyValue("width")} {before.GetPropertyValue("content")} {before.GetPropertyValue("top")}"
+                            );
                     }
                 ),
         ];
 
-    // What differs first, or null; more seeds: DARKRAISE_STYLE_SEEDS.
+    // What differs first, or null; more seeds: DARKRAISE_STYLE_SEEDS, from DARKRAISE_STYLE_FIRST on.
     private static string? Compare(int seed)
     {
         var random = new Random(seed);
@@ -301,6 +303,8 @@ public sealed partial class StyleChangeTests
         {
             for (int i = random.Next(1, 4); i > 0; i--)
                 Mutate(document, engine, random);
+            if (seed % 5 == 0)
+                Interrupt(engine, random);
             List<string> updated = Snapshot(document, engine);
             using var fresh = new StyleEngine(document, CssMedia.Default, loadSheet: null, observe: false);
             fresh.SetHovered(engine.Context.Hovered);
@@ -316,12 +320,15 @@ public sealed partial class StyleChangeTests
     [Fact]
     public void A_restyle_of_what_a_change_reaches_equals_one_of_the_document()
     {
-        for (int seed = 0; seed < Seeds; seed++)
+        for (int seed = FirstSeed; seed < FirstSeed + Seeds; seed++)
             Assert.Null(Compare(seed));
     }
 
     private static int Seeds =>
         int.TryParse(Environment.GetEnvironmentVariable("DARKRAISE_STYLE_SEEDS"), out int asked) ? asked : 150;
+
+    private static int FirstSeed =>
+        int.TryParse(Environment.GetEnvironmentVariable("DARKRAISE_STYLE_FIRST"), out int asked) ? asked : 0;
 
     // Where the columns of a box break is where its content lies.
     [Theory]

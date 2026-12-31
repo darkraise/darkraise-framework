@@ -5,5 +5,8 @@ public abstract class CssRule
 {
     private protected CssRule(CssSourcePosition position) => Position = position;
 
+    // What the cascade read its selector and its own declarations into.
+    internal Cascade.ReadRule? Read { get; set; }
+
     internal CssSourcePosition Position { get; }
 }

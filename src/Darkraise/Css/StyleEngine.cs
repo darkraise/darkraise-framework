@@ -146,7 +146,12 @@ public sealed partial class StyleEngine : IDisposable
     // The names around the element whose rules are matched, while a restyle knows them.
     private AncestorNames? _around;
     private readonly Dictionary<(ComputedStyle Before, ComputedStyle After), StyleImpact?> _compared = [];
+
+    // What the sheets of the document had to report, and what the elements and shadow trees had.
     private readonly CssIssueLog _issues = new();
+    private readonly CssIssueLog _styleIssues = new();
+    private (int Sheets, int Styles, IReadOnlyList<CssIssue> Items) _allIssues;
+
     private readonly VarBudget _varBudget = new();
     private Dictionary<HtmlElement, ElementStyle> _styles = new(ReferenceEqualityComparer.Instance);
     private CascadeRuleSet? _rules;
@@ -199,7 +204,7 @@ public sealed partial class StyleEngine : IDisposable
         {
             ArgumentNullException.ThrowIfNull(value);
             _media = value;
-            _sheetsDirty = true;
+            _sheetsDirty = _allDirty = true;
             _userAgentRules = null;
             ForgetScopes();
         }
@@ -255,6 +260,7 @@ public sealed partial class StyleEngine : IDisposable
             return !_halted
                 && (
                     _sheetsDirty
+                    || _staleTrees.Count > 0
                     || _allDirty
                     || _appended.Count > 0
                     || HasChanges
@@ -322,8 +328,7 @@ public sealed partial class StyleEngine : IDisposable
     internal void Resume()
     {
         _halted = false;
-        Context.HasAnswers = _hasAnswers;
-        _sheetsDirty = true;
+        _sheetsDirty = _allDirty = true;
         _pending = StyleImpact.Layout;
     }
 
@@ -359,15 +364,23 @@ public sealed partial class StyleEngine : IDisposable
         get
         {
             Update();
-            return _issues.Items;
+            return KnownIssues;
         }
     }
 
     // The different issues found so far, without restyling for them.
-    internal int IssueCount => _issues.Items.Count;
+    internal int IssueCount => KnownIssues.Count;
 
     // The issues and the rules as the last update left them.
-    internal IReadOnlyList<CssIssue> KnownIssues => _issues.Items;
+    internal IReadOnlyList<CssIssue> KnownIssues
+    {
+        get
+        {
+            if (_allIssues.Items is null || (_allIssues.Sheets, _allIssues.Styles) != (_issues.Version, _styleIssues.Version))
+                _allIssues = (_issues.Version, _styleIssues.Version, CssIssueLog.Join(_issues, _styleIssues));
+            return _allIssues.Items;
+        }
+    }
 
     internal CascadeRuleSet? KnownRules => _rules;
 
@@ -656,7 +669,7 @@ public sealed partial class StyleEngine : IDisposable
     private void MarkForms()
     {
         _formsChanged = false;
-        if (!ReadsFieldStates || _document.DocumentElement is not { } root)
+        if (IsAllDirty || !ReadsFieldStates || _document.DocumentElement is not { } root)
             return;
         foreach (HtmlNode node in FlatTree.ComposedDescendants(root))
         {
@@ -689,11 +702,10 @@ public sealed partial class StyleEngine : IDisposable
     internal void ReloadSheets()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        _sheetsDirty = _allDirty = true;
+        _sheetsDirty = true;
         try
         {
-            RebuildRules();
-            _sheetsDirty = false;
+            FollowSheets();
         }
         catch (PassEndedException) { }
     }
@@ -704,29 +716,12 @@ public sealed partial class StyleEngine : IDisposable
         if (_halted)
             return;
         Adopting?.Invoke();
+        Context.HasAnswers = _hasAnswers;
         // What trees that went left behind is let go of with the others'.
         if (_scopeBytes - _scopeBytesInUse > CssBudget.MaxBytes / 4)
         {
             ForgetScopes();
             _allDirty = true;
-        }
-        if (_sheetsDirty)
-        {
-            RebuildRules();
-            // The layout this asks for reads those of the new rules.
-            _shownAttributes.Clear();
-            _sheetsDirty = false;
-            _allDirty = true;
-            _pending = StyleImpact.Layout;
-        }
-        else if (_appended.Count > 0)
-        {
-            Append();
-            if (_sheetsDirty)
-            {
-                Update();
-                return;
-            }
         }
         if (_formsChanged)
             MarkForms();
@@ -735,6 +730,10 @@ public sealed partial class StyleEngine : IDisposable
             TouchSlots();
             FollowStates();
         }
+        if (_appended.Count > 0 && !_sheetsDirty)
+            Append();
+        if (_sheetsDirty || _staleTrees.Count > 0)
+            FollowSheets();
         if (_allDirty || HasChanges || _moved.Count > 0)
             Restyle();
         Versions = Versions.After(_pending);
@@ -1136,7 +1135,7 @@ public sealed partial class StyleEngine : IDisposable
     {
         if (_hidden is not null)
             return _hidden;
-        _issues.AddOnce(CssIssueKind.StyleSize, "", default);
+        _styleIssues.AddOnce(CssIssueKind.StyleSize, "", default);
         var cascaded = new CascadedValues(MatchedRules.None);
         cascaded.Slots[Display.Id] = new CascadeSlot { Value = CssKeyword.Of("none") };
         return _hidden = Finish(cascaded, null, isRoot, CssPseudoElement.None);
@@ -1218,7 +1217,7 @@ public sealed partial class StyleEngine : IDisposable
         {
             CssValue? value = cascaded.Slots[property.Id].Value;
             if (value is null or CssKeyword { IsCssWide: true })
-                value = cascaded.Resolve(property.Id, variables ??= Variables(cascaded, parent), ref substituted, _issues);
+                value = cascaded.Resolve(property.Id, variables ??= Variables(cascaded, parent), ref substituted, _styleIssues);
             return Items(
                 value switch
                 {
@@ -1288,7 +1287,7 @@ public sealed partial class StyleEngine : IDisposable
         VarResolver resolver = Variables(cascaded, parent);
         IReadOnlyDictionary<string, CustomValue> custom = resolver.ResolveAll();
         if (resolver.FailureSubject is { } subject && cascaded.Custom is { Count: > 0 } declared)
-            _issues.AddOnce(CssIssueKind.InvalidVariable, subject, declared.Values.First().Location);
+            _styleIssues.AddOnce(CssIssueKind.InvalidVariable, subject, declared.Values.First().Location);
         var environment = new StyleEnvironment(
             _media,
             _rootFontSize,
@@ -1300,7 +1299,16 @@ public sealed partial class StyleEngine : IDisposable
             _units,
             _inheritedByRule
         );
-        ComputedStyle style = StyleComputer.Compute(cascaded, resolver, custom, parent, isRoot, pseudo, environment, _issues);
+        ComputedStyle style = StyleComputer.Compute(
+            cascaded,
+            resolver,
+            custom,
+            parent,
+            isRoot,
+            pseudo,
+            environment,
+            _styleIssues
+        );
         long bytes = style.Bytes + resolver.LargeBytes + style.LargeValues.Sum(value => CssMemory.Of(value));
         _styleBytes += bytes;
         Kept?.Invoke(bytes);
@@ -1337,7 +1345,7 @@ public sealed partial class StyleEngine : IDisposable
         if (_countedStyles.Add(element) && _attributeIssues.TryGetValue(key, out var issues))
         {
             foreach ((CssIssueKind kind, string subject) in issues)
-                _issues.Add(kind, subject, location);
+                _styleIssues.Add(kind, subject, location);
         }
         return block;
     }
@@ -1610,8 +1618,6 @@ public sealed partial class StyleEngine : IDisposable
     {
         Builds++;
         _issues.Clear();
-        ClearAttributeBlocks();
-        _countedStyles.Clear();
         var parsing = new CssBudget(CssBudget.MaxBytes, Context.Meter);
         var reading = new CssBudget(CssBudget.MaxBytes, Context.Meter);
         List<CssSheetInput> sheets = UserAgentSheets();
@@ -1624,23 +1630,20 @@ public sealed partial class StyleEngine : IDisposable
             _styleElementSheets.Remove(gone);
         foreach (HtmlElement gone in _links.Keys.Where(e => !seen.Contains(e) && (!HasShadowTrees || TreeOf(e) is null)).ToList())
             _links.Remove(gone);
-        foreach (HtmlShadowRoot tree in _scopes.Where(scope => scope.Value.LoadsFiles).Select(scope => scope.Key).ToList())
-            ForgetScope(tree);
+        foreach ((HtmlShadowRoot tree, ShadowScope scope) in _scopes)
+            if (scope.LoadsFiles)
+                _staleTrees.Add(tree);
+        CascadeRuleSet? before = _rules;
         _rules = CascadeRuleSet.Build(sheets, _media, _loadSheet, _issues, parsing, reading, _document.IsQuirksMode);
+        _keyframesIn.Clear();
         FollowOutside();
         _hasNewLinks = false;
         long bytes = parsing.Taken + reading.Taken;
         Kept?.Invoke(Math.Max(0, bytes - _sheetBytes));
         _sheetBytes = bytes;
+        FollowRules(before, _rules, null);
         if (HasShadowTrees)
             BuildLinkedScopes();
-    }
-
-    private static IEnumerable<HtmlElement> Enumerate(HtmlElement root)
-    {
-        yield return root;
-        foreach (HtmlElement element in root.DescendantElements())
-            yield return element;
     }
 
     private CssSheetInput? StyleSheetInput(HtmlElement element, CssBudget budget)
@@ -1665,7 +1668,7 @@ public sealed partial class StyleEngine : IDisposable
                 _sheetsByText[text] = sheet = new ParsedSheet(text);
         }
         else if (!_styleElementSheets.TryGetValue(element, out sheet) || sheet.Text != text)
-            _styleElementSheets[element] = sheet = new ParsedSheet(text);
+            _styleElementSheets[element] = sheet = new ParsedSheet(text, sheet);
         HtmlSourcePosition at = element.SourcePosition;
         return new CssSheetInput(
             sheet.Read(budget),
@@ -1958,7 +1961,7 @@ public sealed partial class StyleEngine : IDisposable
             )
                 its.MediaText = null;
             if (HasShadowTrees && TreeOf(element) is { } root)
-                ForgetScope(root);
+                TreeSheetsChanged(root);
             _sheetsDirty = true;
         }
         if (element.LocalName == "link")

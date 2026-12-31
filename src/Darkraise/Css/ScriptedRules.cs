@@ -142,7 +142,7 @@ internal static class ScriptedRules
         if (rule is CssStyleRule style)
         {
             meter?.Step(style.Prelude.Count);
-            inside = around is null && style.Read is { } read ? read.Selector : CssSelector.ParseRule(style.Prelude, around);
+            inside = (around is null ? style.KnownSelector : null) ?? CssSelector.ParseRule(style.Prelude, around);
             if (inside is null)
                 return null;
         }

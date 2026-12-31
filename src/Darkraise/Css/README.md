@@ -173,6 +173,11 @@ string size = style.GetPropertyValue("font-size");
   slot, not from the parent. A document without shadow trees does none of this work.
 - `ScriptedSheet` is a sheet that a script asked for or made. A rule put behind its last one joins the rule sets that exist
   (`RuleAppended`), and any other change builds those of its tree again (`SheetChanged`).
+- Rules that are built again are compared with those that stood (`RuleChanges`, `StyleEngine.Sheets.cs`): the elements that a
+  rule matches which came, went or changed places are styled again, and those that name other keyframes. A sheet of a shadow tree
+  reaches its tree, its host, what its slots show and its parts. Each rule keeps what was read of it, and a style element's text
+  the rules that it began with before, so a rule is the same one until its text is another. All is styled again for another order
+  of layers, other registered properties and other media, and all of a tree for other keyframes in it.
 - `@layer` blocks, statements, nested and anonymous layers, and `@import` with `layer`, `layer(name)` and `supports()`. A
   layer takes its place where it is first named in a sheet or a condition that applies; keyframes and font faces of one
   name follow the layers too.
@@ -235,7 +240,8 @@ string size = style.GetPropertyValue("font-size");
 - With shadow trees a change is asked for by the selectors of its own tree and the user agent's, and by what those of any tree ask
   of a host, of what slots show and of parts (`SelectorFeatures.Outside`), which restyle what is inside the element, or around it
   for `:host-context()` and the like. A slot that shows others styles those again, and what is assigned to a slot that is not shown
-  itself keeps no style. The random comparison has shadow trees too (`StyleChangeTests.Trees`).
+  itself keeps no style. The random comparison has shadow trees too (`StyleChangeTests.Trees`), and sheets that come, go and
+  change (`StyleChangeTests.Sheets`); `DARKRAISE_STYLE_FIRST` is the seed it begins with.
 - A restyle compares each element's new style with its old one, the styles of its pseudo-elements too, and counts in
   `Versions` what the difference asks for: a new layout, the scrollable areas measured again (a transform that moves), or
   painting alone (colours, backgrounds, shadows, outlines, `opacity`, `visibility`, `z-index`, masks, blend modes, decorations). A property

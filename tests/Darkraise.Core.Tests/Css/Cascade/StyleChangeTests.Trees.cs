@@ -64,8 +64,6 @@ public sealed partial class StyleChangeTests
             .. Enumerable.Range(0, 3).Select(_ => new ScriptedSheet(StyleSheet.Parse(TreeSheet(random)).Rules)),
         ];
 
-        private readonly HashSet<HtmlElement> _scripted = new(ReferenceEqualityComparer.Instance);
-
         internal void Attach(HtmlElement host)
         {
             var root = new HtmlShadowRoot(host, isOpen: true)
@@ -141,7 +139,7 @@ public sealed partial class StyleChangeTests
             HtmlElement at = all[random.Next(all.Count)];
             List<HtmlShadowRoot> roots = [.. all.Select(e => e.ShadowRoot).OfType<HtmlShadowRoot>()];
             HtmlShadowRoot? root = roots.Count == 0 ? null : roots[random.Next(roots.Count)];
-            switch (random.Next(22))
+            switch (random.Next(26))
             {
                 case 0:
                     at.AppendChild(Tree(document, random, random.Next(1, 4)));
@@ -207,10 +205,7 @@ public sealed partial class StyleChangeTests
                         all.Prepend(document.QuerySelector("style")!).Where(e => e.LocalName == "style").ToList() is var styles
                         && engine.ScriptedSheetOf(styles[random.Next(styles.Count)]) is { } sheet
                     )
-                    {
-                        _scripted.Add(sheet.Owner!);
                         Write(sheet);
-                    }
                     break;
                 case 18 when at.LocalName == "x-a":
                     at.CustomState = CustomElementState.Custom;
@@ -221,6 +216,20 @@ public sealed partial class StyleChangeTests
                     if (!at.CustomStates.Remove("on"))
                         at.CustomStates.Add("on");
                     engine.DefinedChanged(at);
+                    break;
+                case 20 or 21:
+                    ChangeSheets(document, engine, random, animates: false);
+                    break;
+                case 22 when root is not null:
+                    List<HtmlElement> own = [.. root.DescendantElements().Where(e => e.LocalName == "style")];
+                    if (own.Count == 0 || random.Next(3) == 0)
+                        root.InsertBefore(Style(TreeSheet(random)), root.FirstChild);
+                    else if (random.Next(2) == 0)
+                        own[0].ParentNode!.RemoveChild(own[0]);
+                    else if (random.Next(2) == 0)
+                        engine.SetDisabled(own[0], !engine.IsDisabled(own[0]));
+                    else
+                        own[0].AppendChild(document.CreateTextNode(TreeRule(random)));
                     break;
                 default:
                     Change(at, random);
@@ -237,21 +246,14 @@ public sealed partial class StyleChangeTests
                 return;
             }
             CssRule rule = ReadRule(TreeRule(random));
+            if (random.Next(3) == 0)
+            {
+                sheet.Insert(random.Next(sheet.Rules.Count + 1), rule, 10);
+                engine.SheetChanged(sheet);
+                return;
+            }
             sheet.Insert(sheet.Rules.Count, rule, 10);
             engine.RuleAppended(sheet, rule);
-        }
-
-        // Gives another engine the sheets that scripts wrote in this one.
-        internal void Hand(StyleEngine other)
-        {
-            other.Adopt(document, engine.Adopted);
-            foreach (HtmlElement style in _scripted)
-                if (engine.KnownSheetOf(style) is { } known && other.ScriptedSheetOf(style) is { } its)
-                {
-                    its.Rules.Clear();
-                    its.Rules.AddRange(known.Rules);
-                    other.SheetChanged(its);
-                }
         }
     }
 
@@ -294,11 +296,13 @@ public sealed partial class StyleChangeTests
         {
             for (int i = random.Next(1, 4); i > 0; i--)
                 trees.Mutate();
+            if (seed % 5 == 0)
+                Interrupt(engine, random);
             List<string> updated = Snapshot(document, engine);
             using var fresh = new StyleEngine(document, CssMedia.Default, loadSheet: null, observe: false);
             fresh.SetHovered(engine.Context.Hovered);
             fresh.SetFocused(engine.Context.Focused, visible: true);
-            trees.Hand(fresh);
+            Hand(document, engine, fresh);
             List<string> whole = Snapshot(document, fresh);
             for (int i = 0; i < whole.Count; i++)
                 if (whole[i] != updated[i])
@@ -310,8 +314,7 @@ public sealed partial class StyleChangeTests
     [Fact]
     public void A_restyle_equals_one_of_the_document_in_shadow_trees_too()
     {
-        int first = int.TryParse(Environment.GetEnvironmentVariable("DARKRAISE_STYLE_FIRST"), out int asked) ? asked : 0;
-        for (int seed = first; seed < first + Seeds; seed++)
+        for (int seed = FirstSeed; seed < FirstSeed + Seeds; seed++)
             Assert.Null(CompareTrees(seed));
     }
 

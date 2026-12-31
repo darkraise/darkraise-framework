@@ -373,6 +373,28 @@ public sealed partial class LayoutReuseTests
             element.SetAttribute("class", names.Trim());
     }
 
+    // Sheets behind the first one, each of a few rules, or animations that give elements and their pseudo-elements content.
+    private static string ChangeSheet(HtmlDocument document, Random random)
+    {
+        HtmlElement head = document.QuerySelector("head")!;
+        if (random.Next(3) > 0 && head.ChildNodes.Skip(1).Any())
+        {
+            head.RemoveChild(Pick(random, [.. head.ChildNodes.Skip(1)]));
+            return "a sheet less";
+        }
+        string at = random.Next(3) > 0 ? "" : Pick(random, ["::before", "::after"]);
+        string text = random.Next(4) switch
+        {
+            0 => $"@keyframes k {{ to {{ {Pick(random, random.Next(2) == 0 ? Pseudos : Declarations)} }} }}",
+            1 => $".c{random.Next(Classes)}{at} {{ animation: k 1s both }}",
+            _ => $".c{random.Next(Classes)}{at} {{ {Pick(random, at.Length > 0 ? Pseudos : Declarations)} }}",
+        };
+        HtmlElement style = document.CreateElement("style");
+        style.AppendChild(document.CreateTextNode(text));
+        head.InsertBefore(style, random.Next(2) == 0 ? null : head.FirstChild!.NextSibling);
+        return "a sheet more: " + text;
+    }
+
     private static string Change(Page page, Random random)
     {
         HtmlElement body = page.Document.Body!;
@@ -383,8 +405,10 @@ public sealed partial class LayoutReuseTests
         HtmlElement one = all.Length == 0 ? body : Pick(random, all);
         if (page.Document.HasShadowTrees && random.Next(3) == 0)
             return ChangeTree(page, one, random);
-        switch (random.Next(12))
+        switch (random.Next(13))
         {
+            case 11:
+                return ChangeSheet(page.Document, random);
             case 0 or 1:
                 Dress(one, random);
                 return $"class of {one.LocalName} is {one.GetAttributeValue("class")}";
@@ -526,6 +550,54 @@ public sealed partial class LayoutReuseTests
             $"{failures.Count} of {seeds}: {string.Join('\n', failures.Take(Environment.GetEnvironmentVariable("DARKRAISE_LAYOUT_SEEDS") is null ? 4 : 40))}"
         );
         Assert.True(taken < all * 2 / 3, $"{taken} of {all} boxes were laid out again");
+    }
+
+    // Boxes that no change of their element tells of: a sheet gives them, or the frame of an animation that a pseudo-element names.
+    [Theory]
+    [InlineData("#x::before { content: 'x' }", 3)]
+    [InlineData("#x { color: red }", 3)]
+    [InlineData("#x { height: 50px }", 3)]
+    [InlineData("#none, .none::before { content: 'x' }", 0)]
+    [InlineData("@keyframes k { to { content: 'x' } }", 3)]
+    public void A_new_sheet_lays_out_what_its_rules_reach(string css, int laidOut)
+    {
+        string blocks = string.Concat(Enumerable.Range(0, 100).Select(i => $"<div><p>word {i} <b>bold</b></p></div>"));
+        using var page = new Page(
+            $"<!DOCTYPE html><style>#x::after {{ animation: k 1s both }}</style>{blocks}<div><p id=x>text</p></div>{blocks}"
+        );
+        HtmlElement style = page.Document.CreateElement("style");
+        style.AppendChild(page.Document.CreateTextNode(css));
+        foreach (bool comes in (bool[])[true, false, true])
+        {
+            if (comes)
+                page.Document.QuerySelector("head")!.AppendChild(style);
+            else
+                style.ParentNode!.RemoveChild(style);
+            DocumentLayout layout = page.Again();
+            Assert.Null(Difference(layout, page.Whole()));
+            Assert.InRange(layout.Context!.BoxLayouts, laidOut, laidOut + 3);
+        }
+    }
+
+    // The animation is of a tree, its keyframes are the document's.
+    [Fact]
+    public void Keyframes_of_the_document_make_boxes_in_a_tree()
+    {
+        using var page = new Page("<!DOCTYPE html><style id=s></style><div id=h></div>");
+        var root = new HtmlShadowRoot(page["h"], isOpen: true);
+        HtmlNode holder = HtmlDocument.Parse("<body><style>p::before { animation: k 1s both }</style><p>x</p>").Body!;
+        while (holder.FirstChild is { } child)
+            root.AppendChild(child);
+        page["h"].AttachShadow(root);
+        Assert.Null(Difference(page.Again(), page.Whole()));
+        foreach (string content in (string[])["a", "longer", ""])
+        {
+            HtmlElement style = page["s"];
+            while (style.FirstChild is { } old)
+                style.RemoveChild(old);
+            style.AppendChild(page.Document.CreateTextNode($"@keyframes k {{ to {{ content: '{content}' }} }}"));
+            Assert.Null(Difference(page.Again(), page.Whole()));
+        }
     }
 
     // A marker stands by the lines of an item as it is laid out now, whatever its last measure was.

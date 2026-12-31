@@ -405,7 +405,7 @@ internal static class RuleText
         // Inside another rule a selector starts from that one's, which any text stands for here.
         CssSelector? around = parent is null or CssAtRule { Declarations.Count: 0 } ? null : Any;
         CssSelector? selector =
-            (around is null ? rule.Read?.Selector ?? CssSelector.ParseRule(rule.Prelude, null) : null)
+            (around is null ? rule.KnownSelector ?? CssSelector.ParseRule(rule.Prelude, null) : null)
             ?? CssSelector.ParseRule(rule.Prelude, Any);
         if (selector is null)
             return CssComponentWriter.Write(rule.Prelude).Trim();

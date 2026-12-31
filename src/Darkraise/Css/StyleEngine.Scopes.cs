@@ -111,7 +111,7 @@ public sealed partial class StyleEngine
         if (loadsFiles || !_sharedScopes.TryGetValue(key, out scope))
         {
             scope = new ShadowScope(
-                CascadeRuleSet.Build(sheets, _media, _loadSheet, _issues, parsing, reading, _document.IsQuirksMode),
+                CascadeRuleSet.Build(sheets, _media, _loadSheet, _styleIssues, parsing, reading, _document.IsQuirksMode),
                 loadsFiles
             );
             long bytes = parsing.Taken + reading.Taken;
@@ -168,6 +168,7 @@ public sealed partial class StyleEngine
         _sheetsByText.Clear();
         _keyframesIn.Clear();
         _treeRules.Clear();
+        _staleTrees.Clear();
         _scopeBytes = _scopeBytesInUse = 0;
     }
 
@@ -234,6 +235,7 @@ public sealed partial class StyleEngine
     private void ForgetScope(HtmlShadowRoot root)
     {
         _keyframesIn.Clear();
+        _staleTrees.Remove(root);
         if (!_scopes.Remove(root, out ShadowScope? scope) || !scope.Rules.Features.HasLists)
             return;
         // No change is followed for them until the tree is read again.
@@ -260,10 +262,12 @@ public sealed partial class StyleEngine
             _sheetsDirty = true;
             return;
         }
-        ForgetScope(root);
-        if (IsConnected(root))
+        if (!IsConnected(root))
+            ForgetScope(root);
+        else if (_scopes.ContainsKey(root))
+            _staleTrees.Add(root);
+        else
             MarkDirty(root.Host);
-        Raise(StyleImpact.Layout);
     }
 
     internal void Adopt(HtmlNode tree, IReadOnlyList<ScriptedSheet> sheets)
@@ -367,43 +371,17 @@ public sealed partial class StyleEngine
     {
         var added = new List<CascadeRule>();
         var budget = new CssBudget(Math.Max(0, CssBudget.MaxBytes - _sheetBytes), Context.Meter);
-        foreach ((ScriptedSheet sheet, CssRule rule) in _appended)
-            if (!_rules!.TryAppend(sheet, rule, _media, _issues, budget, added))
-            {
-                _appended.Clear();
-                _sheetsDirty = true;
-                return;
-            }
+        List<(ScriptedSheet, CssRule)> appended = [.. _appended];
         _appended.Clear();
+        // A meter that ends this leaves some of them added: the rules are built again then, and all is styled.
+        (bool wasAllDirty, _allDirty, _sheetsDirty) = (_allDirty, true, true);
+        bool isAdded = appended.TrueForAll(rule => _rules!.TryAppend(rule.Item1, rule.Item2, _media, _issues, budget, added));
         _sheetBytes += budget.Taken;
         Kept?.Invoke(budget.Taken);
-        if (added.Count == 0 || _document.DocumentElement is not { } root)
-            return;
         FollowOutside(_rules!);
-        var index = new RuleIndex(CascadeRuleSet.NamesOf(_document.IsQuirksMode));
-        foreach (CascadeRule rule in added)
-        {
-            if (rule.Selector.Reach >= Combinator.Slotted)
-            {
-                _allDirty = true;
-                return;
-            }
-            index.Add(rule);
-        }
-        var candidates = new List<CascadeRule>();
-        Context.Siblings!.Clear();
-        foreach (HtmlElement element in Enumerate(root))
-        {
-            Context.Meter?.Step(1);
-            candidates.Clear();
-            index.Collect(element, candidates);
-            foreach (CascadeRule rule in candidates)
-                if (SelectorMatcher.Matches(rule.Selector, element, Context))
-                {
-                    _dirty.Add(element);
-                    break;
-                }
-        }
+        if (!wasAllDirty)
+            MarkMatching(added, null, null);
+        (_allDirty, _sheetsDirty) = (wasAllDirty, !isAdded);
     }
 
     // The trees whose sheets may say something of an element, each with what it is to them, from the outermost in; the element's

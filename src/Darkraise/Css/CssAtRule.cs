@@ -20,6 +20,9 @@ public sealed class CssAtRule : CssRule
         Rules = rules;
     }
 
+    // What the cascade read the whole of it into: the condition of a container, a registered property or keyframes.
+    internal object? Meaning { get; set; }
+
     /// <summary>Gets the name without the at sign, ASCII-lowercased.</summary>
     public string Name { get; }
 

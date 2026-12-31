@@ -277,5 +277,10 @@ internal sealed class RegisteredProperties
 
     internal IReadOnlyList<RegisteredProperty> NotInherited { get; }
 
+    // Whether every element has the same of both.
+    internal bool Same(RegisteredProperties other) =>
+        _properties.Count == other._properties.Count
+        && _properties.All(property => ReferenceEquals(other._properties.GetValueOrDefault(property.Key), property.Value));
+
     internal RegisteredProperty? Find(string name) => _properties.Count == 0 ? null : _properties.GetValueOrDefault(name);
 }

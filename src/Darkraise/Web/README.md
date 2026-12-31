@@ -590,7 +590,8 @@ Custom elements, shadow trees and sheets:
   `shadowRoot`, `composedPath`, `elementFromPoint`, `activeElement`, `getHTML`, nor the text and the ends of the selection.
 - `sheet`, `document.styleSheets`, the `CSSStyleSheet` constructor and `adoptedStyleSheets` give the cascade's own rules
   (`DomBindings.Sheets.cs`). A rule is never changed: another one takes its place, up to the sheet. `insertRule` behind the
-  last rule adds that one to the cascade; every other change reads the rules of its tree again. A sheet of another
+  last rule adds that one to the cascade; every other change builds the rules of its tree again. Either way only the elements
+  that a changed rule matches are styled again. A sheet of another
   origin that was not asked for with CORS keeps its rules to itself (`SecurityError`). An imported sheet has no object.
 
 Left out, so undefined for a script, which can only test for them (a call or `new` throws):

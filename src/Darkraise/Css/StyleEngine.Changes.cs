@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Darkraise.Css.Cascade;
 using Darkraise.Css.Selectors;
+using Darkraise.Css.Syntax;
 using Darkraise.Css.Values;
 using Darkraise.Text.Html.Core;
 
@@ -37,7 +38,7 @@ public sealed partial class StyleEngine
     private readonly HashSet<HasList> _lists = new(ReferenceEqualityComparer.Instance);
 
     // What the next restyle makes anew stands already, whatever else changes.
-    private bool IsAllDirty => _allDirty || _sheetsDirty || _rules is null;
+    private bool IsAllDirty => _allDirty || _rules is null;
 
     private bool HasChanges =>
         _dirty.Count > 0 || _forced.Count > 0 || _searched.Count > 0 || _regrouped.Count > 0 || _asked.Count > 0;
@@ -496,14 +497,11 @@ public sealed partial class StyleEngine
     {
         if (_motion is not null)
             return true;
-        if (
+        bool moves =
             old.HasBefore == false && Appears(CssPseudoElement.Before, ref now.HasBefore)
-            || old.HasAfter == false && Appears(CssPseudoElement.After, ref now.HasAfter)
-        )
-            return true;
+            || old.HasAfter == false && Appears(CssPseudoElement.After, ref now.HasAfter);
         if (old.Pseudo is null)
-            return false;
-        bool moves = false;
+            return moves;
         foreach ((CssPseudoElement pseudo, ComputedStyle before) in old.Pseudo)
         {
             ComputedStyle after = ComputePseudo(element, pseudo, now, before: null);
@@ -584,36 +582,9 @@ public sealed partial class StyleEngine
             if (
                 !after.TryGetValue(name, out CustomValue? now)
                 || value.Length != now.Length
-                || !SameTokens(value.Values, now.Values)
+                || !CssTokens.Same(value.Values, now.Values, Context.Meter)
             )
                 return false;
-        return true;
-    }
-
-    // Blocks nest no deeper than the parser lets them.
-    private bool SameTokens(IReadOnlyList<CssComponentValue> before, IReadOnlyList<CssComponentValue> after)
-    {
-        if (ReferenceEquals(before, after))
-            return true;
-        if (before.Count != after.Count)
-            return false;
-        Context.Meter?.Step(before.Count);
-        for (int i = 0; i < before.Count; i++)
-        {
-            bool same =
-                ReferenceEquals(before[i], after[i])
-                || (before[i], after[i]) switch
-                {
-                    (CssToken a, CssToken b) => (a.Kind, a.Value, a.Unit, a.IsInteger, a.HasSign, a.IsIdHash)
-                        == (b.Kind, b.Value, b.Unit, b.IsInteger, b.HasSign, b.IsIdHash)
-                        && a.NumericValue.Equals(b.NumericValue),
-                    (CssFunction a, CssFunction b) => a.Name == b.Name && SameTokens(a.Arguments, b.Arguments),
-                    (CssSimpleBlock a, CssSimpleBlock b) => a.Opening == b.Opening && SameTokens(a.Contents, b.Contents),
-                    _ => false,
-                };
-            if (!same)
-                return false;
-        }
         return true;
     }
 }

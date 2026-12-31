@@ -54,12 +54,16 @@ internal sealed class DeclarationBlock(IReadOnlyList<CascadeDeclaration> items)
     internal bool HasNormal { get; } = items.Any(d => !d.Important);
 
     // Whether a declaration sets content, itself, through all, or once its var() is substituted.
-    internal bool SetsContent { get; } =
+    internal bool SetsContent { get; } = Sets(items, "content");
+
+    internal bool SetsAnimation => Sets(Items, "animation-name");
+
+    private static bool Sets(IReadOnlyList<CascadeDeclaration> items, string longhand) =>
         items.Any(d =>
             d.Parsed.Status switch
             {
-                CssDeclarationStatus.Valid => d.Parsed.Values.Any(v => v.Property.Name == "content"),
-                CssDeclarationStatus.NeedsSubstitution => d.Parsed.Property!.Longhands.Any(l => l.Name == "content"),
+                CssDeclarationStatus.Valid => d.Parsed.Values.Any(v => v.Property.Name == longhand),
+                CssDeclarationStatus.NeedsSubstitution => d.Parsed.Property!.Longhands.Any(l => l.Name == longhand),
                 _ => false,
             }
         );
@@ -150,8 +154,28 @@ internal sealed class CssFontFace(IReadOnlyList<(string Name, CssValue Value)> d
     internal string? Source { get; } = source;
 }
 
-/// <summary>A style rule as the cascade reads it, with the bytes that took.</summary>
-internal sealed record ReadStyleRule(CssSelector Selector, DeclarationBlock Block, long Bytes, bool IsQuirky);
+/// <summary>
+/// A rule as the cascade reads it, with the bytes that took and what it had to report. It is kept with the rule, so that the rules
+/// of a document are built of the same parts until their text is another.
+/// </summary>
+/// <param name="Selector">Its selectors; null for declarations alone.</param>
+/// <param name="Parent">The selectors of the rule it is nested in.</param>
+/// <param name="Block">Its own declarations.</param>
+/// <param name="Bytes">What it takes, about.</param>
+/// <param name="IsQuirky">Whether quirks mode read it.</param>
+/// <param name="Reports">What is to be reported each time it is read.</param>
+internal sealed record ReadRule(
+    CssSelector? Selector,
+    CssSelector? Parent,
+    DeclarationBlock Block,
+    long Bytes,
+    bool IsQuirky,
+    IReadOnlyList<RuleReport> Reports
+);
+
+internal sealed record ReadKeyframes(CssKeyframes Keyframes, long Bytes, bool IsQuirky, IReadOnlyList<RuleReport> Reports);
+
+internal readonly record struct RuleReport(CssIssueKind Kind, string Subject, CssSourcePosition Position);
 
 /// <summary>A sheet as the cascade receives it: where it came from and the media it applies to.</summary>
 internal sealed record CssSheetInput(
@@ -344,8 +368,12 @@ internal sealed class CascadeRuleSet
     private readonly List<(CascadeLayer Layer, CssFontFace Face)> _declaredFaces = [];
     private readonly Dictionary<string, RegisteredProperty> _registered = new(StringComparer.Ordinal);
     private readonly PageRules _pages = new();
+    private readonly List<CascadeRule> _all = [];
     private long _order;
     private bool _full;
+
+    // A script added rules to a sheet that others follow.
+    private bool _isUnordered;
 
     // The orders of each sheet have room for the rules a script adds to it.
     private const long SheetOrders = 1L << 32;
@@ -369,7 +397,14 @@ internal sealed class CascadeRuleSet
 
     private RuleTable NewTable() => new(NamesOf(_isQuirky));
 
-    internal int RuleCount { get; private set; }
+    internal int RuleCount => _all.Count;
+
+    internal bool IsQuirky => _isQuirky;
+
+    internal bool HasLayers => _layers.HasLayers;
+
+    // All the rules, the earlier ones first, whatever their layers.
+    internal IReadOnlyList<CascadeRule> InOrder => _isUnordered ? [.. _all.OrderBy(rule => rule.Order)] : _all;
 
     // What the selectors read, and which elements a change of it reaches.
     internal SelectorFeatures Features { get; }
@@ -437,6 +472,7 @@ internal sealed class CascadeRuleSet
         if (known is not { } end)
             return true;
         _order = end.Order;
+        _isUnordered = true;
         int layers = _layersMade;
         _added = added;
         try
@@ -504,7 +540,7 @@ internal sealed class CascadeRuleSet
     )
     {
         var rule = new CascadeRule(selector, order, origin, layer, block, container);
-        RuleCount++;
+        _all.Add(rule);
         _added?.Add(rule);
         Features.Add(selector);
         switch (selector.Reach)
@@ -565,7 +601,7 @@ internal sealed class CascadeRuleSet
     )
     {
         // What a rule for one selector takes, and each component of the selectors.
-        private const int RuleBytes = 128;
+        private const int RuleBytes = 144;
         private const int SelectorPartBytes = 96;
 
         // An offset and its block, in a list that doubles.
@@ -621,7 +657,7 @@ internal sealed class CascadeRuleSet
                     StyleRule(style, parent);
                     break;
                 case CssNestedDeclarations nested when parent is not null:
-                    AddBlock(parent, Block(nested.Declarations, keyframe: false));
+                    AddBlock(parent, BlockOf(nested, nested.Declarations));
                     break;
                 case CssAtRule at:
                     AtRule(at, parent);
@@ -633,14 +669,13 @@ internal sealed class CascadeRuleSet
         {
             if (!Take((long)rule.Prelude.Count * SelectorPartBytes))
                 return;
-            if (parent is null && rule.Read is { } known && known.IsQuirky == set._isQuirky)
+            if (Known(rule, parent) is { Selector: { } read } known)
             {
-                Take(known.Bytes);
-                AddBlock(known.Selector, known.Block);
-                Rules(rule.Rules, known.Selector);
+                AddBlock(read, known.Block);
+                Rules(rule.Rules, read);
                 return;
             }
-            (int reports, long before) = (_reports, budget.Taken);
+            long before = Begin();
             if (CssSelector.ParseRule(rule.Prelude, parent) is not { } selector)
             {
                 Report(CssIssueKind.UnsupportedSelector, CssComponentWriter.Write(rule.Prelude, 80).Trim(), rule.Position);
@@ -650,13 +685,64 @@ internal sealed class CascadeRuleSet
                 if (complex.PseudoElement == CssPseudoElement.Unsupported)
                     Report(CssIssueKind.UnsupportedSelector, "::" + complex.PseudoElementName, rule.Position);
             DeclarationBlock block = Block(rule.Declarations, keyframe: false);
-            if (parent is null && reports == _reports && !budget.IsSpent)
-                rule.Read = new ReadStyleRule(selector, block, budget.Taken - before, set._isQuirky);
+            Keep(rule, selector, parent, block, before);
             AddBlock(selector, block);
             Rules(rule.Rules, selector);
         }
 
-        private int _reports;
+        // Quirks mode reads the declarations of authors otherwise.
+        private bool IsQuirky => set._isQuirky && Author;
+
+        // What the rule being read had to report.
+        private List<RuleReport>? _reports;
+        private bool _isReading;
+
+        private long Begin()
+        {
+            (_reports, _isReading) = (null, true);
+            return budget.Taken;
+        }
+
+        // The bytes taken since, those of the reports with them; null where not all of it was read.
+        private long? End(long before)
+        {
+            _isReading = false;
+            if (_reports is { Count: var count })
+                Take(count * CssMemory.Entry);
+            return budget.IsSpent || set._full ? null : budget.Taken - before;
+        }
+
+        private ReadRule? Known(CssRule rule, CssSelector? parent)
+        {
+            if (rule.Read is not { } known || known.IsQuirky != IsQuirky || !ReferenceEquals(known.Parent, parent))
+                return null;
+            Again(known.Bytes, known.Reports);
+            return known;
+        }
+
+        private void Again(long bytes, IReadOnlyList<RuleReport> reports)
+        {
+            Take(bytes);
+            foreach (RuleReport report in reports)
+                Report(report.Kind, report.Subject, report.Position);
+        }
+
+        private void Keep(CssRule rule, CssSelector? selector, CssSelector? parent, DeclarationBlock block, long before)
+        {
+            if (End(before) is { } bytes)
+                rule.Read = new ReadRule(selector, parent, block, bytes, IsQuirky, _reports ?? []);
+        }
+
+        // Declarations that stand among the rules of another.
+        private DeclarationBlock BlockOf(CssRule rule, IReadOnlyList<CssDeclaration> declarations)
+        {
+            if (Known(rule, null) is { } known)
+                return known.Block;
+            long before = Begin();
+            DeclarationBlock block = Block(declarations, keyframe: false);
+            Keep(rule, null, null, block, before);
+            return block;
+        }
 
         private void AddBlock(CssSelector selector, DeclarationBlock block)
         {
@@ -721,7 +807,9 @@ internal sealed class CascadeRuleSet
                     FontFace(rule);
                     break;
                 case "property":
-                    if (Take(CssMemory.Object + RuleBytes) && rule.HasBlock && RegisteredProperty.Read(rule) is { } registered)
+                    if (!Take(CssMemory.Object + RuleBytes) || !rule.HasBlock)
+                        break;
+                    if ((rule.Meaning ??= RegisteredProperty.Read(rule)) is RegisteredProperty registered)
                         set._registered[registered.Name] = registered;
                     break;
                 case "charset":
@@ -752,7 +840,7 @@ internal sealed class CascadeRuleSet
         private void Conditional(CssAtRule rule, CssSelector? parent)
         {
             if (parent is not null && rule.Declarations.Count > 0)
-                AddBlock(parent, Block(rule.Declarations, keyframe: false));
+                AddBlock(parent, BlockOf(rule, rule.Declarations));
             Rules(rule.Rules, parent);
         }
 
@@ -761,7 +849,8 @@ internal sealed class CascadeRuleSet
         {
             if (!rule.HasBlock || !Take(CssMemory.Object + CssMemory.Of(rule.Prelude)))
                 return;
-            var query = ContainerQuery.Parse(rule.Prelude, _container);
+            if (rule.Meaning is not ContainerQuery query || !ReferenceEquals(query.Outer, _container))
+                rule.Meaning = query = ContainerQuery.Parse(rule.Prelude, _container);
             if (query.HasUnknown)
                 Report(
                     CssIssueKind.UnsupportedAtRule,
@@ -881,6 +970,14 @@ internal sealed class CascadeRuleSet
             };
             if (name is null || !reader.AtEnd || !rule.HasBlock)
                 return;
+            if (rule.Meaning is ReadKeyframes known && known.IsQuirky == IsQuirky)
+            {
+                Again(known.Bytes, known.Reports);
+                if (Take(CssMemory.Object))
+                    set._declaredKeyframes.Add((_layer, known.Keyframes));
+                return;
+            }
+            long before = Begin();
             var frames = new List<(double, DeclarationBlock)>();
             var easings = new List<CssValue?>();
             foreach (CssRule child in rule.Rules)
@@ -898,8 +995,11 @@ internal sealed class CascadeRuleSet
                     easings.Add(easing);
                 }
             }
+            var keyframes = new CssKeyframes(name, frames, easings);
+            if (End(before) is { } bytes)
+                rule.Meaning = new ReadKeyframes(keyframes, bytes, IsQuirky, _reports ?? []);
             if (Take(CssMemory.Object))
-                set._declaredKeyframes.Add((_layer, new CssKeyframes(name, frames, easings)));
+                set._declaredKeyframes.Add((_layer, keyframes));
         }
 
         private static CssValue? EasingOf(IReadOnlyList<CssDeclaration> declarations)
@@ -960,7 +1060,7 @@ internal sealed class CascadeRuleSet
                 Author ? Report : null,
                 Location,
                 budget,
-                set._isQuirky && Author
+                IsQuirky
             );
             Take(CssMemory.Object);
             return block;
@@ -968,9 +1068,11 @@ internal sealed class CascadeRuleSet
 
         private void Report(CssIssueKind kind, string subject, CssSourcePosition position)
         {
-            _reports++;
-            if (Author)
-                issues.Add(kind, subject, Location(position));
+            if (!Author)
+                return;
+            if (_isReading)
+                (_reports ??= []).Add(new RuleReport(kind, subject, position));
+            issues.Add(kind, subject, Location(position));
         }
 
         private CssIssueLocation Location(CssSourcePosition position) =>

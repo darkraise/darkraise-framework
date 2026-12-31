@@ -23,6 +23,8 @@ internal sealed class CssBudget(long most, ISelectorMeter? meter)
 
     internal bool IsSpent { get; private set; }
 
+    internal ISelectorMeter? Meter => meter;
+
     internal void Step(int count) => meter?.Step(count);
 
     // False when it no longer fits.
@@ -64,8 +66,11 @@ internal sealed class CssBudget(long most, ISelectorMeter? meter)
 }
 
 /// <summary>A sheet's text with what it was last parsed into, kept because every change of a sheet builds all the rules again.</summary>
-internal sealed class ParsedSheet(string text)
+/// <param name="text">The text.</param>
+/// <param name="before">What stood in its place: the rules it begins with as well are the same objects.</param>
+internal sealed class ParsedSheet(string text, ParsedSheet? before = null)
 {
+    private StyleSheet? _before = before?._sheet;
     private StyleSheet? _sheet;
     private long _room;
 
@@ -87,6 +92,60 @@ internal sealed class ParsedSheet(string text)
         }
         _sheet = null;
         _room = budget.Left;
-        return _sheet = CssParser.ParseStyleSheet(Text, CssLimits.Default, CancellationToken.None, budget);
+        _sheet = CssParser.ParseStyleSheet(Text, CssLimits.Default, CancellationToken.None, budget);
+        if (_before is not null)
+            _sheet = Keeping(_before, _sheet, budget.Meter);
+        _before = null;
+        return _sheet;
+    }
+
+    // Scripts add rules to a sheet by writing more text behind it.
+    private static StyleSheet Keeping(StyleSheet before, StyleSheet now, ISelectorMeter? meter)
+    {
+        int count = 0;
+        while (count < Math.Min(before.Rules.Count, now.Rules.Count) && Same(before.Rules[count], now.Rules[count], meter))
+            count++;
+        return count == 0
+            ? now
+            : new StyleSheet([.. before.Rules.Take(count), .. now.Rules.Skip(count)], now.LimitHits) { Bytes = now.Bytes };
+    }
+
+    // Blocks nest no deeper than the parser lets them.
+    private static bool Same(CssRule before, CssRule now, ISelectorMeter? meter) =>
+        before.Position == now.Position
+        && (before, now) switch
+        {
+            (CssStyleRule a, CssStyleRule b) => CssTokens.Same(a.Prelude, b.Prelude, meter)
+                && Same(a.Declarations, b.Declarations, meter)
+                && Same(a.Rules, b.Rules, meter),
+            (CssAtRule a, CssAtRule b) => (a.Name, a.HasBlock) == (b.Name, b.HasBlock)
+                && CssTokens.Same(a.Prelude, b.Prelude, meter)
+                && Same(a.Declarations, b.Declarations, meter)
+                && Same(a.Rules, b.Rules, meter),
+            (CssNestedDeclarations a, CssNestedDeclarations b) => Same(a.Declarations, b.Declarations, meter),
+            _ => false,
+        };
+
+    private static bool Same(IReadOnlyList<CssRule> before, IReadOnlyList<CssRule> now, ISelectorMeter? meter)
+    {
+        if (before.Count != now.Count)
+            return false;
+        for (int i = 0; i < before.Count; i++)
+            if (!Same(before[i], now[i], meter))
+                return false;
+        return true;
+    }
+
+    private static bool Same(IReadOnlyList<CssDeclaration> before, IReadOnlyList<CssDeclaration> now, ISelectorMeter? meter)
+    {
+        if (before.Count != now.Count)
+            return false;
+        for (int i = 0; i < before.Count; i++)
+            if (
+                (before[i].Name, before[i].Important, before[i].Position) != (now[i].Name, now[i].Important, now[i].Position)
+                || !CssTokens.Same(before[i].Value, now[i].Value, meter)
+            )
+                return false;
+        return true;
     }
 }

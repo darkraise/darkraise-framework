@@ -80,6 +80,11 @@ internal sealed class SelectorFeatures
 
     internal bool HasLists => _has.Count > 0;
 
+    internal bool HasList(ComplexSelector[] list) => _has.ContainsKey(list);
+
+    // Whether each :has() these ask for is one of the others' too.
+    internal bool HasNoListBut(SelectorFeatures others) => _has.Keys.All(others.HasList);
+
     internal void Add(ComplexSelector selector) => Walk(selector, null, null, null);
 
     // What a match of a compound turns is inside the element it reads, or what is around that: slots and hosts show it there.
