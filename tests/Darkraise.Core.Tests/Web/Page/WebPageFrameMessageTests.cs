@@ -113,6 +113,23 @@ public sealed class WebPageFrameMessageTests
         Assert.Empty(page.Log);
     }
 
+    [Theory]
+    [InlineData("https://other.test", "")]
+    [InlineData("https://third.test", "")]
+    [InlineData("https://other.test", "var port; onmessage = e => { port = e.ports[0]; port.start() }")]
+    public void A_port_that_its_own_script_closes_is_closed_wherever_the_other_end_is(string target, string script)
+    {
+        using NetworkPage page = _network.OpenFrame($"<script>{script}</script>");
+        page.Run($"var c = new MessageChannel(); f.contentWindow.postMessage(1, '{target}', [c.port2])");
+        page.Rest();
+        page.Run(
+            "c.port1.onclose = () => console.log('own'); c.port1.close(); const d = new MessageChannel();"
+                + " d.port1.onclose = () => console.log('closed'); c.port1.postMessage(1, [d.port2])"
+        );
+        page.Rest();
+        Assert.Equal(["closed"], page.Log);
+    }
+
     [Fact]
     public void Wrong_calls_throw()
     {

@@ -210,6 +210,9 @@ internal sealed class PortEnd() : MessageQueue(MaxMessages, MaxBytes)
     /// <summary>What was posted before still arrives, on both sides.</summary>
     public void Close(bool isTold = true)
     {
+        // A script that closes its own end has a closed one, whatever became of the other.
+        if (isTold)
+            IsLeftAlone = false;
         if (Peer is not { } peer)
             return;
         (Peer, peer.Peer) = (null, null);
