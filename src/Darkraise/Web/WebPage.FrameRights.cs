@@ -133,12 +133,28 @@ public sealed partial class WebPage
         : !IsOfRootOrigin(page) ? "it is a frame of another site"
         : null;
 
-    // A frame of another site writes the clipboard only when the page around it lets it, as in a browser.
-    private bool MayWriteClipboard(Load page) =>
-        _place is not { } place
-        || IsOfRootOrigin(page)
-        || place.Element.GetAttributeValue("allow")?.Contains("clipboard-write", StringComparison.OrdinalIgnoreCase) == true
-            && (place.Owner._current is not { } around || place.Owner.MayWriteClipboard(around));
+    // A frame of another site writes the clipboard only when the page around it lets it, and may itself (Permissions Policy,
+    // §9.7: the inherited policy).
+    private bool MayWriteClipboard(Load page)
+    {
+        if (_place is not { } place)
+            return true;
+        if (place.Owner._current is not { } around || !place.Owner.MayWriteClipboard(around))
+            return false;
+        WebOrigin origin = page.Identity.Origin;
+        WebOrigin own = around.Identity.Origin;
+        return FramePolicy.Allows(
+                place.Element.GetAttributeValue("allow"),
+                "clipboard-write",
+                origin,
+                own,
+                () =>
+                    !place.Element.HasAttribute("srcdoc")
+                    && WebAddress.Parse(place.Element.GetAttributeValue("src") ?? "", around.Identity.BaseAddress) is { } source
+                        ? WebOrigin.Of(source.ToString())
+                        : own
+            ) ?? origin.Equals(own);
+    }
 
     // Why a file that a server gives in a frame or a sandbox is not saved.
     private string? RefusalOfFile(Load load) =>

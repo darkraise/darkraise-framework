@@ -307,11 +307,61 @@ public sealed class WebPageFrameSecurityTests
     [Theory]
     [InlineData("", null)]
     [InlineData("allow='clipboard-write'", "secret")]
+    [InlineData("allow='camera; Clipboard-Write *; fullscreen'", "secret")]
+    [InlineData("allow='clipboard-write https://a.test https://other.test'", "secret")]
+    [InlineData("allow=\"clipboard-write 'src'\"", "secret")]
+    [InlineData("allow=\"clipboard-write 'none'\"", null)]
+    [InlineData("allow=\"clipboard-write 'self'\"", null)]
+    [InlineData("allow='clipboard-write https://a.test'", null)]
+    [InlineData("allow=\"clipboard-write *; clipboard-write 'none'\"", null)]
+    [InlineData("allow='x-clipboard-write'", null)]
+    [InlineData("allow='camera clipboard-write'", null)]
+    [InlineData("allow='clipboard-write' sandbox='allow-scripts'", null)]
     public void A_frame_of_another_site_writes_the_clipboard_only_when_the_page_lets_it(string attributes, string? expected)
     {
         using NetworkPage page = _network.OpenFrame(
             $"<button {Fill} onclick=\"navigator.clipboard.writeText('secret')\">B</button>",
             attributes: attributes
+        );
+
+        page.ClickIn();
+
+        Assert.Equal(expected, page.Host.ClipboardText);
+    }
+
+    [Theory]
+    [InlineData("allow='clipboard-write'", null)]
+    [InlineData("allow='clipboard-write https://b.test'", "secret")]
+    public void What_a_frame_may_goes_by_the_page_that_it_shows_now(string attributes, string? expected)
+    {
+        _network.Html(
+            "https://b.test/",
+            $"<!doctype html><body style='margin:0'><button {Fill} onclick=\"navigator.clipboard.writeText('secret')\">B</button>"
+        );
+        using NetworkPage page = _network.OpenFrame("", attributes: attributes);
+        page.Frame().Dom!.Engine.Evaluate("location = 'https://b.test/'");
+        page.Rest();
+
+        page.ClickIn();
+
+        Assert.Equal("https://b.test/", page.Frame().Address);
+        Assert.Equal(expected, page.Host.ClipboardText);
+    }
+
+    [Theory]
+    [InlineData("", "", null)]
+    [InlineData("allow='clipboard-write'", "", null)]
+    [InlineData("allow='clipboard-write'", "allow='clipboard-write'", "secret")]
+    [InlineData("", "allow='clipboard-write'", null)]
+    public void A_frame_within_a_frame_has_what_both_let_it(string outer, string inner, string? expected)
+    {
+        _network.Html(
+            FrameSites.Own,
+            $"<!doctype html><body style='margin:0'><button {Fill} onclick=\"navigator.clipboard.writeText('secret')\">B</button>"
+        );
+        using NetworkPage page = _network.OpenFrame(
+            $"<iframe style='border:0;position:absolute;left:0;top:0;width:200px;height:100px' src='{FrameSites.Own}' {inner}></iframe>",
+            attributes: outer
         );
 
         page.ClickIn();
