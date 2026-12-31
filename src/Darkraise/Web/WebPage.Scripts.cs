@@ -677,9 +677,9 @@ public sealed partial class WebPage
         /// <summary>Runs a classic script of a page that has all its files, and those that it writes.</summary>
         public void RunWriting(PageScript script)
         {
-            Dom.BeginWriting();
+            Dom.BeginWriting(script.Element);
             Run(script);
-            foreach (HtmlElement element in Dom.EndWriting(script.Element))
+            foreach (HtmlElement element in Dom.EndWriting())
                 if (ReportClassification.ScriptTypes.Contains((element.GetAttributeValue("type") ?? "").Trim()))
                     RunInserted(element);
         }

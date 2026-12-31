@@ -1,4 +1,3 @@
-using System.Text;
 using Darkraise.Scripting;
 using Darkraise.Scripting.Runtime;
 using Darkraise.Text.Html.Core;
@@ -6,10 +5,11 @@ using Darkraise.Text.Html.Core;
 namespace Darkraise.Web.Bindings;
 
 // document.write (HTML §8.4). The parser has read the whole document before its first script runs, so what a script writes is
-// put in behind that script once it ends, which is where a browser's parser would meet it.
+// put in behind that script, which is where a browser's parser would meet it: as soon as every element it began has ended, and
+// what is left once the script ends.
 internal sealed partial class DomBindings
 {
-    private StringBuilder? _written;
+    private WrittenMarkup? _written;
 
     private void AddWriting()
     {
@@ -61,60 +61,82 @@ internal sealed partial class DomBindings
             Append(Text(Realm, argument));
         if (endsLine)
             Append("\n");
+        if (written.Text.Length > 0 && written.IsWhole)
+            PutIn(written);
 
         void Append(string text)
         {
-            if (written.Length + (long)text.Length > Realm.MaxStringLength)
+            if (written.Text.Length + (long)text.Length > Realm.MaxStringLength)
                 throw JsException.Range("Invalid string length");
             Heap.Allocate(2L * text.Length);
             Heap.StepText(text.Length);
-            written.Append(text);
+            written.Add(text);
         }
     }
 
     /// <summary>Lets the script that runs next write into the document.</summary>
-    public void BeginWriting() => _written = new StringBuilder();
+    public void BeginWriting(HtmlElement script) => _written = new WrittenMarkup(script);
 
-    /// <summary>Puts in what a script wrote, and gives the scripts among it, which have not run.</summary>
-    public IReadOnlyList<HtmlElement> EndWriting(HtmlElement script)
+    /// <summary>Puts in the rest of what the script wrote, and gives the scripts among all of it, which have not run.</summary>
+    public IReadOnlyList<HtmlElement> EndWriting()
     {
-        (StringBuilder? written, _written) = (_written, null);
-        var scripts = new List<HtmlElement>();
-        if (written is not { Length: > 0 } || !IsRunnable)
-            return scripts;
-        ScriptResult result = Engine.RunTask(() =>
+        (WrittenMarkup? written, _written) = (_written, null);
+        if (written is null || !IsRunnable)
+            return [];
+        if (written.Text.Length > 0)
         {
-            HtmlNode? before = script.NextSibling;
-            HtmlElement? parent = script.ParentNode as HtmlElement;
-            if (parent is null || !IsInPage(script))
-                (parent, before) = (BodyOf(Document), null);
-            if (parent is null)
+            ScriptResult result = Engine.RunTask(() =>
+            {
+                PutIn(written);
                 return JsValue.Undefined;
-            Heap.Allocate(2L * written.Length);
-            HtmlDocumentFragment made = Parse(written.ToString(), parent);
-            foreach (HtmlElement element in Elements(made))
-                if (element is { LocalName: "script", IsSvg: false })
-                {
-                    Heap.Allocate(IntPtr.Size);
-                    scripts.Add(element);
-                }
-            if (ReferenceEquals(parent, HeadOf(Document)) && BodyOf(Document) is { } body)
-                MoveContent(made, body);
-            Insert(parent, made, before, "write", "Document");
-            return JsValue.Undefined;
-        });
-        if (result.Error is { } error)
-            Failed(error);
+            });
+            if (result.Error is { } error)
+                Failed(error);
+        }
         // What the task's end left out of the document does not run.
-        scripts.RemoveAll(element => !ReferenceEquals(RootOf(element), Document));
-        return scripts;
+        written.Scripts.RemoveAll(element => !ReferenceEquals(RootOf(element), Document));
+        return written.Scripts;
+    }
+
+    private void PutIn(WrittenMarkup written)
+    {
+        HtmlNode last = written.Last is { ParentNode: not null } known && IsInPage(known) ? known : written.Script;
+        HtmlNode? before = last.NextSibling;
+        HtmlElement? parent = last.ParentNode as HtmlElement;
+        if (parent is null || !IsInPage(last))
+            (parent, before) = (BodyOf(Document), null);
+        if (parent is null)
+            return;
+        Heap.Allocate(2L * written.Text.Length);
+        HtmlDocumentFragment made = Parse(written.Take(), parent);
+        foreach (HtmlElement element in Elements(made))
+            if (element is { LocalName: "script", IsSvg: false })
+            {
+                Heap.Allocate(IntPtr.Size);
+                written.Scripts.Add(element);
+            }
+        if (ReferenceEquals(parent, HeadOf(Document)) && BodyOf(Document) is { } body)
+            MoveContent(written, made, body);
+        if (made.FirstChild is null)
+            return;
+        // The parser makes one text of what follows on a text.
+        if (written.Last is HtmlTextNode text && ReferenceEquals(last, text) && made.FirstChild is HtmlTextNode next)
+        {
+            Heap.Allocate(2L * (text.Text.Length + next.Text.Length));
+            text.NodeValue = text.Text + next.Text;
+            made.RemoveChild(next);
+            if (made.FirstChild is null)
+                return;
+        }
+        written.Last = made.LastChild;
+        Insert(parent, made, before, "write", "Document");
     }
 
     // The head ends before the first node that has no place in it.
-    private void MoveContent(HtmlDocumentFragment made, HtmlElement body)
+    private void MoveContent(WrittenMarkup written, HtmlDocumentFragment made, HtmlElement body)
     {
         HtmlNode? first = made.FirstChild;
-        while (first is not null && BelongsInHead(first))
+        while (written.LastInBody is null && first is not null && BelongsInHead(first))
         {
             Heap.Step();
             first = first.NextSibling;
@@ -129,7 +151,9 @@ internal sealed partial class DomBindings
             content.AppendChild(first);
             first = next;
         }
-        Insert(body, content, body.FirstChild, "write", "Document");
+        HtmlNode? after = ReferenceEquals(written.LastInBody?.ParentNode, body) ? written.LastInBody : null;
+        written.LastInBody = content.LastChild;
+        Insert(body, content, after is null ? body.FirstChild : after.NextSibling, "write", "Document");
     }
 
     private static bool BelongsInHead(HtmlNode node) =>

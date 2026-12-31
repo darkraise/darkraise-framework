@@ -212,9 +212,9 @@ public sealed partial class WebPage
         // The scripts it writes stand behind it, and run before those that the document has there.
         private void RunAndTakeWritten(PageScript script)
         {
-            Dom.BeginWriting();
+            Dom.BeginWriting(script.Element);
             RunAndTell(script);
-            IReadOnlyList<HtmlElement> written = Dom.EndWriting(script.Element);
+            IReadOnlyList<HtmlElement> written = Dom.EndWriting();
             if (written.Count == 0 || !IsShown)
                 return;
             int known = _load.Scripts.Count;

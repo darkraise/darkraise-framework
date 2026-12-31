@@ -488,8 +488,8 @@ write XML (`XmlMarkup`). Addresses in such a document are resolved against the p
 document parses HTML.
 
 **`document.write`** (`DomBindings.Writing.cs`): the parser has read the whole document before its first script runs, so what a
-classic script of the markup writes is put in behind that script once it ends, not while it runs, and the scripts among it
-run before the document's next one. What is written later or by an `async`, deferred or module script is left out and reported;
+classic script of the markup writes is put in behind that script: at once when every element it began has ended (`WrittenMarkup`), so
+the script finds what it wrote, and the rest once it ends. The scripts among it run after it and before the document's next one. What is written later or by an `async`, deferred or module script is left out and reported;
 `open` and `close` do nothing.
 
 Elements have their attributes, `classList`, `dataset`, `innerHTML`, `outerHTML` and `insertAdjacentHTML` (written by
