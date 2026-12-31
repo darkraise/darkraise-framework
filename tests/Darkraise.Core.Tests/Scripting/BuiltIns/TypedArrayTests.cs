@@ -67,6 +67,14 @@ public sealed class TypedArrayTests
         "Object.prototype.toString.call(new Int8Array(1)) + Object.prototype.toString.call(new ArrayBuffer(1))",
         "[object Int8Array][object ArrayBuffer]"
     )]
+    [InlineData(
+        "(() => { class B extends Uint8Array {} const b = new B([1, 2, 3]); return [b.map((x) => x) instanceof B, b.slice(1) instanceof B, b.subarray(1) instanceof B, b.slice(1), b.toReversed() instanceof B]; })()",
+        "true,true,true,2,3,false"
+    )]
+    [InlineData(
+        "(() => { const a = new Uint8Array([1, 2]); a.constructor = { [Symbol.species]: Uint16Array }; const b = a.slice(); return [b.BYTES_PER_ELEMENT, b]; })()",
+        "2,1,2"
+    )]
     // Buffers and views.
     [InlineData("new ArrayBuffer(8).slice(2, -1).byteLength", "5")]
     [InlineData("[ArrayBuffer.isView(new DataView(new ArrayBuffer(1))), ArrayBuffer.isView([])]", "true,false")]

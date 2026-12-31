@@ -7,6 +7,7 @@ internal sealed partial class Realm
     private static readonly ElementKind[] Kinds = Enum.GetValues<ElementKind>();
 
     private readonly JsObject[] _typedPrototypes = new JsObject[Kinds.Length];
+    private readonly NativeFunction[] _typedConstructors = new NativeFunction[Kinds.Length];
     private JsObject? _bufferPrototype;
     private JsObject? _dataViewPrototype;
     private JsObject? _typedPrototype;
@@ -116,6 +117,7 @@ internal sealed partial class Realm
                 (_, _, _) => throw JsException.Type($"Constructor {name} requires 'new'"),
                 (realm, arguments, newTarget) => realm.NewTyped(kind, PrototypeFor(newTarget, own), arguments).AsValue()
             );
+            _typedConstructors[(int)kind] = constructor;
             constructor.SetPrototype(shared);
             constructor.Add("BYTES_PER_ELEMENT", JsTypedArray.SizeOf(kind), PropertyFlags.None);
             own.Add("BYTES_PER_ELEMENT", JsTypedArray.SizeOf(kind), PropertyFlags.None);
@@ -307,6 +309,14 @@ internal sealed partial class Realm
             : throw JsException.Type("The constructor did not make a typed array of this length.");
     }
 
+    // TypedArraySpeciesCreate: an array of the class the source's constructor names.
+    private static JsTypedArray TypedLike(Realm realm, JsTypedArray source, int length)
+    {
+        NativeFunction own = realm._typedConstructors[(int)source.Kind];
+        JsObject constructor = realm.SpeciesConstructor(source, own);
+        return ReferenceEquals(constructor, own) ? realm.NewTyped(source.Kind, length) : TypedBy(constructor.AsValue(), length);
+    }
+
     private static JsValue TypedFrom(Realm realm, JsValue self, ReadOnlySpan<JsValue> arguments)
     {
         JsValue given = Argument(arguments, 1);
@@ -379,13 +389,22 @@ internal sealed partial class Realm
     {
         int start = (int)Position(realm, arguments, 0, array.Length, 0);
         int end = (int)Position(realm, arguments, 1, array.Length, array.Length);
+        int offset = array.Offset + start * JsTypedArray.SizeOf(array.Kind);
+        int length = Math.Max(0, end - start);
+        NativeFunction own = realm._typedConstructors[(int)array.Kind];
+        if (realm.SpeciesConstructor(array, own) is JsFunction constructor && !ReferenceEquals(constructor, own))
+            return
+                constructor.Construct([array.Buffer.AsValue(), offset, length], constructor)
+                    is { ObjectOrNull: JsTypedArray } made
+                ? made
+                : throw JsException.Type("The constructor did not make a typed array.");
         return new JsTypedArray(
             realm,
             realm._typedPrototypes[(int)array.Kind],
             array.Kind,
             array.Buffer,
-            array.Offset + start * JsTypedArray.SizeOf(array.Kind),
-            Math.Max(0, end - start)
+            offset,
+            length
         ).AsValue();
     }
 
@@ -393,9 +412,17 @@ internal sealed partial class Realm
     {
         int start = (int)Position(realm, arguments, 0, array.Length, 0);
         int end = (int)Position(realm, arguments, 1, array.Length, array.Length);
-        JsTypedArray made = realm.NewTyped(array.Kind, Math.Max(0, end - start));
-        Heap.Step(1 + made.ByteLength / 4096);
-        array.Bytes.Slice(start * JsTypedArray.SizeOf(array.Kind), made.ByteLength).CopyTo(made.Bytes);
+        int length = Math.Max(0, end - start);
+        JsTypedArray made = TypedLike(realm, array, length);
+        var part = new JsTypedArray(
+            realm,
+            array.Prototype!,
+            array.Kind,
+            array.Buffer,
+            array.Offset + start * JsTypedArray.SizeOf(array.Kind),
+            length
+        );
+        CopyElements(part, made, 0);
         return made.AsValue();
     }
 
@@ -445,7 +472,7 @@ internal sealed partial class Realm
     private static JsValue MapTyped(Realm realm, JsTypedArray array, ReadOnlySpan<JsValue> arguments)
     {
         JsFunction map = CallbackOf(arguments);
-        JsTypedArray made = realm.NewTyped(array.Kind, array.Length);
+        JsTypedArray made = TypedLike(realm, array, array.Length);
         for (int i = 0; i < array.Length; i++)
         {
             Heap.Step();
@@ -467,7 +494,7 @@ internal sealed partial class Realm
             Heap.Allocate(sizeof(double));
             kept.Add(value);
         }
-        JsTypedArray made = realm.NewTyped(array.Kind, kept.Count);
+        JsTypedArray made = TypedLike(realm, array, kept.Count);
         for (int i = 0; i < kept.Count; i++)
             made[i] = kept[i];
         return made.AsValue();
