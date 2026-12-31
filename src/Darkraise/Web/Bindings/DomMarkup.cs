@@ -67,7 +67,7 @@ internal static class DomMarkup
                 }
                 text.Append(">");
                 break;
-            case HtmlTextNode { ParentNode: HtmlElement parent } raw when IsRaw(parent.LocalName):
+            case HtmlTextNode { ParentNode: HtmlElement parent } raw when IsRaw(parent):
                 text.Append(raw.Text);
                 break;
             case HtmlTextNode data:
@@ -117,8 +117,16 @@ internal static class DomMarkup
                 or "track"
                 or "wbr";
 
-    private static bool IsRaw(string name) =>
-        name is "style" or "script" or "xmp" or "iframe" or "noembed" or "noframes" or "plaintext" or "noscript";
+    // Of an element of HTML alone: the style of a drawing holds text like any other element there. A noscript's text is raw
+    // only where scripts run: elsewhere it was read as markup, and text that looks like a tag has to stay text.
+    private static bool IsRaw(HtmlElement element) =>
+        element is { IsSvg: false, IsMathMl: false, Foreign: null }
+        && element.LocalName switch
+        {
+            "style" or "script" or "xmp" or "iframe" or "noembed" or "noframes" or "plaintext" => true,
+            "noscript" => !element.IsReadWithoutScripts && element.OwnerDocument is not { Inert: not null },
+            _ => false,
+        };
 
     private static void Escape(Builder text, string value, bool quotes)
     {

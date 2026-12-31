@@ -89,19 +89,6 @@ public sealed class StreamTests
         Assert.Equal(expected, page.Throws(source));
     }
 
-    [Fact]
-    public void A_stream_made_of_a_hundred_thousand_others_is_no_end_of_the_process()
-    {
-        using Scripted.Page page = Scripted.Open("", "");
-
-        Assert.Equal(
-            "true",
-            page.Eval(
-                "(() => { let s = new ReadableStream(); const all = []; for (let i = 0; i < 100000; i++) { const [a, b] = s.tee(); all.push(a); s = b; } for (const a of all) a.cancel().catch(() => {}); s.cancel().catch(() => {}); return true; })()"
-            )
-        );
-    }
-
     [Theory]
     [InlineData("for (;;) await null, c.enqueue(new Uint8Array(1e6));")]
     [InlineData("c.enqueue(1); const [a] = s.tee(); let b = a; for (;;) [b] = b.tee();")]

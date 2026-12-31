@@ -34,6 +34,9 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
     private bool _isSent;
     private string? _signIn;
     private ReadOnlyMemory<byte>? _sentBody;
+
+    // The bytes of an address that no network is asked for, until the task that gives them.
+    private ReadOnlyMemory<byte> _ownBytes;
     private TimeSpan _sentAt;
     private double _timeout;
 
@@ -160,6 +163,10 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
     public void Send(JsValue given)
     {
         const string Doing = "Failed to execute 'send' on 'XMLHttpRequest': ";
+        // First of all, since a script's own text may open, send or end this very object.
+        bool isText = !given.IsNullish && !IsBody(given);
+        if (isText)
+            given = DomBindings.WellFormed(Realm, given);
         if (State != XhrState.Opened || _isSent)
             throw Realm.DomException("InvalidStateError", $"{Doing}The object's state must be OPENED.");
         WebAddress address = _address!;
@@ -174,7 +181,7 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
         }
         ReadOnlyMemory<byte>? body = null;
         if (_method is not ("GET" or "HEAD") && !given.IsNullish)
-            body = BodyOf(given);
+            body = BodyOf(given, isText);
         _isSent = true;
         _uploadBytes = body?.Length ?? 0;
         _isUploaded = body is null;
@@ -193,16 +200,20 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
             SendNow(address);
             return;
         }
-        NetworkResponse? own = dom.OwnAnswer(address, _method, _headers!, out ReadOnlyMemory<byte> bytes, out string? reason);
+        string? reason = "too many requests wait.";
+        NetworkResponse? own = dom.HasRoomForTask ? dom.OwnAnswer(address, _method, _headers!, out _ownBytes, out reason) : null;
         if (own is null)
             dom.Page.Report(PageIssueKind.Network, ScriptRequests.Refusal(address, reason));
-        dom.QueueTask(() =>
-        {
-            if (own is null)
-                FailIn(run, "error");
-            else if (run == _run)
-                AnswerOwn(own, bytes);
-        });
+        dom.QueueTask(
+            () =>
+            {
+                if (own is null)
+                    FailIn(run, "error");
+                else if (run == _run)
+                    AnswerOwn(own);
+            },
+            this
+        );
     }
 
     private void SendNow(WebAddress address)
@@ -215,7 +226,7 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
             tellsProgress: true
         );
         if (_exchange is null)
-            dom.QueueTask(() => FailIn(run, "error"));
+            dom.QueueTask(() => FailIn(run, "error"), this);
     }
 
     // A server of the page's own origin asks for the name and the password that the script gave to open(): it gets them once.
@@ -231,7 +242,7 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
         )
             return false;
         _signIn = null;
-        _headers.Add("Authorization", "Basic " + Convert.ToBase64String(DomBindings.Utf8(signIn)));
+        _headers.Take([new("Authorization", "Basic " + Convert.ToBase64String(DomBindings.Utf8(signIn)))]);
         _exchange?.Cancel();
         SendNow(_address!);
         return true;
@@ -321,9 +332,7 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
         if (_body.Length == 0 || !isXml && (type != "text/html" || _responseType.Length == 0))
             return JsValue.Null;
         var kind = new InertDocument(type, Address);
-        if (!isXml)
-            return dom.Wrap(dom.ParseDocument(TextNow(), kind));
-        Darkraise.Text.Html.Core.HtmlDocument document = XmlDocumentReader.Read(TextNow(), kind, out bool isWhole);
+        HtmlDocument document = dom.ParseDocument(TextNow(), kind, out bool isWhole);
         return isWhole ? dom.Wrap(document) : JsValue.Null;
     }
 
@@ -380,7 +389,7 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
     public void Ended(byte[] rest)
     {
         int run = _run;
-        (_exchange, _sentBody) = (null, null);
+        (_exchange, _sentBody, _ownBytes) = (null, null, default);
         dom.RunTask(() => Heap.Allocate(Heap.HeaderBytes + rest.Length));
         if (run != _run)
             return;
@@ -416,6 +425,8 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
         tracer.Add(Heap.ObjectBytes + 2L * (_soFar?.Capacity ?? 0));
         DomBindings.TraceBytes(tracer, _body);
         DomBindings.TraceBytes(tracer, _sentBody ?? default);
+        DomBindings.TraceBytes(tracer, _ownBytes);
+        DomBindings.TraceAddress(tracer, _address);
         tracer.VisitReference(_text);
         tracer.Visit(Upload);
         tracer.Visit(_headers);
@@ -441,22 +452,34 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
             AsksFirst = _isUploadHeard,
         };
 
-    private ReadOnlyMemory<byte> BodyOf(JsValue given)
+    // What is sent as it is, and not as the text that a script's object gives.
+    private static bool IsBody(JsValue given) =>
+        given.ObjectOrNull
+            is DomBlob
+                or DomFormData
+                or DomSearchParams
+                or JsArrayBuffer
+                or JsBufferView
+                or DomNode { Node: HtmlDocument };
+
+    // Runs no script.
+    private ReadOnlyMemory<byte> BodyOf(JsValue given, bool isText)
     {
-        bool isText = true;
         string? type;
         ReadOnlyMemory<byte> bytes;
         if ((given.ObjectOrNull as DomNode)?.Node is HtmlDocument document)
+        {
+            isText = true;
             (bytes, type) = document.Inert is { IsHtml: false }
                 ? (DomBindings.Utf8(XmlMarkup.Outer(document)), "application/xml;charset=UTF-8")
                 : (
                     DomBindings.Utf8(document.DocumentElement is { } root ? DomMarkup.Outer(root) : ""),
                     "text/html;charset=UTF-8"
                 );
+        }
         else
         {
-            isText = given.ObjectOrNull is not (DomBlob or DomFormData or DomSearchParams or JsArrayBuffer or JsBufferView);
-            (DomBody? body, type) = dom.BodyOf(given.ObjectOrNull is DomStream ? DomBindings.Text(Realm, given) : given);
+            (DomBody? body, type) = dom.BodyOf(given);
             bytes = body!.Bytes ?? default;
         }
         if (_headers!.Get("Content-Type") is not { } own)
@@ -474,9 +497,10 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
         return bytes;
     }
 
-    private void AnswerOwn(NetworkResponse own, ReadOnlyMemory<byte> bytes)
+    private void AnswerOwn(NetworkResponse own)
     {
         int run = _run;
+        ReadOnlyMemory<byte> bytes = _ownBytes;
         Answered(own);
         if (run == _run)
             Ended(bytes.ToArray());
@@ -486,7 +510,7 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
     {
         DomHeaders headers = dom.NewHeaders(HeadersGuard.None);
         if (_answer is not null)
-            headers.List.AddRange(DomBindings.ReadableHeaders(_answer));
+            headers.Take(DomBindings.ReadableHeaders(_answer));
         return headers;
     }
 
@@ -588,7 +612,7 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
 
     private void Forget()
     {
-        _sentBody = null;
+        (_sentBody, _ownBytes) = (null, default);
         (_answer, _body, _text, _object, _decoder, _soFar, _read) = (null, [], null, null, null, null, 0);
         (_arrived, _arrivedTold) = (0, -1);
     }

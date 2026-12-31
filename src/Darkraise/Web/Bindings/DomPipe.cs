@@ -10,7 +10,7 @@ internal readonly record struct PipeOptions(bool KeepsOpen, bool NeverAborts, bo
 /// Moves the chunks of a readable stream into a writable one until one of them ends (ReadableStreamPipeTo). Every step is taken
 /// in a microtask, so that a long stream does not deepen the call.
 /// </summary>
-internal sealed class DomPipe
+internal sealed class DomPipe : HeapItem
 {
     private readonly DomBindings _dom;
     private readonly DomStreamReader _reader;
@@ -24,10 +24,11 @@ internal sealed class DomPipe
     // A chunk was read and is not written yet; what waits for that.
     private bool _isMoving;
     private Action? _moved;
-    private LinkedListNode<Action>? _step;
+    private LinkedListNode<(Action Run, HeapItem Held)>? _step;
     private bool _isEnding;
 
     private DomPipe(DomBindings dom, DomStream from, DomWritable to, PipeOptions options, JsPromise promise)
+        : base(2 * Heap.ObjectBytes)
     {
         (_dom, _from, _to, _options, _promise) = (dom, from, to, options, promise);
         _reader = dom.ReaderOf(from);
@@ -46,13 +47,26 @@ internal sealed class DomPipe
                 pipe.Aborted();
                 return;
             }
-            pipe._step = signal.Follow(pipe.Aborted);
+            // The signal of one pipe's end may lead to the next pipe.
+            pipe._step = signal.Follow(() => dom.Chain(pipe.Aborted, pipe), pipe);
         }
         if (pipe.LookForEnd())
             return;
-        dom.After(pipe._reader.Closed, _ => pipe.LookForEnd(), _ => pipe.LookForEnd(), pipe._reader);
-        dom.After(pipe._writer.Closed, _ => pipe.LookForEnd(), _ => pipe.LookForEnd(), pipe._reader);
+        dom.After(pipe._reader.Closed, _ => pipe.LookForEnd(), _ => pipe.LookForEnd(), pipe);
+        dom.After(pipe._writer.Closed, _ => pipe.LookForEnd(), _ => pipe.LookForEnd(), pipe);
         pipe.Next();
+    }
+
+    internal override void Trace(HeapTracer tracer)
+    {
+        tracer.Add(2 * Heap.ObjectBytes);
+        tracer.Visit(_reader);
+        tracer.Visit(_writer);
+        tracer.Visit(_from);
+        tracer.Visit(_to);
+        tracer.Visit(_options.Signal);
+        tracer.Visit(_promise);
+        tracer.Visit(_write);
     }
 
     private Realm Realm => _dom.Realm;
@@ -79,7 +93,7 @@ internal sealed class DomPipe
     private void Next()
     {
         if (!LookForEnd())
-            _dom.After(_writer.Ready, _ => Read(), _ => LookForEnd(), _reader);
+            _dom.After(_writer.Ready, _ => Read(), _ => LookForEnd(), this);
     }
 
     private void Read()
@@ -132,7 +146,8 @@ internal sealed class DomPipe
                         Realm.RejectPromise(both, error);
                     }
                 },
-                both
+                both,
+                this
             );
         return both;
     }
@@ -159,7 +174,7 @@ internal sealed class DomPipe
             if (promise is null)
                 Finish(error);
             else
-                _dom.After(promise, _ => Finish(error), Finish, _promise);
+                _dom.After(promise, _ => Finish(error), Finish, this, error?.Ref);
         }
     }
 
@@ -175,7 +190,7 @@ internal sealed class DomPipe
             then();
             return;
         }
-        _dom.After(last, _ => Again(), _ => Again(), _promise);
+        _dom.After(last, _ => Again(), _ => Again(), this);
 
         void Again()
         {
@@ -222,7 +237,8 @@ internal sealed class DomPipe
                     pipe.Next();
                 },
                 static _ => { },
-                chunk.ObjectOrNull
+                pipe,
+                chunk.Ref
             );
         }
 
@@ -230,11 +246,10 @@ internal sealed class DomPipe
 
         public override void Fail(JsValue error) => pipe.LookForEnd();
 
-        public override void Trace(HeapTracer tracer)
+        internal override void Trace(HeapTracer tracer)
         {
-            tracer.Add(Heap.ObjectBytes);
-            tracer.Visit(pipe._writer);
-            tracer.Visit(pipe._promise);
+            base.Trace(tracer);
+            tracer.Visit(pipe);
         }
     }
 }

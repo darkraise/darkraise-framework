@@ -153,8 +153,12 @@ internal sealed partial class DomBindings
     }
 
     /// <summary>Makes the document of markup a script holds or was sent.</summary>
-    internal HtmlDocument ParseDocument(string markup, InertDocument kind)
+    internal HtmlDocument ParseDocument(string markup, InertDocument kind) => ParseDocument(markup, kind, out _);
+
+    /// <summary>The same, which tells whether the markup was that of one whole document.</summary>
+    internal HtmlDocument ParseDocument(string markup, InertDocument kind, out bool isWhole)
     {
+        isWhole = true;
         HtmlDocument document = kind.IsHtml
             ? Parsed(
                 markup,
@@ -162,7 +166,7 @@ internal sealed partial class DomBindings
                 (options, token) => HtmlParser.Parse(markup, options, token),
                 static made => made.LimitsHit
             )
-            : XmlDocumentReader.Read(markup, kind);
+            : XmlDocumentReader.Read(markup, kind, out isWhole);
         document.Inert = kind;
         return Inert(document, isCounted: !kind.IsHtml);
     }
@@ -202,6 +206,16 @@ internal sealed partial class DomBindings
             : HtmlElement.InNamespace(new ForeignName(space, name));
         element.SetOwnerDocument(document);
         element.IsSvg = space == SvgDocument.Namespace;
+        return element;
+    }
+
+    // Of an XML document's createElement, for which the whole text is the name: it has no prefix.
+    private static HtmlElement NamedElement(HtmlDocument document, bool isHtml, string name)
+    {
+        if (isHtml)
+            return document.CreateElement(name);
+        HtmlElement element = HtmlElement.InNamespace(new ForeignName(null, name) { HasNoPrefix = true });
+        element.SetOwnerDocument(document);
         return element;
     }
 

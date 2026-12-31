@@ -49,6 +49,10 @@ internal sealed class ScriptRequests(
     }
 
     /// <summary>Whether a body of so many bytes may be sent by a request that outlives the page.</summary>
+    /// <summary>Gets who still waits for something of a request: the heap walk goes through them.</summary>
+    public IEnumerable<IScriptExchangeClient> Waiting =>
+        _running.Concat(_waiting).Select(static exchange => exchange.Waiting).OfType<IScriptExchangeClient>();
+
     public bool MayOutlive(long bytes) => outliving.HasRoomFor(bytes);
 
     /// <summary>

@@ -37,7 +37,7 @@ internal sealed partial class DomBindings
     private JsObject _mediaListPrototype = null!;
     private TimeSpan _origin;
     private int _nextTimer = 1;
-    private readonly Queue<Action> _requestTasks = new();
+    private readonly Queue<(Action Run, object?[] Held)> _requestTasks = new();
     private int _nextFrame = 1;
     private long _sequence;
 
@@ -341,6 +341,7 @@ internal sealed partial class DomBindings
         _events.Clear();
         _linkTasks.Clear();
         _requestTasks.Clear();
+        _windowMessages.Clear();
         Page.Requests?.CancelAll();
         _awaitsLoad = false;
         _idle.Clear();
@@ -386,7 +387,7 @@ internal sealed partial class DomBindings
         Page.Requests?.CheckTimes();
         for (int requests = _requestTasks.Count; requests > 0 && IsRunnable && !(worked && Page.Now >= until); requests--)
         {
-            _requestTasks.Dequeue()();
+            _requestTasks.Dequeue().Run();
             worked = true;
         }
         for (int links = _linkTasks.Count; links > 0 && IsRunnable && !(worked && Page.Now >= until); links--)
@@ -551,14 +552,23 @@ internal sealed partial class DomBindings
     internal void Queue(ScriptExchange exchange)
     {
         if (IsRunnable)
-            _requestTasks.Enqueue(exchange.Deliver);
+            _requestTasks.Enqueue((exchange.Deliver, []));
     }
 
-    /// <summary>Leaves something a request came to for a task of its own.</summary>
-    internal void QueueTask(Action task)
+    /// <summary>
+    /// Whether as few tasks wait as requests may. What a script starts without end, and what can be refused or told at once,
+    /// asks for this before it leaves another one.
+    /// </summary>
+    internal bool HasRoomForTask => _requestTasks.Count < ScriptRequests.MaxWaiting;
+
+    /// <summary>
+    /// Leaves something for a task of its own. What the task holds that no script reaches otherwise is
+    /// <paramref name="held"/> (objects, strings, byte arrays), for the heap walk does not see into it.
+    /// </summary>
+    internal void QueueTask(Action task, params ReadOnlySpan<object?> held)
     {
         Heap.Allocate(Heap.ObjectBytes);
-        _requestTasks.Enqueue(task);
+        _requestTasks.Enqueue((task, HeldList.Of(held)));
     }
 
     /// <summary>Runs a task of the page's own.</summary>
@@ -616,6 +626,10 @@ internal sealed partial class DomBindings
         TraceUtilities(tracer);
         TraceEvents(tracer);
         TracePerformance(tracer);
+        TraceChained(tracer);
+        tracer.Add((long)_requestTasks.Count * Heap.ObjectBytes);
+        foreach ((_, object?[] held) in _requestTasks)
+            HeldList.Trace(tracer, held);
     }
 
     // queueMicrotask's job: an exception in it is reported, and the jobs after it still run.

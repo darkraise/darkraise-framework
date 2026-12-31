@@ -27,6 +27,14 @@ internal sealed partial class DomBindings
         AddXhr();
     }
 
+    // A data: address is as long as a script likes.
+    internal static void TraceAddress(HeapTracer tracer, WebAddress? address)
+    {
+        tracer.VisitReference(address?.Path);
+        tracer.VisitReference(address?.Query);
+        tracer.VisitReference(address?.Fragment);
+    }
+
     private void AddRequest()
     {
         JsObject p = _requestPrototype = new JsObject(Realm.ObjectPrototype);
@@ -74,7 +82,7 @@ internal sealed partial class DomBindings
                 if (request.Body?.IsUnusable == true)
                     throw JsException.Type("Failed to execute 'clone' on 'Request': Request body is already used");
                 DomRequest clone = CopyOf(request, _requestPrototype, HeadersGuard.Request);
-                clone.Headers.List.AddRange(request.Headers.List);
+                clone.Headers.Take(request.Headers.List);
                 clone.Headers.Guard = request.Headers.Guard;
                 clone.Body = request.Body?.Clone();
                 clone.Followed = SignalOf(request);
@@ -299,7 +307,7 @@ internal sealed partial class DomBindings
                     StatusText = response.StatusText,
                     Body = response.Body?.Clone(),
                 };
-                clone.Headers.List.AddRange(response.Headers.List);
+                clone.Headers.Take(response.Headers.List);
                 return clone.AsValue();
             }
         );

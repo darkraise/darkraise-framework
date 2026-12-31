@@ -151,7 +151,10 @@ internal sealed partial class DomBindings
                 );
             required = WebOrigin.Of(address.ToString());
         }
-        Page.Post(window, Pack(arguments[0], PortsIn(transfer, Refusal), Refusal), required);
+        PortMessage message = Pack(arguments[0], PortsIn(transfer, Refusal), Refusal);
+        Page.Post(window, message, required);
+        if (message.Place is null)
+            message.Drop();
         return JsValue.Undefined;
     }
 
@@ -163,16 +166,23 @@ internal sealed partial class DomBindings
             return true;
         if (!_windowMessages.Take(message, this))
             return false;
-        _requestTasks.Enqueue(() =>
+        QueueTask(() =>
         {
-            if (!_windowMessages.TryTake(out PortMessage? message) || !Hears(null, "message"))
+            if (!_windowMessages.TryTake(out PortMessage? message))
                 return;
+            if (!Hears(null, "message"))
+            {
+                message.Drop();
+                return;
+            }
             (JsValue Value, JsValue Source, JsValue Ports)? made = null;
             RunTask(() =>
             {
                 (JsValue data, JsValue ports) = Unpack(message);
                 made = (data, WindowOf(source), ports);
             });
+            if (made is null)
+                message.Drop();
             if (made is { } given && IsRunnable)
                 Fire(
                     null,

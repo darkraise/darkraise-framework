@@ -3623,7 +3623,9 @@ internal sealed class HtmlTreeBuilder
     private HtmlElement NewElement(string tagName)
     {
         _nodeCount++;
-        return _document.CreateElement(tagName);
+        HtmlElement element = _document.CreateElement(tagName);
+        element.IsReadWithoutScripts = tagName == "noscript" && !_options.RunsScripts;
+        return element;
     }
 
     private HtmlTextNode NewText(string text, HtmlToken? from = null)

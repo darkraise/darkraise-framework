@@ -41,6 +41,12 @@ public class HtmlElement : HtmlNode
     /// <summary>The namespace and name of an element that is neither HTML's nor SVG's, or null.</summary>
     internal ForeignName? Foreign { get; private init; }
 
+    /// <summary>
+    /// Whether it is a <c>noscript</c> that was read where no scripts run, so that its content is markup like any other's. A
+    /// clone is one too.
+    /// </summary>
+    internal bool IsReadWithoutScripts { get; set; }
+
     /// <summary>The web runtime's own marks on this element; the DOM never reads them and a clone has none.</summary>
     internal byte RuntimeFlags;
 
@@ -493,6 +499,7 @@ public class HtmlElement : HtmlNode
     private HtmlElement CloneShallow()
     {
         var clone = Foreign is null ? new HtmlElement(LocalName) { IsSvg = IsSvg, IsMathMl = IsMathMl } : InNamespace(Foreign);
+        clone.IsReadWithoutScripts = IsReadWithoutScripts;
         foreach (var attr in _attributes.Values)
         {
             clone.SetAttribute(attr.Name, attr.Value);
@@ -514,4 +521,12 @@ public class HtmlElement : HtmlNode
 }
 
 /// <summary>The name of an element outside HTML and SVG: its namespace, null for none, and its name with its prefix.</summary>
-internal sealed record ForeignName(string? Namespace, string QualifiedName);
+internal sealed record ForeignName(string? Namespace, string QualifiedName)
+{
+    /// <summary>Whether a colon in the name is a letter like any other, as <c>createElement</c> has it.</summary>
+    public bool HasNoPrefix { get; init; }
+
+    public string? Prefix => HasNoPrefix || QualifiedName.IndexOf(':') is not (> 0 and var colon) ? null : QualifiedName[..colon];
+
+    public string LocalName => HasNoPrefix ? QualifiedName : QualifiedName[(QualifiedName.IndexOf(':') + 1)..];
+}

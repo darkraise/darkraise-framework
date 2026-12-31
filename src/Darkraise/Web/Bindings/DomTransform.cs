@@ -51,7 +51,7 @@ internal sealed class DomTransform : JsObject
         _transformer = transformer;
         Writable.Start(new Sink(this), started);
         Readable.Prepare(new Source(this));
-        _dom.After(started, _ => Readable.Started(), Readable.Fail, Readable);
+        _dom.After(started, _ => Readable.Started(), Readable.Fail, this);
     }
 
     /// <summary>Gives a chunk to the readable side.</summary>
@@ -136,7 +136,12 @@ internal sealed class DomTransform : JsObject
     }
 
     // One of the two sides ends, or both: only the first asks the transformer.
-    private JsPromise Finish(Func<Transformer, JsPromise?> act, Action<JsPromise> done, Action<JsValue> failed)
+    private JsPromise Finish(
+        Func<Transformer, JsPromise?> act,
+        Action<JsPromise> done,
+        Action<JsValue> failed,
+        JsValue reason = default
+    )
     {
         if (_finish is { } pending)
             return pending;
@@ -151,7 +156,8 @@ internal sealed class DomTransform : JsObject
                 failed(error);
                 Realm.RejectPromise(finish, error);
             },
-            this
+            this,
+            reason.Ref
         );
         return finish;
     }
@@ -183,7 +189,9 @@ internal sealed class DomTransform : JsObject
                         stream.Realm.ResolvePromise(written, JsValue.Undefined);
                 },
                 static _ => { },
-                written
+                stream,
+                written,
+                chunk.Ref
             );
             return written;
         }
@@ -211,7 +219,8 @@ internal sealed class DomTransform : JsObject
                         stream.Readable.Fail(reason);
                     stream.Settle(finish, hasFailed, stream.Readable.Error);
                 },
-                stream.Readable.Fail
+                stream.Readable.Fail,
+                reason
             );
 
         public override void Trace(HeapTracer tracer) => tracer.Visit(stream);
@@ -230,6 +239,7 @@ internal sealed class DomTransform : JsObject
                     stream.Fail(error);
                     stream.Realm.RejectPromise(written, error);
                 },
+                stream,
                 written
             );
             return written;
@@ -254,7 +264,8 @@ internal sealed class DomTransform : JsObject
                         stream.FailWritable(reason);
                     stream.Settle(finish, hasFailed, stream.Writable.Error);
                 },
-                stream.FailWritable
+                stream.FailWritable,
+                reason
             );
 
         public override void Trace(HeapTracer tracer) => tracer.Visit(stream);

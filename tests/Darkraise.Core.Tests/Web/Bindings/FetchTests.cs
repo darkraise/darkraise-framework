@@ -1,4 +1,5 @@
 using System.Text;
+using Darkraise.Scripting;
 using Darkraise.Tests.Web.Page;
 using Darkraise.Web;
 using Darkraise.Web.Networking;
@@ -441,5 +442,41 @@ public sealed class FetchTests
                 "[typeof fetch, typeof Request, typeof Response, typeof Headers, typeof navigator.sendBeacon, navigator.onLine].join()"
             )
         );
+    }
+
+    [Theory]
+    [InlineData(
+        "try { for (let i = 0; ; i++) { n = i; h.append('a' + i, ''); } } catch (e) { r = `${e.name}: ${e.message} at ${n}`; }"
+    )]
+    [InlineData(
+        "n = 4096; try { new Headers(Array.from({ length: 4097 }, (_, i) => ['a' + i, ''])); } catch (e) { r = `${e.name}: ${e.message} at ${n}`; }"
+    )]
+    public void A_list_of_headers_has_a_largest_number(string script)
+    {
+        using NetworkPage page = new FakeNetwork().OpenHtml("<script></script>");
+        page.Run("let n, r; const h = new Headers(); " + script);
+        Assert.Equal("RangeError: More than 4096 headers at 4096", page.Eval("r"));
+    }
+
+    // Each names, copies or walks some thousand headers, which takes its part of the task's time or memory.
+    [Theory]
+    [InlineData("const h = new Headers(); for (let i = 0; i < 4000; i++) h.append('a' + i, '')", ScriptErrorKind.Timeout)]
+    [InlineData("for (const [k] of many.headers) k", null)]
+    [InlineData("for (let i = 0; i < 100; i++) many.clone()", ScriptErrorKind.Limit)]
+    [InlineData("for (let i = 0; i < 100; i++) asked.clone()", ScriptErrorKind.Limit)]
+    public void Long_lists_of_headers_take_time_and_memory(string script, ScriptErrorKind? expected)
+    {
+        var limits = new WebLimits
+        {
+            Scripts = new ScriptLimits { MaxTaskAllocation = 8_000_000, TaskTimeout = TimeSpan.FromSeconds(1) },
+        };
+        using NetworkPage page = new FakeNetwork().Html("https://site.test/", "<script></script>").Page(limits: limits);
+        page.Load(new WebNavigation { Address = "https://site.test/" });
+        page.Run(
+            "const list = Array.from({ length: 4000 }, (_, i) => ['a' + i, '']); const many = new Response('', { headers: list }); const asked = new Request('/', { headers: list });"
+        );
+        // Two steps of the clock for a thousand checks: a list of some thousand is walked in much fewer.
+        page.Host.AdvancePerCheck = TimeSpan.FromMilliseconds(2);
+        Assert.Equal(expected, page.View.Dom!.Engine.Evaluate(script).Error?.Kind);
     }
 }

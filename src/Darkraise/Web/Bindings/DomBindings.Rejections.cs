@@ -31,7 +31,7 @@ internal sealed partial class DomBindings
     }
 
     private void QueueRejection(string type, JsPromise promise, bool cancelable, ScriptError? error) =>
-        _requestTasks.Enqueue(() =>
+        QueueTask(() =>
         {
             if (error is not null && promise.IsHandled)
                 return;

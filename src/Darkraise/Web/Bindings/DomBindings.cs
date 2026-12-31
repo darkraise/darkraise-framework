@@ -233,7 +233,11 @@ internal sealed partial class DomBindings
         TraceLookups(tracer);
         TraceFiles(tracer);
         if (Page.Requests is { } requests)
+        {
             tracer.Add(requests.HeldBytes);
+            foreach (IScriptExchangeClient client in requests.Waiting)
+                tracer.Visit(client as HeapItem);
+        }
         tracer.Visit(_selectionObject);
         tracer.Visit(_localStorage);
         tracer.Visit(_sessionStorage);
@@ -254,6 +258,9 @@ internal sealed partial class DomBindings
                 tracer.Visit(wrapper);
             if (node.ParentNode is { } parent && tracer.FirstVisit(parent))
                 pending.Push(parent);
+            // A node keeps the document it was made in, also once it was taken out.
+            if (node.OwnerDocument is { Inert: not null } document && tracer.FirstVisit(document))
+                pending.Push(document);
             for (HtmlNode? child = node.FirstChild; child is not null; child = child.NextSibling)
                 if (tracer.FirstVisit(child))
                     pending.Push(child);

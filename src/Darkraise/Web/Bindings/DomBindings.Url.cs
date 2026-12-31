@@ -126,7 +126,7 @@ internal sealed partial class DomBindings
     private static DomUrl UrlThis(JsValue self) => self.ObjectOrNull as DomUrl ?? throw JsException.Type("Illegal invocation");
 
     // A text whose lone surrogates are replaced (Web IDL's USVString).
-    private static string WellFormed(Realm realm, JsValue value) => FormSubmissionEntries.WellFormed(Text(realm, value));
+    internal static string WellFormed(Realm realm, JsValue value) => FormSubmissionEntries.WellFormed(Text(realm, value));
 
     private void AddSearchParams()
     {

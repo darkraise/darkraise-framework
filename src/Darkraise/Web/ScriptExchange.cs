@@ -105,6 +105,9 @@ internal sealed class ScriptExchange
 
     public bool OutlivesPage { get; }
 
+    /// <summary>Gets the client while it is held, which is for as long as it waits for something.</summary>
+    public IScriptExchangeClient? Waiting => _waiting;
+
     /// <summary>Whether its client is told how much is sent and has arrived.</summary>
     public bool TellsProgress { get; init; }
 

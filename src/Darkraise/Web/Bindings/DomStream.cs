@@ -23,7 +23,7 @@ internal abstract class StreamSource
 }
 
 /// <summary>Who waits for the next chunk of a stream.</summary>
-internal abstract class ReadRequest
+internal abstract class ReadRequest() : HeapItem(Heap.ObjectBytes)
 {
     public abstract void Chunk(JsValue chunk);
 
@@ -31,7 +31,7 @@ internal abstract class ReadRequest
 
     public abstract void Fail(JsValue error);
 
-    public abstract void Trace(HeapTracer tracer);
+    internal override void Trace(HeapTracer tracer) => tracer.Add(Heap.ObjectBytes);
 }
 
 /// <summary>A readable stream with its default controller (Streams §4).</summary>
@@ -196,7 +196,6 @@ internal class DomStream : JsObject
 
     protected void Wait(ReadRequest request)
     {
-        Heap.Allocate(Heap.ObjectBytes);
         Reader!.Requests.Enqueue(request);
         PullIfNeeded();
     }
@@ -253,7 +252,6 @@ internal class DomStream : JsObject
 
     protected void End()
     {
-        Interpreter.EnsureStack();
         State = StreamState.Closed;
         Forget();
         if (Reader is not { } reader)
@@ -346,10 +344,7 @@ internal class DomStreamReader(JsObject prototype, DomStream stream, JsPromise c
         tracer.Visit(Stream);
         tracer.Visit(Closed);
         foreach (ReadRequest request in Requests)
-        {
-            tracer.Add(Heap.ObjectBytes);
-            request.Trace(tracer);
-        }
+            tracer.Visit(request);
     }
 }
 
@@ -414,8 +409,11 @@ internal sealed class ScriptSource(
     }
 }
 
-/// <summary>One stream read into two (ReadableStreamDefaultTee).</summary>
-internal sealed class StreamTee
+/// <summary>
+/// One stream read into two (ReadableStreamDefaultTee). A branch may be split again without end, so what goes from one to the
+/// next takes the way of <see cref="DomBindings.Chain"/>.
+/// </summary>
+internal sealed class StreamTee : HeapItem
 {
     private readonly DomBindings _dom;
     private readonly DomStreamReader _reader;
@@ -429,6 +427,7 @@ internal sealed class StreamTee
 
     /// <summary>Splits a stream that nobody reads; with <paramref name="copies"/> the second branch has bytes of its own.</summary>
     public StreamTee(DomBindings dom, DomStream stream, bool copies)
+        : base(2 * Heap.ObjectBytes)
     {
         (_dom, _copies) = (dom, copies);
         _reader = dom.ReaderOf(stream);
@@ -446,11 +445,23 @@ internal sealed class StreamTee
                     branch.Fail(error);
                 Settle();
             },
-            _reader
+            this
         );
     }
 
     public (DomStream First, DomStream Second) Branches => (_branches[0], _branches[1]);
+
+    internal override void Trace(HeapTracer tracer)
+    {
+        tracer.Add(2 * Heap.ObjectBytes);
+        tracer.Visit(_reader);
+        tracer.Visit(_canceled);
+        for (int i = 0; i < 2; i++)
+        {
+            tracer.Visit(_branches[i]);
+            tracer.Visit(_reasons[i]);
+        }
+    }
 
     private void Settle()
     {
@@ -466,29 +477,58 @@ internal sealed class StreamTee
             return;
         }
         _isReading = true;
-        _reader.Stream!.Read(new Request(this));
+        _dom.Chain(
+            () =>
+            {
+                try
+                {
+                    _reader.Stream!.Read(new Request(this));
+                }
+                catch (JsException e)
+                {
+                    foreach (DomStream branch in _branches)
+                        branch.Fail(_dom.Realm.Materialize(e));
+                }
+            },
+            this
+        );
     }
 
     private JsPromise Cancel(int branch, JsValue reason)
     {
         (_isCanceled[branch], _reasons[branch]) = (true, reason);
         if (_isCanceled[0] && _isCanceled[1])
-            _dom.Realm.ResolvePromise(
-                _canceled,
-                _reader.Stream!.Cancel(new JsArray(_dom.Realm.ArrayPrototype, [_reasons[0], _reasons[1]]).AsValue())
+            _dom.Chain(
+                () =>
+                    _dom.Realm.ResolvePromise(
+                        _canceled,
+                        _reader.Stream!.Cancel(new JsArray(_dom.Realm.ArrayPrototype, [_reasons[0], _reasons[1]]).AsValue())
+                    ),
+                this
             );
         return _canceled;
     }
 
-    private void Trace(HeapTracer tracer)
+    private void Close()
     {
-        tracer.Visit(_reader);
-        tracer.Visit(_canceled);
         for (int i = 0; i < 2; i++)
-        {
-            tracer.Visit(_branches[i]);
-            tracer.Visit(_reasons[i]);
-        }
+            if (!_isCanceled[i])
+                _branches[i].Close();
+        Settle();
+    }
+
+    private void Give(JsValue chunk)
+    {
+        _readsAgain = false;
+        JsValue second = chunk;
+        if (_copies && chunk.ObjectOrNull is JsTypedArray bytes)
+            second = DomBindings.NewBytes(_dom.Realm, DomBindings.Copy(bytes.Bytes)).AsValue();
+        for (int i = 0; i < 2; i++)
+            if (!_isCanceled[i])
+                _branches[i].Enqueue(i == 0 ? chunk : second);
+        _isReading = false;
+        if (_readsAgain)
+            Pull();
     }
 
     private sealed class Branch(StreamTee tee, int index) : StreamSource
@@ -501,44 +541,51 @@ internal sealed class StreamTee
 
         public override JsPromise? Cancel(JsValue reason) => tee.Cancel(index, reason);
 
-        public override void Trace(HeapTracer tracer) => tee.Trace(tracer);
+        public override void Trace(HeapTracer tracer) => tracer.Visit(tee);
     }
 
     private sealed class Request(StreamTee tee) : ReadRequest
     {
         // In a microtask, so that a branch's error is seen before a chunk that came with it.
-        public override void Chunk(JsValue chunk) =>
-            tee._dom.After(
-                null,
-                _ =>
-                {
-                    tee._readsAgain = false;
-                    JsValue second = chunk;
-                    if (tee._copies && chunk.ObjectOrNull is JsTypedArray bytes)
-                        second = DomBindings.NewBytes(tee._dom.Realm, DomBindings.Copy(bytes.Bytes)).AsValue();
-                    for (int i = 0; i < 2; i++)
-                        if (!tee._isCanceled[i])
-                            tee._branches[i].Enqueue(i == 0 ? chunk : second);
-                    tee._isReading = false;
-                    if (tee._readsAgain)
-                        tee.Pull();
-                },
-                static _ => { },
-                chunk.ObjectOrNull
-            );
+        public override void Chunk(JsValue chunk) => tee._dom.After(null, _ => tee.Give(chunk), static _ => { }, tee, chunk.Ref);
 
         public override void Close()
         {
             tee._isReading = false;
-            for (int i = 0; i < 2; i++)
-                if (!tee._isCanceled[i])
-                    tee._branches[i].Close();
-            tee.Settle();
+            tee._dom.Chain(tee.Close, tee);
         }
 
         public override void Fail(JsValue error) => tee._isReading = false;
 
-        public override void Trace(HeapTracer tracer) => tee.Trace(tracer);
+        internal override void Trace(HeapTracer tracer)
+        {
+            base.Trace(tracer);
+            tracer.Visit(tee);
+        }
+    }
+}
+
+/// <summary>What a step that waits holds, for the heap walk: strings, objects of scripts and other counted things, bytes.</summary>
+internal static class HeldList
+{
+    /// <summary>Counts and keeps what is held.</summary>
+    public static object?[] Of(ReadOnlySpan<object?> held)
+    {
+        if (held.IsEmpty)
+            return [];
+        Heap.Allocate(Heap.HeaderBytes + (long)held.Length * IntPtr.Size);
+        return held.ToArray();
+    }
+
+    public static void Trace(HeapTracer tracer, object?[] held)
+    {
+        if (held.Length > 0 && tracer.FirstVisit(held))
+            tracer.Add(Heap.HeaderBytes + (long)held.Length * IntPtr.Size);
+        foreach (object? one in held)
+            if (one is byte[] bytes)
+                DomBindings.TraceBytes(tracer, bytes);
+            else
+                tracer.VisitReference(one);
     }
 }
 
@@ -546,9 +593,9 @@ internal sealed class StreamTee
 internal sealed class PromiseStep : JsFunction
 {
     private readonly Action<JsValue> _run;
-    private readonly JsObject? _held;
+    private readonly object?[] _held;
 
-    public PromiseStep(Realm realm, Action<JsValue> run, JsObject? held)
+    public PromiseStep(Realm realm, Action<JsValue> run, object?[] held)
         : base(realm, realm.FunctionPrototype) => (_run, _held) = (run, held);
 
     public override bool IsConstructor => false;
@@ -565,6 +612,6 @@ internal sealed class PromiseStep : JsFunction
     internal override void Trace(HeapTracer tracer)
     {
         base.Trace(tracer);
-        tracer.Visit(_held);
+        HeldList.Trace(tracer, _held);
     }
 }

@@ -356,4 +356,37 @@ public sealed class XhrTests
                 "const x = new XMLHttpRequest(); x.onload = () => console.log(String(x.responseXML)); x.open('GET', 'api'); x.overrideMimeType('text/xml'); x.send()"
             )
         );
+
+    // The text of a body is made first of all: what it does to the request counts as if done before.
+    [Theory]
+    [InlineData("x.send({ toString() { x.open('POST', 'api?2'); return 'b'; } });", "https://site.test/dir/api?2 b")]
+    [InlineData(
+        "try { x.send({ toString() { x.send('a'); return 'b'; } }); } catch (e) { console.log(e.name); }",
+        "InvalidStateError|https://site.test/dir/api a"
+    )]
+    [InlineData(
+        "x.open('GET', 'api'); x.send({ toString() { console.log('text'); return 'b'; } });",
+        "text|https://site.test/dir/api "
+    )]
+    public void A_body_that_changes_its_own_request_leaves_one_request(string script, string expected)
+    {
+        FakeNetwork network = Network();
+        string log = LogOf($"const x = new XMLHttpRequest(); x.open('POST', 'api'); {script}", network);
+        IEnumerable<string> sent = network
+            .Requests.Skip(1)
+            .Select(request => $"{request.Address} {Encoding.UTF8.GetString((request.Body ?? default).Span)}");
+        Assert.Equal(expected, string.Join('|', new[] { log }.Where(text => text.Length > 0).Concat(sent)));
+    }
+
+    [Fact]
+    public void Scripts_hear_of_changes_in_the_xml_of_an_answer() =>
+        Assert.Equal(
+            "1 2|seen 1",
+            LogOf(
+                "const x = new XMLHttpRequest(); x.open('GET', 'api'); x.onload = () => { const d = x.responseXML, l = d.getElementsByTagName('a'), n = l.length;"
+                    + " new MutationObserver(r => console.log('seen', r.length)).observe(d, { childList: true, subtree: true });"
+                    + " d.documentElement.append(d.createElement('a')); console.log(n, l.length); }; x.send();",
+                new FakeNetwork().Give(Api, "text/xml", "<r><a/></r>")
+            )
+        );
 }

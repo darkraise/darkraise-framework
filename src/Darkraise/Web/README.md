@@ -485,7 +485,9 @@ element is on the page asks `DomBindings.IsInPage`, not whether its root is a do
 without a document type definition, 5,000 elements deep at most, and what is not well-formed gives a `parsererror` element, as in
 Chrome; processing instructions and the document type are left out. `XMLSerializer` and the `innerHTML` of an XML document
 write XML (`XmlMarkup`). Addresses in such a document are resolved against the page's, and setting `innerHTML` in an XML
-document parses HTML.
+document parses HTML. A `noscript` that was read there, or in the content of a template, has markup in it, so its text is written
+escaped, as the text of a `style` or a `script` of a drawing is: written and read again, markup has no element that it had not
+before. A click or a form there leads nowhere.
 
 **`document.write`** (`DomBindings.Writing.cs`): the parser has read the whole document before its first script runs, so what a
 classic script of the markup writes is put in behind that script: at once when every element it began has ended (`WrittenMarkup`), so
@@ -569,7 +571,8 @@ entry of another document asks the host for it. Going past either end does nothi
 task of its own, once that has an `onmessage` or was started. A port that is named to go along with a message belongs to the window that gets
 it, with the messages that wait for it. Of an `ArrayBuffer` named so a copy goes, and the sender keeps its own; no other object can be named.
 What waits counts to the page's heap, with what waits in the ports that a message has with it; from another page at most 1,000 messages or 64 MiB wait at a port.
-Ports lie at most 16 deep in the messages of other ports, and never in themselves: such a message is left out.
+Ports lie at most 16 deep in the messages of other ports, and never in themselves: such a message is left out. A message that arrives
+nowhere closes the ports it had, so that their other ends keep nothing of it.
 
 `URL` and `URLSearchParams` read addresses as links do (`WebAddress`). `AbortSignal` has
 `abort`, `any` and `timeout`, and a listener takes a `signal`.
@@ -832,7 +835,12 @@ page's own origin only. A `blob:` address answers a `Range` header with a 206 (`
 **Streams** (`DomStream`, `DomByteStream`, `DomWritable`, `DomTransform`, `DomPipe`) are the Streams standard's, with byte
 streams, `pipeTo`, `pipeThrough`, `TextDecoderStream`, `TextEncoderStream`, `CompressionStream` and `DecompressionStream` (gzip,
 deflate and deflate-raw). A body and `Blob.stream()` are byte streams. A buffer that is handed over is not detached, because the
-engine has no detaching.
+engine has no detaching. A script can lead one stream or signal into the next without end, so what goes from one to the next takes
+the way of `DomBindings.Chain`: a few steps call each other, the rest wait for their turn, and no chain is too long for the stack.
+
+**What waits** for a promise (`DomBindings.After`) or for a task (`DomBindings.QueueTask`) is a closure, which the heap walk does not
+see into: what it holds of a script is named beside it and counts for the scripts' memory. What a script can start without end
+asks `HasRoomForTask` first, which has the number of the requests that may wait. A list of headers has at most 4,096.
 
 Not there: HTTP sign-in of a page (a 401 is shown, and a name and password in an address are dropped).
 
