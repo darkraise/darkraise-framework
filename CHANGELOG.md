@@ -1647,6 +1647,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A copy of a layer keeps to 512 characters: the end of a long name is cut before " copy".
 - Media: `MediaWriter` leaves out sound packets of which nothing is heard, as an Ogg or a Matroska file can tell of its last ones, in MP4 files and, unless they are Opus, in transport streams, because these cannot tell it. `StreamPackager` leaves them out too.
 - Media: whether a fragment of an MP4 file has reached `FragmentDuration` is measured to the time when the next key picture is decoded, no longer with how long the last picture is shown. At an uneven rate that can move the start of a fragment.
+- With .NET 11, a file in a ZIP archive whose content does not have the checksum that the archive tells is damaged: an EPUB, a
+  zipped FictionBook and a `.dfp` with such a file were read without a word.
 
 ### Removed
 
@@ -2223,6 +2225,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Audio tags: `AudioTagFile.Read`, `Write` and `Save` of a long Ogg file, such as a radio recording of several files behind each other, no longer read all of its sound without a limit.
 - Media: a copy of an Ogg file whose last page ends more than one packet early ends where the source does, in every container and in a streaming package. The packets that are not heard were played, and copies to Ogg and MP4 also played the part that is cut off the packet before them.
 - Media: the samples of a fragment or of a segment of a streaming package add up to the start of the next one, also when pictures come out of order at an uneven rate.
+- With .NET 11, a picture or data in base64 whose last letter tells more bits than its bytes need ("QR==" for "QQ==") was
+  refused: pictures of FictionBook files, data URIs of glTF files and web pages, covers in Vorbis comments. They are read as
+  before, and such pictures in SVG files, which were always left out, are drawn too.
+- With .NET 11, an EPUB, a zipped FictionBook or a `.dfp` with an entry that says to be encrypted ended in a
+  `NotSupportedException` or an `ArgumentException`. It is refused as damaged.
 
 ### Darkraise.Win32UI — 1.0 polish
 
