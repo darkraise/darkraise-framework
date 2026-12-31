@@ -652,6 +652,62 @@ public sealed class DdsCodecTests
         AssertIdentifyThrows<ImageLimitExceededException>(file, new DecodeLimits { MaxInputBytes = file.Length - 1 });
     }
 
+    private static readonly DecodeLimits Unlimited = new()
+    {
+        MaxWidth = int.MaxValue,
+        MaxHeight = int.MaxValue,
+        MaxPixels = long.MaxValue,
+        MaxDecompressedBytes = long.MaxValue,
+        MaxInputBytes = long.MaxValue,
+    };
+
+    [Theory]
+    [InlineData(71, 1, int.MaxValue)]
+    [InlineData(71, 1, int.MaxValue - 3)]
+    [InlineData(71, int.MaxValue, 1)]
+    [InlineData(71, int.MaxValue, int.MaxValue)]
+    [InlineData(2, int.MaxValue, int.MaxValue)]
+    public void A_size_near_the_largest_int_does_not_pass_as_a_small_one(uint dxgi, int width, int height) =>
+        AssertIdentifyThrows<MalformedFileException>(DdsFixture.Dx10(dxgi, width, height, new byte[128]), Unlimited, "truncated");
+
+    [Theory]
+    [InlineData(71, 8 / 4)]
+    [InlineData(2, 16)]
+    [InlineData(54, 2)]
+    public void A_row_that_no_array_holds_is_a_limit(uint dxgi, int bytesPerPixelRow)
+    {
+        const int Width = 1 << 28;
+        using var source = new HeaderThenZeros(DdsFixture.Dx10(dxgi, Width, 1, []), (long)Width * bytesPerPixelRow);
+
+        Assert.Equal(Width, Codec.Identify(source, Unlimited, CancellationToken.None).Width);
+        Assert.Throws<ImageLimitExceededException>(() =>
+            Codec.Decode(source, new DecodeRequest { Limits = Unlimited }, new NullSink(), CancellationToken.None)
+        );
+    }
+
+    private sealed class NullSink : IPixelSink
+    {
+        public void Begin(ImageHeader header) { }
+
+        public void WriteRows(int plane, int y, int rows, ReadOnlySpan<byte> pixels, int stride) { }
+    }
+
+    private sealed class HeaderThenZeros(byte[] header, long payload) : IByteSource
+    {
+        public long Length => header.Length + payload;
+
+        public int ReadAt(long offset, Span<byte> buffer)
+        {
+            int count = (int)Math.Clamp(Length - offset, 0, buffer.Length);
+            buffer[..count].Clear();
+            if (offset < header.Length)
+                header.AsSpan((int)offset, Math.Min(count, header.Length - (int)offset)).CopyTo(buffer);
+            return count;
+        }
+
+        public void Dispose() { }
+    }
+
     [Fact]
     public void Limits_refuse_too_many_sub_images()
     {
