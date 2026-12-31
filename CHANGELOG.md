@@ -738,6 +738,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Either throws an `AutomationException` that says why when it cannot read, where an empty answer means no text.
   - `OcrText` gains `Mode` (`Contains`, `WholeWords`, `Regex` with a limit of one second) and `Exact`.
   - `OcrFinder.Find` and `FindAll` also take a picture (`ImageData`) and its place on the screen.
+- `ArchiveFile.Open`, `OpenEntry` and `ReadEntry`, `KindleBook.Open`, `ComicBook.Open` and `ReadPage`, `DjvuDocument.Open`,
+  `GetOutline` and `GetMetadata`, `DjvuPage.GetText` and `GetLinks`, `DjvuBook`, `OfficeFile`, and `Open` and `Save` of
+  `Workbook`, `WordDocument` and `SlideShow` take a `CancellationToken` as their last parameter. The token of `OpenEntry` also
+  ends the reading of the stream it gives.
+- `GraphicsLimits.MaxMeshPixels` bounds what the triangles of a `MeshPaint` may cover in one drawing: 2^32 pixels unless set.
 
 ### Changed
 
@@ -1527,6 +1532,73 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the exception's message.
 - `ZlibChunkStream.Decompress` and `PkgEntryExtractor.Extract` throw `ResFormatException` for a declared size above
   1,032 times the entry's stored bytes, where they allocated it and then threw `InvalidDataException`.
+- DDS: an image of more than 536 million pixels is refused with an `ArgumentException`, not an `OverflowException`.
+- `IImageCodec.DecodeFrames` crops each frame to `DecodeRequest.Region` in every codec: DDS, BMP, JPEG, TGA, PNM and QOI delivered
+  it whole. A region that misses a DDS sub-image, a small mip level for example, is refused as a TIFF page is.
+- Every codec called directly refuses a `DecodeRequest` that carries both `Region` and `TargetSize` with an `ArgumentException`,
+  as `CodecRegistry`, JPEG and JPEG 2000 did; most ignored the target size.
+- AVIF: an animation of more than 65,535 pixels a side is refused with an `ArgumentException`; it was written as a file nobody can
+  read.
+- JPEG 2000: a `TileSize` far larger than the picture no longer overflows or ignores the compression ratio. A JP2 file whose
+  codestream passes 2 GiB is refused with an `ArgumentException` that names the bare codestream as the way out, not an
+  `IOException`.
+- **Imaging, recovery:** `DocumentManager.CloseAsync` deletes the closed document's autosaved recovery data, so work given up on
+  purpose is no longer offered at the next start. A document still open when the engine is disposed keeps it.
+- **Imaging, export:** a `ResizeOnExport` value that is not a finite number above 0 throws `ArgumentOutOfRangeException`, and a
+  resized picture over `DocumentLimits` throws `DocumentLimitException`. Such values gave a 1x1 picture or an `OverflowException`
+  before.
+- `Hyphenator.For` finds the region of a tag wherever it stands: `en-GB-oxendict` and `en-Latn-AU` get the British patterns, where
+  they got the American ones.
+- `GlyphPainter` throws `MalformedFileException` for a bitmap glyph whose picture is no picture, where it threw
+  `UnsupportedFormatException`; an SVG drawing leaves such a glyph out.
+- Video: a negative `VideoDecodeOptions.Threads` is refused with an `ArgumentOutOfRangeException`, as in `VideoEncoderOptions`;
+  before it counted as 0.
+- Streaming: `StreamPackager` begins a package at 0 with the first video or sound of its sources. A piece of a longer recording,
+  which keeps its old times in Matroska files and MP4 files in fragments, got a first segment as long as all that was before it.
+- Streaming: `StreamPackage.LeftOut` also has the chosen tracks in which there is nothing; `MediaTranscoder.WriteLadder` tells
+  them too.
+- Transcoding: video that does not tell its colours is converted to `VideoEncoderOptions.Color` when that is set, from BT.709 for
+  720 rows or more and else BT.601; before its samples only got another name.
+- `VorbisEncoderOptions.Quality` outside 0 to 1, or NaN, throws an `ArgumentOutOfRangeException` when the encoder is made. It was
+  taken as 0 or 1 before, and NaN made a large file.
+- `Loudness.Measure` (and `AudioEdits.Normalize`) weigh clips of 5, 7 and 8 channels as BS.1770-4 does: the channel for low
+  effects of 6.1 and 7.1 does not count, and the surround channels (the side ones of 6.1 and 7.1) count 1.41 times. A last block
+  of less than 400 ms no longer counts.
+- The packets of an Ogg file that was recorded from a running stream begin at the time 0, as those of a transport stream do;
+  `MediaReader.StartTime` tells what the file calls its start.
+- **Breaking:** the methods above have a new optional parameter: programs built against an earlier version must be built again,
+  and `workbook.Save` is no `Action<Stream>` any more (write `stream => workbook.Save(stream)`).
+- **Breaking:** `Workbook.Save` throws `InvalidOperationException` for a link or a note that is on no cell. It wrote `ref="0"`.
+- `BookFile.Open` ends for its token with any book but an EPUB; before, only with a FictionBook.
+- `ByteSource.FromFile` lets the file be deleted or replaced while it is open. The source goes on with the old bytes.
+- `EpubWriter.AddFile` and `AddChapter` throw an `ArgumentException` for a file name that the book already has (whatever the case
+  of its letters) or that leads out of the book. Before, they made a book that no reader opens.
+- `EpubWriter.AddChapter` makes an identifier from a `fileId` that XML does not allow or that is taken, and escapes the address of
+  the file; `EpubChapter.Id` says which identifier it is.
+- `EpubPackageOptions.MaxExpandedBytes` limits what an archive unpacks to, checked when it is opened, and no longer how much of an
+  open `EpubPackage` can be read. `ExpandedBytesRead` still counts every read.
+- `EpubPackage.OpenItem` and `ReadItem` throw `EpubParseException` instead of `InvalidDataException` for a file that is encrypted,
+  damaged or packed in an unknown way. What `OpenItem` returns still throws `InvalidDataException` for damage found while it is
+  read.
+- `EpubBook.ToPlainText` gives one line for each block of a page, keeps the characters it changed or dropped before (dashes,
+  quotation marks, numeric references) and leaves out scripts and styles.
+- `EpubTextFile.TextContent` and `EpubPackage.ReadText` read the encoding a file has. A text that is set is kept as UTF-8, and its
+  XML declaration is made to say so.
+- `PdfDocument.Open(IByteSource)` owns the source from the call on: it disposes it when the file cannot be opened, as
+  `ArchiveFile`, `DjvuDocument`, `KindleBook` and the Office documents do. `MediaReader`, `VideoReader` and
+  `AudioDecoderRegistry.Open` never dispose theirs, which their READMEs now say.
+- `PdfPageWriter.Dispose` no longer throws while a group is open, so an error or a cancellation inside the group reaches the
+  caller. The page stays open, and `PdfWriter.Finish` throws the `InvalidOperationException`.
+- `PdfWriter.Append` puts the title, the author and the other words of the options into the file's XMP metadata too. Metadata that
+  is damaged is left out then.
+- `PdfSignatureReport.LaterChanges` does not count a change of the document's XMP metadata any more, as it never counted one of
+  the `Info` dictionary: neither is shown.
+- `PdfPageWriter.AddLink` writes characters outside ASCII as percent signs and digits.
+- `PdfLimits.MaxDrawingWork` counts every pixel that a mesh's triangles cover, those under other triangles too.
+- A PDF file that is encrypted with AES of 128 bits and another cipher with a shorter key is refused with a
+  `MalformedFileException` when it is opened.
+- The lists of the PDF module (`Pages`, `GetAnnotations`, `GetSignatures`, a form's fields with their values, options and places,
+  a report's certificates) are read-only.
 
 ### Removed
 
@@ -1954,6 +2026,87 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   content and costs what it did.
 - `ModComparator.CompareModsAsync` no longer reports two `.dat` files as unchanged when either cannot be loaded (it
   does not decrypt, fails its checksum or is not ZL data): it compares their bytes.
+- DDS: with `DdsAlphaHandling.Premultiplied` the colour is multiplied by alpha before the mip levels are filtered, in
+  `DdsEncoder`, `DdsCodec` and `TextureEncoding.EncodeDds`, so generated levels are no longer too dark beside transparent pixels.
+  The levels of such files change; level 0, and every other alpha handling, does not.
+- `DecodeLimits.MaxInputBytes`: the documentation says that `CodecRegistry` enforces it and that a direct caller of a codec checks
+  the source's length.
+- AVIF: a sequence whose delays are all 0 is written with 1 ms for each and can be read again; it was refused as malformed unless
+  `LoopCount` was 1.
+- AVIF: `ImageInfo.Exif` and `ImageInfo.Xmp` of an animation are read from the file's meta box and count against
+  `MaxMetadataBytes`; a damaged box costs the metadata alone, with the warning `avif.metadata-ignored`.
+- JPEG XL: a frame delay longer than `TimeSpan` holds is `TimeSpan.MaxValue`, not a negative or short one.
+- WebP: an empty ICC, EXIF or XMP block is not written, and an empty chunk is read as none.
+- WebP: a lossless encode at effort 6 reacts to cancellation within its histogram clustering, which could take seconds.
+- PNG: rows too wide for a band of 256 to fit one buffer arrive in smaller bands (only with `MaxWidth` raised), and a single row
+  too wide for a buffer is an `ImageLimitExceededException`.
+- The upright copy of a turned picture keeps its ICC profile, so small previews of turned wide-gamut photographs have the right
+  colours.
+- The documentation of the GIF, BMP, ICO, CUR, TGA, PNM, QOI and DDS encoders says that `PixelBuffer.Orientation` is not written.
+- **Imaging, recovery:** a snapshot whose tile file is over 2 GB can be opened again.
+- **Imaging, save:** `DocumentManager.SaveAsync` streams the `.dfp` into the temporary file beside the target, so a file over 2 GB
+  can be saved.
+- **Imaging, export:** callers of `ExportService.EstimateSizeAsync` that ask the same question share the work, and each token ends
+  only its own wait.
+- **Imaging, engine:** a failed `EngineRuntime.Create` ends its worker threads and removes its scratch file; a scratch drive that
+  cannot take more reports `ScratchStorageException` and edits go on; freed tile memory is kept only within the memory budget; a
+  tile read while it is moved to the scratch file no longer fails.
+- **Imaging, serving:** `ImageServer` serves half and single float pictures with alpha.
+- **Imaging, metadata:** `MetadataScope.NoLocation` also removes location properties inside nested XMP structures.
+- **Imaging, textures:** `MipOptions.PreserveAlphaCoverage` leaves an even alpha as it is and scales alpha no more than the
+  coverage needs; `UvPainting.Dab`/`Stroke` with `wrap` paint strokes longer than the texture in full; `ChannelPacking` resizes a
+  map's channels independently of its alpha.
+- `TextBlock.BreakLines` with `LineOverflow.BreakClusters` no longer returns a line of several clusters that is wider than asked
+  when the cut makes the piece of a word wider: it takes as many clusters as fit.
+- `TextBlock`, `TextShaper` and vertical SVG text take time in proportion to the text when a style has a feature range for each of
+  many characters; it grew with the square of the length.
+- SVG text of many spans is laid out in time proportional to its length.
+- `FontCollection.MatchText` looks at its cancellation token for each character it searches and takes linear time over characters
+  that no font has.
+- `CollectionFont.Load` gives every thread the same face, also when several load it at once.
+- A path of 32,768 shapes on each other, or a multiple of it, is filled under the non-zero rule; it drew nothing.
+- `PathBuilder.ArcTo` with radii so large that the arc cannot be told from its chord adds a line, where it could add a whole turn
+  of the ellipse.
+- Video: a packet of HEVC that begins at a recovery point and names more pictures than any level holds is refused before gray ones
+  are made for them; such a packet could take hundreds of megabytes past `VideoLimits`.
+- Media: the `Duration` of an MP4 file in fragments is the time when its last picture has been shown, not when it has been
+  decoded; with H.264 and HEVC it was too short by some pictures.
+- Transcoding: with `MaxFrameRate` the last picture stays until the source ends, and a very high rate no longer leaves out nearly
+  all pictures.
+- `MediaReader.Duration` and `AudioTagFile` tell how long such an Ogg file plays, and not what its last page counts to.
+- `AudioTagFile` finds the sound of an MP3 file behind a second large ID3 tag, and up to 256 KiB behind the tags.
+- After an `AudioStream.Seek` that failed or was cancelled, `Read` goes on at `Position`; it gave other sound or silence before.
+- `Loudness.Measure` gives a finite loudness for clips of fewer than 3,364 samples a second, and `AudioEdits.Normalize` returns a
+  clip as it is when its loudness is no finite number.
+- `AudioEdits.SoundBounds` and `AudioEdits.Limit` take any padding and window, also `TimeSpan.MaxValue`.
+- `AudioClip.Read` throws `AudioLimitExceededException` when a stream has more samples than an array holds, and does not cut it
+  short. A stream of exactly `maxFrames` frames is read, and so is a shorter one of unknown length when `maxFrames` is below
+  48,000; before, both were refused. `long.MaxValue` stands for no cap.
+- `Workbook`, `WordDocument` and `SlideShow` can be saved over the file they were opened from. On Linux the open document read
+  damaged data afterwards, on Windows the save should have failed. The old file stays until the new one is whole.
+- A table cell of several rows stays merged in a DOCX when the row below has fewer cells before it.
+- FictionBooks in EUC-KR, EUC-JP, EUC-CN and ISO-2022-JP are read as such, not as Windows-1251.
+- Closing the stream of a ZIP entry, or a 7z archive, ends its decoders at once; their memory waited for the finalizer.
+- After the search for an entry of a solid 7z archive went over `MaxExpandedBytes`, the next entry is no longer called damaged.
+- `EpubWriter.Write(string)` and `Write(EpubBook, string)` keep the file that was there when the new one cannot be written, and
+  names leave out the control characters that XML does not allow.
+- `EpubWriter.SetCover` takes a file name and an identifier that the book does not have, names the cover of an EPUB 2 with `<meta
+  name="cover">`, and does not remove a page that the book calls its cover.
+- `EpubWriter.ClearChapters` also removes what the landmarks, the page lists and the media overlays had for the removed files.
+- `EpubWriter` writes a file once that the manifest declares more than once.
+- A navigation document in UTF-16 no longer makes an EPUB unreadable, and an opened item can be read again after seeking back.
+- `NcxNavTarget.Label` is the label of the target, not of its list.
+- `EpubPackageProbeOptions.MaximumWrapperEntryCount` is the most files an archive around an EPUB may have, not the exact number,
+  and limits over 2 GiB no longer make the probe throw.
+- `FictionBookFile.SetCover` removes the picture it replaces when nothing else shows it, and a picture whose base64 has no padding
+  or stray signs is read to its last byte.
+- Pictures in PDF files with PNG predictors and pixels of 12 or 20 bits, or the like, had wrong colours.
+- An inline image of impossible size ended `GetText` and `Render` with an `ArgumentOutOfRangeException`.
+- `PdfPage.Render` gives its buffers back to the pool when it is stopped, and those of tiling patterns always.
+- The search of a damaged file that starts while a page is read stops with the caller's token, and so does a long row of a mesh.
+- Texts with U+0018 to U+001F or U+007F, such as an attachment's description, are read back as they were written. U+001B is left
+  out.
+- A time stamp of a time before 1601 is reported as `NotTimeValid` on Windows, too.
 
 ### Darkraise.Win32UI — 1.0 polish
 
