@@ -1,0 +1,40 @@
+#version 460
+// y = W * x for GGUF Q4_K weights. Reads only 32-bit words, so it needs no 8-bit or 16-bit storage feature.
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_scalar_block_layout : require
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int8 : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int32 : require
+#extension GL_KHR_shader_subgroup_arithmetic : require
+layout(local_size_x_id = 0, local_size_y = 1, local_size_z = 1) in;
+layout(constant_id = 0) const uint GROUP = 128;
+layout(constant_id = 1) const uint ROWS = 4;
+layout(buffer_reference, scalar, buffer_reference_align = 16) readonly buffer Weights { uint w[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 16) readonly buffer Input { vec4 x[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 16) writeonly buffer Output { float y[]; };
+layout(push_constant, scalar) uniform Push { Weights weights; Input inputs; Output outputs; uint rows; uint blocks; } p;
+shared float part[GROUP][ROWS];
+void main() {
+    uint first = gl_WorkGroupID.x * ROWS, lane = gl_LocalInvocationID.x, i = lane % 32, step = GROUP / 32;
+    uint j = i / 8, k = i % 8;
+    float acc[ROWS];
+    [[unroll]] for (uint r = 0; r < ROWS; r++) acc[r] = 0;
+    for (uint b = lane / 32; b < p.blocks; b += step) {
+        vec4 x0 = p.inputs.x[b * 64 + j * 16 + k], x1 = p.inputs.x[b * 64 + j * 16 + 8 + k];
+        float s0 = dot(x0, vec4(1)), s1 = dot(x1, vec4(1));
+        [[unroll]] for (uint r = 0; r < ROWS; r++) {
+            uint o = (min(first + r, p.rows - 1) * p.blocks + b) * 36;
+            vec2 d = unpackHalf2x16(p.weights.w[o]);
+            uint u0 = p.weights.w[o + 1], u1 = p.weights.w[o + 2], u2 = p.weights.w[o + 3], q = p.weights.w[o + 4 + i];
+            uint low = j < 2 ? 0xffffffffu : 0u, sh = (j & 1) * 16;
+            uint sc = j < 2 ? (u0 & 0x3f3f3f3fu) : ((u2 & 0x0f0f0f0fu) | (((u0 >> 6) & 0x03030303u) << 4));
+            uint mn = j < 2 ? (u1 & 0x3f3f3f3fu) : (((u2 >> 4) & 0x0f0f0f0fu) | (((u1 >> 6) & 0x03030303u) << 4));
+            vec4 lo = vec4(unpack8(q & 0x0f0f0f0fu)), hi = vec4(unpack8((q >> 4) & 0x0f0f0f0fu));
+            acc[r] += d.x * (float((sc >> sh) & 255) * dot(lo, x0) + float((sc >> (sh + 8)) & 255) * dot(hi, x1))
+                    - d.y * (float((mn >> sh) & 255) * s0 + float((mn >> (sh + 8)) & 255) * s1);
+        }
+    }
+    [[unroll]] for (uint r = 0; r < ROWS; r++) { float s = subgroupAdd(acc[r]); if (subgroupElect()) part[gl_SubgroupID][r] = s; }
+    barrier();
+    if (lane < ROWS && first + lane < p.rows) { float s = 0; for (uint g = 0; g < gl_NumSubgroups; g++) s += part[g][lane]; p.outputs.y[first + lane] = s; }
+}
