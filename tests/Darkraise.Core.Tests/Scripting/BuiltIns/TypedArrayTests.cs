@@ -119,6 +119,12 @@ public sealed class TypedArrayTests
     [InlineData("new ArrayBuffer(2 ** 30)")]
     [InlineData("const a = []; for (;;) a.push(new Uint8Array(1e6));")]
     [InlineData("const a = new Uint8Array(1e6); for (;;) a.slice();")]
-    public void Bytes_count_as_the_scripts_memory(string source) =>
-        Assert.Equal(ScriptErrorKind.Limit, new ScriptEngine().Evaluate(source).Error?.Kind);
+    public void Bytes_count_as_the_scripts_memory(string source)
+    {
+        // Memory is to end it, also where a busy machine takes longer than a task may.
+        var limits = new ScriptLimits { TaskTimeout = TimeSpan.FromMinutes(1) };
+        var engine = new ScriptEngine(new ScriptEngineOptions { Limits = limits });
+
+        Assert.Equal(ScriptErrorKind.Limit, engine.Evaluate(source).Error?.Kind);
+    }
 }
