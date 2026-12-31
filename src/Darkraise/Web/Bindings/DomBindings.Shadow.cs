@@ -253,10 +253,12 @@ internal sealed partial class DomBindings
                         );
                 if (RootOf(slot) is not HtmlShadowRoot { IsManual: true } root)
                     return JsValue.Undefined;
-                Heap.Step(nodes.Length + root.Given.Count());
-                root.AssignTo(slot, nodes);
-                Of(realm).SlotChanged(slot);
-                Of(realm).Page.Styles.SlotsAssigned(root.Host);
+                List<HtmlElement> changed = root.AssignTo(slot, nodes, out int steps);
+                Heap.Step(nodes.Length + steps);
+                foreach (HtmlElement other in changed)
+                    Of(realm).SlotChanged(other);
+                if (changed.Count > 0)
+                    Of(realm).Page.Styles.SlotsAssigned(root.Host);
                 return JsValue.Undefined;
             }
         );
@@ -338,16 +340,37 @@ internal sealed partial class DomBindings
             SlotChanged(holder);
         if (child is not HtmlElement added)
             return;
+        // The slot of a name is its first: one that comes or goes changes what another shows.
+        HashSet<string>? names = null;
         foreach (HtmlElement slot in Elements(added).Prepend(added).Where(HtmlShadowRoot.IsSlot))
-            for (HtmlNode? node = root.Host.FirstChild; node is not null; node = node.NextSibling)
+            if (root.IsManual)
             {
-                Heap.Step();
-                if (!root.IsManual && HtmlShadowRoot.AsksFor(slot, node))
-                {
+                if (root.IsGivenShown(slot))
                     SlotChanged(slot);
-                    break;
-                }
             }
+            else if ((names ??= new(StringComparer.Ordinal)).Add(HtmlShadowRoot.NameOf(slot)))
+                SlotOfNameChanged(root, HtmlShadowRoot.NameOf(slot));
+    }
+
+    // Another slot may be the one of a name now, which is told where the host has nodes for it.
+    private void SlotOfNameChanged(HtmlShadowRoot root, string name)
+    {
+        for (HtmlNode? node = root.Host.FirstChild; node is not null; node = node.NextSibling)
+        {
+            Heap.Step();
+            if (!HtmlShadowRoot.AsksFor(name, node))
+                continue;
+            (HtmlElement? before, HtmlElement? now) = root.SlotsBeforeAndNow(name, out int steps);
+            Heap.Step(1 + steps / 8);
+            if (ReferenceEquals(before, now))
+                return;
+            // They are told in the order of the tree.
+            if (before is not null && now is not null && PositionOf(before, now).HasFlag(TreePosition.Preceding))
+                (before, now) = (now, before);
+            SlotChanged(now);
+            SlotChanged(before);
+            return;
+        }
     }
 
     private void SlotNameChanged(HtmlElement element, string name, string? oldValue)
@@ -365,9 +388,11 @@ internal sealed partial class DomBindings
         else if (
             name.Equals("name", StringComparison.OrdinalIgnoreCase)
             && HtmlShadowRoot.IsSlot(element)
-            && RootOf(element) is HtmlShadowRoot tree
-            && tree.AssignedTo(element).Count > 0
+            && RootOf(element) is HtmlShadowRoot { IsManual: false } tree
         )
-            SlotChanged(element);
+        {
+            SlotOfNameChanged(tree, oldValue ?? "");
+            SlotOfNameChanged(tree, HtmlShadowRoot.NameOf(element));
+        }
     }
 }

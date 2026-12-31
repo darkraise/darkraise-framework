@@ -576,10 +576,12 @@ Custom elements, shadow trees and sheets:
 - `customElements` defines elements of their own name and, with `is`, built-in ones (`DomBindings.CustomElements.cs`). What
   happens to such an element waits in a queue, which the call that caused it empties before it returns, else a microtask.
   A constructor that throws leaves an undefined element. `attachInternals` gives the shadow root, states and the form's
-  part: value, validity, labels.
+  part: value, validity, labels; `formDisabledCallback` also tells of a fieldset around it. A definition takes over its own
+  elements alone, for others may wait in the queue of the call around it.
 - `attachShadow` and, in a document's own markup or `setHTMLUnsafe`, `<template shadowrootmode>` give an element a shadow
   tree (`HtmlShadowRoot`), whose slots show the host's children (`DomBindings.Shadow.cs`). `FlatTree` is the tree as it is
-  styled, laid out, hit, focused and selected; `IsInPage` counts shadow trees, `IsInDocument` does not. An event goes
+  styled, laid out, hit, focused and selected; `IsInPage` counts shadow trees, `IsInDocument` does not. `slotchange` is told of the
+  slots that show others than before, a second slot of a name among them when the first goes. An event goes
   through slots and hosts, and each listener sees the target its own tree knows. Nothing tells a closed tree: not
   `shadowRoot`, `composedPath`, `elementFromPoint`, `activeElement`, `getHTML`, nor the text and the ends of the selection.
 - `sheet`, `document.styleSheets`, the `CSSStyleSheet` constructor and `adoptedStyleSheets` give the cascade's own rules

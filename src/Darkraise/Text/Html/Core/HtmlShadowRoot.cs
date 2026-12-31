@@ -12,6 +12,11 @@ internal sealed class HtmlShadowRoot : HtmlDocumentFragment
 
     // The nodes a script gave each slot, where it assigns them itself.
     private Dictionary<HtmlElement, HtmlNode[]>? _manual;
+    private Dictionary<HtmlNode, HtmlElement>? _manualSlots;
+
+    // The slots known before the last one came or went, and how many nodes were looked at to know those of now.
+    private Dictionary<string, HtmlElement>? _slotsBefore;
+    private int _slotSteps;
 
     internal HtmlShadowRoot(HtmlElement host, bool isOpen)
         : base(host.OwnerDocument)
@@ -94,9 +99,13 @@ internal sealed class HtmlShadowRoot : HtmlDocumentFragment
             if (_slots is null)
             {
                 _slots = new(StringComparer.Ordinal);
+                _slotSteps = 0;
                 foreach (HtmlElement element in DescendantElements())
+                {
+                    _slotSteps++;
                     if (IsSlot(element))
                         _slots.TryAdd(NameOf(element), element);
+                }
             }
             return _slots;
         }
@@ -107,7 +116,7 @@ internal sealed class HtmlShadowRoot : HtmlDocumentFragment
     internal static bool IsSlot(HtmlElement element) =>
         element is { LocalName: "slot", IsSvg: false, IsMathMl: false, Foreign: null };
 
-    private static string NameOf(HtmlElement slot) => slot.GetAttributeValue("name") ?? "";
+    internal static string NameOf(HtmlElement slot) => slot.GetAttributeValue("name") ?? "";
 
     /// <summary>The nodes of the host that a slot shows, in their order; empty for one that shows its own content.</summary>
     internal IReadOnlyList<HtmlNode> AssignedTo(HtmlElement slot)
@@ -121,11 +130,9 @@ internal sealed class HtmlShadowRoot : HtmlDocumentFragment
     {
         if (_places is null)
         {
-            if (IsManual || child is not (HtmlElement or HtmlTextNode))
-                return child is HtmlElement or HtmlTextNode
-                    ? _manual?.FirstOrDefault(slot => slot.Value.Contains(child)).Key
-                    : null;
-            return Slots.GetValueOrDefault(SlotNameOf(child));
+            if (IsManual)
+                return _manualSlots?.GetValueOrDefault(child) is { } given && ReferenceEquals(RootOf(given), this) ? given : null;
+            return child is HtmlElement or HtmlTextNode ? Slots.GetValueOrDefault(SlotNameOf(child)) : null;
         }
         return _places.TryGetValue(child, out var place) ? place.Slot : null;
     }
@@ -145,16 +152,61 @@ internal sealed class HtmlShadowRoot : HtmlDocumentFragment
         return _places!.TryGetValue(child, out var place) && place.Index > 0 ? _assigned![place.Slot][place.Index - 1] : null;
     }
 
-    /// <summary>Says which nodes a slot shows, where a script assigns them; each leaves the slot it was given to before.</summary>
-    internal void AssignTo(HtmlElement slot, HtmlNode[] nodes)
+    /// <summary>
+    /// Says which nodes a slot shows, where a script assigns them; each leaves the slot it was given to before. Gives the slots
+    /// that show others now.
+    /// </summary>
+    internal List<HtmlElement> AssignTo(HtmlElement slot, HtmlNode[] nodes, out int steps)
     {
         _manual ??= new(ReferenceEqualityComparer.Instance);
-        var given = new HashSet<HtmlNode>(nodes, ReferenceEqualityComparer.Instance);
-        foreach (HtmlElement other in _manual.Keys.ToArray())
-            if (_manual[other].Any(given.Contains))
-                _manual[other] = [.. _manual[other].Where(node => !given.Contains(node))];
+        _manualSlots ??= new(ReferenceEqualityComparer.Instance);
+        HtmlNode[] old = _manual.GetValueOrDefault(slot, []);
+        nodes = [.. nodes.Distinct<HtmlNode>(ReferenceEqualityComparer.Instance)];
+        steps = old.Length;
+        if (old.AsSpan().SequenceEqual(nodes))
+            return [];
+        foreach (HtmlNode node in old)
+            _manualSlots.Remove(node);
+        var robbed = new HashSet<HtmlElement>(ReferenceEqualityComparer.Instance);
+        foreach (HtmlNode node in nodes)
+        {
+            if (_manualSlots.TryGetValue(node, out HtmlElement? other))
+                robbed.Add(other);
+            _manualSlots[node] = slot;
+        }
+        foreach (HtmlElement other in robbed)
+        {
+            steps += _manual[other].Length;
+            _manual[other] = [.. _manual[other].Where(node => ReferenceEquals(_manualSlots[node], other))];
+        }
         _manual[slot] = nodes;
         ForgetAssigned();
+        if (robbed.Count == 0)
+            return [slot];
+        // They are told in tree order.
+        robbed.Add(slot);
+        var inOrder = new List<HtmlElement>();
+        foreach (HtmlElement element in DescendantElements())
+        {
+            steps++;
+            if (robbed.Contains(element))
+                inOrder.Add(element);
+        }
+        return inOrder;
+    }
+
+    /// <summary>Whether a slot was given nodes that the host has.</summary>
+    internal bool IsGivenShown(HtmlElement slot) =>
+        _manual?.TryGetValue(slot, out HtmlNode[]? nodes) == true
+        && Array.Exists(nodes, node => ReferenceEquals(node.ParentNode, Host));
+
+    /// <summary>The slot of a name before the last one came or went, and now.</summary>
+    internal (HtmlElement? Before, HtmlElement? Now) SlotsBeforeAndNow(string name, out int steps)
+    {
+        bool isKnown = _slots is not null;
+        HtmlElement? now = Slots.GetValueOrDefault(name);
+        steps = isKnown ? 0 : _slotSteps;
+        return (_slotsBefore?.GetValueOrDefault(name), now);
     }
 
     /// <summary>The slot that children of a name are shown in.</summary>
@@ -163,9 +215,8 @@ internal sealed class HtmlShadowRoot : HtmlDocumentFragment
     /// <summary>The slot that asks for a node as it does for a child of the host, whether it is one or not.</summary>
     internal HtmlElement? SlotFor(HtmlNode node) => IsManual ? SlotOf(node) : SlotNamed(SlotNameOf(node));
 
-    /// <summary>Whether a node is one that a slot asks for by its name.</summary>
-    internal static bool AsksFor(HtmlElement slot, HtmlNode node) =>
-        node is HtmlElement or HtmlTextNode && NameOf(slot) == SlotNameOf(node);
+    /// <summary>Whether a node is one that the slot of a name shows.</summary>
+    internal static bool AsksFor(string name, HtmlNode node) => node is HtmlElement or HtmlTextNode && name == SlotNameOf(node);
 
     /// <summary>The nodes a script gave a slot, whether they are children of the host or not.</summary>
     internal IEnumerable<HtmlNode> Given => _manual?.Values.SelectMany(nodes => nodes) ?? [];
@@ -174,7 +225,7 @@ internal sealed class HtmlShadowRoot : HtmlDocumentFragment
 
     internal void ForgetSlots()
     {
-        _slots = null;
+        (_slots, _slotsBefore) = (null, _slots ?? _slotsBefore);
         ForgetAssigned();
     }
 
