@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>dir=auto and bdi</title>
+<style>
+  body { margin: 0; font-size: 16px; }
+  section { position: relative; width: 400px; margin-bottom: 2px; }
+  /* The child shows the edges of the content box. */
+  .c { margin: 0; background: #ccd; }
+  .c > i { display: block; height: 4px; background: #99a; }
+  .c { display: block; padding-inline-start: 24px; }
+  .b { display: block; padding-inline-start: 8px; }
+  textarea { box-sizing: border-box; width: 100px; height: 20px; border: 0; margin: 0; }
+</style>
+</head>
+<body>
+<section><div class="c" dir="auto">אב a</div></section>
+<section dir="rtl"><div class="c" dir="auto">אב a</div></section>
+<section><div class="c" dir="auto">12 a אב</div></section>
+<section dir="rtl"><div class="c" dir="auto">12 a אב</div></section>
+<section><div class="c" dir="AUTO">(12) אב</div></section>
+<section dir="rtl"><div class="c" dir="AUTO">(12) אב</div></section>
+<section><div class="c" dir="auto">12</div></section>
+<section dir="rtl"><div class="c" dir="auto">12</div></section>
+<section><div class="c" dir="auto"></div></section>
+<section dir="rtl"><div class="c" dir="auto"></div></section>
+<section><bdi class="c">אב</bdi></section>
+<section dir="rtl"><bdi class="c">אב</bdi></section>
+<section><bdi class="c">a</bdi></section>
+<section dir="rtl"><bdi class="c">a</bdi></section>
+<section><bdi class="c" dir="ltr">אב</bdi></section>
+<section dir="rtl"><bdi class="c" dir="ltr">אב</bdi></section>
+<section><bdi class="c" dir="other">אב</bdi></section>
+<section dir="rtl"><bdi class="c" dir="other">אב</bdi></section>
+<section><div class="c" dir="auto"><bdi class="b">אב</bdi><b class="b">a</b></div></section>
+<section dir="rtl"><div class="c" dir="auto"><bdi class="b">אב</bdi><b class="b">a</b></div></section>
+<section><div class="c" dir="auto"><b class="b" dir="ltr">אב</b><b class="b">a</b></div></section>
+<section dir="rtl"><div class="c" dir="auto"><b class="b" dir="ltr">אב</b><b class="b">a</b></div></section>
+<section><div class="c" dir="auto"><b class="b" dir="auto">אב</b><b class="b">a</b></div></section>
+<section dir="rtl"><div class="c" dir="auto"><b class="b" dir="auto">אב</b><b class="b">a</b></div></section>
+<section><div class="c" dir="auto"><b class="b" dir="other">אב</b><b class="b">a</b></div></section>
+<section dir="rtl"><div class="c" dir="auto"><b class="b" dir="other">אב</b><b class="b">a</b></div></section>
+<section><div class="c" dir="auto"><b class="b"><b class="b">אב</b></b><b class="b">a</b></div></section>
+<section dir="rtl"><div class="c" dir="auto"><b class="b"><b class="b">אב</b></b><b class="b">a</b></div></section>
+<section><div class="c" dir="auto"><b hidden>אב</b><b class="b">a</b></div></section>
+<section dir="rtl"><div class="c" dir="auto"><b hidden>אב</b><b class="b">a</b></div></section>
+<section><div class="c" dir="auto"><!-- אב --><b class="b">a</b></div></section>
+<section dir="rtl"><div class="c" dir="auto"><!-- אב --><b class="b">a</b></div></section>
+<section><pre class="c" dir="auto">a
+אב</pre></section>
+<section dir="rtl"><pre class="c" dir="auto">a
+אב</pre></section>
+<section><pre class="c" dir="auto">אב
+a</pre></section>
+<section dir="rtl"><pre class="c" dir="auto">אב
+a</pre></section>
+<section><div class="c" dir="auto"><textarea class="b">אב</textarea><b class="b">a</b></div></section>
+<section dir="rtl"><div class="c" dir="auto"><textarea class="b">אב</textarea><b class="b">a</b></div></section>
+<ul dir="auto" style="margin: 0"><li><b class="b">אב</b></li></ul>
+<dl dir="rtl" style="margin: 0"><dd><b class="b">a</b></dd></dl>
+<fieldset dir="auto" style="border-inline-start-width: 9px"><b class="b">אב</b></fieldset>
+</body>
+</html>
