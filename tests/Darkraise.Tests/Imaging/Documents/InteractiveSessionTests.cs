@@ -97,11 +97,13 @@ file sealed class RecordingHandler : IInteractiveHandler
 }
 
 // Reads its input at the start and again at the end of the first call, which waits in between.
-file sealed class RereadingHandler : IInteractiveHandler
+file sealed class RereadingHandler : IInteractiveHandler, IDisposable
 {
     public readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public readonly ManualResetEventSlim Leave = new();
     public readonly List<(object?, object?)> Seen = [];
+
+    public void Dispose() => Leave.Dispose();
 
     public void OnUpdate(in InteractiveInputValue input, InteractiveContext ctx)
     {
@@ -659,7 +661,7 @@ public sealed class InteractiveSessionTests
             new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
         );
         var doc = await NewDoc(e);
-        var handler = new RereadingHandler();
+        using var handler = new RereadingHandler();
         using var s = doc.BeginInteractive(new InteractiveDescriptor("Scrub", InteractiveCoalescing.LatestWins), handler);
 
         s.Update(InteractiveInput.Parameters(1));
