@@ -80,15 +80,15 @@ what they store with scripts (`localStorage`).
 ## What sites need
 
 There is: HTML, CSS, scripts and modules, `fetch` and `XMLHttpRequest` with the rules for other origins, frames with messages between
-them, cookies, `localStorage`, `history` and forms. `src/Darkraise/Web/README.md` has the whole list, and under "Left out" what a
+them, cookies, `localStorage`, `history` and forms, and code that scripts make from text where the site allows it (`eval`, templates
+that a library compiles in the page). `src/Darkraise/Web/README.md` has the whole list, and under "Left out" what a
 script finds undefined. Sites miss most:
 
 - `WebSocket`, `EventSource`, workers, `indexedDB` and notifications: a chat or a live list asks again with `fetch`, or shows nothing new.
 - Custom elements and shadow trees, `contentEditable`, and drawing on a `canvas`.
-- Code made from text: `eval`, `new Function`, a `setTimeout` with a string, and the `with` statement are refused. Sites that compile
-  their templates in the page, and some consent and analytics scripts, stop there.
 - Files picked in a form.
-- Of a Content-Security-Policy all but who may frame a page and `sandbox`: the site's rules for scripts are not kept.
+- Of a Content-Security-Policy all but who may frame a page, `sandbox` and whether scripts may make code from text: which scripts,
+  images and addresses a site allows is not kept.
 - A frame of the page's own origin is as far from it as one of another site: `contentDocument` is null.
 - Fonts that a page brings are not shown.
 

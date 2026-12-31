@@ -16,6 +16,9 @@ internal enum ScopeKind
     Block,
     Catch,
     Class,
+
+    // A `with` statement's body: its object is asked for each name first.
+    With,
 }
 
 internal enum BindingKind
@@ -46,6 +49,10 @@ internal enum BindingKind
 
     // A module's name for a binding of another: read-only.
     Import,
+
+    // An object whose properties are names: a `with` statement's, or the variables that direct evals made in a function,
+    // which is undefined until there is one. No script can write its name.
+    Object,
 }
 
 internal sealed class Binding(string name, BindingKind kind, Scope scope)
@@ -77,6 +84,12 @@ internal sealed class Binding(string name, BindingKind kind, Scope scope)
     // Something assigns to it besides its declaration.
     public bool IsAssigned { get; set; }
 
+    // A variable or function of an eval of sloppy code, which is no binding of the eval's own.
+    public bool IsTaken { get; set; }
+
+    // Of a binding outside of the text that an eval compiles: where it is kept.
+    public EvalPlace? Place { get; init; }
+
     // Of an import: its place among the module's imports.
     public int ImportIndex { get; set; }
 
@@ -90,6 +103,7 @@ internal sealed class Binding(string name, BindingKind kind, Scope scope)
 internal sealed class Scope(ScopeKind kind, Scope? parent, FunctionNode? function)
 {
     private const int BindingBytes = 128;
+    private const string ObjectName = "names of an object";
 
     private readonly Dictionary<string, Binding> _lookup = new(StringComparer.Ordinal);
 
@@ -114,6 +128,12 @@ internal sealed class Scope(ScopeKind kind, Scope? parent, FunctionNode? functio
     // The function declarations to create when the scope is entered, in source order.
     public List<FunctionNode> HoistedFunctions { get; } = [];
 
+    // The object whose names come after the scope's own: a `with` statement's, or what a function's direct evals declare.
+    public Binding? Object { get; private set; }
+
+    // A direct eval inside may read any of its names, so all of them outlive their frame.
+    public bool IsFindable { get; private set; }
+
     // A catch scope whose parameter is a plain identifier, which a var of the same name may pass (Annex B).
     public bool SimpleCatchParameter { get; set; }
 
@@ -122,9 +142,34 @@ internal sealed class Scope(ScopeKind kind, Scope? parent, FunctionNode? functio
 
     public bool IsVarScope => Kind is ScopeKind.Program or ScopeKind.Function or ScopeKind.FunctionBody;
 
+    // Whether the variables declared inside are its own: not for the text of an eval, whose variables are of the code around it.
+    public bool HoldsVariables => IsVarScope && Function is not { EvalVariables: not null };
+
     public Binding? Find(string name) => _lookup.GetValueOrDefault(name);
 
     public bool HasVarName(string name) => _varNames?.Contains(name) == true;
+
+    public Binding AddObject(EvalPlace? place = null) => Object ??= Add(ObjectName, BindingKind.Object, place: place);
+
+    public void KeepFindable()
+    {
+        IsFindable = true;
+        foreach (Binding binding in Bindings)
+            binding.Captured = true;
+    }
+
+    // Takes out the variables and functions, which are of the code around an eval.
+    public List<Binding> TakeVariables()
+    {
+        List<Binding> taken = Bindings.FindAll(static binding => binding.Kind is BindingKind.Var or BindingKind.Function);
+        Bindings.RemoveAll(static binding => binding.Kind is BindingKind.Var or BindingKind.Function);
+        foreach (Binding binding in taken)
+        {
+            binding.IsTaken = true;
+            _lookup.Remove(binding.Name);
+        }
+        return taken;
+    }
 
     public void AddVarName(string name) => (_varNames ??= new HashSet<string>(StringComparer.Ordinal)).Add(name);
 
@@ -133,7 +178,8 @@ internal sealed class Scope(ScopeKind kind, Scope? parent, FunctionNode? functio
         BindingKind kind,
         bool startsUnbound = false,
         bool plainFunction = false,
-        bool fromBlock = false
+        bool fromBlock = false,
+        EvalPlace? place = null
     )
     {
         Heap.Allocate(BindingBytes);
@@ -142,6 +188,8 @@ internal sealed class Scope(ScopeKind kind, Scope? parent, FunctionNode? functio
             StartsUnbound = startsUnbound,
             IsPlainFunction = plainFunction,
             IsFromBlock = fromBlock,
+            Place = place,
+            Captured = IsFindable,
         };
         _lookup.Add(name, binding);
         Bindings.Add(binding);

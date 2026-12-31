@@ -28,7 +28,7 @@ public sealed partial class Test262Tests
     private static readonly TimeSpan Hang = TimeSpan.FromSeconds(90);
 
     [GeneratedRegex(
-        @"\$262\b|\beval\b|\b(?:Async)?(?:Generator)?Function\((?!\))|\b(?:Atomics|DataView|Big(?:Ui|I)nt64Array|(?:Shared)?ArrayBuffer|(?:Ui|I)nt\d+(?:Clamped)?Array|Float\d+Array)\b|\bFunction\b\.(?:apply|call)\(|(?<![.\w])with\s*\("
+        @"\$262\b|\b(?:Atomics|DataView|Big(?:Ui|I)nt64Array|(?:Shared)?ArrayBuffer|(?:Ui|I)nt\d+(?:Clamped)?Array|Float\d+Array)\b"
     )]
     private static partial Regex UnclaimedSource();
 
@@ -174,6 +174,7 @@ public sealed partial class Test262Tests
                     Limits = new ScriptLimits { TaskTimeout = TaskTimeout },
                     Console = (_, text) => printed.Add(text),
                     ModuleHost = modules,
+                    CodeFromText = () => null,
                 }
             );
             bool isAsync = file.Flags.Contains("async");
@@ -218,11 +219,7 @@ public sealed partial class Test262Tests
             return printed.Count == 0 ? "$DONE was not called" : printed.Find(p => p != "Test262:AsyncTestComplete");
         }
 
-        // The engine makes no code of strings.
-        private string HarnessScript(string name) =>
-            name == "fnGlobalObject.js"
-                ? "function fnGlobalObject() { return globalThis; }"
-                : File.ReadAllText(Path.Combine(root, "harness", name));
+        private string HarnessScript(string name) => File.ReadAllText(Path.Combine(root, "harness", name));
 
         // A module of the test's folder, at its path under the suite's.
         private string? ReadModule(string path)

@@ -82,6 +82,8 @@ internal sealed class FunctionTemplate
 
     public required TemplateSite[] TemplateSites { get; init; }
 
+    public required EvalSite[] EvalSites { get; init; }
+
     // The initial slots of each environment the code pushes: Empty for a lexical binding, else undefined.
     public required JsValue[][] Environments { get; init; }
 
@@ -189,6 +191,20 @@ internal sealed class ModuleCode
 
     // For each of the syntax's local exports, its slot in the module's environment.
     public required int[] ExportSlots { get; init; }
+}
+
+/// <summary>The compiled text of an eval, and what it declares in the global scope before it runs.</summary>
+internal sealed class EvalCode
+{
+    // An arrow function whose result is the text's completion value.
+    public required FunctionTemplate Code { get; init; }
+
+    public required List<string> VarNames { get; init; }
+
+    // Of functions declared in blocks.
+    public required List<string> BlockNames { get; init; }
+
+    public required List<string> FunctionNames { get; init; }
 }
 
 /// <summary>A compiled script: its top-level code and the global declarations to make before it runs.</summary>

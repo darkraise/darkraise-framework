@@ -40,7 +40,7 @@ public sealed partial class ScriptEngine
         options ??= new ScriptEngineOptions();
         Limits = options.Limits;
         Func<TimeSpan> clock = options.Clock ?? StopwatchClock();
-        _realm = new Realm(Limits, clock, options.Console);
+        _realm = new Realm(Limits, clock, options.Console, options.CodeFromText) { OriginOfUnasked = options.OriginOfUnasked };
         _unhandledRejection = options.UnhandledRejection;
         _containsFaults = options.ContainsFaults ?? ContainsFaultsByDefault;
         _realm.TimeZone = options.TimeZone ?? TimeZoneInfo.Local;
@@ -93,22 +93,58 @@ public sealed partial class ScriptEngine
     /// <exception cref="ArgumentNullException">When <paramref name="source"/> is null.</exception>
     /// <exception cref="OperationCanceledException">When <paramref name="cancellationToken"/> is cancelled while the script is read.</exception>
     public ScriptResult Evaluate(string source, CancellationToken cancellationToken = default) =>
-        EvaluateScript(source, null, cancellationToken);
+        EvaluateScript(source, null, hasValue: true, cancellationToken);
 
-    // A script the host found somewhere: its errors carry the origin (ScriptError.Origin).
-    internal ScriptResult EvaluateScript(string source, object? origin, CancellationToken cancellationToken = default)
+    // A script the host found somewhere: its errors carry the origin (ScriptError.Origin). It gives no value.
+    internal ScriptResult EvaluateScript(string source, object? origin, CancellationToken cancellationToken = default) =>
+        EvaluateScript(source, origin, hasValue: false, cancellationToken);
+
+    private ScriptResult EvaluateScript(string source, object? origin, bool hasValue, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         if (StoppedBy is not null)
             return new ScriptResult(JsValue.Undefined, StoppedBy);
-        var script = new ScriptSource(source) { Origin = origin };
+        return EvaluateScript(new ScriptSource(source) { Origin = origin }, hasValue, cancellationToken);
+    }
+
+    // Runs a text of a script as a script of its own, in the name of the one that gave it.
+    internal ScriptResult EvaluateText(JsValue text, object? origin)
+    {
+        if (StoppedBy is not null)
+            return new ScriptResult(JsValue.Undefined, StoppedBy);
+        string source = text.AsStringUnchecked;
+        ScriptResult result = EvaluateScript(
+            new ScriptSource(source) { Origin = origin, Made = new MadeCode(source) },
+            hasValue: false,
+            CancellationToken.None
+        );
+        return result.Error is { Kind: ScriptErrorKind.Syntax } error
+            ? new ScriptResult(
+                JsValue.Undefined,
+                new ScriptError(error.Kind, error.Name, error.Message, error.Line, error.Column)
+                {
+                    Origin = origin,
+                    IsInMadeCode = true,
+                }
+            )
+            : result;
+    }
+
+    private ScriptResult EvaluateScript(ScriptSource script, bool hasValue, CancellationToken cancellationToken)
+    {
         (ProgramCode? program, ScriptError? error) = Read<ProgramCode>(
             () =>
             {
-                ParseResult parsed = ScriptParser.Parse(source, Limits, cancellationToken);
-                return parsed.Error is { } syntaxError ? (null, syntaxError) : (Compiler.Compile(parsed.Program!, script), null);
+                long before = _realm.Heap.TaskBytes;
+                ParseResult parsed = ScriptParser.Parse(script.Text, Limits, cancellationToken);
+                if (parsed.Error is { } syntaxError)
+                    return (null, syntaxError);
+                ProgramCode code = Compiler.Compile(parsed.Program!, script, hasValue);
+                if (script.Made is { } made)
+                    made.Bytes += _realm.Heap.TaskBytes - before;
+                return (code, null);
             },
-            origin
+            script.Origin
         );
         return program is null ? new ScriptResult(JsValue.Undefined, error) : RunScript(program, script);
     }
@@ -173,7 +209,7 @@ public sealed partial class ScriptEngine
             return (null, StoppedBy);
         var script = new ScriptSource(source) { Origin = origin, Scope = scope };
         (ProgramCode? code, ScriptError? error) = Read<ProgramCode>(
-            () => (Compiler.Compile(ScriptParser.ParseHandler(source, name, parameters, Limits), script), null),
+            () => (Compiler.Compile(ScriptParser.ParseHandler(source, name, parameters, Limits), script, hasValue: true), null),
             origin
         );
         if (code is null)
@@ -265,7 +301,11 @@ public sealed partial class ScriptEngine
     private static ScriptError Stopped(ScriptErrorKind kind, string name, string message, SourcePosition position)
     {
         (int line, int column) = Locate(position);
-        return new ScriptError(kind, name, message, line, column) { Origin = position.Source?.Origin };
+        return new ScriptError(kind, name, message, line, column)
+        {
+            Origin = position.Source?.Origin,
+            IsInMadeCode = position.Source?.Made is not null,
+        };
     }
 
     // Apart from RunTask's own handler, because making the error's object can itself pass the memory cap.
@@ -280,6 +320,10 @@ public sealed partial class ScriptEngine
             return new ScriptResult(JsValue.Undefined, ErrorOf(e));
         }
     }
+
+    // The error a host reports of what the running script asks for, placed there.
+    internal ScriptError ErrorHere(JsException exception) =>
+        ErrorOf(_realm.Materialize(exception), _realm.Interpreter.CurrentPosition);
 
     // The error a host reports for an exception it caught itself (a job of its own that threw).
     internal ScriptError ErrorOf(JsException exception) => ErrorOf(_realm.Materialize(exception), exception.Position);
@@ -302,6 +346,7 @@ public sealed partial class ScriptEngine
         return new ScriptError(ScriptErrorKind.Exception, name, message, line, column)
         {
             Origin = position.Source?.Origin,
+            IsInMadeCode = position.Source?.Made is not null,
             Thrown = value,
         };
     }
@@ -377,6 +422,12 @@ public sealed class ScriptEngineOptions
 
     // What modules are loaded through; null refuses every import.
     internal IModuleHost? ModuleHost { get; init; }
+
+    // Asked each time a script makes code from a text (eval, new Function), for what refuses it; null refuses every text.
+    internal Func<JsException?>? CodeFromText { get; init; }
+
+    // The origin (ScriptError.Origin) of code that a text becomes while no script runs: a timer that calls eval itself.
+    internal object? OriginOfUnasked { get; init; }
 
     // Null for the process's default.
     internal bool? ContainsFaults { get; init; }

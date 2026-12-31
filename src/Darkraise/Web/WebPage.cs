@@ -807,6 +807,7 @@ public sealed partial class WebPage : IDisposable
             HtmlSourcePosition location = element.SourcePosition;
             if (load.IsEarly)
                 load.Place(element);
+            load.Identity.CodePolicy?.AddAhead(element, load.Places);
             foreach (HtmlAttribute attribute in element.Attributes)
                 if (attribute.Name.StartsWith("on", StringComparison.OrdinalIgnoreCase) && attribute.Name.Length > 2)
                 {

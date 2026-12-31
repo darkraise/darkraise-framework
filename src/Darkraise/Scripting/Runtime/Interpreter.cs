@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Darkraise.Scripting.Compiling;
+using Darkraise.Scripting.Parsing;
 using Darkraise.Scripting.Runtime.Trees;
 
 namespace Darkraise.Scripting.Runtime;
@@ -164,6 +165,7 @@ internal sealed class Frame
         tracer.Visit(Function);
         tracer.Visit(Template.Source.TemplateTexts);
         tracer.Visit(Template.Source.Imports);
+        tracer.Visit(Template.Source.Made);
         tracer.Visit(Environment);
         tracer.Visit(This);
         tracer.Visit(NewTarget);
@@ -1437,6 +1439,84 @@ internal sealed partial class Interpreter(Realm realm)
             case OpCode.LoadScopeThis:
                 s[sp++] = Realm.ScopeOf(t.Source.Scope, t.Keys[code[pc++]].Name)?.AsValue() ?? JsValue.Undefined;
                 break;
+            case OpCode.LoadName:
+            {
+                JsObject? names = NamesWith(t, code, pc, s[--sp]);
+                pc = names is null ? code[pc] : pc + 3;
+                if (names is not null)
+                    s[sp++] = names.Get(t.Keys[code[pc - 2]]);
+                break;
+            }
+            case OpCode.LoadNameMethod:
+            {
+                JsObject? names = NamesWith(t, code, pc, s[--sp]);
+                pc = names is null ? code[pc] : pc + 3;
+                if (names is null)
+                    break;
+                s[sp++] = names.Get(t.Keys[code[pc - 2]]);
+                s[sp++] = code[pc - 1] != 0 ? names.AsValue() : JsValue.Undefined;
+                break;
+            }
+            case OpCode.StoreName:
+            {
+                JsObject? names = NamesWith(t, code, pc, s[--sp]);
+                pc = names is null ? code[pc] : pc + 3;
+                if (names is null)
+                    break;
+                PropertyKey key = t.Keys[code[pc - 2]];
+                if (!names.Set(key, s[--sp], names.AsValue()) && t.Strict)
+                    throw Operations.RefusedAssignment(names, key);
+                break;
+            }
+            case OpCode.DeleteName:
+            {
+                JsObject? names = NamesWith(t, code, pc, s[--sp]);
+                pc = names is null ? code[pc] : pc + 3;
+                if (names is not null)
+                    s[sp++] = names.Delete(t.Keys[code[pc - 2]]);
+                break;
+            }
+            case OpCode.ToNames:
+                s[sp - 1] = Operations.ToObject(realm, s[sp - 1]).AsValue();
+                break;
+            case OpCode.DeclareVariable:
+                Realm.DeclareVariable(ref EnvironmentAt(f, code[pc]).Slots[code[pc + 1]], t.Keys[code[pc + 2]], s[--sp]);
+                pc += 3;
+                break;
+            case OpCode.DeclareGlobalFunction:
+                realm.DeclareGlobalFunction(t.Keys[code[pc++]].Name, s[--sp], isDeletable: true);
+                break;
+            case OpCode.CallEval:
+            {
+                int count = code[pc];
+                int text = code[pc + 1];
+                EvalSite site = t.EvalSites[code[pc + 2]];
+                pc += 3;
+                sp -= count < 0 ? 3 : count + 2;
+                ReadOnlySpan<JsValue> arguments =
+                    count < 0 ? ((JsArray)s[sp + 2].AsObject).DenseElements : s.AsSpan(sp + 2, count);
+                if (s[sp].Ref is NativeFunction called && called == realm.Eval)
+                {
+                    if (arguments.Length == 0 || !arguments[0].IsString)
+                        s[sp] = arguments.Length == 0 ? JsValue.Undefined : arguments[0];
+                    else
+                    {
+                        ScriptFunction made = realm.CompileEval(arguments[0], site, f.Environment);
+                        made.HomeObject = f.Function?.HomeObject;
+                        callee = NewFrame(made, JsValue.Undefined, [], null);
+                        return pc;
+                    }
+                }
+                else if (s[sp].Ref is ScriptFunction function)
+                {
+                    callee = NewFrame(function, s[sp + 1], arguments, null);
+                    return pc;
+                }
+                else if ((callee = CallOther(s[sp], s[sp + 1], arguments, t, text, out s[sp])) is not null)
+                    return pc;
+                sp++;
+                break;
+            }
             case OpCode.ThrowConstAssign:
                 throw JsException.Type("Assignment to constant variable.");
             case OpCode.LoadNewTarget:
@@ -2090,6 +2170,23 @@ internal sealed partial class Interpreter(Realm realm)
             OpCode.BitwiseOr => Operations.ToInt32(x) | Operations.ToInt32(y),
             _ => Operations.ToInt32(x) ^ Operations.ToInt32(y),
         };
+
+    // The object of a `with` statement or of direct evals' variables, when it has the name; the operands are the jump, the key and
+    // which of the two it is. V8 asks a proxy no more than this before it reads or writes.
+    private JsObject? NamesWith(FunctionTemplate t, int[] code, int pc, in JsValue value)
+    {
+        if (value.ObjectOrNull is not { } names)
+            return null;
+        PropertyKey key = t.Keys[code[pc + 1]];
+        if (!names.HasProperty(key))
+            return null;
+        return
+            code[pc + 2] != 0
+            && names.Get(_realm.SymbolUnscopables).ObjectOrNull is { } hidden
+            && Operations.ToBoolean(hidden.Get(key))
+            ? null
+            : names;
+    }
 
     internal void LoadGlobal(FunctionTemplate t, int index, out JsValue result)
     {

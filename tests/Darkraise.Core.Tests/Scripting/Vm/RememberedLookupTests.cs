@@ -182,7 +182,7 @@ public sealed class RememberedLookupTests
                 .Error
         );
         // Compiled first, because the parser reads the clock too.
-        string body = string.Concat(Enumerable.Repeat(statement, 20_000));
+        string body = string.Concat(Enumerable.Repeat(statement, 24_000));
         Assert.Null(engine.Evaluate($"function f() {{ {body} }}").Error);
 
         int before = reads;

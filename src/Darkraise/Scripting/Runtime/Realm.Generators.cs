@@ -27,8 +27,8 @@ internal sealed partial class Realm
     private void AddGenerators()
     {
         Method(AsyncIteratorPrototype, SymbolAsyncIterator, "[Symbol.asyncIterator]", 0, static (_, self, _) => self);
-        AddGeneratorKind("Generator", GeneratorFunctionPrototype, GeneratorPrototype);
-        AddGeneratorKind("AsyncGenerator", AsyncGeneratorFunctionPrototype, AsyncGeneratorPrototype);
+        AddGeneratorKind("Generator", isAsync: false, GeneratorFunctionPrototype, GeneratorPrototype);
+        AddGeneratorKind("AsyncGenerator", isAsync: true, AsyncGeneratorFunctionPrototype, AsyncGeneratorPrototype);
         AddResumption("next", ResumeMode.Next);
         AddResumption("return", ResumeMode.Return);
         AddResumption("throw", ResumeMode.Throw);
@@ -37,16 +37,10 @@ internal sealed partial class Realm
         AddAsyncResumption("throw", ResumeMode.Throw);
     }
 
-    // The function kind's constructor, reached only from its functions: code from strings is refused.
-    private void AddGeneratorKind(string name, JsObject functionPrototype, JsObject prototype)
+    // The function kind's constructor is reached only from its functions.
+    private void AddGeneratorKind(string name, bool isAsync, JsObject functionPrototype, JsObject prototype)
     {
-        var constructor = new NativeFunction(
-            this,
-            $"{name}Function",
-            1,
-            static (_, _, _) => throw Refusal(),
-            static (_, _, _) => throw Refusal()
-        );
+        NativeFunction constructor = FunctionConstructor($"{name}Function", isAsync, isGenerator: true);
         constructor.SetPrototype(FunctionPrototype.Get("constructor").ObjectOrNull);
         constructor.Add("prototype", functionPrototype.AsValue(), PropertyFlags.None);
         functionPrototype.Add("constructor", constructor.AsValue(), PropertyFlags.Configurable);

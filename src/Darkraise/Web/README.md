@@ -243,7 +243,30 @@ What a frame may do beyond its box is decided in `WebPage.FrameRights.cs`:
 `sandbox` takes away what it does not allow, also from frames inside and from windows that are opened, but for `allow-popups-to-escape-sandbox`: scripts, the
 origin, forms, popups, the window, programs, message boxes and downloads (`SandboxAllows`). It stays when the page is loaded again or comes back from
 the history, and with a window that was opened from it until the user goes elsewhere. A server puts its own page in one with the `sandbox`
-directive of a Content-Security-Policy, in a frame or in the window; of its other directives only `frame-ancestors` is read.
+directive of a Content-Security-Policy, in a frame or in the window; of its other directives only `frame-ancestors` and those that forbid
+code made from text are read.
+
+## Code from text
+
+The scripts of a page of the web may make code from text: `eval`, `new Function` and its kin, and `setTimeout` and `setInterval` with a
+string, which run as a script of their own. A frame whose markup the page gives (`srcdoc`, `blob:`, `data:`) is as its page. A page
+opened from a file, or given as markup, and the frames whose markup it gives never may: `eval` is undefined there, `Function` throws
+a `TypeError`, and a timer's string is reported.
+
+`CodePolicy` of the page's identity says whether a policy forbids it: each `Content-Security-Policy` header, and each `meta` element of the
+head with one, from that element on: while a script after it loads, for the timers, events and `async` scripts too. Every policy has
+to allow it.
+
+| A policy with | Text |
+|---|---|
+| `script-src`, or without that `default-src`, that lacks `'unsafe-eval'` | becomes no code: Chrome's `EvalError`; a timer's string is dropped, and its number is 0 |
+| `require-trusted-types-for 'script'` | the same, whatever `script-src` says; the timers throw a `TypeError`. There is no `trustedTypes` to make a trusted text with |
+| none of them, or only a `Content-Security-Policy-Report-Only` | becomes code |
+
+The report names a refusal once for each page. A frame whose markup the page gives has the page's policies too, and a page that comes
+from the cache has those that its answer was kept with. An error in such code has the file of the script that made it and the line and
+column in the text; one of a script of another site is told as `Script error.` there too, and so is one in code that no script asked
+for, as in Chrome: `setTimeout(eval, 0, text)`.
 
 ## Images
 
@@ -449,7 +472,7 @@ one before the call that put it there returns, a local file once it is read, one
 put in (of the web, each `async` one as soon as it is read), with its `load` or `error` event. One that `innerHTML` writes never runs, as in Chrome.
 A page of the web runs its scripts while its files arrive (§A page appears early); what follows here holds for both.
 `nomodule` scripts are left out, as in Chrome.
-Network scripts of a page without a network and timer code given as a string do not run and are reported. The DOM is in
+Network scripts of a page without a network do not run and are reported. The DOM is in
 `Bindings/`: an interface object and prototype for each node kind (`Node`, `Element`, `HTMLElement`, `Text`, `Comment`,
 `Document`, `DocumentFragment`, `NodeList`, `HTMLCollection`, `Window`, `MediaQueryList`), `EventTarget`, which a
 script can construct and extend, a wrapper made the first time a script reaches a node and kept on it, and Chrome's
