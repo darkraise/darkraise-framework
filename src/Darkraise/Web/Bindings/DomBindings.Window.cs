@@ -256,10 +256,23 @@ internal sealed partial class DomBindings
 
     // Timers.
 
-    private sealed class Timer(int id, JsObject callback, JsValue[] arguments, TimeSpan delay, bool repeat, int nesting)
+    // A text that a timer runs as a script, in the name of the script that gave it.
+    private sealed record TimerCode(JsValue Text, object? Origin);
+
+    // Either calls a function or runs a text.
+    private sealed class Timer(
+        int id,
+        JsObject? callback,
+        TimerCode? code,
+        JsValue[] arguments,
+        TimeSpan delay,
+        bool repeat,
+        int nesting
+    )
     {
         public int Id { get; } = id;
-        public JsObject Callback { get; private set; } = callback;
+        public JsObject? Callback { get; private set; } = callback;
+        public TimerCode? Code { get; private set; } = code;
         public JsValue[] Arguments { get; private set; } = arguments;
         public TimeSpan Delay { get; set; } = delay;
         public bool Repeat { get; } = repeat;
@@ -269,7 +282,8 @@ internal sealed partial class DomBindings
         // The queue may hold a cleared timer until its time: what it would have called is let go now.
         public void Clear()
         {
-            Callback = null!;
+            Callback = null;
+            Code = null;
             Arguments = [];
         }
     }
@@ -279,13 +293,26 @@ internal sealed partial class DomBindings
 
     private JsValue SetTimer(Realm realm, ReadOnlySpan<JsValue> arguments, bool repeat)
     {
-        int id = _nextTimer++;
-        if (Argument(arguments, 0).ObjectOrNull is not { IsCallable: true } callback)
+        JsObject? callback = Argument(arguments, 0).ObjectOrNull;
+        TimerCode? code = null;
+        if (callback is not { IsCallable: true })
         {
-            // A string is code to evaluate, which this engine does not do (D9); it never runs.
-            Page.Report(PageIssueKind.Script, ReportClassification.TimerCodeNotRun);
-            return id;
+            callback = null;
+            JsValue text = Operations.ToStringValue(realm, Argument(arguments, 0));
+            if (Page.Identity.CodePolicy is not { } policy)
+            {
+                Page.Report(PageIssueKind.Script, ReportClassification.TimerCodeNotRun);
+                return _nextTimer++;
+            }
+            if (Page.CodeRefusal is not null)
+                return policy.RequiresTrustedTypes
+                    ? throw JsException.Type(
+                        $"Failed to execute '{(repeat ? "setInterval" : "setTimeout")}' on 'Window': This document requires 'TrustedScript' assignment."
+                    )
+                    : 0;
+            code = new TimerCode(text, realm.Interpreter.CurrentOrigin);
         }
+        int id = _nextTimer++;
         double milliseconds = Operations.ToNumber(realm, Argument(arguments, 1));
         if (!(milliseconds > 0) || milliseconds > int.MaxValue)
             milliseconds = 0;
@@ -294,7 +321,7 @@ internal sealed partial class DomBindings
             milliseconds = 4;
         JsValue[] extra = arguments.Length > 2 ? arguments[2..].ToArray() : [];
         Heap.Allocate(Heap.ObjectBytes + (long)extra.Length * Heap.ValueBytes);
-        var timer = new Timer(id, callback, extra, TimeSpan.FromMilliseconds(Math.Floor(milliseconds)), repeat, nesting);
+        var timer = new Timer(id, callback, code, extra, TimeSpan.FromMilliseconds(Math.Floor(milliseconds)), repeat, nesting);
         _timers[id] = timer;
         Schedule(timer, Page.Now + timer.Delay);
         return id;
@@ -466,7 +493,14 @@ internal sealed partial class DomBindings
         else
             _timers.Remove(timer.Id);
         _nesting = timer.Nesting;
-        Call(timer.Callback, timer.Arguments);
+        if (timer.Callback is { } callback)
+            Call(callback, timer.Arguments);
+        else if (timer.Code is { } code)
+        {
+            if (Engine.EvaluateText(code.Text, code.Origin).Error is { } error)
+                Failed(error);
+            Checkpoint();
+        }
         _nesting = 0;
     }
 
@@ -622,6 +656,7 @@ internal sealed partial class DomBindings
         foreach (Timer timer in _timers.Values)
         {
             tracer.Visit(timer.Callback);
+            tracer.Visit(timer.Code?.Text ?? default);
             foreach (JsValue argument in timer.Arguments)
                 tracer.Visit(argument);
         }

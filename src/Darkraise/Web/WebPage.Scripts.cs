@@ -435,6 +435,7 @@ public sealed partial class WebPage
                     Console = page._options.ScriptConsole,
                     ContainsFaults = page._options.ContainsScriptFaults,
                     ModuleHost = this,
+                    CodeFromText = load.Identity.CodePolicy is null ? null : RefuseCode,
                 }
             )
             {
@@ -535,6 +536,7 @@ public sealed partial class WebPage
 
         public void Run(PageScript script)
         {
+            Reach(script.Order);
             if (script.Code is { } code)
             {
                 script.Code = null;
@@ -1092,6 +1094,7 @@ public sealed partial class WebPage
 
         public (string File, int Line, int Column) PlaceOf(ScriptError error) =>
             error.Origin is not ScriptOrigin origin ? (_load.FileName ?? "", error.Line, error.Column)
+            : error.IsInMadeCode ? (origin.File ?? "", error.Line, error.Column)
             : origin.IsAttribute ? (origin.File ?? "", origin.Line, origin.Column)
             : (
                 origin.File ?? "",
@@ -1099,13 +1102,40 @@ public sealed partial class WebPage
                 error.Line == 1 ? origin.Column + error.Column - 1 : error.Column
             );
 
+        // The policies of the markup count for the scripts after them.
+        private void Reach(int order) => _load.Identity.CodePolicy?.Reach(_phase == Phase.Classic ? order : int.MaxValue);
+
+        private JsException? RefuseCode() => CodeRefusal is { } refusal ? JsException.Eval(refusal) : null;
+
+        public string? CodeRefusal
+        {
+            get
+            {
+                if (_phase != Phase.Classic)
+                    Reach(int.MaxValue);
+                if (_load.Identity.CodePolicy?.Refusal is not { } refusal)
+                    return null;
+                if (_toldRefusal != refusal)
+                {
+                    Report(Engine.ErrorHere(JsException.Eval(refusal)), rejected: false);
+                    _toldRefusal = refusal;
+                }
+                return refusal;
+            }
+        }
+
+        // What a policy refused is told once, whether a script caught it or not.
+        private string? _toldRefusal;
+
         private void Report(ScriptError error, bool rejected)
         {
+            if (_toldRefusal is not null && error.Name == "EvalError" && error.Message == _toldRefusal)
+                return;
             string? location = _load.FileName;
             if (error.Origin is ScriptOrigin && PlaceOf(error) is var (file, line, column))
                 location = file.Length == 0 ? $"{line}:{column}" : $"{file}:{line}:{column}";
             bool limit = error.Kind is ScriptErrorKind.Limit or ScriptErrorKind.Timeout;
-            string message = RuntimeIssues.Cut(error.Message);
+            string message = RuntimeIssues.Cut(error.Message.TrimEnd('\n'));
             if (!limit && error.Name.Length > 0)
                 message = $"{RuntimeIssues.Cut(error.Name)}: {message}";
             if (rejected)

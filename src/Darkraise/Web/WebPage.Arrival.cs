@@ -182,6 +182,9 @@ public sealed partial class WebPage
             _places[element] = new SheetPlace(_places.Count, isOfHead);
         }
 
+        // How many of those elements there are so far.
+        internal int Places => _places.Count;
+
         internal int OrderOf(HtmlElement element) =>
             _places.TryGetValue(element, out SheetPlace place) ? place.Order : int.MaxValue;
 

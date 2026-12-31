@@ -1,0 +1,294 @@
+using Darkraise.Scripting;
+using Darkraise.Tests.Web.Bindings;
+using Darkraise.Web;
+
+namespace Darkraise.Tests.Web.Page;
+
+// Whether the scripts of a page may make code from text. The texts of the refusals are Chrome's.
+[Trait("Category", "Webview")]
+public sealed class WebPageTextCodeTests
+{
+    private const string Report =
+        "try { console.log(eval('1+1'), new Function('return 3')()) } catch (e) { console.log(String(e).trim()) }";
+
+    private const string ByPolicy =
+        "EvalError: Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: ";
+
+    private const string ByTrustedTypes =
+        "EvalError: Evaluating a string as JavaScript violates this document's Trusted Type assignment requirements.";
+
+    private readonly FakeNetwork _network = new();
+
+    private NetworkPage Open(string html, params (string Name, string Value)[] headers) =>
+        _network.Give(FrameSites.Top, "text/html", "<!doctype html>" + html, headers: headers).Open(FrameSites.Top);
+
+    [Theory]
+    [InlineData("img-src 'self'", null)]
+    [InlineData("script-src-elem 'self'", null)]
+    [InlineData("script-src 'unsafe-eval'", null)]
+    [InlineData("SCRIPT-SRC 'Unsafe-Eval'", null)]
+    [InlineData("default-src 'none'; script-src 'self' 'unsafe-eval'", null)]
+    [InlineData("default-src 'unsafe-eval'", null)]
+    [InlineData("script-src 'unsafe-eval'; script-src 'self'", null)]
+    [InlineData("script-src 'self'; script-src 'unsafe-eval'", "script-src 'self'")]
+    [InlineData("script-src 'self'  https://cdn.test ; img-src *", "script-src 'self'  https://cdn.test")]
+    [InlineData("script-src 'wasm-unsafe-eval'", "script-src 'wasm-unsafe-eval'")]
+    [InlineData("default-src *; script-src 'self'", "script-src 'self'")]
+    [InlineData("default-src 'self' 'unsafe-inline'", "default-src 'self' 'unsafe-inline'")]
+    [InlineData("script-src", "script-src")]
+    [InlineData("script-src 'unsafe-eval', script-src 'none'", "script-src 'none'")]
+    public void The_policies_of_the_server_say_it(string policy, string? directive)
+    {
+        using NetworkPage page = Open($"<script>{Report}</script>", ("Content-Security-Policy", policy));
+
+        Assert.Equal([directive is null ? "2 3" : ByPolicy + directive + "\"."], page.Log);
+        Assert.Equal(directive is null ? [] : [ByPolicy + directive + "\"."], page.Issues.Select(issue => issue.Message));
+    }
+
+    [Theory]
+    [InlineData("require-trusted-types-for 'script'")]
+    [InlineData("require-trusted-types-for 'script'; script-src 'unsafe-eval'")]
+    [InlineData("script-src 'self'; require-trusted-types-for 'script'")]
+    public void Text_that_has_to_be_checked_becomes_no_code(string policy)
+    {
+        using NetworkPage page = Open($"<script>{Report}</script>", ("Content-Security-Policy", policy));
+
+        Assert.Equal([ByTrustedTypes], page.Log);
+    }
+
+    [Fact]
+    public void Every_header_counts_but_one_that_only_reports()
+    {
+        using NetworkPage page = Open(
+            $"<script>{Report}</script>",
+            ("Content-Security-Policy", "script-src 'unsafe-eval'"),
+            ("content-security-policy", "default-src 'self'"),
+            ("Content-Security-Policy-Report-Only", "require-trusted-types-for 'script'")
+        );
+        Assert.Equal([ByPolicy + "default-src 'self'\"."], page.Log);
+
+        using NetworkPage free = Open($"<script>{Report}</script>", ("Content-Security-Policy-Report-Only", "script-src 'none'"));
+        Assert.Equal(["2 3"], free.Log);
+    }
+
+    [Theory]
+    [InlineData("<head><meta http-equiv=content-security-policy content=\"script-src 'self'\">", false)]
+    [InlineData("<head><meta http-equiv=Content-Security-Policy-Report-Only content=\"script-src 'self'\">", true)]
+    [InlineData("<head><meta name=Content-Security-Policy content=\"script-src 'self'\">", true)]
+    [InlineData("<head></head><body><div><meta http-equiv=Content-Security-Policy content=\"script-src 'self'\"></div>", true)]
+    public void A_meta_element_of_the_head_says_it_too(string html, bool isAllowed)
+    {
+        using NetworkPage page = Open($"{html}<script>{Report}</script>");
+
+        Assert.Equal([isAllowed ? "2 3" : ByPolicy + "script-src 'self'\"."], page.Log);
+    }
+
+    [Fact]
+    public void A_meta_element_counts_for_what_comes_after_it()
+    {
+        using NetworkPage page = Open(
+            $"<head><script>{Report}</script><meta http-equiv=Content-Security-Policy content=\"script-src 'none'\"><script>{Report}</script>"
+        );
+
+        Assert.Equal(["2 3", ByPolicy + "script-src 'none'\"."], page.Log);
+    }
+
+    [Fact]
+    public void A_meta_element_that_a_script_puts_into_the_head_counts_and_stays()
+    {
+        using NetworkPage page = Open($"<head><script></script>");
+        page.Run(Report);
+        page.Run(
+            "var m = document.createElement('meta'); m.httpEquiv = 'Content-Security-Policy'; m.content = \"script-src 'self'\"; document.body.append(m)"
+        );
+        page.Run(Report);
+        page.Run("document.head.append(m); m.remove()");
+        page.Run(Report);
+
+        Assert.Equal(["2 3", "2 3", ByPolicy + "script-src 'self'\"."], page.Log);
+    }
+
+    [Fact]
+    public void The_report_names_a_refusal_once()
+    {
+        using NetworkPage page = Open(
+            "<script>\ntry { eval('1') } catch {}</script><script>eval('1')</script><script>new Function('')</script><script>setTimeout('1')</script>",
+            ("Content-Security-Policy", "script-src 'self'")
+        );
+        page.Rest();
+
+        PageReportItem item = Assert.Single(page.View.Report.Items);
+        Assert.Equal((PageIssueKind.Script, ByPolicy + "script-src 'self'\"."), (item.Kind, item.Message));
+        Assert.Equal("page.html:2:7", item.Location);
+    }
+
+    [Theory]
+    [InlineData("srcdoc=\"<script>REPORT</script>\"")]
+    [InlineData("src=\"data:text/html,<script>REPORT</script>\"")]
+    public void A_frame_whose_markup_the_page_gives_has_its_policies(string attribute)
+    {
+        string frame =
+            $"<iframe {attribute.Replace("REPORT", Report, StringComparison.Ordinal).Replace("+", "%2B", StringComparison.Ordinal)}></iframe>";
+        frame = attribute.StartsWith("srcdoc", StringComparison.Ordinal)
+            ? frame.Replace("%2B", "+", StringComparison.Ordinal)
+            : frame;
+
+        using NetworkPage free = Open($"<body>{frame}");
+        free.Rest();
+        Assert.Equal(["2 3"], free.Log);
+
+        using NetworkPage page = Open($"<body>{frame}", ("Content-Security-Policy", "script-src 'none'"));
+        page.Rest();
+        Assert.Equal([ByPolicy + "script-src 'none'\"."], page.Log);
+
+        using NetworkPage marked = Open(
+            $"<head><meta http-equiv=Content-Security-Policy content=\"script-src 'none'\"></head><body>{frame}"
+        );
+        marked.Rest();
+        Assert.Equal([ByPolicy + "script-src 'none'\"."], marked.Log);
+    }
+
+    [Fact]
+    public void A_frame_of_a_server_has_its_own_policies()
+    {
+        _network.Html(FrameSites.Other, $"<!doctype html><script>{Report}</script>");
+        using NetworkPage page = Open(
+            $"<body><iframe src='{FrameSites.Other}'></iframe>",
+            ("Content-Security-Policy", "script-src 'none'")
+        );
+        page.Rest();
+
+        Assert.Equal(["2 3"], page.Log);
+    }
+
+    [Fact]
+    public void A_page_shown_again_has_its_policies()
+    {
+        using NetworkPage page = Open($"<script>{Report}</script>", ("Content-Security-Policy", "script-src 'self'"));
+        _network.Html("https://site.test/next.html", "<!doctype html><script>console.log('next')</script>");
+        page.Load(new WebNavigation { Address = "https://site.test/next.html" });
+
+        page.Go(-1);
+
+        string refused = ByPolicy + "script-src 'self'\".";
+        Assert.Equal([refused, "next", refused], page.Log);
+    }
+
+    [Fact]
+    public void Pages_that_are_not_of_the_web_make_no_code_of_text()
+    {
+        using NetworkPage page = _network.Page();
+        Task<WebLoadResult> load = page.View.LoadHtml(
+            "<!doctype html><iframe srcdoc=\"<script>console.log(typeof eval)</script>\"></iframe><iframe src='data:text/html,<script>console.log(typeof eval)</script>'></iframe><script>console.log(typeof eval); try { Function('') } catch (e) { console.log(String(e)) }</script>",
+            Path.GetTempPath()
+        );
+        page.Rest();
+        Assert.True(load.IsCompletedSuccessfully);
+
+        Assert.Equal(
+            ["undefined", "TypeError: Code generation from strings disallowed for this context", "undefined", "undefined"],
+            page.Log
+        );
+    }
+
+    [Fact]
+    public void Timers_run_text_as_scripts()
+    {
+        using NetworkPage page = Open(
+            """
+            <script>
+            var turns = 0;
+            (() => { let local = 1; setTimeout('console.log(typeof local, this === window); let kept = 5', 1) })();
+            setTimeout('console.log(kept)', 2);
+            var id = setInterval('console.log(++turns); if (turns == 3) clearInterval(id)', 10);
+            setTimeout({ toString: () => "console.log('object')" }, 40);
+            </script>
+            """
+        );
+        for (int i = 0; i < 10; i++)
+            page.Advance(10);
+
+        Assert.Equal(["undefined true", "5", "1", "2", "3", "object"], page.Log);
+    }
+
+    [Theory]
+    [InlineData("script-src 'self'", "0 0")]
+    [InlineData(
+        "require-trusted-types-for 'script'",
+        "TypeError: Failed to execute 'setTimeout' on 'Window': This document requires 'TrustedScript' assignment."
+    )]
+    public void A_policy_keeps_timers_from_text(string policy, string expected)
+    {
+        using NetworkPage page = Open(
+            "<script>try { console.log(setTimeout('console.log(1)'), setInterval('console.log(2)', 5)) } catch (e) { console.log(String(e)) }</script>",
+            ("Content-Security-Policy", policy)
+        );
+        page.Advance(50);
+
+        Assert.Equal([expected], page.Log);
+    }
+
+    [Theory]
+    [InlineData("eval('\\n  undefinedName1')", 2, 3)]
+    [InlineData("new Function('\\n\\n    undefinedName2')()", 5, 5)]
+    [InlineData("eval('a b')", 1, 3)]
+    [InlineData("setTimeout('\\n nope3')", 2, 2)]
+    [InlineData("setTimeout('a b')", 1, 3)]
+    public void The_window_hears_of_an_error_by_its_place_in_the_text(string script, int line, int column)
+    {
+        using NetworkPage page = Open(
+            $"<script>onerror = (message, file, line, column) => {{ console.log(file, line, column); return true }}</script>\n\n<script>  {script}</script>"
+        );
+        page.Rest();
+
+        Assert.Equal([$"page.html {line} {column}"], page.Log);
+    }
+
+    [Theory]
+    [InlineData("eval('missing')")]
+    [InlineData("eval('a b')")]
+    [InlineData("new Function('missing')()")]
+    [InlineData("new Function('a b')()")]
+    [InlineData("setTimeout('missing')")]
+    [InlineData("setTimeout('a b')")]
+    [InlineData("setTimeout(new Function('missing'))")]
+    [InlineData("eval('setTimeout(\"missing\")')")]
+    public void Code_that_a_script_of_another_site_makes_tells_nothing_of_its_errors(string script)
+    {
+        _network.Give("https://other.test/a.js", "text/javascript", script);
+        using NetworkPage page = Open(
+            "<script>onerror = (...all) => { console.log(JSON.stringify(all)); return true }</script><script src='https://other.test/a.js'></script>"
+        );
+        page.Rest();
+
+        Assert.Equal(["""["Script error.","",0,0,null]"""], page.Log);
+    }
+
+    [Fact]
+    public void Handler_attributes_evaluate_among_their_names()
+    {
+        using NetworkPage page = Open(
+            "<body><button id=b value=v onclick=\"var mine = 1; console.log(eval('value + mine + typeof event'))\">B</button><script></script>"
+        );
+        page.Run("b.click()");
+
+        Assert.Equal(["v1object"], page.Log);
+    }
+
+    [Fact]
+    public void Text_without_end_is_held_to_the_limits_of_scripts()
+    {
+        var limits = new WebLimits { Scripts = new ScriptLimits { MaxTaskAllocation = 5_000_000 } };
+        _network.Html(
+            FrameSites.Top,
+            "<!doctype html><script>onerror = m => console.log(m); setInterval('new Function(\"x\".repeat(1e5))', 10)</script><script>for (let s = '1;'; ; s += s) eval(s)</script>"
+        );
+        using NetworkPage page = _network.Page(limits: limits);
+        page.Load(new WebNavigation { Address = FrameSites.Top });
+
+        Assert.Contains(page.Issues, issue => issue.Kind == PageIssueKind.Limit);
+        for (int i = 0; i < 50; i++)
+            page.Advance(10);
+        Assert.Null(page.View.Dom!.Engine.StoppedBy);
+    }
+}
