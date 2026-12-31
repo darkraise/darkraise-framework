@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using Darkraise.Imaging;
@@ -195,6 +196,11 @@ public sealed class ExportService
     }
 
     // One encode and the callers waiting for it, counted by token.
+    [SuppressMessage(
+        "Design",
+        "CA1001:Types that own disposable fields should be disposable",
+        Justification = "The source has neither a timer nor a wait handle, and lives as long as the cache holds the estimate."
+    )]
     private sealed class SharedEstimate
     {
         private readonly Lock _gate = new();
