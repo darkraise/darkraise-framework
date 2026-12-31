@@ -237,6 +237,19 @@ public sealed class SinceTests : IDisposable
         Assert.Equal("my notes", File.ReadAllText(kept));
         Assert.Contains("meanwhile", Json(output.ToString())["since"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.True(File.Exists(In("m-a.glb")));
+
+        // One too large to be looked at is none either, and the work stands.
+        File.Delete(kept);
+        Print(call);
+        using var large = new StringWriter();
+        using var growing = new OnLine(() =>
+        {
+            using FileStream file = File.Create(kept);
+            file.SetLength((64 << 20) + 1);
+        });
+        Assert.Equal(0, DlenderProgram.Run(call, large, growing, CancellationToken.None));
+        Assert.Contains("not kept", Json(large.ToString())["since"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal((64 << 20) + 1, new FileInfo(kept).Length);
     }
 
     [Theory]

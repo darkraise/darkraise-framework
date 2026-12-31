@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Darkraise.Imaging;
 
 namespace Darkraise.Dlender;
 
@@ -218,7 +219,7 @@ internal sealed class Since
             files.Keep();
             return null;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or FileFormatException)
         {
             return $"the answer was not kept: {error.Message}";
         }
