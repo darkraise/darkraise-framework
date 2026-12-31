@@ -1,0 +1,38 @@
+namespace Darkraise.Inference;
+
+/// <summary>How a model is loaded.</summary>
+public class ModelLoadOptions
+{
+    /// <summary>What the model runs on. The default is the processor.</summary>
+    public DevicePreference Device { get; set; }
+
+    /// <summary>A part of the graphics card's name; null takes the best one that is no processor.</summary>
+    public string? GpuName { get; set; }
+
+    /// <summary>The threads on the processor; 0, the default, takes two thirds of the logical processors.</summary>
+    public int Threads { get; set; }
+
+    /// <summary>
+    /// Stores weights as 8-bit rows while loading, where the file has 16 or 32 bits. The default is true on the processor and
+    /// false on a graphics card.
+    /// </summary>
+    public bool? QuantizeWeights { get; set; }
+
+    /// <summary>The sizes that a file may declare.</summary>
+    public InferenceLimits Limits { get; set; } = InferenceLimits.Default;
+}
+
+/// <summary>What a model is to run on.</summary>
+public enum DevicePreference
+{
+    /// <summary>The processor.</summary>
+    Cpu,
+
+    /// <summary>
+    /// The graphics card, or the processor when there is none that fits; <see cref="ComputeDevice.FallbackReason"/> says why.
+    /// </summary>
+    PreferGpu,
+
+    /// <summary>The graphics card, or loading fails.</summary>
+    RequireGpu,
+}
