@@ -106,3 +106,7 @@ network? Now it may, as in browsers without private network access. The other wa
 67. `ImportMaps.cs`: for each scope of a map all names known so far are looked through without `Heap.Step`, and the limit of
     comparisons is looked at only for a scope with rules, so many empty scopes hold the window past the time of scripts.
     The search counts its steps, and `comparisons` cannot run over.
+68. `Heap.cs`, `Measure`: a script engine stopped for its memory gives its part of the frames' common limit back at once, while
+    its page still holds all of it. Frames that fill up one after the other, or are put in again and again, hold many times the
+    limit. The part is given back when the memory can go: when the page closes, or once the stopped engine has let go of
+    everything. A test fills several frames and looks at what is held together.
