@@ -46,6 +46,14 @@ public sealed class FetchTests
         "const r = await fetch('api'); const c = r.clone(); for await (const x of c.body) console.log(x.length); for await (const x of r.body) console.log(x.length);",
         "14|14"
     )]
+    [InlineData(
+        "const u = URL.createObjectURL(new Blob(['abcdef'], { type: 'text/plain' })); for (const range of ['bytes=1-3', 'bytes = 4-', 'bytes=-2', 'bytes=2-99']) { const r = await fetch(u, { headers: { range } }); console.log(r.status, r.statusText, r.headers.get('content-range'), await r.text()); }",
+        "206 Partial Content bytes 1-3/6 bcd|206 Partial Content bytes 4-5/6 ef|206 Partial Content bytes 4-5/6 ef|206 Partial Content bytes 2-5/6 cdef"
+    )]
+    [InlineData(
+        "const u = URL.createObjectURL(new Blob(['abcdef'])); for (const range of ['bytes=6-7', 'bytes=3-1', 'bytes=0-1,3-4', 'bytes=-', 'bytes=-0', 'items=0-1']) await fetch(u, { headers: { range } }).then((r) => console.log(range, r.status), (e) => console.log(e.name));",
+        "TypeError|TypeError|TypeError|TypeError|TypeError|TypeError"
+    )]
     [InlineData("const c = new Response('abc').clone(); console.log(await c.text())", "abc")]
     [InlineData(
         "const r = new Response('abc'); r.body; const c = r.clone(); console.log(await c.text(), await r.text())",

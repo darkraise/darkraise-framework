@@ -164,7 +164,20 @@ internal sealed partial class DomBindings
                 $"{Doing}Synchronous requests from a document must not set {(xhr.Timeout != 0 ? "a timeout" : "a response type")}."
             );
         string upper = method.ToUpperInvariant();
-        xhr.Open(KnownMethods.Contains(upper) ? upper : method, address, isAsync);
+        string user = Uri.UnescapeDataString(address.Username);
+        string password = Uri.UnescapeDataString(address.Password);
+        if (user.Length + password.Length > 0)
+            address = address.With("username", "")?.With("password", "") ?? address;
+        if (Argument(arguments, 3) is { IsNullish: false } name)
+            user = WellFormed(Realm, name);
+        if (Argument(arguments, 4) is { IsNullish: false } word)
+            password = WellFormed(Realm, word);
+        xhr.Open(
+            KnownMethods.Contains(upper) ? upper : method,
+            address,
+            isAsync,
+            user.Length + password.Length > 0 ? $"{user}:{password}" : null
+        );
         return JsValue.Undefined;
     }
 

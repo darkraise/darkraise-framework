@@ -32,6 +32,8 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
     private string _method = "GET";
     private DomHeaders? _headers;
     private bool _isSent;
+    private string? _signIn;
+    private ReadOnlyMemory<byte>? _sentBody;
     private TimeSpan _sentAt;
     private double _timeout;
 
@@ -75,9 +77,14 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
 
     private Realm Realm => dom.Realm;
 
-    public void Open(string method, WebAddress address, bool isAsync)
+    /// <param name="method">The method.</param>
+    /// <param name="address">The address.</param>
+    /// <param name="isAsync">Whether it is asynchronous, as any that is sent has to be.</param>
+    /// <param name="signIn">The user's name and password with a colon between them, for a server that asks; null for none.</param>
+    public void Open(string method, WebAddress address, bool isAsync, string? signIn)
     {
         Stop();
+        _signIn = signIn;
         (_method, _address, IsAsync) = (method, address, isAsync);
         _headers = dom.NewHeaders(HeadersGuard.Request);
         Forget();
@@ -180,28 +187,54 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
         if (run != _run || State != XhrState.Opened || !_isSent)
             return;
         _sentAt = dom.Page.Now;
+        _sentBody = body;
         if (DomBindings.IsAskedOfNetwork(address))
         {
-            _exchange = dom.Page.Requests!.Send(
-                exchange => RequestOf(address, body, exchange),
-                this,
-                _timeout > 0 ? TimeSpan.FromMilliseconds(_timeout) : null,
-                tellsProgress: true
-            );
-            if (_exchange is null)
-                dom.QueueTask(() => FailIn(run, "error"));
+            SendNow(address);
             return;
         }
-        (string Type, ReadOnlyMemory<byte> Bytes)? own = dom.OwnAnswer(address, _method, out string? reason);
+        NetworkResponse? own = dom.OwnAnswer(address, _method, _headers!, out ReadOnlyMemory<byte> bytes, out string? reason);
         if (own is null)
             dom.Page.Report(PageIssueKind.Network, ScriptRequests.Refusal(address, reason));
         dom.QueueTask(() =>
         {
-            if (own is not { } there)
+            if (own is null)
                 FailIn(run, "error");
             else if (run == _run)
-                AnswerOwn(address, there.Type, there.Bytes);
+                AnswerOwn(own, bytes);
         });
+    }
+
+    private void SendNow(WebAddress address)
+    {
+        int run = _run;
+        _exchange = dom.Page.Requests!.Send(
+            exchange => RequestOf(address, _sentBody, exchange),
+            this,
+            _timeout > 0 ? _sentAt + TimeSpan.FromMilliseconds(_timeout) - dom.Page.Now : null,
+            tellsProgress: true
+        );
+        if (_exchange is null)
+            dom.QueueTask(() => FailIn(run, "error"));
+    }
+
+    // A server of the page's own origin asks for the name and the password that the script gave to open(): it gets them once.
+    private bool AnswersChallenge(NetworkResponse response)
+    {
+        if (
+            response.Status != 401
+            || _signIn is not { } signIn
+            || _headers!.Get("Authorization") is not null
+            || !WebOrigin.Of(response.Address).Equals(dom.Page.Identity.Origin)
+            || response.Header("WWW-Authenticate") is not { } challenge
+            || !challenge.TrimStart().StartsWith("Basic", StringComparison.OrdinalIgnoreCase)
+        )
+            return false;
+        _signIn = null;
+        _headers.Add("Authorization", "Basic " + Convert.ToBase64String(DomBindings.Utf8(signIn)));
+        _exchange?.Cancel();
+        SendNow(_address!);
+        return true;
     }
 
     public void Abort()
@@ -280,6 +313,8 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
 
     public void Answered(NetworkResponse response)
     {
+        if (AnswersChallenge(response))
+            return;
         int run = _run;
         if (!_isUploaded)
         {
@@ -316,7 +351,7 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
     public void Ended(byte[] rest)
     {
         int run = _run;
-        _exchange = null;
+        (_exchange, _sentBody) = (null, null);
         dom.RunTask(() => Heap.Allocate(Heap.HeaderBytes + rest.Length));
         if (run != _run)
             return;
@@ -351,6 +386,7 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
         base.Trace(tracer);
         tracer.Add(Heap.ObjectBytes + 2L * (_soFar?.Capacity ?? 0));
         DomBindings.TraceBytes(tracer, _body);
+        DomBindings.TraceBytes(tracer, _sentBody ?? default);
         tracer.VisitReference(_text);
         tracer.Visit(Upload);
         tracer.Visit(_headers);
@@ -407,20 +443,10 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
         return bytes;
     }
 
-    private void AnswerOwn(WebAddress address, string type, ReadOnlyMemory<byte> bytes)
+    private void AnswerOwn(NetworkResponse own, ReadOnlyMemory<byte> bytes)
     {
         int run = _run;
-        (string? mediaType, string? charset) = PageMediaType.Parse(type);
-        Answered(
-            new NetworkResponse((address with { Fragment = null }).ToString(), 200, Stream.Null)
-            {
-                StatusText = "OK",
-                MediaType = mediaType,
-                Charset = charset,
-                Length = bytes.Length,
-                Headers = [new("Content-Type", type)],
-            }
-        );
+        Answered(own);
         if (run == _run)
             Ended(bytes.ToArray());
     }
@@ -531,6 +557,7 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
 
     private void Forget()
     {
+        _sentBody = null;
         (_answer, _body, _text, _object, _decoder, _soFar, _read) = (null, [], null, null, null, null, 0);
         (_arrived, _arrivedTold) = (0, -1);
     }

@@ -157,11 +157,18 @@ internal sealed partial class DomBindings
     }
 
     /// <summary>
-    /// Answers a request for an address that no network is asked for: <c>data:</c>, the page's own <c>blob:</c>; null with a
-    /// reason for any other.
+    /// Answers a request for an address that no network is asked for: <c>data:</c>, the page's own <c>blob:</c>, of which a
+    /// <c>Range</c> header takes a part; null with a reason for any other.
     /// </summary>
-    internal (string Type, ReadOnlyMemory<byte> Bytes)? OwnAnswer(WebAddress address, string method, out string? reason)
+    internal NetworkResponse? OwnAnswer(
+        WebAddress address,
+        string method,
+        DomHeaders headers,
+        out ReadOnlyMemory<byte> bytes,
+        out string? reason
+    )
     {
+        bytes = default;
         reason = null;
         if (address.Scheme == "data")
         {
@@ -170,7 +177,10 @@ internal sealed partial class DomBindings
             Heap.Allocate(4L * text.Length);
             ResourceLoadResult read = DataUri.Decode(text, MaxBodyBytes);
             if (read.Failure == ResourceFailure.None)
-                return (read.MediaType ?? "", read.Content);
+            {
+                bytes = read.Content;
+                return Answer(200, read.MediaType, []);
+            }
             reason = read.Reason;
         }
         else if (address.Scheme == "blob")
@@ -178,13 +188,45 @@ internal sealed partial class DomBindings
             if (method != "GET")
                 reason = "a blob: address is only read with GET.";
             else if (ObjectAt((address with { Fragment = null }).ToString()) is { } blob)
-                return (blob.MediaType ?? "", blob.Content);
+            {
+                bytes = blob.Content;
+                int whole = bytes.Length;
+                if (headers.Get("Range") is not { } range)
+                    return Answer(200, blob.MediaType, [new("Content-Length", Number(whole))]);
+                if (ByteRange.Of(range, whole) is { } part)
+                {
+                    bytes = bytes.Slice(part.Start, part.Length);
+                    return Answer(
+                        206,
+                        blob.MediaType,
+                        [
+                            new("Content-Length", Number(part.Length)),
+                            new("Content-Range", $"bytes {part.Start}-{part.Start + part.Length - 1}/{whole}"),
+                        ]
+                    );
+                }
+                reason = "the object has no such range of bytes.";
+            }
             else
                 reason = "the page has no such object.";
         }
         else
             reason = $"scripts ask for no address of the kind \"{address.Scheme}\".";
         return null;
+
+        static string Number(int number) => number.ToString(CultureInfo.InvariantCulture);
+
+        NetworkResponse Answer(int status, string? type, NetworkHeader[] more)
+        {
+            (string? mediaType, string? charset) = PageMediaType.Parse(type ?? "");
+            return new NetworkResponse((address with { Fragment = null }).ToString(), status, Stream.Null)
+            {
+                StatusText = status == 206 ? "Partial Content" : "OK",
+                MediaType = mediaType,
+                Charset = charset,
+                Headers = [new("Content-Type", type ?? ""), .. more],
+            };
+        }
     }
 
     internal static bool IsAskedOfNetwork(WebAddress address) => address.Scheme is "http" or "https";
@@ -240,8 +282,11 @@ internal sealed partial class DomBindings
             WebAddress address = request.Address;
             if (!IsAskedOfNetwork(address))
             {
-                if (dom.OwnAnswer(address, request.Method, out string? reason) is { } own)
-                    AnswerOwn(address, own.Type, own.Bytes);
+                if (
+                    dom.OwnAnswer(address, request.Method, request.Headers, out ReadOnlyMemory<byte> bytes, out string? reason) is
+                    { } own
+                )
+                    AnswerOwn(address, own, bytes);
                 else
                     Refuse(address, reason!, dom.FetchFailed());
                 return;
@@ -362,7 +407,7 @@ internal sealed partial class DomBindings
                 stream.Close();
         }
 
-        private void AnswerOwn(WebAddress address, string type, ReadOnlyMemory<byte> bytes)
+        private void AnswerOwn(WebAddress address, NetworkResponse own, ReadOnlyMemory<byte> bytes)
         {
             if (request.Integrity.Length > 0 && !SubresourceIntegrity.Matches(request.Integrity, bytes.Span))
             {
@@ -372,13 +417,13 @@ internal sealed partial class DomBindings
             var response = new DomResponse(dom._responsePrototype, dom.NewHeaders(HeadersGuard.Immutable))
             {
                 Type = "basic",
-                Url = (address with { Fragment = null }).ToString(),
-                StatusText = "OK",
+                Url = own.Address,
+                Status = own.Status,
+                StatusText = own.StatusText,
                 Body = new DomBody(dom, bytes),
             };
-            response.Headers.Add("Content-Type", type);
-            if (address.Scheme == "blob")
-                response.Headers.Add("Content-Length", bytes.Length.ToString(CultureInfo.InvariantCulture));
+            foreach (NetworkHeader header in own.Headers)
+                response.Headers.Add(header.Name, header.Value);
             End();
             _isSettled = true;
             dom.Realm.ResolvePromise(promise, response.AsValue());

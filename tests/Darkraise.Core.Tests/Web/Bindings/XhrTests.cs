@@ -38,6 +38,43 @@ public sealed class XhrTests
         return string.Join('|', page.Log);
     }
 
+    private static FakeNetwork SignedIn(string api = Api)
+    {
+        FakeNetwork network = Network();
+        return network.Give(
+            api,
+            address =>
+                network.Requests[^1].Headers.FirstOrDefault(header => header.Name == "Authorization").Value
+                == "Basic YW5uOnDDpA=="
+                    ? FakeNetwork.Answer(address, "text/plain", "in"u8.ToArray())
+                    : FakeNetwork.Answer(
+                        address,
+                        "text/plain",
+                        "out"u8.ToArray(),
+                        401,
+                        headers: ("WWW-Authenticate", "Basic realm=\"x\"")
+                    )
+        );
+    }
+
+    [Theory]
+    [InlineData("'api', true, 'ann', 'pä'", "200 in", 2)]
+    [InlineData("'https://ann:p%C3%A4@site.test/dir/api'", "200 in", 2)]
+    [InlineData("'api', true, 'ann', 'other'", "401 out", 2)]
+    [InlineData("'api'", "401 out", 1)]
+    [InlineData("'https://other.test/api', true, 'ann', 'pä'", "401 out", 1)]
+    public void A_server_that_asks_gets_the_name_and_the_password(string open, string expected, int asked)
+    {
+        FakeNetwork network = open.Contains("other.test") ? SignedIn("https://other.test/api") : SignedIn();
+        string log = LogOf(
+            $"const x = new XMLHttpRequest(); x.open('POST', {open}); x.onload = () => console.log(x.status, x.responseText); x.send('body');",
+            network
+        );
+
+        Assert.Equal(expected, log);
+        Assert.Equal(asked, network.Requests.Count(request => request.Method == "POST" && request.Body!.Value.Length == 4));
+    }
+
     [Fact]
     public void The_events_come_in_the_order_of_the_standard() =>
         Assert.Equal(
