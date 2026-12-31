@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Darkraise.Web.Networking;
 
 namespace Darkraise.Browser.Model;
@@ -27,6 +28,11 @@ public sealed class Downloads : ProfileStore
     // How often the list hears of a download that goes on, and over which time its speed is taken.
     private static readonly TimeSpan Beat = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan SpeedTime = TimeSpan.FromSeconds(5);
+
+    // How long a file that is whole waits for its name while another program, as a virus scanner, holds it.
+    private static readonly TimeSpan NameWait = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan FirstPause = TimeSpan.FromMilliseconds(50);
+    private static readonly TimeSpan LastPause = TimeSpan.FromSeconds(2);
 
     private readonly ProfileFile<IReadOnlyList<DownloadEntry>> _file;
     private readonly Dictionary<DownloadItem, Run> _runs = [];
@@ -59,15 +65,25 @@ public sealed class Downloads : ProfileStore
         Items = [.. _file.Read().Select(Revive).OfType<DownloadItem>()];
     }
 
-    private sealed class Run(NetworkResponse answer, FileStream file, string part)
+    /// <summary>Gives a file its name, and fails when one of that name is there; a test puts another one here.</summary>
+    internal Action<string, string> Move { get; init; } = (from, to) => File.Move(from, to, overwrite: false);
+
+    private sealed class Run(NetworkResponse answer)
     {
-        private int _isDecided;
+        private const int Idle = 0;
+        private const int Moving = 1;
+        private const int Stopped = 2;
+        private const int Named = 3;
+
+        private int _state;
 
         public NetworkResponse Answer { get; } = answer;
 
-        public FileStream File { get; } = file;
+        // Null until the file is made, on a thread of the pool.
+        public volatile string? Part;
 
-        public string Part { get; } = part;
+        // Whether all of the file is there, and only its name is not.
+        public volatile bool IsWhole;
 
         public CancellationTokenSource Stop { get; } = new();
 
@@ -87,8 +103,14 @@ public sealed class Downloads : ProfileStore
         // Whether a beat waits for the window's thread.
         public int IsPosted;
 
-        // Whether the file is given its name or the user stopped it: the first of the two alone happens.
-        public bool TryDecide() => Interlocked.Exchange(ref _isDecided, 1) == 0;
+        public bool IsStopped => Volatile.Read(ref _state) == Stopped;
+
+        // Either the file is given its name or it is stopped, the first of the two alone.
+        public bool TryStop() => Interlocked.CompareExchange(ref _state, Stopped, Idle) == Idle;
+
+        public bool TryMove() => Interlocked.CompareExchange(ref _state, Moving, Idle) == Idle;
+
+        public void EndMove(bool isNamed) => Volatile.Write(ref _state, isNamed ? Named : Idle);
     }
 
     /// <summary>
@@ -105,11 +127,14 @@ public sealed class Downloads : ProfileStore
 
     /// <summary>Saves what a server answers. The answer is the list's from here on, which disposes it.</summary>
     /// <param name="answer">The open answer (<c>WebDownloadRequestedEventArgs.Answer</c>).</param>
-    /// <param name="folder">The full path of the folder, which is made when it is not there.</param>
+    /// <param name="folder">
+    /// The full path of the folder, which is made when it is not there. It is asked on a thread of the pool alone: one of another
+    /// computer may take long to answer.
+    /// </param>
     /// <param name="name">
     /// The name: <c>WebDownloadRequestedEventArgs.SuggestedName</c>, or what the user chose. A folder in it is left out.
     /// </param>
-    /// <returns>The download, which runs, or has failed already when the folder takes no file.</returns>
+    /// <returns>The download, which runs, or has failed already when the server gave no file.</returns>
     public DownloadItem Start(NetworkResponse answer, string folder, string name)
     {
         ArgumentNullException.ThrowIfNull(answer);
@@ -129,27 +154,20 @@ public sealed class Downloads : ProfileStore
         else if (answer.Status >= 400)
             Fail(item, $"The server gave no file (status {answer.Status}).");
         else
-            try
-            {
-                run = Open(answer, folder, name);
-                item.Path = run.Part[..^FileNames.PartSuffix.Length];
-            }
-            catch (Exception e)
-                when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-            {
-                Fail(item, ReasonOf(e));
-            }
+            run = new Run(answer);
         Items = [item, .. Items];
         DropOldest();
         if (run is null)
+        {
             answer.Dispose();
+            Keep(item);
+        }
         else
         {
             _runs[item] = run;
             run.Timer = Clock.CreateTimer(_ => PostBeat(item, run), null, Beat, Beat);
-            run.Ended = Task.Run(() => ReceiveAsync(item, run));
+            run.Ended = Task.Run(() => ReceiveAsync(item, run, folder, name));
         }
-        Keep(item);
         RaiseChanged();
         return item;
     }
@@ -178,17 +196,30 @@ public sealed class Downloads : ProfileStore
     /// Stops what runs, at the end of the browser; the window has asked the user before when <see cref="RunningCount"/> is not 0.
     /// The list is saved after this, by <see cref="ProfileWriter.FlushAsync"/>.
     /// </summary>
-    /// <returns>A task that ends when no file is written to any more.</returns>
-    public async Task StopAsync()
+    /// <param name="limit">
+    /// The longest to wait: a folder of another computer that has gone away holds a write for minutes. What is left there then is
+    /// deleted at the next start.
+    /// </param>
+    /// <returns>A task that ends when no file is written to any more, or after the limit.</returns>
+    public async Task StopAsync(TimeSpan limit)
     {
         KeyValuePair<DownloadItem, Run>[] runs = [.. _runs];
-        foreach (DownloadItem item in _runs.Keys.ToArray())
-            if (Stop(item, DownloadState.Failed, BrowserEnded))
-                RaiseItemChanged(item);
-        await Task.WhenAll(runs.Select(run => run.Value.Ended)).ConfigureAwait(true);
-        // One that was as good as whole has ended by itself, and the window may not run what was posted any more.
         foreach ((DownloadItem item, Run run) in runs)
-            End(item, run);
+            if (run.IsWhole)
+                run.Stop.Cancel();
+            else if (Stop(item, DownloadState.Failed, BrowserEnded))
+                RaiseItemChanged(item);
+        try
+        {
+            await Task.WhenAll(runs.Select(run => run.Value.Ended)).WaitAsync(limit, Clock).ConfigureAwait(true);
+        }
+        catch (TimeoutException) { }
+        foreach ((DownloadItem item, Run run) in runs)
+            // One that was as good as whole has ended by itself, and the window may not run what was posted any more.
+            if (run.Ended.IsCompleted)
+                End(item, run);
+            else if (run.Part is not null)
+                Keep(item, DownloadState.Running);
     }
 
     /// <summary>Gets one sentence for the user that says why a file was not saved.</summary>
@@ -220,7 +251,7 @@ public sealed class Downloads : ProfileStore
         return end < 0 ? address : address[..end];
     }
 
-    private static Run Open(NetworkResponse answer, string folder, string name)
+    private static (FileStream File, string Part) Open(string folder, string name)
     {
         Directory.CreateDirectory(folder);
         foreach (string free in FileNames.Free(name))
@@ -231,26 +262,29 @@ public sealed class Downloads : ProfileStore
                 continue;
             try
             {
-                return new Run(answer, new FileStream(part, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 1), part);
+                return (new FileStream(part, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 1), part);
             }
             catch (IOException) when (Path.Exists(part)) { }
         }
         throw new IOException("Every name is taken.");
     }
 
-    private async Task ReceiveAsync(DownloadItem item, Run run)
+    private async Task ReceiveAsync(DownloadItem item, Run run, string folder, string name)
     {
         string? reason = null;
         string? path = null;
         try
         {
-            await using (run.File.ConfigureAwait(false))
             using (run.Answer)
             {
+                (FileStream file, string part) = Open(folder, name);
+                run.Part = part;
+                await using ConfiguredAsyncDisposable _ = file.ConfigureAwait(false);
+                _post(() => Begin(item, WithoutSuffix(part)));
                 byte[] buffer = new byte[128 * 1024];
                 while (await run.Answer.Body.ReadAsync(buffer, run.Stop.Token).ConfigureAwait(false) is > 0 and var count)
                 {
-                    await run.File.WriteAsync(buffer.AsMemory(0, count), run.Stop.Token).ConfigureAwait(false);
+                    await file.WriteAsync(buffer.AsMemory(0, count), run.Stop.Token).ConfigureAwait(false);
                     Interlocked.Add(ref run.Received, count);
                 }
                 if (run.Answer.Length is { } length && length != run.Received)
@@ -259,39 +293,74 @@ public sealed class Downloads : ProfileStore
             if (reason is null)
             {
                 _mark.Put(run.Part, MarkedAddress(item.Address));
-                if (run.TryDecide())
-                    path = GiveName(run.Part, item.Path);
+                run.IsWhole = true;
+                path = await GiveNameAsync(run, run.Part).ConfigureAwait(false);
             }
         }
         catch (Exception e)
         {
             reason = ReasonOf(e);
         }
-        if (path is null)
-            Discard(run.Part);
+        if (path is null && run.Part is { } left)
+        {
+            if (run is { IsWhole: true, IsStopped: false } && File.Exists(left))
+                reason =
+                    $"The file is complete, but another program is using it. It was left in its folder as {Path.GetFileName(left)}.";
+            else
+                Discard(left);
+        }
         (run.Path, run.Reason) = (path, reason ?? "");
         _post(() => End(item, run));
     }
 
-    private static string GiveName(string part, string path)
+    // Null when the user stopped it meanwhile.
+    private async Task<string?> GiveNameAsync(Run run, string part)
     {
+        string path = WithoutSuffix(part);
         string folder = Path.GetDirectoryName(path)!;
+        long start = Clock.GetTimestamp();
+        TimeSpan pause = FirstPause;
         foreach (string free in FileNames.Free(Path.GetFileName(path)))
         {
             string target = Path.Combine(folder, free);
-            for (int tries = 0; !Path.Exists(target); tries++)
+            while (!Path.Exists(target))
+            {
+                if (!run.TryMove())
+                    return null;
+                bool isNamed = false;
                 try
                 {
-                    File.Move(part, target, overwrite: false);
+                    Move(part, target);
+                    isNamed = true;
                     return target;
                 }
-                // A virus scanner looks at a file that is new.
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException && tries < 20 && File.Exists(part))
+                // A virus scanner looks at a file that is new, for long when it is large.
+                catch (Exception e)
+                    when (e is IOException or UnauthorizedAccessException
+                        && Clock.GetElapsedTime(start) < NameWait
+                        && File.Exists(part)
+                    ) { }
+                finally
                 {
-                    Thread.Sleep(50);
+                    run.EndMove(isNamed);
                 }
+                await Task.Delay(pause, Clock, run.Stop.Token).ConfigureAwait(false);
+                pause = pause * 1.5 < LastPause ? pause * 1.5 : LastPause;
+            }
         }
         throw new IOException("Every name is taken.");
+    }
+
+    private static string WithoutSuffix(string part) => part[..^FileNames.PartSuffix.Length];
+
+    // The file is made. Only from here on may the next start delete it, should this browser break off.
+    private void Begin(DownloadItem item, string path)
+    {
+        if (!_runs.ContainsKey(item))
+            return;
+        item.Path = path;
+        Keep(item);
+        RaiseItemChanged(item);
     }
 
     private void End(DownloadItem item, Run run)
@@ -315,7 +384,7 @@ public sealed class Downloads : ProfileStore
 
     private bool Stop(DownloadItem item, DownloadState state, string? reason)
     {
-        if (!_runs.TryGetValue(item, out Run? run) || !run.TryDecide())
+        if (!_runs.TryGetValue(item, out Run? run) || !run.TryStop())
             return false;
         _runs.Remove(item);
         run.Timer?.Dispose();
@@ -380,7 +449,9 @@ public sealed class Downloads : ProfileStore
     }
 
     // Writes one download into the list on the disk, which may have those of another browser.
-    private void Keep(DownloadItem item)
+    private void Keep(DownloadItem item) => Keep(item, item.State);
+
+    private void Keep(DownloadItem item, DownloadState state)
     {
         var kept = new DownloadEntry(
             item.Id,
@@ -388,7 +459,7 @@ public sealed class Downloads : ProfileStore
             item.Path,
             item.Started,
             item.Ended,
-            item.State.ToString(),
+            state.ToString(),
             item.Reason,
             item.BytesReceived,
             item.BytesExpected

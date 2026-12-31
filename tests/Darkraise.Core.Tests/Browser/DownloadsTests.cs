@@ -90,6 +90,14 @@ public sealed class DownloadsTests : IDisposable
         }
     }
 
+    // The first that is posted says that the file is made.
+    private void Begin(DownloadItem item)
+    {
+        Assert.True(_posted.TryTake(out Action? act, TimeSpan.FromSeconds(30)));
+        act();
+        Assert.True(File.Exists(item.Path + ".part"));
+    }
+
     private void Finish(DownloadItem item) => RunUntil(() => item.State != DownloadState.Running);
 
     [Fact]
@@ -110,6 +118,7 @@ public sealed class DownloadsTests : IDisposable
 
         Assert.Equal((DownloadState.Running, 1, 1), (item.State, downloads.RunningCount, listChanges));
         Assert.Equal(Path.Combine(_folder["new"], "a_b.txt"), item.Path);
+        Begin(item);
         Assert.Equal("a_b.txt.part", Path.GetFileName(Assert.Single(Directory.GetFiles(_folder["new"]))));
         body.Put("abc"u8.ToArray());
         body.Put("de"u8.ToArray());
@@ -140,13 +149,15 @@ public sealed class DownloadsTests : IDisposable
         var body = new Body();
 
         DownloadItem slow = downloads.Start(new NetworkResponse("https://a.example/", 200, body), _folder.Path, "a.txt");
+        Begin(slow);
+        Assert.Equal(_folder["a (2).txt"], slow.Path);
         DownloadItem quick = downloads.Start(Answer("quick"), _folder.Path, "a.txt");
-        Assert.Equal((_folder["a (2).txt"], _folder["a (3).txt"]), (slow.Path, quick.Path));
+        Finish(quick);
+        Assert.Equal(_folder["a (3).txt"], quick.Path);
         // Somebody takes the name while the file arrives.
         File.WriteAllText(_folder["a (2).txt"], "theirs");
         body.Put(null);
         Finish(slow);
-        Finish(quick);
 
         Assert.Equal(_folder["a (2) (1).txt"], slow.Path);
         Assert.Equal(
@@ -188,6 +199,7 @@ public sealed class DownloadsTests : IDisposable
         );
         File.WriteAllText(_folder["file"], "");
         DownloadItem nowhere = downloads.Start(Answer("x"), _folder["file"], "e.txt");
+        Finish(nowhere);
 
         Assert.All(downloads.Items, item => Assert.Equal(DownloadState.Failed, item.State));
         Assert.Equal(
@@ -226,6 +238,7 @@ public sealed class DownloadsTests : IDisposable
         Downloads downloads = Open();
         var body = new Body();
         DownloadItem item = downloads.Start(new NetworkResponse("https://a.example/", 200, body), _folder.Path, "a.txt");
+        Begin(item);
         body.Put("abc"u8.ToArray());
         downloads.Remove(item);
         downloads.RemoveEnded();
@@ -256,6 +269,7 @@ public sealed class DownloadsTests : IDisposable
             _folder.Path,
             "a.txt"
         );
+        Begin(item);
         int changes = 0;
         downloads.ItemChanged += (_, _) => changes++;
         void Beat(int quarters)
@@ -286,13 +300,14 @@ public sealed class DownloadsTests : IDisposable
     {
         Downloads downloads = Open();
         DownloadItem item = downloads.Start(new NetworkResponse("https://a.example/", 200, new Body()), _folder.Path, "a.txt");
+        Begin(item);
         await _writer.FlushAsync();
         byte[] running = _disk.Files["downloads.json"];
         // Another browser that starts now leaves it alone.
         Assert.Empty(Open().Items);
         Assert.Equal("a.txt.part", _folder.Names);
 
-        await downloads.StopAsync();
+        await downloads.StopAsync(TimeSpan.FromSeconds(5));
         await _writer.FlushAsync();
         Assert.Equal((DownloadState.Failed, "The browser was closed before the file was there."), (item.State, item.Reason));
         Assert.Equal("", _folder.Names);
@@ -306,6 +321,98 @@ public sealed class DownloadsTests : IDisposable
             (crashed.State, crashed.Reason)
         );
         Assert.Equal("", _folder.Names);
+    }
+
+    // A virus scanner holds a large program for some seconds.
+    [Fact]
+    public void A_whole_file_waits_long_for_its_name_and_is_never_thrown_away()
+    {
+        int tries = 0;
+        int free = 8;
+        var downloads = new Downloads(_disk, _writer, _clock, _disk, _posted.Add)
+        {
+            Move = (from, to) =>
+            {
+                if (Interlocked.Increment(ref tries) < free)
+                    throw new IOException("held");
+                File.Move(from, to);
+            },
+        };
+        DownloadItem item = downloads.Start(Answer("content"), _folder.Path, "a.exe");
+        void Wait(TimeSpan step, Func<bool> isDone)
+        {
+            for (int i = 0; !isDone(); i++)
+            {
+                Assert.True(i < 3000, "It does not end.");
+                _clock.Advance(step);
+                while (_posted.TryTake(out Action? act, 10))
+                    act();
+            }
+        }
+        Wait(TimeSpan.FromMilliseconds(200), () => item.State != DownloadState.Running);
+        Assert.Equal((DownloadState.Finished, "content"), (item.State, File.ReadAllText(_folder["a.exe"])));
+
+        free = int.MaxValue;
+        DownloadItem held = downloads.Start(Answer("large"), _folder.Path, "b.exe");
+        Wait(TimeSpan.FromSeconds(1), () => held.State != DownloadState.Running);
+        Assert.Equal(
+            (
+                DownloadState.Failed,
+                "The file is complete, but another program is using it. It was left in its folder as b.exe.part."
+            ),
+            (held.State, held.Reason)
+        );
+        Assert.Equal("large", File.ReadAllText(_folder["b.exe.part"]));
+
+        // The user does not want it any more.
+        tries = 0;
+        DownloadItem unwanted = downloads.Start(Answer("large"), _folder.Path, "c.exe");
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref tries) > 0, 30_000));
+        Assert.True(
+            SpinWait.SpinUntil(
+                () =>
+                {
+                    downloads.Cancel(unwanted);
+                    return unwanted.State == DownloadState.Cancelled;
+                },
+                30_000
+            )
+        );
+        Assert.True(SpinWait.SpinUntil(() => !File.Exists(_folder["c.exe.part"]), 30_000));
+    }
+
+    [Fact]
+    public async Task The_end_does_not_wait_for_a_folder_that_has_gone_away()
+    {
+        Downloads downloads = Open();
+        using var gone = new ManualResetEventSlim();
+        using var body = new Stuck(gone);
+        DownloadItem item = downloads.Start(new NetworkResponse("https://a.example/", 200, body), _folder.Path, "a.txt");
+        Begin(item);
+        Task end = downloads.StopAsync(TimeSpan.FromSeconds(5));
+        Assert.False(end.IsCompleted);
+        _clock.Advance(TimeSpan.FromSeconds(5));
+        await end.WaitAsync(TimeSpan.FromSeconds(20));
+        await _writer.FlushAsync();
+        byte[] left = _disk.Files["downloads.json"];
+        gone.Set();
+        Assert.True(SpinWait.SpinUntil(() => _folder.Names == "", 30_000));
+
+        // The program ended before that: the next start deletes what is there.
+        _disk.Files["downloads.json"] = left;
+        File.WriteAllText(_folder["a.txt.part"], "half");
+        Assert.Equal(DownloadState.Failed, Assert.Single(Open().Items).State);
+        Assert.Equal("", _folder.Names);
+    }
+
+    // It looks at no token and does not mind to be disposed, as a write to a server that is away.
+    private sealed class Stuck(ManualResetEventSlim until) : MemoryStream
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Run(until.Wait, CancellationToken.None);
+            return 0;
+        }
     }
 
     [Fact]
