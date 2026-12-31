@@ -185,11 +185,8 @@ internal sealed class Lexer
             _position++;
         }
         string flags = _source[flagsStart.._position];
-        for (int i = 0; i < flags.Length; i++)
-        {
-            if (!"gimsuy".Contains(flags[i], StringComparison.Ordinal) || flags.IndexOf(flags[i], i + 1) >= 0)
-                throw Error("Invalid regular expression flags", slash.Start);
-        }
+        if (!Runtime.RegExpProgram.AreFlags(flags))
+            throw Error("Invalid regular expression flags", slash.Start);
         return slash with { Kind = TokenKind.RegExp, End = _position, Value = pattern, Flags = flags };
     }
 

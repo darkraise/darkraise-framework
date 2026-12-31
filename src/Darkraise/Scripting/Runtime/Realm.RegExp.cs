@@ -347,7 +347,7 @@ internal sealed partial class Realm
         }
         // Inside a surrogate pair, a unicode pattern starts at the pair.
         if (
-            regExp.Program.Flags.Contains('u')
+            regExp.Program.Unicode
             && lastIndex > 0
             && lastIndex < text.Length
             && char.IsSurrogatePair(text[(int)lastIndex - 1], text[(int)lastIndex])
@@ -375,19 +375,37 @@ internal sealed partial class Realm
         var array = new JsArray(ArrayPrototype, elements);
         array.CreateDataProperty("index", bounds[0]);
         array.CreateDataProperty("input", text);
-        JsValue groups = JsValue.Undefined;
-        if (program.HasNames)
+        array.CreateDataProperty("groups", NamedGroups(program, elements));
+        if (program.HasIndices)
         {
-            var named = new JsObject(null);
-            for (int i = 1; i < count; i++)
+            Heap.Allocate((long)count * Heap.ValueBytes);
+            var places = new JsValue[count];
+            for (int i = 0; i < count; i++)
             {
-                if (program.Names[i - 1] is { } name)
-                    named.CreateDataProperty(name, elements[i]);
+                places[i] =
+                    bounds[2 * i] < 0
+                        ? JsValue.Undefined
+                        : new JsArray(ArrayPrototype, [bounds[2 * i], bounds[2 * i + 1]]).AsValue();
             }
-            groups = named.AsValue();
+            var indices = new JsArray(ArrayPrototype, places);
+            indices.CreateDataProperty("groups", NamedGroups(program, places));
+            array.CreateDataProperty("indices", indices.AsValue());
         }
-        array.CreateDataProperty("groups", groups);
         return array.AsValue();
+    }
+
+    private static JsValue NamedGroups(RegExpProgram program, JsValue[] elements)
+    {
+        if (!program.HasNames)
+            return JsValue.Undefined;
+        var named = new JsObject(null);
+        for (int i = 1; i < elements.Length; i++)
+        {
+            // Of the groups of one name, at most one took part.
+            if (program.Names[i - 1] is { } name && !(elements[i].IsUndefined && named.HasOwnProperty(name)))
+                named.CreateDataProperty(name, elements[i]);
+        }
+        return named.AsValue();
     }
 
     // Each group's value is a new string, and a group inside a lookaround can be longer than the match.
@@ -878,6 +896,8 @@ internal sealed class RegExpProgram : HeapItem
         GroupCount = pattern.GroupCount;
         Names = pattern.Names;
         HasNames = pattern.Names.Any(name => name is not null);
+        Unicode = pattern.Unicode;
+        HasIndices = flags.Contains('d');
         _pattern = translation?.Pattern ?? "";
         _emptyIterations = translation?.EmptyIterations ?? 0;
         _pushesPerCharacter = translation?.PushesPerCharacter ?? 0;
@@ -978,9 +998,14 @@ internal sealed class RegExpProgram : HeapItem
 
     public bool Sticky => Flags.Contains('y');
 
+    // Under `u` or `v`, over code points.
+    public bool Unicode { get; }
+
+    public bool HasIndices { get; }
+
     public static void CheckSyntax(string source, string flags)
     {
-        CheckFlags(source, flags);
+        CheckFlags(flags);
         try
         {
             RegExpTranslator.Parse(source, flags);
@@ -993,7 +1018,7 @@ internal sealed class RegExpProgram : HeapItem
 
     public static RegExpProgram Create(string source, string flags)
     {
-        CheckFlags(source, flags);
+        CheckFlags(flags);
         RegExpProgram program;
         try
         {
@@ -1010,17 +1035,21 @@ internal sealed class RegExpProgram : HeapItem
         return program;
     }
 
-    private static void CheckFlags(string source, string flags)
+    /// <summary>Whether a pattern can have the flags: each once, and not both `u` and `v`.</summary>
+    public static bool AreFlags(string flags)
     {
-        foreach (char flag in flags)
+        for (int i = 0; i < flags.Length; i++)
         {
-            if ("gimsuy".IndexOf(flag, StringComparison.Ordinal) < 0 || flags.IndexOf(flag) != flags.LastIndexOf(flag))
-            {
-                throw "dv".Contains(flag)
-                    ? JsException.Syntax($"Invalid regular expression: /{source}/{flags}: The '{flag}' flag is not supported")
-                    : JsException.Syntax($"Invalid flags supplied to RegExp constructor '{flags}'");
-            }
+            if (!"dgimsuvy".Contains(flags[i]) || flags.IndexOf(flags[i], i + 1) >= 0)
+                return false;
         }
+        return !(flags.Contains('u') && flags.Contains('v'));
+    }
+
+    private static void CheckFlags(string flags)
+    {
+        if (!AreFlags(flags))
+            throw JsException.Syntax($"Invalid flags supplied to RegExp constructor '{flags}'");
     }
 
     private static JsException Invalid(string source, string flags, string reason) =>

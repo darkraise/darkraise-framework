@@ -60,7 +60,6 @@ internal sealed class RegExpMachine
     private readonly List<Instruction> _instructions = [];
     private readonly Instruction[] _code;
     private readonly bool _unicode;
-    private readonly bool _ignoreCase;
     private readonly int _groups;
 
     // Two for each group, its start and its end, -1 when unset; then what the loops and lookarounds keep.
@@ -72,7 +71,6 @@ internal sealed class RegExpMachine
     public RegExpMachine(RegExpTranslator pattern)
     {
         _unicode = pattern.Unicode;
-        _ignoreCase = pattern.IgnoreCase;
         _groups = pattern.GroupCount;
         _registerCount = 2 * (_groups + 1);
         Compile(pattern.Tree, back: false);
@@ -136,10 +134,11 @@ internal sealed class RegExpMachine
                 CompileQuantified(quantified, back);
                 break;
             case Assertion assertion:
-                Add(new Instruction(Op.Assert, (int)assertion.Kind));
+                // B = whether letters match their other cases, as for a backreference.
+                Add(new Instruction(Op.Assert, (int)assertion.Kind, assertion.Fold ? 1 : 0));
                 break;
             case Backreference reference:
-                Add(new Instruction(Op.Backreference, reference.Index, Back: back));
+                Add(new Instruction(Op.Backreference, reference.Index, reference.Fold ? 1 : 0, Back: back));
                 break;
             default:
                 Add(One(node, back));
@@ -153,7 +152,7 @@ internal sealed class RegExpMachine
         if (node is Character character)
         {
             int codePoint = character.CodePoint;
-            if (!_ignoreCase || RegExpCase.Matching(codePoint, _unicode) is null)
+            if (!character.Fold || RegExpCase.Matching(codePoint, _unicode) is null)
                 return new Instruction(Op.Character, codePoint, Back: back);
             if (!_letters.TryGetValue(codePoint, out CharacterSet? letter))
                 _letters[codePoint] = letter = Counted(node);
@@ -165,7 +164,7 @@ internal sealed class RegExpMachine
 
     private CharacterSet Counted(Node node)
     {
-        var set = new CharacterSet(node, _ignoreCase, _unicode);
+        var set = new CharacterSet(node, node.Fold, _unicode);
         Count(set.Bytes);
         return set;
     }
@@ -296,7 +295,7 @@ internal sealed class RegExpMachine
                     matched = Read(text, ref position, instruction.Back) is >= 0 and int read && instruction.Set!.Contains(read);
                     break;
                 case Op.Assert:
-                    matched = Holds((AssertionKind)instruction.A, text, position);
+                    matched = Holds((AssertionKind)instruction.A, text, position, instruction.B != 0);
                     break;
                 case Op.Backreference:
                     matched = MatchGroup(text, ref position, instruction, ref steps);
@@ -480,25 +479,25 @@ internal sealed class RegExpMachine
         return _unicode && SplitsPair(text, position) ? char.ConvertToUtf32(text[--position], before) : before;
     }
 
-    private bool Holds(AssertionKind kind, string text, int position) =>
+    private bool Holds(AssertionKind kind, string text, int position, bool fold) =>
         kind switch
         {
             AssertionKind.TextStart => position == 0,
             AssertionKind.TextEnd => position == text.Length,
             AssertionKind.LineStart => position == 0 || IsLineTerminator(text[position - 1]),
             AssertionKind.LineEnd => position == text.Length || IsLineTerminator(text[position]),
-            AssertionKind.Boundary => IsWord(text, position - 1) != IsWord(text, position),
-            _ => IsWord(text, position - 1) == IsWord(text, position),
+            AssertionKind.Boundary => IsWord(text, position - 1, fold) != IsWord(text, position, fold),
+            _ => IsWord(text, position - 1, fold) == IsWord(text, position, fold),
         };
 
     public static bool IsLineTerminator(int c) => c is '\n' or '\r' or '\u2028' or '\u2029';
 
-    private bool IsWord(string text, int index) =>
+    private bool IsWord(string text, int index, bool fold) =>
         (uint)index < (uint)text.Length
         && (
             char.IsAsciiLetterOrDigit(text[index])
             || text[index] == '_'
-            || (_unicode && _ignoreCase && text[index] is '\u017F' or '\u212A')
+            || (_unicode && fold && text[index] is '\u017F' or '\u212A')
         );
 
     // The text a group matched; nothing for one that did not take part.
@@ -512,7 +511,7 @@ internal sealed class RegExpMachine
         int from = reference.Back ? position - length : position;
         if (from < 0 || from + length > text.Length)
             return false;
-        if (!_ignoreCase)
+        if (reference.B == 0)
         {
             steps -= length >> 4;
             if (!text.AsSpan(start, length).SequenceEqual(text.AsSpan(from, length)))

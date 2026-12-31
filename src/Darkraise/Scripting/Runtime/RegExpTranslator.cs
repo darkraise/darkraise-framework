@@ -13,10 +13,11 @@ namespace Darkraise.Scripting.Runtime;
 /// </summary>
 /// <remarks>
 /// Annex B's leniencies apply without the `u` flag (a lone <c>]</c> or <c>{</c>, identity and octal escapes). A pattern
-/// whose meaning .NET cannot give is not <see cref="IsTranslatable"/>, and <see cref="RegExpMachine"/> matches it. Refused:
-/// property escapes other than general categories, and the `d` and `v` flags.
+/// whose meaning .NET cannot give is not <see cref="IsTranslatable"/>, and <see cref="RegExpMachine"/> matches it: a class
+/// with a property that is no general category of .NET's among them. The classes of the `v` flag are computed as they are
+/// read. Refused: the properties of strings.
 /// </remarks>
-internal sealed class RegExpTranslator
+internal sealed partial class RegExpTranslator
 {
     // Nesting beyond this is refused, so the walks over the tree stay within the native stack.
     private const int MaxDepth = 256;
@@ -66,11 +67,21 @@ internal sealed class RegExpTranslator
 
     private readonly string _pattern;
     private readonly bool _unicode;
-    private readonly bool _ignoreCase;
-    private readonly bool _dotAll;
-    private readonly bool _multiline;
+    private readonly bool _sets;
+
+    // The flags where the parser stands: `(?ims-ims:…)` changes them for its group.
+    private bool _ignoreCase;
+    private bool _dotAll;
+    private bool _multiline;
+    private bool _anyFold;
     private readonly List<string?> _names = [];
-    private readonly bool _namedGroups;
+
+    // The groups of each name, read ahead: more than one when they are in different alternatives.
+    private readonly Dictionary<string, List<int>> _groupsByName = new(StringComparer.Ordinal);
+
+    // The names a group read next cannot have, in the order they were read.
+    private readonly HashSet<string> _taken = new(StringComparer.Ordinal);
+    private readonly List<string> _takenInOrder = [];
     private int _position;
     private int _depth;
     private int _groups;
@@ -79,11 +90,12 @@ internal sealed class RegExpTranslator
     private RegExpTranslator(string pattern, string flags)
     {
         _pattern = pattern;
-        _unicode = flags.Contains('u');
+        _sets = flags.Contains('v');
+        _unicode = _sets || flags.Contains('u');
         _ignoreCase = flags.Contains('i');
         _dotAll = flags.Contains('s');
         _multiline = flags.Contains('m');
-        _namedGroups = CountGroups();
+        CountGroups();
     }
 
     /// <summary>
@@ -101,8 +113,6 @@ internal sealed class RegExpTranslator
     public IReadOnlyList<string?> Names => _names;
 
     public bool Unicode => _unicode;
-
-    public bool IgnoreCase => _ignoreCase;
 
     // Whether .NET can give the pattern JavaScript's matches and captures.
     public bool IsTranslatable { get; private set; }
@@ -123,7 +133,9 @@ internal sealed class RegExpTranslator
             throw new InvalidPatternException(pattern[translator._position] == ')' ? "Unmatched ')'" : "Unexpected character");
         // .NET folds no pair of surrogates.
         translator.IsTranslatable =
-            !(translator._unicode && translator._ignoreCase) && translator.SameInDotNet(translator.Tree, default);
+            !(translator._unicode && translator._anyFold)
+            && translator._groupsByName.Values.All(groups => groups.Count == 1)
+            && SameInDotNet(translator.Tree, default);
         return translator;
     }
 
@@ -155,7 +167,11 @@ internal sealed class RegExpTranslator
 
     // The tree.
 
-    public abstract class Node;
+    public abstract class Node
+    {
+        // Whether letters match their other cases.
+        public bool Fold { get; init; }
+    }
 
     public sealed class Sequence(List<Node> items) : Node
     {
@@ -230,13 +246,35 @@ internal sealed class RegExpTranslator
         // The code points, sorted and apart once the class is read.
         public List<(int Low, int High)> Ranges { get; private set; } = [];
 
-        // The general categories of property escapes, each once.
+        // The general categories of property escapes that .NET has too, each once.
         public List<string> Categories { get; } = [];
+
+        // The code points of the other property escapes, each set once.
+        public List<(int Low, int High)[]> Properties { get; } = [];
+
+        // Whether the ranges come from a property, some hundreds of them that .NET would try one after another.
+        public bool Listed { get; set; }
+
+        public void Add((int Low, int High)[] property)
+        {
+            Listed = true;
+            if (!Properties.Contains(property))
+                Properties.Add(property);
+        }
 
         // The negated escapes (\D, \W, \S, \P): each every code point but its own.
         public List<CharacterClass> Excluded { get; } = [];
 
-        public void MergeRanges() => Ranges = Merged(Ranges);
+        public void MergeRanges()
+        {
+            foreach ((int Low, int High)[] property in Properties)
+            {
+                Heap.Step(property.Length);
+                Heap.Allocate(property.Length * 2L * sizeof(int));
+                Ranges.AddRange(property);
+            }
+            Ranges = Merged(Ranges);
+        }
     }
 
     private static List<(int Low, int High)> Merged(List<(int Low, int High)> ranges)
@@ -274,11 +312,23 @@ internal sealed class RegExpTranslator
         if (++_depth > MaxDepth)
             throw TooLarge();
         CheckStack();
-        var branches = new List<Node> { ParseAlternative() };
-        while (Peek() == '|' && !AtEnd)
+        var branches = new List<Node>();
+        int taken = _takenInOrder.Count;
+        while (true)
         {
-            _position++;
+            int before = _takenInOrder.Count;
             branches.Add(ParseAlternative());
+            if (AtEnd || Peek() != '|')
+                break;
+            _position++;
+            // Another alternative can have the same names, what comes after them all cannot.
+            for (int i = before; i < _takenInOrder.Count; i++)
+                _taken.Remove(_takenInOrder[i]);
+        }
+        if (branches.Count > 1)
+        {
+            for (int i = taken; i < _takenInOrder.Count; i++)
+                _taken.Add(_takenInOrder[i]);
         }
         _depth--;
         return branches.Count == 1 ? branches[0] : new Alternation(branches);
@@ -311,7 +361,7 @@ internal sealed class RegExpTranslator
                 quantifiable = false;
                 break;
             case '\\' when Peek(1) is 'b' or 'B':
-                atom = new Assertion(Peek(1) == 'b' ? AssertionKind.Boundary : AssertionKind.NotBoundary);
+                atom = new Assertion(Peek(1) == 'b' ? AssertionKind.Boundary : AssertionKind.NotBoundary) { Fold = Folds() };
                 _position += 2;
                 quantifiable = false;
                 break;
@@ -323,7 +373,7 @@ internal sealed class RegExpTranslator
                 atom = new AnyCharacter(_dotAll);
                 break;
             case '[':
-                atom = ParseClass();
+                atom = _sets ? ParseSet() : ParseClass();
                 break;
             case '*' or '+' or '?':
                 throw new InvalidPatternException("Nothing to repeat");
@@ -331,23 +381,31 @@ internal sealed class RegExpTranslator
                 if (_unicode || TryReadBraces(peekOnly: true, out _, out _))
                     throw new InvalidPatternException(_unicode ? "Lone quantifier brackets" : "Nothing to repeat");
                 _position++;
-                atom = new Character('{');
+                atom = Literal('{');
                 break;
             case '}' or ']':
                 if (_unicode)
                     throw new InvalidPatternException("Lone quantifier brackets");
                 _position++;
-                atom = new Character(c);
+                atom = Literal(c);
                 break;
             case '\\':
                 atom = ParseAtomEscape();
                 break;
             default:
-                atom = new Character(NextCodePoint());
+                atom = Literal(NextCodePoint());
                 break;
         }
         return ParseQuantifier(atom, quantifiable, groupsBefore + 1);
     }
+
+    private bool Folds()
+    {
+        _anyFold |= _ignoreCase;
+        return _ignoreCase;
+    }
+
+    private Character Literal(int codePoint) => new(codePoint) { Fold = Folds() };
 
     private Node ParseQuantifier(Node atom, bool quantifiable, int firstGroup)
     {
@@ -451,24 +509,66 @@ internal sealed class RegExpTranslator
             {
                 _position += 2;
                 string name = ReadGroupName();
-                if (_names.Contains(name))
+                if (!_taken.Add(name))
                     throw new InvalidPatternException("Duplicate capture group name");
+                _takenInOrder.Add(name);
                 index = ++_groups;
                 _names.Add(name);
             }
             else
-                throw new InvalidPatternException("Invalid group");
+            {
+                (bool ignoreCase, bool dotAll, bool multiline) = (_ignoreCase, _dotAll, _multiline);
+                ReadModifiers();
+                Group group = ParseGroupBody(0, "?:");
+                (_ignoreCase, _dotAll, _multiline) = (ignoreCase, dotAll, multiline);
+                return group;
+            }
         }
         else
         {
             index = ++_groups;
             _names.Add(null);
         }
+        return ParseGroupBody(index, prefix);
+    }
+
+    private Group ParseGroupBody(int index, string prefix)
+    {
         Node body = ParseDisjunction();
         if (Peek() != ')' || AtEnd)
             throw new InvalidPatternException("Unterminated group");
         _position++;
         return new Group(index, body, prefix);
+    }
+
+    // After "(?": letters of "ims" to set, then after a hyphen those to clear, and a colon.
+    private void ReadModifiers()
+    {
+        _position++;
+        string seen = "";
+        bool set = true;
+        while (true)
+        {
+            char c = AtEnd ? '\0' : _pattern[_position++];
+            if (c == ':' && (set || seen.Length > 0))
+                return;
+            if (c == '-' && set)
+            {
+                set = false;
+                continue;
+            }
+            if (c is not ('i' or 'm' or 's'))
+                throw new InvalidPatternException("Invalid group");
+            if (seen.Contains(c))
+                throw new InvalidPatternException("Repeated flag in flag group");
+            seen += c;
+            if (c == 'i')
+                _ignoreCase = set;
+            else if (c == 'm')
+                _multiline = set;
+            else
+                _dotAll = set;
+        }
     }
 
     private string ReadGroupName()
@@ -499,10 +599,9 @@ internal sealed class RegExpTranslator
         return name.ToString();
     }
 
-    // The capture groups and whether any is named, read ahead: a backreference may come before its group.
-    private bool CountGroups()
+    // The capture groups and their names, read ahead: a backreference may come before its group.
+    private void CountGroups()
     {
-        bool named = false;
         bool inClass = false;
         for (int i = 0; i < _pattern.Length; i++)
         {
@@ -513,23 +612,20 @@ internal sealed class RegExpTranslator
                 inClass = c != ']';
             else if (c == '[')
                 inClass = true;
-            else if (c == '(' && i + 1 < _pattern.Length && _pattern[i + 1] == '?')
-            {
-                if (
-                    i + 2 < _pattern.Length
-                    && _pattern[i + 2] == '<'
-                    && i + 3 < _pattern.Length
-                    && _pattern[i + 3] is not ('=' or '!')
-                )
-                {
-                    named = true;
-                    _totalGroups++;
-                }
-            }
-            else if (c == '(')
+            else if (c == '(' && (i + 1 >= _pattern.Length || _pattern[i + 1] != '?'))
                 _totalGroups++;
+            else if (c == '(' && i + 3 < _pattern.Length && _pattern[i + 2] == '<' && _pattern[i + 3] is not ('=' or '!'))
+            {
+                _totalGroups++;
+                _position = i + 3;
+                string name = ReadGroupName();
+                i = _position - 1;
+                if (!_groupsByName.TryGetValue(name, out List<int>? groups))
+                    _groupsByName[name] = groups = [];
+                groups.Add(_totalGroups);
+            }
         }
-        return named;
+        _position = 0;
     }
 
     private int _totalGroups;
@@ -548,62 +644,36 @@ internal sealed class RegExpTranslator
             {
                 if (number > _totalGroups)
                     throw new InvalidPatternException("Invalid escape");
-                return new Backreference(number);
+                return new Backreference(number) { Fold = Folds() };
             }
             // Annex B: an octal escape, or the digit itself.
             _position = start;
             if (c >= '8')
             {
                 _position++;
-                return new Character(c);
+                return Literal(c);
             }
-            return new Character(ReadOctal());
+            return Literal(ReadOctal());
         }
-        if (c == 'k' && (_unicode || _namedGroups))
+        if (c == 'k' && (_unicode || _groupsByName.Count > 0))
         {
             _position++;
             if (Peek() != '<')
                 throw new InvalidPatternException("Invalid named reference");
             _position++;
             string name = ReadGroupName();
-            int index = IndexOfName(name);
-            if (index < 0)
+            if (!_groupsByName.TryGetValue(name, out List<int>? groups))
                 throw new InvalidPatternException("Invalid named capture referenced");
-            return new Backreference(index);
+            // One at most of the groups took part, and a reference to any other matches the empty text.
+            bool fold = Folds();
+            if (groups.Count == 1)
+                return new Backreference(groups[0]) { Fold = fold };
+            Heap.Allocate(groups.Count * (long)Heap.ObjectBytes);
+            return new Sequence(groups.ConvertAll<Node>(group => new Backreference(group) { Fold = fold }));
         }
         if (TryClassEscape(out CharacterClass? set))
             return set!;
-        return new Character(ReadCharacterEscape(inClass: false));
-    }
-
-    private int IndexOfName(string name)
-    {
-        // Names after the reference count too.
-        int index = _names.IndexOf(name);
-        if (index >= 0)
-            return index + 1;
-        int group = 0;
-        bool inClass = false;
-        for (int i = 0; i < _pattern.Length; i++)
-        {
-            char c = _pattern[i];
-            if (c == '\\')
-                i++;
-            else if (inClass)
-                inClass = c != ']';
-            else if (c == '[')
-                inClass = true;
-            else if (c == '(' && (i + 1 >= _pattern.Length || _pattern[i + 1] != '?'))
-                group++;
-            else if (c == '(' && i + 3 < _pattern.Length && _pattern[i + 2] == '<' && _pattern[i + 3] is not ('=' or '!'))
-            {
-                group++;
-                int end = _pattern.IndexOf('>', i + 3);
-                if (end > 0 && _pattern.AsSpan(i + 3, end - i - 3).SequenceEqual(name))
-                    return group;
-            }
-        }
-        return -1;
+        return Literal(ReadCharacterEscape(inClass: false));
     }
 
     private int ReadOctal()
@@ -633,7 +703,7 @@ internal sealed class RegExpTranslator
         if (ranges is not null)
         {
             _position++;
-            set = new CharacterClass(negated: false);
+            set = new CharacterClass(negated: false) { Fold = Folds() };
             set.Ranges.AddRange(ranges);
             if (char.IsUpper(c))
                 set = Except(set);
@@ -649,15 +719,29 @@ internal sealed class RegExpTranslator
                 throw new InvalidPatternException("Invalid property name");
             string name = _pattern[(_position + 1)..end];
             _position = end + 1;
-            set = new CharacterClass(negated: false);
-            string category =
-                GeneralCategory(name) ?? throw new InvalidPatternException($"Property \\p{{{name}}} is not supported");
-            set.Categories.Add(category);
+            set = new CharacterClass(negated: false) { Fold = Folds() };
+            if (!_sets && RegExpProperties.DotNetCategory(name) is { } category)
+            {
+                set.Categories.Add(category);
+                if (c == 'P')
+                    set = Except(set);
+                return true;
+            }
+            (int, int)[] property = RegExpProperties.Find(name) ?? throw new InvalidPatternException("Invalid property name");
             if (c == 'P')
-                set = Except(set);
+                property = Rest(_sets && _ignoreCase ? Merged(RegExpCase.WithMatching([.. property], _unicode)) : property);
+            set.Add(property);
+            set.MergeRanges();
             return true;
         }
         return false;
+    }
+
+    private static (int, int)[] Rest(IReadOnlyList<(int Low, int High)> ranges)
+    {
+        Heap.Step(ranges.Count);
+        Heap.Allocate(ranges.Count * 2L * sizeof(int));
+        return RegExpProperties.Except(ranges);
     }
 
     private static bool SameMembers(CharacterClass a, CharacterClass b) =>
@@ -665,93 +749,9 @@ internal sealed class RegExpTranslator
 
     private static CharacterClass Except(CharacterClass excluded)
     {
-        var set = new CharacterClass(negated: false);
+        var set = new CharacterClass(negated: false) { Fold = excluded.Fold };
         set.Excluded.Add(excluded);
         return set;
-    }
-
-    private static readonly Dictionary<string, string> s_categories = new(StringComparer.Ordinal)
-    {
-        ["L"] = "L",
-        ["Letter"] = "L",
-        ["Lu"] = "Lu",
-        ["Uppercase_Letter"] = "Lu",
-        ["Ll"] = "Ll",
-        ["Lowercase_Letter"] = "Ll",
-        ["Lt"] = "Lt",
-        ["Titlecase_Letter"] = "Lt",
-        ["Lm"] = "Lm",
-        ["Modifier_Letter"] = "Lm",
-        ["Lo"] = "Lo",
-        ["Other_Letter"] = "Lo",
-        ["M"] = "M",
-        ["Mark"] = "M",
-        ["Mn"] = "Mn",
-        ["Nonspacing_Mark"] = "Mn",
-        ["Mc"] = "Mc",
-        ["Spacing_Mark"] = "Mc",
-        ["Me"] = "Me",
-        ["Enclosing_Mark"] = "Me",
-        ["N"] = "N",
-        ["Number"] = "N",
-        ["Nd"] = "Nd",
-        ["Decimal_Number"] = "Nd",
-        ["Nl"] = "Nl",
-        ["Letter_Number"] = "Nl",
-        ["No"] = "No",
-        ["Other_Number"] = "No",
-        ["P"] = "P",
-        ["Punctuation"] = "P",
-        ["Pc"] = "Pc",
-        ["Connector_Punctuation"] = "Pc",
-        ["Pd"] = "Pd",
-        ["Dash_Punctuation"] = "Pd",
-        ["Ps"] = "Ps",
-        ["Open_Punctuation"] = "Ps",
-        ["Pe"] = "Pe",
-        ["Close_Punctuation"] = "Pe",
-        ["Pi"] = "Pi",
-        ["Initial_Punctuation"] = "Pi",
-        ["Pf"] = "Pf",
-        ["Final_Punctuation"] = "Pf",
-        ["Po"] = "Po",
-        ["Other_Punctuation"] = "Po",
-        ["S"] = "S",
-        ["Symbol"] = "S",
-        ["Sm"] = "Sm",
-        ["Math_Symbol"] = "Sm",
-        ["Sc"] = "Sc",
-        ["Currency_Symbol"] = "Sc",
-        ["Sk"] = "Sk",
-        ["Modifier_Symbol"] = "Sk",
-        ["So"] = "So",
-        ["Other_Symbol"] = "So",
-        ["Z"] = "Z",
-        ["Separator"] = "Z",
-        ["Zs"] = "Zs",
-        ["Space_Separator"] = "Zs",
-        ["Zl"] = "Zl",
-        ["Line_Separator"] = "Zl",
-        ["Zp"] = "Zp",
-        ["Paragraph_Separator"] = "Zp",
-        ["Cc"] = "Cc",
-        ["Control"] = "Cc",
-        ["Cf"] = "Cf",
-        ["Format"] = "Cf",
-        ["Co"] = "Co",
-        ["Private_Use"] = "Co",
-    };
-
-    private static string? GeneralCategory(string name)
-    {
-        int equals = name.IndexOf('=', StringComparison.Ordinal);
-        if (equals >= 0)
-        {
-            if (name[..equals] is not ("General_Category" or "gc"))
-                return null;
-            name = name[(equals + 1)..];
-        }
-        return s_categories.GetValueOrDefault(name);
     }
 
     // The astral code points of a general category as .NET alternatives, read from .NET's tables once.
@@ -943,7 +943,7 @@ internal sealed class RegExpTranslator
         bool negated = Peek() == '^' && !AtEnd;
         if (negated)
             _position++;
-        var set = new CharacterClass(negated);
+        var set = new CharacterClass(negated) { Fold = Folds() };
         while (true)
         {
             if (AtEnd)
@@ -1001,8 +1001,14 @@ internal sealed class RegExpTranslator
         if (TryClassEscape(out CharacterClass? escape))
         {
             isSet = true;
+            if (escape!.Properties.Count > 0)
+            {
+                foreach ((int, int)[] property in escape.Properties)
+                    set.Add(property);
+                return 0;
+            }
             // A category already in the class adds nothing, so a class repeating one stays the size of one.
-            if (escape!.Categories is [string category] && set.Categories.Contains(category))
+            if (escape.Categories is [string category] && set.Categories.Contains(category))
                 return 0;
             set.Ranges.AddRange(escape.Ranges);
             // Nor does a negated escape.
@@ -1036,7 +1042,7 @@ internal sealed class RegExpTranslator
     // or that is referred to inside the atom, reads differently. JavaScript refuses an iteration past the minimum that
     // matched no text, where .NET takes it and ends the loop. And .NET keeps every capture a match makes: one repeated in
     // a lookaround that is itself repeated could record a number of positions growing with the square of the text.
-    private bool SameInDotNet(Node node, Place place)
+    private static bool SameInDotNet(Node node, Place place)
     {
         CheckStack();
         switch (node)
@@ -1077,11 +1083,11 @@ internal sealed class RegExpTranslator
                 );
             }
             case Backreference reference:
-                return !_ignoreCase
+                return !reference.Fold
                     && !(place.Repeated && reference.Index >= place.FirstGroup && reference.Index <= place.LastGroup);
             case CharacterClass set:
                 // A pair of surrogates is in no category .NET can exclude it by.
-                return set.Excluded.TrueForAll(excluded => excluded.Categories.Count == 0);
+                return !set.Listed && set.Excluded.TrueForAll(excluded => excluded.Categories.Count == 0);
             default:
                 return true;
         }
@@ -1344,7 +1350,7 @@ internal sealed class RegExpTranslator
                 when low == high => low,
             _ => null,
         };
-        return codePoint is { } value && _ignoreCase && RegExpCase.Matching(value, _unicode) is not null ? null : codePoint;
+        return codePoint is { } value && node.Fold && RegExpCase.Matching(value, _unicode) is not null ? null : codePoint;
     }
 
     private static bool IsLeaf(Node node) => node is not (Sequence or Alternation or Group or Quantified);
@@ -1423,7 +1429,7 @@ internal sealed class RegExpTranslator
                     : $"[^{LineTerminators}]"
                 );
                 break;
-            case Character character when _ignoreCase && RegExpCase.Matching(character.CodePoint, _unicode) is { } letters:
+            case Character character when character.Fold && RegExpCase.Matching(character.CodePoint, _unicode) is { } letters:
                 output.Append('[');
                 foreach (int letter in letters)
                     AppendClassCharacter(output, letter);
@@ -1513,9 +1519,11 @@ internal sealed class RegExpTranslator
         foreach (string category in set.Categories)
         {
             bmp.Append(CultureInfo.InvariantCulture, @$"\p{{{category}}}");
-            Add(AstralAlternatives(category));
+            // Controls and separators have none.
+            if (AstralAlternatives(category) is { Length: > 0 } astral)
+                Add(astral);
         }
-        List<(int Low, int High)> ranges = _ignoreCase ? Merged(RegExpCase.WithMatching(set.Ranges, _unicode)) : set.Ranges;
+        List<(int Low, int High)> ranges = set.Fold ? Merged(RegExpCase.WithMatching(set.Ranges, _unicode)) : set.Ranges;
         foreach ((int first, int last) in ranges)
         {
             if (_unicode)

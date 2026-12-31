@@ -1,0 +1,167 @@
+L 1112112111222222222222222222212222 false true
+Lu 1222122222222222222222222222212222 false true
+LC 1112112222222222222222222222212222 false true
+Cased_Letter 1112112222222222222222222222212222 false true
+C 2222222222222222222212222222222221 true false
+Cn 2222222222222222222222222222222222 true false
+Cs 2222222222222222222222222222222221 true false
+Cc 2222222222222222222212222222222222 true false
+Other 2222222222222222222212222222222221 true false
+punct 2222222222222222111222222222222222 true false
+digit 2222222222212122222222222222222222 true false
+cntrl 2222222222222222222212222222222222 true false
+Combining_Mark 2222222222222222222222222222222122 true false
+gc=Nd 2222222222212122222222222222222222 true false
+General_Category=S 2222222222222222222221211211222222 true false
+Script=Latin 1112222222222222222222222222222222 false true
+sc=Grek 2222122222222222222222222222222222 true false
+Script=Cyrillic 2222212222222222222222222222222222 true false
+Script=Han 2222222221222222222222222222222222 true false
+sc=Hira 2222222122222222222222222222222222 true false
+sc=Kana 2222222212222222222222222222222222 true false
+Script=Common 2221221222121111111111111111111212 true false
+scx=Han 2222222221222222222222222222222222 true false
+Script_Extensions=Hira 2222222122222222222222222222222222 true false
+Script=Zinh 2222222222222222222222222222222122 true false
+sc=Qaai 2222222222222222222222222222222122 true false
+Script=Zzzz 2222222222222222222222222222222221 true false
+Any 1111111111111111111111111111111111 false true
+ASCII 1221221222121121111112122122121212 false true
+Assigned 1111111111111111111111111111111111 false true
+Alphabetic 1112112111222222222222222222212222 false true
+Alpha 1112112111222222222222222222212222 false true
+ID_Start 1112112111222222222222222222212222 false true
+IDC 1112112111212122122222222222212122 false true
+XIDS 1112112111222222222222222222212222 false true
+Uppercase 1222122222222222222222222222212222 false true
+Lowercase 2112212222222222222222222222222222 true true
+Lower 2112212222222222222222222222222222 true true
+White_Space 2221221222121221222112122122121212 true false
+space 2221221222121221222112122122121212 true false
+Emoji 2222222222222122222222211211222222 true false
+Emoji_Presentation 2222222222222222222222212211222222 true false
+EPres 2222222222222222222222212211222222 true false
+Extended_Pictographic 2222222222222222222222211222222222 true false
+Regional_Indicator 2222222222222222222222222211222222 true false
+Emoji_Modifier_Base 2222222222222222222222222222222222 true false
+Emoji_Component 2222222222222122222222222211222222 true false
+Ideographic 2222222221222222222222222222222222 true false
+Unified_Ideograph 2222222221222222222222222222222222 true false
+Hex_Digit 1222222222222122222222222222222222 false true
+ASCII_Hex_Digit 1222222222222122222222222222222222 false true
+Math 2222222222222222222222222222212222 true false
+Dash 2222222222222222212222222222222222 true false
+Quotation_Mark 2222222222222222222222222222222222 true false
+Diacritic 2222222222222222222222222222222122 true false
+Cased 1112112222222222222222222222212222 false true
+Case_Ignorable 2222222222222222222222222222222122 true false
+Changes_When_Lowercased 1222122222222222222222222222222222 false true
+CWU 2112212222222222222222222222222222 true true
+Bidi_Mirrored 2222222222222222222222222222222222 true false
+Default_Ignorable_Code_Point 2222222222222222222222222222222222 true false
+Grapheme_Extend 2222222222222222222222222222222122 true false
+Noncharacter_Code_Point 2222222222222222222222222222222222 true false
+Pattern_Syntax 2222222222222222211222221222222222 true false
+Variation_Selector 2222222222222222222222222222222222 true false
+Join_Control 2222222222222222222222222222222222 true false
+Latin SyntaxError
+Script SyntaxError
+Script=Klingon SyntaxError
+sc=latin SyntaxError
+Script= SyntaxError
+gc=Alphabetic SyntaxError
+Alpha=Y SyntaxError
+alphabetic SyntaxError
+Hyphen SyntaxError
+Other_Alphabetic SyntaxError
+InBasicLatin SyntaxError
+Block=Han SyntaxError
+Katakana_Or_Hiragana SyntaxError
+sc=Hrkt SyntaxError
+ SyntaxError
+ L SyntaxError
+__proto__ SyntaxError
+constructor SyntaxError
+RGI_Emoji SyntaxError
+a B a B 1  a B 1
+straße true a_b
+3,10 3,7 8,10 none 3,7 0,1,2,3,index,input,groups,indices
+dg true false undefined null
+1,2 3,4 undefined
+/[\p{L}--[a-z]]/v "É ж π" true false
+/[\p{L}&&\p{ASCII}]/v "a b c d e f x y z" true false
+/[[a-z]--[aeiou]--[xyz]]/v "b c d f" true false
+/[\w--\d]/v "a b c d e f x y z" true false
+/[^\w--\d]/v "    5 É &   ж π - ! 😀 ]" true false
+/[[a-c][x-z]]/v "a b c x y z" true false
+/[a-c\q{de|f|}]/v "a b c de  f               " true false
+/[\q{ab|a|abc}]/v "abc" true false
+/[\q{ab|cd}--\q{ab}]/v "cd" true false
+/[\q{ab|c}&&[a-z]]/v "c" true false
+/[\p{Emoji}--\p{ASCII}]/v "😀" true false
+/[\p{sc=Greek}\p{sc=Cyrl}]/v "ж π" true false
+/[\-\&\!]/v "& - !" true false
+/[]/v "" true false
+/[^]/v "a b c d e   f x y z   5 É &   ж π - ! 😀 ]" true false
+/[\d\s]/v "    5  " true false
+/[a\]b]/v "a b ]" true false
+/[^\p{L}]/v "    5 &   - ! 😀 ]" true false
+/[\W]/v "    É &   ж π - ! 😀 ]" true false
+/[[a-z]&&\w&&[^aeiou]]/v "b c d f x y z" true false
+ ab Ab a A a A a b
+null 1 a,b 1
+[a--b&&c] SyntaxError
+[a&&b--c] SyntaxError
+[(] SyntaxError
+[a-] SyntaxError
+[-a] SyntaxError
+[a-z--] SyntaxError
+[&&] SyntaxError
+[a&&&b] SyntaxError
+[!!] SyntaxError
+[^\q{ab}] SyntaxError
+[a|b] SyntaxError
+[{}] SyntaxError
+[[a] SyntaxError
+\p{RGI_Emoji SyntaxError
+[b-a] SyntaxError
+[\d-z] SyntaxError
+[a--b-c] SyntaxError
+] SyntaxError
+[\q{a] SyntaxError
+[a/] SyntaxError
+[\-] taken
+[^\q{a}] taken
+[_^^] SyntaxError
+[a^b] taken
+uv Invalid flags supplied to RegExp constructor 'uv'
+dd Invalid flags supplied to RegExp constructor 'dd'
+vv Invalid flags supplied to RegExp constructor 'vv'
+dgimsvy dgimsvy
+dgimsuy dgimsuy
+x Invalid flags supplied to RegExp constructor 'x'
+gd dg
+abc aBc abc Abc ab aB "\nb"
+"a a b" A
+B Bx cY aA aa
+ax Ax É K K 
+(?-:a) SyntaxError
+(?i-:a) taken
+(?-i:a) taken
+(?ii:a) SyntaxError
+(?i-i:a) SyntaxError
+(?g:a) SyntaxError
+(?i) SyntaxError
+(?i SyntaxError
+(?i-s-m:a) SyntaxError
+(?I:a) SyntaxError
+(?:a) taken
+{"year":"2024","month":"07"} {"year":"2024","month":"07"} 2024.07
+'a"' "b'" xxyy yy x z
+(?<a>x)(?<a>y) SyntaxError
+(?:(?<a>x)|(?<b>y))(?<a>z) SyntaxError
+(?<a>x)|(?<a>y) taken
+(?<a>(?<a>x)) SyntaxError
+(?<a>x)(?:(?<a>y)|z) SyntaxError
+(?:(?<a>x)|(?<a>y))|(?<a>z) taken
+(?<a>x)|y|(?<b>x)(?<a>y) taken
