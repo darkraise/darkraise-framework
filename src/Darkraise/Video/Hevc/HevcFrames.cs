@@ -35,13 +35,20 @@ internal sealed class HevcFrames(Action<HevcFrame> show, Action<HevcFrame> letGo
         Clear();
     }
 
-    /// <summary>Marks the frames that the pictures from the next one on may be made from (8.3.2).</summary>
+    /// <summary>
+    /// Marks the frames that the pictures from the next one on may be made from (8.3.2), and makes room for that one by showing those
+    /// that wait too long.
+    /// </summary>
     /// <param name="header">The first slice of the next picture.</param>
     /// <param name="order">Its place in the order.</param>
-    /// <param name="orders">How many places can be told apart without counting.</param>
-    /// <param name="make">Makes a frame to stand for a missing one at a place, or gives null.</param>
-    internal void Mark(HevcSliceHeader header, int order, int orders, Func<int, HevcFrame?> make)
+    /// <param name="sps">What holds for its sequence.</param>
+    /// <param name="begin">The place at which decoding began, when that was at no key: older frames may be missing.</param>
+    /// <param name="make">Makes a frame to stand for a missing one at a place.</param>
+    internal void Mark(HevcSliceHeader header, int order, HevcSps sps, int? begin, Func<int, HevcFrame> make)
     {
+        // How many places can be told apart without counting.
+        int orders = 1 << sps.Log2MaxPicOrderCntLsb;
+        var missing = new List<(List<HevcFrame?> List, int At, int Order, HevcMark Mark)>();
         _before.Clear();
         _behind.Clear();
         _long.Clear();
@@ -63,9 +70,7 @@ internal sealed class HevcFrames(Action<HevcFrame> show, Action<HevcFrame> letGo
             }
 
             if (entry.IsUsed)
-                frame ??= Make(wanted);
-            if (entry.IsUsed)
-                _long.Add(frame);
+                Use(_long, frame, wanted, HevcMark.LongTerm);
             if (frame is not null)
                 kept.Add(frame);
         }
@@ -81,14 +86,21 @@ internal sealed class HevcFrames(Action<HevcFrame> show, Action<HevcFrame> letGo
         foreach (HevcFrame frame in _frames.Where(frame => !kept.Contains(frame)))
             frame.Mark = HevcMark.None;
         Clean();
-
-        HevcFrame? Make(int wanted)
+        // A few bytes can name many pictures, so they are counted before any is made.
+        MakeRoom(sps, missing.Count);
+        foreach ((List<HevcFrame?> list, int at, int wanted, HevcMark mark) in missing)
         {
-            if (make(wanted) is not { } made)
-                return null;
-            made.Mark = HevcMark.ShortTerm;
+            HevcFrame made = make(wanted);
+            made.Mark = mark;
             _frames.Add(made);
-            return made;
+            list[at] = made;
+        }
+
+        void Use(List<HevcFrame?> current, HevcFrame? frame, int wanted, HevcMark mark)
+        {
+            if (frame is null && wanted < begin)
+                missing.Add((current, current.Count, wanted, mark));
+            current.Add(frame);
         }
 
         void Find(int[] deltas, bool[] used, List<HevcFrame?> current)
@@ -98,7 +110,7 @@ internal sealed class HevcFrames(Action<HevcFrame> show, Action<HevcFrame> letGo
                 int wanted = unchecked(order + deltas[i]);
                 HevcFrame? frame = _frames.Find(frame => frame.Mark == HevcMark.ShortTerm && frame.Order == wanted);
                 if (used[i])
-                    current.Add(frame ??= Make(wanted));
+                    Use(current, frame, wanted, HevcMark.ShortTerm);
                 if (frame is not null)
                     kept.Add(frame);
             }
@@ -150,16 +162,16 @@ internal sealed class HevcFrames(Action<HevcFrame> show, Action<HevcFrame> letGo
         }
     }
 
-    /// <summary>Makes room for a picture, by showing those that wait too long (C.5.2.2).</summary>
-    internal void MakeRoom(HevcSps sps)
+    // Makes room for a picture and some that are missing, by showing those that wait too long (C.5.2.2).
+    private void MakeRoom(HevcSps sps, int missing)
     {
         int most = MostHeld((long)sps.Width * sps.Height);
         while (
             _frames.Exists(frame => frame.IsWaiting)
-            && (MustShow(sps) || _frames.Count > sps.MaxDecPicBufferingMinus1 || _frames.Count >= most)
+            && (MustShow(sps) || _frames.Count + missing > sps.MaxDecPicBufferingMinus1 || _frames.Count + missing >= most)
         )
             ShowNext();
-        if (_frames.Count >= most)
+        if (_frames.Count + missing >= most)
             throw new MalformedFileException("HEVC holds more pictures than any level allows.");
     }
 

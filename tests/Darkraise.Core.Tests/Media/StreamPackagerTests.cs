@@ -421,21 +421,7 @@ public class StreamPackagerTests
     {
         SampleTrack video = SampleTracks.Create(MediaCodecs.H264, 6),
             sound = SampleTracks.Create(MediaCodecs.Flac, 4);
-        long late = sound.Track.TimeBase.FromTimeSpan(TimeSpan.FromSeconds(1.5));
-        sound = sound with
-        {
-            Packets =
-            [
-                .. sound.Packets.Select(packet =>
-                    packet with
-                    {
-                        Time = packet.Time + late,
-                        DecodeTime = packet.DecodeTime + late,
-                    }
-                ),
-            ],
-        };
-        Package package = Create(s_short, SampleTracks.Write(MediaFormat.Matroska, null, video, sound));
+        Package package = Create(s_short, SampleTracks.Write(MediaFormat.Matroska, null, video, Later(sound, 1.5)));
 
         List<MediaPacket> packets = Read(package.Load("audio-1"), out MediaTrack track);
         Assert.InRange(track.TimeBase.ToTimeSpan(packets[0].Time).TotalSeconds, 1.499, 1.501);
@@ -445,6 +431,51 @@ public class StreamPackagerTests
             .Where(line => line.StartsWith("#EXTINF:", StringComparison.Ordinal))
             .Sum(line => double.Parse(line[8..^1], CultureInfo.InvariantCulture));
         Assert.InRange(told, 5.4, 5.7);
+    }
+
+    // A piece of a longer recording keeps the times that it had there.
+    [Theory]
+    [InlineData(MediaFormat.Matroska, false)]
+    [InlineData(MediaFormat.Matroska, true)]
+    [InlineData(MediaFormat.Mp4, false)]
+    [InlineData(MediaFormat.MpegTs, false)]
+    public void A_package_begins_at_0_wherever_its_sources_do(MediaFormat format, bool hasText)
+    {
+        const double Begin = 36_000;
+        SampleTrack[] tracks = [SampleTracks.Create(MediaCodecs.H264, 6), Later(SampleTracks.Create(MediaCodecs.Aac, 4), 1.5)];
+        if (hasText)
+            tracks = [.. tracks, SampleTracks.Create(MediaCodecs.SubRip, 4)];
+        byte[] file = Write(0),
+            late = Write(Begin);
+
+        Package package = Create(s_short, late, late),
+            expected = Create(s_short, file, file);
+
+        Assert.InRange(package.Result.Duration.TotalSeconds, 5.9, 6.2);
+        Assert.Equal(expected.Files.Keys, package.Files.Keys);
+        foreach (string name in expected.Files.Keys.Where(name => Path.GetExtension(name) is ".m3u8" or ".mpd" or ".vtt"))
+            Assert.Equal(expected.Text(name), package.Text(name));
+
+        byte[] Write(double begin) =>
+            SampleTracks.Write(
+                format,
+                new MediaWriteOptions { IsFragmented = format == MediaFormat.Mp4 },
+                [.. tracks.Select(track => Later(track, begin))]
+            );
+    }
+
+    [Theory]
+    [InlineData(MediaCodecs.SubRip)]
+    [InlineData(MediaCodecs.Aac)]
+    public void Tracks_that_have_nothing_are_left_out(string codec)
+    {
+        SampleTrack video = SampleTracks.Create(MediaCodecs.H264, 2),
+            empty = SampleTracks.Create(codec, 2) with { Packets = [] };
+
+        Package package = Create(s_short, SampleTracks.Write(MediaFormat.Matroska, null, video, empty));
+
+        Assert.Equal(["video-1"], package.Result.Renditions.Select(one => one.Id));
+        Assert.Equal([(0, codec)], package.Result.LeftOut.Select(one => (one.Source, one.Track.Codec)));
     }
 
     [Fact]
@@ -530,6 +561,24 @@ public class StreamPackagerTests
             CodecStrings.Of(SampleTracks.Create(MediaCodecs.Aac, 1).Track with { CodecData = new byte[] { 0x2B, 0x92, 0x08, 0 } })
         );
         Assert.Null(CodecStrings.Of(av1 with { CodecData = default }));
+    }
+
+    private static SampleTrack Later(SampleTrack track, double seconds)
+    {
+        long late = track.Track.TimeBase.FromTimeSpan(TimeSpan.FromSeconds(seconds));
+        return track with
+        {
+            Packets =
+            [
+                .. track.Packets.Select(packet =>
+                    packet with
+                    {
+                        Time = packet.Time + late,
+                        DecodeTime = packet.DecodeTime + late,
+                    }
+                ),
+            ],
+        };
     }
 
     private static SampleTrack In(string language, string codec)

@@ -32,11 +32,13 @@ public abstract class VideoPacketDecoder : IDisposable
     /// <param name="track">The track.</param>
     /// <param name="options">The limits; <see cref="VideoDecodeOptions.Default"/> when null.</param>
     /// <returns>The decoder; null when there is none for the codec, or the track is encrypted.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The options ask for fewer than 0 threads.</exception>
     /// <exception cref="FileFormatException">What the track says of its codec is damaged, passes a limit or is not supported.</exception>
     public static VideoPacketDecoder? TryCreate(MediaTrack track, VideoDecodeOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(track);
         options ??= VideoDecodeOptions.Default;
+        options.Check();
         if (track.IsEncrypted)
             return null;
         return track.Codec switch
