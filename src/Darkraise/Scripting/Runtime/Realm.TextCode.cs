@@ -95,8 +95,10 @@ internal sealed partial class Realm
         if (text.StringLength > Limits.MaxSourceLength)
             throw JsException.Range($"The script is longer than {Limits.MaxSourceLength} characters");
         string written = text.AsStringUnchecked;
+        // Reading it can end within its first token, and all of it is walked over to place an error.
+        Heap.Step(written.Length >> 7);
         SourcePosition at = Interpreter.CurrentPosition;
-        var made = new MadeCode(written, at);
+        var made = new MadeCode(written) { At = at.Source?.Locate(at.Offset) };
         var source = new ScriptSource(written)
         {
             Origin = Interpreter.CurrentOrigin,
@@ -109,7 +111,7 @@ internal sealed partial class Realm
         try
         {
             T code = compile(written, source);
-            made.Bytes = Heap.TaskBytes - before;
+            made.Bytes += Heap.TaskBytes - before;
             return code;
         }
         catch (ScriptSyntaxException e)

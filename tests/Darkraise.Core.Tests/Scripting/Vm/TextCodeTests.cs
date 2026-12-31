@@ -1,4 +1,5 @@
 using Darkraise.Scripting;
+using Darkraise.Scripting.Runtime;
 
 namespace Darkraise.Tests.Scripting.Vm;
 
@@ -330,5 +331,121 @@ public sealed class TextCodeTests
             engine.Evaluate($"i++; kept.push({source})");
 
         Assert.Equal(ScriptErrorKind.Limit, engine.StoppedBy?.Kind);
+    }
+
+    // The text is one string whatever is made of it, and what the code cuts out of it is not.
+    [Theory]
+    [InlineData("'(function () { return \"' + long + '\" })'")]
+    [InlineData("'(function () { return `' + long + '` })'")]
+    [InlineData("'(function (o) { return o.' + long + ' })'")]
+    [InlineData("'(function () { return [' + ('/' + long.slice(0, 1000) + '/,').repeat(100) + '] })'")]
+    [InlineData("'(class { get ' + long.slice(0, 90000) + '() {} })'")]
+    public void What_kept_code_cuts_out_of_a_shared_text_counts(string text)
+    {
+        ScriptEngine engine = TextCode.Engine(
+            limits: new ScriptLimits { MaxLiveBytes = 20_000_000, TaskTimeout = TimeSpan.FromMinutes(1) }
+        );
+        engine.Evaluate($"var kept = [], long = 'x'.repeat(100000), text = {text}");
+
+        Assert.Null(engine.Evaluate("kept.push(eval(text))").Error);
+        int made = 1;
+        while (made < 300 && engine.Evaluate("kept.push(eval(text))").Error is null)
+            made++;
+
+        Assert.InRange(made, 1, 130);
+        Assert.Equal(ScriptErrorKind.Limit, engine.StoppedBy?.Kind);
+    }
+
+    [Fact]
+    public void What_the_code_of_a_timer_s_text_cuts_out_of_it_counts()
+    {
+        ScriptEngine engine = TextCode.Engine(
+            limits: new ScriptLimits { MaxLiveBytes = 20_000_000, TaskTimeout = TimeSpan.FromMinutes(1) }
+        );
+        engine.Evaluate("var kept = []");
+        JsValue text = $"kept.push(function () {{ return '{new string('x', 100_000)}' }})";
+
+        int made = 0;
+        while (made < 300 && engine.EvaluateText(text, null).Error is null)
+            made++;
+
+        Assert.InRange(made, 1, 130);
+    }
+
+    [Fact]
+    public void The_names_of_accessors_count_beside_those_of_their_properties()
+    {
+        ScriptEngine engine = TextCode.Engine();
+        long Taken(string text)
+        {
+            long before = 0;
+            engine.RunTask(() =>
+            {
+                engine.Realm.CompileEval(text, null, null);
+                before = engine.Realm.Heap.TaskBytes;
+                return JsValue.Undefined;
+            });
+            return before;
+        }
+        string name = new('x', 100_000);
+
+        Assert.InRange(Taken($"(class {{ get {name}() {{}} }})") - Taken($"(class {{ {name}() {{}} }})"), 200_000, 201_000);
+    }
+
+    [Fact]
+    public void An_error_in_a_text_of_many_lines_takes_no_memory_for_them()
+    {
+        ScriptEngine engine = TextCode.Engine();
+        Assert.Null(engine.Evaluate("var kept = [], text = '\\x01' + '\\n'.repeat(1000000); 0").Error);
+        engine.Evaluate("try { eval(text) } catch {}");
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        ScriptResult result = engine.Evaluate(
+            "for (let i = 0; i < 20; i++) try { eval(text) } catch (e) { kept.push(e) } kept[19].stack"
+        );
+        long taken = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.EndsWith("<anonymous>:1:1)", result.Value.ToString(), StringComparison.Ordinal);
+        Assert.InRange(taken, 0, 2_000_000);
+    }
+
+    [Theory]
+    [InlineData("'1'.repeat(1000000)")]
+    [InlineData("'/*' + 'x'.repeat(1000000) + '*/'")]
+    [InlineData("'/*' + '\\n'.repeat(1000000)")]
+    [InlineData("'\\n'.repeat(1000000) + ')'")]
+    [InlineData("')' + '\\n'.repeat(1000000)")]
+    [InlineData("'\"' + 'x'.repeat(1000000) + '\"'")]
+    [InlineData("'`' + 'x'.repeat(1000000) + '`'")]
+    [InlineData("'/' + 'x'.repeat(1000000) + '/'")]
+    public void A_long_text_takes_steps_for_its_length(string text)
+    {
+        TimeSpan now = TimeSpan.Zero;
+        ScriptEngine engine = TextCode.Engine(
+            limits: new ScriptLimits { TaskTimeout = TimeSpan.FromMilliseconds(40) },
+            clock: () => now += TimeSpan.FromMilliseconds(1)
+        );
+        Assert.Null(engine.Evaluate($"var turns = 0, text = {text}").Error);
+
+        Assert.Equal(
+            ScriptErrorKind.Timeout,
+            engine.Evaluate("while (turns < 200) { turns++; try { eval(text) } catch {} }").Error?.Kind
+        );
+        Assert.InRange(engine.Evaluate("turns").Value.AsNumber(), 1, 40);
+    }
+
+    [Fact]
+    public void Functions_that_make_each_other_are_let_go()
+    {
+        ScriptEngine engine = TextCode.Engine();
+        engine.Evaluate("var text = 'return function () { return Function(text)() }', made = Function(text)()");
+        long After(int turns)
+        {
+            Assert.Null(engine.Evaluate($"for (let i = 0; i < {turns}; i++) made = made()").Error);
+            return engine.Realm.Heap.LiveBytes();
+        }
+        long few = After(10);
+
+        Assert.InRange(After(1000), 0, few + 10_000);
     }
 }

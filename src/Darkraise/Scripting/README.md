@@ -237,8 +237,9 @@ Scripts make code of text with `eval` and with the constructors of the four kind
 one every text is refused with a `TypeError`, and there is no `eval`. `Runtime/Realm.TextCode.cs` has all of it.
 
 - A text is read, compiled and run within the task that made it: its steps, its memory, its nesting and its length are held to the same
-  limits. Nothing is cached. `MadeCode` counts the text, its instructions and the blocks made of them for as long as a function, a
-  frame or an error of it can be reached, and the rest is let go.
+  limits, and the lexer takes a step for every 256 characters. Nothing is cached. `MadeCode` counts the text, its instructions, the
+  strings and names cut out of it and the blocks made of them for as long as a function, a frame or an error of it can be reached,
+  and the rest is let go. It holds the place where it was made as numbers, so functions that make each other hold no chain.
 - It is in the name of the script that made it (`ScriptSource.Origin`). An error in it is placed by the line and column of the text
   (`ScriptError.IsInMadeCode`), and its `stack` says where the text became code.
 - The parameters and the body of `new Function` are each valid by themselves. `toString` gives V8's text.

@@ -111,7 +111,7 @@ public sealed partial class ScriptEngine
             return new ScriptResult(JsValue.Undefined, StoppedBy);
         string source = text.AsStringUnchecked;
         ScriptResult result = EvaluateScript(
-            new ScriptSource(source) { Origin = origin, Made = new MadeCode(source, default) },
+            new ScriptSource(source) { Origin = origin, Made = new MadeCode(source) },
             CancellationToken.None
         );
         return result.Error is { Kind: ScriptErrorKind.Syntax } error
@@ -131,8 +131,14 @@ public sealed partial class ScriptEngine
         (ProgramCode? program, ScriptError? error) = Read<ProgramCode>(
             () =>
             {
+                long before = _realm.Heap.TaskBytes;
                 ParseResult parsed = ScriptParser.Parse(script.Text, Limits, cancellationToken);
-                return parsed.Error is { } syntaxError ? (null, syntaxError) : (Compiler.Compile(parsed.Program!, script), null);
+                if (parsed.Error is { } syntaxError)
+                    return (null, syntaxError);
+                ProgramCode code = Compiler.Compile(parsed.Program!, script);
+                if (script.Made is { } made)
+                    made.Bytes += _realm.Heap.TaskBytes - before;
+                return (code, null);
             },
             script.Origin
         );
