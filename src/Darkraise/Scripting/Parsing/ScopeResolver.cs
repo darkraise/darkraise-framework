@@ -301,6 +301,7 @@ internal sealed class ScopeResolver
         string name = identifier.Name;
         List<Binding>? objects = null;
         identifier.Objects = null;
+        Heap.Step(_scopes.Count);
         for (int i = _scopes.Count - 1; i >= 0; i--)
         {
             Scope scope = _scopes[i];
@@ -328,7 +329,7 @@ internal sealed class ScopeResolver
             identifier.Binding = binding;
             if (binding.Scope.Kind != ScopeKind.Program && binding.Scope.Function != Current)
                 binding.Captured = true;
-            identifier.Objects = objects?.ToArray();
+            identifier.Objects = Kept(objects);
             return;
         }
         if (BindOutside(identifier, ref objects))
@@ -343,7 +344,7 @@ internal sealed class ScopeResolver
             );
         }
         identifier.Binding = null;
-        identifier.Objects = objects?.ToArray();
+        identifier.Objects = Kept(objects);
     }
 
     // Looks for the name around the eval whose text this is; false for a global's.
@@ -358,13 +359,22 @@ internal sealed class ScopeResolver
                 Scope own = ScopeOf(scope);
                 identifier.Binding =
                     own.Find(name) ?? own.Add(name, found.Kind, startsUnbound: found.StartsUnbound, place: found.Place);
-                identifier.Objects = objects?.ToArray();
+                identifier.Objects = Kept(objects);
                 return true;
             }
             if (scope.Object is { } place && name[0] != '#')
                 (objects ??= []).Add(ScopeOf(scope).AddObject(place));
         }
         return false;
+    }
+
+    // Counted here: a text of names inside many objects would hold far more than itself before any of it is compiled.
+    private static Binding[]? Kept(List<Binding>? objects)
+    {
+        if (objects is null)
+            return null;
+        Heap.Allocate(Heap.HeaderBytes + 8L * objects.Count);
+        return [.. objects];
     }
 
     private Scope ScopeOf(EvalScope outside)

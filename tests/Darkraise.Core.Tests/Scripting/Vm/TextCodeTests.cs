@@ -1,4 +1,5 @@
 using Darkraise.Scripting;
+using Darkraise.Scripting.Parsing;
 using Darkraise.Scripting.Runtime;
 
 namespace Darkraise.Tests.Scripting.Vm;
@@ -354,6 +355,42 @@ public sealed class TextCodeTests
 
         Assert.InRange(made, 1, 130);
         Assert.Equal(ScriptErrorKind.Limit, engine.StoppedBy?.Kind);
+    }
+
+    // Each name inside keeps the objects that it asks before its binding.
+    [Fact]
+    public void The_objects_that_a_name_inside_nested_withs_asks_count()
+    {
+        const int Depth = 40;
+        const int Names = 20_000;
+        string source =
+            "(function (o) { return; "
+            + string.Concat(Enumerable.Repeat("with (o) ", Depth))
+            + "{ "
+            + string.Concat(Enumerable.Repeat("a;", Names))
+            + " } })";
+        var meter = new ReadingMeter(new ScriptLimits(), CancellationToken.None);
+
+        long outside = Read(source.Replace("with (o) ", "if (o) ", StringComparison.Ordinal));
+        long inside = Read(source);
+
+        // Before they are compiled, which counts by itself and comes too late for a text that is all names.
+        Assert.InRange(inside - outside, 8L * Depth * Names, long.MaxValue);
+
+        long Read(string text)
+        {
+            long before = meter.Bytes;
+            ReadingMeter? outer = Heap.EnterReading(meter);
+            try
+            {
+                Assert.Null(ScriptParser.Parse(text).Error);
+            }
+            finally
+            {
+                Heap.LeaveReading(outer);
+            }
+            return meter.Bytes - before;
+        }
     }
 
     [Fact]
