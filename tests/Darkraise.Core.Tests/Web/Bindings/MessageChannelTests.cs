@@ -102,6 +102,31 @@ public sealed class MessageChannelTests
         Assert.Equal(["true 1", "got early", "got back", "home again"], page.Log);
     }
 
+    [Theory]
+    [InlineData("f.remove()")]
+    [InlineData("f.src = 'https://other.test/next'")]
+    public void A_port_whose_page_is_gone_hears_no_more(string leave)
+    {
+        FakeNetwork network = new FakeNetwork().Html("https://other.test/next", "<script>console.log('next')</script>");
+        using NetworkPage page = network.OpenFrame(
+            "<script>onmessage = e => { port = e.ports[0]; port.onmessage = m => console.log('frame', m.data); port.postMessage('here') }</script>"
+        );
+        page.Run(
+            "c = new MessageChannel(); c.port1.onmessage = e => console.log(e.data); f.contentWindow.postMessage(0, '*', [c.port2])"
+        );
+        page.Rest();
+        Assert.Equal(["here"], page.Log);
+
+        page.Run($"c.port1.postMessage('waits'); {leave}; c.port1.postMessage('late')");
+        page.Rest();
+        page.Run("for (let i = 0; i < 2000; i++) c.port1.postMessage(i); c.port1.close()");
+        page.Rest();
+
+        Assert.DoesNotContain("frame late", page.Log);
+        Assert.DoesNotContain("frame 0", page.Log);
+        Assert.DoesNotContain(page.Issues, issue => issue.Kind == PageIssueKind.Limit);
+    }
+
     [Fact]
     public void Messages_that_wait_count_for_the_memory_of_the_page_and_a_frame_leaves_only_so_many()
     {
