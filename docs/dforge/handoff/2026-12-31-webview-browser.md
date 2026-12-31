@@ -181,3 +181,12 @@ it since local pages alone were shown. Underscore templates, Knockout and Alpine
 89. `WebPage.FrameView.cs` (since dde3b73205): once the layout of the page was stopped, a frame whose script memory is full is not
     released any more, while `WakeOfFrames` asks to be woken at once for it, so the window's thread never rests. Whatever
     `WakeOfFrames` wakes for is done in that state too, or does not wake; the same is looked at for `IsDue` and `OwesLoad`.
+90. **High.** `DomBindings.Frames.cs`, `QueueMessage` (since the lane's 3909057d52 or a commit after it): the message is put into the queue,
+    then `QueueTask` counts memory, on the heap of the page that sends. A page at the end of its memory for a task stops there, and its message stays
+    without a task. The next message, from anyone, runs the task that takes it, and gives it that sender's `origin` and `source`: a frame
+    speaks in the name of another site. The origin and the source belong to the message itself, and the memory is counted before
+    anything is queued. A test stops a sender there and lets another origin send. Look at every other queue that is kept beside `_requestTasks`
+    (ports, rejections of 78) for the same.
+91. `DomBindings.Frames.cs`, `Drop`: a message refused for its target origin, or that nobody hears, closes its ports, and the sender hears `close` at the other
+    end: so a page finds out which site a frame shows, for example whether a user is signed in. What waits there is let go without an event
+    in both cases.
