@@ -9,12 +9,16 @@ internal sealed class ScriptedChatClient : IChatClient
 {
     private readonly Queue<Func<ChatRequest, CancellationToken, Task<ChatResponse>>> _script = new();
     private readonly List<ChatRequest> _requests = [];
+    private readonly List<bool> _wereStreamed = [];
 
     public string Provider => "scripted";
 
     public string Model { get; init; } = "scripted-model";
 
     public IReadOnlyList<ChatRequest> Requests => _requests;
+
+    // For each request whether it was asked for piece by piece.
+    public IReadOnlyList<bool> WereStreamed => _wereStreamed;
 
     public bool IsDisposed { get; private set; }
 
@@ -46,17 +50,24 @@ internal sealed class ScriptedChatClient : IChatClient
     }
 
     public Task<ChatResponse> CompleteAsync(ChatRequest request, CancellationToken cancellationToken = default) =>
-        ChatUpdates.ReadResponseAsync(StreamAsync(request, cancellationToken), cancellationToken);
+        ChatUpdates.ReadResponseAsync(RunAsync(request, isStreamed: false, cancellationToken), cancellationToken);
 
-    public async IAsyncEnumerable<ChatUpdate> StreamAsync(
+    public IAsyncEnumerable<ChatUpdate> StreamAsync(ChatRequest request, CancellationToken cancellationToken = default) =>
+        RunAsync(request, isStreamed: true, cancellationToken);
+
+    public void Dispose() => IsDisposed = true;
+
+    private async IAsyncEnumerable<ChatUpdate> RunAsync(
         ChatRequest request,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default
+        bool isStreamed,
+        [EnumeratorCancellation] CancellationToken cancellationToken
     )
     {
         ObjectDisposedException.ThrowIf(IsDisposed, this);
         ChatRequests.Validate(request, Model);
         cancellationToken.ThrowIfCancellationRequested();
         _requests.Add(request);
+        _wereStreamed.Add(isStreamed);
         if (!_script.TryDequeue(out var answer))
             throw new InvalidOperationException($"The script has no answer for request {_requests.Count}.");
 
@@ -68,8 +79,6 @@ internal sealed class ScriptedChatClient : IChatClient
         }
         yield return new ChatUpdate { Response = response };
     }
-
-    public void Dispose() => IsDisposed = true;
 
     private static IEnumerable<ChatUpdate> Pieces(ChatPart part) =>
         part switch

@@ -75,6 +75,7 @@ public sealed class ChatSessionTests
         Assert.Equal(session.Messages.SkipLast(1), client.Requests[1].Messages);
         Assert.Equal(usage + usage, answer.Usage);
         Assert.Equal(usage + usage, session.Usage);
+        Assert.Equal([false, false], client.WereStreamed);
 
         async Task<string> WeatherAsync(WeatherQuery query, CancellationToken cancellationToken)
         {
@@ -99,6 +100,7 @@ public sealed class ChatSessionTests
         Assert.Equal("22 degrees.", Assert.Single(updates.Where(update => update.Response is not null)).Response!.Text);
         Assert.NotNull(updates[^1].Response);
         Assert.Equal(4, session.Messages.Count);
+        Assert.Equal([true, true], client.WereStreamed);
     }
 
     public static TheoryData<ToolCallPart, string> WrongCalls =>
@@ -151,6 +153,36 @@ public sealed class ChatSessionTests
         await stopped.Task;
         var result = Assert.IsType<ToolResultPart>(Assert.Single(client.Requests[1].Messages[^1].Parts));
         Assert.True(result.Output.IsError);
+        Assert.Equal("The tool did not finish within 00:01:00.", TextOf(result));
+    }
+
+    // A handler that never awaits holds the thread it runs on, which must not be the one that watches the time.
+    [Fact]
+    public async Task Send_GivesUpOnAToolThatBlocksItsThread()
+    {
+        var clock = new ManualClock();
+        using var released = new ManualResetEventSlim();
+        var ended = new TaskCompletionSource();
+        using var client = new ScriptedChatClient().Call(Boston).Answer("I cannot say.");
+        var options = Options(
+            (_, _) =>
+            {
+                var isReleased = released.Wait(TimeSpan.FromSeconds(30), CancellationToken.None);
+                ended.SetResult();
+                return Task.FromResult($"{isReleased}");
+            }
+        );
+        var session = new ChatSession(client, options, clock);
+
+        var sending = session.SendAsync("How is the weather in Boston?", Token);
+        await clock.AdvanceWhenArmedAsync(TimeSpan.FromMinutes(1));
+        var answer = await sending;
+        var hadEnded = ended.Task.IsCompleted;
+        released.Set();
+        await ended.Task;
+
+        Assert.Equal(("I cannot say.", false), (answer.Text, hadEnded));
+        var result = Assert.IsType<ToolResultPart>(Assert.Single(client.Requests[1].Messages[^1].Parts));
         Assert.Equal("The tool did not finish within 00:01:00.", TextOf(result));
     }
 
