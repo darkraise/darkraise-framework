@@ -218,6 +218,7 @@ public sealed class FloatTests
     [InlineData("<i id=x style='float:left;display:table-cell'>", "left none block")]
     [InlineData("<i id=x style='float:left;display:contents'>", "left none contents")]
     [InlineData("<img id=x align=left>", "left none block")]
+    [InlineData("<iframe id=x align=left></iframe>", "left none block")]
     [InlineData("<img id=x align=RIGHT>", "right none block")]
     [InlineData("<img id=x align=middle>", "none none inline")]
     [InlineData("<table id=x align=left>", "left none table")]

@@ -1206,7 +1206,7 @@ public sealed partial class StyleEngine : IDisposable
         return css;
     }
 
-    // HTML §15.3.4, §15.4.3: align floats an image or a table, clear puts what follows a br below the floats.
+    // HTML §15.3.4, §15.4.3: align floats an image, a frame or a table, clear puts what follows a br below the floats.
     private string FloatHints(HtmlElement element)
     {
         string name = element.LocalName;
@@ -1218,7 +1218,7 @@ public sealed partial class StyleEngine : IDisposable
                 "all" or "both" => "clear: both;",
                 _ => "",
             };
-        if (name is not ("img" or "table") && !IsInput(element, "image"))
+        if (name is not ("img" or "iframe" or "table") && !IsInput(element, "image"))
             return "";
         return ReadAttribute(element, "align")?.ToLowerInvariant() switch
         {
