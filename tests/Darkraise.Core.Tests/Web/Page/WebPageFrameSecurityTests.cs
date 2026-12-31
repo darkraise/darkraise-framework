@@ -330,6 +330,21 @@ public sealed class WebPageFrameSecurityTests
     }
 
     [Theory]
+    [InlineData(65_536, "secret")]
+    [InlineData(65_537, null)]
+    public void A_policy_that_is_too_long_allows_nothing(int length, string? expected)
+    {
+        using NetworkPage page = _network.OpenFrame(
+            $"<button {Fill} onclick=\"navigator.clipboard.writeText('secret')\">B</button>",
+            attributes: $"allow='{"clipboard-write *".PadRight(length)}'"
+        );
+
+        page.ClickIn();
+
+        Assert.Equal(expected, page.Host.ClipboardText);
+    }
+
+    [Theory]
     [InlineData("allow='clipboard-write'", null)]
     [InlineData("allow='clipboard-write https://b.test'", "secret")]
     public void What_a_frame_may_goes_by_the_page_that_it_shows_now(string attributes, string? expected)
