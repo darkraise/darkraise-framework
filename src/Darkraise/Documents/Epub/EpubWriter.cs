@@ -150,7 +150,7 @@ public class EpubWriter
     /// <param name="book">The book, whose files and paths are kept.</param>
     /// <param name="filename">
     /// The path of the new file, which must not be the one the book is read from. A file that is there stays until the new one is
-    /// whole.
+    /// whole, and is then replaced by it, so other names of it (hard links) keep the old one.
     /// </param>
     /// <param name="cancellationToken">Ends the writing.</param>
     /// <exception cref="Darkraise.Imaging.FileFormatException">A file of the book cannot be read.</exception>
@@ -578,32 +578,67 @@ public class EpubWriter
         if (format.Nav?.Body is not { Dom: { } body } navigation)
             return;
         XNamespace names = body.Name.Namespace;
-        // The last first, so that an entry comes after those under it.
-        foreach (XElement link in body.Descendants(names + NavElements.Nav).Descendants(names + NavElements.A).Reverse().ToList())
+        XName listName = names + NavElements.Ol,
+            entryName = names + NavElements.Li,
+            linkName = names + NavElements.A;
+        var links = new Dictionary<XElement, List<XElement>>();
+        foreach (XElement link in body.Descendants(names + NavElements.Nav).Descendants(linkName))
         {
             if (
                 !IsRemoved((string?)link.Attribute("href"), navPath!)
-                || link.Ancestors(names + NavElements.Li).FirstOrDefault() is not { Parent: { } list } entry
+                || link.Ancestors(entryName).FirstOrDefault() is not { } entry
             )
                 continue;
-            _isNavigationChanged = true;
-            if (entry.Element(names + NavElements.Ol) is not null)
-            {
-                link.ReplaceWith(new XElement(names + NavElements.Span, link.Attribute("id"), link.Nodes()));
+            if (!links.TryGetValue(entry, out List<XElement>? own))
+                links.Add(entry, own = []);
+            own.Add(link);
+        }
+
+        if (links.Count == 0)
+            return;
+        _isNavigationChanged = true;
+        var changes = new Dictionary<XElement, XNode[]>();
+        // The last first, so that an entry comes after those under it.
+        foreach (XElement entry in body.Descendants(entryName).Reverse().ToList())
+        {
+            bool isEmptied = RemoveEmptied(entry);
+            if (!links.TryGetValue(entry, out List<XElement>? own) && !isEmptied)
                 continue;
+            if (entry.Elements(listName).Any(list => !changes.ContainsKey(list)))
+            {
+                foreach (XElement link in own ?? [])
+                    changes.Add(link, [new XElement(names + NavElements.Span, link.Attribute("id"), link.Nodes())]);
+            }
+            // A heading without entries under it is not allowed.
+            else if (
+                own is not null
+                || !entry.Descendants(linkName).Any(link => !changes.ContainsKey(link.Ancestors(entryName).First()))
+            )
+                changes.Add(entry, []);
+        }
+
+        foreach (XElement nav in body.Descendants(names + NavElements.Nav).ToList())
+        {
+            if (RemoveEmptied(nav))
+                changes[nav] = [];
+        }
+
+        navigation.Navs = [.. navigation.Navs.Where(nav => nav.Dom is not { } dom || !changes.ContainsKey(dom))];
+        TreeChanges.Apply(changes);
+
+        // A list without entries is not allowed, nor a navigation without a list.
+        bool RemoveEmptied(XElement parent)
+        {
+            bool isAny = false;
+            foreach (XElement list in parent.Elements(listName))
+            {
+                if (!list.Elements(entryName).Any() || !list.Elements(entryName).All(changes.ContainsKey))
+                    continue;
+                changes.Add(list, []);
+                isAny = true;
             }
 
-            entry.Remove();
-            // A list without entries is not allowed, nor a navigation without a list.
-            if (list.Elements(names + NavElements.Li).Any())
-                continue;
-            if (list.Parent is { } parent && parent.Name == names + NavElements.Nav)
-            {
-                parent.Remove();
-                navigation.Navs = [.. navigation.Navs.Where(nav => nav.Dom != parent)];
-            }
-            else
-                list.Remove();
+            return isAny;
         }
 
         bool IsRemoved(string? url, string from) => Resolve(url, from) is { } path && removed.Contains(path);
@@ -687,7 +722,8 @@ public class EpubWriter
 
     /// <summary>Writes the book to a file.</summary>
     /// <param name="filename">
-    /// The path of the file, which may be the one the book was read from. A file that is there stays until the new one is whole.
+    /// The path of the file, which may be the one the book was read from. A file that is there stays until the new one is whole,
+    /// and is then replaced by it, so other names of it (hard links) keep the old one.
     /// </param>
     public void Write(string filename) => FileReplacement.Write(filename, Write);
 
@@ -701,13 +737,25 @@ public class EpubWriter
         );
         archive.CreateEntry(Format.Constants.OcfPath, OcfWriter.Format(opfPath));
         Complete();
-        archive.CreateEntry(opfPath, OpfWriter.Format(Opf));
+        // Some books declare a file more than once, or one of those that are made here.
+        var written = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "mimetype",
+            Format.Constants.OcfPath,
+            Unescape(opfPath),
+        };
+        archive.CreateEntry(opfPath.TrimStart('/'), OpfWriter.Format(Opf));
 
         if (format.Ncx != null)
         {
             // ncxPath is set whenever the format carries an NCX.
             archive.CreateEntry(Unescape(ncxPath!), NcxWriter.Format(format.Ncx));
+            written.Add(Unescape(ncxPath!));
         }
+
+        string? navigation = navPath != null && (_isNavigationChanged || Opf.Dom is null) ? Unescape(navPath) : null;
+        if (navigation is not null)
+            written.Add(navigation);
 
         var allFiles = new[]
         {
@@ -718,21 +766,18 @@ public class EpubWriter
             resources.Other,
         }.SelectMany(collection => collection as EpubFile[] ?? collection.ToArray());
         var relativePath = PathExt.GetDirectoryPath(opfPath);
-        // Some books declare a file more than once.
-        var written = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var file in allFiles)
         {
-            var absolutePath = PathExt.Combine(relativePath, file.Href);
-            string name = Unescape(absolutePath);
-            if ((absolutePath != navPath || !_isNavigationChanged) && written.Add(name))
+            string name = Unescape(PathExt.Combine(relativePath, file.Href));
+            if (written.Add(name))
             {
                 archive.CreateEntry(name, file.Content);
             }
         }
 
-        if (navPath != null && (_isNavigationChanged || Opf.Dom is null))
+        if (navigation is not null)
         {
-            archive.CreateEntry(Unescape(navPath), WriteNavigation());
+            archive.CreateEntry(navigation, WriteNavigation());
         }
     }
 
@@ -853,7 +898,7 @@ public class EpubWriter
     }
 
     // Names in the archive are not escaped, as those in a URL are.
-    private static string Unescape(string path) => Uri.UnescapeDataString(path).TrimStart('/');
+    private static string Unescape(string path) => EpubPackage.NormalizeLookupPath(path);
 
     // An identifier may not begin with a digit.
     private static string CreateId() => $"id-{Guid.NewGuid():N}";

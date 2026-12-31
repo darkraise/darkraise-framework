@@ -44,7 +44,7 @@ public sealed class EpubPackage : IDisposable, IBook
         try
         {
             _entries = ValidateAndIndexEntries(_archive, options);
-            Format = ReadFormat(_archive);
+            Format = ReadFormat(_archive, _entries);
             Metadata = EpubMetadataReader.Read(Opf);
             if (_entries.ContainsKey(EpubEncryption.DocumentPath))
                 _encryption = EpubEncryption.Read(
@@ -214,6 +214,11 @@ public sealed class EpubPackage : IDisposable, IBook
     public byte[] ReadItem(string absolutePath)
     {
         using var stream = OpenItem(absolutePath);
+        return ReadAll(stream, absolutePath);
+    }
+
+    private static byte[] ReadAll(Stream stream, string path)
+    {
         using var output = new MemoryStream();
         try
         {
@@ -221,7 +226,7 @@ public sealed class EpubPackage : IDisposable, IBook
         }
         catch (Exception exception) when (IsDamagedFile(exception))
         {
-            throw DamagedFile(absolutePath, exception);
+            throw DamagedFile(path, exception);
         }
 
         return output.ToArray();
@@ -353,7 +358,9 @@ public sealed class EpubPackage : IDisposable, IBook
         foreach (var item in Manifest.Where(IsThere))
         {
             var legacyAbsolutePath = item.Href.ToAbsolutePath(OpfPath);
-            var content = ReadItem(item.AbsolutePath);
+            byte[] content;
+            using (Stream stream = OpenEntry(item.AbsolutePath))
+                content = ReadAll(stream, item.AbsolutePath);
             held += content.Length;
             if (held > Options.MaxExpandedBytes)
             {
@@ -460,7 +467,7 @@ public sealed class EpubPackage : IDisposable, IBook
         _archive.Dispose();
     }
 
-    private static EpubFormat ReadFormat(ZipArchive archive)
+    private static EpubFormat ReadFormat(ZipArchive archive, Dictionary<string, ZipArchiveEntry> entries)
     {
         var format = new EpubFormat
         {
@@ -472,23 +479,27 @@ public sealed class EpubPackage : IDisposable, IBook
         format.Opf = OpfReader.Read(archive.LoadXml(format.Paths.OpfAbsolutePath));
 
         // A table of contents that is not there leaves the book without one.
-        var navPath = format.Opf.FindNavPath();
-        if (navPath != null && IsInArchive(navPath))
+        if (Find(format.Opf.FindNavPath()) is var (navPath, navEntry))
         {
-            format.Paths.NavAbsolutePath = navPath.ToAbsolutePath(format.Paths.OpfAbsolutePath);
-            format.Nav = NavReader.Read(archive.LoadHtml(format.Paths.NavAbsolutePath));
+            format.Paths.NavAbsolutePath = navPath;
+            format.Nav = NavReader.Read(archive.LoadHtml(navEntry));
         }
 
-        var ncxPath = format.Opf.FindNcxPath();
-        if (ncxPath != null && IsInArchive(ncxPath))
+        if (Find(format.Opf.FindNcxPath()) is var (ncxPath, ncxEntry))
         {
-            format.Paths.NcxAbsolutePath = ncxPath.ToAbsolutePath(format.Paths.OpfAbsolutePath);
-            format.Ncx = NcxReader.Read(archive.LoadXml(format.Paths.NcxAbsolutePath));
+            format.Paths.NcxAbsolutePath = ncxPath;
+            format.Ncx = NcxReader.Read(archive.LoadXml(ncxEntry));
         }
         return format;
 
-        bool IsInArchive(string href) =>
-            !IsRemote(href) && archive.TryGetEntryImproved(href.ToAbsolutePath(format.Paths.OpfAbsolutePath!)) is not null;
+        // The path as it is written in a URL, and the name of the file in the archive, found as those of the manifest are.
+        (string Path, string Entry)? Find(string? href)
+        {
+            if (href is null || IsRemote(href))
+                return null;
+            string path = href.ToAbsolutePath(format.Paths.OpfAbsolutePath!);
+            return entries.TryGetValue(NormalizeLookupPath(path), out ZipArchiveEntry? entry) ? (path, entry.FullName) : null;
+        }
     }
 
     private EpubPackageItem[] CreateManifest(EpubFormat format)
@@ -609,10 +620,14 @@ public sealed class EpubPackage : IDisposable, IBook
         }
 
         var entries = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
+        // Some books have the names of their files as a URL has them. Such a file is found by its real name too, where no other has it.
+        var unescaped = new List<(string Name, ZipArchiveEntry Entry)>();
         long totalExpandedBytes = 0;
         foreach (var entry in archive.Entries)
         {
-            var normalizedPath = NormalizeEntryPath(entry.FullName);
+            var normalizedPath = NormalizeEntryPath(entry.FullName, entry.FullName);
+            if (Uri.UnescapeDataString(entry.FullName) is var name && name != entry.FullName)
+                unescaped.Add((NormalizeEntryPath(entry.FullName, name), entry));
             if (!entries.TryAdd(normalizedPath, entry))
             {
                 throw new EpubParseException($"archive contains duplicate path {normalizedPath}.");
@@ -645,9 +660,16 @@ public sealed class EpubPackage : IDisposable, IBook
             }
         }
 
-        return entries
+        var files = entries
             .Where(pair => !string.IsNullOrEmpty(pair.Value.Name))
             .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
+        foreach ((string name, ZipArchiveEntry entry) in unescaped)
+        {
+            if (!string.IsNullOrEmpty(entry.Name))
+                files.TryAdd(name, entry);
+        }
+
+        return files;
     }
 
     private static void ValidateOptions(EpubPackageOptions options)
@@ -670,19 +692,19 @@ public sealed class EpubPackage : IDisposable, IBook
         }
     }
 
-    private static string NormalizeEntryPath(string path)
+    private static string NormalizeEntryPath(string path, string name)
     {
         if (string.IsNullOrWhiteSpace(path) || path.Contains('\0'))
         {
             throw new EpubParseException("archive contains an invalid empty path.");
         }
 
-        var decoded = Uri.UnescapeDataString(path).Replace('\\', '/');
-        if (decoded.StartsWith('/') || IsWindowsRooted(decoded))
+        name = name.Replace('\\', '/');
+        if (name.StartsWith('/') || IsWindowsRooted(name))
         {
             throw new EpubParseException($"archive path {path} is absolute.");
         }
-        return NormalizeSegments(decoded, path);
+        return NormalizeSegments(name, path);
     }
 
     internal static string NormalizeLookupPath(string path)

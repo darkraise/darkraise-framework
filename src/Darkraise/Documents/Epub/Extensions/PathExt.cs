@@ -36,7 +36,7 @@ internal static class PathExt
             return str.StartsWith(prefix, StringComparison.Ordinal) ? str : prefix + str;
         }
 
-        if (string.IsNullOrEmpty(directory) || filename.StartsWith('/'))
+        if (filename.StartsWith('/'))
         {
             return ensurePrefix(filename, "/");
         }

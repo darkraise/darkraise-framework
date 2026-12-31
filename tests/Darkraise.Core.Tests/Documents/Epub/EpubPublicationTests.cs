@@ -604,11 +604,53 @@ public sealed class EpubPublicationTests
         Assert.Equal(["New"], book.TableOfContents.Select(chapter => chapter.Title));
     }
 
+    [Fact]
+    public void Cleared_chapters_leave_no_heading_without_entries()
+    {
+        const string Nav = """
+            <nav epub:type="toc"><ol><li><a href="one.xhtml">One</a></li></ol></nav>
+            <nav epub:type="landmarks"><ol>
+            <li><span>Gone</span><ol><li><span>Part</span><ol><li><a epub:type="bodymatter" href="one.xhtml">Start</a></li></ol></li></ol></li>
+            <li><a href="one.xhtml">Kept</a><ol><li><a href="one.xhtml#a">A</a></li><li><a epub:type="toc" href="nav.xhtml">Contents</a></li></ol></li>
+            <li><a href="nav.xhtml#b">Here</a><ol><li><a href="one.xhtml#b">B</a></li></ol></li>
+            </ol></nav>
+            <nav epub:type="page-list"><ol><li><span>All</span><ol><li><a href="one.xhtml#p1">1</a></li></ol></li></ol></nav>
+            """;
+        byte[] file = Create(
+            manifest: "<item id='nav' href='nav.xhtml' media-type='application/xhtml+xml' properties='nav'/>",
+            files: [("OEBPS/nav.xhtml", Page(Encoding.UTF8.GetBytes(Nav)))]
+        );
+        var writer = new EpubWriter(EpubReader.Read(file));
+
+        writer.ClearChapters();
+        writer.AddChapter("New", Html("New"));
+
+        EpubBook book = EpubReader.Read(writer.Write());
+        Assert.Equal(["toc", "landmarks"], book.Format.Nav!.Body.Navs.Select(nav => nav.Type));
+        Assert.Equal(
+            "<ol><li><span>Kept</span><ol><li><a type=\"toc\" href=\"nav.xhtml\">Contents</a></li></ol></li>"
+                + "<li><a href=\"nav.xhtml#b\">Here</a></li></ol>",
+            Bare(book.Format.Nav.Body.Navs[1].Dom!.Elements().Single()).ToString(SaveOptions.DisableFormatting)
+        );
+
+        static XElement Bare(XElement element) =>
+            new(
+                element.Name.LocalName,
+                element
+                    .Attributes()
+                    .Where(one => !one.IsNamespaceDeclaration)
+                    .Select(one => new XAttribute(one.Name.LocalName, one.Value)),
+                element.Nodes().Select(node => node is XElement one ? Bare(one) : (object?)(node as XText)?.Value.Trim())
+            );
+    }
+
     [Theory]
     [InlineData("my chapter", "EPUB/my chapter.html")]
     [InlineData("1", "EPUB/1.html")]
     [InlineData("nav", "EPUB/nav.html")]
     [InlineData("text/50% & more", "EPUB/text/50% & more.html")]
+    [InlineData("a%20b", "EPUB/a%20b.html")]
+    [InlineData("100%25 more", "EPUB/100%25 more.html")]
     [InlineData("plain", "EPUB/plain.html")]
     public void A_chapter_may_have_any_file_name(string fileId, string path)
     {
@@ -626,6 +668,85 @@ public sealed class EpubPublicationTests
         Assert.Equal((path, chapter.Id), (item.AbsolutePath, item.Id));
         Assert.Equal(path, Assert.Single(package.TableOfContents).AbsolutePath);
         Assert.Equal(fileId == "plain", chapter.Id == fileId);
+    }
+
+    [Fact]
+    public void Names_that_look_like_escaped_ones_are_told_apart()
+    {
+        var writer = new EpubWriter();
+        writer.AddChapter("One", Html("One"));
+        writer.AddFile("my%20style.css", "a {}", EpubContentType.Css);
+        writer.AddFile("my style.css", "b {}", EpubContentType.Css);
+
+        byte[] written = writer.Write();
+
+        Assert.Equal(["a {}", "b {}"], EpubReader.Read(written).Resources.Css.Select(file => file.TextContent));
+        using EpubPackage package = EpubPackage.Open(new MemoryStream(written), false);
+        Assert.Equal("a {}", package.ReadText("EPUB/my%2520style.css"));
+        Assert.Equal("b {}", package.ReadText("EPUB/my%20style.css"));
+    }
+
+    // Older books have such names, which are not right.
+    [Theory]
+    [InlineData("my%20style.css")]
+    [InlineData("my style.css")]
+    public void A_file_whose_name_is_escaped_in_the_archive_is_found(string href)
+    {
+        byte[] file = Create(
+            manifest: $"<item id='s' href='{href}' media-type='text/css'/>",
+            files: [("OEBPS/my%20style.css", "p {}"u8.ToArray())]
+        );
+
+        using EpubPackage package = EpubPackage.Open(new MemoryStream(file), false);
+
+        Assert.Equal("p {}", package.ReadText($"OEBPS/{href}"));
+        Assert.Equal("p {}", Assert.Single(EpubReader.Read(file).Resources.Css).TextContent);
+    }
+
+    [Theory]
+    [InlineData("nav.xhtml", "nav.xhtml")]
+    [InlineData("./nav.xhtml", "nav.xhtml")]
+    [InlineData("Nav.xhtml", "nav.xhtml")]
+    [InlineData("./a/%2E/nav.xhtml", "a/nav.xhtml")]
+    public void The_table_of_contents_is_found_however_its_address_is_written(string href, string entry)
+    {
+        byte[] file = EpubPackageFixture.CreateWithPackageDocuments(
+            containerXml: EpubPackageFixture.DefaultContainerXml.Replace("OEBPS/", "", StringComparison.Ordinal),
+            opfXml: null,
+            addEntries: archive =>
+            {
+                EpubPackageFixture.Write(
+                    archive,
+                    "content.opf",
+                    Opf("", $"<item id='nav' href='{href}' media-type='application/xhtml+xml' properties='nav'/>", "", "")
+                );
+                EpubPackageFixture.Write(archive, "one.xhtml", Page("<p>One</p>"u8));
+                EpubPackageFixture.Write(
+                    archive,
+                    entry,
+                    Page("<nav epub:type='toc'><ol><li><a href='/one.xhtml'>One</a></li></ol></nav>"u8)
+                );
+            }
+        );
+        var writer = new EpubWriter(EpubReader.Read(file));
+
+        writer.AddChapter("Two", Html("Two"));
+
+        Assert.Equal(["One", "Two"], EpubReader.Read(writer.Write()).TableOfContents.Select(chapter => chapter.Title));
+    }
+
+    [Fact]
+    public void A_package_document_that_says_ASCII_may_be_UTF8()
+    {
+        byte[] file = EpubPackageFixture.CreateWithPackageDocuments(
+            opfXml: "<?xml version=\"1.0\" encoding=\"us-ascii\"?>"
+                + Opf("", "", "", "").Replace("The Book", "Caf\u00E9", StringComparison.Ordinal),
+            addEntries: archive => EpubPackageFixture.Write(archive, "OEBPS/one.xhtml", Page("<p>One</p>"u8))
+        );
+
+        using EpubPackage package = EpubPackage.Open(new MemoryStream(file), false);
+
+        Assert.Equal("Caf\u00E9", package.Title);
     }
 
     [Theory]
@@ -649,6 +770,51 @@ public sealed class EpubPublicationTests
 
         writer.AddFile("../a.css", "p {}", EpubContentType.Css);
         Assert.Equal(2, EpubReader.Read(writer.Write()).Resources.Css.Count);
+    }
+
+    [Theory]
+    [InlineData("content.opf")]
+    [InlineData("./Content.opf")]
+    [InlineData("../mimetype")]
+    [InlineData("../META-INF/container.xml")]
+    [InlineData("toc.ncx")]
+    [InlineData("./nav.xhtml")]
+    public void A_file_that_the_writer_makes_is_written_once(string href)
+    {
+        byte[] file = Create(
+            manifest: $"""
+            <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+            <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+            <item id="again" href="{href}" media-type="application/xml"/>
+            """,
+            files:
+            [
+                ("mimetype", "application/epub+zip"u8.ToArray()),
+                (
+                    "OEBPS/toc.ncx",
+                    "<ncx version='2005-1' xmlns='http://www.daisy.org/z3986/2005/ncx/'><head/><docTitle><text>T</text></docTitle><navMap/></ncx>"u8.ToArray()
+                ),
+                ("OEBPS/nav.xhtml", Page("<nav epub:type='toc'><ol><li><a href='one.xhtml'>One</a></li></ol></nav>"u8)),
+            ],
+            spineAttributes: "toc='ncx'"
+        );
+
+        var writer = new EpubWriter(EpubReader.Read(file));
+        writer.AddChapter("Two", Html("Two"));
+
+        Assert.Equal(["One", "Two"], EpubReader.Read(writer.Write()).TableOfContents.Select(chapter => chapter.Title));
+    }
+
+    [Fact]
+    public void A_book_whose_container_begins_its_path_with_a_slash_can_be_copied()
+    {
+        byte[] file = EpubPackageFixture.CreateWithPackageDocuments(
+            containerXml: EpubPackageFixture.DefaultContainerXml.Replace("\"OEBPS/", "\"/OEBPS/", StringComparison.Ordinal)
+        );
+
+        EpubBook copy = EpubWriter.MakeCopy(EpubReader.Read(file));
+
+        Assert.Equal("/OEBPS/content.opf", copy.Format.Paths.OpfAbsolutePath);
     }
 
     [Fact]
