@@ -1178,7 +1178,16 @@ internal static class SweepContent
             ("built with arguments", () => new SystemCaptionButton(SystemCaptionButtonKind.Close))
         ),
         [typeof(AsyncContent)] = Cases(
-            ("built by its factory", () => AsyncContent.For<int>(_ => 1, _ => new Label { Text = "done" }))
+            (
+                "built by its factory",
+                () =>
+                {
+                    var content = AsyncContent.For<int>(_ => 1, _ => new Label { Text = "done" });
+                    // Without a UI thread the swap runs on the load's own thread, under whoever walks the tree meanwhile.
+                    Assert.True(SpinWait.SpinUntil(() => content.IsLoaded && content.Children is [Label], 30_000));
+                    return content;
+                }
+            )
         ),
     };
 
