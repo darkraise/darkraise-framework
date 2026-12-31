@@ -95,6 +95,55 @@ internal sealed class Percentage
 
 internal sealed record Tree(string Name, List<Tree> Children);
 
+internal sealed record Change(Finding Before, List<Finding> Added, List<Finding> Removed, Finding? After);
+
+internal sealed record Replacement(Finding? Before, Finding After, List<Finding>? Added, List<Finding> Removed);
+
+internal sealed record Correction(List<Finding> Findings);
+
+internal sealed record TwoOfOne(Correction First, Correction Second);
+
+internal sealed class WithoutSetter
+{
+    public string Title { get; set; } = "";
+
+    public List<Finding> Findings { get; } = [];
+}
+
+internal sealed class WithReadableList
+{
+    public string Title { get; set; } = "";
+
+    public IReadOnlyList<char> Letters => [.. Title];
+
+    public string[] Words => Title.Split(' ');
+}
+
+internal sealed class WithPopulated
+{
+    [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
+    public IList<string> Names { get; } = new List<string>();
+}
+
+internal sealed class WithNothingToSet
+{
+    public string Title => GetType().Name;
+}
+
+internal sealed record WithNothing;
+
+internal sealed record WithTuple((string Wrong, string Right) Pair);
+
+[Flags]
+internal enum Styles
+{
+    None = 0,
+    Bold = 1,
+    Italic = 2,
+}
+
+internal sealed record WithFlags(Styles? Styles);
+
 internal sealed record WithDictionary(Dictionary<string, string> Terms);
 
 internal sealed record WithAnything(JsonElement Value);
@@ -129,6 +178,16 @@ internal sealed record WithInterface(INamed Owner);
 [JsonSerializable(typeof(WithRequired))]
 [JsonSerializable(typeof(Percentage))]
 [JsonSerializable(typeof(Tree))]
+[JsonSerializable(typeof(Change))]
+[JsonSerializable(typeof(Replacement))]
+[JsonSerializable(typeof(TwoOfOne))]
+[JsonSerializable(typeof(WithoutSetter))]
+[JsonSerializable(typeof(WithReadableList))]
+[JsonSerializable(typeof(WithPopulated))]
+[JsonSerializable(typeof(WithNothingToSet))]
+[JsonSerializable(typeof(WithNothing))]
+[JsonSerializable(typeof(WithTuple))]
+[JsonSerializable(typeof(WithFlags))]
 [JsonSerializable(typeof(WithDictionary))]
 [JsonSerializable(typeof(WithAnything))]
 [JsonSerializable(typeof(WithObject))]

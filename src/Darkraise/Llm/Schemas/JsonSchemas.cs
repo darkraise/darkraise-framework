@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Schema;
+using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 
 namespace Darkraise.Llm.Schemas;
@@ -29,7 +30,7 @@ internal static class JsonSchemas
     /// <param name="schema">The schema. Only what this class writes is known.</param>
     /// <returns>The place and what is wrong there, such as <c>$[1].Right is missing</c>, or null when the value fits.</returns>
     internal static string? FindMismatch(JsonElement value, JsonObject schema) =>
-        Mismatch(value, schema) is { } mismatch ? $"${mismatch}" : null;
+        Mismatch(value, schema, tellsCase: false) is { } mismatch ? $"${mismatch}" : null;
 
     /// <summary>Checks JSON of a model against the schema of a type and reads it.</summary>
     /// <param name="json">The JSON, from <see cref="JsonText"/>. The wrapper around a value may be missing.</param>
@@ -50,7 +51,7 @@ internal static class JsonSchemas
                 root = $"$.{WrapperName}";
             }
         }
-        if (Mismatch(json, schema) is { } mismatch)
+        if (Mismatch(json, schema, !type.Options.PropertyNameCaseInsensitive) is { } mismatch)
             return root + mismatch;
 
         var node = ToNode(json);
@@ -69,17 +70,37 @@ internal static class JsonSchemas
 
     private static Shape CreateShape(JsonTypeInfo type)
     {
-        var schema = Close(type.GetJsonSchemaAsNode(ExporterOptions), type, type.Type.Name);
+        var schema = Close(type.GetJsonSchemaAsNode(ExporterOptions), type, type.Type.Name, []);
         return IsType(schema, "object") ? new Shape(schema, IsWrapped: false) : new Shape(Object([(WrapperName, schema)]), true);
     }
 
-    private static JsonObject Close(JsonNode? exported, JsonTypeInfo type, string place)
+    // The open nodes are those that hold this one, from the root on.
+    private static JsonObject Close(JsonNode? exported, JsonTypeInfo type, string place, List<JsonObject> open)
     {
         if (exported is not JsonObject node)
             throw Unfit(place, "it can be any JSON, or a converter reads it that gives no schema");
-        if (node.ContainsKey("$ref"))
+        // The exporter writes the second and every later place of a type as a reference to the first, also when nothing is recursive.
+        if (node["$ref"] is JsonValue pointer)
+            node = Resolve(open[0], pointer.GetValue<string>());
+        if (open.Contains(node))
             throw Unfit(place, "it is recursive");
+        open.Add(node);
+        var schema = CloseNode(node, type, place, open);
+        open.RemoveAt(open.Count - 1);
+        return schema;
+    }
 
+    // A JSON pointer in a fragment, such as #/properties/Items/items.
+    private static JsonObject Resolve(JsonObject root, string pointer)
+    {
+        JsonNode node = root;
+        foreach (var step in pointer.Split('/').Skip(1).Select(step => step.Replace("~1", "/").Replace("~0", "~")))
+            node = (node is JsonArray list ? list[int.Parse(step, CultureInfo.InvariantCulture)] : node[step])!;
+        return (JsonObject)node;
+    }
+
+    private static JsonObject CloseNode(JsonObject node, JsonTypeInfo type, string place, List<JsonObject> open)
+    {
         var isNullable = MayBeNull(node);
         if (Nullable.GetUnderlyingType(type.Type) is { } underlying)
         {
@@ -92,12 +113,14 @@ internal static class JsonSchemas
             throw Unfit(place, "it is a dictionary, and a schema has to name every member");
 
         if (type.Kind == JsonTypeInfoKind.Object)
-            return OrNull(CloseObject(node, type, place), isNullable);
+            return OrNull(CloseObject(node, type, place, open), isNullable);
         if (type.Kind == JsonTypeInfoKind.Enumerable)
         {
-            var items = Close(node["items"], type.Options.GetTypeInfo(type.ElementType!), $"{place}[]");
+            var items = Close(node["items"], type.Options.GetTypeInfo(type.ElementType!), $"{place}[]", open);
             return OrNull(new JsonObject { ["type"] = "array", ["items"] = items }, isNullable);
         }
+        if (type.Type.IsEnum && type.Type.IsDefined(typeof(FlagsAttribute), inherit: false))
+            throw Unfit(place, "it is an enum of flags, and a schema can list its names but not their combinations");
         if (node["enum"] is JsonArray names)
         {
             var values = new JsonArray([.. Texts(names).Select(name => JsonValue.Create(name))]);
@@ -106,7 +129,7 @@ internal static class JsonSchemas
         return CloseScalar(node, type, place, isNullable);
     }
 
-    private static JsonObject CloseObject(JsonObject node, JsonTypeInfo type, string place)
+    private static JsonObject CloseObject(JsonObject node, JsonTypeInfo type, string place, List<JsonObject> open)
     {
         var canBeMade =
             type.CreateObject is not null
@@ -119,16 +142,56 @@ internal static class JsonSchemas
         var members = new List<(string, JsonObject)>();
         foreach (var property in type.Properties)
         {
-            var canBeFilled = property.Set is not null || property.AssociatedParameter is not null;
-            if (!canBeFilled || !exported.TryGetPropertyValue(property.Name, out var member))
+            if (!exported.TryGetPropertyValue(property.Name, out var member))
                 continue;
-            var schema = Close(member, type.Options.GetTypeInfo(property.PropertyType), $"{place}.{property.Name}");
+            var memberPlace = $"{place}.{property.Name}";
+            var memberType = type.Options.GetTypeInfo(property.PropertyType);
+            if (!CanBeFilled(property, memberType, type, memberPlace))
+                continue;
+            var schema = Close(member, memberType, memberPlace, open);
+            // Items can be added to a list without a setter, but null cannot take its place.
+            if (property is { Set: null, AssociatedParameter: null } && schema["anyOf"] is JsonArray branches)
+                schema = (JsonObject)branches[0]!.DeepClone();
             if ((Describe(property.AttributeProvider) ?? Describe(property.AssociatedParameter?.AttributeProvider)) is { } text)
                 schema["description"] = text;
             members.Add((property.Name, schema));
         }
+        if (members.Count == 0 && exported.Count > 0)
+            throw Unfit(place, "none of its members can be set, so an answer would always be empty");
+        if (members.Count == 0 && typeof(ITuple).IsAssignableFrom(type.Type))
+            throw Unfit(place, "it is a tuple, whose fields are not part of its JSON; use a record");
         return Object(members);
     }
+
+    private static bool CanBeFilled(JsonPropertyInfo property, JsonTypeInfo type, JsonTypeInfo owner, string place)
+    {
+        if (property.Set is not null || property.AssociatedParameter is not null)
+            return true;
+        if (!IsFillable(type))
+            return false;
+        var handling = property.ObjectCreationHandling
+            ?? owner.PreferredPropertyObjectCreationHandling
+            ?? owner.Options.PreferredObjectCreationHandling;
+        if (handling == JsonObjectCreationHandling.Populate)
+            return true;
+        throw Unfit(
+            place,
+            "it is a list without a setter, which an answer would leave empty; give it a setter or an 'init', or leave it out with "
+                + "[JsonIgnore]"
+        );
+    }
+
+    // A list that the program could add to, unlike one that is only read.
+    private static bool IsFillable(JsonTypeInfo type) =>
+        type is { Kind: JsonTypeInfoKind.Enumerable, Type.IsArray: false }
+        && (
+            type.CreateObject is not null
+            || (
+                type.Type.IsGenericType
+                && type.Type.GetGenericTypeDefinition() is var form
+                && (form == typeof(IList<>) || form == typeof(ICollection<>) || form == typeof(ISet<>))
+            )
+        );
 
     private static JsonObject CloseScalar(JsonObject node, JsonTypeInfo type, string place, bool isNullable)
     {
@@ -182,14 +245,15 @@ internal static class JsonSchemas
     private static ArgumentException Unfit(string place, string reason) =>
         new($"{place} has no JSON Schema that providers take: {reason}.");
 
-    private static string? Mismatch(JsonElement value, JsonObject schema)
+    // To tell the case is to name a member that may be null and that stands there in another case, because the type would not read it.
+    private static string? Mismatch(JsonElement value, JsonObject schema, bool tellsCase)
     {
         if (schema["anyOf"] is JsonArray branches)
         {
             string? first = null;
             foreach (var branch in branches)
             {
-                if (Mismatch(value, (JsonObject)branch!) is not { } mismatch)
+                if (Mismatch(value, (JsonObject)branch!, tellsCase) is not { } mismatch)
                     return null;
                 first ??= mismatch;
             }
@@ -208,7 +272,7 @@ internal static class JsonSchemas
                 var index = 0;
                 foreach (var item in value.EnumerateArray())
                 {
-                    if (Mismatch(item, items) is { } mismatch)
+                    if (Mismatch(item, items, tellsCase) is { } mismatch)
                         return string.Create(CultureInfo.InvariantCulture, $"[{index}]{mismatch}");
                     index++;
                 }
@@ -218,9 +282,11 @@ internal static class JsonSchemas
                 foreach (var (name, member) in properties)
                 {
                     var mismatch =
-                        value.TryGetProperty(name, out var actual) ? Mismatch(actual, (JsonObject)member!)
-                        : MayBeNull((JsonObject)member!) ? null
-                        : " is missing";
+                        value.TryGetProperty(name, out var actual) ? Mismatch(actual, (JsonObject)member!, tellsCase)
+                        : !MayBeNull((JsonObject)member!) ? " is missing"
+                        : tellsCase && InAnotherCase(value, name, properties) is { } other
+                            ? $" is missing; the answer has '{other}'"
+                        : null;
                     if (mismatch is not null)
                         return $".{name}{mismatch}";
                 }
@@ -229,6 +295,16 @@ internal static class JsonSchemas
             default:
                 return null;
         }
+    }
+
+    private static string? InAnotherCase(JsonElement value, string name, JsonObject properties)
+    {
+        foreach (var member in value.EnumerateObject())
+        {
+            if (member.Name.Equals(name, StringComparison.OrdinalIgnoreCase) && !properties.ContainsKey(member.Name))
+                return member.Name;
+        }
+        return null;
     }
 
     // The deserializer refuses an object without a member that is `required` in C#, even when the member may be null.

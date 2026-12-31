@@ -83,6 +83,61 @@ public sealed class JsonSchemasTests
     }
 
     [Fact]
+    public void For_WritesATypeInFullAtEachOfItsPlaces()
+    {
+        const string Findings = $$"""{"type":"array","items":{{FindingSchema}}}""";
+        const string Correction =
+            $$"""{"type":"object","properties":{"Findings":{{Findings}}},"required":["Findings"],"additionalProperties":false}""";
+
+        AssertSame(
+            Parse(
+                $$$"""{"Before":{{{FindingSchema}}},"Added":{{{Findings}}},"Removed":{{{Findings}}},"After":{"anyOf":[{{{FindingSchema}}},{"type":"null"}]}}"""
+            ),
+            JsonSchemas.For(SchemaJson.Default.Change)["properties"]
+        );
+        AssertSame(
+            Parse(
+                $$$"""{"Before":{"anyOf":[{{{FindingSchema}}},{"type":"null"}]},"After":{{{FindingSchema}}},"Added":{"anyOf":[{{{Findings}}},{"type":"null"}]},"Removed":{{{Findings}}}}"""
+            ),
+            JsonSchemas.For(SchemaJson.Default.Replacement)["properties"]
+        );
+        AssertSame(
+            Parse($$"""{"First":{{Correction}},"Second":{{Correction}}}"""),
+            JsonSchemas.For(SchemaJson.Default.TwoOfOne)["properties"]
+        );
+    }
+
+    [Fact]
+    public void For_KeepsAListThatIsFilledWithoutASetter()
+    {
+        var schema = JsonSchemas.For(SchemaJson.Default.WithPopulated);
+        var problem = JsonSchemas.Read(
+            JsonText.Parse("""{"Names":["a","b"]}"""),
+            SchemaJson.Default.WithPopulated,
+            out var value
+        );
+
+        AssertSame(Parse("""{"Names":{"type":"array","items":{"type":"string"}}}"""), schema["properties"]);
+        Assert.Null(problem);
+        Assert.Equal(["a", "b"], value!.Names);
+    }
+
+    [Fact]
+    public void For_TakesATypeWithoutMembersForAToolWithoutArguments()
+    {
+        AssertSame(
+            Parse("""{"type":"object","properties":{},"required":[],"additionalProperties":false}"""),
+            JsonSchemas.For(SchemaJson.Default.WithNothing)
+        );
+    }
+
+    [Fact]
+    public void For_LeavesOutListsThatAreOnlyRead()
+    {
+        AssertSame(new JsonArray("Title"), JsonSchemas.For(SchemaJson.Default.WithReadableList)["required"]);
+    }
+
+    [Fact]
     public void For_LeavesOutWhatAModelCannotFill()
     {
         var schema = JsonSchemas.For(SchemaJson.Default.WithComputed);
@@ -121,6 +176,10 @@ public sealed class JsonSchemasTests
         new()
         {
             { SchemaJson.Default.Tree, "Tree.Children[]", "recursive" },
+            { SchemaJson.Default.WithoutSetter, "WithoutSetter.Findings", "setter" },
+            { SchemaJson.Default.WithNothingToSet, "WithNothingToSet", "can be set" },
+            { SchemaJson.Default.WithTuple, "WithTuple.Pair", "tuple" },
+            { SchemaJson.Default.WithFlags, "WithFlags.Styles", "flags" },
             { SchemaJson.Default.WithDictionary, "WithDictionary.Terms", "dictionary" },
             { SchemaJson.Default.WithAnything, "WithAnything.Value", "any JSON" },
             { SchemaJson.Default.WithObject, "WithObject.Value", "any JSON" },
@@ -221,6 +280,18 @@ public sealed class JsonSchemasTests
         Assert.Null(problem);
         Assert.Null(value!.Note);
         Assert.Equal([null, 2], value.Items.Select(item => item.Number));
+    }
+
+    [Fact]
+    public void Read_NamesAMemberInAnotherCaseThatTheTypeWouldNotRead()
+    {
+        var problem = JsonSchemas.Read(
+            JsonText.Parse("""{"Text":"a","note":"b","Items":[]}"""),
+            SchemaJson.Default.WithRequired,
+            out _
+        );
+
+        Assert.Equal("$.Note is missing; the answer has 'note'", problem);
     }
 
     [Fact]
