@@ -153,7 +153,7 @@ public sealed class EvictionTests : IDisposable
     }
 
     [Fact]
-    public void ALeaseTakenWhileItsTileIsSpilled_KeepsTheTile()
+    public async Task ALeaseTakenWhileItsTileIsSpilled_KeepsTheTile()
     {
         var store = StoreWithScratch(_dir, MemoryManager.MinimumBudgetBytes);
         using var start = new Barrier(2);
@@ -197,7 +197,7 @@ public sealed class EvictionTests : IDisposable
                 }
             }
         }
-        spiller.GetAwaiter().GetResult();
+        await spiller;
         Assert.Equal(0, lost);
         Assert.Equal(0, store.Pool.ResidentBytes);
         Assert.Equal(0, store.Memory.Status.ScratchBytes);

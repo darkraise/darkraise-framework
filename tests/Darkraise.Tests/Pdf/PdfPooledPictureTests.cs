@@ -7,7 +7,7 @@ namespace Darkraise.Tests.Pdf;
 
 /// <summary>What the pool of large arrays holds is the same for the whole process, so nothing else may run.</summary>
 [CollectionDefinition(nameof(PdfPooledPictureTests), DisableParallelization = true)]
-public sealed class PdfPooledPictureCollection;
+public sealed class PdfPooledPictureRuns;
 
 [Collection(nameof(PdfPooledPictureTests))]
 public sealed class PdfPooledPictureTests

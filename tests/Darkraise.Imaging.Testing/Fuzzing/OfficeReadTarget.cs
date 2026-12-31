@@ -80,7 +80,7 @@ public static class OfficeReadTarget
         switch (kind)
         {
             case OfficeKind.Document:
-                using (WordDocument document = WordDocument.Open(source, options))
+                using (WordDocument document = WordDocument.Open(source, options, token))
                 {
                     HarmlessHtml.Check(document.ToHtml());
                     _ = document.GetText();
@@ -93,7 +93,7 @@ public static class OfficeReadTarget
                 }
 
             case OfficeKind.Workbook:
-                using (Workbook workbook = Workbook.Open(source, options))
+                using (Workbook workbook = Workbook.Open(source, options, token))
                 {
                     var text = new StringBuilder();
                     foreach (Worksheet sheet in workbook.Sheets)
@@ -112,7 +112,7 @@ public static class OfficeReadTarget
                 }
 
             case OfficeKind.Presentation:
-                using (SlideShow show = SlideShow.Open(source, options))
+                using (SlideShow show = SlideShow.Open(source, options, token))
                 {
                     HarmlessHtml.Check(show.ToHtml());
                     // The rows of a new table are all as long as the longest.
