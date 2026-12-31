@@ -16,7 +16,8 @@ namespace Darkraise.Documents.Rendering;
 /// letter forms of every script the shaper knows, and with other fonts for the characters a font lacks.
 /// </summary>
 /// <remarks>
-/// Text from right to left keeps its order within a run; a run is set from left to right among the others. Not thread-safe.
+/// A run without a <see cref="TextRunContext"/> is a paragraph from left to right of its own, in which words from right to left
+/// have their order; one with a context has one direction from end to end. Not thread-safe.
 /// </remarks>
 public sealed class ShapedTextMeasurer : ITextMeasurer
 {
@@ -115,7 +116,17 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
     }
 
     /// <inheritdoc/>
-    public void MeasureRun(FontHandle font, ReadOnlySpan<char> text, Span<float> caretOffsets, out FontLineMetrics metrics)
+    public void MeasureRun(FontHandle font, ReadOnlySpan<char> text, Span<float> caretOffsets, out FontLineMetrics metrics) =>
+        MeasureRun(font, text, null, caretOffsets, out metrics);
+
+    /// <inheritdoc/>
+    public void MeasureRun(
+        FontHandle font,
+        ReadOnlySpan<char> text,
+        TextRunContext? context,
+        Span<float> caretOffsets,
+        out FontLineMetrics metrics
+    )
     {
         if (caretOffsets.Length < text.Length + 1)
             throw new ArgumentException("The span is shorter than the text plus one.", nameof(caretOffsets));
@@ -128,7 +139,7 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
         // First how far each cluster advances, at its first unit; then where each unit starts. A unit inside a cluster has the
         // cluster's start.
         carets.Fill(float.NaN);
-        foreach (GlyphRun run in Shape(entry, text.ToString()).Select(piece => piece.Run))
+        foreach (GlyphRun run in Shape(entry, text.ToString(), context).Select(piece => piece.Run))
         {
             float scale = entry.Size / run.Font.Face.UnitsPerEm;
             foreach (ShapedGlyph glyph in run.Glyphs.Span)
@@ -158,12 +169,22 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
     }
 
     /// <inheritdoc/>
-    public bool TryWriteOutline(FontHandle font, string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink)
+    public bool TryWriteOutline(FontHandle font, string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink) =>
+        TryWriteOutline(font, text, null, advances, sink);
+
+    /// <inheritdoc/>
+    public bool TryWriteOutline(
+        FontHandle font,
+        string text,
+        TextRunContext? context,
+        IReadOnlyList<float> advances,
+        IGlyphOutlineSink sink
+    )
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(advances);
         ArgumentNullException.ThrowIfNull(sink);
-        foreach (PlacedRun placed in Place(font, text, advances))
+        foreach (PlacedRun placed in Place(font, text, context, advances))
         {
             double scale = placed.Size / placed.Font.UnitsPerEm,
                 x = placed.X;
@@ -182,16 +203,17 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
     }
 
     /// <summary>
-    /// The glyphs of a run from left to right, each cluster as wide as the layout made its characters.
+    /// The glyphs of a run from left to right, each cluster as wide as the layout made its characters. What that adds follows
+    /// the cluster in the order it is read: to its right, or to its left in a run whose context is from right to left.
     /// </summary>
-    internal IReadOnlyList<PlacedRun> Place(FontHandle font, string text, IReadOnlyList<float> advances)
+    internal IReadOnlyList<PlacedRun> Place(FontHandle font, string text, TextRunContext? context, IReadOnlyList<float> advances)
     {
         Entry entry = EntryOf(font);
         if (text.Length == 0 || entry.Size == 0)
             return [];
         var placed = new List<PlacedRun>();
         double x = 0;
-        foreach ((GlyphRun run, PageFont used) in Shape(entry, text))
+        foreach ((GlyphRun run, PageFont used) in Shape(entry, text, context))
         {
             double scale = entry.Size / used.UnitsPerEm;
             ShapedGlyph[] glyphs = run.Glyphs.ToArray();
@@ -209,10 +231,16 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
                 for (int unit = cluster; unit < starts[Array.BinarySearch(starts, cluster) + 1]; unit++)
                     wanted += advances[unit];
                 x += wanted;
-                glyphs[next - 1] = glyphs[next - 1] with
+                if (context is { IsRightToLeft: true })
                 {
-                    XAdvance = (float)(glyphs[next - 1].XAdvance + wanted / scale - shaped),
-                };
+                    float added = (float)(wanted / scale - shaped);
+                    glyphs[i] = glyphs[i] with { XAdvance = glyphs[i].XAdvance + added, XOffset = glyphs[i].XOffset + added };
+                }
+                else
+                    glyphs[next - 1] = glyphs[next - 1] with
+                    {
+                        XAdvance = (float)(glyphs[next - 1].XAdvance + wanted / scale - shaped),
+                    };
                 i = next;
             }
 
@@ -234,8 +262,8 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
             ? _entries[font.Value]
             : throw new ArgumentException("The handle is not one this measurer returned.", nameof(font));
 
-    // The runs of a text as they lie from left to right.
-    private IEnumerable<(GlyphRun Run, PageFont Font)> Shape(Entry entry, string text)
+    // The runs of a text as they lie from left to right, with the places of its clusters in it.
+    private IEnumerable<(GlyphRun Run, PageFont Font)> Shape(Entry entry, string text, TextRunContext? context)
     {
         string shown = WithoutControls(text);
         var styles = new List<TextStyleRun>();
@@ -251,6 +279,8 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
         }
 
         Close(shown.Length);
+        if (context is not null)
+            return ShapeWithin(shown, styles, context).Select(run => (run, fonts[run.Font]));
         TextBlock block = TextBlock.Create(shown, styles, BidiDirection.LeftToRight, _cancellationToken);
         return block
             .BreakLines(float.MaxValue, LineOverflow.Overflow, _cancellationToken)
@@ -263,6 +293,31 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
             styles.Add(new TextStyleRun(start, end - start, current.Fallback, entry.Size, [], _language));
             start = end;
         }
+    }
+
+    // The runs of a text of one direction among the characters around it. A character that ends a line for the shaper ends none
+    // here: what is behind it stands on the side the text goes on to.
+    private IEnumerable<GlyphRun> ShapeWithin(string text, List<TextStyleRun> styles, TextRunContext context)
+    {
+        int first = context.Before.Length;
+        TextBlock block = TextBlock.CreateAtLevel(
+            context.Before + text + context.After,
+            new TextRange(first, text.Length),
+            [.. styles.Select(style => style with { Start = first + style.Start })],
+            context.IsRightToLeft ? (byte)1 : (byte)0,
+            _cancellationToken
+        );
+        IEnumerable<TextLine> lines = block.BreakLines(float.MaxValue, LineOverflow.Overflow, _cancellationToken);
+        return (context.IsRightToLeft ? lines.Reverse() : lines)
+            .SelectMany(line => line.Runs)
+            .Select(line =>
+            {
+                GlyphRun run = line.Run;
+                ShapedGlyph[] glyphs = run.Glyphs.ToArray();
+                foreach (ref ShapedGlyph glyph in glyphs.AsSpan())
+                    glyph = glyph with { Cluster = glyph.Cluster - first };
+                return new GlyphRun(run.Font, run.Direction, run.Script, run.Start - first, run.Length, glyphs);
+            });
     }
 
     // A tab or a line's end in the text takes no room of its own: the layout gives it what it has.

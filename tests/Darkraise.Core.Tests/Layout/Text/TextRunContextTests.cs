@@ -1,0 +1,65 @@
+using Darkraise.Layout.Text;
+
+namespace Darkraise.Tests.Layout.Text;
+
+/// <summary>Which characters around a run its letters may join.</summary>
+[Trait("Category", "Webview")]
+public sealed class TextRunContextTests
+{
+    // Beh joins on both sides, alef only what is before it; fatha is a mark.
+    private const char Beh = '\u0628';
+    private const char Alef = '\u0627';
+    private const char Fatha = '\u064E';
+
+    // The text has the run between two bars.
+    private static TextRunContext? Of(string text, bool isRightToLeft = true)
+    {
+        string[] parts = text.Split('|');
+        return TextRunContext.Of(string.Concat(parts), parts[0].Length, parts[1].Length, isRightToLeft);
+    }
+
+    [Theory]
+    [InlineData("one |two| three")]
+    [InlineData("a|b|c")]
+    [InlineData("\u05D0|\u05D1|\u05D2")]
+    [InlineData("\u0628 |x| \u0628")]
+    [InlineData("|x|")]
+    public void A_run_from_left_to_right_that_joins_nothing_has_none(string text) => Assert.Null(Of(text, isRightToLeft: false));
+
+    [Fact]
+    public void Letters_that_join_across_the_border_are_kept()
+    {
+        TextRunContext context = Of($"{Beh}{Beh}|{Beh}{Beh}|{Alef}{Beh}", isRightToLeft: false)!;
+
+        Assert.Equal((false, $"{Beh}{Beh}", $"{Alef}{Beh}"), (context.IsRightToLeft, context.Before, context.After));
+    }
+
+    [Fact]
+    public void Marks_do_not_part_letters_and_a_space_does()
+    {
+        TextRunContext context = Of($"{Beh}{Fatha}|{Fatha}{Beh}| {Beh}")!;
+
+        Assert.Equal(($"{Beh}{Fatha}", ""), (context.Before, context.After));
+        Assert.Equal(
+            (true, "", ""),
+            (Of($"{Beh}\u200C|{Beh}|")!.IsRightToLeft, Of($"{Beh}\u200C|{Beh}|")!.Before, context.After)
+        );
+    }
+
+    [Fact]
+    public void Only_the_nearest_five_characters_are_kept()
+    {
+        // Adlam's letters are pairs of units.
+        string adlam = string.Concat(Enumerable.Repeat("\U0001E900", 9));
+        TextRunContext context = Of($"{new string(Beh, 20)}|{Beh}\U0001E900|{adlam}")!;
+
+        Assert.Equal(new string(Beh, 5), context.Before);
+        Assert.Equal(10, context.After.Length);
+    }
+
+    [Fact]
+    public void Halves_of_pairs_are_no_letters() => Assert.Equal("", Of("\uDC00|\uD83A|\uDC00x")!.Before);
+
+    [Fact]
+    public void Equal_contexts_are_equal() => Assert.Equal(Of($"{Beh}|{Beh}|"), Of($"{Beh}|{Beh}|"));
+}

@@ -283,7 +283,8 @@ public readonly record struct TextShadow(float OffsetX, float OffsetY, float Blu
 /// <summary>
 /// A run of text in one font and colour, set left to right from <see cref="X"/> on <see cref="Baseline"/>: each UTF-16
 /// unit advances by its <see cref="Advances"/> entry (letter and word spacing and justification included; a unit inside
-/// a cluster advances by zero). Its shadows are drawn first, the last one lowest.
+/// a cluster advances by zero). With a <see cref="Context"/> from right to left the first unit is the rightmost one, and the
+/// others follow to its left. Its shadows are drawn first, the last one lowest.
 /// </summary>
 public sealed class TextRunItem : DisplayItem
 {
@@ -314,13 +315,19 @@ public sealed class TextRunItem : DisplayItem
     /// <summary>The font, as the page's <see cref="ITextMeasurer"/> resolved it.</summary>
     public FontHandle Font { get; }
 
-    /// <summary>The run's left edge.</summary>
+    /// <summary>
+    /// The run's direction and the letters around it that it joins, to be shaped with; null for a run from left to right on its
+    /// own.
+    /// </summary>
+    public TextRunContext? Context { get; init; }
+
+    /// <summary>The run's left edge, whatever its direction.</summary>
     public float X { get; }
 
     /// <summary>The baseline's y.</summary>
     public float Baseline { get; }
 
-    /// <summary>Each UTF-16 unit's advance; as many as the text has units.</summary>
+    /// <summary>Each UTF-16 unit's advance, in the order of the text; as many as the text has units.</summary>
     public IReadOnlyList<float> Advances => _advances;
 
     /// <summary>The text colour.</summary>
@@ -344,6 +351,7 @@ public sealed class TextRunItem : DisplayItem
         new(Element, Text, Font, X, Baseline, _advances, color)
         {
             Shadows = Shadows,
+            Context = Context,
             Node = Node,
             Offsets = Offsets,
             LineTop = LineTop,

@@ -8,11 +8,17 @@ columns and rows, are in units of 1/64 device pixel.
 
 ## Text
 
+Each box knows its flow, and that of the container it is in (`LayoutBox.Flow`, `OuterFlow`): the root has that of the body. They
+are worked out (`BoxFlows`) only once a style runs from right to left. So far only `float` and `clear` go by them, with
+`inline-start` and `inline-end`; everything else is laid out from left to right.
+
 The text seam (`Darkraise.Layout.Text`) is what layout asks of a text engine, at the level a shaper exports:
 
 - `ITextMeasurer` resolves a `FontQuery` (families, size, weight, slant) to a `FontHandle`, gives its
   `FontLineMetrics`, and measures a run of text in one font as caret offsets. Layout measures each run of text in one
-  style once and breaks lines on the offsets.
+  style once and breaks lines on the offsets. Its overloads with a `TextRunContext` set a run as in its paragraph: from right
+  to left, and with the letters beside it that Arabic and the like join. By default they are the ones without, so a measurer
+  that knows nothing of it keeps working. `RunPlaces` turns the places in such a run into x and back.
 - `ILineBreaker` gives the break opportunities of a paragraph (`LineBreakKind`), before the CSS properties apply:
   layout applies `white-space`, `word-break`, `overflow-wrap` and `hyphens` itself, the same way for any breaker, and
   ends no line inside a character of several units (a letter with its marks, a surrogate pair, an emoji sequence).

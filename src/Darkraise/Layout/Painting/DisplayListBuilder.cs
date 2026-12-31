@@ -1785,7 +1785,10 @@ internal sealed class DisplayListBuilder
         if (text.AsSpan().IsWhiteSpace())
             return null;
         Take((long)text.Length * sizeof(char));
-        return new TextRunItem(run.Element, new string(text), run.Font, run.X, run.Baseline, advances, run.Color);
+        return new TextRunItem(run.Element, new string(text), run.Font, run.X, run.Baseline, advances, run.Color)
+        {
+            Context = run.Context,
+        };
     }
 
     private static bool IsIdeographOrSymbol(int c) =>
