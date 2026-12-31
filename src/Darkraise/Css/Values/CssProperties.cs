@@ -301,7 +301,7 @@ internal static class CssProperties
         );
         L("box-shadow", false, "none", G.BoxShadow);
         L("text-shadow", true, "none", G.TextShadow);
-        L("outline-color", false, "currentcolor", G.Color);
+        L("outline-color", false, "currentcolor", G.OutlineColor);
         L("outline-style", false, "none", G.OutlineStyle);
         L("outline-width", false, "medium", G.LineWidth);
         L("outline-offset", false, "0", G.Length);
@@ -513,7 +513,7 @@ internal static class CssProperties
                     + "-internal-button"
             )
         );
-        L("unicode-bidi", false, "normal", G.Keywords("normal embed isolate bidi-override isolate-override plaintext"));
+        L("unicode-bidi", false, "normal", G.UnicodeBidi);
         L("text-box-trim", false, "none", G.Keywords("none trim-both trim-start trim-end"));
         L("text-box-edge", true, "auto", G.TextBoxEdge);
         Shorthand("text-box", ["text-box-trim", "text-box-edge"], S.TextBox);

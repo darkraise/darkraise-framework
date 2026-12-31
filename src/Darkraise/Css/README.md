@@ -62,6 +62,9 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
   petite capitals as those; its other values and `font-stretch` are reported, and text looks the same whatever they, `font-variant-numeric`,
   `font-variant-ligatures` and `font-feature-settings` say.
 - `all` takes the CSS-wide keywords and sets every property of the subset; custom properties keep their values.
+- Sizes take `min-content`, `max-content`, `fit-content` and `stretch`, and these with `-webkit-` as Chrome does
+  (`-webkit-fill-available` is `stretch`), which also takes it for `display: flex`, a few of `cursor` and `unicode-bidi`,
+  `match-parent` and `calc()`. Such a value is kept by its plain name. The prefixed gradients are not read.
 - Units: px, pt, pc, in, cm, mm, Q, em, rem, ex, ch, lh, rlh, %, vw, vh, vmin, vmax (the dynamic, small and large viewport
   units as these), cqw, cqh, cqi, cqb, cqmin, cqmax, fr, deg, rad, grad, turn, s, ms. `calc()`, `min()`, `max()`, `clamp()` (with `none`),
   `round()`, `mod()`, `rem()`, `abs()`, `sign()`, `sqrt()`, `pow()`, `hypot()`, `exp()`, `log()` and the trigonometric functions

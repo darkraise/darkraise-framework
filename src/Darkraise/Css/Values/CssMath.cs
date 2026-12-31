@@ -29,6 +29,7 @@ internal static class CssMath
 
     internal static bool IsMathFunction(string name) =>
         name.Equals("calc", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("-webkit-calc", StringComparison.OrdinalIgnoreCase)
         || name.Equals("min", StringComparison.OrdinalIgnoreCase)
         || name.Equals("max", StringComparison.OrdinalIgnoreCase)
         || name.Equals("clamp", StringComparison.OrdinalIgnoreCase)
@@ -48,7 +49,7 @@ internal static class CssMath
         List<List<CssComponentValue>> arguments = SplitArguments(function.Arguments);
         switch (name)
         {
-            case "calc":
+            case "calc" or "-webkit-calc":
                 return arguments.Count == 1 ? ParseSum(arguments[0]) : null;
             case "min":
             case "max":

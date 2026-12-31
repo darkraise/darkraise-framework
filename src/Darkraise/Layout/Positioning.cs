@@ -218,8 +218,13 @@ internal static class Positioning
         float? marginTop = style.Margin(0, cbWidth);
         float? marginBottom = style.Margin(2, cbWidth);
 
-        float? width = ContentSize(style, BoxStyles.Width, cbWidth, borderBox, bpWidth);
+        // stretch fills what the insets leave.
+        float widthBasis = style.IsStretch(BoxStyles.Width) ? cbWidth - (left ?? 0) - (right ?? 0) : cbWidth;
+        float? width = ContentSize(style, BoxStyles.Width, widthBasis, borderBox, bpWidth);
         float? height = ContentSize(style, BoxStyles.Height, cbHeight, borderBox, bpHeight);
+        bool stretches = style.IsStretch(BoxStyles.Height);
+        if (stretches)
+            height = null;
         // A field stretches between its insets as any box does; media keep their size.
         bool replaced = box.Replaced != ReplacedKind.None && !ReplacedLayout.StretchesAsBox(box.Replaced);
         if (replaced)
@@ -233,8 +238,11 @@ internal static class Positioning
         // content height, which nothing stretches and auto margins centre, and so is a table's auto size.
         bool isTable = box.Part == TablePart.Table;
         float? stretched =
-            height is null && !isTable && !style.IsSizingKeyword(BoxStyles.Height) && top is not null && bottom is not null
-                ? Math.Max(0, cbHeight - top.Value - bottom.Value - (marginTop ?? 0) - (marginBottom ?? 0) - bpHeight)
+            height is null
+            && !isTable
+            && !style.IsSizingKeyword(BoxStyles.Height)
+            && (stretches || top is not null && bottom is not null)
+                ? Math.Max(0, cbHeight - (top ?? 0) - (bottom ?? 0) - (marginTop ?? 0) - (marginBottom ?? 0) - bpHeight)
                 : null;
         StyledHeights.Give(box, cbHeight, stretched, context);
         // An aspect ratio gives an auto width from the height, or an auto height from the width, rather than stretching.

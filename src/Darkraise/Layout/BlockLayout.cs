@@ -505,7 +505,9 @@ internal static class BlockLayout
     {
         ComputedStyle style = box.Style;
         contentHeight ??= Adjust(style.LengthOrNull(BoxStyles.Height, cbHeight), style.IsBorderBox(), bpHeight);
-        bool auto = style.IsAuto(BoxStyles.Width) || (cbWidth is null && style.HasPercent(BoxStyles.Width));
+        bool auto =
+            style.LengthOrNull(BoxStyles.Width, cbWidth) is null && style.IsAuto(BoxStyles.Width)
+            || (cbWidth is null && style.HasPercent(BoxStyles.Width));
         if (style.Ratio() is not { } ratio || !auto || contentHeight is not { } height)
             return null;
         float width = style.Transfer(ClampHeight(style, height, cbHeight, bpHeight), ratio, bpWidth, bpHeight);
@@ -859,7 +861,7 @@ internal static class BlockLayout
             if (
                 child.Kind is BoxKind.Block or BoxKind.Atomic
                 && !child.IsAnonymous
-                && (child.Style.HasPercentHeight() || (column && child.Style.HasPercent(BoxStyles.FlexBasis)))
+                && (child.Style.HasPercentHeight() || (column && child.Style.IsPartOfHeight(BoxStyles.FlexBasis)))
             )
                 return true;
             if (

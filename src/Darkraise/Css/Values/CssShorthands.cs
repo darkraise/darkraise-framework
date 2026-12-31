@@ -53,7 +53,7 @@ internal static class CssShorthands
                 width = w;
             else if (style is null && (outline ? G.OutlineStyle : G.LineStyle)(reader) is { } s)
                 style = s;
-            else if (color is null && G.Color(reader) is { } c)
+            else if (color is null && (outline ? G.OutlineColor : G.Color)(reader) is { } c)
                 color = c;
             else
                 break;
