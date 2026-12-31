@@ -668,6 +668,9 @@ public sealed partial class WebPage : IDisposable
             PageIdentity identity = load.Identity;
             bool isQuirky = load.Document.IsQuirksMode;
             Encoding encoding = load.Document.Encoding;
+            CorsFetch? cors = key.Credentials is { } credentials
+                ? new CorsFetch(credentials, identity.ReferrerTo(resolved.Location, key.Policy))
+                : null;
             load.Files.Read(
                 resolved,
                 key.Destination,
@@ -675,6 +678,7 @@ public sealed partial class WebPage : IDisposable
                 {
                     bool isSheet = key.Destination == NetworkDestination.Style;
                     string? reason = isSheet ? file.RefusalAsSheet(identity, isQuirky) : file.Reason ?? file.StatusRefusal;
+                    reason ??= file.RefusalByIntegrity(key.Integrity);
                     CssLoadedSheet? sheet = reason is null
                         ? new CssLoadedSheet(isSheet ? file.Text(encoding) : "", file.Location)
                         : null;
@@ -697,7 +701,8 @@ public sealed partial class WebPage : IDisposable
                         LoadSheets(load);
                 },
                 key.Policy,
-                key.IsImported ? key.Source : null
+                key.IsImported ? key.Source : null,
+                cors: cors
             );
         }
     }
@@ -969,7 +974,20 @@ public sealed partial class WebPage : IDisposable
         bool IsImported,
         NetworkDestination Destination = NetworkDestination.Style,
         ReferrerPolicy? Policy = null
-    );
+    )
+    {
+        // Whose cookies go along when its server has to let the page read it.
+        public NetworkCredentials? Credentials { get; private init; }
+
+        public string? Integrity { get; private init; }
+
+        public static SheetKey Of(HtmlElement link, string href, string? from, NetworkDestination destination) =>
+            new(href, from, IsImported: false, destination, ReferrerPolicies.OfElement(link))
+            {
+                Credentials = link.HasAttribute("crossorigin") ? CredentialsOf(link) : null,
+                Integrity = link.GetAttributeValue("integrity"),
+            };
+    }
 
     private sealed record SheetResult(
         CssLoadedSheet? Sheet,
@@ -1100,7 +1118,7 @@ public sealed partial class WebPage : IDisposable
             Ask(new SheetKey(href, source, IsImported: true), IsEarly ? PlaceOfImport(href, source) : SheetPlace.None);
 
         internal CssLoadedSheet? LoadLink(HtmlElement link, string href, string? from) =>
-            Ask(new SheetKey(href, from, IsImported: false, Policy: ReferrerPolicies.OfElement(link)), PlaceOf(link));
+            Ask(SheetKey.Of(link, href, from, NetworkDestination.Style), PlaceOf(link));
 
         // Whether the file a link preloads can be read, or null while that is not known.
         internal bool? IsReadable(HtmlElement link, string href, string? from, string kind)
@@ -1114,10 +1132,7 @@ public sealed partial class WebPage : IDisposable
                 "image" => NetworkDestination.Image,
                 _ => NetworkDestination.Other,
             };
-            CssLoadedSheet? answer = Ask(
-                new SheetKey(href, from, IsImported: false, destination, ReferrerPolicies.OfElement(link)),
-                SheetPlace.None
-            );
+            CssLoadedSheet? answer = Ask(SheetKey.Of(link, href, from, destination), SheetPlace.None);
             return ReferenceEquals(answer, CssLoadedSheet.Pending) ? null : answer is { HasText: true };
         }
 

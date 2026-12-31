@@ -236,7 +236,7 @@ public sealed partial class WebPage
             page.Images.Ask(element, again: true);
         else if (HasNetwork && attribute == "loading")
             page.Images.Ask(element, again: false);
-        if (HasNetwork && attribute is "srcset" or "sizes" or "media" or "type")
+        if (HasNetwork && attribute is "srcset" or "sizes" or "media" or "type" or "crossorigin")
             ImageChoiceChanged(page, element);
         if (attribute == "popover")
             PopoverModeChanged(page, element);

@@ -147,6 +147,9 @@ internal sealed class PageIdentity
     /// <summary>Gets or sets what the page tells of its address, as its server or its markup says.</summary>
     public ReferrerPolicy ReferrerPolicy { get; set; }
 
+    /// <summary>Gets whether an address is of the page's own origin.</summary>
+    public bool IsOwn(string address) => WebOrigin.Of(address).Equals(Origin);
+
     /// <summary>Gets the address to name as the referrer of what the page asks for; null for none.</summary>
     /// <param name="address">What is asked for.</param>
     /// <param name="policy">The policy of the element that asks, or null for the page's.</param>

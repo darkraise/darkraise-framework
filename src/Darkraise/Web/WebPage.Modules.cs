@@ -29,13 +29,17 @@ public sealed partial class WebPage
         public ModuleFailure? Failure { get; set; }
     }
 
-    private static NetworkCredentials CredentialsOf(HtmlElement element) =>
+    internal static NetworkCredentials CredentialsOf(HtmlElement element) =>
         "use-credentials".Equals(element.GetAttributeValue("crossorigin"), StringComparison.OrdinalIgnoreCase)
             ? NetworkCredentials.Include
             : NetworkCredentials.SameOrigin;
 
-    private static ModuleFetch FetchOf(Load load, HtmlElement element, string address) =>
+    private static CorsFetch FetchOf(Load load, HtmlElement element, string address) =>
         new(CredentialsOf(element), load.Identity.ReferrerTo(address, ReferrerPolicies.OfElement(element)));
+
+    // For an element of another kind, which asks for the server's leave only when it says so.
+    private static CorsFetch? CorsOf(Load load, HtmlElement element, string address) =>
+        element.HasAttribute("crossorigin") ? FetchOf(load, element, address) : null;
 
     // The files that the document's elements name are asked for before there is an engine to link them, which then finds them
     // here.
@@ -55,12 +59,12 @@ public sealed partial class WebPage
                 DestinationOf(type),
                 static _ => true,
                 static _ => { },
-                module: FetchOf(load, element, file.Location)
+                cors: FetchOf(load, element, file.Location)
             );
     }
 
     private static NetworkDestination DestinationOf(ModuleType type) =>
-        type == ModuleType.Json ? NetworkDestination.Fetch : NetworkDestination.Script;
+        type == ModuleType.Json ? NetworkDestination.Json : NetworkDestination.Script;
 
     // What a modulepreload link asks for, or null when no module is of that kind.
     private static ModuleType? PreloadedType(HtmlElement link) =>
@@ -176,18 +180,12 @@ public sealed partial class WebPage
                     if (_page.Continue(_load))
                         Take(answer);
                 },
-                module: new ModuleFetch(credentials, referrer)
+                cors: new CorsFetch(credentials, referrer)
             );
 
             ModuleAnswer Read(PageFile read)
             {
-                string? refusal =
-                    read.RefusalAsModule(isJson)
-                    ?? (
-                        integrity is null || SubresourceIntegrity.Matches(integrity, read.Content.Span)
-                            ? null
-                            : "It is not the file that the page expects: its integrity value differs."
-                    );
+                string? refusal = read.RefusalAsModule(isJson) ?? read.RefusalByIntegrity(integrity);
                 string? text = refusal is null ? TextOf(read.Content.Span) : null;
                 return new ModuleAnswer(text, read.Location, refusal, read.Failure, read.ReferrerPolicy);
             }

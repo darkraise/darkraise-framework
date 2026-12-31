@@ -4,9 +4,10 @@ using Darkraise.Web.Networking;
 namespace Darkraise.Web;
 
 /// <summary>
-/// How a module's file is asked for: with the other origin's leave, with whose cookies, and naming whom as the referrer.
+/// How a file is asked for that another origin's server has to let the page read: a module, or one whose element has
+/// <c>crossorigin</c>. With whose cookies, and naming whom as the referrer.
 /// </summary>
-internal sealed record ModuleFetch(NetworkCredentials Credentials, string? Referrer);
+internal sealed record CorsFetch(NetworkCredentials Credentials, string? Referrer);
 
 /// <summary>
 /// Reads the files a page refers to, from its network or through its resource loader. While the page loads, a web address is
@@ -37,7 +38,7 @@ internal sealed class PageFiles(
     private readonly long _maxHeldBytes = options.Limits.ImageMemoryBudget;
     private readonly Lock _lock = new();
 
-    // Both by web address, a module's with whose cookies go along. Of the kept files the first is the one not used for the longest time.
+    // Both by web address, that of a file asked for with its server's leave with whose cookies go along. Of the kept files the first is the one not used for the longest time.
     private readonly Dictionary<string, Request> _requests = new(StringComparer.Ordinal);
     private readonly Dictionary<string, LinkedListNode<Kept>> _kept = new(StringComparer.Ordinal);
     private readonly LinkedList<Kept> _keptOrder = new();
@@ -67,14 +68,14 @@ internal sealed class PageFiles(
         public long Bytes => KeptBytes + 2L * Key.Length + File.Content.Length;
     }
 
-    private sealed class Request(string address, NetworkDestination destination, string? referrer, ModuleFetch? module)
+    private sealed class Request(string address, NetworkDestination destination, string? referrer, CorsFetch? cors)
     {
         public string Address { get; } = address;
 
         // What another origin's server lets a page read, and what it does not, are two answers.
-        public string Key { get; } = module is null ? address : $"{module.Credentials} {address}";
+        public string Key { get; } = cors is null ? address : $"{cors.Credentials} {address}";
 
-        public ModuleFetch? Module { get; } = module;
+        public CorsFetch? Cors { get; } = cors;
 
         public NetworkDestination Destination { get; } = destination;
 
@@ -88,7 +89,7 @@ internal sealed class PageFiles(
         // Ends it once it is sent.
         public CancellationToken Ended { get; set; }
 
-        public bool GoesFirst => Module is not null || Destination is NetworkDestination.Style or NetworkDestination.Script;
+        public bool GoesFirst => Destination is NetworkDestination.Style or NetworkDestination.Script or NetworkDestination.Json;
 
         public List<Action<PageFile>> Waiting { get; } = [];
     }
@@ -101,7 +102,7 @@ internal sealed class PageFiles(
     /// <param name="referrer">What the element that names the file says of the referrer, or null.</param>
     /// <param name="sheet">The style sheet that names the file, by where that was read from; null for the document.</param>
     /// <param name="isLast">Whether an image is read for its pixels, after which its bytes are of less use.</param>
-    /// <param name="module">How a module's file is asked for, with its referrer; null for any other file.</param>
+    /// <param name="cors">How a file is asked for that its server has to let the page read, with its referrer; null for any other.</param>
     public void Read<T>(
         WebReference file,
         NetworkDestination destination,
@@ -110,7 +111,7 @@ internal sealed class PageFiles(
         ReferrerPolicy? referrer = null,
         string? sheet = null,
         bool isLast = false,
-        ModuleFetch? module = null
+        CorsFetch? cors = null
     )
     {
         bool isCounted =
@@ -128,8 +129,8 @@ internal sealed class PageFiles(
                 new Request(
                     file.Location,
                     destination,
-                    module is null ? page.ReferrerTo(file.Location, referrer, sheet) : module.Referrer,
-                    module
+                    cors is null ? page.ReferrerTo(file.Location, referrer, sheet) : cors.Referrer,
+                    cors
                 )
                 {
                     IsLast = isLast,
@@ -294,12 +295,15 @@ internal sealed class PageFiles(
                 Destination = request.Destination,
                 Initiator = page.Initiator,
                 Referrer = request.Referrer,
-                Mode = request.Module is null ? NetworkMode.NoCors : NetworkMode.Cors,
-                Credentials = request.Module?.Credentials ?? NetworkCredentials.Include,
+                Mode = request.Cors is null ? NetworkMode.NoCors : NetworkMode.Cors,
+                Credentials = request.Cors?.Credentials ?? NetworkCredentials.Include,
             };
             using NetworkResponse response = await network.SendAsync(asked, ended).ConfigureAwait(false);
             NetworkContent content = await response.ReadAsync(options.Limits.MaxResourceBytes, null, ended).ConfigureAwait(false);
-            file = PageFile.Of(response, content);
+            file = PageFile.Of(response, content) with
+            {
+                IsOpaque = request.Cors is null && !(page.IsOwn(request.Address) && page.IsOwn(response.Address)),
+            };
         }
         // Whatever else a network throws: nobody waits for this task, and the page waits for the file.
         catch (Exception e)

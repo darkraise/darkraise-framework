@@ -617,7 +617,7 @@ internal sealed partial class DomBindings
                         ("filename", file),
                         ("lineno", line),
                         ("colno", column),
-                        ("error", isMuted ? JsValue.Null : error.Thrown)
+                        ("error", isMuted ? JsValue.Null : ValueOf(error))
                     )
                 )
                     return;
@@ -629,6 +629,12 @@ internal sealed partial class DomBindings
         }
         Page.Failed(error);
     }
+
+    // A script that is not JavaScript threw nothing, and the window is told as if it had.
+    private JsValue ValueOf(ScriptError error) =>
+        error.Kind == ScriptErrorKind.Syntax && error.Thrown.IsUndefined
+            ? Realm.CreateError(ErrorType.SyntaxError, error.Message, default).AsValue()
+            : error.Thrown;
 
     private void TraceEvents(HeapTracer tracer)
     {

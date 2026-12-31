@@ -26,6 +26,9 @@ public enum NetworkDestination
     /// <summary>What a script asks for.</summary>
     Fetch,
 
+    /// <summary>A module that is JSON.</summary>
+    Json,
+
     /// <summary>A file of another kind, such as a font.</summary>
     Other,
 }

@@ -72,6 +72,12 @@ public sealed partial class WebPage
         // Where that was read from, after the redirects.
         public string? Answered { get; set; }
 
+        // The hashes that its element gave when it was asked for.
+        public string? Integrity { get; set; }
+
+        // Its server lets the page read it.
+        public bool IsReadable { get; set; }
+
         // A script of the web runs as soon as it is read: one with async, and an inserted one before those that a script put
         // there earlier.
         public bool IsAsync { get; init; }
@@ -168,7 +174,7 @@ public sealed partial class WebPage
                 script,
                 file =>
                 {
-                    if (file.RefusalAsScript is { } reason)
+                    if (RefusalOf(script, file) is { } reason)
                     {
                         (PageIssueKind kind, string message) = ReportClassification.Unloaded(
                             "script",
@@ -191,10 +197,13 @@ public sealed partial class WebPage
     private void ReadScript(Load load, PageScript script, Action<PageFile> done)
     {
         Encoding encoding = PageText.EncodingOf(script.Element.GetAttributeValue("charset")) ?? load.Document.Encoding;
+        script.Integrity = script.Element.GetAttributeValue("integrity");
+        CorsFetch? cors = CorsOf(load, script.Element, script.File!.Value.Location);
+        script.IsReadable = cors is not null;
         load.Files.Read(
             script.File!.Value,
             NetworkDestination.Script,
-            file => (File: file, Text: file.RefusalAsScript is null ? file.Text(encoding) : null),
+            file => (File: file, Text: RefusalOf(script, file) is null ? file.Text(encoding) : null),
             read =>
             {
                 if (!Continue(load))
@@ -206,9 +215,13 @@ public sealed partial class WebPage
                     Compile(load, script, text);
                 done(read.File);
             },
-            ReferrerPolicies.OfElement(script.Element)
+            ReferrerPolicies.OfElement(script.Element),
+            cors: cors
         );
     }
+
+    private static string? RefusalOf(PageScript script, PageFile file) =>
+        file.RefusalAsScript ?? file.RefusalByIntegrity(script.Integrity);
 
     // Runs the document's scripts, the classic ones in order and then the deferred ones, each followed by its
     // microtask checkpoint.
@@ -360,7 +373,10 @@ public sealed partial class WebPage
         {
             string address = script.Answered ?? file.Location;
             // An address of the page's own may lead to another origin, whose words the page is not told either.
-            bool isMuted = file.Kind == WebReferenceKind.Web && !(IsOwn(file.Location) && IsOwn(address));
+            bool isMuted =
+                file.Kind == WebReferenceKind.Web
+                && !script.IsReadable
+                && !(load.Identity.IsOwn(file.Location) && load.Identity.IsOwn(address));
             return new ScriptOrigin(load.Shown(file.Location), 1, 1)
             {
                 IsMuted = isMuted,
@@ -383,8 +399,6 @@ public sealed partial class WebPage
             Credentials = CredentialsOf(script.Element),
             Policy = ReferrerPolicies.OfElement(script.Element),
         };
-
-        bool IsOwn(string address) => WebOrigin.Of(address).Equals(load.Identity.Origin);
     }
 
     // The page's side of its scripts: the engine and its DOM, and what the bindings ask of the page.
@@ -614,7 +628,7 @@ public sealed partial class WebPage
                 script,
                 file =>
                 {
-                    if (file.RefusalAsScript is { } reason)
+                    if (RefusalOf(script, file) is { } reason)
                         NotLoaded(script.Element.GetAttributeValue("src") ?? "", script.File!.Value, reason, file.Failure);
                 }
             );

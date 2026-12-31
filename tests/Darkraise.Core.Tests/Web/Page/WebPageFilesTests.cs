@@ -124,6 +124,128 @@ public sealed class WebPageFilesTests
         Assert.Equal(runs ? 0 : 1, page.Issues.Count(issue => issue.Kind == PageIssueKind.Network));
     }
 
+    [Theory]
+    [InlineData("/s.js", "", "sha256-qwQmtFAWfhoZmFFtfI5A/ayUGESTJnPhDUYpggSf/dQ=", "ran,load")]
+    [InlineData("/s.js", "", "sha256-AAAA", "error")]
+    [InlineData("/s.js", "", "md5-AAAA", "ran,load")]
+    [InlineData("https://cdn.test/s.js", "", "sha256-qwQmtFAWfhoZmFFtfI5A/ayUGESTJnPhDUYpggSf/dQ=", "error")]
+    [InlineData("https://cdn.test/s.js", "", "", "ran,load")]
+    [InlineData("https://cdn.test/s.js", "crossorigin", "sha256-qwQmtFAWfhoZmFFtfI5A/ayUGESTJnPhDUYpggSf/dQ=", "ran,load")]
+    [InlineData(
+        "https://cdn.test/s.js",
+        "crossorigin",
+        "sha512-AAAA sha256-qwQmtFAWfhoZmFFtfI5A/ayUGESTJnPhDUYpggSf/dQ=",
+        "error"
+    )]
+    public void A_script_runs_when_it_is_the_file_that_its_element_expects(
+        string address,
+        string attributes,
+        string integrity,
+        string log
+    )
+    {
+        FakeNetwork network = new FakeNetwork()
+            .Give("https://site.test/s.js", "text/javascript", "console.log('ran')")
+            .Give("https://cdn.test/s.js", "text/javascript", "console.log('ran')");
+        const string Tell = "onload='console.log(\"load\")' onerror='console.log(\"error\")'";
+        using NetworkPage page = network.OpenHtml(
+            $"<script src='{address}' {attributes} integrity='{integrity}' {Tell}></script><script></script>"
+        );
+        page.Settle();
+        Assert.Equal(log, string.Join(',', page.Log));
+
+        page.Run(
+            $"s = document.createElement('script'); s.src = '{address}'; s.integrity = '{integrity}';"
+                + $"{(attributes.Length > 0 ? "s.crossOrigin = 'anonymous';" : "")}"
+                + "s.onload = s.onerror = e => console.log(e.type); document.head.append(s)"
+        );
+        page.Settle();
+        Assert.Equal($"{log},{log}", string.Join(',', page.Log));
+        Assert.Equal(log == "error", page.Issues.Any());
+    }
+
+    [Theory]
+    [InlineData("href='/s.css' integrity='sha256-ngewhhP73WDIbgwseeu52VAAJgKdGUsu1IUQQsAm8m4='", true)]
+    [InlineData("href='/s.css' integrity='sha256-AAAA'", false)]
+    [InlineData("href='https://cdn.test/s.css'", true)]
+    [InlineData("href='https://cdn.test/s.css' integrity='sha256-ngewhhP73WDIbgwseeu52VAAJgKdGUsu1IUQQsAm8m4='", false)]
+    [InlineData(
+        "href='https://cdn.test/s.css' integrity='sha256-ngewhhP73WDIbgwseeu52VAAJgKdGUsu1IUQQsAm8m4=' crossorigin",
+        true
+    )]
+    public void A_style_sheet_counts_when_it_is_the_file_that_its_link_expects(string attributes, bool counts)
+    {
+        FakeNetwork network = new FakeNetwork()
+            .Give("https://site.test/s.css", "text/css", "p { color: red }")
+            .Give("https://cdn.test/s.css", "text/css", "p { color: red }");
+        using NetworkPage page = network.OpenHtml($"<!doctype html><link rel=stylesheet {attributes}><p>x");
+
+        Assert.Equal(counts ? "rgb(255, 0, 0)" : "rgb(0, 0, 0)", WebInteraction.Computed(page.View, "p", "color"));
+        Assert.Equal(!counts, page.Issues.Any());
+    }
+
+    [Fact]
+    public void An_element_with_crossorigin_asks_for_the_leave_of_its_file_s_server()
+    {
+        FakeNetwork network = new FakeNetwork();
+        foreach (string name in new[] { "a", "b", "c" })
+            network
+                .Give($"https://cdn.test/{name}.js", "text/javascript", "")
+                .Give($"https://cdn.test/{name}.css", "text/css", "")
+                .Give($"https://cdn.test/{name}.png", "image/png", WebImageStoreTests.Png(8, 4));
+        string[] kinds = ["", "crossorigin", "crossorigin=use-credentials"];
+        using NetworkPage page = network.OpenHtml(
+            string.Concat(
+                kinds.Zip(
+                    "abc",
+                    (kind, name) =>
+                        $"<link rel=stylesheet href='https://cdn.test/{name}.css' {kind}><img src='https://cdn.test/{name}.png' {kind}>"
+                        + $"<script src='https://cdn.test/{name}.js' {kind}></script>"
+                )
+            ) + "<img id=again src='https://cdn.test/a.png' crossorigin>"
+        );
+        page.Settle();
+
+        Assert.All(
+            network.Requests.Skip(1),
+            request =>
+                Assert.Contains(
+                    (request.Address[17], request.Mode, request.Credentials),
+                    new[]
+                    {
+                        ('a', NetworkMode.NoCors, NetworkCredentials.Include),
+                        ('b', NetworkMode.Cors, NetworkCredentials.SameOrigin),
+                        ('c', NetworkMode.Cors, NetworkCredentials.Include),
+                    }.Concat(
+                        request.Address.EndsWith("a.png", StringComparison.Ordinal)
+                            ? [('a', NetworkMode.Cors, NetworkCredentials.SameOrigin)]
+                            : []
+                    )
+                )
+        );
+        Assert.Equal(2, network.Asked.Count(address => address == "https://cdn.test/a.png"));
+        Assert.Equal(8f, WebInteraction.Box(page.View, "#again").Width);
+    }
+
+    [Fact]
+    public void A_page_learns_of_an_error_in_another_server_s_script_that_lets_it_read_it()
+    {
+        FakeNetwork network = new FakeNetwork()
+            .Give("https://cdn.test/a.js", "text/javascript", "throw new Error('a')")
+            .Give("https://cdn.test/b.js", "text/javascript", "throw new Error('b')")
+            .Give("https://site.test/c.js", "text/javascript", "let = = 1");
+        using NetworkPage page = network.OpenHtml(
+            "<script>onerror = (message, file, line, column, error) => { console.log(message, file, error?.name) }</script>"
+                + "<script src='https://cdn.test/a.js'></script><script src='https://cdn.test/b.js' crossorigin></script><script src='/c.js'></script>"
+        );
+        page.Settle();
+
+        Assert.Equal("Script error.  undefined", page.Log[0]);
+        Assert.Equal("Uncaught Error: b https://cdn.test/b.js Error", page.Log[1]);
+        Assert.StartsWith("Uncaught SyntaxError: ", page.Log[2]);
+        Assert.EndsWith(" https://site.test/c.js SyntaxError", page.Log[2]);
+    }
+
     [Fact]
     public void A_picture_of_an_error_page_is_shown_and_a_sheet_and_a_script_of_one_are_not()
     {
