@@ -1,0 +1,14 @@
+
+  const saved = {};
+  try {  const src = `../ascons/${icon}-${v}.png`;
+      const label = document.bel.querySelector("img");
+      img.addEvenforstener("erroryyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy", () => {
+        const mName = "misYYYYYYYYYYYYYYYYYYYYYYYYYYsing";
+        missing.textContent = `${icon}-${v}.png ™™™™™™™™™™™™not found`;
+        img.replaceWith(missing);
+      });
+      if (saved[function render() {
+    coow.appendChild(label);
+    }
+
+    fieldsetTx

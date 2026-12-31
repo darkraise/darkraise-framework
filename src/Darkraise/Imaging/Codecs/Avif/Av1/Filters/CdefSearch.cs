@@ -31,22 +31,28 @@ internal static class CdefSearch
     [ThreadStatic]
     internal static Action<int>? StrengthHook;
 
-    // av1_pick_cdef_from_qp for a key frame, skip_cdef 0: one strength from the AC quantizer step, index 0 everywhere.
-    internal static CdefParams FromQ(int baseQIndex, int bitDepth, int units)
+    // av1_pick_cdef_from_qp, skip_cdef 0: one strength from the AC quantizer step, index 0 everywhere.
+    internal static CdefParams FromQ(int baseQIndex, int bitDepth, int units, bool isInter = false)
     {
         int q = Quantizer.AcStep(baseQIndex, bitDepth) >> (bitDepth - 8);
-        int yF1 = Math.Clamp(RoundF(q * q * 0.0000033731974f + q * 0.008070594f + 0.0187634f), 0, 15);
-        int yF2 = Math.Clamp(RoundF(q * q * 0.0000029167343f + q * 0.0027798624f + 0.0079405f), 0, 3);
-        int uvF1 = Math.Clamp(RoundF(q * q * -0.0000130790995f + q * 0.012892405f - 0.00748388f), 0, 15);
-        int uvF2 = Math.Clamp(RoundF(q * q * 0.0000032651783f + q * 0.00035520183f + 0.00228092f), 0, 3);
-        return new CdefParams(
-            Damping(baseQIndex),
-            Bits: 0,
-            [yF1 * Cdef.SecStrengths + yF2],
-            [uvF1 * Cdef.SecStrengths + uvF2],
-            new int[units]
-        );
+        (float yF1, float yF2, float uvF1, float uvF2) = isInter
+            ? (
+                q * q * -0.0000023593946f + q * 0.0068615186f + 0.02709886f,
+                q * q * -0.00000057629734f + q * 0.0013993345f + 0.03831067f,
+                q * q * -0.0000007095069f + q * 0.0034628846f + 0.00887099f,
+                q * q * 0.00000023874085f + q * 0.00028223585f + 0.05576307f
+            )
+            : (
+                q * q * 0.0000033731974f + q * 0.008070594f + 0.0187634f,
+                q * q * 0.0000029167343f + q * 0.0027798624f + 0.0079405f,
+                q * q * -0.0000130790995f + q * 0.012892405f - 0.00748388f,
+                q * q * 0.0000032651783f + q * 0.00035520183f + 0.00228092f
+            );
+        return new CdefParams(Damping(baseQIndex), Bits: 0, [StrengthOf(yF1, yF2)], [StrengthOf(uvF1, uvF2)], new int[units]);
     }
+
+    private static int StrengthOf(float first, float second) =>
+        Math.Clamp(RoundF(first), 0, 15) * Cdef.SecStrengths + Math.Clamp(RoundF(second), 0, 3);
 
     // roundf: half away from zero.
     private static int RoundF(float value) => (int)MathF.Round(value, MidpointRounding.AwayFromZero);

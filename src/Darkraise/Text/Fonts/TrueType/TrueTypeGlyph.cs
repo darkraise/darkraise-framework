@@ -26,7 +26,8 @@ internal readonly record struct TrueTypeComponent(
     bool MatchesPoints,
     int ParentPoint,
     int ChildPoint,
-    bool GivesMetrics
+    bool GivesMetrics,
+    bool RoundsOffset
 )
 {
     // A part that matches points stays where they are: its offset is not used.
@@ -45,6 +46,7 @@ internal sealed class TrueTypeGlyph
 
     private const int ArgumentsAreWords = 0x0001;
     private const int ArgumentsAreOffsets = 0x0002;
+    private const int RoundsOffset = 0x0004;
     private const int HasScale = 0x0008;
     private const int HasMoreComponents = 0x0020;
     private const int HasXAndYScale = 0x0040;
@@ -71,6 +73,9 @@ internal sealed class TrueTypeGlyph
     public TrueTypeComponent[] Components { get; private init; } = [];
 
     public ReadOnlyMemory<byte> Instructions { get; private init; }
+
+    // Whether the instructions of a composite glyph are run, which is up to its last component.
+    public bool RunsInstructions { get; private init; }
 
     public static FontBounds? ParseBounds(ReadOnlySpan<byte> data)
     {
@@ -207,9 +212,10 @@ internal sealed class TrueTypeGlyph
         int count = CountComponents(reader, work);
         TrueTypeComponent[] components = AllocationHook.Allocate<TrueTypeComponent>(count);
         int allFlags = 0;
+        int flags = 0;
         for (int i = 0; i < components.Length; i++)
         {
-            int flags = reader.ReadUInt16();
+            flags = reader.ReadUInt16();
             components[i] = ReadComponent(flags, ref reader);
             allFlags |= flags;
         }
@@ -219,6 +225,7 @@ internal sealed class TrueTypeGlyph
             Bounds = bounds,
             Components = components,
             Instructions = (allFlags & HasInstructions) != 0 ? ReadInstructions(data, ref reader) : default,
+            RunsInstructions = (flags & HasInstructions) != 0,
         };
     }
 
@@ -280,7 +287,8 @@ internal sealed class TrueTypeGlyph
             matches,
             matches ? first : 0,
             matches ? second : 0,
-            (flags & UseMyMetrics) != 0
+            (flags & UseMyMetrics) != 0,
+            (flags & RoundsOffset) != 0
         );
     }
 

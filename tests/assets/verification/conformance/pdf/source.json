@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "set": "commit",
+  "name": "pdfium",
+  "version": "5f9b5daac01fad24c0d6604d120922ce10a7b910",
+  "url": "https://pdfium.googlesource.com/pdfium/+archive/5f9b5daac01fad24c0d6604d120922ce10a7b910/testing/resources.tar.gz",
+  "members": "**/*.pdf",
+  "left out": "pixel/bug_867501.pdf: scanners know it as the exploit of TALOS-2018-0639",
+  "licence": "BSD-3-Clause, Apache-2.0",
+  "origin": "tools/conformance/pdf_generate.py"
+}

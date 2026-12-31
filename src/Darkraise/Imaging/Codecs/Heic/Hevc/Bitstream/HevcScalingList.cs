@@ -12,10 +12,15 @@ internal sealed class HevcScalingList
     private readonly int[]?[] _coefficients = new int[Sizes * Matrices][];
     private readonly int[] _dc = new int[Sizes * Matrices];
 
+    // The matrixId whose default list stands for a list without coefficients: its own, or that of the list it predicts from.
+    private readonly int[] _defaults = [.. Enumerable.Range(0, Sizes * Matrices).Select(index => index % Matrices)];
+
     private HevcScalingList() { }
 
     // Null when the list is the default one.
     internal int[]? Coefficients(int sizeId, int matrixId) => _coefficients[(sizeId * Matrices) + matrixId];
+
+    internal int DefaultOf(int sizeId, int matrixId) => _defaults[(sizeId * Matrices) + matrixId];
 
     internal int Dc(int sizeId, int matrixId) => _dc[(sizeId * Matrices) + matrixId];
 
@@ -50,6 +55,7 @@ internal sealed class HevcScalingList
                         int reference = index - ((int)delta * step);
                         list._coefficients[index] = list._coefficients[reference];
                         list._dc[index] = list._dc[reference];
+                        list._defaults[index] = list._defaults[reference];
                     }
 
                     continue;

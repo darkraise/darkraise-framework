@@ -26,8 +26,8 @@ public sealed class ThumbnailServiceOptions
     public int MaxCachedDimension { get; set; } = 512;
 
     /// <summary>
-    /// The rasteriser <see cref="AssetsRegistration.AddAssets"/> gives its <see cref="SvgPreviewProvider"/>; without one an
-    /// SVG thumbnail fails with <see cref="SvgPreviewProvider.NoRasterizerMessage"/>.
+    /// The rasteriser <see cref="AssetsRegistration.AddAssets"/> gives its <see cref="SvgPreviewProvider"/>; null for the
+    /// framework's own, <see cref="Darkraise.Graphics.Svg.SvgRasterizer.Default"/>.
     /// </summary>
     public ISvgRasterizer? SvgRasterizer { get; set; }
 

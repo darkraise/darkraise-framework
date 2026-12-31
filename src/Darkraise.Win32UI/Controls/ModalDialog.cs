@@ -239,8 +239,14 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
     /// </summary>
     protected virtual Control? GetInitialFocus()
     {
-        if (Content is { } body && Core.FocusManager.GetNextFocusable(body, null, false) is { } first)
-            return first;
+        if (Content is { } body)
+        {
+            // A long body hosts a ScrollViewer, whose viewport is a tab stop ahead of its own content once it
+            // overflows; opening on it would ring the whole body instead of reaching the first field.
+            var focusable = Core.FocusManager.GetFocusableControls(body);
+            if ((focusable.Find(control => control is not ScrollViewer) ?? focusable.FirstOrDefault()) is { } first)
+                return first;
+        }
         return DefaultButton is { Enabled: true, Visible: true } defaultButton ? defaultButton : null;
     }
 
@@ -251,6 +257,18 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
     /// (which it keeps false, to block scrim-click dismissal) except while busy.
     /// </summary>
     protected virtual bool CanEscapeClose() => Dismissible && !IsBusy;
+
+    internal bool CanCloseAsEscape => IsOpen && CanEscapeClose();
+
+    /// <summary>What Escape does: asks to close with <see cref="DialogResult.Cancel"/> when Escape may close it.</summary>
+    internal void CloseAsEscape()
+    {
+        if (CanCloseAsEscape)
+            RequestClose(DialogResult.Cancel);
+    }
+
+    internal override Automation.Providers.ControlElementProvider CreateAutomationProvider() =>
+        new Automation.Providers.ModalDialogElementProvider(this);
 
     private bool _isBusy;
 

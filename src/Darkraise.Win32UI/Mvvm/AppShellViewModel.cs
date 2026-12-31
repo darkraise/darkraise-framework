@@ -93,4 +93,11 @@ public abstract class AppShellViewModel : OneActiveConductor<DarkraiseScreen>
         AddPage(ShellPage.ForScreen(key, label, icon, () => Resolve<TScreen>(), category, badge));
 
     public Task NavigateAsync(string key) => Navigator?.Invoke(key) ?? Task.CompletedTask;
+
+    /// <summary>
+    /// Asked by the bound <see cref="AppShell"/> before it leaves the current page, for a sidebar click and for
+    /// <see cref="NavigateAsync"/> alike. Return false to stay, for example after the page asked whether to
+    /// drop unsaved work and the user kept it. <paramref name="fromKey"/> is null before the first page opens.
+    /// </summary>
+    public virtual Task<bool> CanNavigateAsync(string? fromKey, string toKey) => Task.FromResult(true);
 }

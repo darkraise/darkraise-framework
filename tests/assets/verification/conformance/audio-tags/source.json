@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "set": "commit",
+  "sources": [
+    {
+      "name": "ffmpeg",
+      "url": "https://ffmpeg.org",
+      "version": "7.1.5-0+deb13u1",
+      "licence": "none: it made the files"
+    },
+    {
+      "name": "mutagen",
+      "url": "https://github.com/quodlibet/mutagen",
+      "version": "1.48.1",
+      "licence": "none: it wrote tags into some of the files"
+    }
+  ],
+  "origin": "tools/conformance/audio_tags_generate.py",
+  "sha256": {
+    "cases/audio-tags.zip": "1686cc5332474cffdbe8f7cebc964a9085d3c2959779f455c5c6c03dd1ccbc47"
+  }
+}

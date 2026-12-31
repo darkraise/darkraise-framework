@@ -11,7 +11,7 @@ namespace Darkraise.Assets;
 
 /// <summary>
 /// Previews the raster images a <see cref="CodecRegistry"/> decodes, and camera raw files by a preview stored in them, or else
-/// as the registry's codecs read them. SVG files are <see cref="SvgPreviewProvider"/>'s.
+/// as the registry's codecs read them, turned as their orientation says. SVG files are <see cref="SvgPreviewProvider"/>'s.
 /// </summary>
 /// <param name="codecs">The codecs to decode with.</param>
 /// <param name="limits">The sizes a preview refuses to decode; <see cref="DefaultLimits"/> when null.</param>
@@ -58,10 +58,17 @@ public sealed class ImagePreviewProvider(CodecRegistry codecs, DecodeLimits? lim
             : Decode(source, extension, cancellationToken);
         int longer = Math.Max(decoded.Width, decoded.Height);
         if (longer <= maxDimension)
-            return decoded;
+            return OrientingSink.Upright(decoded);
 
+        PixelBuffer scaled;
         using (decoded)
-            return AssetPreview.Scale(decoded, new RectI(0, 0, decoded.Width, decoded.Height), maxDimension, cancellationToken);
+        {
+            var whole = new RectI(0, 0, decoded.Width, decoded.Height);
+            scaled = AssetPreview.Scale(decoded, whole, maxDimension, cancellationToken);
+            scaled.Orientation = decoded.Orientation;
+        }
+
+        return OrientingSink.Upright(scaled);
     }
 
     private PixelBuffer Decode(IByteSource source, string extension, CancellationToken cancellationToken) =>

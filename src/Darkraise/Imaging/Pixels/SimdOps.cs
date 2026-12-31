@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.Arm;
 using System.Runtime.Intrinsics.X86;
@@ -8,6 +9,50 @@ namespace Darkraise.Imaging.Pixels;
 // its IsSupported check, else the fallback) and a Portable one; the dispatching method calls Isa.
 internal static class SimdOps
 {
+    // punpcklwd and punpckhwd: the lower or upper halves of two vectors by turns.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector128<short> ZipLower(Vector128<short> a, Vector128<short> b)
+    {
+        if (Sse2.IsSupported)
+            return Sse2.UnpackLow(a, b);
+        if (AdvSimd.Arm64.IsSupported)
+            return AdvSimd.Arm64.ZipLow(a, b);
+        return Vector128.Create(a[0], b[0], a[1], b[1], a[2], b[2], a[3], b[3]);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector128<short> ZipUpper(Vector128<short> a, Vector128<short> b)
+    {
+        if (Sse2.IsSupported)
+            return Sse2.UnpackHigh(a, b);
+        if (AdvSimd.Arm64.IsSupported)
+            return AdvSimd.Arm64.ZipHigh(a, b);
+        return Vector128.Create(a[4], b[4], a[5], b[5], a[6], b[6], a[7], b[7]);
+    }
+
+    // The same by halves of 128 bits, as the instructions of 256 bits do.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector256<short> ZipLower(Vector256<short> a, Vector256<short> b) =>
+        Avx2.IsSupported
+            ? Avx2.UnpackLow(a, b)
+            : Vector256.Create(ZipLower(a.GetLower(), b.GetLower()), ZipLower(a.GetUpper(), b.GetUpper()));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector256<short> ZipUpper(Vector256<short> a, Vector256<short> b) =>
+        Avx2.IsSupported
+            ? Avx2.UnpackHigh(a, b)
+            : Vector256.Create(ZipUpper(a.GetLower(), b.GetLower()), ZipUpper(a.GetUpper(), b.GetUpper()));
+
+    // packssdw: the halves of a and b by turns, each kept within 16 bits.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector256<short> NarrowHalves(Vector256<int> a, Vector256<int> b) =>
+        Avx2.IsSupported
+            ? Avx2.PackSignedSaturate(a, b)
+            : Vector256.Create(
+                Vector128.NarrowWithSaturation(a.GetLower(), b.GetLower()),
+                Vector128.NarrowWithSaturation(a.GetUpper(), b.GetUpper())
+            );
+
     // pmaddwd: each 32-bit lane is a[2i] * b[2i] + a[2i + 1] * b[2i + 1], wrapping.
     public static Vector128<int> MultiplyAddAdjacent(Vector128<short> a, Vector128<short> b) => MultiplyAddAdjacentIsa(a, b);
 

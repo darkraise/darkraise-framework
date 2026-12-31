@@ -6,11 +6,10 @@ using Darkraise.Git.State;
 
 namespace Darkraise.Tests.Git;
 
-public sealed partial class GitBisectTests : IDisposable
+public sealed class GitBisectTests : IDisposable
 {
     // Git 2.52 and earlier print "<sha> is the first bad commit"; later versions quote the term: "is the first 'bad' commit".
-    [GeneratedRegex(@"\A(?<sha>[0-9a-f]{40}) is the first '?bad'? commit(\r?\n|\z)")]
-    private static partial Regex FirstBad();
+    private static readonly Regex FirstBad = new(@"\A(?<sha>[0-9a-f]{40}) is the first '?bad'? commit(\r?\n|\z)");
 
     private readonly GitTestEnvironment _environment = new();
 
@@ -48,12 +47,12 @@ public sealed partial class GitBisectTests : IDisposable
             mark = await GitBisect.MarkAsync(_environment.Runner, layout, bad ? BisectMark.Bad : BisectMark.Good);
             Assert.True(mark.Success, mark.Run.StandardError);
             Assert.True(++steps < 10, "bisect did not converge");
-        } while (!FirstBad().IsMatch(mark.Run.OutputText));
+        } while (!FirstBad.IsMatch(mark.Run.OutputText));
         var reset = await GitBisect.ResetAsync(_environment.Runner, layout);
 
         Assert.True(start.Success, start.Run.StandardError);
         Assert.Equal((OperationKind.Bisect, "main"), (during.Kind, during.HeadName));
-        Assert.Equal(commits[4], FirstBad().Match(mark.Run.OutputText).Groups["sha"].Value);
+        Assert.Equal(commits[4], FirstBad.Match(mark.Run.OutputText).Groups["sha"].Value);
         Assert.True(reset.Success, reset.Run.StandardError);
         Assert.Equal(OperationKind.None, OperationStateReader.Read(layout).Kind);
         Assert.Equal("main", await _environment.GitAsync(repository, "branch", "--show-current"));
@@ -74,7 +73,7 @@ public sealed partial class GitBisectTests : IDisposable
 
         Assert.True(good.Success, good.Run.StandardError);
         Assert.True(bad.Success, bad.Run.StandardError);
-        Assert.Equal(commits[4], FirstBad().Match(last.Run.OutputText).Groups["sha"].Value);
+        Assert.Equal(commits[4], FirstBad.Match(last.Run.OutputText).Groups["sha"].Value);
         await GitBisect.ResetAsync(_environment.Runner, layout);
     }
 

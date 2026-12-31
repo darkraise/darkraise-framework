@@ -15,8 +15,8 @@ fuzz/<target>/
 ```
 
 `corpus/` and `repros/` each hold a `.gitkeep`, and git treats their files as binary (`-text`). Each target has a
-register asset `fuzz.<target>` in `../register.json` (`kind` `corpus`, `R3` and `R11`, or `R4` for a `data-` target
-and `R68` for a `games-` target, `gate` `commit`).
+register asset `fuzz.<target>` in `../register.json` (`kind` `corpus`, `R3` and `R11`, or `R4` for a `data-` or a
+`remote-` target and `R68` for a `games-` target, `gate` `commit`).
 
 The code lives elsewhere:
 
@@ -133,8 +133,9 @@ and WOFF2 files.
 
 ## The HTML target
 
-`html-parse` reads a selector byte, then the rest of the input as UTF-8: `selector % 4` parses it as a document, or as
-a fragment in a `div`, a table row or a `template`, and the result is written back as markup. Tree construction runs
+`html-parse` reads a selector byte, then the rest of the input as UTF-8: `selector % 5` parses it as a document, or as
+a fragment in a `div`, a table row or a `template`, and the result is written back as markup; with 4, up to 16 KiB are
+sanitized, and what is left, read again, must have nothing but the elements, attributes and addresses that are kept. Tree construction runs
 with `RethrowInternalErrors`, so an exception the parser would otherwise skip with its token is a finding, as is any
 exception at all: the parser refuses nothing. The run parses under a `MaxNodes` of 300,000 (`HtmlParseTarget.MaxNodes`),
 because the formatting elements the parser reopens make far more nodes than input bytes and the default cap of 1,000,000
@@ -162,6 +163,119 @@ run allocates, 33 to 60 KB a node on dense pages. `seeds/` holds a review page, 
 borders, flex and grid, positioned, sticky and scrolled content, form fields with a fieldset and details, and nesting
 past the depth cap; `WebLayoutTargetTests` passes them and the peak inputs through the oracle. Until the first campaign `corpus/`
 holds a copy of `seeds/`, so the replay theory has rows for the target.
+
+## The font subset target
+
+`font-subset` takes the whole input as a font, loads it under the font targets' limits, makes a subset of twelve glyphs from the
+one the input's last two bytes name, at the font's default and, for a variable font, away from it, and reads the subset back
+(`FontSubsetTarget.cs`). A subset must load, and draw each glyph the font draws in the same box to a unit. `seeds/` holds small
+fonts of each outline format from `conformance/fonts`, each with a glyph's number at its end.
+
+## The glyph target
+
+`graphics-glyphs` takes the whole input as a font, loads it under the font targets' limits and draws six glyphs, from the one
+the input's last two bytes name, on a canvas of 48 by 40 pixels, upright and turned (`GraphicsGlyphsTarget.cs`). It watches the
+colour graphs, palettes and bitmap strikes and their painter. A refused glyph is left out and must leave the canvas's matrix and
+clip as they were. `seeds/` holds the test fonts of `graphics/bitmap-glyphs` and `graphics/color-glyphs`, each with a glyph's
+number at its end.
+
+## The PDF target
+
+`pdf-read` takes the whole input as a PDF file, up to 64 KiB, and reads its pages, every object and the data of every stream
+under tight limits (`PdfReadTarget.cs`). An encrypted file is tried without a password and with the one of the seeds. A page's
+crop box lies in its paper. `seeds/` holds small files of `conformance/pdf`: whole, damaged, packed and encrypted ones.
+
+`pdf-draw` takes the same input and draws the first two pages into at most 128 pixels a side (`PdfDrawTarget.cs`), so that a
+mutation of what a page draws costs little. Every picture has the page's size and, on a white sheet, no clear pixel. Its seeds
+are chosen by what they draw: every kind of shading, pattern, mask, colour space, function, picture filter and note.
+
+`pdf-signature` takes a PDF file, whose signatures it checks before it signs the file itself, or the message of a signature,
+which begins with the byte 0x30 (`PdfSignatureTarget.cs`). The new signature alone covers the whole file. Its seeds were signed
+with keys made for them and thrown away: with and without a field of the form, twice, filled in later, and with time stamps.
+
+## The book target
+
+`book-read` takes an EPUB, a FictionBook, packed or not, or one XHTML page, which stands for a book of its own, up to 64 KiB
+(`BookReadTarget.cs`). An EPUB is checked by the validator. Each book is then written as a FictionBook and as an EPUB: the first
+is well formed, and the second has no faults in its package and text when it was made of a FictionBook. `seeds/` was written for
+the target.
+
+`book-pages` takes one XHTML page of a book with its styles, up to 8 KiB (`BookPagesTarget.cs`). It is laid out on pages of five
+lines, once by its own `@page` rules, its first and last page are drawn, and the PDF file made of it is opened again and has as many
+pages as were said. `seeds/` was written for the target.
+
+## The archive target
+
+`archive-read` takes an archive of any format up to 64 KiB, with the checksums of its headers not compared
+(`ArchiveReadTarget.cs`). Every entry is read in turn and then again from the last to the first, which gives the same bytes; the
+paths are safe, and an archive with pictures is opened as a comic. `seeds/` holds an archive for each method and filter: the
+RAR ones are from the tests of libarchive and SharpCompress (`conformance/archives`), the others were written for the target.
+
+## The Kindle target
+
+`kindle-read` takes a Kindle book up to 64 KiB (`KindleReadTarget.cs`). Its documents are well formed and the same when they are
+read again, and the table of contents and the cover lead to files it has. `seeds/` holds the small books that
+`tools/conformance/kindle_generate.py` writes with `--seeds`.
+
+## The Markdown target
+
+`markdown-read` takes a byte whose bits choose the options, then a document of up to 32 KiB in UTF-8 (`MarkdownReadTarget.cs`).
+Nothing is refused. The tree hangs together, the lines it names are in the text, and with the HTML cleaned or left out nothing
+that could run is in the result (`HarmlessHtml.cs`). `seeds/` holds one small document for each part of the language.
+
+## The audio tags target
+
+`audio-tags` takes an audio file up to 64 KiB, gives it a new title, a chapter and a text of its own name, and reads the copy: it
+has these, what did not change is still there, and it plays as long as before; then it loses all tags (`AudioTagsTarget.cs`).
+`seeds/` holds the files that `tools/conformance/audio_tags_generate.py` writes with `--seeds`.
+
+## The media target
+
+`media-read` takes a media file up to 64 KiB (`MediaReadTarget.cs`). Its packets are read from the start and from one second on, and
+copied into every container that can hold its tracks; the copies can be read, and those in MP4 and Matroska have the same packets.
+`seeds/` holds what `SampleFiles.Create` gives, which `MediaReadTargetTests` compares.
+
+## The sound target
+
+`sound-decode` takes an `F` and a file with sound up to 64 KiB, which is read, sought and read again, or a `P` and the packets of a
+track of Opus, Vorbis, FLAC, MPEG audio, AAC or uncompressed sound (`SoundDecodeTarget.cs` has their form). The checksum in the header of
+a FLAC frame is made right first. `seeds/` holds fractions of a second of tones and noise that FFmpeg 7.1 and fdkaac encode.
+
+## The video target
+
+`video-decode` takes an `F` and a file with video up to 64 KiB, which is read, sought and read again, or a `P`, a byte for the codec (VP8,
+VP9, AV1, H.264 or HEVC) and packets behind their lengths, which are decoded on one thread and on three with the same frames (`VideoDecodeTarget.cs`).
+`seeds/` holds the first packets of clips of `conformance/video`, and small files that FFmpeg 7.1 writes.
+
+## The OCR target
+
+`ocr-read` takes an `M` and a recognition model up to 64 KiB, which reads a small line, or a `P`, a byte of options, the width
+less one and a grey picture, which the small model of the unit tests reads (`OcrReadTarget.cs`). Every word has a text, a
+certainty and a place in the picture, and the page has the same text again on more threads. `seeds/` holds what
+`OcrReadTarget.Seeds` gives, which `OcrReadTargetTests` compares.
+
+## The Office target
+
+`office-read` takes an Office file up to 64 KiB, or its parts in plain text, which it packs itself (`OfficeReadTarget.cs`): a
+path, a line end and the content, with a zero byte between two parts. The kinds of the parts and the main one may be left out.
+What is read can be saved, and the copy says the same; the HTML has nothing that could run (`HarmlessHtml.cs`); and the file
+with new properties has these and the same content. `seeds/` holds the small files that `tools/conformance/office_generate.py`
+writes with `--seeds`.
+
+## The DjVu target
+
+`djvu-read` takes a DjVu document in one file up to 64 KiB (`DjvuReadTarget.cs`). Its pages have the size they say and look the
+same when they are drawn again, the pieces of their text lie in it, and links and contents lead to pages it has. `seeds/` holds
+the small files that `tools/conformance/djvu_generate.py` writes with `--seeds`.
+
+## The SVG drawing target
+
+`svg-draw` takes the whole input as an SVG document and draws it on a picture of 40 by 40 pixels with one small font
+(`SvgDrawTarget.cs`, `svg-draw.ttf`: a subset of Noto Sans, OFL-1.1), under tight limits. No colour of the picture may be above
+its alpha. `seeds/` holds one short document of each folder of resvg's tests (`conformance/svg`).
+
+The campaigns' inputs are too many to be kept for `svg-draw`, `djvu-read`, `graphics-glyphs`, `markdown-read`, `ocr-read` and
+`video-decode`: their `corpus/` holds the first 16 seeds of at most 4,096 bytes in the ordinal order of their names.
 
 ## The text targets
 
@@ -272,6 +386,16 @@ lossy one to as many frames of the same size and format with the same alpha. Its
 ten formats, so its campaign fetches no LFS object;
 until the first campaign its `corpus/` holds the pictures and JPEGs of at most 4,096 bytes that cover each mode.
 
+## The script target
+
+`js-parse` reads the input as UTF-8 and parses it as a classic script under the default `ScriptLimits`, resolves its
+scopes, then visits every node of the tree. An input whose first character is U+0001, U+0002 or U+0003 goes to a
+`ScriptEngine` with small limits instead, as a regular expression that is made and run (its flags, a line break, its
+pattern), a `JSON.parse` or a `Date.parse`. A malformed or over-deep script is returned as a `ScriptError`, so any
+exception is a finding. `seeds/` holds a review page's script, templates and regular expressions, patterns and classes,
+malformed input, parentheses nested past the cap, and one input for each of the other three parsers; `JsParseTargetTests` passes them and the peak inputs through the
+oracle. `corpus/` starts with the seven seeds below the cap, which the replay theory runs on every push.
+
 ## The TIFF targets
 
 `tiff-decode` reads the whole input as the file. A run identifies it, decodes its first four pages through
@@ -295,6 +419,150 @@ or tile behind the selector of its coding and width, named by the case's id, and
 alternating pixels at 1,024 a line, one bit a change, to 1 MiB. Its `corpus/` holds the cases' seeds, so its campaign
 fetches no LFS object. The remarks of `TiffDecodeTarget.cs` and `CcittFaxTarget.cs` record the peak inputs'
 measurements, and `serving`'s seeds hold `tiff.tif`, the `pred2-u16-lzw` case.
+## The Remote targets
+
+A `remote-` target feeds one namespace of the Remote module what a server, a proxy, an agent or a file may send, on the
+oracle's thread and without a socket. The names say which: `remote-ssh-keys-` is for `Darkraise.Remote.Ssh.Keys`, and guard
+RG8 asks every namespace that parses for such a target. A run may end in a `RemoteException`, which is the module's
+refusal. Any other exception is a finding, an `IOException` that is not one included, and so is each broken promise that
+the remarks of the target's class name. `RemoteRun.cs` holds what they share: the ratios of the budgets, and the hook that
+counts the module's buffers against them.
+
+- `remote-connections-proxies`: a selector byte, a chunk byte, then what a proxy sends until its tunnel stands, and what the
+  tunnel carries behind that. `selector % 3` is 0 for a SOCKS5 proxy that is offered a user name and a password, 1 for one
+  that is offered no login, 2 for an HTTP proxy that answers a CONNECT. The chunk byte is the number of bytes handed over
+  at a time, 0 for all at once. The bytes are read a second time as a route reads them, and both ways have to end alike.
+- `remote-ssh-keys-public`: a selector byte, then what `selector % 3` says: the blob of a key, which then judges a signature
+  of the right form; the line of a `.pub` file; or a signature blob over the data `fuzz` for the fixed key that
+  `selector / 3 % 5` picks (Ed25519, P-256, P-384, P-521, RSA).
+- `remote-ssh-keys-private`: a selector byte, then a private key file. `selector % 6` is 0 for a whole file as text. From 1
+  to 5 the rest is what a PEM block holds, and the target writes the block around it: OpenSSH's own format, PKCS#8,
+  encrypted PKCS#8, PKCS#1 or SEC 1. The passphrase is always `correct horse`, and the limits allow one round of bcrypt,
+  1,000 iterations of PBKDF2, and Argon2 64 KiB of memory, 256 KiB of work and 4 lanes. A seed must ask for no more, but
+  for the one that shows such a file refused.
+- `remote-ssh-keys-putty`: a selector byte, then a private key file of PuTTY when the byte is even. When it is odd,
+  the rest is the parts of one behind its MAC, which no change of a file gets past: the algorithm and the public half,
+  each behind its length in four bytes, then the private half in the clear. The passphrase is always `fuzz`, and the
+  limits allow Argon2 64 KiB of memory, 256 KiB of work and 4 lanes, so a seed must ask for no more.
+- `remote-ssh-keys-certificate`: a selector byte, then what `selector % 4` says: the blob of a certificate that is
+  read without its signature and then judged for a host that trusts its own authority; the same blob, read with its
+  signature; the text of a `-cert.pub` file; or a signature blob over the data `fuzz` for the fixed security key that
+  `selector / 4 % 2` picks (Ed25519, P-256).
+- `remote-ssh-knownhosts-file`: a selector byte, then a `known_hosts` file with lines of at most 4,096 bytes. `selector % 4`
+  picks the host (`host.example.org` on port 22, the same on port 2222, `other.example.org`, `2001:db8::1`), bit 4
+  writes its name hashed, and bit 8 has each of the four show a fixed certificate over the key that a run adds. It
+  counts for a host when a line names its authority and none revokes that or the key. A run adds a fixed Ed25519 key for
+  the host, adds it again, and removes the host. It is a finding when a neighbour's keys, a revocation, an authority or
+  which hosts are covered change, when another key of the type stays known, or when the second time changes the file.
+- `remote-ssh-transport-packets`: two selector bytes, then what an SSH server sends. The second one, below 252, picks
+  the key exchange method, `byte % 6` of those of the default policy. When the first is even, the rest is the server's stream from its first byte on, in the clear, read in
+  pieces of `byte / 16` bytes (0: no limit). When it is odd, both sides have their first keys, and the rest is payloads,
+  each behind its length in two bytes: bit 2 is a user who is logged in, bit 4 this side wanting new keys, bit 8 answers
+  that leave after each payload. The keys of a run are random, on which no verdict depends. A second byte from 252 on
+  chooses what only an old server sends. 252 and 253: the rest is packets in the clear, from the length in front to the
+  padding, which the target encrypts with `aes256-ctr` and gives a MAC that holds, `hmac-sha1` for 252 and
+  `hmac-sha2-256` for 253, before they are read in pieces of the same size as above. 254: the rest is one message 31
+  whole, with the group that a server names. 255: it is one reply in a finite field, whole. Neither raises a number to a
+  power.
+- `remote-ssh-agent-messages`: two selector bytes, then the answers of an SSH agent, each behind its length in four bytes.
+  When the first bit of the first is clear, the client asks for the agent's keys and then for signatures with them, else
+  for signatures with a key of the target alone. When its second bit is set, the first message is the answer to the
+  binding of the connection; an agent that breaks off there is connected to once more and says the same bytes again. The
+  second is the most bytes that one read returns, 0 for no limit.
+- `remote-ssh-authentication-messages`: a selector byte, then what an SSH server says during a login. `selector % 4` picks the
+  client's methods: 0 a password that may be changed, 1 keyboard-interactive, 2 two Ed25519 keys (from seeds of 32 bytes
+  0x01 and 32 bytes 0x02), 3 all of them. `selector / 4 % 2` is 1 for a client that shows banners. Each message stands
+  behind two bytes: the lower 15 bits are its length, and the top bit says that the next message follows at once, before the
+  client has said anything more.
+- `remote-ssh-channels-messages`: a selector byte, then the steps of a connection with four channels. A step starts with two
+  bytes. When they are not zero, they are the length of a server's message, which follows. When they are, one more byte says
+  what the client does: `byte % 4` names the channel, and `byte / 4 % 8` is 0 to write, 1 to end the data, 2 to close, 3 and 4
+  for a request with and without a reply, 5 and 6 to stop reading the data and the error output, 7 for a global request, and
+  for a new channel where that one is closed. The bits of the selector: 1 a server that confirms each channel by itself, 2 a
+  client that reads now and then, 4 a clock that moves, 8 a link that takes packets now and then.
+- `remote-ssh-forwarding-requests`: a selector byte, then what others send to a forward. `selector % 6` is 0 for a
+  program that asks for a connection in SOCKS5, 1 for the same a byte at a time, 2 for the fields of a forwarded TCP
+  connection, 3 for those of a forwarded socket, 4 for the reply to a request for port 0, and 5 for the requests to a
+  forwarded agent, each behind its length in four bytes.
+- `remote-ssh-configuration-files`: files in the format of `ssh_config` with a NUL between them, and what they hold for
+  the host `web`. The first is the user's and the second the system's; then come `a`, `b`, `d/web` and `d/.c` in the
+  user's `.ssh` and `a` beside the system's, which an `Include` can find. What stands behind these seven is the name
+  that DNS gives to every host that does not start with an `x`. Parts at the end may be left out. One pass reads up to
+  16 KiB in lines of up to 2 KiB, 32 files, and `Include`s four deep. The environment (`PATHS`, `HOSTS`, `EMPTY`) and
+  the addresses of the machine are tables of the target. The files are read twice and have to say the same both times.
+- `remote-sftp-replies`: two selector bytes, then what an SFTP server sends, message behind message with their lengths.
+  The first byte is the most bytes that arrive at a time, 0 for no limit. When the second is even, the client opens its
+  session: the server's `VERSION` comes first, and behind it the answer about its limits, which has the id 1. When it is
+  odd, ten requests with the ids 1 to 10 are open: `OPEN`, `READ`, `READDIR`, `REALPATH`, `STAT`, `REMOVE`, one for a
+  volume, one for the names of two users and a group, and an `OPEN` and a `READ` that nobody waits for any more. A
+  message has at most 34,000 bytes. Each answer is read as the client reads it, and each name in it goes through the
+  rules for local names of Windows and of Unix.
+- `remote-telnet-stream`: a selector byte, then what a Telnet server sends, at most 64 KiB. The bits of the selector: 1
+  a session that begins with its offers, 2 `BINARY` among them, 4 variables that a server may ask for; its four high
+  bits are the length of a cut less one. One session reads the bytes in blocks of 4 KiB, a second one reads each block
+  in cuts, and both have to come to the same text, answers and mode. The answers have to be whole commands, at most two
+  for each `IAC`. The text of a block is also sent through two more sessions, once as text and once in binary, and has
+  to arrive as it was. A sub-negotiation may have 256 bytes, so that many inputs pass that limit.
+
+Each store has the layout above. `seeds/` holds a valid input for each path, message and key type and one for each refusal,
+named by its SHA-1; the keys in them were made for this purpose and open nothing. Until the first campaign `corpus/` is a
+copy of `seeds/`. `RemoteFuzzTargetTests` passes the seeds of every target through the oracle, and the dearest inputs found by
+measurement, which it builds itself.
+
+## The Net targets
+
+A `net-` target feeds one parser of `src/Darkraise/Net` what the other side of a connection sends, on the oracle's thread
+and without a socket. Its input starts with two selector bytes: the first picks the mode, and the second is the most bytes
+that one read returns, 0 for no limit. The rest is read twice, whole and in such pieces, and it is a finding when the two
+readings differ or end differently. A run may end in an `InvalidDataException`, which is the parsers' refusal; any other
+exception is a finding, and so is each broken promise that the remarks of the target's class name. The module takes nothing
+from the pools that the oracle counts, so the heap ceiling is the one budget.
+
+- `net-sse`: `SseReader`. An odd first byte bounds a line to 1 KiB, and with it the data of one event to 8 KiB; an even one
+  leaves the default of 1 MiB, which no input exceeds.
+- `net-jsonrpc`: the framing of JSON-RPC messages and the reading of each, but not the connection, which has threads of its
+  own. An even first byte frames the messages as lines, an odd one with `Content-Length` headers. A message holds at most
+  64 KiB, and an input of more than 80 KiB is not run.
+
+These stores have no `seeds/`: the first inputs, written by hand and named by their SHA-1, stand in `corpus/`, so that every
+push replays them and no workflow has to name them. `NetFuzzTargetTests` passes each corpus through the oracle, and the
+dearest inputs, which it builds itself.
+
+## The figure target
+
+`figure-read` takes the whole input as a parts file (`src/Darkraise/Models/README.md`, "Building a figure"). It reads
+the input as a set of reference pictures, measures it and checks that the set's own text is taken and reads back with
+the same hash; then it reads it as a figure, builds it, paints it, gives it its bones and its walk, writes it as a
+GLB, looks for faults of the mesh and of the walk and for places where a part comes through another (sides of 256
+pixels), and compares outlines and colours with its pictures. A
+`FileFormatException` ends its step only, but for a set's own text, which no one may refuse; any other exception is a
+finding. Every picture the file names is one of 48 by 64 pixels that the target makes itself: a dark box on a grey
+ground, over which each seven bytes after a zero byte in the input paint a rectangle (left, top, width, height, red,
+green, blue), so that mutations reach the cut-out without a compressed picture in their way. A name that ends in
+`.json` opens a small file of views. It reads at most 16 KiB under small limits (`FigureReadTarget.Limits`: 2,500
+points a part, 4,000 in all, 32,768 cells of a melt, a sheet of 512 texels a side), because a file may stack changes
+by the hundred and each goes over every point: at 1 MiB and 10,000 points a run took 19 s. It draws no comparison for
+a viewer who looks past 256 dots from the picture, because the image grows with the way there.
+
+`seeds/` holds a whole small figure, one file for each shape, modifier and layer of paint, one with bones and one that
+walks, pins through a body, views in the file, beside it and alone, a painted picture, a misspelt key, a melt past its limit and the
+costliest inputs found (`peak-*`); all figures in them are made up. Until the first campaign `corpus/` holds a copy of
+`seeds/`, so the replay theory has rows for the target.
+
+## The mesh target
+
+`polygon-mesh-read` takes the whole input as a mesh file (`src/Darkraise/Models/README.md`, "Working on a mesh of any
+faces"). It reads it, writes it and reads that back, which has to give the same bytes; then it does its steps, holds each
+result against the limits (4,000 points and corners, 24 bones, 10 steps, 6 poses, 32 rays, 2 kept meshes, 20,000 cubes for the inside of a figure,
+pictures of 64 texels, 4 views) and
+its numbers, bones and weights against what they may be, measures it, poses it for its views, makes a `Model` of it, opens that again and writes the mesh as FBX, which
+`FbxReader` has to read with as many nodes. A mesh file that names a `model` is refused: the input has no folder. A `FileFormatException` of the reader or of a
+step ends the run; any other exception is a finding. `seeds/` holds made-up meshes: every step in more than one order, three faces
+on an edge, faces turned against each other or without area, fans that share one point, numbers at the edge of what is
+allowed, a finished thing made lighter with its look baked, one of three in a row cut out, a torn body with a fin and a hole, an
+open sheet, a soup of crumbs, a doll that is given bones, weights and fingers from marks, posed, creased and reduced, a
+signal whose bones are dropped, merged and renamed, a skirt that gets backs, bones that hang on themselves, a misspelt step, a model named, meshes past a limit and the costliest found (`peak-*`). Until the first campaign `corpus/`
+holds a copy of `seeds/`.
 
 ## The JBIG2 target
 
@@ -396,10 +664,10 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
    unsigned 8-bit, 24-bit with a `LIST` chunk, 32-bit float in the extensible header with six channels, 64-bit float
    with a `fact` chunk, A-law and µ-law). `fbx-read` starts from its store's `seeds/` alone (the FBX fixture, the
    `pivots`, `wide-compressed` and `animation` files of `conformance/fbx/generated`, and its embedded-texture and
-   skinned Blender scenes). `svg-read` starts from its store's `seeds/` alone (the SVG fixture and a document sized in
+   skinned Blender scenes), and `figure-read` and `polygon-mesh-read` from their own. `svg-read` starts from its store's `seeds/` alone (the SVG fixture and a document sized in
    units, by a `viewBox` alone and without the SVG namespace), and `unity-meta` from its own (the texts of a sprite
    sheet's and a model's `.meta` files and of a `.mat` file, named `.yaml` since the repository ignores `*.meta`).
-   A `data-` target starts from its store's `seeds/` when it has one.
+   Every other target starts from its store's `seeds/` when it has one.
    `run.py` writes each seed of the six selector targets (`png-decode`, `gif-decode`, `dds-decode`, `webp-decode`,
    `ico-decode`, `avif-decode`) three times, behind selector bytes 3, 4 and 5; every other target's seeds are written unchanged.
 3. Install SharpFuzz 2.3.0 and publish `darkraise-fuzz`.

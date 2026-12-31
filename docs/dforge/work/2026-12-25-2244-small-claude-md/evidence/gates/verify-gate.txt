@@ -1,0 +1,16 @@
+heavy: waits for the run in D:\Repositories\_local_projects\game-assets-studio, since 00:49
+heavy: starts
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:04:53.35
+ok   colour-1: 28 tests, 0 skipped
+ok   data: 72 tests, 2 skipped
+ok   colour-2: 16 tests, 0 skipped
+ok   formats: 44 tests, 1 skipped
+ok   readme: 3 tests, 0 skipped
+ok   colour-rest: 34 tests, 0 skipped
+ok   colour-1x: 28 tests, 0 skipped
+gate: all four classes passed

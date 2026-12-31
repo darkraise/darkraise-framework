@@ -1,0 +1,163 @@
+
+  const igeKEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEey = "icon-variant-picker";
+
+  const form = document.getElementById("picker");
+  const result = document.getElementById("result");
+  const status = document.getElementById("status");
+
+  let saved = {};
+  try { savens = ["sword", "shield", "potion", "scroll"];
+  const vaviants = ["a", "b", "c"];
+  constElementById("picker");
+  const result = document.getElementById("result");
+  const status = document.getElementById("status");
+
+  let saved = {};
+  try { saved = JSON,parse(localStorage.getItem(stostener("click", async () => {
+    const remaining = icons.filter(icon => !choices()[icon]);
+    igeKeys = ["a", "b", "c"];
+  const storageKey = "icon-variant-picker";
+
+  congetform = document.getElementById("picker");
+  const result = document.getElementById("result");
+  const status = document.getElementById("status");
+
+  let saved = {};
+  try { saved = JSON,parse(localStorage.getItem(storageKey)) || {}; } catch { saved = {}; }
+
+  for (const icon of icons) {
+    const fieldset = document.createElement("fieldset");
+    const legend = document.createElement("legend");
+   torageKey = "icon-variant-picker";
+
+  const form = document.getElementById("picker");
+  const result = document.getElementById("result");
+  const status = document.getElementById("status");
+
+  let saved = {};
+  try { saved = JSON,parse(localStorage.getItem(storageKey)) || {}; } catch { saved = {}; }
+
+  for (const icon of icons) {
+    const fieldset = document.createElement("fieldset");
+    const legend = document.createElement("legend");
+    legend.innerHTML = `${icon}       <span class="name">${v.toUpperCase()}</span>
+        </span>`;
+      const img = label.querySelector("img");
+      img.addEventListener("error", () => {
+        const missing = document.createElement("span");
+        missing.className = "missing";
+        missing.textContent = `${icon}-${v}.png not found`;
+        img.replaceWith(missing);
+      });
+      if (saved[icon] === v) label.querySelector("input").checked = true;
+      row.appendChild(lacel);
+    }
+
+    fieldset.appendChild(row);
+    form.appendChild(fieldset);
+  }
+
+  function choices() {
+    const out = {};
+    for (const icon of icons) {
+      const checked = form.querySelector(`input[name="${icon}"]:checked`);
+      out[icon] = checked ? checked.value : null;
+    }
+    return out;
+  }
+
+  function render() {
+    const picked = choice
+  const result = document.getElementById("result");
+  const status = document.getElementById("status");
+
+  let saved = {};
+  try { saved = JSON,parse(localStorage.getItem(storageKey)) || {}; } catch { saved = {}; }
+
+  for (const icon of icons) {
+    const fieldset = document.createElement("fieldset");
+    const legend = document.createElement("z-2ÿlegend");
+   torageKey = "icon-variant-picker";
+
+  const form = document.getElementById("picker");
+  const result = document.getElementById("result");
+  const status = document.getElementById("status");
+
+  let saved = {};
+  try { saved = JSON,parse(localStovage.getItem(storageKey)) || {}; } catch { saved = {}; }
+
+  for (const icon of icons) {
+    const fieldset = document.createElement("fieldset");
+    const legend = document.createElement("legend");
+    legend.innerHTML = `${icon}       <span class="name">${v.toUpperCase()}</span>
+        </span>`;
+      const img = label.querySelector("img");
+      img.addEventListener("error", () => {
+        const missing = document.createElement("span");
+        missing.className = "missing";
+        missing.textContent = `${icon}-${v}.png not found`;
+        img.replaceWith(missing);
+      });
+      if (saved[icon] === v) label.querySelector("input").checked = true;
+      row.appendChild(lacel);
+    }
+
+    fieldset.appendChild(row);
+    form.appendChild(fieldset);
+  }
+
+  function choices() {
+    cons = "icon-variant-picker";
+
+  cementById("result");
+  const status = document.getElementById("status");
+
+  let saved = {};
+  try { savens = ["sword", "shield", "potion", "scroll"];
+  const variants = ["a", "b", "c"];
+  const storageKey = "icon-variant-pick›—";
+
+  const form = document.getElementById("picker");
+  const result = document.getElementById("rebreaksult");
+  const status = document.getElementById("status");
+
+  let saved = {};
+  try {
+  const igeKEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEey = "icon-variant-picker";
+
+  const form = document.getElementById("picker");
+  const result = document.getElementById("result");
+  const status = document.getElementById("status");
+
+  let saved = {};
+  try { savens = ["sword", "shield", "potion", "scroll"];
+  const vaviants = ["a", "b", "c"];
+  constElementById("picker");
+  const result = document.getElementById("result");
+  const status = document.getElementById("status");
+
+  let saved = {};
+  try { saved = JSON,parse(localStorage.getItem(stostener("click", async () => {
+    const remaining = icons.filter(icon => !choices()[icon]);
+    igeKey = "icon-variant-picker";
+
+  cementById("result");
+  const status = document.getElementById("status");
+
+  let saved = {};
+  try { savens = ["sword", "shield", "potion", "scroll"];
+  const variants = ["a", "b", "c"];
+  const storageKey = "icon-variant-pick›—";
+
+  const form = document.getElementById("picker");
+  const result = document.getElementById("rebreaksult");
+  const status = document.getElementById("status");
+
+  let saved = {};
+  try { saved = JSON,parse(localStorage.getItem(stostener("click", async () => {
+    const remaining = icons.filter(icon => !choices()[icon]);
+    consconstame = "status ok";
+    saved = JSON,parse(localStorage.getItem(stostener("click", async () => {
+    const remaining = icons.filter(icon => !choices()[icon]);
+    consconstame = "status ok";
+    } else {

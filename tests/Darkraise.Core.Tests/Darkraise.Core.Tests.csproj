@@ -12,8 +12,8 @@
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <IsAotCompatible>true</IsAotCompatible>
     <PublishAot>true</PublishAot>
-    <!-- CA1707: Method_Scenario_Result names; CA1861: literal arrays in assertions. -->
-    <NoWarn>$(NoWarn);CA1707;CA1861</NoWarn>
+    <!-- CA1707: Method_Scenario_Result names; CA1861: literal arrays in assertions; DRMODEL001: the experimental figure tools. -->
+    <NoWarn>$(NoWarn);CA1707;CA1861;DRMODEL001</NoWarn>
     <IsTestingPlatformApplication>true</IsTestingPlatformApplication>
     <!-- The test registry's generator writes Main; the platform's own entry point would leave it none. -->
     <GenerateTestingPlatformEntryPoint>false</GenerateTestingPlatformEntryPoint>
@@ -24,6 +24,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Darkraise/Darkraise.csproj" />
+    <ProjectReference Include="../Darkraise.Remote.Testing/Darkraise.Remote.Testing.csproj" />
     <ProjectReference Include="../../src/Darkraise.Testing/Darkraise.Testing.csproj" />
     <ProjectReference Include="../../src/Darkraise.Testing.Platform/Darkraise.Testing.Platform.csproj" />
     <ProjectReference Include="../../src/Darkraise.Testing.Generators/Darkraise.Testing.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
@@ -32,11 +33,74 @@
     <PackageReference Include="Microsoft.Testing.Platform.MSBuild" Version="$(TestingPlatformVersion)" />
     <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" Version="$(TestingPlatformVersion)" />
   </ItemGroup>
+  <!-- The push run's framework jobs build without the Webview tests, which run in a job of their own: compiling them
+       natively takes a part past its bound. -->
+  <ItemGroup Condition="'$(WebviewTests)' == 'false'">
+    <Compile Remove="Css/**;Layout/**;Scripting/**;Web/**" />
+  </ItemGroup>
+  <!-- The page command's sources, for the tests below Web, wherever those are compiled: a self-contained publish refuses a
+       reference to its executable. -->
+  <ItemGroup Condition="'$(WebviewTests)' != 'false' and '$(RemoteServerTestsOnly)' != 'true' and ('$(FrameworkTestsPart)' == '' or '$(FrameworkTestsPart)' == 'others')">
+    <Compile Include="../Darkraise.Web.Command/*.cs" Exclude="../Darkraise.Web.Command/Program.cs" LinkBase="Web/Command/Tool" />
+  </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Games/SpaceRanger/Quests/Fixtures/*.qmm" LogicalName="Darkraise.Tests.Quests.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Games/SpaceRanger/Quests/Fixtures/*.qm" LogicalName="Darkraise.Tests.Quests.%(Filename)%(Extension)" />
     <EmbeddedResource Include="IO/Compression/libwebp-writers.json" LogicalName="Darkraise.Tests.IO.Compression.libwebp-writers.json" />
   </ItemGroup>
+  <!-- What the CI job with the SSH servers publishes natively: the tests that need a server and what they use. The whole
+       suite takes several times as long to compile, and that job runs nothing else of it. -->
+  <PropertyGroup Condition="'$(RemoteServerTestsOnly)' == 'true'">
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(RemoteServerTestsOnly)' == 'true'">
+    <Compile Include="Remote/Behaviour/**/*.cs;Remote/Ssh/ReconnectEvents.cs;Remote/Ssh/SessionLog.cs" />
+    <Compile Include="Remote/Ssh/Channels/ChannelServer.cs;Remote/Ssh/Configuration/ConfigurationFolder.cs;Remote/Ssh/Forwarding/ForwardFace.cs" />
+    <Compile Include="Remote/Ssh/KnownHosts/KnownHostsFolder.cs" />
+    <Compile Include="ManualClock.cs;RepositoryFiles.cs" />
+    <EmbeddedResource Remove="@(EmbeddedResource)" />
+  </ItemGroup>
+  <!-- The push run compiles the suite natively in three jobs side by side, because one build of it all outgrew the time that the
+       run may take: `ssh` is the tests below Remote/Ssh and Remote/Sftp, `remote` the other tests of the Remote module and those of the Git engine,
+       which are the largest of the rest and made `others` the slowest of the three, `others` all that is left. Every
+       file with a test is in exactly one part, and what two of them need holds none: `ssh` lists what it takes from the rest of
+       Remote, and `remote` what it takes from Remote/Ssh. Without the property the project is the whole suite, as everywhere
+       else. -->
+  <PropertyGroup Condition="'$(FrameworkTestsPart)' == 'remote'">
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(FrameworkTestsPart)' == 'remote'">
+    <Compile Include="Remote/*.cs;Remote/Behaviour/**/*.cs;Remote/Connections/**/*.cs;Remote/Cryptography/**/*.cs;Remote/Peers/**/*.cs" />
+    <Compile Include="Remote/Sample/**/*.cs;Remote/Servers/**/*.cs;Remote/Surface/**/*.cs;Remote/Telnet/**/*.cs" />
+    <Compile Include="Remote/Ssh/ReconnectEvents.cs;Remote/Ssh/ReconnectHost.cs;Remote/Ssh/SessionLog.cs;Remote/Ssh/SshFace.cs" />
+    <Compile Include="Remote/Ssh/Agent/StubConnector.cs;Remote/Ssh/Channels/ChannelServer.cs" />
+    <Compile Include="Remote/Ssh/Configuration/ConfigurationFolder.cs;Remote/Ssh/Forwarding/ForwardFace.cs" />
+    <Compile Include="Remote/Ssh/KnownHosts/KnownHostsFolder.cs;Remote/Ssh/KnownHosts/KnownHostsKeys.cs" />
+    <Compile Include="Remote/Ssh/Transport/FiniteFieldServer.cs;Remote/Ssh/Transport/TransportRun.cs" />
+    <Compile Include="Git/**/*.cs;fork-look.acceptance.cs;TimingTraits.cs" />
+    <Compile Include="LateFailure.cs;ManualClock.cs;PlatformReport.cs;RepositoryFiles.cs" />
+    <EmbeddedResource Remove="@(EmbeddedResource)" />
+  </ItemGroup>
+  <!-- The Remote module's sample app but its Main, for the tests below Remote/Sample, wherever those are compiled. -->
+  <ItemGroup Condition="'$(RemoteServerTestsOnly)' != 'true' and ('$(FrameworkTestsPart)' == '' or '$(FrameworkTestsPart)' == 'remote')">
+    <Compile Include="../../samples/Darkraise.Remote.Sample/*.cs" Exclude="../../samples/Darkraise.Remote.Sample/Program.cs" LinkBase="Remote/Sample/App" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(FrameworkTestsPart)' == 'ssh'">
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(FrameworkTestsPart)' == 'ssh'">
+    <Compile Include="Remote/Ssh/**/*.cs;Remote/Sftp/**/*.cs;Remote/AllocatedBytes.cs;Remote/LimitedProgram.cs;Remote/RemoteAllocationsDefinition.cs" />
+    <Compile Include="Remote/Behaviour/RecordedOffer.cs;Remote/Connections/RecordingLogger.cs;Remote/Connections/RecordingProgress.cs" />
+    <Compile Include="Remote/Connections/RecordingRoute.cs;Remote/Connections/ScriptedStream.cs;Remote/Connections/TestLogin.cs" />
+    <Compile Include="LateFailure.cs;ManualClock.cs;PlatformReport.cs;RepositoryFiles.cs" />
+    <EmbeddedResource Remove="@(EmbeddedResource)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(FrameworkTestsPart)' == 'others'">
+    <Compile Remove="Remote/**/*.cs;Git/**/*.cs;fork-look.acceptance.cs" />
+  </ItemGroup>
+  <Target Name="CheckFrameworkTestsPart" BeforeTargets="BeforeBuild" Condition="'$(FrameworkTestsPart)' != '' and '$(FrameworkTestsPart)' != 'ssh' and '$(FrameworkTestsPart)' != 'remote' and '$(FrameworkTestsPart)' != 'others'">
+    <Error Text="FrameworkTestsPart is '$(FrameworkTestsPart)'; it is 'ssh', 'remote', 'others' or not set." />
+  </Target>
   <!-- Coverage works under the JIT only, so nothing NativeAOT-published references it. PublishAot would otherwise write
        IsDynamicCodeSupported=false into the JIT runtimeconfig, and the coverage provider then runs in process and
        instruments nothing. testconfig.json turns static instrumentation off: it rewrites the assemblies in place while
@@ -63,8 +127,10 @@
   </Target>
   <!-- The helper is published by a separate dotnet process: restoring it for NativeAOT rewrites the imports its
        evaluation reads, and an MSBuild node that already loaded the old ones publishes it self-contained for the JIT,
-       with no executable. -->
-  <Target Name="PublishAskpassHost" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != ''">
-    <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; publish &quot;$(MSBuildThisFileDirectory)../Darkraise.Tests.AskpassHost/Darkraise.Tests.AskpassHost.csproj&quot; -c $(Configuration) -r $(RuntimeIdentifier) -p:PublishAot=true -p:SelfContained=true -o &quot;$([System.IO.Path]::GetFullPath('$(PublishDir)')).&quot; -nologo -nodeReuse:false" />
+       with no executable. PublishAot itself is not passed: it would reach Darkraise, whose restore would then rewrite its
+       files, and the whole library would compile a second time. Git's tests start it in the part `remote`, those of `Net` in
+       `others`; no test of `ssh` does. -->
+  <Target Name="PublishAskpassHost" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != '' and '$(RemoteServerTestsOnly)' != 'true' and '$(FrameworkTestsPart)' != 'ssh'">
+    <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; publish &quot;$(MSBuildThisFileDirectory)../Darkraise.Tests.AskpassHost/Darkraise.Tests.AskpassHost.csproj&quot; -c $(Configuration) -r $(RuntimeIdentifier) -p:PublishHostNatively=true -o &quot;$([System.IO.Path]::GetFullPath('$(PublishDir)')).&quot; -nologo -nodeReuse:false" />
   </Target>
 </Project>

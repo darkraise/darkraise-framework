@@ -18,6 +18,15 @@ public readonly record struct FontLineMetrics
     /// <summary>The advance of the digit zero, which <c>ch</c> reads.</summary>
     public float ZeroAdvance { get; init; }
 
+    /// <summary>
+    /// The advance of an average character, which text fields and text areas are sized by; 0 when unknown, and
+    /// <see cref="ZeroAdvance"/> then takes its place.
+    /// </summary>
+    public float AverageAdvance { get; init; }
+
+    /// <summary>The width of the box around all the font's glyphs, which a text field makes room for; 0 when unknown.</summary>
+    public float MaxAdvance { get; init; }
+
     /// <summary>The distance from the baseline down to the top of the underline.</summary>
     public float UnderlineOffset { get; init; }
 

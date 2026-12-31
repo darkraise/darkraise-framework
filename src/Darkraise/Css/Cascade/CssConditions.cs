@@ -1,4 +1,5 @@
 using Darkraise.Css.Selectors;
+using Darkraise.Css.Syntax;
 using Darkraise.Css.Values;
 
 namespace Darkraise.Css.Cascade;
@@ -19,7 +20,7 @@ internal sealed class MediaQueryList
         IsPrintOnly = printOnly;
     }
 
-    // Every query names the print type, so the rules are for printing only (D4 Ignored).
+    // Every query names the print type, so the rules are for printing only (D4 Ignored unless the page is printed).
     internal bool IsPrintOnly { get; }
 
     internal bool Matches(CssMedia media)
@@ -65,7 +66,13 @@ internal sealed class MediaQueryList
                 && name is not ("not" or "only" or "and" or "or")
             )
             {
-                bool typeMatches = name is "all" or "screen";
+                Func<CssMedia, bool> typeMatches = name switch
+                {
+                    "all" => static _ => true,
+                    "screen" => static m => !m.IsPrint,
+                    "print" => static m => m.IsPrint,
+                    _ => static _ => false,
+                };
                 Func<CssMedia, bool?> condition = static _ => true;
                 if (reader.TryIdent("and"))
                 {
@@ -73,7 +80,7 @@ internal sealed class MediaQueryList
                         return (null, false);
                     condition = c;
                 }
-                return (m => (typeMatches && condition(m) == true) != negate, name == "print" && !negate);
+                return (m => (typeMatches(m) && condition(m) == true) != negate, name == "print" && !negate);
             }
             reader.Position = start;
         }
@@ -98,7 +105,7 @@ internal sealed class MediaQueryList
 /// <summary>One media feature in parentheses, as a test of the environment; null when it does not parse.</summary>
 internal static class MediaFeature
 {
-    private enum Op
+    internal enum Op
     {
         Equal,
         Less,
@@ -139,7 +146,7 @@ internal static class MediaFeature
         return m => lower(m) is { } a && high(m) is { } b ? a && b : null;
     }
 
-    private static Op Flip(Op op) =>
+    internal static Op Flip(Op op) =>
         op switch
         {
             Op.Less => Op.Greater,
@@ -149,7 +156,7 @@ internal static class MediaFeature
             _ => Op.Equal,
         };
 
-    private static Op? ReadOp(ConditionReader reader)
+    internal static Op? ReadOp(ConditionReader reader)
     {
         if (reader.Peek is not CssToken { Kind: CssTokenKind.Delim } delim)
             return null;
@@ -175,7 +182,7 @@ internal static class MediaFeature
     private static Func<CssMedia, bool?>? Boolean(string name) =>
         name switch
         {
-            "width" or "height" or "device-width" or "device-height" => m => true,
+            "width" or "height" or "device-width" or "device-height" or "resolution" => m => true,
             "color" or "hover" or "any-hover" or "pointer" or "any-pointer" => m => Discrete(name, null, m),
             "monochrome" or "grid" or "inverted-colors" or "forced-colors" => m => false,
             "prefers-reduced-motion" => m => m.PrefersReducedMotion,
@@ -208,18 +215,25 @@ internal static class MediaFeature
                 "height" or "device-height" => m.ViewportHeight,
                 "aspect-ratio" => m.ViewportWidth / m.ViewportHeight,
                 "color" => 8,
-                "resolution" => 1,
+                // As floats: a zoom of 1.1 on a display at 150 % is not 1.65 to the last bit.
+                "resolution" => (float)m.DevicePixelRatio,
                 _ => null,
             };
             double? expected = name switch
             {
                 "aspect-ratio" => Ratio(value),
                 "color" => value is [CssToken { Kind: CssTokenKind.Number } n] ? n.NumericValue : null,
-                "resolution" => Resolution(value),
+                "resolution" => (float?)Resolution(value),
                 _ => Length(value, m),
             };
             if (actual is not { } a || expected is not { } e)
                 return null;
+            // No density is a whole number of dots to the centimetre: two decimals of the ratio count, as in Chrome.
+            if (
+                value is [CssToken { Kind: CssTokenKind.Dimension } unit]
+                && unit.Unit.Equals("dpcm", StringComparison.OrdinalIgnoreCase)
+            )
+                (a, e) = (Math.Floor(a * 100 + 0.5), Math.Floor(e * 100 + 0.5));
             return op switch
             {
                 Op.Equal => a == e,
@@ -334,14 +348,20 @@ internal static class SupportsCondition
         inner.Position = start;
         if (inner.Next() is not CssToken { Kind: CssTokenKind.Ident } name || !inner.TryColon())
             return static _ => null;
-        IReadOnlyList<CssComponentValue> value = inner.Rest();
+        List<CssComponentValue> value = [.. inner.Rest()];
+        CssParser.RemoveImportant(value);
         if (value.Count == 0)
-            return static _ => false;
-        bool supported =
-            Values.CssDeclarationParser.Parse(Lower(name.Value), value).Status
-            is not (CssDeclarationStatus.Unknown or CssDeclarationStatus.Invalid);
+            return _ => name.Value.Length > 2 && name.Value.StartsWith("--", StringComparison.Ordinal);
+        bool supported = Declares(Lower(name.Value), value);
         return _ => supported;
     }
+
+    // Whether a declaration of a property, its name in lower case, is read.
+    internal static bool Declares(string name, IReadOnlyList<CssComponentValue> value) =>
+        value.Count > 0
+        && name != "--"
+        && Values.CssDeclarationParser.Parse(name, value).Status
+            is not (CssDeclarationStatus.Unknown or CssDeclarationStatus.Invalid);
 
     internal static Func<CssMedia, bool?>? Function(CssFunction function) =>
         function.Name.Equals("selector", StringComparison.OrdinalIgnoreCase)

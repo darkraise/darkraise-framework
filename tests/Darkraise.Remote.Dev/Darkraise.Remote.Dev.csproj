@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Remote module, its test support and its tests in one small program, built against a Darkraise.dll without the module:
+       the quick check of a change to the module (tools/remote-check.sh, which also sees to that DLL). It takes the place of nothing:
+       the push run builds the real projects. It is not in the solution, because it needs that DLL before it builds. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <!-- The name to which core and the test support grant their internals. -->
+    <AssemblyName>darkraise-core-tests</AssemblyName>
+    <RootNamespace>Darkraise.Tests</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <IsAotCompatible>true</IsAotCompatible>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- Those of the test projects. CS0436 stays an error: it says that the module is in Darkraise.dll too, where a type that its
+         sources no longer declare would still be found. -->
+    <NoWarn>$(NoWarn);CA1707;CA1861</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The same for the Windows half, whose tests log in at the scripted servers. -->
+    <InternalsVisibleTo Include="Darkraise.Win32UI.Remote.Dev" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Darkraise.Testing" />
+    <Compile Include="../../src/Darkraise/Remote/**/*.cs" LinkBase="module" />
+    <Compile Include="../Darkraise.Remote.Testing/**/*.cs" Exclude="../Darkraise.Remote.Testing/bin/**;../Darkraise.Remote.Testing/obj/**" LinkBase="support" />
+    <Compile Include="../Darkraise.Core.Tests/Remote/**/*.cs" LinkBase="tests" />
+    <Compile Include="../Darkraise.Core.Tests/LateFailure.cs;../Darkraise.Core.Tests/ManualClock.cs;../Darkraise.Core.Tests/PlatformReport.cs;../Darkraise.Core.Tests/RepositoryFiles.cs" LinkBase="tests" />
+    <!-- The module's sample app but its Main, for the tests below Remote/Sample. -->
+    <Compile Include="../../samples/Darkraise.Remote.Sample/*.cs" Exclude="../../samples/Darkraise.Remote.Sample/Program.cs" LinkBase="sample" />
+  </ItemGroup>
+  <!-- No ProjectReference: tools/remote-check.sh builds these when a source of theirs is newer, and never otherwise. -->
+  <ItemGroup>
+    <Reference Include="Darkraise">
+      <HintPath>../../src/Darkraise/bin/without-remote/net11.0/Darkraise.dll</HintPath>
+    </Reference>
+    <Reference Include="Darkraise.Testing">
+      <HintPath>../../src/Darkraise.Testing/bin/$(Configuration)/net11.0/Darkraise.Testing.dll</HintPath>
+    </Reference>
+    <Analyzer Condition="'$(RemoteCheckPart)' != 'analyzers'" Include="../../src/Darkraise.Testing.Generators/bin/$(Configuration)/netstandard2.0/Darkraise.Testing.Generators.dll" />
+  </ItemGroup>
+  <!-- The check compiles twice side by side, because the analyzers take longer than the compiler: once without them for the program
+       that runs, and once (RemoteCheckPart=analyzers) for what they find, which makes no program. -->
+  <PropertyGroup Condition="'$(RemoteCheckPart)' == 'program'">
+    <RunAnalyzers>false</RunAnalyzers>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(RemoteCheckPart)' == 'analyzers'">
+    <IntermediateOutputPath>obj/analyzers/$(Configuration)/</IntermediateOutputPath>
+    <OutputPath>bin/analyzers/$(Configuration)/</OutputPath>
+    <UseAppHost>false</UseAppHost>
+    <!-- The module's documentation is checked as in its own project; that of the tests is not (.globalconfig). -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(RemoteCheckPart)' == 'analyzers'">
+    <Compile Include="AnalyzersOnly.cs" />
+  </ItemGroup>
+</Project>

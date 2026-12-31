@@ -54,6 +54,16 @@ public sealed class SseReaderTests
     }
 
     [Fact]
+    public async Task ReadAsync_GivesTheRetryOfABlockWithoutDataToTheNextEventAlone()
+    {
+        var events = await ReadAllAsync("retry: 500\n\nretry: 700\n\n: comment\n\ndata: one\n\ndata: two\n\n");
+
+        Assert.Equal(2, events.Count);
+        Assert.Equal(new ServerSentEvent("message", "one", null, 700), events[0]);
+        Assert.Equal(new ServerSentEvent("message", "two"), events[1]);
+    }
+
+    [Fact]
     public async Task ReadAsync_DiscardsAnEventWithoutItsBlankLineAndABlockWithoutData()
     {
         var events = await ReadAllAsync("event: empty\n\ndata: kept\n\ndata: dropped");
@@ -85,6 +95,27 @@ public sealed class SseReaderTests
         {
             await foreach (var _ in SseReader.ReadAsync(stream, 32, CancellationToken.None)) { }
         });
+    }
+
+    // Eight times the bound of a line. Short lines alone would fill the memory otherwise.
+    [Theory]
+    [InlineData(15, true)]
+    [InlineData(16, false)]
+    public async Task ReadAsync_RejectsAnEventWhoseDataIsLongerThanItsBound(int lines, bool taken)
+    {
+        // Each line counts with its line end: 16 of them are 272 of the 256 characters.
+        var text = string.Concat(Enumerable.Repeat("data: " + new string('x', 16) + "\n", lines)) + "\n";
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(text));
+        var events = 0;
+
+        var failure = await Record.ExceptionAsync(async () =>
+        {
+            await foreach (var _ in SseReader.ReadAsync(stream, 32, CancellationToken.None))
+                events++;
+        });
+
+        Assert.Equal(taken ? 1 : 0, events);
+        Assert.Equal(taken ? null : typeof(InvalidDataException), failure?.GetType());
     }
 
     private static async Task<List<ServerSentEvent>> ReadAllAsync(string text)

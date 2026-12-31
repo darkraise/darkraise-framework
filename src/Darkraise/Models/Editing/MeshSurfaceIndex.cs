@@ -195,7 +195,10 @@ public sealed class MeshSurfaceIndex
     /// <param name="point">The query point.</param>
     /// <param name="maxDistance">The farthest a point of the surface may be.</param>
     /// <returns>The closest point, or null when the surface is empty or farther than <paramref name="maxDistance"/>.</returns>
-    public SurfaceHit? Closest(Vector3 point, float maxDistance = float.PositiveInfinity)
+    public SurfaceHit? Closest(Vector3 point, float maxDistance = float.PositiveInfinity) => Closest(point, maxDistance, null);
+
+    /// <summary>The same among the triangles whose number in their primitive <paramref name="counts"/> says yes to.</summary>
+    internal SurfaceHit? Closest(Vector3 point, float maxDistance, Func<int, bool>? counts)
     {
         if (_a.Length == 0 || !EditTools.IsFinite(point) || !(maxDistance >= 0))
             return null;
@@ -221,6 +224,8 @@ public sealed class MeshSurfaceIndex
                 int start = _first[node];
                 for (int i = start; i < start + count; i++)
                 {
+                    if (counts is not null && !counts(_triangle[i]))
+                        continue;
                     Vector3 weights = EditTools.ClosestBarycentric(point, _a[i], _b[i], _c[i]);
                     Vector3 at = (_a[i] * weights.X) + (_b[i] * weights.Y) + (_c[i] * weights.Z);
                     float distance = Vector3.DistanceSquared(at, point);
@@ -260,7 +265,7 @@ public sealed class MeshSurfaceIndex
     /// <summary>The closest point of the surface to each of <paramref name="points"/>, found on several threads.</summary>
     /// <param name="points">The query points.</param>
     /// <param name="maxDistance">The farthest a point of the surface may be.</param>
-    /// <returns>One result per point, null where <see cref="Closest"/> gives null.</returns>
+    /// <returns>One result per point, null where <see cref="Closest(Vector3, float)"/> gives null.</returns>
     public SurfaceHit?[] ClosestMany(ReadOnlyMemory<Vector3> points, float maxDistance = float.PositiveInfinity)
     {
         var result = new SurfaceHit?[points.Length];
@@ -292,7 +297,14 @@ public sealed class MeshSurfaceIndex
     /// <param name="direction">Where it goes; it need not be a unit vector.</param>
     /// <param name="maxDistance">How far along the ray to look.</param>
     /// <returns>The nearest hit, its distance measured from <paramref name="origin"/>, or null.</returns>
-    public SurfaceHit? Raycast(Vector3 origin, Vector3 direction, float maxDistance = float.PositiveInfinity)
+    public SurfaceHit? Raycast(Vector3 origin, Vector3 direction, float maxDistance = float.PositiveInfinity) =>
+        Cast(origin, direction, maxDistance, facing: false);
+
+    /// <summary>Whether a ray meets a triangle that looks the way the ray comes from, whatever else it meets before it.</summary>
+    internal bool MeetsFacing(Vector3 origin, Vector3 direction, float maxDistance) =>
+        Cast(origin, direction, maxDistance, facing: true) is not null;
+
+    private SurfaceHit? Cast(Vector3 origin, Vector3 direction, float maxDistance, bool facing)
     {
         float length = direction.Length();
         if (_a.Length == 0 || !EditTools.IsFinite(origin) || !(length > 0) || !float.IsFinite(length) || !(maxDistance >= 0))
@@ -318,6 +330,7 @@ public sealed class MeshSurfaceIndex
                     if (
                         RayMeetsTriangle(origin, direction, _a[i], _b[i], _c[i], out float distance, out Vector3 weights)
                         && distance <= best
+                        && (!facing || Vector3.Dot(NormalOf(i), direction) < 0)
                     )
                     {
                         best = distance;
@@ -345,6 +358,66 @@ public sealed class MeshSurfaceIndex
             NormalOf(found),
             best
         );
+    }
+
+    /// <summary>
+    /// Whether a ray meets the surface within one reach or only within a farther one, from either side: what
+    /// <see cref="Raycast"/> would tell, found sooner, because the place of the hit is not looked for.
+    /// </summary>
+    /// <param name="origin">Where the ray starts, finite.</param>
+    /// <param name="direction">Where it goes, a unit vector.</param>
+    /// <param name="near">The nearer reach.</param>
+    /// <param name="far">The farther reach, at least <paramref name="near"/>.</param>
+    /// <returns>2 for a hit within <paramref name="near"/>, 1 for one within <paramref name="far"/> alone, 0 for none.</returns>
+    internal int Meets(Vector3 origin, Vector3 direction, float near, float far)
+    {
+        if (_a.Length == 0)
+            return 0;
+        // A ray along an axis gets a hair's breadth of slant, so that no share is 0 times infinity.
+        Vector3 inverse = new(1 / Slanted(direction.X), 1 / Slanted(direction.Y), 1 / Slanted(direction.Z));
+        int met = 0;
+        float reach = far;
+        Span<int> stack = stackalloc int[64];
+        int depth = 0;
+        stack[depth++] = 0;
+        while (depth > 0)
+        {
+            int node = stack[--depth];
+            Vector3 low = (_min[node] - origin) * inverse;
+            Vector3 high = (_max[node] - origin) * inverse;
+            Vector3 enters = Vector3.MinNative(low, high);
+            Vector3 leaves = Vector3.MaxNative(low, high);
+            float enter = Math.Max(0, Math.Max(enters.X, Math.Max(enters.Y, enters.Z)));
+            float leave = Math.Min(reach, Math.Min(leaves.X, Math.Min(leaves.Y, leaves.Z)));
+            // A little more room than the numbers say, because a flat box is entered and left at once.
+            if (enter > leave * 1.000001f)
+                continue;
+            int count = _count[node];
+            if (count == 0)
+            {
+                if (depth + 2 > stack.Length)
+                    continue;
+                stack[depth++] = _first[node];
+                stack[depth++] = _first[node] + 1;
+                continue;
+            }
+
+            int start = _first[node];
+            for (int i = start; i < start + count; i++)
+            {
+                if (!RayMeetsTriangle(origin, direction, _a[i], _b[i], _c[i], out float distance, out _) || distance > reach)
+                    continue;
+                if (distance <= near)
+                    return 2;
+                // Something is within the far reach: from now on only the near one is of interest.
+                met = 1;
+                reach = near;
+            }
+        }
+
+        return met;
+
+        static float Slanted(float way) => way == 0 ? 1e-30f : way;
     }
 
     private static void Push(Span<int> stack, Span<float> distances, ref int depth, int node, float distance, float best)

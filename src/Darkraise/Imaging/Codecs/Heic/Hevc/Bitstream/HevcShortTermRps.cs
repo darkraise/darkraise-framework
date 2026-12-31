@@ -1,7 +1,7 @@
 namespace Darkraise.Imaging.Codecs.Heic.Hevc.Bitstream;
 
-// st_ref_pic_set(stRpsIdx), 7.3.7, with the derivation of 7.4.8. Intra pictures reference nothing, but the sets are
-// read to reach the syntax after them, and a later set may be predicted from an earlier one.
+// st_ref_pic_set(stRpsIdx), 7.3.7, with the derivation of 7.4.8. They tell a video which pictures are kept. Intra pictures reference
+// nothing, but the sets are read to reach the syntax after them. A later set may be predicted from an earlier one.
 internal sealed class HevcShortTermRps
 {
     private const int MaxDeltaPoc = 1 << 15;

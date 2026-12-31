@@ -10,7 +10,7 @@ internal static class OpfElements
 
     public static readonly XName Metadata = Constants.OpfNamespace + "metadata";
     public static readonly XName Contributor = Constants.OpfMetadataNamespace + "contributor";
-    public static readonly XName Coverages = Constants.OpfMetadataNamespace + "coverages";
+    public static readonly XName Coverages = Constants.OpfMetadataNamespace + "coverage";
     public static readonly XName Creator = Constants.OpfMetadataNamespace + "creator";
     public static readonly XName Date = Constants.OpfMetadataNamespace + "date";
     public static readonly XName Description = Constants.OpfMetadataNamespace + "description";
@@ -49,6 +49,9 @@ public class OpfDocument
         public static readonly XName UniqueIdentifier = "unique-identifier";
         public static readonly XName Version = "version";
     }
+
+    /// <summary>What was read; null for what is new.</summary>
+    internal XElement? Dom { get; init; }
 
     public string? UniqueIdentifier { get; internal set; }
     public EpubVersion EpubVersion { get; internal set; }
@@ -168,6 +171,9 @@ public class OpfMetadataDate
         public static readonly XName Event = Constants.OpfNamespace + "event";
     }
 
+    /// <summary>What was read; null for what is new.</summary>
+    internal XElement? Dom { get; init; }
+
     // Always set by OpfReader.Read and EpubWriter.
     public string Text { get; internal set; } = null!;
 
@@ -186,6 +192,9 @@ public class OpfMetadataCreator
         public static readonly XName AlternateScript = Constants.OpfNamespace + "alternate-script";
     }
 
+    /// <summary>What was read; null for what is new.</summary>
+    internal XElement? Dom { get; init; }
+
     // Always set by OpfReader.Read and EpubWriter.
     public string Text { get; internal set; } = null!;
     public string? Role { get; internal set; }
@@ -199,7 +208,11 @@ public class OpfMetadataIdentifier
     {
         public static readonly XName Id = "id";
         public static readonly XName Scheme = "scheme";
+        public static readonly XName OpfScheme = Constants.OpfNamespace + "scheme";
     }
+
+    /// <summary>What was read; null for what is new.</summary>
+    internal XElement? Dom { get; init; }
 
     public string? Id { get; internal set; }
     public string? Scheme { get; internal set; }
@@ -219,6 +232,9 @@ public class OpfMetadataMeta
         public static readonly XName Property = "property";
         public static readonly XName Content = "content";
     }
+
+    /// <summary>What was read; null for what is new.</summary>
+    internal XElement? Dom { get; init; }
 
     public string? Name { get; internal set; }
     public string? Id { get; internal set; }
@@ -248,14 +264,21 @@ public class OpfManifestItem
         public static readonly XName FallbackStyle = "fallback-style";
         public static readonly XName Href = "href";
         public static readonly XName Id = "id";
+        public static readonly XName MediaOverlay = "media-overlay";
         public static readonly XName MediaType = "media-type";
         public static readonly XName Properties = "properties";
         public static readonly XName RequiredModules = "required-modules";
         public static readonly XName RequiredNamespace = "required-namespace";
     }
 
+    /// <summary>What was read; null for what is new.</summary>
+    internal XElement? Dom { get; init; }
+
     public string? Id { get; internal set; }
     public string? Href { get; internal set; }
+
+    /// <summary>The identifier of the media overlay that goes with it.</summary>
+    public string? MediaOverlay { get; internal set; }
     public IList<string> Properties { get; internal set; } = new List<string>();
     public string? MediaType { get; internal set; }
     public string? RequiredNamespace { get; internal set; }
@@ -292,6 +315,9 @@ public class OpfSpineItemRef
         public static readonly XName Properties = "properties";
     }
 
+    /// <summary>What was read; null for what is new.</summary>
+    internal XElement? Dom { get; init; }
+
     public string? IdRef { get; internal set; }
     public bool Linear { get; internal set; }
     public string? Id { get; internal set; }
@@ -316,6 +342,9 @@ public class OpfGuideReference
         public static readonly XName Type = "type";
         public static readonly XName Href = "href";
     }
+
+    /// <summary>What was read; null for what is new.</summary>
+    internal XElement? Dom { get; init; }
 
     public string? Type { get; internal set; }
     public string? Title { get; internal set; }

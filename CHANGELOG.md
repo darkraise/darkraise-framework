@@ -7,6 +7,74 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Darkraise.Text.Fonts`: `FontInstance.Hint` fits the glyphs of a TrueType font to the pixels of one size with the font's own
+  programs, as FreeType does, to within a 64th of a pixel; `GlyphStyle.Hint` draws text so. It is off by default.
+- `Darkraise.Transcoding`: `MediaTranscoder.Convert` makes a media file with other codecs, sizes or another container, `WriteLadder` an HLS
+  and DASH stream of several sizes whose segments begin at the same pictures, and `ReadPoster` one picture of a video. README
+  `src/Darkraise/Transcoding/README.md`.
+- `MediaTrack.Color` has what MP4, Matroska and WebM files say of the colours of a video, and the files that are written say it too. Frames
+  have it where the packets do not say it, so that HDR in VP9 is known as such; HLS playlists tell players of HDR.
+- `Darkraise.Audio` decodes FLAC, MP3 (and layers I and II) and Opus on any system, and the sound of Ogg, MP4, Matroska, WebM and
+  MPEG transport streams. `AudioPacketDecoder` decodes the packets of a `MediaTrack`. Fuzz target `sound-decode`.
+- `Darkraise.Audio.Aac`: `WithAac()` on an `AudioDecoderRegistry` also decodes AAC (low complexity, and high efficiency in both
+  versions). It is off by default, because AAC needs patent licences in some countries. `MediaReader` reads `.aac` files.
+- `Darkraise.Video`: `VideoReader` decodes the VP8, VP9 and AV1 of WebM, Matroska, MP4 and IVF files, bit for bit as libvpx and
+  libaom do, in every depth and layout of colours, and seeks to any picture. `VideoPacketDecoder` decodes the packets of a
+  `MediaTrack`. Fuzz target `video-decode`; README `src/Darkraise/Video/README.md`.
+- `Darkraise.Video.H264`: `WithH264()` on `VideoDecodeOptions` also decodes H.264, up to 4:4:4 and 14 bits, fields included. It is off
+  by default, because H.264 needs patent licences in some countries. `VideoPacketDecoder.Finish` gives the frames that still wait.
+- `Darkraise.Video.Hevc`: `WithHevc()` on `VideoDecodeOptions` also decodes HEVC (H.265) in 4:2:0 and gray with 8 to 10 bits. It is off
+  by default for the same reason.
+- `Darkraise.Video.Encoders`: `VideoPacketEncoder` encodes VP9 and AV1 with 8 or 10 bits, by quality or bit rate, from pictures or
+  from the frames of a decoder, for the files `MediaWriter` writes. `H264EncoderOptions` in `Darkraise.Video.H264` encodes H.264
+  and `HevcEncoderOptions` in `Darkraise.Video.Hevc` HEVC, which need patent licences in some countries.
+- `Darkraise.Audio.Encoders`: `AudioFileWriter` and `AudioPacketEncoder` encode FLAC, Opus, AAC and Vorbis, up to eight channels, into
+  Ogg, Matroska, WebM, MP4 and FLAC files. AAC is chosen by its own options in `Darkraise.Audio.Aac`, because it needs patent
+  licences in some countries. `AudioResampler` converts between sample rates.
+- `VorbisEncoder` is new inside: files are far smaller at the same `Quality`, and sudden sounds stay sharp.
+- AVIF: animations whose frames depend on each other play, where only the first picture was shown before (the warning
+  `avif.inter-sequence` is gone), and layered pictures decode to their last layer. Large pictures decode and encode faster: a
+  transform of 64 x 64 samples takes a sixth of the time or less.
+- `Darkraise.Media.Streaming`: `StreamPackager` packages files for HLS and DASH, as segments of MP4 or of transport streams, with
+  several videos to choose from, sound and subtitles; `CodecStrings` names codecs as browsers do. README `src/Darkraise/Media/README.md`,
+  section "Streaming".
+- `Darkraise.Media`: reads and writes MP4 (also in fragments), Matroska and WebM, MPEG transport streams, Ogg sound and IVF
+  without decoding. `MediaReader` gives the tracks and packets, in one form whatever the container, and seeks; `MediaWriter`
+  writes packets or copies a file into another container. Fuzz target `media-read`; README `src/Darkraise/Media/README.md`.
+- `Darkraise.Ocr`: `TextRecognizer` reads the text of pictures with the models of Tesseract 4 and 5, which are not in the package.
+  `Darkraise.Pdf.Ocr` makes searchable PDF files of scans. README `src/Darkraise/Ocr/README.md`.
+- `Darkraise.Audio.Metadata`: `AudioTagFile` reads and writes the tags, chapters and pictures of MP3, MP4, FLAC, Ogg Vorbis and
+  Opus files without touching the sound.
+- `Darkraise.Archives`: `ArchiveFile` reads ZIP, 7z, RAR 2.9 to 5 and tar, volumes and self-extracting programs included.
+- `Darkraise.Documents`: books and documents beside EPUB. `.Kindle` reads MOBI, KF8, KFX and PalmDOC, `.Comics` archives of pictures,
+  `.Djvu` DjVu with text and drawing, `.Markdown` CommonMark with GitHub's additions, and `.Office` reads and writes Word, Excel
+  and PowerPoint files as a model; `EpubWriter` and `FictionBookFile` convert any book. README
+  `src/Darkraise/Documents/README.md`.
+- `Darkraise.Graphics`: a portable vector canvas on `PixelBuffer`. `Canvas` fills and strokes paths and draws pictures with
+  exact area coverage (FreeType 2.15.0's, bit for bit), clips, the 16 blend modes of PDF, masks, and isolated and knockout
+  groups; `Stroke` has caps, joins, dashes and hairlines; paints are solid, linear, radial, conic, pictures with four tile
+  modes, and triangle, Coons and tensor-product meshes. `GraphicsPath.Combine` gives the union, intersection, difference
+  or exclusion of two shapes. Bands of a picture equal the whole, and `GraphicsLimits` bounds what a drawing costs. Fuzz
+  target `graphics-canvas`; README `src/Darkraise/Graphics/README.md`.
+- `Darkraise.Graphics.Text`: `GlyphPainter` draws a font's glyphs or a shaped `GlyphRun` on a `Canvas`, unhinted, at any size
+  and any place between pixels, with colour glyphs (`COLR` versions 0 and 1) and bitmap strikes (`sbix`, `CBDT`, and `EBDT`
+  in a font without outlines); `GlyphStyle` makes them bold or slanted and picks a palette. Fuzz target `graphics-glyphs`.
+- `Darkraise.Graphics.Svg`: `SvgRasterizer` draws SVG on any system, with text, filters, masks, patterns and markers, from
+  resvg 0.45.1. It reads nothing outside the document, and `SvgLimits` bounds what one costs. Asset previews, the PNG export
+  and web pages use it when the host names no rasterizer; the Win32UI `WebView` keeps Direct2D and falls back to it.
+  `SvgDocument` reads documents that declare entities of their own. Fuzz target `svg-draw`.
+- `Darkraise.Pdf`: `PdfDocument` opens PDF files on any system, damaged and encrypted ones too (RC4 and AES, revisions 2 to
+  6), and gives their pages with their boxes and rotation. It opens what PDFium opens; `PdfLimits` bounds what a file costs.
+  `PdfPage.GetText` gives a page's text as PDFium does, each character with its place, and the words, lines and blocks in the
+  order they are read; `Outline` and `Attachments` give the bookmarks and the files a document carries. Drawing is to follow. Fuzz target `pdf-read`; README `src/Darkraise/Pdf/README.md`.
+- `Darkraise.Imaging.Text.Portable`: text layers without an operating system. `EngineOptions.UsePortableText()` sets a text
+  backend and a font list that lay out and draw paragraphs, runs, right-to-left text, colour emoji and fallback fonts with
+  the framework's own shaper and canvas, by the rules of the DirectWrite backend. A run's own colour is honoured; tracking
+  and baseline shifts are not.
+- `Darkraise.Text.Fonts.Subsetting`: `FontSubsetter.Create` makes a font of a document's glyphs for embedding in PDF, from
+  every outline format the font reader takes and at any place on a variable font's axes. Fuzz target `font-subset`.
+- `Darkraise.Text.FontCollections`: `FontCollection` finds fonts by family and style, and for the characters of a text, in
+  files, folders, bytes or the system's font folders. README `src/Darkraise/Text/FontCollections/README.md`.
 - `HeicCodec.Encode` and `HeicEncoderOptions` (`Darkraise.Imaging.Codecs.Heic`): HEIC stills through an HEVC intra
   encoder ported from Kvazaar 2.3.1, whose slices it writes byte for byte on `conformance/heic-encode`. It takes 8- and
   16-bit gray, RGB and RGBA and codes 4:2:0 or, for gray, 4:0:0 at 8 or 10 bits, with alpha as an auxiliary image,
@@ -26,6 +94,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   JPEG XL encoder must now be added above `CodecPriority.Default`, because at the default priority `JpegXlCodec` comes
   first. Serving refuses a `jxl` output of `JpegXlCodec`, whose memory is not measured, and takes such a host encoder.
   Fuzz target `jxl-encode`.
+- `Darkraise.Remote`, a client for remote hosts over SSH 2, with no package and no native import: shells, commands,
+  subsystems, tunnels, SFTP with resumed transfers and whole trees, port forwards, jump hosts, forwarded agents and a
+  connection that comes back after a loss; `known_hosts`, `ssh_config`, certificates, security keys, OpenSSH's and
+  PuTTY's key files; and terminals over Telnet and raw TCP. `SshAlgorithms.Legacy` reaches old servers, by the
+  application's own choice alone. `samples/Darkraise.Remote.Sample` is a program over it
+  ([README](src/Darkraise/Remote/README.md)).
+- `Darkraise.Win32UI.Remote`, the Windows half of the Remote module: `SerialTerminal`
+  opens a serial port as an `ITerminalChannel`, with breaks, the lines DTR and RTS, and a loss that shows when the
+  adapter is pulled out; `PageantConnector` lets an SSH login use the keys of PuTTY's agent, by its named pipe or its
+  window; and `WindowsSecretStore` keeps passwords and passphrases in the user's Credential Manager, behind the new
+  `Darkraise.Remote.IRemoteSecretStore` (`src/Darkraise.Win32UI/README.md`, "Serial ports", "Pageant" and "Secret
+  storage").
+- `CrashLog` (`Darkraise.Logging`): an exception that nobody catches, on any thread, is written to a file and the process ends with exit
+  code -1 on Windows, without the error window of Windows. `CrashLog.Install` is the first line of a console program's `Main`.
+- `WebView` (`Darkraise.Win32UI.Controls.Web`) and `WebPage` (`Darkraise.Web`): local HTML pages with CSS and JavaScript,
+  rendered and scripted by the framework itself, without the network (`src/Darkraise/Web/README.md`). Pages have blobs and
+  files, `FormData`, `confirm`, `prompt`, `print`, `open`, text selection for scripts, floats, small capitals and container
+  queries. `IWebHost.SaveFile` asks the user where to save a file a page offers, `ShowConfirm` and `ShowPrompt` ask a
+  page's questions, and the default bodies refuse.
 - `TiffCodec` (`Darkraise.Imaging.Codecs.Tiff`, in the default registry): a portable TIFF and BigTIFF codec. It decodes
   strips and tiles, chunky and planar pages and every page of the main chain (`DecodeFrames`); the compressions None,
   PackBits, LZW, Deflate, CCITT Modified Huffman, Group 3 and Group 4 (ported from libtiff 4.7.1) and JPEG; predictors
@@ -57,6 +144,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   DNG with it, and refuses a camera raw without a reader by name from its header, still with `CodecUnavailableException`.
   `AssetCatalog` lists camera raws as images, with the size and the preview of one it reads; thumbnails cached before are drawn
   once more. Fuzz targets `raw-dng` and `raw-lossless-jpeg`.
+- `Control.BindTokens(apply)`: runs `apply` with the active tokens now and again after each theme change, once the control
+  and everything in it have taken the change up, so a padding, margin, gap, width or height a view reads from the tokens
+  follows a live density change. The window still lays out once. A window, a popover and a `NotificationBanner` are
+  refused: bind a control inside them.
+- `CommitGraph.Focus()`: gives the graph the keyboard, as `ListBox.Focus()` does.
+- `Resizable.SeedLeftPreferredWidth` (protected): a subclass resolves its preferred width from its own extent inside
+  `PerformLayout`, without asking the host for another layout.
+- `CommitGraph`: in a list too narrow for the author column the subject takes the width the column leaves.
+- `Badge`: a pill arranged narrower than its content ends its text with an ellipsis instead of painting past itself.
+- `CommitGraphRow.IsStash`: a stash row, drawn with a hollow square node and a muted subject.
+- `CommitGraph.RevealMargin`: the rows kept visible beyond a row revealed by code or a navigation key; a row selected with
+  the pointer is revealed without them. Default 0.
+- `Resizable.SetMinPixels`: changes one pane's pixel floor after `AddPanel`, keeping the declared or dragged split.
+- `StashInfo.Commit` (`Darkraise.Git.Listing`): the stash's own commit as the history reads it, its parents included.
 - `WindowHandle`: `Activate`, `Minimize`, `MinimizeNoActivate`, `Maximize`, `Restore`, `RestoreNoActivate` and
   `MoveResize` have overloads that take a `CancellationToken`. They post the request instead of waiting on the
   window's thread, so a window that hangs cannot hold the caller, and return a `WindowActionResult`: `Done`,
@@ -92,6 +193,59 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `ThemeManager.Initialize`: `Neutral` makes `SelectionFill` the surface foreground at alpha 48 (a step above the hover
   fill) instead of the accent at alpha 36. No other token changes, `SelectionFillFor` included. Accent is the default and
   older saved themes load as Accent.
+- `DisabledPrimaryLook` (`Dimmed`, `Neutral`), with `ThemeManager.DisabledPrimaryLook`,
+  `ThemeManager.SetDisabledPrimaryLook`, `ThemeState.DisabledPrimaryLook`, `ApplicationConfiguration.DisabledPrimaryLook`,
+  `ThemeTokens.DisabledPrimaryLook` and an optional `disabledPrimaryLook` argument of `ThemeManager.Initialize`: `Neutral`
+  paints a disabled Primary button as `Surface2` with a `BorderHover` outline and a `ForegroundMuted` label and icon at
+  full opacity, instead of the accent at 45%, with the arrow cursor. No other variant or control changes. Dimmed is the
+  default and older saved themes load as Dimmed.
+- `ControlBorderContrast` (`Standard`, `High`), with `ThemeManager.ControlBorderContrast`,
+  `ThemeManager.SetControlBorderContrast`, `ThemeState.ControlBorderContrast`,
+  `ApplicationConfiguration.ControlBorderContrast` and an optional `controlBorderContrast` argument of
+  `ThemeManager.Initialize`, and the tokens `ThemeTokens.ControlBorder` and `ControlBorderHover` (nullable in
+  `SurfaceTokens`, for a surface that authors them). Under `High` the outline of an input control is at least 3:1, and
+  at least 4:1 under the pointer, against the page, card, well and overlay surfaces: `TextBox` (`Textarea` with it),
+  `AdornedInput`, `InputGroup`, `PasswordInput`, `NumberInput`, `ScrubField`, `HotkeyInput`, `TagsInput`, `DateInput`,
+  `DatePicker`, `DateRangePicker`, `TimePicker`, `ComboBox`, `MultiSelect`, `CascadeSelect`, and an unchecked `CheckBox` or
+  `RadioButton`. Under `Standard`, the default, the tokens equal `Border` and `BorderHover` and nothing looks different;
+  older saved themes load as Standard.
+- `Tooltip.ShowWhenDisabled` (default false): the tooltip also shows while its target is disabled, to say why. The target
+  still gets no hover, press or click, and the tip goes when the target is enabled, hidden or removed. Such a target also
+  starts and ends its hover at once when it is enabled or disabled under a resting pointer.
+- `Banner.Arrangement` (`Centered`, `Spread`): `Spread` puts the icon and the message at the left edge and the action, at
+  its measured width, at the right one. A message too long for the rest ends with an ellipsis and shows whole in a
+  tooltip. Centered is the default.
+- `ScrollViewer.WheelScrollsSideways` (default false): the plain wheel scrolls a viewer that only scrolls horizontally, as
+  Shift and the wheel already did; at either end it goes on to the page around it.
+- `ListBox.RowTooltipFor` (null by default): called with the hovered row and the pointer's x, in the coordinates of the
+  row's `Bounds`, it returns the text of that row's tooltip, or null for none.
+- `Avatar.IdentityColorFor(tokens, key)`: the colour an `Avatar` with `UseIdentityColor` and that `IdentityKey` paints its
+  initials in, for a caller that paints the same person itself.
+- `CommitGraph.AvatarLookFor` and `AvatarLook` (null by default): the author tile in the identity style of `Avatar`, one
+  or two letters in the colour of the look's identity key over its tint. A picture from `AvatarSource` still wins.
+- `CommitGraph.DateFormatter` (null by default): the text of the date column, for an age or another format. With
+  `MeasureColumns` the column fits the wider of it and the default format; `InvalidateDecorations` asks for it again.
+- `CommitGraph.DateTooltipFor` (null by default): the text of a tooltip over a row's date, opened after the ordinary dwell.
+- `CommitGraph.BadgeIconFor` (null by default): the icon of a ref badge by its kind; a null result draws none, and the
+  badge's width follows.
+- `Icon.PathDataOf(kind)`: the path data an icon is drawn from, for a caller that checks whether two icons look the same.
+- `MergePanes.PreviousConflictIcon` and `NextConflictIcon` (`ChevronUp` and `ChevronDown` by default): the icons of the
+  two conflict navigation buttons.
+- `WindowDialog.ShowTitleBar` (default true): false removes the caption strip with its close button, for a palette. The
+  body starts at the top edge, the dialog measures shorter by the strip and nothing at its top drags the window; the
+  title still names the window. After a change on an open dialog, `ResizeToContent` fits the window.
+  - A `Window` whose `TitleBar` has `Visible` false keeps no strip and no caption area for it either.
+- `WindowDialog.ScrollsContent` (default true): false arranges the content to a body capped by `MaxHeightFraction` instead
+  of scrolling it as a whole, for content that keeps a tab strip in place and scrolls the rest.
+- `Popover.FocusContent(control, focusVisible)`: moves the keyboard focus into an open popover, to one of its controls or to
+  the popover itself, and keeps Tab inside until it closes, as a click in it does.
+- `Popover.SyncContentSize()` is public: fits an open popover to content that changed its own size. One that would grow
+  past the work area is placed against its trigger again, on the other side when only that one has room.
+- `TypedCharResolver.AltGrTypes(virtualKey, shift)`: asks for the calling thread's keyboard layout.
+- `TextBox.PlaceholderWhileFocused` (default false) is public: the placeholder stays while an empty field has the focus.
+- `MenuImage.FromIconHandle(hIcon)`: a `CustomIconPainter` that draws a copy of a native icon in its own colours, for
+  `MenuItem.CustomIcon`; null for a handle that is not a live icon. The icon may be destroyed right after the call, and
+  the painter works in any number of windows and needs no disposal.
 - `Resizable.LeftPreferredWidth` (DIP, null by default): a two-pane split gives its left pane this width at every
   layout, capped by `LeftPreferredMaxFraction` of the extent after the handle and by the pane's own bounds, and keeps
   it across resizes, a collapse of the pane and a reset, until a drag step, a nudge, a snap or a reset moves the pane;
@@ -165,7 +319,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - REST client: `RestRequest.SafeToRetry` and `RestRequestBuilder.WithSafeToRetry` mark a request a retry policy may
   replay whatever its method; `RestClientOptions.MaxResponseBytes` (default 64 MiB) caps the body `ExecuteAsync`
   buffers; `RestClientOptions.PooledConnectionLifetime` (default two minutes) bounds how long a pooled connection
-  is reused.
+  is reused; `RestClientOptions.UseCookies` (default true) set to false keeps no cookie, for a client whose calls are
+  made for several users. `RestClient.OpenResponseAsync` opens a response whose body is read as it arrives.
+- Server-sent events (`Darkraise.Net.Sse`): `SseReader.ReadAsync` reads a byte stream as `ServerSentEvent`s by the
+  WHATWG rules, with a bound on each line (1 MiB) and on the data of an event (eight times that), and
+  `ReadServerSentEventsAsync` does so for a response opened with `RestClient.OpenResponseAsync`.
+- `JsonRpcConnection` (`Darkraise.Net.JsonRpc`): a JSON-RPC 2.0 peer over two streams, for requests and notifications
+  both ways, with a message on each line or behind a `Content-Length` header (`JsonRpcFraming`), a bound on the size of a
+  message (64 MiB) and `CancelIncomingRequest`. A handler refuses a request with a `JsonRpcException`. Batches are not
+  supported.
+- `McpServer` (`Darkraise.Net.Mcp`): a Model Context Protocol server that offers tools (`McpTool`) to one client, over a
+  pair of streams with `RunAsync` or as a program with `RunStdioAsync`, with progress and cancellation of a call. It
+  serves the revisions 2024-11-05 to 2025-11-25 by their handshake, and 2026-07-28 without one.
+  These three are new since v1.0.1; what has changed in them since they were first in the tree stands under "Changed".
 - Text and documents: `TextEncryptor.DecryptUnauthenticated` and `TextEncryptor.MigrateUnauthenticated` (both
   obsolete) read and re-encrypt a value in the old AES-CBC format; `HtmlNodeType.Attribute`; the `options` parameter
   of the three `EpubReader.Read` overloads; `ZipArchiveExt.CreateEntry(archive, file, data, level)`.
@@ -571,6 +737,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The Entity Framework providers stay on EF Core 10 (10.0.16, Npgsql 10.0.4, MySQL 10.0.12) and run on .NET 11, because
   MySQL has no stable provider for EF Core 11. `Darkraise.Api` uses `JwtBearer` 11.0.1, and the logging packages
   Microsoft's and Serilog's version 11 extensions.
+- Sound with more than two channels comes in the order of WAVE files, also from Vorbis, and `VorbisEncoder` takes it so. Vorbis
+  files put behind each other play whole when their channels and sample rates are the same. The portable decoder of MP3 comes before
+  the one that `WithWindowsAudio()` adds.
 - TIFF pages of 1, 2 or 4 bits a sample decode many times as fast (a 35-megapixel one-bit page in 12 ms instead of
   165 on the development host), and LZW data, in TIFF and GIF, about twice as fast.
 - Resizing is three to four times as fast at 8 and 16 bits. The horizontal filter now adds its taps in four partial
@@ -589,6 +758,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Exported TIFF bytes differ from WIC's, ICC profiles are exported, BigTIFF and later pages open, and a file that only
   WIC read (old-style JPEG, 64-bit samples) is refused by the default registry. `WicTiffCodec` refuses
   `TiffCompression.PackBits` with `ArgumentException`.
+- `CommitGraph` reveals the selected row again when its viewport shrinks (a pane docked below it, for instance), while the
+  row was revealed by code or a key and neither a scroll nor another selection came since.
+- `StashInfo` takes a fifth positional argument, `Commit`.
 - **Breaking:** `IOcrEngine.Recognize` takes an `ImageData` and a `CancellationToken` in place of PNG bytes, and scale 0
   leaves the scale to the engine, which names the ones worth trying in `AutomaticScales` (one, unless it says otherwise).
   An engine of your own reads `ImageData.Pixels` (0xAARRGGBB) and gives the words' places in pixels of that picture,
@@ -653,7 +825,130 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Breaking:** `ExecuteAsync` refuses a response body over 64 MiB after decompression: the response keeps its status
   and headers, has no content, and carries an `HttpRequestException` with
   `HttpRequestError.ConfigurationLimitExceeded`. Raise `MaxResponseBytes` or read the body with `OpenResponseAsync`.
+- **Breaking:** `RestClient` follows redirects itself, and a redirect to another origin no longer takes along the
+  authenticator's headers, `Cookie` and `Host`. An origin is scheme, host and port; an upgrade from `http` to `https` on
+  the same host and the default ports keeps them. A key given with `DefaultHeaders`, `AddHeader` or a middleware still
+  goes along. Where the second host needs the key, call it with a request of its own. A redirect that leads to no usable
+  `http` or `https` URL is the response, where .NET threw or connected to the port of another scheme, and .NET's telemetry
+  no longer has an event for a redirect.
+- **Breaking:** In the REST client, a resource that begins with `http://` or `https://` is a URL of its own, and
+  every other one goes behind `BaseUrl`, `documents:commit` too; a space in such a URL is escaped. In v1.0.1 `BaseUrl`
+  stood before every resource. `RestClientOptions.Authenticator` is used for the origin of `BaseUrl` alone, with the
+  same upgrade to `https`: a call of another host brings its own with `WithAuthenticator`. Without a `BaseUrl` it is
+  used everywhere.
+- **Breaking:** In the REST client, a request's `Timeout` replaces the client's also when it is longer; the client's cut
+  it short before. `Timeout.InfiniteTimeSpan` on a request means no limit, not on a read of a stream either, and
+  a request timeout that is zero, negative or too long for a timer is refused with `ArgumentOutOfRangeException` when
+  the call begins.
+- **Breaking:** The timeout of a REST call bounds its authenticator too: an authenticator that does not end no longer
+  hangs the call. It is left behind and runs on by itself.
+- In the REST client, the message of a timeout says how long it was: `ErrorException` is a `TaskCanceledException` as
+  before, with a `TimeoutException` inside.
+- **Breaking:** `RetryOptions` refuses negative values with `ArgumentOutOfRangeException`; `MaxRetries = -1` sent nothing
+  at all. `MaxDelay = Timeout.InfiniteTimeSpan` is taken and cuts no wait, where the first retry waited for ever, and a
+  response is disposed when `ShouldRetry` throws. An exception of `ShouldRetry` ends the call, also an
+  `HttpRequestException`, which counted as a failed attempt. A `Retry-After` of more than 2,147,483,647 seconds waits
+  `MaxDelay`; it was ignored.
+- **Breaking:** With a retry policy, a POST that a server has acted on is not sent again, and neither is a PATCH or a
+  request marked with `WithSafeToRetry(false)`. A server that takes an order
+  and answers with 300, 301, 302 or 303 got it twice when the page behind it said 429 or could not be reached, and so did
+  one whose answer a response middleware failed on. Behind a 307 or 308, which asks for the same POST elsewhere, it is
+  still sent again. Mark a request with `WithSafeToRetry()` to repeat it all the same.
+- **Breaking:** `RestClient` throws `ArgumentException` for a header with a line break or a NUL character in its name or
+  value, from the request, an authenticator, a middleware or a body's type, and its constructor does so for one in
+  `DefaultHeaders`. Such a value was sent as it stood and made a second header of its rest. Trim a key that is read from
+  a file.
+- **Breaking:** In the REST client, a content header given with `AddHeader` reaches the body and replaces the body's
+  own; `Content-Type`, `Content-Language` and the others were dropped. The type of `WithMultipartBody`, which holds the
+  boundary, is never replaced, `Content-Length` is left out, and those in `DefaultHeaders` are still ignored.
+- **Breaking:** In the REST client, a body without a content type is sent: `RestRequest.BodyBytes` was lost when
+  `BodyContentType` was null.
+- **Breaking:** In the REST client, a `User-Agent` in `DefaultHeaders` replaces the client's own, to which it was
+  appended before.
+- In the REST client, the header names of a request compare without case, so `AddHeader("accept", …)` and `AcceptJson()`
+  give one header, the later; and the header names of a response compare without case.
+- **Breaking:** In `ExecuteAsync<T>`, a 204 or 205 answer and one to HEAD is a success without `Data`; it was a failed
+  deserialization. An empty 200 or 201 still fails. `RawBytes` is kept when the JSON is malformed.
+- **Breaking:** In the REST client, a body that does not decompress is a failed response with status 0 and an
+  `HttpRequestException` with `HttpRequestError.InvalidResponse`, and a retry policy sends the request again when that
+  is safe; it was an exception out of `ExecuteAsync`.
+- In the REST client, a charset in quotes is read, a charset that .NET refuses falls back to UTF-8 where `utf-7` threw,
+  and a byte order mark is not part of `Content`, so JSON behind one is read; `RawBytes` has it.
+- In the REST client, the exception of `DownloadStreamAsync` carries the status in its `StatusCode`.
 - A `RestClient` closes a pooled connection two minutes after it was opened, when the request on it ends.
+- The `LoggingMiddleware` of the REST client masks more names of credentials: a parameter whose name contains `token`,
+  `secret`, `password`, `signature`, `credential` or `apikey`, or is `auth`, `key`, `sig` or `pwd`, whatever its case,
+  its escapes and its `-` and `_`, in the fragment as in the query. It masks the parameter that an
+  `ApiKeyAuthenticator` adds, whatever its name, it masks user information, and it masks every bot token in a path
+  where it masked the first; a host or a query that contains `/bot` is no longer cut. It writes URLs in their escaped
+  form, `my%20file` for `my file`.
+- No await of the REST client resumes on the caller's context, so a window that blocks on a call no longer waits for
+  itself: middleware may run off the caller's context, and so may `RetryOptions.ShouldRetry` and the authenticator of a
+  second attempt. One that touches a window has to go to its thread itself.
+- **Breaking:** `JsonRpcConnection.RunAsync` ends when the other side goes away while a handler waits for an answer; it
+  hung before. The requests whose answer has not been read fail first, with `EndOfStreamException`, and so does a later
+  one. A run that is cancelled after the input has ended throws `OperationCanceledException`, where it returned.
+- **Breaking:** In `JsonRpcConnection`, the handler of a notification may wait for the answer to a request it sent itself;
+  the connection hung before. Reading no longer stops while such a handler runs: the messages behind it wait in memory
+  without a bound, so the other side is not held back any more. When `SendRequestAsync` returns, the notifications that
+  came before the answer have been handled, as before, except inside such a handler, and except when the other side has
+  gone: then the answer waits for them five seconds at the most. Such a handler must still not wait for the answer to a
+  request of other code, nor for one that the other side gives only after it has asked something back. The error replies
+  to messages that are none wait in memory too when the other side does not read them.
+- **Breaking:** In `JsonRpcConnection` a cancelled message never leaves half a frame: the token withdraws a message whose
+  turn to be written has not come, and after that it ends the caller's wait only, while the message goes out whole. A send
+  whose write fails throws an `IOException` around the failure, which came out as it was before; every later send does the
+  same, and `RunAsync` when the input has ended. A send after a cancelled or failed run throws an `IOException` too, and
+  one after `Dispose` an `ObjectDisposedException`. `Dispose` cuts a message that is being written.
+- In `JsonRpcConnection`, `Dispose` fails the requests that wait for an answer with `ObjectDisposedException`; they waited
+  for ever when nobody ran the connection.
+- `JsonRpcConnection`: `CancelIncomingRequest` returns before the handler has seen the cancel, so a handler that cleans up
+  slowly no longer stops the connection. What a callback on its token throws no longer comes out of the call.
+- In `JsonRpcConnection`, an `error` that is no object fails the request, with that value as `ErrorData`; it passed for a
+  success with a null result.
+- In `JsonRpcConnection`, a reply that cannot be written as JSON is answered with an error, `-32603` and the reason; the
+  request got no answer.
+- In `JsonRpcConnection`, text that is no text no longer ends the connection: a lone surrogate or broken UTF-8 in the
+  parts that every message has is answered with `-32700`, and in the message of an error it counts as absent.
+- In `JsonRpcConnection`, a byte order mark before the first message is skipped, with both framings.
+- **Breaking:** `ReadServerSentEventsAsync` throws for a status that is no success: an `HttpRequestException` with the
+  `StatusCode`, when it is called, and the body can still be read. An error page read as a stream without events. A type
+  other than `text/event-stream` is read as before, but when such a stream ends without one event, the read throws and
+  names the type, also one that .NET cannot read, as `text/html;`; `SseReader.ReadAsync` reads whatever there is.
+- In a server-sent event stream, a `retry` without data is given with the next event; it was lost.
+- **Breaking:** In `RouteTracer`, a trace with `ContinuousMode = false` ends by itself once the destination has answered
+  and each hop has had one probe answered or lost, and the names of the hops are there. It ran until `StopAsync` and probed the destination without a pause.
+- **Breaking:** `RouteTracer` takes the lowest hop that the destination answered as the destination, where it took the
+  first one to answer, and `HopInfo.IsDestination` is true for that hop alone.
+- **Breaking:** In `RouteTracer`, the hops before the destination have a round-trip time, measured by the tracer; .NET
+  gives none, and they showed 0 ms.
+- In `RouteTracer` and `PingWatcher`, a probe that cannot be sent counts as lost; it ended the hop, and on some systems
+  the watcher. They work where the system sends no payload of ours, as for a process without rights on Linux: their
+  probes go without it there.
+- `HopInfo.LastStatus` is set without a history, and it is the status of the last probe. A `HopInfo` that is made by hand
+  has `IPStatus.Unknown`, whatever is added to its `Stats`.
+- In `RouteTracer`, the name of a hop follows its address: it is looked up at each change, and the old one goes at once.
+- In `HopInfo`, `LastUpdatedAt` moves with every probe; it stayed at the start of the hop.
+- In `RouteTracer`, a tracer that starts again forgets the run before; a second start is refused also while the first
+  one resolves the destination, and a tracer that is disposed meanwhile starts nothing.
+- In `RouteTracer`, `IPStatus.TimeExceeded` is a router's answer, like `TtlExpired`.
+- In the ping and proxy services, a call that waits when `Pinger` or `ProxyService` is disposed ends, with
+  `ObjectDisposedException`; it waited for ever.
+- In `DnsHelper`, the token ends a reverse lookup, which then gives the address without a name; it waited for the system.
+- **Breaking:** `ProxyService.GetNewProxyAsync` ends when no provider has a proxy it has not tried, with the documented
+  `InvalidOperationException`; where pings are blocked it never ended. One call pings a proxy once, asks a provider no
+  more once its answer held nothing new, and asks each one ten times at most.
+- **Breaking:** In `ProxyService`, a proxy provider that throws no longer keeps the others from being asked: it is passed
+  over for that call and asked again by the next one. Its exception comes out only when no provider gave a list.
+- In `ProxyService`, a proxy with an impossible port is dropped; it threw out of the call.
+- In `ProxyModel`, a proxy with an IPv6 host can be used: `ToWebProxy` threw for it, and `ToString` writes it in brackets.
+- In `ProxyModel`, names below `localhost` are private addresses, and so are `localhost.` and an address like `10.0.0.1.`,
+  so `TryParse` refuses them, and a private IPv6 address stays one with a zone behind it, as in `[::1%1]`.
+- `ProxyScrapeProvider` asks for HTTP proxies alone; SOCKS proxies came back as HTTP ones.
+- In `Pinger`, `DnsHelper`, `ProxyService` and its providers no await resumes on the caller's context: a blocking `Ping`
+  beside a `PingAsync` no longer hangs on a window's thread, and neither does a `Reset` during a fetch. An `IPinger` or
+  `IProxyProvider` of the caller's may therefore be called off the caller's context. The two
+  `PollResultsAsync` still report where they were called.
 - **Breaking:** Swagger and its UI are mapped only in Development unless `WithSwagger()` is called; `EnableSwagger` is
   `bool?`.
 - **Breaking:** `RateLimiter.UseAsync` throws `ArgumentOutOfRangeException` for a negative count and "Rate limit
@@ -765,6 +1060,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `EpubWriter` stores `mimetype`; the bytes of every written book change.
 - A named character reference without `;` is decoded only for the names HTML allows without one, and never in an
   attribute value before `=`, a letter or a digit, so `&lang=` in a URL stays as written.
+- What an `iframe`, `noembed` or `noframes` holds is read and written as raw text, as a `script`'s is, so markup in it
+  makes no elements and an open tag there no longer takes in what follows.
 - `OuterHtml`, `InnerHtml`, `ToHtml`, `Save`, `ToString` and `HtmlWriter` write a tree of any nesting depth: the
   writer walks with an explicit stack and no longer throws `InvalidOperationException` past 1,024 levels; indented
   output stops indenting deeper past level 1,024.
@@ -1204,6 +1501,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- `AudioLimits.MaxPages`: no list of the pages of an Ogg file is kept any more, so there is nothing to limit.
 - **Breaking:** the enum `PixelLayout` of `Darkraise.Imaging.Color`, which collided with
   `Darkraise.Imaging.Pixels.PixelLayout`; `ColorTransformKey` takes a `PixelFormat` instead.
 
@@ -1297,6 +1595,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Thumbnails of photographs taken sideways stand upright, and thumbnails kept from before are drawn again.
+- The NuGet packages carry `THIRD-PARTY-NOTICES.md`, the licence texts of the code they contain.
+- An Ogg file made of nothing but starts of pages is refused as damaged and no longer keeps a core busy.
+- A damaged Ogg Vorbis stream no longer gives samples that are not numbers.
+- Ogg Vorbis files with lost, repeated or moved pages: a seek gives the sound that playing gives, and a lost page keeps its time.
+- PDF pages with a pattern whose tiles are more than 46,340 pixels high are drawn and no longer fail.
+- Ogg Vorbis files whose last page has no packet, as `VorbisEncoder` writes them, lost up to a block of samples at the start.
 - Icons: the profile, EXIF and text of a PNG image inside an icon are no longer read, since an icon reports none of them,
   and each image is decoded under what the images before it left of `DecodeLimits.MaxDecompressedBytes`.
 - Raw develop: sharpening keeps a sample that is not a number where it was instead of spreading it.
@@ -1331,6 +1636,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `ImageLimitExceededException`: it reserves the whole blocks those encoders code. A JPEG or AVIF output whose sides are
   no multiple of the block therefore needs a slightly larger `ServeRequest.MemoryBudget`.
 - `TiffCodec.EncodeFormats` is read-only: a caller could cast it to an array and change what the encoder accepts.
+- `Banner`, `Chart`, `CodeDisplay`, `EmptyState`, `FormGrid`, `MergePanes` and `StatusLine` follow a live density change:
+  their paddings and gaps, and the editor's font size, kept the density they were built at. A layout or a font size the
+  caller set stays, and so does a padding that differs from the current default. `CodeDisplay.ResetZoom` goes back to the
+  size that follows.
+- `WindowDialog`: the frame of an open dialog follows a live density change: the insets of its header, body and footer, the
+  header image, the gaps and the button heights. The window keeps its size and the focus stays. `ContentPadding` follows
+  until the caller sets it.
+- `Popover`: content that missed a theme change while the popover was closed takes it up before it is measured, so the
+  popover opens at the size of its content.
+- `CheckBox` and `RadioButton`: the indicator lies on whole pixels. In a row with an odd spare height it was centred half a
+  pixel off, so its 1px border smeared over two rows and lost about half its contrast.
+- `Tooltip`, and the row tooltips of `ListBox` and `TreeView`: they open over the content of a `Popover` too. The content has
+  no window above it, only the one it borrows, so their delay never ran.
+- `Label`: a wrapping label with a `MaxWidth` counts its lines at that width. In a wider pane it was measured as one line and
+  drew the rest outside its box, so a long `EmptyState` text lost its last words.
+- `WindowDialog`: a dialog centred on its owner stays inside the work area of the owner's monitor. One larger than a small
+  owner at a screen edge opened with its title bar off the screen.
+- `Button.TrimText`: a button with a border (Secondary, Outline, a neutral disabled Primary) no longer trims a label it was
+  measured for, and a trimming button measures its label rounded up, so its padding is whole.
+- `MergePanes`: Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z undo and redo in the result from any focus inside the panes (a header
+  tick, a conflict button, a side pane), not only from the result. The focus stays where it is.
 - `ApplicationConfiguration.SingleInstance`: a second launch while the first copy runs as administrator exits as any
   second launch does. It ended with an unhandled `UnauthorizedAccessException`.
 - `ApplicationConfiguration.ForwardArguments`: a second launch as administrator reaches a running copy that was started

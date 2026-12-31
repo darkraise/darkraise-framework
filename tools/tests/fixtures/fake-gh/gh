@@ -6,28 +6,49 @@ import json
 import os
 import re
 import sys
+from datetime import datetime, timezone
 
 
 def lines(values):
     return "".join(f"{v}\n" for v in values)
 
 
-def job_line(job):
-    return f"{job['name']} | {job['conclusion']} | {job.get('runner_name') or '-'} | {','.join(job['labels'])}"
+def epoch(text):
+    return int(datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()) if text else ""
+
+
+def now():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def job_times(job):
+    fields = [job["name"], job["conclusion"], job.get("runner_name") or "", ",".join(job["labels"])]
+    return "\t".join(map(str, fields + [epoch(job.get(at)) for at in ("created_at", "started_at", "completed_at")]))
+
+
+def finish(run, conclusion):
+    """Ends a run: each job that still ran or waited gets the conclusion."""
+    run.update(status="completed", conclusion=conclusion)
+    for job in run["jobs"]:
+        if job["status"] != "completed":
+            job.update(status="completed", conclusion=conclusion, completed_at=now())
 
 
 FILTERS = {
     ".nameWithOwner": lambda d: lines([d["nameWithOwner"]]),
     ".[0].databaseId // empty": lambda d: lines([d[0]["databaseId"]] if d else []),
-    ".[].databaseId": lambda d: lines(r["databaseId"] for r in d),
+    ".workflow_run_id // empty": lambda d: lines([d["workflow_run_id"]] if "workflow_run_id" in d else []),
     ".status": lambda d: lines([d["status"]]),
     ".event": lambda d: lines([d["event"]]),
     '.jobs[] | select(.status == "in_progress") | .id': lambda d: lines(
         j["id"] for j in d["jobs"] if j["status"] == "in_progress"),
     '[.jobs[] | select(.status != "completed" or .conclusion == null)] | length': lambda d: lines(
         [sum(1 for j in d["jobs"] if j["status"] != "completed" or j["conclusion"] is None)]),
-    '.jobs[] | "\\(.name) | \\(.conclusion) | \\(.runner_name // "-") | \\(.labels | join(","))"': lambda d: lines(
-        job_line(j) for j in d["jobs"]),
+    '"\\(.event) \\(.head_branch) \\(.run_started_at | fromdate)"': lambda d: lines(
+        [f"{d['event']} {d.get('head_branch', 'feat/x')} {epoch(d.get('run_started_at') or now())}"]),
+    '.jobs[] | [.name, .conclusion, .runner_name // "", (.labels | join(",")), '
+    '((.created_at, .started_at, .completed_at) | if . then fromdate else "" end)] | @tsv': lambda d: lines(
+        job_times(j) for j in d["jobs"]),
     '[.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")] | length': lambda d: lines(
         [sum(1 for j in d["jobs"] if j["conclusion"] not in ("success", "skipped"))]),
     ".jobs | length": lambda d: lines([len(d["jobs"])]),
@@ -56,13 +77,6 @@ def main(args):
     if args[:2] == ["repo", "view"]:
         data = {"nameWithOwner": scenario["repo"]}
     elif args[:2] == ["run", "list"]:
-        # "late" runs join on the second run list after the dispatch, as a concurrent dispatch's run can.
-        if "lists_after_dispatch" in scenario:
-            scenario["lists_after_dispatch"] += 1
-            if scenario["lists_after_dispatch"] == 2:
-                runs.extend(scenario.pop("late", []))
-            with open(path, "w", encoding="utf-8") as handle:
-                json.dump(scenario, handle)
         chosen = [r for r in runs
                   if r["workflow"] == option(args, "--workflow")
                   and r["headSha"] == option(args, "--commit")
@@ -71,7 +85,13 @@ def main(args):
         if option(args, "--limit"):
             chosen = chosen[:int(option(args, "--limit"))]
         data = [{"databaseId": r["databaseId"]} for r in chosen]
-    elif args[:2] == ["run", "watch"]:
+    elif args[:2] in (["run", "watch"], ["run", "cancel"]):
+        # A run marked "finishes" ends green while it is watched; any other watch returns at once, as on an error.
+        run = next(r for r in runs if r["databaseId"] == int(args[2]))
+        if args[1] == "cancel" or run.get("finishes"):
+            finish(run, "cancelled" if args[1] == "cancel" else "success")
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump(scenario, handle)
         return 0
     elif args[:2] == ["run", "view"] and "--log-failed" in args:
         sys.stdout.write(next(r for r in runs if r["databaseId"] == int(args[2])).get("log", ""))
@@ -89,15 +109,18 @@ def main(args):
             with open(path, "w", encoding="utf-8", newline="") as handle:
                 handle.write(content)
         return 0
-    elif args[:2] == ["workflow", "run"] and "refuse_dispatch" in scenario:
-        sys.stderr.write(scenario["refuse_dispatch"] + "\n")
-        return 1
-    elif args[:2] == ["workflow", "run"]:
-        runs.extend(scenario.pop("dispatch", []))
-        scenario["lists_after_dispatch"] = 0
+    elif args[0] == "api" and args[1] == f"repos/{scenario['repo']}/actions/workflows/ci.yml/dispatches":
+        if "refuse_dispatch" in scenario:
+            sys.stderr.write(scenario["refuse_dispatch"] + "\n")
+            return 1
+        # "foreign" runs are of a dispatch of the same commit that starts together with this one.
+        own = scenario.pop("dispatch", [])
+        runs.extend(own + scenario.pop("foreign", []))
         with open(path, "w", encoding="utf-8") as handle:
             json.dump(scenario, handle)
-        return 0
+        # GitHub names the run only when it is asked to, by a boolean: -F, where -f would send text.
+        asked = ["-F", "return_run_details=true"] in [args[i:i + 2] for i in range(len(args))]
+        data = {"workflow_run_id": own[0]["databaseId"]} if own and asked else {}
     elif args[0] == "api" and re.fullmatch(r"repos/[^/]+/[^/]+/actions/jobs/\d+/logs", args[1]):
         job_id = int(args[1].split("/")[-2])
         sys.stdout.write(next(j for r in runs for j in r["jobs"] if j["id"] == job_id).get("log", ""))

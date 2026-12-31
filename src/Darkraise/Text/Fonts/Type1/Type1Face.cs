@@ -64,8 +64,12 @@ internal sealed class Type1Face : FaceData
 
     public override float GetLeftSideBearing(int glyphId) => glyphId < GlyphCount ? _metrics[glyphId].LeftSideBearing : 0;
 
-    public override FontBounds? SendOutline(int glyphId, IGlyphOutlineSink sink, CancellationToken cancellationToken) =>
-        glyphId < GlyphCount ? Font.Send(glyphId, sink, cancellationToken) : null;
+    public override FontBounds? SendOutline(
+        int glyphId,
+        IGlyphOutlineSink sink,
+        CancellationToken cancellationToken,
+        MetricWork? work = null
+    ) => glyphId < GlyphCount ? Font.Send(glyphId, sink, cancellationToken, work) : null;
 
     // The Unicode map the glyph names give, written as the cmap subtable an OpenType font would hold. Of two glyphs whose
     // names stand for the same character the first has it.

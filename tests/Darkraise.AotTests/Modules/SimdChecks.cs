@@ -6,6 +6,14 @@ internal static partial class SimdChecks
     internal static IReadOnlyDictionary<string, IReadOnlyList<string>> Helpers { get; } =
         new Dictionary<string, IReadOnlyList<string>>
         {
+            ["simd ChaCha20.Xor"] =
+            [
+                "ChaCha20.ExchangeHalves",
+                "ChaCha20.ExchangeWords",
+                "ChaCha20.QuarterRound",
+                "ChaCha20.Transpose",
+                "ChaCha20.XorBlock",
+            ],
             ["simd CoefficientMap.SampleRow"] = ["CoefficientMap.Bilinear", "CoefficientMap.Lerp", "ColorRows.Store"],
             ["simd ColorRows.Decode"] = ["ColorRows.Transfer"],
             ["simd ColorRows.Encode"] = ["ColorRows.Transfer"],
@@ -72,6 +80,89 @@ internal static partial class SimdChecks
                 "ColorRows.Store",
                 "ColorRows.Transfer",
             ],
+            ["simd WaveletTransform.Lift"] = ["WaveletTransform.Load", "WaveletTransform.Store", "WaveletTransform.Weigh"],
+            ["simd Vp8FrameDecoder.TryDecode"] = ["Vp8Motion.Filter", "Vp8Motion.Load", "Vp8Motion.Mix", "Vp8Motion.Store"],
+            ["simd H264EdgeFilter.Smooth"] =
+            [
+                "H264EdgeFilter.Choose",
+                "H264EdgeFilter.IsNear",
+                "H264EdgeFilter.Limit",
+                "H264EdgeFilter.Move",
+                "H264EdgeFilter.SmoothAcross",
+                "H264EdgeFilter.SmoothBrightness",
+                "H264EdgeFilter.SmoothColors",
+                "H264EdgeFilter.SmoothDown",
+                "H264EdgeFilter.SmoothSide",
+                "H264EdgeFilter.StepOf",
+            ],
+            ["simd H264SliceDecoder.Decode"] =
+            [
+                "H264Interpolation.Copy",
+                "H264Interpolation.Limit",
+                "H264Interpolation.Load",
+                "H264Interpolation.Mean",
+                "H264Interpolation.Middle",
+                "H264Interpolation.Mix",
+                "H264Interpolation.PutMean",
+                "H264Interpolation.PutWeighted",
+                "H264Interpolation.Store",
+                "H264Interpolation.Take",
+                "H264Interpolation.TakeBrightness",
+                "H264Interpolation.TakeColor",
+                "H264Interpolation.Weigh",
+            ],
+            ["simd Vp9FrameDecoder.Decode"] =
+            [
+                "SampleVectors.Transpose",
+                "Vp9EdgeFilter.Apart",
+                "Vp9EdgeFilter.Filter",
+                "Vp9EdgeFilter.FilterAcross",
+                "Vp9EdgeFilter.FilterDown",
+                "Vp9EdgeFilter.Mean",
+                "Vp9EdgeFilter.SmoothNarrow",
+                "Vp9Motion.Copy",
+                "Vp9Within.MakeSlope",
+            ],
+            ["simd MotionSimd.Filter"] =
+            [
+                "MotionSimd.Finish",
+                "MotionSimd.Load",
+                "MotionSimd.Store",
+                "SimdOps.NarrowHalves",
+                "SimdOps.ZipLower",
+                "SimdOps.ZipUpper",
+            ],
+            ["simd Vp9Motion.Filter"] =
+            [
+                "SampleVectors.ZipLower",
+                "SampleVectors.ZipUpper",
+                "Vp9Motion.Add",
+                "Vp9Motion.AddWide",
+                "Vp9Motion.FilterWide",
+                "Vp9Motion.Limit",
+                "Vp9Motion.Mean",
+                "Vp9Motion.Pair",
+            ],
+            ["simd SampleMatch.Differences"] = ["SampleMatch.DifferencesOfRow", "SampleMatch.LoadRow"],
+            ["simd SampleMatch.Patterns"] = ["SampleMatch.PatternsOf8", "SampleMatch.Row"],
+            ["simd Vp9ForwardTransforms.Transform"] =
+            [
+                "Vp9ForwardTransforms.Multiply",
+                "Vp9ForwardTransforms.MultiplyOdd",
+                "Vp9ForwardTransforms.Ones",
+                "Vp9ForwardTransforms.Pass",
+                "Vp9ForwardTransforms.Pass4",
+                "Vp9ForwardTransforms.Transform4",
+                "Vp9ForwardTransforms.Transpose",
+                "Vp9ForwardTransforms.Twos",
+            ],
+            ["simd Av1ForwardTransforms.Transform"] =
+            [
+                "Av1ForwardTransforms.Flat",
+                "Av1ForwardTransforms.Load",
+                "Av1ForwardTransforms.Upright",
+            ],
+            ["simd Vp9Transforms.Add"] = ["Vp9Transforms.AddMean"],
             ["simd HevcEncoderSimd.Satd"] =
             [
                 "HevcEncoderSimd.Satd8x8V128",
@@ -107,6 +198,8 @@ internal static partial class SimdChecks
                 "HevcEncoderSimd.PairRows",
             ],
             ["simd HevcEncoderSimd.ScaleGroup"] = ["HevcEncoderSimd.Row4", "HevcEncoderSimd.ToDouble"],
+            ["simd HevcMotionSimd.Filter"] = ["HevcMotionSimd.FilterV128", "HevcMotionSimd.FilterV256"],
+            ["simd HevcMotionSimd.Store"] = ["HevcMotionSimd.Keep"],
             ["simd HevcTransformSimd.Pass"] =
             [
                 "HevcTransformSimd.TryPass4V128",
@@ -147,6 +240,7 @@ internal static partial class SimdChecks
                 "JpegResample.ColumnSums256",
                 "JpegResample.H2V2Pair",
             ],
+            ["simd TargetSurface.Composite"] = ["TargetSurface.FromPixel", "TargetSurface.ToPixel"],
             ["simd MatrixTable8.Transform"] = ["CurveLevels8.At", "CurveTables.Held"],
             ["simd NoiseReduction.Apply"] =
             [
@@ -175,6 +269,7 @@ internal static partial class SimdChecks
                 "SimdOps.ShufflePortable",
             ],
             ["simd PixelPack.Bgra8"] = ["ColorRows.Load", "ColorRows.Load128", "PixelPack.Channel"],
+            ["simd Poly1305.Blocks"] = ["Poly1305.Multiply"],
             ["simd PyramidMath.Downsample2x2"] =
             [
                 "PyramidMath.Box",
@@ -288,9 +383,13 @@ internal static partial class SimdChecks
         RegisterHevc(checks);
         RegisterHevcEncoder(checks);
         RegisterHevcSaoSearch(checks);
+        RegisterDjvu(checks);
+        RegisterVideo(checks);
+        RegisterOcr(checks);
         RegisterJpegXl(checks);
         RegisterRaw(checks);
         RegisterJpeg2000(checks);
         RegisterJpegXlEncode(checks);
+        RegisterCryptography(checks);
     }
 }

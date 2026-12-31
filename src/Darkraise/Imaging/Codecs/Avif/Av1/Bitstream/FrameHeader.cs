@@ -4,6 +4,8 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using Darkraise.Imaging.Codecs.Avif.Av1.Decoding;
+
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
 
 internal static class FrameType
@@ -65,6 +67,15 @@ internal sealed class FilmGrainParams
     internal int CrOffset;
     internal bool OverlapFlag;
     internal bool ClipToRestrictedRange;
+
+    // The parameters of another frame with a seed of this one's own (update_grain 0).
+    internal FilmGrainParams WithSeed(int seed)
+    {
+        var copy = (FilmGrainParams)MemberwiseClone();
+        copy.GrainSeed = seed;
+        copy.UpdateGrain = false;
+        return copy;
+    }
 }
 
 // The tile layout tile_info() codes, with the limits it was coded against (av1_get_tile_limits).
@@ -89,8 +100,21 @@ internal sealed class TileInfo
     internal int Count => Cols * Rows;
 }
 
-// The uncompressed header of a key, intra-only or shown existing frame (AV1 specification 5.9), as libaom's
-// read_uncompressed_header reads it. An inter or switch frame is read up to error_resilient_mode and marked IsInter.
+// INTERP_FILTER, as the frame header and the switchable_interp symbol code it.
+internal static class InterpolationFilter
+{
+    internal const int Regular = 0;
+
+    internal const int Smooth = 1;
+
+    internal const int Sharp = 2;
+
+    internal const int Bilinear = 3;
+
+    internal const int Switchable = 4;
+}
+
+// The uncompressed header (AV1 specification 5.9), as libaom's read_uncompressed_header reads it.
 internal sealed class FrameHeader
 {
     internal const int RefFrames = 8;
@@ -103,6 +127,9 @@ internal sealed class FrameHeader
 
     internal const int AllFrames = 0xFF;
 
+    // INTER_REFS_PER_FRAME: LAST_FRAME to ALTREF_FRAME.
+    internal const int InterRefs = 7;
+
     internal bool ShowExistingFrame;
     internal int FrameToShowMapIdx;
     internal uint FramePresentationTime;
@@ -111,7 +138,6 @@ internal sealed class FrameHeader
     internal bool ShowFrame;
     internal bool ShowableFrame;
     internal bool ErrorResilientMode;
-    internal bool IsInter;
 
     internal bool DisableCdfUpdate;
     internal bool AllowScreenContentTools;
@@ -119,12 +145,30 @@ internal sealed class FrameHeader
     internal int CurrentFrameId;
     internal bool FrameSizeOverrideFlag;
     internal int OrderHint;
+
+    // spatial_id of the OBU the header came in.
+    internal int SpatialId;
     internal int PrimaryRefFrame = PrimaryRefNone;
     internal bool BufferRemovalTimePresent;
     internal uint[] BufferRemovalTime = [];
     internal bool AllowIntrabc;
     internal int RefreshFrameFlags;
     internal int[]? RefOrderHint;
+
+    // Inter and switch frames: the slot of each reference (ref_frame_idx) and the order hint of the frame in it.
+    internal int[] RefFrameIdx = new int[InterRefs];
+    internal int[] ReferenceOrderHints = new int[InterRefs];
+    internal bool AllowHighPrecisionMv;
+    internal int InterpolationFilter;
+    internal bool IsMotionModeSwitchable;
+    internal bool UseRefFrameMvs;
+    internal bool ReferenceSelect;
+    internal bool SkipModePresent;
+
+    // SkipModeFrame, as indexes into RefFrameIdx.
+    internal int[] SkipModeRefs = new int[2];
+    internal bool AllowWarpedMotion;
+    internal WarpModel[] GlobalMotion = s_noGlobalMotion;
 
     internal int FrameWidth;
     internal int FrameHeight;
@@ -157,6 +201,8 @@ internal sealed class FrameHeader
     internal int QmV;
 
     internal bool SegmentationEnabled;
+    internal bool SegmentationUpdateMap;
+    internal bool SegmentationTemporalUpdate;
 
     // feature_value as coded, before clamping, by segment * 8 + feature; 0 where the feature is off.
     internal int[] FeatureValue = new int[MaxSegments * SegmentFeatures];
@@ -208,12 +254,23 @@ internal sealed class FrameHeader
     // av1_set_default_ref_deltas, in REF_FRAMES order: INTRA_FRAME 1, GOLDEN_FRAME, ALTREF2_FRAME and ALTREF_FRAME -1.
     internal static readonly int[] DefaultRefDeltas = [1, 0, 0, 0, -1, 0, -1, -1];
 
+    private static readonly WarpModel[] s_noGlobalMotion = [.. Enumerable.Repeat(WarpModel.Identity, InterRefs)];
+
+    internal bool IsInter => !FrameIsIntra;
+
     internal bool FrameIsIntra => FrameType is Bitstream.FrameType.Key or Bitstream.FrameType.IntraOnly;
 }
 
 // What a reference slot keeps that a later frame header reads: show_existing_frame's frame type, showability and
-// film grain, and the frame id and validity libaom checks frame ids against.
-internal sealed record ReferenceSlotHeader(int FrameType, bool Showable, FilmGrainParams? FilmGrain, int FrameId, int OrderHint);
+// film grain, the frame id and validity libaom checks frame ids against, and the header the frame was coded with.
+internal sealed record ReferenceSlotHeader(
+    int FrameType,
+    bool Showable,
+    FilmGrainParams? FilmGrain,
+    int FrameId,
+    int OrderHint,
+    FrameHeader Header
+);
 
 // The header-level state of the eight reference slots across the frames of a sequence.
 internal sealed class FrameHeaderState
@@ -231,14 +288,14 @@ internal sealed class FrameHeaderState
     // update_ref_frame_id and update_frame_buffers): every slot of refresh_frame_flags takes the frame.
     internal void Refresh(FrameHeader header, SequenceHeader sequence)
     {
-        if (header.IsInter)
-            return;
+        FrameHeader coded = header.ShowExistingFrame ? Slots[header.FrameToShowMapIdx]!.Header : header;
         var saved = new ReferenceSlotHeader(
             header.FrameType,
             header.ShowableFrame,
             header.FilmGrain,
             header.CurrentFrameId,
-            header.OrderHint
+            header.OrderHint,
+            coded
         );
         for (int slot = 0; slot < FrameHeader.RefFrames; slot++)
         {

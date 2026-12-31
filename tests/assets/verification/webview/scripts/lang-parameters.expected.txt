@@ -1,0 +1,43 @@
+[2,3]
+["outer","inner"]
+["outer g","inner"]
+"R!"
+[1,"o",2,"function"]
+2
+[2,1]
+[1,1]
+[5,1]
+"function"
+["number",1]
+[7,7,3]
+[11,13]
+[true,1]
+true
+[4,"function"]
+5
+3
+[3,null]
+"object"
+4
+2
+[2,2]
+[2,2]
+"undefined"
+"function"
+3
+6
+8
+"undefined"
+ReferenceError: Cannot access 'b' before initialization
+[2,1]
+ReferenceError: Cannot access 'a' before initialization
+ReferenceError: Cannot access 'b' before initialization
+ReferenceError: Cannot access 'b' before initialization
+ReferenceError: Cannot access 'b' before initialization
+1
+ReferenceError: Cannot access 'b' before initialization
+ReferenceError: Cannot access 'b' before initialization
+ReferenceError: Cannot access 'd' before initialization
+ReferenceError: Cannot access 'r' before initialization
+[1,1,2]
+ReferenceError: a1 is not defined

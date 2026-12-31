@@ -61,7 +61,7 @@ Every row is mandatory (design system §12). Check each before requesting review
 
 | Rule | What to verify | Where defined |
 |---|---|---|
-| Tokens only | No literal colors, pixel sizes, durations, or font metrics in control code. Surfaces: `Tokens.SurfaceSunken/SurfaceBase/SurfaceSidebar/SurfaceHeader/SurfaceRaised/SurfaceOverlay` and state steps `Surface1/Surface2/Surface3`. Text: `Foreground/ForegroundMuted/ForegroundSubtle`. Borders: `BorderSubtle/Border/BorderHover/BorderFocus`. Semantics: `Primary/Destructive/Warning/Success/Info` (each a `ColorSet` with `Base/Hover/Pressed/Foreground/...`). Metrics: `SpacingXs..SpacingXl`, `Cell`/`CellSm`/`CellLg`, `RadiusSm/Md/Lg/Xl`, `RadiusButton`. | §3, §5 |
+| Tokens only | No literal colors, pixel sizes, durations, or font metrics in control code. Surfaces: `Tokens.SurfaceSunken/SurfaceBase/SurfaceSidebar/SurfaceHeader/SurfaceRaised/SurfaceOverlay` and state steps `Surface1/Surface2/Surface3`. Text: `Foreground/ForegroundMuted/ForegroundSubtle`. Borders: `BorderSubtle/Border/BorderHover/BorderFocus`; an input's own outline: `ControlBorder/ControlBorderHover`. Semantics: `Primary/Destructive/Warning/Success/Info` (each a `ColorSet` with `Base/Hover/Pressed/Foreground/...`). Metrics: `SpacingXs..SpacingXl`, `Cell`/`CellSm`/`CellLg`, `RadiusSm/Md/Lg/Xl`, `RadiusButton`. | §3, §5 |
 | Full state matrix | Rest, hover, pressed, focus-visible, selected/checked, disabled, invalid, busy — a skipped state is a bug. State changes touch fill/border/foreground only; they never move content. | §6 |
 | Motion from the catalog | Durations 90/150/180/240/320ms with the §7 easings; pick a named pattern (Pop, Slide, Unfold, Cross-fade, Progress). Box-style state fades come free via `InvalidateBoxStyle()` (150ms through the internal `TransitionEngine`); custom geometry animation goes through `IFrameTickable` + `FrameScheduler`. No ambient or looping motion outside progress indicators. | §7 |
 | Current-item marker | "You are here" uses the §2 current-item marker for the control type: a rectangular nav item (Sidebar item, nav row, left-docked tab row, menu/list row) gets a **1px `Primary` border + `Primary` 14% `SelectionFill`**, a `Foreground`-600 label, and a `Primary` icon; a top tab strip active tab gets a **static 2px `Primary` underline** inset `SpacingXs` from each side that cross-fades between tabs and never slides; a Steps current step gets a **solid `Primary` step marker** with `Primary` completed connectors. Selection change is a 90ms cross-fade — the old marker clears and the new one paints in; nothing slides between siblings. Never invent an alternative marker (dots, custom rails). | §2 |
@@ -98,6 +98,12 @@ must set `IsHitTestVisible = false` so input falls through to the interactive an
 refresh their own tree and repaint when the theme changes. Controls that cache token-derived values must resubscribe
 via `ThemeManager.TokensChanged` and resync; note that `ThemeManager.Initialize()` does *not* fire `TokensChanged`.
 Suppress echo when your own handler writes back a value that re-raises the event.
+
+**A size assigned from the tokens is a snapshot.** A padding, margin, gap, width or height assigned when a view is built
+keeps the density of that moment. Assign it in `BindTokens`, which runs now and again after each theme change, inside the
+window's one pass and after everything under the control: `row.BindTokens(t => row.Padding = new Padding(t.SpacingLg));`.
+It only assigns sizes, it does not add or remove controls. A control in no window runs it when it is next attached or its
+popover opens, not at the change. `StackPanel` and `Inline` follow with their `Gap` by themselves.
 
 **`BoxStyle.ClipChildren` defaults to true, and panels clip child shadows.** A child's drop shadow painted outside
 its bounds is silently cut off by a clipping parent. Overlays get shadows from the elevation ramp on their own

@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Tests;
 
 using System.ComponentModel;
+using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 
 [Collection("MessageLoop")]
@@ -232,6 +233,33 @@ public class MessageLoopTests
         {
             MessageLoop.UnhandledDispatchException -= handler;
         }
+    }
+
+    // Windows calls an EDIT's subclass procedure, and an exception that left it would end the process.
+    [Fact]
+    public void AnExceptionInAnEditsProcedure_RoutesToHandler()
+    {
+        var hwnd = new IntPtr(0x7003);
+        var field = new TextBox { HostKeyUp = _ => throw new InvalidOperationException("boom") };
+        var seen = new List<Exception>();
+        EventHandler<DispatchExceptionEventArgs> handler = (_, e) =>
+        {
+            seen.Add(e.Exception);
+            e.Handled = true;
+        };
+        MessageLoop.UnhandledDispatchException += handler;
+        TextBox.RegisterEditForTest(hwnd, field);
+        try
+        {
+            Assert.Equal(IntPtr.Zero, TextBox.EditSubclassProc(hwnd, NativeConstants.WM_KEYUP, 0x41, IntPtr.Zero));
+        }
+        finally
+        {
+            TextBox.UnregisterEditForTest(hwnd);
+            MessageLoop.UnhandledDispatchException -= handler;
+        }
+
+        Assert.Equal("boom", Assert.Single(seen).Message);
     }
 
     [Fact]

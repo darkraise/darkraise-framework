@@ -1,7 +1,10 @@
+using Darkraise.Audio.Flac;
+using Darkraise.Audio.Mpeg;
 using Darkraise.Audio.Vorbis;
 using Darkraise.Audio.Wav;
 using Darkraise.Imaging;
 using Darkraise.IO;
+using Darkraise.Media;
 
 namespace Darkraise.Audio;
 
@@ -19,9 +22,13 @@ public sealed class AudioDecoderRegistry
     /// <summary>The decoders, first asked first.</summary>
     public IReadOnlyList<IAudioDecoder> Decoders { get; }
 
-    /// <summary>A registry of every decoder in core: WAV, then Ogg Vorbis.</summary>
+    /// <summary>
+    /// A registry of every decoder in core: WAV, Ogg Vorbis, FLAC, MP3 with layers I and II, and the sound of media files, Opus among
+    /// it.
+    /// </summary>
     /// <returns>The registry.</returns>
-    public static AudioDecoderRegistry CreateDefault() => new([new WavDecoder(), new VorbisDecoder()]);
+    public static AudioDecoderRegistry CreateDefault() =>
+        new([new WavDecoder(), new VorbisDecoder(), new FlacDecoder(), new MpegDecoder(), new MediaAudioDecoder()]);
 
     /// <summary>A registry of these decoders followed by <paramref name="more"/>.</summary>
     /// <param name="more">The decoders asked after these.</param>
@@ -39,14 +46,23 @@ public sealed class AudioDecoderRegistry
     public IAudioDecoder? Find(IByteSource source, string? extensionHint)
     {
         ArgumentNullException.ThrowIfNull(source);
-        Span<byte> header = stackalloc byte[16];
-        int read = source.ReadAt(0, header);
-        foreach (IAudioDecoder decoder in Decoders)
+        const int HeaderLength = 64;
+        Span<byte> header = stackalloc byte[HeaderLength];
+        // What the sound is stands behind an ID3 tag, and the tag may stand before any of them.
+        for (long at = Id3v2.LengthOf(source); ; at = 0)
         {
-            if (decoder.CanDecode(header[..read], null))
-                return decoder;
+            int count = source.ReadAt(at, header);
+            foreach (IAudioDecoder decoder in Decoders)
+            {
+                if (decoder.CanDecode(header[..count], null))
+                    return decoder;
+            }
+
+            if (at == 0)
+                break;
         }
 
+        int read = source.ReadAt(0, header);
         foreach (IAudioDecoder decoder in Decoders)
         {
             if (decoder.CanDecode(header[..read], extensionHint))

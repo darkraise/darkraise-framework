@@ -30,7 +30,7 @@ using PixelFormat = Darkraise.Imaging.Pixels.PixelFormat;
 using RectI = Darkraise.Imaging.Primitives.RectI;
 using SizeI = Darkraise.Imaging.Primitives.SizeI;
 
-namespace Darkraise.Imaging.Tests;
+namespace Darkraise.Imaging.Tests.Transforms;
 
 // Acceptance QA tests for the resampling and colour spec (docs/dforge/specs/2026-12-08-resampling-colour-design.md),
 // written from its Acceptance statements alone (A<n> -> a<n>_...). Expected values are literals computed by hand from
@@ -3240,7 +3240,7 @@ public sealed class ResamplingColourQaAcceptanceTests
         while (dir is not null)
         {
             if (
-                File.Exists(System.IO.Path.Combine(dir, "CLAUDE.md"))
+                File.Exists(System.IO.Path.Combine(dir, "Darkraise Framework.slnx"))
                 && Directory.Exists(System.IO.Path.Combine(dir, "src", "Darkraise", "Imaging"))
             )
                 return dir;

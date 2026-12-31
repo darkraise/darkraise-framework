@@ -192,7 +192,9 @@ public static class ModelPicking
     /// <param name="y">The point's distance from the image's top edge.</param>
     /// <param name="width">The image's width, in the unit of <paramref name="x"/>.</param>
     /// <param name="height">The image's height, in the unit of <paramref name="y"/>.</param>
-    /// <returns>The ray, from the camera's position.</returns>
+    /// <returns>
+    /// The ray: from the camera's position, or for a parallel camera from the point beside it that this place of the image shows.
+    /// </returns>
     public static Ray RayThrough(ModelCamera camera, float x, float y, float width, float height)
     {
         ArgumentNullException.ThrowIfNull(camera);
@@ -208,9 +210,11 @@ public static class ModelPicking
                 Vector3.UnitX
             );
         Vector3 up = Vector3.Cross(right, forward);
-        float tangent = MathF.Tan(camera.VerticalFieldOfView / 2);
-        float across = ((2 * x / width) - 1) * tangent * (width / height);
-        float along = (1 - (2 * y / height)) * tangent;
+        float half = camera.ParallelHeight is float shown ? shown / 2 : MathF.Tan(camera.VerticalFieldOfView / 2);
+        float across = ((2 * x / width) - 1) * half * (width / height);
+        float along = (1 - (2 * y / height)) * half;
+        if (camera.ParallelHeight is not null)
+            return new Ray(camera.Position + (right * across) + (up * along), forward);
         return new Ray(camera.Position, Vector3.Normalize(forward + (right * across) + (up * along)));
     }
 

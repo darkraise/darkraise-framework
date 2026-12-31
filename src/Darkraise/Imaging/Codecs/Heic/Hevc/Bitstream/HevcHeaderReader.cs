@@ -3,10 +3,13 @@ namespace Darkraise.Imaging.Codecs.Heic.Hevc.Bitstream;
 // Reads NAL units in decoding order: keeps the parameter sets, reads each SEI and slice segment header against them,
 // and holds the current picture's slice segment order (7.4.7.1). A PPS is read when it arrives if the SPS it names is
 // there, so its faults are the PPS's; one sent before its SPS, which 7.4.2.4.2 allows, is read when a slice segment
-// first activates it. Units with a nuh_layer_id above 0 are ignored, as a
-// single-layer decoder must.
-internal sealed class HevcHeaderReader(HevcSyntaxTrace? trace = null)
+// first activates it, and in a video so is one that does not fit the SPS that is there, because a new one may follow. Units with a nuh_layer_id above 0 are ignored, as a
+// single-layer decoder must. For video P and B slices are read, SEI messages and VPSs are passed over, parameter sets that
+// are sent again unchanged stay the same objects, and a changed SPS has the PPSs that name it read again.
+internal sealed class HevcHeaderReader(HevcSyntaxTrace? trace = null, bool isVideo = false)
 {
+    private readonly byte[]?[] _spsBytes = new byte[]?[16];
+    private readonly HevcNalUnit?[] _ppsUnits = new HevcNalUnit?[64];
     private readonly HevcVps?[] _vps = new HevcVps?[16];
     private readonly HevcSps?[] _sps = new HevcSps?[16];
     private readonly HevcPps?[] _pps = new HevcPps?[64];
@@ -29,6 +32,8 @@ internal sealed class HevcHeaderReader(HevcSyntaxTrace? trace = null)
         HeicCheckpoints.Check(HeicCheckpoint.Nal, _units++, cancellationToken);
         if (unit.LayerId != 0)
             return null;
+        if (isVideo && (unit.Type is HevcNalTypes.Vps or HevcNalTypes.PrefixSei or HevcNalTypes.SuffixSei || IsRepeated(unit)))
+            return null;
         switch (unit.Type)
         {
             case HevcNalTypes.Vps:
@@ -38,8 +43,10 @@ internal sealed class HevcHeaderReader(HevcSyntaxTrace? trace = null)
                 return null;
             case HevcNalTypes.Sps:
                 trace?.Begin("sps");
-                HevcSps sps = HevcSps.Read(unit, trace);
+                HevcSps sps = HevcSps.Read(unit, trace, isVideo);
                 _sps[sps.Id] = sps;
+                if (isVideo)
+                    KeepSps(sps, unit);
                 return null;
             case HevcNalTypes.Pps:
                 trace?.Begin("pps");
@@ -53,13 +60,34 @@ internal sealed class HevcHeaderReader(HevcSyntaxTrace? trace = null)
                 return null;
             case int type when HevcNalTypes.IsSlice(type):
                 trace?.Begin("slice");
-                HevcSliceSegment segment = HevcSliceSegment.Read(unit, ActivePps, _last, trace);
+                HevcSliceSegment segment = HevcSliceSegment.Read(unit, ActivePps, _last, trace, isVideo);
                 if (segment.FirstInPicture)
                     PictureHash = null;
                 _last = segment;
                 return segment;
             default:
                 return null;
+        }
+    }
+
+    // Forgets the last slice segment, but not the parameter sets.
+    internal void Forget() => _last = null;
+
+    private bool IsRepeated(HevcNalUnit unit) =>
+        unit.Type switch
+        {
+            HevcNalTypes.Sps => Array.Exists(_spsBytes, bytes => bytes is not null && unit.Rbsp.SequenceEqual(bytes)),
+            HevcNalTypes.Pps => Array.Exists(_ppsUnits, kept => kept is not null && unit.Rbsp.SequenceEqual(kept.Rbsp)),
+            _ => false,
+        };
+
+    private void KeepSps(HevcSps sps, HevcNalUnit unit)
+    {
+        _spsBytes[sps.Id] = unit.Rbsp.ToArray();
+        for (int i = 0; i < _pps.Length; i++)
+        {
+            if (_pps[i]?.Sps.Id == sps.Id)
+                (_pps[i], _pendingPps[i]) = (null, _ppsUnits[i]);
         }
     }
 
@@ -72,12 +100,24 @@ internal sealed class HevcHeaderReader(HevcSyntaxTrace? trace = null)
         if (id <= 63 && spsId <= 15 && _sps[spsId] is null)
         {
             _pps[id] = null;
-            _pendingPps[id] = unit;
+            _pendingPps[id] = _ppsUnits[id] = unit;
             return;
         }
 
-        HevcPps pps = HevcPps.Read(unit, _sps, syntaxTrace);
+        HevcPps pps;
+        try
+        {
+            pps = HevcPps.Read(unit, _sps, syntaxTrace);
+        }
+        catch (MalformedFileException) when (isVideo && id <= 63 && spsId <= 15)
+        {
+            _pps[id] = null;
+            _pendingPps[id] = _ppsUnits[id] = unit;
+            return;
+        }
+
         _pps[pps.Id] = pps;
+        _ppsUnits[pps.Id] = unit;
         _pendingPps[pps.Id] = null;
     }
 

@@ -11,14 +11,17 @@ namespace Darkraise.Models.Fbx;
 /// </summary>
 internal sealed class FbxSkin
 {
-    private readonly List<(ushort Joint, float Weight)>[] _influences;
+    // The influences of all control points one after another; those of a point end where the next one's start.
+    private readonly (ushort Joint, float Weight)[] _influences;
+    private readonly int[] _starts;
 
-    private FbxSkin(string? name, List<int> joints, List<Matrix4x4> inverseBinds, List<(ushort, float)>[] influences)
+    private FbxSkin(string? name, List<int> joints, List<Matrix4x4> inverseBinds, (ushort, float)[] influences, int[] starts)
     {
         Name = name;
         Joints = joints;
         InverseBinds = inverseBinds;
         _influences = influences;
+        _starts = starts;
     }
 
     public string? Name { get; }
@@ -38,12 +41,14 @@ internal sealed class FbxSkin
     /// <param name="nodeOf">The node index of each model object.</param>
     /// <param name="meshNode">The node placing the geometry, which weightless control points follow.</param>
     /// <param name="budget">Charged for the weights.</param>
+    /// <param name="cancellationToken">Stops the read.</param>
     public static FbxSkin? Read(
         FbxDocument document,
         FbxObject geometry,
         Dictionary<long, int> nodeOf,
         int meshNode,
-        ModelBudget budget
+        ModelBudget budget,
+        CancellationToken cancellationToken
     )
     {
         FbxObject? skin = document
@@ -54,7 +59,11 @@ internal sealed class FbxSkin
             return null;
 
         int controlPoints = (geometry.Node.ChildDoubles("Vertices")?.Length ?? 0) / 3;
-        var influences = new List<(ushort, float)>[controlPoints];
+        budget.BufferBytes((controlPoints + 1L) * sizeof(int));
+        var starts = new int[controlPoints + 1];
+        // One that is linked more than once weighs once.
+        var seen = new HashSet<long>();
+        var clusters = new List<FbxNode>();
         var joints = new List<int>();
         var inverseBinds = new List<Matrix4x4>();
         foreach (
@@ -64,6 +73,9 @@ internal sealed class FbxSkin
                 .Where(child => child.Type == "Deformer" && child.Subclass == "Cluster")
         )
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!seen.Add(cluster.Id))
+                continue;
             FbxObject? bone = document
                 .ChildrenOf(cluster.Id)
                 .Select(link => link.Child)
@@ -71,52 +83,78 @@ internal sealed class FbxSkin
             if (bone is null || !nodeOf.TryGetValue(bone.Id, out int node))
                 continue;
             ModelBudget.Check(joints.Count + 1L, ushort.MaxValue, "joints in one skin");
-            var joint = (ushort)joints.Count;
             joints.Add(node);
             inverseBinds.Add(Matrix(cluster.Node.ChildDoubles("Transform")));
-
-            int[] indexes = cluster.Node.ChildInts("Indexes") ?? [];
-            double[] weights = cluster.Node.ChildDoubles("Weights") ?? [];
-            for (int i = 0; i < Math.Min(indexes.Length, weights.Length); i++)
-            {
-                int point = indexes[i];
-                float weight = (float)weights[i];
-                if ((uint)point >= (uint)controlPoints || !(weight > 0))
-                    continue;
-                budget.BufferBytes(8);
-                (influences[point] ??= []).Add((joint, weight));
-            }
+            clusters.Add(cluster.Node);
+            foreach ((int point, _) in Weights(cluster.Node, controlPoints))
+                starts[point + 1] = checked(starts[point + 1] + 1);
         }
 
         if (joints.Count == 0)
             return null;
-        if (influences.Any(list => list is null))
+        bool weightless = starts.AsSpan(1).Contains(0);
+        long total = 0;
+        for (int point = 1; point <= controlPoints; point++)
+        {
+            total += starts[point];
+            ModelBudget.Check(total, Array.MaxLength, "weights in one skin");
+            starts[point] = (int)total;
+        }
+
+        budget.BufferBytes((total * 8) + (controlPoints * (long)sizeof(int)));
+        var influences = new (ushort Joint, float Weight)[total];
+        int[] next = starts[..controlPoints];
+        for (int joint = 0; joint < clusters.Count; joint++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            foreach ((int point, float weight) in Weights(clusters[joint], controlPoints))
+                influences[next[point]++] = ((ushort)joint, weight);
+        }
+
+        if (weightless)
         {
             ModelBudget.Check(joints.Count + 1L, ushort.MaxValue, "joints in one skin");
             joints.Add(meshNode);
             inverseBinds.Add(Matrix4x4.Identity);
         }
 
-        return new FbxSkin(skin.Name.Length > 0 ? skin.Name : null, joints, inverseBinds, influences);
+        return new FbxSkin(skin.Name.Length > 0 ? skin.Name : null, joints, inverseBinds, influences, starts);
+    }
+
+    private static IEnumerable<(int Point, float Weight)> Weights(FbxNode cluster, int controlPoints)
+    {
+        int[] indexes = cluster.ChildInts("Indexes") ?? [];
+        double[] weights = cluster.ChildDoubles("Weights") ?? [];
+        for (int i = 0; i < Math.Min(indexes.Length, weights.Length); i++)
+        {
+            float weight = (float)weights[i];
+            if ((uint)indexes[i] < (uint)controlPoints && weight > 0)
+                yield return (indexes[i], weight);
+        }
     }
 
     /// <summary>The strongest four influences of <paramref name="controlPoint"/>, their weights summing to 1.</summary>
     public JointInfluences InfluencesOf(int controlPoint)
     {
-        List<(ushort Joint, float Weight)>? list =
-            (uint)controlPoint < (uint)_influences.Length ? _influences[controlPoint] : null;
-        if (list is null || list.Count == 0)
+        ReadOnlySpan<(ushort Joint, float Weight)> list =
+            (uint)controlPoint < (uint)(_starts.Length - 1)
+                ? _influences.AsSpan(_starts[controlPoint].._starts[controlPoint + 1])
+                : default;
+        if (list.IsEmpty)
             return new JointInfluences((ushort)(Joints.Count - 1), 0, 0, 0, Vector4.UnitX);
-        if (list.Count > 4)
+        if (list.Length > 4)
         {
             Reduced = true;
-            list = [.. list.OrderByDescending(influence => influence.Weight).Take(4)];
+            list = list.ToArray().OrderByDescending(influence => influence.Weight).Take(4).ToArray();
         }
 
-        float total = list.Sum(influence => influence.Weight);
+        double sum = 0;
+        foreach ((_, float each) in list)
+            sum += each;
+        var total = (float)sum;
         Span<ushort> joint = stackalloc ushort[4];
         Span<float> weight = stackalloc float[4];
-        for (int i = 0; i < list.Count; i++)
+        for (int i = 0; i < list.Length; i++)
         {
             joint[i] = list[i].Joint;
             weight[i] = list[i].Weight / total;

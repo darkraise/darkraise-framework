@@ -1,0 +1,6 @@
+User %j
+ProxyJump gate-%r
+IdentityFile ~/%C
+IdentityFile ~bob/a
+IdentityFile %x
+IdentityFile ${NOPE}

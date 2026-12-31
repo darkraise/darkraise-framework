@@ -1,0 +1,1 @@
+{"version":1,"points":[0,0,0,1,0,0,0,1,0,-1,0,1,0,-1,1,1,1,1,1,0,1,0,1,1],"sizes":[3,3,3],"corners":[0,1,2,0,3,4,0,5,6],"materials":[{"name":"a"}],"steps":[{"do":"soften","levels":2},{"do":"evenNormals","passes":2},{"do":"reduce","triangles":8}]}

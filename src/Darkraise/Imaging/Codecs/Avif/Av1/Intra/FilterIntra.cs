@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Intra;
@@ -49,6 +50,7 @@ internal static class FilterIntra
         };
 
     // above[aboveLeft] is the above-left sample, the above row follows it; left[leftStart] is the first left sample.
+    [SkipLocalsInit]
     internal static void Predict(
         Span<ushort> dest,
         int offset,

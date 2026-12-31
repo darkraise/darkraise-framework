@@ -49,6 +49,10 @@ internal sealed class CffFace : FaceData
 
     public override float GetLeftSideBearing(int glyphId) => glyphId < GlyphCount ? Font.GetBounds(glyphId)?.XMin ?? 0 : 0;
 
-    public override FontBounds? SendOutline(int glyphId, IGlyphOutlineSink sink, CancellationToken cancellationToken) =>
-        glyphId < GlyphCount ? Font.Send(glyphId, default, sink, cancellationToken) : null;
+    public override FontBounds? SendOutline(
+        int glyphId,
+        IGlyphOutlineSink sink,
+        CancellationToken cancellationToken,
+        MetricWork? work = null
+    ) => glyphId < GlyphCount ? Font.Send(glyphId, default, sink, cancellationToken, work) : null;
 }

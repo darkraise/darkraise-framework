@@ -764,8 +764,9 @@ public sealed class ControlSizeLayoutAcceptanceTests
         Assert.Equal(BaseContainerControlFields, typeof(ContainerControl).GetFields(Fields).Length);
     }
 
-    // Counted at 102fb5a53 (a detached worktree at 8d0c2a270, which has the same src tree).
-    private const int BaseControlFields = 64;
+    // Counted at 102fb5a53 (a detached worktree at 8d0c2a270, which has the same src tree), plus the one field
+    // that holds a control's UI Automation state.
+    private const int BaseControlFields = 64 + 1;
     private const int BaseContainerControlFields = 8;
 
     [Fact(DisplayName = "A17: the pending set holds each host once and is empty after a flush or a clearing pass")]

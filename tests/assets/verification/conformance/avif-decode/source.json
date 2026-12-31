@@ -758,16 +758,6 @@
    "ruling": "C9: transforms associated as ['imir', 'irot'], not in MIAF's order"
   },
   {
-   "id": "gen-sequence-inter",
-   "difference": "libavif reads 3 frames; the decoder delivers 1",
-   "ruling": "decision 1: an inter-coded track decodes as its primary item"
-  },
-  {
-   "id": "gen-inter-item",
-   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
-   "ruling": "D3: an inter frame"
-  },
-  {
    "id": "gen-item-frame-cap",
    "difference": "libavif decodes it; the decoder refuses it with ImageLimitExceededException",
    "ruling": "D10: more than 8 frame headers in one temporal unit"
@@ -778,41 +768,6 @@
    "ruling": "the primary item decodes"
   },
   {
-   "id": "libavif-colors-animated-12bpc-keyframes-0-2-3",
-   "difference": "libavif reads 5 frames; the decoder delivers 1",
-   "ruling": "decision 1: an inter-coded track decodes as its primary item"
-  },
-  {
-   "id": "libavif-colors-animated-8bpc-alpha-exif-xmp",
-   "difference": "libavif reads 5 frames; the decoder delivers 1",
-   "ruling": "decision 1: an inter-coded track decodes as its primary item"
-  },
-  {
-   "id": "libavif-colors-animated-8bpc-audio",
-   "difference": "libavif reads 5 frames; the decoder delivers 1",
-   "ruling": "decision 1: an inter-coded track decodes as its primary item"
-  },
-  {
-   "id": "libavif-colors-animated-8bpc-depth-exif-xmp",
-   "difference": "libavif reads 5 frames; the decoder delivers 1",
-   "ruling": "decision 1: an inter-coded track decodes as its primary item"
-  },
-  {
-   "id": "libavif-colors-animated-8bpc",
-   "difference": "libavif reads 5 frames; the decoder delivers 1",
-   "ruling": "decision 1: an inter-coded track decodes as its primary item"
-  },
-  {
-   "id": "libavif-draw_points_idat_progressive",
-   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
-   "ruling": "D3: an operating point with more than one spatial layer"
-  },
-  {
-   "id": "libavif-draw_points_idat_progressive_metasize0",
-   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
-   "ruling": "D3: an operating point with more than one spatial layer"
-  },
-  {
    "id": "libavif-seine_sdr_gainmap_gammazero",
    "difference": "libavif refuses it (Invalid tone mapped image item, parse); the decoder decodes it",
    "ruling": "the primary item decodes"
@@ -821,26 +776,6 @@
    "id": "libavif-supported_gainmap_writer_version_with_extra_bytes",
    "difference": "libavif refuses it (Invalid tone mapped image item, parse); the decoder decodes it",
    "ruling": "the primary item decodes"
-  },
-  {
-   "id": "av1avif-Xiph-abandoned_filmgrain",
-   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
-   "ruling": "D3: an operating point with more than one spatial layer"
-  },
-  {
-   "id": "av1avif-Xiph-fruits_2layer_thumbsize",
-   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
-   "ruling": "D3: an operating point with more than one spatial layer"
-  },
-  {
-   "id": "av1avif-Xiph-tiger_3layer_1res",
-   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
-   "ruling": "D3: an operating point with more than one spatial layer"
-  },
-  {
-   "id": "av1avif-Xiph-tiger_3layer_3res",
-   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
-   "ruling": "D3: an operating point with more than one spatial layer"
   }
  ]
 }

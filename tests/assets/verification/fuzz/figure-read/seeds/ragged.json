@@ -1,0 +1,4 @@
+{ "dlender": 1, "views": { "metresPerDot": 0.01, "groundRow": 60 }, "paint": { "sheet": 512 },
+  "parts": [ { "name": "box", "shape": "loft", "columns": 16, "steps": 4, "rows": { "8": [-10, 10, -8, 8], "60": [-10, 10, -8, 8] },
+    "paint": [{ "kind": "strands", "light": "#A88068", "count": 30, "seed": 2, "rows": { "14": 0, "20": 1, "31": 1, "35": 0 }, "ragged": 1 },
+      { "kind": "strands", "dark": "#2E1E16", "along": { "0.6": 0, "0.8": 1 }, "ragged": 0.4 }] } ] }

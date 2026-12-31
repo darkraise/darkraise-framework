@@ -2,27 +2,15 @@ using Darkraise.Css.Values;
 
 namespace Darkraise.Css.Cascade;
 
-/// <summary>A longhand's cascaded value: a specified value, or a declaration whose <c>var()</c> is still to substitute.</summary>
-internal struct CascadeSlot
-{
-    internal CssValue? Value;
-    internal CascadeDeclaration? Pending;
-
-    internal readonly bool IsSet => Value is not null || Pending is not null;
-}
-
-/// <summary>What the cascade chose for one element: a slot per longhand, the user agent's slots (for <c>revert</c>) and the custom properties.</summary>
-internal sealed class CascadedValues
-{
-    internal CascadeSlot[] Slots { get; } = new CascadeSlot[CssProperties.Longhands.Count];
-
-    internal CascadeSlot[]? UserAgent { get; set; }
-
-    internal Dictionary<string, CascadeDeclaration>? Custom { get; set; }
-}
-
 /// <summary>The element-independent inputs of computed values.</summary>
-internal sealed record StyleEnvironment(CssMedia Media, double RootFontSize, double ExRatio, double ChRatio);
+internal sealed record StyleEnvironment(
+    CssMedia Media,
+    double RootFontSize,
+    double ExRatio,
+    double ChRatio,
+    Selectors.ISelectorMeter? Meter,
+    ContainerUnits? Containers = null
+);
 
 /// <summary>Turns cascaded values into computed values (CSS Cascade 5 §4.4): inheritance, relative units, keywords.</summary>
 internal static class StyleComputer
@@ -53,15 +41,65 @@ internal static class StyleComputer
     private static readonly CssProperty ColorScheme = CssProperties.Find("color-scheme")!;
     private static readonly CssProperty Display = CssProperties.Find("display")!;
     private static readonly CssProperty Position = CssProperties.Find("position")!;
+    private static readonly CssProperty Float = CssProperties.Find("float")!;
     private static readonly CssProperty ListStylePosition = CssProperties.Find("list-style-position")!;
     private static readonly CssProperty Opacity = CssProperties.Find("opacity")!;
     private static readonly CssProperty TextAlign = CssProperties.Find("text-align")!;
     private static readonly CssProperty OutlineWidth = CssProperties.Find("outline-width")!;
+    private static readonly CssProperty OutlineOffset = CssProperties.Find("outline-offset")!;
 
     private static readonly (CssProperty Width, CssProperty Style)[] Borders =
     [
         .. new[] { "top", "right", "bottom", "left" }.Select(side =>
             (CssProperties.Find($"border-{side}-width")!, CssProperties.Find($"border-{side}-style")!)
+        ),
+    ];
+
+    // What places and sizes an svg's shape where a rule or the style attribute sets it, in place of the shape's attributes.
+    internal static readonly CssProperty[] SvgPlacing =
+    [
+        .. "x y width height cx cy r rx ry transform transform-origin translate rotate scale"
+            .Split(' ')
+            .Select(name => CssProperties.Find(name)!),
+    ];
+
+    private static readonly CssProperty OverflowX = CssProperties.Find("overflow-x")!;
+    private static readonly CssProperty OverflowY = CssProperties.Find("overflow-y")!;
+    private static readonly CssProperty Appearance = CssProperties.Find("appearance")!;
+
+    // What a checkbox or radio button the user agent draws takes from no rule.
+    private static readonly CssProperty[] CheckEdges =
+    [
+        .. new[] { "top", "right", "bottom", "left" }.SelectMany(side =>
+            new[]
+            {
+                CssProperties.Find($"padding-{side}")!,
+                CssProperties.Find($"border-{side}-width")!,
+                CssProperties.Find($"border-{side}-style")!,
+                CssProperties.Find($"border-{side}-color")!,
+            }
+        ),
+        .. new[] { "top-left", "top-right", "bottom-right", "bottom-left" }.Select(corner =>
+            CssProperties.Find($"border-{corner}-radius")!
+        ),
+    ];
+
+    // What ends a form control's own frame where the page sets it, as in Chrome, whose list lacks background-repeat.
+    private static readonly CssProperty[] ControlFrame =
+    [
+        .. new[] { "top", "right", "bottom", "left" }.SelectMany(side =>
+            new[]
+            {
+                CssProperties.Find($"border-{side}-width")!,
+                CssProperties.Find($"border-{side}-style")!,
+                CssProperties.Find($"border-{side}-color")!,
+            }
+        ),
+        .. new[] { "top-left", "top-right", "bottom-right", "bottom-left" }.Select(corner =>
+            CssProperties.Find($"border-{corner}-radius")!
+        ),
+        .. new[] { "color", "image", "position-x", "position-y", "size", "origin", "attachment", "clip" }.Select(part =>
+            CssProperties.Find($"background-{part}")!
         ),
     ];
 
@@ -110,12 +148,19 @@ internal static class StyleComputer
             fontSize * environment.ChRatio,
             environment.Media.ViewportWidth,
             environment.Media.ViewportHeight
-        );
+        )
+        {
+            Meter = environment.Meter,
+            DevicePixelRatio = environment.Media.DevicePixelRatio,
+            Zoom = environment.Media.Zoom,
+            Containers = environment.Containers,
+        };
 
         values[ColorScheme.Id] = Inherit(specified, ColorScheme, parent) ?? specified[ColorScheme.Id]!;
         bool dark = UsesDark(values[ColorScheme.Id], environment.Media);
         CssColor parentColor = parent?.Color ?? CssColor.Black;
         CssValue colorValue = Inherit(specified, ColorProperty, parent) ?? specified[ColorProperty.Id]!;
+        environment.Meter?.Step((colorValue as CssColorValue)?.Size ?? 0);
         CssColor color = colorValue is CssColorValue c ? c.Resolve(parentColor, dark) : parentColor;
         values[ColorProperty.Id] = new CssAbsoluteColor(color);
 
@@ -127,10 +172,21 @@ internal static class StyleComputer
             values[id] = Inherit(specified, property, parent) ?? ComputeValue(property, specified[id]!, parent, lengths, dark);
         }
 
-        FixBorderWidths(values);
+        AdjustControl(values, cascaded, lengths, dark);
+        FixBorderWidths(values, environment.Media.DevicePixelRatio);
+        (values[OverflowX.Id], values[OverflowY.Id]) = values[Display.Id] is CssKeyword { Name: "table" or "inline-table" }
+            ? TableOverflow(values[OverflowX.Id], values[OverflowY.Id])
+            : (
+                BesideOverflow(values[OverflowX.Id], values[OverflowY.Id]),
+                BesideOverflow(values[OverflowY.Id], values[OverflowX.Id])
+            );
         bool originallyInline =
             values[Display.Id] is CssKeyword { Name: var original } && original.StartsWith("inline", StringComparison.Ordinal);
-        values[Display.Id] = Blockify(values[Display.Id], values[Position.Id], parent, isRoot);
+        bool isPositioned = values[Position.Id] is CssKeyword { Name: "absolute" or "fixed" };
+        if (isPositioned)
+            values[Float.Id] = Float.Initial;
+        bool isTakenOut = isPositioned || values[Float.Id] is not CssKeyword { Name: "none" };
+        values[Display.Id] = Blockify(values[Display.Id], isTakenOut, parent, isRoot);
         // Chrome computes an outside marker as an inline block.
         if (pseudo == Selectors.CssPseudoElement.Marker && values[ListStylePosition.Id] is CssKeyword { Name: "outside" })
             values[Display.Id] = CssKeyword.Of("inline-block");
@@ -141,6 +197,10 @@ internal static class StyleComputer
             CssKeyword { Name: "contents" } => parent?.BlockifiesChildren == true,
             _ => false,
         };
+        int declared = 0;
+        for (int i = 0; i < SvgPlacing.Length; i++)
+            if (cascaded.Slots[SvgPlacing[i].Id].IsSet)
+                declared |= 1 << i;
         return new ComputedStyle(
             values,
             custom,
@@ -152,7 +212,61 @@ internal static class StyleComputer
             lengths,
             blockifiesChildren,
             originallyInline
-        );
+        )
+        {
+            DeclaredPlacing = declared,
+            KeepsControlFrame = KeepsControlFrame(values, cascaded),
+            CustomBytes = variables.TableBytes,
+            ValueBytes = OwnBytes(values, cascaded, parent, out List<CssValue>? large),
+            LargeValues = large ?? [],
+            LargeCustomValues = variables.LargeValues,
+        };
+    }
+
+    // As in Chrome, a table hides what overflows if both axes do, clips it on either one, and never scrolls it.
+    private static (CssValue X, CssValue Y) TableOverflow(CssValue x, CssValue y) =>
+        (x, y)
+            is
+                (CssKeyword { Name: "hidden" }, CssKeyword { Name: "hidden" })
+                or
+                (CssKeyword { Name: "visible" or "clip" }, CssKeyword { Name: "visible" or "clip" })
+            ? (x, y)
+            : (CssKeyword.Of("visible"), CssKeyword.Of("visible"));
+
+    // CSS Overflow 3 §3.1: an axis cannot show or merely clip what overflows while the other one can scroll.
+    private static CssValue BesideOverflow(CssValue value, CssValue other) =>
+        (value, other) switch
+        {
+            (_, CssKeyword { Name: "visible" or "clip" }) => value,
+            (CssKeyword { Name: "visible" }, _) => CssKeyword.Of("auto"),
+            (CssKeyword { Name: "clip" }, _) => CssKeyword.Of("hidden"),
+            _ => value,
+        };
+
+    // What the values take that neither the parent, nor a sheet's rule, nor a property's initial value holds. The large
+    // ones of an attribute, whose declarations other elements may share, are listed instead.
+    private static long OwnBytes(CssValue[] values, CascadedValues cascaded, ComputedStyle? parent, out List<CssValue>? large)
+    {
+        large = null;
+        long bytes = 0;
+        for (int id = 0; id < values.Length; id++)
+        {
+            CssValue value = values[id];
+            CascadeSlot slot = cascaded.Slots[id];
+            bool declared = ReferenceEquals(value, slot.Value);
+            if (
+                ReferenceEquals(value, InitialValues[id])
+                || ReferenceEquals(value, parent?.Get(CssProperties.Longhands[id]))
+                || (declared && !slot.IsAttribute)
+            )
+                continue;
+            long size = CssMemory.Of(value);
+            if (declared && size > CssMemory.Shared)
+                (large ??= []).Add(value);
+            else
+                bytes += size;
+        }
+        return bytes;
     }
 
     // The specified value: the cascaded value with var() substituted, or the defaulting keyword (CSS Cascade 5 §7).
@@ -164,12 +278,9 @@ internal static class StyleComputer
         CssIssueLog issues
     )
     {
-        CascadeSlot slot = cascaded.Slots[id];
-        CssValue? value = Resolve(slot, id, variables, ref substituted, issues);
-        if (value is CssKeyword { Name: "revert" or "revert-layer" })
-            value = cascaded.UserAgent is { } ua ? Resolve(ua[id], id, variables, ref substituted, issues) : null;
+        CssValue? value = cascaded.Resolve(id, variables, ref substituted, issues);
         CssProperty property = CssProperties.Longhands[id];
-        if (value is null || value is CssKeyword { Name: "unset" or "revert" or "revert-layer" })
+        if (value is null or CssKeyword { Name: "unset" })
             return property.Inherited ? CssKeyword.Of("inherit") : InitialValues[id];
         if (value is CssKeyword { Name: "initial" })
             return InitialValues[id];
@@ -192,7 +303,7 @@ internal static class StyleComputer
         {
             variables.ClearFailure();
             IReadOnlyList<CssComponentValue>? tokens = variables.Substitute(pending.Raw);
-            parsed = tokens is null ? null : CssDeclarationParser.Parse(pending.Name, tokens);
+            parsed = tokens is null ? null : CssDeclarationParser.Parse(pending.Name, tokens, pending.Location.Source);
             if (parsed is not { Status: CssDeclarationStatus.Valid })
             {
                 parsed = null;
@@ -206,6 +317,8 @@ internal static class StyleComputer
         }
         if (parsed is null)
             return CssKeyword.Of("unset");
+        if (id < parsed.Values.Count && parsed.Values[id].Property.Id == id)
+            return parsed.Values[id].Value;
         foreach (CssPropertyValue value in parsed.Values)
             if (value.Property.Id == id)
                 return value.Value;
@@ -271,7 +384,11 @@ internal static class StyleComputer
                     parentSize * environment.ChRatio,
                     environment.Media.ViewportWidth,
                     environment.Media.ViewportHeight
-                );
+                )
+                {
+                    Meter = environment.Meter,
+                    Containers = environment.Containers,
+                };
                 return (Math.Max(0, numeric.Resolve(context, parentSize)), -1, 1);
             default:
                 return Relative(1);
@@ -351,31 +468,68 @@ internal static class StyleComputer
             _ => 3,
         };
 
-    // A border whose style draws nothing has no width; a width snaps to whole device pixels, a
-    // thinner one than a pixel rounding up to one (CSS Values 4 §6.1.3, as Chrome computes it).
-    private static void FixBorderWidths(CssValue[] values)
+    // What a page's rules do not change on a form control, one whose user agent rules give it an appearance, while it
+    // keeps one (Chrome's LayoutTheme): it is a block or an inline block, a checkbox or radio button has no padding or
+    // border, and a drop-down select keeps the normal line height, as a button input does while it has the user agent's frame.
+    private static void AdjustControl(CssValue[] values, CascadedValues cascaded, in CssLengthContext lengths, bool dark)
+    {
+        string used = (values[Appearance.Id] as CssKeyword)?.Name ?? "none";
+        if (used.StartsWith("-internal-", StringComparison.Ordinal))
+            values[Appearance.Id] = CssKeyword.Of("auto");
+        if (used == "none" || cascaded.UserAgent?[Appearance.Id].Value is not CssKeyword { Name: not "none" } control)
+            return;
+        if (values[Display.Id] is CssKeyword { Name: var display })
+            values[Display.Id] = display switch
+            {
+                "list-item" or "table" => CssKeyword.Of("block"),
+                "inline" or "inline-table" => CssKeyword.Of("inline-block"),
+                _ when display.StartsWith("table-", StringComparison.Ordinal) => CssKeyword.Of("inline-block"),
+                _ => values[Display.Id],
+            };
+        if (control.Name == "-internal-line" || control.Name == "-internal-button" && KeepsControlFrame(values, cascaded))
+            values[LineHeight.Id] = InitialValues[LineHeight.Id];
+        if (control.Name == "-internal-check")
+            foreach (CssProperty property in CheckEdges)
+                values[property.Id] = Absolutize(InitialValues[property.Id], lengths, dark);
+    }
+
+    private static bool KeepsControlFrame(CssValue[] values, CascadedValues cascaded) =>
+        cascaded.UserAgent?[Appearance.Id].Value is CssKeyword { Name: not "none" }
+        && values[Appearance.Id] is not CssKeyword { Name: "none" }
+        && Array.TrueForAll(ControlFrame, property => !cascaded.IsAuthorSet(property.Id));
+
+    // A border whose style draws nothing has no width; a width, and an outline's distance on either side of the edge, is
+    // rounded down to whole device pixels, less than a pixel rounding up to one (CSS Values 4 §6.1.3, as Chrome computes it).
+    private static void FixBorderWidths(CssValue[] values, double devicePixelRatio)
     {
         foreach ((CssProperty width, CssProperty style) in Borders)
-            values[width.Id] = Snap(values[width.Id], values[style.Id] is CssKeyword { Name: "none" or "hidden" });
+            values[width.Id] = Snap(
+                values[width.Id],
+                values[style.Id] is CssKeyword { Name: "none" or "hidden" },
+                devicePixelRatio
+            );
         // Chrome keeps an outline's width when its style is none.
-        values[OutlineWidth.Id] = Snap(values[OutlineWidth.Id], none: false);
+        values[OutlineWidth.Id] = Snap(values[OutlineWidth.Id], none: false, devicePixelRatio);
+        values[OutlineOffset.Id] = Snap(values[OutlineOffset.Id], none: false, devicePixelRatio);
     }
 
-    private static CssNumericLiteral Snap(CssValue width, bool none)
+    private static CssNumericLiteral Snap(CssValue length, bool none, double devicePixelRatio)
     {
-        double value = width is CssNumericLiteral literal ? literal.Value : 0;
-        if (none || value <= 0)
+        double value = length is CssNumericLiteral literal ? literal.Value : 0;
+        if (none || value == 0)
             return CssNumeric.Zero;
-        return CssNumeric.Px(value < 1 ? 1 : Math.Floor(value));
+        // The decimals drop what multiplying leaves below a whole number: 20 px at 1.15 are 22.999999999999996.
+        double pixels = Math.Max(1, Math.Floor(Math.Round(Math.Abs(value) * devicePixelRatio, 6)));
+        return CssNumeric.Px(Math.CopySign(pixels, value) / devicePixelRatio);
     }
 
-    // CSS Display §2.7: the root, absolutely positioned boxes and flex and grid items are block-level; a child of a
+    // CSS Display §2.7: the root, absolutely positioned boxes, floats and flex and grid items are block-level; a child of a
     // display: contents element is an item of the box its parent's children join.
-    private static CssValue Blockify(CssValue display, CssValue position, ComputedStyle? parent, bool isRoot)
+    private static CssValue Blockify(CssValue display, bool isTakenOut, ComputedStyle? parent, bool isRoot)
     {
         if (display is not CssKeyword { Name: var name } || name == "none")
             return display;
-        bool blockify = isRoot || position is CssKeyword { Name: "absolute" or "fixed" } || parent?.BlockifiesChildren == true;
+        bool blockify = isRoot || isTakenOut || parent?.BlockifiesChildren == true;
         if (!blockify || (name == "contents" && !isRoot))
             return display;
         string block = name switch
@@ -407,9 +561,11 @@ internal static class StyleComputer
             case CssNumeric numeric:
                 return Absolutize(numeric, lengths);
             case CssColorValue color:
+                lengths.Meter?.Step(color.Size);
                 return ComputeColor(color, dark);
             case CssValueList list:
             {
+                lengths.Meter?.Step(list.Items.Count);
                 CssValue[]? items = null;
                 for (int i = 0; i < list.Items.Count; i++)
                 {
@@ -425,6 +581,7 @@ internal static class StyleComputer
                 return arguments.SequenceEqual(function.Arguments) ? function : new CssFunctionValue(function.Name, arguments);
             }
             case CssShadow shadow:
+                lengths.Meter?.Step(shadow.Color.Size);
                 return new CssShadow(
                     Absolutize(shadow.OffsetX, lengths),
                     Absolutize(shadow.OffsetY, lengths),
@@ -433,6 +590,9 @@ internal static class StyleComputer
                     ComputeColor(shadow.Color, dark),
                     shadow.Inset
                 );
+            case CssGradient gradient:
+                lengths.Containers?.Read(gradient, lengths);
+                return gradient;
             case CssPosition position:
                 return new CssPosition(Absolutize(position.X, lengths), Absolutize(position.Y, lengths));
             default:
@@ -457,10 +617,12 @@ internal static class StyleComputer
             case { HasPercent: false, Kind: CssNumericKind.Number }:
                 return CssNumeric.Number(numeric.Resolve(lengths, 0));
             case CssNumericSum sum:
+                lengths.Meter?.Step(sum.Terms.Count);
                 return new CssNumericSum([.. sum.Terms.Select(t => Absolutize(t, lengths))], sum.Kind);
             case CssNumericProduct product:
                 return new CssNumericProduct(Absolutize(product.Term, lengths), product.Factor);
             case CssNumericMinMax minMax:
+                lengths.Meter?.Step(minMax.Arguments.Count);
                 return new CssNumericMinMax(minMax.IsMax, [.. minMax.Arguments.Select(a => Absolutize(a, lengths))], minMax.Kind);
             case CssNumericClamp clamp:
                 return new CssNumericClamp(
@@ -488,6 +650,7 @@ internal static class StyleComputer
             CssAbsoluteColor => color,
             CssCurrentColor => color,
             CssColorMix mix when NeedsCurrentColor(mix) => color,
+            CssLightDark scheme => ComputeColor(scheme.Of(dark), dark),
             _ => new CssAbsoluteColor(color.Resolve(CssColor.Black, dark)),
         };
 
@@ -496,6 +659,7 @@ internal static class StyleComputer
         {
             CssCurrentColor => true,
             CssColorMix mix => NeedsCurrentColor(mix.First) || NeedsCurrentColor(mix.Second),
+            CssLightDark scheme => NeedsCurrentColor(scheme.Light) || NeedsCurrentColor(scheme.Dark),
             _ => false,
         };
 }

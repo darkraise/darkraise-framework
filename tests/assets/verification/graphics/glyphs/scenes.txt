@@ -1,0 +1,16 @@
+truetype-9 truetype/noto-sans-regular.ttf 9 70 597 81 13 - 36,37,38,39,40,41,42,43,44,45
+truetype-13 truetype/noto-sans-regular.ttf 13 147 853 117 19 - 36,37,38,39,40,41,42,43,44,45
+truetype-32 truetype/noto-sans-regular.ttf 32 95 2069 288 48 - 36,37,38,39,40,41,42,43,44,45
+truetype-120 truetype/noto-sans-regular.ttf 120 33 7701 340 180 - 68,69,70,71
+cff-9 cff/noto-sans-regular.otf 9 70 597 81 13 - 36,37,38,39,40,41,42,43,44,45
+cff-13 cff/noto-sans-regular.otf 13 147 853 117 19 - 36,37,38,39,40,41,42,43,44,45
+cff-32 cff/noto-sans-regular.otf 32 95 2069 288 48 - 36,37,38,39,40,41,42,43,44,45
+cff-120 cff/noto-sans-regular.otf 120 33 7701 340 180 - 68,69,70,71
+variable-9 variable/roboto-flex.ttf 9 70 597 81 13 wght=780 36,37,38,39,40,41,42,43,44,45
+variable-13 variable/roboto-flex.ttf 13 147 853 117 19 wght=780 36,37,38,39,40,41,42,43,44,45
+variable-32 variable/roboto-flex.ttf 32 95 2069 288 48 wght=780 36,37,38,39,40,41,42,43,44,45
+variable-120 variable/roboto-flex.ttf 120 33 7701 340 180 wght=780 68,69,70,71
+cff2-9 cff2/darkraise-test-jp-vf.otf 9 70 597 81 13 wght=700 36,37,38,39,40,41,42,43,44,45
+cff2-13 cff2/darkraise-test-jp-vf.otf 13 147 853 117 19 wght=700 36,37,38,39,40,41,42,43,44,45
+cff2-32 cff2/darkraise-test-jp-vf.otf 32 95 2069 288 48 wght=700 36,37,38,39,40,41,42,43,44,45
+cff2-120 cff2/darkraise-test-jp-vf.otf 120 33 7701 340 180 wght=700 68,69,70,71

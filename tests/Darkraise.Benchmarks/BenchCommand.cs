@@ -131,6 +131,9 @@ internal static class BenchCommand
         new(PostgresOrmRows.PageId, PostgresOrmRows.PageAsync, TakesOptions: true),
         new(PostgresOrmRows.ProjectionId, PostgresOrmRows.ProjectionAsync, TakesOptions: true),
         new(PostgresOrmRows.InsertId, PostgresOrmRows.InsertAsync, TakesOptions: true),
+        new(PostgresOrmRows.UpdateId, PostgresOrmRows.UpdateAsync, TakesOptions: true),
+        new(PostgresOrmRows.ProjectionWideId, PostgresOrmRows.ProjectionWideAsync, TakesOptions: true),
+        new(PostgresOrmRows.BlobId, PostgresOrmRows.BlobAsync, TakesOptions: true),
         new(MySqlOrmRows.ColdStartId, MySqlOrmRows.ColdStartAsync, TakesOptions: true),
         new(MySqlOrmRows.ByKeyId, MySqlOrmRows.ByKeyAsync, TakesOptions: true),
         new(MySqlOrmRows.ListId, MySqlOrmRows.ListAsync, TakesOptions: true),
@@ -138,6 +141,9 @@ internal static class BenchCommand
         new(MySqlOrmRows.PageId, MySqlOrmRows.PageAsync, TakesOptions: true),
         new(MySqlOrmRows.ProjectionId, MySqlOrmRows.ProjectionAsync, TakesOptions: true),
         new(MySqlOrmRows.InsertId, MySqlOrmRows.InsertAsync, TakesOptions: true),
+        new(MySqlOrmRows.UpdateId, MySqlOrmRows.UpdateAsync, TakesOptions: true),
+        new(MySqlOrmRows.ProjectionWideId, MySqlOrmRows.ProjectionWideAsync, TakesOptions: true),
+        new(MySqlOrmRows.BlobId, MySqlOrmRows.BlobAsync, TakesOptions: true),
         new(SqlServerOrmRows.ColdStartId, SqlServerOrmRows.ColdStartAsync, TakesOptions: true),
         new(SqlServerOrmRows.ByKeyId, SqlServerOrmRows.ByKeyAsync, TakesOptions: true),
         new(SqlServerOrmRows.ListId, SqlServerOrmRows.ListAsync, TakesOptions: true),
@@ -145,6 +151,20 @@ internal static class BenchCommand
         new(SqlServerOrmRows.PageId, SqlServerOrmRows.PageAsync, TakesOptions: true),
         new(SqlServerOrmRows.ProjectionId, SqlServerOrmRows.ProjectionAsync, TakesOptions: true),
         new(SqlServerOrmRows.InsertId, SqlServerOrmRows.InsertAsync, TakesOptions: true),
+        new(SqlServerOrmRows.UpdateId, SqlServerOrmRows.UpdateAsync, TakesOptions: true),
+        new(SqlServerOrmRows.ProjectionWideId, SqlServerOrmRows.ProjectionWideAsync, TakesOptions: true),
+        new(SqlServerOrmRows.BlobId, SqlServerOrmRows.BlobAsync, TakesOptions: true),
+        new(RemoteRows.ConnectEd25519Id, RemoteRows.ConnectAsync, TakesOptions: true),
+        new(RemoteRows.ConnectMlKemId, RemoteRows.ConnectAsync, TakesOptions: true),
+        new(RemoteRows.DownloadAes256GcmId, RemoteRows.DownloadAsync, TakesOptions: true),
+        new(RemoteRows.UploadAes256GcmId, RemoteRows.UploadAsync, TakesOptions: true),
+        new(RemoteRows.DownloadChaCha20Id, RemoteRows.DownloadAsync, TakesOptions: true),
+        new(RemoteRows.UploadChaCha20Id, RemoteRows.UploadAsync, TakesOptions: true),
+        new(RemoteRows.KeystrokeId, RemoteRows.KeystrokeAsync, TakesOptions: true),
+        new(RemoteRows.ChannelsId, RemoteRows.ChannelsAsync, TakesOptions: true),
+        new(RemoteRows.RekeyCurve25519Id, RemoteRows.RekeyAsync, TakesOptions: true),
+        new(RemoteRows.RekeyMlKemId, RemoteRows.RekeyAsync, TakesOptions: true),
+        new(RemoteRows.RekeyNistP256Id, RemoteRows.RekeyAsync, TakesOptions: true),
     ];
 
     private static BenchRow Jbig2(string id, Jbig2InputKind kind) =>
@@ -373,13 +393,12 @@ internal static class BenchCommand
             json.WriteStartObject();
             json.WriteString("row", row);
             json.WriteString("side", "managed");
-            json.WriteStartArray("passesMs");
-            foreach (double pass in result.PassesMs)
+            WriteTimes(json, "passesMs", result.PassesMs);
+            if (result.WarmupMs is not null)
             {
-                json.WriteNumberValue(pass);
+                WriteTimes(json, "warmupMs", result.WarmupMs);
             }
 
-            json.WriteEndArray();
             json.WriteString("checksum", result.Checksum);
             if (result.BytesOut is null)
             {
@@ -401,6 +420,11 @@ internal static class BenchCommand
                 json.WriteNumber("allocBytesPerOp", alloc);
             }
 
+            if (result.CpuSecondsPerPass is double cpu)
+            {
+                json.WriteNumber("cpuSecondsPerPass", cpu);
+            }
+
             json.WriteString("runtime", RuntimeInformation.FrameworkDescription);
             json.WriteBoolean("aot", System.Runtime.JitInfo.GetCompiledMethodCount() == 0);
             json.WriteStartObject("simd");
@@ -411,6 +435,17 @@ internal static class BenchCommand
         }
 
         return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
+    }
+
+    private static void WriteTimes(Utf8JsonWriter json, string name, double[] times)
+    {
+        json.WriteStartArray(name);
+        foreach (double time in times)
+        {
+            json.WriteNumberValue(time);
+        }
+
+        json.WriteEndArray();
     }
 }
 

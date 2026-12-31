@@ -35,6 +35,17 @@ internal sealed class ScrollableOverflow
         return measure._initial is { } initial ? area.Union(initial) : area;
     }
 
+    // The scrollable size of one box that is no scroll container, as scrollWidth and scrollHeight read it.
+    internal static (float Width, float Height) SizeOf(LayoutBox box)
+    {
+        var measure = new ScrollableOverflow();
+        LayoutRect? content = box.ChildrenInline ? measure.Inline(box.Children, 0, 0) : measure.Children(box.Children, 0, 0);
+        if (measure._pending.Remove(box, out LayoutRect waiting))
+            content = Join(content, waiting);
+        SetScrollSize(box, 0, 0, content);
+        return (box.ScrollWidth, box.ScrollHeight);
+    }
+
     private static LayoutRect? Join(LayoutRect? a, LayoutRect b) => a is { } r ? r.Union(b) : b;
 
     // A block or atomic box whose flow container's border box is at (originX, originY): its border box, and its
@@ -135,9 +146,15 @@ internal sealed class ScrollableOverflow
             );
         if (content is { } overflow)
             area = area.Union(overflow);
-        box.ScrollWidth = Math.Max(padding.Width, area.Right - padding.X);
-        box.ScrollHeight = Math.Max(padding.Height, area.Bottom - padding.Y);
+        double ratio = box.Style.Lengths.DevicePixelRatio;
+        box.ScrollWidth = Length(padding.Width, area.Right - padding.X, ratio);
+        box.ScrollHeight = Length(padding.Height, area.Bottom - padding.Y, ratio);
     }
+
+    // The scrollable length of a view whose content ends at an edge. Both are sums of floats: less than half of 1/64 device
+    // pixel, the smallest length there is, is no overflow.
+    internal static float Length(float view, float edge, double devicePixelRatio) =>
+        (edge - view) * devicePixelRatio < 1 / 128.0 ? view : edge;
 
     // The in-flow children's margin boxes, or the lines, of a box at (x, y).
     private static LayoutRect? InFlowBounds(LayoutBox box, float x, float y)
@@ -148,6 +165,10 @@ internal sealed class ScrollableOverflow
             foreach (LineBox line in box.Lines ?? [])
                 if (line.Height > 0 || line.ContentWidth > 0)
                     result = Join(result, new LayoutRect(x + line.Left, y + line.Top, line.ContentWidth, line.Height));
+            if (box.Inline is { HasFloats: true } content)
+                foreach (InlineItem item in content.Items)
+                    if (item.Kind == InlineItemKind.Float)
+                        result = Join(result, MarginBox(item.Box, item.Box.Margin.Right, x, y));
             return result;
         }
         foreach (LayoutBox child in box.Children)
@@ -156,16 +177,16 @@ internal sealed class ScrollableOverflow
                 continue;
             // An over-constrained box's end margin counts as specified, not as the used value that fills the line.
             float marginRight = child.IsAnonymous ? 0 : child.Style.Margin(1, box.ContentWidth) ?? child.Margin.Right;
-            result = Join(
-                result,
-                new LayoutRect(
-                    x + child.X - child.Margin.Left,
-                    y + child.Y - child.Margin.Top,
-                    child.Width + child.Margin.Left + marginRight,
-                    child.Height + child.Margin.Vertical
-                )
-            );
+            result = Join(result, MarginBox(child, marginRight, x, y));
         }
         return result;
     }
+
+    private static LayoutRect MarginBox(LayoutBox child, float marginRight, float x, float y) =>
+        new(
+            x + child.X - child.Margin.Left,
+            y + child.Y - child.Margin.Top,
+            child.Width + child.Margin.Left + marginRight,
+            child.Height + child.Margin.Vertical
+        );
 }

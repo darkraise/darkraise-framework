@@ -105,7 +105,7 @@ public sealed class SvgDocumentTests
     }
 
     [Fact]
-    public void AnEntityOfTheDocumentType_IsNeverExpanded()
+    public void EntitiesThatGrowWithoutEnd_FailTheDocument()
     {
         string bomb = """
             <?xml version="1.0"?>
@@ -120,6 +120,44 @@ public sealed class SvgDocumentTests
 
         Assert.Throws<MalformedFileException>(() => Read(bomb));
     }
+
+    [Fact]
+    public void AnEntityTheDocumentDefines_StandsForItsText()
+    {
+        SvgDocumentInfo info = Read(
+            """
+            <!DOCTYPE svg [ <!ENTITY size "30"> <!ENTITY ns "http://www.w3.org/2000/svg"> ]>
+            <svg xmlns="&ns;" width="&size;" height="&size;0"/>
+            """
+        );
+
+        Assert.Equal((30, 300), (info.Width, info.Height));
+    }
+
+    [Fact]
+    public void AnEntityInAFile_IsNotRead()
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, "<rect/>");
+            string document =
+                $"<!DOCTYPE svg [ <!ENTITY a SYSTEM \"{new Uri(path)}\"> ]><svg xmlns=\"http://www.w3.org/2000/svg\">&a;</svg>";
+
+            Assert.Throws<MalformedFileException>(() => Read(document));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Theory]
+    [InlineData("<!DOCTYPE svg SYSTEM \"file:///none.dtd\">")]
+    [InlineData("<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\">")]
+    [InlineData("<!DOCTYPE svg [ <!ENTITY % a SYSTEM \"file:///none.dtd\"> %a; ]>")]
+    public void ADocumentTypeInAFile_IsPassedOver(string type) =>
+        Assert.Equal(["svg", "g"], Read(type + "<svg xmlns=\"http://www.w3.org/2000/svg\"><g/></svg>").ElementNames);
 
     [Theory]
     [InlineData("")]

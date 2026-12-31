@@ -2306,8 +2306,8 @@ public sealed class ServingPipelineAcceptanceTests
     {
         string root = RepositoryRoot();
         string avif = Path.Combine(root, "src/Darkraise/Imaging/Codecs/Avif");
-        // Files that are first-party designs: the codec facade, its options, the matrix, the push session and the
-        // picture record.
+        // Files that are first-party designs: the codec facade, its options, the matrix, the push session, the picture
+        // record, and what decoding of video adds without dav1d's text.
         string[] firstParty =
         [
             "Av1Picture.cs",
@@ -2316,6 +2316,10 @@ public sealed class ServingPipelineAcceptanceTests
             "AvifEncoderOptions.cs",
             "AvifMatrix.cs",
             "AvifPushSession.cs",
+            "Av1Rows.cs",
+            "DecodedFrame.cs",
+            "InterModes.cs",
+            "MotionVector.cs",
         ];
         var problems = new List<string>();
         int ported = 0;
@@ -2334,9 +2338,10 @@ public sealed class ServingPipelineAcceptanceTests
             bool names = head.Any(h =>
                 h.StartsWith("// Version: libaom 3.14.1", StringComparison.Ordinal)
                 || h.StartsWith("// Version: libavif 1.4.2", StringComparison.Ordinal)
+                || h.StartsWith("// Version: dav1d 1.5.1", StringComparison.Ordinal)
             );
             if (!names)
-                problems.Add($"{name}: header does not name libaom 3.14.1 or libavif 1.4.2");
+                problems.Add($"{name}: header does not name libaom 3.14.1, libavif 1.4.2 or dav1d 1.5.1");
         }
         Assert.True(problems.Count == 0, string.Join("; ", problems));
         Assert.True(ported >= 40, $"{ported} headed files");

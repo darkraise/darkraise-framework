@@ -16,11 +16,16 @@ public sealed class ModuleGuardTests
     private const string JxlStage = "a JPEG XL decoder stage: JpegXlChecks' decodes run it end to end";
     private const string RawStage = "a stage of the camera raw decoder: RawChecks' decodes run it end to end";
     private const string JxlEncoderStage = "a JPEG XL encoder stage: JpegXlEncodeChecks' encodes run it end to end";
+    private const string NativeTests = "its tests run natively in darkraise-core-tests";
 
     private static readonly Dictionary<string, string> Allowlist = new()
     {
         ["Data"] = "the data module's own app",
         ["Jobs/Storage/Database"] = "the data module's own app",
+        ["Remote/Connections"] = NativeTests,
+        ["Remote/Sftp"] = NativeTests,
+        ["Remote/Ssh"] = NativeTests,
+        ["Remote/Telnet"] = NativeTests,
         ["Imaging/Codecs/Avif/Av1/Bitstream"] = Av1Stage,
         ["Imaging/Codecs/Avif/Av1/Coefficients"] = Av1Stage,
         ["Imaging/Codecs/Avif/Av1/Entropy"] = Av1Stage,
@@ -34,6 +39,7 @@ public sealed class ModuleGuardTests
         ["Imaging/Codecs/Heic/Hevc/Bitstream"] = HevcStage,
         ["Imaging/Codecs/Heic/Hevc/Entropy"] = HevcStage,
         ["Imaging/Codecs/Heic/Hevc/Filters"] = HevcStage,
+        ["Imaging/Codecs/Heic/Hevc/Inter"] = "the motion of HEVC as video: the native check Video/Hevc decodes through it",
         ["Imaging/Codecs/Heic/Hevc/Intra"] = HevcStage,
         ["Imaging/Codecs/Heic/Hevc/Syntax"] = HevcStage,
         ["Imaging/Codecs/Heic/Hevc/Transform"] = HevcStage,
@@ -73,6 +79,8 @@ public sealed class ModuleGuardTests
             "Imaging/Formats/Raw",
             "Imaging/Pixels",
             "Imaging",
+            "Remote",
+            "Remote/Cryptography",
         ];
         Assert.All(expected, folder => Assert.Contains(folder, folders));
     }

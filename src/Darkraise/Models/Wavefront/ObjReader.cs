@@ -40,7 +40,7 @@ public sealed class ObjReader : IModelReader
         private readonly CancellationToken _cancellationToken;
         private readonly ModelBudget _budget;
         private readonly ObjMaterials _materials;
-        private readonly List<ModelLoadNote> _notes = [];
+        private readonly ModelNotes _notes = new();
         private readonly List<Vector3> _positions = [];
         private readonly List<Vector4> _colours = [];
         private readonly List<Vector2> _texCoords = [];
@@ -96,7 +96,7 @@ public sealed class ObjReader : IModelReader
             return Build();
         }
 
-        private void Note(ModelLoadNoteKind kind, string message) => _notes.Add(new ModelLoadNote(kind, message));
+        private void Note(ModelLoadNoteKind kind, string message) => _notes.Add(kind, message);
 
         private void NoteOnce(ref bool noted, string message)
         {
@@ -130,17 +130,14 @@ public sealed class ObjReader : IModelReader
         {
             if (names.Length == 0 || _materials.Load(names, _cancellationToken))
                 return;
-            string[] parts = names.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length == 1)
+            // One after another and never all at once: the line may be as long as the file.
+            foreach (Range range in names.AsSpan().SplitAny(' ', '\t'))
             {
-                Note(ModelLoadNoteKind.MissingFile, $"The material library '{names}' was not found.");
-                return;
-            }
-
-            foreach (string part in parts)
-            {
-                if (!_materials.Load(part, _cancellationToken))
-                    Note(ModelLoadNoteKind.MissingFile, $"The material library '{part}' was not found.");
+                _cancellationToken.ThrowIfCancellationRequested();
+                string part = names[range];
+                // One that is the whole line was looked for above.
+                if (part.Length > 0 && (part.Length == names.Length || !_materials.Load(part, _cancellationToken)))
+                    Note(ModelLoadNoteKind.MissingFile, $"The material library '{ModelNotes.Short(part)}' was not found.");
             }
         }
 
@@ -251,7 +248,7 @@ public sealed class ObjReader : IModelReader
                         .Select(image => new ModelTexture(image, TextureSampler.Default)),
                 ],
                 Images = [.. _materials.Images],
-                Report = _notes.Count == 0 ? ModelLoadReport.Empty : new ModelLoadReport([.. _notes]),
+                Report = _notes.Report,
             };
         }
 

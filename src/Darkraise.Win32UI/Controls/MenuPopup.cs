@@ -11,7 +11,12 @@ using Darkraise.Win32UI.Theming;
 /// Shared popup window used by both Menu (dropdown) and ContextMenu.
 /// Renders menu items vertically with icon area, text, shortcut, and sub-popup support.
 /// </summary>
-internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, IScaleVolatilePopup
+internal partial class MenuPopup
+    : Control,
+        IKeyboardNavigableOverlay,
+        IOverlayHost,
+        IScaleVolatilePopup,
+        Automation.Providers.IAutomationFragmentSource
 {
     /// <summary>
     /// A self-painting leaf overlay: it clears its popup window to <c>SurfaceOverlay</c> and paints
@@ -367,6 +372,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     /// </summary>
     public void CloseAll()
     {
+        HideItemTooltip();
         if (_parent is null)
         {
             _scrollbarPress = null;
@@ -410,6 +416,8 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
 
     private void Teardown()
     {
+        HideItemTooltip();
+        _lastMove = null;
         StopAnim();
         CancelSubmenuDwell();
         _leaving = false;
@@ -436,6 +444,8 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     {
         if (_leaving || Handle != IntPtr.Zero || _d2dManager is not null)
             Teardown();
+        _itemTooltip?.Dispose();
+        _itemTooltip = null;
         base.OnDisposing();
     }
 
@@ -626,7 +636,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
             case NativeConstants.WM_MOUSEMOVE:
                 if (_parent is null)
                 {
-                    if (!RootDragScrollbar())
+                    if (PointerMoved() && !RootDragScrollbar())
                         RouteMove();
                     return IntPtr.Zero;
                 }
@@ -781,6 +791,19 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
                 result = (p, DpiUtil.ToLogical(screenX - r.Left, p._dpiScale), DpiUtil.ToLogical(screenY - r.Top, p._dpiScale));
         }
         return result;
+    }
+
+    private (int X, int Y)? _lastMove;
+
+    /// <summary>False for a WM_MOUSEMOVE at the place the last one came from: Windows sends one whenever a window over
+    /// the pointer opens or goes, such as an item's tooltip, and it must not take the highlight back from the keys.</summary>
+    private bool PointerMoved()
+    {
+        InputState.GetCursorPos(out var pt);
+        if (_lastMove == (pt.X, pt.Y))
+            return false;
+        _lastMove = (pt.X, pt.Y);
+        return true;
     }
 
     private void RouteMove()
@@ -974,6 +997,21 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     /// dialog closed. The popup HWND may be torn down inside that loop while the caller is still on the
     /// stack; nothing after Execute touches instance state.
     /// </summary>
+    internal override Automation.Providers.ControlElementProvider CreateAutomationProvider() =>
+        new Automation.Providers.TypedElementProvider(this, Automation.Providers.UiaProviderIds.MenuControlType);
+
+    IReadOnlyList<Automation.Providers.AutomationFragment> Automation.Providers.IAutomationFragmentSource.GetAutomationFragments() =>
+        MenuRendering.AutomationFragments(
+            _items,
+            i => new Layout.Rectangle(
+                1,
+                1 + Rows.Top(i) - _scrollOffset,
+                Math.Max(0, _popupWidth - 2 - ScrollbarReserve),
+                Rows.RowHeight(i)
+            ),
+            i => ActivateLeaf(this, i)
+        );
+
     private void ActivateLeaf(MenuPopup popup, int index)
     {
         var item = popup._items[index];
@@ -1008,6 +1046,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
         }
 
         _highlightedIndex = idx;
+        SyncItemTooltip();
         Invalidate();
 
         if (openSubmenu && idx >= 0 && idx < _items.Count && _items[idx].HasChildren && _items[idx].IsEnabled)
@@ -1206,6 +1245,13 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     /// submenu opens by keyboard (Right/Enter) or a menubar dropdown opens by Down/Enter.</summary>
     internal void HighlightFirstEnabled() =>
         UpdateHighlight(RovingIndex.First(_items.Count, IsNavigable), openSubmenu: false, HighlightSource.Keyboard);
+
+    /// <summary>Highlight a row as the keyboard does, scrolling it into view; nothing for a row that cannot be chosen.</summary>
+    internal void Highlight(int row)
+    {
+        if (row >= 0 && row < _items.Count && IsNavigable(row))
+            UpdateHighlight(row, openSubmenu: false, HighlightSource.Keyboard);
+    }
 
     bool IKeyboardNavigableOverlay.HandleNavigationKey(int keyCode) => HandleNavKey(keyCode);
 

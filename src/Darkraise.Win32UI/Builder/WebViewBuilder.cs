@@ -53,6 +53,13 @@ public class WebViewBuilder : ViewBuilder<WebView, WebViewBuilder>
         return this;
     }
 
+    /// <summary>Handles a page's script that asks to print it.</summary>
+    public WebViewBuilder OnPrintRequested(EventHandler handler)
+    {
+        Control.PrintRequested += handler;
+        return this;
+    }
+
     /// <summary>Handles a page that could not be loaded.</summary>
     public WebViewBuilder OnLoadFailed(EventHandler<WebLoadFailedEventArgs> handler)
     {

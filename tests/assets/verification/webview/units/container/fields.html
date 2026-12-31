@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Buttons, fieldsets, details and list items as containers</title>
+<style>
+body { margin: 8px; }
+.c { container-type: inline-size; } p { margin: 0; height: 20px; width: 10cqw; } ul { margin: 0; } @container (width > 200px) { p { height: 30px; } }
+</style>
+</head>
+<body>
+<fieldset class="c"><legend>s</legend><p>y</p></fieldset><ul><li class="c">wide<p>x</p></li></ul><details open class="c"><summary>s</summary><p>y</p></details><div style="display: flow-root"><button class="c">wide text</button></div>
+</body>
+</html>

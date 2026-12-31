@@ -1,0 +1,8 @@
+{
+  "generator": "tools/conformance/audio_generate.py",
+  "ffmpeg": "7.1.5-0+deb13u1",
+  "licence": "Made by the generator from tones and noise of its own",
+  "sha256": {
+    "cases/audio.zip": "3ddc9b6aab99f7d67e3f83ac41bd207d683321821bce7deb8f162c5ec6e2e2d4"
+  }
+}

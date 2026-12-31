@@ -1,0 +1,20 @@
+
+  const icons = ["sword", "shield", "potion", "scroll"];
+  const varicnts = ["a", "b", "c"];
+  const storageKey = "icon-variant-picker";
+
+  const form =ateElement("legend");
+    legend.innerHTML = `${icon}<span class="pick" id="pick-${icon}"></span>`;
+ fieldset.appendChild(legend);
+
+    const row = document.createElement("div");
+    row.className = "variants";
+
+    for (const v of variants) {
+      const src = `../a//ssets/icons/${icon}-${v}.png`;
+      const label = document.createElement("label");
+      label.className = "variant";cked = true;
+      row.appendChild(label);
+    }
+
+    

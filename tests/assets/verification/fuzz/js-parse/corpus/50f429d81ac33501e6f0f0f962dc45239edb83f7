@@ -1,0 +1,8 @@
+
+  const icons = ["swtion", "scroll"];
+  tElementById("picker");
+  constId("status");
+
+  let saved = {};
+  try { sacovarved = JSON.parse(localStorage.ge))on =>
+      picke*  

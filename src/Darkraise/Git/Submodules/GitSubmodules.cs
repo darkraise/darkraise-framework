@@ -17,17 +17,14 @@ public static class GitSubmodules
         string path,
         IProgress<GitProgress>? progress = null,
         CancellationToken cancellationToken = default
-    )
+    ) => RunAsync(runner, layout, AddArguments(url, path), progress, cancellationToken);
+
+    // The command AddAsync runs, its "-c protocol.file.allow=always" included.
+    public static IReadOnlyList<string> AddArguments(string url, string path)
     {
         ArgumentException.ThrowIfNullOrEmpty(url);
         ArgumentException.ThrowIfNullOrEmpty(path);
-        return RunAsync(
-            runner,
-            layout,
-            ["-c", "protocol.file.allow=always", "submodule", "add", "--progress", "--", url, path],
-            progress,
-            cancellationToken
-        );
+        return ["-c", "protocol.file.allow=always", "submodule", "add", "--progress", "--", url, path];
     }
 
     // An empty list updates every submodule. The file transport keeps the user's own setting here: these URLs come
@@ -40,7 +37,10 @@ public static class GitSubmodules
         bool recursive,
         IProgress<GitProgress>? progress = null,
         CancellationToken cancellationToken = default
-    )
+    ) => RunAsync(runner, layout, UpdateArguments(paths, init, recursive), progress, cancellationToken);
+
+    // The command UpdateAsync runs.
+    public static IReadOnlyList<string> UpdateArguments(IReadOnlyList<string> paths, bool init, bool recursive)
     {
         ArgumentNullException.ThrowIfNull(paths);
         var arguments = new List<string> { "submodule", "update" };
@@ -50,7 +50,7 @@ public static class GitSubmodules
             arguments.Add("--recursive");
         arguments.Add("--progress");
         arguments.AddRange(Pathspec(paths));
-        return RunAsync(runner, layout, arguments, progress, cancellationToken);
+        return arguments;
     }
 
     // Empties the submodule's work tree and drops its URL from .git/config; its git dir under .git/modules stays.
@@ -62,13 +62,16 @@ public static class GitSubmodules
         string path,
         bool force,
         CancellationToken cancellationToken = default
-    )
+    ) => RunAsync(runner, layout, DeinitArguments(path, force), null, cancellationToken);
+
+    // The command DeinitAsync runs; it throws for the same paths.
+    public static IReadOnlyList<string> DeinitArguments(string path, bool force)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         if (!PathspecArguments.IsPlainRelative(path))
             throw new ArgumentException($"'{path}' is not a path relative to the work-tree root.", nameof(path));
         string[] arguments = force ? ["submodule", "deinit", "--force"] : ["submodule", "deinit"];
-        return RunAsync(runner, layout, [.. arguments, .. Pathspec([path])], null, cancellationToken);
+        return [.. arguments, .. Pathspec([path])];
     }
 
     // Copies the URLs in .gitmodules into .git/config and the submodules' remotes, nested ones included.
@@ -86,11 +89,14 @@ public static class GitSubmodules
         string path,
         string url,
         CancellationToken cancellationToken = default
-    )
+    ) => RunAsync(runner, layout, SetUrlArguments(path, url), null, cancellationToken);
+
+    // The command SetUrlAsync runs.
+    public static IReadOnlyList<string> SetUrlArguments(string path, string url)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         ArgumentException.ThrowIfNullOrEmpty(url);
-        return RunAsync(runner, layout, ["submodule", "set-url", "--", path, url], null, cancellationToken);
+        return ["submodule", "set-url", "--", path, url];
     }
 
     // The submodule commands have no --pathspec-from-file; a repository's submodule list fits on a command line.

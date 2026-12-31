@@ -1,0 +1,5 @@
+{ "dlender": 1, "views": { "metresPerDot": 0.01, "groundRow": 200 }, "parts": [
+{ "name": "hull", "shape": "loft", "guide": true,
+  "rows": { "17": [-3, 3, -1, 5], "22": [-13, 13, -13, 15], "36": [-22, 22, -22, 24], "60": [-23, 23, -20, 25], "76": [-20, 20, -12, 22] } },
+{ "name": "fringe", "shape": "hair", "over": "hull", "parting": [-4, -3], "arc": [-75, 70], "locks": 8, "bulge": 1, "tips": 6, "tuck": 1,
+  "hem": { "0": 42, "30": 44, "60": 52, "290": 50, "330": 44 }, "flow": 12, "lean": 0.8, "uneven": 0.3 } ] }

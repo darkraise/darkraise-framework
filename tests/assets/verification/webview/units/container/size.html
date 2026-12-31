@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Boxes contained on both axes</title>
+<style>
+body { margin: 8px; }
+.c { container-type: size; background: #dde; margin-bottom: 6px; } p { margin: 10px 0; }
+@container (height > 60px) { p { color: red; font-size: 24px; } } @container (orientation: portrait) { p { padding: 5px; } }
+</style>
+</head>
+<body>
+<div class="c">none<p>high</p></div>
+<div class="c" style="height: 80px"><p>high</p></div>
+<div class="c" style="min-height: 30px; padding: 5px">a<p>b</p></div>
+<div class="c" style="width: 50px; height: 90px"><p>tall</p></div>
+<div class="c" style="max-height: 20px; height: 90px"><p>cut</p></div>
+</body>
+</html>

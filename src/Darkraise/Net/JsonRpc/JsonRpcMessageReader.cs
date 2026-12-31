@@ -7,12 +7,17 @@ namespace Darkraise.Net.JsonRpc;
 internal sealed class JsonRpcMessageReader(Stream input, JsonRpcFraming framing, int maxMessageBytes)
 {
     private const int MaxHeaderLineBytes = 8192;
+    private const int InitialMessageBytes = 1024;
+
+    /// <summary>The largest message buffer that is used again. A longer message costs its memory once, not for good.</summary>
+    internal const int MaxKeptMessageBytes = 1024 * 1024;
 
     private readonly byte[] _buffer = new byte[16384];
-    private readonly ArrayBufferWriter<byte> _message = new(1024);
+    private ArrayBufferWriter<byte> _message = new(InitialMessageBytes);
     private int _start;
     private int _end;
     private int _trim;
+    private bool _begun;
 
     internal enum Status
     {
@@ -26,8 +31,13 @@ internal sealed class JsonRpcMessageReader(Stream input, JsonRpcFraming framing,
         End,
     }
 
+    private static ReadOnlySpan<byte> ByteOrderMark => [0xEF, 0xBB, 0xBF];
+
     /// <summary>The bytes of the last message read. Valid until the next read.</summary>
     public ReadOnlyMemory<byte> Payload => _message.WrittenMemory[..(_message.WrittenCount - _trim)];
+
+    /// <summary>The size of the message buffer, for tests.</summary>
+    internal int MessageCapacity => _message.Capacity;
 
     public ValueTask<Status> ReadAsync(CancellationToken cancellationToken) =>
         framing == JsonRpcFraming.ContentLength ? ReadFramedAsync(cancellationToken) : ReadLineMessageAsync(cancellationToken);
@@ -92,8 +102,17 @@ internal sealed class JsonRpcMessageReader(Stream input, JsonRpcFraming framing,
     /// <summary>Reads up to a line feed into the message buffer, without the line end. The last line needs no line feed.</summary>
     private async ValueTask<Status> ReadLineAsync(int maxBytes, CancellationToken cancellationToken)
     {
-        _message.Clear();
+        // A large buffer goes before the wait for the next message, which may last for hours.
+        if (_message.Capacity > MaxKeptMessageBytes)
+            _message = new ArrayBufferWriter<byte>(InitialMessageBytes);
+        else
+            _message.Clear();
         _trim = 0;
+        if (!_begun)
+        {
+            await SkipByteOrderMarkAsync(cancellationToken).ConfigureAwait(false);
+            _begun = true;
+        }
         var tooLarge = false;
         var any = false;
         while (true)
@@ -128,12 +147,32 @@ internal sealed class JsonRpcMessageReader(Stream input, JsonRpcFraming framing,
         return Status.Message;
     }
 
+    /// <summary>
+    /// Skips the byte order mark that some writers put before their first message. It may come in pieces, and bytes that
+    /// turn out to be none stay in the buffer.
+    /// </summary>
+    private async ValueTask SkipByteOrderMarkAsync(CancellationToken cancellationToken)
+    {
+        while (_end < ByteOrderMark.Length && ByteOrderMark.StartsWith(_buffer.AsSpan(0, _end)))
+        {
+            var read = await ReadInputAsync(_buffer.AsMemory(_end), cancellationToken).ConfigureAwait(false);
+            if (read == 0)
+                return;
+            _end += read;
+        }
+        if (_buffer.AsSpan(0, _end).StartsWith(ByteOrderMark))
+            _start = ByteOrderMark.Length;
+    }
+
     private async ValueTask<bool> FillAsync(CancellationToken cancellationToken)
     {
-        // WaitAsync: a console or pipe read does not observe the token by itself.
-        var read = await input.ReadAsync(_buffer, cancellationToken).AsTask().WaitAsync(cancellationToken).ConfigureAwait(false);
+        var read = await ReadInputAsync(_buffer, cancellationToken).ConfigureAwait(false);
         _start = 0;
         _end = read;
         return read > 0;
     }
+
+    // WaitAsync: a console or pipe read does not observe the token by itself.
+    private Task<int> ReadInputAsync(Memory<byte> buffer, CancellationToken cancellationToken) =>
+        input.ReadAsync(buffer, cancellationToken).AsTask().WaitAsync(cancellationToken);
 }

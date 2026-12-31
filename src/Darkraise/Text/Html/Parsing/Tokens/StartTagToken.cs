@@ -31,8 +31,7 @@ public sealed class StartTagToken(string tagName, IReadOnlyDictionary<string, st
 
     /// <summary>
     /// Gets a value indicating whether the tag was written with a self-closing slash
-    /// (<c>&lt;tag /&gt;</c>). For void elements the tree builder honours
-    /// <see cref="HtmlParserOptions.AutoCloseVoidElements"/> independently of this flag.
+    /// (<c>&lt;tag /&gt;</c>), which means something only in SVG and MathML.
     /// </summary>
     public bool IsSelfClosing { get; } = isSelfClosing;
 }

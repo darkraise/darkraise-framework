@@ -31,6 +31,18 @@ internal static class ForkViewsDemos
         dialog.DefaultButtonEnabled = false;
         """;
 
+    private const string PaletteCode = """
+        var dialog = new WindowDialog
+        {
+            Title = "Quick Launch",                          // still names the window
+            HeaderStyle = DialogHeaderStyle.None,
+            ShowTitleBar = false,                            // no caption strip: the content starts at the top edge
+            Buttons = null,                                  // Escape closes it
+            Content = fieldOverResults,
+        };
+        await dialog.ShowAsync(owner);
+        """;
+
     private const string FormGridCode = """
         var grid = new FormGrid();
         grid.AddHeading("Remote");
@@ -192,6 +204,23 @@ internal static class ForkViewsDemos
             Buttons = DialogButtons.OK,
         };
 
+    // A field that opens focused, over its results, with the caption strip or without it.
+    private static WindowDialog PaletteDialog(bool showTitleBar)
+    {
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
+        stack.Add(new TextBox { Placeholder = "Type a command or a branch", PlaceholderWhileFocused = true });
+        foreach (var command in new[] { "Fetch", "Pull", "Create branch", "Stash changes" })
+            stack.Add(new Label { Text = command, Wrap = false });
+        return new WindowDialog
+        {
+            Title = "Quick Launch",
+            HeaderStyle = DialogHeaderStyle.None,
+            ShowTitleBar = showTitleBar,
+            Buttons = null,
+            Content = stack,
+        };
+    }
+
     private static WindowDialog CancelLastDialog(DialogButtons buttons) =>
         new()
         {
@@ -221,6 +250,16 @@ internal static class ForkViewsDemos
         {
             Gap = LPC.StackGap.Md;
             Add(Section("Open a dialog", BodyCode, Openers()));
+            Add(
+                Section(
+                    "Without a caption strip (ShowTitleBar)",
+                    PaletteCode,
+                    Row(
+                        Opener("No title bar", () => PaletteDialog(showTitleBar: false)),
+                        Opener("The same with it", () => PaletteDialog(showTitleBar: true))
+                    )
+                )
+            );
             Add(_shots);
         }
 
@@ -247,7 +286,7 @@ internal static class ForkViewsDemos
             return button;
         }
 
-        public IReadOnlyList<string> States { get; } = ["body", "refused", "none", "cancel-last"];
+        public IReadOnlyList<string> States { get; } = ["body", "refused", "none", "cancel-last", "no-title-bar"];
 
         public async Task EnterAsync(string state)
         {
@@ -257,6 +296,7 @@ internal static class ForkViewsDemos
                 "body" => [BodyDialog(refused: false)],
                 "refused" => [BodyDialog(refused: true)],
                 "none" => [NoneDialog()],
+                "no-title-bar" => [PaletteDialog(showTitleBar: false), PaletteDialog(showTitleBar: true)],
                 _ => [CancelLastDialog(DialogButtons.OKCancel), CancelLastDialog(DialogButtons.YesNoCancel)],
             };
             foreach (var dialog in dialogs)

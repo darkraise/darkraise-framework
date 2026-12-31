@@ -1,0 +1,6 @@
+on the tree of 08caab6e5; the lines that name what passed or failed
+compiled after 2 s
+result: 6250 passed, 0 failed, 125 skipped
+result: 428 passed, 0 failed, 43 skipped
+passed after 45 s
+rc 0

@@ -39,8 +39,10 @@ namespace Darkraise.Imaging.Formats.Export;
 // Stage 7) -> encode -> atomic write. The caller pins the DocumentRevision for the call's duration;
 // ExportService never retains or releases it (doc 00 data flow: exports read a pinned revision while
 // editing continues on the document).
+/// <summary>Writes documents to files of other formats.</summary>
 public sealed class ExportService
 {
+    /// <summary>The message when no codec of the engine writes WebP.</summary>
     public const string NoWebPEncoderNote = "WebP export needs a codec that encodes webp (EngineOptions.Codecs).";
 
     private readonly global::Darkraise.Imaging.Codecs.CodecRegistry _codecs;
@@ -87,6 +89,9 @@ public sealed class ExportService
     private readonly ConditionalWeakTable<DocumentRevision, ConcurrentDictionary<ExportSettings, Task<long>>> _estimateCache =
         new();
 
+    /// <summary>Writes a revision of a document to a file. The caller pins the revision until the task ends.</summary>
+    /// <exception cref="ArgumentException">The format does not match its options.</exception>
+    /// <exception cref="CodecUnavailableException">No codec writes the format.</exception>
     public Task<ExportResult> ExportAsync(
         DocumentRevision revision,
         string path,
@@ -119,6 +124,7 @@ public sealed class ExportService
     // exists to build one against. Concurrent identical requests coalesce onto one Task via the cache below;
     // a 300 ms UI-side debounce is the dialog's concern to own (the engine has no timer facility), so this
     // cache is the whole of what this stage provides — see the task report for the full rationale.
+    /// <summary>Estimates the bytes an export would write. The same question asked twice is answered once.</summary>
     public Task<long> EstimateSizeAsync(DocumentRevision revision, ExportSettings settings, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(revision);
@@ -177,6 +183,8 @@ public sealed class ExportService
     // naming-pattern rename). The shapes are reserved now so presets and the batch dialog have a stable
     // contract to build against; invoking it before Stage 9 is a clear, typed stage-boundary rejection —
     // the same pattern CompositeSampler.ReadCompositeRegion uses for its own not-yet-landed level>0 path.
+    /// <summary>Not built yet: always throws.</summary>
+    /// <exception cref="NotSupportedException">Always.</exception>
     public Task<BatchReport> ExportBatchAsync(
         BatchRequest request,
         IProgress<BatchProgress>? progress = null,

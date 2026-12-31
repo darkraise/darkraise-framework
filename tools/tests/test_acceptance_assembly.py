@@ -13,13 +13,15 @@ from test_workflows import SHARD_TEST, job_with_step, steps  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FIXTURES = "tests/Darkraise.Tests/Data/Guards/AcceptanceFixtures/"
 COPIED = ("tools/test.sh", "tools/lib.sh")
+# test.sh asks for the program's file name of the system it runs on.
+SUFFIX = ".exe" if os.name == "nt" else ""
 EXECUTABLES = (
     "tests/Darkraise.Tests/bin/Debug/net11.0/Darkraise.Tests",
     "tests/Darkraise.Acceptance.Tests/bin/Debug/net11.0/Darkraise.Acceptance.Tests",
     "tests/Darkraise.Core.Tests/bin/Debug/net11.0/darkraise-core-tests",
 )
 EXECUTABLE_STUB = """#!/bin/sh
-echo "$(basename "$0")" >> "{log}"
+echo "$(basename "$0" .exe)" >> "{log}"
 echo "  total: 1"
 echo "  failed: 0"
 echo "  succeeded: 1"
@@ -87,12 +89,12 @@ class CoreRunTests(unittest.TestCase):
         git("commit", "-q", "-m", "init", cwd=self.repo)
         self.ran = os.path.join(self.dir, "ran.log")
         for relative in EXECUTABLES:
-            write_executable(os.path.join(self.repo, relative), EXECUTABLE_STUB.format(log=self.ran))
+            write_executable(os.path.join(self.repo, relative + SUFFIX), EXECUTABLE_STUB.format(log=self.ran))
         self.bin = os.path.join(self.dir, "stub-bin")
         self.builds = os.path.join(self.dir, "dotnet.log")
         write_executable(os.path.join(self.bin, "dotnet"), DOTNET_STUB.format(log=self.builds))
 
-    def run_core(self, *args):
+    def run_core(self, *args, exit_code=0):
         for log in (self.ran, self.builds):
             if os.path.exists(log):
                 os.remove(log)
@@ -106,7 +108,8 @@ class CoreRunTests(unittest.TestCase):
             text=True,
             timeout=120,
         )
-        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(exit_code, result.returncode, result.stdout + result.stderr)
+        self.err = result.stderr
         return result.stdout, read_lines(self.ran), read_lines(self.builds)
 
     def test_core_runs_both_assemblies(self):
@@ -124,6 +127,38 @@ class CoreRunTests(unittest.TestCase):
                 self.assertIn("Darkraise.Acceptance.Tests", ran)
                 self.assertTrue([call for call in builds if "Darkraise.Acceptance.Tests.csproj" in call], builds)
                 self.assertNotIn(SKIPPED, out)
+
+    def test_a_program_runs_alone_and_asks_for_no_other(self):
+        programs = {"tests": EXECUTABLES[0], "acceptance": EXECUTABLES[1], "framework": EXECUTABLES[2]}
+        for program, relative in programs.items():
+            for other in EXECUTABLES:
+                if other != relative:
+                    os.remove(os.path.join(self.repo, other + SUFFIX))
+            with self.subTest(program=program):
+                out, ran, builds = self.run_core("--program", program, "--no-build", "--exclude-trait", "Category=Corpus")
+                self.assertEqual([os.path.basename(relative)], ran)
+                self.assertEqual([], builds)
+                self.assertIn("core: passed", out)
+            os.remove(os.path.join(self.repo, relative + SUFFIX))
+            with self.subTest(program=program, missing=True):
+                self.assertEqual([], self.run_core("--program", program, "--no-build", exit_code=1)[1])
+            for each in EXECUTABLES:
+                write_executable(os.path.join(self.repo, each + SUFFIX), EXECUTABLE_STUB.format(log=self.ran))
+
+    def test_a_wrong_use_of_program_runs_nothing(self):
+        for args in (
+            ["--no-build", "--program"],
+            ["--no-build", "--program", ""],
+            ["--no-build", "--program", "native"],
+            ["--program", "tests"],
+            ["--no-build", "--program", "acceptance", "FooAcceptance"],
+            ["--no-build", "--program", "tests", "--project", "all"],
+            ["--no-build", "--program", "tests", "--project", "win32ui"],
+        ):
+            with self.subTest(args=args):
+                _, ran, builds = self.run_core(*args, exit_code=2)
+                self.assertEqual(([], []), (ran, builds))
+                self.assertRegex(self.err, "^--program (needs|takes|goes)")
 
 
 def step_text(name):

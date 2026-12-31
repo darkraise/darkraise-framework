@@ -18,14 +18,23 @@ internal enum LayoutIssueKind : byte
     // Spanning cells past LayoutLimits.MaxTableSpanArea slots in the document: the rest span one slot.
     TableSpans,
 
-    // A background layer naming an image file (url()): it is not drawn; the subject is the address.
-    BackgroundImage,
-
-    // A background clipped to the text: the text takes the background's average colour instead.
-    BackgroundClipText,
-
     // A gradient with more than LayoutLimits.MaxGradientStops colour stops: the rest are left out.
     GradientStops,
+
+    // A mask-image naming an SVG mask element of the page: the box is painted without its mask.
+    MaskElement,
+
+    // The boxes and their text reached LayoutLimits.MaxContentBytes: the rest of the document is not laid out.
+    ContentSize,
+
+    // The lines reached LayoutLimits.MaxLineBytes: the rest of each paragraph stays on one line.
+    LineSize,
+
+    // The display list reached LayoutLimits.MaxDisplayBytes: the rest is not painted.
+    DisplaySize,
+
+    // Containers took other sizes after LayoutLimits.MaxContainerPasses layouts: the last styles stand.
+    ContainerPasses,
 }
 
 /// <summary>What layout could not show, deduplicated by kind and subject, for the page report.</summary>
@@ -41,6 +50,10 @@ internal static class LayoutLimits
 
     // Box layouts one pass may make before flex and grid layout stop measuring (D6: linear work in the box count).
     internal const int MaxBoxLayouts = 500_000;
+
+    // Layouts one update may make for the rules that ask for the size of a container: one for each level of containers
+    // whose answers change.
+    internal const int MaxContainerPasses = 32;
 
     // Tracks a grid may have on each axis, implicit ones included: lines past it are clamped to it.
     internal const int MaxGridTracks = 10_000;
@@ -58,4 +71,22 @@ internal static class LayoutLimits
     // Colour stops of a gradient that are drawn (colour hints included): a raster searches them for every pixel, and
     // every paint resolves them again.
     internal const int MaxGradientStops = 1_000;
+
+    // What a pass may keep, estimated in a 64-bit process: the boxes with their text as measured, their lines and
+    // fragments, and what one frame draws.
+    internal const long MaxContentBytes = 256L * 1024 * 1024;
+    internal const long MaxLineBytes = 128L * 1024 * 1024;
+    internal const long MaxDisplayBytes = 128L * 1024 * 1024;
+
+    internal const int BytesPerBox = 768;
+    internal const int BytesPerCharacter = 32;
+    internal const int BytesPerLine = 256;
+    internal const int BytesPerFragment = 96;
+    internal const int BytesPerColumn = 96;
+    internal const int BytesPerTableLine = 96;
+    internal const int BytesPerDisplayItem = 192;
+    internal const int BytesPerHit = 64;
+
+    // Different issues of one layout that are kept.
+    internal const int MaxIssues = 4096;
 }

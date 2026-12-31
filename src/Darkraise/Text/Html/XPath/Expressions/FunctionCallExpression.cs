@@ -43,6 +43,7 @@ internal sealed class FunctionCallExpression(string functionName, IReadOnlyList<
             "count" => EvaluateCount(context),
             "local-name" => EvaluateLocalName(context),
             "name" => EvaluateName(context),
+            "namespace-uri" => EvaluateNamespaceUri(context),
             "id" => EvaluateId(context),
 
             // ---- String functions ----
@@ -62,7 +63,7 @@ internal sealed class FunctionCallExpression(string functionName, IReadOnlyList<
             "not" => EvaluateNot(context),
             "true" => true,
             "false" => false,
-            "lang" => false, // Simplified: HTML lang detection not implemented.
+            "lang" => EvaluateLang(context),
 
             // ---- Number functions ----
             "number" => EvaluateNumber(context),
@@ -114,6 +115,39 @@ internal sealed class FunctionCallExpression(string functionName, IReadOnlyList<
     {
         // In HTML there are no namespace prefixes, so name() == local-name().
         return EvaluateLocalName(context);
+    }
+
+    private string EvaluateNamespaceUri(XPathEvaluationContext context)
+    {
+        var node = Arguments.Count is 0 ? context.ContextNode : FirstNode(Arguments[0].Evaluate(context));
+        return node is HtmlElement element ? element.NamespaceUri : string.Empty;
+    }
+
+    // Whether the language that lang or xml:lang gives the node is the one asked for, or a kind of it (en-GB of en).
+    private bool EvaluateLang(XPathEvaluationContext context)
+    {
+        RequireArgCount(1);
+        var asked = XPathConvert.ToString(Arguments[0].Evaluate(context));
+        for (
+            var node = context.ContextNode is HtmlAttribute attribute ? attribute.OwnerElement : context.ContextNode;
+            node is not null;
+            node = node.ParentNode
+        )
+        {
+            if (node is not HtmlElement element)
+            {
+                continue;
+            }
+
+            var language = element.GetAttributeValue("xml:lang") ?? element.GetAttributeValue("lang");
+            if (language is not null)
+            {
+                return language.StartsWith(asked, StringComparison.OrdinalIgnoreCase)
+                    && (language.Length == asked.Length || language[asked.Length] == '-');
+            }
+        }
+
+        return false;
     }
 
     private List<HtmlNode> EvaluateId(XPathEvaluationContext context)

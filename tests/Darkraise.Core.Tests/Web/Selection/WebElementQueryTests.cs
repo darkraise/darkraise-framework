@@ -52,6 +52,22 @@ public sealed class WebElementQueryTests
     }
 
     [Fact]
+    public void FocusElement_puts_the_caret_at_the_end_of_a_text_field_that_has_the_focus_already()
+    {
+        (WebPage page, _) = Open("<textarea id=t>some text</textarea>");
+        using (page)
+        {
+            Click(page, "#t");
+            FormFieldState field = page.FocusedField!;
+            page.SetFieldSelection(field, 2, 4);
+
+            Assert.True(page.FocusElement("#t"));
+
+            Assert.Equal((9, 9), (field.SelectionStart, field.SelectionEnd));
+        }
+    }
+
+    [Fact]
     public void ScrollTo_moves_the_page_or_a_scroll_container_to_an_offset_clamped_to_its_area()
     {
         (WebPage page, _) = Open(
@@ -67,6 +83,23 @@ public sealed class WebElementQueryTests
             Assert.True(page.ScrollTo("#s", 0, 1000));
             page.Update();
             Assert.Equal(before - 300, page.BoxOf("#s > div")!.Value.Y);
+        }
+    }
+
+    // As in Chrome, a page stops on whole device pixels: what is asked for goes to the nearest one.
+    [Theory]
+    [InlineData(1, 100.3f, 100)]
+    [InlineData(1.1, 48, (float)(53 / 1.1))]
+    [InlineData(1.5, 100.3f, 100)]
+    public void ScrollTo_ends_on_a_device_pixel(double deviceScale, float asked, float offset)
+    {
+        (WebPage page, _) = Open(Page);
+        using (page)
+        {
+            page.SetViewport(800, 600, deviceScale);
+            page.Update();
+            page.ScrollTo(null, 0, asked);
+            Assert.Equal(offset, page.Update()!.ScrollY);
         }
     }
 

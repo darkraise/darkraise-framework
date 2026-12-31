@@ -1,5 +1,6 @@
 using Darkraise.Git.Conflicts;
 using Darkraise.Mvvm;
+using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -12,7 +13,11 @@ public sealed partial class MergePanes
         VkShift = 0x10,
         VkF6 = 0x75,
         VkN = 0x4E,
-        VkP = 0x50;
+        VkP = 0x50,
+        VkY = 0x59,
+        VkZ = 0x5A;
+
+    private static bool AltDown => InputState.IsKeyDown(VirtualKeys.Alt);
 
     private readonly Label _counter = new() { Wrap = false };
     private readonly Button _previous = new()
@@ -30,22 +35,29 @@ public sealed partial class MergePanes
     private readonly List<Tooltip> _tips = [];
     private bool _syncingScroll;
 
+    /// <summary>The icon of the button that goes to the previous conflict. Default <see cref="IconKind.ChevronUp"/>.</summary>
+    public IconKind PreviousConflictIcon
+    {
+        get => _previous.Icon.GetValueOrDefault();
+        set => _previous.Icon = value;
+    }
+
+    /// <summary>The icon of the button that goes to the next conflict. Default <see cref="IconKind.ChevronDown"/>.</summary>
+    public IconKind NextConflictIcon
+    {
+        get => _next.Icon.GetValueOrDefault();
+        set => _next.Icon = value;
+    }
+
     internal Label CounterLabel => _counter;
 
     internal Button PreviousButton => _previous;
 
     internal Button NextButton => _next;
 
-    private Panel BuildCounterRow()
+    private Inline BuildCounterRow()
     {
-        var row = new Panel
-        {
-            Layout = new StackLayout(Orientation.Horizontal, Tokens.SpacingXs)
-            {
-                Justify = StackJustify.End,
-                Align = StackAlign.Center,
-            },
-        };
+        var row = new Inline { Gap = StackGap.Xs, Justify = StackJustify.End };
         row.Add(_counter);
         row.Add(_previous);
         row.Add(_next);
@@ -70,6 +82,24 @@ public sealed partial class MergePanes
         _counter.TextColor = UnresolvedCount == 0 ? ThemeColor.Success : ThemeColor.Destructive;
         _previous.Enabled = CurrentConflict > 0;
         _next.Enabled = CurrentConflict >= 0 && CurrentConflict < ConflictCount - 1;
+    }
+
+    /// <summary>Ctrl+Z undoes and Ctrl+Y or Ctrl+Shift+Z redoes in the result from any focus inside the panes; the focus
+    /// stays where it is.</summary>
+    protected internal override bool OnKeyDown(int keyCode)
+    {
+        // Only keys the focused control left unhandled arrive, so the result's own undo never runs twice. As in the
+        // result, the key is claimed with nothing to undo, and passes on while the result is read-only.
+        bool ctrl = InputState.IsKeyDown(VkControl);
+        bool shift = InputState.IsKeyDown(VkShift);
+        bool alt = AltDown;
+        CodeEditorCommand? command = (keyCode, ctrl, shift, alt) switch
+        {
+            (VkZ, true, false, false) => CodeEditorCommand.Undo,
+            (VkZ, true, true, false) or (VkY, true, false, false) => CodeEditorCommand.Redo,
+            _ => null,
+        };
+        return command is { } known && _result.ExecuteCommand(known) || base.OnKeyDown(keyCode);
     }
 
     // The keys the panes claim; every other key is the editor's own (preflight-121).
@@ -107,7 +137,7 @@ public sealed partial class MergePanes
             }
             if (keyCode == VirtualKeys.Space)
             {
-                _ = ToggleTickAsync(CurrentConflict, theirs: ReferenceEquals(pane, _theirs));
+                TickTask = ToggleTickAsync(CurrentConflict, theirs: ReferenceEquals(pane, _theirs));
                 return true;
             }
         }
@@ -245,7 +275,7 @@ public sealed partial class MergePanes
         {
             bool ctrl = InputState.IsKeyDown(VkControl);
             bool shift = InputState.IsKeyDown(VkShift);
-            bool alt = InputState.IsKeyDown(VirtualKeys.Alt);
+            bool alt = AltDown;
             return owner.Claims(this, keyCode, ctrl, shift, alt)
                 ? owner.PaneKey(this, keyCode, ctrl, shift, alt)
                 : base.OnKeyDown(keyCode);

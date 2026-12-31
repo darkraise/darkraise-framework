@@ -1,0 +1,60 @@
+%PDF-1.7
+1 0 obj
+<</Type/Catalog/Pages 2 0 R>>
+endobj
+2 0 obj
+<</Type/Pages/Kids[3 0 R]/Count 1/MediaBox[0 0 200 100]>>
+endobj
+3 0 obj
+<</Type/Page/Parent 2 0 R/Rotate 90/Contents[4 0 R 5 0 R]/Resources<</Font<</T 6 0 R/H<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding<</Differences[65/f_i/uni0062]>>>>>>/XObject<</X 9 0 R>>/ExtGState<</E<</Font[6 0 R 5]>>>>/Properties<</P<</ActualText(xyz)>>>>>>>>
+endobj
+4 0 obj
+<</Length 120>>
+stream
+q 2 0 0 2 0 0 cm BT/T 10 Tf 10 TL 3 Tc 1 Tw 90 Tz 2 Ts 5 5 Td(ab a)Tj T*(b)Tj ET Q BI/W 2/H 2/BPC 8/CS/G ID abcd EI/X Do
+endstream
+endobj
+5 0 obj
+<</Length 157>>
+stream
+BT/H 8 Tf 1 0 0 1 10 60 Tm(AB with-)Tj 0 -9 Td(out)Tj ET/Span/P BDC BT/E gs 9 9 Td(a)Tj ET EMC/Span<</ActualText<FEFF05D0>>>BDC BT/H 8 Tf 9 30 Td(q)Tj ET EMC
+endstream
+endobj
+6 0 obj
+<</Type/Font/Subtype/Type3/FontBBox[0 0 750 750]/FontMatrix[.001 0 0 .001 0 0]/FirstChar 97/LastChar 98/Widths[1000 900]/Encoding<</Differences[97/a/b]>>/CharProcs<</a 7 0 R/b 8 0 R>>>>
+endobj
+7 0 obj
+<</Length 38>>
+stream
+1000 0 0 0 750 750 d1 0 0 750 750 re f
+endstream
+endobj
+8 0 obj
+<</Length 22>>
+stream
+900 0 d0 0 0 m 9 9 l S
+endstream
+endobj
+9 0 obj
+<</Type/XObject/Subtype/Form/BBox[0 0 99 99]/Matrix[1 0 .2 1 9 9]/Resources<</XObject<</X 9 0 R>>>>/Length 42>>
+stream
+BT/Helvetica 7 Tf 30 30 Td(form)Tj ET/X Do
+endstream
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000054 00000 n 
+0000000127 00000 n 
+0000000414 00000 n 
+0000000583 00000 n 
+0000000789 00000 n 
+0000000990 00000 n 
+0000001076 00000 n 
+0000001146 00000 n 
+trailer
+<</Root 1 0 R/Size 10>>
+startxref
+1333
+%%EOF

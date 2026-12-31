@@ -54,7 +54,10 @@ public static partial class GitLfs
         GitRunner runner,
         RepositoryLayout layout,
         CancellationToken cancellationToken = default
-    ) => WriteAsync(runner, layout, ["lfs", "install", "--local"], cancellationToken);
+    ) => WriteAsync(runner, layout, InstallArguments(), cancellationToken);
+
+    // The command InstallAsync runs.
+    public static IReadOnlyList<string> InstallArguments() => ["lfs", "install", "--local"];
 
     // Adds "<pattern> filter=lfs diff=lfs merge=lfs -text" to the root .gitattributes (git lfs writes a space as
     // [[:space:]]) and installs the repository's hooks; tracking a pattern twice changes nothing.
@@ -63,10 +66,13 @@ public static partial class GitLfs
         RepositoryLayout layout,
         string pattern,
         CancellationToken cancellationToken = default
-    )
+    ) => WriteAsync(runner, layout, TrackArguments(pattern), cancellationToken);
+
+    // The command TrackAsync runs.
+    public static IReadOnlyList<string> TrackArguments(string pattern)
     {
         ArgumentException.ThrowIfNullOrEmpty(pattern);
-        return WriteAsync(runner, layout, ["lfs", "track", "--", pattern], cancellationToken);
+        return ["lfs", "track", "--", pattern];
     }
 
     // Removes the pattern's line; an unknown pattern succeeds and changes nothing.
@@ -75,10 +81,13 @@ public static partial class GitLfs
         RepositoryLayout layout,
         string pattern,
         CancellationToken cancellationToken = default
-    )
+    ) => WriteAsync(runner, layout, UntrackArguments(pattern), cancellationToken);
+
+    // The command UntrackAsync runs.
+    public static IReadOnlyList<string> UntrackArguments(string pattern)
     {
         ArgumentException.ThrowIfNullOrEmpty(pattern);
-        return WriteAsync(runner, layout, ["lfs", "untrack", "--", pattern], cancellationToken);
+        return ["lfs", "untrack", "--", pattern];
     }
 
     // Downloads the LFS objects of the current branch into .git/lfs without touching the work tree. git-lfs prints no

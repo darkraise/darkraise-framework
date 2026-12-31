@@ -17,6 +17,7 @@ public sealed class WindowsImagingAssemblyTests
         "advapi32",
         "combase", // the Windows Runtime functions; in System32 since Windows 8
         "comdlg32",
+        "crypt32", // CryptProtectMemory, for the name of Pageant's pipe
         "d2d1",
         "d3d11", // Direct3DRenderer
         "d3dcompiler_47", // Direct3DRenderer's shaders; in System32 since Windows 8.1
@@ -31,10 +32,12 @@ public sealed class WindowsImagingAssemblyTests
         "mfreadwrite", // MediaFoundationAudioDecoder's source reader
         "ole32",
         "oleacc",
+        "oleaut32",
         "powrprof",
         "shcore",
         "shell32",
         "shlwapi",
+        "uiautomationcore",
         "user32",
         "uxtheme",
         "winmm",

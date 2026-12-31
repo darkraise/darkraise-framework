@@ -8,8 +8,8 @@ namespace Darkraise.Net.ProxyProviders;
 /// </summary>
 public sealed class ProxyScrapeProvider : HttpProxyProviderBase
 {
-    private const string ApiUrl =
-        "https://api.proxyscrape.com/v2/?request=displayproxies&protocol=all&timeout=2000&country=all&ssl=all&anonymity=all";
+    internal const string ApiUrl =
+        "https://api.proxyscrape.com/v2/?request=displayproxies&protocol=http&timeout=2000&country=all&ssl=all&anonymity=all";
 
     /// <inheritdoc />
     public override string Name => "ProxyScrape";
@@ -19,7 +19,7 @@ public sealed class ProxyScrapeProvider : HttpProxyProviderBase
     {
         try
         {
-            var content = await FetchStringAsync(ApiUrl, cancellationToken);
+            var content = await FetchStringAsync(ApiUrl, cancellationToken).ConfigureAwait(false);
             if (string.IsNullOrEmpty(content))
                 return GetProxiesResult.Failed("Empty response from API");
 

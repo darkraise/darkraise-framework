@@ -2,12 +2,18 @@ name: Portable tests
 
 # Called by ci.yml and publish.yml: the core, imaging engine included, must build and pass its suite off Windows.
 # The Linux leg always runs on ubuntu-24.04; pushes to feat/** reach it through ci.yml. The macOS leg runs only when
-# the caller asks for it: ci.yml from its macos dispatch input, publish.yml always, so publishing gates on Linux and
-# macOS. Wall-clock gates (Category=Timing) stay out, and so do the LFS corpus tests (Category=Corpus) unless the
-# caller passes corpus, which adds them on Linux as a suite of their own. Each leg fetches only the commit gate's LFS
-# objects (register.json) unless the caller passes corpus; publish.yml inherits the same fetch and gate. The Linux
-# run is the gate; the dev host runs only filtered checks. With database, the Linux leg
-# then starts the database servers and runs the Category=Database tests as the suite data.
+# the caller asks for it: ci.yml from its macos dispatch input, publish.yml for a release, so a preview gates on
+# Linux alone. Wall-clock gates (Category=Timing) stay out, and so do the LFS corpus tests (Category=Corpus) unless the
+# caller passes corpus, which adds them on Linux as a suite of their own. Each leg fetches at most the commit gate's LFS
+# objects (register.json) unless the caller passes corpus, the framework jobs only the one asset that their tests read;
+# publish.yml inherits the same fetch and gate. The Linux run is the gate; the dev host runs only filtered checks. With
+# database, the Linux leg then starts the database servers and runs the Category=Database tests as the suite data. With
+# remote, the remote job starts the SSH test servers and runs the Category=RemoteServer tests, the remote-sample job
+# runs the Remote sample against the same servers, and on windows-latest remote-windows checks the module and its Windows
+# half and remote-sample-windows its Windows sample; publish.yml never passes it. With only, the caller asks for a part: a push to a feat/remote* branch runs
+# remote, the jobs that a change to the Remote module can turn red, and a dispatch with rest=true runs rest, all others but
+# serving-memory, which runs in a full run alone. tools/tests/test_remote_ci_scope.py holds that nothing falls between the
+# two.
 on:
   workflow_call:
     inputs:
@@ -23,22 +29,27 @@ on:
         description: Start the database servers and run the Category=Database tests on Linux.
         type: boolean
         default: false
+      remote:
+        description: Start the SSH test servers of the Remote programme and run the Category=RemoteServer tests and the Remote sample on Linux.
+        type: boolean
+        default: false
       only:
-        description: "Run only this leg's jobs: corpus (corpus, serving-memory), aot (aot-app) or macos (macos); empty runs every job."
+        description: "Run only this part's jobs: corpus (corpus, serving-memory), aot (aot-app), macos (macos), remote (a Remote branch's push run) or rest (what remote leaves out); empty runs every job."
         type: string
         default: ''
 
-# Artifact names are per run, so each call's data results carry what sets the call apart.
+# Artifact names are per run, so each call's data and framework results carry what sets the call apart.
 env:
   DATA_CALL: ${{ inputs.only || 'all' }}${{ inputs.corpus && '-corpus' || '' }}${{ inputs.macos && '-macos' || '' }}
 
 jobs:
-  # The push run is these parallel Linux jobs, each bounded at 12 minutes except test, aot-framework, data-selection and tools (15) and
-  # serving-memory (140); the corpus job runs only from a corpus dispatch. Tool tests run with .NET installed: several
-  # of them skip without it.
+  # The push run is these parallel jobs, on Linux but for the two whose names end in windows, each bounded at 15 minutes except
+  # framework-coverage, webview, sqlite-reference and data-sample (12), the two agree jobs (5), remote (20) and serving-memory (140); remote,
+  # remote-sample, remote-windows and remote-sample-windows run only on the Remote programme's refs, test-remote only in their push run, and the
+  # corpus job only from a corpus dispatch, serving-memory never in a push run. Tool tests run with .NET installed: several of them skip without it.
   tools:
     runs-on: ubuntu-24.04
-    if: ${{ inputs.only == '' }}
+    if: ${{ inputs.only == '' || inputs.only == 'remote' || inputs.only == 'rest' }}
     permissions:
       contents: read
       actions: read
@@ -48,10 +59,16 @@ jobs:
         with:
           fetch-depth: 0
 
-      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      # The webview scripts' committed outputs are Node 24's; the image's older Node lacks built-ins they print.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs. Moving
+      # it takes no time; deleting it took up to 46 s.
       - name: Remove the image's .NET
         run: |
-          sudo rm -rf /usr/share/dotnet
+          if [ -d /usr/share/dotnet ]; then sudo mv /usr/share/dotnet /usr/share/image-dotnet; fi
           if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
           if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
 
@@ -67,6 +84,8 @@ jobs:
           cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
           mkdir -p "$cache"
           git config lfs.storage "$cache"
+          # Thousands of small objects: the requests take the time, not the bytes, and the default is 8 at once.
+          git config lfs.concurrenttransfers 32
           before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           include="$(python3 tools/lfs-include.py --gate commit)"
           if [ -n "$include" ]; then git lfs pull --include "$include"; fi
@@ -81,7 +100,7 @@ jobs:
       - uses: ./.github/actions/setup-dotnet
 
       - name: Tool tests
-        run: python3 tools/tool-tests.py
+        run: python3 tools/tool-tests.py --part ${{ inputs.only || 'all' }}
 
       - name: Shut down the build server
         if: always()
@@ -92,7 +111,7 @@ jobs:
   # A namespace value selects that namespace and every namespace below it.
   test:
     runs-on: ubuntu-24.04
-    if: ${{ inputs.only == '' }}
+    if: ${{ inputs.only == '' || inputs.only == 'rest' }}
     permissions:
       contents: read
       actions: read
@@ -104,7 +123,7 @@ jobs:
           - shard: 1
             option: filter-namespace
             namespaces: Darkraise.Imaging.Tests.Fuzzing
-            core-minimum: 35000
+            core-minimum: 42000
             acceptance-minimum: 60
           - shard: 2
             option: filter-namespace
@@ -114,8 +133,8 @@ jobs:
           - shard: 3
             option: filter-namespace
             namespaces: Darkraise.Imaging.Tests.Codecs Darkraise.Imaging.Tests.Develop Darkraise.Imaging.Tests.Formats Darkraise.Imaging.Tests.Metadata Darkraise.Imaging.Tests.Documents Darkraise.Imaging.Tests.Paint Darkraise.Imaging.Tests.Transforms
-            core-minimum: 28000
-            acceptance-minimum: 200
+            core-minimum: 34000
+            acceptance-minimum: 330
           - shard: 4
             option: filter-namespace
             namespaces: Darkraise.Tests.Data Darkraise.Tests.Games Darkraise.Tests.Testing Darkraise.Tests.Acceptance
@@ -123,24 +142,25 @@ jobs:
             acceptance-minimum: 750
           - shard: 5
             option: filter-namespace
-            namespaces: Darkraise.Tests.Fonts Darkraise.Tests.Shaping Darkraise.Tests.Unicode Darkraise.Tests.Portability Darkraise.Tests.Web Darkraise.Tests.Benchmarks
-            core-minimum: 3000
+            namespaces: Darkraise.Tests.Fonts Darkraise.Tests.Shaping Darkraise.Tests.Unicode Darkraise.Tests.Portability Darkraise.Tests.Web Darkraise.Tests.Benchmarks Darkraise.Tests.Graphics Darkraise.Tests.Pdf Darkraise.Tests.Dlender Darkraise.Tests.Ocr Darkraise.Tests.Audio Darkraise.Tests.Video Darkraise.Tests.Imaging
+            core-minimum: 10500
             acceptance-minimum: 15
           - shard: 6
             option: filter-not-namespace
-            namespaces: Darkraise.Imaging.Tests.Fuzzing Darkraise.Imaging.Tests.Conformance Darkraise.Tests.Aot Darkraise.Imaging.Tests.Codecs Darkraise.Imaging.Tests.Develop Darkraise.Imaging.Tests.Formats Darkraise.Imaging.Tests.Metadata Darkraise.Imaging.Tests.Documents Darkraise.Imaging.Tests.Paint Darkraise.Imaging.Tests.Transforms Darkraise.Tests.Data Darkraise.Tests.Games Darkraise.Tests.Testing Darkraise.Tests.Acceptance Darkraise.Tests.Fonts Darkraise.Tests.Shaping Darkraise.Tests.Unicode Darkraise.Tests.Portability Darkraise.Tests.Web Darkraise.Tests.Benchmarks
+            namespaces: Darkraise.Imaging.Tests.Fuzzing Darkraise.Imaging.Tests.Conformance Darkraise.Tests.Aot Darkraise.Imaging.Tests.Codecs Darkraise.Imaging.Tests.Develop Darkraise.Imaging.Tests.Formats Darkraise.Imaging.Tests.Metadata Darkraise.Imaging.Tests.Documents Darkraise.Imaging.Tests.Paint Darkraise.Imaging.Tests.Transforms Darkraise.Tests.Data Darkraise.Tests.Games Darkraise.Tests.Testing Darkraise.Tests.Acceptance Darkraise.Tests.Fonts Darkraise.Tests.Shaping Darkraise.Tests.Unicode Darkraise.Tests.Portability Darkraise.Tests.Web Darkraise.Tests.Benchmarks Darkraise.Tests.Graphics Darkraise.Tests.Pdf Darkraise.Tests.Dlender Darkraise.Tests.Ocr Darkraise.Tests.Audio Darkraise.Tests.Video Darkraise.Tests.Imaging
             core-minimum: 2000
-            acceptance-minimum: 3900
+            acceptance-minimum: 3770
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs. Moving
+      # it takes no time; deleting it took up to 46 s.
       - name: Remove the image's .NET
         run: |
-          sudo rm -rf /usr/share/dotnet
+          if [ -d /usr/share/dotnet ]; then sudo mv /usr/share/dotnet /usr/share/image-dotnet; fi
           if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
           if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
 
@@ -228,8 +248,123 @@ jobs:
         run: dotnet build-server shutdown || true
 
 
+  # The part of the test shards that a change to the Remote module can turn red: the guards over the module and over core, the
+  # AOT and fuzz registries, and the root namespace's own guards. A push to a Remote branch runs it in place of the shards.
+  # Two parts, each with a build of its own: the replays of the fuzz stores keep every core busy for as long as the rest takes.
+  test-remote:
+    runs-on: ubuntu-24.04
+    if: ${{ inputs.only == 'remote' }}
+    permissions:
+      contents: read
+      actions: read
+    name: test-remote (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: fuzzing
+            namespaces: Darkraise.Imaging.Tests.Fuzzing
+            alone: ''
+            core-minimum: 32450
+            acceptance-minimum: 50
+          # alone: without the namespaces below it: guards that read every test file, the module's among them.
+          - part: guards
+            namespaces: Darkraise.Tests.Remote Darkraise.Tests.Aot Darkraise.Tests.Portability Darkraise.Tests.Benchmarks Darkraise.Imaging.Tests.Architecture
+            alone: Darkraise.Tests Darkraise.Tests.Testing Darkraise.Acceptance.Tests
+            core-minimum: 600
+            acceptance-minimum: 360
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs. Moving
+      # it takes no time; deleting it took up to 46 s.
+      - name: Remove the image's .NET
+        run: |
+          if [ -d /usr/share/dotnet ]; then sudo mv /usr/share/dotnet /usr/share/image-dotnet; fi
+          if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
+          if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
+
+      - name: Host check
+        run: tools/ci-host-check.sh --min-free-gb 10
+
+      # --skip-smudge fetches only the selected gates' objects; an empty include skips the pull, which would otherwise
+      # fetch everything.
+      - name: LFS objects
+        run: |
+          tools/ci-tool-check.sh git-lfs
+          git lfs install --local --skip-smudge
+          cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
+          mkdir -p "$cache"
+          git config lfs.storage "$cache"
+          # Thousands of small objects: the requests take the time, not the bytes, and the default is 8 at once.
+          git config lfs.concurrenttransfers 32
+          before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          include="$(python3 tools/lfs-include.py --gate commit)"
+          if [ -n "$include" ]; then git lfs pull --include "$include"; fi
+          after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          downloaded=$((after - before))
+          echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
+
+      # PngBenchBuildTests skips without these; CI must never skip it.
+      - name: Bench tools
+        run: tools/ci-tool-check.sh cc=gcc pkg-config pkg:libpng=libpng-dev pkg:zlib=zlib1g-dev cmake nasm
+
+      - uses: ./.github/actions/setup-dotnet
+
+      - name: Build
+        env:
+          # The compiler ends with this build, so the profile that the runtime takes of it costs more than it gives.
+          DOTNET_TieredPGO: 0
+        run: dotnet build tests/Darkraise.Acceptance.Tests/Darkraise.Acceptance.Tests.csproj -c Release -m:2
+
+      # The traits that the shards leave out stay out here too.
+      - name: Test (remote)
+        timeout-minutes: 11
+        env:
+          DARKRAISE_CONFORMANCE_GATES: commit
+          ALONE: ${{ matrix.alone }}
+          NAMESPACES: ${{ matrix.namespaces }}
+          CORE_MINIMUM: ${{ matrix.core-minimum }}
+          ACCEPTANCE_MINIMUM: ${{ matrix.acceptance-minimum }}
+        run: |
+          filters=()
+          for name in $ALONE; do filters+=(--filter-namespace "$name"); done
+          for name in $NAMESPACES; do filters+=(--filter-namespace "$name" --filter-namespace "$name.*"); done
+          for trait in Timing Corpus ServingMemory Webview Database; do filters+=(--filter-not-trait "Category=$trait"); done
+          results="$GITHUB_WORKSPACE/test-results/core"
+          # Side by side: the longest class of the second assembly keeps one core busy for as long as the first needs the others.
+          dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net11.0/Darkraise.Acceptance.Tests.dll --no-ansi "${filters[@]}" \
+            --minimum-expected-tests "$ACCEPTANCE_MINIMUM" --timeout 600s --report-trx --report-trx-filename core-acceptance-remote.trx \
+            --results-directory "$results" > "$RUNNER_TEMP/core-acceptance-remote.log" 2>&1 &
+          acceptance=$!
+          rc=0
+          dotnet tests/Darkraise.Tests/bin/Release/net11.0/Darkraise.Tests.dll --no-ansi "${filters[@]}" \
+            --minimum-expected-tests "$CORE_MINIMUM" --timeout 600s --report-trx --report-trx-filename core-remote.trx \
+            --results-directory "$results" || rc=1
+          wait "$acceptance" || rc=1
+          cat "$RUNNER_TEMP/core-acceptance-remote.log"
+          exit $rc
+
+      - name: Summary
+        if: always()
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          suites=()
+          suites+=(--suite core=test-results/core)
+          python3 tools/ci-summary.py "${suites[@]}"
+
+      - name: Shut down the build server
+        if: always()
+        run: dotnet build-server shutdown || true
+
+
   # The serving memory measures (Category=ServingMemory) run one at a time, each over a process-wide meter or in
-  # probe child processes, for longer than a shard's 12 minutes allow: this job runs them alone, with its own bound, in
+  # probe child processes, for longer than a shard's 15 minutes allow: this job runs them alone, with its own bound, in
   # the nightly sweep and in a dispatch, never in a push run, which they would double in length.
   serving-memory:
     runs-on: ubuntu-24.04
@@ -243,10 +378,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs. Moving
+      # it takes no time; deleting it took up to 46 s.
       - name: Remove the image's .NET
         run: |
-          sudo rm -rf /usr/share/dotnet
+          if [ -d /usr/share/dotnet ]; then sudo mv /usr/share/dotnet /usr/share/image-dotnet; fi
           if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
           if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
 
@@ -304,7 +440,7 @@ jobs:
   # announced) and the full crash and failure matrix (Category=SqliteFaults), whose crash images the tool recovers too.
   sqlite-reference:
     runs-on: ubuntu-24.04
-    if: ${{ inputs.only == '' }}
+    if: ${{ inputs.only == '' || inputs.only == 'rest' }}
     permissions:
       contents: read
       actions: read
@@ -314,10 +450,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs. Moving
+      # it takes no time; deleting it took up to 46 s.
       - name: Remove the image's .NET
         run: |
-          sudo rm -rf /usr/share/dotnet
+          if [ -d /usr/share/dotnet ]; then sudo mv /usr/share/dotnet /usr/share/image-dotnet; fi
           if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
           if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
 
@@ -368,20 +505,21 @@ jobs:
 
   aot-app:
     runs-on: ubuntu-24.04
-    if: ${{ inputs.only == '' || inputs.only == 'aot' }}
+    if: ${{ inputs.only == '' || inputs.only == 'remote' || inputs.only == 'aot' }}
     permissions:
       contents: read
       actions: read
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs. Moving
+      # it takes no time; deleting it took up to 46 s.
       - name: Remove the image's .NET
         run: |
-          sudo rm -rf /usr/share/dotnet
+          if [ -d /usr/share/dotnet ]; then sudo mv /usr/share/dotnet /usr/share/image-dotnet; fi
           if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
           if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
 
@@ -397,6 +535,8 @@ jobs:
           cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
           mkdir -p "$cache"
           git config lfs.storage "$cache"
+          # Thousands of small objects: the requests take the time, not the bytes, and the default is 8 at once.
+          git config lfs.concurrenttransfers 32
           before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           include="$(python3 tools/lfs-include.py --gate commit)"
           if [ -n "$include" ]; then git lfs pull --include "$include"; fi
@@ -409,6 +549,11 @@ jobs:
       - name: Publish the AOT test app
         id: aot
         timeout-minutes: 11
+        env:
+          # The job that builds the xUnit suites analyzes the same sources in the same run. The native compiler's own trim
+          # and AOT warnings still fail this step.
+          RunAnalyzers: false
+          DOTNET_TieredPGO: 0
         run: |
           tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
           dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/aot" -m:2
@@ -417,7 +562,7 @@ jobs:
         if: ${{ !cancelled() && steps.aot.outcome == 'success' }}
         timeout-minutes: 10
         run: >-
-          "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 304
+          "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 441
           --results "$GITHUB_WORKSPACE/test-results/aot/aot.trx"
 
       # Not gated on the default publish, so one red leg does not hide the other.
@@ -425,6 +570,11 @@ jobs:
         id: aot-v3
         if: ${{ !cancelled() }}
         timeout-minutes: 11
+        env:
+          # The job that builds the xUnit suites analyzes the same sources in the same run. The native compiler's own trim
+          # and AOT warnings still fail this step.
+          RunAnalyzers: false
+          DOTNET_TieredPGO: 0
         run: |
           tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
           dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -p:IlcInstructionSet=x86-64-v3 -o "$RUNNER_TEMP/aot-v3" -m:2
@@ -433,7 +583,7 @@ jobs:
         if: ${{ !cancelled() && steps.aot-v3.outcome == 'success' }}
         timeout-minutes: 10
         run: >-
-          "$RUNNER_TEMP/aot-v3/darkraise-aot" --expect v128,v256 --minimum-expected-checks 304
+          "$RUNNER_TEMP/aot-v3/darkraise-aot" --expect v128,v256 --minimum-expected-checks 441
           --results "$GITHUB_WORKSPACE/test-results/aot-v3/aot.trx"
 
       - name: Test the assertion code fix
@@ -477,9 +627,11 @@ jobs:
         run: dotnet build-server shutdown || true
 
 
-  aot-framework:
+  # The framework tests run on both hosts, each in a job of its own because one job for both took longer than the push
+  # run may: under the JIT here, as NativeAOT binaries in framework-aot. framework-agree compares the two runs.
+  framework-jit:
     runs-on: ubuntu-24.04
-    if: ${{ inputs.only == '' }}
+    if: ${{ inputs.only == '' || inputs.only == 'remote' }}
     permissions:
       contents: read
       actions: read
@@ -489,18 +641,18 @@ jobs:
         with:
           fetch-depth: 0
 
-      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs. Moving
+      # it takes no time; deleting it took up to 46 s.
       - name: Remove the image's .NET
         run: |
-          sudo rm -rf /usr/share/dotnet
+          if [ -d /usr/share/dotnet ]; then sudo mv /usr/share/dotnet /usr/share/image-dotnet; fi
           if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
           if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
 
       - name: Host check
         run: tools/ci-host-check.sh --min-free-gb 10
 
-      # --skip-smudge fetches only the selected gates' objects; an empty include skips the pull, which would otherwise
-      # fetch everything.
+      # The Vorbis, font and DjVu corpora are the only LFS assets the framework tests read. --skip-smudge leaves the others as pointers.
       - name: LFS objects
         run: |
           tools/ci-tool-check.sh git-lfs
@@ -509,67 +661,61 @@ jobs:
           mkdir -p "$cache"
           git config lfs.storage "$cache"
           before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
-          include="$(python3 tools/lfs-include.py --gate commit)"
-          if [ -n "$include" ]; then git lfs pull --include "$include"; fi
+          include="$(python3 tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu)"
+          [ -n "$include" ] || { echo "::error::the assets of the framework tests name no LFS files"; exit 1; }
+          git lfs pull --include "$include"
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           downloaded=$((after - before))
           echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
 
       - uses: ./.github/actions/setup-dotnet
 
+      # Both builds leave the Webview tests out, which run in a job of their own: compiled natively they take minutes.
       - name: Build the framework tests
         id: core-tests
-        run: dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -m:2
+        env:
+          # The compiler ends with this build, so the profile that the runtime takes of it costs more than it gives.
+          DOTNET_TieredPGO: 0
+        run: dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -m:2 -p:WebviewTests=false
 
+      # The bound ends a host that hangs while the job still has time to upload its journal, which names the test.
       - name: Framework tests (JIT)
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
+        timeout-minutes: 6
         run: |
           dotnet tests/Darkraise.Core.Tests/bin/Release/net11.0/darkraise-core-tests.dll --list-tests json > "$RUNNER_TEMP/core-tests.list.json"
-          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --not-trait Category=Webview --minimum-expected-tests 5821 \
+          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --not-trait Category=Webview --not-trait Category=RemoteServer --minimum-expected-tests 12209 \
             --results-directory "$GITHUB_WORKSPACE/test-results/core-tests" --report-trx --report-trx-filename core-tests.trx \
-            --journal "$RUNNER_TEMP/core-tests.journal"
+            --journal "$RUNNER_TEMP/core-tests.journal" || status=$?
+          grep -h 'platform: MLKem.IsSupported=' "$RUNNER_TEMP/core-tests.journal"
+          exit "${status:-0}"
 
-      - name: Publish the framework tests
-        id: core-tests-aot
+      # What framework-agree reads, as the run left it: a report that is rebuilt from the journal comes later, so that it
+      # cannot stand in for one that the host never wrote. A missing journal or listing fails the step.
+      - name: Gather the JIT run
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
-        timeout-minutes: 11
         run: |
-          tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
-          dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/core-tests-aot" -m:2
+          mkdir -p test-results/core-tests
+          cp "$RUNNER_TEMP/core-tests.journal" "$RUNNER_TEMP/core-tests.list.json" test-results/core-tests/
 
-      - name: Framework tests (linux-x64)
-        if: ${{ !cancelled() && steps.core-tests-aot.outcome == 'success' }}
-        timeout-minutes: 10
-        run: |
-          "$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" --list-tests json > "$RUNNER_TEMP/core-tests-aot.list.json"
-          "$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" --not-trait Category=Timing --not-trait Category=Webview --minimum-expected-tests 5821 \
-            --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-aot" --report-trx --report-trx-filename core-tests-aot.trx \
-            --journal "$RUNNER_TEMP/core-tests-aot.journal"
-
-      # Compare total counts and ordered discovery separately from the selected cases' outcomes.
-      - name: Framework runs agree
-        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' && steps.core-tests-aot.outcome == 'success' }}
-        run: |
-          python3 tools/ci-summary.py --same-counts core-tests=test-results/core-tests core-tests-aot=test-results/core-tests-aot
-          python3 tools/ci-list-uids.py "$RUNNER_TEMP/core-tests.list.json" "$RUNNER_TEMP/core-tests-aot.list.json"
-
-      - name: Framework outcomes agree by test ID
-        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' && steps.core-tests-aot.outcome == 'success' }}
-        run: python3 tools/ci-journal-outcomes.py "$RUNNER_TEMP/core-tests.journal" "$RUNNER_TEMP/core-tests-aot.journal"
+      - name: Upload core-tests-results
+        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-tests-results-${{ env.DATA_CALL }}
+          path: test-results/core-tests
+          if-no-files-found: error
+          retention-days: 7
 
       # A host that crashed leaves a journal and no report, or under the platform a report with no result; the rebuilt
       # report shows how far it got. A failed rebuild never fails the job, so the red step stays the run's own.
       - name: Rebuild reports from journals
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
         run: |
-          journals=("$RUNNER_TEMP/core-tests.journal" "$RUNNER_TEMP/core-tests-aot.journal")
-          reports=("test-results/core-tests/core-tests.trx" "test-results/core-tests-aot/core-tests-aot.trx")
-          for i in "${!journals[@]}"; do
-            journal="${journals[$i]}" report="${reports[$i]}"
-            if [ -f "$journal" ] && ! grep -qs '<UnitTestResult ' "$report"; then
-              dotnet tests/Darkraise.Core.Tests/bin/Release/net11.0/darkraise-core-tests.dll --report-from "$journal" --results "$report" || true
-            fi
-          done
+          journal="$RUNNER_TEMP/core-tests.journal" report="test-results/core-tests/core-tests.trx"
+          if [ -f "$journal" ] && ! grep -qs '<UnitTestResult ' "$report"; then
+            dotnet tests/Darkraise.Core.Tests/bin/Release/net11.0/darkraise-core-tests.dll --report-from "$journal" --results "$report" || true
+          fi
 
       - name: Summary
         if: always()
@@ -579,40 +725,50 @@ jobs:
         run: |
           suites=()
           if [ "${{ steps.core-tests.outcome }}" = success ]; then suites+=(--suite core-tests=test-results/core-tests); fi
-          if [ "${{ steps.core-tests-aot.outcome }}" = success ]; then suites+=(--suite core-tests-aot=test-results/core-tests-aot); fi
           python3 tools/ci-summary.py "${suites[@]}"
 
       - name: Shut down the build server
         if: always()
         run: dotnet build-server shutdown || true
 
-
-  # Coverage instruments the JIT host only, in a job of its own: the compared runs of aot-framework stay uninstrumented,
-  # and beside the NativeAOT publish a third run of the suite does not fit that job's bound.
-  framework-coverage:
+  # One native build of all the tests outgrew the time the push run may take, so it is three builds side by side: the SSH tests of
+  # the Remote module, its other tests with those of the Git engine, and all others (FrameworkTestsPart in the project). Each has
+  # a floor of its own, and framework-agree holds the three together to the whole run under the JIT.
+  framework-aot:
     runs-on: ubuntu-24.04
-    if: ${{ inputs.only == '' }}
+    if: ${{ inputs.only == '' || inputs.only == 'remote' }}
     permissions:
       contents: read
       actions: read
-    timeout-minutes: 12
+    name: framework-aot (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: ssh
+            minimum: 4031
+          - part: remote
+            minimum: 3592
+          - part: others
+            minimum: 4586
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs. Moving
+      # it takes no time; deleting it took up to 46 s.
       - name: Remove the image's .NET
         run: |
-          sudo rm -rf /usr/share/dotnet
+          if [ -d /usr/share/dotnet ]; then sudo mv /usr/share/dotnet /usr/share/image-dotnet; fi
           if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
           if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
 
       - name: Host check
         run: tools/ci-host-check.sh --min-free-gb 10
 
-      # --skip-smudge fetches only the selected gates' objects; an empty include skips the pull, which would otherwise
-      # fetch everything.
+      # The Vorbis, font and DjVu corpora are the only LFS assets the framework tests read. --skip-smudge leaves the others as pointers.
       - name: LFS objects
         run: |
           tools/ci-tool-check.sh git-lfs
@@ -621,8 +777,179 @@ jobs:
           mkdir -p "$cache"
           git config lfs.storage "$cache"
           before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
-          include="$(python3 tools/lfs-include.py --gate commit)"
-          if [ -n "$include" ]; then git lfs pull --include "$include"; fi
+          include="$(python3 tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu)"
+          [ -n "$include" ] || { echo "::error::the assets of the framework tests name no LFS files"; exit 1; }
+          git lfs pull --include "$include"
+          after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          downloaded=$((after - before))
+          echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
+
+      - uses: ./.github/actions/setup-dotnet
+
+      # No build comes before it, so its bound holds the compiler's time as well. Its bound and that of the tests leave three
+      # of the job's minutes for the setup and the upload of the journal, so a hang never loses it.
+      - name: Publish the framework tests
+        id: core-tests-aot
+        timeout-minutes: 8
+        env:
+          # framework-jit analyzes the same sources in the same run. The native compiler's own trim and AOT warnings still
+          # fail this step.
+          RunAnalyzers: false
+          DOTNET_TieredPGO: 0
+        run: |
+          tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
+          dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/core-tests-aot" -m:2 -p:FrameworkTestsPart=${{ matrix.part }} -p:WebviewTests=false
+
+      - name: Framework tests (linux-x64)
+        if: ${{ !cancelled() && steps.core-tests-aot.outcome == 'success' }}
+        timeout-minutes: 4
+        run: |
+          "$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" --list-tests json > "$RUNNER_TEMP/core-tests-aot.list.json"
+          "$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" --not-trait Category=Timing --not-trait Category=Webview --not-trait Category=RemoteServer --minimum-expected-tests ${{ matrix.minimum }} \
+            --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-aot" --report-trx --report-trx-filename core-tests-aot.trx \
+            --journal "$RUNNER_TEMP/core-tests-aot.journal" || status=$?
+          grep -h 'platform: MLKem.IsSupported=' "$RUNNER_TEMP/core-tests-aot.journal"
+          exit "${status:-0}"
+
+      # What framework-agree reads, as the run left it: a report that is rebuilt from the journal comes later, so that it
+      # cannot stand in for one that the host never wrote. A missing journal or listing fails the step.
+      - name: Gather the native run
+        if: ${{ !cancelled() && steps.core-tests-aot.outcome == 'success' }}
+        run: |
+          mkdir -p test-results/core-tests-aot
+          cp "$RUNNER_TEMP/core-tests-aot.journal" "$RUNNER_TEMP/core-tests-aot.list.json" test-results/core-tests-aot/
+
+      - name: Upload core-tests-aot-results
+        if: ${{ !cancelled() && steps.core-tests-aot.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-tests-aot-results-${{ matrix.part }}-${{ env.DATA_CALL }}
+          path: test-results/core-tests-aot
+          if-no-files-found: error
+          retention-days: 7
+
+      # As in framework-jit. The published host rebuilds the report, because this job builds no other.
+      - name: Rebuild the native report from its journal
+        if: ${{ !cancelled() && steps.core-tests-aot.outcome == 'success' }}
+        run: |
+          journal="$RUNNER_TEMP/core-tests-aot.journal" report="test-results/core-tests-aot/core-tests-aot.trx"
+          if [ -f "$journal" ] && ! grep -qs '<UnitTestResult ' "$report"; then
+            "$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" --report-from "$journal" --results "$report" || true
+          fi
+
+      - name: Summary
+        if: always()
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          suites=()
+          if [ "${{ steps.core-tests-aot.outcome }}" = success ]; then suites+=(--suite core-tests-aot-${{ matrix.part }}=test-results/core-tests-aot); fi
+          python3 tools/ci-summary.py "${suites[@]}"
+
+      - name: Shut down the build server
+        if: always()
+        run: dotnet build-server shutdown || true
+
+  # Compares what the framework jobs uploaded, whether or not their tests passed: the run under the JIT with the three parts
+  # of the native one together. A missing artifact fails the download, and a report, listing or journal that is missing in
+  # it fails its comparison, as does a test that is in two parts or in none: the job is green only when all of them were
+  # compared.
+  framework-agree:
+    runs-on: ubuntu-24.04
+    needs: [framework-jit, framework-aot]
+    permissions:
+      contents: read
+      actions: read
+    if: ${{ (inputs.only == '' || inputs.only == 'remote') && !cancelled() }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download core-tests-results
+        id: jit-results
+        uses: actions/download-artifact@v4
+        with:
+          name: core-tests-results-${{ env.DATA_CALL }}
+          path: test-results/core-tests
+
+      - name: Download core-tests-aot-results (ssh)
+        id: aot-ssh-results
+        if: ${{ !cancelled() }}
+        uses: actions/download-artifact@v4
+        with:
+          name: core-tests-aot-results-ssh-${{ env.DATA_CALL }}
+          path: test-results/core-tests-aot/ssh
+
+      - name: Download core-tests-aot-results (remote)
+        id: aot-remote-results
+        if: ${{ !cancelled() }}
+        uses: actions/download-artifact@v4
+        with:
+          name: core-tests-aot-results-remote-${{ env.DATA_CALL }}
+          path: test-results/core-tests-aot/remote
+
+      - name: Download core-tests-aot-results (others)
+        id: aot-others-results
+        if: ${{ !cancelled() }}
+        uses: actions/download-artifact@v4
+        with:
+          name: core-tests-aot-results-others-${{ env.DATA_CALL }}
+          path: test-results/core-tests-aot/others
+
+      # Compare total counts and ordered discovery separately from the selected cases' outcomes.
+      - name: Framework runs agree
+        if: ${{ !cancelled() && steps.jit-results.outcome == 'success' && steps.aot-ssh-results.outcome == 'success' && steps.aot-remote-results.outcome == 'success' && steps.aot-others-results.outcome == 'success' }}
+        run: |
+          python3 tools/ci-summary.py --same-counts core-tests=test-results/core-tests core-tests-aot=test-results/core-tests-aot
+          python3 tools/ci-list-uids.py test-results/core-tests/core-tests.list.json \
+            test-results/core-tests-aot/ssh/core-tests-aot.list.json test-results/core-tests-aot/remote/core-tests-aot.list.json \
+            test-results/core-tests-aot/others/core-tests-aot.list.json
+
+      - name: Framework outcomes agree by test ID
+        if: ${{ !cancelled() && steps.jit-results.outcome == 'success' && steps.aot-ssh-results.outcome == 'success' && steps.aot-remote-results.outcome == 'success' && steps.aot-others-results.outcome == 'success' }}
+        run: |
+          python3 tools/ci-journal-outcomes.py test-results/core-tests/core-tests.journal \
+            test-results/core-tests-aot/ssh/core-tests-aot.journal test-results/core-tests-aot/remote/core-tests-aot.journal \
+            test-results/core-tests-aot/others/core-tests-aot.journal
+
+  # Coverage instruments the JIT host only, in a job of its own: the run that framework-agree compares stays
+  # uninstrumented.
+  framework-coverage:
+    runs-on: ubuntu-24.04
+    if: ${{ inputs.only == '' || inputs.only == 'rest' }}
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs. Moving
+      # it takes no time; deleting it took up to 46 s.
+      - name: Remove the image's .NET
+        run: |
+          if [ -d /usr/share/dotnet ]; then sudo mv /usr/share/dotnet /usr/share/image-dotnet; fi
+          if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
+          if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
+
+      - name: Host check
+        run: tools/ci-host-check.sh --min-free-gb 10
+
+      # The Vorbis, font and DjVu corpora are the only LFS assets the framework tests read. --skip-smudge leaves the others as pointers.
+      - name: LFS objects
+        run: |
+          tools/ci-tool-check.sh git-lfs
+          git lfs install --local --skip-smudge
+          cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
+          mkdir -p "$cache"
+          git config lfs.storage "$cache"
+          before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          include="$(python3 tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu)"
+          [ -n "$include" ] || { echo "::error::the assets of the framework tests name no LFS files"; exit 1; }
+          git lfs pull --include "$include"
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           downloaded=$((after - before))
           echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
@@ -637,7 +964,7 @@ jobs:
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
         timeout-minutes: 10
         run: |
-          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --not-trait Category=Webview --minimum-expected-tests 5821 \
+          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --not-trait Category=Webview --not-trait Category=RemoteServer --minimum-expected-tests 12209 \
             --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-coverage" \
             --coverage --coverage-output-format cobertura --coverage-output core-tests.cobertura.xml
           grep -q 'src/Darkraise/' "$GITHUB_WORKSPACE/test-results/core-tests-coverage/core-tests.cobertura.xml"
@@ -648,11 +975,11 @@ jobs:
 
 
   # The renderer's tests (Category=Webview: the Css, Layout, Scripting and Web namespaces of the framework tests) run
-  # here alone, under the JIT only; aot-framework and the shards leave them out, and the AOT check app proves the
+  # here alone, under the JIT only; the framework jobs and the shards leave them out, and the AOT check app proves the
   # renderer under NativeAOT. Their assets are committed to git, so the job fetches no LFS object.
   webview:
     runs-on: ubuntu-24.04
-    if: ${{ inputs.only == '' }}
+    if: ${{ inputs.only == '' || inputs.only == 'rest' }}
     permissions:
       contents: read
       actions: read
@@ -660,10 +987,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs. Moving
+      # it takes no time; deleting it took up to 46 s.
       - name: Remove the image's .NET
         run: |
-          sudo rm -rf /usr/share/dotnet
+          if [ -d /usr/share/dotnet ]; then sudo mv /usr/share/dotnet /usr/share/image-dotnet; fi
           if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
           if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
 
@@ -676,15 +1004,18 @@ jobs:
         id: webview
         run: dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -m:2
 
+      # Under Persian, whose minus sign and decimal mark are its own: a page's number that follows the system's language fails.
       - name: Webview tests (JIT)
         if: ${{ !cancelled() && steps.webview.outcome == 'success' }}
         timeout-minutes: 10
+        env:
+          LC_ALL: fa_IR.UTF-8
         run: |
-          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --trait Category=Webview --not-trait Category=Timing --minimum-expected-tests 960 \
+          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --trait Category=Webview --not-trait Category=Timing --minimum-expected-tests 6264 \
             --results-directory "$GITHUB_WORKSPACE/test-results/webview" --report-trx --report-trx-filename webview.trx \
             --journal "$RUNNER_TEMP/webview.journal"
 
-      # As in aot-framework: a crashed host leaves a journal and no result, and the rebuilt report shows how far it got.
+      # As in framework-jit: a crashed host leaves a journal and no result, and the rebuilt report shows how far it got.
       - name: Rebuild the Webview report from its journal
         if: ${{ !cancelled() && steps.webview.outcome == 'success' }}
         run: |
@@ -719,7 +1050,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    if: ${{ inputs.database && inputs.only == '' }}
+    if: ${{ inputs.database && (inputs.only == '' || inputs.only == 'rest') }}
     name: data-jit (${{ matrix.leg }})
     strategy:
       fail-fast: false
@@ -730,16 +1061,17 @@ jobs:
           - { leg: sqlserver-2022, provider: sqlserver, servers: 'sqlserver-2022', minimum: 315 }
           - { leg: sqlserver-2025, provider: sqlserver, servers: 'sqlserver-2025', minimum: 315 }
           - { leg: sqlite, provider: sqlite, servers: '', minimum: 13 }
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs. Moving
+      # it takes no time; deleting it took up to 46 s.
       - name: Remove the image's .NET
         run: |
-          sudo rm -rf /usr/share/dotnet
+          if [ -d /usr/share/dotnet ]; then sudo mv /usr/share/dotnet /usr/share/image-dotnet; fi
           if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
           if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
 
@@ -823,7 +1155,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    if: ${{ inputs.database && inputs.only == '' }}
+    if: ${{ inputs.database && (inputs.only == '' || inputs.only == 'rest') }}
     name: data-aot (${{ matrix.leg }})
     strategy:
       fail-fast: false
@@ -834,16 +1166,17 @@ jobs:
           - { leg: sqlserver-2022, provider: sqlserver, servers: 'sqlserver-2022', minimum: 315 }
           - { leg: sqlserver-2025, provider: sqlserver, servers: 'sqlserver-2025', minimum: 315 }
           - { leg: sqlite, provider: sqlite, servers: '', minimum: 13 }
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs. Moving
+      # it takes no time; deleting it took up to 46 s.
       - name: Remove the image's .NET
         run: |
-          sudo rm -rf /usr/share/dotnet
+          if [ -d /usr/share/dotnet ]; then sudo mv /usr/share/dotnet /usr/share/image-dotnet; fi
           if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
           if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
 
@@ -931,7 +1264,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    if: ${{ inputs.database && inputs.only == '' && !cancelled() }}
+    if: ${{ inputs.database && (inputs.only == '' || inputs.only == 'rest') && !cancelled() }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
@@ -980,17 +1313,18 @@ jobs:
     permissions:
       contents: read
       actions: read
-    if: ${{ inputs.database && inputs.only == '' }}
+    if: ${{ inputs.database && (inputs.only == '' || inputs.only == 'rest') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs. Moving
+      # it takes no time; deleting it took up to 46 s.
       - name: Remove the image's .NET
         run: |
-          sudo rm -rf /usr/share/dotnet
+          if [ -d /usr/share/dotnet ]; then sudo mv /usr/share/dotnet /usr/share/image-dotnet; fi
           if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
           if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
 
@@ -1074,17 +1408,18 @@ jobs:
     permissions:
       contents: read
       actions: read
-    if: ${{ inputs.database && inputs.only == '' }}
+    if: ${{ inputs.database && (inputs.only == '' || inputs.only == 'rest') }}
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs. Moving
+      # it takes no time; deleting it took up to 46 s.
       - name: Remove the image's .NET
         run: |
-          sudo rm -rf /usr/share/dotnet
+          if [ -d /usr/share/dotnet ]; then sudo mv /usr/share/dotnet /usr/share/image-dotnet; fi
           if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
           if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
 
@@ -1209,6 +1544,418 @@ jobs:
         run: dotnet build-server shutdown || true
 
 
+  # The SSH test servers of the Remote programme: what they offer against the record, the audit of the client, and the
+  # behaviour suite (Category=RemoteServer) under the JIT and as a NativeAOT binary. Only a ref of that programme runs
+  # it (ci.yml passes remote); every other framework run leaves the trait out. It builds and publishes the tests itself,
+  # before the servers start, so the compiler never holds memory beside them. The tests read no fetched asset.
+  remote:
+    runs-on: ubuntu-24.04
+    if: ${{ inputs.remote && (inputs.only == '' || inputs.only == 'remote') }}
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs. Moving
+      # it takes no time; deleting it took up to 46 s.
+      - name: Remove the image's .NET
+        run: |
+          if [ -d /usr/share/dotnet ]; then sudo mv /usr/share/dotnet /usr/share/image-dotnet; fi
+          if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
+          if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
+
+      - name: Host check
+        run: tools/ci-host-check.sh --min-free-gb 10
+
+      - uses: ./.github/actions/setup-dotnet
+
+      - name: Build the Remote tests
+        id: core-tests
+        env:
+          # The compiler ends with this build, so the profile that the runtime takes of it costs more than it gives.
+          DOTNET_TieredPGO: 0
+        run: dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -m:2
+
+      # Only the tests that need a server (RemoteServerTestsOnly in the project): framework-aot compiles all the others.
+      - name: Publish the Remote tests
+        id: core-tests-aot
+        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
+        timeout-minutes: 11
+        run: |
+          tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
+          dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/core-tests-aot" -m:2 -p:RemoteServerTestsOnly=true
+
+      # actions/cache saves only at the end of a green job, and a Remote step can be red by design while the images or
+      # the record are being fixed, so each cache is restored and saved around the step that fills it.
+      - name: Restore remote tools
+        id: remote-tools-cache
+        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/remote-tools
+          key: remote-tools-${{ hashFiles('tools/remote/tools.json') }}
+
+      - name: Remote tools
+        id: remote-tools
+        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
+        run: python3 tools/remote/audit.py tools --dir "$RUNNER_TEMP/remote-tools"
+
+      - name: Save remote tools
+        if: ${{ !cancelled() && steps.remote-tools.outcome == 'success' && steps.remote-tools-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/remote-tools
+          key: remote-tools-${{ hashFiles('tools/remote/tools.json') }}
+
+      # A wrong key costs a rebuild and nothing else: servers.py decides by its own tag.
+      - name: Restore remote images
+        id: remote-images-cache
+        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/remote-images
+          key: remote-images-${{ hashFiles('tools/remote/images/**', 'tools/remote/compose.yml') }}
+
+      - name: Start remote servers
+        id: remote-servers
+        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
+        run: python3 tools/remote/servers.py up --out "$RUNNER_TEMP/remote-servers.json" --image-cache "$RUNNER_TEMP/remote-images"
+
+      - name: Save remote images
+        if: ${{ !cancelled() && steps.remote-servers.outcome == 'success' && steps.remote-images-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/remote-images
+          key: remote-images-${{ hashFiles('tools/remote/images/**', 'tools/remote/compose.yml') }}
+
+      - name: Remote offers
+        if: ${{ !cancelled() && steps.remote-servers.outcome == 'success' && steps.remote-tools.outcome == 'success' }}
+        run: python3 tools/remote/audit.py offers --servers "$RUNNER_TEMP/remote-servers.json" --tools "$RUNNER_TEMP/remote-tools" --scanned "$RUNNER_TEMP/remote-offers.json"
+
+      # Uploaded whether or not the scan matched the record: the scanned file is what a new record is copied from.
+      - name: Upload remote offers
+        if: ${{ !cancelled() && steps.remote-servers.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: remote-offers
+          path: ${{ runner.temp }}/remote-offers.json*
+          retention-days: 7
+
+      # The client is the module's own: an explicit test of the JIT host connects it to the listener's port, once for each
+      # tool. modern.json holds the module's default profile, and the client must offer exactly that.
+      - name: Remote client audit
+        if: ${{ !cancelled() && steps.remote-tools.outcome == 'success' }}
+        run: python3 tools/remote/audit.py client --tools "$RUNNER_TEMP/remote-tools" --report "$RUNNER_TEMP/remote-client-audit.txt" --expect tools/remote/modern.json -- env DARKRAISE_REMOTE_AUDIT_PORT={port} dotnet tests/Darkraise.Core.Tests/bin/Release/net11.0/darkraise-core-tests.dll --explicit --filter Client_offers_modern
+
+      - name: Upload remote client audit
+        if: ${{ !cancelled() && steps.remote-tools.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: remote-client-audit
+          path: ${{ runner.temp }}/remote-client-audit.txt
+          retention-days: 7
+
+      # The minimum sits on a line of its own: the tool tests read the framework floor from every line that names the
+      # core tests and a minimum, and this one is not that floor.
+      - name: Remote tests (JIT)
+        if: ${{ !cancelled() && steps.remote-servers.outcome == 'success' && steps.core-tests.outcome == 'success' }}
+        timeout-minutes: 10
+        env:
+          DARKRAISE_REMOTE_SERVERS: ${{ runner.temp }}/remote-servers.json
+          DARKRAISE_REMOTE_REQUIRE: openssh-10.6,openssh-8.9,dropbear-2026.94,dropbear-2013.60
+        run: |
+          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build \
+            --trait Category=RemoteServer --minimum-expected-tests 248 \
+            --results-directory "$GITHUB_WORKSPACE/test-results/remote" --report-trx --report-trx-filename remote.trx \
+            --journal "$RUNNER_TEMP/remote.journal"
+
+      - name: Remote tests (linux-x64)
+        if: ${{ !cancelled() && steps.remote-servers.outcome == 'success' && steps.core-tests-aot.outcome == 'success' }}
+        timeout-minutes: 10
+        env:
+          DARKRAISE_REMOTE_SERVERS: ${{ runner.temp }}/remote-servers.json
+          DARKRAISE_REMOTE_REQUIRE: openssh-10.6,openssh-8.9,dropbear-2026.94,dropbear-2013.60
+        run: |
+          "$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" \
+            --trait Category=RemoteServer --minimum-expected-tests 248 \
+            --results-directory "$GITHUB_WORKSPACE/test-results/remote-aot" --report-trx --report-trx-filename remote-aot.trx \
+            --journal "$RUNNER_TEMP/remote-aot.journal"
+
+      - name: Remote runs agree
+        if: ${{ !cancelled() && steps.remote-servers.outcome == 'success' && steps.core-tests.outcome == 'success' && steps.core-tests-aot.outcome == 'success' }}
+        run: python3 tools/ci-summary.py --same-counts remote=test-results/remote remote-aot=test-results/remote-aot
+
+      # As in framework-jit: a crashed host leaves a journal and no result, and the rebuilt report shows how far it got.
+      - name: Rebuild the Remote reports from their journals
+        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
+        run: |
+          journals=("$RUNNER_TEMP/remote.journal" "$RUNNER_TEMP/remote-aot.journal")
+          reports=("test-results/remote/remote.trx" "test-results/remote-aot/remote-aot.trx")
+          for i in "${!journals[@]}"; do
+            journal="${journals[$i]}" report="${reports[$i]}"
+            if [ -f "$journal" ] && ! grep -qs '<UnitTestResult ' "$report"; then
+              dotnet tests/Darkraise.Core.Tests/bin/Release/net11.0/darkraise-core-tests.dll --report-from "$journal" --results "$report" || true
+            fi
+          done
+
+      - name: Stop remote servers
+        if: always()
+        run: python3 tools/remote/servers.py down --out "$RUNNER_TEMP/remote-servers.json"
+
+      - name: Summary
+        if: always()
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          suites=()
+          if [ -d test-results/remote ]; then suites+=(--suite remote=test-results/remote); fi
+          if [ -d test-results/remote-aot ]; then suites+=(--suite remote-aot=test-results/remote-aot); fi
+          python3 tools/ci-summary.py "${suites[@]}"
+
+      - name: Shut down the build server
+        if: always()
+        run: dotnet build-server shutdown || true
+
+
+  # The Remote module's sample app, published with NativeAOT and run against the servers of the remote job. A job of its
+  # own, because one more native publish would leave that one's bound too little room on a branch's first push. Both
+  # name one image cache: whichever is second to save finds the key taken, which fails nothing.
+  remote-sample:
+    runs-on: ubuntu-24.04
+    if: ${{ inputs.remote && (inputs.only == '' || inputs.only == 'remote') }}
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs. Moving
+      # it takes no time; deleting it took up to 46 s.
+      - name: Remove the image's .NET
+        run: |
+          if [ -d /usr/share/dotnet ]; then sudo mv /usr/share/dotnet /usr/share/image-dotnet; fi
+          if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
+          if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
+
+      - name: Host check
+        run: tools/ci-host-check.sh --min-free-gb 10
+
+      - uses: ./.github/actions/setup-dotnet
+
+      # Before the servers start, so the native compiler never holds memory beside them. test-remote analyzes the sample.
+      - name: Publish the Remote sample
+        id: remote-sample
+        timeout-minutes: 7
+        env:
+          DOTNET_TieredPGO: 0
+          RunAnalyzers: false
+        run: |
+          tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
+          dotnet publish samples/Darkraise.Remote.Sample/Darkraise.Remote.Sample.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/remote-sample" -m:2
+
+      - name: Restore remote images
+        id: remote-images-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/remote-images
+          key: remote-images-${{ hashFiles('tools/remote/images/**', 'tools/remote/compose.yml') }}
+
+      - name: Start remote servers
+        id: remote-servers
+        run: python3 tools/remote/servers.py up --out "$RUNNER_TEMP/remote-servers.json" --image-cache "$RUNNER_TEMP/remote-images"
+
+      - name: Save remote images
+        if: ${{ !cancelled() && steps.remote-servers.outcome == 'success' && steps.remote-images-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/remote-images
+          key: remote-images-${{ hashFiles('tools/remote/images/**', 'tools/remote/compose.yml') }}
+
+      # The script starts an ssh-agent of its own and runs the sample once a server, side by side. The password reaches
+      # the sample through the environment, never its command line.
+      - name: Remote sample (linux-x64)
+        timeout-minutes: 4
+        run: python3 tools/remote/sample.py --servers "$RUNNER_TEMP/remote-servers.json" --sample "$RUNNER_TEMP/remote-sample/darkraise-remote-sample" --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Stop remote servers
+        if: always()
+        run: python3 tools/remote/servers.py down --out "$RUNNER_TEMP/remote-servers.json"
+
+      - name: Shut down the build server
+        if: always()
+        run: dotnet build-server shutdown || true
+
+
+  # The Remote module on Windows, with its Windows half (serial ports, Pageant, stored secrets), on the refs of that programme
+  # alone. check: tools/remote-check.sh, then the tests that need this computer: a real Pageant, Windows' own SSH agent, first
+  # off and then on, and credentials that are kept. native: the quick program of the half, compiled for win-x64 and run. This is
+  # the one place that sets DARKRAISE_CREDENTIAL_TESTS: on a person's computer only once its owner has said yes.
+  remote-windows:
+    runs-on: windows-latest
+    if: ${{ inputs.remote && (inputs.only == '' || inputs.only == 'remote') }}
+    permissions:
+      contents: read
+      actions: read
+    name: remote-windows (${{ matrix.leg }})
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [check, native]
+    timeout-minutes: 15
+    env:
+      DARKRAISE_CREDENTIAL_TESTS: 1
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup-dotnet
+
+      - name: Runner facts
+        shell: pwsh
+        run: |
+          Write-Output "Windows: $([Environment]::OSVersion.Version), processors: $([Environment]::ProcessorCount)"
+          $user = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+          Write-Output "user: $($user.Identity.Name), elevated: $($user.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))"
+          Write-Output "serial ports: $(([IO.Ports.SerialPort]::GetPortNames() | Sort-Object) -join ', ')."
+          Get-Service ssh-agent -ErrorAction Continue | Format-List Name, Status, StartType
+
+      # Both halves: the module's own tests run on Windows here too.
+      - name: Remote check
+        if: ${{ matrix.leg == 'check' }}
+        timeout-minutes: 10
+        shell: bash
+        run: tools/remote-check.sh
+
+      - name: Real programs
+        if: ${{ !cancelled() && matrix.leg == 'check' && hashFiles('tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net11.0-windows/Darkraise.Win32UI.Remote.Dev.dll') != '' }}
+        timeout-minutes: 2
+        shell: pwsh
+        run: |
+          $pin = Get-Content tools/remote/windows.json -Raw | ConvertFrom-Json
+          $folder = New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP/remote-programs"
+          $program = Join-Path $folder $pin.file
+          curl.exe --fail --location --silent --show-error --max-time 30 --retry 2 --retry-all-errors --output $program $pin.url
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $hash = (Get-FileHash -Algorithm SHA256 $program).Hash.ToLowerInvariant()
+          if ($hash -ne $pin.sha256) { Remove-Item $program; throw "$($pin.name) $($pin.version) has the SHA-256 $hash and not the pinned one" }
+
+      # As Windows ships. An image whose agent runs is brought to that state, and one without the service fails here.
+      - name: Windows' SSH agent off
+        if: ${{ !cancelled() && matrix.leg == 'check' && hashFiles('tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net11.0-windows/Darkraise.Win32UI.Remote.Dev.dll') != '' }}
+        shell: pwsh
+        run: Stop-Service ssh-agent
+
+      # A Pageant that outlives the test program holds the pipe of `tee`: the step's own limit ends that, so the logs still go up.
+      - name: Runner tests (agent off)
+        if: ${{ !cancelled() && matrix.leg == 'check' && hashFiles('tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net11.0-windows/Darkraise.Win32UI.Remote.Dev.dll') != '' }}
+        timeout-minutes: 5
+        shell: bash
+        env:
+          DARKRAISE_RUNNER_PROGRAMS: ${{ runner.temp }}/remote-programs
+        run: |
+          log=artifacts/remote-check/runner-agent-off
+          timeout -k 10 120 dotnet tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net11.0-windows/Darkraise.Win32UI.Remote.Dev.dll \
+            --trait Agent=off --minimum-expected-tests 2 --verbose --journal "$log.journal" | tee "$log.log"
+          if grep '^skip ' "$log.log"; then echo "::error::a runner test skipped"; exit 1; fi
+
+      - name: Windows' SSH agent on
+        if: ${{ !cancelled() && matrix.leg == 'check' && hashFiles('tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net11.0-windows/Darkraise.Win32UI.Remote.Dev.dll') != '' }}
+        shell: pwsh
+        run: |
+          Set-Service ssh-agent -StartupType Manual
+          Start-Service ssh-agent
+
+      # The tests of the Credential Manager once more, so that this step alone shows every test that runs on no person's computer.
+      - name: Runner tests
+        if: ${{ !cancelled() && matrix.leg == 'check' && hashFiles('tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net11.0-windows/Darkraise.Win32UI.Remote.Dev.dll') != '' }}
+        timeout-minutes: 5
+        shell: bash
+        env:
+          DARKRAISE_RUNNER_PROGRAMS: ${{ runner.temp }}/remote-programs
+        run: |
+          log=artifacts/remote-check/runner
+          timeout -k 10 240 dotnet tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net11.0-windows/Darkraise.Win32UI.Remote.Dev.dll \
+            --filter .Runner --filter .CredentialManagerTests --not-trait Agent=off --minimum-expected-tests 39 --verbose \
+            --journal "$log.journal" | tee "$log.log"
+          # Only a test that needs a serial port may skip.
+          if grep '^skip ' "$log.log" | grep -v '\.RunnerPortTests\.'; then echo "::error::a runner test skipped"; exit 1; fi
+
+      - name: Windows' SSH agent off again
+        if: ${{ always() && matrix.leg == 'check' }}
+        shell: pwsh
+        run: |
+          Stop-Service ssh-agent
+          Set-Service ssh-agent -StartupType Disabled
+
+      # Core without the module and the test framework; it compiles the half under the JIT too and lists its tests.
+      - name: Build what it refers to
+        if: ${{ matrix.leg == 'native' }}
+        shell: bash
+        run: tools/remote-check.sh --windows --list
+
+      # Not in bash, which hands the linker's search for Visual Studio a PATH without it.
+      - name: Publish the Windows half
+        if: ${{ matrix.leg == 'native' }}
+        shell: pwsh
+        run: >-
+          dotnet publish tests/Darkraise.Win32UI.Remote.Dev/Darkraise.Win32UI.Remote.Dev.csproj -c Release -r win-x64
+          -p:RemoteCheckPart=native -o artifacts/remote-native -m:2 -nologo
+
+      - name: Windows half (win-x64)
+        if: ${{ matrix.leg == 'native' }}
+        shell: bash
+        run: |
+          timeout -k 10 240 artifacts/remote-native/Darkraise.Remote.Testing.exe \
+            --not-trait Category=Timing --minimum-expected-tests 250 --journal artifacts/remote-check/native.journal
+
+      - name: Upload the logs
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: remote-windows-${{ matrix.leg }}
+          path: |
+            artifacts/remote-check/*.log
+            artifacts/remote-check/*.journal
+          if-no-files-found: ignore
+          retention-days: 7
+
+
+  # The Windows sample of the Remote module, published with NativeAOT and started without a server, a device or a stored
+  # password: what needs one of those is held by the tests of remote-windows, which has no room for this publish.
+  remote-sample-windows:
+    runs-on: windows-latest
+    if: ${{ inputs.remote && (inputs.only == '' || inputs.only == 'remote') }}
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup-dotnet
+
+      # Not in bash, which hands the linker's search for Visual Studio a PATH without it. The sample's own project keeps its
+      # analyzers on; what it refers to is analyzed elsewhere.
+      - name: Publish the Windows sample
+        timeout-minutes: 7
+        shell: pwsh
+        env:
+          DOTNET_TieredPGO: 0
+          RunAnalyzers: false
+        run: >-
+          dotnet publish samples/Darkraise.Remote.WindowsSample/Darkraise.Remote.WindowsSample.csproj -c Release -r win-x64
+          -o artifacts/windows-sample -m:2 -nologo
+
+      - name: Windows sample (win-x64)
+        timeout-minutes: 3
+        shell: bash
+        run: python tools/remote/windows_sample.py --sample artifacts/windows-sample/darkraise-remote-windows-sample.exe
+
+
   # A corpus dispatch's own job: every LFS asset, the generated corpora, the corpus tests and the conformance theory
   # over every gate. It is no part of a push run, so it keeps a longer bound.
   corpus:
@@ -1223,10 +1970,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs. Moving
+      # it takes no time; deleting it took up to 46 s.
       - name: Remove the image's .NET
         run: |
-          sudo rm -rf /usr/share/dotnet
+          if [ -d /usr/share/dotnet ]; then sudo mv /usr/share/dotnet /usr/share/image-dotnet; fi
           if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
           if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
 
@@ -1394,10 +2142,12 @@ jobs:
 
       - name: Framework tests (JIT)
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
-        run: >-
-          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --minimum-expected-tests 5821
-          --results-directory "$GITHUB_WORKSPACE/test-results/core-tests" --report-trx --report-trx-filename core-tests.trx
-          --journal "$RUNNER_TEMP/core-tests.journal"
+        run: |
+          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --not-trait Category=RemoteServer --minimum-expected-tests 12209 \
+            --results-directory "$GITHUB_WORKSPACE/test-results/core-tests" --report-trx --report-trx-filename core-tests.trx \
+            --journal "$RUNNER_TEMP/core-tests.journal" || status=$?
+          grep -h 'platform: MLKem.IsSupported=' "$RUNNER_TEMP/core-tests.journal"
+          exit "${status:-0}"
 
       # A host that crashed leaves a journal and no report, or under the platform a report with no result; a failed
       # rebuild never fails the job.

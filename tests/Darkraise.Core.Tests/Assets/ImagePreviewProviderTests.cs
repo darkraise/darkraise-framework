@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using Darkraise.Assets;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Tests.Assets;
@@ -75,6 +76,30 @@ public sealed class ImagePreviewProviderTests : IDisposable
         using PixelBuffer preview = _provider.CreatePreview(entry, 1);
 
         Assert.Equal<byte>([0, 0, 128, 128], preview.GetRow(0, 0).ToArray());
+    }
+
+    [Theory]
+    [InlineData(64, 2, 4)]
+    [InlineData(2, 1, 2)]
+    public void CreatePreview_TurnsAPhotographUpright(int maxDimension, int width, int height)
+    {
+        // Orientation 6 is a quarter turn to the right: the left half of the stored picture is the top of the shown one.
+        using PixelBuffer stored = PixelBuffer.Allocate(4, 2, PixelFormat.Rgb8);
+        stored.Orientation = 6;
+        for (int y = 0; y < 2; y++)
+        for (int x = 0; x < 4; x++)
+            stored.GetRow(0, y).Slice(x * 3, 3).Fill(x < 2 ? (byte)250 : (byte)10);
+        using var file = new MemoryStream();
+        CodecRegistry.CreateDefault().Encode("png", [new EncodeFrame(stored)], file, new PngEncoderOptions());
+
+        using PixelBuffer preview = _provider.CreatePreview(
+            _folder.Write("turned.png", file.ToArray(), AssetKind.Image),
+            maxDimension
+        );
+
+        Assert.Equal((width, height, 1), (preview.Width, preview.Height, preview.Orientation));
+        Assert.Equal(250, preview.GetRow(0, 0)[0]);
+        Assert.Equal(10, preview.GetRow(0, height - 1)[0]);
     }
 
     // TIFF previews through the portable codec: its straight alpha arrives premultiplied.

@@ -117,6 +117,8 @@ public static class ZipArchiveExt
         return xml;
     }
 
+    public static XDocument LoadXml(Stream stream, string entryName) => LoadXDocumentWithoutDtd(stream, entryName);
+
     public static XDocument LoadHtml(this ZipArchive archive, string entryName)
     {
         var html = archive.LoadText(entryName);

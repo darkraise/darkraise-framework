@@ -78,11 +78,12 @@ class GatesManifestAcceptance(unittest.TestCase):
         first_paragraph_end = squash(head).index("A milestone close")
         self.assertGreater(squash(head).index(PREFIX_LINE), first_paragraph_end, "the prefix line follows the existing paragraph")
 
-        self.assertEqual(list(range(1, 19)), [g["number"] for g in gates])
+        self.assertEqual(list(range(1, 21)), [g["number"] for g in gates])
         self.assertEqual(
             MEDIA_TITLES
             + ["Data review", "NativeAOT matrix", "Start gate", "Ratchet held", "Scene budgets"]
-            + ["Last sweep green", "Core suite", "Tool tests", "Asset sweep", "Visual capture"],
+            + ["Last sweep green", "Core suite", "Tool tests", "Asset sweep", "Visual capture", "Remote review"]
+            + ["Rest of the suite"],
             [g["title"] for g in gates],
         )
 
@@ -98,14 +99,14 @@ class GatesManifestAcceptance(unittest.TestCase):
     def test_a2_each_data_requirement_and_each_bare_requirement_is_named_in_a_why(self):
         _, _, gates = read_gates()
         whys = [squash(g["Why"]) for g in gates]
-        self.assertEqual(18, len(whys))
+        self.assertEqual(20, len(whys))
 
         for n in range(1, 8):
             pattern = re.compile(rf"\bdata R{n}\b")
             self.assertTrue(any(pattern.search(why) for why in whys), f"data R{n} is named in no gate's Why")
 
         for n in (1, 2, 3, 5, 6, 7):
-            pattern = re.compile(rf"(?<!data )(?<!framework )\bR{n}\b")
+            pattern = re.compile(rf"(?<!data )(?<!framework )(?<!remote )\bR{n}\b")
             self.assertTrue(any(pattern.search(why) for why in whys), f"bare R{n} is named in no gate's Why")
 
 
@@ -140,9 +141,11 @@ class PublishWorkflowAcceptance(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(tmp, "tools"), ignore=shutil.ignore_patterns("__pycache__"))
             shutil.copytree(os.path.join(ROOT, ".github"), os.path.join(tmp, ".github"))
-            project = os.path.join("tests", "Darkraise.AotTests", "Darkraise.AotTests.csproj")
-            os.makedirs(os.path.join(tmp, os.path.dirname(project)))
-            shutil.copy(os.path.join(ROOT, project), os.path.join(tmp, project))
+            # The files outside these two folders that test_workflows.py reads.
+            for project in ("AotTests", "Core.Tests"):
+                project = os.path.join("tests", f"Darkraise.{project}", f"Darkraise.{project}.csproj")
+                os.makedirs(os.path.dirname(os.path.join(tmp, project)))
+                shutil.copy(os.path.join(ROOT, project), os.path.join(tmp, project))
             control = run_unittest_file("tools/tests/test_workflows.py", tmp)
             self.assertEqual(0, control.returncode, f"control copy\n{control.stdout}\n{control.stderr}")
 

@@ -1,0 +1,26 @@
+{
+  "page": "units/container/chain.html",
+  "variant": "light-1280",
+  "chrome": "150.0.7871.124",
+  "viewport": [1280,800],
+  "colorScheme": "light",
+  "scripts": false,
+  "scroll": [0,0],
+  "elements": [
+    {"path":"/html[1]","box":[0,0,1280,65]},
+    {"path":"/html[1]/body[1]","box":[8,8,1264,49]},
+    {"path":"/html[1]/body[1]/div[1]","box":[8,8,1264,49]},
+    {"path":"/html[1]/body[1]/div[1]/div[1]","box":[8,8,1254,49]},
+    {"path":"/html[1]/body[1]/div[1]/div[1]/div[1]","box":[8,11,1244,46]},
+    {"path":"/html[1]/body[1]/div[1]/div[1]/div[1]/div[1]","box":[8,14,1234,43]},
+    {"path":"/html[1]/body[1]/div[1]/div[1]/div[1]/div[1]/div[1]","box":[8,17,1224,40]},
+    {"path":"/html[1]/body[1]/div[1]/div[1]/div[1]/div[1]/div[1]/div[1]","box":[8,20,1214,37]},
+    {"path":"/html[1]/body[1]/div[1]/div[1]/div[1]/div[1]/div[1]/div[1]/div[1]","box":[8,23,1204,34]},
+    {"path":"/html[1]/body[1]/div[1]/div[1]/div[1]/div[1]/div[1]/div[1]/div[1]/div[1]","box":[8,26,1194,31]},
+    {"path":"/html[1]/body[1]/div[1]/div[1]/div[1]/div[1]/div[1]/div[1]/div[1]/div[1]/div[1]","box":[8,29,1184,28]},
+    {"path":"/html[1]/body[1]/div[1]/div[1]/div[1]/div[1]/div[1]/div[1]/div[1]/div[1]/div[1]/div[1]","box":[8,32,1174,25]},
+    {"path":"/html[1]/body[1]/div[1]/div[1]/div[1]/div[1]/div[1]/div[1]/div[1]/div[1]/div[1]/div[1]/div[1]","box":[8,35,1164,22]},
+    {"path":"/html[1]/body[1]/div[1]/div[1]/div[1]/div[1]/div[1]/div[1]/div[1]/div[1]/div[1]/div[1]/div[1]/div[1]","box":[8,38,1154,19],"lines":1}
+  ],
+  "probes": []
+}

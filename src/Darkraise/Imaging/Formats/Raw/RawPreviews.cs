@@ -17,12 +17,16 @@ internal static class RawPreviews
     // A decode that fails may cost as much as one that succeeds, and a file has room for dozens of damaged previews.
     private const int MostFailures = 4;
 
+    // To measure one may unpack all the metadata a file may hold. Cameras and converters store a handful.
+    private const int MostMeasured = 16;
+
     /// <summary>
     /// Draws the smallest preview at least as wide or as high as <paramref name="target"/>, so that one fitted into it is not
     /// enlarged, else the largest. The sizes are those of the streams, which a file may state wrongly or not at all. One that
     /// is damaged or passes a limit gives way to the next best, also when only its decode finds that, before the sink has begun.
     /// A stream is tried once, however many previews name it; the streams tried together hold at most
-    /// <see cref="DecodeLimits.MaxInputBytes"/>, and the fourth decode that fails is the last.
+    /// <see cref="DecodeLimits.MaxInputBytes"/>, and the fourth decode that fails is the last. Only the first sixteen streams are
+    /// looked at.
     /// </summary>
     /// <returns>False when the file has none that can be read.</returns>
     /// <exception cref="ImageLimitExceededException">None could be drawn, and a limit kept one of them out.</exception>
@@ -38,7 +42,7 @@ internal static class RawPreviews
     {
         var measured = new List<RawPreview>(previews.Count);
         FileFormatException? refusal = null;
-        foreach (RawPreview stored in previews.DistinctBy(Stored))
+        foreach (RawPreview stored in previews.DistinctBy(Stored).Take(MostMeasured))
         {
             cancellationToken.ThrowIfCancellationRequested();
             try

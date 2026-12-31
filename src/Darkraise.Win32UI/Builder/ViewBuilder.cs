@@ -74,12 +74,33 @@ public abstract partial class ViewBuilder<TControl, TBuilder>
         return (TBuilder)this;
     }
 
+    /// <summary>Sets the inner padding to the given value.</summary>
+    public TBuilder Padding(Padding padding)
+    {
+        Control.Padding = padding;
+        return (TBuilder)this;
+    }
+
     // ── Identity / State ──
 
     /// <summary>Assigns a name for lookup and diagnostics.</summary>
     public TBuilder Name(string name)
     {
         Control.Name = name;
+        return (TBuilder)this;
+    }
+
+    /// <summary>Sets the name UI Automation reports, in place of the control's own text.</summary>
+    public TBuilder AutomationName(string name)
+    {
+        Control.AutomationName = name;
+        return (TBuilder)this;
+    }
+
+    /// <summary>Sets the id UI Automation reports, for test tools to find the control by.</summary>
+    public TBuilder AutomationId(string id)
+    {
+        Control.AutomationId = id;
         return (TBuilder)this;
     }
 

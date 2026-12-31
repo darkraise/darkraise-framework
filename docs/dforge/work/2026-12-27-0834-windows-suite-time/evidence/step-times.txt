@@ -1,0 +1,28 @@
+51477672443 windows failure waited 0.0 ran 5.2
+51477672443 portable / serving-memory success waited 0.0 ran 31.4
+51815375816 windows success waited 0.8 ran 54.9
+51815375816 portable / serving-memory success waited 8.1 ran 26.1
+51819205345 windows success waited 4.2 ran 44.0
+51819205345 portable / serving-memory success waited 41.3 ran 34.8
+51866774525 windows failure waited 2.4 ran 56.5
+51866774525 portable / serving-memory failure waited 19.8 ran 19.8
+51922390670 windows failure waited 0.0 ran 63.4
+51922390670 portable / serving-memory success waited 3.3 ran 18.8
+51929442124 windows failure waited 9.6 ran 64.7
+51929442124 portable / serving-memory cancelled waited 0.0 ran 94.9
+51992173615 windows failure waited 0.0 ran 52.1
+51992173615 portable / serving-memory success waited 7.8 ran 26.8
+                                         672443 375816 205345 774525 390670 442124 173615
+Run actions/checkout@v4                     2.1    2.5    2.7    1.5    1.8    2.5    1.4
+Restore                                     1.1    0.9    0.9    1.1    1.0    1.0    1.0
+Build                                       1.8    4.8    3.5    4.4    6.1    6.3    4.8
+Stop database server                        0.1    1.5    1.1    1.5    1.7    1.7    1.5
+SQLite engine tests                        -0.0    0.6    0.5    1.0   -0.0   -0.0   -0.0
+Core tests                                 -0.0   22.1   17.4   24.3   29.2   29.2   23.1
+Win32UI tests                              -0.0    3.6    1.7    3.5    2.6    2.6    2.2
+Imaging editor tests                       -0.0    0.7    0.5    0.7    0.9    0.9    0.6
+Publish the data test app                  -0.0    2.3    1.5    1.8    2.5    2.6    1.8
+Publish the data sample                    -0.0    0.4    0.3    0.4    0.5    0.5    0.4
+Start SQL Server Express                   -0.0    2.2    2.0    2.4    2.5    2.5    2.3
+Data tests                                 -0.0    6.2    5.6    6.8    7.0    7.2    6.2
+Data tests (NativeAOT)                     -0.0    6.0    5.3    6.3    6.7    6.7    5.8

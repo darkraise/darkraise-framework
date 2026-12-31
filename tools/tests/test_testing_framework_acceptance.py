@@ -170,10 +170,14 @@ class TestingFrameworkAcceptance(unittest.TestCase):
                 # The webview job runs the Webview slice alone; test_webview_ci.py guards its minimum.
                 if "--trait Category=Webview" in command:
                     continue
+                # The Remote tests steps run the RemoteServer suite against servers, with a floor of their own.
+                if "--trait Category=RemoteServer" in command:
+                    continue
                 if "darkraise-core-tests" in command or "matrix.tests_exe" in command or "Darkraise.Core.Tests.csproj" in command:
                     minimums += re.findall(r"--minimum-expected-tests (\d+)", command)
             checks += re.findall(r"--minimum-expected-checks (\d+)", text)
-        self.assertGreaterEqual(len(minimums), 4, minimums)
+        # The native runs, in three parts each, have floors of their own: test_workflows.py holds their sum to this one.
+        self.assertGreaterEqual(len(minimums), 3, minimums)
         self.assertEqual(set(minimums), {expected})
         self.assertTrue(checks)
         # The value itself must equal CheckRegistry.All.Count, which AotWorkflowTests guards; it rises with every epic.

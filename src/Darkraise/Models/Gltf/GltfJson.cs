@@ -13,7 +13,15 @@ internal static class GltfJson
     {
         if (owner.ValueKind != JsonValueKind.Object)
             throw Malformed($"expected an object where '{name}' is read.");
-        return owner.TryGetProperty(name, out value);
+        try
+        {
+            return owner.TryGetProperty(name, out value);
+        }
+        catch (InvalidOperationException)
+        {
+            // The search reads the escapes of the keys it passes, and a lone surrogate is no text.
+            throw Malformed($"a key beside '{name}' is not valid Unicode text.");
+        }
     }
 
     public static JsonElement Object(JsonElement owner, string name)

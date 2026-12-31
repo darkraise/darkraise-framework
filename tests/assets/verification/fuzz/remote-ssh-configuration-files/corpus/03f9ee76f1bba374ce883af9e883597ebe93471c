@@ -1,0 +1,2 @@
+User ${HOSTS}
+ProxyJump %r@gate

@@ -4,7 +4,7 @@
 **Panel:** judge-fable (rounds 1 and 2), judge-opus (judge; round 2's fixes)
 **Approved:** 2026-12-20 — owner: "all as recommended" (decisions 1-6 yes)
 **Branch:** feat/data-sqlite-storage
-**Closed:** -
+**Closed:** 2026-12-27 — the owner asked to finish what is finished; merged into local `master` at 93113d775; the two campaigns its report left open ended without a finding (nightly 50985884207)
 
 ## What reading the code found
 

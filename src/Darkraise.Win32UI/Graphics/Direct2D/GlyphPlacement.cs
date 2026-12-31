@@ -12,6 +12,11 @@ internal readonly record struct GlyphPlacement(
     float ScaleX
 )
 {
+    // The caller draws the glyphs at their own width, so an advance of nothing does not mean that there is nothing to draw.
+    internal bool KeepsShape { get; init; }
+
+    internal bool IsHidden => Advance == 0 && !KeepsShape;
+
     private readonly record struct Fragment(
         int Run,
         int Start,
@@ -108,8 +113,11 @@ internal readonly record struct GlyphPlacement(
                 lefts[root],
                 positions[root],
                 advance,
-                natural > 0 ? advance / natural : 1
-            );
+                natural > 0 && !clusters[root].KeepsShape ? advance / natural : 1
+            )
+            {
+                KeepsShape = clusters[root].KeepsShape,
+            };
         }
         return result;
     }

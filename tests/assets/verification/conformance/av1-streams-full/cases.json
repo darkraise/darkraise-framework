@@ -15929,10 +15929,10 @@
    ],
    "vectorFrames": 8,
    "expected": {
-    "outcome": "exception",
-    "exception": "UnsupportedFormatException"
+    "outcome": "decode",
+    "frames": 1
    },
-   "ruling": "D3: an operating point with more than one spatial layer",
+   "ruling": "every frame decodes",
    "frames": [
     {
      "width": 1280,
@@ -16009,10 +16009,10 @@
    ],
    "vectorFrames": 8,
    "expected": {
-    "outcome": "exception",
-    "exception": "UnsupportedFormatException"
+    "outcome": "decode",
+    "frames": 1
    },
-   "ruling": "D3: an operating point with more than one spatial layer",
+   "ruling": "every frame decodes",
    "frames": [
     {
      "width": 1280,

@@ -42,7 +42,7 @@ class WebviewJobTests(unittest.TestCase):
         text = "\n".join(body)
         self.assertIn("    runs-on: ubuntu-24.04", body)
         self.assertIn("    timeout-minutes: 12", body)
-        self.assertIn("    if: ${{ inputs.only == '' }}", body)
+        self.assertIn("    if: ${{ inputs.only == '' || inputs.only == 'rest' }}", body)
         by_name = named(body)
         order = ["Build the Webview tests", "Webview tests (JIT)", "Rebuild the Webview report from its journal", "Summary"]
         self.assertEqual([by_name[name][0] for name in order], sorted(by_name[name][0] for name in order))
@@ -77,11 +77,14 @@ class WebviewJobTests(unittest.TestCase):
         self.assertGreaterEqual(minimum, facts(), "raise the webview job's --minimum-expected-tests")
 
     def test_the_pool_and_the_shards_leave_the_webview_tests_out(self):
-        pool = named(self.portable["aot-framework"])
+        jit, native = named(self.portable["framework-jit"]), named(self.portable["framework-aot"])
         coverage = named(self.portable["framework-coverage"])
-        for job, name in ((pool, "Framework tests (JIT)"), (pool, "Framework tests (linux-x64)"), (coverage, "Framework coverage")):
+        for job, name in ((jit, "Framework tests (JIT)"), (native, "Framework tests (linux-x64)"), (coverage, "Framework coverage")):
             with self.subTest(step=name):
                 self.assertIn("--not-trait Category=Timing --not-trait Category=Webview ", flat(job[name][1]))
+        # Neither of the two framework builds compiles them, whose lists of tests have to agree.
+        for job, name in ((jit, "Build the framework tests"), (native, "Publish the framework tests")):
+            self.assertRegex(flat(job[name][1]), r" -m:2 .*-p:WebviewTests=false", name)
         shard = "\n".join(next(step for step in steps(self.portable["test"]) if step[0].startswith("      - name: Test (")))
         self.assertEqual(2, shard.count('--filter-not-trait "Category=Webview"'))
 
@@ -93,7 +96,7 @@ class WebviewJobTests(unittest.TestCase):
 
 
 class WebviewPixelsJobTests(unittest.TestCase):
-    """D15 and D17: the webview=true dispatch captures every static variant with the NativeAOT viewer on Windows and
+    """D15 and D17: the webview=true dispatch captures every variant with the NativeAOT viewer on Windows and
     compares its pixels with Chrome's; the real-font captures are uploaded for the eye."""
 
     def setUp(self):

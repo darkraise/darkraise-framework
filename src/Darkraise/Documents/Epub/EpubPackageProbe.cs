@@ -12,6 +12,8 @@ namespace Darkraise.Documents.Epub;
 /// </summary>
 public sealed class EpubPackageProbe
 {
+    internal const long MaximumEntityCharacters = 100_000;
+
     private readonly EpubPackageProbeOptions _options;
 
     public EpubPackageProbe(EpubPackageProbeOptions? options = null)
@@ -32,6 +34,10 @@ public sealed class EpubPackageProbe
         }
     }
 
+    /// <summary>
+    /// Reads the package's container and OPF metadata. A malformed package is reported as an
+    /// unreadable result; I/O failures propagate because they say nothing about the package.
+    /// </summary>
     /// <remarks>
     /// The archive is read synchronously and the returned task is already complete, so a UI-thread
     /// caller blocks for the whole read; run it on a worker thread.
@@ -41,10 +47,18 @@ public sealed class EpubPackageProbe
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         cancellationToken.ThrowIfCancellationRequested();
 
+        using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        return ProbeAsync(stream, cancellationToken);
+    }
+
+    internal Task<EpubPackageProbeResult> ProbeAsync(Stream stream, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        cancellationToken.ThrowIfCancellationRequested();
+
         try
         {
-            using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false, Format.Constants.DefaultEncoding);
+            using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true, Format.Constants.DefaultEncoding);
 
             var wrapper = InspectWrapper(archive);
             if (wrapper.DiagnosticCode != null)
@@ -70,7 +84,7 @@ public sealed class EpubPackageProbe
         {
             throw;
         }
-        catch (Exception exception) when (IsExpectedArchiveException(exception))
+        catch (Exception exception) when (IsMalformedArchive(exception))
         {
             return Task.FromResult(Unreadable("ArchiveUnreadable", "The file cannot be opened as a ZIP archive."));
         }
@@ -251,7 +265,7 @@ public sealed class EpubPackageProbe
         {
             return Unreadable("XmlTooLarge", "An EPUB XML document exceeds the configured probe size limit.", packageKind);
         }
-        catch (Exception)
+        catch (Exception exception) when (!IsTransientIo(exception))
         {
             return Unreadable("PackageXmlUnreadable", "The EPUB container or OPF XML cannot be read.", packageKind);
         }
@@ -324,13 +338,15 @@ public sealed class EpubPackageProbe
         CopyBounded(source, bounded, _options.MaximumXmlDocumentBytes, cancellationToken);
         bounded.Position = 0;
 
+        // Old producers name the OEB package DTD: the doctype is read, its external subset never fetched.
         var settings = new XmlReaderSettings
         {
-            DtdProcessing = DtdProcessing.Prohibit,
+            DtdProcessing = DtdProcessing.Parse,
             XmlResolver = null,
+            MaxCharactersFromEntities = MaximumEntityCharacters,
             MaxCharactersInDocument = _options.MaximumXmlDocumentBytes,
         };
-        using var reader = XmlReader.Create(bounded, settings);
+        using var reader = new DepthLimitedXmlReader(XmlReader.Create(bounded, settings));
         return XDocument.Load(reader, LoadOptions.None);
     }
 
@@ -361,7 +377,7 @@ public sealed class EpubPackageProbe
     {
         if (version is "3.2" or "3.3")
         {
-            return OpfReader.Read(WithVersion(xml, "3.1"));
+            return ReadAsVersion(xml, "3.1");
         }
 
         // Some producers stamp an OEB-era version such as "1.0" on an otherwise ordinary EPUB 2 package.
@@ -377,17 +393,27 @@ public sealed class EpubPackageProbe
                     $"The package declares EPUB version {version}, which no EPUB specification defines; it was read as EPUB 2."
                 )
             );
-            return OpfReader.Read(WithVersion(xml, "2.0"));
+            return ReadAsVersion(xml, "2.0");
         }
 
         return OpfReader.Read(xml);
     }
 
-    private static XDocument WithVersion(XDocument xml, string version)
+    // The version is swapped in place: copying an XDocument recurses once per element level, and a deeply nested
+    // package document would overflow the stack, which nothing can catch.
+    private static OpfDocument ReadAsVersion(XDocument xml, string version)
     {
-        var normalized = new XDocument(xml);
-        normalized.Root!.SetAttributeValue("version", version);
-        return normalized;
+        var attribute = xml.Root!.Attribute("version")!;
+        var declared = attribute.Value;
+        attribute.Value = version;
+        try
+        {
+            return OpfReader.Read(xml);
+        }
+        finally
+        {
+            attribute.Value = declared;
+        }
     }
 
     private static DateTimeOffset? ParseModifiedUtc(OpfMetadata metadata)
@@ -445,8 +471,13 @@ public sealed class EpubPackageProbe
             Diagnostics = [new EpubProbeFinding(code, message)],
         };
 
-    private static bool IsExpectedArchiveException(Exception exception) =>
-        exception is IOException or UnauthorizedAccessException or InvalidDataException or XmlDocumentTooLargeException;
+    // EndOfStreamException derives from IOException but means the archive's own records run short,
+    // which is malformed content rather than a failure to read the file.
+    private static bool IsMalformedArchive(Exception exception) =>
+        exception is InvalidDataException or EndOfStreamException or XmlDocumentTooLargeException;
+
+    private static bool IsTransientIo(Exception exception) =>
+        exception is (IOException and not EndOfStreamException) or UnauthorizedAccessException;
 
     private sealed class XmlDocumentTooLargeException : Exception;
 

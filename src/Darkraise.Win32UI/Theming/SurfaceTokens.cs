@@ -29,4 +29,14 @@ public record SurfaceTokens
 
     /// <summary>Authored low-contrast separator (§3.3). Null → derived from Background + Border by SurfaceStyles.</summary>
     public Color? BorderSubtle { get; init; }
+
+    /// <summary>Authored input outline for <see cref="ControlBorderContrast.High"/>, at least 3:1 against the page, card,
+    /// well and overlay surfaces. Null → <see cref="Border"/> mixed toward <see cref="Foreground"/> by SurfaceStyles until
+    /// it holds. An authored value under the floor is mixed on from there.</summary>
+    public Color? ControlBorder { get; init; }
+
+    /// <summary>Authored hovered input outline for <see cref="ControlBorderContrast.High"/>, at least 4:1. Null → derived
+    /// as <see cref="ControlBorder"/> is, so a surface that authors a <see cref="ControlBorder"/> past 4:1 authors this
+    /// one too.</summary>
+    public Color? ControlBorderHover { get; init; }
 }

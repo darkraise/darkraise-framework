@@ -307,6 +307,9 @@ class A9_CiFrameworkSteps(unittest.TestCase):
         for name in ("portable-tests.yml", "ci.yml"):
             text = read(f".github/workflows/{name}")
             for step in re.split(r"\n      - ", text):
+                # The Remote tests steps run the RemoteServer suite against servers, with a floor of their own.
+                if "--trait Category=RemoteServer" in step:
+                    continue
                 if re.search(r"darkraise-core-tests|Darkraise\.Core\.Tests\.csproj|core-tests-\$\{\{ matrix\.rid", step) and "--minimum-expected-tests" in step:
                     title = step.split("\n", 1)[0]
                     commands.append((name, title, " ".join(step.split())))
@@ -331,7 +334,7 @@ class A9_CiFrameworkSteps(unittest.TestCase):
 
     def test_A9_tool_tests_step_runs_the_tool_tests(self):
         step = re.search(r"- name: Tool tests\n\s+run: (.+)", read(".github/workflows/portable-tests.yml")).group(1)
-        self.assertEqual("python3 tools/tool-tests.py", step)
+        self.assertEqual("python3 tools/tool-tests.py --part ${{ inputs.only || 'all' }}", step)
 
 
 class A3_NoSuppressionInTheHost(unittest.TestCase):

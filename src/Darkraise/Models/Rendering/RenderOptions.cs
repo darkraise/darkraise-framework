@@ -9,7 +9,10 @@ public sealed record RenderOptions
     /// <summary>How surfaces are coloured.</summary>
     public RenderMode Mode { get; init; } = RenderMode.Shaded;
 
-    /// <summary>Samples per pixel along each axis: 1, or 2 for 2×2 supersampling.</summary>
+    /// <summary>
+    /// Samples per pixel along each axis: 1, or 2 for 2×2 supersampling. <see cref="SoftwareRenderer"/> also takes 4, for
+    /// pictures whose edges have to be as smooth as those of an offline renderer.
+    /// </summary>
     public int Supersampling { get; init; } = 1;
 
     /// <summary>The colour of the edges <see cref="RenderMode.Wireframe"/> and <see cref="RenderMode.ShadedWireframe"/> draw; its alpha is their opacity.</summary>

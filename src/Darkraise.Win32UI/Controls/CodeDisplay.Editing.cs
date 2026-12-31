@@ -759,6 +759,8 @@ public partial class CodeDisplay
             CodeZoomRequest.Out => FontSize - 1f,
             _ => DefaultFontSize,
         };
+        if (request == CodeZoomRequest.Reset)
+            _fontSizeIsSet = false;
     }
 
     /// <summary>Select the caret's whole line (VS Code Ctrl+L). Collapses any multi-cursor state.</summary>

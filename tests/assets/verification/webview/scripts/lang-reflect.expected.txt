@@ -1,0 +1,36 @@
+"child"
+"other"
+[true, "x!", "child"]
+[true, 2, false]
+[false, true, true, 1]
+[true, false, true, true]
+["0", "5", "length", "b", "a", "Symbol(s)"]
+["length", "name", "prototype", "m", "x"]
+[true, false, true]
+[true, false, true]
+{value: "child", writable: true, enumerable: true, configurable: true}
+[undefined, true, null]
+[true, true, false, false, true]
+[true, false, false]
+[3, "child2"]
+[1, "B", "hi", true]
+[2, "B"]
+true
+TypeError: Function.prototype.apply was called on 1, which is a number and not a function
+TypeError: Function.prototype.apply was called on #<Object>, which is an object and not a function
+TypeError: CreateListFromArrayLike called on non-object
+TypeError: 1 is not a constructor
+TypeError: () => 1 is not a constructor
+TypeError: CreateListFromArrayLike called on non-object
+TypeError: 1 is not a constructor
+TypeError: Reflect.get called on non-object
+TypeError: Reflect.has called on non-object
+TypeError: Object prototype may only be an Object or null: 1
+TypeError: Reflect.setPrototypeOf called on non-object
+TypeError: Property description must be an object: 1
+TypeError: Reflect.ownKeys called on non-object
+TypeError: undefined is not a constructor
+TypeError: Reflect is not a constructor
+TypeError: Reflect.isExtensible called on non-object
+["object", "[object Reflect]", 0, 2, 3, "apply", 2]
+"Symbol(Symbol.toStringTag),apply,construct,defineProperty,deleteProperty,get,getOwnPropertyDescriptor,getPrototypeOf,has,isExtensible,ownKeys,preventExtensions,set,setPrototypeOf"

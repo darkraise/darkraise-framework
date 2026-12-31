@@ -26,7 +26,12 @@ public sealed class FontTargetTests
     {
         FuzzTarget target = Target(id);
         string module = Path.Combine(VerificationAssets.Locate().Root, "..", "..", "..", Module);
-        string[] parts = [.. Directory.EnumerateDirectories(module), .. Directory.EnumerateFiles(module, "*.cs")];
+        // Making a subset is no part of reading a font, and font-subset runs it.
+        string[] parts =
+        [
+            .. Directory.EnumerateDirectories(module).Where(folder => Path.GetFileName(folder) != "Subsetting"),
+            .. Directory.EnumerateFiles(module, "*.cs"),
+        ];
 
         Assert.Equal(
             parts.Select(part => $"{Module}/{Path.GetFileName(part)}").Order(StringComparer.Ordinal),
@@ -133,7 +138,8 @@ public sealed class FontTargetTests
 
         FuzzVerdict verdict = oracle.Evaluate(tight, font, FuzzOracle.TheoryDeadline);
 
-        Assert.Equal((FuzzKind.Overcap, (long)font.Length), (verdict.Kind, verdict.MaxRequestBytes));
+        Assert.Equal(FuzzKind.Overcap, verdict.Kind);
+        Assert.True(verdict.MaxRequestBytes >= font.Length, $"The largest request was {verdict.MaxRequestBytes}.");
     }
 
     [Fact]

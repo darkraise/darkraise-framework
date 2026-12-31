@@ -1,0 +1,14 @@
+heavy: starts
+10 faults in one build after 41 s
+C1: found, 0 s
+C2: found, 0 s
+C3: found, 0 s
+C4: found, 0 s
+C5: found, 0 s
+C6: found, 0 s
+C7: found, 0 s
+C8: found, 0 s
+C9: found, 0 s
+C10: found, 0 s
+every fault was found after 44 s
+exit 0

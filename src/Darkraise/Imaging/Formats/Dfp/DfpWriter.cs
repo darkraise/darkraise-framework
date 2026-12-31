@@ -10,6 +10,8 @@ using Darkraise.Imaging.Tiles;
 
 namespace Darkraise.Imaging.Formats.Dfp;
 
+/// <summary>How a document is saved.</summary>
+/// <param name="PreviewMaxEdge">The longer side of the preview inside the file, in pixels.</param>
 public sealed record DfpSaveOptions(int PreviewMaxEdge = 2048)
 {
     /// <summary>

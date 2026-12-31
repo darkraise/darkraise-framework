@@ -1,0 +1,1 @@
+:has( a, +.a, ~ p):not(:where() d){

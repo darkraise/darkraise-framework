@@ -69,9 +69,13 @@ jobs:
         id: got
         uses: actions/download-artifact@v4
         with: { pattern: "data-results-*-${{ env.DATA_CALL }}", path: test-results/data }
+      - name: Download by name
+        id: named
+        uses: actions/download-artifact@v4
+        with: { name: "data-results-one-${{ env.DATA_CALL }}", path: test-results/named }
       - name: Compare
-        if: ${{ needs.data-jit.result == 'success' && steps.got.outcome == 'success' }}
-        run: grep -q jit test-results/data/data-results-one-all/x && touch "%OUT%/agreed"
+        if: ${{ needs.data-jit.result == 'success' && steps.got.outcome == 'success' && steps.named.outcome == 'success' }}
+        run: grep -q jit test-results/data/data-results-one-all/x && grep -q jit test-results/named/x && touch "%OUT%/agreed"
 """
 
 GH_STUB = """#!/usr/bin/env python3

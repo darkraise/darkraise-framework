@@ -147,11 +147,12 @@ public class Alert : Panel
             // content width rather than a fixed single line — otherwise a
             // multi-line description is clipped at the bottom. The leading icon (when present)
             // narrows the wrap column exactly as it narrows the paint column above.
-            float wrapWidth = System.Math.Max(effectiveWidth - Padding.Horizontal - iconReserve, 1);
+            float wrapWidth = System.Math.Max(effectiveWidth - InflateByBoxInsets(default).Width - iconReserve, 1);
             var (_, dh) = ThemeRenderer.MeasureText(Description, Tokens.FontSizeSm, maxWidth: wrapWidth, wordWrap: true);
             descH = (int)System.Math.Ceiling(dh);
         }
-        int h = titleH + descH + Padding.Vertical;
+        // The border takes its share of the box too; leaving it out cuts the last line's descenders.
+        int h = InflateByBoxInsets(new Layout.Size(0, titleH + descH)).Height;
         return new Layout.Size(effectiveWidth, HasExplicitHeight ? AuthoredHeight : h);
     }
 

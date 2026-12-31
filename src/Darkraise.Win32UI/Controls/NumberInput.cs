@@ -448,8 +448,8 @@ public class NumberInput : Panel, IScrollable
         var border =
             HasError ? Tokens.Destructive.Base
             : _fieldFocused ? Tokens.Primary.Base
-            : IsHovered ? Tokens.BorderHover
-            : Tokens.Border;
+            : IsHovered ? Tokens.ControlBorderHover
+            : Tokens.ControlBorder;
         // §6/TI-6: the halo is keyboard-only, keyed off the inner field's ring state;
         // destructive-tinted while invalid.
         FocusRing? ring = null;

@@ -79,6 +79,9 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     private string? _syntaxThemeName;
     private string? _fontFamily;
     private float _fontSize;
+
+    // A caller or a zoom chose the size; without one it follows the density.
+    private bool _fontSizeIsSet;
     private int _fontWeight;
     private int _tabSize = 4;
     private bool _showLineNumbers = true;
@@ -355,7 +358,11 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         Cursor = CursorType.IBeam;
         // code.md: editor text renders "at Body size 13px", weight 400 for all tokens —
         // hierarchy comes from hue only.
-        _fontSize = Tokens.FontSizeBody;
+        BindTokens(_ =>
+        {
+            if (!_fontSizeIsSet)
+                ApplyFontSize(DefaultFontSize);
+        });
         _fontWeight = Tokens.FontWeightNormal;
         _document.Changed += OnDocumentChanged;
         _vScroller.Moved = OnScrollerMoved;
@@ -818,19 +825,26 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         }
     }
 
-    /// <summary>Font size in DIPs (default 13).</summary>
+    /// <summary>Font size in DIPs. Until it is set, and again after <see cref="ResetZoom"/>, it is the active density's Body
+    /// size (13 at Comfortable) and follows a density change.</summary>
     public float FontSize
     {
         get => _fontSize;
         set
         {
-            value = Math.Clamp(value, 6f, 96f);
-            if (Math.Abs(_fontSize - value) < 0.01f)
-                return;
-            _fontSize = value;
-            _metricsDirty = true;
-            Invalidate();
+            _fontSizeIsSet = true;
+            ApplyFontSize(value);
         }
+    }
+
+    private void ApplyFontSize(float value)
+    {
+        value = Math.Clamp(value, 6f, 96f);
+        if (Math.Abs(_fontSize - value) < 0.01f)
+            return;
+        _fontSize = value;
+        _metricsDirty = true;
+        Invalidate();
     }
 
     /// <summary>Font weight as a DWRITE numeric value (100–900; default 400 = Normal, 700 = Bold).</summary>

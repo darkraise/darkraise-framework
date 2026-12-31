@@ -154,3 +154,19 @@ internal enum IndicConjunctBreak : byte
     Consonant,
     Extend,
 }
+
+/// <summary>Vertical_Orientation, in the order of <c>tools/unicode/generate.py</c>.</summary>
+internal enum VerticalOrientation : byte
+{
+    /// <summary>R: turned with the line.</summary>
+    Rotated,
+
+    /// <summary>Tr: upright in a glyph for vertical text, else turned.</summary>
+    TransformedRotated,
+
+    /// <summary>U: upright.</summary>
+    Upright,
+
+    /// <summary>Tu: upright, best in a glyph for vertical text.</summary>
+    TransformedUpright,
+}

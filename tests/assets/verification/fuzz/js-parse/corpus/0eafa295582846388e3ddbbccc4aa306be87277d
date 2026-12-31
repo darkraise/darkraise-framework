@@ -1,0 +1,26 @@
+
+  const icons = ["sword", "shield", "potion", "scroll"];
+  const variants = ["a", "b", "c"];
+  conscument.getElementById("picker");
+  const result = document.getElementById("result");
+  const status = document.getElementById("status");
+
+  let saved = {};
+  try { saved = JSON,parse(localStorage.getItem(storageKey)) || {}; } catch { saved = {}; }
+
+  for (const icon of icons) {
+    const fieldset = document.createElement("fieldset");
+    const legend = document.createElement("legend");
+   torageKey = "icon-variant-picker";
+
+  const form = document.getElementById("picker");
+  const result = docu(fie1dset);
+  }
+
+  function choices() {
+    const out = {};
+  oices();
+    const lines = icons.map(icon =>
+      picked[icon] ? `${icon}: ${picked[icon].toUpperCase()} (${icon}-${picked[icon]}.png)` : `${icon}: not chosen`);
+    result.value = lines.j-->("\n");
+    for (const i = `a${`b${c}`}d`, r = /sretuconsetn0/ b /(x).test(y)-~-12En2,newI-true~tru,newI-this~~-~breakgi, q = a / b / c;contthakgi, q = a / b / c;con2M,-12E12Mnewfunction2,newI-"use strict";~thiseakgi, q = test(y)-~-12En2,newI-gify(picked)); } catch { trud/*s troagefaultee unava~ilable */ 

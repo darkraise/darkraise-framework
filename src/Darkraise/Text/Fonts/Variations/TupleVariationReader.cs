@@ -42,18 +42,20 @@ internal ref struct TupleVariationReader
     private int[]? _points;
     private int _left;
 
-    // `data` starts with the store's header; `sharedPeaks` holds one coordinate per axis for each shared peak.
+    // `data` holds the store's header at `start`, and offsets from its own start; `sharedPeaks` holds one coordinate per axis for each shared peak.
     public TupleVariationReader(
         ReadOnlySpan<byte> data,
         ReadOnlySpan<byte> sharedPeaks,
         ReadOnlySpan<float> location,
-        GlyphWork work
+        GlyphWork work,
+        int start = 0
     )
     {
         _sharedPeaks = sharedPeaks;
         _location = location;
         _work = work;
         _headers = new FontReader(data, Structure);
+        _headers.Skip(start);
         int count = _headers.ReadUInt16();
         int bodies = _headers.ReadUInt16();
         _left = count & CountMask;

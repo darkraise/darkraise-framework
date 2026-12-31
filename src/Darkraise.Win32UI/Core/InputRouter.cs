@@ -98,8 +98,21 @@ internal sealed partial class InputRouter
     public void Capture(Control control)
     {
         _capturedControl = control;
-        NativeMethods.SetCapture(_window.Handle);
+        TakeNativeCapture();
         SyncGestureState();
+    }
+
+    // Windows captures the mouse for a window's handle. A window without one, as in a test, only notes which control has it.
+    private void TakeNativeCapture()
+    {
+        if (_window.Handle != IntPtr.Zero)
+            NativeMethods.SetCapture(_window.Handle);
+    }
+
+    private void DropNativeCapture()
+    {
+        if (_window.Handle != IntPtr.Zero)
+            NativeMethods.ReleaseCapture();
     }
 
     /// <summary>
@@ -110,7 +123,7 @@ internal sealed partial class InputRouter
     {
         _capturedControl = null;
         DisarmPress();
-        NativeMethods.ReleaseCapture();
+        DropNativeCapture();
         SyncGestureState();
     }
 
@@ -240,7 +253,7 @@ internal sealed partial class InputRouter
         _capturedControl = null;
         lost?.OnMouseCaptureLost();
         _pointerSession = session;
-        NativeMethods.SetCapture(_window.Handle);
+        TakeNativeCapture();
         PushOverlay(session);
         SyncGestureState();
     }
@@ -255,7 +268,7 @@ internal sealed partial class InputRouter
         PopOverlay(session);
         if (!_keepCaptureOnSessionEnd)
         {
-            NativeMethods.ReleaseCapture();
+            DropNativeCapture();
             SessionCaptureReleasesForTest++;
         }
         SyncGestureState();
@@ -337,27 +350,10 @@ internal sealed partial class InputRouter
         // Handle hover enter/leave
         if (target != _hoveredControl)
         {
-            // Only fire leave on a control that actually received IsHovered — a disabled
-            // control never does (below), so it must not get a spurious OnMouseLeave either.
-            if (_hoveredControl is { IsHovered: true })
-            {
-                IncomingHoverTarget = target;
-                _hoveredControl.IsHovered = false;
-                _hoveredControl.OnMouseLeave();
-                IncomingHoverTarget = null;
-            }
-
+            LeaveHovered(target);
             _hoveredControl = target;
             UpdatePointerWithin(target);
-
-            // G3: disabled paints its REST colors, dimmed — never the hover variant. Track the
-            // control as "current" above (so re-entering it below is a no-op) but withhold
-            // IsHovered/OnMouseEnter while it's disabled.
-            if (_hoveredControl is { Enabled: true })
-            {
-                _hoveredControl.IsHovered = true;
-                _hoveredControl.OnMouseEnter();
-            }
+            EnterHovered();
         }
 
         // Forward move to target with local coordinates
@@ -366,6 +362,63 @@ internal sealed partial class InputRouter
             var (localX, localY) = ToLocal(target, windowX, windowY);
             target.OnMouseMove(localX, localY);
         }
+    }
+
+    // G3: disabled paints its REST colors — never the hover variant. The control is tracked as "current"
+    // (so re-entering it is a no-op) but IsHovered/OnMouseEnter are withheld while it's disabled; only a
+    // tooltip that asked to show on a disabled target hears the pointer there.
+    private void EnterHovered()
+    {
+        if (_hoveredControl is not { } control)
+            return;
+        if (control.Enabled)
+        {
+            control.IsHovered = true;
+            control.OnMouseEnter();
+        }
+        else
+            control.RaiseDisabledMouseEntered();
+    }
+
+    // Only fire leave on a control that actually received IsHovered — a disabled control never does
+    // (above), so it must not get a spurious OnMouseLeave either.
+    private void LeaveHovered(Control? next)
+    {
+        if (_hoveredControl is not { } control)
+            return;
+        if (control.IsHovered)
+        {
+            IncomingHoverTarget = next;
+            control.IsHovered = false;
+            control.OnMouseLeave();
+            IncomingHoverTarget = null;
+        }
+        else
+            control.RaiseDisabledMouseExited();
+    }
+
+    /// <summary>
+    /// <paramref name="control"/> was enabled or disabled. Under a resting pointer that ends the hover it had and
+    /// starts the other one, which the next move would not do: the hovered control has not changed. Only for a control
+    /// whose tooltip shows while it is disabled; any other keeps the hover it had until the pointer leaves.
+    /// </summary>
+    internal void HoveredEnabledChanged(Control control)
+    {
+        if (!ReferenceEquals(control, _hoveredControl) || !control.HearsDisabledHover)
+            return;
+        LeaveHovered(null);
+        if (control.IsVisibleInTree) // a hidden control stays the hovered one until the pointer moves
+            EnterHovered();
+    }
+
+    /// <summary>
+    /// Something in the window was hidden or taken away: a disabled control under the pointer that went with it hears
+    /// that the pointer left, or its tooltip would stay over what took its place until the pointer moves.
+    /// </summary>
+    internal void DisabledHoverMayBeLost()
+    {
+        if (_hoveredControl is { Enabled: false } control && (control.OwnerWindow is null || !control.IsVisibleInTree))
+            control.RaiseDisabledMouseExited();
     }
 
     /// <summary>
@@ -455,7 +508,7 @@ internal sealed partial class InputRouter
 
             // Capture so the matching mouse-up reaches this window even when released outside it;
             // otherwise the armed control's pressed state would be stuck.
-            NativeMethods.SetCapture(_window.Handle);
+            TakeNativeCapture();
             _pressCaptureHeld = true;
             SyncGestureState();
         }
@@ -480,7 +533,9 @@ internal sealed partial class InputRouter
         // CodeDisplay find bar re-focusing its hit field) — including a redirect back onto the
         // already-focused control, which leaves FocusedControl == focusBefore and so is invisible to
         // that comparison; the _focusRedirectedDuringMouseDown flag records that SetFocus ran.
-        if (armsPress && target.Focusable && FocusedControl == focusBefore && !_focusRedirectedDuringMouseDown)
+        // A target its own press disposed of takes no keys.
+        bool takesFocus = target.Focusable && !target.IsDisposed;
+        if (armsPress && takesFocus && FocusedControl == focusBefore && !_focusRedirectedDuringMouseDown)
             FocusByPress(target);
     }
 
@@ -531,7 +586,7 @@ internal sealed partial class InputRouter
             // Release the implicit press capture before routing the up, so a handler that opens a
             // capture-holding popup (menu, popover) isn't immediately un-captured by us.
             if (armed is not null && _capturedControl is null)
-                NativeMethods.ReleaseCapture();
+                DropNativeCapture();
 
             if (armed is not null)
             {
@@ -581,15 +636,8 @@ internal sealed partial class InputRouter
         if (_pressedControl is not null && _capturedControl != _pressedControl)
             _pressedControl.IsPressed = false;
 
-        if (_hoveredControl is not null)
-        {
-            if (_hoveredControl.IsHovered)
-            {
-                _hoveredControl.IsHovered = false;
-                _hoveredControl.OnMouseLeave();
-            }
-            _hoveredControl = null;
-        }
+        LeaveHovered(null);
+        _hoveredControl = null;
         UpdatePointerWithin(null);
     }
 
@@ -782,6 +830,9 @@ internal sealed partial class InputRouter
     /// <summary>Remove <paramref name="overlay"/> from the Esc-dismissal stack. A no-op if it isn't on it.</summary>
     internal void PopOverlay(IDismissibleOverlay overlay) => _openOverlays.Remove(overlay);
 
+    /// <summary>The open overlays, most recently opened last.</summary>
+    internal IReadOnlyList<IDismissibleOverlay> OpenOverlays => _openOverlays;
+
     /// <summary>
     /// Close every open overlay at once, newest first, and empty the Esc stack: the window is being destroyed, so
     /// nothing may wait for a leave animation. The stack is emptied before the walk, so an overlay that pops itself
@@ -879,8 +930,10 @@ internal sealed partial class InputRouter
             return;
         _focusScopes.Add((scope, FocusedControl, false));
         var initial = initialFocus ?? FocusManager.GetNextFocusable(scope, null, false);
+        // Ring visibility follows the input that opened the scope (§6), as PopFocusScope's restore does:
+        // a dialog opened with a key shows where its focus landed, one opened with the pointer does not.
         if (initial is not null)
-            SetFocus(initial);
+            SetFocus(initial, focusVisible: _lastInputWasKeyboard);
     }
 
     /// <summary>
@@ -1283,6 +1336,7 @@ internal sealed partial class InputRouter
             control.IsFocused = true;
             control.IsFocusVisible = focusVisible;
             control.OnGotFocus();
+            Automation.Providers.AutomationEvents.FocusChanged(control);
             // Keyboard focus may land on a control scrolled out of view; a click can only land on one in view.
             if (focusVisible)
                 for (var ancestor = control.Parent; ancestor is not null; ancestor = ancestor.Parent)

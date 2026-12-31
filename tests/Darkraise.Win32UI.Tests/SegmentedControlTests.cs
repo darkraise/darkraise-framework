@@ -31,6 +31,23 @@ public class SegmentedControlTests
     }
 
     [Fact]
+    public void MeasureOverride_FitsTheSelectedSegmentsBoldLabel()
+    {
+        const string label = "High confidence (85% and above)";
+        var control = new SegmentedControl();
+        control.AddItem(label);
+
+        int width = control.MeasureOverride(new Darkraise.Win32UI.Layout.Size(2000, 100)).Width;
+
+        var tokens = Darkraise.Win32UI.Theming.ThemeManager.Current;
+        float bold = Darkraise.Win32UI.Graphics.ThemeRenderer.MeasureText(label, tokens.FontSizeMd, tokens.FontWeightBold).Width;
+        Assert.True(
+            width >= bold + tokens.SpacingMd * 2,
+            $"{width} px is less than the bold label and its padding ({bold} px + padding)"
+        );
+    }
+
+    [Fact]
     public void Elevated_Track_UsesSurface1Background()
     {
         var ctx = Render(Elevated());

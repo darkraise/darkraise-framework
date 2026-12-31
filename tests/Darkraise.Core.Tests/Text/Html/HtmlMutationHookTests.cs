@@ -18,7 +18,7 @@ public sealed class HtmlMutationHookTests
             Dirty.Add(parent);
         }
 
-        public void ChildRemoved(HtmlNode parent, HtmlNode child)
+        public void ChildRemoved(HtmlNode parent, HtmlNode child, HtmlNode? previous)
         {
             Records.Add($"-{Name(parent)}/{Name(child)}");
             Dirty.Add(parent);
@@ -30,9 +30,9 @@ public sealed class HtmlMutationHookTests
             Dirty.Add(element);
         }
 
-        public void CharacterDataChanged(HtmlNode node)
+        public void CharacterDataChanged(HtmlNode node, string? oldValue)
         {
-            Records.Add($"~{Name(node)}");
+            Records.Add($"~{Name(node)}:{oldValue}");
             Dirty.Add(node);
         }
 
@@ -218,7 +218,7 @@ public sealed class HtmlMutationHookTests
         text.Text = "y";
         text.NodeValue = "z";
 
-        Assert.Equal(["~'y'", "~'z'"], marker.Records);
+        Assert.Equal(["~'y':x", "~'z':y"], marker.Records);
         Assert.Contains(text, marker.Dirty);
     }
 
@@ -231,7 +231,7 @@ public sealed class HtmlMutationHookTests
         comment.Data = "y";
         comment.NodeValue = "z";
 
-        Assert.Equal(["~#comment", "~#comment"], marker.Records);
+        Assert.Equal(["~#comment:x", "~#comment:y"], marker.Records);
     }
 
     [Fact]
@@ -244,7 +244,7 @@ public sealed class HtmlMutationHookTests
         doctype.PublicId = "p";
         doctype.SystemId = "s";
 
-        Assert.Equal(["~x", "~x", "~x"], marker.Records);
+        Assert.Equal(["~x:html", "~x:", "~x:"], marker.Records);
     }
 
     [Fact]

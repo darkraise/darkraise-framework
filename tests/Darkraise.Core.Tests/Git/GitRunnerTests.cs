@@ -527,6 +527,25 @@ public sealed class GitRunnerTests : IDisposable
         Assert.Equal(1, containment.Disposed);
     }
 
+    [Fact]
+    public async Task A_run_with_an_index_file_uses_that_index_and_one_without_uses_the_repository_index()
+    {
+        var repository = await NewRepositoryAsync();
+        await File.WriteAllTextAsync(Path.Combine(repository, "a.txt"), "a\n");
+        await File.WriteAllTextAsync(Path.Combine(repository, "b.txt"), "b\n");
+        Assert.True((await _runner.RunAsync(new GitInvocation(repository, ["add", "a.txt"]) { IsRead = false })).Success);
+        var copy = Path.Combine(_root, "index.copy");
+        File.Copy(Path.Combine(repository, ".git", "index"), copy);
+
+        var added = await _runner.RunAsync(new GitInvocation(repository, ["add", "b.txt"]) { IsRead = false, IndexFile = copy });
+        var other = await _runner.RunAsync(new GitInvocation(repository, ["ls-files"]) { IndexFile = copy });
+        var real = await _runner.RunAsync(new GitInvocation(repository, ["ls-files"]));
+
+        Assert.True(added.Success, added.StandardError);
+        Assert.Equal("a.txt\nb.txt\n", other.OutputText);
+        Assert.Equal("a.txt\n", real.OutputText);
+    }
+
     public void Dispose()
     {
         if (!Directory.Exists(_root))

@@ -16,25 +16,17 @@ namespace Darkraise.Imaging.Codecs.Avif;
 
 // What one decode call reads from an AVIF file: the source libavif's AVIF_DECODER_SOURCE_AUTO chooses (major brand
 // avis the track, avif the primary item, any other the track when there is an AV1 one, else the item), its frames and
-// their planes. A track whose samples are not all sync samples is decision 1's still: the primary item, else the
-// track's first sample, with warning avif.inter-sequence. Every plane is charged to the call's budget.
+// their planes. Every plane is charged to the call's budget.
 internal sealed class AvifImage
 {
     public const string FormatId = "avif";
-    public const string InterSequence = "avif.inter-sequence";
     private const string ColourUnspecified = "heif.colour-unspecified";
-
-    private static readonly DecodeWarning InterWarning = new(
-        InterSequence,
-        "The image sequence codes frames as inter frames, which are not decoded: decoded as a still."
-    );
 
     private readonly IByteSource _source;
     private readonly HeifDecodeBudget _budget;
     private readonly bool _applyFilmGrain;
-    private readonly IReadOnlyList<DecodeWarning> _warnings;
-    private Av1StreamDecoder? _colourStream;
-    private Av1StreamDecoder? _alphaStream;
+    private readonly TrackStream? _colourStream;
+    private readonly TrackStream? _alphaStream;
     private long _inputBytes;
     private ImageInfo? _trackInfo;
     private CicpColour? _trackColour;
@@ -50,9 +42,7 @@ internal sealed class AvifImage
         bool applyFilmGrain,
         HeifImageDescription? description,
         AvifDecodeTrack? colour,
-        AvifDecodeTrack? alpha,
-        bool animated,
-        IReadOnlyList<DecodeWarning> warnings
+        AvifDecodeTrack? alpha
     )
     {
         _source = source;
@@ -61,8 +51,8 @@ internal sealed class AvifImage
         Description = description;
         Colour = colour;
         Alpha = alpha;
-        Animated = animated;
-        _warnings = warnings;
+        _colourStream = colour is null ? null : new TrackStream(colour);
+        _alphaStream = alpha is null ? null : new TrackStream(alpha);
         if (description is not null)
         {
             Composer = new HeifImageComposer(FormatId, description, new Av1ItemDecoder(applyFilmGrain), budget);
@@ -80,7 +70,7 @@ internal sealed class AvifImage
     public AvifDecodeTrack? Alpha { get; }
 
     // A track delivered as an animation: every sample of the colour and alpha tracks is a sync sample.
-    public bool Animated { get; }
+    public bool Animated => Colour is not null;
 
     public int FrameCount => Animated ? (int)Colour!.Samples.SampleCount : 1;
 
@@ -109,42 +99,34 @@ internal sealed class AvifImage
 
         string major = IsoBmffReader.TypeNameOf(System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(brands));
         IsoBox moov = top.FirstOrDefault(b => b.TypeName == "moov");
-        bool hasMeta = top.Any(b => b.TypeName == "meta");
         (AvifDecodeTrack Colour, AvifDecodeTrack? Alpha)? tracks =
             moov.TypeName == "moov" ? AvifTrackReader.Choose(AvifTrackReader.Read(reader, moov, budget.Limits)) : null;
         if (major == "avif" || tracks is not { } chosen)
         {
-            return Items(source, budget, applyFilmGrain, [], cancellationToken);
+            return Items(source, budget, applyFilmGrain, cancellationToken);
         }
 
-        bool sync = AllSync(chosen.Colour) && (chosen.Alpha is null || AllSync(chosen.Alpha));
-        if (!sync && hasMeta)
-        {
-            return Items(source, budget, applyFilmGrain, [InterWarning], cancellationToken);
-        }
-
-        if (sync && chosen.Colour.Samples.SampleCount > budget.Limits.MaxFrames)
+        if (chosen.Colour.Samples.SampleCount > budget.Limits.MaxFrames)
         {
             throw new ImageLimitExceededException(
                 $"The image sequence has {chosen.Colour.Samples.SampleCount} frames; the limit is {budget.Limits.MaxFrames}."
             );
         }
 
-        if (chosen.Alpha is { } alphaTrack && alphaTrack.Samples.SampleCount < (sync ? chosen.Colour.Samples.SampleCount : 1))
+        if (chosen.Alpha is { } alphaTrack && alphaTrack.Samples.SampleCount < chosen.Colour.Samples.SampleCount)
         {
             throw new MalformedFileException(
                 $"alpha track {alphaTrack.Id} has {alphaTrack.Samples.SampleCount} samples, colour track {chosen.Colour.Id} {chosen.Colour.Samples.SampleCount}."
             );
         }
 
-        return new AvifImage(source, budget, applyFilmGrain, null, chosen.Colour, chosen.Alpha, sync, sync ? [] : [InterWarning]);
+        return new AvifImage(source, budget, applyFilmGrain, null, chosen.Colour, chosen.Alpha);
     }
 
     private static AvifImage Items(
         IByteSource source,
         HeifDecodeBudget budget,
         bool applyFilmGrain,
-        IReadOnlyList<DecodeWarning> warnings,
         CancellationToken cancellationToken
     )
     {
@@ -161,7 +143,7 @@ internal sealed class AvifImage
             AvifReader.Validate(alpha.Image);
         }
 
-        return new AvifImage(source, budget, applyFilmGrain, description, null, null, false, warnings);
+        return new AvifImage(source, budget, applyFilmGrain, description, null, null);
     }
 
     // D9: a primary item of another codec (hvc1 in a file that also names avif) is unsupported, which the layer would
@@ -184,14 +166,11 @@ internal sealed class AvifImage
         }
     }
 
-    private static bool AllSync(AvifDecodeTrack track) => track.Samples.AllSync();
-
     public ImageInfo Identify(CancellationToken cancellationToken)
     {
         if (Composer is not null)
         {
-            ImageInfo info = Composer.Identify(cancellationToken);
-            return info with { Warnings = [.. info.Warnings, .. _warnings] };
+            return Composer.Identify(cancellationToken);
         }
 
         return TrackInfo(cancellationToken);
@@ -220,8 +199,7 @@ internal sealed class AvifImage
                 return Identify(cancellationToken);
             }
 
-            ImageInfo composed = Composer.Compose(request, pixels, cancellationToken);
-            return composed with { Warnings = [.. composed.Warnings, .. _warnings] };
+            return Composer.Compose(request, pixels, cancellationToken);
         }
 
         ImageInfo info = TrackInfo(cancellationToken);
@@ -281,15 +259,43 @@ internal sealed class AvifImage
             throw new InvalidOperationException("The image's source is an item.");
         }
 
-        _colourStream ??= new Av1StreamDecoder(0, _applyFilmGrain, _budget);
-        YuvPlanes colour = DecodeSample(_colourStream, Colour, index, cancellationToken);
-        if (Alpha is null)
+        YuvPlanes colour = DecodeFrame(_colourStream!, index, cancellationToken);
+        return (colour, _alphaStream is null ? null : DecodeFrame(_alphaStream, index, cancellationToken));
+    }
+
+    // A frame may need those before it, up to a sync sample.
+    private YuvPlanes DecodeFrame(TrackStream stream, int index, CancellationToken cancellationToken)
+    {
+        if (stream.Next != index)
         {
-            return (colour, null);
+            int first = index;
+            while (first > 0 && !stream.Track.Samples.Sample(first).IsSync)
+                first--;
+            if (stream.Next < first || stream.Next > index)
+            {
+                stream.Decoder?.Finish();
+                (stream.Decoder, stream.Next) = (null, first);
+            }
         }
 
-        _alphaStream ??= new Av1StreamDecoder(0, _applyFilmGrain, _budget);
-        return (colour, DecodeSample(_alphaStream, Alpha, index, cancellationToken));
+        stream.Decoder ??= new Av1StreamDecoder(0, _applyFilmGrain, _budget);
+        while (true)
+        {
+            YuvPlanes planes = DecodeSample(stream.Decoder, stream.Track, stream.Next++, cancellationToken);
+            if (stream.Next > index)
+                return planes;
+            Release(planes);
+        }
+    }
+
+    // A track being decoded, and the sample its decoder is ready for.
+    private sealed class TrackStream(AvifDecodeTrack track)
+    {
+        public AvifDecodeTrack Track { get; } = track;
+
+        public Av1StreamDecoder? Decoder { get; set; }
+
+        public int Next { get; set; }
     }
 
     public void Release(YuvPlanes planes)
@@ -344,7 +350,6 @@ internal sealed class AvifImage
             );
         }
 
-        warnings.AddRange(_warnings);
         AnimationInfo? animation = null;
         if (Animated)
         {

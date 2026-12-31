@@ -5,6 +5,7 @@ namespace Darkraise.Imaging.Formats.Psd;
 /// <summary>A parsed record with its children. Only a group start carries any.</summary>
 public sealed record PsdNode(PsdLayerRecord Record, ImmutableArray<PsdNode> Children)
 {
+    /// <summary>Whether it is a group.</summary>
     public bool IsGroup => Record.IsGroupStart;
 }
 

@@ -1,0 +1,191 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+using Darkraise.Pdf.Objects;
+using Darkraise.Text.Fonts;
+using Darkraise.Text.Fonts.Subsetting;
+
+namespace Darkraise.Pdf.Writing;
+
+/// <summary>
+/// A font of a file that is being written: it numbers the glyphs as they are used, and is written with those alone at the end.
+/// </summary>
+/// <param name="font">The font.</param>
+/// <param name="reference">The number its dictionary will have.</param>
+internal sealed class FontWriter(FontInstance font, PdfReference reference)
+{
+    private const int MostPerBlock = 100;
+
+    private readonly Dictionary<ushort, ushort> _ids = new() { [0] = 0 };
+    private readonly List<ushort> _glyphs = [0];
+    private readonly Dictionary<ushort, string> _texts = [];
+
+    internal PdfReference Reference => reference;
+
+    /// <summary>The code of a glyph, which is its place in the font that will be written.</summary>
+    internal ushort GetCode(ushort glyph)
+    {
+        if (!_ids.TryGetValue(glyph, out ushort id))
+        {
+            id = (ushort)_glyphs.Count;
+            _ids.Add(glyph, id);
+            _glyphs.Add(glyph);
+        }
+
+        return id;
+    }
+
+    /// <summary>What the pen moves after a glyph, in thousandths of an em, as the file says it.</summary>
+    /// <remarks>PDFium takes whole numbers alone, and leaves out what comes after the point.</remarks>
+    internal double GetWidth(ushort glyph) => Math.Round(ToThousandths(font.GetAdvanceWidth(glyph)));
+
+    /// <summary>
+    /// Whether glyphs stand for a text by themselves. A glyph stands for the text it is first used for; any other has to be
+    /// said beside it.
+    /// </summary>
+    internal bool Says(ReadOnlySpan<ushort> glyphs, string text)
+    {
+        if (glyphs.Length == 1)
+        {
+            if (_texts.TryAdd(glyphs[0], text))
+                return true;
+            return _texts[glyphs[0]] == text;
+        }
+
+        int at = 0;
+        foreach (ushort glyph in glyphs)
+        {
+            if (!_texts.TryGetValue(glyph, out string? part) || string.CompareOrdinal(text, at, part, 0, part.Length) != 0)
+                return false;
+            at += part.Length;
+        }
+
+        return at == text.Length;
+    }
+
+    internal void Write(PdfFileWriter file, CancellationToken cancellationToken)
+    {
+        const int Symbolic = 4;
+        FontFace face = font.Face;
+        FontSubset subset = FontSubsetter.Create(font, _glyphs.ToArray().AsSpan(1), cancellationToken);
+        bool isTrueType = subset.Format == FontSubsetFormat.TrueType;
+        string name = GetTag(subset.Data.Span) + "+" + GetName(face);
+
+        PdfDictionary program = isTrueType
+            ? Values.Dictionary(("Length1", Values.Integer(subset.Data.Length)))
+            : Values.Dictionary(("Subtype", Values.Name("CIDFontType0C")));
+        double ascent = ToThousandths(font.Metrics.Ascender);
+        FontStyle style = face.Style;
+        PdfReference descriptor = file.Add(
+            Values.Dictionary(
+                ("Type", Values.Name("FontDescriptor")),
+                ("FontName", Values.Name(name)),
+                ("Flags", Values.Integer(Symbolic | (style.IsMonospaced ? 1 : 0) | (style.IsItalic || style.IsOblique ? 64 : 0))),
+                ("FontBBox", GetBox(face.Bounds)),
+                ("ItalicAngle", Values.Number(GetItalicAngle(face))),
+                ("Ascent", Rounded(ascent)),
+                ("Descent", Rounded(ToThousandths(font.Metrics.Descender))),
+                ("CapHeight", Rounded(font.Metrics.CapHeight is { } height ? ToThousandths(height) : ascent)),
+                ("StemV", Values.Integer(GetStem(style.WeightClass))),
+                (isTrueType ? "FontFile2" : "FontFile3", file.AddStream(program, subset.Data))
+            )
+        );
+        PdfReference glyphs = file.Add(
+            Values.Dictionary(
+                ("Type", Values.Name("Font")),
+                ("Subtype", Values.Name(isTrueType ? "CIDFontType2" : "CIDFontType0")),
+                ("BaseFont", Values.Name(name)),
+                (
+                    "CIDSystemInfo",
+                    Values.Dictionary(
+                        ("Registry", Values.Text("Adobe")),
+                        ("Ordering", Values.Text("Identity")),
+                        ("Supplement", Values.Integer(0))
+                    )
+                ),
+                ("FontDescriptor", descriptor),
+                ("DW", Values.Integer(0)),
+                ("W", Values.Array(Values.Integer(0), Values.Numbers(_glyphs.Select(GetWidth)))),
+                ("CIDToGIDMap", isTrueType ? Values.Name("Identity") : null)
+            )
+        );
+        file.Write(
+            reference.Number,
+            Values.Dictionary(
+                ("Type", Values.Name("Font")),
+                ("Subtype", Values.Name("Type0")),
+                ("BaseFont", Values.Name(isTrueType ? name : name + "-Identity-H")),
+                ("Encoding", Values.Name("Identity-H")),
+                ("DescendantFonts", Values.Array(glyphs)),
+                ("ToUnicode", _texts.Count == 0 ? null : file.AddStream(PdfDictionary.Empty, WriteTexts()))
+            )
+        );
+    }
+
+    // Six letters that tell this choice of glyphs from others of the same font.
+    private static string GetTag(ReadOnlySpan<byte> data)
+    {
+        Span<byte> hash = stackalloc byte[SHA256.HashSizeInBytes];
+        SHA256.HashData(data, hash);
+        Span<char> tag = stackalloc char[6];
+        for (int i = 0; i < tag.Length; i++)
+            tag[i] = (char)('A' + (hash[i] % 26));
+        return new string(tag);
+    }
+
+    private static string GetName(FontFace face)
+    {
+        const int Longest = 63;
+        string name = face.Names.PostScriptName ?? face.Names.FullName ?? face.Names.Family ?? "";
+        string plain = string.Concat(name.Where(one => one is > ' ' and <= '~' && !"()<>[]{}/%#".Contains(one)).Take(Longest));
+        return plain.Length > 0 ? plain : "Font";
+    }
+
+    private static double GetItalicAngle(FontFace face)
+    {
+        const int AngleAt = 4;
+        return face.TryGetTable("post", out ReadOnlyMemory<byte> post) && post.Length >= AngleAt + sizeof(int)
+            ? Math.Round(BinaryPrimitives.ReadInt32BigEndian(post.Span[AngleAt..]) / 65536.0, 3)
+            : 0;
+    }
+
+    // How thick upright stems are, which no font file says: what other writers take for a weight.
+    private static int GetStem(int weight) => 50 + (int)Math.Pow(weight / 65.0, 2);
+
+    private static PdfNumber Rounded(double value) => Values.Number(Math.Round(value, 3));
+
+    private double ToThousandths(double value) => value * 1000 / font.Face.UnitsPerEm;
+
+    private PdfArray GetBox(FontBounds box) =>
+        Values.Array(((double[])[box.XMin, box.YMin, box.XMax, box.YMax]).Select(value => Rounded(ToThousandths(value))));
+
+    // Which text each code stands for (ISO 32000-1, 9.10.3).
+    private ReadOnlyMemory<byte> WriteTexts()
+    {
+        var map = new SyntaxWriter();
+        map.Raw(
+            """
+            /CIDInit /ProcSet findresource begin
+            12 dict begin
+            begincmap
+            /CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def
+            /CMapName /Adobe-Identity-UCS def
+            /CMapType 2 def
+            1 begincodespacerange
+            <0000> <FFFF>
+            endcodespacerange
+
+            """.ReplaceLineEndings("\n")
+        );
+        (ushort Code, string Text)[] all = [.. _texts.Select(pair => (_ids[pair.Key], pair.Value)).OrderBy(pair => pair.Item1)];
+        foreach ((ushort Code, string Text)[] block in all.Chunk(MostPerBlock))
+        {
+            map.Integer(block.Length).Raw("beginbfchar\n");
+            foreach ((ushort code, string text) in block)
+                map.Hex([(byte)(code >> 8), (byte)code]).Hex(Values.Unicode(text).AsSpan(2)).Raw("\n");
+            map.Raw("endbfchar\n");
+        }
+
+        map.Raw("endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n");
+        return map.Written;
+    }
+}

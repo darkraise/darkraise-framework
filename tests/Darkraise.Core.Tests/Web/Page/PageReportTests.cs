@@ -25,14 +25,61 @@ public sealed class PageReportTests
         new(PageIssueSeverity.NotShown, kind, message, location, count);
 
     [Fact]
+    public void Scripts_a_host_turned_off_do_not_run_and_are_reported()
+    {
+        const string Html =
+            "<!doctype html><p id=p>markup</p><button id=b onclick=\"p.textContent = 'clicked'\">b</button>"
+            + "<script>p.textContent = 'inline'</script><script type=module>1</script><script type='text/template'>x</script>";
+        var host = new ManualWebHost();
+        using WebPage page = WebPage.Create(
+            new WebPageOptions { TextMeasurer = WebPages.Options().TextMeasurer, RunsScripts = false },
+            host
+        );
+        page.LoadHtml(Html, AppContext.BaseDirectory);
+        host.RunUntilIdle();
+        page.Update();
+        WebInteraction.Click(page, "#b");
+        page.Update();
+
+        Assert.Equal("markup", WebInteraction.Element(page, "#p").InnerText);
+        Assert.Null(page.NextWake);
+        PageReportItem item = Assert.Single(page.Report.Items);
+        Assert.Equal(
+            (PageIssueKind.Script, "Scripts do not run (the host turned them off).", 2),
+            (item.Kind, item.Message, item.Count)
+        );
+    }
+
+    [Fact]
+    public void The_issue_count_changes_when_a_script_fails_later()
+    {
+        (WebPage page, ManualWebHost host) = WebInteraction.Open(
+            "<!doctype html><button id=b onclick='missing()'>b</button><form><button id=s>send</button></form>"
+        );
+        using (page)
+        {
+            int before = page.IssueCount;
+            Assert.Equal(0, before);
+            WebInteraction.Click(page, "#b");
+            Assert.Equal(1, page.IssueCount);
+            WebInteraction.Click(page, "#b");
+            WebInteraction.Click(page, "#s");
+            Assert.Equal(3, page.IssueCount);
+            Assert.Equal(3, page.Report.Items.Sum(item => item.Count));
+            page.Unload();
+            Assert.Equal(0, page.IssueCount);
+        }
+    }
+
+    [Fact]
     public void An_inline_style_issue_counts_once_per_element_and_not_again_on_a_restyle()
     {
         using var folder = new TempFolder();
         string path = folder.Write(
             "page.html",
             "<style>p:hover { color: red }</style>"
-                + string.Concat(Enumerable.Repeat("<p style='float: left'>A</p>", 3))
-                + "<p style='color: blue; float: left'>B</p>"
+                + string.Concat(Enumerable.Repeat("<p style='ruby-align: center'>A</p>", 3))
+                + "<p style='color: blue; ruby-align: center'>B</p>"
         );
         (WebPage page, WebLoadResult result) = WebPages.Load(new ManualWebHost(), path);
         using (page)
@@ -41,7 +88,7 @@ public sealed class PageReportTests
             page.Update();
             page.DispatchPointer(new WebPointerEvent(WebPointerAction.Move, 5, 5));
             page.Update();
-            PageReportItem item = Assert.Single(page.Report.Items, i => i.Message == "Unsupported property float.");
+            PageReportItem item = Assert.Single(page.Report.Items, i => i.Message == "Unsupported property ruby-align.");
             Assert.Equal(4, item.Count);
             Assert.Equal("page.html:1:38", item.Location);
         }
@@ -62,15 +109,19 @@ public sealed class PageReportTests
             .ToDictionary(group => group.Key, group => group.Count());
         Assert.Equal(40, listed.Values.Sum());
 
-        (WebPage page, WebLoadResult result) = WebPages.Load(new ManualWebHost(), path);
+        var host = new ManualWebHost();
+        WebPage page = WebPage.Create(new() { TextMeasurer = WebPages.Options().TextMeasurer, SvgRasterizer = null }, host);
+        Task<WebLoadResult> load = page.LoadAsync(path);
+        host.RunUntilIdle();
         using (page)
         {
-            Assert.True(result.IsLoaded);
+            Assert.True(load.IsCompletedSuccessfully && load.Result.IsLoaded);
             page.Update();
             PageReportItem[] shown = [.. page.Report.Items.Where(item => item.Severity == PageIssueSeverity.NotShown)];
             string all = string.Join("\n", shown.Select(item => $"{item.Kind} {item.Message} x{item.Count}"));
             Assert.True(shown.Length == 40, all);
-            // The comment's SVG line is the HTML kind: SVG text is an element the renderer does not draw.
+            // The comment's SVG line is the HTML kind: SVG text is not drawn by every host's rasterizer,
+            // and by none here.
             Dictionary<string, int> reported = shown
                 .GroupBy(item =>
                     item.Kind switch
@@ -94,20 +145,20 @@ public sealed class PageReportTests
         using var folder = new TempFolder();
         PageReport report = ReportOf(
             folder,
-            "<style>\np { float: left; transition: color 1s; color: rgb(1 2 3 / 4 5); }\n@page { margin: 0 }\np::first-line { color: red }\n</style><p>A</p>"
+            "<style>\np { ruby-align: center; font-kerning: normal; color: rgb(1 2 3 / 4 5); }\n@page { margin: 0 }\np::first-line { color: red }\n</style><p>A</p>"
         );
 
         Assert.Equal(
             [
-                Item(PageIssueKind.Css, "Unsupported property float.", "page.html:2:5"),
+                Item(PageIssueKind.Css, "Unsupported property ruby-align.", "page.html:2:5"),
                 new PageReportItem(
                     PageIssueSeverity.Ignored,
                     PageIssueKind.Css,
-                    "transition has no effect.",
-                    "page.html:2:18",
+                    "font-kerning has no effect.",
+                    "page.html:2:25",
                     1
                 ),
-                Item(PageIssueKind.Css, "Unsupported value color: rgb(1 2 3 / 4 5).", "page.html:2:40"),
+                Item(PageIssueKind.Css, "Unsupported value color: rgb(1 2 3 / 4 5).", "page.html:2:47"),
                 new PageReportItem(
                     PageIssueSeverity.Ignored,
                     PageIssueKind.Css,
@@ -170,12 +221,24 @@ public sealed class PageReportTests
                     "Blocked stylesheet https://example.com/a.css (network access is off)",
                     "page.html:4:1"
                 ),
-                Item(
-                    PageIssueKind.Css,
-                    "Style sheet a.css not loaded: an import cycle, too deep, or a layer() or supports() condition.",
-                    "a.css:1:1"
-                ),
+                Item(PageIssueKind.Css, "Style sheet a.css not loaded: an import cycle, or too deep.", "a.css:1:1"),
             ],
+            report.Items
+        );
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("</script")]
+    [InlineData("</script a")]
+    public void A_script_without_its_end_tag_does_not_run_and_is_reported(string end)
+    {
+        using var folder = new TempFolder();
+        PageReport report = ReportOf(folder, $"<p>x</p>\n<script>undefinedCall()</script><script>undefinedCall(){end}");
+
+        Assert.Equal(1, report.Items.Count(item => item.Message.Contains("undefinedCall", StringComparison.Ordinal)));
+        Assert.Contains(
+            Item(PageIssueKind.Script, "A script without its end tag does not run: </script> is missing.", "page.html:2:33"),
             report.Items
         );
     }
@@ -231,7 +294,7 @@ public sealed class PageReportTests
     public void Markup_locations_have_no_file_name()
     {
         using var page = WebPage.Create(WebPages.Options(), new ManualWebHost());
-        page.LoadHtml("<p onclick=x()>A</p>", Path.GetTempPath());
+        page.LoadHtml("<p ondragstart=x()>A</p>", Path.GetTempPath());
 
         PageReportItem item = Assert.Single(page.Report.Items);
         Assert.Equal("1:1", item.Location);

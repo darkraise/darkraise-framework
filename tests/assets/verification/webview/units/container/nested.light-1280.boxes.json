@@ -1,0 +1,18 @@
+{
+  "page": "units/container/nested.html",
+  "variant": "light-1280",
+  "chrome": "150.0.7871.124",
+  "viewport": [1280,800],
+  "colorScheme": "light",
+  "scripts": false,
+  "scroll": [0,0],
+  "elements": [
+    {"path":"/html[1]","box":[0,0,1280,122]},
+    {"path":"/html[1]/body[1]","box":[8,8,1264,106]},
+    {"path":"/html[1]/body[1]/div[1]","box":[8,8,700,106]},
+    {"path":"/html[1]/body[1]/div[1]/div[1]","box":[8,8,372,50]},
+    {"path":"/html[1]/body[1]/div[1]/div[1]/div[1]","box":[26,19,343,28],"lines":1},
+    {"path":"/html[1]/body[1]/div[1]/div[2]","box":[8,58,700,56],"lines":1}
+  ],
+  "probes": []
+}

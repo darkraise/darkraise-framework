@@ -4538,10 +4538,10 @@
     "item"
    ],
    "expected": {
-    "outcome": "exception",
-    "exception": "UnsupportedFormatException"
+    "outcome": "decode",
+    "frames": 1
    },
-   "ruling": "D3: an operating point with more than one spatial layer",
+   "ruling": "every frame decodes",
    "frames": [
     {
      "width": 1404,
@@ -4595,10 +4595,10 @@
     "item"
    ],
    "expected": {
-    "outcome": "exception",
-    "exception": "UnsupportedFormatException"
+    "outcome": "decode",
+    "frames": 1
    },
-   "ruling": "D3: an operating point with more than one spatial layer",
+   "ruling": "every frame decodes",
    "frames": [
     {
      "width": 1296,
@@ -4652,10 +4652,10 @@
     "item"
    ],
    "expected": {
-    "outcome": "exception",
-    "exception": "UnsupportedFormatException"
+    "outcome": "decode",
+    "frames": 1
    },
-   "ruling": "D3: an operating point with more than one spatial layer",
+   "ruling": "every frame decodes",
    "frames": [
     {
      "width": 1436,
@@ -4709,10 +4709,10 @@
     "item"
    ],
    "expected": {
-    "outcome": "exception",
-    "exception": "UnsupportedFormatException"
+    "outcome": "decode",
+    "frames": 1
    },
-   "ruling": "D3: an operating point with more than one spatial layer",
+   "ruling": "every frame decodes",
    "frames": [
     {
      "width": 1216,
@@ -4765,10 +4765,10 @@
     "item"
    ],
    "expected": {
-    "outcome": "exception",
-    "exception": "UnsupportedFormatException"
+    "outcome": "decode",
+    "frames": 1
    },
-   "ruling": "D3: an operating point with more than one spatial layer",
+   "ruling": "every frame decodes",
    "frames": [
     {
      "width": 1216,
@@ -9120,11 +9120,46 @@
     "item"
    ],
    "expected": {
-    "outcome": "exception",
-    "exception": "UnsupportedFormatException"
+    "outcome": "decode",
+    "frames": 2
    },
-   "ruling": "D3: an inter frame",
-   "frames": [],
+   "ruling": "every frame decodes",
+   "frames": [
+    {
+     "width": 96,
+     "height": 64,
+     "depth": 8,
+     "layout": "420",
+     "grain": {
+      "y": "3ad494e7657ddc0f44f37378f657f833",
+      "u": "4ed48f261344bc01b1832ca09b5810a5",
+      "v": "9a40b80878333c9fa5f53953611a9af4"
+     },
+     "noGrain": {
+      "y": "3ad494e7657ddc0f44f37378f657f833",
+      "u": "4ed48f261344bc01b1832ca09b5810a5",
+      "v": "9a40b80878333c9fa5f53953611a9af4"
+     },
+     "frame": "49e32399d6f938275a74fe86170b15d7"
+    },
+    {
+     "width": 96,
+     "height": 64,
+     "depth": 8,
+     "layout": "420",
+     "grain": {
+      "y": "bc4a19e47774da207ee411cf9a70bbc1",
+      "u": "59d58f8477c8ad7994d7a9c54982de77",
+      "v": "50eddc916849aa2e4c516716f15a50e9"
+     },
+     "noGrain": {
+      "y": "bc4a19e47774da207ee411cf9a70bbc1",
+      "u": "59d58f8477c8ad7994d7a9c54982de77",
+      "v": "50eddc916849aa2e4c516716f15a50e9"
+     },
+     "frame": "24453efb18ccdb0ad1ac8f6a03189be9"
+    }
+   ],
    "uses": {
     "blocks": 144,
     "cdef": 1,
@@ -9151,7 +9186,7 @@
     "tx-V_DCT": 4,
     "tx-all-zero": 16
    },
-   "reference": "item-1.obu: dav1d and libaom decode differently (grain True; dav1d 2 frames, None; libaom 1 frames, None); no plane reference (D3: an inter frame)"
+   "reference": "libaom shows one of the unit's two frames, dav1d both: the planes are dav1d's, as in gen-sequence-inter--track-1"
   },
   {
    "id": "gen-intra-d10--item-1",
@@ -12286,10 +12321,10 @@
     "item"
    ],
    "expected": {
-    "outcome": "exception",
-    "exception": "UnsupportedFormatException"
+    "outcome": "decode",
+    "frames": 3
    },
-   "ruling": "D3: an inter frame",
+   "ruling": "every frame decodes",
    "frames": [
     {
      "width": 96,
@@ -17056,10 +17091,10 @@
     "item"
    ],
    "expected": {
-    "outcome": "exception",
-    "exception": "UnsupportedFormatException"
+    "outcome": "decode",
+    "frames": 5
    },
-   "ruling": "D3: an inter frame",
+   "ruling": "every frame decodes",
    "frames": [
     {
      "width": 64,
@@ -17171,10 +17206,10 @@
     "item"
    ],
    "expected": {
-    "outcome": "exception",
-    "exception": "UnsupportedFormatException"
+    "outcome": "decode",
+    "frames": 5
    },
-   "ruling": "D3: an inter frame",
+   "ruling": "every frame decodes",
    "frames": [
     {
      "width": 64,
@@ -17338,10 +17373,10 @@
     "item"
    ],
    "expected": {
-    "outcome": "exception",
-    "exception": "UnsupportedFormatException"
+    "outcome": "decode",
+    "frames": 5
    },
-   "ruling": "D3: an inter frame",
+   "ruling": "every frame decodes",
    "frames": [
     {
      "width": 150,
@@ -17547,10 +17582,10 @@
     "item"
    ],
    "expected": {
-    "outcome": "exception",
-    "exception": "UnsupportedFormatException"
+    "outcome": "decode",
+    "frames": 5
    },
-   "ruling": "D3: an inter frame",
+   "ruling": "every frame decodes",
    "frames": [
     {
      "width": 150,
@@ -17662,10 +17697,10 @@
     "item"
    ],
    "expected": {
-    "outcome": "exception",
-    "exception": "UnsupportedFormatException"
+    "outcome": "decode",
+    "frames": 5
    },
-   "ruling": "D3: an inter frame",
+   "ruling": "every frame decodes",
    "frames": [
     {
      "width": 150,
@@ -17827,10 +17862,10 @@
     "item"
    ],
    "expected": {
-    "outcome": "exception",
-    "exception": "UnsupportedFormatException"
+    "outcome": "decode",
+    "frames": 5
    },
-   "ruling": "D3: an inter frame",
+   "ruling": "every frame decodes",
    "frames": [
     {
      "width": 150,
@@ -18036,10 +18071,10 @@
     "item"
    ],
    "expected": {
-    "outcome": "exception",
-    "exception": "UnsupportedFormatException"
+    "outcome": "decode",
+    "frames": 5
    },
-   "ruling": "D3: an inter frame",
+   "ruling": "every frame decodes",
    "frames": [
     {
      "width": 150,
@@ -18151,10 +18186,10 @@
     "item"
    ],
    "expected": {
-    "outcome": "exception",
-    "exception": "UnsupportedFormatException"
+    "outcome": "decode",
+    "frames": 5
    },
-   "ruling": "D3: an inter frame",
+   "ruling": "every frame decodes",
    "frames": [
     {
      "width": 150,
@@ -19372,10 +19407,10 @@
     "item"
    ],
    "expected": {
-    "outcome": "exception",
-    "exception": "UnsupportedFormatException"
+    "outcome": "decode",
+    "frames": 1
    },
-   "ruling": "D3: an operating point with more than one spatial layer",
+   "ruling": "every frame decodes",
    "frames": [
     {
      "width": 33,
@@ -19422,10 +19457,10 @@
     "item"
    ],
    "expected": {
-    "outcome": "exception",
-    "exception": "UnsupportedFormatException"
+    "outcome": "decode",
+    "frames": 1
    },
-   "ruling": "D3: an operating point with more than one spatial layer",
+   "ruling": "every frame decodes",
    "frames": [
     {
      "width": 33,
@@ -19472,10 +19507,10 @@
     "item"
    ],
    "expected": {
-    "outcome": "exception",
-    "exception": "UnsupportedFormatException"
+    "outcome": "decode",
+    "frames": 1
    },
-   "ruling": "D3: an operating point with more than one spatial layer",
+   "ruling": "every frame decodes",
    "frames": [
     {
      "width": 33,
@@ -19522,10 +19557,10 @@
     "item"
    ],
    "expected": {
-    "outcome": "exception",
-    "exception": "UnsupportedFormatException"
+    "outcome": "decode",
+    "frames": 1
    },
-   "ruling": "D3: an operating point with more than one spatial layer",
+   "ruling": "every frame decodes",
    "frames": [
     {
      "width": 33,

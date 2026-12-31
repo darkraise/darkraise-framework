@@ -17,6 +17,7 @@
     <Project Path="src/Darkraise.DataProvider.EFCore.Sqlite/Darkraise.DataProvider.EFCore.Sqlite.csproj" />
     <Project Path="src/Darkraise.DataProvider.EFCore.SqlServer/Darkraise.DataProvider.EFCore.SqlServer.csproj" />
     <Project Path="src/Darkraise.DataProvider.EFCore/Darkraise.DataProvider.EFCore.csproj" />
+    <Project Path="src/Darkraise.Dlender/Darkraise.Dlender.csproj" />
     <Project Path="src/Darkraise.Imaging.Editor/Darkraise.Imaging.Editor.csproj" />
     <Project Path="src/Darkraise.Jobs.EFCore/Darkraise.Jobs.EFCore.csproj" />
     <Project Path="src/Darkraise.Logging.OpenTelemetry/Darkraise.Logging.OpenTelemetry.csproj" />
@@ -44,6 +45,7 @@
     <Project Path="tests/Darkraise.Benchmarks/Darkraise.Benchmarks.csproj" />
     <Project Path="tests/Darkraise.AotTests/Darkraise.AotTests.csproj" />
     <Project Path="tests/Darkraise.Assets.Sweep/Darkraise.Assets.Sweep.csproj" />
+    <Project Path="tests/Darkraise.Web.Command/Darkraise.Web.Command.csproj" />
     <Project Path="tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj" />
     <Project Path="tests/Darkraise.Fuzzing/Darkraise.Fuzzing.csproj" />
     <Project Path="tests/Darkraise.Imaging.Benchmarks/Darkraise.Imaging.Benchmarks.csproj" />
@@ -51,6 +53,7 @@
     <Project Path="tests/Darkraise.Imaging.MemoryProbe/Darkraise.Imaging.MemoryProbe.csproj" />
     <Project Path="tests/Darkraise.Imaging.Testing/Darkraise.Imaging.Testing.csproj" />
     <Project Path="tests/Darkraise.Data.Testing/Darkraise.Data.Testing.csproj" />
+    <Project Path="tests/Darkraise.Remote.Testing/Darkraise.Remote.Testing.csproj" />
     <Project Path="tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj" />
     <Project Path="tests/Darkraise.Imaging.Editor.Testing/Darkraise.Imaging.Editor.Testing.csproj" />
     <Project Path="tests/Darkraise.Imaging.Editor.Tests/Darkraise.Imaging.Editor.Tests.csproj" />
@@ -58,6 +61,8 @@
   <Folder Name="/samples/">
     <Project Path="samples/Darkraise.AutomationHelper/Darkraise.AutomationHelper.csproj" />
     <Project Path="samples/Darkraise.Data.Sample/Darkraise.Data.Sample.csproj" />
+    <Project Path="samples/Darkraise.Remote.Sample/Darkraise.Remote.Sample.csproj" />
+    <Project Path="samples/Darkraise.Remote.WindowsSample/Darkraise.Remote.WindowsSample.csproj" />
     <Project Path="samples/Darkraise.ThemeDemo/Darkraise.ThemeDemo.csproj" />
     <Project Path="samples/Darkraise.WebViewer/Darkraise.WebViewer.csproj" />
     <Project Path="samples/Darkraise.Win32UIDemo/Darkraise.Win32UIDemo.csproj" />

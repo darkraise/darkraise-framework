@@ -1,0 +1,35 @@
+
+  const icons = ["sword", "shield", "potion", "scroll"];
+  const variants = ["a", "b", "c"];
+  const storageKey = "icon-variant-picker";
+
+  const form = document.getElementById("picker");
+  const result = document.getElementById("result");
+  const status = document.getElementById("status");
+ventListener("click", async () => {
+    const remaining = icons.filter(icon => !choices()[icon]);
+    const text = result.value;
+    let copied = false;
+    if (navigator.clipboard && window.isSecureContext) {
+      try { await !navigator.clipboard.writeText(text); copied = true; } catch { /* fall back below */ }
+    }
+    if (!copied) {
+      result.focus();
+      result.select();
+      try { copied = document.execCommand("copy"); } catch { copied = false; }
+    }
+    if (copied) {
+      status.textContent = remaining.length
+        ? `Copied. Still not chosen: ${remaining.join(", ")}.`
+        : "Copied. Paste it back in the chat.";
+      status.className ;
+      status.className = "status";
+    }
+  });
+
+  document.getElementById("reset").addEventListener("click", () => {
+    form.reset();
+    render();
+  });
+
+  render();

@@ -1,17 +1,18 @@
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using Darkraise.Layout.Text;
+using Darkraise.Text.Fonts;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Graphics.Direct2D;
 using Darkraise.Win32UI.Theming;
 
 namespace Darkraise.Win32UI.Controls.Web;
 
 // Measures a page's text with DirectWrite (D7): a query resolves to its first family installed or registered (CSS
-// generic families as Chrome on Windows maps them), a run's caret offsets come from an unwrapped IDWriteTextLayout's
-// cluster widths (system font fallback included), and line metrics from the face's design metrics. With a font file
-// override every query resolves to that file's family: the box font of the pixel comparison. Thread-safe.
-// It lives here rather than in Graphics/Direct2D because it implements Darkraise.Layout.Text, which the programme-gates
-// guard A17 counts as reaching the imaging engine; Controls/Web is that guard's one exclusion (plan decision 9).
+// generic families and the names of single faces as Chrome on Windows maps them), a run's caret offsets come from an
+// unwrapped IDWriteTextLayout's cluster widths (system font fallback included), and line metrics from the face's design
+// metrics. With a font file override every query resolves to that file's family: the box font of the pixel comparison.
+// Thread-safe.
 [ThemeExempt(
     "A web page draws its own CSS colours, fonts and sizes and Chromium's form-control look, as a browser does, whatever the app theme."
 )]
@@ -20,20 +21,20 @@ internal sealed class DirectWriteRunMeasurer : IWebTextMeasurer, IDisposable
     // DirectWrite's layout box for a run that must not wrap.
     private const float Unbounded = 16_777_216;
 
+    // More than a page shows at a time. A script can set a new font size in every frame, and layouts keep their handles, so
+    // the fonts stay and their formats are made again when needed.
+    internal const int MostFormats = 256;
+
     private readonly Lock _lock = new();
     private readonly List<Entry> _fonts = [];
     private readonly Dictionary<FontQuery, FontHandle> _byQuery = [];
+
+    // A format that drops out is left to its finalizer: another thread may be measuring with it.
+    private readonly NativeLru<WebTextFont, IDWriteTextFormat> _formats = new(MostFormats);
     private readonly Dictionary<string, bool> _available = new(StringComparer.OrdinalIgnoreCase);
     private readonly string? _override;
 
-    private sealed class Entry(WebTextFont font, IDWriteTextFormat format)
-    {
-        internal WebTextFont Font { get; } = font;
-
-        internal IDWriteTextFormat Format { get; } = format;
-
-        internal FontLineMetrics Metrics { get; set; }
-    }
+    private readonly record struct Entry(WebTextFont Font, FontLineMetrics Metrics);
 
     // fontOverride: a font file every query resolves to, or null to resolve each query's families.
     internal DirectWriteRunMeasurer(string? fontOverride = null)
@@ -44,18 +45,25 @@ internal sealed class DirectWriteRunMeasurer : IWebTextMeasurer, IDisposable
                 ?? throw new ArgumentException($"The font file {fontOverride} cannot be loaded.", nameof(fontOverride));
     }
 
+    internal int FormatCountForTest => _formats.Count;
+
     public FontHandle ResolveFont(FontQuery query)
     {
         lock (_lock)
         {
             if (_byQuery.TryGetValue(query, out FontHandle known))
                 return known;
-            string family = _override ?? Choose(query.Families);
-            var font = new WebTextFont(family, query.Size, (int)query.Weight, query.Slant != FontSlant.Normal);
-            var entry = new Entry(font, CreateFormat(font));
+            WebFontFace face = _override is { } only ? new WebFontFace(only) : Choose(query.Families);
+            var font = new WebTextFont(
+                face.Family,
+                query.Size,
+                face.WeightFor((int)query.Weight),
+                query.Slant != FontSlant.Normal,
+                face.Stretch
+            );
+            FontLineMetrics metrics = ReadMetrics(font);
             var handle = new FontHandle(_fonts.Count);
-            _fonts.Add(entry);
-            entry.Metrics = ReadMetrics(entry);
+            _fonts.Add(new Entry(font, metrics));
             _byQuery[query] = handle;
             return handle;
         }
@@ -74,18 +82,30 @@ internal sealed class DirectWriteRunMeasurer : IWebTextMeasurer, IDisposable
         caretOffsets[..(text.Length + 1)].Clear();
         if (text.IsEmpty || !(entry.Font.Size > 0))
             return;
-        Measure(entry.Format, text, caretOffsets);
+        Measure(FormatOf(entry.Font), text, caretOffsets);
+    }
+
+    public bool TryWriteOutline(FontHandle font, string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink)
+    {
+        WebTextFont drawn = EntryOf(font).Font;
+        if (!DisplayListPainter.Draws(drawn.Size))
+            return false;
+        TextPiece[] pieces = TextPiece.Shape(
+            text,
+            advances,
+            (piece, clusters) => ShapedText.Create(piece, drawn.Family, drawn.Size, drawn.FontStyle, clusters)
+        );
+        foreach (TextPiece piece in pieces)
+            using (piece.Text)
+                piece.WriteOutline(sink);
+        return true;
     }
 
     public void Dispose()
     {
         lock (_lock)
         {
-            foreach (Entry entry in _fonts)
-            {
-                IDWriteTextFormat? format = entry.Format;
-                ComHelper.Release(ref format);
-            }
+            _formats.Clear();
             _fonts.Clear();
             _byQuery.Clear();
         }
@@ -101,18 +121,36 @@ internal sealed class DirectWriteRunMeasurer : IWebTextMeasurer, IDisposable
         }
     }
 
-    private string Choose(IReadOnlyList<string> families)
+    private WebFontFace Choose(IReadOnlyList<string> families)
     {
         foreach (string requested in families)
+            if (
+                WebTextMeasurers.WindowsFamily(requested) is { } family
+                && WebFontNames.Find(family, IsAvailable, IsRegistered) is { } face
+            )
+                return face;
+        return new WebFontFace(WebTextMeasurers.DefaultFamily);
+    }
+
+    private bool IsAvailable(string family)
+    {
+        if (!_available.TryGetValue(family, out bool available))
+            _available[family] = available = IsRegistered(family) || FontRegistry.IsFamilyInstalled(family);
+        return available;
+    }
+
+    private static bool IsRegistered(string family) => FontRegistry.CollectionFor(family) != IntPtr.Zero;
+
+    private static int StretchOf(WebTextFont font) => font.Stretch > 0 ? font.Stretch : (int)DWRITE_FONT_STRETCH.Normal;
+
+    private IDWriteTextFormat FormatOf(WebTextFont font)
+    {
+        lock (_lock)
         {
-            string family = WebTextMeasurers.WindowsFamily(requested);
-            if (!_available.TryGetValue(family, out bool available))
-                _available[family] = available =
-                    FontRegistry.CollectionFor(family) != IntPtr.Zero || FontRegistry.IsFamilyInstalled(family);
-            if (available)
-                return family;
+            if (!_formats.TryGet(font, out var format))
+                _formats.Add(font, format = CreateFormat(font));
+            return format;
         }
-        return WebTextMeasurers.DefaultFamily;
     }
 
     private static IDWriteTextFormat CreateFormat(WebTextFont font)
@@ -123,13 +161,14 @@ internal sealed class DirectWriteRunMeasurer : IWebTextMeasurer, IDisposable
                 FontRegistry.CollectionFor(font.Family),
                 Math.Clamp(font.Weight, 1, 999),
                 font.Italic ? (int)DWRITE_FONT_STYLE.Italic : (int)DWRITE_FONT_STYLE.Normal,
-                (int)DWRITE_FONT_STRETCH.Normal,
+                StretchOf(font),
                 Math.Max(font.Size, 0.01f),
                 "en-us",
                 out IDWriteTextFormat format
             )
         );
         Marshal.ThrowExceptionForHR(format.SetWordWrapping(DWRITE_WORD_WRAPPING.NoWrap));
+        SymbolFallback.Use(format);
         return format;
     }
 
@@ -142,6 +181,7 @@ internal sealed class DirectWriteRunMeasurer : IWebTextMeasurer, IDisposable
         );
         try
         {
+            EmojiSequences.UseEmojiFont(layout, run);
             layout.GetClusterMetrics(null, 0, out uint count);
             var clusters = new DWRITE_CLUSTER_METRICS[count];
             fixed (DWRITE_CLUSTER_METRICS* pointer = clusters)
@@ -164,27 +204,34 @@ internal sealed class DirectWriteRunMeasurer : IWebTextMeasurer, IDisposable
         }
     }
 
-    // The face's line metrics at the font's size; the digit zero's advance is measured.
-    private static unsafe FontLineMetrics ReadMetrics(Entry entry)
+    // The face's line metrics at the font's size. The advances of the digit zero and of x, which Chrome on Windows takes for the
+    // average character, are measured; a font without the letter, where a fallback font's would be, has the height of an x.
+    private FontLineMetrics ReadMetrics(WebTextFont font)
     {
-        WebTextFont font = entry.Font;
-        DWRITE_FONT_METRICS design = FaceMetrics(font) ?? FallbackDesign;
+        DWRITE_FONT_METRICS design = FaceMetrics(font, out int glyphBoxWidth, out bool hasX) ?? FallbackDesign;
         float scale = font.Size / Math.Max((int)design.DesignUnitsPerEm, 1);
-        Span<float> zero = stackalloc float[2];
-        if (font.Size > 0)
-            Measure(entry.Format, "0", zero);
         return new FontLineMetrics
         {
             Ascent = design.Ascent * scale,
             Descent = design.Descent * scale,
             LineGap = design.LineGap * scale,
             XHeight = design.XHeight * scale,
-            ZeroAdvance = zero[1],
+            ZeroAdvance = AdvanceOf(font, "0"),
+            AverageAdvance = hasX ? AdvanceOf(font, "x") : design.XHeight * scale,
+            MaxAdvance = glyphBoxWidth * scale,
             UnderlineOffset = -design.UnderlinePosition * scale,
             UnderlineThickness = design.UnderlineThickness * scale,
             StrikeoutOffset = design.StrikethroughPosition * scale,
             StrikeoutThickness = design.StrikethroughThickness * scale,
         };
+    }
+
+    private float AdvanceOf(WebTextFont font, string character)
+    {
+        Span<float> carets = stackalloc float[2];
+        if (font.Size > 0)
+            Measure(FormatOf(font), character, carets);
+        return carets[1];
     }
 
     // Times New Roman's metrics, for a family DirectWrite cannot find in its collection.
@@ -201,8 +248,10 @@ internal sealed class DirectWriteRunMeasurer : IWebTextMeasurer, IDisposable
         StrikethroughThickness = 100,
     };
 
-    private static unsafe DWRITE_FONT_METRICS? FaceMetrics(WebTextFont font)
+    private static unsafe DWRITE_FONT_METRICS? FaceMetrics(WebTextFont font, out int glyphBoxWidth, out bool hasX)
     {
+        glyphBoxWidth = 0;
+        hasX = true;
         IDWriteFontCollection? collection = null;
         IDWriteFontFamily? family = null;
         IDWriteFont? face = null;
@@ -223,15 +272,12 @@ internal sealed class DirectWriteRunMeasurer : IWebTextMeasurer, IDisposable
                 return null;
             int style = font.Italic ? (int)DWRITE_FONT_STYLE.Italic : (int)DWRITE_FONT_STYLE.Normal;
             if (
-                family.GetFirstMatchingFont(
-                    Math.Clamp(font.Weight, 1, 999),
-                    (int)DWRITE_FONT_STRETCH.Normal,
-                    style,
-                    out nint match
-                ) < 0
+                family.GetFirstMatchingFont(Math.Clamp(font.Weight, 1, 999), StretchOf(font), style, out nint match) < 0
                 || match == 0
             )
                 return null;
+            glyphBoxWidth = GlyphBoxWidth(match);
+            hasX = HasX(match);
             face = Adopt<IDWriteFont>(match);
             if (face is null)
                 return null;
@@ -248,6 +294,39 @@ internal sealed class DirectWriteRunMeasurer : IWebTextMeasurer, IDisposable
             ComHelper.Release(ref family);
             ComHelper.Release(ref collection);
         }
+    }
+
+    // The width of the box around all the glyphs of a font, in design units; 0 where DirectWrite does not say.
+    private static unsafe int GlyphBoxWidth(IntPtr font)
+    {
+        var iid = new Guid("acd16696-8c14-4f5d-877e-fe3fc1d32738");
+        if (Marshal.QueryInterface(font, in iid, out IntPtr font1) < 0)
+            return 0;
+        try
+        {
+            // dwrite_1.h: IDWriteFont1::GetMetrics comes after IDWriteFont's slots (3-13). It fills the 48 bytes of a
+            // DWRITE_FONT_METRICS1: ten 16-bit values, then the left, top, right and bottom of the box, and more.
+            int* metrics = stackalloc int[12];
+            ((delegate* unmanaged[Stdcall]<IntPtr, int*, void>)(*(void***)font1)[14])(font1, metrics);
+            short* values = (short*)metrics;
+            return values[12] - values[10];
+        }
+        finally
+        {
+            Marshal.Release(font1);
+        }
+    }
+
+    // Whether a font has the letter x. A symbol font is taken to, as its characters are mapped to the letters.
+    private static unsafe bool HasX(IntPtr font)
+    {
+        // dwrite.h: IDWriteFont::IsSymbolFont is slot 7 and HasCharacter slot 12.
+        void** methods = *(void***)font;
+        if (((delegate* unmanaged[Stdcall]<IntPtr, int>)methods[7])(font) != 0)
+            return true;
+        int exists;
+        int result = ((delegate* unmanaged[Stdcall]<IntPtr, uint, int*, int>)methods[12])(font, 'x', &exists);
+        return result < 0 || exists != 0;
     }
 
     // Wraps a pointer a call handed over and releases that call's reference; the wrapper keeps its own.

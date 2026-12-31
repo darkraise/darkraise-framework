@@ -1,0 +1,36 @@
+portable / framework-aot (remote) | success | GitHub Actions 1000034278 | ubuntu-24.04 | waited 0.0 min | ran 6.2 min
+portable / test-remote (fuzzing) | success | GitHub Actions 1000034279 | ubuntu-24.04 | waited 0.0 min | ran 6.4 min
+portable / remote-sample-windows | success | GitHub Actions 1000034281 | windows-latest | waited 0.0 min | ran 2.2 min
+portable / test-remote (guards) | success | GitHub Actions 1000034280 | ubuntu-24.04 | waited 0.0 min | ran 6.8 min
+portable / remote | success | GitHub Actions 1000034288 | ubuntu-24.04 | waited 0.1 min | ran 8.3 min
+portable / framework-aot (others) | success | GitHub Actions 1000034286 | ubuntu-24.04 | waited 0.0 min | ran 2.5 min
+portable / tools | success | GitHub Actions 1000034282 | ubuntu-24.04 | waited 0.0 min | ran 4.1 min
+portable / framework-jit | success | GitHub Actions 1000034283 | ubuntu-24.04 | waited 0.0 min | ran 3.9 min
+portable / aot-app | success | GitHub Actions 1000034285 | ubuntu-24.04 | waited 0.0 min | ran 5.8 min
+portable / framework-aot (ssh) | success | GitHub Actions 1000034289 | ubuntu-24.04 | waited 0.0 min | ran 3.6 min
+portable / remote-sample | success | GitHub Actions 1000034284 | ubuntu-24.04 | waited 0.0 min | ran 1.1 min
+portable / remote-windows (check) | success | GitHub Actions 1000034287 | windows-latest | waited 0.0 min | ran 5.3 min
+portable / remote-windows (native) | success | GitHub Actions 1000034290 | windows-latest | waited 0.0 min | ran 4.2 min
+fuzz | skipped | - | ubuntu-24.04
+portable / webview | skipped | - | ubuntu-24.04
+portable / data-jit (${{ matrix.leg }}) | skipped | - | ubuntu-24.04
+portable / serving-memory | skipped | - | ubuntu-24.04
+scenes | skipped | - | windows-latest
+portable / framework-coverage | skipped | - | ubuntu-24.04
+portable / corpus | skipped | - | ubuntu-24.04
+bench | skipped | - | ubuntu-24.04
+portable / data-sample | skipped | - | ubuntu-24.04
+portable / data-selection | skipped | - | ubuntu-24.04
+references | skipped | - | ubuntu-24.04
+windows (${{ matrix.part }}) | skipped | - | windows-latest
+portable / test (${{ matrix.shard }}/4) | skipped | - | ubuntu-24.04
+windows-data (${{ matrix.part }}) | skipped | - | windows-latest
+webview-pixels | skipped | - | windows-latest
+portable / macos | skipped | - | macos-latest
+captures | skipped | - | windows-latest
+portable / data-aot (${{ matrix.leg }}) | skipped | - | ubuntu-24.04
+windows-agree | skipped | - | ubuntu-24.04
+portable / data-agree | skipped | - | ubuntu-24.04
+aot | skipped | - | 
+portable / framework-agree | success | GitHub Actions 1000034291 | ubuntu-24.04 | waited 0.0 min | ran 0.5 min
+https://github.com/darkraise/darkraise-framework/actions/runs/52058283777

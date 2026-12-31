@@ -19,8 +19,8 @@ internal readonly record struct Obu(
     internal int End => PayloadOffset + PayloadLength;
 }
 
-// obu_util.c aom_read_obu_header_and_size for the low-overhead format (section 5) AVIF stores: every OBU carries
-// obu_size, as libaom requires outside Annex B.
+// obu_util.c aom_read_obu_header_and_size for the low-overhead format (section 5) that files store: every OBU carries
+// obu_size but the last one of a sample, which may run to its end (AV1 Codec ISO Media File Format Binding, 2.4).
 internal static class ObuReader
 {
     private const int MaxLeb128Bytes = 8;
@@ -36,8 +36,6 @@ internal static class ObuReader
         int type = (header >> 3) & 15;
         bool hasExtension = (header & 4) != 0;
         bool hasSize = (header & 2) != 0;
-        if (!hasSize)
-            throw new UnsupportedFormatException("An AV1 OBU has no obu_size field, which only Annex B streams omit.");
 
         int at = offset + 1;
         int temporalId = 0;
@@ -51,7 +49,7 @@ internal static class ObuReader
             at++;
         }
 
-        ulong size = ReadLeb128(data, ref at);
+        ulong size = hasSize ? ReadLeb128(data, ref at) : (ulong)(data.Length - at);
         if (size > (ulong)(data.Length - at))
             throw new MalformedFileException("An AV1 OBU's payload runs past the end of the data.");
         return new Obu(type, hasExtension, temporalId, spatialId, at, (int)size);

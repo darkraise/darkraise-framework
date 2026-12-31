@@ -1,7 +1,9 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Darkraise.Css;
 using Darkraise.Layout.Text;
+using Darkraise.Text.Html.Core;
 
 namespace Darkraise.Layout;
 
@@ -16,6 +18,9 @@ internal enum InlineItemKind : byte
 
     // An absolutely positioned box among the inline content: no character, only its static position.
     OutOfFlow,
+
+    // A float among the inline content: no character, and the lines beside it make room for it.
+    Float,
 }
 
 /// <summary>
@@ -35,6 +40,9 @@ internal enum CharFlags : byte
     SoftHyphen = 8,
     Object = 16,
     ForcedBreak = 32,
+
+    // No line ends before it: it belongs to the character before it, or is drawn in one glyph with it.
+    Joined = 64,
 }
 
 /// <summary>
@@ -44,6 +52,8 @@ internal enum CharFlags : byte
 /// </summary>
 internal sealed class InlineContent
 {
+    private readonly Dictionary<int, ComputedStyle>? _behind;
+
     private InlineContent(
         string text,
         List<InlineItem> items,
@@ -51,9 +61,11 @@ internal sealed class InlineContent
         CharFlags[] flags,
         LineBreakKind[] breaks,
         int[] itemOf,
-        int[] source
+        int[] source,
+        Dictionary<int, ComputedStyle>? behind
     )
     {
+        _behind = behind;
         Text = text;
         Source = source;
         Items = items;
@@ -65,7 +77,7 @@ internal sealed class InlineContent
         for (int i = 0; i < items.Count; i++)
         {
             InlineItem item = items[i];
-            if (item.Kind is InlineItemKind.Open or InlineItemKind.Close or InlineItemKind.OutOfFlow)
+            if (item.Kind is InlineItemKind.Open or InlineItemKind.Close or InlineItemKind.OutOfFlow or InlineItemKind.Float)
                 events.Add((i, -1));
             else
                 for (int c = item.Start; c < item.End; c++)
@@ -90,18 +102,115 @@ internal sealed class InlineContent
     // Each character's index in its text box's text (its DOM text node's data); -1 for an atomic inline, a block or a br.
     internal int[] Source { get; }
 
+    internal bool HasFloats { get; private init; }
+
     // The items in order, a text item once per character: what line breaking walks.
     internal (int Item, int Char)[] Events { get; }
+
+    // A collapsible space that takes no room on any line: at the content's end, or in front of a forced break or a block.
+    internal bool IsGone(int c)
+    {
+        if (Flags[c] != CharFlags.CollapsibleSpace)
+            return false;
+        if (c + 1 == Flags.Length)
+            return true;
+        InlineItem next = Items[ItemOf[c + 1]];
+        return next.Kind == InlineItemKind.BlockInInline || Flags[c + 1] == CharFlags.ForcedBreak && next.Style.CollapsesSpaces();
+    }
+
+    // Whether nothing but a space that is gone follows a character.
+    internal bool IsLast(int c) => c + 1 == Flags.Length || c + 2 == Flags.Length && IsGone(c + 1);
+
+    // The style that says whether a word may break behind a text's last character: that of the box around one that does not
+    // wrap.
+    internal ComputedStyle StyleBehind(int c) =>
+        _behind is not null && _behind.TryGetValue(c, out ComputedStyle? style) ? style : Items[ItemOf[c]].Style;
+
+    // Whether a line may end behind the end of an inline box because a space follows: Chrome asks there whatever the box ends
+    // with, unless another box opens in between.
+    internal bool ClosesBeforeSpace(int index)
+    {
+        InlineItem close = Items[index];
+        return close.Start > 0
+            && close.Start < Flags.Length
+            && (
+                Flags[close.Start] == CharFlags.CollapsibleSpace
+                || Flags[close.Start] is CharFlags.PreservedSpace or CharFlags.Tab
+                    && !InlineLayout.Wraps(Items[ItemOf[close.Start]].Style)
+            )
+            && Items[index + 1].Kind != InlineItemKind.Open
+            && !IsGone(close.Start)
+            && InlineLayout.Wraps(close.Style);
+    }
+
+    // The last event of a line that breaks behind an event: the boxes that end there and those without content stay on it. A
+    // line too long for its room (spills) keeps the start of the box that goes on, and a forced break.
+    internal int LineEnd(int ev, bool spills)
+    {
+        int end = ev;
+        int depth = 0;
+        for (int i = ev + 1; i < Events.Length; i++)
+        {
+            (int index, int c) = Events[i];
+            InlineItemKind kind = Items[index].Kind;
+            if (c >= 0 && spills && Flags[c] == CharFlags.ForcedBreak)
+                return OverCloses(i);
+            if (c >= 0 ? !IsGone(c) && !IsLoneSpace(c) : kind == InlineItemKind.OutOfFlow)
+                break;
+            if (kind == InlineItemKind.Open)
+            {
+                depth++;
+                continue;
+            }
+            if (kind == InlineItemKind.Close)
+                depth = Math.Max(0, depth - 1);
+            if (depth == 0 || spills)
+                end = i;
+        }
+        return end;
+    }
+
+    // The last of the box ends right behind an event, or the event.
+    internal int OverCloses(int ev)
+    {
+        while (ev + 1 < Events.Length && Items[Events[ev + 1].Item].Kind == InlineItemKind.Close)
+            ev++;
+        return ev;
+    }
+
+    // The last of the box ends right behind an event that ends its line whatever follows; in front of a block inside an inline,
+    // the inline boxes that start there are on the line too, but behind a br an out-of-flow box is on the next.
+    internal int ForcedEnd(int ev)
+    {
+        int c = Events[ev].Char;
+        ev = OverCloses(ev);
+        if (c + 1 < Flags.Length && IsBlock(c + 1))
+            while (Events[ev + 1] is (var item, < 0) && (Text[c] != '\n' || Items[item].Kind != InlineItemKind.OutOfFlow))
+                ev++;
+        return ev;
+    }
+
+    internal bool IsBlock(int c) => Items[ItemOf[c]].Kind == InlineItemKind.BlockInInline;
+
+    // A collapsible space that is all its text has.
+    private bool IsLoneSpace(int c)
+    {
+        InlineItem item = Items[ItemOf[c]];
+        return Flags[c] == CharFlags.CollapsibleSpace && item.End - item.Start == 1 && InlineLayout.Wraps(item.Style);
+    }
 
     internal static InlineContent Build(LayoutBox container, LayoutContext context)
     {
         var builder = new Builder(context);
-        builder.Walk(container, container.Style);
+        builder.Walk(container, container.Style, container.Element);
         return builder.Finish();
     }
 
     private sealed class Builder(LayoutContext context)
     {
+        // The characters a measurer is given at once.
+        private const int MaxRun = 32 * 1024;
+
         private readonly StringBuilder _text = new();
         private readonly List<InlineItem> _items = [];
         private readonly List<CharFlags> _flags = [];
@@ -109,28 +218,46 @@ internal sealed class InlineContent
         private readonly List<int> _source = [];
         private int _at = -1;
         private bool _afterCollapsibleSpace = true;
+        private bool _hasFloats;
 
-        internal void Walk(LayoutBox box, ComputedStyle parentStyle)
+        // The last item that is not the end of a box.
+        private int _lastItem = -1;
+
+        // Whether the last collapsible space stands in a text that does not wrap.
+        private bool _isSpaceUnwrapped;
+
+        // The characters of texts that do not wrap behind which a line may end all the same.
+        private HashSet<int>? _breakable;
+        private Dictionary<int, ComputedStyle>? _behind;
+
+        // Element is the nearest one around the box, whose language its generated text has.
+        internal void Walk(LayoutBox box, ComputedStyle parentStyle, HtmlElement? element)
         {
             foreach (LayoutBox child in box.Children)
             {
                 if (child.IsOutOfFlow)
                 {
-                    _items.Add(new(InlineItemKind.OutOfFlow, child, child.Style, _text.Length, _text.Length));
+                    AddMark(InlineItemKind.OutOfFlow, child);
+                    continue;
+                }
+                if (child.IsFloat)
+                {
+                    _hasFloats = true;
+                    AddMark(InlineItemKind.Float, child);
                     continue;
                 }
                 switch (child.Kind)
                 {
                     case BoxKind.Text:
-                        AddText(child);
+                        AddText(child, child.Node?.ParentNode as HtmlElement ?? child.Origin ?? element);
                         break;
                     case BoxKind.LineBreak:
                         AddObject(InlineItemKind.ForcedBreak, child, child.Style, '\n', CharFlags.ForcedBreak);
                         break;
                     case BoxKind.Inline:
-                        _items.Add(new(InlineItemKind.Open, child, child.Style, _text.Length, _text.Length));
-                        Walk(child, child.Style);
-                        _items.Add(new(InlineItemKind.Close, child, child.Style, _text.Length, _text.Length));
+                        AddMark(InlineItemKind.Open, child);
+                        Walk(child, child.Style, child.Element ?? element);
+                        AddClose(child, parentStyle);
                         break;
                     case BoxKind.Atomic:
                         AddObject(InlineItemKind.Atomic, child, parentStyle, '\uFFFC', CharFlags.Object);
@@ -142,8 +269,35 @@ internal sealed class InlineContent
             }
         }
 
+        // An item without a character.
+        private void AddMark(InlineItemKind kind, LayoutBox box)
+        {
+            _lastItem = _items.Count;
+            _items.Add(new(kind, box, box.Style, _text.Length, _text.Length));
+        }
+
+        // Behind the last word of a box that does not wrap, the box around it says whether a line may end; behind its last
+        // space, the space does.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void AddClose(LayoutBox box, ComputedStyle parentStyle)
+        {
+            InlineItem last = _items[_lastItem];
+            if (
+                last.End > last.Start
+                && !IsSpaceOrBreak(_flags[^1])
+                && !InlineLayout.Wraps(last.Style)
+                && InlineLayout.Wraps(parentStyle)
+            )
+            {
+                (_breakable ??= []).Add(_text.Length - 1);
+                (_behind ??= []).TryAdd(_text.Length - 1, parentStyle);
+            }
+            _items.Add(new(InlineItemKind.Close, box, box.Style, _text.Length, _text.Length));
+        }
+
         private void AddObject(InlineItemKind kind, LayoutBox box, ComputedStyle style, char c, CharFlags flags)
         {
+            _lastItem = _items.Count;
             _items.Add(new(kind, box, style, _text.Length, _text.Length + 1));
             _text.Append(c);
             _flags.Add(flags);
@@ -152,18 +306,18 @@ internal sealed class InlineContent
             _afterCollapsibleSpace = kind != InlineItemKind.Atomic;
         }
 
-        private void AddText(LayoutBox box)
+        private void AddText(LayoutBox box, HtmlElement? element)
         {
             ComputedStyle style = box.Style;
-            string whiteSpace = style.Keyword(BoxStyles.WhiteSpace);
-            bool collapse = whiteSpace is "normal" or "nowrap" or "pre-line";
-            bool keepNewlines = whiteSpace is not ("normal" or "nowrap");
-            string source = Transform(box.Text, style.Keyword(BoxStyles.TextTransform));
+            bool collapse = style.CollapsesSpaces();
+            bool keepNewlines = style.KeepsNewlines();
+            context.Step(box.Text.Length);
+            string source = context.Transform(box.Text, style, element, Before, out int[]? origins);
             int start = _text.Length;
             bool skipSpaces = false;
             for (int index = 0; index < source.Length; index++)
             {
-                _at = index;
+                _at = origins?[index] ?? index;
                 char raw = source[index];
                 // A CRLF pair is one line break: the parser keeps both characters, which HTML reads as a single LF.
                 if (raw == '\r' && index + 1 < source.Length && source[index + 1] == '\n')
@@ -187,10 +341,23 @@ internal sealed class InlineContent
                         _afterCollapsibleSpace = false;
                         continue;
                     }
-                    if (skipSpaces || _afterCollapsibleSpace)
+                    if (skipSpaces)
                         continue;
+                    if (_afterCollapsibleSpace)
+                    {
+                        // The space that stays breaks as the one that goes away would.
+                        if (
+                            _isSpaceUnwrapped
+                            && style.WrapsText()
+                            && _flags.Count > 0
+                            && _flags[^1] == CharFlags.CollapsibleSpace
+                        )
+                            (_breakable ??= []).Add(_flags.Count - 1);
+                        continue;
+                    }
                     Append(' ', CharFlags.CollapsibleSpace);
                     _afterCollapsibleSpace = true;
+                    _isSpaceUnwrapped = !style.WrapsText();
                     continue;
                 }
                 Append(c, c == '\u00AD' ? CharFlags.SoftHyphen : CharFlags.None);
@@ -198,8 +365,9 @@ internal sealed class InlineContent
                 skipSpaces = false;
             }
             _at = -1;
+            _lastItem = _items.Count;
             _items.Add(new(InlineItemKind.Text, box, style, start, _text.Length));
-            Measure(style, start, _text.Length);
+            Measure(style, element, start, _text.Length);
         }
 
         private void Append(char c, CharFlags flags)
@@ -218,82 +386,105 @@ internal sealed class InlineContent
             _source.RemoveAt(_source.Count - 1);
         }
 
-        private string Transform(string text, string transform) =>
-            transform switch
-            {
-                "uppercase" => text.ToUpperInvariant(),
-                "lowercase" => text.ToLowerInvariant(),
-                "capitalize" => Capitalize(text),
-                _ => text,
-            };
+        // The character in front of the next text. A wbr, one zero-width space, does not end the word it stands in.
+        private char Before =>
+            _text.Length == 0 ? '\0'
+            : _text.Length > 1 && _text[^1] == '\u200B' ? _text[^2]
+            : _text[^1];
 
-        // The first letter of each word upper-cased; a word may start in an earlier text box.
-        private string Capitalize(string text)
-        {
-            var result = new StringBuilder(text.Length);
-            bool wordStart = _text.Length == 0 || !char.IsLetterOrDigit(_text[^1]);
-            foreach (char c in text)
-            {
-                result.Append(wordStart && char.IsLetter(c) ? char.ToUpper(c, CultureInfo.InvariantCulture) : c);
-                wordStart = !char.IsLetterOrDigit(c) && c is not ('\'' or '\u2019');
-            }
-            return result.ToString();
-        }
-
-        private void Measure(ComputedStyle style, int start, int end)
+        private void Measure(ComputedStyle style, HtmlElement? element, int start, int end)
         {
             if (end == start)
                 return;
             FontInfo font = context.FontOf(style);
+            for (int from = start; from < end; )
+            {
+                int to = PieceEnd(from, end);
+                Measure(style, element, font, from, to);
+                from = to;
+            }
+        }
+
+        // The end of the text measured at once: all of it, or in a longer one the last space of a piece, so that the clock is
+        // read between two pieces.
+        private int PieceEnd(int from, int end)
+        {
+            if (end - from <= MaxRun)
+                return end;
+            for (int i = from + MaxRun; i > from + MaxRun / 2; i--)
+                if (_text[i - 1] == ' ')
+                    return i;
+            return char.IsHighSurrogate(_text[from + MaxRun - 1]) ? from + MaxRun - 1 : from + MaxRun;
+        }
+
+        private void Measure(ComputedStyle style, HtmlElement? element, FontInfo font, int start, int end)
+        {
+            context.Step(end - start);
             string run = _text.ToString(start, end - start);
             float[] carets = new float[run.Length + 1];
-            context.Measurer.MeasureRun(font.Handle, run, carets, out _);
-            float letterSpacing =
-                style.Get(BoxStyles.LetterSpacing) is Css.Values.CssNumeric ? style.Length(BoxStyles.LetterSpacing, 0) : 0;
-            float spaceAdvance = context.SpaceAdvance(font);
-            float wordSpacing =
-                style.Get(BoxStyles.WordSpacing) is Css.Values.CssNumeric ? style.Length(BoxStyles.WordSpacing, spaceAdvance) : 0;
+            if (SmallCaps.Has(style, out bool all))
+                SmallCaps.Measure(run, all, font.Handle, context.SmallFontOf(style), element, carets, context);
+            else
+                context.Measurer.MeasureRun(font.Handle, run, carets, out _);
+            TextSpacing spacing = TextSpacing.Of(style);
+            int character = 0;
+            int next = 0;
             for (int i = 0; i < run.Length; i++)
             {
-                float advance = carets[i + 1] - carets[i];
+                if (i == next)
+                {
+                    if (i > 0 && _flags[start + i] == CharFlags.None && Characters.SharesGlyph(run, carets, character, i))
+                        _flags[start + i] = CharFlags.Joined;
+                    character = i;
+                    next = i + Characters.LengthAt(run, i);
+                }
                 char c = run[i];
                 CharFlags flags = _flags[start + i];
-                if ((flags & (CharFlags.ForcedBreak | CharFlags.SoftHyphen)) != 0 || c == '\u200B')
-                {
-                    _advance[start + i] = 0;
-                    continue;
-                }
-                // Letter spacing follows each character, a surrogate pair once.
-                if (!char.IsHighSurrogate(c))
-                    advance += letterSpacing;
-                if (c is ' ' or '\u00A0')
-                    advance += wordSpacing;
-                _advance[start + i] = advance;
+                _advance[start + i] =
+                    (flags & (CharFlags.ForcedBreak | CharFlags.SoftHyphen)) != 0 || c == '\u200B'
+                        ? 0
+                        : carets[i + 1] - carets[i] + spacing.After(c, endsCharacter: i + 1 == next);
             }
         }
 
         internal InlineContent Finish()
         {
             string text = _text.ToString();
+            context.Step(text.Length);
             var breaks = new LineBreakKind[text.Length];
             context.Breaker.FindBreaks(text, breaks);
             var itemOf = new int[text.Length];
             for (int i = 0; i < _items.Count; i++)
             for (int c = _items[i].Start; c < _items[i].End; c++)
                 itemOf[c] = i;
+            if (Characters.MayJoin(text))
+                JoinCharacters(text);
             ApplyCss(text, breaks, itemOf);
-            return new InlineContent(text, _items, [.. _advance], [.. _flags], breaks, itemOf, [.. _source]);
+            return new InlineContent(text, _items, [.. _advance], [.. _flags], breaks, itemOf, [.. _source], _behind)
+            {
+                HasFloats = _hasFloats,
+            };
+        }
+
+        // Over the whole text, since a letter's marks may stand in another box. Marks on a space or an object do not hold on
+        // to it: a line may end after either.
+        private void JoinCharacters(string text)
+        {
+            for (int i = 0; i < text.Length; )
+            {
+                int end = i + Characters.LengthAt(text, i);
+                for (int unit = i + 1; unit < end; unit++)
+                    if (_flags[unit] == CharFlags.None && _flags[unit - 1] is CharFlags.None or CharFlags.Joined)
+                        _flags[unit] = CharFlags.Joined;
+                i = end;
+            }
         }
 
         // CSS Text 3 §5: white-space, word-break, hyphens and blocks inside inlines adjust the breaker's opportunities.
         private void ApplyCss(string text, LineBreakKind[] breaks, int[] itemOf)
         {
-            // A break after spaces follows the white-space of the character before them, as Chrome does.
-            int governing = 0;
             for (int i = 0; i < text.Length; i++)
             {
-                if (!IsSpaceOrBreak(_flags[i]) || _flags[i] == CharFlags.ForcedBreak)
-                    governing = i;
                 InlineItem item = _items[itemOf[i]];
                 if (item.Kind == InlineItemKind.BlockInInline)
                 {
@@ -310,14 +501,24 @@ internal sealed class InlineContent
                 if (breaks[i] == LineBreakKind.Mandatory)
                     continue;
                 ComputedStyle style = item.Style;
-                string whiteSpace = _items[itemOf[governing]].Style.Keyword(BoxStyles.WhiteSpace);
-                if (whiteSpace is "nowrap" or "pre")
+                if (
+                    !InlineLayout.Wraps(style) && _breakable?.Contains(i) != true
+                    || i + 1 < text.Length
+                        && (_flags[i + 1] == CharFlags.Joined || _flags[i] == CharFlags.SoftHyphen && _flags[i + 1] == _flags[i])
+                )
                 {
                     breaks[i] = LineBreakKind.None;
                     continue;
                 }
+                // Chrome breaks behind an atomic inline whatever follows, a space too.
+                if (item.Kind == InlineItemKind.Atomic || IsSpaceBeforeUnwrappedSpace(i, itemOf))
+                    breaks[i] = LineBreakKind.Allowed;
                 bool nextIsBreak = i + 1 < text.Length && _flags[i + 1] == CharFlags.ForcedBreak;
-                if (whiteSpace == "break-spaces" && _flags[i] == CharFlags.PreservedSpace && !nextIsBreak)
+                if (
+                    _flags[i] == CharFlags.PreservedSpace
+                    && !nextIsBreak
+                    && style.Keyword(BoxStyles.WhiteSpaceCollapse) == "break-spaces"
+                )
                     breaks[i] = LineBreakKind.Allowed;
                 if (_flags[i] == CharFlags.SoftHyphen && style.Keyword(BoxStyles.Hyphens) == "none")
                     breaks[i] = LineBreakKind.None;
@@ -325,21 +526,37 @@ internal sealed class InlineContent
                     continue;
                 switch (style.Keyword(BoxStyles.WordBreak))
                 {
-                    case "break-all"
-                        when !char.IsHighSurrogate(text[i]) && _flags[i] != CharFlags.Object && _flags[i + 1] != CharFlags.Object:
+                    case "break-all" when _flags[i] != CharFlags.Object && _flags[i + 1] != CharFlags.Object:
                         breaks[i] = LineBreakKind.Allowed;
                         break;
-                    case "keep-all" when breaks[i] == LineBreakKind.Allowed && IsLetter(text, i) && IsLetter(text, i + 1):
+                    case "keep-all"
+                        when breaks[i] == LineBreakKind.Allowed
+                            && IsLetter(i > 0 && IsMark(text[i]) ? text[i - 1] : text[i])
+                            && IsLetter(text[i + 1]):
                         breaks[i] = LineBreakKind.None;
                         break;
                 }
             }
         }
 
+        // No line ends behind a space that does not wrap, so one ends in front of it, behind a space that does.
+        private bool IsSpaceBeforeUnwrappedSpace(int i, int[] itemOf) =>
+            i + 1 < _flags.Count
+            && IsSpaceOrBreak(_flags[i])
+            && IsSpaceOrBreak(_flags[i + 1])
+            && _flags[i + 1] != CharFlags.ForcedBreak
+            && !InlineLayout.Wraps(_items[itemOf[i + 1]].Style);
+
         private static bool IsSpaceOrBreak(CharFlags flags) =>
             (flags & (CharFlags.CollapsibleSpace | CharFlags.PreservedSpace | CharFlags.Tab | CharFlags.ForcedBreak)) != 0;
 
-        private static bool IsLetter(string text, int i) =>
-            char.IsLetterOrDigit(text[i]) || char.IsSurrogate(text[i]) || SimpleLineBreaker.IsIdeographic(text[i]);
+        // What word-break: keep-all keeps together; as in Chrome, neither an emoji nor a letter of two UTF-16 units.
+        private static bool IsLetter(char c) => char.IsLetter(c) || char.IsNumber(c);
+
+        private static bool IsMark(char c) =>
+            char.GetUnicodeCategory(c)
+                is UnicodeCategory.NonSpacingMark
+                    or UnicodeCategory.SpacingCombiningMark
+                    or UnicodeCategory.EnclosingMark;
     }
 }

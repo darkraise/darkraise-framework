@@ -40,7 +40,7 @@ internal sealed class HevcScalingFactors
                 }
                 else
                 {
-                    DefaultMatrix(sizeId, matrixId).CopyTo(raster);
+                    DefaultMatrix(sizeId, list.DefaultOf(sizeId, matrixId)).CopyTo(raster);
                 }
 
                 factors._factors[(sizeId * HevcScalingList.Matrices) + matrixId] = Expand(

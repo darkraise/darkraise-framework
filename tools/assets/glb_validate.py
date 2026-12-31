@@ -29,7 +29,7 @@ const path = require('path');
 (async () => {
   const results = [];
   for (const file of process.argv.slice(2)) {
-    const report = await validator.validateBytes(new Uint8Array(fs.readFileSync(file)), { maxIssues: 50 });
+    const report = await validator.validateBytes(new Uint8Array(fs.readFileSync(file)), { maxIssues: 0 });
     results.push({ file: path.basename(file), issues: report.issues });
   }
   process.stdout.write(JSON.stringify(results));
@@ -66,7 +66,8 @@ def main():
     parser.add_argument("folder", nargs="?", help="a folder of GLB files; omitted, the round-trip tests write them")
     args = parser.parse_args()
     install()
-    folder = args.folder or export()
+    # The validator runs in its own folder, so a relative one has to be made whole first.
+    folder = os.path.abspath(args.folder or export())
     files = sorted(os.path.join(folder, name) for name in os.listdir(folder) if name.endswith(".glb"))
     if not files:
         sys.exit(f"glb_validate: no GLB files in {folder}")

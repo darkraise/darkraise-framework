@@ -1,3 +1,5 @@
+using Darkraise.Text.Fonts.TrueType.Hinting;
+
 namespace Darkraise.Text.Fonts;
 
 // What an instance answers from: the face itself at its default, or the face at another location. A glyph id past the
@@ -19,7 +21,12 @@ internal abstract class InstanceData
 
     public virtual float? GetVerticalOrigin(int glyphId) => null;
 
-    public abstract FontBounds? SendOutline(int glyphId, IGlyphOutlineSink sink, CancellationToken cancellationToken);
+    public abstract FontBounds? SendOutline(
+        int glyphId,
+        IGlyphOutlineSink sink,
+        CancellationToken cancellationToken,
+        MetricWork? work = null
+    );
 
     // Shaping's metric reads (shaping plan D11), each charged to `work`, the outline work a read needs included. A face
     // whose metrics never outline a glyph keeps the plain reads.
@@ -42,4 +49,7 @@ internal abstract class InstanceData
         box = default;
         return false;
     }
+
+    // The glyphs hinted for an em of `size` 64ths of a pixel; null when the font has nothing to hint them by.
+    public virtual HintedGlyphs? Hint(int size, CancellationToken cancellationToken) => null;
 }

@@ -1,0 +1,45 @@
+[<3 holes>] [2, 3] ["3"] [7] [] !RangeError !RangeError
+["a", "😀", "b"] [0, 1, 4] [1, undefined, 3] ["x", undefined] []
+[3, 6] !TypeError !TypeError !RangeError
+true false true false 1 Array 1
+5 5 5 1 5 5 ["x", "y", 2, 3, 4] undefined undefined
+67 -16 -49
+[1, 2] [0, 3, 4, 5] [4] [0, 3, "a", "b", "c", 5] ["a", "b", "c", 5] [0, 3] [] [] [9, 0, 3]
+[9, 0, 3] [] [] [2] [1, 2, 3]
+[0, 0, 0, 0] [1, "f", "f", 4] [1, 2, 3] [4, 5, 3, 4, 5] [1, 1, 2, 3, 5] [1, <1 holes>, 1, <1 holes>]
+[3, 2, 1] [4, 3, <1 holes>, 1] [] [1, <1 holes>]
+[1, [2], <1 holes>, 4] [[2], <1 holes>] [4] [] true []
+[1, 2, 3, [4], <1 holes>, 5, "six", {0: "seven", length: 1}] [<1 holes>, 1] []
+[1, 2, [3, [4, <1 holes>, 5]]] [1, 2, 3, 4, 5] [[1], [2]] [1, 2] [1, [0], 2, [1]]
+[1, 2, 3, undefined] [2, undefined, 1, 3] [3, "a", "b", undefined, 2] [3, 1, undefined, 9] !RangeError !RangeError [3, 1, <1 holes>, 2]
+0 3 -1 5 2 6 6 -1
+true true true false true true 6 0 0 -1
+1 1 1 undefined undefined 1 -0 1
+[0, 1] [[0, "a"], [1, undefined], [2, "c"]] [undefined, 1] [0, 1] [object Array Iterator]
+{value: [0, "x"], done: false} {value: undefined, done: true} {value: undefined, done: true} true true
+0 p
+1 q
+1,2,3,,,,true 12 1 and 2 1null2  true 1,2,3 1,2!
+1--,2 1,,,2 [object Object]|obj !TypeError
+a//c joined [object Object] !RangeError
+local,,,text true
+[1, 2] !RangeError [1] [1, <2 holes>]
+2 [1, "fixed"] !TypeError !TypeError
+5001 5000 [<2 holes>, 2] [1, 3, 2] ["0", "70", "5000"] 5002 4 5001
+["0", "70"] [<69 holes>] [1, 3] [1, 3]
+2 [1, 2, name: "n", 01: "not an index", -1: "neither"] ["0", "1", "name", "01", "-1"]
+(x) => x.push(1) !TypeError !TypeError [3, 1, 2] [3, 1, 2]
+(x) => x.pop() !TypeError !TypeError [3, 1, 2] [3, 1, 2]
+(x) => x.shift() !TypeError !TypeError [3, 1, 2] [1, 2, 2]
+(x) => x.unshift(0) !TypeError !TypeError [3, 1, 2] [1, 2, 2]
+(x) => x.sort() !TypeError [1, 2, 2] [3, 1, 2] [1, 2, 2]
+(x) => x.reverse() !TypeError [2, 2, 1] [3, 1, 2] [2, 2, 1]
+(x) => x.splice(0, 1) !TypeError !TypeError [3, 1, 2] [2, 1, 1]
+(x) => x.fill(0) !TypeError [0, 0, 0] [3, 1, 2] [0, 0, 0]
+(x) => { "use strict"; x[0] = 5; return x[0]; } !TypeError 5 [3, 1, 2] [5, 0, 0]
+(x) => { "use strict"; x[9] = 5; } !TypeError !TypeError [3, 1, 2] [5, 0, 0]
+(x) => { "use strict"; delete x[0]; } !TypeError !TypeError [3, 1, 2] [5, 0, 0]
+[4, 2, 3] [3, 1, 2, 4] true false true false {value: 3, writable: false, enumerable: true, configurable: false}
+[3, 1, 2] !TypeError [5, 0, 0] !TypeError
+3 {0: "a", 1: "b", 2: "c", length: 3} a {0: "b", 1: "c", length: 2} ["b"] {0: "x", 1: "y", 2: "c", length: 3} ["aa", "bb", "cc"] {0: "c", 1: "y", 2: "x", length: 3}
+2 !TypeError !TypeError !TypeError 0 undefined

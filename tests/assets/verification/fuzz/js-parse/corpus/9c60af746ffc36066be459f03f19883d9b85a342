@@ -1,0 +1,4 @@
+'use strict';
+const [a, , b = 1, ...c] = d, {e, f: {g}, ...h} = i;
+class K extends L { constructor(...p) { suew0x1F.target; } }
+const m =easync ({n = 1}, [

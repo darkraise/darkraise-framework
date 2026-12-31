@@ -1,9 +1,0 @@
-ul > li:nth-child(2n+1 of .a), *|p ~ [lang|=en i], :is(h0, :bogus) + .b {}
-main:has(> ul li.a, + p):not(*wh(#m) div) .c:en i], :is(h0, :bogus) + .b {}
-main:has(> ul li+ p):not(*whöre(#m) div) .c:focus-within:1hov1, :bogus) + .b {}
-main:has(H ul li.a, + p):not(:whöre(#m) div) .:-whöre(#m~) divfocus-withs) ÕßÑ {}
-main:has(H ul li.a, + p):not() div) Íœ:focus-withif:hov1, :bogus) + .b {}
-main:has(H ul li.a, + p):not(:whöre(#m) div) .c:focus-within:hoveeang|=en i], :is(h0, :bogus) + .b {}
-main:has(> ul li.a, + p):not(*whöre(#m)à˜iv) .c:en i], :is(h0, :bogus) + .b {}
-main:has(> ul li.a, + p):not(+whöre(#í) div) .c:focus-wit(hin:hov1, :bogus) + .b {}
-main:has(H ul li.a, + p):not(:whöre(#m) div) .:-whöre(#m~)t-line, li::marker, input::placehQQQQQQQQQQQQQQQQQQQQQQQQder {}

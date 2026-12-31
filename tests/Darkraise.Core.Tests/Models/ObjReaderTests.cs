@@ -327,6 +327,25 @@ public sealed class ObjReaderTests
         Assert.Contains(ModelReaderRegistry.CreateDefault().Readers, r => r is ObjReader);
     }
 
+    [Fact]
+    public void Read_TakesALibraryNamedAgainOnce_AndCountsMaterials()
+    {
+        string obj = string.Concat(Enumerable.Repeat("mtllib m.mtl\n", 3)) + "mtllib ./m.mtl\n";
+        var files = new Dictionary<string, object> { ["m.mtl"] = "newmtl a\nnewmtl b\n", ["./m.mtl"] = "newmtl a\nnewmtl b\n" };
+
+        Assert.Equal(4, Read(obj, files, limits: new ModelLimits { MaxMaterials = 4 }).Materials.Count);
+        Assert.Throws<ModelLimitExceededException>(() => Read(obj, files, limits: new ModelLimits { MaxMaterials = 3 }));
+    }
+
+    [Fact]
+    public void Read_KeepsAThousandNotes_OfALineOfLibraries()
+    {
+        Model model = Read("mtllib " + string.Join(' ', Enumerable.Range(0, 1_500)) + "\n");
+
+        Assert.Equal(1_001, model.Report.Notes.Count);
+        Assert.Equal("The material library '0' was not found.", model.Report.Notes[0].Message);
+    }
+
     /// <summary>
     /// Reads <paramref name="obj"/>, with <paramref name="mtllib"/> as a first <c>mtllib</c> line when given, resolving
     /// external files from <paramref name="files"/> (a string is written as UTF-8).

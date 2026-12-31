@@ -10,13 +10,15 @@ from test_workflows import jobs, read, top_level_block  # noqa: E402
 DEFAULTS = {
     "windows": False, "macos": False, "references": "", "corpus": False, "bench": False, "bench_rows": "",
     "fuzz": "", "fuzz_minutes": 60, "aot": False, "scenes": False, "scenes_args": "", "captures": "", "captures_args": "",
-    "webview": False, "sweep": False,
+    "webview": False, "rest": False, "sweep": False, "remote": False,
 }
 
 
-def evaluate(expression, event, inputs):
-    """A GitHub expression of ==, !=, &&, ||, ! and parentheses over github.event_name and inputs.*."""
-    expression = expression.strip()
+def evaluate(expression, event, inputs, ref="feat/fixture"):
+    """A GitHub expression of ==, !=, &&, ||, !, parentheses and startsWith(github.ref_name, '...') over
+    github.event_name and inputs.*, in a run where nothing was cancelled."""
+    expression = expression.strip().replace("cancelled()", "False")
+    expression = re.sub(r"startsWith\(github\.ref_name, '([^']*)'\)", lambda m: str(ref.startswith(m.group(1))), expression)
     if expression.startswith("${{") and expression.endswith("}}"):
         expression = expression[3:-2]
     python = re.sub(r"github\.event_name", "EVENT", expression)
@@ -48,9 +50,15 @@ def call_with(body):
     return values
 
 
-def running(event, inputs):
+def running(event, inputs, ref="feat/fixture"):
+    """The jobs that run: a job without a condition is skipped when the one it needs is."""
     ci = jobs(read("ci.yml"))
-    return sorted(job for job, body in ci.items() if job_field(body, "if") is None or evaluate(job_field(body, "if"), event, inputs))
+
+    def runs(job):
+        condition, needs = job_field(ci[job], "if"), job_field(ci[job], "needs")
+        return (needs is None or runs(needs)) and (condition is None or evaluate(condition, event, inputs, ref))
+
+    return sorted(job for job in ci if runs(job))
 
 
 class NightlySweepTests(unittest.TestCase):
@@ -98,6 +106,9 @@ class NightlySweepTests(unittest.TestCase):
         self.assertEqual(["portable", "scenes"], running("push", {}))
         self.assertEqual(["scenes"], running("workflow_dispatch", {"scenes": True}))
         self.assertIn("aot", running("schedule", {"aot": True}))
+        self.assertEqual(["windows", "windows-agree", "windows-data"], running("workflow_dispatch", {"windows": True}))
+        for beside in ("rest", "corpus", "macos", "aot"):
+            self.assertIn("portable", running("workflow_dispatch", {"windows": True, beside: True}), beside)
 
     def test_a_sweep_call_runs_only_its_leg(self):
         portable = jobs(read("ci.yml"))["portable"]
@@ -110,8 +121,6 @@ class NightlySweepTests(unittest.TestCase):
             running_jobs = []
             for job, body in called.items():
                 condition = job_field(body, "if")
-                if condition is not None:
-                    condition = condition.replace("!cancelled()", "true").replace("true", "True")
                 if condition is None or evaluate(condition, event, values):
                     running_jobs.append(job)
             return sorted(running_jobs)
@@ -120,7 +129,9 @@ class NightlySweepTests(unittest.TestCase):
             self.assertEqual(["corpus", "serving-memory"], inner(event, {"corpus": True, "sweep": True}), event)
             self.assertEqual(["aot-app"], inner(event, {"aot": True, "sweep": True}), event)
         push = inner("push", {})
-        self.assertTrue({"tools", "test", "aot-app", "aot-framework", "data-jit", "data-aot", "data-agree", "data-selection", "data-sample", "sqlite-reference"} <= set(push))
+        data = {"data-jit", "data-aot", "data-agree", "data-selection", "data-sample", "sqlite-reference"}
+        framework = {"framework-jit", "framework-aot", "framework-agree"}
+        self.assertTrue({"tools", "test", "aot-app"} | data | framework <= set(push))
         self.assertFalse({"corpus", "serving-memory"} & set(push))
         self.assertEqual(sorted(push + ["serving-memory"]), inner("workflow_dispatch", {}))
         self.assertEqual(["corpus", "serving-memory"], inner("workflow_dispatch", {"corpus": True}))
@@ -128,6 +139,11 @@ class NightlySweepTests(unittest.TestCase):
         self.assertEqual([], inner("workflow_dispatch", {"macos": True}))
         self.assertIn("portable", running("workflow_dispatch", {"macos": True}))
         self.assertNotIn("portable", running("workflow_dispatch", {"windows": True}))
+        remote = ["remote", "remote-sample", "remote-windows", "remote-sample-windows", "serving-memory"]
+        # A dispatch on a Remote ref passes remote: four more jobs, and none beside a leg alone. What a push there runs
+        # is in test_remote_ci_scope.py.
+        self.assertEqual(sorted(push + remote), inner("workflow_dispatch", {"remote": True}))
+        self.assertEqual(["aot-app"], inner("workflow_dispatch", {"aot": True, "sweep": True, "remote": True}))
 
 
 if __name__ == "__main__":

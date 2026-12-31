@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using Darkraise.Imaging.Testing;
 using Xunit;
 
@@ -25,6 +26,18 @@ public sealed class PortedFileHeaderTests
 
     private const string OptimizedRoutines =
         "https://github.com/ARM-software/optimized-routines/blob/" + OptimizedRoutinesTag + "/math/";
+
+    private const string FreeType = "https://gitlab.freedesktop.org/freetype/freetype/-/blob/VER-2-15-0/src/";
+
+    private const string TinySkiaPath = "https://github.com/linebender/tiny-skia/blob/v0.12.0/path/src/";
+
+    private const string Resvg = "https://github.com/linebender/resvg/blob/v0.45.1/crates/resvg/src/";
+
+    private const string Usvg = "https://github.com/linebender/resvg/blob/v0.45.1/crates/usvg/src/";
+
+    private const string SvgTypes = "https://github.com/linebender/svgtypes/blob/v0.15.3/src/";
+
+    private const string SimpleCss = "https://github.com/linebender/simplecss/blob/v0.2.2/src/";
 
     private const string WuQuantizer =
         "https://github.com/erich666/GraphicsGems/blob/aed3c42de96bb34c6ed5d517040a86c93ff9e5f1/gemsii/quantizer.c";
@@ -57,6 +70,8 @@ public sealed class PortedFileHeaderTests
 
     private const string PdfiumCommit = "5f9b5daac01fad24c0d6604d120922ce10a7b910";
 
+    private const string PdfiumParser = "https://pdfium.googlesource.com/pdfium/ (core/fpdfapi/parser/";
+
     private const string Pdfium = "https://pdfium.googlesource.com/pdfium/ (core/fxcodec/jbig2/";
 
     private const string Dcraw = "https://dechifro.org/dcraw/dcraw.c";
@@ -75,6 +90,8 @@ public sealed class PortedFileHeaderTests
         ("IO/Compression/CcittFaxTables.cs", Libtiff + " (tools/mkg3states.c", "libtiff 4.7.1"),
         ("IO/Compression/CcittFaxDecoder.cs", Libtiff + " (libtiff/tif_fax3.c", "libtiff 4.7.1"),
         ("Imaging/Codecs/Tiff/TiffYCbCr.cs", Libtiff + " (libtiff/tif_color.c", "libtiff 4.7.1"),
+        ("Pdf/Objects/CrossReferenceReader.cs", PdfiumParser + "cpdf_parser.cpp", PdfiumCommit),
+        ("Pdf/Objects/PdfReader.cs", PdfiumParser + "cpdf_syntax_parser.cpp", PdfiumCommit),
         ("Imaging/Codecs/Jbig2/Jbig2Bitmap.cs", Pdfium + "jbig2_image.cpp", PdfiumCommit),
         ("Imaging/Codecs/Jbig2/Jbig2BitReader.cs", Pdfium + "jbig2_bit_stream.cpp", PdfiumCommit),
         ("Imaging/Codecs/Jbig2/Jbig2ArithmeticDecoder.cs", Pdfium + "jbig2_arith_decoder.cpp", PdfiumCommit),
@@ -272,6 +289,38 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlVarDctState.cs", Libjxl + "ac_context.h", "libjxl 0.11.2"),
         ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlVarDctWriter.cs", Libjxl + "enc_frame.cc", "libjxl 0.11.2"),
         ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlXybConverter.cs", Libjxl + "enc_xyb.cc", "libjxl 0.11.2"),
+        ("Graphics/Rasterization/CoverageRasterizer.cs", FreeType + "smooth/ftgrays.c", "FreeType 2.15.0"),
+        ("Graphics/Rasterization/EdgeList.cs", FreeType + "smooth/ftgrays.c", "FreeType 2.15.0"),
+        ("Graphics/Stroking/Curves.cs", TinySkiaPath + "path_geometry.rs", "tiny-skia-path 0.12.0"),
+        ("Graphics/Stroking/Dasher.cs", TinySkiaPath + "dash.rs", "tiny-skia-path 0.12.0"),
+        ("Graphics/Stroking/Stroker.cs", TinySkiaPath + "stroker.rs", "tiny-skia-path 0.12.0"),
+        ("Graphics/Svg/Document/SvgFontShorthand.cs", SvgTypes + "font.rs", "svgtypes 0.15.3"),
+        ("Graphics/Svg/Document/SvgNames.cs", Usvg + "parser/svgtree/names.rs", "usvg 0.45.1"),
+        ("Graphics/Svg/Document/SvgStyleSheet.cs", SimpleCss + "lib.rs", "simplecss 0.2.2"),
+        ("Graphics/Svg/Document/SvgTextTrimmer.cs", Usvg + "parser/svgtree/text.rs", "usvg 0.45.1"),
+        ("Graphics/Svg/Document/SvgTreeBuilder.cs", Usvg + "parser/svgtree/parse.rs", "usvg 0.45.1"),
+        ("Graphics/Svg/Filters/FilterBlur.cs", Resvg + "filter/iir_blur.rs", "resvg 0.45.1"),
+        ("Graphics/Svg/Filters/FilterKernels.cs", Resvg + "filter/lighting.rs", "resvg 0.45.1"),
+        ("Graphics/Svg/Filters/FilterNoise.cs", Resvg + "filter/turbulence.rs", "resvg 0.45.1"),
+        ("Graphics/Svg/Filters/FilterRunner.cs", Resvg + "filter/mod.rs", "resvg 0.45.1"),
+        ("Graphics/Svg/Rendering/SvgRenderer.cs", Resvg + "render.rs", "resvg 0.45.1"),
+        ("Graphics/Svg/Scene/SvgConverter.Clips.cs", Usvg + "parser/clippath.rs", "usvg 0.45.1"),
+        ("Graphics/Svg/Scene/SvgConverter.FilterSteps.cs", Usvg + "parser/filter.rs", "usvg 0.45.1"),
+        ("Graphics/Svg/Scene/SvgConverter.Filters.cs", Usvg + "parser/filter.rs", "usvg 0.45.1"),
+        ("Graphics/Svg/Scene/SvgConverter.Images.cs", Usvg + "parser/image.rs", "usvg 0.45.1"),
+        ("Graphics/Svg/Scene/SvgConverter.Markers.cs", Usvg + "parser/marker.rs", "usvg 0.45.1"),
+        ("Graphics/Svg/Scene/SvgConverter.Paints.cs", Usvg + "parser/paint_server.rs", "usvg 0.45.1"),
+        ("Graphics/Svg/Scene/SvgConverter.Shapes.cs", Usvg + "parser/shapes.rs", "usvg 0.45.1"),
+        ("Graphics/Svg/Scene/SvgConverter.Text.cs", Usvg + "parser/text.rs", "usvg 0.45.1"),
+        ("Graphics/Svg/Scene/SvgConverter.Units.cs", Usvg + "parser/units.rs", "usvg 0.45.1"),
+        ("Graphics/Svg/Scene/SvgConverter.Use.cs", Usvg + "parser/use_node.rs", "usvg 0.45.1"),
+        ("Graphics/Svg/Scene/SvgConverter.cs", Usvg + "parser/converter.rs", "usvg 0.45.1"),
+        ("Graphics/Svg/Syntax/SvgColors.cs", SvgTypes + "color.rs", "svgtypes 0.15.3"),
+        ("Graphics/Svg/Syntax/SvgPaintValue.cs", SvgTypes + "paint.rs", "svgtypes 0.15.3"),
+        ("Graphics/Svg/Syntax/SvgPathData.cs", SvgTypes + "path.rs", "svgtypes 0.15.3"),
+        ("Graphics/Svg/Syntax/SvgReader.cs", SvgTypes + "stream.rs", "svgtypes 0.15.3"),
+        ("Graphics/Svg/Syntax/SvgTransforms.cs", SvgTypes + "transform.rs", "svgtypes 0.15.3"),
+        ("Graphics/Svg/Text/SvgTextLayout.cs", Usvg + "text/layout.rs", "usvg 0.45.1"),
         ("IO/Compression/BoolDecoder.cs", Rfc6386, "RFC 6386 (November 2011)"),
         ("IO/Compression/BoolEncoder.cs", Rfc6386, "RFC 6386 (November 2011)"),
         ("IO/Compression/BoolEncoder.LibWebP.cs", LibWebP + "utils/bit_writer_utils.c", "libwebp 1.6.0"),
@@ -540,6 +589,16 @@ public sealed class PortedFileHeaderTests
         ("Text/Fonts/Sfnt/SfntMetrics.cs", TtfParser + "lib.rs", "ttf-parser 0.25.1"),
         ("Text/Fonts/Sfnt/VariationSubtable.cs", TtfParser + "tables/cmap/format14.rs", "ttf-parser 0.25.1"),
         ("Text/Fonts/Sfnt/VorgTable.cs", TtfParser + "tables/vorg.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/TrueType/Hinting/HintInterpreter.Flow.cs", FreeType + "truetype/ttinterp.c", "FreeType 2.15.0"),
+        ("Text/Fonts/TrueType/Hinting/HintInterpreter.Measuring.cs", FreeType + "truetype/ttinterp.c", "FreeType 2.15.0"),
+        ("Text/Fonts/TrueType/Hinting/HintInterpreter.Moving.cs", FreeType + "truetype/ttinterp.c", "FreeType 2.15.0"),
+        ("Text/Fonts/TrueType/Hinting/HintInterpreter.cs", FreeType + "truetype/ttinterp.c", "FreeType 2.15.0"),
+        ("Text/Fonts/TrueType/Hinting/HintMath.cs", FreeType + "base/ftcalc.c", "FreeType 2.15.0"),
+        ("Text/Fonts/TrueType/Hinting/HintPrograms.cs", FreeType + "truetype/ttobjs.c", "FreeType 2.15.0"),
+        ("Text/Fonts/TrueType/Hinting/HintReliantFonts.cs", FreeType + "truetype/ttobjs.c", "FreeType 2.15.0"),
+        ("Text/Fonts/TrueType/Hinting/HintState.cs", FreeType + "truetype/ttobjs.c", "FreeType 2.15.0"),
+        ("Text/Fonts/TrueType/Hinting/HintZone.cs", FreeType + "truetype/ttinterp.c", "FreeType 2.15.0"),
+        ("Text/Fonts/TrueType/Hinting/HintedGlyphs.cs", FreeType + "truetype/ttgload.c", "FreeType 2.15.0"),
         ("Text/Fonts/TrueType/LocaTable.cs", TtfParser + "tables/loca.rs", "ttf-parser 0.25.1"),
         ("Text/Fonts/TrueType/TrueTypeGlyph.cs", TtfParser + "tables/glyf.rs", "ttf-parser 0.25.1"),
         ("Text/Fonts/TrueType/TrueTypeOutline.cs", TtfParser + "tables/glyf.rs", "ttf-parser 0.25.1"),
@@ -673,6 +732,20 @@ public sealed class PortedFileHeaderTests
         string[] headings = [.. File.ReadLines(Path.Combine(repository, "THIRD-PARTY-NOTICES.md"))];
         Assert.Contains("## libjpeg-turbo", headings);
         Assert.Contains("## RFC 6386 reference code", headings);
+    }
+
+    // The licences of the ported code ask for their texts beside the binaries.
+    [Fact]
+    public void Every_package_carries_the_notices()
+    {
+        var properties = XDocument.Load(Path.Combine(Repository(), "Directory.Build.props"));
+
+        XElement notices = Assert.Single(
+            properties.Descendants("None"),
+            item => (item.Attribute("Include")?.Value ?? "").EndsWith("THIRD-PARTY-NOTICES.md", StringComparison.Ordinal)
+        );
+        Assert.Equal("true", notices.Attribute("Pack")?.Value);
+        Assert.Null(notices.Attribute("Condition"));
     }
 
     [Fact]

@@ -190,6 +190,18 @@ public class RawDecoderPreviewTests
         Assert.Equal((16, 8), (preview.Width, preview.Height));
     }
 
+    [Theory]
+    [InlineData(15, true)]
+    [InlineData(16, false)]
+    public void The_first_sixteen_previews_are_looked_at(int before, bool seen)
+    {
+        byte[] file = File([.. Enumerable.Repeat((32, 24, (byte[]?)Jpeg(32, 24)), before), (16, 8, Jpeg(16, 8))]);
+
+        using PixelBuffer preview = Assert.IsType<PixelBuffer>(Preview(file, new(16, 8)));
+
+        Assert.Equal(seen ? (16, 8) : (32, 24), (preview.Width, preview.Height));
+    }
+
     [Fact]
     public void A_stored_preview_is_held_to_the_limits_too()
     {

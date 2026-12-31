@@ -102,6 +102,31 @@ internal sealed class BenchContext(DbContextOptions<BenchContext> options, strin
     }
 }
 
+// The table of orm.blob in a model of its own: the cold start then builds the model of its rows alone.
+internal sealed class BenchBlobContext(DbContextOptions<BenchBlobContext> options, string provider) : DbContext(options)
+{
+    public const string BlobTable = "bench_blob";
+
+    public DbSet<BenchBlob> Blobs => Set<BenchBlob>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        // MySQL's blob ends one byte short of an array's 64 KiB.
+        (string id, string content) = provider switch
+        {
+            "postgres" => ("bigint", "bytea"),
+            "mysql" => ("bigint", "mediumblob"),
+            "sqlserver" => ("bigint", "varbinary(max)"),
+            _ => ("INTEGER", "BLOB"),
+        };
+        EntityTypeBuilder<BenchBlob> entity = modelBuilder.Entity<BenchBlob>();
+        entity.ToTable(BlobTable);
+        entity.HasKey(b => b.Id);
+        entity.Property(b => b.Id).ValueGeneratedNever().HasColumnName("id").HasColumnType(id);
+        entity.Property(b => b.Content).HasColumnName("content").HasColumnType(content).IsRequired();
+    }
+}
+
 internal static class Providers
 {
     public static string ConnectionString(Connection connection) =>
@@ -138,10 +163,11 @@ internal static class Providers
             _ => throw new ArgumentException("unknown provider " + connection.Provider, nameof(connection)),
         };
 
-    public static DbContextOptions<BenchContext> Options(Connection connection)
+    public static DbContextOptions<TContext> Options<TContext>(Connection connection)
+        where TContext : DbContext
     {
         string text = ConnectionString(connection);
-        var builder = new DbContextOptionsBuilder<BenchContext>();
+        var builder = new DbContextOptionsBuilder<TContext>();
         _ = connection.Provider switch
         {
             "postgres" => builder.UseNpgsql(text),
@@ -174,7 +200,7 @@ internal static class Seeder
             File.Delete(connection.Path!);
         }
 
-        DbContextOptions<BenchContext> options = Providers.Options(connection);
+        DbContextOptions<BenchContext> options = Providers.Options<BenchContext>(connection);
         var context = new BenchContext(options, connection.Provider);
         await using (context.ConfigureAwait(false))
         {
@@ -192,6 +218,15 @@ internal static class Seeder
                     chunk.Customers.Add(BenchDataset.Row(i));
                 await chunk.SaveChangesAsync().ConfigureAwait(false);
             }
+        }
+
+        var blobs = new BenchBlobContext(Providers.Options<BenchBlobContext>(connection), connection.Provider);
+        await using (blobs.ConfigureAwait(false))
+        {
+            await blobs.Database.ExecuteSqlRawAsync("DROP TABLE IF EXISTS " + BenchBlobContext.BlobTable).ConfigureAwait(false);
+            await blobs.GetService<IRelationalDatabaseCreator>().CreateTablesAsync().ConfigureAwait(false);
+            blobs.Blobs.AddRange(Enumerable.Range(0, BenchDataset.BlobCount).Select(BenchDataset.Blob));
+            await blobs.SaveChangesAsync().ConfigureAwait(false);
         }
 
         return await ServerVersionAsync(connection).ConfigureAwait(false);

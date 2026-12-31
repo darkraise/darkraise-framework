@@ -1,0 +1,5 @@
+{ "dlender": 1, "views": { "metresPerDot": 0.01, "groundRow": 200 }, "parts": [
+{ "name": "shirt", "shape": "loft", "colour": "#C04040", "columns": 32, "steps": 8, "lids": false,
+  "rows": { "60": [-30, 30, -18, 20, 2], "90": [-26, 26, -20, null], "130": [-32, 32, -19, 22, 2, 2.6, 2.2] },
+  "top": { "0": 74, "40": 62, "180": 60 },
+  "modifiers": [{ "kind": "thickness", "by": 2 }] } ] }

@@ -89,7 +89,8 @@ public sealed record FontLimits
     /// <summary>
     /// The most steps outlining one glyph may take; every component, contour and point of a TrueType glyph costs one each
     /// time it is processed, and so does every axis and point of its variations and every number and operator of a
-    /// PostScript glyph's program.
+    /// PostScript glyph's program. Hinting costs one for each instruction, and more for one that goes over many points;
+    /// the programs that make a font ready for a size may take as many again.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is out of range.</exception>
     public int MaxGlyphWork

@@ -829,6 +829,157 @@ replace the directory's files; the shaping sets need the pinned fontTools enviro
 `python3 tools/conformance/generate.py shaping-nightly --materialize tests/assets/verification/conformance/shaping-nightly`
 copies the nightly fonts.
 
+## SVG corpus
+
+`svg/cases/resvg.zip` holds the tests of resvg 0.45.1 unchanged (`source.json` names the archive and its licence): 1,695
+documents with resvg's picture of each, the fonts and the pictures they use. `SvgConformanceTests` draws every one with those
+fonts and counts the pixels whose colour differs by more than 24 of 255 in a channel; up to 0.2 % of a picture may.
+
+250 pictures differ by more. For each, `approved/` in the archive holds the framework's own picture, which is then what the
+drawing is compared with, and `cases.json` one of thirteen reasons. Most are smoothing of edges (134) and of enlarged pictures
+(33), and files linked from the document, which the framework never reads (22). Where the two differ in more than smoothing the
+pictures were compared with Chrome's, and the framework's is as near to it or nearer, but for three: the fonts of the generic
+families, the picture size chosen for a colour glyph, and one shift in a text with letter spacing.
+
+To approve a picture that changed for a good reason: run the tests with `DARKRAISE_SVG_PICTURES=<new dir>`, look at the
+pictures written there, and pack them with `python3 tools/conformance/svg_generate.py ARCHIVE <dir>`. A picture that no rule in
+the tool gives a reason fails the run.
+
+## EPUB corpus
+
+`epub/cases/epubcheck.zip` holds the books and files of epubcheck 5.4.0's tests (`source.json` names the archive and its
+licence), each content once; its `files.json` says which scenario has which. Fonts and pictures over 60 KB are replaced, because
+no check reads more than their first bytes. `cases.json` holds, for each of the 922 scenarios, the messages epubcheck has for it,
+and `EpubValidatorConformanceTests` compares the findings of `EpubValidator` with them: the same ids at the same level, the same
+number of times except for usages, and no other where the scenario says that there is none. `cases.json` gives the reason of the
+six scenarios that differ; one that agrees again fails until it is taken out.
+
+To regenerate, run `python3 tools/conformance/epub_generate.py ARCHIVE`, which keeps the reasons.
+
+## Archive corpus
+
+`archives/cases/archives.zip` holds test files up to 64 KB of libarchive 3.8.12 (BSD-2-Clause) and SharpCompress 0.50.12 (MIT);
+`source.json` pins both. `cases.json` holds the length and the MD5 of every file that bsdtar, 7-Zip or unar unpacks from each,
+the password or the encoding of its names where it needs one, and `isRefused` where `ArchiveFile` does not read it by design.
+`ArchiveConformanceTests` compares them. `cases.json` gives the reason of the seven that differ; one that agrees again fails until it
+is taken out. Files damaged on purpose are left out; the fuzz target covers such ones.
+
+To regenerate, run `python3 tools/conformance/archives_generate.py LIBARCHIVE SHARPCOMPRESS TOOLS`, which keeps the reasons.
+
+## Kindle corpus
+
+`kindle/cases/kindle.zip` holds two books of Project Gutenberg, each as the KF8 and the older file its site offers, and nine
+small books the generator writes itself, one for each part of the formats. `cases.json` holds for the first the hash of the text
+of the EPUB of the same book, without white space, and for the others their text and table of contents.
+`KindleConformanceTests` compares them, and checks that every link leads to a place that is there. The small books were read
+with libmobi's `mobitool` when they were made, which gave the same parts.
+
+To regenerate, run `python3 tools/conformance/kindle_generate.py FOLDER`; the tool names the files it needs. With `--seeds DIR` it
+writes the small books for the fuzz target `kindle-read` too.
+
+## HTML corpus
+
+`html/cases/html.zip` holds the tree tests of web-platform-tests (`trees/`) and the tokenizer tests of html5lib (`tokens/`),
+unchanged. `HtmlConformanceTests` runs all but those that need scripts, processing instructions or `selectedcontent`: 1,823
+trees and 6,913 token lists, with no tolerance; only the case of SVG and MathML names is not compared.
+
+## Audio tags
+
+`audio-tags/cases/audio-tags.zip` holds 18 tones of one second in MP3, MP2, MP4, FLAC, Ogg Vorbis and Opus, made by FFmpeg, some
+with tags that mutagen wrote, and in `cases.json` what mutagen and ffprobe read in them. `AudioTagsConformanceTests` compares
+all of it, and checks of rewritten copies that they have the new tags and the same sound.
+`tools/conformance/audio_tags_generate.py` writes the archive.
+
+## Audio decoding
+
+`audio/cases/audio.zip` holds 38 short sounds that FFmpeg 7.1 encodes: FLAC, MP3, MP2, Opus, Vorbis and uncompressed sound, in their
+own files and in the containers, with the samples that FFmpeg, or libopus for Opus, decodes from them. `AudioConformanceTests` compares
+the samples. `tools/conformance/audio_generate.py` writes the archive.
+
+`aac/cases/aac.zip` holds 25 short sounds of AAC, encoded by FFmpeg (low complexity) and fdkaac (high efficiency), with what FFmpeg
+decodes; the same test compares them. `tools/conformance/aac_generate.py` writes the archive.
+
+## Video decoding
+
+`video/cases/video.zip` holds 40 short clips of VP8 and VP9 and in `cases.json` the MD5 of every frame: 27 that FFmpeg 7.1 writes with
+libvpx in every depth and layout of colours, and 13 test vectors of libvpx for what its encoder cannot be asked for, such as pictures
+that change their size. `VideoConformanceTests` compares all frames, on one thread and on four, and after seeks.
+`tools/conformance/video_generate.py` writes the archive.
+
+## Media containers
+
+`media/cases/media.zip` holds 43 small files of MP4, Matroska, transport streams, Ogg and IVF that FFmpeg 7.1 writes from its own test
+pictures and tones, a chained Ogg file, and `cases.json`: the tracks and packets that ffprobe finds, with their times, keys, sizes
+and SHA-256. `MediaConformanceTests` compares what the reader finds, and copies each file into every container that can hold it.
+`tools/conformance/media_generate.py` writes the archive and says where ffprobe's answer is changed and why. With
+`DARKRAISE_MEDIA_DIR` naming a folder the test writes the copies there, and `media_generate.py --check <folder>` decodes each with
+FFmpeg beside its source and exits 1 when pictures or sound differ.
+
+## OCR
+
+`ocr/cases/ocr.zip` holds four models of tessdata_fast (that for Vietnamese whole, those for English, Japanese and Arabic without
+their lists of words), 188 drawn lines and 13 pages that Chrome draws, and in `cases.json` what Tesseract 5.5.0 reads in the
+lines and what the pages say. `OcrConformanceTests` compares the words of the lines, where they come from and the place of each
+character exactly, and how sure they are within 0.001; the pages may have at most the share of wrong characters that the test
+names, because the layout of pages is not Tesseract's. `tools/conformance/ocr_generate.py` writes the archive.
+
+## Office files
+
+`office/cases/office.zip` holds the sample files of calamine, python-docx, python-mammoth and python-pptx, 210 in all, and in
+`cases.json` what other programs read in them: python-docx the paragraphs and tables of a document, openpyxl the values, formats
+and formulas of a workbook, LibreOffice the text a cell shows, python-pptx the shapes and notes of a presentation. SheetJS's
+tables add about 2,400 numbers in formats as Excel shows them. `OfficeConformanceTests` compares all of it, and a saved copy with
+its original. `tools/conformance/office_generate.py` writes the archive and says of each file it does not compare why the other
+program is wrong or reads something else on purpose.
+
+## Markdown corpus
+
+`markdown/cases/markdown.zip` holds the specifications of CommonMark 0.31.2 and of GitHub Flavored Markdown 0.29 with their
+examples, and the regression and extension tests of cmark and cmark-gfm, unchanged. `MarkdownConformanceTests` compares the HTML
+of each example; fifteen of GitHub's are left out by name, for the differences that `src/Darkraise/Documents/README.md` lists.
+
+`python3 tools/conformance/markup_fetch.py` fetches both corpora from the pinned commits and tags; `--check` compares them with
+the committed ones.
+
+## DjVu corpus
+
+`djvu/cases/djvu.zip` holds pages the generator draws and the tools of DjVuLibre 3.5.28 and minidjvu pack, one for each part of
+the format (masks, shared shapes, wavelet pictures of odd sizes, palettes, layers, fax masks, turned pages, a document in one
+file and in four), and two newspaper pages in the public domain, whose masks have refined shapes and start their decoder anew.
+`cases.json` holds the size, the SHA-256 of the pixels and the text of each page as `ddjvu` and `djvutxt` give them.
+`DjvuConformanceTests` compares them, with no tolerance.
+
+To regenerate, run `python3 tools/conformance/djvu_generate.py FOLDER` (Docker and numpy); `source.json` has the addresses of the
+two pages it needs. With `--seeds DIR` it writes the small files for the fuzz target `djvu-read` too.
+
+## PDF corpus
+
+`pdf/cases/pdfium.zip` holds the PDF files of PDFium's tests, unchanged (`source.json`), and under `made/` six that qpdf wrote for
+the kinds of encryption and packing they lack. One file of PDFium's is left out, because virus scanners rightly know it as an
+exploit. `cases.json` has for each of the 358 files its pages, which are PDFium's, and a hash of a dump of all its objects, which
+are qpdf's, streams unpacked. Where they are not, `pages` and `differs` name the reason: PDFium counts pages that are not
+there (8 files) or refuses a file that can be read (4), and qpdf keeps a line break that is not data, writes null for a missing
+object, adds what a damaged object lacks, or refuses the file.
+
+`texts.json` has the characters of each page with their kinds and places (tenths of a point), the bookmarks and the attachments of
+the 149 files that have any. They are PDFium's, run without the fonts of the system, in every file whose pages are; the glyphs'
+boxes were compared too, and differ only where the font is not in the file (`boxes`, 8 files).
+
+To renew it after a change of the reader: run `PdfConformanceTests` with `DARKRAISE_PDF_DUMPS=<new dir>` and then
+`python3 tools/conformance/pdf_generate.py cases <dir>`, which compares the dumps with both programs, writes `cases.json` and `texts.json`, and prints every
+difference. One of no known kind fails it.
+
+`pdf/cases/pages.zip` is for the drawing of pages. It holds the files that PDFium's `pixel` tests have as templates (`pdf/`),
+PDFium's picture of the first three pages of each file of both archives (`pdfium/`, a pixel a point, without the fonts of the
+system), and the framework's own picture of each page that differs from it in more than 0.5 % of the pixels (`approved/`), where
+a pixel differs when one of its colours is more than 48 of 255 away. `pages.json` names the reason of each approved picture. No
+page may differ from its picture by more than that share, so an approved one also notices a change.
+
+To renew it after a change of the drawing, look at the pages that fail, build `tests/Darkraise.Tests`, run `PdfPictureTests` with
+`DARKRAISE_PDF_PICTURES=<new dir>`, and then `python3 tools/conformance/pdf_pages.py approve <dir>`. A page that differs needs its
+reason in the script first, and one that no longer does must lose it. `pdf_pages.py pack <PDFium's testing/resources>` makes the
+archive anew. Scan it with a virus scanner before committing it.
+
 ## Serving corpus
 
 `serving` checks `ImageServer.Serve` (spec `docs/dforge/specs/2026-12-11-serving-pipeline-design.md` §8, acceptance

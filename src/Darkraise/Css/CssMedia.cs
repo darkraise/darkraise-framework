@@ -11,12 +11,14 @@ public enum CssColorScheme
 }
 
 /// <summary>
-/// The environment media queries and viewport units read: the viewport in CSS pixels and the user's preferences.
+/// The environment styles are computed in: the viewport in CSS pixels, the device pixels per CSS pixel and the user's
+/// preferences, as media queries, viewport units and border widths read them.
 /// </summary>
 public sealed class CssMedia
 {
     private readonly double _viewportWidth = 1280;
     private readonly double _viewportHeight = 800;
+    private readonly double _devicePixelRatio = 1;
 
     /// <summary>The default environment: a 1280x800 viewport, light, motion allowed, a mouse.</summary>
     public static CssMedia Default { get; } = new();
@@ -37,8 +39,28 @@ public sealed class CssMedia
         init => _viewportHeight = Positive(value);
     }
 
+    /// <summary>
+    /// Gets how many device pixels a CSS pixel is wide: the <c>resolution</c> media feature reads it, and the widths of
+    /// borders and outlines are rounded down to whole device pixels, to one at the least. Defaults to 1. A page of the
+    /// web runtime sets it from its zoom and its view's device scale.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">When set to a value that is not positive and finite.</exception>
+    public double DevicePixelRatio
+    {
+        get => _devicePixelRatio;
+        init => _devicePixelRatio = Positive(value);
+    }
+
+    // How much of DevicePixelRatio is the page's zoom; the rest is the display's scale.
+    internal double Zoom { get; init; } = 1;
+
     /// <summary>Gets the preferred colour scheme. Defaults to <see cref="CssColorScheme.Light"/>.</summary>
     public CssColorScheme ColorScheme { get; init; }
+
+    /// <summary>
+    /// Gets whether the document is laid out on pages: <c>@media print</c> and <c>@page</c> apply, and rules for screens do not.
+    /// </summary>
+    public bool IsPrint { get; init; }
 
     /// <summary>Gets whether the user asks for reduced motion (<c>prefers-reduced-motion: reduce</c>).</summary>
     public bool PrefersReducedMotion { get; init; }
@@ -52,7 +74,7 @@ public sealed class CssMedia
     private static double Positive(double value)
     {
         if (!double.IsFinite(value) || value <= 0)
-            throw new ArgumentOutOfRangeException(nameof(value), value, "The viewport size must be positive and finite.");
+            throw new ArgumentOutOfRangeException(nameof(value), value, "The value must be positive and finite.");
         return value;
     }
 }

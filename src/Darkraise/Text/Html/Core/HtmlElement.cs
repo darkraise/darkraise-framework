@@ -8,7 +8,8 @@ namespace Darkraise.Text.Html.Core;
 /// </summary>
 public class HtmlElement : HtmlNode
 {
-    private readonly Dictionary<string, HtmlAttribute> _attributes = new(StringComparer.OrdinalIgnoreCase);
+    // In the order they were added, whichever were removed since.
+    private readonly OrderedDictionary<string, HtmlAttribute> _attributes = new(StringComparer.OrdinalIgnoreCase);
 
     private HtmlDocumentFragment? _templateContent;
 
@@ -19,7 +20,29 @@ public class HtmlElement : HtmlNode
     internal HtmlDocumentFragment? CreatedTemplateContent => _templateContent;
 
     internal HtmlDocumentFragment? TemplateContent =>
-        _templateContent ??= LocalName == "template" ? new HtmlDocumentFragment(_ownerDocument) : null;
+        _templateContent ??= LocalName == "template" && !IsSvg && !IsMathMl ? new HtmlDocumentFragment(_ownerDocument) : null;
+
+    /// <summary>Whether the parser made it in an <c>svg</c> element's content (or for one), not as an HTML element.</summary>
+    internal bool IsSvg { get; set; }
+
+    /// <summary>Whether the parser made it in a <c>math</c> element's content (or for one), not as an HTML element.</summary>
+    internal bool IsMathMl { get; set; }
+
+    /// <summary>
+    /// The namespace of the language the element is of: HTML's, or that of SVG or MathML for what the parser found in an
+    /// <c>svg</c> or a <c>math</c> element. The names in all of them are given in lower case.
+    /// </summary>
+    public string NamespaceUri =>
+        Foreign is not null ? Foreign.Namespace ?? ""
+        : IsSvg ? "http://www.w3.org/2000/svg"
+        : IsMathMl ? "http://www.w3.org/1998/Math/MathML"
+        : "http://www.w3.org/1999/xhtml";
+
+    /// <summary>The namespace and name of an element that is neither HTML's nor SVG's, or null.</summary>
+    internal ForeignName? Foreign { get; private init; }
+
+    /// <summary>The web runtime's own marks on this element; the DOM never reads them and a clone has none.</summary>
+    internal byte RuntimeFlags;
 
     // -------------------------------------------------------------------------
     // Identity
@@ -67,6 +90,26 @@ public class HtmlElement : HtmlNode
 
     /// <summary>Gets the number of attributes on this element.</summary>
     public int AttributeCount => _attributes.Count;
+
+    // The names and values, in any order. The parser asks this of up to MaxDepth elements for one tag: no allocation.
+    internal bool HasSameAttributes(HtmlElement other)
+    {
+        if (_attributes.Count != other._attributes.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < _attributes.Count; i++)
+        {
+            var (name, attribute) = _attributes.GetAt(i);
+            if (!other._attributes.TryGetValue(name, out var match) || match.Value != attribute.Value)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     /// <summary>
     /// Gets or sets the <c>id</c> attribute value, or an empty string when no <c>id</c> is present.
@@ -131,6 +174,7 @@ public class HtmlElement : HtmlNode
         }
         else
         {
+            Observer?.Changing(this);
             var attr = new HtmlAttribute(name, value) { OwnerElement = this };
             _attributes[name] = attr;
             Observer?.AttributeChanged(this, attr.Name, null);
@@ -158,6 +202,7 @@ public class HtmlElement : HtmlNode
 
         if (_attributes.TryGetValue(name, out var attr))
         {
+            Observer?.Changing(this);
             attr.OwnerElement = null;
             _attributes.Remove(name);
             Observer?.AttributeChanged(this, attr.Name, attr.Value);
@@ -383,6 +428,12 @@ public class HtmlElement : HtmlNode
         TagName = tagName.ToUpperInvariant();
     }
 
+    /// <summary>
+    /// An element of another namespace than HTML's and SVG's. Its <see cref="LocalName"/> is no name an HTML element can
+    /// have, so that nothing takes it for one.
+    /// </summary>
+    internal static HtmlElement InNamespace(ForeignName name) => new("|" + name.QualifiedName) { Foreign = name };
+
     // -------------------------------------------------------------------------
     // Cloning
     // -------------------------------------------------------------------------
@@ -394,12 +445,11 @@ public class HtmlElement : HtmlNode
 
         if (deep)
         {
-            CopyTemplateContentTo(clone);
-
-            // Iterative deep clone to avoid stack overflow on deeply nested trees.
+            // Iterative deep clone to avoid stack overflow on deeply nested trees, template contents included.
             // Each stack frame tracks: (sourceParent, cloneParent, nextSourceChild).
             var stack = new Stack<(HtmlNode source, HtmlNode cloneParent, HtmlNode? nextChild)>();
             stack.Push((this, clone, _firstChild));
+            PushTemplateContent(this, clone);
 
             while (stack.Count > 0)
             {
@@ -416,7 +466,7 @@ public class HtmlElement : HtmlNode
                 };
                 if (nextChild is HtmlElement sourceElement)
                 {
-                    sourceElement.CopyTemplateContentTo((HtmlElement)childClone);
+                    PushTemplateContent(sourceElement, (HtmlElement)childClone);
                 }
 
                 cloneParent.AppendChild(childClone);
@@ -429,22 +479,20 @@ public class HtmlElement : HtmlNode
                 if (nextChild._firstChild is not null)
                     stack.Push((nextChild, childClone, nextChild._firstChild));
             }
+
+            void PushTemplateContent(HtmlElement source, HtmlElement copy)
+            {
+                if (source._templateContent?.FirstChild is { } first)
+                    stack.Push((source._templateContent, copy.TemplateContent!, first));
+            }
         }
 
         return clone;
     }
 
-    private void CopyTemplateContentTo(HtmlElement clone)
-    {
-        if (_templateContent?.FirstChild is not null)
-        {
-            clone.TemplateContent!.AppendChild(_templateContent.Clone(deep: true));
-        }
-    }
-
     private HtmlElement CloneShallow()
     {
-        var clone = new HtmlElement(LocalName);
+        var clone = Foreign is null ? new HtmlElement(LocalName) { IsSvg = IsSvg, IsMathMl = IsMathMl } : InNamespace(Foreign);
         foreach (var attr in _attributes.Values)
         {
             clone.SetAttribute(attr.Name, attr.Value);
@@ -459,8 +507,11 @@ public class HtmlElement : HtmlNode
     /// <summary>Returns the outer HTML markup of this element.</summary>
     /// <remarks>
     /// Never throws for raw text: where <see cref="OuterHtml"/> would throw <see cref="HtmlDomException"/> because the
-    /// content of a <c>script</c>, <c>style</c> or <c>xmp</c> element holds its own end tag, that content is written with
+    /// content of a raw-text element (<c>script</c>, <c>iframe</c>) holds its own end tag, that content is written with
     /// <c>&amp;</c>, <c>&lt;</c> and <c>&gt;</c> escaped.
     /// </remarks>
     public override string ToString() => HtmlWriter.OuterMarkup(this, escapeRefusedRawText: true);
 }
+
+/// <summary>The name of an element outside HTML and SVG: its namespace, null for none, and its name with its prefix.</summary>
+internal sealed record ForeignName(string? Namespace, string QualifiedName);

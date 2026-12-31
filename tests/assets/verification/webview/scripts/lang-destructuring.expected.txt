@@ -1,0 +1,24 @@
+1 2 default d q t
+1 dy 5 6 3 6 8
+f i fallback 3 false
+4 t e
+2 1
+10 20 30 B 2 A C 1
+true 1 xy x
+8px330 18px330 2em122 0
+pv 2 6 3
+13 55
+k1;lnone;12badc7835i0n
+fn kl
+ktmgdTMD 1 2
+undefined TypeError: Cannot destructure property 'a' of 'undef' as it is undefined.
+member TypeError: Cannot destructure property 'a' of 'obj.nothing' as it is undefined.
+empty TypeError: Cannot destructure 'null' as it is null.
+nested TypeError: Cannot read properties of undefined (reading 'b')
+parameter TypeError: Cannot destructure property 'a' of 'undefined' as it is undefined.
+array TypeError: obj is not iterable
+array undefined TypeError: undef is not iterable
+number from default
+dead zone ReferenceError: Cannot access 'b' before initialization
+constant TypeError: Assignment to constant variable.
+default throws RangeError: d

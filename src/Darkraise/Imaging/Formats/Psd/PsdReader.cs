@@ -6,23 +6,47 @@ using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Formats.Psd;
 
+/// <summary>The colour mode of a file, with the numbers of the format.</summary>
 public enum PsdColorMode : ushort
 {
+    /// <summary>Black and white.</summary>
     Bitmap = 0,
+
+    /// <summary>Grey.</summary>
     Grayscale = 1,
+
+    /// <summary>A palette.</summary>
     Indexed = 2,
+
+    /// <summary>Red, green and blue.</summary>
     Rgb = 3,
+
+    /// <summary>Cyan, magenta, yellow and black.</summary>
     Cmyk = 4,
+
+    /// <summary>Channels of inks.</summary>
     Multichannel = 7,
+
+    /// <summary>Grey, printed with chosen inks.</summary>
     Duotone = 8,
+
+    /// <summary>CIE L*a*b*.</summary>
     Lab = 9,
 }
 
+/// <summary>What a layer record stands for, with the numbers of the format.</summary>
 public enum PsdSectionKind : byte
 {
+    /// <summary>A layer.</summary>
     Layer = 0,
+
+    /// <summary>A group that is shown open.</summary>
     OpenFolder = 1,
+
+    /// <summary>A group that is shown closed.</summary>
     ClosedFolder = 2,
+
+    /// <summary>The end of a group, which is no layer.</summary>
     Divider = 3,
 }
 
@@ -46,11 +70,29 @@ public sealed record PsdMaskInfo(RectI Bounds, byte DefaultValue, bool Disabled)
 /// </summary>
 public enum PsdRasterizedKind : byte
 {
+    /// <summary>Nothing: the pixels are the layer.</summary>
     None = 0,
+
+    /// <summary>A text layer.</summary>
     Text = 1,
+
+    /// <summary>A smart object.</summary>
     SmartObject = 2,
 }
 
+/// <summary>A layer record of a file, without its pixels.</summary>
+/// <param name="Name">The name.</param>
+/// <param name="Bounds">The place on the canvas.</param>
+/// <param name="Blend">The blend mode.</param>
+/// <param name="BlendRecognized">Whether the file's blend mode is one the engine has; if not, <paramref name="Blend"/> stands in for it.</param>
+/// <param name="Opacity">The opacity, 0 to 255.</param>
+/// <param name="Clipping">Whether the layer is clipped to the one below.</param>
+/// <param name="Hidden">Whether the layer is switched off.</param>
+/// <param name="Channels">The channels, in the order of their data.</param>
+/// <param name="Section">What the record stands for.</param>
+/// <param name="Mask">The user mask, if there is one.</param>
+/// <param name="Rasterized">What the pixels are a picture of.</param>
+/// <param name="ChannelDataOffset">Where the data of the first channel begins in the file.</param>
 public sealed record PsdLayerRecord(
     string Name,
     RectI Bounds,
@@ -68,6 +110,8 @@ public sealed record PsdLayerRecord(
 {
     /// <summary>Colour channel ids are 0-based; -1 is transparency and -2 a user mask.</summary>
     public const short TransparencyChannel = -1;
+
+    /// <summary>The id of the channel of a user mask.</summary>
     public const short UserMaskChannel = -2;
 
     /// <summary>True for the two folder kinds, which open a group rather than being a layer.</summary>
@@ -93,6 +137,13 @@ public sealed record PsdLayerRecord(
     public bool IsZeroArea => Bounds.Width == 0 || Bounds.Height == 0;
 }
 
+/// <summary>What a file says of itself: its head and its layer records, bottom first.</summary>
+/// <param name="Size">The size of the canvas.</param>
+/// <param name="Channels">The number of channels of the merged picture.</param>
+/// <param name="Depth">The bits a channel.</param>
+/// <param name="ColorMode">The colour mode.</param>
+/// <param name="Layers">The layer records in the order of the file.</param>
+/// <param name="FirstAlphaIsTransparency">Whether the first extra channel of the merged picture is its transparency.</param>
 public sealed record PsdStructure(
     SizeI Size,
     ushort Channels,
@@ -109,6 +160,10 @@ public sealed record PsdStructure(
 /// </summary>
 public static class PsdReader
 {
+    /// <summary>Reads the head and the layer records of a file.</summary>
+    /// <param name="bytes">The whole file.</param>
+    /// <param name="ct">Cancels the read.</param>
+    /// <exception cref="FileFormatException">The file cannot be read.</exception>
     public static PsdStructure ReadStructure(ReadOnlySpan<byte> bytes, CancellationToken ct = default) =>
         ReadStructure(bytes, FormatReadLimits.Default, ct);
 

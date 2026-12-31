@@ -1,0 +1,19 @@
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:04:40.36
+skipped Darkraise.Tests.Data.Model.Acceptance.DataEntityModelAcceptanceTests.A2_entities_written_through_the_binders_read_back_equal_nulls_included_on_every_postgresql_server (0ms)
+  no database server announced (DARKRAISE_DATA_SERVERS)
+skipped Darkraise.Tests.Data.Model.Acceptance.DataEntityModelAcceptanceTests.A2_a_narrowing_enum_row_out_of_range_throws_naming_the_entity_and_the_property_but_not_the_value (0ms)
+  no database server announced (DARKRAISE_DATA_SERVERS)
+skipped Darkraise.Imaging.Tests.SimpleFormatsQaAcceptanceTests.a2_the_public_suites_give_the_outcome_their_manifest_records (0ms)
+  73 suite rows skipped, the first: bmp-suite/b-badbitcount: corpus not generated: cases/b-badbitcount.bmp
+
+Test run summary: Passed! - D:\Repositories\Personal\darkraise-framework-remote\tests\Darkraise.Acceptance.Tests\bin\Release\net10.0\Darkraise.Acceptance.Tests.dll (net10.0|x64)
+  total: 222
+  failed: 0
+  succeeded: 219
+  skipped: 3
+  duration: 1m 01s 550ms

@@ -16,7 +16,7 @@ import unittest
 import yaml
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_ci_wait import BRANCH, CiFixture, job  # noqa: E402
+from test_ci_wait import BRANCH, CiFixture, dispatches, job  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CI_YML = os.path.join(ROOT, ".github", "workflows", "ci.yml")
@@ -371,6 +371,9 @@ class WorkflowShapeTests(WorkflowFixture):
         self.assertTrue(self.condition("portable", "workflow_dispatch"))
         self.assertTrue(self.condition("portable", "workflow_dispatch", corpus=True))
         self.assertFalse(self.condition("portable", "workflow_dispatch", windows=True))
+        for beside in ("rest", "corpus", "macos", "aot"):
+            with self.subTest(beside):
+                self.assertTrue(self.condition("portable", "workflow_dispatch", windows=True, **{beside: True}))
         for name, value in (("references", "png"), ("bench", True), ("fuzz", "icc-profile"), ("scenes", True)):
             with self.subTest(name):
                 self.assertFalse(self.condition("portable", "workflow_dispatch", **{name: value}))
@@ -711,7 +714,7 @@ class CiCaptureCase(CiFixtureCase):
         return "".join(row + "\r\n" for row in rows)
 
     def dispatches(self, f):
-        return [call for call in f.gh_calls() if call[:2] == ["workflow", "run"]]
+        return dispatches(f.gh_calls())
 
     def downloads(self, f):
         return [call for call in f.gh_calls() if call[:2] == ["run", "download"]]
@@ -735,7 +738,7 @@ class CiCaptureDispatchTests(CiCaptureCase):
         out = self.out_dir(f)
         code, stdout, stderr = f.run(CI_CAPTURE, "--out", out, "Card", "Margins & padding")
         self.assertEqual(0, code, stdout + stderr)
-        self.assertEqual([["workflow", "run", "ci.yml", "--ref", BRANCH, "-f", "captures=Card,Margins & padding"]],
+        self.assertEqual([[BRANCH, "captures=Card,Margins & padding"]],
                          self.dispatches(f))
         downloads = self.downloads(f)
         self.assertEqual(1, len(downloads))
@@ -767,8 +770,8 @@ class CiCaptureDispatchTests(CiCaptureCase):
         calls = self.dispatches(f)
         self.assertEqual(1, len(calls))
         call = calls[0]
-        self.assertEqual(["workflow", "run", "ci.yml", "--ref", BRANCH], call[:5])
-        fields = [call[i + 1] for i, v in enumerate(call) if v == "-f"]
+        self.assertEqual(BRANCH, call[0])
+        fields = call[1:]
         self.assertEqual(2, len(fields), call)
         self.assertEqual("captures=Card", fields[0])
         self.assertTrue(fields[1].startswith("captures_args="))
@@ -784,7 +787,7 @@ class CiCaptureDispatchTests(CiCaptureCase):
         out = self.out_dir(f)
         code, stdout, stderr = f.run(CI_CAPTURE, "--showcase", "--out", out)
         self.assertEqual(0, code, stdout + stderr)
-        self.assertEqual([["workflow", "run", "ci.yml", "--ref", BRANCH, "-f", "captures=--showcase"]],
+        self.assertEqual([[BRANCH, "captures=--showcase"]],
                          self.dispatches(f))
         real = os.path.realpath(out)
         lines = stdout.splitlines()
@@ -802,7 +805,7 @@ class CiCaptureDispatchTests(CiCaptureCase):
         code, stdout, stderr = f.run(CI_CAPTURE, "--out", self.out_dir(f), "Card",
                                      env={"CI_DISPATCH_BRANCH": BRANCH})
         self.assertEqual(0, code, stdout + stderr)
-        self.assertEqual([["workflow", "run", "ci.yml", "--ref", BRANCH, "-f", "captures=Card"]], self.dispatches(f))
+        self.assertEqual([[BRANCH, "captures=Card"]], self.dispatches(f))
 
     def test_a10_the_default_output_directory_is_under_the_checkouts_run_directory(self):
         f = self.fixture()
@@ -959,7 +962,7 @@ class CiCaptureRefusalTests(CiCaptureCase):
                 f.run(CI_CAPTURE, "--out", self.out_dir(f), *args.split(), *pages)
                 calls = self.dispatches(f)
                 self.assertEqual(1, len(calls), calls)
-                fields = [calls[0][i + 1] for i, v in enumerate(calls[0]) if v == "-f"]
+                fields = calls[0][1:]
                 self.assertEqual(f"captures={','.join(pages)}", fields[0])
                 if args:
                     self.assertEqual(sorted(args.split()), sorted(fields[1][len("captures_args="):].split(" ")))

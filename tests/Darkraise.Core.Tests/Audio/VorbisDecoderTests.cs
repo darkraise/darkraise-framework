@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using Darkraise.Audio;
 using Darkraise.Audio.Vorbis;
 using Darkraise.Imaging;
+using Darkraise.Media.Ogg;
 using static Darkraise.Tests.Audio.AudioTestFiles;
 
 namespace Darkraise.Tests.Audio;
@@ -76,6 +77,19 @@ public sealed class VorbisDecoderTests
     }
 
     [Fact]
+    public void Open_RefusesAFileOfNothingButStartsOfPages()
+    {
+        byte[] file = new byte[27 * 40_000];
+        for (int at = 0; at < file.Length; at += 27)
+        {
+            "OggS"u8.CopyTo(file.AsSpan(at));
+            file[at + 26] = 255;
+        }
+
+        Assert.Throws<MalformedFileException>(() => Open(_decoder, file));
+    }
+
+    [Fact]
     public void Open_ReadsATruncatedFileUpToItsLastWholePage()
     {
         byte[] file = File.ReadAllBytes(VorbisCase("stereo-44100-transients"));
@@ -99,6 +113,101 @@ public sealed class VorbisDecoderTests
 
         Assert.Equal(8000, stream.Info.SampleRate);
         Assert.Equal(4000, ReadAll(stream).Length);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Seek_InAChainedFileWithADamagedPageGivesWhatPlayingGives(int fromTheEnd)
+    {
+        float[] tone = [.. Enumerable.Range(0, 110_250).Select(i => MathF.Sin(i * 0.0001f * (1000 + (i / 100f))) / 2)];
+        byte[] whole = VorbisEncoder.Encode(new AudioClip(tone, 1, 22_050), new VorbisEncoderOptions()),
+            damaged = [.. whole];
+        Assert.True(PageOffsets(whole).Count > 4);
+        damaged[PageOffsets(damaged)[^fromTheEnd] + 60] ^= 1;
+        using AudioStream stream = Open(_decoder, [.. damaged, .. whole]);
+        float[] played = ReadAll(stream);
+
+        for (int frame = 0; frame < played.Length; frame += 9_973)
+        {
+            stream.Seek(frame, TestContext.Current.CancellationToken);
+            Assert.Equal(played[frame..], ReadAll(stream));
+        }
+
+        using AudioStream one = Open(_decoder, whole);
+        Assert.True(played.Length > ReadAll(one).Length);
+    }
+
+    [Fact]
+    public void Seek_InFilesWhosePagesAreLostRepeatedOrMovedGivesWhatPlayingGives()
+    {
+        const int Files = 200;
+        float[] tone = [.. Enumerable.Range(0, 60_000).Select(i => MathF.Sin(i * 0.02f * (1 + (i / 90_000f))) / 2)];
+        byte[] whole = VorbisEncoder.Encode(new AudioClip(tone, 1, 22_050), new VorbisEncoderOptions());
+        List<long> offsets = [.. PageOffsets(whole), whole.Length];
+        int heard = 0;
+        for (int seed = 0; seed < Files; seed++)
+        {
+            var random = new Random(seed);
+            List<byte[]> pages = [];
+            for (int link = random.Next(1, 3); link > 0; link--)
+            {
+                List<byte[]> own = [.. offsets.Zip(offsets.Skip(1), (from, to) => whole[(int)from..(int)to])];
+                for (int change = random.Next(4); change > 0; change--)
+                    Change(own, random);
+                pages.AddRange(own);
+            }
+
+            try
+            {
+                using AudioStream stream = Open(_decoder, [.. pages.SelectMany(page => page)]);
+                float[] played = ReadAll(stream);
+                for (int i = 0; i < 3 && played.Length > 0; i++)
+                {
+                    int frame = random.Next(played.Length);
+                    stream.Seek(frame, TestContext.Current.CancellationToken);
+                    Assert.True(played.AsSpan(frame).SequenceEqual(ReadAll(stream)), $"File {seed}, frame {frame}");
+                }
+
+                heard++;
+            }
+            catch (FileFormatException) { }
+        }
+
+        Assert.InRange(heard, Files / 2, Files);
+
+        static void Change(List<byte[]> pages, Random random)
+        {
+            const int FlagsAt = 5,
+                GranuleAt = 6;
+            int one = random.Next(pages.Count),
+                other = random.Next(pages.Count);
+            byte[] page = pages[one];
+            switch (random.Next(6))
+            {
+                case 0 when pages.Count > 1:
+                    pages.RemoveAt(one);
+                    break;
+                case 1:
+                    pages.Insert(other, [.. page]);
+                    break;
+                case 2:
+                    (pages[one], pages[other]) = (pages[other], page);
+                    break;
+                case 3:
+                    page[^1] ^= 1;
+                    break;
+                case 4:
+                    page[FlagsAt] ^= OggPage.Last;
+                    OggPage.Seal(page);
+                    break;
+                default:
+                    BinaryPrimitives.WriteInt64LittleEndian(page.AsSpan(GranuleAt), random.Next(-1, 60_000));
+                    OggPage.Seal(page);
+                    break;
+            }
+        }
     }
 
     [Fact]
@@ -130,7 +239,6 @@ public sealed class VorbisDecoderTests
         Assert.Throws<AudioLimitExceededException>(() => Open(_decoder, file, new AudioLimits { MaxChannels = 1 }));
         Assert.Throws<AudioLimitExceededException>(() => Open(_decoder, file, new AudioLimits { MaxSampleRate = 44099 }));
         Assert.Throws<AudioLimitExceededException>(() => Open(_decoder, file, new AudioLimits { MaxFrames = 22049 }));
-        Assert.Throws<AudioLimitExceededException>(() => Open(_decoder, file, new AudioLimits { MaxPages = 2 }));
         Assert.Throws<AudioLimitExceededException>(() => Open(_decoder, file, new AudioLimits { MaxPacketBytes = 64 }));
         Assert.Throws<AudioLimitExceededException>(() => Open(_decoder, file, new AudioLimits { MaxCodebookValues = 100 }));
         Assert.Throws<AudioLimitExceededException>(() =>

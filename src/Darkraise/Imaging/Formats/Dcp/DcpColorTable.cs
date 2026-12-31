@@ -5,7 +5,10 @@ namespace Darkraise.Imaging.Formats.Dcp;
 /// <summary>How a table's value coordinate is encoded for indexing. DNG tags 0xC7A3 and 0xC7A4.</summary>
 public enum DcpTableEncoding
 {
+    /// <summary>The value itself.</summary>
     Linear = 0,
+
+    /// <summary>The value through the curve of sRGB.</summary>
     Srgb = 1,
 }
 

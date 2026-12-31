@@ -1,0 +1,9 @@
+{
+  "generator": "tools/conformance/aac_generate.py",
+  "ffmpeg": "7.1.5-0+deb13u1",
+  "fdkaac": "1.0.6-0.1",
+  "licence": "Made by the generator from tones and noise of its own",
+  "sha256": {
+    "cases/aac.zip": "be687ae7f60df5ee4f576a65eb159c6104f34d56d0d5706f8e18339df6f50817"
+  }
+}

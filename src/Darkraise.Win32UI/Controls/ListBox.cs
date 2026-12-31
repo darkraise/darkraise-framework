@@ -142,6 +142,7 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
         ScrollClampToRange();
         RequestHostLayout();
         Invalidate();
+        SyncRowTooltip();
     }
 
     internal int ScrollOffsetForTest => _scroller.Offset;
@@ -524,6 +525,7 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
                 ctx.FillRoundedRect(contentArea.X + padding, barY, barW, barH, fillRadius, Tokens.Surface3);
             }
             ctx.RestoreState(state);
+            SyncRowTooltip();
             return;
         }
 
@@ -621,6 +623,9 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
         }
 
         ctx.RestoreState(state);
+
+        // A scroll, a resize or a change of the rows can put another row under a resting pointer.
+        SyncRowTooltip();
     }
 
     internal void PaintContentForTest(IDrawingContext ctx, Layout.Rectangle contentArea) => OnPaintContent(ctx, contentArea);
@@ -631,6 +636,8 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
     {
         _suppressClick = false;
         base.OnMouseDown(button, x, y);
+        // Here and not on Click, which a press on a hosted control or an action region never raises.
+        _rowTooltip?.Dismiss();
 
         // A painted row editor has no visible HWND of its own, so its clicks arrive here rather than at
         // a native EDIT: a press inside the editor rect routes to the hosted editor instead of falling
@@ -724,20 +731,26 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
         if (hoverChanged)
             Invalidate();
 
-        // The rows are painted inside the content box, so the side Padding and the border hover no row; a click
-        // selects the hovered row, so this is also what keeps a click there from selecting one.
-        var box = LocalContentBox();
-        bool overRows = x >= box.X && x < box.X + box.Width;
-        int newHovered = _scrollbar.IsHovered || !overRows ? -1 : ItemIndexAt(y);
-        if (newHovered >= 0 && IsItemHoverable is { } hoverable && !hoverable(newHovered))
-            newHovered = -1;
+        int newHovered = _scrollbar.IsHovered ? -1 : HoverableRowAt(x, y);
 
         Cursor =
             IsInsideRowEditor(x, y) ? CursorType.IBeam
             : newHovered != -1 ? CursorType.Hand
             : CursorType.Arrow;
 
+        _pointer = Enabled ? new Point(x, y) : null; // a disabled control hears no leave
         SetHovered(newHovered);
+        SyncRowTooltip();
+    }
+
+    /// <summary>The row the pointer hovers at a control-local point, or -1.</summary>
+    private int HoverableRowAt(int x, int y)
+    {
+        // The rows are painted inside the content box, so the side Padding and the border hover no row; a click
+        // selects the hovered row, so this is also what keeps a click there from selecting one.
+        var box = LocalContentBox();
+        int index = x >= box.X && x < box.X + box.Width ? ItemIndexAt(y) : -1;
+        return index >= 0 && IsItemHoverable is { } hoverable && !hoverable(index) ? -1 : index;
     }
 
     /// <summary>True when an editor is open and (x, y) falls inside it — the pointer is over the
@@ -756,7 +769,9 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
         Cursor = CursorType.Arrow;
         if (_scrollbar.ClearHover())
             Invalidate();
+        _pointer = null;
         SetHovered(-1);
+        SyncRowTooltip();
     }
 
     /// <summary>The one place <see cref="_hoveredIndex"/> is assigned, so <see cref="HoveredIndexChanged"/>
@@ -1328,5 +1343,6 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
     {
         base.OnDisposing();
         ClearItemControls();
+        DisposeRowTooltip();
     }
 }

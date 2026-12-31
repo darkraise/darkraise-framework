@@ -46,7 +46,7 @@ public sealed class FbxReader : IModelReader
         private readonly ModelBudget _budget;
         private readonly CancellationToken _cancellationToken;
         private readonly FbxMaterials _materials;
-        private readonly List<ModelLoadNote> _notes = [];
+        private readonly ModelNotes _notes = new();
         private readonly HashSet<ModelLoadNoteKind> _noted = [];
         private readonly List<ModelMesh> _meshes = [];
         private readonly Dictionary<long, IReadOnlyList<FbxPrimitive>> _geometries = [];
@@ -165,7 +165,7 @@ public sealed class FbxReader : IModelReader
                 Images = _materials.Images,
                 Skins = _skins,
                 Animations = clips,
-                Report = _notes.Count == 0 ? ModelLoadReport.Empty : new ModelLoadReport([.. _notes]),
+                Report = _notes.Report,
             };
         }
 
@@ -227,7 +227,7 @@ public sealed class FbxReader : IModelReader
             if (_skinOf.TryGetValue(geometry.Id, out (FbxSkin Skin, int Index)? known))
                 return known;
             (FbxSkin Skin, int Index)? skin = null;
-            if (FbxSkin.Read(_document, geometry, indexOf, meshNode, _budget) is { } read)
+            if (FbxSkin.Read(_document, geometry, indexOf, meshNode, _budget, _cancellationToken) is { } read)
             {
                 skin = (read, _skins.Count);
                 _skins.Add(
@@ -246,15 +246,16 @@ public sealed class FbxReader : IModelReader
 
         private int? MeshOf(FbxObject model, FbxObject geometry, FbxSkin? skin)
         {
-            if (!_geometries.TryGetValue(geometry.Id, out IReadOnlyList<FbxPrimitive>? primitives))
+            bool built = _geometries.TryGetValue(geometry.Id, out IReadOnlyList<FbxPrimitive>? primitives);
+            if (!built)
                 _geometries[geometry.Id] = primitives = FbxGeometry.Build(geometry, _budget, Note, _cancellationToken);
-            if (primitives.Count == 0)
+            if (primitives!.Count == 0)
                 return null;
             if (!_morphs.TryGetValue(geometry.Id, out (FbxMorphs Morphs, MorphTarget[][] Targets)? morphs))
             {
-                IReadOnlyList<FbxPrimitive> built = primitives;
-                morphs = FbxMorphs.Read(_document, geometry, _budget) is { } read
-                    ? (read, [.. built.Select(primitive => read.TargetsOf(primitive.ControlPoints, _budget))])
+                int[][] points = [.. primitives.Select(primitive => primitive.ControlPoints)];
+                morphs = FbxMorphs.Read(_document, geometry, _budget, _cancellationToken) is { } read
+                    ? (read, read.TargetsOf(points, _budget, _cancellationToken))
                     : null;
                 _morphs[geometry.Id] = morphs;
             }
@@ -269,6 +270,9 @@ public sealed class FbxReader : IModelReader
                 return known;
 
             ModelBudget.Check(_meshes.Count + 1L, _budget.Limits.MaxMeshes, "meshes");
+            // The first mesh of a geometry was charged when it was built.
+            if (built)
+                _budget.Primitives(primitives.Count);
             int index = _meshes.Count;
             _meshesByMaterials[key] = index;
             _meshes.Add(
@@ -333,7 +337,7 @@ public sealed class FbxReader : IModelReader
             }
         }
 
-        private void Note(ModelLoadNoteKind kind, string message) => _notes.Add(new ModelLoadNote(kind, message));
+        private void Note(ModelLoadNoteKind kind, string message) => _notes.Add(kind, message);
 
         private void NoteOnce(ModelLoadNoteKind kind, string message)
         {

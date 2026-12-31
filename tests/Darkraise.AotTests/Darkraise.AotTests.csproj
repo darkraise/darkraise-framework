@@ -10,6 +10,8 @@
     <IsPackable>false</IsPackable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <!-- DRMODEL001: the experimental figure tools. -->
+    <NoWarn>$(NoWarn);DRMODEL001</NoWarn>
     <IsAotCompatible>true</IsAotCompatible>
     <PublishAot>true</PublishAot>
     <InvariantGlobalization>true</InvariantGlobalization>
@@ -18,6 +20,14 @@
     <ProjectReference Include="../../src/Darkraise/Darkraise.csproj" />
     <ProjectReference Include="../../src/Darkraise.Testing/Darkraise.Testing.csproj" />
     <TrimmerRootAssembly Include="Darkraise" />
+  </ItemGroup>
+  <!-- The small model of the text recogniser's tests and the pages it reads, and tracks without an encoder. -->
+  <ItemGroup>
+    <Compile Include="../Darkraise.Core.Tests/Ocr/Tiny*.cs" LinkBase="Modules/Ocr" />
+    <Compile Include="../Darkraise.Core.Tests/Media/SampleTracks.cs" LinkBase="Modules/Media" />
+    <Compile Include="../Darkraise.Core.Tests/Video/VideoSample.cs" LinkBase="Modules/Video" />
+    <Compile Include="../Darkraise.Core.Tests/Transcoding/SourceFile.cs" LinkBase="Modules/Transcoding" />
+    <Compile Include="../Darkraise.Core.Tests/Video/Encoders/MovingPictures.cs" LinkBase="Modules/Video" />
   </ItemGroup>
   <!-- The camera files of RawVendorChecks and what LibRaw reads from them, built in because a check reads no repository file. -->
   <ItemGroup>
