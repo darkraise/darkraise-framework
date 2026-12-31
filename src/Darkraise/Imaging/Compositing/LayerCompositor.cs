@@ -415,7 +415,8 @@ public sealed class LayerCompositor(TileFormat docFormat, ITextBackend? text)
 
     // Reduced-opacity or masked pass-through group (rule 7): children still see the real backdrop
     // (R starts as a copy of B, not transparent), but the group's opacity/mask apply once to the
-    // combined result rather than to each child individually — R is lerped back into acc per pixel.
+    // combined result rather than to each child individually — R is lerped back into acc per pixel, in
+    // premultiplied space: acc is straight alpha, and the colour of a transparent pixel is no colour to mix in.
     private void CompositePassThroughReduced(GroupLayer g, TileIndex tile, float[] acc, in Walk w)
     {
         var r = Rent();
@@ -431,8 +432,19 @@ public sealed class LayerCompositor(TileFormat docFormat, ITextBackend? text)
             byte cov8 = maskCache?.Coverage8(baseX + px, baseY + py) ?? 255;
             float m = cov8 * (1f / 255f) * g.Opacity;
             int o = i * 4;
-            for (int c = 0; c < 4; c++)
-                acc[o + c] += (r[o + c] - acc[o + c]) * m;
+            float below = acc[o + 3],
+                above = r[o + 3];
+            if (below == above)
+            {
+                for (int c = 0; c < 3; c++)
+                    acc[o + c] += (r[o + c] - acc[o + c]) * m;
+                continue;
+            }
+            float alpha = below + ((above - below) * m);
+            float share = alpha > 0f ? above * m / alpha : 0f;
+            for (int c = 0; c < 3; c++)
+                acc[o + c] += (r[o + c] - acc[o + c]) * share;
+            acc[o + 3] = alpha;
         }
         Return(r);
     }
