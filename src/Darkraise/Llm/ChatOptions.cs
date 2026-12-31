@@ -61,4 +61,7 @@ public sealed record ChatOptions
     /// The way to every option that has no property here. Its names are those of the provider that receives the request.
     /// </summary>
     public JsonObject? ExtraBody { get; init; }
+
+    /// <summary>Whether the request says how tools are chosen. Providers refuse that in a request that has none.</summary>
+    internal bool HasTools => Tools.Count > 0 || ExtraBody?["tools"] is not null;
 }

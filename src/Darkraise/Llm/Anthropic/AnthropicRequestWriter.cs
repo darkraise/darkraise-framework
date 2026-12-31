@@ -78,7 +78,7 @@ internal sealed class AnthropicRequestWriter(ChatRequest request, string model)
             body["tools"] = new JsonArray([.. tools]);
         }
         // Without tools there is nothing to choose. A call that is asked for all the same is the provider's to refuse.
-        if ((_options.Tools.Count > 0 || _options.ToolChoice == ChatToolChoice.Required) && WriteToolChoice() is { } choice)
+        if ((_options.HasTools || _options.ToolChoice == ChatToolChoice.Required) && WriteToolChoice() is { } choice)
             body["tool_choice"] = choice;
 
         AddReasoningAndFormat(body);

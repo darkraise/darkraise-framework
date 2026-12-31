@@ -203,7 +203,7 @@ internal sealed class ChatCompletionsWriter(CompatibleServer server, string form
     {
         if (options.Tools.Count > 0)
             body["tools"] = new JsonArray([.. options.Tools.Select(Tool)]);
-        if (options.ToolChoice is { } choice)
+        if (options.ToolChoice is { } choice && (options.HasTools || choice == ChatToolChoice.Required))
             body["tool_choice"] = choice.ToolName is { } name
                 ? new JsonObject
                 {
@@ -211,7 +211,7 @@ internal sealed class ChatCompletionsWriter(CompatibleServer server, string form
                     ["function"] = new JsonObject { ["name"] = name },
                 }
                 : choice.Mode;
-        if (options.ParallelToolCalls is { } parallel)
+        if (options is { ParallelToolCalls: { } parallel, HasTools: true })
             body["parallel_tool_calls"] = parallel;
     }
 

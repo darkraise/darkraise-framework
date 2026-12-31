@@ -68,7 +68,7 @@ internal sealed class InteractionsWriter(ChatRequest request, string model)
             generation["thinking_level"] = LevelOf(effort);
         if (_options.ShowReasoning)
             generation["thinking_summaries"] = "auto";
-        if (_options.ToolChoice is { } choice)
+        if (_options.ToolChoice is { } choice && (_options.HasTools || choice == ChatToolChoice.Required))
             generation["tool_choice"] =
                 choice.ToolName is { } name
                     ? new JsonObject

@@ -146,11 +146,11 @@ internal sealed class ResponsesCodec(ErrorReader errors) : IChatCodec
 
         if (options.Tools.Count > 0)
             body["tools"] = new JsonArray([.. options.Tools.Select(WriteTool)]);
-        if (options.ToolChoice is { } choice)
+        if (options.ToolChoice is { } choice && (options.HasTools || choice == ChatToolChoice.Required))
             body["tool_choice"] = choice.ToolName is { } name
                 ? new JsonObject { ["type"] = "function", ["name"] = name }
                 : choice.Mode;
-        if (options.ParallelToolCalls is { } parallel)
+        if (options is { ParallelToolCalls: { } parallel, HasTools: true })
             body["parallel_tool_calls"] = parallel;
         if (options.OutputFormat is { } format)
             body["text"] = new JsonObject

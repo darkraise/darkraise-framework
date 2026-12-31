@@ -35,13 +35,41 @@ public sealed class OpenAiWriteTests
         AssertWritten(new() { MaxOutputTokens = 100 }, """{"max_output_tokens":100}""");
         AssertWritten(new() { Temperature = 0.5, TopP = 0.9 }, """{"temperature":0.5,"top_p":0.9}""");
         AssertWritten(new() { ShowReasoning = true }, """{"reasoning":{"summary":"auto"}}""");
-        AssertWritten(new() { ParallelToolCalls = false }, """{"parallel_tool_calls":false}""");
         AssertWritten(new() { PromptCache = PromptCache.Brief }, "{}");
         AssertWritten(new() { PromptCache = PromptCache.Extended }, """{"prompt_cache_options":{"ttl":"12h"}}""");
-        AssertWritten(new() { ToolChoice = ChatToolChoice.Auto }, """{"tool_choice":"auto"}""");
-        AssertWritten(new() { ToolChoice = ChatToolChoice.None }, """{"tool_choice":"none"}""");
+    }
+
+    public static TheoryData<ChatToolChoice, string> ToolChoices =>
+        new()
+        {
+            { ChatToolChoice.Auto, "\"auto\"" },
+            { ChatToolChoice.None, "\"none\"" },
+            { ChatToolChoice.Required, "\"required\"" },
+            { ChatToolChoice.ForTool("get_current_weather"), """{"type":"function","name":"get_current_weather"}""" },
+        };
+
+    [Theory]
+    [MemberData(nameof(ToolChoices))]
+    public void The_choice_of_a_tool_goes_with_the_tools(ChatToolChoice choice, string expected)
+    {
+        var options = new ChatOptions
+        {
+            Tools = [OpenAiEndToEndTests.WeatherTool()],
+            ToolChoice = choice,
+            ParallelToolCalls = false,
+        };
+
+        var body = Write([ChatMessage.User("Hello")], options).Body!;
+
+        Assert.Equal(expected, JsonBody.ToText(body["tool_choice"]!));
+        Assert.False(body["parallel_tool_calls"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public void Without_tools_nothing_is_said_of_their_choice()
+    {
+        AssertWritten(new() { ToolChoice = ChatToolChoice.Auto, ParallelToolCalls = false }, "{}");
         AssertWritten(new() { ToolChoice = ChatToolChoice.Required }, """{"tool_choice":"required"}""");
-        AssertWritten(new() { ToolChoice = ChatToolChoice.ForTool("x") }, """{"tool_choice":{"type":"function","name":"x"}}""");
     }
 
     [Theory]

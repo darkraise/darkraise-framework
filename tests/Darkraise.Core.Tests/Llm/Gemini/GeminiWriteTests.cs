@@ -50,13 +50,28 @@ public sealed class GeminiWriteTests
         AssertWritten(new() { ShowReasoning = true }, """{"generation_config":{"thinking_summaries":"auto"}}""");
         AssertWritten(new() { ParallelToolCalls = true }, "{}");
         AssertWritten(new() { PromptCache = PromptCache.Brief }, "{}");
-        AssertWritten(new() { ToolChoice = ChatToolChoice.Auto }, """{"generation_config":{"tool_choice":"auto"}}""");
-        AssertWritten(new() { ToolChoice = ChatToolChoice.None }, """{"generation_config":{"tool_choice":"none"}}""");
+        AssertWritten(new() { ToolChoice = ChatToolChoice.None }, "{}");
         AssertWritten(new() { ToolChoice = ChatToolChoice.Required }, """{"generation_config":{"tool_choice":"any"}}""");
-        AssertWritten(
-            new() { ToolChoice = ChatToolChoice.ForTool("get_weather") },
-            """{"generation_config":{"tool_choice":{"allowed_tools":{"mode":"any","tools":["get_weather"]}}}}"""
-        );
+    }
+
+    public static TheoryData<ChatToolChoice, string> ToolChoices =>
+        new()
+        {
+            { ChatToolChoice.Auto, "\"auto\"" },
+            { ChatToolChoice.None, "\"none\"" },
+            { ChatToolChoice.Required, "\"any\"" },
+            { ChatToolChoice.ForTool("get_weather"), """{"allowed_tools":{"mode":"any","tools":["get_weather"]}}""" },
+        };
+
+    [Theory]
+    [MemberData(nameof(ToolChoices))]
+    public void The_choice_of_a_tool_goes_with_the_tools(ChatToolChoice choice, string expected)
+    {
+        var tool = new ChatTool("get_weather", "", new() { ["type"] = "object" }, (_, _) => throw new NotSupportedException());
+
+        var body = Write([ChatMessage.User("Hello")], new() { Tools = [tool], ToolChoice = choice }).Body!;
+
+        Assert.Equal(expected, JsonBody.ToText(body["generation_config"]!["tool_choice"]!));
     }
 
     [Theory]
