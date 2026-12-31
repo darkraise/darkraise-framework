@@ -216,8 +216,6 @@ internal static class FlexLayout
         // Whether the lines are sized for the container's own width, where the items are as wide as their contributions.
         private bool _sizesContainer;
 
-        private float? MainBasis => _row ? width : definiteHeight;
-
         // Each step that lays items out is a method of its own, so a level of nested flex containers holds little on
         // the stack (D6: 256 levels in 512 KiB in Debug).
         internal float Run()

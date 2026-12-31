@@ -11,8 +11,6 @@ internal sealed partial class DomBindings
     private JsObject _streamReaderPrototype = null!;
     private JsObject _streamIteratorPrototype = null!;
 
-    private delegate JsValue StreamCall(DomBindings dom, DomStream stream, ReadOnlySpan<JsValue> arguments);
-
     /// <summary>Makes a stream of the page's own, which <see cref="DomStream.Start"/> starts.</summary>
     internal DomStream NewStream(double highWaterMark, JsFunction? size = null) =>
         new(this, _streamPrototype, highWaterMark) { SizeOf = size };

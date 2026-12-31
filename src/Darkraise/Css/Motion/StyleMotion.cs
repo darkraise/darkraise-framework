@@ -123,8 +123,6 @@ internal sealed partial class StyleMotion
 
     internal IEnumerable<MovingElement> Elements => _elements.Values.SelectMany(list => list);
 
-    internal bool IsMoving(HtmlElement element) => _elements.ContainsKey(element);
-
     internal MovingElement? Find(HtmlElement element, CssPseudoElement pseudo) =>
         _elements.TryGetValue(element, out List<MovingElement>? list) ? list.Find(moving => moving.Pseudo == pseudo) : null;
 

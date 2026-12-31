@@ -628,11 +628,6 @@ internal static class DateParser
         return true;
     }
 
-    private static double DaysIn(double year, int month) =>
-        month == 2 ? (year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) ? 29 : 28)
-        : month is 4 or 6 or 9 or 11 ? 30
-        : 31;
-
     private static bool Digits(string text, int start, int count, out double value)
     {
         value = 0;
