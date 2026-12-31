@@ -491,7 +491,8 @@ Chrome; processing instructions and the document type are left out. `XMLSerializ
 write XML (`XmlMarkup`). Addresses in such a document are resolved against the page's, and setting `innerHTML` in an XML
 document parses HTML. A `noscript` that was read there, or in the content of a template, has markup in it, so its text is written
 escaped, as the text of a `style` or a `script` of a drawing is: written and read again, markup has no element that it had not
-before. A click or a form there leads nowhere.
+before. A click or a form there leads nowhere. What the page's `template` elements hold belongs to such a document too
+(`HtmlDocument.ContentsDocument`), so markup a script puts into a template loads and runs nothing before it is on the page.
 
 **`document.write`** (`DomBindings.Writing.cs`): the parser has read the whole document before its first script runs, so what a
 classic script of the markup writes is put in behind that script: at once when every element it began has ended (`WrittenMarkup`), so
