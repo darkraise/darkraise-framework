@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
@@ -123,12 +124,13 @@ public sealed class PyramidTests
         {
             for (int c = 0; c < 3; c++)
                 values[(i * 4) + c] = random.Next(max + 1);
-            // Runs of opaque and of transparent pixels, which take the fast path, between mixed ones.
-            values[(i * 4) + 3] = (i % 256 / 32 % 4) switch
+            // Runs of one alpha, which take the fast path, between mixed ones.
+            values[(i * 4) + 3] = (i % 256 / 32 % 5) switch
             {
                 0 => max,
                 1 => 0,
                 2 => random.Next(max + 1),
+                3 => max / 3,
                 _ => random.Next(3) == 0 ? 0 : max,
             };
         }
@@ -167,5 +169,31 @@ public sealed class PyramidTests
                     Assert.Fail($"{width}: ({x}, {y}) channel {c} is {actual}, not {expected}");
             }
         }
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void Downsample2x2_OpaqueWidePixels_CostFarLessThanMixedOnes()
+    {
+        var mixed = new byte[TileFormat.Bgra16.BytesPerTile];
+        new Random(9).NextBytes(mixed);
+        var opaque = (byte[])mixed.Clone();
+        for (int i = 0; i < 256 * 256; i++)
+            opaque.AsSpan((i * 8) + 6, 2).Fill(255);
+        var dst = new byte[TileFormat.Bgra16.BytesPerTile];
+
+        double Best(byte[] src) =>
+            Enumerable
+                .Range(0, 400)
+                .Min(_ =>
+                {
+                    long start = Stopwatch.GetTimestamp();
+                    PyramidMath.Downsample2x2(src, dst, 0, 0, TileFormat.Bgra16);
+                    return Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                });
+
+        double weighted = Best(mixed),
+            plain = Best(opaque);
+        Assert.True(plain * 2 < weighted, $"opaque {plain} ms, mixed {weighted} ms");
     }
 }
