@@ -21,6 +21,8 @@ internal sealed partial class SvgConverter
 
     private void AddMarkers(SvgNode node, GraphicsPath path, State state, SvgGroup parent)
     {
+        // Seven numbers for each vertex, which are kept while the markers in the markers are made.
+        _work.AddNumbers(path.Verbs.Length * 7L);
         List<Vertex> vertices = GetVertices(path);
         AddMarker(node, FindMarker(node, "marker-start"), vertices, 0, 1, state, parent);
         AddMarker(node, FindMarker(node, "marker-mid"), vertices, 1, vertices.Count - 1, state, parent);
@@ -39,6 +41,7 @@ internal sealed partial class SvgConverter
     {
         if (marker is not { Name: "marker" } || state.Markers.Contains(marker))
             return;
+        _work.Charge(marker.Length);
         double scale = marker.Get("markerUnits") == "userSpaceOnUse" ? 1 : FindLength(shape, "stroke-width", state, 1);
         var area = new RectD(
             GetLength(marker, "refX", state),

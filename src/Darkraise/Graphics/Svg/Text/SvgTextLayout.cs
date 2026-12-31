@@ -433,6 +433,7 @@ internal sealed class SvgTextLayout(
             }
 
             work.Charge(outline.Points.Length * 4L);
+            work.AddNumbers(outline.Points.Length * 2L);
             outlines.AddPath(outline, matrix * Matrix3x2D.Scale(size, size));
         }
 
@@ -457,6 +458,7 @@ internal sealed class SvgTextLayout(
                 while (i < clusters.Count && !clusters[i].IsMoved && clusters[i].Number == clusters[i - 1].Number + 1);
                 if (width > 0)
                 {
+                    work.AddNumbers(10);
                     lines.AddPath(
                         GraphicsPath.Rectangle(new RectD(0, down - (thickness / 2), width, thickness)),
                         place * clusters[first].Line
