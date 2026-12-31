@@ -175,3 +175,9 @@ it since local pages alone were shown. Underscore templates, Knockout and Alpine
     own, and since the error's own place is not looked at any more, even one with an error object tells its reason. What is
     adopted or combined hands on who rejected it (`PromiseThenableJob`, `PromiseFunction`, `PromiseCapability`), and a
     rejection is muted when either the one who rejected or the error's place is. A test for each of these ways, with a text and with an error.
+88. `WebDocumentReader.cs`, `Parse`: the page around a text or an image is parsed with what is left for all frames. With 100 to about 240
+    characters left it is cut before its `pre` or `img`, and `QuerySelector(…)!` is null: an exception in the load, which a page can
+    bring about by filling its frames. Our own markup is parsed with options of its own; the limit is for the file's text alone.
+89. `WebPage.FrameView.cs` (since dde3b73205): once the layout of the page was stopped, a frame whose script memory is full is not
+    released any more, while `WakeOfFrames` asks to be woken at once for it, so the window's thread never rests. Whatever
+    `WakeOfFrames` wakes for is done in that state too, or does not wake; the same is looked at for `IsDue` and `OwesLoad`.
