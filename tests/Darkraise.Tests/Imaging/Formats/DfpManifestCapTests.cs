@@ -17,11 +17,9 @@ namespace Darkraise.Imaging.Tests.Formats;
 
 // doc 10's "manifest strings/vectors" cap row, enforced on the .dfp read path.
 //
-// These build a document that BREACHES a cap, save it, and reopen it. That works because the caps guard the
-// reader, not the writer — which is the contract: a hostile file is rejected when read, wherever it came
-// from. It also keeps the tests free of manifest surgery, so the bytes travel the real writer→reader path
-// instead of a hand-edited approximation. The one exception is the unknown-parameter payload, which no
-// writer will produce oversized, so that case does edit the manifest.
+// The caps guard both ends. The reader rejects a hostile file wherever it came from, so those tests put the breach
+// into the manifest of a saved file: the writer produces none. The writer refuses a document that breaches a cap, so
+// that a save never replaces a good file with one that no longer opens.
 [Collection("VerificationHooks")]
 public sealed class DfpManifestCapTests
 {
@@ -38,25 +36,25 @@ public sealed class DfpManifestCapTests
 
     private static TextStyle Style() => new() { FontFamily = "Segoe UI", SizePt = 12 };
 
-    // Saves `layer` into a fresh document, then reopens the file and expects the named cap to reject it.
-    private static async Task AssertReopenRejects(LayerNode layer)
+    // Saves a document, adds `layer` to it, and expects the next save to name the cap and to leave the file alone.
+    private static async Task AssertSaveRefused(LayerNode layer)
     {
         string dfp = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.dfp");
         try
         {
-            await using (var engine = NewEngine())
-            {
-                var doc = await NewDoc(engine);
-                var added = await doc.ExecuteAsync(new AddLayerCommand(layer, LayerInsertion.AboveTop), null, Ct);
-                Assert.True(added.Succeeded, added.Failure?.Message);
-                await engine.Documents.SaveAsync(doc, dfp, ct: Ct);
-            }
+            await using var engine = NewEngine();
+            var doc = await NewDoc(engine);
+            await engine.Documents.SaveAsync(doc, dfp, ct: Ct);
+            byte[] before = await File.ReadAllBytesAsync(dfp, Ct);
+            var added = await doc.ExecuteAsync(new AddLayerCommand(layer, LayerInsertion.AboveTop), null, Ct);
+            Assert.True(added.Succeeded, added.Failure?.Message);
 
-            await using var reopened = NewEngine();
-            var ex = await Assert.ThrowsAsync<MalformedFileException>(async () =>
-                await reopened.Documents.OpenAsync(dfp, ct: Ct)
+            var ex = await Assert.ThrowsAsync<SaveRefusedException>(async () =>
+                await engine.Documents.SaveAsync(doc, dfp, ct: Ct)
             );
+
             Assert.Contains("cap", ex.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(before, await File.ReadAllBytesAsync(dfp, Ct));
         }
         finally
         {
@@ -66,17 +64,68 @@ public sealed class DfpManifestCapTests
 
     [Fact]
     public Task AnOverlongLayerName_IsRejectedOnReopen() =>
-        AssertReopenRejects(
-            new FillLayer(Common(new string('n', FormatCaps.LayerNameChars + 1)), new FillContent.SolidFill(default))
+        AssertInjectedNodeRejected(
+            new JsonObject
+            {
+                ["kind"] = "fill",
+                ["id"] = 4242,
+                ["name"] = new string('n', FormatCaps.LayerNameChars + 1),
+            }
         );
 
     [Fact]
     public Task TooManyGradientStops_AreRejectedOnReopen()
     {
+        var stops = new JsonArray();
+        for (int i = 0; i <= FormatCaps.GradientStops; i++)
+            stops.Add(new JsonObject { ["position"] = 0, ["color"] = new JsonObject() });
+        return AssertInjectedNodeRejected(
+            new JsonObject
+            {
+                ["kind"] = "fill",
+                ["id"] = 4242,
+                ["content"] = new JsonObject
+                {
+                    ["fillKind"] = "gradient",
+                    ["value"] = new JsonObject
+                    {
+                        ["spec"] = new JsonObject { ["stops"] = stops, ["kind"] = "Linear" },
+                        ["placement"] = new JsonObject { ["start"] = new JsonObject(), ["end"] = new JsonObject() },
+                    },
+                },
+            }
+        );
+    }
+
+    [Fact]
+    public async Task TooManyAlphaChannels_AreRejectedOnReopen()
+    {
+        var channels = new JsonArray();
+        for (int i = 0; i <= FormatCaps.AlphaChannels; i++)
+            channels.Add(
+                new JsonObject
+                {
+                    ["id"] = i,
+                    ["name"] = "",
+                    ["surfaceId"] = 100 + i,
+                }
+            );
+        await AssertMutatedRejected(m => m["alphaChannels"] = channels);
+    }
+
+    [Fact]
+    public Task AnOverlongLayerName_RefusesTheSave() =>
+        AssertSaveRefused(
+            new FillLayer(Common(new string('n', FormatCaps.LayerNameChars + 1)), new FillContent.SolidFill(default))
+        );
+
+    [Fact]
+    public Task TooManyGradientStops_RefuseTheSave()
+    {
         var stops = ImmutableArray.CreateBuilder<GradientStop>();
         for (int i = 0; i <= FormatCaps.GradientStops; i++)
             stops.Add(new GradientStop(i / (float)FormatCaps.GradientStops, default));
-        return AssertReopenRejects(
+        return AssertSaveRefused(
             new FillLayer(
                 Common("gradient"),
                 new FillContent.GradientFill(
@@ -134,7 +183,10 @@ public sealed class DfpManifestCapTests
             TextNode(new JsonObject { ["padding"] = new string('x', (int)FormatCaps.TextContentBytes + 1) })
         );
 
-    private static async Task AssertInjectedNodeRejected(JsonObject node)
+    private static Task AssertInjectedNodeRejected(JsonObject node) =>
+        AssertMutatedRejected(m => m["root"]!["children"]!.AsArray().Add(node));
+
+    private static async Task AssertMutatedRejected(Action<JsonNode> mutate)
     {
         string dfp = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.dfp");
         try
@@ -144,7 +196,7 @@ public sealed class DfpManifestCapTests
                 var doc = await NewDoc(engine);
                 await engine.Documents.SaveAsync(doc, dfp, ct: Ct);
             }
-            MutateManifest(dfp, m => m["root"]!["children"]!.AsArray().Add(node));
+            MutateManifest(dfp, mutate);
 
             await using var reopened = NewEngine();
             var ex = await Assert.ThrowsAsync<MalformedFileException>(async () =>
@@ -215,7 +267,7 @@ public sealed class DfpManifestCapTests
             }
         );
 
-    private static void MutateManifest(string dfp, Action<JsonNode> mutate)
+    internal static void MutateManifest(string dfp, Action<JsonNode> mutate)
     {
         using var zip = ZipFile.Open(dfp, ZipArchiveMode.Update);
         var entry = zip.GetEntry("manifest.json")!;

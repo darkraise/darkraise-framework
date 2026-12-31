@@ -5,6 +5,7 @@ using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Export;
+using Darkraise.Imaging.Formats.Hardening;
 using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
 
@@ -48,10 +49,17 @@ internal sealed class DfpWriter
     private readonly TileStore _store;
     private readonly Darkraise.Imaging.Color.ColorEngine _color;
     private readonly ITextBackend? _text;
+    private readonly long _manifestCap;
 
-    public DfpWriter(TileStore store, Darkraise.Imaging.Color.ColorEngine color, ITextBackend? text)
+    public DfpWriter(
+        TileStore store,
+        Darkraise.Imaging.Color.ColorEngine color,
+        ITextBackend? text,
+        long manifestCap = FormatCaps.ManifestBytes
+    )
     {
         ArgumentNullException.ThrowIfNull(store);
+        _manifestCap = manifestCap;
         _store = store;
         _color = color;
         _text = text;
@@ -92,6 +100,7 @@ internal sealed class DfpWriter
         {
             SourceFingerprint = sourceFingerprint,
         };
+        RefuseUnreadable(manifest);
         var chunks = collector.FinishChunks();
 
         // Phase 2 — preview: composite the flattened document and box-downscale to <= maxEdge. The Compositor
@@ -109,7 +118,7 @@ internal sealed class DfpWriter
         using (var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
         {
             WriteStored(zip, "mimetype", "application/x-darkfoto"u8);
-            using (var entry = zip.CreateEntry("manifest.json", CompressionLevel.Optimal).Open())
+            using (var entry = new CappedStream(zip.CreateEntry("manifest.json", CompressionLevel.Optimal).Open(), _manifestCap))
                 JsonSerializer.Serialize(entry, manifest, DfpJsonContext.Default.DfpManifest);
             WriteStored(zip, "preview.png", preview);
             WriteProfilesAndMetadata(zip, manifest, revision.Metadata);
@@ -127,6 +136,29 @@ internal sealed class DfpWriter
 
         progress?.Report(new OperationProgress(1.0, "Done"));
         return new SaveResult(output.Position - startPos, collector.TileCount, WasIncremental: false);
+    }
+
+    // A save replaces the file before it, so what the reader refuses is refused here, while that file still stands.
+    private static void RefuseUnreadable(DfpManifest manifest)
+    {
+        try
+        {
+            DfpDocumentSerializer.CheckReadable(manifest);
+        }
+        catch (Exception ex) when (ex is MalformedFileException || DfpReader.IsManifestDataError(ex))
+        {
+            throw Unreadable(ex.Message);
+        }
+    }
+
+    private static SaveRefusedException Unreadable(string why) =>
+        new($"The document was not saved, because the file could not be opened again: {why}");
+
+    private static void WriteCapped(ZipArchive zip, string name, ReadOnlySpan<byte> content, long cap)
+    {
+        if (content.Length > cap)
+            throw Unreadable($"'{name}' is {content.Length} bytes, over the {cap}-byte cap.");
+        WriteStored(zip, name, content);
     }
 
     private static void WriteStored(ZipArchive zip, string name, ReadOnlySpan<byte> content)
@@ -147,15 +179,15 @@ internal sealed class DfpWriter
     {
         if (!metadata.ExifBlock.IsEmpty)
         {
-            WriteStored(zip, "metadata/exif.bin", metadata.ExifBlock.Span);
+            WriteCapped(zip, "metadata/exif.bin", metadata.ExifBlock.Span, FormatCaps.ExifBlockBytes);
         }
         if (!metadata.XmpBlock.IsEmpty)
         {
-            WriteStored(zip, "metadata/xmp.xml", metadata.XmpBlock.Span);
+            WriteCapped(zip, "metadata/xmp.xml", metadata.XmpBlock.Span, FormatCaps.XmpPacketBytes);
         }
         if (!metadata.IptcBlock.IsEmpty)
         {
-            WriteStored(zip, "metadata/iptc.bin", metadata.IptcBlock.Span);
+            WriteCapped(zip, "metadata/iptc.bin", metadata.IptcBlock.Span, FormatCaps.IptcBlockBytes);
         }
 
         if (!ProfileEntryName(manifest.Canvas.ProfileRef, out string? name))
@@ -166,7 +198,7 @@ internal sealed class DfpWriter
         {
             return; // unresolvable at save time; the reference is written either way
         }
-        WriteStored(zip, name!, profile.IccBytes.Span);
+        WriteCapped(zip, name!, profile.IccBytes.Span, FormatCaps.IccBytes);
     }
 
     // Embedded profiles are identified by a content hash written as "icc:<hex>"; the hex is the entry
@@ -181,5 +213,49 @@ internal sealed class DfpWriter
         }
         name = $"profiles/{profileRef[prefix.Length..]}.icc";
         return true;
+    }
+
+    private sealed class CappedStream(Stream output, long cap) : Stream
+    {
+        private long _written;
+
+        public override bool CanRead => false;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => true;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => _written;
+            set => throw new NotSupportedException();
+        }
+
+        public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            _written += buffer.Length;
+            if (_written > cap)
+                throw Unreadable($"the manifest is over the {cap}-byte cap.");
+            output.Write(buffer);
+        }
+
+        public override void Flush() => output.Flush();
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                output.Dispose();
+            base.Dispose(disposing);
+        }
     }
 }
