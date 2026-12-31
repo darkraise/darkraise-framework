@@ -194,7 +194,7 @@ internal sealed class TransformSelectionCommitCommand(Matrix3x2D matrix) : Docum
             ctx.Store,
             out var delta,
             ctx.Progress,
-            ctx.Cancellation
+            ct: ctx.Cancellation
         );
         ctx.RecordDelta(delta);
         ctx.MarkDirty(canvasRect);
