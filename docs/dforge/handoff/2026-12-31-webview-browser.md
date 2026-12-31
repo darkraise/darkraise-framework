@@ -55,3 +55,11 @@ network? Now it may, as in browsers without private network access. The other wa
 50. `WebPage.Arrival.cs`: `_placesOfImports` and `_importers` grow with the addresses that a script makes up, and each new one
     searches all style elements. Both are bounded by number and by length of text, asked only for a sheet that is really read,
     and emptied once the load has ended. The lane has added a bound by number since; the rest is to be checked.
+51. **High.** `DomStream.cs`, `StreamTee`: closing, failing, canceling, reading and pulling go from a stream to the branches of its
+    `tee()` by plain calls, so a script that tees a branch over and over (100,000 deep) overflows the native stack, which ends
+    the whole browser and no `catch` stops. Each step to the next stream is a microtask or comes from a list of work, and a
+    test closes, fails, cancels and reads such a chain. The same is asked of every other chain a script can build: responses
+    cloned from clones, streams made from streams, signals that follow signals.
+52. `DomBindings.Streams.cs`, `StreamIterator.InTurn`: the value that waits in a queued `return(value)` is held by a closure that
+    the heap does not see, so a script holds memory past its limit. Whatever a waiting step holds is visited by `Trace`; look
+    at every other use of `After` for the same.
