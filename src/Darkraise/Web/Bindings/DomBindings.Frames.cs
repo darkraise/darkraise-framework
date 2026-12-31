@@ -151,38 +151,45 @@ internal sealed partial class DomBindings
                 );
             required = WebOrigin.Of(address.ToString());
         }
-        PortMessage message = Pack(arguments[0], PortsIn(transfer, Refusal), Refusal);
+        PortMessage message = Pack(
+            arguments[0],
+            PortsIn(transfer, Refusal),
+            Refusal,
+            (Page.Identity.Origin.ToString(), Page.Window)
+        );
         Page.Post(window, message, required);
         if (message.Place is null)
-            message.Drop();
+            message.Drop(isTold: false);
         return JsValue.Undefined;
     }
 
     // Leaves a message for a task of its own; false when too many wait. What waits counts for the page that gets it only once
     // it is there, so its size has a cap.
-    internal bool QueueMessage(PortMessage message, string origin, WebPage source)
+    internal bool QueueMessage(PortMessage message)
     {
         if (!IsRunnable)
             return true;
+        // Before the message is here: a script that ends for its memory leaves none without a task.
+        Heap.Allocate(Heap.ObjectBytes);
         if (!_windowMessages.Take(message, this))
             return false;
-        QueueTask(() =>
+        QueueCounted(() =>
         {
-            if (!_windowMessages.TryTake(out PortMessage? message))
+            if (!_windowMessages.TryTake(out PortMessage? message) || message.Sender is not { } sender)
                 return;
             if (!Hears(null, "message"))
             {
-                message.Drop();
+                message.Drop(isTold: false);
                 return;
             }
             (JsValue Value, JsValue Source, JsValue Ports)? made = null;
             RunTask(() =>
             {
                 (JsValue data, JsValue ports) = Unpack(message);
-                made = (data, WindowOf(source), ports);
+                made = (data, WindowOf(sender.Page), ports);
             });
             if (made is null)
-                message.Drop();
+                message.Drop(isTold: false);
             if (made is { } given && IsRunnable)
                 Fire(
                     null,
@@ -191,7 +198,7 @@ internal sealed partial class DomBindings
                     bubbles: false,
                     cancelable: false,
                     ("data", given.Value),
-                    ("origin", origin),
+                    ("origin", sender.Origin),
                     ("source", given.Source),
                     ("ports", given.Ports)
                 );

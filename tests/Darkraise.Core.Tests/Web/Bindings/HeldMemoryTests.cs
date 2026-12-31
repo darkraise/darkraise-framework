@@ -88,11 +88,11 @@ public sealed class HeldMemoryTests
 
     // Each round sends 1 MiB with a port whose other end a script keeps.
     [Theory]
-    [InlineData("const closed = new MessageChannel(); closed.port2.close();", "closed.port1.postMessage(data(), [c.port2]);")]
-    [InlineData("", "postMessage(data(), '*', [c.port2]);")]
-    [InlineData("", "postMessage(data(), 'https://other.test', [c.port2]);")]
-    [InlineData("", "{ const own = new MessageChannel(); own.port1.postMessage(data(), [c.port2, own.port2]); }")]
-    public void A_message_that_is_dropped_leaves_nothing_with_the_ports_it_had(string setup, string post)
+    [InlineData("const closed = new MessageChannel(); closed.port2.close();", "closed.port1.postMessage(data(), [c.port2]);", 40)]
+    [InlineData("", "postMessage(data(), '*', [c.port2]);", 0)]
+    [InlineData("", "postMessage(data(), 'https://other.test', [c.port2]);", 0)]
+    [InlineData("", "{ const own = new MessageChannel(); own.port1.postMessage(data(), [c.port2, own.port2]); }", 40)]
+    public void A_message_that_is_dropped_leaves_nothing_with_the_ports_it_had(string setup, string post, int closed)
     {
         using NetworkPage page = Open(new ScriptLimits { MaxTaskAllocation = long.MaxValue, MaxLiveBytes = 16 * 1024 * 1024 });
         page.Run(
@@ -108,7 +108,7 @@ public sealed class HeldMemoryTests
             page.Settle();
         }
         Assert.Null(page.View.Dom!.Engine.StoppedBy);
-        Assert.Equal("40,40", page.Eval("[kept.length, closed_].join()"));
+        Assert.Equal($"40,{closed}", page.Eval("[kept.length, closed_].join()"));
         for (int i = 0; i < 40; i++)
             Assert.Null(((DomMessagePort)page.View.Dom!.Engine.Evaluate($"kept[{i}]").Value.AsObject).End!.Peer);
     }

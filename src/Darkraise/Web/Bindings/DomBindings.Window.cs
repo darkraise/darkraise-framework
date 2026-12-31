@@ -573,8 +573,11 @@ internal sealed partial class DomBindings
     internal void QueueTask(Action task, params ReadOnlySpan<object?> held)
     {
         Heap.Allocate(Heap.ObjectBytes);
-        _requestTasks.Enqueue((task, HeldList.Of(held)));
+        QueueCounted(task, held);
     }
+
+    // The same for a task whose Heap.ObjectBytes are counted already.
+    private void QueueCounted(Action task, params ReadOnlySpan<object?> held) => _requestTasks.Enqueue((task, HeldList.Of(held)));
 
     /// <summary>Runs a task of the page's own.</summary>
     internal void RunTask(Action task)

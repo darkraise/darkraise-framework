@@ -49,6 +49,44 @@ public sealed class WebPageFrameMessageTests
         );
     }
 
+    // A frame that is stopped for its memory at any point of a call leaves nothing that goes in another's name.
+    [Fact]
+    public void A_message_has_the_origin_of_the_page_that_sent_it_wherever_the_sender_was_stopped()
+    {
+        var limits = new WebLimits { Scripts = new Darkraise.Scripting.ScriptLimits { MaxTaskAllocation = 100_000 } };
+        _network.Html(FrameSites.Other, "<!doctype html><script></script>");
+        using NetworkPage page = _network.Page(limits: limits);
+        _network.Html(FrameSites.Top, $"<!doctype html><script></script><iframe id=f src='{FrameSites.Other}'></iframe>");
+        page.Load(new WebNavigation { Address = FrameSites.Top });
+        page.Rest();
+        page.Run("onmessage = e => console.log(e.data, e.origin)");
+        int sent = 0;
+        int bytes = 100_000;
+        for (; sent < 20 && bytes > 0; bytes -= 16)
+        {
+            if (page.Frame().Dom!.Engine.Evaluate($"new Uint8Array({bytes}); parent.postMessage('frame', '*')").Error is null)
+                sent++;
+            page.Run("postMessage('page', '*')");
+            page.Rest();
+        }
+        Assert.InRange(bytes, 1, 99_000);
+        Assert.Equal(["frame https://other.test", "page https://site.test"], page.Log.Distinct().Order());
+    }
+
+    [Theory]
+    [InlineData("https://other.test", "")]
+    [InlineData("https://third.test", "")]
+    [InlineData("https://other.test", "onmessage = () => {}")]
+    public void A_sender_does_not_learn_whether_a_message_was_for_the_page_there(string target, string script)
+    {
+        using NetworkPage page = _network.OpenFrame($"<script>{script}</script>");
+        page.Run(
+            $"var c = new MessageChannel(); c.port1.onclose = () => console.log('closed'); f.contentWindow.postMessage(1, '{target}', [c.port2])"
+        );
+        page.Rest();
+        Assert.Empty(page.Log);
+    }
+
     [Fact]
     public void Wrong_calls_throw()
     {

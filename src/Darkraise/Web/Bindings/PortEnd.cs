@@ -22,6 +22,9 @@ internal sealed class PortMessage
     /// <summary>Gets or sets where the message waits; null while it waits nowhere.</summary>
     public MessageQueue? Place { get; set; }
 
+    /// <summary>Gets the page that a window's message came from and its origin then.</summary>
+    public (string Origin, WebPage Page)? Sender { get; init; }
+
     /// <summary>Gets how much memory the message takes, with all that waits in its ports.</summary>
     public long Bytes => Data.Bytes + (2 + Ports.Length) * Heap.ObjectBytes + Ports.Sum(static port => port.Bytes);
 
@@ -37,16 +40,16 @@ internal sealed class PortMessage
 
     /// <summary>
     /// The message arrives nowhere, and neither do its ports: their other ends, which a script may hold, hear that they are
-    /// closed and keep nothing of it.
+    /// closed and keep nothing of it. Not when the message was for a window: whether a page there took it is not told.
     /// </summary>
-    public void Drop()
+    public void Drop(bool isTold = true)
     {
         GiveUpPorts();
         // As deep as messages of ports may lie in each other.
         foreach (PortEnd port in Ports)
         {
-            port.Clear();
-            port.Close();
+            port.Clear(isTold);
+            port.Close(isTold);
         }
     }
 }
@@ -128,10 +131,10 @@ internal class MessageQueue(int maxMessages, long maxBytes)
     }
 
     /// <summary>Drops all that waits here.</summary>
-    public void Clear()
+    public void Clear(bool isTold = true)
     {
         while (TryTake(out PortMessage? message))
-            message.Drop();
+            message.Drop(isTold);
     }
 }
 
@@ -166,6 +169,9 @@ internal sealed class PortEnd() : MessageQueue(MaxMessages, MaxBytes)
             Clear();
             return true;
         }
+        // Before the message is here: a script that ends for its memory leaves none without a task.
+        if (_isStarted)
+            Heap.Allocate(Heap.ObjectBytes);
         if (!Take(message, sender))
             return false;
         if (_isStarted)
@@ -177,6 +183,7 @@ internal sealed class PortEnd() : MessageQueue(MaxMessages, MaxBytes)
     {
         if (_isStarted)
             return;
+        Heap.Allocate((long)Count * Heap.ObjectBytes);
         _isStarted = true;
         for (int i = 0; i < Count; i++)
             Dom?.QueueFor(this);
@@ -197,12 +204,12 @@ internal sealed class PortEnd() : MessageQueue(MaxMessages, MaxBytes)
     }
 
     /// <summary>What was posted before still arrives, on both sides.</summary>
-    public void Close()
+    public void Close(bool isTold = true)
     {
         if (Peer is not { } peer)
             return;
         (Peer, peer.Peer) = (null, null);
-        if (peer is { Owner: { } port, Dom: { } dom })
+        if (isTold && peer is { Owner: { } port, Dom: { } dom })
             dom.QueueClosed(port);
     }
 }

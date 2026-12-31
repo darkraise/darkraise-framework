@@ -144,7 +144,12 @@ internal sealed partial class DomBindings
     private const int MaxPorts = 100;
 
     // The data is copied before the ports leave this page: one that cannot be leaves all as it was.
-    private PortMessage Pack(JsValue value, List<DomMessagePort> given, string refusal)
+    private PortMessage Pack(
+        JsValue value,
+        List<DomMessagePort> given,
+        string refusal,
+        (string Origin, WebPage Page)? sender = null
+    )
     {
         ClonedData data = Realm.ToData(value, refusal, given);
         PortEnd[] ends = new PortEnd[given.Count];
@@ -154,7 +159,7 @@ internal sealed partial class DomBindings
                 given[i].End ?? throw Realm.DomException("DataCloneError", $"{refusal}Port at index {i} is already neutered.");
             ends[i].Leave();
         }
-        return new PortMessage(data, ends);
+        return new PortMessage(data, ends) { Sender = sender };
     }
 
     // The message's data and ports as this page's own.
@@ -166,11 +171,13 @@ internal sealed partial class DomBindings
         return (data, new JsArray(Realm.ArrayPrototype, [.. ports.Select(port => port.AsValue())]).AsValue());
     }
 
-    /// <summary>Leaves a task that gives a port the message that has waited for the longest time.</summary>
+    /// <summary>
+    /// Leaves a task, which the caller has counted, that gives a port the message that has waited for the longest time.
+    /// </summary>
     internal void QueueFor(PortEnd end)
     {
         if (IsRunnable)
-            QueueTask(() => Give(end), end.Owner);
+            QueueCounted(() => Give(end), end.Owner);
     }
 
     private void Give(PortEnd end)
