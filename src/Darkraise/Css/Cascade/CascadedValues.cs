@@ -203,6 +203,9 @@ internal sealed class CascadedValues(
                     break;
                 case CssDeclarationStatus.Valid:
                     foreach (CssPropertyValue value in parsed.Values)
+                    {
+                        if (level == AnimationLevel && FlowProperties.Contains(value.Property))
+                            continue;
                         Slots[value.Property.Id] = new CascadeSlot
                         {
                             Value = value.Value,
@@ -210,15 +213,20 @@ internal sealed class CascadedValues(
                             IsAuthor = isAuthor,
                             Level = level,
                         };
+                    }
                     break;
                 case CssDeclarationStatus.NeedsSubstitution:
                     foreach (CssProperty longhand in parsed.Property!.Longhands)
+                    {
+                        if (level == AnimationLevel && FlowProperties.Contains(longhand))
+                            continue;
                         Slots[longhand.Id] = new CascadeSlot
                         {
                             Pending = declaration,
                             IsAuthor = isAuthor,
                             Level = level,
                         };
+                    }
                     break;
             }
         }

@@ -549,6 +549,10 @@ internal static class CssProperties
         // It takes the keywords every property takes, and no value of its own.
         Shorthand("all", [.. LonghandList.Select(longhand => longhand.Name)], _ => null);
 
+        // "all" leaves these out (CSS Cascade 5 §3.2). They stand last, so that the values of "all" stay at their longhands' ids.
+        L("direction", true, "ltr", G.Keywords("ltr rtl"));
+        L("unicode-bidi", false, "normal", G.UnicodeBidi);
+
         foreach (string name in WebkitAliases)
             A("-webkit-" + name, name);
     }

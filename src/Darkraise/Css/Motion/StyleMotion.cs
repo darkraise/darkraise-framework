@@ -597,5 +597,6 @@ internal static class MotionProperties
 
     internal static bool IsAnimatable(CssProperty property) =>
         !property.Name.StartsWith("transition-", StringComparison.Ordinal)
-        && !property.Name.StartsWith("animation-", StringComparison.Ordinal);
+        && !property.Name.StartsWith("animation-", StringComparison.Ordinal)
+        && !FlowProperties.Contains(property);
 }

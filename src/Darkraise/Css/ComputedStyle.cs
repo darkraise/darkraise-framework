@@ -35,7 +35,11 @@ public sealed class ComputedStyle
         Color = color;
         UsesDarkScheme = usesDarkScheme;
         Lengths = lengths;
+        Flow = new StyleFlow(values[FlowProperties.Direction.Id] is CssKeyword { Name: "rtl" });
     }
+
+    // Which way the element's own lines run. A box asks its LayoutBox.Flow: the root's is that of the body.
+    internal StyleFlow Flow { get; }
 
     internal IReadOnlyDictionary<string, CustomValue> CustomProperties { get; }
 

@@ -54,7 +54,7 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
 ```
 
 - The properties are D3's and the blind pages' additions (`CssProperties`; each longhand with its id, inheritance and
-  initial value). Logical properties are aliases of the physical ones, since pages are horizontal and left to right.
+  initial value). Logical properties are aliases of the physical ones, as if every element ran from left to right.
   `will-change`, `contain` and the other D4 `Ignored` properties take any value and have no effect; a
   value holding `var()` or `env()` waits for the cascade (`NeedsSubstitution`). The `-webkit-` names Chrome aliases
   (`-webkit-user-select`, `-webkit-background-clip`, `-webkit-margin-start`, …) are the unprefixed properties; every
@@ -176,6 +176,9 @@ string size = style.GetPropertyValue("font-size");
   than a custom one, and, unlike Chrome, `var()`, `inherit`, `unset` and `revert` in a `style()` value. As in Chrome sizes no
   more than 1/64 px apart are equal. `container-type: scroll-state` is not known: a declaration with it is left out. Custom properties are compared as they are written out
   again, so that `1.0` equals `1`, which it does not in Chrome.
+- `direction` and `unicode-bidi`: `all` leaves both out, and no animation changes them. `dir="ltr"` and `dir="rtl"` are a hint
+  below every rule of the page, except in SVG; `dir="auto"` gives no direction yet. `ComputedStyle.Flow` says which way an
+  element's lines run (`StyleFlow`), and `StyleEngine.HasFlow` whether any style so far ran from right to left.
 - `@keyframes`: a finite animation that fills forwards shows its last keyframe (by direction and iteration count); any
   other shows the base style (D3). `!important` in a keyframe is ignored.
 - Animations and transitions on a clock (`Motion`, `StyleEngine.Motion`, off unless the page runtime sets it): every animation

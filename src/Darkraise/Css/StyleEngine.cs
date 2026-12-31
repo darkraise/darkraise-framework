@@ -42,6 +42,7 @@ public sealed partial class StyleEngine : IDisposable
         "height",
         "align",
         "clear",
+        "dir",
         "media",
         "rel",
         "multiple",
@@ -1109,6 +1110,9 @@ public sealed partial class StyleEngine : IDisposable
             _ => [value],
         };
 
+    // Whether any style made so far has another flow than from left to right: without one no box needs to know its flow.
+    internal bool HasFlow { get; private set; }
+
     private ComputedStyle Finish(CascadedValues cascaded, ComputedStyle? parent, bool isRoot, CssPseudoElement pseudo)
     {
         if (_motion is not null)
@@ -1124,6 +1128,7 @@ public sealed partial class StyleEngine : IDisposable
         }
         var environment = new StyleEnvironment(_media, _rootFontSize, _exRatio, _chRatio, Context.Meter, _units);
         ComputedStyle style = StyleComputer.Compute(cascaded, resolver, custom, parent, isRoot, pseudo, environment, _issues);
+        HasFlow |= !style.Flow.IsDefault;
         long bytes = style.Bytes + resolver.LargeBytes + style.LargeValues.Sum(value => CssMemory.Of(value));
         _styleBytes += bytes;
         Kept?.Invoke(bytes);
@@ -1161,7 +1166,7 @@ public sealed partial class StyleEngine : IDisposable
     // image's pair to its aspect ratio.
     private DeclarationBlock? PresentationalHints(HtmlElement element)
     {
-        string css = DimensionHints(element) + FloatHints(element) + SvgPaintHints(element);
+        string css = DimensionHints(element) + FloatHints(element) + SvgPaintHints(element) + DirectionHint(element);
         if (css.Length == 0)
             return null;
         return AttributeBlock(
@@ -1217,6 +1222,13 @@ public sealed partial class StyleEngine : IDisposable
             _ => "",
         };
     }
+
+    // HTML §15.3.6. A hint and not a rule of the sheet, which would be tried on every element.
+    private string DirectionHint(HtmlElement element) =>
+        element.IsSvg || ReadAttribute(element, "dir") is not { } dir ? ""
+        : dir.Equals("rtl", StringComparison.OrdinalIgnoreCase) ? "direction: rtl;"
+        : dir.Equals("ltr", StringComparison.OrdinalIgnoreCase) ? "direction: ltr;"
+        : "";
 
     // SVG lengths in user units are CSS pixels: stroke-width="2" is 2px.
     private static string SvgLength(string attribute, string value) =>
