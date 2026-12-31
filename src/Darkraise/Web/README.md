@@ -21,7 +21,8 @@ holds is its text and no element of it is made. A byte order mark is not part of
 `HitTest` finds the element at a point. `Title` is the document's title, its first 4,096 characters, `HoveredTitle` the text for a tooltip beside the pointer, and `Images.IsDecoding` says whether an image
 is still being decoded, which a host capturing the page waits out. A pass of style and layout, or of painting, that
 takes `WebLimits.LayoutTimeout` (2 s) is ended there, because selectors such as `:has()` can cost the square of the
-document's size, and the page stops updating: what it showed before stays on screen. When that was nothing yet, the page
+document's size, and the page stops updating: what it showed before stays on screen. A layout ended after it took over boxes of the last one took that with it, so the page is laid out anew,
+once more in at most `LayoutTimeout`. When there was nothing yet, or that is too slow too, the page
 shows a part of itself, the elements styled in time and as many of their boxes as are laid out in at most as long
 again. A page that stopped while its view had no size yet (a side of 1 or less) goes on once `SetViewport` gives it
 one. A pass that a script forces ends with its task when that is sooner, and is done again later; what a script's call

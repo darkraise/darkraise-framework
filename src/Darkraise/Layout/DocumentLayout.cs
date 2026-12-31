@@ -59,6 +59,9 @@ internal sealed class DocumentLayout
     // has moved its boxes.
     internal bool IsReusable { get; private set; }
 
+    // Whether boxes of it may be in a later layout: it is of no use where that one did not come to its end.
+    internal bool IsTaken { get; private set; }
+
     internal float ViewportWidth { get; }
 
     internal float ViewportHeight { get; }
@@ -185,6 +188,7 @@ internal sealed class DocumentLayout
     {
         if (last?.TakeBoxes(document, styles, viewportWidth, viewportHeight, topLayer, scripting) is { } reuse)
         {
+            last.IsTaken = true;
             LayoutContext after = LayoutContext.After(last.Context!, budget);
             budget.TakeLines(last.LinesTaken);
             var over = new BoxTreeBuilder(

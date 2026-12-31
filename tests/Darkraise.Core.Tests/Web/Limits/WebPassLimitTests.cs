@@ -1,5 +1,7 @@
 using Darkraise.Layout;
 using Darkraise.Layout.Painting;
+using Darkraise.Layout.Text;
+using Darkraise.Tests.Layout;
 using Darkraise.Tests.Web.Bindings;
 using Darkraise.Web;
 
@@ -137,6 +139,65 @@ public sealed class WebPassLimitTests
             page.View.Report.Items,
             item => item.Message.EndsWith("limit: the page stopped updating.", StringComparison.Ordinal)
         );
+    }
+
+    // Measuring the next text takes a time of the host's clock.
+    private sealed class LateMeasurer(ManualWebHost host) : ITextMeasurer
+    {
+        private readonly FontFileTextMeasurer _inner = WebUnitLayout.Measurer();
+
+        public TimeSpan Next { get; set; }
+
+        public FontHandle ResolveFont(FontQuery query) => _inner.ResolveFont(query);
+
+        public FontLineMetrics GetMetrics(FontHandle font) => _inner.GetMetrics(font);
+
+        public void MeasureRun(FontHandle font, ReadOnlySpan<char> text, Span<float> caretOffsets, out FontLineMetrics metrics)
+        {
+            host.Advance(Next);
+            Next = TimeSpan.Zero;
+            _inner.MeasureRun(font, text, caretOffsets, out metrics);
+        }
+    }
+
+    // A relayout uses the boxes of the layout before it: when it is ended, what is shown is laid out from new ones.
+    [Theory]
+    [InlineData(2_000, "document.body.className = 'w'", 25, 1_500, 0, true)]
+    [InlineData(20_000, "document.body.style.width = '700px'", 20, 0, 20, false)]
+    public void A_relayout_that_ends_leaves_a_page_that_holds_together(
+        int count,
+        string change,
+        int height,
+        int late,
+        int slowness,
+        bool isWhole
+    )
+    {
+        var host = new ManualWebHost();
+        var measurer = new LateMeasurer(host);
+        string blocks = string.Concat(Enumerable.Range(0, count).Select(i => $"<div><p id=p{i}>text {i}</p></div>"));
+        using Scripted.Page page = Scripted.OpenHtml(
+            $"<!doctype html><style>p {{ margin: 0; height: 20px }} .w p {{ padding-top: 5px }}</style><script></script><body>{blocks}",
+            limits: OneSecond,
+            host: host,
+            measurer: measurer
+        );
+        page.View.Update();
+        Assert.Equal("p10", page.View.HitTest(12, 8 + 10 * 20 + 1)?.Id);
+        page.Eval(change);
+        measurer.Next = TimeSpan.FromMilliseconds(late);
+        host.AdvancePerCheck = TimeSpan.FromMilliseconds(slowness);
+        DisplayList? frame = page.View.Update();
+        host.AdvancePerCheck = TimeSpan.Zero;
+        Assert.True(page.View.HasStopped);
+        Assert.NotNull(frame);
+        Assert.Equal(["text 0", "text 1"], frame.Items.OfType<TextRunItem>().Take(2).Select(run => run.Text));
+        Assert.Equal("p10", page.View.HitTest(12, 8 + 10 * height + 1)?.Id);
+        Assert.Equal(isWhole, frame.ScrollHeight == 16 + count * height);
+        string message = Assert
+            .Single(page.View.Report.Items, item => item.Message.EndsWith("stopped updating.", StringComparison.Ordinal))
+            .Message;
+        Assert.Equal(!isWhole, message.Contains("only a part", StringComparison.Ordinal));
     }
 
     [Fact]

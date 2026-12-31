@@ -27,6 +27,8 @@ public sealed partial class WebPage
         catch (PassEndedException)
         {
             page.Styles.Interrupted();
+            if (_layout is { IsTaken: true })
+                _layout = null;
             if (ofTask)
                 throw running!.TimedOut();
             Stop(page, _host.Now - start);
@@ -59,21 +61,25 @@ public sealed partial class WebPage
     // How many times less than a whole layout those of a page's first part may keep, each tried when the one before took
     // too long, and the share of LayoutTimeout each has.
     private static readonly int[] FirstParts = [16, 512];
+    private static readonly int[] LaterParts = [1, .. FirstParts];
     private const int FirstPartTime = 4;
 
-    // The first layout took too long: lays out as much of the page as may still be done in time, so that it shows something.
-    private void LayOutPart(Load page)
+    // The first layout took too long, or a later one that took over boxes of the last, which is lost with it: lays out as much
+    // of the page as may still be done in time, so that it shows something. What was laid out whole before may be so again.
+    private void LayOutPart(Load page, bool isLater = false)
     {
         page.Styles.StylesPseudoElements = true;
-        TimeSpan time = _options.Limits.LayoutTimeout / FirstPartTime;
-        foreach (int part in FirstParts)
+        int laidOut = 0;
+        foreach (int part in isLater ? LaterParts : FirstParts)
         {
+            TimeSpan time = part == 1 ? _options.Limits.LayoutTimeout : _options.Limits.LayoutTimeout / FirstPartTime;
             _meter.Begin(_host.Now + time);
             try
             {
                 page.Styles.StylePart();
                 _meter.Begin(_host.Now + time);
                 _layout = RunLayout(page, new LayoutBudget(_meter, part));
+                laidOut = part;
                 break;
             }
             catch (PassEndedException)
@@ -89,7 +95,8 @@ public sealed partial class WebPage
         if (_layout is null)
             return;
         Settle(page, StyleImpact.Layout);
-        _stoppedUnpainted = _isPart = true;
+        _stoppedUnpainted = true;
+        _isPart = laidOut > 1;
     }
 
     private sealed class PassMeter(IWebHost host) : ISelectorMeter

@@ -280,12 +280,13 @@ public sealed partial class WebPage
             throw JsException.Range("Maximum call stack size exceeded");
         (HtmlElement, float)? anchor = FindAnchor(page);
         TimeSpan start = _host.Now;
+        bool isLater = _layout is not null;
         StyleImpact made = StyleImpact.None;
         if (!Bounded(page, start, () => made = Refresh(page)))
         {
             if (_layout is not null)
                 return false;
-            LayOutPart(page);
+            LayOutPart(page, isLater);
             return _layout is not null;
         }
         TimeSpan end = _host.Now;
