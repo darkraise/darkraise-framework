@@ -61,8 +61,8 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
     }
 
     /// <summary>
-    /// Lets the pages of an origin reach this computer and the local network, for as long as this network lives. Only the user
-    /// gives this permission.
+    /// Lets the pages of an origin reach this computer and the local network, for as long as this network lives or until
+    /// <see cref="Clear"/>. Only the user gives this permission.
     /// </summary>
     /// <param name="origin">The origin of the pages that ask.</param>
     /// <exception cref="ArgumentNullException"><paramref name="origin"/> is null.</exception>

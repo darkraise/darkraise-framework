@@ -44,6 +44,11 @@ public sealed class HttpPageNetworkPlaceTests
 
         Assert.Equal((200, true), (allowed.Status, allowed.IsLocalNetwork));
         Assert.Equal(NetworkFailure.RefusedLocalNetwork, other.Failure);
+
+        // The user clears what the browser knows.
+        sites.Network.Clear();
+        using NetworkResponse forgotten = await sites.GetAsync("http://router.example/", PageSites.Page(Page));
+        Assert.Equal(NetworkFailure.RefusedLocalNetwork, forgotten.Failure);
     }
 
     [Fact]
