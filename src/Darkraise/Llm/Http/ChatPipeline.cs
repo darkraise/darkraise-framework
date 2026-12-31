@@ -203,7 +203,11 @@ internal sealed class ChatPipeline(IChatCodec codec, LlmTransport transport, str
         return new ChatResponse
         {
             Message = read?.Message,
-            FinishReason = callError is null ? read?.FinishReason ?? ChatFinishReason.None : ChatFinishReason.None,
+            // Some providers refuse with an error and give no answer whose end would say so.
+            FinishReason =
+                callError?.Kind == LlmErrorKind.Refused ? ChatFinishReason.Refusal
+                : callError is null ? read?.FinishReason ?? ChatFinishReason.None
+                : ChatFinishReason.None,
             RawFinishReason = read?.RawFinishReason,
             Usage = read?.Usage,
             Model = read?.Model,
