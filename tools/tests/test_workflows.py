@@ -2087,8 +2087,9 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         windows = self.named("windows", "ci.yml")
         core = self.text(windows, "Core tests")
         self.assertIn("tools/test.sh --project core --program ${{ matrix.program }}", core)
-        programs = re.findall(r"program: (\w+) \}", "\n".join(jobs(read("ci.yml"))["windows"]))
-        self.assertEqual(["tests", "framework", "acceptance"], programs)
+        programs = re.findall(r"program: (\w[\w /-]*) \}", "\n".join(jobs(read("ci.yml"))["windows"]))
+        halves = [f"{program} --part {part}/2" for program in ("tests", "framework") for part in (1, 2)]
+        self.assertEqual([*halves, "acceptance"], programs)
         self.assertIn('--trx "$GITHUB_WORKSPACE/test-results/core"', core)
         self.assertIn('--suite core="$GITHUB_WORKSPACE/test-results/core"', self.text(windows, "Summary"))
 
