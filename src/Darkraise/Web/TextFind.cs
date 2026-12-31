@@ -41,6 +41,9 @@ internal sealed class TextFind(string text, bool matchCase)
 
     internal int Count => _matches.Count;
 
+    // Whether the user is at a match of this page, and not at one of a page around it or in it.
+    internal bool HasTurn { get; set; }
+
     // The index of the match the user is at; -1 for none.
     internal int Current { get; private set; } = -1;
 
@@ -260,7 +263,7 @@ internal sealed class TextFind(string text, bool matchCase)
                 while (unit < offsets.Length && offsets[unit] < marks[low].To)
                     unit++;
                 if (unit > from)
-                    parts.Add(new HighlightPart(from, unit, marks[low].Match == Current ? Chosen : Found, Letters));
+                    parts.Add(new HighlightPart(from, unit, HasTurn && marks[low].Match == Current ? Chosen : Found, Letters));
             }
             return parts.Count == 0 ? null : TextHighlight.Draw(run, element, parts);
         });

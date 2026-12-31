@@ -335,7 +335,7 @@ public sealed partial class WebPage : IDisposable
                     page.Images.Paint(frame.Items, _zoom * _deviceScale);
                     if (_find is { } find)
                     {
-                        SearchAgain(find, layout);
+                        SearchAgain(find, layout, _host.Now + _options.Limits.LayoutTimeout);
                         frame = find.Paint(frame);
                     }
                     _frame = _selection is { } selection ? selection.Paint(frame, _selectionColor) : frame;

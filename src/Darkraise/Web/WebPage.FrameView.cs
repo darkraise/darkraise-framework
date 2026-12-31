@@ -197,6 +197,7 @@ public sealed partial class WebPage
         if ((box.X, box.Y) != (frame.View.Box.X, frame.View.Box.Y))
             frame.Page.EditorMoved();
         frame.View.Box = box;
+        frame.Shown.TakeFind(box is { Width: > 0, Height: > 0 } ? _find : null);
         frame.Shown.TakeView(this, Math.Max(box.Width, NoSize) * _zoom, Math.Max(box.Height, NoSize) * _zoom);
     }
 
