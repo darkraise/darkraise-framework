@@ -102,6 +102,9 @@ internal sealed class InlineContent
     // Each character's index in its text box's text (its DOM text node's data); -1 for an atomic inline, a block or a br.
     internal int[] Source { get; }
 
+    // Each character's embedding level (UAX #9); null where the text runs from left to right throughout.
+    internal byte[]? Levels { get; set; }
+
     internal bool HasFloats { get; private init; }
 
     // The items in order, a text item once per character: what line breaking walks.

@@ -320,6 +320,8 @@ document in eight of every kind and one in twenty-five without tables:
   rounding with `text-top` and `text-bottom`.
 - The narrowest width of an inline box with a trailing edge whose last word is short, inside an element with
   `unicode-bidi: isolate`, such as a `div` made `inline`.
+- A wrapped line of a text area is ordered as if its paragraph held nothing else: a sign or a number at its edge can stand on the
+  other side.
 - `letter-spacing` in Mongolian and Phags-pa, whose letters join: Chrome adds none there. In Arabic, Syriac, N'Ko, Mandaic and
   Hanifi Rohingya there is none here either, but for the spaces.
 - A percentage margin on an inline box around a block in a width that fits its content.
@@ -370,6 +372,9 @@ background layer's image too, once `DocumentLayout.Run`'s `backgroundSizes` know
 `MarkerItem` and `FormFieldItem`. What a text field, a text area, a select or a file input shows is a run too, in the case,
 spacing, `text-indent`, decorations and shadows of its style. `FieldLines` breaks a text area's text as it is shown into lines,
 which are places in its value; where `text-transform` made several characters of one, the run's offsets lead back to it.
+A line of a field that holds text from right to left is a run for each part of one direction (`FieldRuns`, up to 64, and one
+run for all of a line with more), and a field from right to left begins at its right: its `text-indent`, a select's text, a file
+input's button, and the value of a range, a progress bar and a meter. A closed `details` element's triangle points left there.
 A text field, drop-down select or button whose border, background and `appearance` the page's rules leave alone gets
 Chrome's own fill and thin rounded frame as its `FillItem` and `BorderItem`, not the border `getComputedStyle()` reports.
 A `box-shadow` ends that for a text field and a drop-down select, not for a button.

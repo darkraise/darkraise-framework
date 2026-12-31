@@ -419,6 +419,9 @@ public enum MarkerShape
 
     /// <summary>A filled triangle pointing right: a closed <c>details</c> element's summary.</summary>
     DisclosureClosed,
+
+    /// <summary>A filled triangle pointing left: that summary in a page from right to left.</summary>
+    DisclosureClosedLeft,
 }
 
 /// <summary>A list marker's symbol, filling or stroking the shape inscribed in <see cref="Bounds"/>.</summary>
@@ -508,6 +511,12 @@ public sealed class FormFieldItem : DisplayItem
     public bool IsDisabled { get; init; }
 
     /// <summary>
+    /// Whether the control runs from right to left: a range, a progress bar and a meter then start at their right end, and a
+    /// select's arrow is at its left.
+    /// </summary>
+    public bool IsRightToLeft { get; init; }
+
+    /// <summary>
     /// Where a range's thumb, a progress bar's or a meter's fill stands, from 0 at the start to 1 at the end; 0 for other
     /// controls.
     /// </summary>
@@ -533,20 +542,24 @@ public sealed class FormFieldItem : DisplayItem
     /// </summary>
     /// <param name="bounds">The control's <see cref="Bounds"/>.</param>
     /// <param name="value">The control's <see cref="Value"/>.</param>
+    /// <param name="isRightToLeft">Whether the range starts at its right end (<see cref="IsRightToLeft"/>).</param>
     /// <returns>The thumb's box.</returns>
-    public static DisplayRect RangeThumb(DisplayRect bounds, float value) =>
+    public static DisplayRect RangeThumb(DisplayRect bounds, float value, bool isRightToLeft = false) =>
         new(
-            bounds.X + Math.Clamp(value, 0, 1) * Math.Max(0, bounds.Width - RangeThumbSize),
+            bounds.X + Math.Clamp(isRightToLeft ? 1 - value : value, 0, 1) * Math.Max(0, bounds.Width - RangeThumbSize),
             bounds.Y + (bounds.Height - RangeThumbSize) / 2,
             RangeThumbSize,
             RangeThumbSize
         );
 
     // The value of a range whose thumb has its centre at a place.
-    internal static double RangeValueAt(DisplayRect bounds, double x)
+    internal static double RangeValueAt(DisplayRect bounds, double x, bool isRightToLeft)
     {
         double way = bounds.Width - RangeThumbSize;
-        return way > 0 ? Math.Clamp((x - bounds.X - RangeThumbSize / 2) / way, 0, 1) : 0;
+        if (way <= 0)
+            return 0;
+        double at = Math.Clamp((x - bounds.X - RangeThumbSize / 2) / way, 0, 1);
+        return isRightToLeft ? 1 - at : at;
     }
 }
 
