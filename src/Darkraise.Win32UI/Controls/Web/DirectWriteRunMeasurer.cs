@@ -216,6 +216,7 @@ internal sealed class DirectWriteRunMeasurer : IWebTextMeasurer, IDisposable
             Descent = design.Descent * scale,
             LineGap = design.LineGap * scale,
             XHeight = design.XHeight * scale,
+            CapHeight = (design.CapHeight > 0 ? design.CapHeight : design.Ascent) * scale,
             ZeroAdvance = AdvanceOf(font, "0"),
             AverageAdvance = hasX ? AdvanceOf(font, "x") : design.XHeight * scale,
             MaxAdvance = glyphBoxWidth * scale,

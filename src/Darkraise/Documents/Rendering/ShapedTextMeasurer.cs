@@ -465,6 +465,7 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
                 Descent = -metrics.Descender * scale,
                 LineGap = metrics.LineGap * scale,
                 XHeight = _xHeight * scale,
+                CapHeight = (metrics.CapHeight is { } cap and > 0 ? cap : metrics.Ascender) * scale,
                 ZeroAdvance = _zero * scale,
                 AverageAdvance = _average * scale,
                 MaxAdvance = (Shaping.Face.Bounds.XMax - Shaping.Face.Bounds.XMin) * scale,

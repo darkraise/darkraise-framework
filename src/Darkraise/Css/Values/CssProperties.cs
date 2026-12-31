@@ -419,6 +419,20 @@ internal static class CssProperties
         }
         L("break-inside", false, "auto", G.Keywords("auto avoid avoid-page avoid-column avoid-region"));
         A("page-break-inside", "break-inside");
+        A("-webkit-column-break-before", "break-before");
+        A("-webkit-column-break-after", "break-after");
+        A("-webkit-column-break-inside", "break-inside");
+
+        // Columns.
+        L("column-width", false, "auto", G.ColumnWidth);
+        L("column-count", false, "auto", G.ColumnCount);
+        L("column-fill", false, "balance", G.Keywords("balance auto balance-all"));
+        L("column-span", false, "none", G.Keywords("none all"));
+        L("column-rule-width", false, "medium", G.LineWidth);
+        L("column-rule-style", false, "none", G.LineStyle);
+        L("column-rule-color", false, "currentcolor", G.Color);
+        Shorthand("columns", ["column-width", "column-count"], S.Columns);
+        Shorthand("column-rule", ["column-rule-width", "column-rule-style", "column-rule-color"], S.Border(1));
         L("orphans", true, "2", G.PositiveInteger);
         L("widows", true, "2", G.PositiveInteger);
 
@@ -499,6 +513,9 @@ internal static class CssProperties
                     + "-internal-button"
             )
         );
+        L("text-box-trim", false, "none", G.Keywords("none trim-both trim-start trim-end"));
+        L("text-box-edge", true, "auto", G.TextBoxEdge);
+        Shorthand("text-box", ["text-box-trim", "text-box-edge"], S.TextBox);
         // Without effect: the scroll bars lie over the content and take no room from it.
         L("scrollbar-gutter", false, "auto", G.ScrollbarGutter);
         L("scroll-behavior", false, "auto", G.Keywords("auto smooth"));
@@ -590,7 +607,16 @@ internal static class CssProperties
         "box-shadow",
         "box-sizing",
         "clip-path",
+        "column-count",
+        "column-fill",
         "column-gap",
+        "column-rule",
+        "column-rule-color",
+        "column-rule-style",
+        "column-rule-width",
+        "column-span",
+        "column-width",
+        "columns",
         "flex",
         "flex-basis",
         "flex-direction",
@@ -642,6 +668,7 @@ internal static class CssProperties
             _ when name.StartsWith("transition-", StringComparison.Ordinal) => StyleImpact.Paint,
             _ when name.StartsWith("scroll-margin-", StringComparison.Ordinal) => StyleImpact.Paint,
             _ when name.StartsWith("background-", StringComparison.Ordinal) => StyleImpact.Paint,
+            _ when name.StartsWith("column-rule-", StringComparison.Ordinal) => StyleImpact.Paint,
             _ when name.StartsWith("outline-", StringComparison.Ordinal) => StyleImpact.Paint,
             _ when name.StartsWith("border-", StringComparison.Ordinal)
                     && (

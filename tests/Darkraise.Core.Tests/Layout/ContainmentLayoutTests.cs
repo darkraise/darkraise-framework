@@ -35,4 +35,11 @@ public sealed class ContainmentLayoutTests
     )]
     public void Contained_and_changing_boxes_hold_what_is_positioned_in_them(string html, string boxes) =>
         FuzzedLayoutTests.MatchesChrome(html, boxes);
+
+    [Theory]
+    [InlineData(
+        "<div style=\"font-size:20px;line-height:40px;text-box:trim-both cap alphabetic;background:red\">xXx</div><div style=\"line-height:40px;text-box-trim:trim-start;text-box-edge:text\">x</div>",
+        "0 0 800 44, 0 0 800 16, 0 16 800 28"
+    )]
+    public void Text_boxes_are_trimmed_as_in_Chrome(string html, string boxes) => FuzzedLayoutTests.MatchesChrome(html, boxes);
 }

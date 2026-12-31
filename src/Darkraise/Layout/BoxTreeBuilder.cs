@@ -429,6 +429,48 @@ internal sealed class BoxTreeBuilder(
             FixChildren(box);
             if (!box.ChildrenInline)
                 JustifyChildren(box);
+            if (box.HasColumns)
+                PartColumns(box);
+        }
+    }
+
+    // Puts what flows through columns into boxes, from one that spans them all to the next.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void PartColumns(LayoutBox box)
+    {
+        List<LayoutBox> children = [.. box.Children];
+        box.Children.Clear();
+        LayoutBox? flow = null;
+        foreach (LayoutBox child in children)
+        {
+            if (ReferenceEquals(child, box.Legend) || !box.ChildrenInline && ColumnLayout.SpansColumns(child))
+            {
+                Close();
+                box.Children.Add(child);
+                continue;
+            }
+            flow ??= new LayoutBox(BoxKind.Block, box.Style, null)
+            {
+                IsAnonymous = true,
+                IsColumnFlow = true,
+                ChildrenInline = box.ChildrenInline,
+                HoldsFloats = box.HoldsFloats,
+            };
+            flow.Children.Add(child);
+        }
+        Close();
+        box.ChildrenInline = false;
+
+        void Close()
+        {
+            if (flow is null)
+                return;
+            // Nothing in the flow makes no columns.
+            if (_budget.TakeBox() && flow.Children.Exists(child => !child.IsOutOfFlow))
+                box.Children.Add(flow);
+            else
+                box.Children.AddRange(flow.Children);
+            flow = null;
         }
     }
 

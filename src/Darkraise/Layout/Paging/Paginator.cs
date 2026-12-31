@@ -10,7 +10,8 @@ namespace Darkraise.Layout.Paging;
 /// the pages, so that a box that goes on over pages is painted in slices.
 /// </summary>
 /// <remarks>
-/// Text is not broken into lines again: pages differ in height, not in width. A table's head is not repeated.
+/// Text is not broken into lines again: pages differ in height, not in width. A table's head is not repeated. The columns of
+/// <see cref="ColumnLayout"/> are cut as pages of one height, before what is out of the flow is placed.
 /// </remarks>
 internal sealed class Paginator
 {
@@ -30,6 +31,18 @@ internal sealed class Paginator
 
     // How far down something has been put that a page would not be left empty without.
     private float _placed;
+
+    // Whether the pages are the columns of a box.
+    private bool _isColumns;
+
+    /// <summary>The least that a page would have to be higher to take one more of what was moved to the next, or was cut.</summary>
+    internal float Shortage { get; private set; } = float.PositiveInfinity;
+
+    /// <summary>Whether something is cut, or parted, that should not be.</summary>
+    internal bool IsForced { get; private set; }
+
+    /// <summary>How many pages have something on them.</summary>
+    internal int Used { get; private set; } = 1;
 
     // A place far down is a rounder number.
     private float Give => Math.Max(Slack, _placed * 2.4e-7f);
@@ -57,16 +70,55 @@ internal sealed class Paginator
         pages.Reach(Math.Max(paginator._placed, Slack));
     }
 
+    /// <summary>Moves the boxes of a flow of columns, each below the one before it.</summary>
+    internal static Paginator CutColumns(LayoutBox flow, PageStack pages, LayoutContext context)
+    {
+        var paginator = new Paginator(pages, context) { _isColumns = true };
+        paginator.FlowContent(flow, 0);
+        paginator.Used = pages.PageAt(Math.Max(0, paginator._placed - 2 * Slack)) + 1;
+        return paginator;
+    }
+
+    // Something that ends there does not fit the page it starts on.
+    private void Miss(float end, float bottom, bool isForced = false)
+    {
+        if (end - bottom <= Slack)
+            return;
+        Shortage = Math.Min(Shortage, end - bottom);
+        IsForced |= isForced;
+    }
+
+    // What nothing can cut, on the page where it is now.
+    private void PlaceWhole(float top, float height)
+    {
+        if (_isColumns)
+            Miss(top + height, _pages.TopOf(_pages.PageAt(top + Slack) + 1), isForced: true);
+        Place(top + height);
+    }
+
     // Parts the content of a box whose top is there, and gives how much taller that makes the box.
     private float Flow(LayoutBox box, float top)
     {
         _context.Step(1);
         if (_pages.IsFull || IsWhole(box))
         {
-            Place(top + box.Height);
+            PlaceWhole(top, box.Height);
             return 0;
         }
 
+        float extra = FlowContent(box, top);
+        // The padding and the border below its content are on a page too.
+        if (_isColumns && box.Border.Bottom + box.Padding.Bottom > 0)
+        {
+            float bottom = top + box.Height + extra;
+            Miss(bottom, _pages.TopOf(_pages.PageAt(Math.Max(0, _placed - Slack)) + 1));
+            Place(bottom);
+        }
+        return extra;
+    }
+
+    private float FlowContent(LayoutBox box, float top)
+    {
         if (box.ChildrenInline && box.Lines is { Count: > 0 })
             return FlowLines(box, top);
         float before = _placed;
@@ -100,12 +152,21 @@ internal sealed class Paginator
         foreach (LayoutBox child in aside)
         {
             _context.Step(1);
-            child.Y += ShiftAt(child.Y);
+            if (_isColumns)
+                child.StaticY += ShiftAt(child.StaticY);
+            else
+                child.Y += ShiftAt(child.Y);
         }
 
-        FlowAside(aside, top, before);
-        if (children.Count == 0 && box.Height > 0 && box.Border != default)
+        if (!_isColumns)
+            FlowAside(aside, top, before);
+        if (children.Count == 0 && box.Height > 0 && (_isColumns || box.Border != default))
+        {
+            // An empty box goes on over the page's end.
+            if (_isColumns)
+                Miss(top + box.Height, _pages.TopOf(_pages.PageAt(Math.Max(0, top - Slack)) + 1));
             Place(top + box.Height);
+        }
         if (rowTops is not null)
             MoveGrid(box, rowTops, rowBottoms!, extra);
         return extra;
@@ -214,8 +275,11 @@ internal sealed class Paginator
 
         if (chain <= _pages.HeightOf(page + 1) + Give)
             needed = chain;
+        else
+            Miss(chain, _pages.HeightOf(page + 1), isForced: true);
 
         float bottom = _pages.TopOf(page + 1);
+        Miss(y + needed, bottom);
         return y + needed > bottom + Give && needed <= _pages.HeightOf(page + 1) + Give ? bottom : y;
     }
 
@@ -240,8 +304,16 @@ internal sealed class Paginator
         _context.Step(1);
         if (IsWhole(box))
             return Math.Min(box.Height, room);
-        if (box.Height <= room && !box.IsAnonymous && box.Style.Keyword(BreakInside) is "avoid" or "avoid-page")
-            return box.Height;
+        if (
+            !box.IsAnonymous
+            && box.Style.Keyword(BreakInside) is var inside
+            && (inside == "avoid" || inside == (_isColumns ? "avoid-column" : "avoid-page"))
+        )
+        {
+            if (box.Height <= room)
+                return box.Height;
+            Miss(box.Height, room, isForced: true);
+        }
         if (box.Part == TablePart.Row && box.Height <= room)
             return BottomOf(box) - box.Y;
         if (box.ChildrenInline)
@@ -298,13 +370,18 @@ internal sealed class Paginator
             for (; nextFloat < floats.Length && (i + 1 == lines.Count || floats[nextFloat].Y < lines[i + 1].Top); nextFloat++)
                 if (floats[nextFloat].Y + floats[nextFloat].Height - line.Top is var beside && beside <= room)
                     needed = Math.Max(needed, beside);
-            bool isCut = y + needed > _pages.TopOf(page + 1) + Give && _placed > _pages.TopOf(page) + Give;
+            float overflow = y + needed - _pages.TopOf(page + 1);
+            bool isCut = overflow > Give && _placed > _pages.TopOf(page) + Give;
+            if (overflow > Give)
+                Miss(overflow, 0, isForced: !isCut);
             // A line that comes to lie at the top of a page has nothing cut, but may leave too few there.
             if (isCut || (i > first && page > 0 && _placed <= _pages.TopOf(page) + Give))
             {
                 int at = i;
                 if (line.Block is null && lines.Count - i < widows && lines.Count - widows - first >= orphans)
                     at = lines.Count - widows;
+                IsForced |=
+                    isCut && line.Block is null && (first == 0 && at < orphans || lines.Count - at < widows) && at > first;
                 float by = Math.Max(
                     0,
                     _pages.TopOf(isCut ? page + 1 : page) - (top + lines[at].Top + (at == i ? extra : shifts[at]))
@@ -339,7 +416,8 @@ internal sealed class Paginator
                 extra = Math.Max(extra, one.Y + one.Height - box.Height);
         }
 
-        FlowAside(Aside(box), top, before);
+        if (!_isColumns)
+            FlowAside(Aside(box), top, before);
         return extra;
     }
 
@@ -357,6 +435,7 @@ internal sealed class Paginator
             float end = _pages.TopOf(page + 1),
                 room = _pages.HeightOf(page + 1),
                 needed = NeededBy(box, room);
+            Miss(top + box.Y + needed, end, isForced: needed > room + Give);
             if (top + box.Y + needed > end + Give && needed <= room + Give && box.Height > 0)
                 box.Y = end - top;
             _placed = Math.Max(before, top + box.Y);
@@ -402,7 +481,7 @@ internal sealed class Paginator
         return bottom > line.Top ? Math.Min(line.Height, bottom - line.Top) : line.Height;
     }
 
-    private static void MoveLines(LayoutBox box, List<LineBox> lines, float[] shifts, float[] ends)
+    private void MoveLines(LayoutBox box, List<LineBox> lines, float[] shifts, float[] ends)
     {
         for (int i = 0; i < lines.Count; i++)
         {
@@ -428,6 +507,8 @@ internal sealed class Paginator
                 }
                 else if (!child.IsOutOfFlow)
                     child.Y += ShiftAt(child.IsFloat ? child.Y : child.Y + Math.Min(child.Height, 1) / 2);
+                else if (_isColumns)
+                    child.StaticY += ShiftAt(child.StaticY);
                 else if (child.Style.PositionScheme() != "fixed")
                     child.Y += ShiftAt(child.Y);
             }
@@ -454,8 +535,13 @@ internal sealed class Paginator
     private void Place(float bottom) => _placed = Math.Max(_placed, bottom);
 
     // What no page ends in: what is not made of boxes, scrolls, or is turned.
-    private static bool IsWhole(LayoutBox box) =>
-        box.Replaced != ReplacedKind.None || Scrolls(box) || box.HidesContent || box.IsTransformed || box.IsButton;
+    internal static bool IsWhole(LayoutBox box) =>
+        box.IsColumnFlow
+        || box.Replaced != ReplacedKind.None
+        || Scrolls(box)
+        || box.HidesContent
+        || box.IsTransformed
+        || box.IsButton;
 
     // One that is as high as its content has nothing to scroll: that is how style sheets hold floats.
     private static bool Scrolls(LayoutBox box) =>
@@ -497,7 +583,7 @@ internal sealed class Paginator
         return box.Y + height;
     }
 
-    private static Break Between(List<LayoutBox> children, int at)
+    private Break Between(List<LayoutBox> children, int at)
     {
         Break after = EdgeOf(children[at - 1], isStart: false),
             before = EdgeOf(children[at], isStart: true);
@@ -505,7 +591,7 @@ internal sealed class Paginator
     }
 
     // What the edge of a box asks for, by itself or by the first or last box in it.
-    private static Break EdgeOf(LayoutBox box, bool isStart)
+    private Break EdgeOf(LayoutBox box, bool isStart)
     {
         var found = Break.None;
         for (LayoutBox? at = box; at is not null; )
@@ -514,7 +600,11 @@ internal sealed class Paginator
             {
                 Break asked = at.Style.Keyword(isStart ? BreakBefore : BreakAfter) switch
                 {
-                    "avoid" or "avoid-page" => Break.Avoid,
+                    "avoid" => Break.Avoid,
+                    "avoid-column" => _isColumns ? Break.Avoid : Break.None,
+                    "always" or "all" or "column" when _isColumns => Break.Page,
+                    _ when _isColumns => Break.None,
+                    "avoid-page" => Break.Avoid,
                     "always" or "all" or "page" => Break.Page,
                     "left" or "verso" => Break.Left,
                     "right" or "recto" => Break.Right,

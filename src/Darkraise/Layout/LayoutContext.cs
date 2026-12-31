@@ -109,6 +109,9 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
 
     internal void Step(int count) => Budget.Step(count);
 
+    // How many flows of columns are being laid out around the current box.
+    internal int ColumnDepth { get; set; }
+
     internal bool OverBudget => BoxLayouts > MaxBoxLayouts;
 
     // Layout skipped a measure or a relayout because the pass was over its budget.

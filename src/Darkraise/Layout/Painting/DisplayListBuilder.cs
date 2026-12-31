@@ -823,7 +823,50 @@ internal sealed class DisplayListBuilder
 
     private void PaintDecorations(LayoutBox box)
     {
-        var rect = new DisplayRect(box.PaintX, box.PaintY, box.Width, box.Height);
+        if (box.IsColumnFlow)
+            PaintColumnRules(box);
+        if (box.Slices is null)
+            PaintDecorations(box, new DisplayRect(box.PaintX, box.PaintY, box.Width, box.Height));
+        else
+            PaintSlices(box, box.Slices);
+    }
+
+    // A box that goes on in another column: in each one the whole of it is painted, and its part there shows.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void PaintSlices(LayoutBox box, List<ColumnSlice> slices)
+    {
+        _context.Step(slices.Count);
+        foreach (ColumnSlice slice in slices)
+        {
+            LayoutRect shown = slice.Shown;
+            var clip = new DisplayRect(box.PaintX + shown.X, box.PaintY + shown.Y, shown.Width, shown.Height);
+            OpenClip(new PushClipItem(box.Element, clip, default));
+            PaintDecorations(box, new DisplayRect(clip.X, box.PaintY + slice.WholeTop, slice.Whole.Width, slice.Whole.Height));
+            Pop(1);
+        }
+    }
+
+    // CSS Multi-column 1 §4: a line in the middle of each gap between two columns that have something in them.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void PaintColumnRules(LayoutBox flow)
+    {
+        ComputedStyle style = flow.Style;
+        BorderSide rule = style.ColumnRule();
+        if (!rule.IsVisible || !style.IsVisible())
+            return;
+        (int count, float width, float gap) = flow.Columns;
+        _context.Step(count);
+        for (int i = 1; i < count; i++)
+        {
+            float middle = flow.PaintX + i * (width + gap) - gap / 2;
+            var none = new BorderSide(0, BorderLineStyle.None, default);
+            var rect = new DisplayRect(middle - rule.Width / 2, flow.PaintY, rule.Width, flow.Height);
+            Add(new BorderItem(null, rect, default, none, none, none, rule));
+        }
+    }
+
+    private void PaintDecorations(LayoutBox box, DisplayRect rect)
+    {
         ComputedStyle style = box.Style;
         // As in Chrome, what of a table is in no cell and no caption is the table's, not a row's.
         if (
@@ -844,12 +887,7 @@ internal sealed class DisplayListBuilder
         if (box.DecorationShift > 0)
             rect = new DisplayRect(rect.X, rect.Y + box.DecorationShift, rect.Width, rect.Height - box.DecorationShift);
         if (box.Table is not null)
-            rect = new DisplayRect(
-                box.PaintX + box.GridArea.X,
-                box.PaintY + box.GridArea.Y,
-                box.GridArea.Width,
-                box.GridArea.Height
-            );
+            rect = new DisplayRect(rect.X + box.GridArea.X, rect.Y + box.GridArea.Y, box.GridArea.Width, box.GridArea.Height);
         BoxRadii radii = style.RadiiOf(rect.Width, rect.Height);
         int first = _items.Count;
         bool isOverBorders = box.Part == TablePart.Cell && _overBorders?.Contains(box) == true;

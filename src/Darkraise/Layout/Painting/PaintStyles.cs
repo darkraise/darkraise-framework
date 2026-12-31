@@ -225,6 +225,19 @@ internal static class PaintStyles
             _ => BorderLineStyle.None,
         };
 
+    private static readonly CssProperty ColumnRuleStyle = CssProperties.Find("column-rule-style")!;
+    private static readonly CssProperty ColumnRuleWidth = CssProperties.Find("column-rule-width")!;
+    private static readonly CssProperty ColumnRuleColor = CssProperties.Find("column-rule-color")!;
+
+    internal static BorderSide ColumnRule(this ComputedStyle style)
+    {
+        BorderLineStyle line = LineStyle(style.Keyword(ColumnRuleStyle));
+        float width = style.LineWidth(ColumnRuleWidth);
+        return line == BorderLineStyle.None || width <= 0
+            ? new BorderSide(0, BorderLineStyle.None, default)
+            : new BorderSide(width, line, style.Color(ColumnRuleColor));
+    }
+
     internal static BorderSide Side(this ComputedStyle style, int side, float width)
     {
         BorderLineStyle line = LineStyle(style.Keyword(BorderStyles[side]));

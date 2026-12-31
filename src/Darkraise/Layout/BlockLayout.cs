@@ -130,6 +130,9 @@ internal static class BlockLayout
         float? room = null
     )
     {
+        if (box.IsColumnFlow && contentWidth is null)
+            return ColumnLayout.Layout(box, cbWidth, cbHeight, context);
+        box.Slices = null;
         context.BoxLayouts++;
         context.Step(StepsPerLayout);
         Sizing sizing = Size(
@@ -146,6 +149,8 @@ internal static class BlockLayout
         );
         if (box.Legend is { } legend)
             PlaceLegend(box, legend, ref sizing, context);
+        if (box.HasColumns)
+            ColumnLayout.Limit(box, sizing.SpecifiedHeight, sizing.MaxHeight);
         FloatSpace? around = context.Floats;
         FloatSpace.Level? level = around is null && !box.HoldsFloats ? null : FloatLayout.Enter(box, cbWidth, sizing, context);
         MarginSet top = MarginSet.Above(box).AtStartOf(box);
@@ -165,6 +170,8 @@ internal static class BlockLayout
                 level,
                 context
             );
+            if (!box.IsAnonymous && box.Style.Keyword(BoxStyles.TextBoxTrim) != "none")
+                content = TrimText(box, content, context);
         }
         else if (box.Part == TablePart.Table && box.Table is not null)
         {
@@ -211,6 +218,39 @@ internal static class BlockLayout
             level.Space.Close(level, margins);
         context.Floats = around;
         return margins;
+    }
+
+    // text-box-trim (CSS Inline 3 §5.1): the box starts and ends at an edge of the letters in its first and last line instead of
+    // at those of the lines. Of a box that holds blocks nothing is trimmed.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static float TrimText(LayoutBox box, float content, LayoutContext context)
+    {
+        if (box.Lines is not { Count: > 0 } lines || lines[0].Block is not null || lines[^1].Block is not null)
+            return content;
+        ComputedStyle style = box.Style;
+        FontInfo font = context.FontOf(style);
+        string trim = style.Keyword(BoxStyles.TextBoxTrim);
+        (string over, string under) = style.Get(BoxStyles.TextBoxEdge) is CssValueList { Items: [CssKeyword a, CssKeyword b] }
+            ? (a.Name, b.Name)
+            : ("text", "text");
+        float above =
+            trim == "trim-end"
+                ? 0
+                : lines[0].Baseline
+                    - lines[0].Top
+                    - over switch
+                    {
+                        "cap" => style.Snap(font.Metrics.CapHeight),
+                        "ex" => style.Snap(font.Metrics.XHeight),
+                        _ => font.Ascent,
+                    };
+        float below =
+            trim == "trim-start"
+                ? 0
+                : lines[^1].Top + lines[^1].Height - lines[^1].Baseline - (under == "text" ? font.Descent : 0);
+        if (above != 0)
+            TableLayout.ShiftContent(box, -above);
+        return Math.Max(0, content - above - below);
     }
 
     // The border-box width a formatting context root takes in the room beside floats.
@@ -520,6 +560,7 @@ internal static class BlockLayout
         sizing.MinHeight = Math.Max(0, sizing.MinHeight - extra);
         sizing.MaxHeight = Math.Max(0, sizing.MaxHeight - extra);
         box.DefiniteHeight = sizing.Definite = box.LessLegend(sizing.Definite);
+        sizing.Basis = sizing.Definite ?? sizing.Basis;
         sizing.CanCollapseTop = false;
     }
 
@@ -765,9 +806,10 @@ internal static class BlockLayout
     internal static bool EstablishesFormattingContext(LayoutBox box)
     {
         if (box.IsAnonymous)
-            return box.HidesContent;
+            return box.HidesContent || box.IsColumnFlow;
         ComputedStyle style = box.Style;
         return box.IsScrollContainer
+            || box.HasColumns
             || box.FitsContent
             || IsFieldset(box)
             || style.BlockAlignment() is not null
@@ -1060,7 +1102,10 @@ internal static class BlockLayout
         box.Table is null ? ContentIntrinsic(box, context) : TableLayout.Intrinsic(box, context, countsPercents: true);
 
     // The min-content and max-content widths of a box's content box.
-    internal static (float Min, float Max) ContentIntrinsic(LayoutBox box, LayoutContext context)
+    internal static (float Min, float Max) ContentIntrinsic(LayoutBox box, LayoutContext context) =>
+        box.IsColumnFlow ? ColumnLayout.Intrinsic(box.Style, PlainIntrinsic(box, context)) : PlainIntrinsic(box, context);
+
+    private static (float Min, float Max) PlainIntrinsic(LayoutBox box, LayoutContext context)
     {
         if (box.Replaced != ReplacedKind.None)
             return Same(ReplacedWidth(box, BoxStyles.Width, context));

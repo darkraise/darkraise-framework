@@ -58,6 +58,8 @@ internal static class BoxStyles
     internal static readonly CssProperty AlignContent = P("align-content");
     internal static readonly CssProperty AlignItems = P("align-items");
     internal static readonly CssProperty AlignSelf = P("align-self");
+    internal static readonly CssProperty TextBoxTrim = P("text-box-trim");
+    internal static readonly CssProperty TextBoxEdge = P("text-box-edge");
     internal static readonly CssProperty RowGap = P("row-gap");
     internal static readonly CssProperty ColumnGap = P("column-gap");
     internal static readonly CssProperty JustifyItems = P("justify-items");

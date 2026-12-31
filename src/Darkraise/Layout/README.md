@@ -291,12 +291,25 @@ content's margins inside it. A closed
 `details` element shows its first `summary`; the rest is laid out after it in an anonymous formatting context of no
 height, which keeps its boxes (`getBoundingClientRect()` finds them in Chrome too) but is neither painted nor hit.
 
+## Columns
+
+`ColumnLayout` (CSS Multi-column Layout 1) lays the content of a block container with `column-count` or `column-width` out one column
+wide, in an anonymous flow (`LayoutBox.IsColumnFlow`) up to a child with `column-span: all` and one after it, and has the `Paginator`
+of the pages cut it at the column height. Balanced columns start as high as their share of the content and grow by the least that lets
+something more into one, as in Chrome, at most 24 times (4 and once in columns inside columns). Then every box takes its place in its
+column. One that goes on in the next is the rectangle around its parts, as `getBoundingClientRect()` has it, and is painted part by part
+(`LayoutBox.Slices`); `getClientRects()` gives that rectangle alone. `break-before`, `-after` and `-inside`, `orphans`, `widows`,
+`column-fill`, `column-gap` and `column-rule` count. Not there: a box that spans the columns from inside another one, the parts of a
+table with collapsed borders, and what is absolutely positioned against a box in several columns has the rectangle around them.
+
 ## Quirks mode
 
 In a page in quirks mode (`LayoutContext.IsQuirky`) `html` and `body` fill the viewport, a percentage height is of the next box around
 that has one, the margins that the user agent gives text (`LayoutBox.HasQuirkyTop`, `HasQuirkyBottom`) are dropped at the edges of the
 body and of cells, and a line of nothing but pictures is no higher than they are, which holds in limited quirks mode too. A flex or grid
 `body` does not fill the viewport.
+
+`text-box-trim` and `text-box-edge` trim the first and the last line of a box that holds lines itself, not of one that holds blocks.
 
 ## Pages
 

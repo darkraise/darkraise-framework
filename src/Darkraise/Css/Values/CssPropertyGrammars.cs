@@ -203,6 +203,23 @@ internal static class CssPropertyGrammars
             : CssKeyword.Of("stable");
     }
 
+    internal static readonly Func<CssValueReader, CssValue?> ColumnWidth = Or(Keywords("auto"), NonNegativeLength);
+
+    internal static readonly Func<CssValueReader, CssValue?> ColumnCount = Or(Keywords("auto"), PositiveInteger);
+
+    // CSS Inline 3 §5.2: the edge over the text, then that under it, which one word may name both.
+    internal static CssValue? TextBoxEdge(CssValueReader reader)
+    {
+        if (reader.TryKeyword("auto"))
+            return CssKeyword.Auto;
+        if (CssGrammar.Keyword(reader, "text", "cap", "ex") is not { } over)
+            return null;
+        CssValue? under = CssGrammar.Keyword(reader, "text", "alphabetic");
+        if (under is null)
+            return over is CssKeyword { Name: "text" } ? over : null;
+        return new CssValueList([over, under], CssSeparator.Space);
+    }
+
     // CSS Will Change 1 §2: any property name, known or not.
     internal static CssValue? WillChange(CssValueReader reader)
     {

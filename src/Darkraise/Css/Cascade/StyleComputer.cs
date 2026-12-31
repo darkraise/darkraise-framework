@@ -50,6 +50,7 @@ internal static class StyleComputer
     private static readonly CssProperty MarginBottom = CssProperties.Find("margin-bottom")!;
     private static readonly CssProperty TextAlign = CssProperties.Find("text-align")!;
     private static readonly CssProperty OutlineWidth = CssProperties.Find("outline-width")!;
+    private static readonly CssProperty ColumnRuleWidth = CssProperties.Find("column-rule-width")!;
     private static readonly CssProperty OutlineOffset = CssProperties.Find("outline-offset")!;
 
     private static readonly (CssProperty Width, CssProperty Style)[] Borders =
@@ -454,7 +455,7 @@ internal static class StyleComputer
             return CssNumeric.Number(
                 Math.Clamp(opacity.HasPercent ? opacity.Resolve(lengths, 1) : opacity.Resolve(lengths, 0), 0, 1)
             );
-        if (property == OutlineWidth || Array.Exists(Borders, b => b.Width == property))
+        if (property == OutlineWidth || property == ColumnRuleWidth || Array.Exists(Borders, b => b.Width == property))
             return CssNumeric.Px(LineWidth(specified, lengths));
         return Absolutize(specified, lengths, dark);
     }
