@@ -136,6 +136,7 @@ internal sealed partial class DomBindings
         AddTraversal();
         AddXPath();
         RememberNames(document);
+        TakeTemplates(document);
     }
 
     public ScriptEngine Engine { get; }
@@ -266,6 +267,8 @@ internal sealed partial class DomBindings
                     pending.Push(child);
             if (node is HtmlElement { CreatedTemplateContent: { } content } && tracer.FirstVisit(content))
                 pending.Push(content);
+            if (node is HtmlDocument { ContentsDocument: { } contents } && tracer.FirstVisit(contents))
+                pending.Push(contents);
         }
     }
 

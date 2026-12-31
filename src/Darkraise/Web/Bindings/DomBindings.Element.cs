@@ -385,7 +385,7 @@ internal sealed partial class DomBindings
                         "NoModificationAllowedError",
                         "Failed to set the 'outerHTML' property on 'Element': This element's parent is a Document, which may not be modified."
                     );
-                HtmlElement context = parent as HtmlElement ?? dom.Document.CreateElement("body");
+                HtmlElement context = parent as HtmlElement ?? (parent.OwnerDocument ?? dom.Document).CreateElement("body");
                 dom.Replace(parent, element, dom.Parse(markup, context, RunsScriptsIn(element)), "outerHTML", "Element");
                 return JsValue.Undefined;
             }

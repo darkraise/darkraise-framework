@@ -380,7 +380,12 @@ internal sealed partial class DomBindings
             if (stands is not null && !stands())
                 continue;
             if (target?.RuntimeData is DomNode { Toggle: { } toggle } node && ReferenceEquals(toggle, e))
+            {
                 node.Toggle = null;
+                // Nobody is told in a document without a page.
+                if (target.OwnerDocument is { Inert: not null })
+                    continue;
+            }
             Dispatch(e, target, other);
             worked = true;
         }

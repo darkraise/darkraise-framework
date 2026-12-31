@@ -438,26 +438,32 @@ public abstract class HtmlNode
     // -------------------------------------------------------------------------
 
     /// <summary>
-    /// Sets the owner document for this node and all its descendants.
+    /// Sets the owner document for this node and all its descendants, and that document's
+    /// <see cref="HtmlDocument.ContentsDocument"/> for the contents of the templates among them.
     /// </summary>
     internal void SetOwnerDocument(HtmlDocument? document)
     {
         // Iterative traversal to avoid stack overflow on deeply nested trees
-        var stack = new Stack<HtmlNode>();
-        stack.Push(this);
+        var contentsDocument = document?.ContentsDocument ?? document;
+        var stack = new Stack<(HtmlNode Node, HtmlDocument? Document)>();
+        stack.Push((this, document));
         while (stack.Count > 0)
         {
-            var current = stack.Pop();
-            current._ownerDocument = document;
-            if (current is HtmlElement { CreatedTemplateContent: { } content })
+            var (current, owner) = stack.Pop();
+            current._ownerDocument = owner;
+            // All of a content is of one document, so a template that moves within a page's costs nothing for what it holds.
+            if (
+                current is HtmlElement { CreatedTemplateContent: { } content }
+                && !ReferenceEquals(content._ownerDocument, contentsDocument)
+            )
             {
-                stack.Push(content);
+                stack.Push((content, contentsDocument));
             }
 
             var child = current._firstChild;
             while (child is not null)
             {
-                stack.Push(child);
+                stack.Push((child, owner));
                 child = child._nextSibling;
             }
         }

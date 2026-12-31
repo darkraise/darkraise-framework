@@ -189,6 +189,21 @@ internal sealed partial class DomBindings
         return Wrap(Inert(document));
     }
 
+    // What the page's templates hold belongs to a document of its own (HTML §4.12.3): the changes in it are the page's, yet
+    // nothing there is loaded or runs until it is put into the page.
+    private void TakeTemplates(HtmlDocument document)
+    {
+        var contents = new HtmlDocument
+        {
+            Inert = new InertDocument("text/html", "about:blank"),
+            MutationObserver = new Mutations(this, null),
+        };
+        Heap.Allocate(SizeOf(contents));
+        document.ContentsDocument = contents;
+        foreach (HtmlElement element in Elements(document))
+            element.CreatedTemplateContent?.SetOwnerDocument(contents);
+    }
+
     // Counts a new document, whose changes scripts hear of from now on.
     private HtmlDocument Inert(HtmlDocument document, bool isCounted = false)
     {
@@ -222,7 +237,7 @@ internal sealed partial class DomBindings
     // Moves a node without a parent to another document.
     private static void Adopt(HtmlNode node, HtmlDocument document)
     {
-        if (ReferenceEquals(node.OwnerDocument, document))
+        if (ReferenceEquals(node.OwnerDocument, document) || node is HtmlDocumentFragment { IsTemplateContent: true })
             return;
         foreach (HtmlNode _ in Walk(node)) { }
         node.SetOwnerDocument(document);
