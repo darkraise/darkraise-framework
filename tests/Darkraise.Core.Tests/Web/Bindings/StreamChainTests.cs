@@ -69,12 +69,12 @@ public sealed class StreamChainTests
         "x|up leaf|end"
     )]
     [InlineData(
-        "let c; let s = new ReadableStream({ start(x) { c = x; } }); for (let i = 0; i < N / 10; i++) s = s.pipeThrough(new TransformStream());"
+        "let c; let s = new ReadableStream({ start(x) { c = x; } }); for (let i = 0; i < N; i++) s = s.pipeThrough(new TransformStream());"
             + " const r = s.getReader(); c.enqueue('x'); log((await r.read()).value); c.close(); log((await r.read()).done);",
         "x|true"
     )]
     [InlineData(
-        "let up; let s = new ReadableStream({ cancel(w) { up = w; } }); for (let i = 0; i < N / 10; i++) s = s.pipeThrough(new TransformStream());"
+        "let up; let s = new ReadableStream({ cancel(w) { up = w; } }); for (let i = 0; i < N; i++) s = s.pipeThrough(new TransformStream());"
             + " await s.cancel('leaf'); while (!up) await new Promise(r => setTimeout(r)); log(up);",
         "leaf"
     )]
@@ -92,7 +92,32 @@ public sealed class StreamChainTests
         "const first = new AbortController(); let r = new Request('https://a.test/', { signal: first.signal }); for (let i = 0; i < N; i++) { r = i % 2 ? r.clone() : new Request(r); r.signal; } first.abort('enough'); log(r.signal.reason);",
         "enough"
     )]
-    public void A_chain_a_script_builds_is_gone_through_to_its_end(string script, string expected)
+    public void A_chain_a_script_builds_is_gone_through_to_its_end(string script, string expected) =>
+        Assert.Equal(expected, LogOf(script));
+
+    // A chain whose links are the script's own functions is as deep as calls may be.
+    [Theory]
+    [InlineData(
+        "let s = new ReadableStream(); for (let i = 0; i < N; i++) { const before = s; s = new ReadableStream({ cancel(w) { return before.cancel(w); } }); } await s.cancel('leaf').catch(e => log(e.name)); log('alive');"
+    )]
+    [InlineData(
+        "let s = new ReadableStream(); for (let i = 0; i < N; i++) { const r = s.getReader(); s = new ReadableStream({ pull() { return r.read(); } }, { highWaterMark: 0 }); }"
+            + " s.getReader().read().catch(e => log(e.name)); await null; await new Promise(r => setTimeout(r)); log('alive');"
+    )]
+    [InlineData(
+        "let s = new WritableStream(); for (let i = 0; i < N; i++) { const before = s; s = new WritableStream({ abort(w) { return before.abort(w); } }); } await null; await s.abort('leaf').catch(e => log(e.name)); log('alive');"
+    )]
+    [InlineData(
+        "let c = new AbortController(); for (let i = 0; i < N; i++) { const before = c; c = new AbortController(); c.signal.onabort = () => before.abort(); } c.abort(); log('alive');"
+    )]
+    [InlineData(
+        "let s = new WritableStream(), first = s; for (let i = 0; i < N; i++) { const w = s.getWriter(); s = new WritableStream({ write(x) { return w.write(x); } }); }"
+            + " await null; s.getWriter().write('x').catch(e => log(e.name)); await new Promise(r => setTimeout(r)); log('alive');"
+    )]
+    public void A_chain_of_a_scripts_own_functions_ends_in_an_error_at_most(string script) =>
+        Assert.Contains("alive", LogOf(script).Split('|'));
+
+    private static string LogOf(string script)
     {
         string result = "";
         var thread = new Thread(
@@ -113,6 +138,6 @@ public sealed class StreamChainTests
         );
         thread.Start();
         thread.Join();
-        Assert.Equal(expected, result);
+        return result;
     }
 }
