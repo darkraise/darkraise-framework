@@ -100,3 +100,9 @@ network? Now it may, as in browsers without private network access. The other wa
 65. `DomBindings.Writing.cs`, `EndWriting`: whether each written script is in the document is looked up by walking to the root,
     outside any task and so outside the time of scripts: many scripts, written deep in the tree, hold the window. The
     check belongs into the task, or takes the same time for any depth.
+66. `ImportMaps.cs`: the `integrity` part of an import map is read and left out in silence (the lane was told so). A module that does
+    not match its hash runs then. The hash of an address goes to `SubresourceIntegrity.Matches`, which modules with the attribute
+    use already; the element's attribute comes first.
+67. `ImportMaps.cs`: for each scope of a map all names known so far are looked through without `Heap.Step`, and the limit of
+    comparisons is looked at only for a scope with rules, so many empty scopes hold the window past the time of scripts.
+    The search counts its steps, and `comparisons` cannot run over.
