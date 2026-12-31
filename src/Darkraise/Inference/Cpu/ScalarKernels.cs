@@ -271,6 +271,32 @@ internal static unsafe class ScalarKernels
     }
 
     [MethodImpl(Hot)]
+    internal static float LogSum(float* x, int count)
+    {
+        float most = float.NegativeInfinity;
+        for (int i = 0; i < count; i++)
+            most = MathF.Max(most, x[i]);
+        if (float.IsNegativeInfinity(most))
+            return most;
+        double sum = 0;
+        for (int i = 0; i < count; i++)
+            sum += MathF.Exp(x[i] - most);
+        return (float)(most + Math.Log(sum));
+    }
+
+    [MethodImpl(Hot)]
+    internal static int FindAbove(float* x, int start, int count, float bound)
+    {
+        for (int i = start; i < count; i++)
+        {
+            if (x[i] > bound)
+                return i;
+        }
+
+        return count;
+    }
+
+    [MethodImpl(Hot)]
     private static void Softmax(float* scores, int count)
     {
         float largest = scores[0];

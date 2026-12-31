@@ -1,4 +1,5 @@
 using Darkraise.Inference.Compute;
+using Darkraise.Inference.Cpu.Kernels;
 
 namespace Darkraise.Inference.Cpu;
 
@@ -10,7 +11,7 @@ namespace Darkraise.Inference.Cpu;
 internal sealed unsafe class CpuKernels
 {
     /// <summary>The widest kernels that the running code can use.</summary>
-    internal static CpuKernels Best => Scalar;
+    internal static CpuKernels Best => For(CpuFeatures.Best);
 
     /// <summary>The width that these kernels have.</summary>
     internal required CpuTier Tier { get; init; }
@@ -106,6 +107,18 @@ internal sealed unsafe class CpuKernels
     /// <summary>Rounds numbers to F16: the numbers, the result, the count.</summary>
     internal required delegate* managed<float*, Half*, int, void> ToHalves { get; init; }
 
+    /// <summary>
+    /// The logarithm of the sum of e^x, which a score is reduced by to become a log-probability: the scores and their count. It
+    /// is negative infinity when every score is.
+    /// </summary>
+    internal required delegate* managed<float*, int, float> LogSum { get; init; }
+
+    /// <summary>
+    /// The first score above a bound, for a search that keeps the best ones: the scores, where to start, their count and the
+    /// bound. Gives the count when there is none.
+    /// </summary>
+    internal required delegate* managed<float*, int, int, float, int> FindAbove { get; init; }
+
     internal static CpuKernels Scalar { get; } =
         new()
         {
@@ -125,5 +138,86 @@ internal sealed unsafe class CpuKernels
             Attend = &ScalarKernels.Attend,
             AttendHalves = &ScalarKernels.AttendHalves,
             ToHalves = &ScalarKernels.ToHalves,
+            LogSum = &ScalarKernels.LogSum,
+            FindAbove = &ScalarKernels.FindAbove,
+        };
+
+    private static CpuKernels Narrow { get; } =
+        new()
+        {
+            Tier = CpuTier.V128,
+            Quantize = &ByteKernels.QuantizeV128,
+            MultiplyFourRows = &ByteKernels.MultiplyFourRowsV128,
+            MultiplyRow = &ByteKernels.MultiplyRowV128,
+            FinishSums = &ByteKernels.FinishSumsV128,
+            MultiplyFourFloatRows = &FloatKernels.MultiplyFourRowsV128,
+            MultiplyFloatRow = &FloatKernels.MultiplyRowV128,
+            FinishFloatSums = &FloatKernels.FinishSumsV128,
+            AreFinite = &RowKernels.AreFiniteV128,
+            AddNormalize = &RowKernels.AddNormalizeV128,
+            Add = &RowKernels.AddV128,
+            ReadByteRow = &RowKernels.ReadByteRowV128,
+            ReadFloatRow = &ScalarKernels.ReadFloatRow,
+            Attend = &AttentionKernels.AttendV128,
+            AttendHalves = &AttentionKernels.AttendHalvesV128,
+            ToHalves = &RowKernels.ToHalvesV128,
+            LogSum = &LogitKernels.LogSumV128,
+            FindAbove = &LogitKernels.FindAboveV128,
+        };
+
+    private static CpuKernels Middle { get; } =
+        new()
+        {
+            Tier = CpuTier.V256,
+            Quantize = &ByteKernels.QuantizeV256,
+            MultiplyFourRows = &ByteKernels.MultiplyFourRowsV256,
+            MultiplyRow = &ByteKernels.MultiplyRowV256,
+            FinishSums = &ByteKernels.FinishSumsV256,
+            MultiplyFourFloatRows = &FloatKernels.MultiplyFourRowsV256,
+            MultiplyFloatRow = &FloatKernels.MultiplyRowV256,
+            FinishFloatSums = &FloatKernels.FinishSumsV256,
+            AreFinite = &RowKernels.AreFiniteV256,
+            AddNormalize = &RowKernels.AddNormalizeV256,
+            Add = &RowKernels.AddV256,
+            ReadByteRow = &RowKernels.ReadByteRowV128,
+            ReadFloatRow = &ScalarKernels.ReadFloatRow,
+            Attend = &AttentionKernels.AttendV256,
+            AttendHalves = &AttentionKernels.AttendHalvesV256,
+            ToHalves = &RowKernels.ToHalvesV256,
+            LogSum = &LogitKernels.LogSumV256,
+            FindAbove = &LogitKernels.FindAboveV256,
+        };
+
+    private static CpuKernels Wide { get; } =
+        new()
+        {
+            Tier = CpuTier.V512,
+            Quantize = &ByteKernels.QuantizeV512,
+            MultiplyFourRows = &ByteKernels.MultiplyFourRowsV512,
+            MultiplyRow = &ByteKernels.MultiplyRowV512,
+            FinishSums = &ByteKernels.FinishSumsV512,
+            MultiplyFourFloatRows = &FloatKernels.MultiplyFourRowsV512,
+            MultiplyFloatRow = &FloatKernels.MultiplyRowV512,
+            FinishFloatSums = &FloatKernels.FinishSumsV512,
+            AreFinite = &RowKernels.AreFiniteV512,
+            AddNormalize = &RowKernels.AddNormalizeV512,
+            Add = &RowKernels.AddV512,
+            ReadByteRow = &RowKernels.ReadByteRowV128,
+            ReadFloatRow = &ScalarKernels.ReadFloatRow,
+            Attend = &AttentionKernels.AttendV512,
+            AttendHalves = &AttentionKernels.AttendHalvesV512,
+            ToHalves = &RowKernels.ToHalvesV512,
+            LogSum = &LogitKernels.LogSumV512,
+            FindAbove = &LogitKernels.FindAboveV512,
+        };
+
+    /// <summary>The kernels of a width that the running code can use.</summary>
+    internal static CpuKernels For(CpuTier tier) =>
+        tier switch
+        {
+            CpuTier.V128 => Narrow,
+            CpuTier.V256 => Middle,
+            CpuTier.V512 => Wide,
+            _ => Scalar,
         };
 }

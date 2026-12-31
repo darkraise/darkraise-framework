@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Arm;
 using System.Runtime.Intrinsics.X86;
 using System.Text;
 
@@ -15,7 +16,7 @@ internal static class CpuFeatures
             !BitConverter.IsLittleEndian ? CpuTier.Scalar
             : Avx512BW.IsSupported ? CpuTier.V512
             : Avx2.IsSupported && Fma.IsSupported ? CpuTier.V256
-            : Vector128.IsHardwareAccelerated ? CpuTier.V128
+            : Vector128.IsHardwareAccelerated && (Ssse3.IsSupported || AdvSimd.Arm64.IsSupported) ? CpuTier.V128
             : CpuTier.Scalar;
         Name = $"{RuntimeInformation.ProcessArchitecture} processor";
         if (!X86Base.IsSupported)
