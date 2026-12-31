@@ -56,6 +56,9 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
 
     public CancellationToken CancellationToken => cancellationToken;
 
+    // The bytes counted against MaxTotalBytes so far.
+    public long TotalBytes => _total;
+
     public void Locate(MetadataKinds kind, long offset, long length) => _locations.Add((kind, offset, length));
 
     // Whether a block of this size may be loaded: false (with a warning) over MaxBlockBytes in a lenient read; an

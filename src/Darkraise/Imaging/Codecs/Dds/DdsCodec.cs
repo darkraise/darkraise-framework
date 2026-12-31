@@ -234,6 +234,15 @@ public sealed class DdsCodec : IImageCodec
             throw new MalformedFileException("The DDS pixel data is truncated.");
     }
 
+    // The least that one band holds: a stored row and the output rows it decodes to.
+    private static void CheckBand(DdsSubImage sub, long storedBytes, long outputBytes)
+    {
+        if (Math.Max(storedBytes, outputBytes) > Array.MaxLength)
+            throw new ImageLimitExceededException(
+                $"A row of DDS sub-image {sub.Frame}, {sub.Width} pixels wide, needs {Math.Max(storedBytes, outputBytes)} bytes; the limit is {Array.MaxLength}."
+            );
+    }
+
     private static void DecodeBlocks(
         IByteSource source,
         long offset,
@@ -243,10 +252,11 @@ public sealed class DdsCodec : IImageCodec
         CancellationToken cancellationToken
     )
     {
-        int blocksWide = Math.Max(1, (sub.Width + 3) / 4);
+        int blocksWide = (int)((sub.Width + 3L) / 4);
         int blockRows = format.StoredRows(sub.Height);
-        int blockRowBytes = blocksWide * format.BlockBytes;
         int pixelBytes = format.Output.BytesPerPixel(0);
+        CheckBand(sub, format.RowBytes(sub.Width), blocksWide * 16L * pixelBytes);
+        int blockRowBytes = (int)format.RowBytes(sub.Width);
         int pitch = blocksWide * 4 * pixelBytes;
         int rowsPerBand = Math.Clamp(BandBytes / Math.Max(blockRowBytes, pitch * 4), 1, blockRows);
 
@@ -327,6 +337,7 @@ public sealed class DdsCodec : IImageCodec
         CancellationToken cancellationToken
     )
     {
+        CheckBand(sub, format.RowBytes(sub.Width), (long)sub.Width * format.Output.BytesPerPixel(0));
         int rowBytes = (int)format.RowBytes(sub.Width);
         int outStride = sub.Width * format.Output.BytesPerPixel(0);
         int rowsPerBand = Math.Clamp(BandBytes / Math.Max(rowBytes, outStride), 1, sub.Height);

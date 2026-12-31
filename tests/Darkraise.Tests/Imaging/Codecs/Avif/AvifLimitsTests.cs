@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Avif.Av1;
+using Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
 using Darkraise.Imaging.Codecs.Avif.Av1.Decoding;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Testing;
@@ -212,6 +213,25 @@ public sealed class AvifLimitsTests
         Assert.NotEmpty(DecodeStream(units, With(cap, at)));
         Exception? error = Record.Exception(() => DecodeStream(units, With(cap, at - 1)));
         Assert.True(error is ImageLimitExceededException, $"{id} {cap} {at - 1}: {error?.GetType().Name ?? "decoded"}");
+    }
+
+    // Raised limits let the size through, but no array holds the superblock-aligned luma plane.
+    [Fact]
+    public void An_AV1_plane_that_no_array_holds_is_a_limit()
+    {
+        var sequence = new SequenceHeader();
+        static FrameHeader Frame(int width, int height) =>
+            new()
+            {
+                UpscaledWidth = width,
+                FrameHeight = height,
+                MiCols = (width + 3) / 4,
+                MiRows = (height + 3) / 4,
+            };
+
+        Av1Decoder.CheckPlane(sequence, Frame(46_272, 46_336));
+        Assert.Throws<ImageLimitExceededException>(() => Av1Decoder.CheckPlane(sequence, Frame(46_336, 46_345)));
+        Assert.Throws<ImageLimitExceededException>(() => Av1Decoder.CheckPlane(sequence, Frame(50_000, 50_000)));
     }
 
     private static List<Av1DecodedFrame> DecodeStream(List<byte[]> units, DecodeLimits? limits)

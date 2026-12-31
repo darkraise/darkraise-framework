@@ -705,8 +705,9 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
                     }
                     else if (inner == JxlBoxes.Xml && xmp is null)
                     {
-                        xmp = Inflate(source, box, limits, limits.MaxMetadataBytes - kept);
-                        Keep(box, xmp.Length, limits, ref kept);
+                        byte[] packet = Inflate(source, box, limits, limits.MaxMetadataBytes - kept);
+                        Keep(box, packet.Length, limits, ref kept);
+                        xmp = packet.Length > 0 ? packet : null;
                     }
 
                     break;
