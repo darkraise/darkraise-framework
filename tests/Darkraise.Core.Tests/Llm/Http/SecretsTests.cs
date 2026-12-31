@@ -46,6 +46,24 @@ public sealed class SecretsTests
         Assert.DoesNotContain("sk", error.Body);
     }
 
+    // The body ends inside the key: because the provider sent no more, or because no more of it is read. In the second case the
+    // keys before it were replaced by less than they were, so that the end moves into what is kept.
+    [Theory]
+    [InlineData("the key ", 1, "sk-test/9f+7")]
+    [InlineData("the key ", 1, @"sk-test\/9f\u002B7Qx\u003")]
+    [InlineData("the key ", 1, @"sk-test\")]
+    [InlineData("the keys: ", 6000, "")]
+    public async Task A_body_that_ends_inside_the_key_leaves_no_part_of_it(string start, int times, string end)
+    {
+        var whole = end.Length > 0 ? start : string.Concat(Enumerable.Repeat($"{start}{Key} ", times));
+        using var client = new TestClient(new ScriptedProvider().Answer(400, new StringContent(whole + end)));
+
+        var error = (await client.Chat.CompleteAsync(TestClient.Request(), default)).Error!;
+
+        Assert.StartsWith(start, error.Body);
+        Assert.DoesNotContain("sk-", error.Body);
+    }
+
     [Theory]
     [InlineData("event: error\ndata: {\"error\":{\"message\":\"key " + Key + "\"}}\n\n")]
     [InlineData("data: {\"" + Key + "\":1,\"" + Key + "\":2}\n\n")]

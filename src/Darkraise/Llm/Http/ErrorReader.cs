@@ -19,6 +19,17 @@ internal sealed class ErrorReader(string apiKey)
     private const int EscapedCharLength = 6;
     private const int MaxRequestIdLength = 200;
 
+    // Fewer characters of the key are no secret, and words can end with them.
+    private const int MinKeyStartLength = 4;
+
+    // Ollama gives no code: its errors are nothing but a text.
+    private static readonly string[] ContextTexts =
+    [
+        "longer than the context length",
+        "exceeds the context length",
+        "exceeds maximum context length",
+    ];
+
     private static readonly FrozenDictionary<string, LlmErrorKind> Kinds = new Dictionary<string, LlmErrorKind>
     {
         ["billing_error"] = LlmErrorKind.Billing,
@@ -172,7 +183,47 @@ internal sealed class ErrorReader(string apiKey)
         return new Regex(pattern.ToString(), RegexOptions.CultureInvariant);
     }
 
-    private string? Clean(string? text) => Cut(Redact(Cut(text, BytesToRead)), MaxBodyBytes);
+    private string? Clean(string? text) => Cut(WithoutKeyStart(Redact(Cut(text, BytesToRead))), MaxBodyBytes);
+
+    // The text can end inside the key: where the provider broke off, or where no more of it was read.
+    private string? WithoutKeyStart(string? text)
+    {
+        if (text is null)
+            return null;
+        for (var start = Math.Max(0, text.Length - EscapedCharLength * apiKey.Length); start < text.Length; start++)
+        {
+            if (IsKeyStart(text.AsSpan(start)))
+                return text[..start];
+        }
+        return text;
+    }
+
+    private bool IsKeyStart(ReadOnlySpan<char> rest)
+    {
+        for (var i = 0; i < apiKey.Length; i++)
+        {
+            var isEscape = rest is ['\\', 'u', ..];
+            // Also in the middle of an escape.
+            if (rest is [] or ['\\'] || (isEscape && rest.Length < EscapedCharLength))
+                return i >= MinKeyStartLength;
+            if (isEscape)
+            {
+                if (
+                    !int.TryParse(rest[2..EscapedCharLength], NumberStyles.AllowHexSpecifier, null, out var code)
+                    || code != apiKey[i]
+                )
+                    return false;
+                rest = rest[EscapedCharLength..];
+                continue;
+            }
+            if (rest.Length > 1 && rest[0] == '\\' && rest[1] == apiKey[i])
+                rest = rest[1..];
+            if (rest[0] != apiKey[i])
+                return false;
+            rest = rest[1..];
+        }
+        return false;
+    }
 
     private static string? Cut(string? text, int length)
     {
