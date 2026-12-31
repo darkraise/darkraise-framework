@@ -10,17 +10,40 @@ internal struct MarginSet
     private float _positive;
     private float _negative;
 
-    internal static MarginSet Of(float margin)
+    // The highest margin of the user agent's that quirks mode drops at the edges of the body and of a table cell.
+    private float _quirky;
+    private bool _dropsQuirky;
+
+    internal static MarginSet Above(LayoutBox box)
     {
         var set = default(MarginSet);
-        set.Add(margin);
+        set.Add(box.Margin.Top, box.HasQuirkyTop);
         return set;
     }
 
-    internal readonly float Value => _positive + _negative;
-
-    internal void Add(float margin)
+    internal static MarginSet Below(LayoutBox box)
     {
+        var set = default(MarginSet);
+        set.Add(box.Margin.Bottom, box.HasQuirkyBottom);
+        return set;
+    }
+
+    internal readonly float Value => Math.Max(_positive, _quirky) + _negative;
+
+    // At the end of the content of a box: without the margins it drops there.
+    internal readonly float ValueAtEndOf(LayoutBox box) => box.DropsQuirkyMargins ? _positive + _negative : Value;
+
+    // From here to the first thing that ends the set, quirky margins count nothing.
+    internal MarginSet AtStartOf(LayoutBox box) => this with { _dropsQuirky = _dropsQuirky || box.DropsQuirkyMargins };
+
+    internal void Add(float margin, bool isQuirky = false)
+    {
+        if (isQuirky && margin > 0)
+        {
+            if (!_dropsQuirky)
+                _quirky = Math.Max(_quirky, margin);
+            return;
+        }
         _positive = Math.Max(_positive, margin);
         _negative = Math.Min(_negative, margin);
     }
@@ -29,6 +52,8 @@ internal struct MarginSet
     {
         _positive = Math.Max(_positive, other._positive);
         _negative = Math.Min(_negative, other._negative);
+        if (!_dropsQuirky)
+            _quirky = Math.Max(_quirky, other._quirky);
     }
 }
 
@@ -62,7 +87,16 @@ internal static class BlockLayout
     {
         internal float Used;
         internal float? Definite;
+
+        // The height that percentages of the content are of.
+        internal float? Basis;
+
+        // What the box is as high as at least, with its margins (FillsViewport).
+        internal float FilledHeight;
         internal float? SpecifiedHeight;
+
+        // Whether the box has a height, also a table, whose height is only the least it has.
+        internal bool AsksForHeight;
         internal float? RatioHeight;
         internal float MinHeight;
         internal float MaxHeight;
@@ -117,6 +151,9 @@ internal static class BlockLayout
         )
             return margins;
         (box.IsSettled, box.LaidOutPass) = (false, context.Pass);
+        if (box.IsColumnFlow && contentWidth is null)
+            return ColumnLayout.Layout(box, cbWidth, cbHeight, context);
+        box.DropSlices(context);
         context.BoxLayouts++;
         context.Step(StepsPerLayout);
         Sizing sizing = Size(
@@ -133,9 +170,11 @@ internal static class BlockLayout
         );
         if (box.Legend is { } legend)
             PlaceLegend(box, legend, ref sizing, context);
+        if (box.HasColumns)
+            ColumnLayout.Limit(box, sizing.SpecifiedHeight, sizing.MaxHeight);
         FloatSpace? around = context.Floats;
         FloatSpace.Level? level = around is null && !box.HoldsFloats ? null : FloatLayout.Enter(box, cbWidth, sizing, context);
-        var top = MarginSet.Of(box.Margin.Top);
+        MarginSet top = MarginSet.Above(box).AtStartOf(box);
         MarginSet pending = default;
         float content;
         bool through;
@@ -144,7 +183,7 @@ internal static class BlockLayout
             content = InlineLayout.Layout(
                 box,
                 sizing.Used,
-                sizing.Definite ?? (box.IsAnonymous ? cbHeight : null),
+                sizing.Basis ?? (box.IsAnonymous ? cbHeight : null),
                 sizing.CanCollapseTop,
                 ref top,
                 out through,
@@ -152,6 +191,8 @@ internal static class BlockLayout
                 level,
                 context
             );
+            if (!box.IsAnonymous && box.Style.Keyword(BoxStyles.TextBoxTrim) != "none")
+                content = TrimText(box, content, context);
         }
         else if (box.Part == TablePart.Table && box.Table is not null)
         {
@@ -159,6 +200,7 @@ internal static class BlockLayout
                 box,
                 sizing.Used,
                 sizing.SpecifiedHeight,
+                sizing.AsksForHeight,
                 Math.Max(sizing.MinHeight, sizing.RatioHeight ?? 0),
                 context
             );
@@ -177,12 +219,12 @@ internal static class BlockLayout
             through = false;
         }
         else if (level is not null)
-            content = FloatLayout.LayoutChildren(level, sizing.Used, sizing.Definite, out through, out pending, context);
+            content = FloatLayout.LayoutChildren(level, sizing.Used, sizing.Basis, out through, out pending, context);
         else
             content = LayoutChildren(
                 box,
                 sizing.Used,
-                sizing.Definite,
+                sizing.Basis,
                 sizing.CanCollapseTop,
                 ref top,
                 out through,
@@ -191,6 +233,8 @@ internal static class BlockLayout
             );
         if (level is { IsRoot: true })
             FloatLayout.EndRoot(level, ref content, ref pending);
+        if (sizing.FilledHeight > 0)
+            Fill(ref sizing, box, top, pending, level);
         margins = Finish(box, in sizing, content, through, top, pending, context);
         if (level is { IsRoot: false })
             level.Space.Close(level, margins);
@@ -210,6 +254,39 @@ internal static class BlockLayout
                 in margins
             );
         return margins;
+    }
+
+    // text-box-trim (CSS Inline 3 §5.1): the box starts and ends at an edge of the letters in its first and last line instead of
+    // at those of the lines. Of a box that holds blocks nothing is trimmed.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static float TrimText(LayoutBox box, float content, LayoutContext context)
+    {
+        if (box.Lines is not { Count: > 0 } lines || lines[0].Block is not null || lines[^1].Block is not null)
+            return content;
+        ComputedStyle style = box.Style;
+        FontInfo font = context.FontOf(style);
+        string trim = style.Keyword(BoxStyles.TextBoxTrim);
+        (string over, string under) = style.Get(BoxStyles.TextBoxEdge) is CssValueList { Items: [CssKeyword a, CssKeyword b] }
+            ? (a.Name, b.Name)
+            : ("text", "text");
+        float above =
+            trim == "trim-end"
+                ? 0
+                : lines[0].Baseline
+                    - lines[0].Top
+                    - over switch
+                    {
+                        "cap" => style.Snap(font.Metrics.CapHeight),
+                        "ex" => style.Snap(font.Metrics.XHeight),
+                        _ => font.Ascent,
+                    };
+        float below =
+            trim == "trim-start"
+                ? 0
+                : lines[^1].Top + lines[^1].Height - lines[^1].Baseline - (under == "text" ? font.Descent : 0);
+        if (above != 0)
+            TableLayout.ShiftContent(box, -above);
+        return Math.Max(0, content - above - below);
     }
 
     // The border-box width a formatting context root takes in the room beside floats.
@@ -329,18 +406,20 @@ internal static class BlockLayout
             anonymous ? (box.HidesContent ? 0 : null)
             : ofContent ? null
             : style.LengthOrNull(BoxStyles.Height, cbHeight);
-        if (specifiedHeight is { } h && borderBox)
+        // A cell's height in quirks mode is that of its border box.
+        if (specifiedHeight is { } h && (borderBox || context.IsQuirky && box.Part == TablePart.Cell))
             specifiedHeight = Math.Max(0, h - bpHeight);
         specifiedHeight = contentHeight ?? replacedHeight ?? specifiedHeight;
         float? ratioHeight =
             specifiedHeight is null && !ofContent && ratio is { } r ? style.Transfer(used, 1 / r, bpHeight, bpWidth) : null;
-        // The auto rows of a grid stretch into its min-height, which makes that part of its content's height.
+        // The auto rows of a grid stretch into its min-height, which makes that part of its content's height. A cell has no
+        // least or most height in Chrome.
         float minHeight =
-            anonymous || ofContent && !box.IsGridContainer
+            anonymous || box.Part == TablePart.Cell || ofContent && !box.IsGridContainer
                 ? 0
                 : Math.Max(0, Adjust(style.LengthOrNull(BoxStyles.MinHeight, cbHeight), borderBox, bpHeight) ?? 0);
         float maxHeight =
-            anonymous || ofContent
+            anonymous || box.Part == TablePart.Cell || ofContent
                 ? float.PositiveInfinity
                 : Adjust(style.LengthOrNull(BoxStyles.MaxHeight, cbHeight), borderBox, bpHeight) ?? float.PositiveInfinity;
         if (specifiedHeight is null && box.ContainsHeight())
@@ -352,6 +431,7 @@ internal static class BlockLayout
             else if (HoldsContent(box))
                 ratioHeight = Math.Max(ratioHeight.Value, empty);
         }
+        bool asksForHeight = specifiedHeight is not null;
         // A table's and a cell's height is a minimum (CSS 2.1 §17.5.3).
         if (box.Part is TablePart.Table or TablePart.Cell && contentHeight is null && specifiedHeight is { } least)
         {
@@ -378,7 +458,13 @@ internal static class BlockLayout
         {
             Used = used,
             Definite = definite,
+            Basis = definite ?? (context.IsQuirky ? QuirkyBasis(box, cbHeight, bpHeight, context) : null),
+            FilledHeight =
+                context.IsQuirky && specifiedHeight is null && !ofContent && FillsViewport(box)
+                    ? FilledBy(box, cbHeight, context) - bpHeight
+                    : 0,
             SpecifiedHeight = specifiedHeight,
+            AsksForHeight = asksForHeight,
             RatioHeight = ratioHeight,
             MinHeight = minHeight,
             MaxHeight = maxHeight,
@@ -390,6 +476,46 @@ internal static class BlockLayout
             CanCollapseTop = !root && border.Top == 0 && padding.Top == 0,
             CanCollapseBottom = !root && border.Bottom == 0 && padding.Bottom == 0,
         };
+    }
+
+    // In quirks mode the html and the body element are as high as the viewport at least, less the margins around them.
+    private static bool FillsViewport(LayoutBox box) =>
+        box is { Element.LocalName: "html" or "body", IsOutOfFlow: false, IsFloat: false } && !box.Style.OriginallyInline;
+
+    private static float FilledBy(LayoutBox box, float? cbHeight, LayoutContext context) =>
+        box.Element!.LocalName == "body" && cbHeight is { } room ? room : context.ViewportHeight;
+
+    // Its margins are those that its first and last children gave it as well.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Fill(ref Sizing sizing, LayoutBox box, MarginSet top, MarginSet pending, FloatSpace.Level? level)
+    {
+        MarginSet bottom = MarginSet.Below(box);
+        if (sizing.CanCollapseBottom)
+            bottom.Add(pending);
+        float above = level is { Top: { } own, Parent: { } parent } ? own - parent.Box.ContentTop : top.Value;
+        sizing.MinHeight = Math.Max(sizing.MinHeight, sizing.FilledHeight - above - bottom.Value);
+    }
+
+    // And a percentage height is one of the first box around it that has a height, an automatic one passed over; no cell is.
+    private static float? QuirkyBasis(LayoutBox box, float? cbHeight, float bpHeight, LayoutContext context)
+    {
+        if (
+            box.IsAnonymous
+            || box.IsOutOfFlow
+            || box.HasItems
+            || box.Part != TablePart.None
+            || !box.Style.IsAuto(BoxStyles.Height)
+        )
+            return null;
+        if (!FillsViewport(box))
+            return cbHeight;
+        return Math.Max(
+            0,
+            FilledBy(box, cbHeight, context)
+                - box.Style.Margin(0, 0).GetValueOrDefault()
+                - box.Style.Margin(2, 0).GetValueOrDefault()
+                - bpHeight
+        );
     }
 
     // The content width an aspect ratio gives an auto or keyword width from a definite height, the given one or the style's;
@@ -407,7 +533,9 @@ internal static class BlockLayout
     {
         ComputedStyle style = box.Style;
         contentHeight ??= Adjust(style.LengthOrNull(BoxStyles.Height, cbHeight), style.IsBorderBox(), bpHeight);
-        bool auto = style.IsAuto(BoxStyles.Width) || (cbWidth is null && style.HasPercent(BoxStyles.Width));
+        bool auto =
+            style.LengthOrNull(BoxStyles.Width, cbWidth) is null && style.IsAuto(BoxStyles.Width)
+            || (cbWidth is null && style.HasPercent(BoxStyles.Width));
         if (style.Ratio() is not { } ratio || !auto || contentHeight is not { } height)
             return null;
         float width = style.Transfer(ClampHeight(style, height, cbHeight, bpHeight), ratio, bpWidth, bpHeight);
@@ -474,6 +602,7 @@ internal static class BlockLayout
         sizing.MinHeight = Math.Max(0, sizing.MinHeight - extra);
         sizing.MaxHeight = Math.Max(0, sizing.MaxHeight - extra);
         box.DefiniteHeight = sizing.Definite = box.LessLegend(sizing.Definite);
+        sizing.Basis = sizing.Definite ?? sizing.Basis;
         sizing.CanCollapseTop = false;
     }
 
@@ -495,11 +624,16 @@ internal static class BlockLayout
             content = Math.Max(content, context.FontOf(box.Style).LineHeight);
             through = false;
         }
-        float extent = content + pending.Value;
+        float after = pending.ValueAtEndOf(box);
+        float extent = content + after;
         if (box.ContainsHeight())
-            (content, pending) = (box.IsGridContainer ? GridLayout.EmptyHeight(box, box.ContentWidth, context) : 0, default);
+            (content, after, pending) = (
+                box.IsGridContainer ? GridLayout.EmptyHeight(box, box.ContentWidth, context) : 0,
+                0,
+                default
+            );
         through &= box.Replaced == ReplacedKind.None;
-        float inner = sizing.CanCollapseBottom ? content : content + pending.Value;
+        float inner = sizing.CanCollapseBottom ? content : content + after;
         box.ContentExtent = inner;
         float? specifiedHeight = sizing.SpecifiedHeight;
         float height =
@@ -521,12 +655,12 @@ internal static class BlockLayout
         float clamped = Math.Max(least, Math.Min(height, most));
         box.Height = clamped + sizing.BpHeight;
 
-        var bottom = MarginSet.Of(box.Margin.Bottom);
+        MarginSet bottom = MarginSet.Below(box);
         bool autoHeight = specifiedHeight is null && sizing.RatioHeight is null && clamped == content;
         // Bottom margins of the last children collapse with the box's own, or stay inside it.
         if (sizing.CanCollapseBottom && autoHeight)
             bottom.Add(pending);
-        else if (autoHeight && pending.Value != 0)
+        else if (autoHeight && after != 0)
         {
             clamped = Math.Max(sizing.MinHeight, Math.Min(inner, sizing.MaxHeight));
             box.Height = clamped + sizing.BpHeight;
@@ -585,7 +719,7 @@ internal static class BlockLayout
     {
         float contentTop = box.ContentTop;
         float cursor = contentTop;
-        pending = default;
+        pending = default(MarginSet).AtStartOf(box);
         bool atStart = true;
         allThrough = true;
         foreach (LayoutBox child in box.Children)
@@ -695,7 +829,8 @@ internal static class BlockLayout
             return null;
         // In Chrome a table whose width is max-content takes no account of its percentage columns.
         bool isPlain =
-            property != BoxStyles.MinWidth && property != BoxStyles.MaxWidth && box.Style.Keyword(property) == "max-content";
+            box.Style.Keyword(BoxStyles.Width) == "max-content"
+            || property == BoxStyles.FlexBasis && box.Style.Keyword(property) == "max-content";
         (float min, float max) =
             isPlain && box.Table is not null
                 ? TableLayout.Intrinsic(box, context, countsPercents: false)
@@ -714,13 +849,15 @@ internal static class BlockLayout
     internal static bool EstablishesFormattingContext(LayoutBox box)
     {
         if (box.IsAnonymous)
-            return box.HidesContent;
+            return box.HidesContent || box.IsColumnFlow;
         ComputedStyle style = box.Style;
         return box.IsScrollContainer
+            || box.HasColumns
             || box.FitsContent
             || IsFieldset(box)
             || style.BlockAlignment() is not null
-            || box.ContainsWidth()
+            || box.IsQueryContainer()
+            || box.ContainsLayoutOrPaint()
             || style.Keyword(BoxStyles.Display)
                 is "flow-root"
                     or "flex"
@@ -739,7 +876,8 @@ internal static class BlockLayout
 
     // Whether a percentage of the box's height, which a definite height changes, sizes or moves something in it: the height, min-height
     // or max-height of a box it is the containing block of (a child, or one inside its inline boxes and anonymous blocks), a
-    // column item's flex basis, a grid's row or the gap between rows. A column's height makes those of its items definite too.
+    // column item's flex basis, a grid's row, the gap between rows or what the columns of a flow take. A column's height makes
+    // those of its items definite too.
     internal static bool HoldsPercentHeight(LayoutBox box)
     {
         bool column = box.IsFlexContainer && box.Style.Keyword(BoxStyles.FlexDirection) is "column" or "column-reverse";
@@ -749,12 +887,14 @@ internal static class BlockLayout
             return true;
         foreach (LayoutBox child in box.Children)
         {
+            if (child.IsColumnFlow)
+                return true;
             if (child is { IsAnonymous: false, IsOutOfFlow: false, Element: not null } && child.Style.HasPercentShift())
                 return true;
             if (
                 child.Kind is BoxKind.Block or BoxKind.Atomic
                 && !child.IsAnonymous
-                && (child.Style.HasPercentHeight() || (column && child.Style.HasPercent(BoxStyles.FlexBasis)))
+                && (child.Style.HasPercentHeight() || (column && child.Style.IsPartOfHeight(BoxStyles.FlexBasis)))
             )
                 return true;
             if (
@@ -829,6 +969,8 @@ internal static class BlockLayout
             return box.Item!.MeasuredBaseline;
         if (box.Replaced != ReplacedKind.None)
             return ReplacedLayout.BlockBaseline(box, first: true, context);
+        if (box.HidesBaseline())
+            return null;
         float? baseline = box.HasContainerBaseline ? box.ContainerBaseline : FirstLineBaseline(box, context);
         return box.IsScrollContainer && baseline is { } inside ? Math.Max(0, Math.Min(inside, box.Height)) : baseline;
     }
@@ -860,6 +1002,8 @@ internal static class BlockLayout
     {
         if (box.Replaced != ReplacedKind.None)
             return ReplacedLayout.BlockBaseline(box, first: false, context);
+        if (box.HidesBaseline())
+            return null;
         if (box.HasContainerBaseline)
             return FirstBaseline(box, context);
         if (box.ChildrenInline)
@@ -887,7 +1031,7 @@ internal static class BlockLayout
 
     // What a block in the box gives it.
     private static float? LastBaselineOf(LayoutBox block, LayoutBox holder, LayoutContext context) =>
-        block.Part == TablePart.Table ? null
+        block.Part == TablePart.Table || block.HidesContent ? null
         : block.IsScrollContainer && !block.HasItems ? holder.FlowY(block) + block.Height + block.Margin.Bottom
         : LastBaseline(block, context) is { } baseline ? holder.FlowY(block) + baseline
         : null;
@@ -926,6 +1070,8 @@ internal static class BlockLayout
             fixedWidth = Adjust(style.LengthOrNull(BoxStyles.Width, null), borderBox, bp);
             keywordWidths = KeywordWidths(box, BoxStyles.Width, context);
         }
+        if (box.Replaced == ReplacedKind.MarkerSymbol)
+            edges = ListMarkers.InsideSymbolMargins(box).Horizontal;
         (float min, float max) =
             box.Replaced != ReplacedKind.None ? ReplacedIntrinsic(box, context)
             // A table is never narrower than its min-content width.
@@ -1008,7 +1154,10 @@ internal static class BlockLayout
         box.Table is null ? ContentIntrinsic(box, context) : TableLayout.Intrinsic(box, context, countsPercents: true);
 
     // The min-content and max-content widths of a box's content box.
-    internal static (float Min, float Max) ContentIntrinsic(LayoutBox box, LayoutContext context)
+    internal static (float Min, float Max) ContentIntrinsic(LayoutBox box, LayoutContext context) =>
+        box.IsColumnFlow ? ColumnLayout.Intrinsic(box.Style, PlainIntrinsic(box, context)) : PlainIntrinsic(box, context);
+
+    private static (float Min, float Max) PlainIntrinsic(LayoutBox box, LayoutContext context)
     {
         if (box.Replaced != ReplacedKind.None)
             return Same(ReplacedWidth(box, BoxStyles.Width, context));

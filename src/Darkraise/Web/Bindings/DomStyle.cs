@@ -204,12 +204,12 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement 
     }
 
     // A later declaration of a property takes the place at the end; an important one is only replaced by another.
-    private static List<Entry> Parse(string text)
+    private List<Entry> Parse(string text)
     {
         var last = new Dictionary<string, (Entry Entry, int Order)>(StringComparer.Ordinal);
         int order = 0;
         foreach (CssDeclaration declaration in CssParser.ParseDeclarationList(text, CssLimits.Default, default))
-        foreach (Entry entry in Read(declaration.Name, declaration.Value, declaration.Important))
+        foreach (Entry entry in Read(declaration.Name, declaration.Value, declaration.Important, IsQuirky))
             if (entry.Important || !last.TryGetValue(entry.Name, out var earlier) || !earlier.Entry.Important)
                 last[entry.Name] = (entry, order++);
         Heap.Step(order);
@@ -284,7 +284,7 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement 
         List<CssComponentValue> value = Trimmed(CssDeclarationParser.Components(text));
         if (!IsValue(value, nested: false))
             return;
-        List<Entry> set = Read(name, value, important);
+        List<Entry> set = Read(name, value, important, IsQuirky);
         if (set.Count == 0)
         {
             string shown = RuntimeIssues.Cut(name);
@@ -407,10 +407,15 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement 
         text.Append(name).Append(": ").Append(value).Append(important ? " !important;" : ";");
     }
 
+    // Whether lengths may leave out their unit and colours their #.
+    private bool IsQuirky => element.OwnerDocument is { IsQuirksMode: true };
+
     // The declarations a name and value stand for, none for a name or value the subset has not.
-    private static List<Entry> Read(string name, IReadOnlyList<CssComponentValue> value, bool important)
+    private static List<Entry> Read(string name, IReadOnlyList<CssComponentValue> value, bool important, bool isQuirky)
     {
         CssParsedDeclaration parsed = CssDeclarationParser.Parse(name, value);
+        if (isQuirky && parsed.Status == CssDeclarationStatus.Invalid && QuirkyValues.Read(name, value) is { } quirky)
+            parsed = CssDeclarationParser.Parse(name, quirky);
         switch (parsed.Status)
         {
             case CssDeclarationStatus.Valid:

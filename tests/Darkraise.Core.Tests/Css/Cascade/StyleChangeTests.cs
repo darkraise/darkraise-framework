@@ -11,7 +11,20 @@ namespace Darkraise.Tests.Css.Cascade;
 public sealed class StyleChangeTests
 {
     private static readonly string[] Names = ["a", "b", "c", "d"];
-    private static readonly string[] Types = ["div", "p", "span", "ul", "li", "fieldset", "linearGradient"];
+    private static readonly string[] Types =
+    [
+        "div",
+        "p",
+        "span",
+        "ul",
+        "li",
+        "fieldset",
+        "linearGradient",
+        "table",
+        "tr",
+        "td",
+        "a",
+    ];
 
     private static readonly string[] Declarations =
     [
@@ -35,15 +48,41 @@ public sealed class StyleChangeTests
         "color-scheme: dark",
         "width: 10cqw",
         "container: box / inline-size",
+        "line-height: 2lh",
+        "height: 1rlh",
+        "--w: 2em",
+        "--w: inherit",
+        "width: var(--w)",
+        "column-rule-width: thin; column-rule-style: solid",
+        "margin-top: 0",
         "",
+    ];
+
+    private static readonly string[] Hints =
+    [
+        "bgcolor",
+        "text",
+        "link",
+        "border",
+        "bordercolor",
+        "rules",
+        "cellpadding",
+        "cellspacing",
+        "frame",
+        "align",
+        "valign",
+        "nowrap",
+        "href",
+        "height",
     ];
 
     private static string Pick(Random random, string[] from) => from[random.Next(from.Length)];
 
     private static string Simple(Random random, int depth) =>
-        random.Next(depth > 1 ? 10 : 28) switch
+        random.Next(depth > 1 ? 10 : 31) switch
         {
-            < 4 => "." + Pick(random, Names),
+            < 3 => "." + Pick(random, Names),
+            3 => "." + Pick(random, Names).ToUpperInvariant(),
             4 => "#" + Pick(random, Names),
             5 => "[data-k]",
             6 => "[data-k=" + Pick(random, Names) + "]",
@@ -64,6 +103,7 @@ public sealed class StyleChangeTests
             21 => ":nth-child(even of :not(" + Compound(random, 2) + "))",
             22 => ":active",
             23 => Pick(random, ["[class~=a]", "[id^=b]", "[class$=c i]", "[class]", ":root", ":target", ":enabled"]),
+            24 => Pick(random, [":lang(en)", ":lang(fr)", ":dir(rtl)", ":host", ":host(.a)"]),
             _ => ":has(" + Pick(random, ["", "", "> ", "+ ", "~ "]) + Complex(random, 2) + ")",
         };
 
@@ -86,7 +126,7 @@ public sealed class StyleChangeTests
 
     private static string Sheet(Random random)
     {
-        string sheet = "html { --u: green }";
+        string sheet = "html { --u: green } @property --w { syntax: '<length>'; inherits: false; initial-value: 1px }";
         for (int i = random.Next(2, 12); i > 0; i--)
         {
             string rule = Complex(random, 0) + (random.Next(8) == 0 ? "::before" : "") + " { " + Pick(random, Declarations);
@@ -139,8 +179,18 @@ public sealed class StyleChangeTests
 
     private static void Change(HtmlElement element, Random random)
     {
-        switch (random.Next(9))
+        switch (random.Next(11))
         {
+            case 9:
+                element.SetAttribute(Pick(random, ["lang", "dir"]), Pick(random, ["en", "fr", "rtl", "ltr"]));
+                break;
+            case 10:
+                string hint = Pick(random, Hints);
+                if (random.Next(3) == 0)
+                    element.RemoveAttribute(hint);
+                else
+                    element.SetAttribute(hint, Pick(random, ["1", "3", "red", "blue", "all", "rows", "center", "", "#"]));
+                break;
             case 8:
                 if (random.Next(2) == 0)
                     element.SetAttribute("disabled", "");
@@ -166,7 +216,12 @@ public sealed class StyleChangeTests
                 element.RemoveAttribute(Pick(random, ["checked", "hidden", "style"]));
                 break;
             default:
-                element.SetAttribute("class", Pick(random, Names) + " " + Pick(random, Names));
+                element.SetAttribute(
+                    "class",
+                    Pick(random, Names)
+                        + " "
+                        + (random.Next(4) == 0 ? Pick(random, Names).ToUpperInvariant() : Pick(random, Names))
+                );
                 break;
         }
     }
@@ -200,7 +255,7 @@ public sealed class StyleChangeTests
                 engine.SetFocused(at, visible: true);
                 break;
             case 7:
-                Change(random.Next(3) == 0 ? body : document.DocumentElement!, random);
+                Change(random.Next(3) > 0 ? body : document.DocumentElement!, random);
                 break;
             default:
                 Change(at, random);
@@ -221,6 +276,8 @@ public sealed class StyleChangeTests
                         return CssProperties
                             .Longhands.Select(p => $"{name} {p.Name}={style.GetPropertyValue(p.Name)}")
                             .Append($"{name} --u={style.GetPropertyValue("--u")} --v={style.GetPropertyValue("--v")}")
+                            .Append($"{name} --w={style.GetPropertyValue("--w")}")
+                            .Append($"{name} own margins {style.HasOwnMarginTop} {style.HasOwnMarginBottom}")
                             .Append($"{name}::before {before.GetPropertyValue("color")} {before.GetPropertyValue("width")}");
                     }
                 ),
@@ -231,7 +288,9 @@ public sealed class StyleChangeTests
     {
         var random = new Random(seed);
         string sheet = Sheet(random);
-        HtmlDocument document = HtmlDocument.Parse($"<style>{sheet}</style><body></body>");
+        HtmlDocument document = HtmlDocument.Parse(
+            $"{(seed % 4 == 0 ? "" : "<!DOCTYPE html>")}<style>{sheet}</style><body></body>"
+        );
         HtmlElement body = document.QuerySelector("body")!;
         for (int i = 0; i < 4; i++)
             body.AppendChild(Tree(document, random, random.Next(1, 8)));
@@ -259,6 +318,44 @@ public sealed class StyleChangeTests
         int seeds = int.TryParse(Environment.GetEnvironmentVariable("DARKRAISE_STYLE_SEEDS"), out int asked) ? asked : 150;
         for (int seed = 0; seed < seeds; seed++)
             Assert.Null(Compare(seed));
+    }
+
+    // Where the columns of a box break is where its content lies.
+    [Theory]
+    [InlineData("break-inside: avoid", true)]
+    [InlineData("break-before: column", true)]
+    [InlineData("orphans: 4", true)]
+    [InlineData("color: red", false)]
+    public void What_a_break_depends_on_asks_for_a_layout(string declaration, bool isLayout)
+    {
+        HtmlDocument document = HtmlDocument.Parse("<!DOCTYPE html><p id=at>x</p>");
+        using var engine = new StyleEngine(document, CssMedia.Default, loadSheet: null, observe: true);
+        engine.Update();
+        int before = engine.Versions.Layout;
+        document.GetElementById("at")!.SetAttribute("style", declaration);
+        engine.Update();
+        Assert.Equal(isLayout, engine.Versions.Layout != before);
+    }
+
+    // An img in a picture has the sides of the source it shows, so that one that comes, goes or changes gives it others.
+    [Fact]
+    public void A_source_gives_its_picture_other_sides()
+    {
+        HtmlDocument document = HtmlDocument.Parse("<!DOCTYPE html><picture><source width=5><img id=at width=7></picture>");
+        using var engine = new StyleEngine(document, CssMedia.Default, loadSheet: null, observe: true)
+        {
+            SourceShown = image => image.ParentElement!.QuerySelector("source"),
+        };
+        HtmlElement image = document.GetElementById("at")!;
+        HtmlElement source = document.QuerySelector("source")!;
+        string Width() => engine.GetComputedStyle(image).GetPropertyValue("width");
+        Assert.Equal("5px", Width());
+        source.SetAttribute("width", "9");
+        Assert.Equal("9px", Width());
+        source.ParentNode!.RemoveChild(source);
+        Assert.Equal("7px", Width());
+        image.ParentNode!.InsertBefore(source, image);
+        Assert.Equal("9px", Width());
     }
 
     // What was noted at an element that then went is asked for where it was.

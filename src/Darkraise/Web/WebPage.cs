@@ -603,6 +603,7 @@ public sealed partial class WebPage : IDisposable
             IsReadable = load.IsReadable,
             ModuleNamed = (link, href) => PreloadModule(load, link, href),
             DocumentBase = () => load.Identity.BaseSource,
+            SourceShown = _options.Network is null ? null : image => ImageCandidates.SidesOf(image, Media),
         };
         SetMotion(load);
         load.Images = new WebImageStore(
@@ -841,6 +842,7 @@ public sealed partial class WebPage : IDisposable
                 ReportClassification.UnsupportedElements.Contains(name)
                 && (name != "audio" || element.HasAttribute("controls"))
                 && !(HasNetwork && IsFrame(element))
+                && (name != "object" || ReplacedLayout.KindOf(element, scripting: true) == ReplacedKind.Embedded)
             )
             {
                 load.Add(location, PageIssueSeverity.NotShown, PageIssueKind.Html, ReportClassification.UnsupportedElement(name));

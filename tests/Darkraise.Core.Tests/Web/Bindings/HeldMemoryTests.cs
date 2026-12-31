@@ -72,6 +72,51 @@ public sealed class HeldMemoryTests
         Assert.InRange(rounds, 2, 5);
     }
 
+    // An object that a getter hands out each time takes what a script hangs on it; if only the getter knows it, nobody counts that.
+    [Fact]
+    public void What_hangs_on_an_object_that_the_page_shares_out_is_counted()
+    {
+        using NetworkPage page = Open(new ScriptLimits { TaskTimeout = TimeSpan.FromMinutes(1) });
+        page.Run(
+            """
+            var roots = { video: document.createElement('video'), form: document.createElement('form'),
+                input: document.createElement('input'), canvas: document.createElement('canvas'), window };
+            var found = [], known = new Set([window, roots]);
+            (function walk(from, path, depth) {
+                for (let owner = from; owner; owner = Object.getPrototypeOf(owner))
+                    for (const name of Object.getOwnPropertyNames(owner)) {
+                        if (name === 'found' || name === 'known' || name === 'roots' && depth > 0) continue;
+                        let value;
+                        try { value = from[name]; if (from[name] !== value) continue; } catch { continue; }
+                        if (typeof value !== 'object' && typeof value !== 'function' || value === null) continue;
+                        if (name === 'window' ? depth > 0 : known.has(value)) continue;
+                        known.add(value);
+                        const own = path + '[' + JSON.stringify(name) + ']';
+                        if (typeof value === 'object') found.push(own);
+                        if (depth < 3 && typeof value === 'object') walk(value, own, depth + 1);
+                    }
+            })(roots, 'roots', 0);
+            known = null;
+            """
+        );
+        ScriptEngine engine = page.View.Dom!.Engine;
+        string[] paths = page.Eval("found.join('|')").Split('|');
+        Assert.Contains(paths, path => path.Contains("navigator", StringComparison.Ordinal));
+
+        var lost = new List<string>();
+        foreach (string path in paths)
+        {
+            long before = engine.Realm.Heap.LiveBytes();
+            string hangs = page.Eval(
+                $"(() => {{ try {{ {path}.hung = new Uint8Array(1 << 20); return {path}.hung.length === 1 << 20; }} catch {{ return false; }} }})()"
+            );
+            if (hangs == "true" && engine.Realm.Heap.LiveBytes() - before < 1 << 20)
+                lost.Add(path);
+            engine.Evaluate($"delete {path}.hung");
+        }
+        Assert.Empty(lost);
+    }
+
     [Fact]
     public void Requests_for_data_addresses_wait_in_the_number_that_others_may()
     {

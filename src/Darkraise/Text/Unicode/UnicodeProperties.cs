@@ -36,7 +36,8 @@ internal static class UnicodeProperties
         + IndicCategories.Bytes
         + VowelConstraintTable.Bytes
         + ArabicShapingData.Bytes
-        + VerticalOrientationTable.Bytes;
+        + VerticalOrientationTable.Bytes
+        + BinaryPropertyData.Bytes;
 
     internal static GeneralCategory GetGeneralCategory(int codePoint) => (GeneralCategory)GeneralCategoryTable.Get(codePoint);
 

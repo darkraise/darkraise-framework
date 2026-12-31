@@ -7,7 +7,7 @@ namespace Darkraise.Tests.Layout.Block;
 [Trait("Category", "Webview")]
 public sealed class FieldsetDetailsLayoutTests
 {
-    private const string Sheet = "<style>*{font-size:16px;line-height:20px} body{margin:0}</style>";
+    private const string Sheet = "<!doctype html><style>*{font-size:16px;line-height:20px} body{margin:0}</style>";
 
     // A fieldset's first legend sits in its block-start border, shrink-to-fit: the border is centred on it when the
     // legend is taller, and it is centred in the border otherwise; the legend's top margin is dropped.
@@ -132,6 +132,24 @@ public sealed class FieldsetDetailsLayoutTests
     }
 
     // A fieldset is a formatting context: its content's margins stay inside it.
+    [Fact]
+    public void A_closed_details_element_that_is_a_table_shows_its_summary()
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            Sheet
+                + "<details id=c style='display:table;border-spacing:0'><summary id=s style='height:20px'>Sum</summary>"
+                + "<p id=p style='height:40px;margin:0'>x</p></details><div id=after style='height:5px'></div>"
+        );
+        Assert.Equal(20f, layout.BoxOf(document.GetElementById("c")!)!.Height);
+        Assert.False(ParentOf(layout.Root!, layout.BoxOf(document.GetElementById("s")!)!)!.HidesContent);
+        Assert.True(ParentOf(layout.Root!, layout.BoxOf(document.GetElementById("p")!)!)!.HidesContent);
+
+        static LayoutBox? ParentOf(LayoutBox around, LayoutBox box) =>
+            around.Children.Contains(box)
+                ? around
+                : around.Children.Select(child => ParentOf(child, box)).FirstOrDefault(found => found is not null);
+    }
+
     [Fact]
     public void A_fieldset_holds_its_contents_margins()
     {

@@ -90,11 +90,19 @@ internal sealed class LayoutContext
 
     internal float ViewportHeight { get; }
 
+    // The document is in quirks mode; and whether what stands on a line alone makes its height, as in limited-quirks mode too.
+    internal bool IsQuirky { get; init; }
+
+    internal bool HasQuirkyLines { get; init; }
+
     // The natural size of an image element's source, oriented; null while none is known.
     internal Func<HtmlElement, ImageSize?>? ImageSizes { get; init; }
 
     // The natural size of a background image, asked when the display list is built; null while none is known.
     internal Func<CssUrl, HtmlElement?, ImageSize?>? BackgroundSizes { get; init; }
+
+    // Whether the file of an object element could not be shown, which then shows its content.
+    internal Func<HtmlElement, bool>? IsBroken { get; init; }
 
     // What each form field shows (its value, checkedness and position), read when the display list is built; without
     // it a field paints its markup's checkedness and no value.
@@ -109,6 +117,24 @@ internal sealed class LayoutContext
     internal LayoutBudget Budget { get; init; } = new(meter: null);
 
     internal void Step(int count) => Budget.Step(count);
+
+    // How many flows of columns are being laid out around the current box.
+    internal int ColumnDepth { get; set; }
+
+    // How often a flow at each depth has been cut: that moves what was laid out in it, which then stands for no other layout.
+    private readonly List<int> _cuts = [0];
+
+    internal int Cuts => ColumnDepth < _cuts.Count ? _cuts[ColumnDepth] : 0;
+
+    internal void HasCut()
+    {
+        while (_cuts.Count <= ColumnDepth)
+            _cuts.Add(0);
+        _cuts[ColumnDepth]++;
+    }
+
+    // How many cells whose content may be laid out twice, for a percentage of their height, are being laid out around the box.
+    internal int FilledCells { get; set; }
 
     internal bool OverBudget => BoxLayouts > MaxBoxLayouts;
 
@@ -138,6 +164,13 @@ internal sealed class LayoutContext
     // The sizes images had as they were laid out, by which the next pass tells which of them moves something.
     internal Dictionary<HtmlElement, ImageSize?> AskedImages { get; private init; } = new(ReferenceEqualityComparer.Instance);
 
+    // The same for the pictures of content: url(), and for what became of the files of object elements.
+    internal Dictionary<(CssUrl Picture, HtmlElement? Origin), ImageSize?> AskedPictures { get; private init; } = [];
+
+    internal Dictionary<HtmlElement, bool> AskedBroken { get; private init; } = new(ReferenceEqualityComparer.Instance);
+
+    internal int AskedCount => AskedImages.Count + AskedPictures.Count + AskedBroken.Count;
+
     // A pass over boxes of an earlier one.
     internal static LayoutContext After(LayoutContext last, LayoutBudget budget) =>
         new(last.Measurer, last.Breaker, last.ViewportWidth, last.ViewportHeight)
@@ -145,11 +178,16 @@ internal sealed class LayoutContext
             Since = last.Since,
             Keeps = true,
             AskedImages = last.AskedImages,
+            AskedPictures = last.AskedPictures,
+            AskedBroken = last.AskedBroken,
             Budget = budget,
             ImageSizes = last.ImageSizes,
             MaxBoxLayouts = last.MaxBoxLayouts,
             Fields = last.Fields,
             BackgroundSizes = last.BackgroundSizes,
+            IsBroken = last.IsBroken,
+            IsQuirky = last.IsQuirky,
+            HasQuirkyLines = last.HasQuirkyLines,
         };
 
     // Whether the content of a box is laid out as a pass left it: in an earlier one only where it was placed for good as well.
@@ -161,6 +199,22 @@ internal sealed class LayoutContext
         if (Keeps)
             AskedImages[element] = size;
         return size;
+    }
+
+    internal ImageSize? PictureSizeOf(CssUrl picture, HtmlElement? origin)
+    {
+        ImageSize? size = BackgroundSizes?.Invoke(picture, origin);
+        if (Keeps)
+            AskedPictures[(picture, origin)] = size;
+        return size;
+    }
+
+    internal bool IsShownBroken(HtmlElement element)
+    {
+        bool isBroken = IsBroken!(element);
+        if (Keeps)
+            AskedBroken[element] = isBroken;
+        return isBroken;
     }
 
     // The font a style asks for, before a measurer resolves it.
@@ -203,13 +257,30 @@ internal sealed class LayoutContext
         float normal = ascent + descent + FontInfo.Rounded(metrics.LineGap, ratio);
         float lineHeight = style.Get(BoxStyles.LineHeight) switch
         {
-            CssNumericLiteral { Unit: CssUnit.None } number => BoxStyles.Snap(number.Value * style.FontSize, pixels),
-            CssNumeric length => BoxStyles.Snap(length.Resolve(style.Lengths, style.FontSize), pixels),
+            CssNumericLiteral { Unit: CssUnit.None } number => Multiplied(number.Value),
+            CssNumeric length => LengthOf(length),
             _ => normal,
         };
         font = new FontInfo(handle, metrics, ascent, descent, lineHeight, (float)style.FontSize, ratio);
         _fonts[style] = font;
         return font;
+
+        // Chrome multiplies the nearest layout unit of the font size and cuts the product to one, and takes the nearest one of a
+        // length: 1.5 times 11.5pt is less than 23px, and 1.5 times 14.4px is more than 21.6px.
+        float Multiplied(double number) =>
+            (float)(
+                Math.Truncate(
+                    Math.Clamp((float)number * (float)(Math.Floor(style.FontSize * pixels * 64 + 0.5) / 64), 0f, 1 << 24) * 64.0
+                )
+                / 64
+                / pixels
+            );
+
+        float LengthOf(CssNumeric length)
+        {
+            var units = new LayoutUnits(pixels);
+            return units.Pixels(units.Count(length.Resolve(style.Lengths, style.FontSize)));
+        }
     }
 
     internal float AdvanceOf(FontInfo font, string text)

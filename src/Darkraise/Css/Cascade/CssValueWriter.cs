@@ -428,7 +428,10 @@ internal sealed class CssValueWriter
     {
         if (_style is null && value.Written is { } written)
             _text.Append(written);
-        else if (value is CssNumericSum or CssNumericProduct)
+        else if (
+            value is CssNumericSum or CssNumericProduct
+            || value is CssNumericFunction { Function: CssMathFunction.Product or CssMathFunction.Quotient }
+        )
         {
             _text.Append("calc(");
             Term(value);
@@ -458,16 +461,19 @@ internal sealed class CssValueWriter
             case CssNumericClamp clamp:
                 Arguments("clamp(", [clamp.Minimum, clamp.Value, clamp.Maximum]);
                 break;
+            case CssNumericFunction function:
+                Arguments(function.Opening, function.Arguments, function.Separator);
+                break;
         }
     }
 
-    private void Arguments(string open, IReadOnlyList<CssNumeric> arguments)
+    private void Arguments(string open, IReadOnlyList<CssNumeric> arguments, string separator = ", ")
     {
         _text.Append(open);
         for (int i = 0; i < arguments.Count; i++)
         {
             if (i > 0)
-                _text.Append(", ");
+                _text.Append(separator);
             Term(arguments[i]);
         }
         _text.Append(')');

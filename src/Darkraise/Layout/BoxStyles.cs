@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Darkraise.Css;
 using Darkraise.Css.Values;
 
@@ -58,6 +59,9 @@ internal static class BoxStyles
     internal static readonly CssProperty AlignContent = P("align-content");
     internal static readonly CssProperty AlignItems = P("align-items");
     internal static readonly CssProperty AlignSelf = P("align-self");
+    internal static readonly CssProperty UnicodeBidi = P("unicode-bidi");
+    internal static readonly CssProperty TextBoxTrim = P("text-box-trim");
+    internal static readonly CssProperty TextBoxEdge = P("text-box-edge");
     internal static readonly CssProperty RowGap = P("row-gap");
     internal static readonly CssProperty ColumnGap = P("column-gap");
     internal static readonly CssProperty JustifyItems = P("justify-items");
@@ -163,11 +167,35 @@ internal static class BoxStyles
             ? style.Snap(numeric.Resolve(style.Lengths, basis ?? 0))
             : 0;
 
-    // Null for auto, none, a keyword or a percentage without a basis.
+    // Null for auto, none, a keyword or a percentage without a basis. Without one stretch is auto, too.
     internal static float? LengthOrNull(this ComputedStyle style, CssProperty property, float? basis) =>
-        style.Get(property) is CssNumeric numeric && (basis is not null || !numeric.HasPercent)
-            ? style.Snap(numeric.Resolve(style.Lengths, basis ?? 0))
-            : null;
+        style.Get(property) switch
+        {
+            CssNumeric numeric when basis is not null || !numeric.HasPercent => style.Snap(
+                numeric.Resolve(style.Lengths, basis ?? 0)
+            ),
+            CssKeyword { Name: "stretch" } when basis is { } room => style.Stretched(property, room),
+            _ => null,
+        };
+
+    // The size that makes the margin box as large as the containing block (CSS Sizing 4 §6.3), as box-sizing counts it.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static float Stretched(this ComputedStyle style, CssProperty property, float room)
+    {
+        bool isWidth = property == Width || property == MinWidth || property == MaxWidth || property == FlexBasis;
+        float? basis = isWidth ? room : null;
+        int side = isWidth ? 3 : 0;
+        float size = room - (style.Margin(side, basis) ?? 0) - (style.Margin(isWidth ? 1 : 2, basis) ?? 0);
+        if (!style.IsBorderBox())
+        {
+            BoxEdges border = style.BorderWidths();
+            BoxEdges padding = style.PaddingEdges(basis);
+            size -= isWidth ? border.Horizontal + padding.Horizontal : border.Vertical + padding.Vertical;
+        }
+        return Math.Max(0, size);
+    }
+
+    internal static bool IsStretch(this ComputedStyle style, CssProperty property) => style.Keyword(property) == "stretch";
 
     // A size that asks for the box's content size (CSS Sizing 3 §3.1), which LengthOrNull leaves out.
     internal static bool IsSizingKeyword(this ComputedStyle style, CssProperty property) =>
@@ -177,7 +205,11 @@ internal static class BoxStyles
         style.Get(property) is CssNumeric { HasPercent: true };
 
     internal static bool HasPercentHeight(this ComputedStyle style) =>
-        style.HasPercent(Height) || style.HasPercent(MinHeight) || style.HasPercent(MaxHeight);
+        style.IsPartOfHeight(Height) || style.IsPartOfHeight(MinHeight) || style.IsPartOfHeight(MaxHeight);
+
+    // Whether the size hangs on the containing block's.
+    internal static bool IsPartOfHeight(this ComputedStyle style, CssProperty property) =>
+        style.HasPercent(property) || style.IsStretch(property);
 
     // Whether a relative position moves the box by a percentage of its container's height.
     internal static bool HasPercentShift(this ComputedStyle style) =>

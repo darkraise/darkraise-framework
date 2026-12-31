@@ -11,7 +11,7 @@ public sealed class UnicodeDataSizeTests
 {
     private const int Budget = 256 * 1024;
 
-    private const int Measured = 146_397;
+    private const int Measured = 176_147;
 
     [Fact]
     public void The_tables_hold_what_they_last_measured()

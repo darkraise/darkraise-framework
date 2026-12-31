@@ -678,7 +678,8 @@ public sealed class WebFocusTests
     {
         var editor = new RecordingEditor();
         (WebPage page, _) = Open(
-            Base
+            "<!doctype html>"
+                + Base
                 + $"<{tag} id=t style='position: fixed; top: 0; left: 0; width: 200px; padding: 0 5px; "
                 + $"text-indent: {indent}'></{tag}>"
                 + "<div style='height: 3000px'></div>",

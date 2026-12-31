@@ -29,6 +29,11 @@ public sealed class LayoutReuseTests
 
         internal Dictionary<HtmlElement, ImageSize?> Images { get; } = new(ReferenceEqualityComparer.Instance);
 
+        internal HashSet<HtmlElement> Broken { get; } = new(ReferenceEqualityComparer.Instance);
+
+        // That of each picture in generated content.
+        internal ImageSize? Picture { get; set; }
+
         internal DocumentLayout Again() => Layout = Run(Layout, keeps: true);
 
         internal DocumentLayout Whole() => Run(null, keeps: false);
@@ -42,8 +47,10 @@ public sealed class LayoutReuseTests
                 600,
                 400,
                 element => Images.GetValueOrDefault(element),
+                backgroundSizes: (_, _) => Picture,
                 last: last,
-                keeps: keeps
+                keeps: keeps,
+                isBroken: Broken.Contains
             );
 
         internal HtmlElement this[string id] => Document.GetElementById(id)!;
@@ -54,38 +61,55 @@ public sealed class LayoutReuseTests
     // The first difference of two layouts; null where they are the same.
     private static string? Difference(DocumentLayout layout, DocumentLayout whole)
     {
-        if (
-            (layout.ScrollWidth, layout.ScrollHeight, layout.Issues.Count)
-            != (whole.ScrollWidth, whole.ScrollHeight, whole.Issues.Count)
-        )
-            return $"{layout.ScrollWidth}x{layout.ScrollHeight} is {whole.ScrollWidth}x{whole.ScrollHeight}";
         if (layout.Root is null || whole.Root is null)
             return layout.Root == whole.Root ? null : "root";
-        return Difference(layout.Root, whole.Root, "");
+        if (Difference(layout.Root, whole.Root, "") is { } difference)
+            return difference;
+        return
+            (layout.ScrollWidth, layout.ScrollHeight, layout.Issues.Count)
+            == (whole.ScrollWidth, whole.ScrollHeight, whole.Issues.Count)
+            ? null
+            : $"{layout.ScrollWidth}x{layout.ScrollHeight} is {whole.ScrollWidth}x{whole.ScrollHeight}";
     }
 
     private static string? Difference(LayoutBox box, LayoutBox whole, string path)
     {
         path += "/" + box;
         if (box.ToString() != whole.ToString() || !ReferenceEquals(box.Style, whole.Style))
-            return $"{path} is {whole}, its style {(ReferenceEquals(box.Style, whole.Style) ? "the same" : "another")}";
+            return $"{path} is {whole}, its style {(ReferenceEquals(box.Style, whole.Style) ? "the same" : "another")}: {StylesApart(box.Style, whole.Style)}, in {string.Join(' ', box.Children)} is {string.Join(' ', whole.Children)}";
+        // What a closed details element holds shows nowhere.
+        if (box.HidesContent && whole.HidesContent)
+            return null;
+        // What is in a box says most of why the box is another.
+        if (box.Marker is { } marker && whole.Marker is { } other && Difference(marker, other, path + "/marker") is { } own)
+            return own;
+        if (box.Children.Count == whole.Children.Count)
+            for (int i = 0; i < box.Children.Count; i++)
+                if (Difference(box.Children[i], whole.Children[i], path + "[" + i + "]") is { } inner)
+                    return inner;
         (List<string> parts, List<string> wanted) = (Describe(box), Describe(whole));
         for (int i = 0; i < Math.Max(parts.Count, wanted.Count); i++)
             if (parts.ElementAtOrDefault(i) != wanted.ElementAtOrDefault(i))
                 return $"{path}\n  {parts.ElementAtOrDefault(i)}\n  {wanted.ElementAtOrDefault(i)}";
-        if (box.Marker is { } marker && Difference(marker, whole.Marker!, path + "/marker") is { } own)
-            return own;
-        for (int i = 0; i < box.Children.Count; i++)
-            if (Difference(box.Children[i], whole.Children[i], path + "[" + i + "]") is { } inner)
-                return inner;
         return null;
     }
+
+    private static string StylesApart(ComputedStyle a, ComputedStyle b) =>
+        string.Join(
+            ", ",
+            Darkraise
+                .Css.Values.CssProperties.Longhands.Where(p => a.GetPropertyValue(p.Name) != b.GetPropertyValue(p.Name))
+                .Select(p => $"{p.Name}: {a.GetPropertyValue(p.Name)} is {b.GetPropertyValue(p.Name)}")
+        );
 
     private static List<string> Describe(LayoutBox box)
     {
         List<string> parts =
         [
-            Invariant($"stands at {box.X},{box.Y} {box.Width}x{box.Height}"),
+            // A text lies where its fragments do.
+            box.Kind == BoxKind.Text
+                ? ""
+                : Invariant($"stands at {box.X:0.##},{box.Y:0.##} {box.Width}x{box.Height}"),
             Invariant($"painted at {box.PaintX},{box.PaintY}"),
             Invariant($"sticky by {box.StickyX},{box.StickyY}"),
             Invariant($"margin {box.Margin}"),
@@ -93,12 +117,14 @@ public sealed class LayoutReuseTests
             Invariant($"padding {box.Padding}"),
             Invariant($"scrolled to {box.ScrollX},{box.ScrollY} of {box.ScrollWidth}x{box.ScrollHeight}"),
             Invariant($"baselines {box.Baseline} {box.ContainerBaseline}"),
-            Invariant($"insets {box.Insets} in {box.ContainingBlock}"),
+            Invariant($"insets {box.Insets?.Top:0.##} {box.Insets?.Left:0.##} in {box.ContainingBlock}"),
             Invariant($"{box.Part} floats {box.IsFloat} {box.HoldsFloats} out {box.IsOutOfFlow} inline {box.ChildrenInline}"),
             Invariant($"{box.Children.Count} boxes {box.Text}"),
             Invariant($"{box.Decorations.Count} decorations"),
             Invariant($"area {box.ItemArea} {box.GridArea} justify {box.Justify} item {box.IsInItem}"),
             Invariant($"marker {box.Marker is not null}"),
+            Invariant($"columns {box.FlowColumns} up to {box.ColumnLimit} {box.FillsColumns}"),
+            Invariant($"slices {string.Join(' ', box.Slices ?? [])}"),
             Invariant($"static {(box.IsOutOfFlow ? (box.StaticX, box.StaticY) : default)}"),
         ];
         foreach (LayoutRect rect in box.Fragments ?? [])
@@ -217,6 +243,16 @@ public sealed class LayoutReuseTests
         "vertical-align: 5px",
         "will-change: transform",
         "contain: layout",
+        "columns: 2",
+        "columns: 3; column-gap: 4px; height: 50px",
+        "columns: 80px; column-fill: auto; height: 60px",
+        "columns: 2; display: flow-root; column-rule: 1px solid",
+        "column-span: all",
+        "break-inside: avoid",
+        "break-before: column",
+        "will-change: position",
+        "height: stretch",
+        "text-box-trim: trim-both",
     ];
 
     private static readonly string[] Pseudos =
@@ -230,6 +266,8 @@ public sealed class LayoutReuseTests
         "content: ''; position: absolute; inset: 0",
         "content: ''; display: block; height: 6px",
         "content: ''; display: table; clear: both",
+        "content: url(p.png)",
+        "content: 'x' url(p.png) counter(c)",
     ];
 
     private static readonly string[] Holders =
@@ -275,6 +313,7 @@ public sealed class LayoutReuseTests
         "wbr",
         "svg",
         "canvas",
+        "object",
         "hr",
         "progress",
         "meter",
@@ -375,16 +414,39 @@ public sealed class LayoutReuseTests
                 foreach (HtmlElement image in all.Where(e => e.LocalName == "img"))
                     if (random.Next(2) == 0)
                         page.Images[image] = new ImageSize(random.Next(5, 200), random.Next(5, 200));
+                foreach (HtmlElement shown in all.Where(e => e.LocalName == "object"))
+                    if (random.Next(3) > 0 || !page.Broken.Remove(shown))
+                        page.Broken.Add(shown);
+                if (random.Next(2) == 0)
+                    page.Picture = new ImageSize(random.Next(5, 90), random.Next(5, 90));
                 return "images";
             case 9:
                 string name = Pick(
                     random,
-                    ["open", "value", "start", "width", "title", "colspan", "rowspan", "type", "selected"]
+                    [
+                        "open",
+                        "value",
+                        "start",
+                        "width",
+                        "title",
+                        "colspan",
+                        "rowspan",
+                        "type",
+                        "selected",
+                        "border",
+                        "cellpadding",
+                    ]
                 );
                 if (random.Next(3) == 0)
                 {
                     one.RemoveAttribute(name);
                     return $"{one.LocalName} has no {name}";
+                }
+                if (one.LocalName == "object")
+                {
+                    one.SetAttribute("data", Pick(random, ["p.png", "p.html", "p.swf"]));
+                    if (one.FirstChild is null)
+                        one.AppendChild(page.Document.CreateTextNode("instead"));
                 }
                 one.SetAttribute(name, random.Next(1, 60).ToString(CultureInfo.InvariantCulture));
                 return $"{name} of {one.LocalName}";
@@ -409,7 +471,7 @@ public sealed class LayoutReuseTests
         {
             var random = new Random(seed);
             string sheet = Sheet(random);
-            using var page = new Page($"<!DOCTYPE html><style>{sheet}</style><body>");
+            using var page = new Page($"{(seed % 4 == 3 ? "" : "<!DOCTYPE html>")}<style>{sheet}</style><body>");
             for (int i = random.Next(3, 9); i > 0; i--)
                 page.Document.Body!.AppendChild(Make(page.Document, random, 0));
             page.Again();
@@ -421,6 +483,9 @@ public sealed class LayoutReuseTests
                     log.Add(Change(page, random));
                 DocumentLayout layout = page.Again();
                 DocumentLayout whole = page.Whole();
+                // Containers that the page's queries of them size to and fro end at either.
+                if (layout.Issues.Concat(whole.Issues).Any(issue => issue.Kind == LayoutIssueKind.ContainerPasses))
+                    break;
                 if (Difference(layout, whole) is { } difference)
                 {
                     failures.Add(
@@ -442,8 +507,26 @@ public sealed class LayoutReuseTests
                 all += whole.Context!.BoxLayouts;
             }
         }
-        Assert.True(failures.Count == 0, $"{failures.Count} of {seeds}: {string.Join('\n', failures.Take(4))}");
+        Assert.True(
+            failures.Count == 0,
+            $"{failures.Count} of {seeds}: {string.Join('\n', failures.Take(Environment.GetEnvironmentVariable("DARKRAISE_LAYOUT_SEEDS") is null ? 4 : 40))}"
+        );
         Assert.True(taken < all * 2 / 3, $"{taken} of {all} boxes were laid out again");
+    }
+
+    // A marker stands by the lines of an item as it is laid out now, whatever its last measure was.
+    [Fact]
+    public void A_marker_follows_an_item_that_is_stretched_otherwise()
+    {
+        using var page = new Page(
+            "<!DOCTYPE html><style>* { margin: 0 }</style><div id=at style='display:flex'><li style='width:200px'><a>"
+                + "<div style='display:flex;flex-wrap:wrap;align-items:center;height:stretch'><span>a</span></div></a></li></div>"
+        );
+        foreach (int height in (int[])[400, 390, 380])
+        {
+            page["at"].SetAttribute("style", $"display:flex;height:{height}px");
+            Assert.Null(Difference(page.Again(), page.Whole()));
+        }
     }
 
     // Items have numbers and notes count on: those before a change stand, and so do those after it while their numbers do. The

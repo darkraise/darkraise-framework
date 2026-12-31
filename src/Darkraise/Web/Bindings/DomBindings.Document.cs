@@ -123,6 +123,7 @@ internal sealed partial class DomBindings
         Getter(p, "contentType", static (realm, self, _) => DocumentThis(self).Inert?.ContentType ?? Of(realm).Page.ContentType);
         Getter(p, "compatMode", static (_, self, _) => DocumentThis(self).DocumentType is null ? "BackCompat" : "CSS1Compat");
         Getter(p, "scrollingElement", static (realm, self, _) => Of(realm).Wrap(DocumentThis(self).DocumentElement));
+        AddAbsentFeatures(p);
         DocumentList("forms", static e => e.LocalName == "form", static dom => dom.ElementVersion);
         DocumentList("images", static e => e.LocalName == "img", static dom => dom.ElementVersion);
         DocumentList("scripts", static e => e is { LocalName: "script", IsSvg: false }, static dom => dom.ElementVersion);
@@ -232,6 +233,12 @@ internal sealed partial class DomBindings
             "getElementsByTagName",
             1,
             static (realm, self, arguments) => Of(realm).ByTagName(DocumentThis(self), arguments, "Document")
+        );
+        Method(
+            p,
+            "getElementsByTagNameNS",
+            2,
+            static (realm, self, arguments) => Of(realm).ByTagNameNS(DocumentThis(self), arguments, "Document")
         );
         Method(
             p,

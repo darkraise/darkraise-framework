@@ -17,6 +17,12 @@ internal sealed class TableCell(LayoutBox box, int row, int column, int rowSpan,
 
     internal int ColumnSpan { get; set; } = columnSpan;
 
+    // Whether the cell spans columns of which only one has a cell of its own.
+    internal bool SpansEmptyColumns { get; set; }
+
+    // Whether its content is laid out again once its height is known, since some of it is a percentage of that.
+    internal bool IsFilled { get; set; }
+
     // The baseline from the cell's border-box top; null when the cell is not baseline-aligned.
     internal float? Baseline { get; set; }
 }
@@ -297,6 +303,7 @@ internal static class TableLayout
         {
             int last = merged[cell.Column + cell.ColumnSpan - 1];
             cell.Column = merged[cell.Column];
+            cell.SpansEmptyColumns = cell.ColumnSpan > 1 && last == cell.Column;
             cell.ColumnSpan = last - cell.Column + 1;
         }
         grid.ColumnCount = count;
@@ -361,7 +368,7 @@ internal static class TableLayout
             max += column.Max;
         }
         // A table of no fixed width is as wide as its percentage columns need to be their percentages.
-        if ((countsPercents ?? !table.IsInItem) && (table.IsAnonymous || table.Style.LengthOrNull(BoxStyles.Width, null) is null))
+        if (countsPercents ?? (!table.IsInItem && (table.IsAnonymous || table.Style.LengthOrNull(BoxStyles.Width, null) is null)))
         {
             float percents = 0;
             float widest = 0;
@@ -404,8 +411,9 @@ internal static class TableLayout
         LayoutContext context
     )
     {
-        (float min, float max) = Intrinsic(table, context, countsPercents: true);
         ComputedStyle style = table.Style;
+        bool isPlain = !table.IsAnonymous && style.Keyword(BoxStyles.Width) == "max-content";
+        (float min, float max) = Intrinsic(table, context, countsPercents: !isPlain);
         bool borderBox = style.IsBorderBox();
         float width = specified is { } given ? Math.Max(given, min) : Math.Min(Math.Max(min, available), max);
         // Positioning has kept its width within them.
@@ -448,8 +456,12 @@ internal static class TableLayout
         foreach (TableCell cell in grid.Cells)
         {
             Contribution contribution = Contribute(cell.Box, context);
+            // A width of a cell that spans columns fixes none of them.
             if (cell.ColumnSpan == 1)
-                Encompass(columns[cell.Column], contribution);
+                Encompass(
+                    columns[cell.Column],
+                    cell.SpansEmptyColumns ? contribution with { Constrained = false } : contribution
+                );
             else
                 (spanning ??= []).Add((cell, contribution));
         }
@@ -809,14 +821,21 @@ internal static class TableLayout
 
     // Lays out a table whose border box is laid out at its used width: its captions and its grid, which takes the least
     // height, or what captions leave of a given one. Returns the content height (the captions' and the grid's).
-    internal static float Layout(LayoutBox table, float contentWidth, float? given, float least, LayoutContext context)
+    internal static float Layout(
+        LayoutBox table,
+        float contentWidth,
+        float? given,
+        bool asksForHeight,
+        float least,
+        LayoutContext context
+    )
     {
         TableGrid grid = table.Table!;
         float captionsAbove = PlaceCaptions(table, grid, bottom: false, context);
         float captionsBelow = PlaceCaptions(table, grid, bottom: true, context);
         float gridTop = captionsAbove + table.ContentTop;
         float room = given - captionsAbove - captionsBelow ?? least;
-        float gridHeight = LayoutGrid(table, grid, contentWidth, room, gridTop, context);
+        float gridHeight = LayoutGrid(table, grid, contentWidth, room, asksForHeight, gridTop, context);
         float below = gridTop + gridHeight + table.Border.Bottom + table.Padding.Bottom;
         foreach (LayoutBox caption in grid.Captions)
             if (IsBelow(caption))
@@ -864,6 +883,7 @@ internal static class TableLayout
         TableGrid grid,
         float contentWidth,
         float room,
+        bool asksForHeight,
         float gridTop,
         LayoutContext context
     )
@@ -880,7 +900,7 @@ internal static class TableLayout
             left[c + 1] = left[c] + columns[c].Width + sx;
 
         foreach (TableCell cell in grid.Cells)
-            LayoutCell(cell, left[cell.Column + cell.ColumnSpan] - sx - left[cell.Column], context);
+            LayoutCell(cell, left[cell.Column + cell.ColumnSpan] - sx - left[cell.Column], asksForHeight, context);
 
         float[] heights = RowHeights(grid, out float?[] baselines, out float[] own, context);
         float[] groups = GrowGroups(grid, heights, own, room, context);
@@ -893,6 +913,7 @@ internal static class TableLayout
         {
             LayoutBox section = grid.Sections[s];
             // Spacing lies before each row, and none before a group without rows.
+            section.DropSlices(context);
             section.X = sectionX;
             section.Y = y + (HasRow() ? sy : 0);
             section.Width = sectionWidth;
@@ -902,6 +923,7 @@ internal static class TableLayout
             {
                 y += sy;
                 LayoutBox row = grid.Rows[r].Box;
+                row.DropSlices(context);
                 row.X = 0;
                 row.Y = y - section.Y;
                 row.Width = sectionWidth;
@@ -929,10 +951,12 @@ internal static class TableLayout
             float height = top[lastRow] + heights[lastRow] - top[cell.Row];
             box.X = left[cell.Column] - sectionX;
             box.Y = 0;
+            if (cell.IsFilled)
+                Fill(cell, height, context);
             float content = box.ContentExtent + box.Border.Vertical + box.Padding.Vertical;
             float offset =
                 cell.Baseline is { } baseline && baselines[cell.Row] is { } rowBaseline
-                    ? rowBaseline - baseline
+                    ? (box.Children.TrueForAll(child => child.IsOutOfFlow) ? 0 : rowBaseline - baseline)
                     : Align(box) switch
                     {
                         "middle" => BoxStyles.Snap((height - content) / 2, grid.DevicePixelRatio),
@@ -969,15 +993,83 @@ internal static class TableLayout
         return keyword is "top" or "middle" or "bottom" ? keyword : "baseline";
     }
 
+    // Cells inside each other that are laid out twice: with every one of them the work doubles.
+    private const int MaxFilledCells = 8;
+
     // A cell at its width, laid out as a formatting context root; its baseline is its first line's, or its content
     // box's bottom without one (CSS 2.1 §17.5.3).
-    private static void LayoutCell(TableCell cell, float width, LayoutContext context)
+    private static void LayoutCell(TableCell cell, float width, bool asksForHeight, LayoutContext context)
     {
         LayoutBox box = cell.Box;
         float bp = BorderOf(box).Horizontal + PaddingOf(box, width).Horizontal;
+        bool asks = AsksForHeight(box, asksForHeight);
+        cell.IsFilled = asks && context.FilledCells < MaxFilledCells && BlockLayout.HoldsPercentHeight(box);
+        context.FilledCells += cell.IsFilled ? 1 : 0;
         BlockLayout.Layout(box, width, null, context, formattingRoot: true, contentWidth: Math.Max(0, width - bp));
-        cell.Baseline =
-            Align(box) == "baseline" ? BlockLayout.FirstBaseline(box, context) ?? box.ContentTop + box.ContentExtent : null;
+        context.FilledCells -= cell.IsFilled ? 1 : 0;
+        if (asks)
+            LeaveOutScrollers(box, context);
+        cell.Baseline = BaselineOf(box, context);
+    }
+
+    // As in Chrome a cell without content has none, and one with nothing but out-of-flow boxes has one but does not move to it.
+    private static float? BaselineOf(LayoutBox box, LayoutContext context) =>
+        Align(box) != "baseline" ? null
+        : BlockLayout.FirstBaseline(box, context) is { } baseline ? baseline
+        : box.Children.Count > 0 ? box.ContentTop + box.ContentExtent
+        : null;
+
+    // Whether a percentage of the cell's height means something: Chrome asks for a height of the cell or of its table, and not
+    // of its row.
+    private static bool AsksForHeight(LayoutBox cell, bool asksForHeight) =>
+        asksForHeight || !cell.IsAnonymous && cell.Style.Get(BoxStyles.Height) is CssNumeric;
+
+    // What scrolls in a percentage of the cell's height does not make the cell higher.
+    private static void LeaveOutScrollers(LayoutBox cell, LayoutContext context)
+    {
+        if (cell.ChildrenInline)
+            return;
+        float left = 0;
+        foreach (LayoutBox child in cell.Children)
+            if (
+                child is { IsScrollContainer: true, IsAnonymous: false, IsOutOfFlow: false, IsFloat: false }
+                && child.Style.Get(BoxStyles.Height) is CssNumeric { HasPercent: true }
+                && child.Style.Keyword(BoxStyles.OverflowY) is "auto" or "scroll"
+            )
+                left += child.Height;
+        if (left == 0)
+            return;
+        cell.ContentExtent = Math.Max(0, cell.ContentExtent - left);
+        float edges = cell.Border.Vertical + cell.Padding.Vertical;
+        float own = cell.IsAnonymous ? 0 : cell.Style.LengthOrNull(BoxStyles.Height, null) ?? 0;
+        bool isWhole = cell.IsAnonymous || context.IsQuirky || cell.Style.IsBorderBox();
+        cell.Height = Math.Max(cell.ContentExtent + edges, isWhole ? own : own + edges);
+    }
+
+    // Lays a cell's content out again at the height the rows have given it.
+    private static void Fill(TableCell cell, float height, LayoutContext context)
+    {
+        LayoutBox box = cell.Box;
+        (float x, float y, float width) = (box.X, box.Y, box.Width);
+        if (context.OverBudget)
+        {
+            context.BudgetSpent = true;
+            return;
+        }
+        context.FilledCells++;
+        BlockLayout.Layout(
+            box,
+            width,
+            null,
+            context,
+            formattingRoot: true,
+            contentWidth: box.ContentWidth,
+            contentHeight: Math.Max(0, height - box.Border.Vertical - box.Padding.Vertical)
+        );
+        context.FilledCells--;
+        (box.X, box.Y) = (x, y);
+        if (cell.Baseline is not null)
+            cell.Baseline = BaselineOf(box, context);
     }
 
     // Row heights: a row's specified height, its cells' heights, and its baseline-aligned cells' ascent and descent
@@ -1012,10 +1104,12 @@ internal static class TableLayout
             heights[cell.Row] = Math.Max(heights[cell.Row], needed);
         }
         own = [.. heights];
+        bool[]? isFixed = null;
         foreach (TableCell cell in grid.Cells)
         {
             if (cell.RowSpan == 1)
                 continue;
+            isFixed ??= AskedHeights(grid).IsFixed;
             context.Step(cell.RowSpan);
             int end = cell.Row + cell.RowSpan;
             float have = (cell.RowSpan - 1) * grid.SpacingY;
@@ -1025,13 +1119,23 @@ internal static class TableLayout
             if (excess <= 0)
                 continue;
             float total = have - (cell.RowSpan - 1) * grid.SpacingY;
+            float free = 0;
+            for (int r = cell.Row; r < end; r++)
+                if (!isFixed[r])
+                    free += heights[r];
+            // Rows with a height of their own keep it while there are others to grow.
+            bool keepsFixed = free > 0;
+            if (keepsFixed)
+                total = free;
             // The last row with a height takes the rest, so that rounding gives an empty row none.
             int last = end - 1;
-            while (total > 0 && heights[last] == 0)
+            while (total > 0 && (heights[last] == 0 || keepsFixed && isFixed[last]))
                 last--;
             float given = 0;
             for (int r = cell.Row; r < last && total > 0; r++)
             {
+                if (keepsFixed && isFixed[r])
+                    continue;
                 float share = Share(excess, heights[r], total, grid.DevicePixelRatio);
                 heights[r] += share;
                 given += share;

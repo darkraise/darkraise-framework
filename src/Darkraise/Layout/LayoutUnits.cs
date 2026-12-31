@@ -17,6 +17,9 @@ internal readonly struct LayoutUnits(double devicePixelRatio)
 
     internal float Pixels(long units) => (float)(units / (double)PerPixel);
 
+    // The least whole number of units that holds the pixels.
+    internal float Whole(double pixels) => (float)(Math.Ceiling(pixels * PerPixel - 1e-3) / PerPixel);
+
     internal float Part(double pixels, int parts) => Pixels(Count(pixels) / parts);
 }
 

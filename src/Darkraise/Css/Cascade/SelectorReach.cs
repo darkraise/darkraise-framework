@@ -132,10 +132,10 @@ internal static class SelectorSubject
 }
 
 /// <summary>Values by a compound that an element has to match, found by the id, class or type the compound names.</summary>
-internal sealed class SubjectIndex<T>
+internal sealed class SubjectIndex<T>(StringComparer names)
 {
-    private readonly Dictionary<string, List<(SimpleSelector[], T)>> _byId = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, List<(SimpleSelector[], T)>> _byClass = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<(SimpleSelector[], T)>> _byId = new(names);
+    private readonly Dictionary<string, List<(SimpleSelector[], T)>> _byClass = new(names);
     private readonly Dictionary<string, List<(SimpleSelector[], T)>> _byType = new(StringComparer.Ordinal);
     private readonly List<(SimpleSelector[], T)> _any = [];
     private readonly HashSet<(SimpleSelector[], T)> _known = [];

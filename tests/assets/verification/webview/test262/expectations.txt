@@ -49,11 +49,6 @@ feature source-phase-imports
 feature source-phase-imports-module-source
 feature decorators
 feature explicit-resource-management
-feature regexp-duplicate-named-groups
-feature regexp-match-indices
-feature regexp-modifiers
-feature regexp-unicode-property-escapes
-feature regexp-v-flag
 feature regexp-buffer-boundaries
 folder language/export
 folder staging
@@ -106,8 +101,15 @@ fails built-ins/String/prototype/toLocaleLowerCase 1
 fails built-ins/String/prototype/toLowerCase 1
 fails language/identifiers 8
 
-# The v flag of regular expressions, in a harness file.
-fails built-ins/RegExp/CharacterClassEscapes 12
+# Texts of all characters, which are more than a task may allocate.
+fails built-ins/RegExp/CharacterClassEscapes 3
+
+# Characters and scripts of Unicode 17 (the tables are of 16), texts too long, and Changes_When_NFKC_Casefolded.
+fails built-ins/RegExp/property-escapes/generated 80
+
+# Properties of strings.
+fails built-ins/RegExp/property-escapes/generated/strings 7
+fails built-ins/RegExp/unicodeSets/generated 39
 
 # V8 fails these too (Node 24): a key converted twice in a compound assignment, a matcher looked up on a primitive, a name in
 # a `with` statement or beside a direct eval looked up once to read and once more to write, after the right side ran, others.

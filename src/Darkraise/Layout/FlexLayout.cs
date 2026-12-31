@@ -378,7 +378,14 @@ internal static class FlexLayout
 
             item.Specified = specified;
             item.Basis = specified;
-            if (!anonymous && (style.Get(BoxStyles.FlexBasis) is CssNumeric || style.IsSizingKeyword(BoxStyles.FlexBasis)))
+            if (
+                !anonymous
+                && (
+                    style.Get(BoxStyles.FlexBasis) is CssNumeric
+                    || style.IsSizingKeyword(BoxStyles.FlexBasis)
+                    || style.IsStretch(BoxStyles.FlexBasis)
+                )
+            )
                 item.Basis = MainSize(item, BoxStyles.FlexBasis) is { } b ? Math.Max(0, b) : null;
             else if (!anonymous && style.Get(BoxStyles.FlexBasis) is CssKeyword { Name: "content" })
                 item.Basis = null;

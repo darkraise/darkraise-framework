@@ -63,13 +63,18 @@ internal sealed partial record DateTimeFormatOptions
     private bool HasTime => (Hour ?? Minute ?? Second) is not null || FractionalDigits > 0;
     private bool Hour12 => HourCycle is "h11" or "h12";
 
-    public static DateTimeFormatOptions Read(Realm realm, string locale, JsValue value, Defaults defaults)
+    public static DateTimeFormatOptions Read(Realm realm, IReadOnlyList<string> locales, JsValue value, Defaults defaults)
     {
-        var options = new DateTimeFormatOptions();
+        var options = new DateTimeFormatOptions { Locale = IntlLocale.Resolve(locales) };
+        if (options.Locale.Shapes is { } shapes)
+            options.HourCycle = shapes.HourCycle;
+        string locale = locales.Count == 0 ? "" : locales[0];
         if (Realm.LocaleKeyword(locale, "hc") is ("h11" or "h12" or "h23" or "h24") and { } keyword)
             options.HourCycle = keyword;
         if (!value.IsUndefined)
             options.ReadFrom(realm, Operations.ToObject(realm, value));
+        if (options.ZoneName is not null || options.TimeStyle is "long" or "full")
+            options.SpeakEnglish();
         options.Zone ??= new DateZone(realm.TimeZone);
         if (options.DateStyle is not null || options.TimeStyle is not null)
         {
@@ -134,6 +139,7 @@ internal sealed partial record DateTimeFormatOptions
         };
         JsValue hour12 = obj.Get("hour12");
         string? cycle = Choice(realm, obj, "hourCycle", "h11", "h12", "h23", "h24");
+        _isCycleAsked = !hour12.IsUndefined || cycle is not null;
         if (!hour12.IsUndefined)
             HourCycle = Operations.ToBoolean(hour12) ? "h12" : "h23";
         else if (cycle is not null)
@@ -147,6 +153,18 @@ internal sealed partial record DateTimeFormatOptions
             Zone = DateZone.Find(name) ?? throw JsException.Range($"Invalid time zone specified: {Operations.Shortened(name)}");
         }
     }
+
+    // The names of time zones are known in English alone, and a text is of one language.
+    private void SpeakEnglish()
+    {
+        if (Locale.Shapes is not { } shapes)
+            return;
+        if (HourCycle == shapes.HourCycle && !_isCycleAsked)
+            HourCycle = "h12";
+        Locale = IntlLocale.English;
+    }
+
+    private bool _isCycleAsked;
 
     private static string? Choice(Realm realm, JsObject obj, string name, params ReadOnlySpan<string> allowed) =>
         Realm.IntlChoice(realm, obj, "Intl.DateTimeFormat", name, allowed);
@@ -198,6 +216,8 @@ internal sealed partial record DateTimeFormatOptions
     private PartList Parts(double t)
     {
         double local = t + Zone.OffsetAt(t);
+        if (Locale.Shapes is { } shapes)
+            return LocalParts(local, shapes);
         PartList date = DateParts(local);
         PartList time = TimeParts(local);
         AddZone(time, t);
@@ -292,13 +312,7 @@ internal sealed partial record DateTimeFormatOptions
         double hours = DateMath.Part(t, DateMath.MsPerHour, 24);
         if (Hour is not null)
         {
-            double shown = HourCycle switch
-            {
-                "h11" => hours % 12,
-                "h12" => hours % 12 == 0 ? 12 : hours % 12,
-                "h24" => hours == 0 ? 24 : hours,
-                _ => hours,
-            };
+            double shown = ShownHour(hours);
             parts.Add("hour", Hour == "2-digit" || !Hour12 ? DateText.Two(shown) : Plain(shown));
         }
         double minutes = DateMath.Part(t, DateMath.MsPerMinute, 60);
@@ -318,6 +332,15 @@ internal sealed partial record DateTimeFormatOptions
         return parts;
     }
 
+    private double ShownHour(double hours) =>
+        HourCycle switch
+        {
+            "h11" => hours % 12,
+            "h12" => hours % 12 == 0 ? 12 : hours % 12,
+            "h24" => hours == 0 ? 24 : hours,
+            _ => hours,
+        };
+
     private static void AddPeriod(PartList parts, double t) =>
         parts.Literal(NarrowSpace.ToString()).Add("dayPeriod", DateMath.Part(t, DateMath.MsPerHour, 24) < 12 ? "AM" : "PM");
 
@@ -326,7 +349,7 @@ internal sealed partial record DateTimeFormatOptions
     public JsObject Resolved(Realm realm)
     {
         var result = new JsObject(realm.ObjectPrototype);
-        result.CreateDataProperty("locale", "en-US");
+        result.CreateDataProperty("locale", Locale.Tag);
         result.CreateDataProperty("calendar", "gregory");
         result.CreateDataProperty("numberingSystem", "latn");
         result.CreateDataProperty("timeZone", Zone.Id);
@@ -339,6 +362,11 @@ internal sealed partial record DateTimeFormatOptions
         {
             Add("dateStyle", DateStyle);
             Add("timeStyle", TimeStyle);
+            return result;
+        }
+        if (Locale.Shapes is { } shapes)
+        {
+            AddLocalFields(result, shapes);
             return result;
         }
         Add("weekday", Weekday);
@@ -404,8 +432,23 @@ internal sealed partial record DateTimeFormatOptions
             return this;
         }
 
+        // The parts of another list, whose first may be a literal too.
+        public PartList Join(PartList parts)
+        {
+            foreach (TextPart part in parts._items)
+            {
+                if (part.Type == "literal")
+                    Literal(part.Value);
+                else
+                    _items.Add(part);
+            }
+            return this;
+        }
+
         public PartList Literal(string value)
         {
+            if (value.Length == 0)
+                return this;
             if (_items is [.., { Type: "literal" } last])
                 _items[^1] = last with { Value = last.Value + value };
             else

@@ -88,7 +88,8 @@ internal readonly record struct AncestorNames(ulong A, ulong B, ulong C, ulong D
     {
         uint hash = 2166136261 ^ kind;
         foreach (char c in name)
-            hash = (hash ^ c) * 16777619;
+            // Quirks mode compares without case.
+            hash = (hash ^ (char.IsSurrogate(c) ? 0u : char.ToUpperInvariant(c))) * 16777619;
         return (byte)(hash ^ (hash >> 8) ^ (hash >> 16) ^ (hash >> 24));
     }
 }

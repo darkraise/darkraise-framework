@@ -233,7 +233,9 @@ internal sealed partial class DomBindings
         Getter(p, "baseURI", static (_, self, _) => This(self).Dom.BaseUri());
     }
 
-    private JsValue Copy(HtmlNode node, bool deep, HtmlDocument owner)
+    private JsValue Copy(HtmlNode node, bool deep, HtmlDocument owner) => Wrap(CopyNode(node, deep, owner));
+
+    private HtmlNode CopyNode(HtmlNode node, bool deep, HtmlDocument owner)
     {
         Heap.Allocate(deep ? SubtreeSize(node) : SizeOf(node));
         HtmlNode clone = node.Clone(deep);
@@ -243,7 +245,7 @@ internal sealed partial class DomBindings
         DetailsMade(clone);
         if (clone is HtmlElement { LocalName: "details" } details)
             DetailsChanged(details, wasOpen: false);
-        return Wrap(clone);
+        return clone;
     }
 
     // The text that is given the characters of those after it, and keeps its own.
@@ -555,8 +557,44 @@ internal sealed partial class DomBindings
 
     private static JsValue SetInnerText(Realm realm, JsValue self, ReadOnlySpan<JsValue> arguments)
     {
-        Of(realm).SetContent(ElementThis(self), TextOrEmpty(realm, Argument(arguments, 0)));
+        HtmlElement element = ElementThis(self);
+        string text = TextOrEmpty(realm, Argument(arguments, 0));
+        DomBindings dom = Of(realm);
+        dom.ReplaceAll(
+            element,
+            text.AsSpan().IndexOfAny('\r', '\n') < 0
+                ? text.Length == 0
+                    ? null
+                    : dom.NewText(text)
+                : dom.Lines(text)
+        );
         return JsValue.Undefined;
+    }
+
+    // HTML's rendered text fragment (§3.2.7): each line break is a br.
+    private HtmlDocumentFragment Lines(string text)
+    {
+        var lines = new HtmlDocumentFragment(Document);
+        Heap.Allocate(SizeOf(lines));
+        int start = 0;
+        for (int at = 0; at <= text.Length; at++)
+        {
+            bool isBreak = at < text.Length && text[at] is '\r' or '\n';
+            if (at < text.Length && !isBreak)
+                continue;
+            if (at > start)
+                lines.AppendChild(NewText(text[start..at]));
+            if (isBreak)
+            {
+                HtmlElement br = Document.CreateElement("br");
+                Heap.Allocate(SizeOf(br));
+                lines.AppendChild(br);
+                if (text[at] == '\r' && at + 1 < text.Length && text[at + 1] == '\n')
+                    at++;
+            }
+            start = at + 1;
+        }
+        return lines;
     }
 
     // The text members of single elements take any value as a string, null among them.
@@ -721,6 +759,7 @@ internal sealed partial class DomBindings
         Getter(p, "length", static (_, self, _) => CharacterDataThis(self).NodeValue!.Length);
         Getter(p, "previousElementSibling", static (realm, self, _) => Of(realm).Wrap(PreviousElement(CharacterDataThis(self))));
         Getter(p, "nextElementSibling", static (realm, self, _) => Of(realm).Wrap(NextElement(CharacterDataThis(self))));
+        AddTextMethods();
     }
 
     private static HtmlElement? PreviousElement(HtmlNode node)
@@ -1018,19 +1057,20 @@ internal sealed partial class DomBindings
         Getter(p, "namespaceURI", static (_, self, _) => NamespaceOf(ElementThis(self)) is { } name ? name : JsValue.Null);
         Getter(p, "previousElementSibling", static (realm, self, _) => Of(realm).Wrap(PreviousElement(ElementThis(self))));
         Getter(p, "nextElementSibling", static (realm, self, _) => Of(realm).Wrap(NextElement(ElementThis(self))));
-        Method(
-            p,
-            "matches",
-            1,
-            static (realm, self, arguments) =>
-            {
-                HtmlElement element = ElementThis(self);
-                RequireArguments(arguments, 1, "matches", "Element");
-                DomBindings dom = Of(realm);
-                CssSelector selector = dom.Selector(Text(realm, arguments[0]), "matches", "Element");
-                return selector.Matches(element, dom.QueryContext(element));
-            }
-        );
+        foreach (string name in new[] { "matches", "webkitMatchesSelector" })
+            Method(
+                p,
+                name,
+                1,
+                (realm, self, arguments) =>
+                {
+                    HtmlElement element = ElementThis(self);
+                    RequireArguments(arguments, 1, name, "Element");
+                    DomBindings dom = Of(realm);
+                    CssSelector selector = dom.Selector(Text(realm, arguments[0]), name, "Element");
+                    return selector.Matches(element, dom.QueryContext(element));
+                }
+            );
         Method(
             p,
             "closest",
@@ -1056,6 +1096,12 @@ internal sealed partial class DomBindings
             "getElementsByTagName",
             1,
             static (realm, self, arguments) => Of(realm).ByTagName(ElementThis(self), arguments, "Element")
+        );
+        Method(
+            p,
+            "getElementsByTagNameNS",
+            2,
+            static (realm, self, arguments) => Of(realm).ByTagNameNS(ElementThis(self), arguments, "Element")
         );
         Method(
             p,
@@ -1128,6 +1174,19 @@ internal sealed partial class DomBindings
         return Collection(root, r => Collect(r, e => name == "*" || e.LocalName == lower), () => ElementVersion).AsValue();
     }
 
+    private JsValue ByTagNameNS(HtmlNode root, ReadOnlySpan<JsValue> arguments, string type)
+    {
+        RequireArguments(arguments, 2, "getElementsByTagNameNS", type);
+        string? space = NamespaceArgument(Realm, arguments[0]);
+        string name = Text(Realm, arguments[1]);
+        return Collection(
+                root,
+                r => Collect(r, e => (space == "*" || NamespaceOf(e) == space) && (name == "*" || LocalNameOf(e) == name)),
+                () => ElementVersion
+            )
+            .AsValue();
+    }
+
     private JsValue ByClassName(HtmlNode root, ReadOnlySpan<JsValue> arguments, string type)
     {
         RequireArguments(arguments, 1, "getElementsByClassName", type);
@@ -1156,7 +1215,7 @@ internal sealed partial class DomBindings
         foreach (string name in names)
         {
             Heap.Step(1 + (classes.Length >> 8));
-            if (!ClassSelector.ContainsWord(classes, name))
+            if (!ClassSelector.ContainsWord(classes, name, SimpleSelector.NameComparison(element)))
                 return false;
         }
         return true;

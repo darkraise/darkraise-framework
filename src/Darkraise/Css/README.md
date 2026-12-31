@@ -55,16 +55,21 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
 
 - The properties are D3's and the blind pages' additions (`CssProperties`; each longhand with its id, inheritance and
   initial value). Logical properties are aliases of the physical ones, since pages are horizontal and left to right.
-  `will-change`, `contain` and the other D4 `Ignored` properties take any value and have no effect; a
-  value holding `var()` or `env()` waits for the cascade (`NeedsSubstitution`). The `-webkit-` names Chrome aliases
+  The D4 `Ignored` properties take any value and have no effect, and `scrollbar-gutter` has none because scroll bars lie over
+  the content; `unicode-bidi` only keeps a line from ending right in front of the element, as Chrome's control characters do; a value holding `var()` or `env()` waits for the cascade (`NeedsSubstitution`). The `-webkit-` names Chrome aliases
   (`-webkit-user-select`, `-webkit-background-clip`, `-webkit-margin-start`, …) are the unprefixed properties; every
-  other prefixed name is unknown. `font-variant-caps` draws `small-caps` and `all-small-caps`; its
-  other values and `font-stretch` are reported, and text looks the same whatever they, `font-variant-numeric`,
+  other prefixed name is unknown. `font-variant-caps` draws `small-caps` and `all-small-caps`, and
+  petite capitals as those; its other values and `font-stretch` are reported, and text looks the same whatever they, `font-variant-numeric`,
   `font-variant-ligatures` and `font-feature-settings` say.
 - `all` takes the CSS-wide keywords and sets every property of the subset; custom properties keep their values.
-- Units: px, pt, pc, in, cm, mm, Q, em, rem, ex, ch, %, vw, vh, vmin, vmax (the dynamic, small and large viewport
-  units as these), cqw, cqh, cqi, cqb, cqmin, cqmax, fr, deg, rad, grad, turn, s, ms. `calc()`, `min()`, `max()` and `clamp()` fold what they can (a
-  sum of absolute lengths is one length); a product needs a number on one side, as in Chrome.
+- Sizes take `min-content`, `max-content`, `fit-content` and `stretch`, and these with `-webkit-` as Chrome does
+  (`-webkit-fill-available` is `stretch`), which also takes it for `display: flex`, a few of `cursor` and `unicode-bidi`,
+  `match-parent` and `calc()`. Such a value is kept by its plain name. The prefixed gradients are not read.
+- Units: px, pt, pc, in, cm, mm, Q, em, rem, ex, ch, lh, rlh, %, vw, vh, vmin, vmax (the dynamic, small and large viewport
+  units as these), cqw, cqh, cqi, cqb, cqmin, cqmax, fr, deg, rad, grad, turn, s, ms. `calc()`, `min()`, `max()`, `clamp()` (with `none`),
+  `round()`, `mod()`, `rem()`, `abs()`, `sign()`, `sqrt()`, `pow()`, `hypot()`, `exp()`, `log()` and the trigonometric functions
+  fold what they can (a sum of absolute lengths is one length); a product needs a number on one side, and a length divided by
+  a length is a number, as in Chrome. Not read: `progress()`, `calc-size()`, `sibling-index()` and `sibling-count()`.
 - Colours: hex, the 148 named colours, `transparent`, `currentColor`, the system colours (light and dark, as headless
   Chrome 150 gives them), `rgb()`/`hsl()` in both syntaxes, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`,
   `light-dark()`, and `color-mix()` in `srgb`, `srgb-linear`, `lab`, `oklab`, `xyz`, `xyz-d50` or `xyz-d65`
@@ -99,18 +104,23 @@ CssSelector open = CssSelector.Parse("li:not(.done)");
 
 - Selectors: type, universal (with `*|` and `|`), class, id, attribute (every operator, the `i` flag), the four
   combinators, `&`, `:is() :where() :not() :has()`, `:nth-child() :nth-last-child()` (with `of`),
-  `:nth-of-type() :nth-last-of-type()`, the child and type positions, `:root :scope :empty :defined`, `:link
+  `:nth-of-type() :nth-last-of-type()`, the child and type positions, `:lang()` (one language, as in Chrome), `:dir()`, `:root :scope :empty :defined`, `:link
   :any-link :visited` (never matches), `:target`, `:hover :active :focus :focus-visible :focus-within`, `:checked
   :disabled :enabled`, `:required :optional :read-only :read-write :open` (a `details` or `dialog`), `:indeterminate` (a
   progress bar without a value, a checkbox a script put in that state and a radio group with nothing chosen), and those the
   page runtime answers from the live value of a field: `:placeholder-shown :default :valid :invalid :user-valid
   :user-invalid :in-range :out-of-range` (none matches in an engine without a page); `:modal` (a dialog the page runtime shows as modal); pseudo-elements
   `::before ::after ::marker ::placeholder ::selection ::backdrop ::file-selector-button` (with its older name
-  `::-webkit-file-upload-button`), the legacy `:before` and `:after`. `::first-line`, `::first-letter` and the other
-  `::-webkit-` names keep a rule valid and never match, as in Chrome; any other unknown name makes the selector invalid.
+  `::-webkit-file-upload-button`), the legacy `:before` and `:after`. `::first-line`, `::first-letter`, `::highlight()`, `::cue`,
+  the other `::-webkit-` names, the other pseudo-elements of Chrome that are not drawn here and the states of what is not shown
+  (`:fullscreen`, `:autofill`, `:picture-in-picture`, `:state()`, …) keep a rule valid and never match; any other unknown name
+  makes the selector invalid, and with it the whole of a plain list, while `:is()` and `:where()` drop that part alone.
+- Selectors across trees: `:host`, `:host()`, `:host-context()`, `::slotted()` and `::part()` are read, with their specificity, and
+  match nothing in a document's own sheet. `HostSelector` and `ComplexSelector.Tail` (`PseudoTail`: the slotted selector, the part
+  names and their states) hold what a match across trees needs, and `CascadeRules` leaves out rules with `IsAcrossTrees`.
 - Chrome 150 gives the same verdict and the same matches for every case of
-  `tests/Darkraise.Core.Tests/Css/Selectors/CssSelectorChromeCases.cs`. Class and id compare with case, as in a
-  document in no-quirks mode (`HtmlDocument.IsQuirksMode` is not looked at); the values of the HTML standard's listed
+  `tests/Darkraise.Core.Tests/Css/Selectors/CssSelectorChromeCases.cs`. Class and id compare with case, but not in a
+  document in quirks mode (`HtmlDocument.IsQuirksMode`), the values of the HTML standard's listed
   attributes (`type`, `lang`, `rel`, …) compare without ASCII case.
 - Outside a page no element is hovered, active, focused or targeted, and `:checked` reads the markup (`checked`,
   and an option's selectedness); the page runtime supplies them through the internal `SelectorContext`.
@@ -144,6 +154,11 @@ string color = style.GetPropertyValue("color");
 string size = style.GetPropertyValue("font-size");
 ```
 
+- The attributes of old HTML (`LegacyHints`: `bgcolor`, `background`, `text`, `link`, `cellpadding`, `border`, `rules`, `align`,
+  `valign`, `nowrap`, the attributes of `font`, `hr` and `body`, …) are declarations below every rule of the author, as the
+  rendering part of the HTML standard has them, with the values Chrome reads. A page in quirks mode also has the user agent rules of
+  `UserAgentStyles.Quirks`, lengths without a unit and colours without `#` in the properties that take them (`QuirkyValues`), those
+  that a script sets in an element's `style` included. Not there: the `:hover` quirk and the line-breaking quirk of images in cells.
 - Order: user agent normal, author normal (width and height attributes of images, tables and cells first, then the layers,
   then the rules in none, the `style` attribute last), the end state of animations, author `!important` (the layers the
   other way round), user agent `!important`. `inherit`, `initial`, `unset`, `revert` (to the user agent's value) and
@@ -158,6 +173,9 @@ string size = style.GetPropertyValue("font-size");
   property that is one `var()` shares the value it names and adds nothing. An invalid value falls back to the
   property's inherited or initial value, as in Chrome. `env()` is substituted with it: the `safe-area-inset-*`
   variables are `0px`, and any other name takes its fallback.
+- `@property` (`RegisteredProperty`): the initial value, `inherits`, and a syntax of the usual types, `+`, `#`, `|` and words. A
+  value that does not fit it is invalid when it is computed. A registered value is checked and not computed, so that an `em`
+  stays one of the element that uses it, unlike in Chrome.
 - `@media` reads `CssMedia` (width, height, aspect ratio, orientation, `resolution`, `prefers-color-scheme`,
   `prefers-reduced-motion`, `hover`, `pointer`; plain, `min-`/`max-` and range forms); `@supports` answers from what
   the value grammar reads, and `selector()` from the selector parser. `link` elements and `@import` are loaded only by
@@ -200,7 +218,8 @@ string size = style.GetPropertyValue("font-size");
   document's changes and restyles only what a change can reach by the selectors that name what changed: the element itself, what
   is below it or beside it, and for `:has()` the elements whose remembered answer turned. What is below an element whose new style
   passes on the same is left. `StyleChangeTests` holds random changes to an engine that styles all of the document
-  (`DARKRAISE_STYLE_SEEDS` asks for more of them). What no selector can tell apart restyles nothing: an id, a class or another
+  (`DARKRAISE_STYLE_SEEDS` asks for more of them). An old attribute that hints at a style restyles its element, and one that
+  hints at those of the cells or links inside it (`LegacyHints`) all that is in it. What no selector can tell apart restyles nothing: an id, a class or another
   attribute none names, and `:hover`, `:active`, a focus state or `:target` on an element whose type, id, classes and
   attributes no selector with that state fits.
 - A restyle compares each element's new style with its old one, the styles of its pseudo-elements too, and counts in

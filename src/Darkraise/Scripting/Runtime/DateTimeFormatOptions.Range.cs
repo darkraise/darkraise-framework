@@ -55,8 +55,12 @@ internal sealed partial record DateTimeFormatOptions
                 (Day ?? Weekday) is not null ? sameDay
                 : Month is not null ? sameMonth
                 : sameYear;
-            return same ? null : DateRange(start, end, sameYear, sameMonth);
+            return same ? null
+                : Locale.Shapes is { } own ? LocalRange(a, b, sameDay, own)
+                : DateRange(start, end, sameYear, sameMonth);
         }
+        if (Locale.Shapes is { } shapes)
+            return sameDay && LocalTime(a, shapes).SameAs(LocalTime(b, shapes)) ? null : LocalRange(a, b, sameDay, shapes);
         // The ends of a range show no padded hour.
         DateTimeFormatOptions shown = Hour is null ? this : this with { Hour = "numeric" };
         if (sameDay)

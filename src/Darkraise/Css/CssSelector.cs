@@ -18,7 +18,7 @@ public sealed class CssSelector
     private CssSelector(ComplexSelector[] selectors)
     {
         Selectors = selectors;
-        _elementSelectors = [.. selectors.Where(s => s.PseudoElement == CssPseudoElement.None)];
+        _elementSelectors = [.. selectors.Where(s => s.SelectsElements)];
     }
 
     // `&` in the rules nested in this one, shared by all of them. It cannot represent pseudo-elements (CSS Nesting §3).

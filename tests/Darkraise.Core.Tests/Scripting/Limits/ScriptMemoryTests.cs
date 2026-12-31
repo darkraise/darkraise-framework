@@ -579,4 +579,26 @@ public sealed class ScriptMemoryTests
         }
         Assert.Equal(before, engine.Evaluate(Depth).Value.ToString());
     }
+
+    // Ten thousand strings, each time through as many operators, were a hundred million copies.
+    [Theory]
+    [InlineData("--x")]
+    [InlineData("&&[\\q{aa|ab}]")]
+    public void The_strings_of_a_set_are_not_copied_at_each_operator(string operation)
+    {
+        var engine = new ScriptEngine(
+            new ScriptEngineOptions { Limits = new ScriptLimits { TaskTimeout = TimeSpan.FromSeconds(1) } }
+        );
+        engine.Evaluate(
+            "const letters = Array.from({ length: 100 }, (_, i) => String.fromCharCode(0x4e00 + i));"
+                + "const strings = 'aa|ab|' + letters.flatMap(a => letters.map(b => a + b)).join('|');"
+        );
+
+        ScriptResult result = engine.Evaluate(
+            $"new RegExp('^[\\\\q{{' + strings + '}}' + '{operation.Replace("\\", "\\\\")}'.repeat(30000 / {operation.Length}) + ']$', 'v').test('aa')"
+        );
+
+        Assert.Null(result.Error);
+        Assert.Equal("true", result.Value.ToString());
+    }
 }

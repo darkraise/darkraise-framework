@@ -37,7 +37,7 @@ internal sealed partial class DomBindings
     private JsObject _mediaListPrototype = null!;
     private TimeSpan _origin;
     private int _nextTimer = 1;
-    private readonly Queue<(Action Run, object?[] Held)> _requestTasks = new();
+    private readonly Queue<(Action Run, object?[] Held, long Arrived)> _requestTasks = new();
     private int _nextFrame = 1;
     private long _sequence;
 
@@ -67,7 +67,7 @@ internal sealed partial class DomBindings
                 _events.Count > 0
                 || _requestTasks.Count > 0
                 || _linkTasks.Count > 0
-                || Page.HasReadScript
+                || Page.ReadScriptArrival is not null
                 || Page.HasDocumentTask
                 || _awaitsLoad && !Page.IsReading
                 || Page.HasScrolled
@@ -395,16 +395,112 @@ internal sealed partial class DomBindings
         }
     }
 
+    // What came by now for requests, and the scripts that were read, in the order in which they came; one of them at least.
+    private bool RunArrived(TimeSpan until)
+    {
+        long now = Page.NextArrival();
+        bool worked = false;
+        while (IsRunnable && !(worked && Page.Now >= until))
+        {
+            long script = Page.ReadScriptArrival ?? long.MaxValue;
+            long task = _requestTasks.TryPeek(out var next) ? next.Arrived : long.MaxValue;
+            if (task < now && task < script)
+                _requestTasks.Dequeue().Run();
+            else if (script < now)
+                Page.RunReadScript();
+            else
+                break;
+            worked = true;
+        }
+        return worked;
+    }
+
+    // The kinds of tasks in the order in which a turn runs them.
+    private enum TaskKind
+    {
+        Event,
+        Arrived,
+        Link,
+        Document,
+        Timer,
+    }
+
+    // Where the next turn begins: at the kind that had no time in the last one, for another can be without end.
+    private TaskKind _firstKind;
+
     private void RunTurn()
     {
+        const int Kinds = (int)TaskKind.Timer + 1;
         TimeSpan now = Page.Now;
         TimeSpan until = now + TurnTime;
         long last = _sequence;
         bool worked = false;
+        bool ranTimer = false;
+        TaskKind first = _firstKind;
+        _firstKind = TaskKind.Event;
+        for (int i = 0; i < Kinds; i++)
+        {
+            var kind = (TaskKind)(((int)first + i) % Kinds);
+            if (!IsRunnable || !(worked && Page.Now >= until))
+                worked |= Run(kind);
+            else if (IsWaiting(kind))
+            {
+                _firstKind = kind;
+                break;
+            }
+        }
+        TellLoaded();
+        bool isHeld = Page.AreTimersHeld;
+        if (!isHeld || now >= _nextTurn)
+        {
+            RunFrame(now, frames: !(ranTimer && isHeld));
+            if (_idle.Count > 0 && !(ranTimer && isHeld))
+                RunIdle(until);
+            if (isHeld)
+                _nextTurn = now + HeldInterval;
+        }
+        else
+            RunFrame(now, frames: false);
+
+        bool Run(TaskKind kind)
+        {
+            switch (kind)
+            {
+                case TaskKind.Event:
+                    return RunEvents(until);
+                case TaskKind.Arrived:
+                    Page.Requests?.CheckTimes();
+                    return RunArrived(until);
+                case TaskKind.Link:
+                    return RunLinks(until);
+                case TaskKind.Document:
+                    return Page.HasDocumentTask && IsRunnable && Page.RunDocument(until);
+                default:
+                    TellLoaded();
+                    return ranTimer = RunTimers(now, until, last);
+            }
+        }
+
+        bool IsWaiting(TaskKind kind) =>
+            kind switch
+            {
+                TaskKind.Event => _events.Count > 0,
+                TaskKind.Arrived => _requestTasks.Count > 0 || Page.ReadScriptArrival is not null,
+                TaskKind.Link => _linkTasks.Count > 0,
+                TaskKind.Document => Page.HasDocumentTask,
+                _ => _queue.TryPeek(out _, out (TimeSpan Due, long Sequence) key) && key.Due <= now,
+            };
+    }
+
+    private bool RunEvents(TimeSpan until)
+    {
+        bool worked = false;
         for (int events = _events.Count; events > 0 && IsRunnable && !(worked && Page.Now >= until); events--)
         {
             (HtmlNode? target, DomEvent e, Func<bool>? stands, ListenerTarget? other) = _events.Dequeue();
-            if (stands is not null && !stands())
+            bool isLatest = stands is null || stands();
+            SettleDecoding(target, e.Type == "load", isLatest);
+            if (!isLatest)
                 continue;
             if (target?.RuntimeData is DomNode { Toggle: { } toggle } node && ReferenceEquals(toggle, e))
             {
@@ -416,62 +512,58 @@ internal sealed partial class DomBindings
             Dispatch(e, target, other);
             worked = true;
         }
-        Page.Requests?.CheckTimes();
-        for (int requests = _requestTasks.Count; requests > 0 && IsRunnable && !(worked && Page.Now >= until); requests--)
-        {
-            _requestTasks.Dequeue().Run();
-            worked = true;
-        }
+        return worked;
+    }
+
+    private bool RunLinks(TimeSpan until)
+    {
+        bool worked = false;
         for (int links = _linkTasks.Count; links > 0 && IsRunnable && !(worked && Page.Now >= until); links--)
         {
             (string code, HtmlElement? link) = _linkTasks.Dequeue();
             Page.RunLink(code, link);
             worked = true;
         }
-        if (Page.HasDocumentTask && IsRunnable && !(worked && Page.Now >= until))
-            worked |= Page.RunDocument(until);
-        if (Page.HasReadScript && IsRunnable && !(worked && Page.Now >= until))
-        {
-            Page.RunReadScript();
-            worked = true;
-        }
-        if (_awaitsLoad && _events.Count == 0 && IsRunnable && !Page.IsReading)
-        {
-            _awaitsLoad = false;
-            SetReady("complete");
-            _times.Complete = _times.LoadStart = Time;
-            Fire(null, EventInterface.Event, "load", bubbles: false, cancelable: false);
-            _hasLoaded = true;
-            _times.LoadEnd = Time;
-            Fire(null, EventInterface.PageTransition, "pageshow", bubbles: false, cancelable: false);
-        }
+        return worked;
+    }
+
+    private void TellLoaded()
+    {
+        if (!_awaitsLoad || _events.Count > 0 || !IsRunnable || Page.IsReading)
+            return;
+        _awaitsLoad = false;
+        SetReady("complete");
+        _times.Complete = _times.LoadStart = Time;
+        Fire(null, EventInterface.Event, "load", bubbles: false, cancelable: false);
+        _hasLoaded = true;
+        _times.LoadEnd = Time;
+        if (_timing.Count > 0)
+            ObserveEntry(PageEntry);
+        Fire(null, EventInterface.PageTransition, "pageshow", bubbles: false, cancelable: false);
+    }
+
+    // While the scripts take more than their share, one timer in a while.
+    private bool RunTimers(TimeSpan now, TimeSpan until, long last)
+    {
         bool isHeld = Page.AreTimersHeld;
-        if (!isHeld || now >= _nextTurn)
+        if (isHeld && now < _nextTurn)
+            return false;
+        bool ran = false;
+        while (
+            IsRunnable
+            && !(ran && (isHeld || Page.Now >= until))
+            && _queue.TryPeek(out Timer? timer, out (TimeSpan Due, long Sequence) key)
+            && key.Due <= now
+            && key.Sequence <= last
+        )
         {
-            bool ran = false;
-            while (
-                IsRunnable
-                && !(ran && isHeld)
-                && !(worked && Page.Now >= until)
-                && _queue.TryPeek(out Timer? timer, out (TimeSpan Due, long Sequence) key)
-                && key.Due <= now
-                && key.Sequence <= last
-            )
-            {
-                _queue.Dequeue();
-                if (!IsLive(timer, key.Sequence))
-                    continue;
-                Run(timer, key.Due, now);
-                ran = worked = true;
-            }
-            RunFrame(now, frames: !(ran && isHeld));
-            if (_idle.Count > 0 && !(ran && isHeld))
-                RunIdle(until);
-            if (isHeld)
-                _nextTurn = now + HeldInterval;
+            _queue.Dequeue();
+            if (!IsLive(timer, key.Sequence))
+                continue;
+            Run(timer, key.Due, now);
+            ran = true;
         }
-        else
-            RunFrame(now, frames: false);
+        return ran;
     }
 
     // The page still shows this document and its scripts were not stopped.
@@ -591,7 +683,7 @@ internal sealed partial class DomBindings
     internal void Queue(ScriptExchange exchange)
     {
         if (IsRunnable)
-            _requestTasks.Enqueue((exchange.Deliver, []));
+            _requestTasks.Enqueue((exchange.Deliver, [], Page.NextArrival()));
     }
 
     /// <summary>
@@ -611,7 +703,8 @@ internal sealed partial class DomBindings
     }
 
     // The same for a task whose Heap.ObjectBytes are counted already.
-    private void QueueCounted(Action task, params ReadOnlySpan<object?> held) => _requestTasks.Enqueue((task, HeldList.Of(held)));
+    private void QueueCounted(Action task, params ReadOnlySpan<object?> held) =>
+        _requestTasks.Enqueue((task, HeldList.Of(held), Page.NextArrival()));
 
     /// <summary>Runs a task of the page's own.</summary>
     internal void RunTask(Action task)
@@ -671,7 +764,7 @@ internal sealed partial class DomBindings
         TracePerformance(tracer);
         TraceChained(tracer);
         tracer.Add((long)_requestTasks.Count * Heap.ObjectBytes);
-        foreach ((_, object?[] held) in _requestTasks)
+        foreach ((_, object?[] held, _) in _requestTasks)
             HeldList.Trace(tracer, held);
     }
 
@@ -795,7 +888,8 @@ internal sealed partial class DomBindings
         foreach (string name in new[] { "colorDepth", "pixelDepth" })
             Getter(p, name, static (_, _, _) => 24);
         Getter(p, "isExtended", static (_, _, _) => false);
-        Replaceable(global, "screen", (_, _, _) => screen.AsValue());
+        AddOrientation(p);
+        Replaceable(global, "screen", Always(screen));
         foreach (string name in new[] { "screenX", "screenY", "screenLeft", "screenTop" })
             Replaceable(global, name, static (_, _, _) => 0);
     }
@@ -864,7 +958,7 @@ internal sealed partial class DomBindings
             }
         );
         Method(location, "toString", 0, static (realm, _, _) => Of(realm).Href());
-        Getter(global, "location", (_, _, _) => location.AsValue(), Navigate);
+        Getter(global, "location", Always(location), Navigate);
 
         // A part of the address, whose setter leaves the page for the address with another one there.
         void Part(string name, Func<PageIdentity, string> read, Func<PageIdentity, string, string> offline) =>

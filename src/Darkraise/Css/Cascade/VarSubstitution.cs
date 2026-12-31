@@ -96,6 +96,7 @@ internal static class CssMemory
             CssNumericMinMax choice => Of(choice.Arguments),
             CssNumericProduct product => Of(product.Term),
             CssNumericClamp clamp => Of(clamp.Minimum) + Of(clamp.Value) + Of(clamp.Maximum),
+            CssNumericFunction function => Of(function.Arguments),
             CssNumericLiteral => 0,
             _ => throw new InvalidOperationException($"No size for a {value.GetType().Name}."),
         };
@@ -162,10 +163,14 @@ internal sealed class VarBudget
 /// </summary>
 internal sealed class VarResolver(
     IReadOnlyDictionary<string, CascadeDeclaration> declared,
-    IReadOnlyDictionary<string, CustomValue> inherited,
+    ComputedStyle? parent,
+    RegisteredProperties registered,
     VarBudget budget
 )
 {
+    // What the element has without a declaration of its own.
+    private readonly IReadOnlyDictionary<string, CustomValue> _inherited = parent?.PassedCustomProperties ?? registered.Initial;
+
     internal const int MaxLength = 64 * 1024;
     internal const int MaxDepth = 32;
 
@@ -235,23 +240,32 @@ internal sealed class VarResolver(
 
     internal string? FailureSubject { get; private set; }
 
+    // A value of its own, or null when it holds a var().
+    internal static CustomValue? ValueOf(IReadOnlyList<CssComponentValue> values) =>
+        new VarResolver(new Dictionary<string, CascadeDeclaration>(), null, RegisteredProperties.None, new VarBudget()).Compute(
+            values,
+            0
+        );
+
     internal IReadOnlyDictionary<string, CustomValue> ResolveAll()
     {
+        if (declared.Count == 0)
+            return Passed = _inherited;
         if (budget.IsSpent)
         {
             Fail(CssIssueKind.InvalidVariable, "custom properties over the document's total");
-            return inherited;
+            return Passed = _inherited;
         }
         budget.Spend(declared.Count);
         // Sheets that set the same properties on every element give most elements what they inherit anyway.
-        if (declared.All(property => inherited.GetValueOrDefault(property.Key)?.Values == property.Value.Raw))
-            return inherited;
+        if (declared.All(property => _inherited.GetValueOrDefault(property.Key)?.Values == property.Value.Raw))
+            return Passed = _inherited;
         bool isInherited = true;
         foreach (string name in declared.Keys)
-            isInherited &= Get(name, 0)?.Values == inherited.GetValueOrDefault(name)?.Values;
+            isInherited &= Get(name, 0)?.Values == _inherited.GetValueOrDefault(name)?.Values;
         if (isInherited)
-            return inherited;
-        var result = new Dictionary<string, CustomValue>(inherited, StringComparer.Ordinal);
+            return Passed = _inherited;
+        var result = new Dictionary<string, CustomValue>(_inherited, StringComparer.Ordinal);
         foreach (string name in declared.Keys)
         {
             if (Get(name, 0) is { } value)
@@ -269,7 +283,35 @@ internal sealed class VarResolver(
             }
             else
                 TableBytes += CssMemory.Object + value.Bytes;
+        Passed = PassOn(result);
         return result;
+    }
+
+    // What ResolveAll leaves for the children: each property that does not inherit is back at its initial value.
+    internal IReadOnlyDictionary<string, CustomValue> Passed { get; private set; } = Nothing;
+
+    private static readonly Dictionary<string, CustomValue> Nothing = [];
+
+    private Dictionary<string, CustomValue> PassOn(Dictionary<string, CustomValue> own)
+    {
+        Dictionary<string, CustomValue>? passed = null;
+        budget.Meter?.Step(registered.NotInherited.Count / 8);
+        foreach (RegisteredProperty property in registered.NotInherited)
+        {
+            if (ReferenceEquals(own.GetValueOrDefault(property.Name), property.Initial))
+                continue;
+            if (passed is null)
+            {
+                passed = new Dictionary<string, CustomValue>(own, StringComparer.Ordinal);
+                budget.Spend((long)own.Count * EntryLength);
+                TableBytes += (long)own.Count * CssMemory.Entry;
+            }
+            if (property.Initial is { } initial)
+                passed[property.Name] = initial;
+            else
+                passed.Remove(property.Name);
+        }
+        return passed ?? own;
     }
 
     // What the table ResolveAll made takes, apart from its large values: many elements may share one of those, which a
@@ -297,7 +339,7 @@ internal sealed class VarResolver(
     private CustomValue? Get(string name, int depth)
     {
         if (!declared.TryGetValue(name, out CascadeDeclaration? declaration))
-            return inherited.GetValueOrDefault(name);
+            return _inherited.GetValueOrDefault(name);
         if (_states.TryGetValue(name, out State state))
         {
             if (state == State.Done)
@@ -310,16 +352,20 @@ internal sealed class VarResolver(
 
         _states[name] = State.Resolving;
         _stack.Add(name);
+        RegisteredProperty? registration = registered.Find(name);
         CustomValue? value = Keyword(declaration.Raw) switch
         {
-            "initial" => null,
-            "inherit" or "unset" or "revert" or "revert-layer" => inherited.GetValueOrDefault(name),
+            "initial" => registration?.Initial,
+            "inherit" when parent is not null => parent.CustomProperties.GetValueOrDefault(name),
+            "inherit" or "unset" or "revert" or "revert-layer" => _inherited.GetValueOrDefault(name),
             _ => Compute(declaration.Raw, depth),
         };
         _stack.RemoveAt(_stack.Count - 1);
         _states[name] = State.Done;
         if (_cyclic.Contains(name))
             value = null;
+        if (registration is not null && (value is null || !registration.Accepts(value.Values, budget.Meter)))
+            value = _inherited.GetValueOrDefault(name);
         if (value is not null)
             _resolved[name] = value;
         return value;

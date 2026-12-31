@@ -258,6 +258,8 @@ internal sealed class DisplayListBuilder
                 || style.HasMask()
                 || blends
                 || style.Keyword(PaintStyles.Isolation) == "isolate"
+                || Containment.MayStack(style)
+                || child.ContainsLayoutOrPaint()
                 || (z is not null && parent.Style.BlockifiesChildren)
             );
         if (!positioned && !stacking)
@@ -319,7 +321,7 @@ internal sealed class DisplayListBuilder
                 }
                 until = null;
             }
-            if (ClipsOverflow(ancestor))
+            if (ClipsOverflow(ancestor) || HasClipRect(ancestor))
                 (chain ??= []).Add(ancestor);
             if (ReferenceEquals(ancestor, contextBox))
                 break;
@@ -336,13 +338,29 @@ internal sealed class DisplayListBuilder
         return [.. chain];
     }
 
+    // clip works on boxes out of the flow alone (CSS 2.1 §11.1.2).
+    private static bool HasClipRect(LayoutBox box) =>
+        box is { IsOutOfFlow: true, IsAnonymous: false } && box.Style.ClipRectOf(default) is not null;
+
+    private bool PushClipRect(LayoutBox box)
+    {
+        if (!HasClipRect(box) || box.Style.ClipRectOf(ReferenceBox(box)) is not { } bounds)
+            return false;
+        OpenClip(new PushClipItem(box.Element, bounds, default));
+        return true;
+    }
+
     private static bool ClipsOverflow(LayoutBox box) =>
         box.IsScrollContainer
         || (
             box.Replaced == ReplacedKind.None
             && box.Kind != BoxKind.Inline
             && !box.IsAnonymous
-            && (box.Style.Keyword(BoxStyles.OverflowX) == "clip" || box.Style.Keyword(BoxStyles.OverflowY) == "clip")
+            && (
+                box.Style.Keyword(BoxStyles.OverflowX) == "clip"
+                || box.Style.Keyword(BoxStyles.OverflowY) == "clip"
+                || box.ContainsPaint()
+            )
         );
 
     private bool IsLayer(LayoutBox box) => _layers.ContainsKey(box);
@@ -353,8 +371,10 @@ internal sealed class DisplayListBuilder
     {
         int clips = 0;
         foreach (LayoutBox clipper in layer.Clips)
-            if (PushOverflowClip(clipper))
-                clips++;
+        {
+            clips += PushClipRect(clipper) ? 1 : 0;
+            clips += PushOverflowClip(clipper) ? 1 : 0;
+        }
         LayoutBox box = layer.Box;
         int effects = 0;
         bool isTransformed = _isTransformed;
@@ -367,6 +387,8 @@ internal sealed class DisplayListBuilder
             if (ReferenceEquals(box, _canvasRoot))
                 PaintCanvasBackground(box);
         }
+        else
+            effects = PushClipRect(box) ? 1 : 0;
         if (box.Kind == BoxKind.Inline)
         {
             if (layer.IsStackingContext)
@@ -421,6 +443,8 @@ internal sealed class DisplayListBuilder
             _isTransformed = true;
             count++;
         }
+        if (PushClipRect(box))
+            count++;
         if (style.ClipPathOf(border) is var (bounds, radii))
         {
             OpenClip(new PushClipItem(element, bounds, radii));
@@ -579,8 +603,9 @@ internal sealed class DisplayListBuilder
         }
         // overflow: clip on one axis leaves the other unclipped.
         const float Far = 1 << 24;
-        bool clipX = box.Style.Keyword(BoxStyles.OverflowX) == "clip";
-        bool clipY = box.Style.Keyword(BoxStyles.OverflowY) == "clip";
+        bool isContained = box.ContainsPaint();
+        bool clipX = isContained || box.Style.Keyword(BoxStyles.OverflowX) == "clip";
+        bool clipY = isContained || box.Style.Keyword(BoxStyles.OverflowY) == "clip";
         var bounds = new DisplayRect(
             clipX ? padding.X : -Far,
             clipY ? padding.Y : -Far,
@@ -798,7 +823,50 @@ internal sealed class DisplayListBuilder
 
     private void PaintDecorations(LayoutBox box)
     {
-        var rect = new DisplayRect(box.PaintX, box.PaintY, box.Width, box.Height);
+        if (box.IsColumnFlow)
+            PaintColumnRules(box);
+        if (box.Slices is null)
+            PaintDecorations(box, new DisplayRect(box.PaintX, box.PaintY, box.Width, box.Height));
+        else
+            PaintSlices(box, box.Slices);
+    }
+
+    // A box that goes on in another column: in each one the whole of it is painted, and its part there shows.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void PaintSlices(LayoutBox box, List<ColumnSlice> slices)
+    {
+        _context.Step(slices.Count);
+        foreach (ColumnSlice slice in slices)
+        {
+            LayoutRect shown = slice.Shown;
+            var clip = new DisplayRect(box.PaintX + shown.X, box.PaintY + shown.Y, shown.Width, shown.Height);
+            OpenClip(new PushClipItem(box.Element, clip, default));
+            PaintDecorations(box, new DisplayRect(clip.X, box.PaintY + slice.WholeTop, slice.Whole.Width, slice.Whole.Height));
+            Pop(1);
+        }
+    }
+
+    // CSS Multi-column 1 §4: a line in the middle of each gap between two columns that have something in them.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void PaintColumnRules(LayoutBox flow)
+    {
+        ComputedStyle style = flow.Style;
+        BorderSide rule = style.ColumnRule();
+        if (!rule.IsVisible || !style.IsVisible())
+            return;
+        (int count, float width, float gap) = flow.FlowColumns;
+        _context.Step(count);
+        for (int i = 1; i < count; i++)
+        {
+            float middle = flow.PaintX + i * (width + gap) - gap / 2;
+            var none = new BorderSide(0, BorderLineStyle.None, default);
+            var rect = new DisplayRect(middle - rule.Width / 2, flow.PaintY, rule.Width, flow.Height);
+            Add(new BorderItem(null, rect, default, none, none, none, rule));
+        }
+    }
+
+    private void PaintDecorations(LayoutBox box, DisplayRect rect)
+    {
         ComputedStyle style = box.Style;
         // As in Chrome, what of a table is in no cell and no caption is the table's, not a row's.
         if (
@@ -819,12 +887,7 @@ internal sealed class DisplayListBuilder
         if (box.DecorationShift > 0)
             rect = new DisplayRect(rect.X, rect.Y + box.DecorationShift, rect.Width, rect.Height - box.DecorationShift);
         if (box.Table is not null)
-            rect = new DisplayRect(
-                box.PaintX + box.GridArea.X,
-                box.PaintY + box.GridArea.Y,
-                box.GridArea.Width,
-                box.GridArea.Height
-            );
+            rect = new DisplayRect(rect.X + box.GridArea.X, rect.Y + box.GridArea.Y, box.GridArea.Width, box.GridArea.Height);
         BoxRadii radii = style.RadiiOf(rect.Width, rect.Height);
         int first = _items.Count;
         bool isOverBorders = box.Part == TablePart.Cell && _overBorders?.Contains(box) == true;
@@ -951,9 +1014,11 @@ internal sealed class DisplayListBuilder
         bool start,
         bool end,
         bool background = true,
-        LayoutBox? box = null
+        LayoutBox? box = null,
+        DisplayRect? joined = null
     )
     {
+        (BoxEdges allBorder, BoxEdges allPadding) = (border, padding);
         if (!start)
             (border, padding, radii) = (
                 border with
@@ -999,7 +1064,16 @@ internal sealed class DisplayListBuilder
         else if (box is { Part: TablePart.Row or TablePart.RowGroup })
             PaintPartBackground(box, rect);
         else if (background)
-            PaintBackground(element, style, rect, radii, border, padding, null);
+            PaintBackground(
+                element,
+                style,
+                rect,
+                radii,
+                border,
+                padding,
+                null,
+                joined is { } whole ? new JoinedBox(whole, allBorder, allPadding) : null
+            );
         for (int i = shadows.Count - 1; i >= 0; i--)
             if (shadows[i] is CssShadow { Inset: true } shadow)
                 AddShadow(element, style, shadow, paddingBox, paddingRadii, false);
@@ -1111,6 +1185,9 @@ internal sealed class DisplayListBuilder
 
     // The background colour under the image layers, bottom layer last (CSS Backgrounds 3 §2.11). Another area than the box's
     // own takes the whole of it, positioned against `origin`: the canvas against the root's box, a cell against its row's.
+    // The box that the lines of an inline box are the parts of.
+    private readonly record struct JoinedBox(DisplayRect Rect, BoxEdges Border, BoxEdges Padding);
+
     private void PaintBackground(
         HtmlElement? element,
         ComputedStyle style,
@@ -1118,7 +1195,8 @@ internal sealed class DisplayListBuilder
         BoxRadii radii,
         BoxEdges border,
         BoxEdges padding,
-        (DisplayRect Area, DisplayRect Origin)? other
+        (DisplayRect Area, DisplayRect Origin)? other,
+        JoinedBox? joined = null
     )
     {
         IReadOnlyList<CssValue> images = style.Layers(PaintStyles.BackgroundImage);
@@ -1153,7 +1231,12 @@ internal sealed class DisplayListBuilder
             DisplayRect positioning =
                 !_isTransformed && Pick(attachments, i) is CssKeyword { Name: "fixed" }
                     ? Viewport
-                    : other?.Origin ?? ClipBox(Pick(origins, i), rect, radii, border, padding).Bounds;
+                    : other?.Origin
+                        ?? (
+                            joined is { } all
+                                ? ClipBox(Pick(origins, i), all.Rect, default, all.Border, all.Padding).Bounds
+                                : ClipBox(Pick(origins, i), rect, radii, border, padding).Bounds
+                        );
             var layer = new BackgroundLayer(Pick(sizes, i), Pick(xs, i), Pick(ys, i), Pick(repeats, i), positioning);
             if (images[i] is CssGradient gradient)
                 AddGradient(element, style, gradient, area, areaRadii, layer);
@@ -1305,7 +1388,7 @@ internal sealed class DisplayListBuilder
     // pixels the positioning area covers, and their sizes are cut to 1/64 of a device pixel.
     // An image without a src may show one of its srcset: the page then knows its size, and which it is by the element.
     private string? ImageNameOf(HtmlElement image) =>
-        image.GetAttributeValue("src") is { Length: > 0 } source ? source
+        image.GetAttributeValue(ReplacedLayout.SourceAttribute(image)) is { Length: > 0 } source ? source
         : _context.ImageSizes?.Invoke(image) is not null ? "srcset"
         : null;
 
@@ -1542,15 +1625,34 @@ internal sealed class DisplayListBuilder
         bool visible = style.IsVisible() && !box.IsAnonymous;
         BoxEdges border = style.BorderWidths();
         BoxEdges padding = style.PaddingEdges(container.ContentWidth);
+        bool clones = style.ClonesDecorations();
+        float whole = 0;
+        if (!clones && fragments.Count > 1)
+            foreach (LayoutRect fragment in fragments)
+                whole += fragment.Width;
+        float before = 0;
         for (int i = 0; i < fragments.Count; i++)
         {
             DisplayRect rect = DisplayRect.Of(fragments[i].Offset(box.PaintX, box.PaintY));
-            BoxRadii radii = style.RadiiOf(rect.Width, rect.Height);
+            // The lines of a box are parts of one that would hold them side by side, unless each has its own decorations.
+            DisplayRect? joined = whole > 0 ? rect with { X = rect.X - before, Width = whole } : null;
+            before += rect.Width;
+            BoxRadii radii = style.RadiiOf(joined?.Width ?? rect.Width, rect.Height);
             if (box.Element is { } element && style.TakesPointer() && !rect.IsEmpty)
                 AddHit(new HitRegion(_items.Count, rect, radii, element));
             if (!visible)
                 continue;
-            PaintBox(box.Element, style, rect, radii, border, padding, i == 0, i == fragments.Count - 1);
+            PaintBox(
+                box.Element,
+                style,
+                rect,
+                radii,
+                border,
+                padding,
+                clones || i == 0,
+                clones || i == fragments.Count - 1,
+                joined: joined
+            );
             if (i == 0)
                 AddOutline(box.Element, style, rect, radii);
         }
@@ -1885,6 +1987,16 @@ internal sealed class DisplayListBuilder
             );
         switch (box.Replaced)
         {
+            case ReplacedKind.Image when box.Picture is { } picture:
+                if (_context.BackgroundSizes?.Invoke(picture, box.Origin) is { Width: > 0, Height: > 0 })
+                    Add(
+                        new ImageItem(box.Origin, picture.Address, content, content, style.Interpolation())
+                        {
+                            IsBackground = true,
+                            Sheet = picture.Sheet,
+                        }
+                    );
+                break;
             case ReplacedKind.Image when element is not null && ImageNameOf(element) is { } source:
                 DisplayRect destination = content;
                 if (_context.ImageSizes?.Invoke(element) is { Width: > 0, Height: > 0 } natural)

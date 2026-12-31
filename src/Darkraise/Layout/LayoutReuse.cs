@@ -88,7 +88,10 @@ internal sealed class KeptLayout
         float? ContentHeight,
         HeightUse HeightUse,
         float? Room,
-        Justification? Justify
+        Justification? Justify,
+        int FilledCells,
+        float ColumnLimit,
+        bool FillsColumns
     );
 
     private int _pass;
@@ -96,13 +99,14 @@ internal sealed class KeptLayout
     private LayoutResult _result;
     private CollapsedMargins _margins;
 
-    // What the box is laid out at follows from what it is asked for alone: no float from outside comes into it, and no width in
-    // it follows a height that its container finds, as none does in a settled one.
+    // What the box is laid out at follows from what it is asked for alone: no float from outside comes into it, no width in it
+    // follows a height that its container finds, as none does in a settled one, and no columns cut what is in it.
     private static bool IsAlone(LayoutBox box, LayoutContext context, bool isRoot) =>
         box.Item is null
         && box.Part is TablePart.None or TablePart.Table
         && (!box.HoldsFollowingWidth || box.IsSettled)
         && !context.MeasuresColumns
+        && context.ColumnDepth == 0
         && (context.Floats is null || isRoot || BlockLayout.EstablishesFormattingContext(box));
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -134,7 +138,10 @@ internal sealed class KeptLayout
                     contentHeight,
                     heightUse,
                     room,
-                    box.Justify
+                    box.Justify,
+                    context.FilledCells,
+                    box.ColumnLimit,
+                    box.FillsColumns
                 )
             || !IsAlone(box, context, shrinkToFit || formattingRoot)
         )
@@ -176,7 +183,10 @@ internal sealed class KeptLayout
             contentHeight,
             heightUse,
             room,
-            box.Justify
+            box.Justify,
+            context.FilledCells,
+            box.ColumnLimit,
+            box.FillsColumns
         );
         kept._result = LayoutResult.Of(box);
         kept._margins = margins;

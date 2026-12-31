@@ -13,6 +13,10 @@ internal abstract class SimpleSelector
     internal abstract bool Matches(HtmlElement element, SelectorContext context, HtmlElement? anchor);
 
     internal abstract void Write(StringBuilder builder);
+
+    // Ids and classes are compared without case in quirks mode.
+    internal static StringComparison NameComparison(HtmlElement element) =>
+        element.OwnerDocument is { IsQuirksMode: true } ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 }
 
 internal enum NamespacePrefix
@@ -70,7 +74,7 @@ internal sealed class IdSelector(string id) : SimpleSelector
     internal override CssSpecificity Specificity => new(1, 0, 0);
 
     internal override bool Matches(HtmlElement element, SelectorContext context, HtmlElement? anchor) =>
-        element.IdText is { } id && context.Read(id) == Id;
+        element.IdText is { } id && string.Equals(context.Read(id), Id, NameComparison(element));
 
     internal override void Write(StringBuilder builder) => CssSerializer.WriteIdentifier(builder.Append('#'), Id);
 }
@@ -80,7 +84,7 @@ internal sealed class ClassSelector(string name) : SimpleSelector
     internal string Name { get; } = name;
 
     internal override bool Matches(HtmlElement element, SelectorContext context, HtmlElement? anchor) =>
-        element.ClassText is { } classes && ContainsWord(context.Read(classes), Name);
+        element.ClassText is { } classes && ContainsWord(context.Read(classes), Name, NameComparison(element));
 
     internal override void Write(StringBuilder builder) => CssSerializer.WriteIdentifier(builder.Append('.'), Name);
 
@@ -314,6 +318,9 @@ internal enum PseudoClass
     FirstOfType,
     LastOfType,
     OnlyOfType,
+
+    // A state nothing here is ever in, such as :fullscreen.
+    Never,
 }
 
 internal sealed class PseudoClassSelector(PseudoClass kind, string name) : SimpleSelector
@@ -348,7 +355,7 @@ internal sealed class PseudoClassSelector(PseudoClass kind, string name) : Simpl
             or PseudoClass.OutOfRange
             or PseudoClass.Default => context.HasFieldState?.Invoke(element, Kind) == true,
             PseudoClass.Link or PseudoClass.AnyLink => element.LocalName is "a" or "area" && element.HasAttribute("href"),
-            PseudoClass.Visited => false,
+            PseudoClass.Visited or PseudoClass.Never => false,
             PseudoClass.Target => element == context.Target,
             PseudoClass.Root => element.ParentNode is HtmlDocument,
             PseudoClass.Scope => IsScope(element, context),
@@ -398,6 +405,82 @@ internal sealed class PseudoClassSelector(PseudoClass kind, string name) : Simpl
             if (sibling.LocalName == element.LocalName)
                 return true;
         return false;
+    }
+}
+
+/// <summary>
+/// <c>:host</c>, <c>:host()</c> and <c>:host-context()</c>: the element whose shadow tree holds the sheet. A document's own
+/// sheet has none, so there they match nothing.
+/// </summary>
+internal sealed class HostSelector(ComplexSelector[]? argument, bool isContext) : SimpleSelector
+{
+    internal static readonly HostSelector Bare = new(null, isContext: false);
+
+    // What the host matches, or for :host-context() the host or an element around it.
+    internal ComplexSelector[]? Argument { get; } = argument;
+
+    internal bool IsContext { get; } = isContext;
+
+    internal override CssSpecificity Specificity => CssSpecificity.Class + CssSpecificity.Max(Argument ?? []);
+
+    internal override int Size => 1 + (Argument?.Sum(s => s.Size) ?? 0);
+
+    internal override bool Matches(HtmlElement element, SelectorContext context, HtmlElement? anchor) => false;
+
+    internal override void Write(StringBuilder builder)
+    {
+        builder.Append(IsContext ? ":host-context" : ":host");
+        if (Argument is null)
+            return;
+        CssSerializer.WriteList(builder.Append('('), Argument);
+        builder.Append(')');
+    }
+}
+
+/// <summary><c>:lang()</c>: the nearest <c>lang</c> attribute names the language or a kind of it.</summary>
+internal sealed class LanguageSelector(string language) : SimpleSelector
+{
+    internal override bool Matches(HtmlElement element, SelectorContext context, HtmlElement? anchor)
+    {
+        for (HtmlElement? e = element; e is not null; e = e.ParentElement)
+        {
+            context.Meter?.Step(1);
+            if (e.GetAttributeValue("lang") is { } named)
+                return named.StartsWith(language, StringComparison.OrdinalIgnoreCase)
+                    && (named.Length == language.Length || named[language.Length] == '-');
+        }
+        return false;
+    }
+
+    internal override void Write(StringBuilder builder)
+    {
+        CssSerializer.WriteIdentifier(builder.Append(":lang("), language);
+        builder.Append(')');
+    }
+}
+
+/// <summary><c>:dir()</c>: the nearest <c>dir</c> attribute, left to right without one and for <c>auto</c>.</summary>
+internal sealed class DirectionSelector(string direction) : SimpleSelector
+{
+    internal override bool Matches(HtmlElement element, SelectorContext context, HtmlElement? anchor)
+    {
+        string found = "ltr";
+        for (HtmlElement? e = element; e is not null; e = e.ParentElement)
+        {
+            context.Meter?.Step(1);
+            if (e.GetAttributeValue("dir")?.ToLowerInvariant() is ("ltr" or "rtl" or "auto") and var named)
+            {
+                found = named == "rtl" ? named : "ltr";
+                break;
+            }
+        }
+        return found.Equals(direction, StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal override void Write(StringBuilder builder)
+    {
+        CssSerializer.WriteIdentifier(builder.Append(":dir("), direction);
+        builder.Append(')');
     }
 }
 

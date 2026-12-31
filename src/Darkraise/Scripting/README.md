@@ -98,19 +98,19 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   while its `next` is the built-in one.
 - Built-ins: `Object`, `Function`, `Array`, `String`, `Number`, `Boolean`, `Math`, `JSON`, `Symbol`, `Map`, `Set`,
   `WeakMap`, `WeakSet`, `WeakRef` (which keeps its target), `FinalizationRegistry` (which never calls back), `Reflect`, `Proxy`,
-  `Promise`, `Date`, `RegExp`, `BigInt`, `Intl` (`NumberFormat`, `DateTimeFormat`, `PluralRules`, `RelativeTimeFormat`, `ListFormat` and
-  `Collator`), the `Error` family with `AggregateError`, `structuredClone`, `parseInt`, `parseFloat`, `isNaN`, `isFinite`, the URI functions,
+  `Promise`, `Date`, `RegExp`, `BigInt`, `Intl` (`NumberFormat`, `DateTimeFormat`, `PluralRules`, `RelativeTimeFormat`, `ListFormat`,
+  `Collator`, `Locale` and `getCanonicalLocales`), the `Error` family with `AggregateError`, `structuredClone`, `parseInt`, `parseFloat`, `isNaN`, `isFinite`, the URI functions,
   `escape`, `unescape`,
   `globalThis`, `NaN`, `Infinity`, `undefined` and `console`. Each has every function of ES2020, and the later ones
   pages use: `at`, `findLast`, `findLastIndex`, `toReversed`, `toSorted`, `toSpliced`, `with`, `Object.hasOwn`,
   `Object.groupBy`, `Map.groupBy`, `replaceAll`, `isWellFormed`, `toWellFormed`, `Math.f16round` and the set methods
   (`union`, `intersection` and the others), `Promise.try` and `Promise.withResolvers`. Left out:
   `Symbol.isConcatSpreadable`, `Array.fromAsync`, the HTML methods of
-  strings, `RegExp.prototype.compile`, `RegExp.$1` with its kin, `Intl.Locale`, `Intl.DisplayNames`, `Intl.Segmenter`, `Intl.DurationFormat` and
-  `Intl.getCanonicalLocales`. Errors have V8's
+  strings, `RegExp.prototype.compile`, `RegExp.$1` with its kin, `Intl.DisplayNames`, `Intl.Segmenter` and `Intl.DurationFormat`.
+  Errors have V8's
   `stack` (their `toString` and the place they were made) and `Error.captureStackTrace`.
 - Text as V8 gives it, in a process with invariant globalization: number formats round the double's exact value
-  (`NumberConversions`, a radix's digits as V8 computes them), `toLocaleString` is en-US, case mapping is full
+  (`NumberConversions`, a radix's digits as V8 computes them), `toLocaleString` is that of `Intl`, case mapping is full
   (`SpecialCasing.g.cs`), `normalize` gives NFC and NFD from core's Unicode data (the compatibility forms are the
   canonical ones), and `localeCompare` compares as ICU's en-US collation at three levels, with the `numeric`,
   `sensitivity`, `ignorePunctuation` and `caseFirst` options (`CollationTable.g.cs`, for the Latin, Greek and Cyrillic
@@ -149,15 +149,18 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   of a rejected value. `Symbol.asyncDispose` and the methods of `Iterator.prototype` are not there.
 - `RegExp` translates a pattern into .NET's (`RegExpTranslator`): every capture numbered as in JavaScript, `.`, `^`,
   `$`, `\b`, `\d`, `\w` and `\s` with JavaScript's sets, a backreference to a group that did not take part matching
-  empty, code points under `u` (never half of a surrogate pair), `\p{…}` for general categories, Annex B's leniencies
-  without `u`, and flags `gimsuy`. A literal's syntax is checked when its script is compiled, as V8 does; it is
+  empty, code points under `u` and `v` (never half of a surrogate pair), `\p{…}`, Annex B's leniencies
+  without `u`, modifiers (`(?i-s:…)`), one name for groups in different alternatives, and flags `dgimsuvy`. A literal's syntax is checked when its script is compiled, as V8 does; it is
   translated and built by .NET where it is first evaluated, so a literal too large for .NET is a `SyntaxError` thrown
   there. The `i` flag is translated into classes of JavaScript's own case table (`RegExpCase`), never .NET's. Where
   .NET would match differently, `RegExpMachine` matches in its place, a backtracking matcher with the standard's
   rules: a repetition of what can match nothing (`(a*)*`, `(.*)?`), a capture that can sit out an iteration
   (`(?:(a)|b)+`), a repeated capture in a repeated lookaround, a backreference inside the group it names or under `i`,
-  and `i` with `u`. It also takes over a pattern on which .NET's own matcher fails. Refused with a `SyntaxError`:
-  other property escapes (`\p{Script=…}`), and the `d` and `v` flags. `match`, `matchAll`, `replace`, `search` and
+  `i` with `u`, a name that two groups have, and a property that is no general category of .NET's. It also takes over a pattern
+  on which .NET's own matcher fails. `RegExpProperties` gives the sets of `\p{…}` from core's Unicode 16 tables
+  (`Darkraise.Text.Unicode`): general categories, `Script`, `Script_Extensions` and the binary properties. The classes of `v`
+  are computed into ranges and strings as they are read (`RegExpTranslator.Sets.cs`). Refused with a `SyntaxError`:
+  `Changes_When_NFKC_Casefolded` and the properties of strings (`\p{RGI_Emoji}`). `match`, `matchAll`, `replace`, `search` and
   `split` go through the `Symbol.match` family, so a script's own `exec` or pattern object is used.
 - `Date` keeps a time value in milliseconds with the standard's arithmetic; local time goes through the engine's
   `TimeZoneInfo`. `Date.parse` reads the ISO format and the forms V8's fallback reads most often (toString's and
@@ -170,12 +173,21 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   (`GMT+0700 (Indochina Time)`), has ICU's names for the zones of the table, and the offset for the rest. On
   Windows, whose zones span several countries, the name is that of the zone's main place: London's in Lisbon and Dublin,
   Bangkok's in Jakarta.
-- `Intl.NumberFormat` and `Number.prototype.toLocaleString` are always en-US whatever locale is asked: styles `decimal`,
-  `percent` and `currency` (eleven currencies by symbol, any by code), fraction and significant digits, grouping, sign
+- `DateTimeFormat`, `NumberFormat` and the `toLocaleString` family write the languages of `IntlLocaleData.g.cs` (49 locales:
+  English, German, French, Spanish, Italian, Portuguese, Dutch, Polish, Russian, Ukrainian, Czech, Slovak, Hungarian,
+  Romanian, Bulgarian, Croatian, Greek, Turkish, Swedish, Danish, Norwegian, Finnish, Japanese, Chinese, Korean, Vietnamese,
+  Indonesian, Hindi and Hebrew, with the regions that differ), which `node tools/webview/intl_locales.mjs` writes from Node's
+  ICU (the Unicode CLDR's data): a pattern for each choice of fields. `IntlLocale` finds the first locale asked for that is
+  known; without one the text is en-US, and `resolvedOptions().locale` names the one it is in. A format that asks for what is
+  known in English alone is en-US whole: a time zone's name (also `timeStyle` `long` and `full`), compact and
+  scientific notation and a currency's name. `formatRange` of another language writes both ends in full. A locale's `u`
+  extension is read for the hour cycle and not told back.
+- `Intl.NumberFormat` has the styles `decimal`,
+  `percent` and `currency` (thirty-one currencies by symbol, any by code), fraction and significant digits, grouping, sign
   display, `roundingMode`, `roundingPriority` and `trailingZeroDisplay` (not `roundingIncrement`), and `compact`, `scientific` and `engineering` notation, rounding the value's shortest digits, half away
-  from zero unless asked otherwise. `formatToParts` gives one literal part.
-- The other formats of `Intl` are en-US too, whatever locale is asked, and `resolvedOptions().locale` says so
-  (`en` for `PluralRules`, as in V8).
+  from zero unless asked otherwise.
+- `PluralRules` has the rules of the same languages (`PluralForms.cs`); `RelativeTimeFormat`, `ListFormat` and `Collator` are
+  en-US whatever locale is asked, and `resolvedOptions().locale` says so.
   `DateTimeFormat` takes the options `toLocaleString` does (they share `DateTimeFormatOptions`), with every `hourCycle`,
   `formatToParts`, `formatRange` and `formatRangeToParts`; its `resolvedOptions().timeZone` is the engine's zone or the
   one asked for, under the name V8 has for it (`America/New_York` for `US/Eastern`, `Asia/Calcutta` for
@@ -261,7 +273,7 @@ one every text is refused with a `TypeError`, and there is no `eval`. `Runtime/R
 and its modules. The suite is never committed: `python3 tools/webview/conformance_suites.py test262` fetches it at a pinned commit into
 `artifacts/tools/test262`, and without it the test skips, as it does in CI. `expectations.txt`
 (`tests/assets/verification/webview/test262`) names the features and folders not claimed, and how many files of each folder fail
-and why: 36,009 pass and 189 fail, 124 of them in Node 24 too. The test fails on a count that rises or falls.
+and why: 36,940 pass and 306 fail, 124 of them in Node 24 too. The test fails on a count that rises or falls.
 `DARKRAISE_TEST262_ONLY=<path prefix>` runs a part of it, and `DARKRAISE_CONFORMANCE_REPORT=<folder>` writes each failure
 with its message.
 

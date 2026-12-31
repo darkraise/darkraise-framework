@@ -11,9 +11,8 @@ public sealed class AsyncDatePatternTests
 {
     // D9: a construct .NET cannot give the meaning of is a SyntaxError, not a different match.
     [Theory]
-    [InlineData("\\p{Script=Greek}", "u", "Property \\p{Script=Greek} is not supported")]
-    [InlineData("a", "d", "The 'd' flag is not supported")]
-    [InlineData("a", "v", "The 'v' flag is not supported")]
+    [InlineData("\\p{RGI_Emoji}", "v", "Invalid property name")]
+    [InlineData("\\p{Changes_When_NFKC_Casefolded}", "u", "Invalid property name")]
     public void Untranslatable_patterns_are_syntax_errors(string pattern, string flags, string reason)
     {
         var engine = Js.Engine();

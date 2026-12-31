@@ -23,9 +23,19 @@ internal static class ItemLayout
         internal Sizes Sizes;
         internal float? Baseline;
         private LayoutResult _result;
+        private (int Depth, int Cuts) _columns;
 
         internal void Save(LayoutBox box, in Sizes sizes, LayoutContext context) =>
-            (Pass, Sizes, _result) = (context.Pass, sizes, LayoutResult.Of(box));
+            (Pass, Sizes, _result, _columns) = (context.Pass, sizes, LayoutResult.Of(box), (context.ColumnDepth, context.Cuts));
+
+        // Whether the content of the box is still as this layout left it: a flow of columns that is cut moves it.
+        internal bool Holds(LayoutBox box, LayoutContext context) =>
+            _columns.Depth == 0 && context.ColumnDepth == 0
+                ? context.Holds(box, Pass)
+                : Pass == context.Pass && _columns == (context.ColumnDepth, context.Cuts);
+
+        // Whether the height it found is that of a layout now: columns in columns are given fewer tries at theirs.
+        internal bool IsTrue(LayoutContext context) => Pass >= context.Since && _columns.Depth == context.ColumnDepth;
 
         internal void Restore(LayoutBox box) => _result.Restore(box);
     }
@@ -38,14 +48,14 @@ internal static class ItemLayout
 
         // The box holds a remembered measure while its content is laid out at other sizes: it has to be laid out again
         // before it is placed.
-        internal bool IsStale { get; private set; }
+        internal bool IsStale { get; set; }
 
         internal float? MeasuredBaseline => _measure.Baseline;
 
         internal bool Reuse(LayoutBox box, in Sizes sizes, bool measure, LayoutContext context)
         {
-            bool held = _content.Sizes == sizes && context.Holds(box, _content.Pass);
-            if (!held && !(measure && _measure.Sizes == sizes && _measure.Pass >= context.Since))
+            bool held = _content.Sizes == sizes && _content.Holds(box, context);
+            if (!held && !(measure && _measure.Sizes == sizes && _measure.IsTrue(context)))
                 return false;
             Result kept = held ? _content : _measure;
             kept.Restore(box);
@@ -59,7 +69,6 @@ internal static class ItemLayout
 
         internal void Remember(LayoutBox box, in Sizes sizes, bool measure, LayoutContext context)
         {
-            IsStale = false;
             _content.Save(box, sizes, context);
             if (!measure)
                 return;
@@ -100,6 +109,8 @@ internal static class ItemLayout
 
     private static void Lay(LayoutBox box, in Sizes sizes, LayoutContext context, bool measure)
     {
+        // An outside marker is placed by the baseline of this layout.
+        box.Item!.IsStale = false;
         BlockLayout.Layout(
             box,
             sizes.ContainerWidth,

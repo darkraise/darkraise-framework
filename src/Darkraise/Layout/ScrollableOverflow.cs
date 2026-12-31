@@ -69,8 +69,9 @@ internal sealed class ScrollableOverflow
             return own;
         LayoutRect joined = own.Union(overflow);
         // overflow: clip keeps the content inside the box on its axis.
-        bool clipX = box.Style.Keyword(BoxStyles.OverflowX) == "clip";
-        bool clipY = box.Style.Keyword(BoxStyles.OverflowY) == "clip";
+        bool isContained = box.ContainsPaint();
+        bool clipX = isContained || box.Style.Keyword(BoxStyles.OverflowX) == "clip";
+        bool clipY = isContained || box.Style.Keyword(BoxStyles.OverflowY) == "clip";
         return new LayoutRect(
             clipX ? own.X : joined.X,
             clipY ? own.Y : joined.Y,

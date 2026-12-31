@@ -25,8 +25,7 @@ internal sealed partial class DomBindings
         AddTokenList();
         _stringMapPrototype = new JsObject(Realm.ObjectPrototype);
         Interface("DOMStringMap", _stringMapPrototype, null, null);
-        _rectPrototype = new JsObject(Realm.ObjectPrototype);
-        Interface("DOMRect", _rectPrototype, null, null);
+        AddGeometry();
 
         JsObject p = ElementPrototype;
         Reflect(p, "id");
@@ -71,7 +70,6 @@ internal sealed partial class DomBindings
         ReflectBoolean(p, "inert");
         Reflect(p, "title");
         Reflect(p, "lang");
-        Reflect(p, "dir");
         ReflectNumber(p, "tabIndex", "tabindex", static e => DefaultTabIndex(e));
         // innerText is textContent's (the DOM surface): what the page renders of it is not looked at.
         Getter(p, "innerText", static (_, self, _) => TextContent(ElementThis(self)), SetInnerText);
@@ -634,31 +632,11 @@ internal sealed partial class DomBindings
         return token;
     }
 
-    private JsValue Rect(LayoutRect box)
-    {
-        var rect = new JsObject(_rectPrototype);
-        foreach (
-            (string name, float value) in (ReadOnlySpan<(string, float)>)
-                [
-                    ("x", box.X),
-                    ("y", box.Y),
-                    ("width", box.Width),
-                    ("height", box.Height),
-                    ("top", box.Y),
-                    ("right", box.Right),
-                    ("bottom", box.Bottom),
-                    ("left", box.X),
-                ]
-        )
-            rect.Add(name, (double)value, PropertyFlags.Enumerable);
-        return rect.AsValue();
-    }
-
-    private JsValue ClientRects(HtmlElement element)
+    private JsValue ClientRects(IEnumerable<LayoutRect> parts)
     {
         var list = new JsObject(_rectListPrototype);
         int count = 0;
-        foreach (LayoutRect part in PartsOf(element))
+        foreach (LayoutRect part in parts)
             list.Add(NumberFormatter.ToString(count++), Rect(part), PropertyFlags.Enumerable);
         list.Add("length", count, PropertyFlags.None);
         return list.AsValue();
@@ -681,12 +659,18 @@ internal sealed partial class DomBindings
         foreach (LayoutRect part in TextBoxes.Of(layout, texts))
         {
             Heap.Step();
-            if (parts.Count > 0 && parts[^1] is var last && part.Y < last.Bottom && last.Y < part.Bottom)
-                parts[^1] = last.UnionShown(part);
-            else
-                parts.Add(part);
+            JoinLine(parts, part);
         }
         return parts.Count < 2 ? [whole] : parts;
+    }
+
+    // Adds a text's box to those of an inline element's lines.
+    private static void JoinLine(List<LayoutRect> lines, LayoutRect part)
+    {
+        if (lines.Count > 0 && lines[^1] is var last && part.Y < last.Bottom && last.Y < part.Bottom)
+            lines[^1] = last.UnionShown(part);
+        else
+            lines.Add(part);
     }
 
     // The box of a drawn element of an inline svg in its own units (SVG 2 §4.6.4).
@@ -729,7 +713,7 @@ internal sealed partial class DomBindings
                     : JsValue.Null
         );
         _rectListPrototype.Add(Realm.SymbolIterator, Realm.ArrayValues, PropertyFlags.Hidden);
-        Method(p, "getClientRects", 0, static (realm, self, _) => Of(realm).ClientRects(ElementThis(self)));
+        Method(p, "getClientRects", 0, static (realm, self, _) => Of(realm).ClientRects(Of(realm).PartsOf(ElementThis(self))));
         Number(p, "clientWidth", static (dom, e) => dom.ClientSize(e).Width);
         Number(p, "clientHeight", static (dom, e) => dom.ClientSize(e).Height);
         Number(p, "clientLeft", static (dom, e) => dom.BlockBox(e)?.Border.Left ?? 0);

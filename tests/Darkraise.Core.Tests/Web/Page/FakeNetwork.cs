@@ -1,5 +1,6 @@
 using System.Text;
 using Darkraise.Css;
+using Darkraise.Imaging.Svg;
 using Darkraise.Tests.Layout;
 using Darkraise.Tests.Web.Bindings;
 using Darkraise.Web;
@@ -99,7 +100,8 @@ internal sealed class FakeNetwork : IPageNetwork
         double pixelRatio = 1,
         WebLimits? limits = null,
         WebStorage? storage = null,
-        IFieldEditorHost? editor = null
+        IFieldEditorHost? editor = null,
+        ISvgRasterizer? rasterizer = null
     )
     {
         var log = new List<string>();
@@ -112,6 +114,7 @@ internal sealed class FakeNetwork : IPageNetwork
                 Network = this,
                 Storage = storage,
                 FieldEditor = editor,
+                SvgRasterizer = rasterizer,
                 Limits = limits ?? WebLimits.Default,
                 Media = new CssMedia
                 {

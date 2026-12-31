@@ -145,6 +145,11 @@ public sealed partial class StyleEngine
         }
         if (came)
             _dirty.Add(element);
+        if (element.LocalName == "source")
+            MarkPicture(parent);
+        // Every link has the colour the body names.
+        if (element.LocalName == "body")
+            _forced.Add(parent);
         if (!features.OfSiblings.IsEmpty)
             _regrouped.Add(parent);
         MarkEmpty(parent);
@@ -168,6 +173,16 @@ public sealed partial class StyleEngine
                     if (places?.Remove(one) == true)
                         _lists.Add(list);
         }
+    }
+
+    // An img in a picture has the sides that the source it shows names.
+    private void MarkPicture(HtmlElement picture)
+    {
+        if (SourceShown is null || picture.LocalName != "picture")
+            return;
+        foreach (HtmlElement child in Context.ChildrenOf(picture))
+            if (child.LocalName == "img")
+                _dirty.Add(child);
     }
 
     // Text decides only whether an element is empty.
@@ -198,8 +213,12 @@ public sealed partial class StyleEngine
         SelectorFeatures features = _rules!.Features;
         if (features.IsState(name) || StateAttributes.Contains(name))
             MarkDirty(element);
+        else if (LegacyHints.InnerAttributes.Contains(name))
+            _forced.Add(element);
         else if (HintAttributes.Contains(name))
             _dirty.Add(element);
+        if (element is { LocalName: "source", ParentElement: { } picture })
+            MarkPicture(picture);
         if (features.OfAttribute(name) is { } reach)
             Mark(element, reach);
         if (name.Equals("class", StringComparison.OrdinalIgnoreCase))
@@ -399,6 +418,8 @@ public sealed partial class StyleEngine
             before.OriginallyInline != after.OriginallyInline
             || before.KeepsControlFrame != after.KeepsControlFrame
             || before.DeclaredPlacing != after.DeclaredPlacing
+            || before.HasOwnMarginTop != after.HasOwnMarginTop
+            || before.HasOwnMarginBottom != after.HasOwnMarginBottom
             || before.FileButton is not null
             || after.FileButton is not null
         )

@@ -8,7 +8,14 @@ namespace Darkraise.Web;
 internal static class TextBoxes
 {
     // The boxes of parts of texts, a line's at a time, from the viewport's top left. An empty part has one without a width.
-    internal static IEnumerable<LayoutRect> Of(DocumentLayout layout, Dictionary<HtmlTextNode, (int From, int To)> parts)
+    internal static IEnumerable<LayoutRect> Of(DocumentLayout layout, Dictionary<HtmlTextNode, (int From, int To)> parts) =>
+        ByText(layout, parts).Select(static part => part.Box);
+
+    // Those of one text in the order of its lines, and the texts of one block in theirs.
+    internal static IEnumerable<(HtmlTextNode Text, LayoutRect Box)> ByText(
+        DocumentLayout layout,
+        Dictionary<HtmlTextNode, (int From, int To)> parts
+    )
     {
         var pending = new Stack<LayoutBox>();
         var seen = new HashSet<LayoutBox>(ReferenceEqualityComparer.Instance);
@@ -45,7 +52,7 @@ internal static class TextBoxes
                 )
                     continue;
                 LayoutRect rect = fragment.Rect.Offset(fragment.Box.PaintX, fragment.Box.PaintY);
-                yield return layout.Placed(parent, rect with { X = rect.X + left, Width = width });
+                yield return (node, layout.Placed(parent, rect with { X = rect.X + left, Width = width }));
             }
         }
     }

@@ -59,6 +59,24 @@ public sealed class ImageCandidatesTests
         Assert.Equal(10f, WebInteraction.Box(page.View, "img").Width);
     }
 
+    // HTML §4.8.2: the sides of the source that is chosen count in place of the image's, both or none.
+    [Theory]
+    [InlineData("<source srcset=a.png width=30 height=20>", 30, 20)]
+    [InlineData("<source srcset=a.png width=30>", 30, 15)]
+    [InlineData("<source srcset=a.png>", 99, 98)]
+    [InlineData("<source srcset=a.png media='(max-width:1px)' width=30 height=20>", 99, 98)]
+    public void An_image_has_the_sides_of_the_source_it_shows(string source, float width, float height)
+    {
+        FakeNetwork network = new FakeNetwork()
+            .Give("https://site.test/a.png", "image/png", WebImageStoreTests.Png(80, 40))
+            .Html("https://site.test/", $"<!doctype html><picture>{source}<img src=a.png width=99 height=98></picture>");
+        using NetworkPage page = network.Page();
+        page.Load(new WebNavigation { Address = "https://site.test/" });
+        page.Settle();
+
+        Assert.Equal((width, height), (WebInteraction.Box(page.View, "img").Width, WebInteraction.Box(page.View, "img").Height));
+    }
+
     [Fact]
     public void An_image_a_script_makes_chooses_when_its_attributes_are_set()
     {

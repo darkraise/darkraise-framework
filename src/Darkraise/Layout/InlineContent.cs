@@ -303,7 +303,8 @@ internal sealed class InlineContent
             _flags.Add(flags);
             _advance.Add(0);
             _source.Add(-1);
-            _afterCollapsibleSpace = kind != InlineItemKind.Atomic;
+            // White space after a marker inside its list item is that at the start of a line.
+            _afterCollapsibleSpace = kind != InlineItemKind.Atomic || box.IsMarker;
         }
 
         private void AddText(LayoutBox box, HtmlElement? element)
@@ -460,6 +461,7 @@ internal sealed class InlineContent
             if (Characters.MayJoin(text))
                 JoinCharacters(text);
             ApplyCss(text, breaks, itemOf);
+            KeepIsolates(breaks);
             return new InlineContent(text, _items, [.. _advance], [.. _flags], breaks, itemOf, [.. _source], _behind)
             {
                 HasFloats = _hasFloats,
@@ -537,6 +539,21 @@ internal sealed class InlineContent
                         break;
                 }
             }
+        }
+
+        // Chrome writes a control character in front of a box with a direction of its own, and no line ends there but behind a space.
+        private void KeepIsolates(LineBreakKind[] breaks)
+        {
+            foreach (InlineItem item in _items)
+                if (
+                    item.Kind == InlineItemKind.Open
+                    && item.Start > 0
+                    && item.Start < breaks.Length
+                    && breaks[item.Start - 1] == LineBreakKind.Allowed
+                    && _flags[item.Start - 1] is CharFlags.None or CharFlags.Joined
+                    && item.Style.Keyword(BoxStyles.UnicodeBidi) != "normal"
+                )
+                    breaks[item.Start - 1] = LineBreakKind.None;
         }
 
         // No line ends behind a space that does not wrap, so one ends in front of it, behind a space that does.

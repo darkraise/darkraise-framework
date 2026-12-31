@@ -47,6 +47,33 @@ public sealed class WebPageOrderTests
     }
 
     [Fact]
+    public void An_async_script_waits_for_the_scripts_before_it()
+    {
+        FakeNetwork network = new FakeNetwork()
+            .Hold(Site + "slow.js")
+            .Give(Site + "slow.js", "text/javascript", "console.log('slow')")
+            .Give(Site + "last.js", "text/javascript", "console.log('last')")
+            .Give(Site + "first.js", "text/javascript", "console.log('first')")
+            .Give(Site + "async.js", "text/javascript", "console.log('async ' + typeof cfg)");
+        using NetworkPage page = Open(
+            network,
+            """
+            <script async src=first.js></script>
+            <script src=slow.js></script>
+            <script>var cfg = {}</script>
+            <script async src=async.js></script><p>
+            <script defer src=last.js></script>
+            """
+        );
+        page.Rest();
+        Assert.Equal(["first"], page.Log);
+
+        network.LetGo(Site + "slow.js");
+        page.Rest();
+        Assert.Equal(["first", "slow", "async object", "last"], page.Log);
+    }
+
+    [Fact]
     public void The_promise_jobs_of_a_script_know_it_as_the_one_that_runs()
     {
         using NetworkPage page = Open(
@@ -224,5 +251,43 @@ public sealed class WebPageOrderTests
                 """
             )
         );
+    }
+
+    [Fact]
+    public void Scripts_and_answers_come_in_the_order_in_which_they_were_read()
+    {
+        FakeNetwork network = new FakeNetwork()
+            .Give(Site + "a.js", "text/javascript", "console.log('a')")
+            .Give(Site + "b.js", "text/javascript", "console.log('b')")
+            .Give(Site + "1", "text/plain", "1")
+            .Give(Site + "2", "text/plain", "2");
+        using NetworkPage page = Open(network, "<script></script>");
+        page.Host.AdvancePerCheck = TimeSpan.FromMilliseconds(5);
+        page.Run(
+            "const script = (src) => document.head.append(Object.assign(document.createElement('script'), { src }));"
+                + "const file = (name) => fetch(name).then(() => console.log(name));"
+                + "script('a.js'); file('1'); script('b.js'); file('2')"
+        );
+        page.Settle();
+        Assert.Equal(["a", "1", "b", "2"], page.Log);
+    }
+
+    [Theory]
+    [InlineData("again = () => setTimeout(busy); again()")]
+    [InlineData("onmessage = busy; again = () => postMessage(1); again()")]
+    [InlineData("again = () => fetch('x').then(busy); again()")]
+    public void A_script_that_was_read_runs_beside_tasks_that_never_end(string tasks)
+    {
+        FakeNetwork network = new FakeNetwork()
+            .Give("https://site.test/dir/s.js", "text/javascript", "console.log(n <= 5 ? 'soon' : 'after ' + n)")
+            .Give("https://site.test/dir/x", "text/plain", "x");
+        using NetworkPage page = network.OpenHtml("<body><script></script>");
+        page.Host.AdvancePerCheck = TimeSpan.FromMilliseconds(1);
+        page.Run(
+            "var n = 0, again; function busy() { const end = performance.now() + 20; while (performance.now() < end); if (n++ < 40) again() }"
+                + $"document.body.append(Object.assign(document.createElement('script'), {{ src: 's.js' }})); {tasks}"
+        );
+        page.Settle();
+        Assert.Equal(["soon"], page.Log);
     }
 }

@@ -69,6 +69,9 @@ public sealed partial class WebPage
 
         public bool IsRead { get; set; }
 
+        // When it was read, among the page's scripts and what its requests got.
+        public long Arrived { get; set; }
+
         // Where that was read from, after the redirects.
         public string? Answered { get; set; }
 
@@ -214,6 +217,7 @@ public sealed partial class WebPage
                     return;
                 script.Text = read.Text;
                 script.IsRead = true;
+                script.Arrived = load.NextArrival();
                 script.Answered = read.File.Location;
                 if (script.Text is { } text)
                     Compile(load, script, text);
@@ -339,7 +343,8 @@ public sealed partial class WebPage
             budget,
             RunsScriptsOf(page),
             last,
-            keeps
+            keeps,
+            page.Images.IsBroken
         );
     }
 
@@ -687,31 +692,46 @@ public sealed partial class WebPage
         public IEnumerable<string> InsertedTexts =>
             _inserted.Where(script => script.IsModule).Concat(WaitingOfDocument).Select(script => script.Text ?? "");
 
-        public bool HasReadScript => NextRead >= 0;
+        public long NextArrival() => _load.NextArrival();
 
-        private int NextRead
+        public long? ReadScriptArrival =>
+            (NextRead?.Arrived, NextAsync?.Arrived) switch
+            {
+                (null, var other) => other,
+                (var inserted, null) => inserted,
+                var (inserted, other) => Math.Min(inserted.Value, other.Value),
+            };
+
+        // Of the scripts that need not wait for one before them, the one that was read first.
+        private PageScript? NextRead
         {
             get
             {
+                PageScript? next = null;
                 bool isHeld = false;
-                for (int i = 0; i < _inserted.Count; i++)
+                foreach (PageScript script in _inserted)
                 {
-                    PageScript script = _inserted[i];
-                    if (script.IsReady && (script.IsAsync || !isHeld))
-                        return i;
+                    if (script.IsReady && (script.IsAsync || !isHeld) && !(next?.Arrived <= script.Arrived))
+                        next = script;
                     isHeld |= !script.IsAsync;
                 }
-                return -1;
+                return next;
             }
         }
 
         public void RunReadScript()
         {
-            int next = NextRead;
-            if (next < 0)
+            PageScript? script = NextRead;
+            if (NextAsync is { } early && !(script?.Arrived <= early.Arrived))
+            {
+                RunNext();
+                _ranDocument = true;
+                TellReached();
                 return;
-            PageScript script = _inserted[next];
-            _inserted.RemoveAt(next);
+            }
+            if (script is null)
+                return;
+            _inserted.Remove(script);
             RunAndTell(script);
             if (IsShown)
                 ReadInserted();
@@ -1030,10 +1050,10 @@ public sealed partial class WebPage
                 _page._selection?.Invalidate();
         }
 
-        public void TextChanged(HtmlTextNode text)
+        public void TextChanged(HtmlTextNode text, TextEdit? edit)
         {
             if (IsShown)
-                _page._selection?.TextChanged(text);
+                _page._selection?.TextChanged(text, edit);
         }
 
         public void TextJoined(HtmlTextNode text, int length, HtmlTextNode next)
@@ -1069,6 +1089,8 @@ public sealed partial class WebPage
         }
 
         public bool HasActivation => IsShown && _page.HasActivation;
+
+        public bool HasBeenActive => IsShown && _page._activatedAt is not null;
 
         public void Navigate(string href, NavigationMode mode)
         {

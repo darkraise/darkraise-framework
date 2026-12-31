@@ -20,6 +20,12 @@ public sealed class CssSelectorParsingTests
         "INPUT::File-Selector-Button, ::-webkit-file-upload-button",
         "input::file-selector-button, ::-webkit-file-upload-button"
     )]
+    [InlineData(":HOST(DIV.a), :host, :host-context( .x )", ":host(div.a), :host, :host-context(.x)")]
+    [InlineData("::slotted( p )::BEFORE, slot::slotted(.a)", "::slotted(p)::before, slot::slotted(.a)")]
+    [InlineData("::part( a  b ), x-y::part(a):hover::after", "::part(a b), x-y::part(a):hover::after")]
+    [InlineData(":lang( EN ), :dir(LTR)", ":lang(EN), :dir(LTR)")]
+    [InlineData("::-webkit-scrollbar-thumb:hover, a::before::marker", "::-webkit-scrollbar-thumb:hover, a::before::marker")]
+    [InlineData("::highlight(a), :fullscreen", "::highlight(a), :fullscreen")]
     [InlineData("#\\31 a, .b\\26 c", "#\\31 a, .b\\&c")]
     [InlineData("[data-x=\"a\\\"b\"], [*|y~=z]", "[data-x=\"a\\\"b\"], [*|y~=\"z\"]")]
     [InlineData("&, &.a", "&, &.a")]
@@ -89,6 +95,36 @@ public sealed class CssSelectorParsingTests
         Assert.Equal(empty, CssSelector.Parse(Nest("is", SelectorParser.MaxNesting + 1)).ToString());
     }
 
+    // CSS.supports("selector(...)") and querySelector() of Chrome 150 refuse each.
+    [Theory]
+    [InlineData(":host()")]
+    [InlineData(":host(div p)")]
+    [InlineData(":host(div,p)")]
+    [InlineData(":host-context(a,b)")]
+    [InlineData("::slotted(p):hover")]
+    [InlineData("::slotted(p) a")]
+    [InlineData("::slotted()")]
+    [InlineData("::slotted(a b)")]
+    [InlineData("::slotted(a)::slotted(a)")]
+    [InlineData("::part()")]
+    [InlineData("::part(\"a\")")]
+    [InlineData(":lang()")]
+    [InlineData(":lang(\"en\")")]
+    [InlineData(":lang(en,fr)")]
+    [InlineData(":lang(en fr)")]
+    [InlineData("::before:hover")]
+    [InlineData("a, :unknown")]
+    [InlineData(":not(:unknown)")]
+    [InlineData(":has(:unknown)")]
+    public void Chrome_refuses_these_too(string text) => Assert.False(CssSelector.TryParse(text, out _));
+
+    [Fact]
+    public void A_long_run_of_pseudo_elements_is_refused_without_deep_recursion()
+    {
+        Assert.False(CssSelector.TryParse(string.Concat(Enumerable.Repeat("::before", 100_000)), out _));
+        Assert.False(CssSelector.TryParse(string.Concat(Enumerable.Repeat("::part(a)", 100_000)), out _));
+    }
+
     [Fact]
     public void A_complex_selector_holds_at_most_512_simple_selectors()
     {
@@ -117,6 +153,11 @@ public sealed class CssSelectorParsingTests
     [InlineData(":nth-of-type(2)", 0, 1, 0)]
     [InlineData(":has(> #a, .b)", 1, 0, 0)]
     [InlineData(":not(div p, .x)", 0, 1, 0)]
+    [InlineData(":host", 0, 1, 0)]
+    [InlineData(":host(#a)", 1, 1, 0)]
+    [InlineData(":host-context(p)", 0, 1, 1)]
+    [InlineData("::slotted(.a)", 0, 1, 1)]
+    [InlineData("::part(a):hover", 0, 1, 1)]
     [InlineData("&", 0, 0, 0)]
     [InlineData("[a]:hover", 0, 2, 0)]
     public void Specificity_is_Selectors_Level_4s(string text, int ids, int classes, int types)

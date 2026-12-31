@@ -73,7 +73,9 @@ internal sealed partial class DomBindings
     }
 
     private static DomMessagePort PortThis(JsValue self) =>
-        self.ObjectOrNull as DomMessagePort ?? throw JsException.Type("Illegal invocation");
+        self.ObjectOrNull is DomMessagePort port and not DomBroadcastChannel
+            ? port
+            : throw JsException.Type("Illegal invocation");
 
     private static DomMessageChannel ChannelThis(JsValue self) =>
         self.ObjectOrNull as DomMessageChannel ?? throw JsException.Type("Illegal invocation");
@@ -118,6 +120,8 @@ internal sealed partial class DomBindings
                 Heap.Allocate(IntPtr.Size);
                 switch (value.ObjectOrNull)
                 {
+                    case DomBroadcastChannel:
+                        goto default;
                     case DomMessagePort { End: null }:
                         throw Realm.DomException("DataCloneError", $"{refusal}Port at index {index} is already neutered.");
                     case DomMessagePort port:
@@ -198,6 +202,7 @@ internal sealed partial class DomBindings
                     cancelable: false,
                     trusted: true,
                     ("data", given.Data),
+                    ("origin", message.Sender?.Origin ?? ""),
                     ("ports", given.Ports)
                 ),
                 null,
@@ -220,7 +225,7 @@ internal sealed partial class DomBindings
     }
 }
 
-internal sealed class DomMessagePort(JsObject prototype, PortEnd end) : ListenerTarget(prototype)
+internal class DomMessagePort(JsObject prototype, PortEnd end) : ListenerTarget(prototype)
 {
     /// <summary>Gets or sets the port's end of the channel; null once it was given to another window.</summary>
     public PortEnd? End { get; set; } = end;

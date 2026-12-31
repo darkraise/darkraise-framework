@@ -279,7 +279,7 @@ internal sealed partial class DomBindings
         {
             dom.TellCharacters(node, oldValue);
             if (node is HtmlTextNode text && !ReferenceEquals(text, dom._joined))
-                dom.MoveRanges(end => TextSelection.AfterChange(end, text));
+                dom.MoveRanges(end => TextSelection.AfterChange(end, text, dom._edit));
         }
     }
 }

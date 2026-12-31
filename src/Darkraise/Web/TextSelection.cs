@@ -140,17 +140,23 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
     internal void Invalidate() => _order = null;
 
     // A script gave a text other characters: an end inside it goes to its start.
-    internal void TextChanged(HtmlTextNode text)
+    internal void TextChanged(HtmlTextNode text, TextEdit? edit)
     {
         // What was told moves with the ends, so that they count as changed from where they stand.
         (TextAnchor?, TextAnchor?, HtmlElement?) told = _told;
-        Move(end => AfterChange(end, text));
+        Move(end => AfterChange(end, text, edit));
         _told = told;
         Tell();
     }
 
-    internal static TextAnchor AfterChange(TextAnchor end, HtmlTextNode text) =>
-        ReferenceEquals(end.Node, text) && end.Offset > 0 ? end with { Offset = 0 } : end;
+    // The standard's "replace data": an end among the characters that went stands where they began.
+    internal static TextAnchor AfterChange(TextAnchor end, HtmlTextNode text, TextEdit? edit)
+    {
+        (int from, int removed, int added) = edit ?? new TextEdit(0, int.MaxValue, 0);
+        return !ReferenceEquals(end.Node, text) || end.Offset <= from ? end
+            : end.Offset - from <= removed ? end with { Offset = from }
+            : end with { Offset = end.Offset - removed + added };
+    }
 
     // A text takes the characters of the one after it behind a length of others: an end in that one or between the two goes
     // along.
@@ -739,3 +745,6 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
         }
     }
 }
+
+/// <summary>The part of a text that others took the place of: where it began, how long it was and how long they are.</summary>
+internal readonly record struct TextEdit(int From, int Removed, int Added);

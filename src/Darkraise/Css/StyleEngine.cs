@@ -19,6 +19,7 @@ namespace Darkraise.Css;
 public sealed partial class StyleEngine : IDisposable
 {
     private static readonly Lazy<StyleSheet> UserAgentSheet = new(() => StyleSheet.Parse(UserAgentStyles.Sheet));
+    private static readonly Lazy<StyleSheet> QuirksSheet = new(() => StyleSheet.Parse(UserAgentStyles.Quirks));
 
     private static readonly CssProperty Display = CssProperties.Find("display")!;
     private static readonly CssProperty Content = CssProperties.Find("content")!;
@@ -101,7 +102,7 @@ public sealed partial class StyleEngine : IDisposable
 
     // The style attribute and the presentational hints, which are the element's own style alone.
     private static readonly HashSet<string> HintAttributes = new(
-        [.. SvgPaintAttributes, "style", "hidden", "width", "height", "align", "clear"],
+        [.. SvgPaintAttributes, .. LegacyHints.OwnAttributes, "style", "hidden", "width", "height", "align", "clear"],
         StringComparer.OrdinalIgnoreCase
     );
 
@@ -152,6 +153,8 @@ public sealed partial class StyleEngine : IDisposable
     private double _rootFontSize = StyleComputer.MediumFontSize;
     private double _exRatio = 0.5;
     private double _chRatio = 0.5;
+    private double _normalLineRatio = 1.2;
+    private double _rootLineHeight = StyleComputer.MediumFontSize * 1.2;
     private bool _halted;
     private bool _hasNewLinks;
     private bool _disposed;
@@ -361,14 +364,14 @@ public sealed partial class StyleEngine : IDisposable
     // Elements whose style the last update computed, shared styles included.
     internal int RestyledCount { get; private set; }
 
-    // The x-height and the "0" advance as fractions of the font size, which ex and ch read; layout sets them from its
-    // measurer. Half an em each until then, as CSS Values allows when the font is unknown.
-    internal (double Ex, double Ch) FontRatios
+    // The x-height, the "0" advance and the normal line height as fractions of the font size, which ex, ch and lh read; layout
+    // sets them from its measurer. Half an em each of the first two until then, as CSS Values allows when the font is unknown.
+    internal (double Ex, double Ch, double NormalLine) FontRatios
     {
-        get => (_exRatio, _chRatio);
+        get => (_exRatio, _chRatio, _normalLineRatio);
         set
         {
-            (_exRatio, _chRatio) = value;
+            (_exRatio, _chRatio, _normalLineRatio) = value;
             _allDirty = true;
             _pending = StyleImpact.Layout;
         }
@@ -429,6 +432,9 @@ public sealed partial class StyleEngine : IDisposable
             _copies[(element, parent)] = style = ComputeElement(element, parent, isRoot: false, out _);
         return style;
     }
+
+    // Of an engine whose document does not change, and so is not restyled.
+    internal void ForgetCopies() => _copies.Clear();
 
     // The style of an element after Update(), for layout; null for one outside the document.
     internal ComputedStyle? StyleOf(HtmlElement element) =>
@@ -878,7 +884,11 @@ public sealed partial class StyleEngine : IDisposable
                         style = old.Style;
                 }
                 if (isRoot)
-                    _rootFontSize = style.FontSize;
+                {
+                    if (!_rootLineHeight.Equals(style.Lengths.LineHeight))
+                        descent = Descent.All;
+                    (_rootFontSize, _rootLineHeight) = (style.FontSize, style.Lengths.LineHeight);
+                }
                 // What asks for a container may be anywhere inside it.
                 if (!KeepContainer(element, style) || descent == Descent.Children && _containers.ContainsKey(element))
                     descent = Descent.All;
@@ -910,7 +920,7 @@ public sealed partial class StyleEngine : IDisposable
                     KeepContainer(element, style);
                 }
                 if (parent is null)
-                    _rootFontSize = style.FontSize;
+                    (_rootFontSize, _rootLineHeight) = (style.FontSize, style.Lengths.LineHeight);
             }
             else
             {
@@ -957,8 +967,8 @@ public sealed partial class StyleEngine : IDisposable
         // A file input holds the style of its button, which other rules match than the input.
         bool hasButton = IsInput(element, "file");
         ShareKey? key =
-            parent is not null && hints is null && inline is null && !hasButton
-                ? new ShareKey(parent, matched, CssPseudoElement.None, _units)
+            parent is not null && inline is null && !hasButton
+                ? new ShareKey(parent, matched, CssPseudoElement.None, _units, hints)
                 : null;
         if (key is { } k && _shared.TryGetValue(k, out ComputedStyle? shared))
             return shared;
@@ -1142,18 +1152,16 @@ public sealed partial class StyleEngine : IDisposable
     private ComputedStyle Finish(CascadedValues cascaded, ComputedStyle? parent, bool isRoot, CssPseudoElement pseudo)
     {
         VarResolver resolver = Variables(cascaded, parent);
-        IReadOnlyDictionary<string, CustomValue> custom = parent?.CustomProperties ?? EmptyCustom;
-        if (cascaded.Custom is { } declared)
-        {
-            custom = resolver.ResolveAll();
-            if (resolver.FailureSubject is { } subject)
-                _issues.AddOnce(CssIssueKind.InvalidVariable, subject, declared.Values.First().Location);
-        }
+        IReadOnlyDictionary<string, CustomValue> custom = resolver.ResolveAll();
+        if (resolver.FailureSubject is { } subject && cascaded.Custom is { Count: > 0 } declared)
+            _issues.AddOnce(CssIssueKind.InvalidVariable, subject, declared.Values.First().Location);
         var environment = new StyleEnvironment(
             _media,
             _rootFontSize,
             _exRatio,
             _chRatio,
+            _normalLineRatio,
+            _rootLineHeight,
             Context.Meter,
             _units,
             _inheritedByRule
@@ -1165,10 +1173,15 @@ public sealed partial class StyleEngine : IDisposable
         return style;
     }
 
-    private VarResolver Variables(CascadedValues cascaded, ComputedStyle? parent) =>
-        new(cascaded.Custom ?? EmptyDeclared, parent?.CustomProperties ?? EmptyCustom, _varBudget);
+    // The style of a box inside another that has no element: what is inherited, and the initial values.
+    internal ComputedStyle Inheriting(ComputedStyle parent) =>
+        _inheriting.GetValue(parent, _ => Finish(new CascadedValues([]), parent, isRoot: false, CssPseudoElement.None));
 
-    private static readonly IReadOnlyDictionary<string, CustomValue> EmptyCustom = new Dictionary<string, CustomValue>();
+    private readonly ConditionalWeakTable<ComputedStyle, ComputedStyle> _inheriting = [];
+
+    private VarResolver Variables(CascadedValues cascaded, ComputedStyle? parent) =>
+        new(cascaded.Custom ?? EmptyDeclared, parent, _rules!.Registered, _varBudget);
+
     private static readonly IReadOnlyDictionary<string, CascadeDeclaration> EmptyDeclared =
         new Dictionary<string, CascadeDeclaration>();
 
@@ -1196,7 +1209,8 @@ public sealed partial class StyleEngine : IDisposable
     // image's pair to its aspect ratio.
     private DeclarationBlock? PresentationalHints(HtmlElement element)
     {
-        string css = DimensionHints(element) + FloatHints(element) + SvgPaintHints(element);
+        string css =
+            DimensionHints(element) + FloatHints(element) + SvgPaintHints(element) + LegacyHints.Of(element, ReadAttribute);
         if (css.Length == 0)
             return null;
         return AttributeBlock(
@@ -1206,16 +1220,41 @@ public sealed partial class StyleEngine : IDisposable
         );
     }
 
+    // The source of a picture whose width and height an img has; null for one that has its own.
+    internal Func<HtmlElement, HtmlElement?>? SourceShown { get; init; }
+
+    // A side of an svg is a CSS length, or a number of pixels.
+    private static string SvgSide(string property, string? value)
+    {
+        if (value is null)
+            return "";
+        value = value.Trim(' ', '\t', '\n', '\f', '\r');
+        // Nothing in it may reach the declarations behind it.
+        if (value.AsSpan().IndexOfAny(";{}!\\\"'") >= 0 || value.Count(c => c == '(') > value.Count(c => c == ')'))
+            return $"{property}: 100%;";
+        if (value.LastIndexOf("/*", StringComparison.Ordinal) > value.LastIndexOf("*/", StringComparison.Ordinal))
+            value += "*/";
+        bool isNumber = double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double number);
+        // What is no length is as if it were not there: then a side is the whole of the room (SVG 2 §8.2, as Chrome has it).
+        return !isNumber ? $"{property}: 100%; {property}: {value};"
+            : double.IsFinite(number) ? $"{property}: {Math.Max(0, number).ToString("R", CultureInfo.InvariantCulture)}px;"
+            : "";
+    }
+
     private string DimensionHints(HtmlElement element)
     {
         string name = element.LocalName;
-        bool replaced = name is "img" or "video" or "svg" or "iframe" || IsInput(element, "image");
+        bool replaced = name is "img" or "video" or "svg" or "iframe" or "object" || IsInput(element, "image");
         if (!replaced && name is not ("table" or "td" or "th" or "col" or "colgroup" or "tr"))
             return "";
-        string? width = Dimension(ReadAttribute(element, "width"), allowZero: replaced);
+        if (name == "svg")
+            return SvgSide("width", ReadAttribute(element, "width")) + SvgSide("height", ReadAttribute(element, "height"));
+        // An img in a picture has the sides of the source it shows, where that names any (HTML §4.8.2).
+        HtmlElement sides = name == "img" ? SourceShown?.Invoke(element) ?? element : element;
+        string? width = Dimension(ReadAttribute(sides, "width"), allowZero: replaced);
         string? height =
             name is "td" or "th" or "tr" or "table" || replaced
-                ? Dimension(ReadAttribute(element, "height"), allowZero: replaced)
+                ? Dimension(ReadAttribute(sides, "height"), allowZero: replaced)
                 : null;
         if (name == "tr")
             width = null;
@@ -1326,7 +1365,8 @@ public sealed partial class StyleEngine : IDisposable
             parse(),
             keyframe: false,
             issues is null ? null : (kind, subject, _) => issues.Add((kind, subject)),
-            _ => location
+            _ => location,
+            isQuirky: issues is not null && _document.IsQuirksMode
         );
         long bytes = CssMemory.Entry + CssMemory.Of(key) + CssMemory.Of(block);
         if (issues is not null)
@@ -1431,6 +1471,8 @@ public sealed partial class StyleEngine : IDisposable
         var parsing = new CssBudget(CssBudget.MaxBytes, Context.Meter);
         var reading = new CssBudget(CssBudget.MaxBytes, Context.Meter);
         var sheets = new List<CssSheetInput> { new(UserAgentSheet.Value, CssOrigin.UserAgent, MediaQueryList.All, null, 0, 0) };
+        if (_document.IsQuirksMode)
+            sheets.Add(new(QuirksSheet.Value, CssOrigin.UserAgent, MediaQueryList.All, null, 0, 0));
         var seen = new HashSet<HtmlElement>(ReferenceEqualityComparer.Instance);
         if (_document.DocumentElement is { } root)
         {
@@ -1453,7 +1495,7 @@ public sealed partial class StyleEngine : IDisposable
             _styleElementSheets.Remove(gone);
         foreach (HtmlElement gone in _links.Keys.Where(e => !seen.Contains(e)).ToList())
             _links.Remove(gone);
-        _rules = CascadeRuleSet.Build(sheets, _media, _loadSheet, _issues, parsing, reading);
+        _rules = CascadeRuleSet.Build(sheets, _media, _loadSheet, _issues, parsing, reading, _document.IsQuirksMode);
         _hasNewLinks = false;
         long bytes = parsing.Taken + reading.Taken;
         Kept?.Invoke(Math.Max(0, bytes - _sheetBytes));
@@ -1813,11 +1855,17 @@ public sealed partial class StyleEngine : IDisposable
         internal Dictionary<CssPseudoElement, ComputedStyle>? Pseudo { get; set; }
     }
 
-    // Style sharing: elements under the same parent style that match the same rules, with no style attribute or
-    // presentational hint, get one computed style, and so do the pseudo-elements of elements that share one.
-    private readonly struct ShareKey(ComputedStyle parent, CascadeRule[] rules, CssPseudoElement pseudo, ContainerUnits? units)
-        : IEquatable<ShareKey>
+    // Style sharing: elements under the same parent style that match the same rules, with no style attribute and the same
+    // presentational hints, get one computed style, and so do the pseudo-elements of elements that share one.
+    internal readonly struct ShareKey(
+        ComputedStyle parent,
+        CascadeRule[] rules,
+        CssPseudoElement pseudo,
+        ContainerUnits? units,
+        DeclarationBlock? hints = null
+    ) : IEquatable<ShareKey>
     {
+        private readonly DeclarationBlock? _hints = hints;
         private readonly ComputedStyle _parent = parent;
         private readonly CascadeRule[] _rules = rules;
         private readonly CssPseudoElement _pseudo = pseudo;
@@ -1826,6 +1874,7 @@ public sealed partial class StyleEngine : IDisposable
         public bool Equals(ShareKey other) =>
             ReferenceEquals(_parent, other._parent)
             && _pseudo == other._pseudo
+            && ReferenceEquals(_hints, other._hints)
             && Equals(_units, other._units)
             && _rules.AsSpan().SequenceEqual(other._rules, ReferenceEqualityComparer.Instance);
 
@@ -1836,6 +1885,7 @@ public sealed partial class StyleEngine : IDisposable
             var hash = new HashCode();
             hash.Add(RuntimeHelpers.GetHashCode(_parent));
             hash.Add((int)_pseudo);
+            hash.Add(_hints is null ? 0 : RuntimeHelpers.GetHashCode(_hints));
             foreach (CascadeRule rule in _rules)
                 hash.Add(RuntimeHelpers.GetHashCode(rule));
             return hash.ToHashCode();

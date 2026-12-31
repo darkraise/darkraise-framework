@@ -10,10 +10,10 @@ internal sealed partial class Realm
             intl,
             Name,
             callable: true,
-            static (realm, prototype, locale, options) =>
+            static (realm, prototype, locales, options) =>
                 new JsDateTimeFormat(
                     prototype,
-                    DateTimeFormatOptions.Read(realm, locale, options, DateTimeFormatOptions.Defaults.Any)
+                    DateTimeFormatOptions.Read(realm, locales, options, DateTimeFormatOptions.Defaults.Any)
                 )
         );
         Accessor(

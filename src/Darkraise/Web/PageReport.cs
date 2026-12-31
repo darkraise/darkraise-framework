@@ -6,7 +6,7 @@ public enum PageIssueSeverity
     /// <summary>The page will not look or behave as in a browser: an unsupported value or element, a blocked or missing file, a script not run, a limit reached.</summary>
     NotShown,
 
-    /// <summary>Read and expected to have no visible effect: transitions, <c>will-change</c>, vendor-prefixed duplicates, <c>@media print</c>.</summary>
+    /// <summary>Read and expected to have no visible effect: vendor-prefixed duplicates, <c>@media print</c>.</summary>
     Ignored,
 }
 

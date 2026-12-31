@@ -395,7 +395,7 @@ internal sealed partial class DomBindings
             },
             length: 1
         );
-        Getter(strategies, "size", (_, _, _) => sizes.AsValue());
+        Getter(strategies, "size", Always(sizes));
     }
 
     private JsValue NewStream(ReadOnlySpan<JsValue> arguments, JsObject newTarget)

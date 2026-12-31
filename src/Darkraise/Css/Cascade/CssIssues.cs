@@ -15,7 +15,7 @@ internal enum CssIssueKind : byte
     // A value the grammar refuses: outside the subset or invalid.
     UnsupportedValue,
 
-    // A D4 Ignored property (transition*, will-change, …).
+    // A D4 Ignored property (touch-action, …).
     IgnoredProperty,
 
     // A vendor-prefixed name Chrome ignores, beside the supported property it is a form of.

@@ -272,8 +272,8 @@ internal sealed partial class Realm
                 double t = ThisTime(self, name);
                 if (double.IsNaN(t))
                     return "Invalid Date";
-                string locale = FirstLocale(realm, Argument(arguments, 0));
-                return Allocated(DateTimeFormatOptions.Read(realm, locale, Argument(arguments, 1), defaults).Format(t));
+                List<string> locales = Locales(realm, Argument(arguments, 0));
+                return Allocated(DateTimeFormatOptions.Read(realm, locales, Argument(arguments, 1), defaults).Format(t));
             }
         );
 

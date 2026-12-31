@@ -36,7 +36,7 @@ SimpleLineBreaker.Instance.FindBreaks("ab cd", breaks);
 Internal: `BoxTreeBuilder` makes the box tree (anonymous blocks around inline content among blocks, `display:
 contents` and `none`, `::before` and `::after` with string content, a block inside an inline kept on a line of its
 own, its margins collapsing as a block-level child's do); `BlockLayout` lays out widths, heights, `aspect-ratio` and
-collapsing margins, and its `ContentWidth` resolves `min-content`, `max-content` and `fit-content` widths for flex
+collapsing margins, and its `ContentWidth` resolves `min-content`, `max-content`, `fit-content` and `stretch` widths for flex
 items, grid items and positioned boxes too (as a height they are the content height, on `min-height` and `max-height`
 too; a replaced element or field takes its own width for each). An `aspect-ratio` gives an auto width from a
 definite height, down to the min-content width, and turns min and max heights into limits of the width; `InlineContent` processes white space, `text-transform`, letter and word spacing and
@@ -92,7 +92,8 @@ Internal: `ReplacedLayout` sizes replaced elements and form fields by CSS 2.1 §
 table: an image's natural size comes from the host (`DocumentLayout.Run`'s image sizes, already turned for EXIF
 orientations 5-8; none known is an empty box), an outer `svg` has the sizes of its `width` and
 `height` attributes, percentages apart, and their ratio, or the `viewBox`'s when one is missing; without a size it fills its
-line (300x150 without a ratio either), `video`, `iframe` (without a ratio), `embed` and `object` are 300x150, and a `canvas` is as
+line (300x150 without a ratio either), `video`, `iframe` (without a ratio), `embed` and an `object` of something else than a picture are 300x150 (an `object` with a picture is an image, one whose file cannot
+be shown is the content in it, and `content: url()` in `::before` and `::after` puts a picture there), and a `canvas` is as
 large as its attributes say (300x150 without them) and empty, or shows its fallback content where scripts do not run. Fields take Chrome 150's sizes from their font: a text field is as wide as
 `size` average characters (`FontLineMetrics.AverageAdvance`) and what the font's glyph box (`MaxAdvance`) has more than
 one of them, rounded up, and one line high; a text area is `cols` average characters and a 15 px scrollbar (unless
@@ -210,7 +211,8 @@ its content is laid out at, and repeats neither. A pass also counts its box layo
 ## Containers
 
 A box with a `container-type` is as wide, and with `size` as high, as it would be empty (`Containment`): its intrinsic width
-is nothing, or its own tracks and gaps for a grid, and it is a formatting context of its own. Inline boxes, tables and their
+is nothing, or its own tracks and gaps for a grid, and it is a formatting context of its own, which `contain: size` alone does not
+make a box, as in Chrome. Inline boxes, tables and their
 parts but for a caption, and boxes without one are not contained and have no size to ask for. What the elements in a container
 do to counters and to the depth of quotes ends with it (style containment), whatever its box is, but not with `display:
 contents`. After a layout `DocumentLayout.Run` gives the containers' content boxes to the style engine; where one answers
@@ -290,6 +292,28 @@ content's margins inside it. A closed
 `details` element shows its first `summary`; the rest is laid out after it in an anonymous formatting context of no
 height, which keeps its boxes (`getBoundingClientRect()` finds them in Chrome too) but is neither painted nor hit.
 
+## Columns
+
+`ColumnLayout` (CSS Multi-column Layout 1) lays the content of a block container with `column-count` or `column-width` out one column
+wide, in an anonymous flow (`LayoutBox.IsColumnFlow`) up to a child with `column-span: all` and one after it, and has the `Paginator`
+of the pages cut it at the column height. Balanced columns start as high as their share of the content and grow by the least that lets
+something more into one, as in Chrome, at most 24 times (4 and once in columns inside columns); between breaks that are asked for each
+run of the content has its share. Then every box takes its place in its
+column. One that goes on in the next is the rectangle around its parts, as `getBoundingClientRect()` has it, and is painted part by part
+(`LayoutBox.Slices`); `getClientRects()` gives that rectangle alone. The parts count for `LayoutLimits.MaxLineBytes`; past it a box
+stays whole. `break-before`, `-after` and `-inside`, `orphans`, `widows` (where the box has lines for both, as in Chrome),
+`column-fill`, `column-gap` and `column-rule` count. Not there: a box that spans the columns from inside another one, the parts of a
+table with collapsed borders, and what is absolutely positioned against a box in several columns has the rectangle around them.
+
+## Quirks mode
+
+In a page in quirks mode (`LayoutContext.IsQuirky`) `html` and `body` fill the viewport, a percentage height is of the next box around
+that has one, the margins that the user agent gives text (`LayoutBox.HasQuirkyTop`, `HasQuirkyBottom`) are dropped at the edges of the
+body and of cells, and a line of nothing but pictures is no higher than they are, which holds in limited quirks mode too. A flex or grid
+`body` does not fill the viewport.
+
+`text-box-trim` and `text-box-edge` trim the first and the last line of a box that holds lines itself, not of one that holds blocks.
+
 ## Pages
 
 `DocumentLayout.Paginate` parts a laid-out document into the pages of a `PageStack` (`Layout/Paging`, internal; `Darkraise.Documents.Rendering`
@@ -316,7 +340,7 @@ document in eight of every kind and one in twenty-five without tables:
   `unicode-bidi: isolate`, such as a `div` made `inline`.
 - A percentage margin on an inline box around a block in a width that fits its content.
 - In tables: the `border-spacing` of one without cells, the width of a collapsed one whose rows have borders of several widths,
-  how a cell that spans rows or columns shares its size among those without one, and percentage heights in a cell.
+  how a cell that spans columns shares its size among those without one, and the height of a row group.
 - Stray table parts inside an inline box: Chrome puts them in an anonymous `inline-table`, here they are a block between the
   box's lines.
 - Where the line in front of a block inside an inline ends when a text without wrapping is too long for it, or a `br` ends one
@@ -335,11 +359,11 @@ document gives, which `LayoutReuseTests` checks over random pages and changes (`
   number to follow in the list around where an item in it takes one, and no quote or issue. The next box then finds the counters as
   this one left them.
 - A box taken over keeps its layout while it is asked for the same one (`KeptLayout` for blocks, `ItemLayout` for flex and grid
-  items) and stood by itself: nothing in it was placed by a box around it, and no float from outside reaches into it. Its
-  intrinsic widths, its lines' content and a table's columns stand in any case.
+  items) and stood by itself: nothing in it was placed by a box around it, no float from outside reaches into it, and no columns
+  around it cut it. Its intrinsic widths, its lines' content and a table's columns stand in any case.
 - Positioning leaves such a box alone too. The scrollable areas and where each box is on the screen are found again for all.
 - The whole document is laid out again after a layout that was cut short or reached a limit, for another viewport, top layer or
-  `lang`, and where the boxes turn out not to fit after all.
+  `lang`, for a page that turned to quirks mode, and where the boxes turn out not to fit after all.
 
 ## Painting
 
@@ -353,7 +377,7 @@ z-index layers, its in-flow blocks' backgrounds and borders, its inline content 
 replaced content, and flex and grid items, each atomically), its positioned boxes and zero z-index layers in tree
 order, its positive z-index layers, and last its outlines. A stacking context comes from the root, a positioned box
 with a z-index, a fixed or sticky box, `opacity` below 1, a `transform` (or `translate`, `rotate`, `scale`),
-`clip-path`, a `filter`, a `backdrop-filter`, a mask, a `mix-blend-mode`, `isolation: isolate`, or a z-index on a flex or
+`clip-path`, a `filter`, a `backdrop-filter`, a mask, a `mix-blend-mode`, `isolation: isolate`, `contain: paint` or `layout`, a `will-change` that names one of these, or a z-index on a flex or
 grid item. Groups (`PushClipItem`, `PushTextClipItem`, `PushScrollItem`, `PushOpacityItem`,
 `PushTransformItem`, `PushLayerItem`) open around what they apply to and close with a `PopItem`; a layer painted out of tree order gets
 the overflow clips of the ancestors its containing block chain passes through, so an absolutely positioned box escapes

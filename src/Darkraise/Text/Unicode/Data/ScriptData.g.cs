@@ -5,11 +5,15 @@
 namespace Darkraise.Text.Unicode.Data;
 
 // The scripts ScriptTable and the extension sets index, as UnicodeScript values (ISO 15924 tags); then each
-// Script_Extensions set of ScriptExtensionTable as the indices into ScriptTags of its scripts.
+// Script_Extensions set of ScriptExtensionTable as the indices into ScriptTags of its scripts. Names has the
+// names of each script in the order of ScriptTags, the short one first, commas between those of one script.
 internal static class ScriptData
 {
     internal static int Bytes =>
-        ScriptTags.Length * sizeof(uint) + ExtensionOffsets.Length * sizeof(ushort) + ExtensionScripts.Length;
+        ScriptTags.Length * sizeof(uint)
+        + ExtensionOffsets.Length * sizeof(ushort)
+        + ExtensionScripts.Length
+        + Names.Length * sizeof(char);
 
     internal static ReadOnlySpan<uint> ScriptTags =>
     [
@@ -67,4 +71,32 @@ internal static class ScriptData
         71, 82, 92, 130, 132, 143, 155, 12, 29, 159, 29, 146, 62, 74, 97, 17, 61, 4, 103, 4, 152, 26, 27, 78, 27, 78,
         27, 77, 78, 4, 25, 85, 112,
     ];
+
+    internal const string Names =
+        "Zzzz,Unknown Adlm,Adlam Aghb,Caucasian_Albanian Ahom,Ahom Arab,Arabic Armi,Imperial_Aramaic Armn,Arm"
+        + "enian Avst,Avestan Bali,Balinese Bamu,Bamum Bass,Bassa_Vah Batk,Batak Beng,Bengali Bhks,Bhaiksuki Bo"
+        + "po,Bopomofo Brah,Brahmi Brai,Braille Bugi,Buginese Buhd,Buhid Cakm,Chakma Cans,Canadian_Aboriginal C"
+        + "ari,Carian Cham,Cham Cher,Cherokee Chrs,Chorasmian Copt,Coptic,Qaac Cpmn,Cypro_Minoan Cprt,Cypriot C"
+        + "yrl,Cyrillic Deva,Devanagari Diak,Dives_Akuru Dogr,Dogra Dsrt,Deseret Dupl,Duployan Egyp,Egyptian_Hi"
+        + "eroglyphs Elba,Elbasan Elym,Elymaic Ethi,Ethiopic Gara,Garay Geor,Georgian Glag,Glagolitic Gong,Gunj"
+        + "ala_Gondi Gonm,Masaram_Gondi Goth,Gothic Gran,Grantha Grek,Greek Gujr,Gujarati Gukh,Gurung_Khema Gur"
+        + "u,Gurmukhi Hang,Hangul Hani,Han Hano,Hanunoo Hatr,Hatran Hebr,Hebrew Hira,Hiragana Hluw,Anatolian_Hi"
+        + "eroglyphs Hmng,Pahawh_Hmong Hmnp,Nyiakeng_Puachue_Hmong Hrkt,Katakana_Or_Hiragana Hung,Old_Hungarian"
+        + " Ital,Old_Italic Java,Javanese Kali,Kayah_Li Kana,Katakana Kawi,Kawi Khar,Kharoshthi Khmr,Khmer Khoj"
+        + ",Khojki Kits,Khitan_Small_Script Knda,Kannada Krai,Kirat_Rai Kthi,Kaithi Lana,Tai_Tham Laoo,Lao Latn"
+        + ",Latin Lepc,Lepcha Limb,Limbu Lina,Linear_A Linb,Linear_B Lisu,Lisu Lyci,Lycian Lydi,Lydian Mahj,Mah"
+        + "ajani Maka,Makasar Mand,Mandaic Mani,Manichaean Marc,Marchen Medf,Medefaidrin Mend,Mende_Kikakui Mer"
+        + "c,Meroitic_Cursive Mero,Meroitic_Hieroglyphs Mlym,Malayalam Modi,Modi Mong,Mongolian Mroo,Mro Mtei,M"
+        + "eetei_Mayek Mult,Multani Mymr,Myanmar Nagm,Nag_Mundari Nand,Nandinagari Narb,Old_North_Arabian Nbat,"
+        + "Nabataean Newa,Newa Nkoo,Nko Nshu,Nushu Ogam,Ogham Olck,Ol_Chiki Onao,Ol_Onal Orkh,Old_Turkic Orya,O"
+        + "riya Osge,Osage Osma,Osmanya Ougr,Old_Uyghur Palm,Palmyrene Pauc,Pau_Cin_Hau Perm,Old_Permic Phag,Ph"
+        + "ags_Pa Phli,Inscriptional_Pahlavi Phlp,Psalter_Pahlavi Phnx,Phoenician Plrd,Miao Prti,Inscriptional_"
+        + "Parthian Rjng,Rejang Rohg,Hanifi_Rohingya Runr,Runic Samr,Samaritan Sarb,Old_South_Arabian Saur,Saur"
+        + "ashtra Sgnw,SignWriting Shaw,Shavian Shrd,Sharada Sidd,Siddham Sind,Khudawadi Sinh,Sinhala Sogd,Sogd"
+        + "ian Sogo,Old_Sogdian Sora,Sora_Sompeng Soyo,Soyombo Sund,Sundanese Sunu,Sunuwar Sylo,Syloti_Nagri Sy"
+        + "rc,Syriac Tagb,Tagbanwa Takr,Takri Tale,Tai_Le Talu,New_Tai_Lue Taml,Tamil Tang,Tangut Tavt,Tai_Viet"
+        + " Telu,Telugu Tfng,Tifinagh Tglg,Tagalog Thaa,Thaana Thai,Thai Tibt,Tibetan Tirh,Tirhuta Tnsa,Tangsa "
+        + "Todr,Todhri Toto,Toto Tutg,Tulu_Tigalari Ugar,Ugaritic Vaii,Vai Vith,Vithkuqi Wara,Warang_Citi Wcho,"
+        + "Wancho Xpeo,Old_Persian Xsux,Cuneiform Yezi,Yezidi Yiii,Yi Zanb,Zanabazar_Square Zinh,Inherited,Qaai"
+        + " Zyyy,Common";
 }

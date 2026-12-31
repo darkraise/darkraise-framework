@@ -30,8 +30,9 @@ internal sealed class SelectorFeatures
     // The same for a compound that takes this many simple selectors to try, those of the rule it is nested in included.
     private const int MaxCompoundSize = 32;
 
-    private readonly Dictionary<string, ReachSet> _ids = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, ReachSet> _classes = new(StringComparer.Ordinal);
+    private readonly StringComparer _names;
+    private readonly Dictionary<string, ReachSet> _ids;
+    private readonly Dictionary<string, ReachSet> _classes;
     private readonly Dictionary<string, ReachSet>.AlternateLookup<ReadOnlySpan<char>> _classLookup;
     private readonly Dictionary<string, ReachSet> _attributes = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _stateAttributes = new(StringComparer.OrdinalIgnoreCase);
@@ -42,18 +43,28 @@ internal sealed class SelectorFeatures
     // The lists walked already, each for one reach: the rules nested in one all name it.
     private readonly HashSet<(ComplexSelector[], Reach, HasList?, SimpleSelector[]?)> _walked = [];
 
-    internal SelectorFeatures() => _classLookup = _classes.GetAlternateLookup<ReadOnlySpan<char>>();
+    // Names compares ids and classes.
+    internal SelectorFeatures(StringComparer names)
+    {
+        _names = names;
+        _ids = new(names);
+        _classes = new(names);
+        _classLookup = _classes.GetAlternateLookup<ReadOnlySpan<char>>();
+        OfSiblings = new(names);
+        OfEmpty = new(names);
+        HasSubjects = new(names);
+    }
 
     // A sibling combinator or a position among siblings is asked for somewhere.
     internal bool UsesSiblings { get; private set; }
 
     // The compounds an element matches by which siblings it has, and those it matches by having no content.
-    internal SubjectIndex<Reach> OfSiblings { get; } = new();
+    internal SubjectIndex<Reach> OfSiblings { get; }
 
-    internal SubjectIndex<Reach> OfEmpty { get; } = new();
+    internal SubjectIndex<Reach> OfEmpty { get; }
 
     // The :has() lists by what an element that comes or goes has to match to turn their answer.
-    internal SubjectIndex<HasList> HasSubjects { get; } = new();
+    internal SubjectIndex<HasList> HasSubjects { get; }
 
     // Those that any element that comes or goes can turn, any text, and a state that no name tells.
     internal HashSet<HasList> HasOfSiblings { get; } = new(ReferenceEqualityComparer.Instance);
@@ -90,7 +101,7 @@ internal sealed class SelectorFeatures
                 continue;
             if (there is null)
             {
-                there = new(StringComparer.Ordinal);
+                there = new(_names);
                 ReadOnlySpan<char> other = others;
                 while (ClassSelector.TryNextWord(ref other, out ReadOnlySpan<char> known))
                     if (_classLookup.TryGetValue(known, out string? known2, out _))
@@ -200,6 +211,15 @@ internal sealed class SelectorFeatures
                         );
                     }
                     break;
+                case LanguageSelector:
+                    AddState("lang", has);
+                    break;
+                case DirectionSelector:
+                    AddState("dir", has);
+                    break;
+                // A document's own sheet has no host.
+                case HostSelector:
+                    break;
                 // One this does not know may ask for anything.
                 default:
                     UsesSiblings = ofSiblings = isEmpty = true;
@@ -254,6 +274,13 @@ internal sealed class SelectorFeatures
             HasSubjects.Add(subject, list);
             Walk(selector, null, list, null);
         }
+    }
+
+    private void AddState(string attribute, HasList? has)
+    {
+        _stateAttributes.Add(attribute);
+        if (has is not null)
+            HasOfStates.Add(has);
     }
 
     private static void Add(Dictionary<string, ReachSet> names, string name, Reach reach, HasList? has)

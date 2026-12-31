@@ -41,6 +41,7 @@ internal sealed partial class DomBindings
     {
         _timeOrigin = Math.Floor((Realm.WallClock() - DateTimeOffset.UnixEpoch).TotalMilliseconds * 10) / 10;
         AddEntries();
+        AddPerformanceObserver();
         var p = new JsObject(EventTargetPrototype);
         Interface("Performance", p, (JsObject)EventTargetPrototype.Get("constructor").ObjectOrNull!, null);
         _performance = new ListenerTarget(p);
@@ -193,23 +194,27 @@ internal sealed partial class DomBindings
     private static DomPerformanceEntry EntryThis(JsValue self) =>
         self.ObjectOrNull as DomPerformanceEntry ?? throw JsException.Type("Illegal invocation");
 
-    private JsValue Entries(Func<DomPerformanceEntry, bool> wanted)
+    private JsValue Entries(Func<DomPerformanceEntry, bool> wanted) =>
+        new JsArray(Realm.ArrayPrototype, EntriesOf(wanted)).AsValue();
+
+    private JsValue[] EntriesOf(Func<DomPerformanceEntry, bool> wanted)
     {
-        _pageEntry ??= new DomPerformanceEntry(_navigationTimingPrototype, Page.Identity.Address, "navigation", 0, 0)
-        {
-            IsPage = true,
-        };
         Heap.Step(_marks.Count);
-        JsValue[] entries =
+        return
         [
             .. _marks
-                .Append(_pageEntry)
+                .Append(PageEntry)
                 .Where(wanted)
                 .OrderBy(static entry => entry.Start)
                 .Select(static entry => entry.AsValue()),
         ];
-        return new JsArray(Realm.ArrayPrototype, entries).AsValue();
     }
+
+    private DomPerformanceEntry PageEntry =>
+        _pageEntry ??= new DomPerformanceEntry(_navigationTimingPrototype, Page.Identity.Address, "navigation", 0, 0)
+        {
+            IsPage = true,
+        };
 
     private DomPerformanceEntry NewMark(ReadOnlySpan<JsValue> arguments, bool isKept = true)
     {
@@ -280,6 +285,7 @@ internal sealed partial class DomBindings
         if (_marks.Count == MaxMarks)
             _marks.RemoveRange(0, MaxMarks / 2);
         _marks.Add(entry);
+        ObserveEntry(entry);
         return entry;
     }
 

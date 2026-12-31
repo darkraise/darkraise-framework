@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Darkraise.Css;
 using Darkraise.Css.Values;
+using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
 
 namespace Darkraise.Layout;
@@ -357,6 +358,9 @@ internal static partial class InlineLayout
         internal ComputedStyle Style;
         internal int Parent;
         internal bool Atomic;
+
+        // Quirks mode: nothing of the box is on the line that gives it a height there.
+        internal bool IsBare;
         internal float StartX;
         internal float EndX;
         internal float Above;
@@ -383,6 +387,7 @@ internal static partial class InlineLayout
 
         // The inline boxes open at the current event, outermost first: their items, and their entries on this line.
         private readonly List<int> _open = [];
+        private bool _hasClones;
         private readonly List<int> _openEntries = [];
         private readonly List<Entry> _entries = [];
         private readonly FontInfo _rootFont = context.FontOf(container.Style);
@@ -418,6 +423,7 @@ internal static partial class InlineLayout
                     case InlineItemKind.Open:
                         item.Box.Fragments = [];
                         _startEdge[i] = StartEdge(item.Style, width);
+                        _hasClones |= item.Style.ClonesDecorations();
                         break;
                     case InlineItemKind.Close:
                         _endEdge[i] = EndEdge(item.Style, width);
@@ -445,6 +451,29 @@ internal static partial class InlineLayout
             }
         }
 
+        // The border and padding that box-decoration-break: clone gives an inline box on every line; none for another box.
+        private (float Left, float Right) Cloned(ComputedStyle style)
+        {
+            if (!_hasClones || !style.ClonesDecorations())
+                return default;
+            BoxEdges border = style.BorderWidths();
+            BoxEdges padding = style.PaddingEdges(width);
+            return (border.Left + padding.Left, border.Right + padding.Right);
+        }
+
+        // The same of the boxes that the line before left open.
+        private (float Left, float Right) ClonedOfOpen()
+        {
+            (float Left, float Right) sum = default;
+            if (_hasClones)
+                foreach (int open in _open)
+                {
+                    (float left, float right) = Cloned(content.Items[open].Style);
+                    sum = (sum.Left + left, sum.Right + right);
+                }
+            return sum;
+        }
+
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal float LayoutLines(bool canCollapseTop, ref MarginSet top, out bool allThrough, out MarginSet pending)
         {
@@ -463,7 +492,7 @@ internal static partial class InlineLayout
             // While set, the margins met still leave the container through its top.
             bool leavesTop = canCollapseTop;
             allThrough = true;
-            pending = default;
+            pending = default(MarginSet).AtStartOf(container);
             int ev = 0;
             float balanced =
                 clamp == 0 && style.Keyword(BoxStyles.TextWrapStyle) == "balance" ? BalancedWidth(indent, indentWithin) : width;
@@ -632,10 +661,11 @@ internal static partial class InlineLayout
             }
             if (context.Budget.AreLinesCut)
                 return FindBlock(start);
-            float limit = available + Epsilon;
-            float w = 0;
+            (float clonedLeft, float clonedRight) = ClonedOfOpen();
+            float limit = available - clonedRight + Epsilon;
+            float w = clonedLeft;
             // What of it takes room where the line ends here: not the white space that hangs there.
-            float taken = 0;
+            float taken = w;
             bool solid = false;
             bool overflowing = false;
             // Chrome rounds each text fragment's width up by 1/64 px: the fragments before the last one take it.
@@ -671,6 +701,7 @@ internal static partial class InlineLayout
                 {
                     w += _endEdge[itemIndex];
                     taken += _endEdge[itemIndex];
+                    limit += Cloned(item.Style).Right;
                     if (!isBetween && solid && content.ClosesBeforeSpace(itemIndex))
                     {
                         isBetween = true;
@@ -694,6 +725,7 @@ internal static partial class InlineLayout
                     isBetween = isWithin = false;
                     w += _startEdge[itemIndex];
                     taken += _startEdge[itemIndex];
+                    limit -= Cloned(item.Style).Right;
                     continue;
                 }
                 if (item.Kind == InlineItemKind.Float && ev > _floatsUpTo)
@@ -913,8 +945,9 @@ internal static partial class InlineLayout
             static bool Expands(char ch) => ch is ' ' or '\u00A0';
 
             // The natural width and the justification opportunities.
-            float x = indent;
-            float contentRight = indent;
+            (float clonedLeft, float clonedRight) = ClonedOfOpen();
+            float x = indent + clonedLeft;
+            float contentRight = x;
             int opportunities = 0;
             bool hung = false;
             for (int ev = start; ev <= end; ev++)
@@ -922,7 +955,10 @@ internal static partial class InlineLayout
                 (int itemIndex, int c) = events[ev];
                 if (c < 0)
                 {
-                    x += content.Items[itemIndex].Kind == InlineItemKind.Open ? _startEdge[itemIndex] : _endEdge[itemIndex];
+                    InlineItem edge = content.Items[itemIndex];
+                    bool opens = edge.Kind == InlineItemKind.Open;
+                    x += opens ? _startEdge[itemIndex] : _endEdge[itemIndex];
+                    clonedRight += opens ? Cloned(edge.Style).Right : -Cloned(edge.Style).Right;
                     if (!hung)
                         contentRight = x;
                     continue;
@@ -939,6 +975,7 @@ internal static partial class InlineLayout
             }
             if (hyphenate)
                 contentRight += Hyphen(lastChar);
+            contentRight += clonedRight;
             // Where no wrap ends the line, white space hangs only as far as the line has no room for it.
             if (hung && (isLast || forced))
                 contentRight = Math.Max(contentRight, Math.Min(x, LineWidth));
@@ -977,12 +1014,13 @@ internal static partial class InlineLayout
                 }
             );
             _openEntries.Clear();
+            x = indent + offset;
             foreach (int open in _open)
             {
-                _entries.Add(NewEntry(open, content.Items[open], _entries.Count - 1, indent + offset));
+                _entries.Add(NewEntry(open, content.Items[open], _entries.Count - 1, x));
                 _openEntries.Add(_entries.Count - 1);
+                x += Cloned(content.Items[open].Style).Left;
             }
-            x = indent + offset;
             var texts = new List<(int Item, int Start, int End, float X, float Width, int Entry)>();
             var objects = new List<(int Entry, int Char, float X)>();
             var outOfFlow = new List<(LayoutBox Box, float X, bool AtStart)>();
@@ -1078,11 +1116,12 @@ internal static partial class InlineLayout
             float hyphenX = x;
             if (hyphenate)
                 x += Hyphen(lastChar);
-            foreach (int open in _openEntries)
+            for (int i = _openEntries.Count - 1; i >= 0; i--)
             {
-                Entry entry = _entries[open];
+                Entry entry = _entries[_openEntries[i]];
+                x += Cloned(entry.Style).Right;
                 entry.EndX = x;
-                _entries[open] = entry;
+                _entries[_openEntries[i]] = entry;
             }
 
             bool empty = !hasContent && objects.Count == 0 && blockInInline is null;
@@ -1113,6 +1152,8 @@ internal static partial class InlineLayout
                 return line;
             }
 
+            if (context.HasQuirkyLines && !empty)
+                MarkBare(texts, objects);
             float lineHeight = 0;
             float baseline = empty ? 0 : AlignVertically(out lineHeight);
             line.Top = lineTop;
@@ -1239,6 +1280,39 @@ internal static partial class InlineLayout
             };
         }
 
+        // A box without text or a line break of its own on the line, the container's among them (Quirks Mode Standard §3.3).
+        private void MarkBare(
+            List<(int Item, int Start, int End, float X, float Width, int Entry)> texts,
+            List<(int Entry, int Char, float X)> objects
+        )
+        {
+            for (int i = 0; i < _entries.Count; i++)
+                SetBare(i, IsBare(_entries[i], isFirst: i == 0));
+            foreach (var text in texts)
+                SetBare(text.Entry, false);
+            // The bullet in front of the first line is as good as text.
+            if (objects is [(int bullet, _, _), ..] && _entries[bullet].Box.Replaced == ReplacedKind.MarkerSymbol)
+                SetBare(0, false);
+            // A line break counts where nothing stands before it.
+            if (texts.Count == 0 && objects is [(int entry, _, _), ..] && !_entries[entry].Atomic)
+                SetBare(entry, false);
+
+            bool IsBare(Entry entry, bool isFirst) =>
+                !entry.Atomic
+                && (
+                    isFirst
+                        ? container.Marker is null
+                        : entry.Style.BorderWidths() is { Horizontal: 0 } && entry.Style.PaddingEdges(width) is { Horizontal: 0 }
+                );
+
+            void SetBare(int index, bool isBare)
+            {
+                Entry entry = _entries[index];
+                entry.IsBare = isBare;
+                _entries[index] = entry;
+            }
+        }
+
         // Places every inline box and atomic inline of the line around the root's baseline (CSS 2.1 §10.8.1); returns
         // the baseline's distance from the line's top.
         private float AlignVertically(out float lineHeight)
@@ -1269,15 +1343,17 @@ internal static partial class InlineLayout
                 }
                 _entries[i] = entry;
             }
-            float maxAbove = rootAbove;
-            float maxBelow = rootBelow;
+            float maxAbove = root.IsBare ? float.NegativeInfinity : rootAbove;
+            float maxBelow = root.IsBare ? float.NegativeInfinity : rootBelow;
             foreach (Entry entry in _entries)
             {
-                if (entry.Group != -1 || entry.Item < 0)
+                if (entry.Group != -1 || entry.Item < 0 || entry.IsBare)
                     continue;
                 maxAbove = Math.Max(maxAbove, entry.Above - entry.Off);
                 maxBelow = Math.Max(maxBelow, entry.Below + entry.Off);
             }
+            if (float.IsInfinity(maxAbove))
+                (maxAbove, maxBelow) = (0, 0);
             lineHeight = maxAbove + maxBelow;
             if (!grouped)
                 return maxAbove;
@@ -1286,7 +1362,7 @@ internal static partial class InlineLayout
             var extents = new (float Above, float Below)[_entries.Count];
             foreach (Entry entry in _entries)
             {
-                if (entry.Group < 1)
+                if (entry.Group < 1 || entry.IsBare)
                     continue;
                 ref (float Above, float Below) extent = ref extents[entry.Group];
                 extent.Above = Math.Max(extent.Above, entry.Above - entry.Off);
@@ -1340,6 +1416,7 @@ internal static partial class InlineLayout
                 CssKeyword { Name: "middle" } => entry.Style.Snap(
                     -parent.Font.Metrics.XHeight / 2 + (entry.Above - entry.Below) / 2
                 ),
+                CssKeyword { Name: "-webkit-baseline-middle" } => entry.Style.Snap((entry.Above - entry.Below) / 2),
                 CssNumeric numeric => -entry.Style.Snap(numeric.Resolve(entry.Style.Lengths, entry.Font.LineHeight)),
                 _ => 0,
             };

@@ -184,7 +184,7 @@ waits for. A refresh counts from then. While another load is under way the page'
   medium holds up nothing.
 - **Scripts** (`WebPage.DocumentScripts.cs`) run in the turns of `Update`, those that are there already before the first frame: a
   classic one once it is read, those before it have run and the sheets that the markup names before it are read with their
-  imports; `async` as soon as it is read; deferred ones and modules in order after the classic ones and once all sheets of
+  imports; `async` as soon as it is read and those before it have run, since a parser has not met it sooner; deferred ones and modules in order after the classic ones and once all sheets of
   the markup are read; then `DOMContentLoaded`. A turn takes 8 ms, or as much more as the last layout took, 1 s at most. The
   element of a file hears `load` or `error`. A slow script holds only those behind it: timers, events and what the user does go
   on. A text of 16 Ki characters or more is read into code as background work, two at a time (`ScriptCode`), with the time and
@@ -316,7 +316,8 @@ drawn in the page's fonts and in their place among the shapes: with `x`, `y`, `d
 out are `textPath`, `rotate` and `textLength` (reported), `baseline-shift`, `text-decoration`, `paint-order` and right-to-left anchoring; a gradient's
 box is that of each part, an emoji has one colour, and the letters are not hit or measured by `getBBox()`. The text of an SVG
 file is drawn by a rasterizer whose `SupportedElements` have `text`, and else reported. A `use` element is written as a group holding a copy of what it
-names by `#id` in any inline svg of the page, a `symbol` or `svg` in the size it gives, styled by the rules of its own place
+names by `#id` in any inline svg of the page or in an SVG file of the page's own origin (`SvgFiles`: read once, at most 64 files and
+4 MiB, styled by the style sheets in it and not by the page's), a `symbol` or `svg` in the size it gives, styled by the rules of its own place
 and by what the `use` element hands down (custom properties, fonts and `currentcolor` included); dashes along a `pathLength`
 are not scaled in a copy from another svg, and a nested `svg` is always clipped to its size. Inside a `clipPath`, which holds no
 groups, a `use` or `text` is written as the bare shapes. The markers of a `path`, `line`, `polyline` or `polygon` are written as
@@ -482,7 +483,9 @@ document and node-tree members of the plan's DOM surface are there: lookups, sel
 creation, navigation, insertion and removal, `insertAdjacentElement`, `textContent`, clones, live `childNodes`,
 `children` and `getElementsBy*`, static `querySelectorAll`, `document.forms`, the viewport, `scrollingElement`,
 scrolling, `matchMedia`, `screen` (the view, for a page learns nothing of the real one), `performance` with the times of the page's load, marks and measures, `location`, `history`, timers, animation and idle callbacks, `queueMicrotask`, `btoa` and `atob`. An element is a member of the window by its `id` too (an image or a form
-also by its `name`), behind the window's own members and the scripts' variables (`WindowNames`).
+also by its `name`), behind the window's own members and the scripts' variables (`WindowNames`). The members of old HTML
+(`document.body.bgColor`, `table.cellPadding`, `font.size`) give the text of their attribute (`DomBindings.OldAttributes.cs`), and in
+quirks mode class names and ids are found whatever the case of their letters, but for `getElementById`.
 
 **Modules** (`WebPage.Modules.cs`, the `IModuleHost` of the engine, which links and runs them; [its
 README](../Scripting/README.md#modules)):
@@ -574,21 +577,37 @@ Members for fields and lists:
 
 Left out, so undefined for a script, which can only test for them (a call or `new` throws):
 
-- of the window: `PerformanceObserver`, `customElements`, `CSSStyleSheet`, `Path2D`, `DOMMatrix`, `Audio`, `AudioContext`,
-  `speechSynthesis`, `Notification`, `indexedDB`, `BroadcastChannel`, `Worker`,
-  `visualViewport`, `crypto.subtle`, `close`, `WebSocket`, `EventSource`, and without a network `fetch`,
+- of the window: `customElements`, `CSSStyleSheet`, `Path2D`, `DOMMatrix`, `AudioContext`,
+  `speechSynthesis`, `indexedDB`, `SharedWorker`, `navigator.serviceWorker` (as in a browser that keeps no storage),
+  `visualViewport`, `close`, and without a network `WebSocket`, `EventSource`, `Worker`, `fetch`,
   `Request`, `Response`, `Headers`, `XMLHttpRequest` and `navigator.sendBeacon`;
-- of the document: `styleSheets`, `fonts`, `caretPositionFromPoint`,
-  `fullscreenElement`, `startViewTransition`, `lastModified`, `dir`, `designMode`;
-- of elements: `getElementsByTagNameNS`, `attachShadow`, `animate`,
-  `getAnimations`, `requestFullscreen`, `contentEditable`, `draggable`, `role` and the `aria` properties
-  (their attributes can be set), `setRangeText`, `valueAsDate`, `files`, `list`, `getContext` of a `canvas`, `play` of a video, `currentSrc`, `srcset` and `sizes` without a network and
-  `decode` of an image, `sheet` of a `style`;
-- of the selection and of ranges: `modify`, `containsNode`, `deleteFromDocument`, `getClientRects`, `comparePoint`,
-  `compareBoundaryPoints`, `isPointInRange`, `intersectsNode` and everything that changes the document (`deleteContents`,
-  `extractContents`, `cloneContents`, `insertNode`, `surroundContents`, `createContextualFragment`);
+- of the document: `styleSheets`, `caretPositionFromPoint`, `startViewTransition`, `designMode`;
+- of elements: `attachShadow`, `animate`,
+  `getAnimations`, `requestFullscreen`, `outerText`, `setRangeText`, `valueAsDate`, `srcset` and `sizes` without a network,
+  `sheet` of a `style`;
+- of the selection: `modify`, `containsNode` and `deleteFromDocument`;
 - of an SVG element the objects of its geometry (`createSVGPoint`, `getTotalLength`, `width.baseVal`); its `className` is a text.
   `HTMLUnknownElement` is left out, and `ShadowRoot` is there only to be asked for with `instanceof`.
+
+There, and saying no, so that a script goes on as it does where they fail:
+
+- `WebSocket`, `EventSource` and `Worker` (`DomBindings.Connections.cs`) check their arguments as Chrome does, and each then
+  fails in a task of its own with the events of one whose server is not there (`error`, and for a socket `close` with 1006),
+  with a line in the report; nothing goes to the network.
+- `Notification.permission` is always `denied`, and a notification gets an `error` event.
+- `crypto.subtle` of a secure page has `digest` (SHA-1, 256, 384 and 512); what needs a key is a `NotSupportedError`.
+- A video and an audio know no format (`canPlayType` gives `""`, `play()` a `NotSupportedError`), `getContext` of a canvas
+  gives null and its `toDataURL()` the empty `data:,`, and `files` of a file field is an empty `FileList`.
+- `document.fonts` is ready at once and holds the `FontFace` objects a script adds; no file is read, so `load()` of one is a
+  `NetworkError` (`DomBindings.Fonts.cs`).
+- `navigator` has no plugins, shows no PDF files and tells four processors for every machine; the document is never full screen
+  and supports no editing command but `copy` (`DomBindings.Reflected.cs`, which has the properties that only hold an attribute too).
+- An image's `decode()` settles once its header was read, or failed: the pixels come when it is drawn.
+
+`BroadcastChannel` reaches the other channels of its name in this page and in the frames of its window that are of its
+origin, not in other windows. `PerformanceObserver` tells of marks, measures and the page's load, which is what
+`supportedEntryTypes` says. `createContextualFragment` parses as `innerHTML` does: the scripts in it do not run when it is
+put into the page, as Chrome's do.
 
 `history` is the page's (Navigation, History) and, without a network, shows a script the entries of its document alone:
 `pushState` and `replaceState` give the address another
@@ -650,7 +669,7 @@ closed `details` hides is neither in view nor measured.
 node that left a watched subtree is heard until then. What an observer watches is held until it disconnects.
 
 `CSS.supports` answers for what this renderer reads, not for what Chrome does. An idle callback runs in the time an update
-has left, a frame after it was asked for, with a deadline of at most 50 ms. `crypto` has `randomUUID` alone, from
+has left, a frame after it was asked for, with a deadline of at most 50 ms. `crypto.randomUUID` is made from
 `IWebHost.FillRandom`.
 
 Popovers (`popover` of `auto`, `hint` or `manual`) open by `showPopover`, `togglePopover` and the buttons' `popovertarget`
@@ -703,7 +722,9 @@ Timers and animation frames run in `Update()`, against `IWebHost.Now`: the event
 order of due time and of scheduling, then what a frame brings: `resize`, `scroll`, media queries that turned, and the
 animation frames asked for so far, then what observers measure. Each is a task with its microtask checkpoint. What they schedule waits for the next
 update, so a callback that reschedules itself with no delay cannot hold the page, and once an update's tasks have taken
-8 ms the rest wait too, so that the host paints and passes on input in between; nested timers and intervals are held to
+8 ms the rest wait too, so that the host paints and passes on input in between. The next update begins with the kind of task
+that had no time, so tasks without end of one kind never hold up another. Answers of requests, `async` scripts and those a
+script put in run in the order in which they were read. Nested timers and intervals are held to
 4 ms after five levels, as browsers do. `NextWake` says when the host should update next (now while an event, an
 animation frame or an idle callback waits), or null, as it does once the page stopped updating.
 
@@ -754,9 +775,9 @@ Not fired: `beforeinput`, `keypress`, `auxclick`, and `beforetoggle` and `toggle
 
 `IssueCount` changes when the page met another issue, so that a host knows when to read the report again. `WebPage.Report` lists what the loaded page could not show as a browser would (D4), deduplicated by kind and message
 with a count and the first location (`file:line:column`). `NotShown` items change what the page looks like:
-unsupported CSS, unsupported elements (`iframe` without a network, `video`, `audio` with controls, `canvas`, `object`, `embed`, `math`),
+unsupported CSS, unsupported elements (`iframe` without a network, `video`, `audio` with controls, `canvas`, `object` without a picture or other content, `embed`, `math`),
 web addresses not loaded, with the reason, missing or refused files, a script without its end tag, scripts and handler attributes of other events not run, script
-errors (`TypeError: …` at the place in the page or script file), and limits reached. `Ignored` items are read and have no visible effect: `will-change`, vendor-prefixed duplicates,
+errors (`TypeError: …` at the place in the page or script file), and limits reached. `Ignored` items are read and have no visible effect: vendor-prefixed duplicates,
 `@page`, `@media print` (both count when a book is laid out on pages). `ReportClassification` holds each issue's badge (`Css`, `Html`, `Network`, `File`, `Script`,
 `Limit`, and `LocalNetwork` for what a host can offer the user to allow for the page's `Origin`) and message; the ignored properties are `CssProperties.Ignored`. Items of the document's own elements come
 first in document order, then what the scripts ran into in the order it happened (each name and message cut to 500

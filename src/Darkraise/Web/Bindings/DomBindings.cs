@@ -106,6 +106,10 @@ internal sealed partial class DomBindings
         AddConstants(exception, Realm.DomExceptionCodes);
         AddConstants(Realm.DomExceptionPrototype, Realm.DomExceptionCodes);
 
+        bool isQuirky = document.IsQuirksMode;
+        _classNames = isQuirky ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        _followedClasses = new(isQuirky ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
         AddEventTarget();
         AddNode();
         AddCharacterData();
@@ -120,6 +124,8 @@ internal sealed partial class DomBindings
         AddElementMembers();
         AddElementTypes();
         AddPlainInterfaces();
+        AddReflected();
+        AddOldAttributes();
         AddShapeInterfaces();
         AddAttributeNodes();
         AddDocument();
@@ -142,6 +148,8 @@ internal sealed partial class DomBindings
     public ScriptEngine Engine { get; }
 
     public Realm Realm { get; }
+
+    private readonly List<JsObject> _shared = [];
 
     public HtmlDocument Document { get; }
 
@@ -396,6 +404,15 @@ internal sealed partial class DomBindings
     }
 
     // Members.
+
+    // The getter of an object that is the same each time. The heap walk does not see what the code of a getter holds, nor then what
+    // a script hangs on it.
+    private NativeCall Always(JsObject item)
+    {
+        _shared.Add(item);
+        JsValue value = item.AsValue();
+        return (_, _, _) => value;
+    }
 
     private void Getter(JsObject target, string name, NativeCall get, NativeCall? set = null) =>
         target.AddAccessor(
@@ -673,8 +690,8 @@ internal sealed partial class DomBindings
             next?.CharacterDataChanged(node, oldValue);
             if (node is HtmlTextNode text && !ReferenceEquals(text, dom._joined))
             {
-                dom.Page.TextChanged(text);
-                dom.MoveRanges(end => TextSelection.AfterChange(end, text));
+                dom.Page.TextChanged(text, dom._edit);
+                dom.MoveRanges(end => TextSelection.AfterChange(end, text, dom._edit));
             }
             Changed(node.ParentNode, null);
             RootOf(node);
@@ -727,6 +744,18 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
     public DomTokens? HtmlFor { get; set; }
 
     public DomTokens? RelList { get; set; }
+
+    // What a script set of a video or an audio.
+    public Dictionary<string, double>? Settings { get; set; }
+
+    // What a script set as the nonce, and what the attribute was then.
+    public (string Value, string? Beside)? Nonce { get; set; }
+
+    // The promises of an image's decode() that wait, each with the source it was asked for.
+    public List<(string? Source, JsPromise Promise)>? Decoding { get; set; }
+
+    // The files of a field that asks for some.
+    public JsObject? Files { get; set; }
 
     public DomTokens? Sandbox { get; set; }
 
@@ -782,6 +811,18 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
     internal override void Trace(HeapTracer tracer)
     {
         base.Trace(tracer);
+        tracer.Visit(Files);
+        tracer.Add((Settings?.Count ?? 0) * (long)Heap.ValueBytes * 2);
+        if (Nonce is { } nonce)
+        {
+            tracer.Add(Heap.ObjectBytes);
+            tracer.VisitReference(nonce.Value);
+        }
+        foreach ((_, JsPromise promise) in Decoding ?? [])
+        {
+            tracer.Add(Heap.ObjectBytes);
+            tracer.Visit(promise);
+        }
         tracer.Visit(ChildNodes);
         tracer.Visit(Implementation);
         tracer.Visit(Children);
@@ -948,7 +989,7 @@ internal interface IScriptPage
     void NodeInserted();
 
     // A text has other characters.
-    void TextChanged(HtmlTextNode text);
+    void TextChanged(HtmlTextNode text, TextEdit? edit);
 
     // A text takes the characters of the one after it, which then leaves, behind a length of others.
     void TextJoined(HtmlTextNode text, int length, HtmlTextNode next);
@@ -991,7 +1032,10 @@ internal interface IScriptPage
     // Runs a javascript: link's code.
     void RunLink(string code, HtmlElement? link);
 
-    bool HasReadScript { get; }
+    // When the script arrived that would run next, among what NextArrival numbers; null without one.
+    long? ReadScriptArrival { get; }
+
+    long NextArrival();
 
     void RunReadScript();
 
@@ -1006,6 +1050,9 @@ internal interface IScriptPage
 
     // The user clicked or pressed a key in the last seconds.
     bool HasActivation { get; }
+
+    // Whether the user ever clicked or pressed a key here.
+    bool HasBeenActive { get; }
 
     // The entry of the history that the document shows, and all of its own.
     HistoryEntry Entry { get; }
@@ -1051,6 +1098,9 @@ internal interface IScriptPage
     WebPage? WindowFor(string target);
 
     bool IsOfOrigin(WebPage window);
+
+    // The pages of this window and its frames that are of the page's origin, itself among them.
+    IReadOnlyList<DomBindings> PagesOfOrigin { get; }
 
     // Gives a message to another page, or this one, when that is of the origin.
     void Post(WebPage window, PortMessage message, WebOrigin? required);
