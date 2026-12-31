@@ -93,15 +93,18 @@ public sealed partial class ScriptEngine
     /// <exception cref="ArgumentNullException">When <paramref name="source"/> is null.</exception>
     /// <exception cref="OperationCanceledException">When <paramref name="cancellationToken"/> is cancelled while the script is read.</exception>
     public ScriptResult Evaluate(string source, CancellationToken cancellationToken = default) =>
-        EvaluateScript(source, null, cancellationToken);
+        EvaluateScript(source, null, hasValue: true, cancellationToken);
 
-    // A script the host found somewhere: its errors carry the origin (ScriptError.Origin).
-    internal ScriptResult EvaluateScript(string source, object? origin, CancellationToken cancellationToken = default)
+    // A script the host found somewhere: its errors carry the origin (ScriptError.Origin). It gives no value.
+    internal ScriptResult EvaluateScript(string source, object? origin, CancellationToken cancellationToken = default) =>
+        EvaluateScript(source, origin, hasValue: false, cancellationToken);
+
+    private ScriptResult EvaluateScript(string source, object? origin, bool hasValue, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         if (StoppedBy is not null)
             return new ScriptResult(JsValue.Undefined, StoppedBy);
-        return EvaluateScript(new ScriptSource(source) { Origin = origin }, cancellationToken);
+        return EvaluateScript(new ScriptSource(source) { Origin = origin }, hasValue, cancellationToken);
     }
 
     // Runs a text of a script as a script of its own, in the name of the one that gave it.
@@ -112,6 +115,7 @@ public sealed partial class ScriptEngine
         string source = text.AsStringUnchecked;
         ScriptResult result = EvaluateScript(
             new ScriptSource(source) { Origin = origin, Made = new MadeCode(source) },
+            hasValue: false,
             CancellationToken.None
         );
         return result.Error is { Kind: ScriptErrorKind.Syntax } error
@@ -126,7 +130,7 @@ public sealed partial class ScriptEngine
             : result;
     }
 
-    private ScriptResult EvaluateScript(ScriptSource script, CancellationToken cancellationToken)
+    private ScriptResult EvaluateScript(ScriptSource script, bool hasValue, CancellationToken cancellationToken)
     {
         (ProgramCode? program, ScriptError? error) = Read<ProgramCode>(
             () =>
@@ -135,7 +139,7 @@ public sealed partial class ScriptEngine
                 ParseResult parsed = ScriptParser.Parse(script.Text, Limits, cancellationToken);
                 if (parsed.Error is { } syntaxError)
                     return (null, syntaxError);
-                ProgramCode code = Compiler.Compile(parsed.Program!, script);
+                ProgramCode code = Compiler.Compile(parsed.Program!, script, hasValue);
                 if (script.Made is { } made)
                     made.Bytes += _realm.Heap.TaskBytes - before;
                 return (code, null);
@@ -205,7 +209,7 @@ public sealed partial class ScriptEngine
             return (null, StoppedBy);
         var script = new ScriptSource(source) { Origin = origin, Scope = scope };
         (ProgramCode? code, ScriptError? error) = Read<ProgramCode>(
-            () => (Compiler.Compile(ScriptParser.ParseHandler(source, name, parameters, Limits), script), null),
+            () => (Compiler.Compile(ScriptParser.ParseHandler(source, name, parameters, Limits), script, hasValue: true), null),
             origin
         );
         if (code is null)

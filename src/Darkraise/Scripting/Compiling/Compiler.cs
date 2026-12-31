@@ -21,7 +21,9 @@ internal sealed partial class Compiler
 
     private Compiler(ScriptSource source) => _source = source;
 
-    public static ProgramCode Compile(ScriptProgram program, ScriptSource source) => new Compiler(source).CompileProgram(program);
+    // With hasValue the code gives the program's completion value, which each statement at its top level keeps.
+    public static ProgramCode Compile(ScriptProgram program, ScriptSource source, bool hasValue = false) =>
+        new Compiler(source).CompileProgram(program, hasValue);
 
     public static ModuleCode CompileModule(ScriptProgram program, ScriptSource source) =>
         new Compiler(source).CompileModuleBody(program);
@@ -150,10 +152,11 @@ internal sealed partial class Compiler
 
     // The program.
 
-    private ProgramCode CompileProgram(ScriptProgram program)
+    private ProgramCode CompileProgram(ScriptProgram program, bool hasValue)
     {
         _f = new FunctionBuilder(null, null, program.Strict);
-        _f.CompletionRegister = _f.NewRegister();
+        if (hasValue)
+            _f.CompletionRegister = _f.NewRegister();
         var blockNames = new List<string>();
         var varNames = new List<string>();
         var lexicalNames = new List<(string, bool)>();
@@ -171,8 +174,13 @@ internal sealed partial class Compiler
             functions.Add((function.Name!.Name, CompileFunction(function, function.Name.Name)));
         foreach (Statement statement in program.Body)
             CompileStatement(statement);
-        Code.Emit(OpCode.LoadLocal, 1, _f.CompletionRegister);
-        Code.Emit(OpCode.Return, -1);
+        if (hasValue)
+        {
+            Code.Emit(OpCode.LoadLocal, 1, _f.CompletionRegister);
+            Code.Emit(OpCode.Return, -1);
+        }
+        else
+            Code.Emit(OpCode.ReturnUndefined, 0);
         FunctionTemplate code = Finish(
             _f,
             "",

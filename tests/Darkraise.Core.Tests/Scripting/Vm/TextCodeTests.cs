@@ -459,4 +459,11 @@ public sealed class TextCodeTests
         Assert.Equal("page", engine.EvaluateScript("(0, eval)('missing')", "page").Error!.Origin);
         Assert.Equal("nobody", engine.RunTask(() => eval.Call(JsValue.Undefined, ["missing"])).Error!.Origin);
     }
+
+    [Fact]
+    public void Only_a_script_whose_value_somebody_reads_keeps_it()
+    {
+        Assert.Equal(1.0, TextCode.Engine().Evaluate("1").Value.AsNumber());
+        Assert.True(TextCode.Engine().EvaluateScript("1", "page").Value.IsUndefined);
+    }
 }
