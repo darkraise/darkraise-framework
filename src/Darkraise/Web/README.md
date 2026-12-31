@@ -183,7 +183,7 @@ waits for. A refresh counts from then. While another load is under way the page'
   medium holds up nothing.
 - **Scripts** (`WebPage.DocumentScripts.cs`) run in the turns of `Update`, those that are there already before the first frame: a
   classic one once it is read, those before it have run and the sheets that the markup names before it are read with their
-  imports; `async` as soon as it is read; deferred ones and modules in order after the classic ones and once all sheets of
+  imports; `async` as soon as it is read and those before it have run, since a parser has not met it sooner; deferred ones and modules in order after the classic ones and once all sheets of
   the markup are read; then `DOMContentLoaded`. A turn takes 8 ms, or as much more as the last layout took, 1 s at most. The
   element of a file hears `load` or `error`. A slow script holds only those behind it: timers, events and what the user does go
   on. A text of 16 Ki characters or more is read into code as background work, two at a time (`ScriptCode`), with the time and
@@ -550,21 +550,34 @@ Members for fields and lists:
 
 Left out, so undefined for a script, which can only test for them (a call or `new` throws):
 
-- of the window: `PerformanceObserver`, `customElements`, `CSSStyleSheet`, `Path2D`, `DOMMatrix`, `Audio`, `AudioContext`,
-  `speechSynthesis`, `Notification`, `indexedDB`, `BroadcastChannel`, `Worker`,
-  `visualViewport`, `crypto.subtle`, `close`, `WebSocket`, `EventSource`, and without a network `fetch`,
+- of the window: `customElements`, `CSSStyleSheet`, `Path2D`, `DOMMatrix`, `Audio`, `AudioContext`,
+  `speechSynthesis`, `indexedDB`, `SharedWorker`, `navigator.serviceWorker` (as in a browser that keeps no storage),
+  `visualViewport`, `close`, and without a network `WebSocket`, `EventSource`, `Worker`, `fetch`,
   `Request`, `Response`, `Headers`, `XMLHttpRequest` and `navigator.sendBeacon`;
 - of the document: `styleSheets`, `fonts`, `caretPositionFromPoint`,
   `fullscreenElement`, `startViewTransition`, `lastModified`, `dir`, `designMode`;
-- of elements: `getElementsByTagNameNS`, `attachShadow`, `animate`,
-  `getAnimations`, `requestFullscreen`, `contentEditable`, `draggable`, `role` and the `aria` properties
-  (their attributes can be set), `setRangeText`, `valueAsDate`, `files`, `list`, `getContext` of a `canvas`, `play` of a video, `currentSrc`, `srcset` and `sizes` without a network and
+- of elements: `attachShadow`, `animate`,
+  `getAnimations`, `requestFullscreen`, `draggable`, `role` and the `aria` properties
+  (their attributes can be set), `setRangeText`, `valueAsDate`, `list`, `srcset` and `sizes` without a network and
   `decode` of an image, `sheet` of a `style`;
-- of the selection and of ranges: `modify`, `containsNode`, `deleteFromDocument`, `getClientRects`, `comparePoint`,
-  `compareBoundaryPoints`, `isPointInRange`, `intersectsNode` and everything that changes the document (`deleteContents`,
-  `extractContents`, `cloneContents`, `insertNode`, `surroundContents`, `createContextualFragment`);
+- of the selection: `modify`, `containsNode` and `deleteFromDocument`;
 - of an SVG element the objects of its geometry (`createSVGPoint`, `getTotalLength`, `width.baseVal`); its `className` is a text.
   `HTMLUnknownElement` is left out, and `ShadowRoot` is there only to be asked for with `instanceof`.
+
+There, and saying no, so that a script goes on as it does where they fail:
+
+- `WebSocket`, `EventSource` and `Worker` (`DomBindings.Connections.cs`) check their arguments as Chrome does, and each then
+  fails in a task of its own with the events of one whose server is not there (`error`, and for a socket `close` with 1006),
+  with a line in the report; nothing goes to the network.
+- `Notification.permission` is always `denied`, and a notification gets an `error` event.
+- `crypto.subtle` of a secure page has `digest` (SHA-1, 256, 384 and 512); what needs a key is a `NotSupportedError`.
+- A video and an audio know no format (`canPlayType` gives `""`, `play()` a `NotSupportedError`), `getContext` of a canvas
+  gives null, and `files` of a file field is an empty `FileList`.
+
+`BroadcastChannel` reaches the other channels of its name in this page and in the frames of its window that are of its
+origin, not in other windows. `PerformanceObserver` tells of marks, measures and the page's load, which is what
+`supportedEntryTypes` says. `createContextualFragment` parses as `innerHTML` does: the scripts in it do not run when it is
+put into the page, as Chrome's do.
 
 `history` is the page's (Navigation, History) and, without a network, shows a script the entries of its document alone:
 `pushState` and `replaceState` give the address another
@@ -626,7 +639,7 @@ closed `details` hides is neither in view nor measured.
 node that left a watched subtree is heard until then. What an observer watches is held until it disconnects.
 
 `CSS.supports` answers for what this renderer reads, not for what Chrome does. An idle callback runs in the time an update
-has left, a frame after it was asked for, with a deadline of at most 50 ms. `crypto` has `randomUUID` alone, from
+has left, a frame after it was asked for, with a deadline of at most 50 ms. `crypto.randomUUID` is made from
 `IWebHost.FillRandom`.
 
 Popovers (`popover` of `auto`, `hint` or `manual`) open by `showPopover`, `togglePopover` and the buttons' `popovertarget`

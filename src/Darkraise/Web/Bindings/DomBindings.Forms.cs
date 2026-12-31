@@ -412,6 +412,7 @@ internal sealed partial class DomBindings
             }
         );
         ReflectBoolean(p, "defaultChecked", "checked");
+        AddFileList(p);
         Getter(
             p,
             "indeterminate",

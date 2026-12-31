@@ -728,6 +728,12 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
 
     public DomTokens? RelList { get; set; }
 
+    // What a script set of a video or an audio.
+    public Dictionary<string, double>? Settings { get; set; }
+
+    // The files of a field that asks for some.
+    public JsObject? Files { get; set; }
+
     public DomTokens? Sandbox { get; set; }
 
     // The controls and images a form was asked for by name, which it keeps under that name once they have another (HTML
@@ -782,6 +788,8 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
     internal override void Trace(HeapTracer tracer)
     {
         base.Trace(tracer);
+        tracer.Visit(Files);
+        tracer.Add((Settings?.Count ?? 0) * (long)Heap.ValueBytes * 2);
         tracer.Visit(ChildNodes);
         tracer.Visit(Implementation);
         tracer.Visit(Children);
@@ -1051,6 +1059,9 @@ internal interface IScriptPage
     WebPage? WindowFor(string target);
 
     bool IsOfOrigin(WebPage window);
+
+    // The pages of this window and its frames that are of the page's origin, itself among them.
+    IReadOnlyList<DomBindings> PagesOfOrigin { get; }
 
     // Gives a message to another page, or this one, when that is of the origin.
     void Post(WebPage window, PortMessage message, WebOrigin? required);

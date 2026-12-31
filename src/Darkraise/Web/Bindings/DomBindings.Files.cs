@@ -445,6 +445,30 @@ internal sealed partial class DomBindings
         if (MemoryMarshal.TryGetArray(bytes, out ArraySegment<byte> held) && held.Array is { } all && tracer.FirstVisit(all))
             tracer.Add(Heap.HeaderBytes + all.Length);
     }
+
+    private JsObject _fileListPrototype = null!;
+
+    // The files of an input. Nobody can choose any here, so its list is empty.
+    private void AddFileList(JsObject inputs)
+    {
+        JsObject p = _fileListPrototype = new JsObject(Realm.ObjectPrototype);
+        Interface("FileList", p, null, null);
+        Getter(p, "length", static (_, _, _) => 0);
+        Method(p, "item", 1, static (_, _, _) => JsValue.Null);
+        p.Add(Realm.SymbolIterator, Realm.ArrayValues, PropertyFlags.Hidden);
+        Getter(
+            inputs,
+            "files",
+            static (realm, self, _) =>
+            {
+                if (InputType(ElementThis(self)) != "file")
+                    return JsValue.Null;
+                var node = (DomNode)self.ObjectOrNull!;
+                return (node.Files ??= new JsObject(Of(realm)._fileListPrototype)).AsValue();
+            },
+            static (_, _, _) => JsValue.Undefined
+        );
+    }
 }
 
 /// <summary>Bytes a script holds, with their media type.</summary>

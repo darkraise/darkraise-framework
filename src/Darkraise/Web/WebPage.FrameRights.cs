@@ -233,6 +233,23 @@ public sealed partial class WebPage
 
         public bool IsOfOrigin(WebPage window) => window._current?.Identity.Origin.Equals(Identity.Origin) == true;
 
+        public IReadOnlyList<DomBindings> PagesOfOrigin
+        {
+            get
+            {
+                var pages = new List<DomBindings>();
+                var waiting = new Queue<WebPage>([_page.Root]);
+                while (IsShown && waiting.TryDequeue(out WebPage? page))
+                {
+                    if (IsOfOrigin(page) && page.Dom is { } dom)
+                        pages.Add(dom);
+                    foreach (WebPage frame in page.FramePages)
+                        waiting.Enqueue(frame);
+                }
+                return pages;
+            }
+        }
+
         public void Post(WebPage window, PortMessage message, WebOrigin? required)
         {
             if (IsShown)

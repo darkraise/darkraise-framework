@@ -172,6 +172,11 @@ internal sealed partial class DomBindings
     private void TraceUtilities(HeapTracer tracer)
     {
         tracer.Visit(_crypto);
+        tracer.Visit(_subtle);
+        foreach (DomBroadcastChannel channel in _channels)
+            tracer.Visit(channel);
+        foreach (DomTimeObserver observer in _timing)
+            tracer.Visit(observer);
         tracer.Add((long)_idleOrder.Count * (Heap.ValueBytes + 24));
         foreach (IdleCallback idle in _idle.Values)
             tracer.Visit(idle.Callback);
@@ -184,6 +189,8 @@ internal sealed partial class DomBindings
         JsObject crypto = _crypto = new JsObject(p);
         // As the clipboard, for pages that nobody on the way can change.
         if (Page.IsSecure)
+        {
+            AddDigests(p);
             Method(
                 p,
                 "randomUUID",
@@ -195,6 +202,7 @@ internal sealed partial class DomBindings
                     return Of(realm).NewUuid();
                 }
             );
+        }
         Getter(global, "crypto", (_, _, _) => crypto.AsValue());
     }
 

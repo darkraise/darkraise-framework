@@ -71,12 +71,15 @@ internal sealed partial class DomBindings
         foreach ((string name, string[] tags) in PlainInterfaces)
             ElementType(name, tags);
         JsObject media = ElementType("HTMLMediaElement");
+        _tagsOf[media] = ["audio", "video"];
         foreach ((string name, string tag) in new[] { ("HTMLAudioElement", "audio"), ("HTMLVideoElement", "video") })
         {
             var p = new JsObject(media);
             Interface(name, p, (JsObject)media.Get("constructor").ObjectOrNull!, null);
             _elementPrototypes[tag] = p;
         }
+        AddMedia(media, _elementPrototypes["video"], _elementPrototypes["canvas"]);
+        AddEditable();
         JsObject meta = _elementPrototypes["meta"];
         Reflect(meta, "name");
         Reflect(meta, "content");

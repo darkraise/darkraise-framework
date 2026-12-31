@@ -28,6 +28,8 @@ internal sealed partial class DomBindings
         AddFormData();
         AddAbort();
         AddMessages();
+        AddBroadcast();
+        AddNotices();
         AddEncoding();
         AddStreams();
         AddRequests();

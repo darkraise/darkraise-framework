@@ -416,6 +416,8 @@ internal sealed partial class DomBindings
             Fire(null, EventInterface.Event, "load", bubbles: false, cancelable: false);
             _hasLoaded = true;
             _times.LoadEnd = Time;
+            if (_timing.Count > 0)
+                ObserveEntry(PageEntry);
             Fire(null, EventInterface.PageTransition, "pageshow", bubbles: false, cancelable: false);
         }
         bool isHeld = Page.AreTimersHeld;
