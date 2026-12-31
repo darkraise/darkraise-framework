@@ -1001,7 +1001,7 @@ public sealed partial class WebPage
                 _page.NodeRemoved(parent, previous);
         }
 
-        public bool IsMuted(ScriptError error) => error.Origin is ScriptOrigin { IsMuted: true };
+        public bool IsMuted(object? origin) => origin is ScriptOrigin { IsMuted: true };
 
         public void MetaCame(HtmlElement element)
         {

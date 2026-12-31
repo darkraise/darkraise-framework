@@ -1107,7 +1107,7 @@ internal interface IScriptPage
     (string File, int Line, int Column) PlaceOf(ScriptError error);
 
     // Whether an error is of a script of another origin, whose words the page's scripts are not told.
-    bool IsMuted(ScriptError error);
+    bool IsMuted(object? origin);
 
     void Report(PageIssueKind kind, string message);
 

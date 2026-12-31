@@ -341,6 +341,7 @@ internal sealed partial class DomBindings
         _events.Clear();
         _linkTasks.Clear();
         _requestTasks.Clear();
+        _rejections.Clear();
         Page.Requests?.CancelAll();
         _awaitsLoad = false;
         _idle.Clear();
@@ -615,6 +616,7 @@ internal sealed partial class DomBindings
         TraceObservers(tracer);
         TraceUtilities(tracer);
         TraceEvents(tracer);
+        TraceRejections(tracer);
         TracePerformance(tracer);
     }
 

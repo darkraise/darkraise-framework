@@ -631,7 +631,7 @@ internal sealed partial class DomBindings
             try
             {
                 string name = error.Name.Length > 0 ? error.Name + ": " : "";
-                bool isMuted = Page.IsMuted(error);
+                bool isMuted = Page.IsMuted(error.Origin);
                 (string file, int line, int column) = isMuted ? ("", 0, 0) : Page.PlaceOf(error);
                 if (
                     !Fire(

@@ -10,7 +10,7 @@ internal enum PromiseState
 /// <summary>A promise: its state, its result, and the reactions waiting for it to settle.</summary>
 internal sealed class JsPromise : JsObject
 {
-    private const int ExtraBytes = 40;
+    private const int ExtraBytes = 48;
 
     private List<PromiseReaction>? _reactions;
 
@@ -26,6 +26,9 @@ internal sealed class JsPromise : JsObject
 
     // The page's scripts were told that nobody handles it: they are told too when somebody does.
     public bool IsToldRejected { get; set; }
+
+    // The origin of the script that rejected it while nobody handled it (ScriptSource.Origin), or null for none.
+    public object? RejectedBy { get; set; }
 
     public void AddReaction(PromiseReaction reaction)
     {
@@ -62,14 +65,15 @@ internal sealed class JsPromise : JsObject
 /// </summary>
 internal sealed class PromiseReaction : HeapItem
 {
-    private const int Bytes = 56 + Heap.HeaderBytes;
+    private const int Bytes = 64 + Heap.HeaderBytes;
 
-    public PromiseReaction(PromiseCapability? capability, JsValue onFulfilled, JsValue onRejected)
+    public PromiseReaction(PromiseCapability? capability, JsValue onFulfilled, JsValue onRejected, object? madeBy)
         : base(Bytes)
     {
         Capability = capability;
         OnFulfilled = onFulfilled;
         OnRejected = onRejected;
+        MadeBy = madeBy;
     }
 
     public PromiseReaction(Frame resume)
@@ -80,6 +84,9 @@ internal sealed class PromiseReaction : HeapItem
     public JsValue OnFulfilled { get; }
 
     public JsValue OnRejected { get; }
+
+    // The origin of the script that made it, which rejects the promise it settles when no handler takes the reason.
+    public object? MadeBy { get; }
 
     public Frame? Resume { get; }
 
@@ -138,14 +145,14 @@ internal sealed class PromiseCapability : HeapItem
         ((JsFunction)ResolveFunction.AsObject).Call(JsValue.Undefined, [value]);
     }
 
-    public void Reject(Realm realm, JsValue reason)
+    public void Reject(Realm realm, JsValue reason, object? by = null)
     {
         if (Own is not null)
         {
             if (!_alreadyResolved)
             {
                 _alreadyResolved = true;
-                realm.RejectPromise(Own, reason);
+                realm.RejectPromise(Own, reason, by);
             }
             return;
         }
@@ -204,6 +211,7 @@ internal sealed class PromiseReactionJob(PromiseReaction reaction, bool rejected
         JsValue handler = rejected ? reaction.OnRejected : reaction.OnFulfilled;
         JsValue result;
         bool threw;
+        object? by = reaction.MadeBy;
         if (handler.ObjectOrNull is JsFunction function)
         {
             JsException? exception = null;
@@ -218,7 +226,10 @@ internal sealed class PromiseReactionJob(PromiseReaction reaction, bool rejected
             }
             threw = exception is not null;
             if (threw)
+            {
                 result = realm.Materialize(exception!);
+                by = exception!.Position.Source?.Origin ?? by;
+            }
         }
         else
         {
@@ -228,7 +239,7 @@ internal sealed class PromiseReactionJob(PromiseReaction reaction, bool rejected
         if (reaction.Capability is not { } capability)
             return;
         if (threw)
-            capability.Reject(realm, result);
+            capability.Reject(realm, result, by);
         else
             capability.Resolve(realm, result);
     }
