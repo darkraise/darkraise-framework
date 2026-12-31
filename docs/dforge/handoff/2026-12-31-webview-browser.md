@@ -84,3 +84,13 @@ network? Now it may, as in browsers without private network access. The other wa
     request tells goes to its own run alone.
 59. `DomXhr.Send`, `DomBindings.QueueTask`: the bytes of a `data:` or `blob:` address wait in a closure that the heap does not see (as
     52), any number of them at once. What waits is traced, and its number has the limit of the other requests.
+60. **High.** `DomBindings.InertDocuments.cs`, `DomMarkup.cs`: `DOMParser` reads `noscript` as elements, but `innerHTML` writes its text
+    raw, as in a page with scripts. Text such as `&lt;/noscript&gt;&lt;img onerror=…&gt;` in it thus turns into real elements,
+    which gets hostile markup past the cleaners that sites use (parse, clean, write). In a document without scripts the text of
+    `noscript` is escaped (HTML, serializing fragments); a test parses, writes and parses again.
+61. A node held from a parsed document keeps all of that document in memory, which `TraceTree` does not count when the node was
+    taken out of it. The document of a node that is not the page's is traced with it, and the content of templates.
+62. Not shown yet: `click()` on a link, button or label in a parsed document may act on the page, `javascript:` included. Nothing
+    in such a document leads anywhere, submits or runs.
+63. Not shown yet: `createElement("a:")` in a parsed XML document gives an element with an empty name, which may throw past the
+    script. By the DOM standard `createElement` takes the whole text as the name.
