@@ -435,6 +435,14 @@ internal sealed partial class DomBindings
             );
     }
 
+    internal static void RequireArguments(ReadOnlySpan<JsValue> arguments, int count, string type)
+    {
+        if (arguments.Length < count)
+            throw JsException.Type(
+                $"Failed to construct '{type}': {count} argument{(count == 1 ? "" : "s")} required, but only {arguments.Length} present."
+            );
+    }
+
     internal static DomNode This(JsValue self) => self.ObjectOrNull as DomNode ?? throw JsException.Type("Illegal invocation");
 
     internal static HtmlElement ElementThis(JsValue self) =>

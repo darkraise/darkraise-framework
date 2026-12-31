@@ -25,6 +25,8 @@ internal sealed partial class DomBindings
         AddFiles();
         AddFormData();
         AddAbort();
+        AddEncoding();
+        AddStreams();
         JsObject global = Realm.GlobalObject;
         Method(
             global,
