@@ -99,6 +99,62 @@ public sealed class ImportMapsTests
         Assert.Equal("https://site.test/app/x", Of("./x"));
     }
 
+    [Theory]
+    [InlineData("""{ "integrity": [] }""")]
+    [InlineData("""{ "integrity": "x" }""")]
+    public void An_integrity_that_is_no_object_ends_the_map(string map)
+    {
+        Assert.Equal("Failed to parse import map: \"integrity\" top-level key must be a JSON object", Add(map));
+    }
+
+    [Fact]
+    public void The_first_integrity_of_an_address_stands()
+    {
+        Assert.Null(Add("""{ "integrity": { "./a.js": "sha256-a", "https://b.test/b.js": "sha256-b" } }"""));
+        Assert.Null(Add("""{ "integrity": { "/app/a.js": "sha256-c", "/c.js": "sha256-c" } }"""));
+        Assert.Equal(
+            ["sha256-a", "sha256-b", "sha256-c", null],
+            new[] { Page + "a.js", "https://b.test/b.js", "https://site.test/c.js", Page + "d.js" }.Select(_maps.IntegrityOf)
+        );
+        Assert.Equal(["Import map: \"https://site.test/app/a.js\" has an integrity in an earlier map, which stands."], _warnings);
+    }
+
+    // The clock goes on by a millisecond each time it is read, which the engine does once in so many steps.
+    [Fact]
+    public void Scopes_are_compared_with_who_imported_in_the_time_of_the_script()
+    {
+        TimeSpan now = TimeSpan.Zero;
+        var engine = new ScriptEngine(
+            new ScriptEngineOptions
+            {
+                Clock = () => now += TimeSpan.FromMilliseconds(1),
+                Limits = new ScriptLimits { TaskTimeout = TimeSpan.FromMilliseconds(20) },
+            }
+        );
+        for (int i = 0; i < 900; i++)
+            Of("./x", $"https://site.test/{i}.js");
+        string scopes = string.Join(',', Enumerable.Range(0, 1000).Select(i => $"\"/s{i}/\":{{\"a\":\"/a\"}}"));
+
+        ScriptResult result = engine.RunTask(() =>
+        {
+            _maps.Add(engine.Realm, $"{{\"scopes\":{{{scopes}}}}}", Page, _warnings.Add);
+            return JsValue.Undefined;
+        });
+
+        Assert.Equal(ScriptErrorKind.Timeout, result.Error?.Kind);
+    }
+
+    [Fact]
+    public void Scopes_without_end_do_not_run_over_the_count()
+    {
+        for (int i = 0; i < 49_000; i++)
+            Of("./x", $"https://site.test/{i}.js");
+        // As many as fit in the text of a map: 49,000 times 50,000 comparisons are more than an int holds.
+        string scopes = string.Join(',', Enumerable.Range(0, 50_000).Select(i => $"\"/{i}/\":{{\"a\":0}}"));
+        Assert.Null(Add($"{{\"scopes\":{{{scopes}}}}}"));
+        Assert.StartsWith("Failed to resolve module specifier \"a\". Relative", Of("a", "https://site.test/49999/m.js"));
+    }
+
     [Fact]
     public void Rules_against_many_names_cost_a_bounded_time()
     {

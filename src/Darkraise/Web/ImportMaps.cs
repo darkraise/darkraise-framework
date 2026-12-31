@@ -25,6 +25,9 @@ internal sealed class ImportMaps
     private readonly PrefixTable<string?> _imports = new();
     private readonly PrefixTable<PrefixTable<string?>> _scopes = new();
 
+    // The hashes that the file at an address has to have.
+    private readonly Dictionary<string, string> _integrity = new(StringComparer.Ordinal);
+
     // By the address of the module that imports.
     private readonly Dictionary<string, HashSet<string>> _known = new(StringComparer.Ordinal);
     private int _knownNames;
@@ -78,6 +81,9 @@ internal sealed class ImportMaps
             );
     }
 
+    /// <summary>Gets the hashes that the maps give for the module at an address, or null.</summary>
+    public string? IntegrityOf(string address) => _integrity.GetValueOrDefault(address);
+
     /// <summary>Joins a map to those before it, in a task of the engine.</summary>
     /// <param name="realm">Where its text is read.</param>
     /// <param name="text">The map.</param>
@@ -97,7 +103,7 @@ internal sealed class ImportMaps
             : throw JsException.Type(Failed + "not an object");
         JsObject? imports = Part(map, "imports");
         JsObject? scopes = Part(map, "scopes");
-        Part(map, "integrity");
+        JsObject? integrity = Part(map, "integrity");
         // All of it is looked at before any of it counts.
         List<(string Name, string? Address)> rules = RulesOf(imports, basis, warn);
         var scoped = new List<(string Prefix, List<(string Name, string? Address)> Rules)>();
@@ -111,26 +117,57 @@ internal sealed class ImportMaps
                 warn($"Import map: the scope \"{Shown(prefix)}\" is no address, so its rules are left out.");
         }
 
-        int comparisons = 0;
+        List<(string Address, string Hashes)> hashes = HashesOf(integrity, basis, warn);
+
+        long comparisons = 0;
         foreach ((string prefix, List<(string Name, string? Address)> own) in scoped)
         {
+            if (own.Count == 0)
+                continue;
             List<HashSet<string>> known = [];
-            foreach ((string asker, HashSet<string> names) in _known)
-                if (asker == prefix || prefix.EndsWith('/') && asker.StartsWith(prefix, StringComparison.Ordinal))
-                    known.Add(names);
             comparisons += _known.Count;
+            // Past them no rule counts, whoever has imported what.
+            if (comparisons <= MaxComparisons)
+                foreach ((string asker, HashSet<string> names) in _known)
+                {
+                    Heap.Step(1 + (prefix.Length >> 8));
+                    if (asker == prefix || prefix.EndsWith('/') && asker.StartsWith(prefix, StringComparison.Ordinal))
+                        known.Add(names);
+                }
             if (_scopes.Find(prefix) is not { } scope)
                 _scopes.Add(prefix, scope = new PrefixTable<string?>());
             Join(scope, own, known, ref comparisons, warn);
         }
         Join(_imports, rules, [.. _known.Values], ref comparisons, warn);
+        foreach ((string address, string value) in hashes)
+            if (!_integrity.TryAdd(address, value))
+                warn($"Import map: \"{Shown(address)}\" has an integrity in an earlier map, which stands.");
+    }
+
+    private static List<(string Address, string Hashes)> HashesOf(JsObject? given, WebAddress? basis, Action<string> warn)
+    {
+        var hashes = new List<(string Address, string Hashes)>();
+        foreach ((string key, JsValue value) in Members(given))
+        {
+            if (AddressOf(key, basis)?.ToString() is not { } address)
+                warn($"Import map: the integrity for \"{Shown(key)}\" is left out, since that is no address.");
+            else if (!value.IsString)
+                warn($"Import map: the integrity for \"{Shown(key)}\" is left out, since it is no text.");
+            else
+            {
+                string text = value.AsStringUnchecked;
+                Heap.Allocate(Heap.ObjectBytes + Heap.StringBytes(address.Length) + Heap.StringBytes(text.Length));
+                hashes.Add((address, text));
+            }
+        }
+        return hashes;
     }
 
     private static void Join(
         PrefixTable<string?> table,
         List<(string Name, string? Address)> rules,
         List<HashSet<string>> known,
-        ref int comparisons,
+        ref long comparisons,
         Action<string> warn
     )
     {
@@ -145,8 +182,10 @@ internal sealed class ImportMaps
 
     // Whether a rule would change what a name meant when it was looked up. A page that asks for too much of this work
     // keeps what its names meant.
-    private static bool IsKnown(List<HashSet<string>> known, string name, ref int comparisons)
+    private static bool IsKnown(List<HashSet<string>> known, string name, ref long comparisons)
     {
+        if (comparisons > MaxComparisons)
+            return true;
         bool isPrefix = name.EndsWith('/');
         foreach (HashSet<string> names in known)
         {
