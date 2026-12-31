@@ -30,10 +30,10 @@ internal sealed class WorkbookWriter
         _uses1904 = uses1904;
     }
 
-    internal static void Write(Workbook workbook, Stream stream)
+    internal static void Write(Workbook workbook, Stream stream, CancellationToken cancellationToken)
     {
         Check(workbook);
-        using var package = new PackageWriter(stream);
+        using var package = new PackageWriter(stream, cancellationToken);
         new WorkbookWriter(package, workbook.Uses1904Dates).Write(workbook);
         package.Finish(workbook.Properties);
     }
@@ -199,7 +199,7 @@ internal sealed class WorkbookWriter
     }
 
     private PartWriter Open(string path, string root, string type) =>
-        new(_package.Open(path, $"{MediaType}{type}+xml"), root, OfficeNamespaces.Sheet, ("r", OfficeNamespaces.Relations));
+        _package.OpenXml(path, $"{MediaType}{type}+xml", root, OfficeNamespaces.Sheet, ("r", OfficeNamespaces.Relations));
 
     private static void WriteNames(PartWriter xml, Workbook workbook)
     {

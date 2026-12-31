@@ -30,7 +30,7 @@ internal sealed class KfxContainer
     private readonly List<string?> _names = [];
     private int _firstName;
 
-    internal KfxContainer(IByteSource source, KindleOptions options)
+    internal KfxContainer(IByteSource source, KindleOptions options, CancellationToken cancellationToken)
     {
         (_source, _maxResourceBytes) = (source, options.MaxResourceBytes);
         byte[] header = Read(0, HeaderBytes);
@@ -47,6 +47,7 @@ internal sealed class KfxContainer
         long unread = source.Length;
         for (int at = 0; at + EntryBytes <= index.Length; at += EntryBytes)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             ReadOnlySpan<byte> entry = index.AsSpan(at, EntryBytes);
             uint name = BinaryPrimitives.ReadUInt32LittleEndian(entry),
                 kind = BinaryPrimitives.ReadUInt32LittleEndian(entry[4..]);

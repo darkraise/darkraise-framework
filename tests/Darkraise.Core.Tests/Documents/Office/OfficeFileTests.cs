@@ -4,6 +4,8 @@ using Darkraise.Documents.Office.Presentation;
 using Darkraise.Documents.Office.Spreadsheet;
 using Darkraise.Documents.Office.Word;
 using Darkraise.Imaging;
+using Darkraise.IO;
+using Darkraise.Tests.IO;
 using static Darkraise.Tests.Documents.Office.OfficeArchive;
 
 namespace Darkraise.Tests.Documents.Office;
@@ -336,5 +338,86 @@ public sealed class OfficeFileTests
         {
             Directory.Delete(folder, recursive: true);
         }
+    }
+
+    [Fact]
+    public void The_opening_of_an_office_file_can_be_stopped()
+    {
+        byte[] words = OfficeArchive.Save(stream => new WordDocument().Save(stream)),
+            cells = OfficeArchive.Save(stream => MakeWorkbook().Save(stream)),
+            slides = OfficeArchive.Save(stream => new SlideShow { Slides = { new Slide() } }.Save(stream));
+
+        Assert.True(StoppingByteSource.CountStops(words, (source, token) => WordDocument.Open(source, null, token)) > 5);
+        Assert.True(StoppingByteSource.CountStops(cells, (source, token) => Workbook.Open(source, null, token)) > 5);
+        Assert.True(StoppingByteSource.CountStops(slides, (source, token) => SlideShow.Open(source, null, token)) > 5);
+        Assert.True(StoppingByteSource.CountStops(cells, Kind) > 5);
+        Assert.True(StoppingByteSource.CountStops(cells, Properties) > 5);
+        Assert.True(StoppingByteSource.CountStops(cells, Copy) > 5);
+
+        static IDisposable Kind(IByteSource source, CancellationToken token)
+        {
+            OfficeFile.GetKind(source, token);
+            return source;
+        }
+
+        static IDisposable Properties(IByteSource source, CancellationToken token)
+        {
+            OfficeFile.ReadProperties(source, null, token);
+            return source;
+        }
+
+        static IDisposable Copy(IByteSource source, CancellationToken token)
+        {
+            using var copy = new MemoryStream();
+            try
+            {
+                OfficeFile.WriteProperties(source, copy, s_properties, null, token);
+            }
+            catch (OperationCanceledException)
+            {
+                Assert.Equal(0, copy.Length);
+                throw;
+            }
+
+            return source;
+        }
+    }
+
+    [Fact]
+    public void The_token_of_the_opening_does_not_end_what_is_read_later()
+    {
+        using var stop = new CancellationTokenSource();
+        byte[] file = OfficeArchive.Save(stream => MakeWorkbook().Save(stream));
+        using Workbook workbook = Workbook.Open(Source(file), null, stop.Token);
+        stop.Cancel();
+
+        Assert.Equal("1\n", workbook.Sheets[0].GetText());
+        Assert.Equal(file, OfficeArchive.Save(stream => workbook.Save(stream)));
+    }
+
+    [Fact]
+    public void A_stopped_save_leaves_the_file_as_it_was() =>
+        SaveOverItself(
+            path => MakeWorkbook().Save(path),
+            path =>
+            {
+                byte[] file = File.ReadAllBytes(path);
+                var source = new StoppingByteSource(file);
+                using Workbook workbook = Workbook.Open(source);
+                var stopped = new CancellationToken(canceled: true);
+
+                Assert.ThrowsAny<OperationCanceledException>(() => workbook.Save(path, source.StopAfter(1)));
+                Assert.ThrowsAny<OperationCanceledException>(() => new WordDocument().Save(path, stopped));
+                Assert.ThrowsAny<OperationCanceledException>(() => new SlideShow().Save(path, stopped));
+
+                Assert.Equal(file, File.ReadAllBytes(path));
+            }
+        );
+
+    private static Workbook MakeWorkbook()
+    {
+        var workbook = new Workbook { Properties = s_properties };
+        workbook.AddSheet("One")["A1"].Value = 1;
+        return workbook;
     }
 }

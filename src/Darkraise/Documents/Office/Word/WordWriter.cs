@@ -24,9 +24,9 @@ internal sealed class WordWriter
 
     private WordWriter(PackageWriter package) => _package = package;
 
-    internal static void Write(WordDocument document, Stream stream)
+    internal static void Write(WordDocument document, Stream stream, CancellationToken cancellationToken)
     {
-        using var package = new PackageWriter(stream);
+        using var package = new PackageWriter(stream, cancellationToken);
         new WordWriter(package).Write(document);
         package.Finish(document.Properties);
     }
@@ -87,8 +87,9 @@ internal sealed class WordWriter
         texts.Reverse().DistinctBy(text => text.Pages);
 
     private PartWriter Open(string path, string root, string type) =>
-        new(
-            _package.Open(path, $"{MediaType}{type}+xml"),
+        _package.OpenXml(
+            path,
+            $"{MediaType}{type}+xml",
             $"w:{root}",
             OfficeNamespaces.Word,
             ("r", OfficeNamespaces.Relations),

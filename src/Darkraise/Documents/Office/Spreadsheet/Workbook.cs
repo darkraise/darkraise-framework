@@ -108,20 +108,25 @@ public sealed class Workbook : IDisposable
     /// <summary>Opens a workbook. Its sheets are read when they are asked for, so the file stays open.</summary>
     /// <param name="path">The file.</param>
     /// <param name="options">The limits; null for <see cref="OfficeOptions.Default"/>.</param>
+    /// <param name="cancellationToken">Ends the opening.</param>
     /// <returns>The workbook. Dispose it.</returns>
     /// <exception cref="IOException">The file cannot be read.</exception>
     /// <exception cref="FileFormatException">It is no workbook of Office 2007 or later, or it is damaged or protected.</exception>
-    public static Workbook Open(string path, OfficeOptions? options = null) => Open(ByteSource.FromFile(path), options);
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static Workbook Open(string path, OfficeOptions? options = null, CancellationToken cancellationToken = default) =>
+        Open(ByteSource.FromFile(path), options, cancellationToken);
 
     /// <summary>Opens a workbook from bytes.</summary>
     /// <param name="source">The file. The workbook disposes it, also when this method throws.</param>
     /// <param name="options">The limits; null for <see cref="OfficeOptions.Default"/>.</param>
+    /// <param name="cancellationToken">Ends the opening.</param>
     /// <returns>The workbook. Dispose it.</returns>
     /// <exception cref="FileFormatException">It is no workbook of Office 2007 or later, or it is damaged or protected.</exception>
-    public static Workbook Open(IByteSource source, OfficeOptions? options = null)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static Workbook Open(IByteSource source, OfficeOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
-        return OfficePackage.Open(source, options ?? OfficeOptions.Default, package => new Workbook(package));
+        return OfficePackage.Open(source, options ?? OfficeOptions.Default, package => new Workbook(package), cancellationToken);
     }
 
     /// <summary>Adds an empty sheet.</summary>
@@ -140,11 +145,14 @@ public sealed class Workbook : IDisposable
     /// The file. It is replaced when all is written, so it may be the one that the sheets are read from, and stays as it was when
     /// this method throws.
     /// </param>
-    /// <inheritdoc cref="Save(Stream)" path="/exception"/>
-    public void Save(string path) => FileReplacement.Write(path, Save);
+    /// <param name="cancellationToken">Ends the writing.</param>
+    /// <inheritdoc cref="Save(Stream, CancellationToken)" path="/exception"/>
+    public void Save(string path, CancellationToken cancellationToken = default) =>
+        FileReplacement.Write(path, stream => Save(stream, cancellationToken));
 
     /// <summary>Writes the workbook as a new XLSX file. The same workbook gives the same bytes.</summary>
     /// <param name="stream">Where to. It stays open.</param>
+    /// <param name="cancellationToken">Ends the writing; the stream then has a part of a file.</param>
     /// <exception cref="InvalidOperationException">
     /// There is no sheet that is shown, two have the same name, or a name or a text is one that Excel refuses,
     /// or merged cells, a link or a note are where no cells are.
@@ -152,10 +160,11 @@ public sealed class Workbook : IDisposable
     /// <exception cref="ArgumentException">A custom property is of a type that a file cannot have.</exception>
     /// <exception cref="FileFormatException">A sheet that is read from a file is damaged.</exception>
     /// <exception cref="IOException">The file cannot be written.</exception>
-    public void Save(Stream stream)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public void Save(Stream stream, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        WorkbookWriter.Write(this, stream);
+        WorkbookWriter.Write(this, stream, cancellationToken);
     }
 
     /// <inheritdoc/>
