@@ -252,7 +252,7 @@ internal sealed class DisplayListBuilder
             && (
                 (positioned && (z is not null || position is "fixed" or "sticky"))
                 || style.OpacityOf() < 1
-                || (atomicOrBlock && style.HasTransform())
+                || (atomicOrBlock && (style.HasTransform() || style.HasPerspective()))
                 || style.HasClipPath()
                 || style.HasFilter()
                 || style.HasMask()

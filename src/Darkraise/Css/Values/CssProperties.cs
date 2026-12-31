@@ -314,6 +314,8 @@ internal static class CssProperties
         L("translate", false, "none", G.Translate);
         L("scale", false, "none", G.Scale);
         L("rotate", false, "none", G.Rotate);
+        // Nothing is drawn with depth: it only holds what is positioned in it.
+        L("perspective", false, "none", G.Perspective);
         L("clip-path", false, "none", G.ClipPath);
         L("clip", false, "auto", G.Clip);
         L("filter", false, "none", G.Filter);

@@ -90,6 +90,25 @@ public sealed partial class ElementGeometryTests
         );
     }
 
+    // Scripts that place popups take an element for a containing block when its perspective is not "none".
+    [Theory]
+    [InlineData("", "none,BODY")]
+    [InlineData("perspective:none", "none,BODY")]
+    [InlineData("perspective:100px", "100px,out")]
+    public void Perspective_holds_what_is_positioned_in_it(string style, string expected)
+    {
+        using Scripted.Page page = Scripted.Open(
+            $"<div id=out style='{style}'><p id=p style='position:absolute'>x</p></div>",
+            ""
+        );
+        Assert.Equal(
+            expected,
+            page.Do(
+                "var o = p.offsetParent; [getComputedStyle(document.getElementById('out')).perspective, o.id || o.nodeName].join()"
+            )
+        );
+    }
+
     // Reading a computed style brings the styles up to date, but not the layout, which is then still made again.
     [Fact]
     public void A_style_read_after_a_change_does_not_hide_it_from_the_layout()

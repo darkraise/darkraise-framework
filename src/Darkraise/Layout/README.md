@@ -126,7 +126,8 @@ reaches the siblings after it. As in Chrome, `counter(list-item)` does not follo
 for any other. `attr()` gives text alone (no `type()`), and `getComputedStyle()` shows it unresolved. An image in `content`
 is not shown. `Positioning` runs after
 the flow: relative offsets, then absolutely positioned and fixed boxes in their containing blocks (the padding box of
-the nearest positioned or transformed ancestor; for fixed boxes the nearest transformed one or the viewport) from the
+the nearest ancestor that is positioned, transformed, filtered or has a perspective; for fixed boxes one of the last three
+or the viewport) from the
 static position the flow noted; a box that was inline-level keeps its place on its line and a block-level one starts
 its line when nothing is before it there, else the next one, as in Chrome. A field stretches between its insets as an
 ordinary box does; other replaced elements keep their size. Content nested deeper than `LayoutLimits.MaxTreeDepth` (256 elements, the root included,
@@ -336,7 +337,7 @@ z-index layers, its in-flow blocks' backgrounds and borders, its inline content 
 replaced content, and flex and grid items, each atomically), its positioned boxes and zero z-index layers in tree
 order, its positive z-index layers, and last its outlines. A stacking context comes from the root, a positioned box
 with a z-index, a fixed or sticky box, `opacity` below 1, a `transform` (or `translate`, `rotate`, `scale`),
-`clip-path`, a `filter`, a `backdrop-filter`, a mask, a `mix-blend-mode`, `isolation: isolate`, or a z-index on a flex or
+a `perspective` (nothing is drawn with depth), `clip-path`, a `filter`, a `backdrop-filter`, a mask, a `mix-blend-mode`, `isolation: isolate`, or a z-index on a flex or
 grid item. Groups (`PushClipItem`, `PushTextClipItem`, `PushScrollItem`, `PushOpacityItem`,
 `PushTransformItem`, `PushLayerItem`) open around what they apply to and close with a `PopItem`; a layer painted out of tree order gets
 the overflow clips of the ancestors its containing block chain passes through, so an absolutely positioned box escapes

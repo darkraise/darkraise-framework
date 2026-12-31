@@ -44,6 +44,7 @@ internal static class PaintStyles
 
     internal static readonly CssProperty Filter = P("filter");
     internal static readonly CssProperty BackdropFilter = P("backdrop-filter");
+    internal static readonly CssProperty Perspective = P("perspective");
     internal static readonly CssProperty MixBlendMode = P("mix-blend-mode");
     internal static readonly CssProperty Isolation = P("isolation");
     internal static readonly CssProperty MaskImage = P("mask-image");
@@ -88,6 +89,8 @@ internal static class PaintStyles
     // Whether the box holds its absolute and fixed descendants for a filter of its own or of what is behind it.
     internal static bool HasFilter(this ComputedStyle style) =>
         style.Get(Filter) is not CssKeyword || style.Get(BackdropFilter) is not CssKeyword;
+
+    internal static bool HasPerspective(this ComputedStyle style) => style.Get(Perspective) is not CssKeyword;
 
     internal static bool HasMask(this ComputedStyle style) =>
         style.Get(MaskImage) is not CssKeyword && style.Layers(MaskImage).Any(image => image is not CssKeyword);
