@@ -2867,7 +2867,7 @@ by URL and SHA-256.
 
 ### Unicode Character Database
 
-Seventeen files of the Unicode Character Database 16.0.0 (https://www.unicode.org/Public/16.0.0/ucd/), committed
+Eighteen files of the Unicode Character Database 16.0.0 (https://www.unicode.org/Public/16.0.0/ucd/), committed
 unchanged under `tools/unicode/ucd/`. Copyright © 1991-2024 Unicode, Inc. Licensed under the Unicode License v3
 (`tools/unicode/ucd/license.txt`):
 
@@ -2962,6 +2962,13 @@ map, the script and language tag tables, the cmap selection, the layout tables a
 HarfBuzz's generated `hb-ot-tag-table.hh` and `hb-ot-shaper-arabic-pua.hh`. Each ported file names its HarfBuzz
 source in its header. HarfBuzz is licensed under the "Old MIT" license, whose text is given under "HarfBuzz shaping
 tests" above.
+
+## Unicode Common Locale Data Repository
+
+`src/Darkraise/Scripting/Runtime/IntlLocaleData.g.cs`, written by `tools/webview/intl_locales.mjs` from the output of Node's
+`Intl`, holds the names of months and weekdays, the patterns of dates, times and numbers and the signs of currencies of 49
+locales, which are data of the Unicode CLDR 48 (https://cldr.unicode.org/) as ICU 78 has them. Copyright © 1991-2025 Unicode,
+Inc. Licensed under the Unicode License v3, whose text is above (`tools/unicode/ucd/license.txt`).
 
 ## Fonts conformance corpus
 

@@ -1,0 +1,332 @@
+# en-GB en-GB en-GB
+05/03/2007 | 5 March | March 2007 | 05 Mar 2007 | 05/03/2007 | Monday | Mon 5 Mar | March | 15 | 15:04 | 15:04:07 | 3:04 pm | 15:04 | 5 Mar 2007, 15:04 | 05/03/2007 | 5 Mar 2007, 15:04 | 5 March 2007 | Monday, 5 March 2007 at 15:04:07
+31/12/2026 | 31 December | December 2026 | 31 Dec 2026 | 31/12/2026 | Thursday | Thu 31 Dec | December
+31/12/2026, 00:30:00 | 00:30:00
+1,234,567.891 | -1,234.5 | 1,234 | 25.6% | -€1,234.50 | US$1,234.50 | JP¥99 | CHF 12.00 | (£5.00) | +5
+# en-AU en-AU en-AU
+05/03/2007 | 5 March | March 2007 | 05 Mar 2007 | 05/03/2007 | Monday | Mon, 5 Mar | March | 3 pm | 3:04 pm | 03:04:07 pm | 3:04 pm | 15:04 | 5 Mar 2007, 03:04 pm | 5/3/07 | 5 Mar 2007, 3:04 pm | 5 March 2007 | Monday, 5 March 2007 at 3:04:07 pm
+31/12/2026 | 31 December | December 2026 | 31 Dec 2026 | 31/12/2026 | Thursday | Thu, 31 Dec | December
+31/12/2026, 12:30:00 am | 12:30:00 am
+1,234,567.891 | -1,234.5 | 1,234 | 25.6% | -EUR 1,234.50 | USD 1,234.50 | JPY 99 | CHF 12.00 | (GBP 5.00) | +5
+# en-CA en-CA en-CA
+2007-03-05 | March 5 | March 2007 | Mar 05, 2007 | 2007-03-05 | Monday | Mon, Mar 5 | March | 3 p.m. | 3:04 p.m. | 03:04:07 p.m. | 3:04 p.m. | 15:04 | Mar 5, 2007, 03:04 p.m. | 2007-03-05 | Mar 5, 2007, 3:04 p.m. | March 5, 2007 | Monday, March 5, 2007 at 3:04:07 p.m.
+2026-12-31 | December 31 | December 2026 | Dec 31, 2026 | 2026-12-31 | Thursday | Thu, Dec 31 | December
+2026-12-31, 12:30:00 a.m. | 12:30:00 a.m.
+1,234,567.891 | -1,234.5 | 1,234 | 25.6% | -€1,234.50 | US$1,234.50 | JP¥99 | CHF 12.00 | (£5.00) | +5
+# en-IN en-IN en-IN
+5/3/2007 | 5 March | March 2007 | 05 Mar 2007 | 05/03/2007 | Monday | Mon, 5 Mar | March | 3 pm | 3:04 pm | 03:04:07 pm | 3:04 pm | 15:04 | 5 Mar 2007, 03:04 pm | 05/03/07 | 5 Mar 2007, 3:04 pm | 5 March 2007 | Monday, 5 March 2007 at 3:04:07 pm
+31/12/2026 | 31 December | December 2026 | 31 Dec 2026 | 31/12/2026 | Thursday | Thu, 31 Dec | December
+31/12/2026, 12:30:00 am | 12:30:00 am
+12,34,567.891 | -1,234.5 | 1,234 | 25.6% | -€1,234.50 | $1,234.50 | JP¥99 | CHF 12.00 | (£5.00) | +5
+# en-NZ en-NZ en-NZ
+5/03/2007 | 5 March | March 2007 | 05 Mar 2007 | 05/03/2007 | Monday | Mon, 5 Mar | March | 3 pm | 3:04 pm | 03:04:07 pm | 3:04 pm | 15:04 | 5 Mar 2007, 03:04 pm | 05/03/2007 | 5 Mar 2007, 3:04 pm | 5 March 2007 | Monday, 5 March 2007 at 3:04:07 pm
+31/12/2026 | 31 December | December 2026 | 31 Dec 2026 | 31/12/2026 | Thursday | Thu, 31 Dec | December
+31/12/2026, 12:30:00 am | 12:30:00 am
+1,234,567.891 | -1,234.5 | 1,234 | 25.6% | -€1,234.50 | US$1,234.50 | JP¥99 | CHF 12.00 | (£5.00) | +5
+# en-IE en-IE en-IE
+5/3/2007 | 5 March | March 2007 | 05 Mar 2007 | 05/03/2007 | Monday | Mon, 5 Mar | March | 15 | 15:04 | 15:04:07 | 3:04 pm | 15:04 | 5 Mar 2007, 15:04 | 05/03/2007 | 5 Mar 2007, 15:04 | 5 March 2007 | Monday 5 March 2007 at 15:04:07
+31/12/2026 | 31 December | December 2026 | 31 Dec 2026 | 31/12/2026 | Thursday | Thu, 31 Dec | December
+31/12/2026, 00:30:00 | 00:30:00
+1,234,567.891 | -1,234.5 | 1,234 | 25.6% | -€1,234.50 | US$1,234.50 | JP¥99 | CHF 12.00 | (£5.00) | +5
+# en-ZA en-ZA en-ZA
+2007/03/05 | 5 March | March 2007 | 05 Mar 2007 | 2007/03/05 | Monday | Mon, 05 Mar | March | 15 | 15:04 | 15:04:07 | 3:04 pm | 15:04 | 05 Mar 2007, 15:04 | 2007/03/05 | 05 Mar 2007, 15:04 | 05 March 2007 | Monday, 05 March 2007 at 15:04:07
+2026/12/31 | 31 December | December 2026 | 31 Dec 2026 | 2026/12/31 | Thursday | Thu, 31 Dec | December
+2026/12/31, 00:30:00 | 00:30:00
+1 234 567,891 | -1 234,5 | 1 234 | 25,6% | -€1 234,50 | US$1 234,50 | JP¥99 | CHF 12,00 | (£5,00) | +5
+# de de de
+5.3.2007 | 5. März | März 2007 | 05. März 2007 | 05.03.2007 | Montag | Mo., 5. März | März | 15 Uhr | 15:04 | 15:04:07 | 3:04 PM | 15:04 | 5. März 2007, 15:04 | 05.03.07 | 05.03.2007, 15:04 | 5. März 2007 | Montag, 5. März 2007 um 15:04:07
+31.12.2026 | 31. Dezember | Dezember 2026 | 31. Dez. 2026 | 31.12.2026 | Donnerstag | Do., 31. Dez. | Dezember
+31.12.2026, 00:30:00 | 00:30:00
+1.234.567,891 | -1.234,5 | 1.234 | 25,6 % | -1.234,50 € | 1.234,50 $ | 99 ¥ | 12,00 CHF | -5,00 £ | +5
+# de-AT de-AT de-AT
+5.3.2007 | 5. März | März 2007 | 05. März 2007 | 05.03.2007 | Montag | Mo., 5. März | März | 15 Uhr | 15:04 | 15:04:07 | 3:04 PM | 15:04 | 5. März 2007, 15:04 | 05.03.07 | 05.03.2007, 15:04 | 5. März 2007 | Montag, 5. März 2007 um 15:04:07
+31.12.2026 | 31. Dezember | Dezember 2026 | 31. Dez. 2026 | 31.12.2026 | Donnerstag | Do., 31. Dez. | Dezember
+31.12.2026, 00:30:00 | 00:30:00
+1 234 567,891 | -1 234,5 | 1 234 | 25,6 % | -€ 1.234,50 | $ 1.234,50 | ¥ 99 | CHF 12,00 | -£ 5,00 | +5
+# de-CH de-CH de-CH
+5.3.2007 | 5. März | März 2007 | 05. März 2007 | 05.03.2007 | Montag | Mo., 5. März | März | 15 Uhr | 15:04 | 15:04:07 | 3:04 PM | 15:04 | 5. März 2007, 15:04 | 05.03.07 | 05.03.2007, 15:04 | 5. März 2007 | Montag, 5. März 2007 um 15:04:07
+31.12.2026 | 31. Dezember | Dezember 2026 | 31. Dez. 2026 | 31.12.2026 | Donnerstag | Do., 31. Dez. | Dezember
+31.12.2026, 00:30:00 | 00:30:00
+1'234'567.891 | -1'234.5 | 1'234 | 25.6% | EUR-1'234.50 | $ 1'234.50 | ¥ 99 | CHF 12.00 | £-5.00 | +5
+# fr fr fr
+05/03/2007 | 5 mars | mars 2007 | 05 mars 2007 | 05/03/2007 | lundi | lun. 5 mars | mars | 15 h | 15:04 | 15:04:07 | 3:04 PM | 15:04 | 5 mars 2007, 15:04 | 05/03/2007 | 5 mars 2007, 15:04 | 5 mars 2007 | lundi 5 mars 2007 à 15:04:07
+31/12/2026 | 31 décembre | décembre 2026 | 31 déc. 2026 | 31/12/2026 | jeudi | jeu. 31 déc. | décembre
+31/12/2026 00:30:00 | 00:30:00
+1 234 567,891 | -1 234,5 | 1 234 | 25,6 % | -1 234,50 € | 1 234,50 $US | 99 JPY | 12,00 CHF | (5,00 £GB) | +5
+# fr-CA fr-CA fr-CA
+2007-03-05 | 5 mars | mars 2007 | 05 mars 2007 | 2007-03-05 | lundi | lun. 5 mars | mars | 15 h | 15 h 04 | 15 h 04 min 07 s | 3 h 04 p.m. | 15 h 04 | 5 mars 2007, 15 h 04 | 2007-03-05 | 5 mars 2007, 15 h 04 | 5 mars 2007 | lundi 5 mars 2007 à 15 h 04 min 07 s
+2026-12-31 | 31 décembre | décembre 2026 | 31 déc. 2026 | 2026-12-31 | jeudi | jeu. 31 déc. | décembre
+2026-12-31 00 h 30 min 00 s | 00 h 30 min 00 s
+1 234 567,891 | -1 234,5 | 1 234 | 25,6 % | -1 234,50 € | 1 234,50 $ US | 99 ¥ | 12,00 CHF | (5,00 £) | +5
+# fr-CH fr-CH fr-CH
+05.03.2007 | 5 mars | mars 2007 | 05 mars 2007 | 05.03.2007 | lundi | lun. 5 mars | mars | 15 h | 15:04 | 15:04:07 | 3:04 PM | 15:04 | 5 mars 2007, 15:04 | 05.03.07 | 5 mars 2007, 15:04 | 5 mars 2007 | lundi, 5 mars 2007 à 15:04:07
+31.12.2026 | 31 décembre | décembre 2026 | 31 déc. 2026 | 31.12.2026 | jeudi | jeu. 31 déc. | décembre
+31.12.2026 00:30:00 | 00:30:00
+1'234'567,891 | -1'234,5 | 1'234 | 25,6% | -1'234.50 € | 1'234.50 $US | 99 JPY | 12.00 CHF | (5.00 £GB) | +5
+# fr-BE fr-BE fr-BE
+05/03/2007 | 5 mars | mars 2007 | 05 mars 2007 | 05/03/2007 | lundi | lun. 5 mars | mars | 15 h | 15:04 | 15:04:07 | 3:04 PM | 15:04 | 5 mars 2007, 15:04 | 5/03/07 | 5 mars 2007, 15:04 | 5 mars 2007 | lundi 5 mars 2007 à 15:04:07
+31/12/2026 | 31 décembre | décembre 2026 | 31 déc. 2026 | 31/12/2026 | jeudi | jeu. 31 déc. | décembre
+31/12/2026 00:30:00 | 00:30:00
+1 234 567,891 | -1 234,5 | 1 234 | 25,6 % | -1 234,50 € | 1 234,50 $US | 99 JPY | 12,00 CHF | (5,00 £GB) | +5
+# es es es
+5/3/2007 | 5 de marzo | marzo de 2007 | 05 mar 2007 | 05/03/2007 | lunes | lun, 5 mar | marzo | 15 | 15:04 | 15:04:07 | 3:04 p. m. | 15:04 | 5 mar 2007, 15:04 | 5/3/07 | 5 mar 2007, 15:04 | 5 de marzo de 2007 | lunes, 5 de marzo de 2007, 15:04:07
+31/12/2026 | 31 de diciembre | diciembre de 2026 | 31 dic 2026 | 31/12/2026 | jueves | jue, 31 dic | diciembre
+31/12/2026, 0:30:00 | 0:30:00
+1.234.567,891 | -1234,5 | 1.234 | 25,6 % | -1234,50 € | 1234,50 US$ | 99 JPY | 12,00 CHF | -5,00 GBP | +5
+# es-419 es-419 es-419
+5/3/2007 | 5 de marzo | marzo de 2007 | 05 mar 2007 | 05/03/2007 | lunes | lun, 5 mar | marzo | 3 p.m. | 3:04 p.m. | 03:04:07 p.m. | 3:04 p.m. | 15:04 | 5 mar 2007, 03:04 p.m. | 5/3/07 | 5 mar 2007, 3:04 p.m. | 5 de marzo de 2007 | lunes, 5 de marzo de 2007, 3:04:07 p.m.
+31/12/2026 | 31 de diciembre | diciembre de 2026 | 31 dic 2026 | 31/12/2026 | jueves | jue, 31 dic | diciembre
+31/12/2026, 12:30:00 a.m. | 12:30:00 a.m.
+1,234,567.891 | -1,234.5 | 1,234 | 25.6% | -EUR 1,234.50 | USD 1,234.50 | JPY 99 | CHF 12.00 | -GBP 5.00 | +5
+# es-MX es-MX es-MX
+5/3/2007 | 5 de marzo | marzo de 2007 | 05 mar 2007 | 05/03/2007 | lunes | lun 5 de mar | marzo | 3 p.m. | 3:04 p.m. | 03:04:07 p.m. | 3:04 p.m. | 15:04 | 5 mar 2007, 03:04 p.m. | 05/03/07 | 5 mar 2007, 3:04 p.m. | 5 de marzo de 2007 | lunes, 5 de marzo de 2007, 3:04:07 p.m.
+31/12/2026 | 31 de diciembre | diciembre de 2026 | 31 dic 2026 | 31/12/2026 | jueves | jue 31 de dic | diciembre
+31/12/2026, 12:30:00 a.m. | 12:30:00 a.m.
+1,234,567.891 | -1,234.5 | 1,234 | 25.6% | -EUR 1,234.50 | USD 1,234.50 | JPY 99 | CHF 12.00 | -GBP 5.00 | +5
+# es-AR es-AR es-AR
+5/3/2007 | 5 de marzo | marzo de 2007 | 05 de mar de 2007 | 05/03/2007 | lunes | lun, 5 mar | marzo | 3 p. m. | 3:04 p. m. | 03:04:07 p. m. | 3:04 p. m. | 15:04 | 5 de mar de 2007, 03:04 p. m. | 5/3/07 | 5 mar 2007, 3:04 p. m. | 5 de marzo de 2007 | lunes, 5 de marzo de 2007, 3:04:07 p. m.
+31/12/2026 | 31 de diciembre | diciembre de 2026 | 31 de dic de 2026 | 31/12/2026 | jueves | jue, 31 dic | diciembre
+31/12/2026, 12:30:00 | 12:30:00
+1.234.567,891 | -1.234,5 | 1.234 | 25,6% | -EUR 1.234,50 | US$ 1.234,50 | JPY 99 | CHF 12,00 | (GBP 5,00) | +5
+# es-US es-US es-US
+5/3/2007 | 5 de marzo | marzo de 2007 | 05 mar 2007 | 05/03/2007 | lunes | lun, 5 de mar | marzo | 3 p.m. | 3:04 p.m. | 03:04:07 p.m. | 3:04 p.m. | 15:04 | 5 mar 2007, 03:04 p.m. | 5/3/2007 | 5 mar 2007, 3:04 p.m. | 5 de marzo de 2007 | lunes, 5 de marzo de 2007, 3:04:07 p.m.
+31/12/2026 | 31 de diciembre | diciembre de 2026 | 31 dic 2026 | 31/12/2026 | jueves | jue, 31 de dic | diciembre
+31/12/2026, 12:30:00 a.m. | 12:30:00 a.m.
+1,234,567.891 | -1,234.5 | 1,234 | 25.6% | -EUR 1,234.50 | $1,234.50 | ¥99 | CHF 12.00 | -GBP 5.00 | +5
+# it it it
+05/03/2007 | 5 marzo | marzo 2007 | 05 mar 2007 | 05/03/2007 | lunedì | lun 5 mar | marzo | 15 | 15:04 | 15:04:07 | 3:04 PM | 15:04 | 5 mar 2007, 15:04 | 05/03/07 | 5 mar 2007, 15:04 | 5 marzo 2007 | lunedì 5 marzo 2007 alle ore 15:04:07
+31/12/2026 | 31 dicembre | dicembre 2026 | 31 dic 2026 | 31/12/2026 | giovedì | gio 31 dic | dicembre
+31/12/2026, 00:30:00 | 00:30:00
+1.234.567,891 | -1234,5 | 1.234 | 25,6% | -1234,50 € | 1234,50 USD | 99 JPY | 12,00 CHF | -5,00 £ | +5
+# it-CH it-CH it-CH
+05/03/2007 | 5 marzo | marzo 2007 | 05 mar 2007 | 05.03.2007 | lunedì | lun 5 mar | marzo | 15 | 15:04 | 15:04:07 | 3:04 PM | 15:04 | 5 mar 2007, 15:04 | 05.03.07 | 5 mar 2007, 15:04 | 5 marzo 2007 | lunedì, 5 marzo 2007 alle ore 15:04:07
+31/12/2026 | 31 dicembre | dicembre 2026 | 31 dic 2026 | 31.12.2026 | giovedì | gio 31 dic | dicembre
+31/12/2026, 00:30:00 | 00:30:00
+1'234'567.891 | -1234.5 | 1'234 | 25.6% | €-1234.50 | USD 1234.50 | JPY 99 | CHF 12.00 | £-5.00 | +5
+# pt pt pt
+05/03/2007 | 5 de março | março de 2007 | 05 de mar. de 2007 | 05/03/2007 | segunda-feira | seg., 5 de mar. | março | 15 | 15:04 | 15:04:07 | 3:04 PM | 15:04 | 5 de mar. de 2007, 15:04 | 05/03/2007 | 5 de mar. de 2007, 15:04 | 5 de março de 2007 | segunda-feira, 5 de março de 2007 às 15:04:07
+31/12/2026 | 31 de dezembro | dezembro de 2026 | 31 de dez. de 2026 | 31/12/2026 | quinta-feira | qui., 31 de dez. | dezembro
+31/12/2026, 00:30:00 | 00:30:00
+1.234.567,891 | -1.234,5 | 1.234 | 25,6% | -€ 1.234,50 | US$ 1.234,50 | JP¥ 99 | CHF 12,00 | -£ 5,00 | +5
+# pt-PT pt-PT pt-PT
+05/03/2007 | 5 de março | março de 2007 | 05/03/2007 | 05/03/2007 | segunda-feira | segunda, 5/03 | março | 15 | 15:04 | 15:04:07 | 3:04 p.m. | 15:04 | 5/03/2007, 15:04 | 05/03/07 | 05/03/2007, 15:04 | 5 de março de 2007 | segunda-feira, 5 de março de 2007 às 15:04:07
+31/12/2026 | 31 de dezembro | dezembro de 2026 | 31/12/2026 | 31/12/2026 | quinta-feira | quinta, 31/12 | dezembro
+31/12/2026, 00:30:00 | 00:30:00
+1 234 567,891 | -1234,5 | 1 234 | 25,6% | -1234,50 € | 1234,50 US$ | 99 JP¥ | 12,00 CHF | (5,00 £) | +5
+# nl nl nl
+5-3-2007 | 5 maart | maart 2007 | 05 mrt 2007 | 05-03-2007 | maandag | ma 5 mrt | maart | 15 | 15:04 | 15:04:07 | 3:04 p.m. | 15:04 | 5 mrt 2007, 15:04 | 05-03-2007 | 5 mrt 2007, 15:04 | 5 maart 2007 | maandag 5 maart 2007 om 15:04:07
+31-12-2026 | 31 december | december 2026 | 31 dec 2026 | 31-12-2026 | donderdag | do 31 dec | december
+31-12-2026, 00:30:00 | 00:30:00
+1.234.567,891 | -1.234,5 | 1.234 | 25,6% | € -1.234,50 | US$ 1.234,50 | JP¥ 99 | CHF 12,00 | (£ 5,00) | +5
+# nl-BE nl-BE nl-BE
+5/3/2007 | 5 maart | maart 2007 | 05 mrt 2007 | 05/03/2007 | maandag | ma 5 mrt | maart | 15 | 15:04 | 15:04:07 | 3:04 p.m. | 15:04 | 5 mrt 2007, 15:04 | 5/03/2007 | 5 mrt 2007, 15:04 | 5 maart 2007 | maandag 5 maart 2007 om 15:04:07
+31/12/2026 | 31 december | december 2026 | 31 dec 2026 | 31/12/2026 | donderdag | do 31 dec | december
+31/12/2026, 00:30:00 | 00:30:00
+1.234.567,891 | -1.234,5 | 1.234 | 25,6% | € -1.234,50 | US$ 1.234,50 | JP¥ 99 | CHF 12,00 | (£ 5,00) | +5
+# pl pl pl
+5.03.2007 | 5 marca | marzec 2007 | 05 mar 2007 | 05.03.2007 | poniedziałek | pon., 5 mar | marzec | 15 | 15:04 | 15:04:07 | 3:04 PM | 15:04 | 5 mar 2007, 15:04 | 5.03.2007 | 5 mar 2007, 15:04 | 5 marca 2007 | poniedziałek, 5 marca 2007 15:04:07
+31.12.2026 | 31 grudnia | grudzień 2026 | 31 gru 2026 | 31.12.2026 | czwartek | czw., 31 gru | grudzień
+31.12.2026, 00:30:00 | 00:30:00
+1 234 567,891 | -1234,5 | 1 234 | 25,6% | -1234,50 € | 1234,50 USD | 99 JPY | 12,00 CHF | (5,00 GBP) | +5
+# ru ru ru
+05.03.2007 | 5 марта | март 2007 г. | 05 мар. 2007 г. | 05.03.2007 | понедельник | пн, 5 мар. | март | 15 | 15:04 | 15:04:07 | 3:04 PM | 15:04 | 5 мар. 2007 г., 15:04 | 05.03.2007 | 5 мар. 2007 г., 15:04 | 5 марта 2007 г. | понедельник, 5 марта 2007 г. в 15:04:07
+31.12.2026 | 31 декабря | декабрь 2026 г. | 31 дек. 2026 г. | 31.12.2026 | четверг | чт, 31 дек. | декабрь
+31.12.2026, 00:30:00 | 00:30:00
+1 234 567,891 | -1 234,5 | 1 234 | 25,6 % | -1 234,50 € | 1 234,50 $ | 99 ¥ | 12,00 CHF | -5,00 £ | +5
+# uk uk uk
+05.03.2007 | 5 березня | березень 2007 р. | 05 бер. 2007 р. | 05.03.2007 | понеділок | пн, 5 бер. | березень | 15 | 15:04 | 15:04:07 | 3:04 пп | 15:04 | 5 бер. 2007 р., 15:04 | 05.03.07 | 5 бер. 2007 р., 15:04 | 5 березня 2007 р. | понеділок, 5 березня 2007 р. о 15:04:07
+31.12.2026 | 31 грудня | грудень 2026 р. | 31 груд. 2026 р. | 31.12.2026 | четвер | чт, 31 груд. | грудень
+31.12.2026, 00:30:00 | 00:30:00
+1 234 567,891 | -1 234,5 | 1 234 | 25,6% | -1 234,50 EUR | 1 234,50 USD | 99 ¥ | 12,00 CHF | -5,00 GBP | +5
+# cs cs cs
+5. 3. 2007 | 5. března | březen 2007 | 05. 3. 2007 | 05. 03. 2007 | pondělí | po 5. 3. | březen | 15 | 15:04 | 15:04:07 | 3:04 odp. | 15:04 | 5. 3. 2007 15:04 | 05.03.07 | 5. 3. 2007 15:04 | 5. března 2007 | pondělí 5. března 2007 v 15:04:07
+31. 12. 2026 | 31. prosince | prosinec 2026 | 31. 12. 2026 | 31. 12. 2026 | čtvrtek | čt 31. 12. | prosinec
+31. 12. 2026 0:30:00 | 0:30:00
+1 234 567,891 | -1 234,5 | 1 234 | 25,6 % | -1 234,50 € | 1 234,50 US$ | 99 JP¥ | 12,00 CHF | -5,00 £ | +5
+# sk sk sk
+5. 3. 2007 | 5. marca | marec 2007 | 05. 3. 2007 | 05. 03. 2007 | pondelok | po 5. 3. | marec | 15 | 15:04 | 15:04:07 | 3:04 PM | 15:04 | 5. 3. 2007, 15:04 | 5. 3. 2007 | 5. 3. 2007, 15:04 | 5. marca 2007 | pondelok 5. marca 2007 o 15:04:07
+31. 12. 2026 | 31. decembra | december 2026 | 31. 12. 2026 | 31. 12. 2026 | štvrtok | št 31. 12. | december
+31. 12. 2026 0:30:00 | 0:30:00
+1 234 567,891 | -1 234,5 | 1 234 | 25,6 % | -1 234,50 € | 1 234,50 USD | 99 JPY | 12,00 CHF | (5,00 GBP) | +5
+# hu hu hu
+2007. 03. 05. | március 5. | 2007. március | 2007. márc. 05. | 2007. 03. 05. | hétfő | márc. 5., H | március | 15 | 15:04 | 15:04:07 | du. 3:04 | 15:04 | 2007. márc. 5. 15:04 | 2007. 03. 05. | 2007. márc. 5. 15:04 | 2007. március 5. | 2007. március 5., hétfő 15:04:07
+2026. 12. 31. | december 31. | 2026. december | 2026. dec. 31. | 2026. 12. 31. | csütörtök | dec. 31., Cs | december
+2026. 12. 31. 0:30:00 | 0:30:00
+1 234 567,891 | -1234,5 | 1 234 | 25,6% | -1234,50 EUR | 1234,50 USD | 99 ¥ | 12,00 CHF | -5,00 GBP | +5
+# ro ro ro
+05.03.2007 | 5 martie | martie 2007 | 05 mar. 2007 | 05.03.2007 | luni | lun., 5 mar. | martie | 15 | 15:04 | 15:04:07 | 3:04 p.m. | 15:04 | 5 mar. 2007, 15:04 | 05.03.2007 | 5 mar. 2007, 15:04 | 5 martie 2007 | luni, 5 martie 2007 la 15:04:07
+31.12.2026 | 31 decembrie | decembrie 2026 | 31 dec. 2026 | 31.12.2026 | joi | joi, 31 dec. | decembrie
+31.12.2026, 00:30:00 | 00:30:00
+1.234.567,891 | -1.234,5 | 1.234 | 25,6 % | -1.234,50 EUR | 1.234,50 USD | 99 JPY | 12,00 CHF | (5,00 GBP) | +5
+# bg bg bg
+5.03.2007 г. | 5 март | март 2007 г. | 05.03.2007 г. | 05.03.2007 г. | понеделник | пн, 5.03 | март | 15 ч. | 15:04 | 15:04:07 | 3:04 ч. pm | 15:04 | 5.03.2007 г., 15:04 | 5.03.07 г. | 5.03.2007 г., 15:04 | 5 март 2007 г. | понеделник, 5 март 2007 г. в 15:04:07
+31.12.2026 г. | 31 декември | декември 2026 г. | 31.12.2026 г. | 31.12.2026 г. | четвъртък | чт, 31.12 | декември
+31.12.2026 г., 00:30:00 ч. | 00:30:00 ч.
+1 234 567,891 | -1234,5 | 1 234 | 25,6% | -1234,50 € | 1234,50 щ.д. | 99 JPY | 12,00 CHF | (5,00 GBP) | +5
+# hr hr hr
+05. 03. 2007. | 5. ožujka | ožujak 2007. | 05. ožu 2007. | 05. 03. 2007. | ponedjeljak | pon, 5. ožu | ožujak | 15 | 15:04 | 15:04:07 | 03:04 PM | 15:04 | 5. ožu 2007. 15:04 | 05. 03. 2007. | 5. ožu 2007. 15:04 | 5. ožujka 2007. | ponedjeljak, 5. ožujka 2007. u 15:04:07
+31. 12. 2026. | 31. prosinca | prosinac 2026. | 31. pro 2026. | 31. 12. 2026. | četvrtak | čet, 31. pro | prosinac
+31. 12. 2026. 00:30:00 | 00:30:00
+1.234.567,891 | −1.234,5 | 1.234 | 25,6 % | −1.234,50 € | 1.234,50 USD | 99 JPY | 12,00 CHF | −5,00 GBP | +5
+# el el el
+5/3/2007 | 5 Μαρτίου | Μάρτιος 2007 | 05 Μαρ 2007 | 05/03/2007 | Δευτέρα | Δευ 5 Μαρ | Μαρτίου | 3 μ.μ. | 3:04 μ.μ. | 03:04:07 μ.μ. | 3:04 μ.μ. | 15:04 | 5 Μαρ 2007, 03:04 μ.μ. | 5/3/07 | 5 Μαρ 2007, 3:04 μ.μ. | 5 Μαρτίου 2007 | Δευτέρα 5 Μαρτίου 2007 στις 3:04:07 μ.μ.
+31/12/2026 | 31 Δεκεμβρίου | Δεκέμβριος 2026 | 31 Δεκ 2026 | 31/12/2026 | Πέμπτη | Πέμ 31 Δεκ | Δεκεμβρίου
+31/12/2026, 12:30:00 π.μ. | 12:30:00 π.μ.
+1.234.567,891 | -1.234,5 | 1.234 | 25,6% | -1.234,50 € | 1.234,50 $ | 99 JP¥ | 12,00 CHF | -5,00 £ | +5
+# tr tr tr
+05.03.2007 | 5 Mart | Mart 2007 | 05 Mar 2007 | 05.03.2007 | Pazartesi | 5 Mar Pzt | Mart | 15 | 15:04 | 15:04:07 | ÖS 3:04 | 15:04 | 5 Mar 2007 15:04 | 5.03.2007 | 5 Mar 2007 15:04 | 5 Mart 2007 | 5 Mart 2007 Pazartesi 15:04:07
+31.12.2026 | 31 Aralık | Aralık 2026 | 31 Ara 2026 | 31.12.2026 | Perşembe | 31 Ara Per | Aralık
+31.12.2026 00:30:00 | 00:30:00
+1.234.567,891 | -1.234,5 | 1.234 | %25,6 | -€1.234,50 | $1.234,50 | ¥99 | CHF 12,00 | (£5,00) | +5
+# sv sv sv
+2007-03-05 | 5 mars | mars 2007 | 05 mars 2007 | 2007-03-05 | måndag | mån 5 mars | mars | 15 | 15:04 | 15:04:07 | 3:04 em | 15:04 | 5 mars 2007 15:04 | 2007-03-05 | 5 mars 2007 15:04 | 5 mars 2007 | måndag 5 mars 2007 kl. 15:04:07
+2026-12-31 | 31 december | december 2026 | 31 dec. 2026 | 2026-12-31 | torsdag | tors 31 dec. | december
+2026-12-31 00:30:00 | 00:30:00
+1 234 567,891 | −1 234,5 | 1 234 | 25,6 % | −1 234,50 € | 1 234,50 US$ | 99 JPY | 12,00 CHF | −5,00 GBP | +5
+# da da da
+5.3.2007 | 5. marts | marts 2007 | 05. mar. 2007 | 05.03.2007 | mandag | man. 5. mar. | marts | 15 | 15.04 | 15.04.07 | 3.04 PM | 15.04 | 5. mar. 2007, 15.04 | 05.03.2007 | 5. mar. 2007, 15.04 | 5. marts 2007 | mandag den 5. marts 2007 kl. 15.04.07
+31.12.2026 | 31. december | december 2026 | 31. dec. 2026 | 31.12.2026 | torsdag | tors. 31. dec. | december
+31.12.2026, 00.30.00 | 00.30.00
+1.234.567,891 | -1.234,5 | 1.234 | 25,6 % | -1.234,50 € | 1.234,50 US$ | 99 JP¥ | 12,00 CHF | -5,00 £ | +5
+# nb nb nb
+5.3.2007 | 5. mars | mars 2007 | 05. mars 2007 | 05.03.2007 | mandag | man. 5. mars | mars | 15 | 15:04 | 15:04:07 | 3:04 p.m. | 15:04 | 5. mars 2007, 15:04 | 05.03.2007 | 5. mars 2007, 15:04 | 5. mars 2007 | mandag 5. mars 2007 kl. 15:04:07
+31.12.2026 | 31. desember | desember 2026 | 31. des. 2026 | 31.12.2026 | torsdag | tor. 31. des. | desember
+31.12.2026, 00:30:00 | 00:30:00
+1 234 567,891 | −1 234,5 | 1 234 | 25,6 % | −1 234,50 € | 1 234,50 USD | 99 JPY | 12,00 CHF | (£ 5,00) | +5
+# fi fi fi
+5.3.2007 | 5. maaliskuuta | maaliskuu 2007 | 05.3.2007 | 05.03.2007 | maanantai | ma 5.3. | maaliskuu | 15 | 15.04 | 15.04.07 | 3.04 ip. | 15.04 | 5.3.2007 klo 15.04 | 5.3.2007 | 5.3.2007 klo 15.04 | 5. maaliskuuta 2007 | maanantai 5. maaliskuuta 2007 klo 15.04.07
+31.12.2026 | 31. joulukuuta | joulukuu 2026 | 31.12.2026 | 31.12.2026 | torstai | to 31.12. | joulukuu
+31.12.2026 klo 0.30.00 | 0.30.00
+1 234 567,891 | −1 234,5 | 1 234 | 25,6 % | −1 234,50 € | 1 234,50 $ | 99 ¥ | 12,00 CHF | −5,00 £ | +5
+# ja ja ja
+2007/3/5 | 3月5日 | 2007年3月 | 2007年3月05日 | 2007/03/05 | 月曜日 | 3月5日(月) | 3月 | 15時 | 15:04 | 15:04:07 | 午後3:04 | 15:04 | 2007年3月5日 15:04 | 2007/03/05 | 2007/03/05 15:04 | 2007年3月5日 | 2007年3月5日月曜日 15:04:07
+2026/12/31 | 12月31日 | 2026年12月 | 2026年12月31日 | 2026/12/31 | 木曜日 | 12月31日(木) | 12月
+2026/12/31 0:30:00 | 0:30:00
+1,234,567.891 | -1,234.5 | 1,234 | 25.6% | -€1,234.50 | $1,234.50 | ￥99 | CHF 12.00 | (£5.00) | +5
+# zh zh zh
+2007/3/5 | 3月5日 | 2007年3月 | 2007年3月05日 | 2007/03/05 | 星期一 | 3月5日周一 | 三月 | 15时 | 15:04 | 15:04:07 | 下午3:04 | 15:04 | 2007年3月5日 15:04 | 2007/3/5 | 2007年3月5日 15:04 | 2007年3月5日 | 2007年3月5日星期一 15:04:07
+2026/12/31 | 12月31日 | 2026年12月 | 2026年12月31日 | 2026/12/31 | 星期四 | 12月31日周四 | 十二月
+2026/12/31 00:30:00 | 00:30:00
+1,234,567.891 | -1,234.5 | 1,234 | 25.6% | -€1,234.50 | US$1,234.50 | JP¥99 | CHF 12.00 | (£5.00) | +5
+# zh-TW zh-TW zh-TW
+2007/3/5 | 3月5日 | 2007年3月 | 2007年3月05日 | 2007/03/05 | 星期一 | 3月5日週一 | 3月 | 下午3時 | 下午3:04 | 下午03:04:07 | 下午3:04 | 15:04 | 2007年3月5日 下午03:04 | 2007/3/5 | 2007年3月5日 下午3:04 | 2007年3月5日 | 2007年3月5日 星期一 下午3:04:07
+2026/12/31 | 12月31日 | 2026年12月 | 2026年12月31日 | 2026/12/31 | 星期四 | 12月31日週四 | 12月
+2026/12/31 上午12:30:00 | 上午12:30:00
+1,234,567.891 | -1,234.5 | 1,234 | 25.6% | -€1,234.50 | US$1,234.50 | ¥99 | CHF 12.00 | (£5.00) | +5
+# zh-HK zh-HK zh-HK
+5/3/2007 | 3月5日 | 2007年3月 | 2007年3月05日 | 05/03/2007 | 星期一 | 3月5日週一 | 3月 | 下午3時 | 下午3:04 | 下午03:04:07 | 下午3:04 | 15:04 | 2007年3月5日 下午03:04 | 5/3/2007 | 2007年3月5日 下午3:04 | 2007年3月5日 | 2007年3月5日星期一 下午3:04:07
+31/12/2026 | 12月31日 | 2026年12月 | 2026年12月31日 | 31/12/2026 | 星期四 | 12月31日週四 | 12月
+31/12/2026 上午12:30:00 | 上午12:30:00
+1,234,567.891 | -1,234.5 | 1,234 | 25.6% | -€1,234.50 | US$1,234.50 | ¥99 | CHF 12.00 | (£5.00) | +5
+# ko ko ko
+2007. 3. 5. | 3월 5일 | 2007년 3월 | 2007년 3월 05일 | 2007. 03. 05. | 월요일 | 3월 5일 (월) | 3월 | 오후 3시 | 오후 3:04 | 오후 03:04:07 | 오후 3:04 | 15:04 | 2007년 3월 5일 오후 03:04 | 07. 3. 5. | 2007. 3. 5. 오후 3:04 | 2007년 3월 5일 | 2007년 3월 5일 월요일 오후 3:04:07
+2026. 12. 31. | 12월 31일 | 2026년 12월 | 2026년 12월 31일 | 2026. 12. 31. | 목요일 | 12월 31일 (목) | 12월
+2026. 12. 31. 오전 12:30:00 | 오전 12:30:00
+1,234,567.891 | -1,234.5 | 1,234 | 25.6% | -€1,234.50 | US$1,234.50 | JP¥99 | CHF 12.00 | (£5.00) | +5
+# vi vi vi
+5/3/2007 | 5 tháng 3 | tháng 3 năm 2007 | 05 thg 3, 2007 | 05/03/2007 | Thứ Hai | Thứ 2, 5 thg 3 | Tháng 3 | 15 giờ | 15:04 | 15:04:07 | 3:04 CH | 15:04 | 15:04 5 thg 3, 2007 | 5/3/07 | 15:04 5 thg 3, 2007 | 5 tháng 3, 2007 | lúc 15:04:07 Thứ Hai, 5 tháng 3, 2007
+31/12/2026 | 31 tháng 12 | tháng 12 năm 2026 | 31 thg 12, 2026 | 31/12/2026 | Thứ Năm | Thứ 5, 31 thg 12 | Tháng 12
+00:30:00 31/12/2026 | 00:30:00
+1.234.567,891 | -1.234,5 | 1.234 | 25,6% | -1.234,50 € | 1.234,50 US$ | 99 ¥ | 12,00 CHF | -5,00 £ | +5
+# id id id
+5/3/2007 | 5 Maret | Maret 2007 | 05 Mar 2007 | 05/03/2007 | Senin | Sen, 5 Mar | Maret | 15 | 15.04 | 15.04.07 | 3.04 PM | 15.04 | 5 Mar 2007, 15.04 | 05/03/07 | 5 Mar 2007, 15.04 | 5 Maret 2007 | Senin, 05 Maret 2007 pukul 15.04.07
+31/12/2026 | 31 Desember | Desember 2026 | 31 Des 2026 | 31/12/2026 | Kamis | Kam, 31 Des | Desember
+31/12/2026, 00.30.00 | 00.30.00
+1.234.567,891 | -1.234,5 | 1.234 | 25,6% | -€1.234,50 | US$1.234,50 | JP¥99 | CHF 12,00 | -£5,00 | +5
+# hi hi hi
+5/3/2007 | 5 मार्च | मार्च 2007 | 05 मार्च 2007 | 05/03/2007 | सोमवार | सोम, 5 मार्च | मार्च | 3 pm | 3:04 pm | 03:04:07 pm | 3:04 pm | 15:04 | 5 मार्च 2007, 03:04 pm | 5/3/07 | 5 मार्च 2007, 3:04 pm | 5 मार्च 2007 | सोमवार, 5 मार्च 2007 को 3:04:07 pm बजे
+31/12/2026 | 31 दिसंबर | दिसंबर 2026 | 31 दिस॰ 2026 | 31/12/2026 | गुरुवार | गुरु, 31 दिस॰ | दिसंबर
+31/12/2026, 12:30:00 am | 12:30:00 am
+12,34,567.891 | -1,234.5 | 1,234 | 25.6% | -€1,234.50 | $1,234.50 | JP¥99 | CHF 12.00 | -£5.00 | +5
+# he he he
+5.3.2007 | 5 במרץ | מרץ 2007 | 05 במרץ 2007 | 05.03.2007 | יום שני | יום ב׳, 5 במרץ | מרץ | 15 | 15:04 | 15:04:07 | 3:04 PM | 15:04 | 5 במרץ 2007, 15:04 | 5.3.2007 | 5 במרץ 2007, 15:04 | 5 במרץ 2007 | יום שני, 5 במרץ 2007 בשעה 15:04:07
+31.12.2026 | 31 בדצמבר | דצמבר 2026 | 31 בדצמ׳ 2026 | 31.12.2026 | יום חמישי | יום ה׳, 31 בדצמ׳ | דצמבר
+31.12.2026, 0:30:00 | 0:30:00
+1,234,567.891 | ‎-1,234.5 | 1,234 | 25.6% | ‏‎-1,234.50 ‏€ | ‏1,234.50 ‏$ | ‏99 ‏¥ | ‏12.00 ‏CHF | ‏‎-5.00 ‏£ | ‎+5
+# en-US en-US en-US
+3/5/2007 | March 5 | March 2007 | Mar 05, 2007 | 03/05/2007 | Monday | Mon, Mar 5 | March | 3 PM | 3:04 PM | 03:04:07 PM | 3:04 PM | 15:04 | Mar 5, 2007, 03:04 PM | 3/5/07 | Mar 5, 2007, 3:04 PM | March 5, 2007 | Monday, March 5, 2007 at 3:04:07 PM
+12/31/2026 | December 31 | December 2026 | Dec 31, 2026 | 12/31/2026 | Thursday | Thu, Dec 31 | December
+12/31/2026, 12:30:00 AM | 12:30:00 AM
+1,234,567.891 | -1,234.5 | 1,234 | 25.6% | -€1,234.50 | $1,234.50 | ¥99 | CHF 12.00 | (£5.00) | +5
+weekday:Montag,literal:, ,day:5,literal:. ,month:März,literal: ,year:2007,literal: um ,hour:15,literal::,minute:04
+year:2007,literal:年,month:3,literal:月,day:5,literal:日,weekday:月曜日,literal: ,hour:15,literal::,minute:04
+weekday:måndag,literal: ,day:5,literal: ,month:mars,literal: ,year:2007,literal: kl. ,hour:15,literal::,minute:04
+year:2007,literal:년 ,month:3월,literal: ,day:5,literal:일 ,weekday:월요일,literal: ,dayPeriod:오후,literal: ,hour:3,literal::,minute:04
+minusSign:-,integer:1,group:.,integer:234,group:.,integer:567,decimal:,,fraction:5
+integer:12,group:,,integer:34,group:,,integer:567,decimal:.,fraction:5
+integer:1,group: ,integer:234,decimal:,,fraction:50,literal: ,currency:€
+minusSign:-,currency:$,integer:1,group:,,integer:234,decimal:.,fraction:50
+integer:50,percentSign:%
+integer:12,compact:K
+nan:NaN
+en cardinal en one,other oooooooooooooooooooooooooooooooooo
+en ordinal en one,two,few,other ootfoooooooooootooootooooooooooooo
+de cardinal de one,other oooooooooooooooooooooooooooooooooo
+de ordinal de other oooooooooooooooooooooooooooooooooo
+nl cardinal nl one,other oooooooooooooooooooooooooooooooooo
+nl ordinal nl other oooooooooooooooooooooooooooooooooo
+sv cardinal sv one,other oooooooooooooooooooooooooooooooooo
+sv ordinal sv one,other oooooooooooooooooooooooooooooooooo
+fi cardinal fi one,other oooooooooooooooooooooooooooooooooo
+fi ordinal fi other oooooooooooooooooooooooooooooooooo
+da cardinal da one,other oooooooooooooooooooooooooooooooooo
+da ordinal da other oooooooooooooooooooooooooooooooooo
+nb cardinal nb one,other oooooooooooooooooooooooooooooooooo
+nb ordinal nb other oooooooooooooooooooooooooooooooooo
+it cardinal it one,many,other oooooooooooooooooooooooooommoooooo
+it ordinal it many,other ooooooommoooooooomoooooomooooooooo
+es cardinal es one,many,other oooooooooooooooooooooooooommoooooo
+es ordinal es other oooooooooooooooooooooooooooooooooo
+pt cardinal pt one,many,other oooooooooooooooooooooooooommoooooo
+pt ordinal pt other oooooooooooooooooooooooooooooooooo
+pt-PT cardinal pt-PT one,many,other oooooooooooooooooooooooooommoooooo
+pt-PT ordinal pt-PT other oooooooooooooooooooooooooooooooooo
+fr cardinal fr one,many,other oooooooooooooooooooooooooommoooooo
+fr ordinal fr one,other oooooooooooooooooooooooooooooooooo
+pl cardinal pl one,few,many,other mofffmmmmmmmmmmfmmmmfmmmmmmmoooooo
+pl ordinal pl other oooooooooooooooooooooooooooooooooo
+ru cardinal ru one,few,many,other mofffmmmmmmmmmofmmmofmmommmmoooooo
+ru ordinal ru other oooooooooooooooooooooooooooooooooo
+uk cardinal uk one,few,many,other mofffmmmmmmmmmofmmmofmmommmmoooooo
+uk ordinal uk few,other ooofoooooooooooooooooooooooooooooo
+cs cardinal cs one,few,many,other oofffooooooooooooooooooooooommmmmm
+cs ordinal cs other oooooooooooooooooooooooooooooooooo
+sk cardinal sk one,few,many,other oofffooooooooooooooooooooooommmmmm
+sk ordinal sk other oooooooooooooooooooooooooooooooooo
+hu cardinal hu one,other oooooooooooooooooooooooooooooooooo
+hu ordinal hu one,other oooooooooooooooooooooooooooooooooo
+ro cardinal ro one,few,other fofffffffffffooooooffffoooooffffff
+ro ordinal ro one,other oooooooooooooooooooooooooooooooooo
+bg cardinal bg one,other oooooooooooooooooooooooooooooooooo
+bg ordinal bg other oooooooooooooooooooooooooooooooooo
+hr cardinal hr one,few,other oofffoooooooooofoooofooooooooooofo
+hr ordinal hr other oooooooooooooooooooooooooooooooooo
+el cardinal el one,other oooooooooooooooooooooooooooooooooo
+el ordinal el other oooooooooooooooooooooooooooooooooo
+tr cardinal tr one,other oooooooooooooooooooooooooooooooooo
+tr ordinal tr other oooooooooooooooooooooooooooooooooo
+ja cardinal ja other oooooooooooooooooooooooooooooooooo
+ja ordinal ja other oooooooooooooooooooooooooooooooooo
+zh cardinal zh other oooooooooooooooooooooooooooooooooo
+zh ordinal zh other oooooooooooooooooooooooooooooooooo
+ko cardinal ko other oooooooooooooooooooooooooooooooooo
+ko ordinal ko other oooooooooooooooooooooooooooooooooo
+vi cardinal vi other oooooooooooooooooooooooooooooooooo
+vi ordinal vi one,other oooooooooooooooooooooooooooooooooo
+id cardinal id other oooooooooooooooooooooooooooooooooo
+id ordinal id other oooooooooooooooooooooooooooooooooo
+hi cardinal hi one,other oooooooooooooooooooooooooooooooooo
+hi ordinal hi one,two,few,many,other oottfomooooooooooooooooooooooooooo
+he cardinal he one,two,other ootooooooooooooooooooooooooooooooo
+he ordinal he other oooooooooooooooooooooooooooooooooo
+en-US,zh-Hant-TW,de-DE-u-co-phonebk,he
+en-Latn-US-u-hc-h23 en-Latn-US en Latn US h23 false undefined
+sr-Cyrl sr-Cyrl sr Cyrl undefined undefined false undefined
+ja-u-ca-japanese-kn ja ja undefined undefined undefined true japanese
+en-GB-u-hc-h12 en-GB en undefined GB h12 false undefined
+1,5 de-DE,ja
+März
+TypeError
+RangeError
+TypeError
+RangeError

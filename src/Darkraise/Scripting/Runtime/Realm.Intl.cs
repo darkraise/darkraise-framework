@@ -4,7 +4,8 @@ using System.Text;
 
 namespace Darkraise.Scripting.Runtime;
 
-// Intl, always in en-US: a page's other locales are read and formatted as en-US, which resolvedOptions names.
+// Intl. Dates, numbers and plural forms are those of the languages IntlLocale knows; the other formats, and what is not known
+// of a language, are en-US, which resolvedOptions names.
 internal sealed partial class Realm
 {
     private JsObject? _numberFormatPrototype;
@@ -69,15 +70,13 @@ internal sealed partial class Realm
             1,
             static (realm, self, arguments) =>
             {
-                // One literal part: pages that read the parts only join them.
-                JsNumberFormat format = ThisNumberFormat(self, "formatToParts");
-                var part = new JsObject(realm.ObjectPrototype);
-                part.CreateDataProperty("type", "literal");
-                part.CreateDataProperty("value", JsNumberFormat.Format(realm, format.Options, Argument(arguments, 0)));
-                return new JsArray(realm.ArrayPrototype, [part.AsValue()]).AsValue();
+                NumberFormatOptions options = ThisNumberFormat(self, "formatToParts").Options;
+                string text = JsNumberFormat.Format(realm, options, Argument(arguments, 0)).AsString();
+                return PartsArray(realm, options.PartsOf(text)).AsValue();
             }
         );
         _numberFormatPrototype.Add(SymbolToStringTag, "Intl.NumberFormat", PropertyFlags.Configurable);
+        AddLocale(intl);
         AddDateTimeFormat(intl);
         AddPluralRules(intl);
         AddRelativeTimeFormat(intl);
@@ -85,7 +84,7 @@ internal sealed partial class Realm
         AddCollator(intl);
     }
 
-    private delegate JsObject MakeFormat(Realm realm, JsObject prototype, string locale, JsValue options);
+    private delegate JsObject MakeFormat(Realm realm, JsObject prototype, List<string> locales, JsValue options);
 
     // A format's constructor and prototype. A constructor that may be called without `new` makes its object all the same.
     private JsObject AddFormat(JsObject intl, string name, bool callable, MakeFormat make)
@@ -111,11 +110,11 @@ internal sealed partial class Realm
         JsValue New(Realm realm, ReadOnlySpan<JsValue> arguments, JsObject newTarget)
         {
             JsObject target = PrototypeFor(newTarget, prototype);
-            string locale = FirstLocale(realm, Argument(arguments, 0));
+            List<string> locales = Locales(realm, Argument(arguments, 0));
             JsValue options = Argument(arguments, 1);
             if (options.IsNull && name != "ListFormat")
                 throw JsException.Type($"Intl.{name} called on null or undefined");
-            return make(realm, target, locale, options).AsValue();
+            return make(realm, target, locales, options).AsValue();
         }
     }
 
@@ -129,7 +128,7 @@ internal sealed partial class Realm
                 var supported = new JsArray(realm.ArrayPrototype);
                 foreach (string locale in Locales(realm, Argument(arguments, 0)))
                 {
-                    if (locale is "en" or "en-US")
+                    if (IntlLocale.Find(locale) is not null)
                         supported.Append(locale);
                 }
                 return supported.AsValue();
@@ -184,21 +183,21 @@ internal sealed partial class Realm
 
     private JsValue NewNumberFormat(ReadOnlySpan<JsValue> arguments, JsObject newTarget)
     {
-        Locales(this, Argument(arguments, 0));
+        List<string> locales = Locales(this, Argument(arguments, 0));
         var format = new JsNumberFormat(
             PrototypeFor(newTarget, _numberFormatPrototype!),
-            NumberFormatOptions.Read(this, Argument(arguments, 1))
+            NumberFormatOptions.Read(this, Argument(arguments, 1), locales)
         );
         return format.AsValue();
     }
 
     public string FormatLocale(double x, JsValue locales, JsValue options)
     {
-        Locales(this, locales);
-        return NumberFormatOptions.Read(this, options).Format(x);
+        List<string> asked = Locales(this, locales);
+        return NumberFormatOptions.Read(this, options, asked).Format(x);
     }
 
-    // The requested locales, checked for their form; formatting is en-US whatever they are.
+    // The requested locales in their canonical form, each once.
     private static List<string> Locales(Realm realm, JsValue value)
     {
         var locales = new List<string>();
@@ -206,6 +205,8 @@ internal sealed partial class Realm
             return locales;
         if (value.IsString)
             locales.Add(CheckLocale(value.AsStringUnchecked));
+        else if (value.ObjectOrNull is JsLocale one)
+            locales.Add(one.Tag);
         else
         {
             JsObject list = Operations.ToObject(realm, value);
@@ -217,7 +218,10 @@ internal sealed partial class Realm
                 if (!item.IsString && !item.IsObject)
                     throw JsException.Type("Language ID should be string or object.");
                 Heap.Allocate(Heap.ValueBytes);
-                locales.Add(CheckLocale(Operations.ToString(realm, item)));
+                string tag = item.ObjectOrNull is JsLocale known ? known.Tag : CheckLocale(Operations.ToString(realm, item));
+                Heap.Step(1 + locales.Count / 16);
+                if (!locales.Contains(tag))
+                    locales.Add(tag);
             }
         }
         return locales;
@@ -228,7 +232,9 @@ internal sealed partial class Realm
     private static string CheckLocale(string tag)
     {
         Heap.StepText(tag.Length);
-        return IsLocale(tag) ? tag : throw JsException.Range("Incorrect locale information provided");
+        return IsLocale(tag)
+            ? LanguageTag.Parse(tag).ToString()
+            : throw JsException.Range("Incorrect locale information provided");
     }
 
     private static bool IsAlphanumeric(ReadOnlySpan<char> part)
@@ -326,7 +332,7 @@ internal sealed class JsNumberFormat(JsObject prototype, NumberFormatOptions opt
     public JsObject ResolvedOptions(Realm realm)
     {
         var result = new JsObject(realm.ObjectPrototype);
-        result.CreateDataProperty("locale", "en-US");
+        result.CreateDataProperty("locale", Options.Locale.Tag);
         result.CreateDataProperty("numberingSystem", "latn");
         result.CreateDataProperty("style", Options.Style);
         if (Options.Currency is { } currency)
@@ -373,8 +379,29 @@ internal sealed class NumberFormatOptions
         ["KRW"] = ("₩", "₩", "South Korean won", 0),
         ["VND"] = ("₫", "₫", "Vietnamese dong", 0),
         ["CHF"] = ("CHF", "CHF", "Swiss francs", 2),
+        ["BRL"] = ("R$", "R$", "Brazilian reals", 2),
+        ["MXN"] = ("MX$", "$", "Mexican pesos", 2),
+        ["TWD"] = ("NT$", "$", "New Taiwan dollars", 2),
+        ["HKD"] = ("HK$", "$", "Hong Kong dollars", 2),
+        ["NZD"] = ("NZ$", "$", "New Zealand dollars", 2),
+        ["ILS"] = ("₪", "₪", "Israeli new shekels", 2),
+        ["PHP"] = ("₱", "₱", "Philippine pesos", 2),
+        ["PLN"] = ("PLN", "zł", "Polish zlotys", 2),
+        ["RUB"] = ("RUB", "₽", "Russian rubles", 2),
+        ["TRY"] = ("TRY", "₺", "Turkish Lira", 2),
+        ["SEK"] = ("SEK", "kr", "Swedish kronor", 2),
+        ["DKK"] = ("DKK", "kr", "Danish kroner", 2),
+        ["NOK"] = ("NOK", "kr", "Norwegian kroner", 2),
+        ["CZK"] = ("CZK", "Kč", "Czech korunas", 2),
+        ["HUF"] = ("HUF", "Ft", "Hungarian forints", 2),
+        ["UAH"] = ("UAH", "₴", "Ukrainian hryvnias", 2),
+        ["RON"] = ("RON", "lei", "Romanian lei", 2),
+        ["IDR"] = ("IDR", "Rp", "Indonesian rupiahs", 2),
+        ["SGD"] = ("SGD", "$", "Singapore dollars", 2),
+        ["ZAR"] = ("ZAR", "R", "South African rand", 2),
     };
 
+    public IntlLocale Locale { get; private set; } = IntlLocale.English;
     public string Style { get; private set; } = "decimal";
     public string? Currency { get; private set; }
     public string CurrencyDisplay { get; private set; } = "symbol";
@@ -395,6 +422,19 @@ internal sealed class NumberFormatOptions
     public string RoundingMode { get; private set; } = "halfExpand";
     public string RoundingPriority { get; private set; } = "auto";
     public string TrailingZeroDisplay { get; private set; } = "auto";
+
+    public static NumberFormatOptions Read(Realm realm, JsValue value, IReadOnlyList<string> locales)
+    {
+        NumberFormatOptions options = Read(realm, value);
+        IntlLocale locale = IntlLocale.Resolve(locales);
+        // The words of compact numbers and the names of currencies are known in English alone.
+        options.Locale =
+            locale.Shapes is not null
+            && (options.Notation != "standard" || options.Currency is not null && options.CurrencyDisplay == "name")
+                ? IntlLocale.English
+                : locale;
+        return options;
+    }
 
     public static NumberFormatOptions Read(Realm realm, JsValue value)
     {
@@ -421,7 +461,11 @@ internal sealed class NumberFormatOptions
             options.Currency = null;
         options.Notation = Choice(realm, obj, "notation", "standard", "standard", "scientific", "engineering", "compact");
 
-        int currencyDigits = options.Currency is { } code3 && s_currencies.TryGetValue(code3, out var known) ? known.Digits : 2;
+        int currencyDigits =
+            options.Currency is { } code3 && s_currencies.TryGetValue(code3, out var known) ? known.Digits
+            : options.Currency is "CLP" or "ISK" or "PYG" or "UGX" or "XAF" or "XOF" or "XPF" ? 0
+            : options.Currency is "BHD" or "IQD" or "JOD" or "KWD" or "LYD" or "OMR" or "TND" ? 3
+            : 2;
         int defaultMin = options.Style == "currency" && options.Notation == "standard" ? currencyDigits : 0;
         int defaultMax =
             options.Style == "currency" && options.Notation == "standard" ? currencyDigits
@@ -562,7 +606,7 @@ internal sealed class NumberFormatOptions
         bool zero;
         if (double.IsNaN(x))
         {
-            body = "NaN";
+            body = Locale.Shapes?.NotANumber ?? "NaN";
             zero = false;
             negative = false;
         }
@@ -587,6 +631,8 @@ internal sealed class NumberFormatOptions
                 "exceptZero" => !zero && !double.IsNaN(x),
                 _ => false,
             };
+        if (Locale.Shapes is { } shapes)
+            return LocalText(shapes, body, showMinus, showPlus);
         if (Style == "percent")
             body += "%";
         if (Style == "currency")
@@ -596,6 +642,157 @@ internal sealed class NumberFormatOptions
                 : showPlus ? "+"
                 : ""
             ) + body;
+    }
+
+    private string LocalText(LocaleShapes shapes, string body, bool minus, bool plus)
+    {
+        if (Style == "decimal")
+            return (
+                    minus ? shapes.Minus
+                    : plus ? shapes.Minus[..^1] + "+"
+                    : ""
+                ) + body;
+        string pattern;
+        string symbol = "";
+        if (Style == "percent")
+            pattern = minus || plus ? shapes.NegativePercent : shapes.Percent;
+        else
+        {
+            symbol = CurrencyDisplay == "code" ? Currency! : shapes.SymbolOf(Currency!, CurrencyDisplay == "narrowSymbol");
+            // What stands between a symbol and the digits depends on the symbol's side to them.
+            bool isBefore = shapes.Money[0].IndexOf(LocaleShapes.First) < shapes.Money[0].IndexOf(LocaleShapes.Second);
+            bool isWord = char.IsLetter(isBefore ? symbol[^1] : symbol[0]);
+            int kind =
+                !minus && !plus ? 0
+                : minus && CurrencySign == "accounting" ? 2
+                : 1;
+            pattern = shapes.Money[(isWord ? 3 : 0) + kind];
+        }
+        var text = new StringBuilder();
+        for (int i = 0; i < pattern.Length; i++)
+        {
+            if (pattern[i] == LocaleShapes.First)
+                text.Append(symbol);
+            else if (pattern[i] == LocaleShapes.Second)
+                text.Append(body);
+            else if (plus && pattern.AsSpan(i).StartsWith(shapes.Minus))
+            {
+                text.Append(shapes.Minus.AsSpan(0, shapes.Minus.Length - 1)).Append('+');
+                i += shapes.Minus.Length - 1;
+            }
+            else
+                text.Append(pattern[i]);
+        }
+        return text.ToString();
+    }
+
+    private string PointOf(LocaleShapes? shapes) =>
+        shapes is null ? "."
+        : Style == "currency" ? shapes.MoneyPoint
+        : shapes.Point;
+
+    private string SeparatorOf(LocaleShapes? shapes) =>
+        shapes is null ? ","
+        : Style == "currency" ? shapes.MoneySeparator
+        : shapes.Separator;
+
+    /// <summary>The parts of a text this format gave, by the types formatToParts has for them.</summary>
+    public IEnumerable<TextPart> PartsOf(string text)
+    {
+        LocaleShapes? shapes = Locale.Shapes;
+        string point = PointOf(shapes);
+        string separator = SeparatorOf(shapes);
+        (string Text, string Type)[] known =
+        [
+            (shapes?.NotANumber ?? "NaN", "nan"),
+            ("∞", "infinity"),
+            (shapes?.Minus ?? "-", "minusSign"),
+            ("+", "plusSign"),
+            ("%", "percentSign"),
+        ];
+        bool hasPoint = false;
+        bool isExponent = false;
+        int start = 0;
+        int at = 0;
+        while (at < text.Length)
+        {
+            if (char.IsAsciiDigit(text[at]))
+            {
+                int first = at;
+                while (at < text.Length && char.IsAsciiDigit(text[at]))
+                    at++;
+                if (first > start)
+                    yield return Other(text[start..first]);
+                yield return new TextPart(
+                    isExponent ? "exponentInteger"
+                        : hasPoint ? "fraction"
+                        : "integer",
+                    text[first..at]
+                );
+                bool goesOn = at + 1 < text.Length;
+                if (goesOn && !hasPoint && Stands(separator) && char.IsAsciiDigit(text[at + separator.Length]))
+                {
+                    yield return new TextPart("group", separator);
+                    at += separator.Length;
+                }
+                else if (goesOn && !hasPoint && Stands(point) && char.IsAsciiDigit(text[at + point.Length]))
+                {
+                    hasPoint = true;
+                    yield return new TextPart("decimal", point);
+                    at += point.Length;
+                }
+                else if (goesOn && Notation is "scientific" or "engineering" && Stands("E"))
+                {
+                    isExponent = true;
+                    yield return new TextPart("exponentSeparator", "E");
+                    at++;
+                    if (Stands("-"))
+                    {
+                        yield return new TextPart("exponentMinusSign", "-");
+                        at++;
+                    }
+                }
+                start = at;
+                continue;
+            }
+            int found = Array.FindIndex(known, one => Stands(one.Text));
+            if (found < 0)
+            {
+                at++;
+                continue;
+            }
+            if (at > start)
+                yield return Other(text[start..at]);
+            yield return new TextPart(known[found].Type, known[found].Text);
+            start = at += known[found].Text.Length;
+        }
+        foreach (TextPart part in Words(text[start..]))
+            yield return part;
+
+        bool Stands(string piece) => piece.Length > 0 && string.CompareOrdinal(text, at, piece, 0, piece.Length) == 0;
+
+        TextPart Other(string piece) =>
+            Style == "currency" && piece.AsSpan().ContainsAnyExcept(" \u00a0\u202f()")
+                ? new TextPart("currency", piece)
+                : new TextPart("literal", piece);
+
+        // What follows the digits: a word of compact numbers, a space and a currency.
+        IEnumerable<TextPart> Words(string rest)
+        {
+            int from = 0;
+            while (from < rest.Length)
+            {
+                bool isSpace = " \u00a0\u202f()".Contains(rest[from]);
+                int to = from;
+                while (to < rest.Length && " \u00a0\u202f()".Contains(rest[to]) == isSpace)
+                    to++;
+                string piece = rest[from..to];
+                yield return isSpace ? new TextPart("literal", piece)
+                : Notation == "compact" ? new TextPart("compact", piece)
+                : Other(piece);
+                from = to;
+            }
+        }
     }
 
     private string CurrencyText(string body, bool minus, bool plus)
@@ -743,21 +940,25 @@ internal sealed class NumberFormatOptions
         if (padded && integer.Length < MinimumIntegerDigits)
             integer = new string('0', MinimumIntegerDigits - integer.Length) + integer;
         var result = new StringBuilder();
+        LocaleShapes? shapes = padded ? Locale.Shapes : null;
         bool group = Grouping switch
         {
             "false" => false,
             "min2" => integer.Length >= 5,
             "auto" when Notation == "compact" => integer.Length >= 5,
+            "auto" when shapes is not null => integer.Length >= shapes.FirstGrouped,
             _ => true,
         };
+        int higher = shapes?.HigherGroup ?? 3;
         for (int i = 0; i < integer.Length; i++)
         {
-            if (group && i > 0 && (integer.Length - i) % 3 == 0)
-                result.Append(',');
+            int left = integer.Length - i;
+            if (group && i > 0 && left >= 3 && (left - 3) % higher == 0)
+                result.Append(SeparatorOf(shapes));
             result.Append(integer[i]);
         }
         if (fractionText.Length > 0)
-            result.Append('.').Append(fractionText);
+            result.Append(PointOf(shapes)).Append(fractionText);
         return (result.ToString(), zero);
     }
 

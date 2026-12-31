@@ -12,12 +12,17 @@ internal sealed partial class Realm
             intl,
             Name,
             callable: false,
-            static (realm, prototype, _, options) =>
+            static (realm, prototype, locales, options) =>
             {
                 string? type = options.IsUndefined
                     ? null
                     : IntlChoice(realm, Operations.ToObject(realm, options), $"Intl.{Name}", "type", "cardinal", "ordinal");
-                return new JsPluralRules(prototype, type == "ordinal", NumberFormatOptions.Read(realm, options));
+                return new JsPluralRules(
+                    prototype,
+                    type == "ordinal",
+                    NumberFormatOptions.Read(realm, options),
+                    PluralForms.LanguageOf(locales)
+                );
             }
         );
         Method(
@@ -36,7 +41,7 @@ internal sealed partial class Realm
             2,
             static (realm, self, arguments) =>
             {
-                ThisFormat<JsPluralRules>(self, Name, "selectRange");
+                JsPluralRules rules = ThisFormat<JsPluralRules>(self, Name, "selectRange");
                 JsValue first = Argument(arguments, 0);
                 JsValue last = Argument(arguments, 1);
                 if (first.IsUndefined || last.IsUndefined)
@@ -45,8 +50,8 @@ internal sealed partial class Realm
                 double end = Operations.ToNumber(realm, last);
                 if (double.IsNaN(start) || double.IsNaN(end))
                     throw JsException.Range("Invalid argument");
-                // English says "0–1 items" as it says "1–2 items".
-                return "other";
+                // English says "0–1 items" as it says "1–2 items", and most languages go by the end of a range.
+                return rules.Language == "en" ? "other" : rules.Select(end);
             }
         );
         Method(
@@ -58,10 +63,13 @@ internal sealed partial class Realm
                 JsPluralRules rules = ThisFormat<JsPluralRules>(self, Name, "resolvedOptions");
                 var result = new JsObject(realm.ObjectPrototype);
                 // V8 names the language alone here.
-                result.CreateDataProperty("locale", "en");
+                result.CreateDataProperty("locale", rules.Language);
                 result.CreateDataProperty("type", rules.IsOrdinal ? "ordinal" : "cardinal");
                 rules.Options.AddDigits(result);
-                JsValue[] categories = rules.IsOrdinal ? ["one", "two", "few", "other"] : ["one", "other"];
+                JsValue[] categories =
+                [
+                    .. PluralForms.Categories(rules.Language, rules.IsOrdinal).Select(static category => (JsValue)category),
+                ];
                 result.CreateDataProperty("pluralCategories", new JsArray(realm.ArrayPrototype, categories).AsValue());
                 rules.Options.AddRounding(result);
                 return result.AsValue();
@@ -228,8 +236,11 @@ internal sealed partial class Realm
             intl,
             Name,
             callable: true,
-            static (realm, prototype, locale, options) =>
-                new JsCollator(prototype, CollatorOptions.Read(realm, locale, options, $"Intl.{Name}"))
+            static (realm, prototype, locales, options) =>
+                new JsCollator(
+                    prototype,
+                    CollatorOptions.Read(realm, locales is [string first, ..] ? first : "", options, $"Intl.{Name}")
+                )
         );
         Accessor(
             prototype,
@@ -284,18 +295,21 @@ internal sealed partial class Realm
     }
 }
 
-/// <summary>An Intl.PluralRules: which form of a word English takes with a number, as the number is written.</summary>
+/// <summary>An Intl.PluralRules: which form of a word a language takes with a number, as the number is written.</summary>
 internal sealed class JsPluralRules : JsObject
 {
     private const int OptionBytes = 160;
 
-    public JsPluralRules(JsObject prototype, bool isOrdinal, NumberFormatOptions options)
+    public JsPluralRules(JsObject prototype, bool isOrdinal, NumberFormatOptions options, string language)
         : base(prototype)
     {
+        Language = language;
         Heap.Allocate(OptionBytes);
         IsOrdinal = isOrdinal;
         Options = options;
     }
+
+    public string Language { get; }
 
     public bool IsOrdinal { get; }
 
@@ -307,21 +321,7 @@ internal sealed class JsPluralRules : JsObject
             return "other";
         string text = Options.Format(Math.Abs(value));
         Heap.StepText(text.Length);
-        if (!IsOrdinal)
-            return text == "1" ? "one" : "other";
-        int point = text.IndexOf('.');
-        ReadOnlySpan<char> whole = point < 0 ? text : text.AsSpan(0, point);
-        if (point >= 0 && text.AsSpan(point + 1).ContainsAnyExcept('0'))
-            return "other";
-        if (whole.IsEmpty || !char.IsAsciiDigit(whole[^1]) || whole is [.., '1', _])
-            return "other";
-        return whole[^1] switch
-        {
-            '1' => "one",
-            '2' => "two",
-            '3' => "few",
-            _ => "other",
-        };
+        return PluralForms.Select(Language, IsOrdinal, text.Replace(",", "", StringComparison.Ordinal));
     }
 
     internal override void Trace(HeapTracer tracer)
