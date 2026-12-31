@@ -28,8 +28,6 @@ public sealed record ErrorPage(string Title, string Sentence, string Address, IR
 /// <summary>Writes the error pages.</summary>
 public static class ErrorText
 {
-    private const int MaxHost = 80;
-
     /// <summary>
     /// Gets the page for a failure: one for each <see cref="Darkraise.Web.Networking.NetworkFailure"/>, for a status without a
     /// body and for a file. That of a bad certificate has the reason and <see cref="ErrorAction.GoBack"/> alone; that of the
@@ -42,10 +40,8 @@ public static class ErrorText
     {
         ArgumentNullException.ThrowIfNull(failure);
         bool isFile = failure.Address.Length > 0 && WebOrigin.Of(failure.Address).IsOpaque;
-        string site = DisplayText.Host(failure.Address);
-        if (site.Length > MaxHost)
-            site = site[..MaxHost] + "…";
-        else if (site.Length == 0)
+        string site = DisplayText.Site(failure.Address);
+        if (site.Length == 0)
             site = isFile ? "The file" : "The server";
         string? reason = DisplayText.Line(failure.Reason ?? "") is { Length: > 0 } line ? line : null;
         (string title, string sentence) = failure.Failure switch
@@ -53,12 +49,12 @@ public static class ErrorText
             NetworkFailure.Offline => ("You are offline", "The page loads by itself when the connection is back."),
             NetworkFailure.HostNotFound => (
                 "This site cannot be found",
-                $"No server has the name {site}. Check the address for a typing mistake."
+                $"There is no site called {site}. Check the address for typos."
             ),
-            NetworkFailure.ConnectionFailed => ("This site cannot be reached", $"{site} takes no connection now."),
+            NetworkFailure.ConnectionFailed => ("This site cannot be reached", $"{site} refused the connection."),
             NetworkFailure.ConnectionLost => (
                 "The connection was lost",
-                $"The connection to {site} ended before the page was there."
+                $"The connection to {site} ended before the page had loaded."
             ),
             NetworkFailure.TimedOut => ("This site takes too long", $"{site} did not answer in time."),
             NetworkFailure.Certificate => (
@@ -67,14 +63,14 @@ public static class ErrorText
             ),
             NetworkFailure.NoEncryption => (
                 "This site has no secure connection",
-                $"{site} answers, but not over an encrypted connection that the browser takes."
+                $"{site} does not offer a secure connection that this browser supports."
             ),
             NetworkFailure.TooManyRedirects => (
-                "This page leads in a circle",
-                $"{site} sent the browser from one address to the next without end."
+                "This page redirects in a loop",
+                $"{site} kept sending the browser from one address to another."
             ),
-            NetworkFailure.TooLarge => ("This page is too large", $"The page of {site} is larger than the browser takes."),
-            NetworkFailure.BadAnswer => ("This page cannot be read", $"{site} gave an answer that is no web page."),
+            NetworkFailure.TooLarge => ("This page is too large", $"This page of {site} is larger than the browser can open."),
+            NetworkFailure.BadAnswer => ("This page cannot be read", $"{site} sent something that is not a web page."),
             NetworkFailure.RefusedAddress => (
                 "This address cannot be opened",
                 reason ?? "The browser does not open addresses of this kind."
@@ -89,7 +85,7 @@ public static class ErrorText
             ),
             _ when isFile => (
                 "This file cannot be opened",
-                reason ?? $"{site} may have been moved, renamed or deleted, or is no file that the browser shows."
+                reason ?? $"{site} may have been moved, renamed or deleted, or the browser cannot show files of this kind."
             ),
             _ => OfStatus(failure.Status, site, reason),
         };
@@ -108,8 +104,8 @@ public static class ErrorText
             404 or 410 => ("This page does not exist", $"{site} has no page at this address (status {status})."),
             401 or 403 => ("This page is not open to you", $"{site} does not let you see it (status {status})."),
             429 => ("Too many requests", $"{site} asks you to wait before you try again (status {status})."),
-            >= 500 => ("This site has a problem", $"{site} could not make the page (status {status})."),
-            > 0 => ("This page is empty", $"{site} answered without a page (status {status})."),
-            _ => ("This page cannot be shown", reason ?? $"{site} gave no page."),
+            >= 500 => ("This site has a problem", $"{site} could not create the page (status {status})."),
+            > 0 => ("This page is empty", $"{site} sent no page (status {status})."),
+            _ => ("This page cannot be shown", reason ?? $"{site} sent no page."),
         };
 }

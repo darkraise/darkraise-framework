@@ -12,30 +12,35 @@ public sealed class ErrorTextTests
         NetworkFailure.HostNotFound,
         0,
         "This site cannot be found",
-        "No server has the name a.example. Check the address for a typing mistake."
+        "There is no site called a.example. Check the address for typos."
     )]
-    [InlineData(NetworkFailure.ConnectionFailed, 0, "This site cannot be reached", "a.example takes no connection now.")]
+    [InlineData(NetworkFailure.ConnectionFailed, 0, "This site cannot be reached", "a.example refused the connection.")]
     [InlineData(
         NetworkFailure.ConnectionLost,
         0,
         "The connection was lost",
-        "The connection to a.example ended before the page was there."
+        "The connection to a.example ended before the page had loaded."
     )]
     [InlineData(NetworkFailure.TimedOut, 0, "This site takes too long", "a.example did not answer in time.")]
     [InlineData(
         NetworkFailure.TooManyRedirects,
         0,
-        "This page leads in a circle",
-        "a.example sent the browser from one address to the next without end."
+        "This page redirects in a loop",
+        "a.example kept sending the browser from one address to another."
     )]
     [InlineData(
         NetworkFailure.NoEncryption,
         0,
         "This site has no secure connection",
-        "a.example answers, but not over an encrypted connection that the browser takes."
+        "a.example does not offer a secure connection that this browser supports."
     )]
-    [InlineData(NetworkFailure.TooLarge, 0, "This page is too large", "The page of a.example is larger than the browser takes.")]
-    [InlineData(NetworkFailure.BadAnswer, 0, "This page cannot be read", "a.example gave an answer that is no web page.")]
+    [InlineData(
+        NetworkFailure.TooLarge,
+        0,
+        "This page is too large",
+        "This page of a.example is larger than the browser can open."
+    )]
+    [InlineData(NetworkFailure.BadAnswer, 0, "This page cannot be read", "a.example sent something that is not a web page.")]
     [InlineData(
         NetworkFailure.RefusedAddress,
         0,
@@ -44,8 +49,8 @@ public sealed class ErrorTextTests
     )]
     [InlineData(NetworkFailure.None, 404, "This page does not exist", "a.example has no page at this address (status 404).")]
     [InlineData(NetworkFailure.None, 403, "This page is not open to you", "a.example does not let you see it (status 403).")]
-    [InlineData(NetworkFailure.None, 503, "This site has a problem", "a.example could not make the page (status 503).")]
-    [InlineData(NetworkFailure.None, 418, "This page is empty", "a.example answered without a page (status 418).")]
+    [InlineData(NetworkFailure.None, 503, "This site has a problem", "a.example could not create the page (status 503).")]
+    [InlineData(NetworkFailure.None, 418, "This page is empty", "a.example sent no page (status 418).")]
     public void Each_failure_has_its_sentence_and_can_be_tried_again(
         NetworkFailure failure,
         int status,
@@ -90,11 +95,11 @@ public sealed class ErrorTextTests
         Assert.Equal(
             (
                 "This file cannot be opened",
-                "a b.html may have been moved, renamed or deleted, or is no file that the browser shows."
+                "a b.html may have been moved, renamed or deleted, or the browser cannot show files of this kind."
             ),
             (file.Title, file.Sentence)
         );
-        Assert.Equal($"{new string('a', 60)}.{new string('b', 19)}… did not answer in time.", site.Sentence);
+        Assert.Equal($"…{new string('b', 60)}.example did not answer in time.", site.Sentence);
     }
 
     [Fact]
