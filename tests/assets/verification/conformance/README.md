@@ -1466,3 +1466,51 @@ run holds the lossy limits on the corpus's own pictures.
 To regenerate, run `python3 tools/conformance/generate.py jpeg-xl-encode <new dir>` (Linux x86-64 with AVX2; the
 first run builds libjxl in about four minutes of CPU) and replace the directory with the result, or
 `jxl_encode_generate.py --verify` to compare; two runs write the same bytes.
+
+## Inference corpus
+
+Tiny models for the tests of `Darkraise.Inference`, one folder a family, with what a reference engine makes of them.
+`tools/inference/golden.py` writes it. No case needs Python when a test runs.
+
+```
+conformance/inference/
+  neutral.json                      Russian and English sentences and difficult lines, written for this corpus (git)
+  cases.json                        per family: the packages, the tolerance, each file with its size and SHA-256 (git)
+  cases/<family>/expected.json      the cases (LFS)
+  cases/<family>/expected.f32       their matrices, little-endian float32 (LFS)
+```
+
+A matrix is `{offset, rows, columns}`, the offset in bytes into `expected.f32`. The first 70 lines of `russian` in
+`neutral.json` have their translations in `english`; the tiny models are trained on these pairs for some seconds, because
+random weights alone repeat one token and never end. Nothing here comes from a published model.
+
+**marian** holds `tokenizer/` (`source.spm`, `target.spm`, `vocab.json`, `tokenizer_config.json`), which both models
+share, and two models, each as `pytorch_model.bin` and, by CTranslate2's converter, as `float32/model.bin` and
+`int8/model.bin`:
+
+- `base` is like opus-mt: relu, pad as the last token, PyTorch's older container with F32 and position tables.
+- `markers` is like a model trained further: swish, ten added tokens after pad, a ZIP container with F16 and without
+  position tables. A marker in a text is one token, and the text on each side of it is tokenized alone.
+
+`pytorch_model.bin` has one row more in the embedding and the output bias than `model.bin` (`outputSize`), because the
+converter always takes the last one out. In `base` it is the pad token, in `markers` a spare row without a token.
+
+`expected.json` has under `tokenizer`, for each line of `neutral.json` and both SentencePiece models, the normalized
+text, the pieces, the ids of `vocab.json` and the decoded text. Under `models`, for each form:
+
+- `logits`: every token of `target` is forced, so there are `target` + 1 rows; nothing is banned. The float32 form adds
+  the rows after the embedding and after each layer (`encoder`, `decoder`), from transformers.
+- `searches`: all hypotheses, best first, with the end token where one was written. `limit` counts the tokens with the
+  end token. Unknown and pad are banned; with `vocabulary` `target` so is every id outside `targetVocabulary`. The score
+  is the mean log-probability, the end token included.
+- `controls` (float32): the logits of the first case with one term left out or taken in the usual wrong way. A test
+  asserts that they are **not** met. `padNotBanned` has ids that only a search without the ban on pad writes.
+
+Logits agree within `1e-4 * max|b|` of a row, ids exactly. A case is stored only when it does not hang on rounding: the
+reference gives the same ids, and logits and scores within 2e-5, in four instruction sets and in eight copies of the
+model whose floats differ in the last bits. In int8 this leaves out half of the cases or more.
+
+To write it again, install the packages of `PACKAGES` in a virtual environment (torch from
+`https://download.pytorch.org/whl/cpu`) and run `golden.py [family...]` on a processor with AVX-512, about two minutes;
+`--check` compares with the committed files instead. Two runs on one machine give the same bytes; on another processor
+the training may end in other weights, which gives a corpus that is as good but not equal.

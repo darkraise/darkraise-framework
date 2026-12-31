@@ -1012,6 +1012,19 @@
       "passCriteriaRef": "conformance/fonts"
     },
     {
+      "id": "conformance.inference",
+      "kind": "golden",
+      "requirementIds": [
+        "inference 22.1"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/inference/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "tools/inference/golden.py: tiny models trained for some seconds on neutral.json, sentences written for this corpus, with the logits, ids and scores of CTranslate2 4.9.5, the hidden rows of transformers 5.27.1 and the ids of sentencepiece 0.2.3; no published weights and no text of others",
+      "passCriteriaRef": "conformance/README.md, Inference corpus"
+    },
+    {
       "id": "conformance.html",
       "kind": "corpus",
       "requirementIds": ["R74"],
