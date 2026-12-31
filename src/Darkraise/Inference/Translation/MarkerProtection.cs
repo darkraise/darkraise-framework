@@ -1,0 +1,231 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+using Darkraise.Inference.Tokenization;
+
+namespace Darkraise.Inference.Translation;
+
+/// <summary>
+/// Keeps parts of a text from the model: finds them, puts the model's markers in their places, and puts them back. A model knows
+/// two kinds of markers, <c>⦃T0⦄</c> for tags, whose order stays, and <c>⦃V0⦄</c> for values.
+/// </summary>
+internal sealed class MarkerProtection
+{
+    private const string Opening = "([{«“„‘";
+    private const string Closing = ".,;:!?…)]}»”%";
+    private const string Joining = "-–—/";
+    private const char Quote = '"';
+
+    // Of no width, and in no vocabulary: the word around it would fall apart.
+    private const string SoftHyphen = "\u00AD";
+
+    private readonly Regex? _values;
+    private readonly Regex? _tags;
+    private readonly int[] _valueMarkers;
+    private readonly int[] _tagMarkers;
+
+    /// <param name="values">Finds the values.</param>
+    /// <param name="tags">Finds the tags.</param>
+    /// <param name="markers">The markers of the model with their tokens.</param>
+    internal MarkerProtection(Regex? values, Regex? tags, IReadOnlyDictionary<string, int> markers)
+    {
+        _values = values;
+        _tags = tags;
+        _valueMarkers = MarkersOf('V');
+        _tagMarkers = MarkersOf('T');
+
+        int[] MarkersOf(char kind)
+        {
+            List<int> found = [];
+            while (markers.TryGetValue(string.Create(CultureInfo.InvariantCulture, $"⦃{kind}{found.Count}⦄"), out int token))
+                found.Add(token);
+            return [.. found];
+        }
+    }
+
+    /// <summary>Whether the model has markers of both kinds.</summary>
+    internal bool KnowsMarkers => _valueMarkers.Length > 0 && _tagMarkers.Length > 0;
+
+    /// <summary>The most values that a passage can have.</summary>
+    internal int MostValues => _valueMarkers.Length;
+
+    /// <summary>The most tags that a passage can have.</summary>
+    internal int MostTags => _tagMarkers.Length;
+
+    /// <summary>Finds the tokens of a text. Of tokens that overlap, the one that begins first counts, and then the longest.</summary>
+    /// <exception cref="RegexMatchTimeoutException">A pattern has a timeout, which ran out.</exception>
+    internal KeptToken[] Find(string text)
+    {
+        List<KeptToken> tokens = [];
+        Add(_tags, isTag: true);
+        Add(_values, isTag: false);
+        tokens.Sort(
+            static (a, b) =>
+                a.Start != b.Start ? a.Start.CompareTo(b.Start)
+                : a.Length != b.Length ? b.Length.CompareTo(a.Length)
+                : b.IsTag.CompareTo(a.IsTag)
+        );
+        List<KeptToken> outer = new(tokens.Count);
+        foreach (KeptToken token in tokens)
+        {
+            if (outer.Count == 0 || token.Start >= outer[^1].End)
+                outer.Add(token);
+        }
+
+        return [.. outer];
+
+        void Add(Regex? pattern, bool isTag)
+        {
+            if (pattern is null)
+                return;
+            foreach (ValueMatch match in pattern.EnumerateMatches(text))
+            {
+                if (match.Length > 0)
+                    tokens.Add(new KeptToken(match.Index, match.Length, isTag));
+            }
+        }
+    }
+
+    /// <summary>Whether a translation has exactly the tokens of its source, the tags in their order.</summary>
+    /// <exception cref="RegexMatchTimeoutException">A pattern has a timeout, which ran out.</exception>
+    internal bool AreKept(string source, string translation)
+    {
+        KeptToken[] wanted = Find(source),
+            written = Find(translation);
+        return wanted.Length == written.Length
+            && Texts(source, wanted, areTags: true).SequenceEqual(Texts(translation, written, areTags: true))
+            && Texts(source, wanted, areTags: false)
+                .Order(StringComparer.Ordinal)
+                .SequenceEqual(Texts(translation, written, areTags: false).Order(StringComparer.Ordinal));
+
+        static IEnumerable<string> Texts(string text, KeptToken[] tokens, bool areTags) =>
+            tokens.Where(token => token.IsTag == areTags).Select(token => text.Substring(token.Start, token.Length));
+    }
+
+    /// <summary>
+    /// The marker for each token of a passage. Each kind counts from 0, and a token that stands there twice gets two, as in the
+    /// texts that models are trained with. Null when the model has too few.
+    /// </summary>
+    internal int[]? ChooseMarkers(Passage passage)
+    {
+        int[] markers = new int[passage.Tokens.Length];
+        int tags = 0,
+            values = 0;
+        for (int i = 0; i < markers.Length; i++)
+        {
+            int[] known = passage.Tokens[i].IsTag ? _tagMarkers : _valueMarkers;
+            int number = passage.Tokens[i].IsTag ? tags++ : values++;
+            if (number == known.Length)
+                return null;
+            markers[i] = known[number];
+        }
+
+        return markers;
+    }
+
+    /// <summary>What the model reads of a passage.</summary>
+    /// <param name="passage">The passage.</param>
+    /// <param name="markers">Those of <see cref="ChooseMarkers"/>.</param>
+    internal static List<MarianPart> Write(Passage passage, int[] markers)
+    {
+        List<MarianPart> parts = [];
+        int token = 0;
+        foreach ((int from, int to) in passage.Gaps)
+        {
+            if (to > from)
+                parts.Add(new MarianPart(passage.Text[from..to].Replace(SoftHyphen, "", StringComparison.Ordinal)));
+            if (token < markers.Length)
+                parts.Add(new MarianPart("", markers[token++]));
+        }
+
+        return parts;
+    }
+
+    /// <summary>
+    /// The translation of a passage with its tokens in place of the markers. Null when a marker is missing, stands there twice or
+    /// belongs to no token, or when tags changed their order.
+    /// </summary>
+    /// <param name="passage">The passage.</param>
+    /// <param name="markers">Those of <see cref="ChooseMarkers"/>.</param>
+    /// <param name="written">What the model wrote.</param>
+    internal static string? Restore(Passage passage, int[] markers, IReadOnlyList<MarianPart> written)
+    {
+        StringBuilder text = new();
+        bool[] isDone = new bool[markers.Length];
+        int lastTag = -1;
+        // The token that the text ends with so far, or -1.
+        int before = -1;
+        foreach (MarianPart part in written)
+        {
+            if (!part.IsMarker)
+            {
+                ReadOnlySpan<char> run = part.Text.AsSpan().Trim();
+                if (run.IsEmpty)
+                    continue;
+                if (before >= 0 && NeedsSpaceAfter(passage, before, run[0]))
+                    text.Append(' ');
+                text.Append(run);
+                before = -1;
+                continue;
+            }
+
+            int index = Array.IndexOf(markers, part.Marker);
+            if (index < 0 || isDone[index])
+                return null;
+            KeptToken token = passage.Tokens[index];
+            if (token.IsTag)
+            {
+                if (index < lastTag)
+                    return null;
+                lastTag = index;
+            }
+
+            if (text.Length > 0 && NeedsSpaceBefore(passage, index, before >= 0 ? null : text[^1]))
+                text.Append(' ');
+            text.Append(passage.Text, token.Start, token.Length);
+            isDone[index] = true;
+            before = index;
+        }
+
+        return Array.TrueForAll(isDone, done => done) ? text.ToString() : null;
+    }
+
+    // The model does not see the spaces beside a marker. A side of a token gets one where the source has one, unless what the
+    // translation has there forbids it.
+    private static bool NeedsSpaceAfter(Passage passage, int index, char next)
+    {
+        if (Closing.Contains(next))
+            return false;
+        KeptToken token = passage.Tokens[index];
+        // Nothing follows it in the source: the word after a value does not belong to it.
+        if (token.End == passage.End)
+            return true;
+        if (index + 1 < passage.Tokens.Length && passage.Tokens[index + 1].Start == token.End)
+            return false;
+        char beside = passage.Text[token.End];
+        return char.IsWhiteSpace(beside) || !(next == Quote || char.IsLetterOrDigit(beside) || IsBefore(beside));
+    }
+
+    /// <param name="passage">The passage.</param>
+    /// <param name="index">The number of the token.</param>
+    /// <param name="previous">The character before it in the translation; null when a token is there.</param>
+    private static bool NeedsSpaceBefore(Passage passage, int index, char? previous)
+    {
+        KeptToken token = passage.Tokens[index];
+        bool isFirst = token.Start == passage.Start;
+        char beside = isFirst ? '\0' : passage.Text[token.Start - 1];
+        if (previous is not { } last)
+            return char.IsWhiteSpace(beside);
+        if (Opening.Contains(last))
+            return false;
+        if (isFirst || char.IsWhiteSpace(beside))
+            return true;
+        if (token.IsTag)
+            return false;
+        bool isNextToToken = index > 0 && passage.Tokens[index - 1].End == token.Start;
+        return !(isNextToToken || IsBefore(last) || last is '\'' or '’' || IsBefore(beside) || beside == '+');
+    }
+
+    // Whether what comes after the character belongs to it. A straight quote can also end something.
+    private static bool IsBefore(char c) => c == Quote || Opening.Contains(c) || Joining.Contains(c);
+}

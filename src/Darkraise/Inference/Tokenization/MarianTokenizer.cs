@@ -39,9 +39,11 @@ internal sealed class MarianTokenizer
         SentencePieceNormalizer normalizer,
         UnigramModel cutter,
         SentencePieceModel target,
-        Vocabulary vocabulary
+        Vocabulary vocabulary,
+        (string? Source, string? Target) languages
     )
     {
+        (SourceLanguage, TargetLanguage) = languages;
         Dictionary<string, int> numbers = vocabulary.Numbers;
         EndToken = vocabulary.Required(EndText);
         UnknownToken = vocabulary.Required(UnknownText);
@@ -105,9 +107,15 @@ internal sealed class MarianTokenizer
     /// </summary>
     internal IReadOnlyList<int> TargetTokens { get; }
 
+    /// <summary>The code of the language that the model translates from, such as <c>ru</c>; null when no file says it.</summary>
+    internal string? SourceLanguage { get; }
+
+    /// <summary>The code of the language that the model translates to; null when no file says it.</summary>
+    internal string? TargetLanguage { get; }
+
     /// <summary>
     /// Reads <c>source.spm</c>, <c>target.spm</c>, <c>vocab.json</c> or else <c>shared_vocabulary.json</c>, and
-    /// <c>added_tokens.json</c> if there is one.
+    /// <c>added_tokens.json</c> and <c>tokenizer_config.json</c> if they are there.
     /// </summary>
     /// <param name="read">Gives the content of a file of the model by its name, or null when there is no such file.</param>
     /// <param name="limits">The sizes that the files may declare.</param>
@@ -136,7 +144,10 @@ internal sealed class MarianTokenizer
         if (read("added_tokens.json") is { } added)
             Named("added_tokens.json", () => vocabulary.ReadMarkers(added));
         vocabulary.Check();
-        return new MarianTokenizer(source, normalizer, cutter, target, vocabulary);
+        (string?, string?) languages = read("tokenizer_config.json") is { } settings
+            ? Named("tokenizer_config.json", () => ReadLanguages(settings))
+            : default;
+        return new MarianTokenizer(source, normalizer, cutter, target, vocabulary, languages);
 
         byte[] Require(string name, string wanted) =>
             read(name) ?? throw new FileNotFoundException($"The model has no {wanted}.", name);
@@ -221,6 +232,19 @@ internal sealed class MarianTokenizer
                 parts.Add(new MarianPart(text.ToString()));
             text.Clear();
         }
+    }
+
+    private static (string? Source, string? Target) ReadLanguages(byte[] file)
+    {
+        using JsonDocument settings = JsonDocument.Parse(file);
+        return (Find("source_lang"), Find("target_lang"));
+
+        string? Find(string name) =>
+            settings.RootElement.ValueKind == JsonValueKind.Object
+            && settings.RootElement.TryGetProperty(name, out JsonElement language)
+            && language.ValueKind == JsonValueKind.String
+                ? language.GetString()
+                : null;
     }
 
     /// <summary>Puts the name of the file before what is wrong with it.</summary>

@@ -1,0 +1,322 @@
+using System.Text.RegularExpressions;
+using Darkraise.Games.SpaceRanger.Translation;
+using Darkraise.Inference.Running;
+using Darkraise.Inference.Translation;
+using Darkraise.Translation;
+
+namespace Darkraise.Tests.Inference.Translation;
+
+public sealed class TextPipelineTests
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Tokens_go_through_the_model_as_markers()
+    {
+        ScriptedModel model = new(_ => "The⦃T0⦄house⦃T1⦄of⦃V1⦄and⦃V0⦄.");
+        TextPipeline pipeline = model.Pipeline(SpaceRangerText.Configure);
+
+        MarianTranslation result = await pipeline.TranslateAsync(" <clr>Дом<clrEnd> для <Player> и <Player>. ", Token);
+
+        Assert.Equal(" The <clr>house<clrEnd> of <Player> and <Player>. ", result.Text);
+        Assert.Equal((null, -0.5, false), (result.Error, result.Score, result.WasSplit));
+        Assert.Equal("⦃T0⦄Дом⦃T1⦄для⦃V0⦄и⦃V1⦄.", Assert.Single(model.Texts));
+        SearchRequest request = Assert.Single(model.Requests);
+        Assert.Equal([549, 550], request.Tags);
+        Assert.Equal([553, 554], request.Values);
+        Assert.Equal(ScriptedModel.Sizes.LimitFor(request.Source.Length), request.Limit);
+        Assert.False(request.BansRepetition);
+    }
+
+    [Fact]
+    public async Task Lines_are_translated_alone_and_what_has_no_letters_stays()
+    {
+        ScriptedModel model = new(text => text.Length > 4 ? "house" : "day");
+        TextPipeline pipeline = model.Pipeline(SpaceRangerText.Configure);
+
+        MarianTranslation lines = await pipeline.TranslateAsync("\tДом стоит.\r\n\r\n 12 <Player> …\nДом\n", Token);
+        MarianTranslation[] others =
+        [
+            .. await pipeline.TranslateManyAsync(["", "  ", "<Player>", "100 % {[p1] + 2}"], null, Token),
+        ];
+
+        Assert.Equal("\thouse\r\n\r\n 12 <Player> …\nday\n", lines.Text);
+        Assert.False(lines.WasSplit);
+        Assert.Equal(["", "  ", "<Player>", "100 % {[p1] + 2}"], others.Select(result => result.Text));
+        Assert.Equal(2, model.Requests.Count);
+    }
+
+    [Fact]
+    public async Task A_line_break_inside_a_token_cuts_nothing()
+    {
+        ScriptedModel model = new(_ => "house⦃V0⦄");
+
+        MarianTranslation result = await model.Pipeline(SpaceRangerText.Configure).TranslateAsync("Дом {[p1] +\n2}\n", Token);
+
+        Assert.Equal("house {[p1] +\n2}\n", result.Text);
+        Assert.Single(model.Requests);
+    }
+
+    [Fact]
+    public async Task A_term_as_a_whole_needs_no_model()
+    {
+        ScriptedModel model = new(_ => "The house.");
+        TextPipeline pipeline = model.Pipeline(o => o.Glossary = [new("Рейнджер", "Ranger"), new(" 7\nдней ", "7 days")]);
+
+        IReadOnlyList<MarianTranslation> results = await pipeline.TranslateManyAsync(
+            [" Рейнджер ", "Рейнджер\nДом.", "7\nдней", "рейнджер"],
+            null,
+            Token
+        );
+
+        Assert.Equal([" Ranger ", "Ranger\nThe house.", "7 days", "The house."], results.Select(result => result.Text));
+        Assert.Equal(0, results[0].Score);
+        Assert.Equal(-0.5, results[1].Score);
+        Assert.Equal(2, model.Requests.Count);
+        Assert.Throws<ArgumentException>(() => model.Pipeline(o => o.Glossary = [new GlossaryTerm(" ", "x")]));
+    }
+
+    [Fact]
+    public async Task A_category_stands_before_every_text()
+    {
+        ScriptedModel model = new(_ => "The house.");
+
+        MarianTranslation result = await model.Pipeline(o => o.Category = "dialog").TranslateAsync("Дом.", Token);
+
+        Assert.Equal("The house.", result.Text);
+        Assert.StartsWith("⦃#dialog⦄", Assert.Single(model.Texts));
+        Assert.Empty(Assert.Single(model.Requests).Values);
+        ArgumentException e = Assert.Throws<ArgumentException>(() => model.Pipeline(o => o.Category = "quest"));
+        Assert.Contains("'quest', only dialog, ui.", e.Message);
+        Assert.Throws<ArgumentException>(() => new ScriptedModel(_ => "", "base").Pipeline(o => o.Category = "ui"));
+    }
+
+    [Fact]
+    public async Task A_long_text_is_cut_at_sentences()
+    {
+        ScriptedModel model = new(text => string.Join(' ', Enumerable.Repeat("house.", text.Count(c => c == '.'))));
+        string source = string.Join("  ", Enumerable.Repeat("Дети строят дом из песка.", 40));
+
+        MarianTranslation result = await model.Pipeline().TranslateAsync(source, Token);
+
+        Assert.Equal(40, Regex.Count(result.Text!, "house\\."));
+        Assert.True(result.WasSplit);
+        Assert.InRange(model.Requests.Count, 2, 39);
+        Assert.All(model.Requests, request => Assert.InRange(request.Source.Length, 60, 120));
+        Assert.All(model.Texts, text => Assert.EndsWith("песка.", text));
+    }
+
+    [Theory]
+    [InlineData("слово, ", 200)]
+    [InlineData("слово ", 200)]
+    [InlineData("слово", 200)]
+    [InlineData("<Player>и", 30)]
+    [InlineData("<br><Player>и", 30)]
+    [InlineData("ﷺ", 40)]
+    public async Task A_text_without_sentences_is_cut_too(string piece, int count)
+    {
+        ScriptedModel model = new(text => "The house" + string.Concat(Regex.Matches(text, "⦃..⦄").Select(match => match.Value)));
+        TextPipeline pipeline = model.Pipeline(SpaceRangerText.Configure);
+        string source = string.Concat(Enumerable.Repeat(piece, count));
+
+        MarianTranslation result = await pipeline.TranslateAsync(source, Token);
+
+        Assert.Null(result.Error);
+        Assert.True(result.WasSplit);
+        Assert.Equal(model.Requests.Count, Regex.Count(result.Text!, "The house"));
+        Assert.Equal(Regex.Count(source, "<Player>"), Regex.Count(result.Text!, "<Player>"));
+        Assert.All(model.Requests, request =>
+        {
+            Assert.InRange(request.Source.Length, 2, 120);
+            Assert.InRange(request.Tags.Count, 0, 4);
+            Assert.InRange(request.Values.Count, 0, 4);
+        });
+    }
+
+    [Theory]
+    [InlineData("I see ⦃T0⦄ the ⦃T1⦄ house")]
+    [InlineData("I see ⦃T0⦄ the ⦃T1⦄ house ⦃V0⦄ ⦃V0⦄")]
+    [InlineData("I see ⦃T1⦄ the ⦃T0⦄ house ⦃V0⦄")]
+    [InlineData("I see ⦃T0⦄ the ⦃T1⦄ house ⦃V0⦄ ⦃V1⦄")]
+    [InlineData("⦃T0⦄⦃T1⦄⦃V0⦄")]
+    [InlineData("")]
+    [InlineData(null)]
+    public async Task A_model_that_changes_markers_or_never_ends_gives_an_error(string? answer)
+    {
+        ScriptedModel model = new(_ => answer);
+
+        MarianTranslation result = await model
+            .Pipeline(SpaceRangerText.Configure)
+            .TranslateAsync("Вижу <clr>дом<clrEnd> <Player>", Token);
+
+        Assert.Null(result.Text);
+        Assert.NotNull(result.Error);
+        // The second try bans repetition.
+        Assert.Equal([false, true], model.Requests.Select(request => request.BansRepetition));
+    }
+
+    [Fact]
+    public async Task A_token_that_the_model_writes_as_text_is_one_too_many()
+    {
+        ScriptedModel model = new(text => text.Contains('⦃') ? "the house⦃V0⦄" : "the house");
+        TextPipeline pipeline = model.Pipeline(o => o.Placeholders = new Regex("<Player>|house"));
+
+        MarianTranslation[] results = [.. await pipeline.TranslateManyAsync(["Дом <Player>", "Дом"], null, Token)];
+
+        Assert.All(results, result => Assert.Contains("did not keep the tags and values", result.Error));
+    }
+
+    [Fact]
+    public async Task No_success_has_other_tokens_than_its_text()
+    {
+        Random random = new(7);
+        string[] marks = ["⦃T0⦄", "⦃T1⦄", "⦃V0⦄", "⦃V1⦄", "⦃V2⦄"];
+        // Copies what it reads, and now and then drops, doubles, exchanges or invents a marker.
+        ScriptedModel model = new(text =>
+        {
+            List<string> parts = [.. Regex.Split(text, "(⦃..⦄)")];
+            int at = random.Next(parts.Count),
+                other = random.Next(parts.Count);
+            switch (random.Next(6))
+            {
+                case 0:
+                    parts.RemoveAt(at);
+                    break;
+                case 1:
+                    parts.Insert(other, parts[at]);
+                    break;
+                case 2:
+                    (parts[at], parts[other]) = (parts[other], parts[at]);
+                    break;
+                case 3:
+                    parts.Insert(at, random.GetItems(marks, 1)[0]);
+                    break;
+            }
+
+            return string.Concat(parts);
+        });
+        string[] tokens = ["<clr>", "<clrEnd>", "<br>", "<Player>", "<Ranger>", "[p1]", "[d1:<clr>]"];
+        string[] words = ["house. ", "the day ", "and", ", "];
+        string[] texts =
+        [
+            .. Enumerable.Range(0, 400).Select(_ => "The house " + string.Concat(random.GetItems([.. tokens, .. words], 9))),
+        ];
+
+        IReadOnlyList<MarianTranslation> results = await model
+            .Pipeline(SpaceRangerText.Configure)
+            .TranslateManyAsync(texts, null, Token);
+
+        Assert.InRange(results.Count(result => result.Text is not null), 50, 399);
+        foreach ((string text, MarianTranslation result) in texts.Zip(results).Where(pair => pair.Second.Text is not null))
+        {
+            string[] wanted = [.. SpaceRangerText.ProtectedText.Matches(text).Select(match => match.Value)],
+                written = [.. SpaceRangerText.ProtectedText.Matches(result.Text!).Select(match => match.Value)];
+            Assert.Equal(wanted.Order(StringComparer.Ordinal), written.Order(StringComparer.Ordinal));
+            Assert.Equal(wanted.Where(tokens[..3].Contains), written.Where(tokens[..3].Contains));
+        }
+    }
+
+    [Fact]
+    public async Task A_text_that_failed_is_translated_by_sentences()
+    {
+        ScriptedModel model = new(text =>
+            text.Contains("дом", StringComparison.Ordinal) && text.Contains("день", StringComparison.Ordinal) ? null
+            : text.Contains('⦃') ? "The house⦃V0⦄."
+            : "The day."
+        );
+
+        MarianTranslation result = await model
+            .Pipeline(SpaceRangerText.Configure)
+            .TranslateAsync("Это дом <Player>.  100 %. Это день.", Token);
+
+        Assert.Equal(("The house <Player>.  100 %. The day.", null, true), (result.Text, result.Error, result.WasSplit));
+        Assert.Equal([false, true, true], model.Requests.Select(request => request.BansRepetition));
+    }
+
+    [Fact]
+    public async Task A_failure_of_the_model_or_of_a_pattern_is_an_error_of_the_text()
+    {
+        ScriptedModel model = new(_ => "x");
+        int calls = 0;
+        TextPipeline broken = model.Pipeline(requests =>
+        {
+            calls++;
+            return [.. requests.Select(_ => Task.FromResult(new SearchResult([], "The model failed: lost")))];
+        });
+        TextPipeline slow = model.Pipeline(o =>
+            o.Placeholders = new Regex("(а+)+$", RegexOptions.None, TimeSpan.FromMilliseconds(20))
+        );
+
+        MarianTranslation failed = await broken.TranslateAsync("Дом.", Token);
+        IReadOnlyList<MarianTranslation> late = await slow.TranslateManyAsync([new string('а', 60) + "б", "Дом."], null, Token);
+
+        Assert.Equal((null, "The model failed: lost"), (failed.Text, failed.Error));
+        Assert.Equal(1, calls);
+        Assert.NotNull(late[0].Error);
+        Assert.Equal("x", late[1].Text);
+    }
+
+    [Fact]
+    public async Task A_model_without_markers_gets_the_text_between_the_tokens()
+    {
+        ScriptedModel model = new(text => text.Contains("дом", StringComparison.Ordinal) ? "the house" : "the day", "base");
+        TextPipeline pipeline = model.Pipeline(SpaceRangerText.Configure);
+
+        MarianTranslation result = await pipeline.TranslateAsync("<clr>Это дом<clrEnd>, <Player> и день", Token);
+
+        Assert.False(pipeline.KnowsMarkers);
+        Assert.Equal("<clr>the house<clrEnd>, <Player> the day", result.Text);
+        Assert.False(result.WasSplit);
+        Assert.Equal(2, model.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Calls_at_the_same_time_share_batches()
+    {
+        ScriptedModel model = new(_ => "The house.");
+        using ManualResetEventSlim go = new();
+        int batches = 0;
+        using BatchQueue queue = new(
+            (requests, stop) =>
+            {
+                batches++;
+                go.Wait(TimeSpan.FromSeconds(60), stop);
+                return [.. requests.Select(model.Answer)];
+            },
+            ScriptedModel.Sizes
+        );
+        TextPipeline pipeline = model.Pipeline(queue.Add);
+
+        Task<MarianTranslation>[] calls = [.. Enumerable.Range(1, 32).Select(i => pipeline.TranslateAsync($"Дом {i}.", Token))];
+        go.Set();
+        MarianTranslation[] results = await Task.WhenAll(calls);
+
+        Assert.All(results, result => Assert.Equal("The house.", result.Text));
+        Assert.InRange(batches, 1, 2);
+    }
+
+    [Fact]
+    public async Task Many_texts_keep_their_order_and_report_each_one()
+    {
+        ScriptedModel model = new(text => text.Contains("ень") ? null : "The house.");
+        Reports reports = new();
+
+        IReadOnlyList<MarianTranslation> results = await model
+            .Pipeline()
+            .TranslateManyAsync(["День", "Дом", "3", "День и дом"], reports, Token);
+
+        Assert.Equal([null, "The house.", "3", null], results.Select(result => result.Text));
+        Assert.Equal([1, 2, 3, 4], reports.Values);
+        Assert.Empty(await model.Pipeline().TranslateManyAsync([], reports, Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            model.Pipeline().TranslateManyAsync(["Дом"], null, new CancellationToken(canceled: true))
+        );
+    }
+
+    private sealed class Reports : IProgress<int>
+    {
+        internal List<int> Values { get; } = [];
+
+        public void Report(int value) => Values.Add(value);
+    }
+}

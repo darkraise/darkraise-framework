@@ -16,7 +16,14 @@ public sealed record LocalModelInfo(
     int ContextLength,
     string WeightTypes,
     bool HasChatTemplate
-);
+)
+{
+    /// <summary>
+    /// Whether a translator's model was trained to keep markers in a text. Without them a text is cut at its tags and values, and
+    /// the pieces are translated alone, which gives worse sentences.
+    /// </summary>
+    public bool KnowsMarkers { get; init; }
+}
 
 /// <summary>How far the loading of a model is.</summary>
 /// <param name="LoadedBytes">The bytes of weights that are ready.</param>

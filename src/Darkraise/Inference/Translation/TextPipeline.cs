@@ -1,0 +1,422 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using Darkraise.Inference.Running;
+using Darkraise.Inference.Tokenization;
+using Darkraise.Translation;
+
+namespace Darkraise.Inference.Translation;
+
+/// <summary>
+/// Takes texts to a model and back: keeps their tokens out of it, cuts what is too long, and gives a translation only when it is
+/// whole and has every token of its text. Thread-safe.
+/// </summary>
+internal sealed class TextPipeline
+{
+    private const string TokensChanged = "The translation did not keep the tags and values of the text.";
+    private const string LineBreaks = "\n\r\u0085\u2028\u2029";
+
+    private readonly MarianTokenizer _tokenizer;
+    private readonly SearchSizes _sizes;
+    private readonly Func<IReadOnlyList<SearchRequest>, Task<SearchResult>[]> _search;
+    private readonly MarkerProtection _protection;
+    private readonly Dictionary<string, string> _terms = new(StringComparer.Ordinal);
+    private readonly MarianPart[] _category;
+    private readonly int _mostTokens;
+
+    /// <param name="tokenizer">The tokenizer of the model.</param>
+    /// <param name="sizes">How long texts and translations can be.</param>
+    /// <param name="search">Searches translations; gives a task for each.</param>
+    /// <param name="options">What the caller wants. They are read once.</param>
+    /// <exception cref="ArgumentException">A term is empty, or the model does not know the category.</exception>
+    internal TextPipeline(
+        MarianTokenizer tokenizer,
+        SearchSizes sizes,
+        Func<IReadOnlyList<SearchRequest>, Task<SearchResult>[]> search,
+        MarianTranslatorOptions options
+    )
+    {
+        _tokenizer = tokenizer;
+        _sizes = sizes;
+        _search = search;
+        _protection = new MarkerProtection(options.Placeholders, options.FormatTags, tokenizer.Markers);
+        // A translation can need more tokens than its text, so a text may not have all that a translation has.
+        _mostTokens = sizes.MostTokens / 16 * 15;
+        foreach (GlossaryTerm term in options.Glossary)
+        {
+            if (term.HasEmptyPart)
+                throw new ArgumentException("A term of the glossary has an empty source or stem.", nameof(options));
+            _terms.TryAdd(term.Source.Trim(), term.Target);
+        }
+
+        _category = options.Category is { } category ? [FindCategory(tokenizer, category)] : [];
+    }
+
+    /// <summary>Whether tokens go through the model as markers. Without them a text is cut at its tokens.</summary>
+    internal bool KnowsMarkers => _protection.KnowsMarkers;
+
+    internal async Task<MarianTranslation> TranslateAsync(string text, CancellationToken cancellationToken)
+    {
+        Draft draft = Prepare(text, cancellationToken);
+        return await FinishAsync(draft, _search(RequestsOf(draft, cancellationToken)), cancellationToken).ConfigureAwait(false);
+    }
+
+    internal async Task<IReadOnlyList<MarianTranslation>> TranslateManyAsync(
+        IReadOnlyList<string> texts,
+        IProgress<int>? progress,
+        CancellationToken cancellationToken
+    )
+    {
+        // All texts go to the model at once, so that it can put those of the same length together.
+        List<Draft> drafts = [];
+        List<SearchRequest> requests = [];
+        await Task.Run(
+                () =>
+                {
+                    foreach (string text in texts)
+                    {
+                        Draft draft = Prepare(text, cancellationToken);
+                        drafts.Add(draft);
+                        requests.AddRange(RequestsOf(draft, cancellationToken));
+                    }
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+        Task<SearchResult>[] searches = _search(requests);
+
+        Task<MarianTranslation>[] translations = new Task<MarianTranslation>[drafts.Count];
+        int first = 0;
+        for (int i = 0; i < translations.Length; i++)
+        {
+            int count = drafts[i].Pieces.Count(piece => piece.IsOpen);
+            translations[i] = FinishAsync(drafts[i], searches[first..(first + count)], cancellationToken);
+            first += count;
+        }
+
+        if (progress is not null)
+        {
+            int done = 0;
+            await foreach (Task _ in Task.WhenEach(translations).ConfigureAwait(false))
+                progress.Report(++done);
+        }
+
+        return await Task.WhenAll(translations).ConfigureAwait(false);
+    }
+
+    private static MarianPart FindCategory(MarianTokenizer tokenizer, string category)
+    {
+        const string start = "⦃#";
+        if (tokenizer.Markers.TryGetValue($"{start}{category}⦄", out int marker))
+            return new MarianPart("", marker);
+        string[] known =
+        [
+            .. tokenizer
+                .Markers.Keys.Where(text => text.StartsWith(start, StringComparison.Ordinal))
+                .Select(text => text[start.Length..^1])
+                .Order(StringComparer.Ordinal),
+        ];
+        throw new ArgumentException(
+            known.Length == 0
+                ? "The model knows no categories of texts."
+                : $"The model does not know the category '{category}', only {string.Join(", ", known)}.",
+            nameof(category)
+        );
+    }
+
+    private Draft Prepare(string text, CancellationToken cancellationToken)
+    {
+        Draft draft = new(text);
+        try
+        {
+            Passage whole = new Passage(text, 0, text.Length, _protection.Find(text)).Trim();
+            if (TryAddTerm(draft, whole))
+                return draft;
+            foreach (Passage line in Lines(whole))
+                AddLine(draft, line.Trim(), cancellationToken);
+        }
+        catch (RegexMatchTimeoutException e)
+        {
+            draft.Error = e.Message;
+        }
+
+        if (draft.Error is not null)
+            draft.Pieces.Clear();
+        return draft;
+    }
+
+    private static IEnumerable<Passage> Lines(Passage whole)
+    {
+        int start = whole.Start;
+        foreach ((int from, int to) in whole.Gaps)
+        {
+            for (int i = from; i < to; i++)
+            {
+                if (!LineBreaks.Contains(whole.Text[i]))
+                    continue;
+                yield return whole.Slice(start, i);
+                start = i + 1;
+            }
+        }
+
+        yield return whole.Slice(start, whole.End);
+    }
+
+    private void AddLine(Draft draft, Passage line, CancellationToken cancellationToken)
+    {
+        if (TryAddTerm(draft, line) || !line.HasLetters)
+            return;
+        if (line.Tokens.Length > 0 && !KnowsMarkers)
+        {
+            foreach ((int from, int to) in line.Gaps)
+                AddLine(draft, line.Slice(from, to).Trim(), cancellationToken);
+            return;
+        }
+
+        int before = draft.Pieces.Count;
+        if (!TryAdd(draft, line, way: 0, cancellationToken))
+            draft.Error ??= "The text cannot be cut into parts that are short enough for the model.";
+        draft.WasSplit |= draft.Pieces.Count > before + 1;
+    }
+
+    private bool TryAddTerm(Draft draft, Passage passage)
+    {
+        if (
+            !_terms
+                .GetAlternateLookup<ReadOnlySpan<char>>()
+                .TryGetValue(passage.Text.AsSpan(passage.Start, passage.End - passage.Start), out string? translation)
+        )
+            return false;
+        draft.Pieces.Add(new Piece(passage, [], []) { Translation = translation });
+        return true;
+    }
+
+    // Whole if the model can take it, else in parts as long as possible, cut in the best way that gives parts which fit.
+    private bool TryAdd(Draft draft, Passage passage, int way, CancellationToken cancellationToken)
+    {
+        if (!passage.HasLetters)
+            return true;
+        if (MakePiece(passage, bansRepetition: false, cancellationToken) is { } piece)
+        {
+            draft.Pieces.Add(piece);
+            return true;
+        }
+
+        if (way == PassageCutter.Ways.Count)
+            return false;
+        Passage? open = null;
+        Cost openCost = default;
+        foreach (Passage part in PassageCutter.Ways[way](passage))
+        {
+            Cost cost = CostOf(part, cancellationToken);
+            Cost together = openCost + cost;
+            if (open is not null && Fits(together))
+            {
+                (open, openCost) = (passage.Slice(open.Start, part.End), together);
+                continue;
+            }
+
+            if (open is not null && !TryAdd(draft, open, way + 1, cancellationToken))
+                return false;
+            (open, openCost) = (part, cost);
+        }
+
+        return open is null || TryAdd(draft, open, way + 1, cancellationToken);
+    }
+
+    private Piece? MakePiece(Passage passage, bool bansRepetition, CancellationToken cancellationToken)
+    {
+        if (_protection.ChooseMarkers(passage) is not { } markers)
+            return null;
+        int[] source = _tokenizer.Encode([.. _category, .. MarkerProtection.Write(passage, markers)], cancellationToken);
+        return source.Length > _mostTokens ? null : new Piece(passage, markers, source) { BansRepetition = bansRepetition };
+    }
+
+    private Cost CostOf(Passage passage, CancellationToken cancellationToken)
+    {
+        MarianPart[] text = [.. passage.Gaps.Select(gap => new MarianPart(passage.Text[gap.Start..gap.End]))];
+        int tags = passage.Tokens.Count(token => token.IsTag);
+        int tokens = _tokenizer.Encode(text, cancellationToken).Length - 1 + passage.Tokens.Length;
+        return new Cost(tokens, tags, passage.Tokens.Length - tags);
+    }
+
+    // One token more is the end.
+    private bool Fits(Cost cost) =>
+        cost.Tokens + _category.Length + 1 <= _mostTokens
+        && cost.Tags <= _protection.MostTags
+        && cost.Values <= _protection.MostValues;
+
+    private SearchRequest[] RequestsOf(Draft draft, CancellationToken cancellationToken) =>
+        [.. draft.Pieces.Where(piece => piece.IsOpen).Select(piece => RequestOf(piece, cancellationToken))];
+
+    private SearchRequest RequestOf(Piece piece, CancellationToken cancellationToken) =>
+        new(piece.Source, _sizes.LimitFor(piece.Source.Length))
+        {
+            Tags = MarkersOf(piece, areTags: true),
+            Values = MarkersOf(piece, areTags: false),
+            BansRepetition = piece.BansRepetition,
+            CancellationToken = cancellationToken,
+        };
+
+    private static int[] MarkersOf(Piece piece, bool areTags) =>
+        [.. piece.Markers.Where((_, i) => piece.Passage.Tokens[i].IsTag == areTags)];
+
+    private async Task<MarianTranslation> FinishAsync(
+        Draft draft,
+        Task<SearchResult>[] searches,
+        CancellationToken cancellationToken
+    )
+    {
+        SearchResult[] results = await Task.WhenAll(searches).ConfigureAwait(false);
+        if (draft.Error is { } error)
+            return Failed(draft, error);
+        try
+        {
+            string? problem = Judge(draft, results, out bool canRepair);
+            if (problem is not null && canRepair && TryCutIntoSentences(draft, cancellationToken))
+            {
+                results = await Task.WhenAll(_search(RequestsOf(draft, cancellationToken))).ConfigureAwait(false);
+                problem = Judge(draft, results, out _);
+            }
+
+            return problem is null ? Join(draft) : Failed(draft, problem);
+        }
+        catch (RegexMatchTimeoutException e)
+        {
+            return Failed(draft, e.Message);
+        }
+    }
+
+    /// <summary>Gives the open pieces their translations. Those whose translation cannot be used stay open.</summary>
+    /// <param name="draft">The text.</param>
+    /// <param name="results">What the model found for the open pieces.</param>
+    /// <param name="canRepair">Whether another try can help, because the model itself did not fail.</param>
+    /// <returns>What is wrong; null when no piece is open.</returns>
+    private string? Judge(Draft draft, SearchResult[] results, out bool canRepair)
+    {
+        canRepair = true;
+        string? problem = null;
+        int next = 0;
+        foreach (Piece piece in draft.Pieces.Where(piece => piece.IsOpen))
+        {
+            SearchResult result = results[next++];
+            if (result.Error is not null)
+            {
+                canRepair = false;
+                return result.Error;
+            }
+
+            problem = Judge(piece, result.Hypotheses[0]) ?? problem;
+        }
+
+        return problem;
+    }
+
+    private string? Judge(Piece piece, Hypothesis best)
+    {
+        if (!best.IsComplete)
+            return "The model repeated itself, or its translation is too long.";
+        List<MarianPart> written = _tokenizer.Decode(best.Tokens);
+        if (written.TrueForAll(part => part.IsMarker || string.IsNullOrWhiteSpace(part.Text)))
+            return "The model gave an empty translation.";
+        if (
+            MarkerProtection.Restore(piece.Passage, piece.Markers, written) is not { } translation
+            || !_protection.AreKept(piece.Passage.ToString(), translation)
+        )
+            return TokensChanged;
+        piece.Translation = translation;
+        piece.Score = best.Score;
+        piece.Tokens = best.Tokens.Length + 1;
+        return null;
+    }
+
+    // For another try: each sentence alone, and the model may not repeat itself.
+    private bool TryCutIntoSentences(Draft draft, CancellationToken cancellationToken)
+    {
+        List<Piece> pieces = [];
+        foreach (Piece piece in draft.Pieces)
+        {
+            if (!piece.IsOpen)
+            {
+                pieces.Add(piece);
+                continue;
+            }
+
+            int before = pieces.Count;
+            foreach (Passage sentence in PassageCutter.Sentences(piece.Passage).Where(sentence => sentence.HasLetters))
+            {
+                if (MakePiece(sentence, bansRepetition: true, cancellationToken) is not { } part)
+                    return false;
+                pieces.Add(part);
+            }
+
+            draft.WasSplit |= pieces.Count > before + 1;
+        }
+
+        draft.Pieces = pieces;
+        return true;
+    }
+
+    private MarianTranslation Join(Draft draft)
+    {
+        StringBuilder text = new();
+        int place = 0,
+            tokens = 0;
+        double score = 0;
+        foreach (Piece piece in draft.Pieces)
+        {
+            text.Append(draft.Text, place, piece.Passage.Start - place).Append(piece.Translation);
+            place = piece.Passage.End;
+            score += piece.Score * piece.Tokens;
+            tokens += piece.Tokens;
+        }
+
+        string translation = text.Append(draft.Text, place, draft.Text.Length - place).ToString();
+        // A token can also come to be where two pieces meet.
+        if (!_protection.AreKept(draft.Text, translation))
+            return Failed(draft, TokensChanged);
+
+        return new MarianTranslation(translation, null, tokens == 0 ? 0 : score / tokens, draft.WasSplit);
+    }
+
+    private static MarianTranslation Failed(Draft draft, string error) => new(null, error, 0, draft.WasSplit);
+
+    /// <summary>What a part of a text takes of the most that the model can read at once.</summary>
+    private readonly record struct Cost(int Tokens, int Tags, int Values)
+    {
+        public static Cost operator +(Cost a, Cost b) => new(a.Tokens + b.Tokens, a.Tags + b.Tags, a.Values + b.Values);
+    }
+
+    /// <summary>A text that is being translated. What lies between its pieces stays as it is.</summary>
+    private sealed class Draft(string text)
+    {
+        internal string Text { get; } = text;
+
+        internal List<Piece> Pieces { get; set; } = [];
+
+        internal bool WasSplit { get; set; }
+
+        /// <summary>Why it cannot be given to the model.</summary>
+        internal string? Error { get; set; }
+    }
+
+    /// <summary>A passage that the model reads at once, or a term.</summary>
+    private sealed class Piece(Passage passage, int[] markers, int[] source)
+    {
+        internal Passage Passage { get; } = passage;
+
+        internal int[] Markers { get; } = markers;
+
+        internal int[] Source { get; } = source;
+
+        internal bool BansRepetition { get; init; }
+
+        internal string? Translation { get; set; }
+
+        internal bool IsOpen => Translation is null;
+
+        internal double Score { get; set; }
+
+        /// <summary>The tokens of the translation, the end included.</summary>
+        internal int Tokens { get; set; }
+    }
+}

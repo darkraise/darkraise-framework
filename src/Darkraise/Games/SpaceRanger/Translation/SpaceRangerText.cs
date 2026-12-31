@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Darkraise.Inference.Translation;
 
 namespace Darkraise.Games.SpaceRanger.Translation;
 
@@ -35,4 +36,13 @@ public static partial class SpaceRangerText
     /// <summary>Finds what either of the two finds.</summary>
     [GeneratedRegex(AnyTag + "|" + QuestForm, Options)]
     public static partial Regex ProtectedText { get; }
+
+    /// <summary>Makes a translator keep the tags and values of the game's text: <see cref="FormatTags"/> and <see cref="Placeholders"/>.</summary>
+    /// <param name="options">The options of the translator.</param>
+    public static void Configure(MarianTranslatorOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        options.FormatTags = FormatTags;
+        options.Placeholders = Placeholders;
+    }
 }
