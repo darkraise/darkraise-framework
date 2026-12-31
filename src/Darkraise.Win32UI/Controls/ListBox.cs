@@ -268,6 +268,9 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
 
             Invalidate();
             SelectionChanged?.Invoke(_selectedIndex);
+            // Its rows are no elements of UI Automation, and the focus stays on the list.
+            if (IsFocused)
+                Announce(SelectedItem ?? "", interrupts: true);
         }
     }
 

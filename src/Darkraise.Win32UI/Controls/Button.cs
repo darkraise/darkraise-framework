@@ -782,6 +782,8 @@ public partial class Button : Control, IFrameTickable
     {
         base.OnMouseUp(button, x, y);
         EndHold();
+        if (button == MouseButton.Right && Enabled && !_isBusy && x >= 0 && x < Width && y >= 0 && y < Height)
+            ContextMenu?.ShowAtPointer(this);
         InvalidateBoxStyle();
         UpdateGroupZOrder();
     }

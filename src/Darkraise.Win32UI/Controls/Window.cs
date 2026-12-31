@@ -520,6 +520,14 @@ public partial class Window : ContainerControl
     public bool HasModalOverlay => _inputRouter?.HasModalOverlay == true;
 
     /// <summary>
+    /// True while something is open over this window that takes keys before what lies below it: a menu, a popover, a dialog, a
+    /// select's list. A tooltip is none. A <see cref="PreviewKeyDown"/> listener that acts on Escape or on plain keys leaves them
+    /// alone then.
+    /// </summary>
+    public bool HasOpenOverlay =>
+        _inputRouter is { } router && (router.HasModalOverlay || router.OpenOverlays.Any(overlay => overlay is not Tooltip));
+
+    /// <summary>
     /// The WM_KEYDOWN preview step: app zoom and the preview hooks, skipped while the focused control
     /// yields. True means the key was claimed and must be swallowed.
     /// </summary>

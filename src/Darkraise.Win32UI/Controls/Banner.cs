@@ -130,7 +130,14 @@ public class Banner : Panel
             _text = value;
             Invalidate();
             RequestHostLayout(); // the action is placed after the text
+            Announce(value);
         }
+    }
+
+    private protected override void OnVisibleChanged(bool isVisible)
+    {
+        if (isVisible)
+            Announce(_text);
     }
 
     /// <summary>Optional leading icon rendered before the text, colour-matched to the variant.</summary>

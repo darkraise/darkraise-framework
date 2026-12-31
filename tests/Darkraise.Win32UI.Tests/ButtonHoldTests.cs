@@ -58,4 +58,23 @@ public sealed class ButtonHoldTests : IDisposable
         Tick(1000);
         Assert.Equal(0, _held);
     }
+
+    [Fact]
+    public void ARightClickOpensTheMenuOfTheButton()
+    {
+        _button.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 40, 20));
+        var menu = new ContextMenu { HwndFreeOpenForTest = true, PointerPositionForTest = () => (3, 4) };
+        menu.Items.Add(new MenuItem { Text = "Earlier" });
+        _button.ContextMenu = menu;
+
+        _button.OnMouseDown(MouseButton.Right, 1, 1);
+        _button.OnMouseUp(MouseButton.Right, 60, 1);
+        Assert.Null(menu.PopupForTest);
+        _button.OnMouseDown(MouseButton.Right, 1, 1);
+        Assert.Null(menu.PopupForTest);
+        _button.OnMouseUp(MouseButton.Right, 1, 1);
+
+        Assert.NotNull(menu.PopupForTest);
+        Assert.Equal(((3, 4), 0), (menu.OpenedAtForTest, _clicks));
+    }
 }

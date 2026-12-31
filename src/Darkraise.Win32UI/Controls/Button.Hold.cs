@@ -10,7 +10,7 @@ public partial class Button
     /// <summary>
     /// Raised once when the left button has been held down on it for half a second, for a second meaning such as the list behind
     /// a browser's Back button. The release then clicks nothing. A key does not hold: give the same list to
-    /// <see cref="Control.ContextMenu"/>.
+    /// <see cref="Control.ContextMenu"/>, which a right click and the Menu key open.
     /// </summary>
     public event Action? Held;
 

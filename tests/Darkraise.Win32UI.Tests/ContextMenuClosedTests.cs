@@ -83,4 +83,24 @@ public class ContextMenuClosedTests
 
         Assert.Equal(1, _closed);
     }
+
+    [Fact]
+    public void AMenuIsFilledWhenItOpensAndStaysAsItIsWhileItIsOpen()
+    {
+        var menu = new ContextMenu();
+        string[] texts = [];
+        menu.Opening += () =>
+        {
+            menu.Items.Clear();
+            menu.Items.AddRange(texts.Select(text => new MenuItem { Text = text }));
+        };
+        menu.ShowAtControl(new Button());
+        Assert.Null(menu.PopupForTest);
+
+        texts = ["One"];
+        menu.ShowAtControl(new Button());
+        Assert.NotNull(menu.PopupForTest);
+        texts = ["Two", "Three"];
+        Assert.Equal("One", Assert.Single(menu.Items).Text);
+    }
 }

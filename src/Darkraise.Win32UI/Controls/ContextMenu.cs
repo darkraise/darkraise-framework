@@ -9,6 +9,12 @@ public class ContextMenu : IDisposable
     public List<MenuItem> Items { get; } = [];
 
     /// <summary>
+    /// Raised each time before the menu opens, for one whose <see cref="Items"/> depend on what there is by then: the listener
+    /// fills them. Without items nothing opens. What changes later is for the next time.
+    /// </summary>
+    public event Action? Opening;
+
+    /// <summary>
     /// Raised once each time an open menu closes, for any reason: a chosen item, Esc, a click elsewhere,
     /// the application losing the foreground, or <see cref="Close"/>. A chosen item's command runs after
     /// this event, because the menu dismisses before it executes.
@@ -55,7 +61,7 @@ public class ContextMenu : IDisposable
     public void Show(IntPtr parentHwnd, int screenX, int screenY, Control? trigger = null)
     {
         Close();
-
+        Opening?.Invoke();
         if (Items.Count == 0)
             return;
 
@@ -113,6 +119,7 @@ public class ContextMenu : IDisposable
     public void ShowAtControl(Control control)
     {
         Close();
+        Opening?.Invoke();
         if (Items.Count == 0)
             return;
 

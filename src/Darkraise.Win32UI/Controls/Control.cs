@@ -556,6 +556,7 @@ public abstract partial class Control : IDisposable
             return false;
         _visible = value;
         (Parent as ContainerControl)?.InvalidatePaintSummary();
+        OnVisibleChanged(value);
         if (!value)
         {
             OwnerWindow?.InputRouter?.FocusMayBeLost();
@@ -571,6 +572,22 @@ public abstract partial class Control : IDisposable
                     : NativeConstants.SW_HIDE
             );
         return true;
+    }
+
+    private protected virtual void OnVisibleChanged(bool isVisible) { }
+
+    /// <summary>
+    /// Has a screen reader say a text, for what changes without the focus moving there: a message that appears, or the row chosen
+    /// in a list below a text box. It is said for this control, in the window it is in; without a screen reader nothing happens.
+    /// </summary>
+    /// <param name="text">What to say; an empty one is not said.</param>
+    /// <param name="interrupts">Whether it takes the place of what was to be said before it, as for a choice that moves on.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+    public void Announce(string text, bool interrupts = false)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (text.Length > 0)
+            Automation.Providers.AutomationEvents.Announce(this, text, interrupts);
     }
 
     public bool Enabled
