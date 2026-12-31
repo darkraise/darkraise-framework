@@ -5,7 +5,7 @@ strangers harmless. CSS selectors for it are in `Darkraise.Css`.
 
 ```csharp
 HtmlDocument page = HtmlParser.Parse("<p id=a>One<p>Two &amp; three");
-HtmlNodeCollection found = page.SelectNodes("//p[contains(., 'Two')]");
+IReadOnlyList<HtmlNode> found = page.SelectNodes("//p[contains(., 'Two')]");
 string markup = page.ToHtml();
 string safe = HtmlSanitizer.Default.Sanitize("<p onclick=x()>Hello</p><script>y()</script>"); // <p>Hello</p>
 ```

@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
@@ -94,18 +93,33 @@ public sealed partial class DocumentManager
     /// its own transient reference and must release it exactly once after this returns — for a clipboard
     /// decode that is ClipboardDecodeResult.Dispose.
     /// </summary>
-    [SuppressMessage(
-        "Design",
-        "CA1068:CancellationToken parameters must come last",
-        Justification = "The optional slices were added after the token, so every positional caller keeps compiling."
-    )]
+    public Task<Document> CreateFromSurfaceAsync(
+        TileSurface content,
+        double ppi,
+        ColorDepth depth,
+        ColorProfileId profile,
+        CancellationToken ct = default
+    ) => CreateFromSurfaceAsync(content, ppi, depth, profile, slices: null, ct);
+
+    /// <summary>
+    /// Creates a document from <paramref name="content"/>, as
+    /// <see cref="CreateFromSurfaceAsync(TileSurface, double, ColorDepth, ColorProfileId, CancellationToken)"/> does, which has
+    /// <paramref name="slices"/> from the start, with no history entry.
+    /// </summary>
+    /// <param name="content">The background; the caller keeps its own reference and releases it after this returns.</param>
+    /// <param name="ppi">The document's pixels per inch.</param>
+    /// <param name="depth">The document's colour depth, which <paramref name="content"/> has too.</param>
+    /// <param name="profile">The document's colour profile.</param>
+    /// <param name="slices">The document's slices; null for none.</param>
+    /// <param name="ct">Cancels the creation.</param>
+    /// <returns>The new document, open in this manager.</returns>
     public async Task<Document> CreateFromSurfaceAsync(
         TileSurface content,
         double ppi,
         ColorDepth depth,
         ColorProfileId profile,
-        CancellationToken ct = default,
-        ImmutableArray<Slice>? slices = null
+        ImmutableArray<Slice>? slices,
+        CancellationToken ct = default
     )
     {
         ArgumentNullException.ThrowIfNull(content);

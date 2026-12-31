@@ -1,7 +1,6 @@
 # Darkraise.Imaging
 
-The tiled, layered image engine darkfoto is built on, moved into the framework
-(spec `docs/superpowers/specs/2026-10-05-imaging-engine-design.md`). It references only .NET and
+The tiled, layered image engine darkfoto is built on, moved into the framework. It references only .NET and
 has no native import and runs on every OS. Every flat image format is an `IImageCodec` in a `CodecRegistry` (below):
 PNG, BMP, ICO, CUR, GIF, JPEG, JPEG XL, WebP, TGA, PNM, QOI, DDS, AVIF, HEIC, TIFF, JBIG2 and JPEG 2000 are portable codecs,
 and text comes from the DirectWrite backend in `Darkraise.Win32UI.Imaging`. The engine opens camera raw files, DNG
