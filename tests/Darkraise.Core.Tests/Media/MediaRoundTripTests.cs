@@ -96,6 +96,21 @@ public sealed class MediaRoundTripTests
         Assert.InRange(reader.Duration!.Value.TotalSeconds, 4.9, 5.3);
     }
 
+    // The last picture that is decoded is not the last one that is shown.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_file_lasts_until_its_last_picture_has_been_shown(bool isFragmented)
+    {
+        SampleTrack sample = SampleTracks.Create(MediaCodecs.Hevc, 2.8);
+        byte[] file = SampleTracks.Write(MediaFormat.Mp4, new MediaWriteOptions { IsFragmented = isFragmented }, sample);
+
+        using MediaReader reader = MediaReader.Open(ByteSource.FromMemory(file));
+
+        TimeSpan end = sample.Track.TimeBase.ToTimeSpan(sample.Packets.Max(packet => packet.Time + packet.Duration));
+        Assert.InRange((reader.Duration!.Value - end).TotalSeconds, -0.001, 0.001);
+    }
+
     [Theory]
     [InlineData(MediaFormat.Mp4)]
     [InlineData(MediaFormat.Matroska)]

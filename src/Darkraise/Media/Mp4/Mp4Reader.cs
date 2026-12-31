@@ -484,7 +484,8 @@ internal sealed class Mp4Reader : MediaReader
             Cursor cursor = _cursors[i];
             if (cursor.Fragment.Count == 0)
                 continue;
-            TimeSpan own = Tracks[i].TimeBase.ToTimeSpan(cursor.End + cursor.Start);
+            long shown = cursor.Fragment.Max(sample => sample.DecodeTime + sample.Shift + sample.Duration);
+            TimeSpan own = Tracks[i].TimeBase.ToTimeSpan(shown + cursor.Start);
             if (end is null || own > end)
                 end = own;
         }
