@@ -48,7 +48,11 @@ internal sealed partial class SvgConverter
     private int CountCharacters(SvgNode node)
     {
         if (!node.IsText)
+        {
+            _work.Charge(node.Children.Count);
             return node.Children.Where(child => child.IsText || IsShown(child)).Sum(CountCharacters);
+        }
+
         _work.Charge(node.Text.Length);
         int count = 0;
         foreach (char c in node.Text)

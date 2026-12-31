@@ -139,11 +139,10 @@ internal sealed class SvgRenderer(SvgWork work, int width, int height)
         Matrix3x2D place = matrix;
         var runner = new FilterRunner(matrix, work, (picture, area) => DrawApart(picture, place, area));
         RectI region = FilterRunner.ToPixels(group.LayerBounds, matrix);
-        int? reach = 0;
-        foreach (SvgFilter filter in group.Filters)
-            reach += runner.GetReach(filter);
         // Filters that look at pixels far away see as much around the picture as resvg shows them.
-        RectI seen = reach is { } pixels ? clip.Grow(pixels) : new RectI(-2 * width, -2 * height, 5 * width, 5 * height);
+        RectI seen = runner.GetReach(group.Filters) is { } pixels
+            ? clip.Grow(pixels)
+            : new RectI(-2 * width, -2 * height, 5 * width, 5 * height);
         region = FilterRunner.Intersect(region, seen);
         if (region.IsEmpty)
             return new FilterImage(default, [], default, false);

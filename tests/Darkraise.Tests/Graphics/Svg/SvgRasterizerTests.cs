@@ -153,6 +153,14 @@ public sealed class SvgRasterizerTests
         {
             { "filters that draw each other", FilterChain(40) },
             {
+                "a gradient of many children and no stop that others name",
+                $"<linearGradient id=\"a\">{Repeat("<a/>", 60_000)}</linearGradient>{string.Concat(Enumerable.Range(0, 5_000).Select(i => $"<linearGradient id=\"b{i}\" href=\"#a\"/><path fill=\"url(#b{i})\" d=\"M0 0h1v1\"/>"))}"
+            },
+            {
+                "a filter of many steps that is used often",
+                $"<filter id=\"a\" filterUnits=\"userSpaceOnUse\" width=\"20\" height=\"20\">{Repeat("<feOffset/>", 30_000)}</filter><g filter=\"{Repeat("url(#a) ", 200_000)}\"><path d=\"M0 0h1v1\"/></g>"
+            },
+            {
                 "a merge of many layers",
                 $"<filter id=\"a\"><feFlood/><feMerge>{Repeat("<feMergeNode/>", 190_000)}</feMerge></filter><rect width=\"20\" height=\"20\" filter=\"url(#a)\"/>"
             },

@@ -180,6 +180,7 @@ internal sealed partial class SvgConverter
         {
             if (link.Name is not ("linearGradient" or "radialGradient"))
                 return null;
+            _work.Charge(link.Children.Count);
             if (link.Elements.Any(child => child.Name == "stop"))
             {
                 holder = link;
@@ -231,6 +232,7 @@ internal sealed partial class SvgConverter
     {
         var stops = new List<Stop>();
         double before = 0;
+        _work.Charge(gradient.Children.Count);
         foreach (SvgNode node in gradient.Elements)
         {
             if (node.Name != "stop")
