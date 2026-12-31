@@ -102,14 +102,32 @@ internal sealed class Av1Decoder
     internal static long FrameBytes(SequenceHeader sequence, FrameHeader header)
     {
         const long PerUnit = 256;
-        int superblock = sequence.Use128x128Superblock ? 128 : 64;
-        long alignedWidth = (header.MiCols * 4L + superblock - 1) / superblock * superblock;
-        long alignedHeight = (header.MiRows * 4L + superblock - 1) / superblock * superblock;
+        var (alignedWidth, alignedHeight) = AlignedSize(sequence, header);
         long samples =
             Samples(sequence, alignedWidth, alignedHeight)
             + 2 * Samples(sequence, header.MiCols * 4L, header.MiRows * 4L)
             + 2 * Samples(sequence, header.UpscaledWidth, header.FrameHeight);
         return 2 * samples + (PerUnit * header.MiRows * header.MiCols);
+    }
+
+    // Limits may allow a frame whose luma plane, superblock-aligned or upscaled, no array holds.
+    internal static void CheckPlane(SequenceHeader sequence, FrameHeader header)
+    {
+        var (alignedWidth, alignedHeight) = AlignedSize(sequence, header);
+        long samples = Math.Max(alignedWidth * alignedHeight, (long)header.UpscaledWidth * header.FrameHeight);
+        if (samples > Array.MaxLength)
+            throw new ImageLimitExceededException(
+                $"A plane of the {header.UpscaledWidth}x{header.FrameHeight} AV1 frame has {samples} samples; the limit is {Array.MaxLength}."
+            );
+    }
+
+    private static (long Width, long Height) AlignedSize(SequenceHeader sequence, FrameHeader header)
+    {
+        int superblock = sequence.Use128x128Superblock ? 128 : 64;
+        return (
+            (header.MiCols * 4L + superblock - 1) / superblock * superblock,
+            (header.MiRows * 4L + superblock - 1) / superblock * superblock
+        );
     }
 
     // The samples of every plane of a width x height frame.
@@ -326,6 +344,7 @@ internal sealed class Av1Decoder
                     }
 
                     Limits?.CheckImage(header.UpscaledWidth, header.FrameHeight);
+                    CheckPlane(_sequence, header);
                     Charge?.Invoke(FrameBytes(_sequence, header), $"an AV1 {header.UpscaledWidth}x{header.FrameHeight} frame");
                     current = new FrameDecoding(_sequence, header, Start(header), References(header), Threads);
                     if (frameObu)
