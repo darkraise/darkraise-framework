@@ -10,4 +10,9 @@ public sealed record GlossaryTerm(string Source, string Target)
     /// <see cref="Source"/> itself.
     /// </summary>
     public string? Stem { get; init; }
+
+    /// <summary>Whether the source or the stem is empty, so that every text would hold the term.</summary>
+    internal bool HasEmptyPart => string.IsNullOrWhiteSpace(Source) || Stem?.Trim() is "";
+
+    internal bool IsIn(string text) => text.Contains(Stem ?? Source, StringComparison.OrdinalIgnoreCase);
 }

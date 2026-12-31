@@ -28,7 +28,7 @@ public sealed class ChatTranslator : ITranslator
     {
         ArgumentNullException.ThrowIfNull(client);
         options ??= new ChatTranslatorOptions();
-        if (options.Glossary.Any(term => string.IsNullOrWhiteSpace(term.Source) || term.Stem?.Trim() is ""))
+        if (options.Glossary.Any(term => term.HasEmptyPart))
             throw new ArgumentException("A term of the glossary has an empty source or stem.", nameof(options));
         if (options.Chat.System is not null)
             throw new ArgumentException(
@@ -71,10 +71,8 @@ public sealed class ChatTranslator : ITranslator
 
     private async Task<TranslationResult> AskAsync(TranslationInput input, CancellationToken cancellationToken)
     {
-        var protectedParts = FindProtectedParts(input.SourceText);
-        var terms = Array.FindAll(_glossary, term =>
-            input.SourceText.Contains(term.Stem ?? term.Source, StringComparison.OrdinalIgnoreCase)
-        );
+        var protectedParts = ProtectedParts.Find(_protectedText, input.SourceText);
+        var terms = Array.FindAll(_glossary, term => term.IsIn(input.SourceText));
         var options = _prompt is null ? _chat with { System = WriteInstructions(input) } : _chat;
         IReadOnlyList<ChatMessage> messages =
         [
@@ -96,13 +94,9 @@ public sealed class ChatTranslator : ITranslator
                 return Failed(input, "The model gave an empty answer.");
 
             var translation = WithOuterWhiteSpaceOf(input.SourceText, response.Text);
-            var translatedParts = FindProtectedParts(translation);
-            var missing = Without(protectedParts, translatedParts);
-            var additional = Without(translatedParts, protectedParts);
-            if (missing.Count == 0 && additional.Count == 0)
+            var difference = ProtectedParts.FindDifference(protectedParts, ProtectedParts.Find(_protectedText, translation));
+            if (difference is null)
                 return Translated(input, translation);
-
-            var difference = Describe(missing, additional);
             if (isRepeat)
                 return Failed(input, $"The translation did not keep the tags and placeholders of the text. {difference}");
             messages =
@@ -144,36 +138,6 @@ public sealed class ChatTranslator : ITranslator
         var start = sourceText.AsSpan(0, sourceText.Length - sourceText.AsSpan().TrimStart().Length);
         var end = sourceText.AsSpan(sourceText.AsSpan().TrimEnd().Length);
         return string.Concat(start, answer.AsSpan().Trim(), end);
-    }
-
-    // A pattern that can match nothing does so once for each character, which says how long a text is and not what it keeps.
-    private List<string> FindProtectedParts(string text) =>
-        _protectedText is null
-            ? []
-            : [.. _protectedText.Matches(text).Select(match => match.Value).Where(part => part.Length > 0)];
-
-    private static List<string> Without(List<string> parts, List<string> others)
-    {
-        var counts = others.CountBy(part => part, StringComparer.Ordinal).ToDictionary(StringComparer.Ordinal);
-        var rest = new List<string>();
-        foreach (var part in parts)
-        {
-            if (counts.GetValueOrDefault(part) is > 0 and var count)
-                counts[part] = count - 1;
-            else
-                rest.Add(part);
-        }
-        return rest;
-    }
-
-    private static string Describe(List<string> missing, List<string> additional)
-    {
-        var sentences = new List<string>();
-        if (missing.Count > 0)
-            sentences.Add($"Missing: {string.Join(", ", missing)}.");
-        if (additional.Count > 0)
-            sentences.Add($"Not in the text: {string.Join(", ", additional)}.");
-        return string.Join(' ', sentences);
     }
 
     private static TranslationResult Translated(TranslationInput input, string text) =>
