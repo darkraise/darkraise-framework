@@ -17,7 +17,7 @@ public sealed class OllamaClient : IChatClient, IEmbeddingClient, IModelCatalog
     /// <summary>A client for the server on this machine.</summary>
     /// <param name="model">The model of a request that names none.</param>
     public OllamaClient(string model)
-        : this(new OllamaOptions { Model = model ?? throw new ArgumentNullException(nameof(model)) }) { }
+        : this(new OllamaOptions { Model = model }) { }
 
     /// <summary>A client with settings.</summary>
     /// <param name="options">The settings, which are read here and never again.</param>

@@ -28,8 +28,6 @@ public sealed class OpenAiClient : IChatClient, IEmbeddingClient, ITokenCounter,
     internal OpenAiClient(OpenAiOptions options, TimeProvider? clock, HttpMessageHandler? handler)
     {
         ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(options.ApiKey);
-        ArgumentNullException.ThrowIfNull(options.Model);
 
         var headers = new Dictionary<string, string>();
         if (!string.IsNullOrWhiteSpace(options.Organization))

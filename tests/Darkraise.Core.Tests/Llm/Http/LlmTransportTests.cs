@@ -421,11 +421,22 @@ public sealed class LlmTransportTests
     }
 
     public sealed class TestOptionsProxy
+            { "ApiKey", options => options.Value.ApiKey = null! },
     {
         internal TestOptionsProxy(TestOptions value) => Value = value;
 
         internal TestOptions Value { get; }
     }
+            { "BaseUrl", options => options.Value.BaseUrl = new Uri("https://api.test/v1?api-version=1") },
+            { "BaseUrl", options => options.Value.BaseUrl = new Uri("https://api.test/v1#top") },
+            { "Model", options => options.Value.Model = null! },
+            { "EmbeddingModel", options => options.Value.EmbeddingModel = null! },
+            { "Retry", options => options.Value.Retry = null! },
+            { "Headers", options => options.Value.Headers = null! },
+            { "x-place", options => options.Value.Headers["x-place"] = "the secr\u00e9t place" },
+            { "x-place", options => options.Value.Headers["x-place"] = "secret\r\nx-other: 1" },
+            { "x-place", options => options.Value.Headers["x-place"] = null! },
+            { "x place", options => options.Value.Headers["x place"] = "here" },
 
     private static Task<LlmResult<JsonElement>> SendAsync(
         TestClient client,
@@ -433,3 +444,16 @@ public sealed class LlmTransportTests
         CancellationToken cancellationToken = default
     ) => client.Transport.SendAsync(HttpMethod.Post, "count?limit=1", Encoding.UTF8.GetBytes(body), "m", cancellationToken);
 }
+    [Fact]
+    public void The_address_and_the_headers_of_the_provider_are_held_to_the_same_rules()
+    {
+        var address = TestClient.Provider with { BaseUrl = new Uri("https://api.test/v1?a=b") };
+        var header = TestClient.Provider with { Headers = new Dictionary<string, string> { ["test-place"] = "Zürich" } };
+
+        Assert.Contains("BaseUrl", Assert.Throws<ArgumentException>(() => new LlmTransport(address, new TestOptions())).Message);
+        Assert.Contains(
+            "test-place",
+            Assert.Throws<ArgumentException>(() => new LlmTransport(header, new TestOptions())).Message
+        );
+    }
+

@@ -35,8 +35,6 @@ public sealed class OpenAiCompatibleClient : IChatClient, IEmbeddingClient, IMod
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(options.Server);
-        ArgumentNullException.ThrowIfNull(options.ApiKey);
-        ArgumentNullException.ThrowIfNull(options.Model);
         var server = options.Server;
         Provider = server.Name;
         Model = options.Model;

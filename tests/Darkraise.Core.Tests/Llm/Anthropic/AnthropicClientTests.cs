@@ -55,7 +55,7 @@ public sealed class AnthropicClientTests
     public void Settings_that_cannot_work_are_refused()
     {
         Assert.Throws<ArgumentException>(() => new AnthropicClient("", Model));
-        Assert.Throws<ArgumentNullException>(() => new AnthropicClient(null!, Model));
+        Assert.Throws<ArgumentException>(() => new AnthropicClient(null!, Model));
         Assert.Throws<ArgumentException>(() => new AnthropicClient(new AnthropicOptions { ApiKey = Key, Version = "" }));
         Assert.Throws<ArgumentException>(() =>
             new AnthropicClient(new AnthropicOptions { ApiKey = Key, DefaultMaxOutputTokens = 0 })

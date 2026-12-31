@@ -17,13 +17,7 @@ public sealed class AnthropicClient : IChatClient, ITokenCounter, IModelCatalog
     /// <param name="model">The model of a request that names none.</param>
     /// <exception cref="ArgumentException">The key is empty or holds a character that no key has.</exception>
     public AnthropicClient(string apiKey, string model)
-        : this(
-            new AnthropicOptions
-            {
-                ApiKey = apiKey ?? throw new ArgumentNullException(nameof(apiKey)),
-                Model = model ?? throw new ArgumentNullException(nameof(model)),
-            }
-        ) { }
+        : this(new AnthropicOptions { ApiKey = apiKey, Model = model }) { }
 
     /// <summary>A client with settings.</summary>
     /// <param name="options">The settings, which are read here and never again.</param>

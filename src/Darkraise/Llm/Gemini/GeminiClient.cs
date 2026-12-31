@@ -31,8 +31,6 @@ public sealed class GeminiClient : IChatClient, IEmbeddingClient, IModelCatalog
     internal GeminiClient(GeminiOptions options, TimeProvider? clock, HttpMessageHandler? handler)
     {
         ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(options.ApiKey);
-        ArgumentNullException.ThrowIfNull(options.Model);
 
         Model = options.Model;
         _embeddingModel = options.EmbeddingModel;

@@ -14,6 +14,9 @@ internal sealed class LlmTransport : IDisposable
     private const string JsonType = "application/json";
     private const string HtmlType = "text/html";
 
+    // What the name of a header may hold beside letters and digits (RFC 9110, section 5.6.2).
+    private const string HeaderMarks = "!#$%&'*+-.^_`|~";
+
     private readonly RestClient _client;
     private readonly TimeProvider _clock;
     private readonly LlmRetryOptions _retry;
@@ -58,6 +61,8 @@ internal sealed class LlmTransport : IDisposable
         var restOptions = new RestClientOptions
         {
             BaseUrl = options.BaseUrl ?? provider.BaseUrl,
+        foreach (var (name, value) in headers)
+            ValidateHeader(name, value, options);
             Timeout = options.Timeout,
             DefaultHeaders = headers,
             Proxy = options.Proxy,
@@ -347,17 +352,15 @@ internal sealed class LlmTransport : IDisposable
 
     private static void Validate(LlmProvider provider, LlmClientOptions options)
     {
-        if (options.ApiKey.Length == 0 && provider.NeedsKey)
+        if (string.IsNullOrEmpty(options.ApiKey) && provider.NeedsKey)
             throw new ArgumentException($"{nameof(options.ApiKey)} is empty, and the provider needs a key.", nameof(options));
         if (options.ApiKey.Any(character => character is < '!' or > '~'))
             throw new ArgumentException(
                 $"{nameof(options.ApiKey)} holds white space, a control character or a letter outside ASCII.",
                 nameof(options)
             );
-        if (
-            options.BaseUrl is { } url
-            && (!url.IsAbsoluteUri || (url.Scheme != Uri.UriSchemeHttp && url.Scheme != Uri.UriSchemeHttps))
-        )
+        var url = options.BaseUrl ?? provider.BaseUrl;
+        if (!url.IsAbsoluteUri || (url.Scheme != Uri.UriSchemeHttp && url.Scheme != Uri.UriSchemeHttps))
             throw new ArgumentException($"{nameof(options.BaseUrl)} is no absolute http or https address.", nameof(options));
         if (
             options.Timeout != Timeout.InfiniteTimeSpan
@@ -383,6 +386,11 @@ internal sealed class LlmTransport : IDisposable
     }
 
     // The status alone already says that it is an error, so a body that breaks off is read as far as it came.
+        ThrowIfNull(options.ApiKey, nameof(options.ApiKey), options);
+        ThrowIfNull(options.Model, nameof(options.Model), options);
+        ThrowIfNull(options.EmbeddingModel, nameof(options.EmbeddingModel), options);
+        ThrowIfNull(options.Retry, nameof(options.Retry), options);
+        ThrowIfNull(options.Headers, nameof(options.Headers), options);
     private async Task<ReadOnlyMemory<byte>> ReadStartAsync(RestStreamResponse response, CancellationToken cancellationToken)
     {
         var buffer = new byte[Errors.BytesToRead];
@@ -393,6 +401,11 @@ internal sealed class LlmTransport : IDisposable
             {
                 var read = await response.Content.ReadAsync(buffer.AsMemory(length), cancellationToken).ConfigureAwait(false);
                 if (read == 0)
+        if (url.Query.Length > 0 || url.Fragment.Length > 0)
+            throw new ArgumentException(
+                $"{nameof(options.BaseUrl)} has a query or a fragment, behind which no path can be added.",
+                nameof(options)
+            );
                     break;
                 length += read;
             }
@@ -410,6 +423,24 @@ internal sealed class LlmTransport : IDisposable
             decimal.TryParse(
                 Header(response, "retry-after-ms"),
                 NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite,
+    private static void ThrowIfNull(object? value, string name, LlmClientOptions options)
+    {
+        if (value is null)
+            throw new ArgumentException($"{name} is null.", nameof(options));
+    }
+
+    // The HTTP client leaves out a header with a wrong name without a word, and fails every request over a wrong value.
+    private static void ValidateHeader(string name, string? value, LlmClientOptions options)
+    {
+        if (name.Length == 0 || !name.All(character => char.IsAsciiLetterOrDigit(character) || HeaderMarks.Contains(character)))
+            throw new ArgumentException($"There can be no header with the name '{name}'.", nameof(options));
+        if (value is null || value.Any(character => character is (< ' ' and not '\t') or > '~'))
+            throw new ArgumentException(
+                $"The value of the header {name} is null, or holds a control character or a letter outside ASCII.",
+                nameof(options)
+            );
+    }
+
                 CultureInfo.InvariantCulture,
                 out var milliseconds
             )

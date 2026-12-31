@@ -55,7 +55,7 @@ public sealed class OllamaClientTests
     [Fact]
     public void Settings_that_cannot_work_are_refused()
     {
-        Assert.Throws<ArgumentNullException>(() => new OllamaClient((string)null!));
+        Assert.Throws<ArgumentException>(() => new OllamaClient((string)null!));
         Assert.Throws<ArgumentException>(() => new OllamaClient(new OllamaOptions { ContextLength = 0 }));
         Assert.Throws<ArgumentException>(() => new OllamaClient(new OllamaOptions { KeepAlive = TimeSpan.FromSeconds(-1) }));
         Assert.Throws<ArgumentException>(() =>
