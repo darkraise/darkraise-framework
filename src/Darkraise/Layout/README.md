@@ -211,7 +211,8 @@ its content is laid out at, and repeats neither. A pass also counts its box layo
 ## Containers
 
 A box with a `container-type` is as wide, and with `size` as high, as it would be empty (`Containment`): its intrinsic width
-is nothing, or its own tracks and gaps for a grid, and it is a formatting context of its own. Inline boxes, tables and their
+is nothing, or its own tracks and gaps for a grid, and it is a formatting context of its own, which `contain: size` alone does not
+make a box, as in Chrome. Inline boxes, tables and their
 parts but for a caption, and boxes without one are not contained and have no size to ask for. What the elements in a container
 do to counters and to the depth of quotes ends with it (style containment), whatever its box is, but not with `display:
 contents`. After a layout `DocumentLayout.Run` gives the containers' content boxes to the style engine; where one answers
@@ -296,9 +297,11 @@ height, which keeps its boxes (`getBoundingClientRect()` finds them in Chrome to
 `ColumnLayout` (CSS Multi-column Layout 1) lays the content of a block container with `column-count` or `column-width` out one column
 wide, in an anonymous flow (`LayoutBox.IsColumnFlow`) up to a child with `column-span: all` and one after it, and has the `Paginator`
 of the pages cut it at the column height. Balanced columns start as high as their share of the content and grow by the least that lets
-something more into one, as in Chrome, at most 24 times (4 and once in columns inside columns). Then every box takes its place in its
+something more into one, as in Chrome, at most 24 times (4 and once in columns inside columns); between breaks that are asked for each
+run of the content has its share. Then every box takes its place in its
 column. One that goes on in the next is the rectangle around its parts, as `getBoundingClientRect()` has it, and is painted part by part
-(`LayoutBox.Slices`); `getClientRects()` gives that rectangle alone. `break-before`, `-after` and `-inside`, `orphans`, `widows`,
+(`LayoutBox.Slices`); `getClientRects()` gives that rectangle alone. The parts count for `LayoutLimits.MaxLineBytes`; past it a box
+stays whole. `break-before`, `-after` and `-inside`, `orphans`, `widows` (where the box has lines for both, as in Chrome),
 `column-fill`, `column-gap` and `column-rule` count. Not there: a box that spans the columns from inside another one, the parts of a
 table with collapsed borders, and what is absolutely positioned against a box in several columns has the rectangle around them.
 

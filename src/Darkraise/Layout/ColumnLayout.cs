@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Darkraise.Css;
 using Darkraise.Css.Values;
@@ -96,6 +97,13 @@ internal static class ColumnLayout
             }
             float now = tall;
             cut = Paginator.CutColumns(flow, new PageStack(_ => now), context);
+            if (i == 0 && !flow.FillsColumns && cut.Runs.Count > 0)
+            {
+                BlockLayout.Layout(flow, room, height, context, formattingRoot: true, contentWidth: width);
+                tall = Math.Max(1, Math.Min(flow.ColumnLimit, HighestShare(flow, count, context)));
+                BlockLayout.Layout(flow, room, height, context, formattingRoot: true, contentWidth: width);
+                cut = Paginator.CutColumns(flow, new PageStack(_ => tall), context);
+            }
             bool fits = cut.Used <= count && !cut.IsForced;
             if (
                 fits
@@ -105,6 +113,11 @@ internal static class ColumnLayout
                 || context.BudgetSpent
             )
                 break;
+            if (context.OverBudget)
+            {
+                context.BudgetSpent = true;
+                break;
+            }
             // With few tries left, the columns grow faster than by what is missing.
             float grown = i < 12 ? cut.Shortage : Math.Max(cut.Shortage, tall / 4);
             tall = Math.Min(flow.ColumnLimit, tall + grown);
@@ -118,6 +131,28 @@ internal static class ColumnLayout
         flow.Columns = (cut.Used, width, gap);
         return default;
     }
+
+    // Between two breaks that the page asks for, the content has columns of its own: they are as high as the highest share of
+    // those runs, when the columns that are left go one by one to the run with the highest.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static float HighestShare(LayoutBox flow, int count, LayoutContext context)
+    {
+        float whole = flow.Height * 2 + 1;
+        List<float> runs = Paginator.CutColumns(flow, new PageStack(_ => whole), context).Runs;
+        var shares = new PriorityQueue<(float Run, int Parts), float>(runs.Count);
+        foreach (float run in runs)
+            shares.Enqueue((run, 1), -run);
+        context.Step(Math.Max(runs.Count, count));
+        for (int left = count - runs.Count; left > 0; left--)
+        {
+            (float run, int parts) = shares.Dequeue();
+            shares.Enqueue((run, parts + 1), -run / (parts + 1));
+        }
+        shares.TryPeek(out _, out float highest);
+        return new LayoutUnits(flow.Style).Whole(-highest);
+    }
+
+    internal static long BytesOf(int slices) => 64 + (long)slices * Unsafe.SizeOf<ColumnSlice>();
 
     // A box as a whole goes where its top is; one in several columns is cut. Boxes that are not placed yet keep to where they
     // would be in the flow.
@@ -136,7 +171,20 @@ internal static class ColumnLayout
             y = parent.OldY + box.Y,
             bottom = y + box.Height;
         int first = grid.At(y);
-        int last = Paginator.IsWhole(box) ? first : Math.Max(first, grid.At(bottom - 2 * Paginator.Slack));
+        // The space below a table's last row takes no column of its own.
+        float spacing = box.Table is { } table ? table.SpacingY : 0;
+        int last = Paginator.IsWhole(box) ? first : Math.Max(first, grid.At(bottom - spacing - 2 * Paginator.Slack));
+        if (last > first)
+        {
+            context.Step(last - first);
+            context.Budget.TakeLines(BytesOf(last - first + 1));
+            // Past what a layout may keep, a box goes on below its first column.
+            if (context.Budget.AreLinesCut)
+            {
+                context.Budget.TakeLines(-BytesOf(last - first + 1));
+                last = first;
+            }
+        }
         box.X = x + first * grid.Pitch - parent.X;
         if (first == last)
         {
@@ -145,7 +193,6 @@ internal static class ColumnLayout
         }
         box.Y = -parent.Y;
         var slices = new List<ColumnSlice>(last - first + 1);
-        context.Step(last - first);
         for (int i = first; i <= last; i++)
         {
             float top = y - i * grid.Height;

@@ -30,6 +30,9 @@ internal sealed class Paginator
     private readonly LayoutContext _context;
 
     // How far down something has been put that a page would not be left empty without.
+    // Whether a box has been met that a column may start with, but for the first of all.
+    private bool _isPastFirst;
+
     private float _placed;
 
     // Whether the pages are the columns of a box.
@@ -40,6 +43,11 @@ internal sealed class Paginator
 
     /// <summary>Whether something is cut, or parted, that should not be.</summary>
     internal bool IsForced { get; private set; }
+
+    /// <summary>
+    /// How high what stands between two breaks that are asked for is, with the margin below it; empty without such a break.
+    /// </summary>
+    internal List<float> Runs { get; } = [];
 
     /// <summary>How many pages have something on them.</summary>
     internal int Used { get; private set; } = 1;
@@ -74,7 +82,9 @@ internal sealed class Paginator
     internal static Paginator CutColumns(LayoutBox flow, PageStack pages, LayoutContext context)
     {
         var paginator = new Paginator(pages, context) { _isColumns = true };
-        paginator.FlowContent(flow, 0);
+        float extra = paginator.FlowContent(flow, 0);
+        if (paginator.Runs.Count > 0)
+            paginator.Runs.Add(flow.Height + extra - pages.TopOf(pages.PageAt(Math.Max(0, paginator._placed - Slack))));
         paginator.Used = pages.PageAt(Math.Max(0, paginator._placed - 2 * Slack)) + 1;
         return paginator;
     }
@@ -240,12 +250,18 @@ internal sealed class Paginator
     private float StartOf(List<LayoutBox> children, int from, int next, float y, float origin)
     {
         int page = _pages.PageAt(y);
+        // Nothing breaks before the first of the content: its column has to hold the margin above it.
+        _isPastFirst |= from > 0;
+        if (_isColumns && !_isPastFirst)
+            Miss(y + NeededBy(children, from, next, page), _pages.TopOf(1), isForced: true);
         Break before = from == 0 ? Break.None : Between(children, from);
         if (before >= Break.Page)
         {
             if (_placed <= Give)
                 return y;
             int target = _pages.PageAt(Math.Max(0, _placed - Give)) + 1;
+            if (_isColumns)
+                Runs.Add(_placed - _pages.TopOf(target - 1) + Math.Max(0, children[from - 1].Margin.Bottom));
             if (before != Break.Page && _pages.IsLeft(target) != (before == Break.Left))
                 target++;
             // What was put on pages from elsewhere, as beside this, may reach further.
@@ -256,7 +272,11 @@ internal sealed class Paginator
         if (_placed <= top + Give)
         {
             // Margins at a break take no room.
-            float margin = from == 0 ? 0 : Math.Max(children[from - 1].Margin.Bottom, children[from].Margin.Top);
+            float margin =
+                from == 0 ? 0
+                : children[from].Part is TablePart.Row or TablePart.RowGroup
+                    ? children[from].Y - children[from - 1].Y - children[from - 1].Height
+                : Math.Max(children[from - 1].Margin.Bottom, children[from].Margin.Top);
             return page == 0 || y <= top || margin <= 0 ? y : Math.Max(top, y - margin);
         }
 
@@ -323,7 +343,8 @@ internal sealed class Paginator
             if (lines[0].Block is { } block)
                 return lines[0].Top + NeededBy(block, room);
             int least = Lines(box, Orphans);
-            if (lines.Count < least + Lines(box, Widows))
+            // As Chrome does it, a column takes the first lines of a box that has too few for both.
+            if (lines.Count < least + (_isColumns ? 0 : Lines(box, Widows)))
                 least = lines.Count;
             float all = lines[least - 1].Top + lines[least - 1].Height;
             return all <= room ? all : lines[0].Top + lines[0].Height;
@@ -375,13 +396,18 @@ internal sealed class Paginator
             if (overflow > Give)
                 Miss(overflow, 0, isForced: !isCut);
             // A line that comes to lie at the top of a page has nothing cut, but may leave too few there.
-            if (isCut || (i > first && page > 0 && _placed <= _pages.TopOf(page) + Give))
+            bool isAtTop = !isCut && i > first && page > 0 && _placed <= _pages.TopOf(page) + Give;
+            if (isCut || isAtTop)
             {
                 int at = i;
                 if (line.Block is null && lines.Count - i < widows && lines.Count - widows - first >= orphans)
                     at = lines.Count - widows;
-                IsForced |=
-                    isCut && line.Block is null && (first == 0 && at < orphans || lines.Count - at < widows) && at > first;
+                if (line.Block is null && first == 0 && at < orphans && at > 0)
+                {
+                    IsForced = true;
+                    if (isAtTop)
+                        Miss(needed, 0);
+                }
                 float by = Math.Max(
                     0,
                     _pages.TopOf(isCut ? page + 1 : page) - (top + lines[at].Top + (at == i ? extra : shifts[at]))
@@ -467,8 +493,10 @@ internal sealed class Paginator
 
     // A line of pictures alone has room below them for letters that go under the baseline. A picture as high as the page would
     // have an empty page after it for that.
-    private static float ShownHeight(LineBox line)
+    private float ShownHeight(LineBox line)
     {
+        if (_isColumns)
+            return line.Height;
         float bottom = line.Top;
         foreach (LineFragment fragment in line.Fragments)
         {

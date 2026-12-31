@@ -1,3 +1,4 @@
+using Darkraise.Layout;
 using Darkraise.Layout.Painting;
 using Darkraise.Tests.Layout.Painting;
 
@@ -117,4 +118,49 @@ public sealed class ColumnLayoutTests
     )]
     public void Content_flows_from_column_to_column_as_in_Chrome(string html, string boxes) =>
         FuzzedLayoutTests.MatchesChrome(html, boxes);
+
+    [Theory]
+    [InlineData(
+        "<!doctype html><div style=\"columns:2;width:216px;line-height:20px\"><i>aaaaaa</i> <i>aaaaaa</i></div><div style=\"columns:2;width:216px;line-height:20px\"><i>aaaaaa</i> <i>aaaaaa</i> <i>aaaaaa</i></div>",
+        "8 8 784 80, 8 8 216 40, 8 10 96.02 16, 8 30 96.02 16, 8 48 216 40, 8 50 96.02 16, 8 70 96.02 16, 124 50 96.02 16"
+    )]
+    [InlineData(
+        "<!doctype html><div style=\"columns:2;width:216px;line-height:20px\"><div>1</div><div><i>aaaaaa</i> <i>aaaaaa</i> <i>aaaaaa</i></div></div><div style=\"columns:3;width:320px;line-height:20px\"><i>aaaaaa</i> <i>aaaaaa</i> <i>aaaaaa</i> <i>aaaaaa</i> <i>aaaaaa</i></div>",
+        "8 8 784 100, 8 8 216 60, 8 8 100 20, 8 8 216 60, 8 30 96.02 16, 8 50 96.02 16, 124 10 96.02 16, 8 68 320 40, 8 70 96.02 16, 8 90 96.02 16, 120 70 96.02 16, 120 90 96.02 16, 232 70 96.02 16"
+    )]
+    [InlineData(
+        "<!doctype html><div style=\"columns:2;width:216px\"><img width=50 height=60><img width=50 height=60><img width=50 height=60></div>",
+        "8 8 784 126, 8 8 216 126, 8 8 50 60, 58 8 50 60, 8 71 50 60"
+    )]
+    [InlineData(
+        "<!doctype html><div style=\"columns:2;width:216px\"><table><tr><td>a<tr><td>b<tr><td>c<tr><td>d</table></div>",
+        "8 8 784 41, 8 8 216 41, 8 8 138.02 41, 10 8 134.02 41, 10 10 18.02 18, 10 10 18.02 18, 10 30 18.02 18, 10 30 18.02 18, 126 8 18.02 18, 126 8 18.02 18, 126 28 18.02 18, 126 28 18.02 18"
+    )]
+    [InlineData(
+        "<!doctype html><div style=\"columns:3;width:320px\"><p>a</p><p style=\"break-before:column\">b</p><p>c</p><p>d</p><p>e</p><p style=\"break-before:column\">f</p></div>",
+        "8 8 784 144, 8 8 320 144, 8 24 96 16, 120 24 96 16, 120 56 96 16, 120 88 96 16, 120 120 96 16, 232 24 96 16"
+    )]
+    [InlineData(
+        "<!doctype html><div style=\"columns:2;width:216px\"><p>a</p><p style=\"break-before:column\">b</p><p style=\"break-before:column\">c</p><p style=\"break-before:column\">d</p></div>",
+        "8 8 784 48, 8 8 216 48, 8 24 100 16, 124 24 100 16, 240 24 100 16, 356 24 100 16"
+    )]
+    [InlineData(
+        "<!doctype html><div style=\"columns:3;width:320px\"><p>a</p><h2 style=\"column-span:all\">x</h2><p>b</p></div><div style=\"columns:3;width:320px\"><p>a</p></div><div style=\"columns:4;width:320px\"><div style=\"height:0\"></div><p style=\"margin:30px 0\">a</p></div><div style=\"columns:3;width:320px\"><div style=\"padding-top:20px\"><p>a</p></div></div>",
+        "8 8 784 230.81, 8 8 320 127.81, 8 24 96 16, 8 59.91 320 24, 8 119.81 96 16, 8 135.81 320 32, 8 151.81 96 16, 8 167.81 320 19, 8 167.81 68 0, 92 167.81 68 16, 8 186.81 320 52, 8 186.81 96 52, 8 222.81 96 16"
+    )]
+    public void Columns_are_as_high_as_in_Chrome(string html, string boxes) => FuzzedLayoutTests.MatchDocument(html, boxes);
+
+    // Every float is as high as the content, in columns of a pixel: a slice of each in all of them.
+    [Fact]
+    public void The_slices_of_boxes_in_columns_count()
+    {
+        string floats = string.Concat(Enumerable.Repeat("<i style='float:left;width:1px;height:20000px'></i>", 400));
+
+        DocumentLayout layout = LayoutBudgetTests.Lay(
+            $"<body><div style='columns:2;height:1px;column-fill:auto'>{floats}</div>",
+            part: 64
+        );
+
+        Assert.Contains(layout.Issues, issue => issue.Kind == LayoutIssueKind.LineSize);
+    }
 }
