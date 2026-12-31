@@ -129,6 +129,33 @@ public class PdfRenderTests
     }
 
     [Fact]
+    public void Triangles_over_each_other_are_work()
+    {
+        const int Triangles = 200;
+        byte[] file = PdfFiles.Show(
+            "/S sh",
+            "/Shading<</S 5 0 R>>",
+            PdfFiles.Stream(
+                "/ShadingType 4/ColorSpace/DeviceGray/BitsPerCoordinate 8/BitsPerComponent 8/BitsPerFlag 8/Decode[0 2000 0 2000 0 1]",
+                string.Concat(Enumerable.Repeat("\0\0\0\0" + "\0\xFF\0\0" + "\0\0\xFF\0", Triangles))
+            )
+        );
+
+        // The page has 480,000 pixels.
+        Render(120_000_000).Dispose();
+        Assert.Throws<ImageLimitExceededException>(() => Render(90_000_000));
+
+        PixelBuffer Render(long work)
+        {
+            using PdfDocument document = PdfDocument.Open(
+                file,
+                new PdfOpenOptions { Limits = new PdfLimits { MaxDrawingWork = work } }
+            );
+            return document.Pages[0].Render(null, TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
     public void Tiles_can_be_far_higher_than_the_page()
     {
         PixelBuffer picture = Draw(

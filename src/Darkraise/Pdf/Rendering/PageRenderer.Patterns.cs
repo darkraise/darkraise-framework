@@ -53,6 +53,8 @@ internal sealed partial class PageRenderer
         if (!bounds.IsEmpty)
         {
             _work.Charge(shading.Cost * bounds.Width * bounds.Height);
+            // The canvas has no matrix while a page is drawn.
+            _work.Charge(shading.Paint?.CountWork(Matrix3x2D.Identity, bounds) ?? 0);
             bool hasBackground = isPattern && shading.Background is not null,
                 isWhole = hasBackground && !_canvas.IsPlain;
             if (isWhole)
