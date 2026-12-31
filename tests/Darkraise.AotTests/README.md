@@ -4,7 +4,7 @@
 xUnit). It proves two things on every platform it runs on:
 
 - every programme module of core (`src/Darkraise/IO`, the codecs, the pixel module, the resampler, colour management
-  and the engine, plus `Text/Fonts`, `Settings`, `Configurations`, `Net/Http`, `Extensions`, `Business/Cqrs`,
+  and the engine, plus `Text/Fonts`, `Settings`, `Configurations`, `Net/Http`, `Llm`, `Extensions`, `Business/Cqrs`,
   `Business/Actions` and `Jobs`) works when trimmed and compiled ahead of time, with core rooted whole (`TrimmerRootAssembly`) and no trim or
   AOT warning; each checks class that serializes JSON has its own source-generated `JsonSerializerContext`, and a type
   that context does not list throws `NotSupportedException` natively and falls back to reflection under the JIT;
@@ -48,7 +48,7 @@ Each check also writes `start <Module> <Name>` on standard error before it runs,
 - A module's checks live in `Modules/<Name>Checks.cs`, a class whose `Register(List<Check>)` `CheckRegistry` calls.
   A check reads no repository file, opens no socket and touches the file system only through
   `CheckContext.CreateTempDirectory()` and `CheckContext.WriteFile`, which writes only below a directory the context
-  created. An `HttpClient` or `RestClient` in a check is built on a stub
+  created. An `HttpClient`, a `RestClient` or a client of `Llm` in a check is built on a stub
   `HttpMessageHandler` nested in its checks class. A check whose input is too large for a literal takes it from the
   assembly: `RawVendorChecks` has one camera file a decoder, embedded by the project from
   `conformance/raw-vendor-<part>`, so a build needs those Git LFS objects and a check fails when it was built from
@@ -80,7 +80,7 @@ The Linux job, on every push (`portable-tests.yml`, job `linux`, on `ubuntu-24.0
 
 ```bash
 dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/aot" -m:2
-"$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 442 --results test-results/aot/aot.trx
+"$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 455 --results test-results/aot/aot.trx
 ```
 
 The Linux job runs both builds on every push: the one above and the x86-64-v3 build of the table's first row, into

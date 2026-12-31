@@ -56,6 +56,8 @@ public sealed class CheckIsolationTests
     [InlineData("NetChecks", typeof(HttpClient), false)]
     [InlineData("ExtensionsChecks", typeof(System.Net.Http.Headers.MediaTypeHeaderValue), false)]
     [InlineData("NetChecks", typeof(System.Net.HttpStatusCode), false)]
+    [InlineData("LlmChecks", typeof(HttpMessageHandler), false)]
+    [InlineData("LlmChecks", typeof(SocketsHttpHandler), true)]
     [InlineData("NetChecks", typeof(SocketsHttpHandler), true)]
     [InlineData("ExtensionsChecks", typeof(HttpClientHandler), true)]
     [InlineData("IoChecks", typeof(HttpClient), true)]
@@ -105,7 +107,7 @@ public sealed class CheckIsolationTests
             return true;
         if (!(type.Namespace ?? "").StartsWith("System.Net", StringComparison.Ordinal))
             return false;
-        if (ownerType is not (nameof(NetChecks) or nameof(ExtensionsChecks)))
+        if (ownerType is not (nameof(NetChecks) or nameof(ExtensionsChecks) or nameof(LlmChecks)))
             return true;
         if (type == typeof(HttpClientHandler) || type == typeof(SocketsHttpHandler))
             return true;
