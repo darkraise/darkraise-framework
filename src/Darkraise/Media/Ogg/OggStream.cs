@@ -26,6 +26,7 @@ internal sealed class OggStream(uint serial, string codec, int headerCount)
     private long _preSkip;
     private (long Time, MediaTimeBase Unit) _begin = (0, MediaTimeBase.PerSecond(1));
     private long _untimed;
+    private bool _hasLostStart;
 
     // What the pages call the time at which the sound begins.
     private long _zero;
@@ -56,6 +57,9 @@ internal sealed class OggStream(uint serial, string codec, int headerCount)
     /// tells it. In what was recorded from a running stream that is not 0.
     /// </summary>
     internal long? First { get; private set; }
+
+    /// <summary>Whether the file has bytes before the next page that belong to no whole one.</summary>
+    internal bool IsBehindDamage { get; set; }
 
     /// <summary>Where the sound that was read ends.</summary>
     internal long End { get; private set; }
@@ -107,7 +111,11 @@ internal sealed class OggStream(uint serial, string codec, int headerCount)
         _isDone = page.IsLast;
         // Where a page is missing, what it had of a packet is too.
         if (_sequence is { } before && page.Sequence != before + 1)
+        {
             _partial = null;
+            _hasLostStart |= IsBehindDamage && First is null;
+        }
+
         _sequence = page.Sequence;
         // Of a packet whose start was not read the rest is left out.
         bool isLost = page.IsContinued && _partial is null;
@@ -190,12 +198,19 @@ internal sealed class OggStream(uint serial, string codec, int headerCount)
     {
         // Behind it are only times that cannot be.
         const long Latest = 1L << 56;
+        // As much sound as a few damaged pages have.
+        const int MostLostSeconds = 10;
         if (First is not null)
             return;
-        if (granule >= 0)
-            First = granule <= Latest ? Math.Max(granule - samples - _untimed, 0) : 0;
-        else
+        if (granule < 0)
+        {
             _untimed += samples;
+            return;
+        }
+
+        long begin = granule <= Latest ? Math.Max(granule - samples - _untimed, 0) : 0;
+        // Pages are also missing where a running stream was joined, but there nothing is damaged.
+        First = _hasLostStart && begin <= (long)MostLostSeconds * SampleRate ? 0 : begin;
     }
 
     private static bool IsFlacFrame(ReadOnlySpan<byte> packet) => !packet.IsEmpty && packet[0] == 0xFF;

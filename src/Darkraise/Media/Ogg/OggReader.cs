@@ -86,7 +86,7 @@ internal sealed class OggReader : MediaReader
         if (FindLastPage(source) is not { } last)
             return new OggReader(source, tracks, null, origin, null);
         int own = streams.FindIndex(stream => stream.Serial == last.Serial);
-        if (own >= 0 && IsOne(source, last))
+        if (own >= 0 && IsOne(source, last.Serial, last.Granule))
             return new OggReader(
                 source,
                 tracks,
@@ -98,25 +98,27 @@ internal sealed class OggReader : MediaReader
         return new OggReader(source, tracks, end, origin, links) { _stop = stop };
     }
 
-    /// <summary>
-    /// Finds what the pages of a stream in the first of the files call its time 0, in samples; that is 0 where they do not tell.
-    /// </summary>
-    internal static long FindBegin(IByteSource bytes, uint serial)
+    /// <summary>Finds how long a file plays, with all that stand behind each other in it; null where that is not known.</summary>
+    /// <param name="bytes">Its bytes.</param>
+    /// <param name="serial">The number of a stream in the first of them.</param>
+    /// <param name="last">What the last page with that number tells; null where none is near the end.</param>
+    internal static TimeSpan? FindDuration(IByteSource bytes, uint serial, long? last)
     {
         try
         {
-            (List<OggStream> streams, Origin origin) = ReadHeads(
-                new MediaSource(bytes, MediaLimits.Default),
-                0,
-                CancellationToken.None
-            );
-            return streams.Find(stream => stream.Serial == serial) is { } own
-                ? MediaTimeBase.Scale(origin.Time, origin.Unit, MediaTimeBase.PerSecond(own.SampleRate))
-                : 0;
+            var source = new MediaSource(bytes, MediaLimits.Default);
+            // Next to sound of a codec that is not known, the last page of the file does not tell enough.
+            if (
+                last is { } granule
+                && ReadHeads(source, 0, CancellationToken.None).Streams.Find(stream => stream.Serial == serial) is { } own
+                && IsOne(source, serial, granule)
+            )
+                return MediaTimeBase.PerSecond(own.SampleRate).ToTimeSpan(own.LengthAt(granule));
+            return Open(bytes, MediaLimits.Default, CancellationToken.None).Duration;
         }
         catch (FileFormatException)
         {
-            return 0;
+            return null;
         }
     }
 
@@ -341,8 +343,10 @@ internal sealed class OggReader : MediaReader
             MostPagesOfSound = 256;
         var streams = new List<OggStream>();
         var packets = new List<OggStream.Packet>();
-        long start = -1;
-        bool wasBody = false;
+        long start = -1,
+            end = 0;
+        bool wasBody = false,
+            isDamaged = false;
         int sound = 0;
         for (int i = 0; i < MostPages && sound < MostPagesOfSound && ReadPage(source, ref at, cancellationToken) is { } read; i++)
         {
@@ -351,6 +355,9 @@ internal sealed class OggReader : MediaReader
                 break;
             if (start < 0)
                 start = read.Page.Offset;
+            else
+                isDamaged |= read.Page.Offset != end;
+            end = read.Page.End;
             if (read.Page.IsFirst)
             {
                 CheckCount(streams.Count, source.Limits);
@@ -362,6 +369,7 @@ internal sealed class OggReader : MediaReader
             if (streams.Find(stream => stream.Serial == read.Page.Serial) is { First: null } own)
             {
                 bool wasReady = own.IsReady;
+                own.IsBehindDamage = isDamaged;
                 packets.Clear();
                 try
                 {
@@ -482,7 +490,7 @@ internal sealed class OggReader : MediaReader
     }
 
     // Files behind each other may have the same number, and then the pages tell by their times.
-    private static bool IsOne(MediaSource source, in OggPage last)
+    private static bool IsOne(MediaSource source, uint serial, long last)
     {
         const int Probes = 16,
             PartBytes = 1 << 16;
@@ -506,9 +514,9 @@ internal sealed class OggReader : MediaReader
                     return false;
                 wasBody |= !page.IsFirst;
                 done = from + at + 1;
-                if (page.Granule < 0 || page.Serial != last.Serial)
+                if (page.Granule < 0 || page.Serial != serial)
                     continue;
-                if (page.Granule < before || page.Granule > last.Granule)
+                if (page.Granule < before || page.Granule > last)
                     return false;
                 before = page.Granule;
             }
