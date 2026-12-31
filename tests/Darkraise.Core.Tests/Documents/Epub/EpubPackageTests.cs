@@ -124,17 +124,49 @@ public class EpubPackageTests
     }
 
     [Fact]
-    public void ReadItemRejectsReadsBeyondTheAggregateExpandedByteLimit()
+    public void An_open_book_can_be_read_any_number_of_times()
     {
         using var package = EpubPackage.Open(
             new MemoryStream(EpubPackageFixture.Create()),
             leaveOpen: false,
             new EpubPackageOptions(MaxExpandedBytes: 140_000)
         );
-        Assert.Equal(128 * 1024, package.ReadItem("OEBPS/large-image.bin").Length);
 
-        Assert.Throws<EpubParseException>(() => package.ReadItem("OEBPS/large-image.bin"));
-        Assert.Equal(140_000, package.ExpandedBytesRead);
+        for (int i = 1; i <= 3; i++)
+        {
+            Assert.Equal(128 * 1024, package.ReadItem("OEBPS/large-image.bin").Length);
+            Assert.Equal(i * 128 * 1024, package.ExpandedBytesRead);
+        }
+    }
+
+    [Fact]
+    public void An_opened_item_ends_where_the_archive_says_and_can_be_read_again()
+    {
+        byte[] content = [.. Enumerable.Range(0, 500).Select(one => (byte)one)];
+        byte[] bytes = EpubPackageFixture.Create(archive =>
+        {
+            using Stream entry = archive.CreateEntry("stored.bin", CompressionLevel.NoCompression).Open();
+            entry.Write(content);
+        });
+        using var package = EpubPackage.Open(new MemoryStream(bytes), leaveOpen: false);
+        using Stream stream = package.OpenItem("stored.bin");
+
+        Assert.Equal(content, Rest(stream));
+        Assert.Equal(-1, stream.ReadByte());
+        if (stream.CanSeek)
+        {
+            stream.Position = 100;
+            Assert.Equal(content[100..], Rest(stream));
+            stream.Seek(-1, SeekOrigin.End);
+            Assert.Equal(content[^1], stream.ReadByte());
+        }
+
+        static byte[] Rest(Stream stream)
+        {
+            var rest = new MemoryStream();
+            stream.CopyTo(rest);
+            return rest.ToArray();
+        }
     }
 
     [Fact]

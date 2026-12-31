@@ -103,9 +103,7 @@ public static class ZipArchiveExt
 
     public static string LoadText(this ZipArchive archive, string entryName)
     {
-        var data = archive.LoadBytes(entryName).TrimEncodingPreamble();
-        var str = Format.Constants.DefaultEncoding.GetString(data, 0, data.Length);
-        return str;
+        return XmlText.Decode(archive.LoadBytes(entryName));
     }
 
     public static XDocument LoadXml(this ZipArchive archive, string entryName)
@@ -121,27 +119,22 @@ public static class ZipArchiveExt
 
     public static XDocument LoadHtml(this ZipArchive archive, string entryName)
     {
-        var html = archive.LoadText(entryName);
-        return LoadXDocumentWithoutDtd(html, entryName);
+        // The reader of a text goes by its characters, whatever encoding its declaration names.
+        using var html = new StringReader(archive.LoadText(entryName));
+        return LoadXDocumentWithoutDtd(settings => XmlReader.Create(html, settings), entryName);
     }
 
-    /// <summary>
-    /// Loads the given xml into an XDocument without loading external DTD definitions (which seems to not work in some cases).
-    /// </summary>
-    private static XDocument LoadXDocumentWithoutDtd(string xml, string entryPath)
-    {
-        using var stream = new MemoryStream(Format.Constants.DefaultEncoding.GetBytes(xml));
-        return LoadXDocumentWithoutDtd(stream, entryPath);
-    }
+    private static XDocument LoadXDocumentWithoutDtd(Stream stream, string entryPath) =>
+        LoadXDocumentWithoutDtd(settings => XmlReader.Create(stream, settings), entryPath);
 
     /// <summary>
-    /// Loads the given stream into a XDocument without loading external DTD definitions (which seems to not work in some cases),
+    /// Loads what the given reader reads into a XDocument without loading external DTD definitions (which seems to not work in some cases),
     /// refusing an element nested deeper than <see cref="DepthLimitedXmlReader.MaxDepth"/> levels.
     /// </summary>
-    private static XDocument LoadXDocumentWithoutDtd(Stream stream, string entryPath)
+    private static XDocument LoadXDocumentWithoutDtd(Func<XmlReaderSettings, XmlReader> open, string entryPath)
     {
         var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore };
-        using var reader = new DepthLimitedXmlReader(XmlReader.Create(stream, settings), entryPath);
+        using var reader = new DepthLimitedXmlReader(open(settings), entryPath);
         return XDocument.Load(reader);
     }
 

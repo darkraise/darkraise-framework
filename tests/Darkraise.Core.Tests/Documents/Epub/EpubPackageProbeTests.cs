@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
 using Darkraise.Documents.Epub;
@@ -109,6 +110,43 @@ public sealed class EpubPackageProbeTests : IDisposable
         Assert.Equal(EpubPackageKind.Unknown, result.PackageKind);
         Assert.Equal(EpubPackageCompatibility.Unreadable, result.Compatibility);
         Assert.Contains(result.Diagnostics, finding => finding.Code == "WrapperEntryCountExceeded");
+    }
+
+    [Theory]
+    [InlineData(1, 3)]
+    [InlineData(2, 2)]
+    [InlineData(2, 3)]
+    public async Task ProbeAsync_reads_the_first_book_of_a_wrapper_with_at_most_the_configured_entries(int books, int limit)
+    {
+        var path =
+            books == 1
+                ? await EpubFixture.WriteWrappedAsync(_temporaryDirectory, "First title")
+                : await EpubFixture.WriteMultiEntryWrapperAsync(_temporaryDirectory);
+
+        var result = await new EpubPackageProbe(new EpubPackageProbeOptions { MaximumWrapperEntryCount = limit }).ProbeAsync(
+            path,
+            CancellationToken.None
+        );
+
+        Assert.Equal((EpubPackageKind.WrappedEpub, "First title"), (result.PackageKind, result.Metadata.Title));
+    }
+
+    [Fact]
+    public async Task ProbeAsync_takes_no_memory_for_what_a_wrapper_entry_claims()
+    {
+        const uint claimed = 3_000_000_000;
+        var path = await EpubFixture.WriteWrappedAsync(_temporaryDirectory, "Title");
+        var bytes = await File.ReadAllBytesAsync(path);
+        var header = bytes.AsSpan().LastIndexOf(new byte[] { 0x50, 0x4B, 0x01, 0x02 });
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(header + 24), claimed);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(22), claimed);
+        await File.WriteAllBytesAsync(path, bytes);
+        var options = new EpubPackageProbeOptions { MaximumWrapperUncompressedBytes = 4L * 1024 * 1024 * 1024 };
+
+        var result = await new EpubPackageProbe(options).ProbeAsync(path, CancellationToken.None);
+
+        Assert.Equal((EpubPackageKind.WrappedEpub, "Title"), (result.PackageKind, result.Metadata.Title));
+        Assert.Null(await new EpubPackageProbe(options).ReadCoverAsync(path, CancellationToken.None));
     }
 
     [Fact]
