@@ -129,7 +129,7 @@ public sealed class WebPageOrderTests
             page.Host.QuestionShown = null;
             for (int i = 0; i < 3; i++)
                 inner.Add(page.View.LoadAsync(new WebNavigation { Address = Site + "c" }));
-            page.Run("location.href = '/c'");
+            page.Run("alert('a'); confirm('c'); prompt('p'); location.href = '/c'");
             page.Settle();
             inner.Add(page.View.LoadAsync(page.Next));
         };
@@ -138,6 +138,7 @@ public sealed class WebPageOrderTests
         page.Settle();
 
         Assert.Equal(1, page.Host.LeavingQuestions);
+        Assert.Equal((0, 0, 0), (page.Host.Alerts.Count, page.Host.Confirms.Count, page.Host.Prompts.Count));
         Assert.Equal([true, true, true, true], inner.Select(one => one.IsCanceled));
         Assert.Equal((!mayLeave, mayLeave ? Site + "b" : Site + "a"), (load.IsCanceled, page.View.Address));
 

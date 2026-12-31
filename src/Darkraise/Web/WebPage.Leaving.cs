@@ -12,11 +12,11 @@ public sealed partial class WebPage
     private bool _isAsked;
 
     // Nobody is asked while a box is open: what a page or the host wants meanwhile is refused.
-    private bool Ask(Func<bool> question)
+    private T Ask<T>(Func<T> question, T refused)
     {
         WebPage root = Root;
         if (root._isAsked)
-            return false;
+            return refused;
         root._isAsked = true;
         try
         {
@@ -43,7 +43,7 @@ public sealed partial class WebPage
         if (navigation.Act?.MayLeave is { } said)
             return said;
         string address = Root._current?.Identity.Address ?? "";
-        bool mayLeave = Ask(() => _host.ConfirmLeave(address));
+        bool mayLeave = Ask(() => _host.ConfirmLeave(address), refused: false);
         if (navigation.Act is { } act)
             act.MayLeave = mayLeave;
         return mayLeave && !_disposed;
