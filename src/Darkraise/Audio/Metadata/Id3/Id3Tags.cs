@@ -32,7 +32,11 @@ internal sealed class Id3Tags
     private readonly long _soundEnd;
     private readonly byte[] _old = new byte[OldLength];
 
-    internal Id3Tags(TagSource source, long tagLength)
+    /// <summary>Reads the tags.</summary>
+    /// <param name="source">The file.</param>
+    /// <param name="tagLength">How long the tag at its start is, which is the one that is read and written; 0 without one.</param>
+    /// <param name="tagsEnd">Where all tags end that stand there in a row.</param>
+    internal Id3Tags(TagSource source, long tagLength, long tagsEnd)
     {
         _source = source;
         _soundStart = Math.Min(tagLength, source.Length);
@@ -40,7 +44,11 @@ internal sealed class Id3Tags
         _soundEnd = source.Length;
         if (source.Length - _soundStart >= OldLength && source.Peek(source.Length - OldLength, _old).StartsWith("TAG"u8))
             _soundEnd -= OldLength;
-        TimeSpan? duration = MpegFrames.Measure(source, _soundStart, _soundEnd - ApeLength());
+        long end = _soundEnd - ApeLength();
+        // A damaged tag may tell of more than it has.
+        TimeSpan? duration =
+            MpegFrames.Measure(source, tagsEnd, end)
+            ?? (tagsEnd > _soundStart ? MpegFrames.Measure(source, _soundStart, end) : null);
         if (duration is null)
             throw new UnsupportedFormatException("The file has no MPEG sound of layers I to III.");
         AudioTags tags = Read();
