@@ -270,4 +270,58 @@ public sealed class WebPageFrameTests
                 || issue.Message.Contains("their part of the time", StringComparison.Ordinal)
         );
     }
+
+    [Fact]
+    public void Stop_ends_the_loads_of_frames()
+    {
+        _network.Hold(FrameSites.Other);
+        using NetworkPage page = _network.OpenTop($"<iframe src='{FrameSites.Other}'></iframe>");
+        Assert.False(page.View.IsComplete);
+
+        page.View.StopLoading();
+        page.Rest();
+
+        Assert.True(page.View.IsComplete);
+        Assert.True(_network.Tokens[1].IsCancellationRequested);
+    }
+
+    [Fact]
+    public void Images_of_a_frame_are_decoded_and_painted_from_its_own_store()
+    {
+        byte[] png = Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+        );
+        _network.Give("https://other.test/a.png", "image/png", png);
+        using NetworkPage page = _network.OpenFrame("<img src=a.png>");
+
+        ImageItem image = page.Repaint().Items.OfType<ImageItem>().Single();
+
+        Assert.False(page.View.IsDecoding);
+        Assert.Equal((1, 1), (page.View.Images!.FrameOf(image)!.Width, page.View.Images.FrameOf(image)!.Height));
+    }
+
+    [Fact]
+    public void A_printed_page_has_what_its_frames_show()
+    {
+        using NetworkPage page = _network.OpenFrame("<p>Inside</p>");
+
+        DisplayList? printed = page.View.PaintPages(page.View.Layout!);
+
+        Assert.Contains(printed!.Items, item => item is TextRunItem { Text: "Inside" });
+    }
+
+    [Fact]
+    public void A_box_without_a_size_has_a_page_that_is_laid_out_once_it_has_one()
+    {
+        using NetworkPage page = _network.OpenFrame("<p>Inside</p>");
+
+        page.Run("f.style.display = 'none'");
+        page.Rest();
+        Assert.Equal("0 0", page.Frame().Eval("innerWidth + ' ' + innerHeight"));
+        Assert.DoesNotContain(page.Repaint().Items, item => item is TextRunItem);
+
+        page.Run("f.style.display = ''");
+        page.Rest();
+        Assert.Contains(page.Repaint().Items, item => item is TextRunItem { Text: "Inside" });
+    }
 }

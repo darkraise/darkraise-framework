@@ -24,8 +24,11 @@ public sealed partial class WebPage
 
     private readonly List<WebPage> _goneFrames = [];
 
-    /// <summary>Raised for a file that a frame's address gave, which the host saves or disposes.</summary>
-    internal event Action<WebLoadResult>? FileGiven;
+    /// <summary>
+    /// Raised for a file that an address in a frame gave after the user's click there: <see cref="WebLoadResult.Download"/> holds it,
+    /// and the listener saves or disposes it. Without a listener it is not read.
+    /// </summary>
+    public event Action<WebLoadResult>? FileGiven;
 
     /// <summary>Gets the page around this one's frame; null for the page of the window.</summary>
     internal WebPage? Parent => _place?.Owner;

@@ -49,7 +49,9 @@ public sealed partial class WebPage
     public void ShowEditedField()
     {
         CheckAccess();
-        if (_editorOpen is { } field)
+        if (FocusedFrame is { } frame)
+            frame.Page.ShowEditedField();
+        else if (_editorOpen is { } field)
             AskEditor(field);
     }
 

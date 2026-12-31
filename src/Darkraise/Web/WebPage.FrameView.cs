@@ -63,10 +63,16 @@ public sealed partial class WebPage
         bool changed = IsLive(page) && _layoutStopped is null && UpdateFrames(page);
         if (!IsLive(page) || _frame is not { } own || frame is null && !changed)
             return null;
+        return WithViews(page, own);
+    }
+
+    // What the frames show at the time, in the place of their boxes: of the page's view or its printed pages.
+    private DisplayList WithViews(Load page, DisplayList list)
+    {
         double pixels = _zoom * _deviceScale;
-        return own.Rewrite(item =>
+        return list.Rewrite(item =>
             item is not FrameItem box ? null
-            : page.FrameOf(box.Element) is { View.List: { } list } ? ItemsOf(box, list, pixels)
+            : page.FrameOf(box.Element) is { View.List: { } view } ? ItemsOf(box, view, pixels)
             : []
         );
     }
@@ -224,6 +230,9 @@ public sealed partial class WebPage
             return _host.Now;
         if (_layoutStopped is not null)
             return next;
+        // Frames that had their part of the time wait, whatever they have to do.
+        if (_framesDue is { } own)
+            return next <= own ? next : own;
         TimeSpan? due = null;
         foreach (PageFrame frame in page.Frames)
         {
@@ -233,8 +242,6 @@ public sealed partial class WebPage
             if (shown._current?.Images.NextFrameAt is { } image && !(due <= image))
                 due = image;
         }
-        if (_framesDue is { } own && !(due >= own))
-            due = own;
         return due is null || next <= due ? next : due;
     }
 
