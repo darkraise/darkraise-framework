@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
 
 namespace Darkraise.Imaging.Adjustments;
@@ -13,6 +14,11 @@ public enum HistogramScope
     Composite,
 }
 
+/// <summary>What to count. Transparent pixels, which show no colour, are never counted.</summary>
+/// <param name="Scope">The picture that is counted.</param>
+/// <param name="Node">The layer of <see cref="HistogramScope.LayerContent"/> or <see cref="HistogramScope.AdjustmentInput"/>.</param>
+/// <param name="RespectSelection">Counts only the pixels the active selection covers, wholly or in part; everything where nothing is selected.</param>
+/// <param name="ExactFullRes">False marks the result as a preview, <see cref="HistogramData.IsPreviewQuality"/>; every pixel is counted either way.</param>
 public sealed record HistogramRequest(HistogramScope Scope, LayerId? Node, bool RespectSelection, bool ExactFullRes);
 
 public sealed class HistogramData
@@ -42,7 +48,10 @@ public static class HistogramService
         using var pin = document.PinForComposite();
         var rev = pin.Revision;
         var canvasRect = new RectI(0, 0, rev.CanvasSize.Width, rev.CanvasSize.Height);
-        var bins = new HistogramBins();
+        var selection = request.RespectSelection && rev.Selection.Active is { IsActive: true } active ? active : null;
+        var bins = new HistogramBins(selection?.Mask);
+        if (selection is not null)
+            canvasRect = RectI.Intersect(canvasRect, selection.Bounds);
 
         switch (request.Scope)
         {
@@ -75,8 +84,17 @@ public static class HistogramService
         CancellationToken ct
     )
     {
-        using var lease = document.Composite.ReadCompositeRegion(rev, stamp, canvasRect, belowNode, 0, ct);
-        bins.Add(lease.Pixels, lease.Stride, canvasRect.Width, canvasRect.Height, rev.Format.Depth == PixelDepth.Unorm16);
+        // One row of tiles at a time: the whole composite in one piece would be as large as the picture.
+        const int T = TileFormat.TileSize;
+        for (int y = canvasRect.Y; y < canvasRect.Bottom; )
+        {
+            ct.ThrowIfCancellationRequested();
+            int bottom = Math.Min(canvasRect.Bottom, ((y / T) + 1) * T);
+            var band = new RectI(canvasRect.X, y, canvasRect.Width, bottom - y);
+            using var lease = document.Composite.ReadCompositeRegion(rev, stamp, band, belowNode, 0, ct);
+            bins.Add(lease.Pixels, lease.Stride, band, rev.Format.Depth == PixelDepth.Unorm16);
+            y = bottom;
+        }
     }
 
     // The below-node tap (AdjustmentInput/Composite) reads a synthesized composite region that is
@@ -115,9 +133,15 @@ public static class HistogramService
             if (tileOverlap.IsEmpty)
                 continue;
 
+            var onCanvas = new RectI(
+                tileOverlap.X + layer.Offset.X,
+                tileOverlap.Y + layer.Offset.Y,
+                tileOverlap.Width,
+                tileOverlap.Height
+            );
             if (surface.TryGetUniform(tile, out var uniform))
             {
-                bins.AddUniform(uniform, is16, tileOverlap.Width * tileOverlap.Height);
+                bins.AddUniform(uniform, is16, onCanvas);
                 continue;
             }
 
@@ -125,79 +149,78 @@ public static class HistogramService
             int innerX = tileOverlap.X - tileRect.X;
             int innerY = tileOverlap.Y - tileRect.Y;
             var rowStart = lease.Pixels[(innerY * tileStride + innerX * bpp)..];
-            bins.Add(rowStart, tileStride, tileOverlap.Width, tileOverlap.Height, is16);
+            bins.Add(rowStart, tileStride, onCanvas, is16);
         }
     }
 
     // Accumulates per-channel bins (top 8 bits of 16-bit sources) plus a Rec.601 fixed-point luma
     // (77/151/28 over 256 — the integer analogue of 0.299/0.587/0.114) without floating point,
     // matching the byte-level tap the composite/tile reads hand back.
-    private sealed class HistogramBins
+    // Pixels the selection leaves out, where there is one, and transparent ones are not counted.
+    private sealed class HistogramBins(MaskSurface? selection)
     {
+        private readonly byte[] _coverage = new byte[selection?.Size.Width ?? 0];
         private readonly int[] _red = new int[BinCount];
         private readonly int[] _green = new int[BinCount];
         private readonly int[] _blue = new int[BinCount];
         private readonly int[] _luma = new int[BinCount];
         private long _count;
 
-        public void Add(ReadOnlySpan<byte> pixels, int stride, int width, int height, bool is16)
+        // Empty without a selection, where everything counts.
+        private ReadOnlySpan<byte> CoverageOf(RectI area, int row)
         {
-            for (int y = 0; y < height; y++)
+            if (selection is null)
+                return default;
+            var coverage = _coverage.AsSpan(0, area.Width);
+            MaskReads.CopyRow(selection, area.X, area.Y + row, coverage);
+            return coverage;
+        }
+
+        // area is where the pixels lie on the canvas.
+        public void Add(ReadOnlySpan<byte> pixels, int stride, RectI area, bool is16)
+        {
+            for (int y = 0; y < area.Height; y++)
             {
                 var row = pixels.Slice(y * stride);
-                if (!is16)
+                var row16 = MemoryMarshal.Cast<byte, ushort>(row);
+                var coverage = CoverageOf(area, y);
+                for (int x = 0; x < area.Width; x++)
                 {
-                    for (int x = 0; x < width; x++)
+                    int o = x * 4;
+                    if (!coverage.IsEmpty && coverage[x] == 0)
+                        continue;
+                    if (is16)
                     {
-                        int o = x * 4;
-                        AddPixel(row[o], row[o + 1], row[o + 2]);
+                        if (row16[o + 3] != 0)
+                            AddPixels((byte)(row16[o] >> 8), (byte)(row16[o + 1] >> 8), (byte)(row16[o + 2] >> 8), 1);
                     }
-                }
-                else
-                {
-                    var row16 = MemoryMarshal.Cast<byte, ushort>(row);
-                    for (int x = 0; x < width; x++)
+                    else if (row[o + 3] != 0)
                     {
-                        int o = x * 4;
-                        AddPixel((byte)(row16[o] >> 8), (byte)(row16[o + 1] >> 8), (byte)(row16[o + 2] >> 8));
+                        AddPixels(row[o], row[o + 1], row[o + 2], 1);
                     }
                 }
             }
         }
 
-        public void AddUniform(ulong value, bool is16, int pixelCount)
+        public void AddUniform(ulong value, bool is16, RectI area)
         {
-            byte b,
-                g,
-                r;
-            if (!is16)
-            {
-                b = (byte)(value & 0xFF);
-                g = (byte)((value >> 8) & 0xFF);
-                r = (byte)((value >> 16) & 0xFF);
-            }
-            else
-            {
-                b = (byte)((value & 0xFFFF) >> 8);
-                g = (byte)(((value >> 16) & 0xFFFF) >> 8);
-                r = (byte)(((value >> 32) & 0xFFFF) >> 8);
-            }
-            int lum = (r * 77 + g * 151 + b * 28) >> 8;
-            _blue[b] += pixelCount;
-            _green[g] += pixelCount;
-            _red[r] += pixelCount;
-            _luma[lum] += pixelCount;
-            _count += pixelCount;
+            int bits = is16 ? 16 : 8;
+            if (value >> (3 * bits) == 0)
+                return;
+            int count = area.Width * area.Height;
+            for (int y = 0; y < area.Height && selection is not null; y++)
+                count -= CoverageOf(area, y).Count((byte)0);
+            AddPixels((byte)(value >> (bits - 8)), (byte)(value >> ((2 * bits) - 8)), (byte)(value >> ((3 * bits) - 8)), count);
         }
 
-        private void AddPixel(byte b, byte g, byte r)
+        private void AddPixels(byte b, byte g, byte r, int count)
         {
             int lum = (r * 77 + g * 151 + b * 28) >> 8;
-            _blue[b]++;
-            _green[g]++;
-            _red[r]++;
-            _luma[lum]++;
-            _count++;
+            _blue[b] += count;
+            _green[g] += count;
+            _red[r] += count;
+            _luma[lum] += count;
+            _count += count;
         }
 
         public HistogramData ToHistogramData(bool isPreviewQuality) =>
