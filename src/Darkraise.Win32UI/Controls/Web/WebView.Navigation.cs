@@ -221,6 +221,9 @@ public sealed partial class WebView
 
     internal bool IsLedByPage => _isLedByPage;
 
+    // Whether the user is there for what the page asks.
+    internal bool IsSeen => MessageCaption is { } caption ? caption() is not null : IsVisibleInTree;
+
     // Whether a listener took a file that the page made.
     internal bool Offer(WebFileDownload file)
     {
@@ -265,18 +268,17 @@ internal sealed class ShownPageHost(WebView view, IWebHost host) : IWebHost
 
     public void ShowAlert(string message)
     {
-        if (view.IsVisibleInTree)
+        if (view.IsSeen)
             host.ShowAlert(message);
     }
 
-    public bool ShowConfirm(string message) => view.IsVisibleInTree && host.ShowConfirm(message);
+    public bool ShowConfirm(string message) => view.IsSeen && host.ShowConfirm(message);
 
-    public string? ShowPrompt(string message, string defaultText) =>
-        view.IsVisibleInTree ? host.ShowPrompt(message, defaultText) : null;
+    public string? ShowPrompt(string message, string defaultText) => view.IsSeen ? host.ShowPrompt(message, defaultText) : null;
 
-    public bool ConfirmResend(string address) => (view.IsVisibleInTree || !view.IsLedByPage) && host.ConfirmResend(address);
+    public bool ConfirmResend(string address) => (view.IsSeen || !view.IsLedByPage) && host.ConfirmResend(address);
 
-    public bool SaveFile(WebFileDownload file) => view.Offer(file) || !view.IsVisibleInTree || host.SaveFile(file);
+    public bool SaveFile(WebFileDownload file) => view.Offer(file) || !view.IsSeen || host.SaveFile(file);
 }
 
 /// <summary>A file that a <see cref="WebView"/> was led to, with the server's open answer.</summary>

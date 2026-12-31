@@ -273,11 +273,12 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
     public string? HoveredLink { get; private set; }
 
     /// <summary>
-    /// Gets or sets what gives the caption over a message, a question or a prompt of the page's script, asked for each of them; null
-    /// for "Message from the page". A host that shows more than one site names the page's there. A view that is not visible, itself
-    /// or what holds it, shows none of them: the script goes on as after a cancel.
+    /// Gets or sets what gives the caption over a message, a question or a prompt of the page's script, asked for each of them. A
+    /// host that shows more than one site names the page's there, and gives null while the user does not see the page: nothing is
+    /// shown then, and the script goes on as after a cancel. Without it the caption is "Message from the page", and a view that is
+    /// hidden, itself or with what holds it, shows none.
     /// </summary>
-    public Func<string>? MessageCaption { get; set; }
+    public Func<string?>? MessageCaption { get; set; }
 
     /// <summary>Gets the selected text, with a line break between blocks; empty when nothing is selected.</summary>
     public string SelectedText => _page?.SelectedText ?? "";

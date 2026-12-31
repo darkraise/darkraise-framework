@@ -359,6 +359,17 @@ public sealed class WebViewNavigationTests : IDisposable
         web.View.Visible = true;
         Go(web, To("/ask"));
         Assert.Equal(("true q", 1), (web.View.Title, web.Host.Alerts.Count));
+
+        // A host that words the caption knows whether the user is there.
+        string? caption = "Message from site.test";
+        web.View.MessageCaption = () => caption;
+        web.View.Visible = false;
+        Go(web, To("/ask"));
+        Assert.Equal(("true q", 2), (web.View.Title, web.Host.Alerts.Count));
+        caption = null;
+        web.View.Visible = true;
+        Go(web, To("/ask"));
+        Assert.Equal(("false null", 2), (web.View.Title, web.Host.Alerts.Count));
     }
 
     [Fact]
