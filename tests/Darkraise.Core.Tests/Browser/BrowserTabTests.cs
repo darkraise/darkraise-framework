@@ -206,4 +206,16 @@ public sealed class BrowserTabTests
         tab.ShowStopped();
         Assert.Equal((4, TabIcon.Site, true), (changes, tab.Icon, tab.HasStoppedUpdating));
     }
+
+    [Fact]
+    public void Titles_and_addresses_of_any_size_are_one_short_line()
+    {
+        BrowserTab tab = Loaded(
+            "http://a.example/" + new string('x', 70_000),
+            new string(' ', 1000) + "A\r\n" + new string('b', 1 << 20)
+        );
+
+        Assert.Equal("A " + new string('b', 510) + "…", tab.Title);
+        Assert.Equal(("http://a.example/" + new string('x', 495) + "…", SecurityMark.NotSecure), (tab.BarText, tab.Security));
+    }
 }

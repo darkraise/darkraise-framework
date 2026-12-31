@@ -19,11 +19,17 @@ public enum DownloadState
 /// <summary>A download as the list shows it. Its properties change on the window's thread, before <see cref="Downloads.ItemChanged"/>.</summary>
 public sealed class DownloadItem
 {
-    /// <summary>Gets the address the file came from, after the redirects.</summary>
+    /// <summary>Gets what tells the download from others in the file of the list.</summary>
+    internal string Id { get; init; } = Guid.NewGuid().ToString("N");
+
+    /// <summary>Gets the address the file came from, after the redirects, without a user name and a password.</summary>
     public required string Address { get; init; }
 
-    /// <summary>Gets the full path of the file, which is there once the download has finished.</summary>
-    public required string Path { get; init; }
+    /// <summary>
+    /// Gets the full path of the file, which is there once the download has finished. It is another one then when a file has taken
+    /// the name in the meantime.
+    /// </summary>
+    public string Path { get; internal set; } = "";
 
     /// <summary>Gets the file's name; <see cref="DisplayText.Line"/> before it is shown.</summary>
     public string Name => System.IO.Path.GetFileName(Path);
@@ -61,5 +67,5 @@ public sealed class DownloadItem
     /// Gets whether Windows can run the file or do what it says when it is opened: a program, a script, an installer, a shortcut, a
     /// disk image. The window asks before it opens one.
     /// </summary>
-    public bool IsProgram => throw new NotImplementedException();
+    public bool IsProgram => FileNames.IsProgram(Name);
 }

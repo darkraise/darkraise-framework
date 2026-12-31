@@ -2,7 +2,7 @@ namespace Darkraise.Browser.Model;
 
 /// <summary>
 /// The user's profile: small files by name, such as <c>bookmarks.json</c>. Members may be called from any thread, for one file
-/// by one thread at a time.
+/// by one thread at a time. Another browser of the same user may use the same profile.
 /// </summary>
 public interface IProfileFolder
 {
@@ -27,4 +27,11 @@ public interface IProfileFolder
     /// <summary>Deletes a file and the one set aside, if they are there.</summary>
     /// <param name="name">Its name.</param>
     void Delete(string name);
+
+    /// <summary>Takes a lock that one holder has at a time, among all browsers that use the profile. It ends with its holder's process.</summary>
+    /// <param name="name">The lock's name.</param>
+    /// <returns>The lock, to be disposed; null when somebody has it.</returns>
+    /// <exception cref="IOException">The profile takes no lock.</exception>
+    /// <exception cref="UnauthorizedAccessException">The profile takes no lock.</exception>
+    IDisposable? TryLock(string name);
 }
