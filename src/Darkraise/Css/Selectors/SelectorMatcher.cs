@@ -30,7 +30,7 @@ internal static class SelectorMatcher
     private static int t_listDepth;
 
     [ThreadStatic]
-    private static Dictionary<(ComplexSelector[] List, HtmlElement Element), bool>? t_known;
+    private static ListMemo? t_known;
 
     // Whether the element matches one selector of an argument list (:is(), :where(), :not(), &, of).
     internal static bool MatchesAny(
@@ -70,18 +70,13 @@ internal static class SelectorMatcher
     private static bool TryRecall(ComplexSelector[] list, HtmlElement element, out bool known)
     {
         known = false;
-        return t_listDepth > 0 && t_known is not null && t_known.TryGetValue((list, element), out known);
+        return t_listDepth > 0 && t_known is not null && t_known.TryGet(list, element, out known);
     }
 
     private static void Leave()
     {
-        if (--t_listDepth != 0 || t_known is not { Count: > 0 } known)
-            return;
-        // Clear() costs the whole capacity: a table grown by one large evaluation is dropped, not kept for the next.
-        if (known.Count > 256)
-            t_known = null;
-        else
-            known.Clear();
+        if (--t_listDepth == 0)
+            t_known?.Clear();
     }
 
     // What an entry of the memo takes, about.
@@ -92,7 +87,7 @@ internal static class SelectorMatcher
         if (t_listDepth == 0)
             return;
         context.Meter?.Allocate(KnownBytes);
-        (t_known ??= [])[(list, element)] = result;
+        (t_known ??= new ListMemo()).Set(list, element, result);
     }
 
     private static Result Match(
@@ -143,23 +138,36 @@ internal static class SelectorMatcher
         }
     }
 
-    // :has(): some element the relative selector reaches from the anchor matches it.
+    // :has(): some element the relative selector reaches from the anchor matches it. An engine that follows its document keeps
+    // the answers, and asks for those a change may have turned (Ask).
     internal static bool HasRelative(ComplexSelector[] selectors, HtmlElement anchor, SelectorContext context)
     {
+        if (context.HasAnswers is { } answers)
+        {
+            if (answers.Find(selectors, anchor) is { } answer)
+                return answer.Holds;
+            bool holds = Ask(selectors, anchor, context);
+            answers.Keep(selectors, anchor, holds);
+            return holds;
+        }
         if (TryRecall(selectors, anchor, out bool known))
             return known;
-        bool result;
+        bool result = Ask(selectors, anchor, context);
+        Remember(selectors, anchor, context, result);
+        return result;
+    }
+
+    internal static bool Ask(ComplexSelector[] selectors, HtmlElement anchor, SelectorContext context)
+    {
         t_listDepth++;
         try
         {
-            result = HasRelativeOnce(selectors, anchor, context);
+            return HasRelativeOnce(selectors, anchor, context);
         }
         finally
         {
             Leave();
         }
-        Remember(selectors, anchor, context, result);
-        return result;
     }
 
     private static bool HasRelativeOnce(ComplexSelector[] selectors, HtmlElement anchor, SelectorContext context)
@@ -170,6 +178,13 @@ internal static class SelectorMatcher
             foreach (Combinator combinator in selector.Combinators)
                 reachesDown |= combinator is Combinator.Descendant or Combinator.Child;
 
+            if (selector.Combinators is [Combinator.Child])
+            {
+                foreach (HtmlElement child in context.ChildrenOf(anchor))
+                    if (Matches(selector, child, context, anchor))
+                        return true;
+                continue;
+            }
             if (selector.Combinators[0] is Combinator.Descendant or Combinator.Child)
             {
                 foreach (HtmlElement candidate in context.DescendantsOf(anchor))

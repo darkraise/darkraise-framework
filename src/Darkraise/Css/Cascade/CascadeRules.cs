@@ -77,9 +77,6 @@ internal sealed class CascadeRule(
 {
     internal ComplexSelector Selector { get; } = selector;
 
-    // The selector as a one-item list, so its nested argument lists share the matcher's per-element memo.
-    internal ComplexSelector[] AsList { get; } = [selector];
-
     internal CssSpecificity Specificity { get; } = selector.Specificity;
 
     // Position in the cascade: sheets in order, rules in tree order.
@@ -279,17 +276,8 @@ internal sealed class CascadeRuleSet
 
     internal int RuleCount { get; private set; }
 
-    // A :has() anywhere: any mutation may change any element's match (D3).
-    internal bool UsesHas { get; private set; }
-
-    // A sibling combinator or an nth-child() of list: an attribute change reaches the element's siblings.
-    internal bool UsesSiblings { get; private set; }
-
-    // The attribute names the selectors read: a change to any other attribute (data-*, aria-*) restyles nothing.
-    internal HashSet<string> AttributeNames { get; } = new(StringComparer.OrdinalIgnoreCase);
-
-    // The ids, classes and pointer states the selectors read.
-    internal SelectorSubjects Subjects { get; } = new();
+    // What the selectors read, and which elements a change of it reaches.
+    internal SelectorFeatures Features { get; } = new();
 
     // The conditions of the @container rules.
     internal List<ContainerCondition> ContainerConditions { get; } = [];
@@ -364,7 +352,7 @@ internal sealed class CascadeRuleSet
     {
         var rule = new CascadeRule(selector, order, origin, layer, block, container);
         RuleCount++;
-        Inspect(selector);
+        Features.Add(selector);
         if (selector.PseudoElement != CssPseudoElement.None)
         {
             IndexOf(_pseudo, selector.PseudoElement).Add(rule);
@@ -380,40 +368,6 @@ internal sealed class CascadeRuleSet
         if (!indexes.TryGetValue(pseudo, out RuleIndex? index))
             indexes[pseudo] = index = new RuleIndex();
         return index;
-    }
-
-    private void Inspect(ComplexSelector selector)
-    {
-        foreach (Combinator combinator in selector.Combinators)
-            UsesSiblings |= combinator is Combinator.NextSibling or Combinator.SubsequentSibling;
-        foreach (SimpleSelector[] compound in selector.Compounds)
-        {
-            Subjects.Add(compound);
-            foreach (SimpleSelector simple in compound)
-                switch (simple)
-                {
-                    case AttributeSelector attribute:
-                        AttributeNames.Add(attribute.Name);
-                        break;
-                    case PseudoClassSelector pseudo:
-                        AttributeNames.UnionWith(FormStates.AttributesOf(pseudo.Kind));
-                        break;
-                    case LogicalSelector logical:
-                        UsesHas |= logical.Kind == LogicalKind.Has;
-                        foreach (ComplexSelector inner in logical.Selectors)
-                            Inspect(inner);
-                        break;
-                    case NthSelector nth when nth.Of is { } of:
-                        UsesSiblings = true;
-                        foreach (ComplexSelector inner in of)
-                            Inspect(inner);
-                        break;
-                    case NestingSelector { Parent: { } parent }:
-                        foreach (ComplexSelector inner in parent)
-                            Inspect(inner);
-                        break;
-                }
-        }
     }
 
     // The imports of one build: how many were followed, and each file parsed once.

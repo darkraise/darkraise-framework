@@ -454,7 +454,7 @@ public sealed class CssCascadeEngineTests
     }
 
     [Fact]
-    public void A_has_rule_restyles_the_whole_document_on_any_mutation()
+    public void A_has_rule_restyles_the_elements_whose_answer_turned()
     {
         (HtmlDocument document, StyleEngine engine) = Load(
             "<style>div:has(.flag) { color: red }</style><div id=a><p id=p></p></div><div id=b></div>"
@@ -462,7 +462,7 @@ public sealed class CssCascadeEngineTests
         Assert.Equal("rgb(0, 0, 0)", Value(engine, document, "a", "color"));
         document.GetElementById("p")!.SetAttribute("class", "flag");
         engine.Update();
-        Assert.Equal(document.DescendantElements().Count(), engine.RestyledCount);
+        Assert.Equal(2, engine.RestyledCount);
         Assert.Equal("rgb(255, 0, 0)", Value(engine, document, "a", "color"));
     }
 
@@ -487,7 +487,7 @@ public sealed class CssCascadeEngineTests
     [InlineData("[data-a]:hover, #other:hover { color: red }", 0)]
     [InlineData(".card:active { color: red }", 0)]
     [InlineData(".card:hover { color: red }", 2)]
-    [InlineData("b:not(:hover) { color: red }", 6)]
+    [InlineData("b:not(:hover) { color: red }", 1)]
     [InlineData("div.card { &:hover { color: red } }", 2)]
     [InlineData("b:hover { color: red }", 1)]
     public void Only_an_element_whose_state_a_rule_reads_is_restyled(string css, int restyled)

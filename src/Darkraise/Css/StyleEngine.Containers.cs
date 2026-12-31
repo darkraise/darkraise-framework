@@ -101,7 +101,7 @@ public sealed partial class StyleEngine
             container.Size = size;
             _containerSizes++;
             if (answers)
-                _dirty.Add(element);
+                _forced.Add(element);
             differ |= answers;
         }
         return differ;

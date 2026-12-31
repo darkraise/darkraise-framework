@@ -1,0 +1,388 @@
+using System.Runtime.InteropServices;
+using Darkraise.Css.Cascade;
+using Darkraise.Css.Selectors;
+using Darkraise.Css.Values;
+using Darkraise.Text.Html.Core;
+
+namespace Darkraise.Css;
+
+// What a change makes be styled again. While the document changes, only what changed is noted; the next restyle finds the
+// elements whose rules it can turn, by the names the selectors read (SelectorFeatures) and the answers :has() gave before.
+// Each is styled by itself, and what is inside it follows where something it inherits changed.
+public sealed partial class StyleEngine
+{
+    // Past it, all the answers a list of :has() gave are asked for again rather than those around each changed element.
+    private const int MaxChangedPerList = 512;
+
+    // Elements to style again with all that is inside them, whatever they inherit.
+    private readonly HashSet<HtmlElement> _forced = new(ReferenceEqualityComparer.Instance);
+
+    // Elements inside which those that match one of the compounds are to be styled again.
+    private readonly Dictionary<HtmlElement, HashSet<SimpleSelector[]>> _searched = new(ReferenceEqualityComparer.Instance);
+
+    // Elements some child of which came or went.
+    private readonly HashSet<HtmlElement> _regrouped = new(ReferenceEqualityComparer.Instance);
+
+    // For each :has() a change may have turned, the elements at which it was; null for anywhere.
+    private readonly Dictionary<HasList, HashSet<HtmlElement>?> _asked = new(ReferenceEqualityComparer.Instance);
+
+    private readonly HasAnswers _hasAnswers = new();
+    private readonly List<ReachSet> _reached = [];
+    private readonly HashSet<Reach> _reaches = [];
+    private readonly HashSet<HasList> _lists = new(ReferenceEqualityComparer.Instance);
+
+    // What the next restyle makes anew stands already, whatever else changes.
+    private bool IsAllDirty => _allDirty || _sheetsDirty || _rules is null;
+
+    private bool HasChanges =>
+        _dirty.Count > 0 || _forced.Count > 0 || _searched.Count > 0 || _regrouped.Count > 0 || _asked.Count > 0;
+
+    private void ForgetChanges()
+    {
+        _dirty.Clear();
+        _forced.Clear();
+        _searched.Clear();
+        _regrouped.Clear();
+        _asked.Clear();
+    }
+
+    // A change of something no selector's name tells: the element and its siblings, where one reads those, with all inside.
+    private void MarkDirty(HtmlElement element)
+    {
+        if (IsAllDirty)
+            return;
+        SelectorFeatures features = _rules!.Features;
+        _forced.Add(features.UsesSiblings && element.ParentElement is { } parent ? parent : element);
+        foreach (HasList list in features.HasOfStates)
+            Ask(list, element);
+    }
+
+    private void MarkIfRead(HtmlElement element, PointerStates state)
+    {
+        if (IsAllDirty)
+            return;
+        SelectorFeatures features = _rules!.Features;
+        if (features.ReadsAnywhere(state))
+        {
+            MarkDirty(element);
+            return;
+        }
+        foreach ((Reach reach, HasList? list) in features.OfState(element, state, Context))
+            if (list is null)
+                Mark(element, reach);
+            else
+                Ask(list, element);
+    }
+
+    private void Mark(HtmlElement element, ReachSet reach)
+    {
+        if (reach.Self)
+            _dirty.Add(element);
+        if (reach.AllBelow)
+            _forced.Add(element);
+        else if (reach.Below.Count > 0)
+            Search(element, reach.Below);
+        if (reach.AllAround)
+            _forced.Add(element.ParentElement ?? element);
+        else if (reach.Around.Count > 0)
+            Search(element.ParentElement ?? element, reach.Around);
+        foreach (HasList list in reach.Has)
+            Ask(list, element);
+    }
+
+    private void Mark(HtmlElement element, Reach reach)
+    {
+        if (reach.Kind == ReachKind.Self)
+        {
+            _dirty.Add(element);
+            return;
+        }
+        HtmlElement root = reach.Kind == ReachKind.Around && element.ParentElement is { } parent ? parent : element;
+        if (SelectorSubject.IsTelling(reach.Subject))
+            Search(root, [reach.Subject]);
+        else
+            _forced.Add(root);
+    }
+
+    private void Search(HtmlElement root, IReadOnlyCollection<SimpleSelector[]> subjects)
+    {
+        ref HashSet<SimpleSelector[]>? known = ref CollectionsMarshal.GetValueRefOrAddDefault(_searched, root, out _);
+        known ??= new(ReferenceEqualityComparer.Instance);
+        known.UnionWith(subjects);
+        if (known.Count <= ReachSet.MaxSubjects)
+            return;
+        _searched.Remove(root);
+        _forced.Add(root);
+    }
+
+    private void Ask(HasList list, HtmlElement at)
+    {
+        ref HashSet<HtmlElement>? places = ref CollectionsMarshal.GetValueRefOrAddDefault(_asked, list, out bool isKnown);
+        if (isKnown && places is null)
+            return;
+        if (list.ReachesOut || places?.Count >= MaxChangedPerList)
+        {
+            places = null;
+            return;
+        }
+        (places ??= new(ReferenceEqualityComparer.Instance)).Add(at);
+    }
+
+    // A node came or went: a style of its own is made where it has none.
+    private void MarkRegrouped(HtmlElement parent, HtmlNode child, bool came)
+    {
+        if (IsAllDirty)
+            return;
+        SelectorFeatures features = _rules!.Features;
+        if (child is not HtmlElement element)
+        {
+            MarkText(parent);
+            return;
+        }
+        if (came)
+            _dirty.Add(element);
+        if (!features.OfSiblings.IsEmpty)
+            _regrouped.Add(parent);
+        MarkEmpty(parent);
+        foreach (HasList list in features.HasOfSiblings)
+            Ask(list, parent);
+        if (features.HasSubjects.IsEmpty)
+            return;
+        _lists.Clear();
+        features.HasSubjects.Collect(element, Context, _lists);
+        foreach (HtmlElement inside in Context.DescendantsOf(element))
+            features.HasSubjects.Collect(inside, Context, _lists);
+        foreach (HasList list in _lists)
+            Ask(list, parent);
+    }
+
+    // Text decides only whether an element is empty.
+    private void MarkText(HtmlElement parent)
+    {
+        if (IsAllDirty)
+            return;
+        MarkEmpty(parent);
+        foreach (HasList list in _rules!.Features.HasOfText)
+            Ask(list, parent);
+    }
+
+    private void MarkEmpty(HtmlElement parent)
+    {
+        SubjectIndex<Reach> index = _rules!.Features.OfEmpty;
+        if (index.IsEmpty)
+            return;
+        _reaches.Clear();
+        index.Collect(parent, Context, _reaches);
+        foreach (Reach reach in _reaches)
+            Mark(parent, reach);
+    }
+
+    private void MarkAttribute(HtmlElement element, string name, string? before, string? after)
+    {
+        if (IsAllDirty)
+            return;
+        SelectorFeatures features = _rules!.Features;
+        if (features.IsState(name) || StateAttributes.Contains(name))
+            MarkDirty(element);
+        else if (HintAttributes.Contains(name))
+            _dirty.Add(element);
+        if (features.OfAttribute(name) is { } reach)
+            Mark(element, reach);
+        if (name.Equals("class", StringComparison.OrdinalIgnoreCase))
+        {
+            _reached.Clear();
+            features.CollectClasses(before, after, _reached);
+            foreach (ReachSet set in _reached)
+                Mark(element, set);
+        }
+        else if (name.Equals("id", StringComparison.OrdinalIgnoreCase))
+        {
+            if (features.OfId(before) is { } old)
+                Mark(element, old);
+            if (features.OfId(after) is { } now)
+                Mark(element, now);
+        }
+    }
+
+    // Finds the elements to style again for what was noted; asking the same twice is no harm when a meter ends it.
+    private void FindChanged()
+    {
+        SelectorFeatures features = _rules!.Features;
+        foreach (HtmlElement parent in _regrouped)
+        {
+            if (_forced.Contains(parent))
+                continue;
+            foreach (HtmlElement child in Context.ChildrenOf(parent))
+            {
+                _reaches.Clear();
+                features.OfSiblings.Collect(child, Context, _reaches);
+                foreach (Reach reach in _reaches)
+                    Mark(child, reach);
+            }
+        }
+        foreach ((HasList list, HashSet<HtmlElement>? places) in _asked)
+        {
+            if (_hasAnswers.IsCut)
+            {
+                _allDirty = true;
+                return;
+            }
+            if (places is null)
+                foreach (HtmlElement element in _hasAnswers.Elements)
+                    AskAgain(list, element);
+            else
+                AskAround(list, places);
+        }
+        foreach ((HtmlElement root, HashSet<SimpleSelector[]> subjects) in _searched)
+        {
+            if (_forced.Contains(root))
+                continue;
+            foreach (HtmlElement element in Context.DescendantsOf(root))
+            {
+                Context.Meter?.Step(subjects.Count);
+                foreach (SimpleSelector[] subject in subjects)
+                    if (SelectorSubject.MayMatch(subject, element, Context))
+                    {
+                        _dirty.Add(element);
+                        break;
+                    }
+            }
+        }
+    }
+
+    // An answer can only have turned for the elements around a changed one, and for those before them where an argument
+    // starts at a sibling.
+    private void AskAround(HasList list, HashSet<HtmlElement> places)
+    {
+        var asked = new HashSet<HtmlElement>(ReferenceEqualityComparer.Instance);
+        foreach (HtmlElement place in places)
+        {
+            // A child of it may be the one that came or went.
+            if (list.LeadsToSiblings)
+                foreach (HtmlElement child in Context.ChildrenOf(place))
+                    if (asked.Add(child))
+                        AskAgain(list, child);
+            for (HtmlElement? element = place; element is not null && asked.Add(element); element = element.ParentElement)
+            {
+                Context.Meter?.Step(1);
+                AskAgain(list, element);
+                if (list.LeadsToSiblings)
+                    for (HtmlElement? e = Context.PreviousOf(element); e is not null; e = Context.PreviousOf(e))
+                        AskAgain(list, e);
+            }
+        }
+    }
+
+    private void AskAgain(HasList list, HtmlElement element)
+    {
+        if (_hasAnswers.Find(list.Selectors, element) is not { } answer)
+            return;
+        bool holds = SelectorMatcher.Ask(list.Selectors, element, Context);
+        if (holds == answer.Holds)
+            return;
+        Mark(element, list.Reach);
+        answer.Holds = holds;
+    }
+
+    // The elements around those to style again: a restyle goes down through them alone.
+    private HashSet<HtmlElement> AroundChanged()
+    {
+        var around = new HashSet<HtmlElement>(ReferenceEqualityComparer.Instance);
+        void Add(HashSet<HtmlElement> elements)
+        {
+            foreach (HtmlElement element in elements)
+                for (HtmlElement? e = element.ParentElement; e is not null && around.Add(e); e = e.ParentElement)
+                    Context.Meter?.Step(1);
+        }
+        Add(_dirty);
+        Add(_forced);
+        Add(_moved);
+        return around;
+    }
+
+    // Whether what is inside an element can tell its new style from its old one.
+    private bool PassesOn(ComputedStyle before, ComputedStyle after)
+    {
+        if (ReferenceEquals(before, after))
+            return false;
+        if (
+            before.Lengths != after.Lengths
+            || before.BlockifiesChildren != after.BlockifiesChildren
+            || before.UsesDarkScheme != after.UsesDarkScheme
+            || before.FontSizeKeyword != after.FontSizeKeyword
+            || !before.FontSizeFactor.Equals(after.FontSizeFactor)
+            || !SameCustom(before, after)
+        )
+            return true;
+        Context.Meter?.Step(CssProperties.Longhands.Count / 32);
+        foreach (CssProperty property in CssProperties.Longhands)
+            if (
+                (property.Inherited || property == Display || _inheritedByRule[property.Id])
+                && !StyleDifference.Same(before.Get(property), after.Get(property), Context.Meter)
+            )
+                return true;
+        return false;
+    }
+
+    // Whether two styles that pass on the same are the same in the rest too.
+    private bool IsSame(ComputedStyle before, ComputedStyle after)
+    {
+        if (
+            before.OriginallyInline != after.OriginallyInline
+            || before.KeepsControlFrame != after.KeepsControlFrame
+            || before.DeclaredPlacing != after.DeclaredPlacing
+            || before.FileButton is not null
+            || after.FileButton is not null
+        )
+            return false;
+        Context.Meter?.Step(CssProperties.Longhands.Count / 32);
+        foreach (CssProperty property in CssProperties.Longhands)
+            if (!StyleDifference.Same(before.Get(property), after.Get(property), Context.Meter))
+                return false;
+        return true;
+    }
+
+    private bool SameCustom(ComputedStyle before, ComputedStyle after)
+    {
+        if (ReferenceEquals(before.CustomProperties, after.CustomProperties))
+            return true;
+        if (before.CustomProperties.Count != after.CustomProperties.Count)
+            return false;
+        Context.Meter?.Step(before.CustomProperties.Count);
+        foreach ((string name, CustomValue value) in before.CustomProperties)
+            if (
+                !after.CustomProperties.TryGetValue(name, out CustomValue? now)
+                || value.Length != now.Length
+                || !SameTokens(value.Values, now.Values)
+            )
+                return false;
+        return true;
+    }
+
+    // Blocks nest no deeper than the parser lets them.
+    private bool SameTokens(IReadOnlyList<CssComponentValue> before, IReadOnlyList<CssComponentValue> after)
+    {
+        if (ReferenceEquals(before, after))
+            return true;
+        if (before.Count != after.Count)
+            return false;
+        Context.Meter?.Step(before.Count);
+        for (int i = 0; i < before.Count; i++)
+        {
+            bool same =
+                ReferenceEquals(before[i], after[i])
+                || (before[i], after[i]) switch
+                {
+                    (CssToken a, CssToken b) => (a.Kind, a.Value, a.Unit, a.IsInteger, a.HasSign, a.IsIdHash)
+                        == (b.Kind, b.Value, b.Unit, b.IsInteger, b.HasSign, b.IsIdHash)
+                        && a.NumericValue.Equals(b.NumericValue),
+                    (CssFunction a, CssFunction b) => a.Name == b.Name && SameTokens(a.Arguments, b.Arguments),
+                    (CssSimpleBlock a, CssSimpleBlock b) => a.Opening == b.Opening && SameTokens(a.Contents, b.Contents),
+                    _ => false,
+                };
+            if (!same)
+                return false;
+        }
+        return true;
+    }
+}

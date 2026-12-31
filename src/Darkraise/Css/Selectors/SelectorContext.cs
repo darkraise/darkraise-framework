@@ -1,3 +1,4 @@
+using Darkraise.Css.Cascade;
 using Darkraise.Text.Html.Core;
 
 namespace Darkraise.Css.Selectors;
@@ -47,6 +48,9 @@ internal sealed class SelectorContext
     // Kept while the document and the states above stay as they are; whoever changes them clears it.
     internal SiblingIndexes? Siblings { get; private init; } = new();
 
+    // The answers of :has() for the document as it is; only an engine that asks again after a change keeps them.
+    internal HasAnswers? HasAnswers { get; set; }
+
     // What bounds the matches made with this context, or null for nothing.
     internal ISelectorMeter? Meter { get; set; }
 
@@ -95,6 +99,16 @@ internal sealed class SelectorContext
                 return next;
         }
         return null;
+    }
+
+    internal IEnumerable<HtmlElement> ChildrenOf(HtmlElement element)
+    {
+        for (HtmlNode? node = element.FirstChild; node is not null; node = node.NextSibling)
+        {
+            Meter?.Step(1);
+            if (node is HtmlElement child)
+                yield return child;
+        }
     }
 
     internal IEnumerable<HtmlElement> DescendantsOf(HtmlElement element) =>

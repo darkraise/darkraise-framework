@@ -9,7 +9,9 @@ internal sealed record StyleEnvironment(
     double ExRatio,
     double ChRatio,
     Selectors.ISelectorMeter? Meter,
-    ContainerUnits? Containers = null
+    ContainerUnits? Containers = null,
+    // Set for each property a rule makes an element inherit that it would not by itself.
+    bool[]? InheritedByRule = null
 );
 
 /// <summary>Turns cascaded values into computed values (CSS Cascade 5 §4.4): inheritance, relative units, keywords.</summary>
@@ -129,7 +131,7 @@ internal static class StyleComputer
         var values = new CssValue[specified.Length];
 
         // The font family and size come first: em, ex and ch, and the monospace size, read them.
-        values[FontFamily.Id] = Inherit(specified, FontFamily, parent) ?? specified[FontFamily.Id]!;
+        values[FontFamily.Id] = Inherit(specified, FontFamily, parent, environment) ?? specified[FontFamily.Id]!;
         bool monospace = IsMonospace(values[FontFamily.Id]);
         (double fontSize, int keyword, double factor) = ComputeFontSize(
             specified[FontSizeProperty.Id],
@@ -156,10 +158,10 @@ internal static class StyleComputer
             Containers = environment.Containers,
         };
 
-        values[ColorScheme.Id] = Inherit(specified, ColorScheme, parent) ?? specified[ColorScheme.Id]!;
+        values[ColorScheme.Id] = Inherit(specified, ColorScheme, parent, environment) ?? specified[ColorScheme.Id]!;
         bool dark = UsesDark(values[ColorScheme.Id], environment.Media);
         CssColor parentColor = parent?.Color ?? CssColor.Black;
-        CssValue colorValue = Inherit(specified, ColorProperty, parent) ?? specified[ColorProperty.Id]!;
+        CssValue colorValue = Inherit(specified, ColorProperty, parent, environment) ?? specified[ColorProperty.Id]!;
         environment.Meter?.Step((colorValue as CssColorValue)?.Size ?? 0);
         CssColor color = colorValue is CssColorValue c ? c.Resolve(parentColor, dark) : parentColor;
         values[ColorProperty.Id] = new CssAbsoluteColor(color);
@@ -169,7 +171,9 @@ internal static class StyleComputer
             if (values[id] is not null)
                 continue;
             CssProperty property = CssProperties.Longhands[id];
-            values[id] = Inherit(specified, property, parent) ?? ComputeValue(property, specified[id]!, parent, lengths, dark);
+            values[id] =
+                Inherit(specified, property, parent, environment)
+                ?? ComputeValue(property, specified[id]!, parent, lengths, dark);
         }
 
         AdjustControl(values, cascaded, lengths, dark);
@@ -327,10 +331,17 @@ internal static class StyleComputer
 
     // The parent's computed value for an inherit keyword, else null; at the root inherit is the initial value, which
     // is then computed like any specified value.
-    private static CssValue? Inherit(CssValue?[] specified, CssProperty property, ComputedStyle? parent)
+    private static CssValue? Inherit(
+        CssValue?[] specified,
+        CssProperty property,
+        ComputedStyle? parent,
+        StyleEnvironment environment
+    )
     {
         if (specified[property.Id] is not CssKeyword { Name: "inherit" })
             return null;
+        if (!property.Inherited && environment.InheritedByRule is { } inherited)
+            inherited[property.Id] = true;
         if (parent is not null)
             return parent.Get(property);
         specified[property.Id] = InitialValues[property.Id];
