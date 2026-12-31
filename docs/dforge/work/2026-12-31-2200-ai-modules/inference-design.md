@@ -825,7 +825,7 @@ Any other keyword is an `ArgumentException` with its path, because an ignored ru
 
 Of the four texts in 300 that failed the check, step 6 without its ban repaired two (measured). With the ban it repairs all four at every vector width; used from the start on whole texts, the ban leaves at most one of the 300 broken ([S] 8.2).
 
-A model without marker tokens, such as the base model, cannot do steps 2 and 5: its text is cut at the tokens and the pieces are translated alone, which gives worse sentences. `Info` says whether a model knows markers.
+A model without marker tokens, such as the base model, cannot do steps 2 and 5: its text is cut at the tokens and the pieces are translated alone, which gives worse sentences. `Info.KnowsMarkers` says whether a model knows markers.
 
 **Terms inside a text.** A Marian model takes no glossary. `TranslationChecks` finds terms whose translation is missing, so a caller can list such lines. Putting a term's translation behind a `V` marker would force it, but hides its gender and number from the model; INF-11 measures it on terms, and it is built only if it wins.
 
@@ -853,7 +853,7 @@ public static class TranslationChecks { public static IReadOnlyList<string> Find
 
 `</?[A-Za-z]*\s*(?:=[^<>]*)?>|\[[pd][0-9]+\]|\[d[0-9]+:(?>[^\[\]]+|(?<open>\[)|(?<-open>\]))*(?(open)(?!))\]|\{[^{}]*\}`, less the format tags. This pattern, written for quests, misses 49 of the glossary's 337 distinct tokens (1,108 of 9,283 occurrences, measured), because their names hold digits, underscores or spaces; INF-03 widens the first part to match them all.
 
-Both are `[GeneratedRegex]`. The time of the bracket part grows with the square of the number of unclosed `[d1:` (measured: 20,000 characters take 0.3 s), so a text over 20,000 characters is an error result.
+Both are `[GeneratedRegex]`. The time of the bracket part grows with the square of the number of unclosed `[d1:` (measured: 20,000 characters take 0.3 s), so a caller's own pattern should have a timeout, which becomes an error result. The pattern here bounds that part, so a text can have any length.
 
 ```csharp
 public sealed class QuestTranslator(ITranslator translator, QuestTranslatorOptions? options = null)
@@ -1114,7 +1114,7 @@ Each acceptance includes: focused build without warnings, the task's tests green
 | Rules of the modder around the old worker (`rules_version` 1): what it protects, which category it sends, how it checks | Unknown; the worker does none of it, and the modder's sources are not on this host | the owner, or a look at the modder; the options of 5.2 cover what could differ |
 | Quality of the owner's model on unseen text | Unknown; every score here is on text it was trained with | the third set of section 18 |
 | The ban on repetition as a repair | measured: it repairs the 4 texts of 300 that failed ([S] 8.2); its effect on the wording of the 4 to 6 good ones that it changes was not judged | INF-11 |
-| 99 % successes in INF-10 | inference: 296 of 300 without the repair, two more with a part of it | INF-10; a lower number is reported, never hidden as a success |
+| 99 % successes in INF-10 | measured on 2027-01-01 on all 4,313 rows with tokens: 4,311 with 256 bits in the native program, 4,313 with 512 bits; no success has a changed token | settled |
 | Gate A on an idle machine | the runs were on a loaded host | INF-11 |
 | Speed and read-back on the GPU | only a single float product was measured, 388 GMAC/s | INF-13; reserves are a top-k node and an integer-dot product |
 | A native program with `x86-64-v3` on a processor without AVX2 | not tested | an emulator or an old machine; the README names the requirement |
