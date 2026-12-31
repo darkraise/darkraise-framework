@@ -155,7 +155,13 @@ that is not kept any more (`WebHistoryEntry.CanLoad`).
 
 `Progress` says how far a load is (`Waiting`, `Receiving` with the bytes, `LoadingFiles` with the files asked for and read), and
 `ProgressChanged` tells of it at most once in 16 ms, through a post or `NextWake`. `StopLoading()` ends it: before the document
-has arrived the page shown stays and the task is cancelled; after that the page is shown with the files it has.
+has arrived the page shown stays and the task is cancelled; after that the page is shown with the files it has. It ends the
+requests of the page's scripts too, whose promises reject, and so does a script's `stop()`.
+
+A page that another one replaces, or that is unloaded or disposed of, tells its scripts first (`WebPage.Leaving.cs`): `pagehide`,
+`visibilitychange` with a `visibilityState` of `hidden`, and `unload`, together in about 250 ms: the time is looked at between two
+of them, and each handler has the task's own deadline. A load or an activation that such a handler asks for is refused. Its
+requests end after that, but for beacons and those with `keepalive`. `beforeunload` is not fired.
 
 ### A page appears early
 
@@ -397,6 +403,20 @@ creation, navigation, insertion and removal, `insertAdjacentElement`, `textConte
 scrolling, `matchMedia`, `performance.now`, `location`, `history`, timers, animation and idle callbacks, `queueMicrotask`, `btoa` and `atob`. An element is a member of the window by its `id` too (an image or a form
 also by its `name`), behind the window's own members and the scripts' variables (`WindowNames`).
 
+**Other documents** (`DomBindings.InertDocuments.cs`) come from `DOMParser`, `document.implementation` and an
+`XMLHttpRequest`. Such an `HtmlDocument` has an `InertDocument`: nothing in it is loaded or runs, and no handler of its
+attributes is called, until its nodes are put into the page; a script that a parser made never runs. Code that asks whether an
+element is on the page asks `DomBindings.IsInPage`, not whether its root is a document. XML (`XmlDocumentReader`) is read
+without a document type definition, 5,000 elements deep at most, and what is not well-formed gives a `parsererror` element, as in
+Chrome; processing instructions and the document type are left out. `XMLSerializer` and the `innerHTML` of an XML document
+write XML (`XmlMarkup`). Addresses in such a document are resolved against the page's, and setting `innerHTML` in an XML
+document parses HTML.
+
+**`document.write`** (`DomBindings.Writing.cs`): the parser has read the whole document before its first script runs, so what a
+classic script of the markup writes is put in behind that script once it ends, not while it runs, and the scripts among it
+run before the document's next one. What is written later or by an `async`, deferred or module script is left out and reported;
+`open` and `close` do nothing.
+
 Elements have their attributes, `classList`, `dataset`, `innerHTML`, `outerHTML` and `insertAdjacentHTML` (written by
 `DomMarkup`, the standard's serialization), `style` and `getComputedStyle`, geometry and scrolling, `focus`, `blur`,
 `click`, and the members of their own interface: form fields, `select` and `option`, `form`, `img` and `Image`,
@@ -440,13 +460,11 @@ Members for fields and lists:
 
 Left out, so undefined for a script, which can only test for them (a call or `new` throws):
 
-- of the window: `DOMParser`, `XMLSerializer`, `WritableStream`, `TransformStream` and what is made of them
-  (`pipeTo`, `pipeThrough`, `TextDecoderStream`, `CompressionStream`),
-  `PerformanceObserver`, `customElements`, `CSSStyleSheet`, `Path2D`, `DOMMatrix`, `Audio`, `AudioContext`,
+- of the window: `PerformanceObserver`, `customElements`, `CSSStyleSheet`, `Path2D`, `DOMMatrix`, `Audio`, `AudioContext`,
   `speechSynthesis`, `Notification`, `indexedDB`, `postMessage`, `MessageChannel`, `BroadcastChannel`, `Worker`, `screen`,
-  `visualViewport`, `crypto.subtle`, `close`, `stop`, `WebSocket`, `EventSource`, and without a network `fetch`,
+  `visualViewport`, `crypto.subtle`, `close`, `WebSocket`, `EventSource`, and without a network `fetch`,
   `Request`, `Response`, `Headers`, `XMLHttpRequest` and `navigator.sendBeacon`;
-- of the document: `scripts`, `images`, `links`, `styleSheets`, `fonts`, `implementation`, `write`, `open`,
+- of the document: `styleSheets`, `fonts`,
   `createEvent`, `createTreeWalker`, `createNodeIterator`, `caretPositionFromPoint`,
   `fullscreenElement`, `startViewTransition`, `lastModified`, `dir`, `designMode`;
 - of elements: `attributes`, `getAttributeNode`, `getClientRects`, `getElementsByTagNameNS`, `attachShadow`, `animate`,
@@ -603,10 +621,10 @@ dispatched, for functions called without it. The page fires, in Chrome's order:
   and a color or file field, which it clicks;
 - `focus`, `blur`, `focusin`, `focusout`; `cancel` and `close` of a dialog, `beforetoggle` and `toggle` of a popover, `command`, `toggle` of a `details` that opened or
   closed, or that markup, `innerHTML` or a clone made open; `scroll`, `resize`,
-  `hashchange`; `load` and `error` of an image, a `link` or a script file that a script put in, `DOMContentLoaded`, the window's
+  `hashchange`, `popstate`, `selectionchange`; `pageshow`, `pagehide`, `visibilitychange` and `unload`; `load` and `error` of an image, a `link` or a script file that a script put in, `DOMContentLoaded`, the window's
   `load` once the images, sheets and scripts its scripts asked for are read; and the window's `error` for what no script caught, which keeps an error it cancels out of the report.
 
-Not fired: `beforeinput`, `keypress`, `auxclick`, `selectionchange`, `popstate`, `pagehide`, and `beforetoggle` and `toggle` of a dialog opened as one.
+Not fired: `beforeinput`, `keypress`, `auxclick`, `beforeunload`, and `beforetoggle` and `toggle` of a dialog opened as one.
 
 ## Report
 
@@ -720,9 +738,15 @@ answer is collected. 64 run at once (`WebLimits.MaxScriptRequests`) and 4,096 wa
 beacon and a request with `keepalive`, which have 64 KiB of body together and 30 seconds after the page is gone. A script
 learns that a request failed and never why; the report has the reason and the address without its user, query and fragment.
 
-A synchronous `XMLHttpRequest` fails with a `NetworkError`, because nothing here waits for the network, and one has no
-`responseType` `document`. A stream that is sent is read to its end first. A `ReadableStream` has no `type` `bytes`.
+A synchronous `XMLHttpRequest` fails with a `NetworkError`, because nothing here waits for the network. A stream that is sent
+is read to its end first. The name and password of `open`, or of its address, answer one 401 that asks for `Basic`, from the
+page's own origin only. A `blob:` address answers a `Range` header with a 206 (`ByteRange`).
 
-Not there: HTTP sign-in (a 401 is shown, and a name and password in an address are dropped).
+**Streams** (`DomStream`, `DomByteStream`, `DomWritable`, `DomTransform`, `DomPipe`) are the Streams standard's, with byte
+streams, `pipeTo`, `pipeThrough`, `TextDecoderStream`, `TextEncoderStream`, `CompressionStream` and `DecompressionStream` (gzip,
+deflate and deflate-raw). A body and `Blob.stream()` are byte streams. A buffer that is handed over is not detached, because the
+engine has no detaching.
+
+Not there: HTTP sign-in of a page (a 401 is shown, and a name and password in an address are dropped).
 
 Tests use `PageSites` (`tests/Darkraise.Core.Tests/Web/Networking`): names, public addresses, TLS and a proxy, all on 127.0.0.1.

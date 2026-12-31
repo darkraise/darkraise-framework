@@ -114,8 +114,9 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   locale, which is checked and otherwise ignored. It reads both texts only up to their first difference. `node tools/webview/text_tables.mjs`
   writes both tables from Node (`--check` compares).
 - `ArrayBuffer`, `DataView` and the typed arrays from `Int8Array` to `Float64Array` (`JsTypedArray`, `Realm.Buffers.cs`),
-  whose bytes count as memory before they are there. A buffer is never resized, transferred or shared, and there are no
-  arrays of BigInts, because there are no BigInts.
+  whose bytes count as memory before they are there. A buffer is never resized, transferred, detached or shared, and there are no
+  arrays of BigInts, because there are no BigInts. A host makes one with `Realm.NewBuffer` and a view on a part of it, a typed array
+  or a `DataView`, with `Realm.NewView`.
 - `Map` and `Set` keep insertion order; an iterator goes on past deletions and rebuilds, as V8's do. `structuredClone`
   copies plain data (objects as plain objects, arrays, buffers and their views, `Map`, `Set`, errors, primitive wrappers, `Date`,
   `RegExp`) and keeps shared
