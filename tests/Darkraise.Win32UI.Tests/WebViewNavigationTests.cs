@@ -158,6 +158,27 @@ public sealed class WebViewNavigationTests : IDisposable
     }
 
     [Fact]
+    public void A_reload_without_the_cache_still_tells_who_led_to_the_page()
+    {
+        Servers servers = Site();
+        using WebViewHarness web = Open(servers, "/b");
+        Go(web, Led("/a"));
+        NetworkRequest asked = servers.Requests[^1];
+        web.View.ScrollTo(null, 0, 700);
+
+        web.View.ReloadWithoutCache();
+        web.Settle();
+
+        NetworkRequest again = servers.Requests[^1];
+        Assert.NotSame(asked, again);
+        Assert.Equal(
+            (asked.Address, asked.Initiator, "https://other.test/page", NetworkCacheMode.Reload),
+            (again.Address, again.Initiator, again.Referrer, again.CacheMode)
+        );
+        Assert.Equal((700f, 2, 1), (web.View.Frame!.ScrollY, web.View.History.Count, web.View.HistoryIndex));
+    }
+
+    [Fact]
     public void Back_shows_a_page_with_the_options_of_now()
     {
         Servers servers = Site()

@@ -351,6 +351,18 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
     }
 
     /// <summary>
+    /// Loads the page again as <see cref="Reload"/> does, and takes nothing that the network has kept: neither of the page nor of
+    /// its files.
+    /// </summary>
+    public void ReloadWithoutCache()
+    {
+        if (!_isNavigated || _page is not { HistoryIndex: >= 0 } page)
+            Reload();
+        else if (page.NavigationTo(0) is { } navigation)
+            Navigate(navigation with { CacheMode = NetworkCacheMode.Reload, ReplacesEntry = true });
+    }
+
+    /// <summary>
     /// Reads the page's icon, as <see cref="WebPage.ReadIconAsync"/> does: the bytes as they came, which are not trusted.
     /// </summary>
     /// <returns>The bytes, on the UI thread; null when there is no icon, or no page.</returns>
