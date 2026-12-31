@@ -49,3 +49,9 @@ network? Now it may, as in browsers without private network access. The other wa
     `application/json, text/plain` passes as `text/plain`. The value is one type, and one with a comma is never safe.
 48. `HttpPageNetwork.CrossOrigin.cs`: an opaque answer tells its last address and that it was redirected. A script is told
     neither; what the host needs stays internal.
+49. `WebPage.DocumentScripts.cs`: scripts are read into code ahead of their turn without a limit of what waits: many large
+    scripts behind a slow one hold memory that nobody counts. The code that waits has a budget and counts as the inserted
+    texts do; past it a script is read when its turn comes. It is let go once it has run, and the queue when the engine stops.
+50. `WebPage.Arrival.cs`: `_placesOfImports` and `_importers` grow with the addresses that a script makes up, and each new one
+    searches all style elements. Both are bounded by number and by length of text, asked only for a sheet that is really read,
+    and emptied once the load has ended. The lane has added a bound by number since; the rest is to be checked.
