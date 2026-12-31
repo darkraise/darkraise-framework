@@ -128,9 +128,17 @@ public partial class EpubTextFile : EpubFile
     public string TextContent
     {
         get => XmlText.Decode(Content);
-        set => Content = Format.Constants.DefaultEncoding.GetBytes(DeclaredEncoding().Replace(value, "utf-8"));
+        set => Content = Format.Constants.DefaultEncoding.GetBytes(DeclaredAsUtf8(value));
     }
 
-    [GeneratedRegex("""(?<=^\s*<\?xml[^>]*?\sencoding\s*=\s*["'])(?!utf-8["'])[^"']+""", RegexOptions.IgnoreCase)]
+    private static string DeclaredAsUtf8(string text)
+    {
+        Group name = DeclaredEncoding().Match(text).Groups["name"];
+        return name.Success && !name.ValueSpan.Equals("utf-8", StringComparison.OrdinalIgnoreCase)
+            ? string.Concat(text.AsSpan(0, name.Index), "utf-8", text.AsSpan(name.Index + name.Length))
+            : text;
+    }
+
+    [GeneratedRegex("""\A\s*<\?xml[^>]*?\sencoding\s*=\s*["'](?<name>[^"'>]+)""", RegexOptions.IgnoreCase)]
     private static partial Regex DeclaredEncoding();
 }

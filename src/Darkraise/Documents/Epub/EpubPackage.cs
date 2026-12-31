@@ -348,10 +348,17 @@ public sealed class EpubPackage : IDisposable, IBook
     {
         var book = new EpubBook { Format = Format };
         var resources = new EpubResources();
+        // Several items may name one file of the archive, and each of them holds a copy.
+        long held = 0;
         foreach (var item in Manifest.Where(IsThere))
         {
             var legacyAbsolutePath = item.Href.ToAbsolutePath(OpfPath);
             var content = ReadItem(item.AbsolutePath);
+            held += content.Length;
+            if (held > Options.MaxExpandedBytes)
+            {
+                throw new EpubParseException("the files of the manifest exceed the total expanded size limit.");
+            }
             EpubFile file;
             switch (item.ContentType)
             {

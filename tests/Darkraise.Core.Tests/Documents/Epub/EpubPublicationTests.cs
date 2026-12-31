@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Xml.Linq;
@@ -493,6 +494,59 @@ public sealed class EpubPublicationTests
                     $"<?xml version=\"1.0\" encoding=\"{name}\"?>" + Encoding.UTF8.GetString(Page(Encoding.UTF8.GetBytes(body)))
                 ),
             ];
+    }
+
+    [Fact]
+    public void A_file_that_many_items_name_counts_each_time_against_the_limit()
+    {
+        const string Items = """
+            <item id="a" href="a.png" media-type="image/png"/>
+            <item id="b" href="./a.png" media-type="image/png"/>
+            <item id="c" href="././a.png" media-type="image/png"/>
+            """;
+        byte[] picture = new byte[20_000];
+        new Random(1).NextBytes(picture);
+        byte[] file = Create(manifest: Items, files: [("OEBPS/a.png", picture)]);
+
+        Assert.Equal(3, EpubReader.Read(file).Resources.Images.Count);
+        var error = Assert.Throws<EpubParseException>(() =>
+            EpubReader.Read(file, options: new EpubPackageOptions(MaxExpandedBytes: 50_000))
+        );
+        Assert.Contains("total expanded size limit", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("<?xml version=\"1.0\" encoding=\"windows-1251\"?><p/>", "<?xml version=\"1.0\" encoding=\"utf-8\"?><p/>")]
+    [InlineData(
+        " <?XML version='1.0' encoding = 'koi8-r' standalone='yes'?><p/>",
+        " <?XML version='1.0' encoding = 'utf-8' standalone='yes'?><p/>"
+    )]
+    [InlineData("<?xml version=\"1.0\"?><p a=\" encoding='x'\"/>", "<?xml version=\"1.0\"?><p a=\" encoding='x'\"/>")]
+    [InlineData("<p> encoding='x'</p>", "<p> encoding='x'</p>")]
+    public void A_new_text_says_that_it_is_utf8(string text, string expected) => Assert.Equal(expected, Written(text));
+
+    [Fact]
+    public void A_new_text_of_many_encodings_is_taken_in_linear_time()
+    {
+        string text = "x" + string.Concat(Enumerable.Repeat(" encoding=\"a", 100_000));
+        long start = Stopwatch.GetTimestamp();
+
+        Assert.Equal(text, Written(text));
+
+        Assert.True(Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(5));
+    }
+
+    private static string Written(string text)
+    {
+        var file = new EpubTextFile
+        {
+            AbsolutePath = "/a.xhtml",
+            Href = "a.xhtml",
+            MimeType = "application/xhtml+xml",
+            Content = [],
+        };
+        file.TextContent = text;
+        return Encoding.UTF8.GetString(file.Content);
     }
 
     [Fact]
