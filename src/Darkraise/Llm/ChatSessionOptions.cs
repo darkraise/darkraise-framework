@@ -4,6 +4,10 @@ namespace Darkraise.Llm;
 public sealed class ChatSessionOptions
 {
     /// <summary>How every request of the conversation is answered: the instructions, the tools and the rest.</summary>
+    /// <remarks>
+    /// A <see cref="ChatOptions.ToolChoice"/> that forces a call holds for the first request of each turn only. The requests that follow
+    /// it with the results leave the choice to the model, which would otherwise never come to its answer.
+    /// </remarks>
     public ChatOptions Chat { get; set; } = new();
 
     /// <summary>Messages the conversation begins with, such as a saved one.</summary>

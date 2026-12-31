@@ -8,6 +8,9 @@ public sealed record ToolOutput(IReadOnlyList<ChatPart> Parts, bool IsError = fa
     /// <summary>A result of one text.</summary>
     public static ToolOutput FromText(string text) => new([new TextPart(text)]);
 
+    /// <summary>What the model reads when a handler returned null.</summary>
+    internal static ToolOutput NoResult => FromError("The tool returned no result.");
+
     /// <summary>A failure the model can read.</summary>
     public static ToolOutput FromError(string message) => new([new TextPart(message)], IsError: true);
 }

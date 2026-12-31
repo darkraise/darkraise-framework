@@ -5,6 +5,8 @@ namespace Darkraise.Llm;
 
 /// <summary>A conversation that remembers its messages and runs the tools the model calls. One turn at a time.</summary>
 /// <remarks>
+/// Tools run one after another, each on a thread of the pool and not in the context of the caller: a handler that touches a window has
+/// to go to its thread itself.
 /// Messages are only added, never changed, because providers refuse reasoning whose earlier messages differ. A turn that fails or is
 /// cancelled leaves the conversation as it was, so it can be sent again; tools that had run then run again.
 /// </remarks>
@@ -222,8 +224,7 @@ public sealed class ChatSession
         var running = Task.Run(() => tool.Handler(arguments, token), CancellationToken.None);
         try
         {
-            return await running.WaitAsync(_toolTimeout, _clock, cancellationToken).ConfigureAwait(false)
-                ?? ToolOutput.FromError("The tool returned no result.");
+            return await running.WaitAsync(_toolTimeout, _clock, cancellationToken).ConfigureAwait(false) ?? ToolOutput.NoResult;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

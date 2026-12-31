@@ -15,7 +15,9 @@ public sealed class ChatTool
     /// <param name="name">1 to 64 ASCII letters, digits, underscores or hyphens.</param>
     /// <param name="description">What it does and when to call it, written for the model.</param>
     /// <param name="inputSchema">The JSON Schema of the arguments, with an object at its root.</param>
-    /// <param name="handler">Runs the tool with the arguments as the model wrote them.</param>
+    /// <param name="handler">
+    /// Runs the tool with the arguments as the model wrote them. <see cref="ChatSession"/> calls it on a thread of the pool.
+    /// </param>
     /// <exception cref="ArgumentException">The name or the root of the schema is not as described.</exception>
     public ChatTool(
         string name,
@@ -57,7 +59,7 @@ public sealed class ChatTool
     /// <summary>The JSON Schema of the arguments.</summary>
     public JsonObject InputSchema { get; }
 
-    /// <summary>Whether the provider is asked to hold the arguments to the schema, where it can; true for a tool made from a type.</summary>
+    /// <summary>Whether the provider is asked to hold the arguments to the schema, where it can.</summary>
     public bool IsStrict { get; }
 
     internal Func<JsonElement, CancellationToken, Task<ToolOutput>> Handler { get; }
@@ -66,7 +68,15 @@ public sealed class ChatTool
     /// <param name="name">1 to 64 ASCII letters, digits, underscores or hyphens.</param>
     /// <param name="description">What it does and when to call it, written for the model.</param>
     /// <param name="argumentsType">The type's metadata from a source-generated <c>JsonSerializerContext</c>.</param>
-    /// <param name="handler">Runs the tool. The message of an exception it throws is read by the model.</param>
+    /// <param name="handler">
+    /// Runs the tool. <see cref="ChatSession"/> calls it on a thread of the pool, and the model reads the message of an exception it
+    /// throws.
+    /// </param>
+    /// <param name="isStrict">
+    /// Whether the provider is asked to hold the arguments to the schema. Anthropic takes only so many strict tools, optional members
+    /// and unions in one request (20, 24 and 16 for its models up to 5.5), so a request with more of them needs some tools that are not
+    /// strict. The arguments are checked against the schema either way.
+    /// </param>
     /// <exception cref="ArgumentException">
     /// The name is not as described, or the type has no schema that providers take: it is recursive or holds a dictionary.
     /// </exception>
@@ -74,11 +84,19 @@ public sealed class ChatTool
         string name,
         string description,
         JsonTypeInfo<TArguments> argumentsType,
-        Func<TArguments, CancellationToken, Task<string>> handler
+        Func<TArguments, CancellationToken, Task<string>> handler,
+        bool isStrict = true
     )
     {
         ArgumentNullException.ThrowIfNull(handler);
-        return CreateTyped(name, description, argumentsType, handler, text => text);
+        return CreateTyped(
+            name,
+            description,
+            argumentsType,
+            handler,
+            text => text is null ? ToolOutput.NoResult : ToolOutput.FromText(text),
+            isStrict
+        );
     }
 
     /// <summary>A tool whose arguments and result have types; the model reads the result as JSON.</summary>
@@ -86,7 +104,15 @@ public sealed class ChatTool
     /// <param name="description">What it does and when to call it, written for the model.</param>
     /// <param name="argumentsType">The metadata of the arguments from a source-generated <c>JsonSerializerContext</c>.</param>
     /// <param name="resultType">The metadata of the result.</param>
-    /// <param name="handler">Runs the tool. The message of an exception it throws is read by the model.</param>
+    /// <param name="handler">
+    /// Runs the tool. <see cref="ChatSession"/> calls it on a thread of the pool, and the model reads the message of an exception it
+    /// throws.
+    /// </param>
+    /// <param name="isStrict">
+    /// Whether the provider is asked to hold the arguments to the schema. Anthropic takes only so many strict tools, optional members
+    /// and unions in one request (20, 24 and 16 for its models up to 5.5), so a request with more of them needs some tools that are not
+    /// strict. The arguments are checked against the schema either way.
+    /// </param>
     /// <exception cref="ArgumentException">
     /// The name is not as described, or the type of the arguments has no schema that providers take: it is recursive or holds a
     /// dictionary.
@@ -96,12 +122,20 @@ public sealed class ChatTool
         string description,
         JsonTypeInfo<TArguments> argumentsType,
         JsonTypeInfo<TResult> resultType,
-        Func<TArguments, CancellationToken, Task<TResult>> handler
+        Func<TArguments, CancellationToken, Task<TResult>> handler,
+        bool isStrict = true
     )
     {
         ArgumentNullException.ThrowIfNull(resultType);
         ArgumentNullException.ThrowIfNull(handler);
-        return CreateTyped(name, description, argumentsType, handler, result => ToJson(result, resultType));
+        return CreateTyped(
+            name,
+            description,
+            argumentsType,
+            handler,
+            result => ToolOutput.FromText(ToJson(result, resultType)),
+            isStrict
+        );
     }
 
     private static ChatTool CreateTyped<TArguments, TResult>(
@@ -109,17 +143,18 @@ public sealed class ChatTool
         string description,
         JsonTypeInfo<TArguments> argumentsType,
         Func<TArguments, CancellationToken, Task<TResult>> handler,
-        Func<TResult, string> write
+        Func<TResult, ToolOutput> write,
+        bool isStrict
     )
     {
         ArgumentNullException.ThrowIfNull(argumentsType);
-        return new ChatTool(name, description, JsonSchemas.For(argumentsType), RunAsync, isStrict: true);
+        return new ChatTool(name, description, JsonSchemas.For(argumentsType), RunAsync, isStrict);
 
         async Task<ToolOutput> RunAsync(JsonElement json, CancellationToken cancellationToken)
         {
             if (JsonSchemas.Read(json, argumentsType, out var arguments) is { } problem)
                 return ToolOutput.FromError($"The arguments do not fit the schema: {problem}");
-            return ToolOutput.FromText(write(await handler(arguments!, cancellationToken).ConfigureAwait(false)));
+            return write(await handler(arguments!, cancellationToken).ConfigureAwait(false));
         }
     }
 

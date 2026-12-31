@@ -73,6 +73,34 @@ public sealed class TypedChatToolTests
     }
 
     [Fact]
+    public async Task Create_TellsTheModelThatAHandlerReturnedNoText()
+    {
+        var tool = ChatTool.Create("get", "", SessionJson.Default.WeatherQuery, (_, _) => Task.FromResult<string>(null!));
+
+        var output = await tool.Handler(JsonText.Parse("""{"location":"Boston"}"""), Token);
+
+        Assert.True(output.IsError);
+        Assert.Equal(new TextPart("The tool returned no result."), Assert.Single(output.Parts));
+    }
+
+    [Fact]
+    public async Task Create_MakesAToolThatIsNotStrictAndStillChecksItsArguments()
+    {
+        var text = ChatTool.Create("get", "", SessionJson.Default.WeatherQuery, (_, _) => Task.FromResult(""), isStrict: false);
+        var typed = ChatTool.Create(
+            "get",
+            "",
+            SessionJson.Default.WeatherQuery,
+            SessionJson.Default.Weather,
+            (_, _) => Task.FromResult(new Weather("", 0)),
+            isStrict: false
+        );
+
+        Assert.Equal((false, false), (text.IsStrict, typed.IsStrict));
+        Assert.True((await text.Handler(JsonText.Parse("{}"), Token)).IsError);
+    }
+
+    [Fact]
     public void Create_RefusesATypeWithoutASchemaAtOnce()
     {
         Assert.Throws<ArgumentException>(() =>
