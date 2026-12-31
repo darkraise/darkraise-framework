@@ -9,6 +9,7 @@ tests/assets/verification/webview/html5lib/** -text
 # A script can print its own source, line ends and all.
 tests/assets/verification/webview/scripts/** text eol=lf
 tests/assets/verification/golden/**/*.png -text
+tests/assets/verification/graphics/** -text
 tests/assets/verification/corpus/** filter=lfs diff=lfs merge=lfs -text
 tests/assets/verification/corpus/malformed/** !filter !diff !merge text
 tests/assets/verification/corpus/malformed/*.dfp -text
