@@ -1124,6 +1124,9 @@ internal interface IScriptPage
     // The file and the place in it where an error stands.
     (string File, int Line, int Column) PlaceOf(ScriptError error);
 
+    // Why no text of a script becomes code, which the report then tells once; null when it may.
+    string? CodeRefusal { get; }
+
     // Whether an error is of a script of another origin, whose words the page's scripts are not told.
     bool IsMuted(object? origin);
 

@@ -121,12 +121,12 @@ internal sealed partial class Compiler
         Code.At(method.Function.Start);
         if (method.FunctionBinding is { } kept)
         {
-            EmitClosure(method.Function, Prefix(flags) + privateName.Name, homeDepth: 0);
+            EmitClosure(method.Function, NameOf(flags, privateName.Name), homeDepth: 0);
             EmitStore(_f.Locations[kept]);
             return;
         }
         EmitLoad(_f.Locations[privateName], privateName, privateName.Name);
-        EmitClosure(method.Function, Prefix(flags) + privateName.Name, homeDepth: 2);
+        EmitClosure(method.Function, NameOf(flags, privateName.Name), homeDepth: 2);
         Code.Emit(OpCode.DefinePrivateMember, -2, (int)flags);
     }
 
@@ -183,10 +183,13 @@ internal sealed partial class Compiler
 
     private static bool IsAnonymousFunction(Expression? value) => value is FunctionExpression { Function.Name: null };
 
-    private static string Prefix(MemberFlags flags) =>
-        (flags & MemberFlags.Getter) != 0 ? "get "
-        : (flags & MemberFlags.Setter) != 0 ? "set "
-        : "";
+    private static string NameOf(MemberFlags flags, string name)
+    {
+        if ((flags & (MemberFlags.Getter | MemberFlags.Setter)) == 0)
+            return name;
+        Heap.Allocate(Heap.StringBytes(name.Length + 4));
+        return ((flags & MemberFlags.Getter) != 0 ? "get " : "set ") + name;
+    }
 
     // Defines a method, getter or setter on the object literal or the class on the stack.
     private void CompileMember(Expression key, bool computed, FunctionNode function, MemberFlags flags)
@@ -202,7 +205,7 @@ internal sealed partial class Compiler
         }
         string name = StaticKey(key);
         Code.At(function.Start);
-        EmitClosure(function, Prefix(flags) + name);
+        EmitClosure(function, NameOf(flags, name));
         Code.Emit(OpCode.DefineMember, -1, (int)flags, KeyIndex(name));
     }
 

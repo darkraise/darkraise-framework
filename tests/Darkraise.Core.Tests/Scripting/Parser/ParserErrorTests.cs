@@ -234,6 +234,7 @@ public sealed class ParserErrorTests
     [InlineData("'use strict'; eval = 1", "Unexpected eval or arguments in strict mode", 1, 15)]
     [InlineData("'use strict'; arguments++", "Unexpected eval or arguments in strict mode", 1, 15)]
     [InlineData("'use strict'; var eval", "Unexpected eval or arguments in strict mode", 1, 19)]
+    [InlineData("'use strict'; ({ eval = 0 } = {})", "Unexpected eval or arguments in strict mode", 1, 18)]
     [InlineData("'use strict'; var interface", "Unexpected strict mode reserved word", 1, 19)]
     [InlineData("'use strict'; let = 1", "Unexpected strict mode reserved word", 1, 15)]
     [InlineData("'use strict'; with (a) {}", "Strict mode code may not include a with statement", 1, 15)]
@@ -345,7 +346,6 @@ public sealed class ParserErrorTests
     }
 
     [Theory]
-    [InlineData("with (a) {}", "with statements are not supported", 1, 1)]
     [InlineData("a?.b`x`", "Invalid tagged template on optional chain", 1, 5)]
     [InlineData("`\\01`", "Octal escape sequences are not allowed in template strings", 1, 2)]
     [InlineData("tag`a${`\\xg`}`", "Invalid hexadecimal escape sequence", 1, 9)]

@@ -3,7 +3,7 @@
 The JavaScript engine of the webview renderer (`docs/dforge/plans/2026-12-17-webview.md`, D9 and D10). It references
 only the BCL and `Darkraise.Text.Unicode`, itself BCL only. The language is ECMAScript 2020 for classic scripts and
 modules, with import attributes, `await` at a module's top level, logical assignment (`??=`, `||=`, `&&=`), numeric separators, `BigInt`, class fields, private names and static blocks, and without
-`with`, `eval` or the rest of the syntax after ES2020; such syntax is a
+the rest of the syntax after ES2020; such syntax is a
 `SyntaxError` naming what is not supported.
 
 ## Parsing a script
@@ -29,6 +29,8 @@ string where = $"{error!.Message} at {error.Line}:{error.Column}";
 - When a parameter has a default or a computed key, the body's declarations have a scope of their own inside the
   parameters', so a default never sees them; a body `var` of a parameter's name starts with the parameter's value. Such
   parameters are in their dead zone until they are bound, left to right.
+- `with` has a scope of its own (`ScopeKind.With`), whose hidden binding holds the object. An identifier inside one knows the objects
+  to ask before its binding (`Identifier.Objects`), the innermost first; every other identifier compiles as if there were no `with`.
 - `ScopeResolver` then binds every identifier to its binding, or to none for a global, marks the bindings inner
   functions capture, makes `arguments` only where it is used, and marks where `this` is used and captured.
 
@@ -105,8 +107,7 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   (`union`, `intersection` and the others), `Promise.try` and `Promise.withResolvers`. Left out:
   `Symbol.isConcatSpreadable`, `Array.fromAsync`, the HTML methods of
   strings, `RegExp.prototype.compile`, `RegExp.$1` with its kin, `Intl.Locale`, `Intl.DisplayNames`, `Intl.Segmenter`, `Intl.DurationFormat` and
-  `Intl.getCanonicalLocales`. `eval`, `Function` and `new Function` refuse code from
-  strings, which plan decision D9 leaves out: libraries that compile templates in the page fail. Errors have V8's
+  `Intl.getCanonicalLocales`. Errors have V8's
   `stack` (their `toString` and the place they were made) and `Error.captureStackTrace`.
 - Text as V8 gives it, in a process with invariant globalization: number formats round the double's exact value
   (`NumberConversions`, a radix's digits as V8 computes them), `toLocaleString` is en-US, case mapping is full
@@ -135,8 +136,7 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
 - `Object.freeze` and `Object.seal` keep an array dense. `ArraySorter` is a stable merge sort that asks up to 63 elements
   the same questions in the same order as V8, so a function that is no real comparison, `(a, b) => a > b`, leaves a
   short list as Chrome does; on a longer one the order can differ.
-- `async` functions have a prototype of their own, V8's (`AsyncFunction`, whose constructor refuses code from strings
-  too), and run on their own heap frame until an `await`; the frame then waits in the awaited promise's reaction and a
+- `async` functions have a prototype of their own, V8's (`AsyncFunction`), and run on their own heap frame until an `await`; the frame then waits in the awaited promise's reaction and a
   promise job resumes it, so awaits need no native stack. Jobs run in V8's order, ticks included (`Realm.Promise.cs`,
   `JsPromise.cs`), and each is a `HeapItem` the heap walk sees, as is a waiting frame.
 - Generators (`JsGenerator`, `Interpreter.Generators.cs`) run on the same waiting frames: `yield` leaves the frame in the
@@ -230,6 +230,30 @@ A host's own entries are on `ScriptEngine` (internal, `ScriptEngine.Modules.cs`)
 - An engine keeps at most 10,000 modules. A module counts to the heap with its text, and what a limit ended while it ran is a
   `RangeError` for each later import.
 
+## Code from text
+
+Scripts make code of text with `eval` and with the constructors of the four kinds of function, once the host allows it:
+`ScriptEngineOptions.CodeFromText` (internal) is asked before each text and gives the exception that refuses it, or null. Without
+one every text is refused with a `TypeError`, and there is no `eval`. `Runtime/Realm.TextCode.cs` has all of it.
+
+- A text is read, compiled and run within the task that made it: its steps, its memory, its nesting and its length are held to the same
+  limits, and the lexer takes a step for every 256 characters. Nothing is cached. `MadeCode` counts the text, its instructions, the
+  strings and names cut out of it and the blocks made of them for as long as a function, a frame or an error of it can be reached,
+  and the rest is let go. It holds the place where it was made as numbers, so functions that make each other hold no chain.
+- It is in the name of the script that made it (`ScriptSource.Origin`), or of `ScriptEngineOptions.OriginOfUnasked` where no script
+  runs, as when a timer calls `eval` itself. An error in it is placed by the line and column of the text
+  (`ScriptError.IsInMadeCode`), and its `stack` says where the text became code.
+- The parameters and the body of `new Function` are each valid by themselves. `toString` gives V8's text.
+- A call `eval(...)` by that name is a direct eval if the name stands for the built-in function when it runs. Such a call keeps all
+  scopes around it findable: their variables live in environments, and the call has an `EvalSite` that says where each one is.
+  Functions without such a call around or inside them compile as before. The code runs as a function of its own on the heap frames, so
+  evals in each other need no native stack.
+- What a sloppy direct eval declares with `var` or as a function in a function is a property of an object that only names see, asked
+  as that of a `with` is; `delete` takes it away again. In strict code, and for `let`, `const` and `class`, the names end with the text.
+- The order in which a `with` asks a proxy is V8's, which differs from the standard's in a few places (`expectations.txt`).
+- Known differences from V8: `new Function('', '}), (function(){')` is refused with another message, as is
+  `yield await 1` as the body of an async function.
+
 ## Conformance
 
 `Test262Tests` runs the part of [test262](https://github.com/tc39/test262) this engine claims: the files of
@@ -237,7 +261,7 @@ A host's own entries are on `ScriptEngine` (internal, `ScriptEngine.Modules.cs`)
 and its modules. The suite is never committed: `python3 tools/webview/conformance_suites.py test262` fetches it at a pinned commit into
 `artifacts/tools/test262`, and without it the test skips, as it does in CI. `expectations.txt`
 (`tests/assets/verification/webview/test262`) names the features and folders not claimed, and how many files of each folder fail
-and why: 33,411 pass and 190 fail, 47 of them in Node 24 too. The test fails on a count that rises or falls.
+and why: 36,009 pass and 189 fail, 124 of them in Node 24 too. The test fails on a count that rises or falls.
 `DARKRAISE_TEST262_ONLY=<path prefix>` runs a part of it, and `DARKRAISE_CONFORMANCE_REPORT=<folder>` writes each failure
 with its message.
 
