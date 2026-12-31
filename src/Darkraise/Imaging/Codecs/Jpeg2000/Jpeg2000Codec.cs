@@ -34,9 +34,9 @@ public sealed class Jpeg2000Codec : IImageCodec
     private const int LeastTileSize = 64;
 
     // The tiles of a picture too large for one.
-    private static readonly long MostHeldBytes = Array.MaxLength;
-
     private const int DefaultTileSize = 4096;
+
+    private static readonly long MostHeldBytes = Array.MaxLength;
 
     private const int MostLevels = 32;
 
