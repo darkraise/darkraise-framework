@@ -14,6 +14,12 @@ internal sealed class OggReader : MediaReader
     /// <param name="Tracks">The tracks that go on in it.</param>
     private sealed record Link(long Offset, long[] Starts, HashSet<int> Tracks);
 
+    /// <summary>What the pages of one of these files call its time 0.</summary>
+    /// <param name="Offset">Where the file begins.</param>
+    /// <param name="Time">The time.</param>
+    /// <param name="Unit">Its unit.</param>
+    private readonly record struct Origin(long Offset, long Time, MediaTimeBase Unit);
+
     private readonly MediaSource _source;
     private readonly long _start;
     private readonly List<Link>? _links;
@@ -24,16 +30,17 @@ internal sealed class OggReader : MediaReader
     private readonly SeekFilter _filter;
     private Dictionary<uint, OggStream> _streams = [];
     private long[] _starts;
+    private Origin _origin;
     private long _at;
     private int _link = -1;
     private long _stop = long.MaxValue;
     private bool _isInHeads;
     private bool _isNextLink;
 
-    private OggReader(MediaSource source, IReadOnlyList<MediaTrack> tracks, TimeSpan? duration, long start, List<Link>? links)
-        : base(MediaFormat.Ogg, tracks, duration)
+    private OggReader(MediaSource source, IReadOnlyList<MediaTrack> tracks, TimeSpan? duration, Origin origin, List<Link>? links)
+        : base(MediaFormat.Ogg, tracks, duration, origin.Unit.ToTimeSpan(origin.Time))
     {
-        (_source, _start, _at, _links) = (source, start, start, links);
+        (_source, _start, _at, _origin, _links) = (source, origin.Offset, origin.Offset, origin, links);
         _codecData = [.. tracks.Select(track => track.CodecData)];
         _isChanged = new bool[tracks.Count];
         _starts = new long[tracks.Count];
@@ -56,7 +63,7 @@ internal sealed class OggReader : MediaReader
     )
     {
         var source = new MediaSource(bytes, limits);
-        (List<OggStream> streams, long start) = ReadHeads(source, 0, cancellationToken);
+        (List<OggStream> streams, Origin origin) = ReadHeads(source, 0, cancellationToken);
         if (streams.Count == 0)
             throw new UnsupportedFormatException("The Ogg file has no Opus, Vorbis or FLAC sound.");
         MediaTrack[] tracks =
@@ -77,18 +84,40 @@ internal sealed class OggReader : MediaReader
             ),
         ];
         if (FindLastPage(source) is not { } last)
-            return new OggReader(source, tracks, null, start, null);
+            return new OggReader(source, tracks, null, origin, null);
         int own = streams.FindIndex(stream => stream.Serial == last.Serial);
         if (own >= 0 && IsOne(source, last))
             return new OggReader(
                 source,
                 tracks,
                 tracks[own].TimeBase.ToTimeSpan(streams[own].LengthAt(last.Granule)),
-                start,
+                origin,
                 null
             );
-        (List<Link> links, TimeSpan end, long stop) = FindLinks(source, tracks, start, isUniform, cancellationToken);
-        return new OggReader(source, tracks, end, start, links) { _stop = stop };
+        (List<Link> links, TimeSpan end, long stop) = FindLinks(source, tracks, origin, isUniform, cancellationToken);
+        return new OggReader(source, tracks, end, origin, links) { _stop = stop };
+    }
+
+    /// <summary>
+    /// Finds what the pages of a stream in the first of the files call its time 0, in samples; that is 0 where they do not tell.
+    /// </summary>
+    internal static long FindBegin(IByteSource bytes, uint serial)
+    {
+        try
+        {
+            (List<OggStream> streams, Origin origin) = ReadHeads(
+                new MediaSource(bytes, MediaLimits.Default),
+                0,
+                CancellationToken.None
+            );
+            return streams.Find(stream => stream.Serial == serial) is { } own
+                ? MediaTimeBase.Scale(origin.Time, origin.Unit, MediaTimeBase.PerSecond(own.SampleRate))
+                : 0;
+        }
+        catch (FileFormatException)
+        {
+            return 0;
+        }
     }
 
     private protected override bool TryReadNext(out MediaPacket packet, CancellationToken cancellationToken)
@@ -113,7 +142,7 @@ internal sealed class OggReader : MediaReader
         (_at, _starts, _isInHeads, _isNextLink) = (link.Offset, link.Starts, false, false);
         _streams.Clear();
         _filter.Clear();
-        (List<OggStream> streams, _) = ReadHeads(_source, link.Offset, cancellationToken);
+        (List<OggStream> streams, _origin) = ReadHeads(_source, link.Offset, cancellationToken);
         Begin(streams, true);
         if (streams.Find(stream => stream.Track == lead) is not { } own)
             return;
@@ -183,6 +212,7 @@ internal sealed class OggReader : MediaReader
             {
                 if (!_streams.ContainsKey(page.Serial))
                     CheckCount(_streams.Count, _source.Limits);
+                begun.BeginAt(_origin.Time, _origin.Unit);
                 begun.Track = FindTrack(Tracks, _streams.Values, begun.Codec);
                 _streams[page.Serial] = begun;
             }
@@ -229,10 +259,25 @@ internal sealed class OggReader : MediaReader
             _streams.Clear();
         }
 
+        if (_origin.Offset != offset)
+            _origin = FindOrigin(offset);
         while (_links is not null && _link + 1 < _links.Count && _links[_link + 1].Offset <= offset)
             _link++;
         if (_link >= 0 && _links![_link].Offset == offset)
             _starts = _links[_link].Starts;
+    }
+
+    private Origin FindOrigin(long offset)
+    {
+        try
+        {
+            return ReadHeads(_source, offset, CancellationToken.None).Origin;
+        }
+        catch (FileFormatException)
+        {
+            // It fails again when these pages are read.
+            return new Origin(offset, 0, MediaTimeBase.PerSecond(1));
+        }
     }
 
     private void Begin(List<OggStream> streams, bool isSought)
@@ -285,19 +330,21 @@ internal sealed class OggReader : MediaReader
         return -1;
     }
 
-    // Reads the pages with which streams begin, up to the first sound.
-    private static (List<OggStream> Streams, long Start) ReadHeads(
+    // Reads the pages with which streams begin, up to the first sound of each that tells its time.
+    private static (List<OggStream> Streams, Origin Origin) ReadHeads(
         MediaSource source,
         long at,
         CancellationToken cancellationToken
     )
     {
-        const int MostPages = 4096;
+        const int MostPages = 4096,
+            MostPagesOfSound = 256;
         var streams = new List<OggStream>();
         var packets = new List<OggStream.Packet>();
         long start = -1;
         bool wasBody = false;
-        for (int i = 0; i < MostPages && ReadPage(source, ref at, cancellationToken) is { } read; i++)
+        int sound = 0;
+        for (int i = 0; i < MostPages && sound < MostPagesOfSound && ReadPage(source, ref at, cancellationToken) is { } read; i++)
         {
             // The next file begins, and what is not ready by now never is.
             if (read.Page.IsFirst && wasBody)
@@ -312,31 +359,67 @@ internal sealed class OggReader : MediaReader
             }
 
             wasBody |= !read.Page.IsFirst;
-            if (streams.Find(stream => stream.Serial == read.Page.Serial) is { IsReady: false } own)
-                own.Add(read.Page, read.Body, packets, source.Limits);
-            if (wasBody && streams.TrueForAll(stream => stream.IsReady))
+            if (streams.Find(stream => stream.Serial == read.Page.Serial) is { First: null } own)
+            {
+                bool wasReady = own.IsReady;
+                packets.Clear();
+                try
+                {
+                    own.Add(read.Page, read.Body, packets, source.Limits);
+                }
+                catch (FileFormatException) when (wasReady)
+                {
+                    // Damaged sound fails when it is read.
+                }
+            }
+
+            if (!wasBody || !streams.TrueForAll(stream => stream.IsReady))
+                continue;
+            sound++;
+            if (streams.TrueForAll(stream => stream.First is not null))
                 break;
         }
 
         streams.RemoveAll(stream => !stream.IsReady);
+        Origin origin = FirstOf(streams, Math.Max(start, 0));
         foreach (OggStream stream in streams)
+        {
             stream.Reset();
-        return (streams, Math.Max(start, 0));
+            stream.BeginAt(origin.Time, origin.Unit);
+        }
+
+        return (streams, origin);
+    }
+
+    // The time 0 is where the first of the streams begins.
+    private static Origin FirstOf(List<OggStream> streams, long offset)
+    {
+        Origin? first = null;
+        foreach (OggStream stream in streams)
+        {
+            if (stream.First is not { } time)
+                continue;
+            MediaTimeBase unit = MediaTimeBase.PerSecond(stream.SampleRate);
+            if (first is not { } before || MediaTimeBase.Compare(time, unit, before.Time, before.Unit) < 0)
+                first = new Origin(offset, time, unit);
+        }
+
+        return first ?? new Origin(offset, 0, MediaTimeBase.PerSecond(1));
     }
 
     // Reads the whole file as it is read when it is played, so that a damaged page counts here if it counts there.
     private static (List<Link> Links, TimeSpan End, long Stop) FindLinks(
         MediaSource source,
         MediaTrack[] tracks,
-        long start,
+        Origin origin,
         bool isUniform,
         CancellationToken cancellationToken
     )
     {
         const int EntryBytes = 64;
         var links = new List<Link>();
-        var reader = new OggReader(source, tracks, null, start, null);
-        long offset = start;
+        var reader = new OggReader(source, tracks, null, origin, null);
+        long offset = origin.Offset;
         while (ReadPage(source, ref reader._at, cancellationToken) is { } read)
         {
             if (read.Page.IsFirst && !reader._isInHeads)

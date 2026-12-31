@@ -106,12 +106,11 @@ internal sealed class OggTags
         if (!packets[0].AsSpan().StartsWith(mark))
             throw new MalformedFileException("The second packet of the Ogg file does not hold its comments.");
         _comment = VorbisComment.Parse(packets[0].AsSpan(mark.Length), source);
+        long begin = skipped + OggReader.FindBegin(source.Bytes, _serial);
         long? end = FindEnd(page);
         Info = new(
             _isOpus ? AudioFormat.OggOpus : AudioFormat.OggVorbis,
-            rate == 0 || end is not { } frames || frames < skipped
-                ? null
-                : TagFields.ReadSeconds((double)(frames - skipped) / rate),
+            rate == 0 || end is not { } frames || frames < begin ? null : TagFields.ReadSeconds((double)(frames - begin) / rate),
             _comment.Read([], source)
         );
     }

@@ -607,6 +607,16 @@ public sealed class AudioTagFileTests
     }
 
     [Fact]
+    public void Sound_that_was_recorded_from_a_running_stream_is_as_long_as_it_plays()
+    {
+        const long Before = 36_000L * 48_000;
+        byte[] packet = [0xF8, 1, 2, 3];
+        byte[] file = [.. Make("opus")[..^31], .. Page(0, Before + 960, 2, packet), .. Page(4, Before + 1920, 3, packet)];
+
+        Assert.Equal(TimeSpan.FromMilliseconds(40), Read(file).Duration);
+    }
+
+    [Fact]
     public void Tags_in_a_row_do_not_hide_what_the_file_is()
     {
         byte[] tag = Tag(4, 0, Frame24("TIT2", Latin("Before")), []);

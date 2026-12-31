@@ -1,9 +1,11 @@
 using System.Buffers.Binary;
+using Darkraise.Audio.Metadata.Ogg;
 using Darkraise.Imaging;
 using Darkraise.IO;
 using Darkraise.Media;
 using Darkraise.Media.Matroska;
 using Darkraise.Media.MpegTs;
+using Darkraise.Media.Ogg;
 
 namespace Darkraise.Tests.Media;
 
@@ -342,6 +344,63 @@ public class MediaOddFilesTests
         for (int i = 1; i < clocks.Count; i++)
             Assert.InRange(clocks[i] - clocks[i - 1], 0, 9000);
         Assert.Equal(10, ReadAll(file).Count);
+    }
+
+    [Theory]
+    [InlineData(MediaCodecs.Opus)]
+    [InlineData(MediaCodecs.Vorbis)]
+    [InlineData(MediaCodecs.Flac)]
+    public void Ogg_recorded_from_a_running_stream_begins_at_once(string codec)
+    {
+        SampleTrack sound = SampleTracks.Create(codec);
+        byte[] file = SampleTracks.Write(MediaFormat.Ogg, null, sound);
+        long late = 36_000L * sound.Track.SampleRate;
+        byte[] recorded = Later(file, late),
+            chained = [.. file, .. recorded];
+        using MediaReader plain = Open(file),
+            reader = Open(recorded),
+            twice = Open(chained),
+            twicePlain = Open([.. file, .. file]);
+
+        Assert.Equal(TimeSpan.Zero, plain.StartTime);
+        Assert.Equal((TimeSpan.FromHours(10), plain.Duration), (reader.StartTime, reader.Duration));
+        Assert.Equal(twicePlain.Duration, twice.Duration);
+        Assert.Equal(TimesOf(plain), TimesOf(reader));
+        Assert.Equal(TimesOf(twicePlain), TimesOf(twice));
+        foreach ((MediaReader one, MediaReader other) in ((MediaReader, MediaReader)[])[(plain, reader), (twicePlain, twice)])
+        {
+            one.Seek(one.Duration!.Value * 0.8);
+            other.Seek(one.Duration!.Value * 0.8);
+            Assert.Equal(TimesOf(one), TimesOf(other));
+        }
+
+        static long[] TimesOf(MediaReader reader)
+        {
+            var times = new List<long>();
+            while (reader.TryRead(out MediaPacket packet))
+                times.Add(packet.Time);
+            return [.. times];
+        }
+    }
+
+    // The pages of sound count on from a later time.
+    private static byte[] Later(byte[] file, long samples)
+    {
+        byte[] later = [.. file];
+        for (int at = 0; at < later.Length; )
+        {
+            OggPage page = OggPage.ReadHead(later.AsSpan(at), at)!;
+            Span<byte> bytes = later.AsSpan(at, (int)(page.End - page.Offset));
+            if (page.Granule > 0)
+            {
+                BinaryPrimitives.WriteInt64LittleEndian(bytes[6..], page.Granule + samples);
+                BinaryPrimitives.WriteUInt32LittleEndian(bytes[22..], OggPages.Crc(bytes));
+            }
+
+            at += bytes.Length;
+        }
+
+        return later;
     }
 
     [Fact]
