@@ -469,7 +469,7 @@ public sealed partial class WebPage
     private Task<WebLoadResult> LoadGiven(PageIdentity around, string markup, WebNavigation navigation) =>
         LoadGiven(
             navigation,
-            PageIdentity.OfInherited(around, "about:srcdoc", PlaceOf(navigation.Allows)),
+            PageIdentity.OfInherited(around, "about:srcdoc", PlaceOf(AllowsOf(navigation))),
             options => HtmlDocument.Parse(markup, options)
         );
 
@@ -486,7 +486,7 @@ public sealed partial class WebPage
         string type = read.MediaType ?? "text/plain";
         if (!MediaTypes.IsMarkup(type) && !MediaTypes.IsText(type))
             return Task.FromResult(WebLoadResult.Failed(ResourceFailure.Refused, $"A frame does not show {type} from there."));
-        IdentityPlace place = PlaceOf(navigation.Allows);
+        IdentityPlace place = PlaceOf(AllowsOf(navigation));
         return LoadGiven(
             navigation,
             isOwn ? PageIdentity.OfInherited(around, address, place) : PageIdentity.OfData(address, around, place),

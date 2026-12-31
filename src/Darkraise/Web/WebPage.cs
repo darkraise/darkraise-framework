@@ -150,7 +150,7 @@ public sealed partial class WebPage : IDisposable
         CancellationToken cancellationToken
     )
     {
-        PageIdentity identity = PageIdentity.OfFile(path, fragment, HasNetwork, PlaceOf(navigation.Allows));
+        PageIdentity identity = PageIdentity.OfFile(path, fragment, HasNetwork, PlaceOf(AllowsOf(navigation)));
         var document = new HistoryDocument
         {
             FilePath = path,
@@ -239,7 +239,7 @@ public sealed partial class WebPage : IDisposable
         if (!MayLeave(navigation))
             return Task.FromCanceled<WebLoadResult>(new CancellationToken(canceled: true));
         Load load = Begin(navigation, document, isShown, navigation.Address, token);
-        Identify(load, PageIdentity.OfMarkup(folder, HasNetwork, PlaceOf(navigation.Allows)));
+        Identify(load, PageIdentity.OfMarkup(folder, HasNetwork, PlaceOf(load.Allows)));
         ParseAndStart(load, options => HtmlDocument.Parse(html, options));
         return load.Task;
     }
@@ -540,7 +540,7 @@ public sealed partial class WebPage : IDisposable
             Act = navigation.Act,
             BegunAt = _host.Now,
         };
-        load.Allows = load.Entry.Document.Allows = known?.Document.Allows ?? navigation.Allows;
+        load.Allows = load.Entry.Document.Allows = AllowsOf(navigation);
         _loading = load;
         SetProgress(load, new WebLoadProgress(WebLoadStage.Waiting, address, 0, null, 0, 0));
         return load;

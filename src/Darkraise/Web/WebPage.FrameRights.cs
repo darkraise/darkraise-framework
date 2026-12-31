@@ -99,11 +99,14 @@ public sealed partial class WebPage
     private void Lead(Load page, WebNavigationEventArgs to)
     {
         WebPage window = to.Window ?? this;
-        if (to.NewWindow && to.Navigation is { } opened && page.Allows != SandboxAllows.All)
+        if (to is { NewWindow: true, Navigation: { } opened })
             to.Navigation = opened with
             {
                 Allows = page.Allows.HasFlag(SandboxAllows.FreePopups) ? SandboxAllows.All : page.Allows,
             };
+        // A step in the history has what its entry was left with.
+        else if (to.Navigation is { Entry: null } next && window is { _place: null, _current.Entry.Document: { } shown })
+            to.Navigation = next with { Allows = shown.Allows };
         if (
             to.NewWindow
             || to.Program is not null
@@ -119,6 +122,10 @@ public sealed partial class WebPage
         else if (to.Location.Split('#')[0] == "about:blank")
             ShowBlank(place);
     }
+
+    // What the sandbox around the page leaves it, now and when its entry in the history was made.
+    private static SandboxAllows AllowsOf(WebNavigation navigation) =>
+        navigation.Allows & ((navigation.Entry ?? navigation.EntryElsewhere)?.Document.Allows ?? SandboxAllows.All);
 
     // Why a page that the host does not see as its own shows no message box.
     private string? RefusalOfMessage(Load page) =>

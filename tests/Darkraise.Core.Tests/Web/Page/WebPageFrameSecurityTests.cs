@@ -187,6 +187,92 @@ public sealed class WebPageFrameSecurityTests
         Assert.Equal(["https://b.test"], escaped.Log);
     }
 
+    [Theory]
+    [InlineData("location.reload()")]
+    [InlineData("location.replace(location.href)")]
+    [InlineData("location.href = '?again'")]
+    [InlineData("history.go(0)")]
+    [InlineData("document.head.innerHTML = '<meta http-equiv=refresh content=0>'")]
+    public void A_frame_that_is_loaded_again_stays_in_its_sandbox(string script)
+    {
+        _network.Cookies = "k=v";
+        _network.Html(FrameSites.Own + "?again", "<script></script>");
+        using NetworkPage page = _network.OpenFrame("", FrameSites.Own, "sandbox='allow-scripts'");
+
+        for (int i = 1; i <= 3; i++)
+        {
+            Assert.Equal("null", page.Frame().Eval("origin"));
+            Assert.Equal("SecurityError", page.Frame().Throws("localStorage"));
+            page.Frame().Dom!.Engine.Evaluate(script);
+            page.Rest();
+        }
+
+        Assert.Equal(5, _network.Requests.Count);
+        Assert.Equal("null", page.Frame().Eval("origin"));
+        Assert.Empty(page.Asked);
+    }
+
+    [Fact]
+    public void A_frame_that_the_page_loads_again_has_what_its_sandbox_allows_now()
+    {
+        using NetworkPage page = _network.OpenFrame("", FrameSites.Own, "sandbox='allow-scripts allow-same-origin'");
+        Assert.Equal("https://site.test", page.Frame().Eval("origin"));
+
+        page.Run("f.setAttribute('sandbox', 'allow-scripts')");
+        page.Frame().Dom!.Engine.Evaluate("location.reload()");
+        page.Rest();
+
+        Assert.Equal("null", page.Frame().Eval("origin"));
+    }
+
+    [Theory]
+    [InlineData("location.href = 'https://c.test/'")]
+    [InlineData("location.replace('https://c.test/')")]
+    [InlineData("location.reload()")]
+    [InlineData("a = document.createElement('a'); a.href = 'https://c.test/'; document.body.append(a); a.click()")]
+    [InlineData("document.head.innerHTML = '<meta http-equiv=refresh content=0;url=https://c.test/>'")]
+    [InlineData("f = document.body.appendChild(document.createElement('iframe')); f.src = 'https://lead.test/'")]
+    public void A_window_that_a_sandbox_opened_stays_in_it_until_the_user_goes_elsewhere(string script)
+    {
+        string button = $"<button {Fill} onclick=\"window.open('https://b.test/')\">B</button>";
+        using NetworkPage page = _network.OpenFrame(
+            button,
+            attributes: "sandbox='allow-scripts allow-popups allow-top-navigation'"
+        );
+        page.ClickIn();
+        _network
+            .Html("https://b.test/", "<body><script>console.log('b ' + origin)</script>")
+            .Html("https://c.test/", "<body><script>console.log('c ' + origin)</script>")
+            .Html("https://lead.test/", $"<button {Fill} onclick=\"top.location = 'https://c.test/'\">B</button>");
+        using NetworkPage opened = _network.Page();
+        opened.Load(page.Next);
+        opened.Rest();
+
+        opened.Run(script);
+        opened.Rest();
+        if (opened.Asked.Count == 0)
+        {
+            WebInteraction.Click(opened.View, (20, 20));
+            opened.Rest();
+        }
+        opened.Follow();
+        opened.Rest();
+
+        Assert.Equal(["b null", script.Contains("reload") ? "b null" : "c null"], opened.Log);
+        opened.Log.Clear();
+
+        opened.Go(0);
+        Assert.EndsWith("null", Assert.Single(opened.Log));
+        opened.Log.Clear();
+
+        opened.Load(new WebNavigation { Address = "https://c.test/?x" });
+        opened.Load(new WebNavigation { Address = "https://c.test/" });
+        Assert.Equal(["c https://c.test"], opened.Log);
+        opened.Log.Clear();
+        opened.Go(-2);
+        Assert.EndsWith("null", Assert.Single(opened.Log));
+    }
+
     [Fact]
     public void A_frame_within_a_sandbox_has_no_more_than_the_sandbox()
     {
