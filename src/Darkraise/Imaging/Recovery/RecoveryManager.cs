@@ -98,7 +98,7 @@ public sealed class RecoveryManager : IDisposable
     private readonly ConcurrentDictionary<DocumentId, byte> _closing = new();
 
     // Serializes THIS engine's own liveness-probe passes — the periodic StorageHygiene sweep and the
-    // relaunch scan (ScanAsync/ResolveStore) — so its own two probers never open the SAME dead session's
+    // relaunch scan (ScanAsync/FindStore) — so its own two probers never open the SAME dead session's
     // lock at the same instant. Both walk the shared recovery root opening sibling session.locks with
     // FileShare.None; without this gate one pass's probe handle, held for only the microseconds of its own
     // exclusive open, hands the other a sharing violation that reads as a false "alive" — silently dropping
@@ -318,6 +318,14 @@ public sealed class RecoveryManager : IDisposable
         CancellationToken ct = default
     ) => RunBackground(() => RecoverCoreAsync(id, progress, ct), ct).Unwrap();
 
+    /// <summary>
+    /// Deletes a candidate's data. A candidate that is gone already, because the document recovered from it was
+    /// closed, saved or autosaved, needs nothing: the call succeeds.
+    /// </summary>
+    /// <param name="id">The candidate.</param>
+    /// <param name="ct">Cancels the call before anything is deleted.</param>
+    /// <returns>A task that ends when the data is deleted.</returns>
+    /// <exception cref="InvalidOperationException">Recovery is disabled on this engine.</exception>
     public Task DiscardAsync(RecoveryCandidateId id, CancellationToken ct = default) =>
         RunBackground(() => DiscardCore(id, ct), ct);
 
@@ -386,7 +394,7 @@ public sealed class RecoveryManager : IDisposable
     {
         ct.ThrowIfCancellationRequested();
         progress?.Report(new OperationProgress(0.0, "Reading recovery store"));
-        var store = ResolveStore(id);
+        var store = FindStore(id) ?? throw new InvalidOperationException($"No recovery candidate found for id {id.Value:N}.");
         // warnings has no carrier on this API's shape (doc 11's RecoverAsync returns a bare Document);
         // Load's own defensive parsing already turned any corrupt content into a thrown
         // MalformedFileException before reaching here, so what remains is non-fatal, droppable detail.
@@ -400,13 +408,13 @@ public sealed class RecoveryManager : IDisposable
     private void DiscardCore(RecoveryCandidateId id, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        ResolveStore(id).Delete();
+        FindStore(id)?.Delete();
     }
 
     // RecoveryCandidateId.Value IS the document's own guid, so resolving a candidate is a filesystem
     // lookup, never a scan-to-scan cache. The liveness re-check guards a (practically impossible) guid
     // collision with a live session's own directory — belt and braces alongside ScanAsync's own filter.
-    private Recovery.RecoveryStore ResolveStore(RecoveryCandidateId id)
+    private Recovery.RecoveryStore? FindStore(RecoveryCandidateId id)
     {
         if (!_enabled)
             throw new InvalidOperationException("Recovery is disabled on this engine.");
@@ -423,7 +431,7 @@ public sealed class RecoveryManager : IDisposable
                     return new Recovery.RecoveryStore(sessionDir, id.Value);
                 }
             }
-        throw new InvalidOperationException($"No recovery candidate found for id {id.Value:N}.");
+        return null;
     }
 
     // Test/save-point hook: drives one scheduler pass synchronously instead of waiting on the real timer.
