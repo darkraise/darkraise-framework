@@ -40,6 +40,7 @@ internal sealed record PageStep
         SetAddress(address);
         Relation = RelationTo(request.Initiator, Origin);
         ReferrerPolicy = request.ReferrerPolicy;
+        Referrer = request.Referrer;
     }
 
     public NetworkRequest Request { get; }
@@ -67,6 +68,9 @@ internal sealed record PageStep
     public PageRelation Relation { get; private init; }
 
     public NetworkReferrerPolicy ReferrerPolicy { get; private init; }
+
+    // What the server before this one was told, so that a redirect only takes away from it.
+    public string? Referrer { get; private init; }
 
     // A page and a frame are opened, whoever leads there.
     public bool IsNavigation => Request.Destination is NetworkDestination.Document or NetworkDestination.Frame;
@@ -113,6 +117,7 @@ internal sealed record PageStep
             HasNullOrigin = HasNullOrigin || leaves && Request.Initiator is { } asks && !asks.Origin.Equals(Origin),
             Relation = relation > Relation ? relation : Relation,
             ReferrerPolicy = policy ?? ReferrerPolicy,
+            Referrer = PageRequestHeaders.ReferrerFor(this),
         };
     }
 

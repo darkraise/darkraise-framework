@@ -34,7 +34,8 @@ internal static class CrossOriginRules
             "accept-language" or "content-language" => value.All(static c =>
                 char.IsAsciiLetterOrDigit(c) || c is ' ' or '*' or ',' or '-' or '.' or ';' or '='
             ),
-            "content-type" => !value.Any(IsUnsafe)
+            // One type and no list, which a server may read in another way.
+            "content-type" => !value.Any(static c => c == ',' || IsUnsafe(c))
                 && PageMediaType.Parse(value).Type
                     is "application/x-www-form-urlencoded"
                         or "multipart/form-data"

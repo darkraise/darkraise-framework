@@ -122,6 +122,24 @@ public sealed class HttpPageNetworkCrossOriginTests
     }
 
     [Fact]
+    public async Task An_answer_without_the_servers_word_does_not_tell_where_it_came_from()
+    {
+        await using var sites = Serving(ask =>
+            ask.Target == "/data"
+                ? PageSites.Reply(302, "", "Location: https://api.example/of-the-user-anna")
+                : PageSites.Reply(200, "secret")
+        );
+
+        using NetworkResponse answer = await sites.Network.SendAsync(Request(mode: NetworkMode.NoCors));
+
+        Assert.Equal(2, sites.Asked.Count);
+        Assert.Equal(
+            (NetworkResponseType.Opaque, Api, false, false),
+            (answer.Type, answer.Address, answer.IsRedirected, answer.HasLeftOrigin)
+        );
+    }
+
+    [Fact]
     public async Task An_image_is_opaque_and_whole_unless_its_server_keeps_it()
     {
         await using var sites = Serving(ask =>
@@ -511,6 +529,49 @@ public sealed class HttpPageNetworkCrossOriginTests
         using NetworkResponse answer = await sites.Network.SendAsync(Request());
 
         Assert.Equal(["https://site.example/", null], sites.Asked.Select(ask => ask.Header("Referer")));
+    }
+
+    // Each server may name another policy, and none gives back what one before it took away.
+    [Theory]
+    [InlineData("unsafe-url", "origin", "unsafe-url", "https://site.example/page", "https://site.example/")]
+    [InlineData("no-referrer", "unsafe-url", "unsafe-url", null, null)]
+    [InlineData("", "unsafe-url", "unsafe-url", "https://site.example/", "https://site.example/")]
+    [InlineData("unsafe-url", "unsafe-url", "origin", "https://site.example/page", "https://site.example/page")]
+    public async Task A_redirect_only_takes_away_from_the_referrer(
+        string first,
+        string second,
+        string third,
+        string? toSecond,
+        string? toThird
+    )
+    {
+        await using var sites = new PageSites();
+        sites.Serve(
+            "site.example",
+            _ => PageSites.Reply(302, "", "Location: https://api.example/b", $"Referrer-Policy: {first}"),
+            tls: true
+        );
+        sites.Serve(
+            "api.example",
+            ask =>
+                ask.Target == "/b"
+                    ? PageSites.Reply(302, "", "Location: /c", $"Referrer-Policy: {second}")
+                    : PageSites.Reply(200, "", $"Referrer-Policy: {third}"),
+            tls: true
+        );
+
+        using NetworkResponse answer = await sites.Network.SendAsync(
+            new NetworkRequest
+            {
+                Address = "https://site.example/a",
+                Destination = NetworkDestination.Document,
+                Initiator = PageSites.Page(Page),
+                Referrer = Page,
+            }
+        );
+
+        Assert.Equal(200, answer.Status);
+        Assert.Equal(["https://site.example/page", toSecond, toThird], sites.Asked.Select(ask => ask.Header("Referer")));
     }
 
     [Fact]

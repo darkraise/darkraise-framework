@@ -66,12 +66,15 @@ internal sealed class AnswerCache(
     public static string PartitionOf(NetworkRequest request, string address, bool usesCookies)
     {
         NetworkInitiator? page = request.Destination == NetworkDestination.Document ? null : request.Initiator;
-        string site = WebSite.Of(page?.TopLevel ?? WebOrigin.Of(address));
+        string site = PartOf(page?.TopLevel ?? WebOrigin.Of(address));
         // A frame of another site has a part of its own for each site: one could else find out what the page in the window or
         // the frame beside it has kept.
         if (page is not null && (page.IsBelowOtherSite || !WebSite.AreSame(page.Origin, page.TopLevel)))
-            site += " in a frame of " + WebSite.Of(page.Origin);
+            site += " in a frame of " + PartOf(page.Origin);
         return usesCookies ? site : $"{site} without cookies";
+
+        // A page in a sandbox shares with no other one, nor with itself when it is loaded again.
+        static string PartOf(WebOrigin origin) => origin.IsOpaque ? $"opaque {origin.OpaqueId}" : WebSite.Of(origin);
     }
 
     /// <summary>Notes the time before a request is sent, to give with its answer.</summary>

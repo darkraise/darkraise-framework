@@ -182,13 +182,10 @@ internal sealed class PageRequestHeaders
         return isHidden ? "null" : step.InitiatorText;
     }
 
-    // Referrer Policy §8.3.
-    private static string? ReferrerFor(PageStep step)
+    /// <summary>Gets what the server of a step is told of the page (Referrer Policy §8.3); null for nothing.</summary>
+    public static string? ReferrerFor(PageStep step)
     {
-        if (
-            step.Request.Referrer is not { } text
-            || Bindings.WebAddress.Parse(text, null) is not { Scheme: "http" or "https" } address
-        )
+        if (step.Referrer is not { } text || Bindings.WebAddress.Parse(text, null) is not { Scheme: "http" or "https" } address)
             return null;
         address = address.With("username", "") ?? address;
         address = (address.With("password", "") ?? address) with { Fragment = null };

@@ -106,14 +106,13 @@ public sealed partial class HttpPageNetwork
         if (isScripts && step.Type == NetworkResponseType.Opaque)
         {
             answer.Dispose();
-            return new NetworkResponse(answer.Address, 0, Stream.Null)
+            // Nor where it came from: a redirect tells whether the user is signed in there.
+            return new NetworkResponse(step.Request.Address, 0, Stream.Null)
             {
                 Length = 0,
-                Method = answer.Method,
+                Method = step.Request.Method,
                 Type = NetworkResponseType.Opaque,
-                IsRedirected = step.Redirects > 0,
                 IsLocalNetwork = answer.IsLocalNetwork,
-                HasLeftOrigin = answer.HasLeftOrigin,
             };
         }
         return new NetworkResponse(answer.Address, answer.Status, answer.Body, answer)

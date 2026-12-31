@@ -9,13 +9,19 @@ namespace Darkraise.Web.Networking;
 /// </summary>
 public sealed class WebOrigin : IEquatable<WebOrigin>
 {
+    private static long _lastOpaqueId;
+
     private readonly string? _text;
 
     private WebOrigin(string? text, string scheme, string host, int port)
     {
         _text = text;
         (Scheme, Host, Port) = (scheme, host, port);
+        OpaqueId = text is null ? Interlocked.Increment(ref _lastOpaqueId) : 0;
     }
+
+    /// <summary>Gets the number that an opaque origin has alone in this process; 0 for any other.</summary>
+    internal long OpaqueId { get; }
 
     /// <summary>Gets <c>http</c> or <c>https</c>; empty for an opaque origin.</summary>
     public string Scheme { get; }

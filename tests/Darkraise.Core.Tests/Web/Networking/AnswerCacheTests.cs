@@ -468,7 +468,6 @@ public sealed class AnswerCacheTests
     [InlineData("https://www.page.com/", NetworkDestination.Image, "https://page.com in a frame of https://frame.com")]
     [InlineData("https://www.page.com/", NetworkDestination.Frame, "https://page.com in a frame of https://frame.com")]
     [InlineData("https://www.frame.com/", NetworkDestination.Image, "https://frame.com")]
-    [InlineData("file:///x.html", NetworkDestination.Image, "null in a frame of https://frame.com")]
     public void A_partition_is_the_site_in_the_window(string? page, NetworkDestination destination, string expected)
     {
         var request = new NetworkRequest
@@ -479,6 +478,32 @@ public sealed class AnswerCacheTests
         };
 
         Assert.Equal(expected, AnswerCache.PartitionOf(request, "https://www.cdn.com/x", usesCookies: true));
+    }
+
+    [Fact]
+    public void Pages_without_an_origin_share_no_partition()
+    {
+        WebOrigin site = WebOrigin.Of("https://page.com/");
+        WebOrigin one = WebOrigin.CreateOpaque();
+        WebOrigin other = WebOrigin.CreateOpaque();
+        string Of(WebOrigin page, WebOrigin top) =>
+            AnswerCache.PartitionOf(
+                new NetworkRequest
+                {
+                    Address = "https://www.cdn.com/x",
+                    Destination = NetworkDestination.Image,
+                    Initiator = new(page, top, false),
+                },
+                "https://www.cdn.com/x",
+                usesCookies: true
+            );
+
+        Assert.Equal(Of(one, site), Of(one, site));
+        Assert.Equal(Of(one, one), Of(one, one));
+        Assert.Equal(
+            5,
+            new[] { Of(one, site), Of(other, site), Of(one, one), Of(other, other), Of(site, one) }.Distinct().Count()
+        );
     }
 
     [Fact]
