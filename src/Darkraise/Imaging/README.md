@@ -851,7 +851,11 @@ management above the codec module, which references none of them.
   smaller than EXIF defines it) and where a removed directory has no entries or names a next one. Another tag's count or
   type that is wrong but valid cannot be told from a right one: only the bytes it states are zeroed. The EXIF model holds
   IFD0's Exif and GPS directories only. `Remove(MetadataKinds.Exif)` is refused where a later page or a SubIFD has either,
-  and `RemoveGps` where one has a GPS directory beside IFD0's; `RemoveGps` leaves a position that only those have.
+  and `RemoveGps` where one has a GPS directory or an XMP packet with a position.
+- **Several pictures in one file:** `RemoveGps`, and `Remove` of EXIF, XMP or IPTC, reach every picture of a JPEG that
+  holds several (those its MPF index names, and JPEGs that start where the picture before them ends) and every EXIF and
+  XMP item of a HEIF or AVIF file. A later JPEG that cannot be searched refuses the rewrite. Every other edit changes the
+  first or primary picture alone. A video behind a picture and the metadata inside a preview JPEG are copied as they are.
 - **Orientation:** `Properties.Orientation` is the transform from the stored image to the displayed one, as the EXIF
   values 1 to 8. In HEIF and AVIF it comes from the primary item's `irot` and `imir`, which decoders apply themselves,
   and in JPEG XL from the codestream header; an EXIF `Orientation` that disagrees there is a warning, and
