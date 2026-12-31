@@ -280,6 +280,7 @@ internal sealed class OggReader : MediaReader
             var packet = new MediaPacket(stream.Track, time, time, duration, true, one.Data)
             {
                 CodecData = _isChanged[stream.Track] ? _codecData[stream.Track] : default,
+                Cut = MediaTimeBase.Scale(one.Cut, unit, MediaTimeBase.PerSecond(1_000_000_000)),
             };
             if (!IsSelected(stream.Track) || !_filter.Passes(packet))
                 continue;

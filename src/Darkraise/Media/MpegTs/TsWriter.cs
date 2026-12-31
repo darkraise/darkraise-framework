@@ -117,8 +117,11 @@ internal sealed class TsWriter(Stream output) : MediaWriter(MediaFormat.MpegTs, 
             (long start, long heard) = clock.Next(packet);
             time = MediaTimeBase.Scale(start, MediaTimeBase.PerSecond(track.SampleRate), s_unit);
             decoded = time;
+            // Of other sound the stream cannot tell that it is not heard.
+            if (clock.IsUnheard && track.Codec != MediaCodecs.Opus)
+                return;
             // A duration of 0 is mostly one that is not known.
-            if (track.Codec == MediaCodecs.Opus && (heard > 0 || packet.Cut > 0))
+            if (track.Codec == MediaCodecs.Opus && (heard > 0 || clock.IsUnheard))
                 unheard = Math.Max(OpusConfig.SamplesOf(packet.Data.Span) - heard, 0);
         }
         else

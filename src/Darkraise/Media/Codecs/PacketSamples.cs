@@ -36,6 +36,12 @@ internal sealed class SampleClock(MediaTrack track)
     // Opus tells itself how much earlier than heard it begins.
     private long? _next = track.Codec == MediaCodecs.Opus ? -OpusConfig.PreSkipOf(track.CodecData.Span) : null;
 
+    /// <summary>When the last packet has been played whole, also what is not heard of it.</summary>
+    internal long PlayedEnd => _next ?? 0;
+
+    /// <summary>Whether the last packet was one of which nothing is heard, and not one of an unknown duration.</summary>
+    internal bool IsUnheard { get; private set; }
+
     /// <summary>Tells when the next packet begins, and how many samples of it are heard.</summary>
     internal (long Time, long Duration) Next(in MediaPacket packet)
     {
@@ -59,6 +65,7 @@ internal sealed class SampleClock(MediaTrack track)
         )
             duration = samples;
         _next = time + (samples > 0 ? samples : duration);
+        IsUnheard = packet.Cut > 0 && duration == 0;
         return (time, duration);
     }
 }
