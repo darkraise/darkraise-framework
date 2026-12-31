@@ -15,6 +15,9 @@ internal sealed class ChatCompletionsCodec(CompatibleServer server, ErrorReader 
     public string Format { get; } = $"openai-chat:{server.Name}";
 
     /// <inheritdoc/>
+    public bool SendsAfterEnd => true;
+
+    /// <inheritdoc/>
     public bool CanStream(ChatRequest request) => server.StreamsStructuredOutput || request.Options?.OutputFormat is null;
 
     /// <inheritdoc/>

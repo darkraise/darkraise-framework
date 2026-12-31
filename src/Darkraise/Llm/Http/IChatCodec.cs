@@ -12,6 +12,9 @@ internal interface IChatCodec
     /// <summary>How the provider cuts a stream into pieces.</summary>
     ChatStreamFormat StreamFormat => ChatStreamFormat.ServerSentEvents;
 
+    /// <summary>Whether something can follow the end mark of a stream, such as the usage. It is then read on for a few seconds.</summary>
+    bool SendsAfterEnd => false;
+
     /// <summary>Whether the provider can stream the answer to this request.</summary>
     bool CanStream(ChatRequest request) => true;
 

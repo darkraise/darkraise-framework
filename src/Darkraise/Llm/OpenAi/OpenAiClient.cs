@@ -38,7 +38,12 @@ public sealed class OpenAiClient : IChatClient, IEmbeddingClient, ITokenCounter,
         Model = options.Model;
         _embeddingModel = options.EmbeddingModel;
         _transport = new LlmTransport(
-            new LlmProvider(Provider, DefaultBaseUrl) { NeedsKey = true, Headers = headers },
+            new LlmProvider(Provider, DefaultBaseUrl)
+            {
+                Client = typeof(OpenAiClient),
+                NeedsKey = true,
+                Headers = headers,
+            },
             options,
             clock,
             handler

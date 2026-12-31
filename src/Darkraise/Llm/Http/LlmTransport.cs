@@ -18,13 +18,15 @@ internal sealed class LlmTransport : IDisposable
     private const string HeaderMarks = "!#$%&'*+-.^_`|~";
 
     private readonly RestClient _client;
+    private readonly CancellationTokenSource _disposing = new();
+    private readonly CancellationToken _whenDisposed;
     private readonly TimeProvider _clock;
     private readonly LlmRetryOptions _retry;
     private readonly ISimpleLogger? _logger;
-    private readonly string _provider;
+    private readonly LlmProvider _provider;
     private readonly TimeSpan _timeout;
     private readonly long _maxResponseBytes;
-    private bool _disposed;
+    private volatile bool _disposed;
 
     /// <param name="provider">What is the same for every client of the provider.</param>
     /// <param name="options">The options, which are read here and never again.</param>
@@ -41,7 +43,8 @@ internal sealed class LlmTransport : IDisposable
         ArgumentNullException.ThrowIfNull(options);
         Validate(provider, options);
 
-        _provider = provider.Name;
+        _provider = provider;
+        _whenDisposed = _disposing.Token;
         _clock = clock ?? TimeProvider.System;
         _logger = options.Logger;
         _timeout = options.Timeout;
@@ -58,11 +61,11 @@ internal sealed class LlmTransport : IDisposable
         var headers = new Dictionary<string, string>(provider.Headers, StringComparer.OrdinalIgnoreCase);
         foreach (var (name, value) in options.Headers)
             headers[name] = value;
+        foreach (var (name, value) in headers)
+            ValidateHeader(name, value, options);
         var restOptions = new RestClientOptions
         {
             BaseUrl = options.BaseUrl ?? provider.BaseUrl,
-        foreach (var (name, value) in headers)
-            ValidateHeader(name, value, options);
             Timeout = options.Timeout,
             DefaultHeaders = headers,
             Proxy = options.Proxy,
@@ -97,6 +100,13 @@ internal sealed class LlmTransport : IDisposable
 
     internal long GetTimestamp() => _clock.GetTimestamp();
 
+    /// <summary>Makes a limit of time on the clock of the client. It runs from its <see cref="CancellationTokenSource.CancelAfter(TimeSpan)"/> on.</summary>
+    internal CancellationTokenSource CreateLimit() => new(Timeout.InfiniteTimeSpan, _clock);
+
+    /// <summary>Makes what stops a part of a call: the caller, the disposal of the client, or a limit of its own.</summary>
+    internal CancellationTokenSource Link(CancellationToken cancellationToken, CancellationToken limit = default) =>
+        CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _whenDisposed, limit);
+
     /// <summary>Sends a request until the provider answers with a success or the budget is used up.</summary>
     /// <param name="method">The method.</param>
     /// <param name="path">The address below that of the API, with its query.</param>
@@ -104,8 +114,7 @@ internal sealed class LlmTransport : IDisposable
     /// <param name="accept">The type of answer to ask for.</param>
     /// <param name="budget">The attempts of the call.</param>
     /// <param name="cancellationToken">Stops the call.</param>
-    /// <returns>The answer with its body unread, which the caller disposes; or the error of the last attempt.</returns>
-    internal async Task<LlmResult<RestStreamResponse>> OpenAsync(
+    internal async Task<OpenedAnswer> OpenAsync(
         HttpMethod method,
         string path,
         byte[]? body,
@@ -120,17 +129,19 @@ internal sealed class LlmTransport : IDisposable
             BodyBytes = body,
             BodyContentType = body is null ? null : JsonType,
         };
+        using var stop = Link(cancellationToken);
         while (true)
         {
             ThrowIfDisposed();
             LlmError error;
+            RestStreamResponse? response = null;
             var wasSent = true;
             bool? advice = null;
             try
             {
-                var response = await _client.OpenResponseAsync(request, cancellationToken).ConfigureAwait(false);
+                response = await _client.OpenResponseAsync(request, stop.Token).ConfigureAwait(false);
                 if ((int)response.StatusCode is >= 200 and < 300)
-                    return new LlmResult<RestStreamResponse> { Value = response };
+                    return new OpenedAnswer(response, null);
 
                 await using (response.ConfigureAwait(false))
                 {
@@ -146,7 +157,7 @@ internal sealed class LlmTransport : IDisposable
             }
 
             if (!await WaitToRepeatAsync(budget, error, wasSent, advice, cancellationToken).ConfigureAwait(false))
-                return new LlmResult<RestStreamResponse> { Error = error };
+                return new OpenedAnswer(response, error);
         }
     }
 
@@ -168,12 +179,13 @@ internal sealed class LlmTransport : IDisposable
         var started = GetTimestamp();
         while (true)
         {
-            var opened = await OpenAsync(method, path, body, JsonType, budget, cancellationToken).ConfigureAwait(false);
-            if (!opened.IsSuccessful)
-                return Failed(opened.Error);
+            var (opened, failure) = await OpenAsync(method, path, body, JsonType, budget, cancellationToken)
+                .ConfigureAwait(false);
+            if (failure is not null)
+                return Failed(failure);
 
             LlmResult<JsonElement> read;
-            var answer = opened.Value;
+            var answer = opened!;
             await using (answer.ConfigureAwait(false))
                 read = await ReadJsonAsync(answer, cancellationToken).ConfigureAwait(false);
             if (read.IsSuccessful)
@@ -201,8 +213,9 @@ internal sealed class LlmTransport : IDisposable
             if (IsHtml(answer))
                 return await FailedAsync("The answer is a web page and not that of the provider's API.").ConfigureAwait(false);
 
+            using var stop = Link(cancellationToken);
             using var body = new MemoryStream();
-            await Cap(answer).CopyToAsync(body, cancellationToken).ConfigureAwait(false);
+            await Cap(answer).CopyToAsync(body, stop.Token).ConfigureAwait(false);
             var json = WithoutBom(body.GetBuffer().AsMemory(0, (int)body.Length));
             JsonElement value;
             try
@@ -263,7 +276,17 @@ internal sealed class LlmTransport : IDisposable
             LogLevel.Warning,
             $"{Name(budget.Model)}: {Describe(error)}; retry {budget.Retries} of {budget.MaxRetries} in {wait.TotalSeconds:0.###} s"
         );
-        await Task.Delay(wait, _clock, cancellationToken).ConfigureAwait(false);
+        using var stop = Link(cancellationToken);
+        try
+        {
+            await Task.Delay(wait, _clock, stop.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ThrowIfDisposed();
+            throw;
+        }
         return true;
     }
 
@@ -277,8 +300,15 @@ internal sealed class LlmTransport : IDisposable
     internal static bool IsHtml(RestStreamResponse answer) => HasType(answer, HtmlType);
 
     /// <summary>Whether an exception is a failure that belongs into an <see cref="LlmError"/>. All others are passed on.</summary>
-    internal static bool IsFailure(Exception exception) =>
-        exception is OperationCanceledException or HttpRequestException or IOException or InvalidDataException or JsonException;
+    /// <remarks>What a client meets that was disposed during the call is one too, for <see cref="ToError"/> to say so.</remarks>
+    internal bool IsFailure(Exception exception) =>
+        _disposed
+        || exception
+            is OperationCanceledException
+                or HttpRequestException
+                or IOException
+                or InvalidDataException
+                or JsonException;
 
     /// <summary>Makes the error of an exception that <see cref="IsFailure"/> accepts.</summary>
     /// <exception cref="OperationCanceledException">The caller cancelled.</exception>
@@ -344,16 +374,25 @@ internal sealed class LlmTransport : IDisposable
     /// <inheritdoc/>
     public void Dispose()
     {
+        if (_disposed)
+            return;
         _disposed = true;
+        _disposing.Cancel();
         _client.Dispose();
+        _disposing.Dispose();
     }
 
-    private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
+    private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, _provider.Client);
 
     private static void Validate(LlmProvider provider, LlmClientOptions options)
     {
         if (string.IsNullOrEmpty(options.ApiKey) && provider.NeedsKey)
             throw new ArgumentException($"{nameof(options.ApiKey)} is empty, and the provider needs a key.", nameof(options));
+        ThrowIfNull(options.ApiKey, nameof(options.ApiKey), options);
+        ThrowIfNull(options.Model, nameof(options.Model), options);
+        ThrowIfNull(options.EmbeddingModel, nameof(options.EmbeddingModel), options);
+        ThrowIfNull(options.Retry, nameof(options.Retry), options);
+        ThrowIfNull(options.Headers, nameof(options.Headers), options);
         if (options.ApiKey.Any(character => character is < '!' or > '~'))
             throw new ArgumentException(
                 $"{nameof(options.ApiKey)} holds white space, a control character or a letter outside ASCII.",
@@ -362,6 +401,11 @@ internal sealed class LlmTransport : IDisposable
         var url = options.BaseUrl ?? provider.BaseUrl;
         if (!url.IsAbsoluteUri || (url.Scheme != Uri.UriSchemeHttp && url.Scheme != Uri.UriSchemeHttps))
             throw new ArgumentException($"{nameof(options.BaseUrl)} is no absolute http or https address.", nameof(options));
+        if (url.Query.Length > 0 || url.Fragment.Length > 0)
+            throw new ArgumentException(
+                $"{nameof(options.BaseUrl)} has a query or a fragment, behind which no path can be added.",
+                nameof(options)
+            );
         if (
             options.Timeout != Timeout.InfiniteTimeSpan
             && (options.Timeout <= TimeSpan.Zero || options.Timeout.TotalMilliseconds > int.MaxValue)
@@ -379,50 +423,6 @@ internal sealed class LlmTransport : IDisposable
             throw new ArgumentException($"A value of {nameof(options.Retry)} is negative.", nameof(options));
     }
 
-    private async Task<LlmError> ReadErrorAsync(RestStreamResponse response, CancellationToken cancellationToken)
-    {
-        var start = await ReadStartAsync(response, cancellationToken).ConfigureAwait(false);
-        return WithHeadersOf(response, Errors.Read((int)response.StatusCode, WithoutBom(start).Span));
-    }
-
-    // The status alone already says that it is an error, so a body that breaks off is read as far as it came.
-        ThrowIfNull(options.ApiKey, nameof(options.ApiKey), options);
-        ThrowIfNull(options.Model, nameof(options.Model), options);
-        ThrowIfNull(options.EmbeddingModel, nameof(options.EmbeddingModel), options);
-        ThrowIfNull(options.Retry, nameof(options.Retry), options);
-        ThrowIfNull(options.Headers, nameof(options.Headers), options);
-    private async Task<ReadOnlyMemory<byte>> ReadStartAsync(RestStreamResponse response, CancellationToken cancellationToken)
-    {
-        var buffer = new byte[Errors.BytesToRead];
-        var length = 0;
-        try
-        {
-            while (length < buffer.Length)
-            {
-                var read = await response.Content.ReadAsync(buffer.AsMemory(length), cancellationToken).ConfigureAwait(false);
-                if (read == 0)
-        if (url.Query.Length > 0 || url.Fragment.Length > 0)
-            throw new ArgumentException(
-                $"{nameof(options.BaseUrl)} has a query or a fragment, behind which no path can be added.",
-                nameof(options)
-            );
-                    break;
-                length += read;
-            }
-        }
-        catch (Exception exception) when (IsFailure(exception))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-        }
-        return buffer.AsMemory(0, length);
-    }
-
-    private TimeSpan? RetryAfterOf(RestStreamResponse response)
-    {
-        if (
-            decimal.TryParse(
-                Header(response, "retry-after-ms"),
-                NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite,
     private static void ThrowIfNull(object? value, string name, LlmClientOptions options)
     {
         if (value is null)
@@ -441,6 +441,42 @@ internal sealed class LlmTransport : IDisposable
             );
     }
 
+    private async Task<LlmError> ReadErrorAsync(RestStreamResponse response, CancellationToken cancellationToken)
+    {
+        var start = await ReadStartAsync(response, cancellationToken).ConfigureAwait(false);
+        return WithHeadersOf(response, Errors.Read((int)response.StatusCode, WithoutBom(start).Span));
+    }
+
+    // The status alone already says that it is an error, so a body that breaks off is read as far as it came.
+    private async Task<ReadOnlyMemory<byte>> ReadStartAsync(RestStreamResponse response, CancellationToken cancellationToken)
+    {
+        using var stop = Link(cancellationToken);
+        var buffer = new byte[Errors.BytesToRead];
+        var length = 0;
+        try
+        {
+            while (length < buffer.Length)
+            {
+                var read = await response.Content.ReadAsync(buffer.AsMemory(length), stop.Token).ConfigureAwait(false);
+                if (read == 0)
+                    break;
+                length += read;
+            }
+        }
+        catch (Exception exception) when (IsFailure(exception))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ThrowIfDisposed();
+        }
+        return buffer.AsMemory(0, length);
+    }
+
+    private TimeSpan? RetryAfterOf(RestStreamResponse response)
+    {
+        if (
+            decimal.TryParse(
+                Header(response, "retry-after-ms"),
+                NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite,
                 CultureInfo.InvariantCulture,
                 out var milliseconds
             )
@@ -482,7 +518,7 @@ internal sealed class LlmTransport : IDisposable
             )
             : "The answer is not the JSON it should be.";
 
-    private string Name(string? model) => model is null ? _provider : $"{_provider} {model}";
+    private string Name(string? model) => model is null ? _provider.Name : $"{_provider.Name} {model}";
 
     private static string Describe(LlmError error) =>
         string.Concat(
@@ -500,3 +536,11 @@ internal sealed class LlmTransport : IDisposable
             _logger.Log(level, FormattableString.Invariant(line));
     }
 }
+
+/// <summary>What the last attempt of a request came to.</summary>
+/// <param name="Answer">
+/// Of a success the answer with its body unread, which the caller disposes; of an error status what is left when the body was read:
+/// the status and the headers; null when no answer came.
+/// </param>
+/// <param name="Error">The error, or null after a success.</param>
+internal readonly record struct OpenedAnswer(RestStreamResponse? Answer, LlmError? Error);

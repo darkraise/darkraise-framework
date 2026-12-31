@@ -35,7 +35,12 @@ public sealed class GeminiClient : IChatClient, IEmbeddingClient, IModelCatalog
         Model = options.Model;
         _embeddingModel = options.EmbeddingModel;
         _transport = new LlmTransport(
-            new LlmProvider(Provider, DefaultBaseUrl) { NeedsKey = true, KeyHeader = "x-goog-api-key" },
+            new LlmProvider(Provider, DefaultBaseUrl)
+            {
+                Client = typeof(GeminiClient),
+                NeedsKey = true,
+                KeyHeader = "x-goog-api-key",
+            },
             options,
             clock,
             handler

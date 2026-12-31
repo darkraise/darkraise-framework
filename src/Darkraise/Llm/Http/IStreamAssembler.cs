@@ -5,7 +5,7 @@ namespace Darkraise.Llm.Http;
 /// <summary>Rebuilds from one stream the response object that the provider gives without streaming.</summary>
 internal interface IStreamAssembler
 {
-    /// <summary>Whether the provider's end mark was seen. The stream is read on: some send the usage after it.</summary>
+    /// <summary>Whether the provider's end mark was seen. <see cref="IChatCodec.SendsAfterEnd"/> says whether the stream is read on.</summary>
     bool IsComplete { get; }
 
     /// <summary>The error that an event of the stream told, or null. Nothing is read after one.</summary>

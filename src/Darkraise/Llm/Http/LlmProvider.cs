@@ -5,6 +5,9 @@ namespace Darkraise.Llm.Http;
 /// <param name="BaseUrl">The address of the API with its version, for options that name none.</param>
 internal sealed record LlmProvider(string Name, Uri BaseUrl)
 {
+    /// <summary>The public class of the client, which is the object that a call after its disposal names.</summary>
+    internal required Type Client { get; init; }
+
     /// <summary>Whether a client without a key is a mistake.</summary>
     internal bool NeedsKey { get; init; }
 

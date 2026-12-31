@@ -10,6 +10,9 @@ namespace Darkraise.Llm.Http;
 /// <param name="model">The model of a request that names none; may be empty.</param>
 internal sealed class ChatPipeline(IChatCodec codec, LlmTransport transport, string model)
 {
+    // What follows the end mark is a small event that the server sends at once. Some servers then leave the connection open.
+    private static readonly TimeSpan TimeAfterEnd = TimeSpan.FromSeconds(5);
+
     /// <summary>Gets the whole answer; see <see cref="IChatClient.CompleteAsync"/>.</summary>
     internal Task<ChatResponse> CompleteAsync(ChatRequest request, CancellationToken cancellationToken) =>
         ChatUpdates.ReadResponseAsync(RunAsync(request, showsPieces: false, cancellationToken), cancellationToken);
@@ -46,17 +49,17 @@ internal sealed class ChatPipeline(IChatCodec codec, LlmTransport transport, str
             : "text/event-stream";
         while (true)
         {
-            var opened = await transport
+            var (opened, failure) = await transport
                 .OpenAsync(HttpMethod.Post, call.Path, body, accept, budget, cancellationToken)
                 .ConfigureAwait(false);
-            if (!opened.IsSuccessful)
+            if (failure is not null)
             {
-                transport.LogFailure(chosen, opened.Error, started);
-                yield return new ChatUpdate { Response = Compose(null, opened.Error, call, null, null) };
+                transport.LogFailure(chosen, failure, started);
+                yield return new ChatUpdate { Response = Compose(null, failure, call, opened, null) };
                 yield break;
             }
 
-            var answer = opened.Value;
+            var answer = opened!;
             var outcome = new Outcome();
             await using (answer.ConfigureAwait(false))
             {
@@ -98,11 +101,14 @@ internal sealed class ChatPipeline(IChatCodec codec, LlmTransport transport, str
         var assembler = codec.CreateAssembler();
         var updates = new List<ChatUpdate>();
         LlmError? error = null;
+        using var limit = transport.CreateLimit();
+        using var stop = transport.Link(cancellationToken, limit.Token);
         var pieces = ChatStreamReader
-            .ReadAsync(transport.Cap(answer), codec.StreamFormat, transport.MaxLineBytes, cancellationToken)
-            .GetAsyncEnumerator(cancellationToken);
+            .ReadAsync(transport.Cap(answer), codec.StreamFormat, transport.MaxLineBytes, stop.Token)
+            .GetAsyncEnumerator(stop.Token);
         try
         {
+            var isAtEnd = false;
             while (error is null)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -115,12 +121,19 @@ internal sealed class ChatPipeline(IChatCodec codec, LlmTransport transport, str
                     assembler.Add(pieces.Current, updates);
                     error = assembler.Error;
                 }
-                catch (Exception exception) when (LlmTransport.IsFailure(exception))
+                catch (Exception exception) when (transport.IsFailure(exception))
                 {
                     error = transport.ToError(exception, cancellationToken);
                 }
                 foreach (var update in updates)
                     yield return update;
+
+                if (isAtEnd || !assembler.IsComplete)
+                    continue;
+                if (!codec.SendsAfterEnd)
+                    break;
+                isAtEnd = true;
+                limit.CancelAfter(TimeAfterEnd);
             }
         }
         finally

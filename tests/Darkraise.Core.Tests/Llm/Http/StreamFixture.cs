@@ -10,17 +10,20 @@ internal sealed class StreamFixture : HttpContent
     private readonly byte[] _body;
     private readonly int _pieceBytes;
     private readonly Func<CancellationToken, ValueTask> _end;
+    private readonly Func<CancellationToken, ValueTask> _pause;
 
     public StreamFixture(
         string body,
         int pieceBytes = int.MaxValue,
         string? mediaType = "text/event-stream",
-        Func<CancellationToken, ValueTask>? end = null
+        Func<CancellationToken, ValueTask>? end = null,
+        Func<CancellationToken, ValueTask>? pause = null
     )
     {
         _body = Encoding.UTF8.GetBytes(body);
         _pieceBytes = pieceBytes;
         _end = end ?? (_ => ValueTask.CompletedTask);
+        _pause = pause ?? (_ => ValueTask.CompletedTask);
         if (mediaType is not null)
             Headers.TryAddWithoutValidation("Content-Type", mediaType);
     }
@@ -69,6 +72,7 @@ internal sealed class StreamFixture : HttpContent
                 return 0;
             }
 
+            await fixture._pause(cancellationToken);
             var count = Math.Min(Math.Min(rest.Length, buffer.Length), fixture._pieceBytes);
             rest[..count].CopyTo(buffer);
             _offset += count;

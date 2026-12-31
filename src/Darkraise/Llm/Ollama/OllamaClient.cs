@@ -35,7 +35,12 @@ public sealed class OllamaClient : IChatClient, IEmbeddingClient, IModelCatalog
 
         Model = options.Model;
         _embeddingModel = options.EmbeddingModel;
-        _transport = new LlmTransport(new LlmProvider(Name, new Uri("http://localhost:11434/api")), options, clock, handler);
+        _transport = new LlmTransport(
+            new LlmProvider(Name, new Uri("http://localhost:11434/api")) { Client = typeof(OllamaClient) },
+            options,
+            clock,
+            handler
+        );
         _codec = new OllamaCodec(_transport.Errors)
         {
             ContextLength = options.ContextLength,

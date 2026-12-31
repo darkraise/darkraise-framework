@@ -36,6 +36,7 @@ public sealed class AnthropicClient : IChatClient, ITokenCounter, IModelCatalog
         Model = options.Model;
         var provider = new LlmProvider(Name, new Uri("https://api.anthropic.com/v1"))
         {
+            Client = typeof(AnthropicClient),
             NeedsKey = true,
             Headers = new Dictionary<string, string> { ["anthropic-version"] = options.Version },
         };

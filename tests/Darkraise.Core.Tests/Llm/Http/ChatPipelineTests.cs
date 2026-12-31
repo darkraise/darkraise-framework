@@ -169,6 +169,90 @@ public sealed class ChatPipelineTests
         Assert.True(body.IsClosed);
     }
 
+    [Fact]
+    public async Task Nothing_is_read_after_the_end_mark_of_a_provider_that_sends_nothing_there()
+    {
+        var body = new StreamFixture(Hello, end: StreamFixture.FallSilent);
+        var provider = new ScriptedProvider().Answer(200, body);
+        using var client = new TestClient(provider);
+
+        var call = client.With(sendsAfterEnd: false).CompleteAsync(TestClient.Request(), default);
+
+        Assert.Equal("Hello", (await call.WaitAsync(TimeSpan.FromSeconds(30))).Text);
+        Assert.Equal(TimeSpan.Zero, provider.Clock.Elapsed);
+        Assert.True(body.IsClosed);
+    }
+
+    // Each sign of life would begin the time of silence anew.
+    [Fact]
+    public async Task What_may_follow_the_end_mark_is_awaited_for_a_few_seconds_in_all()
+    {
+        var provider = new ScriptedProvider();
+        var body = new StreamFixture(
+            Hello + string.Concat(Enumerable.Repeat(": alive\n\n", 100)),
+            10,
+            pause: cancellationToken => new ValueTask(Task.Delay(TimeSpan.FromSeconds(1), provider.Clock, cancellationToken))
+        );
+        using var client = new TestClient(provider.Answer(200, body));
+
+        var response = await provider.RunAsync(client.Chat.CompleteAsync(TestClient.Request(), default));
+
+        Assert.Equal("Hello", response.Text);
+        Assert.True(response.IsSuccessful);
+        Assert.InRange(provider.Clock.Elapsed, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(20));
+    }
+
+    [Fact]
+    public async Task A_caller_that_takes_long_with_the_last_piece_still_gets_what_follows_it()
+    {
+        var provider = new ScriptedProvider().Stream("data: {\"text\":\"a\",\"end\":true}\n\ndata: {\"text\":\"b\"}\n\n");
+        using var client = new TestClient(provider);
+        var texts = new List<string?>();
+
+        await foreach (var update in client.Chat.StreamAsync(TestClient.Request(), default))
+        {
+            texts.Add(update.Text);
+            if (texts.Count == 1)
+                provider.Clock.Advance(TimeSpan.FromMinutes(1));
+        }
+
+        Assert.Equal(["a", "b", null], texts);
+    }
+
+    [Theory]
+    [InlineData(429, "rate_limit_exceeded", LlmErrorKind.RateLimited, ChatFinishReason.None)]
+    [InlineData(400, "content_blocked", LlmErrorKind.Refused, ChatFinishReason.Refusal)]
+    public async Task An_error_answer_gives_its_headers_and_a_refusal_its_reason(
+        int status,
+        string code,
+        LlmErrorKind kind,
+        ChatFinishReason reason
+    )
+    {
+        var body = $$$"""{"error":{"code":"{{{code}}}","message":"m"}}""";
+        var provider = new ScriptedProvider()
+            .Answer(529, "", "x-left: 9")
+            .Answer(status, body, "x-left: 0", "Set-Cookie: a=b", "x-request-id: req_3");
+        using var client = new TestClient(provider, options => options.Retry.MaxRetries = 1);
+
+        var response = await provider.RunAsync(client.Chat.CompleteAsync(TestClient.Request(), default));
+
+        Assert.Equal((kind, reason, "req_3"), (response.Error?.Kind, response.FinishReason, response.RequestId));
+        Assert.Equal("0", response.Headers["X-Left"]);
+        Assert.False(response.Headers.ContainsKey("Set-Cookie"));
+    }
+
+    [Fact]
+    public async Task A_lost_connection_has_no_headers_of_the_try_before()
+    {
+        var provider = new ScriptedProvider().Answer(529, "", "x-left: 9").Fail(HttpRequestError.ResponseEnded);
+        using var client = new TestClient(provider);
+
+        var response = await provider.RunAsync(client.Chat.CompleteAsync(TestClient.Request(), default));
+
+        Assert.Equal((LlmErrorKind.Connection, 0), (response.Error?.Kind, response.Headers.Count));
+    }
+
     [Theory]
     [InlineData("data: no JSON\n\n")]
     [InlineData("data: {\"text\":\"a\",\"text\":\"b\"}\n\n")]

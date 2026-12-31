@@ -27,6 +27,8 @@ internal sealed class TestCodec(ErrorReader errors) : IChatCodec
 
     public bool Streams { get; init; } = true;
 
+    public bool SendsAfterEnd { get; init; } = true;
+
     public bool CanStream(ChatRequest request) => Streams;
 
     public WriteResult Write(ChatRequest request, string model, bool stream)
@@ -92,6 +94,7 @@ internal sealed class TestClient : IDisposable
 {
     public static readonly LlmProvider Provider = new("test", new Uri("https://api.test/v1"))
     {
+        Client = typeof(TestClient),
         NeedsKey = true,
         Headers = new Dictionary<string, string> { ["test-version"] = "2026-10-21", ["test-place"] = "here" },
     };
@@ -111,8 +114,21 @@ internal sealed class TestClient : IDisposable
     public static ChatRequest Request(ChatOptions? options = null) =>
         new() { Messages = [ChatMessage.User("Hello?")], Options = options };
 
-    public ChatPipeline With(ChatStreamFormat format = ChatStreamFormat.ServerSentEvents, bool streams = true) =>
-        new(new TestCodec(Transport.Errors) { StreamFormat = format, Streams = streams }, Transport, "test-model");
+    public ChatPipeline With(
+        ChatStreamFormat format = ChatStreamFormat.ServerSentEvents,
+        bool streams = true,
+        bool sendsAfterEnd = true
+    ) =>
+        new(
+            new TestCodec(Transport.Errors)
+            {
+                StreamFormat = format,
+                Streams = streams,
+                SendsAfterEnd = sendsAfterEnd,
+            },
+            Transport,
+            "test-model"
+        );
 
     public void Dispose() => Transport.Dispose();
 }

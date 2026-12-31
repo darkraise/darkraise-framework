@@ -384,19 +384,59 @@ public sealed class LlmTransportTests
         var client = new TestClient(new ScriptedProvider());
         client.Dispose();
 
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => SendAsync(client));
+        var exception = await Assert.ThrowsAsync<ObjectDisposedException>(() => SendAsync(client));
         await Assert.ThrowsAsync<ObjectDisposedException>(() => client.Chat.CompleteAsync(TestClient.Request(), default));
+        Assert.Equal(typeof(TestClient).FullName, exception.ObjectName);
+    }
+
+    // While it waits for the head of an answer, for the next try, for the rest of a stream, of an answer and of an error.
+    [Theory]
+    [InlineData("head")]
+    [InlineData("retry")]
+    [InlineData("stream")]
+    [InlineData("whole")]
+    [InlineData("error")]
+    public async Task To_dispose_the_client_ends_what_still_runs(string place)
+    {
+        var provider = new ScriptedProvider();
+        _ = place switch
+        {
+            "head" => provider.FallSilent(),
+            "retry" => provider.Answer(529, Overloaded, "Retry-After: 30"),
+            "stream" => provider.Answer(200, new StreamFixture("data: {\"text\":\"a\"}\n\n", end: StreamFixture.FallSilent)),
+            "whole" => provider.Answer(200, new StreamFixture("{", 1, "application/json", StreamFixture.FallSilent)),
+            _ => provider.Answer(400, new StreamFixture("{", 1, "application/json", StreamFixture.FallSilent)),
+        };
+        var client = new TestClient(provider, options => options.Timeout = Timeout.InfiniteTimeSpan);
+
+        var call = client.Chat.CompleteAsync(TestClient.Request(), default);
+        Assert.False(call.IsCompleted);
+        client.Dispose();
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => call.WaitAsync(TimeSpan.FromSeconds(30)));
+        Assert.Single(provider.Sent);
     }
 
     public static TheoryData<string, Action<TestOptionsProxy>> WrongOptions() =>
         new()
         {
             { "ApiKey", options => options.Value.ApiKey = "" },
+            { "ApiKey", options => options.Value.ApiKey = null! },
             { "ApiKey", options => options.Value.ApiKey = "sk-secret\n" },
             { "ApiKey", options => options.Value.ApiKey = "sk secret" },
             { "ApiKey", options => options.Value.ApiKey = "sk-secrét" },
             { "BaseUrl", options => options.Value.BaseUrl = new Uri("/v1", UriKind.Relative) },
             { "BaseUrl", options => options.Value.BaseUrl = new Uri("file:///v1") },
+            { "BaseUrl", options => options.Value.BaseUrl = new Uri("https://api.test/v1?api-version=1") },
+            { "BaseUrl", options => options.Value.BaseUrl = new Uri("https://api.test/v1#top") },
+            { "Model", options => options.Value.Model = null! },
+            { "EmbeddingModel", options => options.Value.EmbeddingModel = null! },
+            { "Retry", options => options.Value.Retry = null! },
+            { "Headers", options => options.Value.Headers = null! },
+            { "x-place", options => options.Value.Headers["x-place"] = "the secr\u00e9t place" },
+            { "x-place", options => options.Value.Headers["x-place"] = "secret\r\nx-other: 1" },
+            { "x-place", options => options.Value.Headers["x-place"] = null! },
+            { "x place", options => options.Value.Headers["x place"] = "here" },
             { "Timeout", options => options.Value.Timeout = TimeSpan.Zero },
             { "Timeout", options => options.Value.Timeout = TimeSpan.FromSeconds(-1) },
             { "Timeout", options => options.Value.Timeout = TimeSpan.FromDays(25) },
@@ -420,30 +460,6 @@ public sealed class LlmTransportTests
         Assert.DoesNotContain("secr", exception.ToString());
     }
 
-    public sealed class TestOptionsProxy
-            { "ApiKey", options => options.Value.ApiKey = null! },
-    {
-        internal TestOptionsProxy(TestOptions value) => Value = value;
-
-        internal TestOptions Value { get; }
-    }
-            { "BaseUrl", options => options.Value.BaseUrl = new Uri("https://api.test/v1?api-version=1") },
-            { "BaseUrl", options => options.Value.BaseUrl = new Uri("https://api.test/v1#top") },
-            { "Model", options => options.Value.Model = null! },
-            { "EmbeddingModel", options => options.Value.EmbeddingModel = null! },
-            { "Retry", options => options.Value.Retry = null! },
-            { "Headers", options => options.Value.Headers = null! },
-            { "x-place", options => options.Value.Headers["x-place"] = "the secr\u00e9t place" },
-            { "x-place", options => options.Value.Headers["x-place"] = "secret\r\nx-other: 1" },
-            { "x-place", options => options.Value.Headers["x-place"] = null! },
-            { "x place", options => options.Value.Headers["x place"] = "here" },
-
-    private static Task<LlmResult<JsonElement>> SendAsync(
-        TestClient client,
-        string body = "{}",
-        CancellationToken cancellationToken = default
-    ) => client.Transport.SendAsync(HttpMethod.Post, "count?limit=1", Encoding.UTF8.GetBytes(body), "m", cancellationToken);
-}
     [Fact]
     public void The_address_and_the_headers_of_the_provider_are_held_to_the_same_rules()
     {
@@ -457,3 +473,16 @@ public sealed class LlmTransportTests
         );
     }
 
+    public sealed class TestOptionsProxy
+    {
+        internal TestOptionsProxy(TestOptions value) => Value = value;
+
+        internal TestOptions Value { get; }
+    }
+
+    private static Task<LlmResult<JsonElement>> SendAsync(
+        TestClient client,
+        string body = "{}",
+        CancellationToken cancellationToken = default
+    ) => client.Transport.SendAsync(HttpMethod.Post, "count?limit=1", Encoding.UTF8.GetBytes(body), "m", cancellationToken);
+}

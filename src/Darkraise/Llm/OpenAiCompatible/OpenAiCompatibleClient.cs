@@ -40,7 +40,12 @@ public sealed class OpenAiCompatibleClient : IChatClient, IEmbeddingClient, IMod
         Model = options.Model;
         _embeddingModel = options.EmbeddingModel;
         _dimensionsField = server.DimensionsField;
-        _transport = new LlmTransport(new LlmProvider(server.Name, server.BaseUrl), options, clock, handler);
+        _transport = new LlmTransport(
+            new LlmProvider(server.Name, server.BaseUrl) { Client = typeof(OpenAiCompatibleClient) },
+            options,
+            clock,
+            handler
+        );
         _chat = new ChatPipeline(new ChatCompletionsCodec(server, _transport.Errors), _transport, options.Model);
     }
 
