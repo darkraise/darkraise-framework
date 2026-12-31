@@ -927,7 +927,7 @@ public sealed partial class StyleEngine : IDisposable
         ReadAttribute(element, "class");
         rules.CollectCandidates(element, _candidates);
         CascadeRule[] matched = Match(element, _candidates, element.ParentElement, parent);
-        DeclarationBlock? hints = PresentationalHints(element);
+        DeclarationBlock? hints = PresentationalHints(element, parent?.Flow ?? default);
         DeclarationBlock? inline = InlineStyle(element);
         input = new CascadeInput(matched, hints, inline, parent);
 
@@ -1206,9 +1206,9 @@ public sealed partial class StyleEngine : IDisposable
 
     // HTML §15.4.3: width and height on images, media, tables and cells map to the dimension properties, and an
     // image's pair to its aspect ratio.
-    private DeclarationBlock? PresentationalHints(HtmlElement element)
+    private DeclarationBlock? PresentationalHints(HtmlElement element, StyleFlow around)
     {
-        string css = DimensionHints(element) + FloatHints(element) + SvgPaintHints(element) + DirectionHint(element);
+        string css = DimensionHints(element) + FloatHints(element) + SvgPaintHints(element) + DirectionHint(element, around);
         if (css.Length == 0)
             return null;
         return AttributeBlock(
@@ -1266,11 +1266,42 @@ public sealed partial class StyleEngine : IDisposable
     }
 
     // HTML §15.3.6. A hint and not a rule of the sheet, which would be tried on every element.
-    private string DirectionHint(HtmlElement element) =>
-        element.IsSvg || ReadAttribute(element, "dir") is not { } dir ? ""
-        : dir.Equals("rtl", StringComparison.OrdinalIgnoreCase) ? "direction: rtl;"
-        : dir.Equals("ltr", StringComparison.OrdinalIgnoreCase) ? "direction: ltr;"
-        : "";
+    private string DirectionHint(HtmlElement element, StyleFlow around)
+    {
+        DirectionState state = ElementDirection.StateOf(element);
+        if (state == DirectionState.None)
+            return "";
+        if (state == DirectionState.Auto)
+        {
+            _hasAutoDirection = true;
+            bool isRightToLeft = ElementDirection.IsRightToLeft(element, Context.Meter);
+            // What it inherits anyway needs no hint, which would keep it from sharing a style.
+            if (isRightToLeft == around.IsRightToLeft)
+                return "";
+            state = isRightToLeft ? DirectionState.RightToLeft : DirectionState.LeftToRight;
+        }
+        else if (state == DirectionState.LeftToRight && !around.IsRightToLeft && !element.HasAttribute("dir"))
+            return "";
+        return state == DirectionState.RightToLeft ? "direction: rtl;" : "direction: ltr;";
+    }
+
+    // Whether an element took its direction from its text, so that a change of the text may change it.
+    private bool _hasAutoDirection;
+
+    // The element that takes its direction from what a node holds, for a change in it (HTML §3.2.6.4).
+    private void MarkAutoDirection(HtmlNode? changed)
+    {
+        if (!_hasAutoDirection)
+            return;
+        for (HtmlNode? at = changed; at is HtmlElement element; at = element.ParentNode)
+        {
+            Context.Meter?.Step(1);
+            if (ElementDirection.StateOf(element) == DirectionState.Auto)
+                MarkDirty(element);
+            if (ElementDirection.IsSkipped(element))
+                return;
+        }
+    }
 
     // SVG lengths in user units are CSS pixels: stroke-width="2" is 2px.
     private static string SvgLength(string attribute, string value) =>
@@ -1671,6 +1702,7 @@ public sealed partial class StyleEngine : IDisposable
         }
         Raise(StyleImpact.Layout);
         MarkFieldContainers(parent);
+        MarkAutoDirection(parent);
         _formsChanged |= NamesForm(child);
         if (parent is HtmlElement element)
             MarkDirty(element);
@@ -1700,6 +1732,7 @@ public sealed partial class StyleEngine : IDisposable
             SheetsChanged(parent);
         Raise(StyleImpact.Layout);
         MarkFieldContainers(parent);
+        MarkAutoDirection(parent);
         _formsChanged |= NamesForm(child);
         if (parent is HtmlElement element)
             MarkDirty(element);
@@ -1754,6 +1787,15 @@ public sealed partial class StyleEngine : IDisposable
         if (value == oldValue)
             return;
         _formsChanged |= name.Equals("form", StringComparison.OrdinalIgnoreCase);
+        if (name.Equals("dir", StringComparison.OrdinalIgnoreCase))
+            MarkAutoDirection(element.ParentNode);
+        else if (
+            _hasAutoDirection
+            && element.LocalName == "input"
+            && name.Equals("value", StringComparison.OrdinalIgnoreCase)
+            && ElementDirection.StateOf(element) == DirectionState.Auto
+        )
+            MarkDirty(element);
         Raise(ImpactOf(element, name));
         if (_rules is null || _rules.AttributeNames.Contains(name) || StateAttributes.Contains(name))
             MarkDirty(element);
@@ -1797,6 +1839,7 @@ public sealed partial class StyleEngine : IDisposable
             SheetsChanged(parent);
         else
             MarkDirty(parent);
+        MarkAutoDirection(parent);
         Raise(StyleImpact.Layout);
     }
 
