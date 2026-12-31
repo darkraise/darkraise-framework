@@ -6,8 +6,8 @@ using Darkraise.Scripting.Runtime;
 namespace Darkraise.Scripting;
 
 /// <summary>
-/// A classic script read into code apart from an engine, on any thread, for one engine to run once
-/// (<see cref="ScriptEngine.Run(ScriptCode)"/>).
+/// A classic script, or a module, read into code apart from an engine, on any thread, for one engine to run once
+/// (<see cref="ScriptEngine.Run(ScriptCode)"/>, <see cref="ModuleRequest.Complete(ScriptCode)"/>).
 /// </summary>
 internal sealed class ScriptCode
 {
@@ -18,10 +18,12 @@ internal sealed class ScriptCode
     // Null when the script is not to be run: Error then says why.
     internal ProgramCode? Program { get; private init; }
 
+    internal ModuleCode? Module { get; private init; }
+
     internal ScriptError? Error { get; private init; }
 
     // What reading it allocated.
-    internal long Bytes { get; private init; }
+    internal long Bytes { get; private set; }
 
     /// <summary>
     /// Reads a script under the limits that one task of an engine has: its time, here on a clock of its own, its memory and
@@ -29,21 +31,55 @@ internal sealed class ScriptCode
     /// </summary>
     /// <returns>The code or its error; null when the text nests deeper than this thread's stack reaches.</returns>
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
-    public static ScriptCode? Read(string text, object? origin, ScriptLimits limits, CancellationToken cancellationToken)
+    public static ScriptCode? Read(string text, object? origin, ScriptLimits limits, CancellationToken cancellationToken) =>
+        Read(
+            new ScriptSource(text) { Origin = origin },
+            limits,
+            source =>
+            {
+                ParseResult parsed = ScriptParser.Parse(text, limits, cancellationToken);
+                return new ScriptCode(source)
+                {
+                    Program = parsed.Program is { } tree ? Compiler.Compile(tree, source) : null,
+                    Error = parsed.Error?.WithOrigin(origin),
+                };
+            },
+            cancellationToken
+        );
+
+    /// <summary>The same for a module, whose imports are resolved against <paramref name="address"/>.</summary>
+    public static ScriptCode? ReadModule(
+        string text,
+        string address,
+        object? origin,
+        ScriptLimits limits,
+        CancellationToken cancellationToken
+    ) =>
+        Read(
+            new ScriptSource(text) { Origin = origin, ModuleAddress = address },
+            limits,
+            source => new ScriptCode(source)
+            {
+                Module = Compiler.CompileModule(ScriptParser.ParseModule(text, limits, cancellationToken), source),
+            },
+            cancellationToken
+        );
+
+    private static ScriptCode? Read(
+        ScriptSource source,
+        ScriptLimits limits,
+        Func<ScriptSource, ScriptCode> read,
+        CancellationToken cancellationToken
+    )
     {
-        var source = new ScriptSource(text) { Origin = origin };
+        object? origin = source.Origin;
         var meter = new ReadingMeter(limits, cancellationToken);
         ReadingMeter? outer = Heap.EnterReading(meter);
         try
         {
-            ParseResult parsed = ScriptParser.Parse(text, limits, cancellationToken);
-            ProgramCode? program = parsed.Program is { } tree ? Compiler.Compile(tree, source) : null;
-            return new ScriptCode(source)
-            {
-                Program = program,
-                Error = parsed.Error?.WithOrigin(origin),
-                Bytes = meter.Bytes,
-            };
+            ScriptCode code = read(source);
+            code.Bytes = meter.Bytes;
+            return code;
         }
         catch (ScriptSyntaxException e)
         {

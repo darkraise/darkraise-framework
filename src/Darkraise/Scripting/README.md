@@ -188,7 +188,8 @@ and reads nothing. A host gives it an `IModuleHost` (internal, `ScriptEngineOpti
   referrer has the address of the module that imports, null for a classic script or a handler, and the `Origin` the host gave
   the engine with that text. An import map and a page's base address belong here. It must answer the same each time.
 - `Fetch(request)` asks for the text at an address, once for each address and type (`JavaScript`, `Json`). The host answers with
-  `request.Complete(text, finalAddress, origin)` or `request.Fail(message)`, at once or later, on the engine's thread, and then
+  `request.Complete(text, finalAddress, origin)`, `request.Complete(code)` with what `ScriptCode.ReadModule` made of a long text on
+  another thread, or `request.Fail(message)`, at once or later, on the engine's thread, and then
   calls `RunMicrotasks` unless a script runs (`IsBusy`). The final address is `import.meta.url` and what the module's own
   specifiers are resolved against; the one asked for stays the module's key. `request.Referrer` is the first import that asked,
   and `request.Tag` what the host gave `LoadModule` or `PreloadModule`.

@@ -20,9 +20,10 @@ internal interface IModuleHost
 
 /// <summary>
 /// Where an import stands. <paramref name="Address"/> is that of the module whose text holds it, null in a classic script or
-/// a handler; <paramref name="Origin"/> is what the host gave the engine with the script's or the module's text.
+/// a handler; <paramref name="Origin"/> is what the host gave the engine with the script's or the module's text, and
+/// <paramref name="IsCall"/> says that it is an <c>import()</c>, for the words of a refusal.
 /// </summary>
-internal readonly record struct ModuleReferrer(string? Address, object? Origin);
+internal readonly record struct ModuleReferrer(string? Address, object? Origin, bool IsCall = false);
 
 /// <summary>The address a specifier stands for, or the text of the <c>TypeError</c> that says why there is none.</summary>
 internal readonly record struct ModuleAddress(string? Address, string? Refusal)
