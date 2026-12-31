@@ -931,7 +931,16 @@ A program published with NativeAOT is compiled for the baseline of x64, where on
 | `<IlcInstructionSet>x86-64-v4</IlcInstructionSet>` | 512 bits | 164 | 1.5 to 1.6 |
 
 - **`x86-64-v3` is what the README, `darklm` and the check program use.** It needs a processor with AVX2 (Intel from 2013, AMD from 2015). What such a program does on an older one was not tested.
-- The setting `avx` lets AVX2 be asked at run time and was fast in the single kernel, but the whole prototype was as slow with it as the baseline. INF-07 finds out whether D13 cures that; if it does, the README names it as the choice for programs that must also run on old processors.
+- The setting `avx` lets AVX2 be asked at run time. **D13 cures its slowness**, and the README names it as the choice for programs that must also run on processors with AVX and without AVX2. There `Avx2.IsSupported` is true and `Vector256.IsHardwareAccelerated` false, and the compiler splits each `Vector256` operator into two halves of 128 bits with moves between them (read in the machine code). The prototype used such operators; code that calls `Avx`, `Avx2` and `Fma` stays whole. AVX-512 is never used with `avx`.
+
+| Setting (one thread, shared host at a load of 37, best and worst of three runs) | Width | `R8`, four rows | A decoder layer as a graph, 128 rows |
+|---|---|---|---|
+| nothing | 128 bits | 56 to 57 GMAC/s | 16.6 to 17.2 ms |
+| `avx` | 256 bits | 124 to 133 | 7.75 to 7.78 ms |
+| `x86-64-v3` | 256 bits | 126 to 131 | 7.63 to 7.77 ms |
+| `x86-64-v4` | 512 bits | 145 to 146 | 6.9 to 7.2 ms |
+
+- The layer has random weights of the owner's widths (512, 2048, 8 heads), two attentions over 30 keys and a sixth of the vocabulary. The whole translator with `avx` was not measured, as it does not exist yet.
 - `Device.Details` names the width and the threads. When the processor has AVX2 (`X86Base.CpuId` works in every build) and the program was compiled without it, it says so and names the property. So a slow program explains itself.
 - .NET 10 has no class for the int8 dot product of AVX-512 (VNNI), and `AvxVnni.IsSupported` is false on this Zen 4 processor. The kernels use `MultiplyAddAdjacent`.
 
@@ -1109,7 +1118,7 @@ Each acceptance includes: focused build without warnings, the task's tests green
 | Gate A on an idle machine | the runs were on a loaded host | INF-11 |
 | Speed and read-back on the GPU | only a single float product was measured, 388 GMAC/s | INF-13; reserves are a top-k node and an integer-dot product |
 | A native program with `x86-64-v3` on a processor without AVX2 | not tested | an emulator or an old machine; the README names the requirement |
-| Why the `avx` setting is slow in the whole program | Unknown | INF-07 |
+| The `avx` setting on a processor without AVX2, and in the whole translator | a decoder layer is as fast as with `x86-64-v3` (21.1); the rest is not tested | a run of the translator beside its gates (INF-11); an old machine or an emulator for the processor |
 | Meaning of the marker `F` | Unknown; not used | the owner |
 | Kernels on Arm; AMD and Intel GPUs; Windows | not tested here | CI gives correctness on Arm and Windows; the README says "tested on" by name |
 | Real decoder weights | equations proved on random weights only ([M] 13) | INF-22 |
