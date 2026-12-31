@@ -78,7 +78,7 @@ internal sealed class JpegContainer : IMetadataContainer
         JpegSegment? mpf = null;
         JpegSegment? xmp = null;
         bool exifSeen = false;
-        var extended = new List<ReadOnlyMemory<byte>>();
+        var extended = new List<(long Offset, ReadOnlyMemory<byte> Data)>();
         var icc = new List<JpegSegment>();
         var photoshop = new List<JpegSegment>();
         Span<byte> prefix = stackalloc byte[ExtendedXmpSignature.Length];
@@ -119,7 +119,7 @@ internal sealed class JpegContainer : IMetadataContainer
                     long chunk = segment.BodyLength - ExtendedXmpSignature.Length;
                     if (collector.Admit(MetadataWarningKind.Xmp, chunk, segment.Offset))
                     {
-                        extended.Add(collector.Read(segment.BodyOffset + ExtendedXmpSignature.Length, chunk));
+                        extended.Add((segment.Offset, collector.Read(segment.BodyOffset + ExtendedXmpSignature.Length, chunk)));
                     }
 
                     break;
