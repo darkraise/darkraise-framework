@@ -485,7 +485,9 @@ element is on the page asks `DomBindings.IsInPage`, not whether its root is a do
 without a document type definition, 5,000 elements deep at most, and what is not well-formed gives a `parsererror` element, as in
 Chrome; processing instructions and the document type are left out. `XMLSerializer` and the `innerHTML` of an XML document
 write XML (`XmlMarkup`). Addresses in such a document are resolved against the page's, and setting `innerHTML` in an XML
-document parses HTML.
+document parses HTML. A `noscript` that was read there, or in the content of a template, has markup in it, so its text is written
+escaped, as the text of a `style` or a `script` of a drawing is: written and read again, markup has no element that it had not
+before. A click or a form there leads nowhere.
 
 **`document.write`** (`DomBindings.Writing.cs`): the parser has read the whole document before its first script runs, so what a
 classic script of the markup writes is put in behind that script: at once when every element it began has ended (`WrittenMarkup`), so

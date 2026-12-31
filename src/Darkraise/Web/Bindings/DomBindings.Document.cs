@@ -169,7 +169,7 @@ internal sealed partial class DomBindings
                 return Of(realm)
                     .Made(
                         document.Inert is { IsHtml: false } kind
-                            ? ElementIn(document, kind.ContentType == "application/xhtml+xml" ? HtmlNamespace : null, name)
+                            ? NamedElement(document, isHtml: kind.ContentType == "application/xhtml+xml", name)
                             : document.CreateElement(AsciiLower(name))
                     );
             }

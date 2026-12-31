@@ -14,7 +14,7 @@ public sealed partial class WebPage
     // A button's click, Enter in a field or requestSubmit(): the controls are checked and the page's scripts hear of it.
     private void Submit(Load page, HtmlElement form, HtmlElement? submitter, ClickSource source)
     {
-        if (ReferenceEquals(_submitting, form))
+        if (ReferenceEquals(_submitting, form) || form.OwnerDocument is { Inert: not null })
             return;
         HtmlElement? outer = _submitting;
         _submitting = form;
@@ -40,6 +40,8 @@ public sealed partial class WebPage
     // As form.submit() does at once.
     private void Send(Load page, HtmlElement form, HtmlElement? submitter, ClickSource source)
     {
+        if (form.OwnerDocument is { Inert: not null })
+            return;
         bool isDialog = FormSubmission.IsDialog(form, submitter);
         if (isDialog && DialogAround(form) is { } dialog)
         {

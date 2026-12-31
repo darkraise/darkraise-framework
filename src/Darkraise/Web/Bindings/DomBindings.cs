@@ -258,6 +258,9 @@ internal sealed partial class DomBindings
                 if (tracer.FirstVisit(child))
                     pending.Push(child);
             if (node is HtmlElement { CreatedTemplateContent: { } content } && tracer.FirstVisit(content))
+            // A node keeps the document it was made in, also once it was taken out.
+            if (node.OwnerDocument is { Inert: not null } document && tracer.FirstVisit(document))
+                pending.Push(document);
                 pending.Push(content);
         }
     }

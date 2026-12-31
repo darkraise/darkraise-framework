@@ -467,6 +467,9 @@ public sealed partial class WebPage
         }
         else if (e.LocalName is "a" or "area")
         {
+            // One in a document that only scripts see leads nowhere.
+            if (e.OwnerDocument is { Inert: not null })
+                return;
             if (Downloads(page, e, source.ByScript))
                 return;
             if (source.ByScript)
