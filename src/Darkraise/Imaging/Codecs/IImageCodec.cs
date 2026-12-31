@@ -45,12 +45,16 @@ public interface IImageCodec
 
     /// <summary>
     /// Decodes one frame into <paramref name="sink"/> and returns what <see cref="Identify"/> would, plus the warnings of the
-    /// decode.
+    /// decode. A codec may deliver more than <see cref="DecodeRequest.Region"/>, up to the whole frame;
+    /// <see cref="ImageHeader.Extent"/> says what it delivers.
     /// </summary>
     /// <param name="source">The encoded image.</param>
     /// <param name="request">The frame, region, target size and limits.</param>
     /// <param name="sink">Receives the header and rows.</param>
     /// <param name="cancellationToken">Cancels the decode.</param>
+    /// <exception cref="ArgumentException">
+    /// The request carries both <see cref="DecodeRequest.Region"/> and <see cref="DecodeRequest.TargetSize"/>.
+    /// </exception>
     ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken);
 
     /// <summary>
@@ -65,6 +69,10 @@ public interface IImageCodec
     /// <param name="request">The first frame, region, target size and limits.</param>
     /// <param name="sink">Receives each frame.</param>
     /// <param name="cancellationToken">Cancels the decode.</param>
+    /// <exception cref="ArgumentException">
+    /// The request carries both <see cref="DecodeRequest.Region"/> and <see cref="DecodeRequest.TargetSize"/>, or the region
+    /// misses a frame.
+    /// </exception>
     /// <exception cref="NotSupportedException">The codec has <see cref="CodecCapabilities.MultiFrameDecode"/> and does not override this method.</exception>
     ImageInfo DecodeFrames(IByteSource source, DecodeRequest request, IFrameSink sink, CancellationToken cancellationToken)
     {
@@ -72,10 +80,16 @@ public interface IImageCodec
         ArgumentNullException.ThrowIfNull(sink);
         if (Capabilities.HasFlag(CodecCapabilities.MultiFrameDecode))
             throw new NotSupportedException($"{GetType().Name} has MultiFrameDecode but does not implement DecodeFrames.");
+        request.RefuseRegionWithTargetSize();
         var pixels = sink.BeginFrame(0, TimeSpan.Zero);
         return pixels is null
             ? Identify(source, request.Limits, cancellationToken)
-            : Decode(source, request, pixels, cancellationToken);
+            : Decode(
+                source,
+                request,
+                request.Region is { } region ? new CroppingSink(pixels, region) : pixels,
+                cancellationToken
+            );
     }
 
     /// <summary>Decodes exactly <paramref name="region"/> of one frame into a new buffer.</summary>

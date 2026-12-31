@@ -109,6 +109,7 @@ public sealed class PngCodec : IImageCodec, IPushEncodingCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         var png = Open(source, request, cancellationToken);
         if (png.Animation is not null)
             return PngAnimationDecoder.DecodeFrames(
@@ -128,6 +129,7 @@ public sealed class PngCodec : IImageCodec, IPushEncodingCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         var png = Open(source, request, cancellationToken);
         if (png.Animation is { } animation)
             return PngAnimationDecoder.DecodeFrames(source, png, request, sink, animation.NumFrames - 1, cancellationToken);
@@ -142,32 +144,6 @@ public sealed class PngCodec : IImageCodec, IPushEncodingCodec
         if (pixels is null)
             return Describe(png);
         return DecodeStill(source, png, request, extent == canvas ? pixels : new CroppingSink(pixels, extent), cancellationToken);
-    }
-
-    // Narrows a full-canvas decode to the frame contract's extent: the rows and columns outside it are dropped.
-    private sealed class CroppingSink(IPixelSink inner, RectI extent) : IFormatChoosingSink
-    {
-        private int _pixelBytes;
-
-        public PixelFormat ChooseFormat(PixelFormat native, IReadOnlyList<PixelFormat> available) =>
-            inner is IFormatChoosingSink chooser ? chooser.ChooseFormat(native, available) : native;
-
-        public void Begin(ImageHeader header)
-        {
-            _pixelBytes = header.Format.BytesPerPixel(0);
-            inner.Begin(header with { Extent = extent });
-        }
-
-        public void WriteRows(int plane, int y, int rowCount, ReadOnlySpan<byte> rows, int stride)
-        {
-            int first = Math.Max(y, extent.Y);
-            int end = Math.Min(y + rowCount, extent.Bottom);
-            if (first >= end)
-                return;
-            int offset = ((first - y) * stride) + (extent.X * _pixelBytes);
-            int length = ((end - first - 1) * stride) + (extent.Width * _pixelBytes);
-            inner.WriteRows(plane, first - extent.Y, end - first, rows.Slice(offset, length), stride);
-        }
     }
 
     // Reads the chunks and refuses a frame index at or past the frame count: 1 for a still image or a broken animation.

@@ -158,6 +158,7 @@ public sealed class AvifCodec : IImageCodec, IPushEncodingCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         ArgumentOutOfRangeException.ThrowIfNegative(request.Frame, nameof(request));
         var budget = new HeifDecodeBudget(request.Limits);
         return AvifImage

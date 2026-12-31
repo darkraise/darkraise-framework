@@ -115,6 +115,7 @@ public sealed class TgaCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         ArgumentOutOfRangeException.ThrowIfNotEqual(request.Frame, 0);
         cancellationToken.ThrowIfCancellationRequested();
         TgaHeader tga = ReadHeader(source, request.Limits);

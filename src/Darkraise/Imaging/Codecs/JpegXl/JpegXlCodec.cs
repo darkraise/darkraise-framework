@@ -118,6 +118,7 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         var file = Read(source, request.Limits, cancellationToken);
         var info = file.ToImageInfo();
         CheckFrame(request, info);
@@ -143,6 +144,7 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
     )
     {
         ArgumentNullException.ThrowIfNull(request);
+        request.RefuseRegionWithTargetSize();
         var file = Read(source, request.Limits, cancellationToken);
         var info = file.ToImageInfo();
         CheckFrame(request, info);
@@ -200,6 +202,7 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         var file = Read(source, request.Limits, cancellationToken);
         var info = file.ToImageInfo();
         CheckFrame(request, info);

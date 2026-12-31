@@ -124,6 +124,7 @@ public sealed class QoiCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         ArgumentOutOfRangeException.ThrowIfNotEqual(request.Frame, 0);
         Header qoi = ReadHeader(source, request.Limits);
         long limit = request.Limits.MaxDecompressedBytes;

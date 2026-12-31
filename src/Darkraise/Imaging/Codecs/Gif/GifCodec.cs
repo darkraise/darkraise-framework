@@ -79,6 +79,7 @@ public sealed class GifCodec : IImageCodec, IPushEncodingCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         GifFile gif = Open(source, request, cancellationToken);
         return DecodeFrames(source, gif, request, new OneFrameSink(sink), request.Frame, cancellationToken);
     }
@@ -89,6 +90,7 @@ public sealed class GifCodec : IImageCodec, IPushEncodingCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         GifFile gif = Open(source, request, cancellationToken);
         return DecodeFrames(source, gif, request, sink, gif.Frames.Count - 1, cancellationToken);
     }

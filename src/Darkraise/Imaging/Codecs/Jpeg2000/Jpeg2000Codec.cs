@@ -144,11 +144,7 @@ public sealed class Jpeg2000Codec : IImageCodec
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
         ArgumentOutOfRangeException.ThrowIfNotEqual(request.Frame, 0);
-        if (request.Region is not null && request.TargetSize is not null)
-            throw new ArgumentException(
-                $"A request cannot carry both {nameof(DecodeRequest.Region)} and {nameof(DecodeRequest.TargetSize)}.",
-                nameof(request)
-            );
+        request.RefuseRegionWithTargetSize();
 
         List<DecodeWarning> warnings = [];
         Picture picture = Picture.Open(source, request.Limits, warnings, cancellationToken);

@@ -84,6 +84,7 @@ public sealed class DdsCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         cancellationToken.ThrowIfCancellationRequested();
         DdsLayout layout = DdsLayout.Read(source, request.Limits, cancellationToken);
         IReadOnlyList<DdsSubImage> subImages = layout.Texture.SubImages;
@@ -91,12 +92,26 @@ public sealed class DdsCodec : IImageCodec
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(request.Frame, subImages.Count);
 
         DdsSubImage sub = subImages[PickFrame(layout.Texture, request.Frame, request.TargetSize)];
+        DecodeSubImage(source, layout, sub, request.Limits, sink, cancellationToken);
+        return InfoOf(layout);
+    }
+
+    private static void DecodeSubImage(
+        IByteSource source,
+        DdsLayout layout,
+        DdsSubImage sub,
+        DecodeLimits limits,
+        IPixelSink sink,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         DdsFormat format = layout.Format;
         int outPixelBytes = format.Output.BytesPerPixel(0);
         long outBytes = (long)sub.Width * sub.Height * outPixelBytes;
-        if (outBytes > request.Limits.MaxDecompressedBytes)
+        if (outBytes > limits.MaxDecompressedBytes)
             throw new ImageLimitExceededException(
-                $"The DDS sub-image decodes to {outBytes} bytes; the limit is {request.Limits.MaxDecompressedBytes}."
+                $"The DDS sub-image decodes to {outBytes} bytes; the limit is {limits.MaxDecompressedBytes}."
             );
 
         sink.Begin(
@@ -107,30 +122,50 @@ public sealed class DdsCodec : IImageCodec
             DecodeBlocks(source, offset, format, sub, sink, cancellationToken);
         else
             DecodePixels(source, offset, format, sub, sink, cancellationToken);
-        return InfoOf(layout);
     }
 
     /// <summary>
     /// Decodes the sub-images from <see cref="DecodeRequest.Frame"/> onwards, in file order, each at its own size and with
-    /// a zero delay: they are a texture's levels, faces and slices, not an animation. A sink that declines a frame ends the
-    /// decode there.
+    /// a zero delay: they are a texture's levels, faces and slices, not an animation. A region is in each sub-image's own
+    /// coordinates, and the target size is not used. A sink that declines a frame ends the decode there.
     /// </summary>
     /// <inheritdoc />
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The first frame does not exist, or the region misses a sub-image, as it may miss a small mip level; the ones before
+    /// it were delivered.
+    /// </exception>
     public ImageInfo DecodeFrames(IByteSource source, DecodeRequest request, IFrameSink sink, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         cancellationToken.ThrowIfCancellationRequested();
         DdsLayout layout = DdsLayout.Read(source, request.Limits, cancellationToken);
-        int count = layout.Texture.SubImages.Count;
+        IReadOnlyList<DdsSubImage> subImages = layout.Texture.SubImages;
+        int count = subImages.Count;
         ArgumentOutOfRangeException.ThrowIfNegative(request.Frame);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(request.Frame, count);
         for (int frame = request.Frame; frame < count; frame++)
         {
+            DdsSubImage sub = subImages[frame];
+            var whole = new RectI(0, 0, sub.Width, sub.Height);
+            RectI extent = request.Region is { } region ? RectI.Intersect(region, whole) : whole;
+            if (extent.IsEmpty)
+                throw new ArgumentOutOfRangeException(
+                    nameof(request),
+                    $"The region {request.Region} misses DDS sub-image {frame}, which is {sub.Width}x{sub.Height}."
+                );
             if (sink.BeginFrame(frame, TimeSpan.Zero) is not { } pixels)
                 break;
-            Decode(source, new DecodeRequest { Frame = frame, Limits = request.Limits }, pixels, cancellationToken);
+            DecodeSubImage(
+                source,
+                layout,
+                sub,
+                request.Limits,
+                extent == whole ? pixels : new CroppingSink(pixels, extent),
+                cancellationToken
+            );
         }
         return InfoOf(layout);
     }

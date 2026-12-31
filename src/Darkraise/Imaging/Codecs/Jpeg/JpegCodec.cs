@@ -69,11 +69,7 @@ public sealed class JpegCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
         ArgumentOutOfRangeException.ThrowIfNotEqual(request.Frame, 0);
-        if (request.Region is not null && request.TargetSize is not null)
-            throw new ArgumentException(
-                $"A request cannot carry both {nameof(DecodeRequest.Region)} and {nameof(DecodeRequest.TargetSize)}.",
-                nameof(request)
-            );
+        request.RefuseRegionWithTargetSize();
         cancellationToken.ThrowIfCancellationRequested();
         return JpegDecoder.Decode(ReadAll(source, request.Limits, cancellationToken), request, sink, cancellationToken);
     }

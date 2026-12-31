@@ -120,6 +120,7 @@ public sealed class PnmCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         ArgumentOutOfRangeException.ThrowIfNotEqual(request.Frame, 0);
         PnmHeader pnm = PnmHeader.Read(source, request.Limits, cancellationToken);
         long limit = request.Limits.MaxDecompressedBytes;
