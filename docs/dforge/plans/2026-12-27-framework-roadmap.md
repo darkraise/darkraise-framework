@@ -55,9 +55,11 @@ Done.
 ## 4. Imaging and documents
 
 - Programme plan: `docs/dforge/plans/2026-12-16-portable-media-stack.md`; note: `docs/dforge/work/2026-12-23-1245-imaging-wave-b/handoff.md`. Read both in the imaging worktree. A session works there: ask before starting a second one.
-- Built and merged into local `master`, not pushed: codecs and their hardening, canvas, glyphs, text backend, SVG, PDF, EPUB and FictionBook, archives and comics, Kindle with KFX, DjVu, Markdown and the HTML sanitizer, Office, audio tags, conversion to EPUB 3, text recognition, media containers, audio and video decoders and encoders, streaming packages, transcoding, books laid out on pages and as PDF, and the hinting of TrueType glyphs.
-- The full push set of Linux passed on this machine on 2026-12-31 (owner, 2026-12-26: one CI run, at the end), so Windows, macOS and Arm are unproven. Records: `docs/dforge/work/2026-12-29-1000-imaging-hardening/plan.md`, `docs/dforge/work/2026-12-30-1500-book-pages/plan.md` and `docs/dforge/work/2026-12-31-0230-glyph-hinting/plan.md`.
-- Left: text from right to left across elements and vertical writing in pages; then the CI run.
+- Built and merged into `master`: codecs and their hardening, canvas, glyphs, text backend, SVG, PDF, EPUB and FictionBook, archives and comics, Kindle with KFX, DjVu, Markdown and the HTML sanitizer, Office, audio tags, conversion to EPUB 3, text recognition, media containers, audio and video decoders and encoders, streaming packages, transcoding, books laid out on pages and as PDF, and the hinting of TrueType glyphs.
+- `master` was pushed at `c6b1954370` on 2026-12-31 and its run was red. The fixes are on `feat/imaging-ci-fixes`: at `dd3ab9b332` Linux (52911490164) and Windows (52911499598) are green. macOS and Arm wait for the nightly run. Records: `docs/dforge/work/2026-12-29-1000-imaging-hardening/plan.md`, `docs/dforge/work/2026-12-30-1500-book-pages/plan.md` and `docs/dforge/work/2026-12-31-0230-glyph-hinting/plan.md`.
+- Left: text from right to left across elements and vertical writing in pages.
+- The Windows part `core` takes 17 of its 20 minutes: split it before more tests join it.
+- The nightly fuzz job of `figure-read` will probably end red without a finding: the merge of its corpus takes more than the 30 minutes of `tools/fuzz/run.py`.
 - `feat/net11` moves the framework to .NET 11. It is not merged without the owner's word, and doment and the modder must follow.
 
 ## 5. Data module

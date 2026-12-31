@@ -2,7 +2,7 @@
 
 **Asked:** the part of R36 that was left: TrueType glyphs fitted to the pixels by the font's own programs. The owner on 2026-12-31: "add them in, we will use it soon".
 
-**Branch:** `feat/imaging-glyph-hinting`, cut from local `master` at `d07101cd8c`. Not pushed.
+**Branch:** `feat/imaging-glyph-hinting`, cut from local `master` at `d07101cd8c`. Pushed with `master` on 2026-12-31.
 
 ## Decisions
 
@@ -21,7 +21,7 @@ PostScript hints (CFF and Type 1), hinting of fonts without programs, and the ol
 
 ## Checks
 
-All on Linux x64; Windows, macOS and Arm wait for the one CI run at the end.
+All on Linux x64. CI is green on Linux and Windows since `dd3ab9b332`; macOS and Arm wait for the nightly run.
 
 | Check | Result |
 |---|---|

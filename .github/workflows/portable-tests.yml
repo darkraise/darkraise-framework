@@ -134,7 +134,7 @@ jobs:
             option: filter-namespace
             namespaces: Darkraise.Imaging.Tests.Codecs Darkraise.Imaging.Tests.Develop Darkraise.Imaging.Tests.Formats Darkraise.Imaging.Tests.Metadata Darkraise.Imaging.Tests.Documents Darkraise.Imaging.Tests.Paint Darkraise.Imaging.Tests.Transforms
             core-minimum: 34000
-            acceptance-minimum: 200
+            acceptance-minimum: 330
           - shard: 4
             option: filter-namespace
             namespaces: Darkraise.Tests.Data Darkraise.Tests.Games Darkraise.Tests.Testing Darkraise.Tests.Acceptance
@@ -142,14 +142,14 @@ jobs:
             acceptance-minimum: 750
           - shard: 5
             option: filter-namespace
-            namespaces: Darkraise.Tests.Fonts Darkraise.Tests.Shaping Darkraise.Tests.Unicode Darkraise.Tests.Portability Darkraise.Tests.Web Darkraise.Tests.Benchmarks
-            core-minimum: 3000
+            namespaces: Darkraise.Tests.Fonts Darkraise.Tests.Shaping Darkraise.Tests.Unicode Darkraise.Tests.Portability Darkraise.Tests.Web Darkraise.Tests.Benchmarks Darkraise.Tests.Graphics Darkraise.Tests.Pdf Darkraise.Tests.Dlender Darkraise.Tests.Ocr Darkraise.Tests.Audio Darkraise.Tests.Video Darkraise.Tests.Imaging
+            core-minimum: 10500
             acceptance-minimum: 15
           - shard: 6
             option: filter-not-namespace
-            namespaces: Darkraise.Imaging.Tests.Fuzzing Darkraise.Imaging.Tests.Conformance Darkraise.Tests.Aot Darkraise.Imaging.Tests.Codecs Darkraise.Imaging.Tests.Develop Darkraise.Imaging.Tests.Formats Darkraise.Imaging.Tests.Metadata Darkraise.Imaging.Tests.Documents Darkraise.Imaging.Tests.Paint Darkraise.Imaging.Tests.Transforms Darkraise.Tests.Data Darkraise.Tests.Games Darkraise.Tests.Testing Darkraise.Tests.Acceptance Darkraise.Tests.Fonts Darkraise.Tests.Shaping Darkraise.Tests.Unicode Darkraise.Tests.Portability Darkraise.Tests.Web Darkraise.Tests.Benchmarks
-            core-minimum: 9500
-            acceptance-minimum: 3900
+            namespaces: Darkraise.Imaging.Tests.Fuzzing Darkraise.Imaging.Tests.Conformance Darkraise.Tests.Aot Darkraise.Imaging.Tests.Codecs Darkraise.Imaging.Tests.Develop Darkraise.Imaging.Tests.Formats Darkraise.Imaging.Tests.Metadata Darkraise.Imaging.Tests.Documents Darkraise.Imaging.Tests.Paint Darkraise.Imaging.Tests.Transforms Darkraise.Tests.Data Darkraise.Tests.Games Darkraise.Tests.Testing Darkraise.Tests.Acceptance Darkraise.Tests.Fonts Darkraise.Tests.Shaping Darkraise.Tests.Unicode Darkraise.Tests.Portability Darkraise.Tests.Web Darkraise.Tests.Benchmarks Darkraise.Tests.Graphics Darkraise.Tests.Pdf Darkraise.Tests.Dlender Darkraise.Tests.Ocr Darkraise.Tests.Audio Darkraise.Tests.Video Darkraise.Tests.Imaging
+            core-minimum: 2000
+            acceptance-minimum: 3770
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -652,7 +652,7 @@ jobs:
       - name: Host check
         run: tools/ci-host-check.sh --min-free-gb 10
 
-      # The Vorbis corpus is the only LFS asset the framework tests read. --skip-smudge leaves the others as pointers.
+      # The Vorbis, font and DjVu corpora are the only LFS assets the framework tests read. --skip-smudge leaves the others as pointers.
       - name: LFS objects
         run: |
           tools/ci-tool-check.sh git-lfs
@@ -661,8 +661,8 @@ jobs:
           mkdir -p "$cache"
           git config lfs.storage "$cache"
           before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
-          include="$(python3 tools/lfs-include.py --asset conformance.vorbis)"
-          [ -n "$include" ] || { echo "::error::conformance.vorbis names no LFS files"; exit 1; }
+          include="$(python3 tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu)"
+          [ -n "$include" ] || { echo "::error::the assets of the framework tests name no LFS files"; exit 1; }
           git lfs pull --include "$include"
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           downloaded=$((after - before))
@@ -768,7 +768,7 @@ jobs:
       - name: Host check
         run: tools/ci-host-check.sh --min-free-gb 10
 
-      # The Vorbis corpus is the only LFS asset the framework tests read. --skip-smudge leaves the others as pointers.
+      # The Vorbis, font and DjVu corpora are the only LFS assets the framework tests read. --skip-smudge leaves the others as pointers.
       - name: LFS objects
         run: |
           tools/ci-tool-check.sh git-lfs
@@ -777,8 +777,8 @@ jobs:
           mkdir -p "$cache"
           git config lfs.storage "$cache"
           before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
-          include="$(python3 tools/lfs-include.py --asset conformance.vorbis)"
-          [ -n "$include" ] || { echo "::error::conformance.vorbis names no LFS files"; exit 1; }
+          include="$(python3 tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu)"
+          [ -n "$include" ] || { echo "::error::the assets of the framework tests name no LFS files"; exit 1; }
           git lfs pull --include "$include"
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           downloaded=$((after - before))
@@ -921,7 +921,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -938,8 +938,7 @@ jobs:
       - name: Host check
         run: tools/ci-host-check.sh --min-free-gb 10
 
-      # --skip-smudge fetches only the selected gates' objects; an empty include skips the pull, which would otherwise
-      # fetch everything.
+      # The Vorbis, font and DjVu corpora are the only LFS assets the framework tests read. --skip-smudge leaves the others as pointers.
       - name: LFS objects
         run: |
           tools/ci-tool-check.sh git-lfs
@@ -948,8 +947,9 @@ jobs:
           mkdir -p "$cache"
           git config lfs.storage "$cache"
           before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
-          include="$(python3 tools/lfs-include.py --gate commit)"
-          if [ -n "$include" ]; then git lfs pull --include "$include"; fi
+          include="$(python3 tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu)"
+          [ -n "$include" ] || { echo "::error::the assets of the framework tests name no LFS files"; exit 1; }
+          git lfs pull --include "$include"
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           downloaded=$((after - before))
           echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"

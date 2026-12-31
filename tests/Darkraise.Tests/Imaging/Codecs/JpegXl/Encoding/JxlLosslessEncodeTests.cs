@@ -803,6 +803,7 @@ public sealed class JxlLosslessEncodeTests
 
 // The bytes a whole encode holds at its peak, the finished sections included.
 [Trait("Category", "Corpus")]
+[Trait("Category", "EncodeMemory")]
 [Collection(JxlMemoryGroup.Name)]
 public sealed class JxlLosslessMemoryTests
 {

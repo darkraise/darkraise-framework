@@ -221,10 +221,12 @@ jobs:
 
       # Wall-clock gates (Category=Timing) are calibrated to a dev machine; hosted runners are
       # ~2x slower and fail them without any regression. They still run locally via tools/test.sh.
+      # Category=EncodeMemory counts managed memory with thousands of full collections, ten minutes here: the corpus job on
+      # Linux and the publish run keep it.
       # The limit is below the job's, so that a program that hangs is named by tools/test.sh before the job is cut off.
       - name: Core tests
         shell: bash
-        run: tools/test.sh --project core --program ${{ matrix.program }} --timeout 900 --no-build -c Release --exclude-trait Category=Timing --exclude-trait Category=SqliteFaults --trx "$GITHUB_WORKSPACE/test-results/core"
+        run: tools/test.sh --project core --program ${{ matrix.program }} --timeout 1200 --no-build -c Release --exclude-trait Category=Timing --exclude-trait Category=SqliteFaults --exclude-trait Category=EncodeMemory --trx "$GITHUB_WORKSPACE/test-results/core"
 
       # SystemFontDependent goldens were pinned from a Windows-shipped font, whose outlines and hinting
       # differ between Windows builds, so hosted runners legitimately render other pixels; they run on the
@@ -1185,13 +1187,13 @@ jobs:
         shell: bash
         run: tools/ci-tool-check.sh clang git-lfs
 
-      # The Vorbis corpus is the only LFS asset the framework tests read. Python on Windows ends its line with CRLF.
+      # The Vorbis, font and DjVu corpora are the only LFS assets the framework tests read. Python on Windows ends its line with CRLF.
       - name: LFS objects
         shell: bash
         run: |
           git lfs install --local --skip-smudge
-          include="$(${{ matrix.python }} tools/lfs-include.py --asset conformance.vorbis | tr -d '\r')"
-          [ -n "$include" ] || { echo "::error::conformance.vorbis names no LFS files"; exit 1; }
+          include="$(${{ matrix.python }} tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu | tr -d '\r')"
+          [ -n "$include" ] || { echo "::error::the assets of the framework tests name no LFS files"; exit 1; }
           git lfs pull --include "$include"
 
       - name: Publish the framework tests

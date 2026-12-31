@@ -2,7 +2,7 @@
 
 **Asked:** Wave N of the media programme (R2 to R7): fuzz campaigns, performance, notices, documentation, and every check of the stack once.
 
-**Branch:** `feat/imaging-transcode`, the top of the stack. Nothing is pushed (owner, 2026-12-26): Linux is checked here, and Windows, macOS and Arm wait for one CI run at the end.
+**Branch:** `feat/imaging-transcode`, the top of the stack. Pushed with `master` on 2026-12-31; Linux and Windows are green on CI since `dd3ab9b332`, macOS and Arm wait for the nightly run.
 
 ## Decisions
 

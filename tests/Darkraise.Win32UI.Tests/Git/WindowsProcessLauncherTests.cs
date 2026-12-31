@@ -314,7 +314,7 @@ public sealed class WindowsProcessLauncherTests : IDisposable
             }
 
             // Every child runs in the folder that Dispose deletes, so they all end here first. An output ends when the
-            // last process that writes to it has: the git, and the shell and the sleep below it.
+            // last process that writes to it has.
             using var bound = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             foreach (var child in children)
             {
@@ -342,7 +342,6 @@ public sealed class WindowsProcessLauncherTests : IDisposable
                 late++;
                 child.Kill(entireProcessTree: true);
             }
-            child.Dispose();
         }
         Assert.Equal(0, late);
     }

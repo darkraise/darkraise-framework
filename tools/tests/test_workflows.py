@@ -70,7 +70,8 @@ CORPUS_JOB_IF = "${{ inputs.corpus }}"
 CORPUS_STEP_IF = "${{ !cancelled() && steps.build.outcome == 'success' }}"
 LFS_INCLUDE ="$(python3 tools/lfs-include.py ${{ inputs.corpus && '--all' || '--gate commit' }})"
 COMMIT_LFS_INCLUDE = '$(python3 tools/lfs-include.py --gate commit)'
-FRAMEWORK_LFS_INCLUDE = "$(python3 tools/lfs-include.py --asset conformance.vorbis)"
+FRAMEWORK_LFS_ASSETS = ("conformance.vorbis", "conformance.fonts", "conformance.djvu")
+FRAMEWORK_LFS_INCLUDE = f"$(python3 tools/lfs-include.py {' '.join(f'--asset {name}' for name in FRAMEWORK_LFS_ASSETS)})"
 SHARD_TEST = "Test (${{ matrix.shard }}/6)"
 
 
@@ -428,6 +429,7 @@ class WorkflowTests(unittest.TestCase):
             "corpus": "$(python3 tools/lfs-include.py --all)",
             "framework-jit": FRAMEWORK_LFS_INCLUDE,
             "framework-aot": FRAMEWORK_LFS_INCLUDE,
+            "framework-coverage": FRAMEWORK_LFS_INCLUDE,
         }
         for job, body in jobs(lines).items():
             with self.subTest(job=job):
@@ -459,7 +461,7 @@ class WorkflowTests(unittest.TestCase):
                     self.assertIn(fragment, lfs)
                 if includes.get(job) == FRAMEWORK_LFS_INCLUDE:
                     # Without the corpus its tests would read pointers, so a name that finds nothing fails the step.
-                    self.assertIn('[ -n "$include" ] || { echo "::error::conformance.vorbis names no LFS files"; exit 1; }', lfs)
+                    self.assertIn('[ -n "$include" ] || { echo "::error::the assets of the framework tests name no LFS files"; exit 1; }', lfs)
                 if job != "macos":
                     names = [re.sub(r"^\s*- (name|uses): ", "", step[0]) for step in job_steps]
                     lfs_index = texts.index(lfs)
@@ -2018,7 +2020,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         lfs = self.text(named, "LFS objects")
         self.assertNotIn("\n        if:", lfs)
         self.assertIn("git lfs install --local --skip-smudge", lfs)
-        self.assertIn("tools/lfs-include.py --asset conformance.vorbis | tr -d '\\r'", lfs)
+        self.assertIn(FRAMEWORK_LFS_INCLUDE.removeprefix("$(python3 ").removesuffix(")") + " | tr -d '\\r'", lfs)
         order = [
             "LFS objects",
             "Publish the framework tests",

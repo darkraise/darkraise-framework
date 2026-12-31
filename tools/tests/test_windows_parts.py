@@ -17,8 +17,8 @@ RESULTS = '"${{ github.workspace }}/test-results/'
 APP = '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe"'
 
 CORE = (
-    "tools/test.sh --project core --program {} --timeout 900 --no-build -c Release --exclude-trait Category=Timing"
-    " --exclude-trait Category=SqliteFaults --trx " + WORKSPACE + 'core"'
+    "tools/test.sh --project core --program {} --timeout 1200 --no-build -c Release --exclude-trait Category=Timing"
+    " --exclude-trait Category=SqliteFaults --exclude-trait Category=EncodeMemory --trx " + WORKSPACE + 'core"'
 )
 # Its script has two lines before this one, which fetch the reference sqlite3 and announce it.
 SQLITE = (

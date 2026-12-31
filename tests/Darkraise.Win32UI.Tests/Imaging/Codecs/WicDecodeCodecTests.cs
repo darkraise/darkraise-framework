@@ -138,7 +138,8 @@ public sealed class WicDecodeCodecTests
     [Fact]
     public void ATiffDirectoryPastTheMetadataLimit_IsLeftOut()
     {
-        IByteSource tiff = Source(WicEncoded(Wic.ContainerFormatTiff));
+        // A directory that holds nothing but the resolution is no metadata, so this one holds an orientation too.
+        IByteSource tiff = Source(WicEncoded(Wic.ContainerFormatTiff, orientation: 6));
         Assert.NotNull(WicRegistry().Identify(tiff, cancellationToken: Ct).Exif);
 
         Assert.Null(WicRegistry().Identify(tiff, new DecodeLimits { MaxMetadataBytes = 16 }, cancellationToken: Ct).Exif);
