@@ -128,7 +128,7 @@ internal sealed class H264Decoder : IUnitDecoder
                 return;
             }
 
-            if (length > _bits.Length)
+            if (length > _bits.Left / 8)
                 return;
             _bits.Skip(length * 8);
         }

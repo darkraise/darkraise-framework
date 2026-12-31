@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Darkraise.Audio.Metadata;
 using Darkraise.Audio.Metadata.Ogg;
 using Darkraise.Imaging;
 using Darkraise.IO;
@@ -381,6 +382,89 @@ public class MediaOddFilesTests
                 times.Add(packet.Time);
             return [.. times];
         }
+    }
+
+    [Theory]
+    [InlineData(MediaCodecs.Opus)]
+    [InlineData(MediaCodecs.Vorbis)]
+    [InlineData(MediaCodecs.Flac)]
+    public void Ogg_whose_first_sound_is_damaged_keeps_its_times(string codec)
+    {
+        SampleTrack sound = SampleTracks.Create(codec, 6);
+        byte[] file = SampleTracks.Write(MediaFormat.Ogg, null, sound);
+        long late = 36_000L * sound.Track.SampleRate;
+        OggPage lost = FirstOfSound(file);
+        using MediaReader plain = Open(file),
+            damaged = Open(Damaged(file)),
+            recorded = Open(Damaged(Later(file, late))),
+            joined = Open([.. file[..(int)lost.Offset], .. file[(int)lost.End..]]);
+        List<MediaPacket> whole = MediaRoundTripTests.ReadAll(plain),
+            left = MediaRoundTripTests.ReadAll(damaged);
+
+        Assert.True(left.Count < whole.Count);
+        Assert.Equal((TimeSpan.Zero, plain.Duration), (damaged.StartTime, damaged.Duration));
+        // The first packet of Vorbis behind a gap is not heard, as the one before it is missing.
+        Assert.Equal(whole[^(left.Count - 1)..].Select(packet => packet.Time), left[1..].Select(packet => packet.Time));
+        // Where a running stream was joined, pages are missing too, and its times are far from 0 also when it is damaged.
+        Assert.True(joined.StartTime > TimeSpan.Zero && joined.Duration < plain.Duration);
+        Assert.Equal(joined.StartTime + TimeSpan.FromHours(10), recorded.StartTime);
+
+        byte[] Damaged(byte[] file)
+        {
+            byte[] damaged = [.. file];
+            damaged[(int)lost.BodyOffset + 9] ^= 0x55;
+            return damaged;
+        }
+
+        static OggPage FirstOfSound(byte[] file)
+        {
+            for (int at = 0; ; )
+            {
+                OggPage page = OggPage.ReadHead(file.AsSpan(at), at)!;
+                if (page.Granule > 0)
+                    return page;
+                at = (int)page.End;
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(MediaCodecs.Opus)]
+    [InlineData(MediaCodecs.Vorbis)]
+    public void Tags_of_Ogg_files_behind_each_other_tell_the_length_of_all(string codec)
+    {
+        SampleTrack sound = SampleTracks.Create(codec);
+        byte[] file = SampleTracks.Write(MediaFormat.Ogg, null, sound),
+            recorded = Later(file, 36_000L * sound.Track.SampleRate);
+        using MediaReader plain = Open(file);
+        TimeSpan one = plain.Duration!.Value;
+
+        AssertLength(one, file);
+        AssertLength(one, recorded);
+        AssertLength(2 * one, [.. file, .. file]);
+        AssertLength(2 * one, [.. file, .. recorded]);
+        AssertLength(2 * one, [.. recorded, .. file]);
+
+        static void AssertLength(TimeSpan expected, byte[] file) =>
+            Assert.InRange(
+                AudioTagFile.Read(ByteSource.FromMemory(file)).Duration!.Value.Ticks,
+                expected.Ticks - 1,
+                expected.Ticks + 1
+            );
+    }
+
+    [Theory]
+    [InlineData(48_000, 3)]
+    [InlineData(32_000, 3)]
+    [InlineData(24_000, 4)]
+    [InlineData(16_000, 4)]
+    public void A_transport_stream_tells_of_which_standard_its_sound_is(int rate, byte type)
+    {
+        SampleTrack sound = SampleTracks.Create(MediaCodecs.Mp3);
+        byte[] file = SampleTracks.Write(MediaFormat.MpegTs, null, sound with { Track = sound.Track with { SampleRate = rate } });
+
+        // The first stream of the program, its number and that nothing more is said of it.
+        Assert.True(file.AsSpan(0, 2 * 188).IndexOf((ReadOnlySpan<byte>)[type, 0xE1, 0, 0xF0, 0]) > 188);
     }
 
     // The pages of sound count on from a later time.

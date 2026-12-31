@@ -7,6 +7,9 @@ internal sealed class PacketSamples(MediaTrack track)
 
     private readonly int _aac = track.Codec == MediaCodecs.Aac ? AacConfig.Read(track.CodecData.Span).Samples : 0;
 
+    /// <summary>Forgets the packets before, when others than those that follow them come next.</summary>
+    internal void Reset() => _vorbis?.Reset();
+
     /// <summary>The samples of the next packet, at the sample rate of the track; 0 when that is not known.</summary>
     internal int Of(ReadOnlySpan<byte> packet) =>
         track.Codec switch

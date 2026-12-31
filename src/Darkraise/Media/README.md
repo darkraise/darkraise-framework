@@ -48,7 +48,11 @@ that the file gives it, and its packets as they stand in the file.
 - Sound can begin before 0: what an encoder adds at the start (`OpusHead` tells how much, MP4 has an edit list) is not heard. A last
   packet of which only a part is heard has a shorter `Duration` than its samples.
 - `Duration` is 0 for video in transport streams, which do not tell it.
-- Times begin at 0. `MediaReader.StartTime` is what a transport stream or an Ogg file itself calls its start.
+- Times begin at 0. `MediaReader.StartTime` is what a transport stream or an Ogg file itself calls its start. So it alone tells that
+  the sound of an Ogg file begins late, also in one that `MediaWriter` wrote: add it to the times where that delay counts. Several
+  tracks of a file stay as far apart as they are.
+- A picture of an MP4 file lasts until the next one is shown. In a file in fragments a picture before a pause can have less, and one that
+  is shown last but not decoded last has the shorter of the times that the file tells.
 - `MediaPacket.CodecData` is set where the headers change within a track, as in a chained Ogg file or an MP4 file with several
   descriptions. MP4 files in one piece, transport streams and Ogg files with one track can tell it; the other writers refuse the
   packet with an `ArgumentException`.

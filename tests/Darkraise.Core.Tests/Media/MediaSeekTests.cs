@@ -7,6 +7,18 @@ public sealed class MediaSeekTests
 {
     private const double Seconds = 8;
 
+    [Fact]
+    public void Packets_last_as_long_when_they_are_read_again()
+    {
+        byte[] file = SampleTracks.Write(MediaFormat.Matroska, null, SampleTracks.Create(MediaCodecs.Vorbis));
+        using MediaReader reader = MediaReader.Open(ByteSource.FromMemory(file));
+        long[] durations = [.. MediaRoundTripTests.ReadAll(reader).Select(packet => packet.Duration)];
+
+        reader.Seek(TimeSpan.Zero);
+
+        Assert.Equal(durations, MediaRoundTripTests.ReadAll(reader).Select(packet => packet.Duration));
+    }
+
     [Theory]
     [InlineData(MediaFormat.Mp4, false, MediaCodecs.H264, MediaCodecs.Aac)]
     [InlineData(MediaFormat.Mp4, true, MediaCodecs.H264, MediaCodecs.Aac)]
