@@ -263,4 +263,78 @@ public sealed class OfficeFileTests
         OfficeFile.WriteProperties(Source(file), changed, properties);
         Assert.Equal(1L, OfficeFile.ReadProperties(Source(changed.ToArray())).Custom["one"]);
     }
+
+    [Fact]
+    public void A_workbook_is_saved_over_the_file_it_is_read_from() =>
+        SaveOverItself(
+            path =>
+            {
+                using var made = new Workbook();
+                made.AddSheet("One")["A1"].Value = 1;
+                made.AddSheet("Two")["A1"].Value = "two";
+                made.Save(path);
+            },
+            path =>
+            {
+                using Workbook workbook = Workbook.Open(path);
+                workbook.Sheets[0]["A1"].Value = new string('x', 5000);
+                workbook.Save(path);
+                Assert.Equal("two\n", workbook.Sheets[1].GetText());
+                using Workbook saved = Workbook.Open(path);
+                Assert.Equal(5000, saved.Sheets[0]["A1"].Text.Length);
+            }
+        );
+
+    [Fact]
+    public void A_document_is_saved_over_the_file_it_is_read_from() =>
+        SaveOverItself(
+            path =>
+            {
+                using var made = new WordDocument();
+                made.Blocks.Add(new WordParagraph { Inlines = { new WordPicture(Png, 10, 10) } });
+                made.Save(path);
+            },
+            path =>
+            {
+                using WordDocument document = WordDocument.Open(path);
+                document.Blocks.Insert(0, new WordParagraph(string.Concat(Enumerable.Range(0, 5000))));
+                document.Save(path);
+                Assert.Equal(Png, ((WordPicture)((WordParagraph)document.Blocks[1]).Inlines[0]).ReadBytes());
+            }
+        );
+
+    [Fact]
+    public void A_presentation_is_saved_over_the_file_it_is_read_from() =>
+        SaveOverItself(
+            path =>
+            {
+                using var made = new SlideShow();
+                made.Slides.Add(new Slide { Shapes = { new SlidePicture(Png, new SlideBox(1, 2, 30, 40)) } });
+                made.Save(path);
+            },
+            path =>
+            {
+                using SlideShow show = SlideShow.Open(path);
+                SlideShape picture = show.Slides[0].Shapes[0];
+                show.Slides.Insert(0, new Slide());
+                show.Save(path);
+                Assert.Equal(Png, ((SlidePicture)picture).ReadBytes());
+            }
+        );
+
+    private static void SaveOverItself(Action<string> make, Action<string> change)
+    {
+        string folder = Directory.CreateTempSubdirectory("office-").FullName;
+        try
+        {
+            string path = Path.Combine(folder, "file");
+            make(path);
+            change(path);
+            Assert.Equal([path], Directory.GetFiles(folder));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
 }

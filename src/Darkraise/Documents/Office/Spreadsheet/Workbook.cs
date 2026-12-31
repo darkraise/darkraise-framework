@@ -136,20 +136,18 @@ public sealed class Workbook : IDisposable
     }
 
     /// <summary>Writes the workbook as a new XLSX file. The same workbook gives the same bytes.</summary>
-    /// <param name="path">The file. It is replaced.</param>
+    /// <param name="path">
+    /// The file. It is replaced when all is written, so it may be the one that the sheets are read from, and stays as it was when
+    /// this method throws.
+    /// </param>
     /// <inheritdoc cref="Save(Stream)" path="/exception"/>
-    public void Save(string path)
-    {
-        // The file may be the one that the sheets are read from.
-        using var content = new MemoryStream();
-        Save(content);
-        File.WriteAllBytes(path, content.ToArray());
-    }
+    public void Save(string path) => FileReplacement.Write(path, Save);
 
     /// <summary>Writes the workbook as a new XLSX file. The same workbook gives the same bytes.</summary>
     /// <param name="stream">Where to. It stays open.</param>
     /// <exception cref="InvalidOperationException">
-    /// There is no sheet that is shown, two have the same name, or a name or a text is one that Excel refuses.
+    /// There is no sheet that is shown, two have the same name, or a name or a text is one that Excel refuses,
+    /// or merged cells, a link or a note are where no cells are.
     /// </exception>
     /// <exception cref="ArgumentException">A custom property is of a type that a file cannot have.</exception>
     /// <exception cref="FileFormatException">A sheet that is read from a file is damaged.</exception>

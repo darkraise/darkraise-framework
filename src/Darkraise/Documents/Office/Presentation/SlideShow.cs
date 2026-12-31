@@ -174,15 +174,12 @@ public sealed class SlideShow : IDisposable
     public string ToHtml(Func<SlidePicture, string?>? addressOf = null) => new SlideHtmlWriter(addressOf).Write(this);
 
     /// <summary>Writes the presentation as a new PPTX file. The same presentation gives the same bytes.</summary>
-    /// <param name="path">The file. It is replaced.</param>
+    /// <param name="path">
+    /// The file. It is replaced when all is written, so it may be the one that the pictures are read from, and stays as it was when
+    /// this method throws.
+    /// </param>
     /// <inheritdoc cref="Save(Stream)" path="/exception"/>
-    public void Save(string path)
-    {
-        // The file may be the one that the pictures are read from.
-        using var content = new MemoryStream();
-        Save(content);
-        File.WriteAllBytes(path, content.ToArray());
-    }
+    public void Save(string path) => FileReplacement.Write(path, Save);
 
     /// <summary>Writes the presentation as a new PPTX file. The same presentation gives the same bytes.</summary>
     /// <param name="stream">Where to. It stays open.</param>
