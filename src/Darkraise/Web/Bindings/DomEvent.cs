@@ -145,6 +145,8 @@ internal sealed class EventInterface
     );
     public static readonly EventInterface MediaChange = new("MediaQueryListEvent", Event, ("media", ""), ("matches", false));
 
+    public static readonly EventInterface Close = new("CloseEvent", Event, ("wasClean", false), ("code", 0), ("reason", ""));
+
     public static readonly EventInterface Error = new(
         "ErrorEvent",
         Event,
@@ -183,6 +185,7 @@ internal sealed class EventInterface
         Storage,
         MediaChange,
         Error,
+        Close,
     ];
 
     private EventInterface(string name, EventInterface? parent, params (string Name, JsValue Default)[] members)

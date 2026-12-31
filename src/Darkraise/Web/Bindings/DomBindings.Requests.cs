@@ -25,6 +25,7 @@ internal sealed partial class DomBindings
         AddResponse();
         AddFetch();
         AddXhr();
+        AddConnections();
     }
 
     // A data: address is as long as a script likes.
