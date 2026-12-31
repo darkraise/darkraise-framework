@@ -40,7 +40,7 @@ internal sealed class FormReader
                 reader.AddLost(widget, written);
         }
 
-        return new PdfForm(reader._all, form?["XFA"] is not (null or PdfNull));
+        return new PdfForm(reader._all.AsReadOnly(), form?["XFA"] is not (null or PdfNull));
     }
 
     /// <summary>The value of an entry, which a node takes from those around it when it has none.</summary>
@@ -87,7 +87,7 @@ internal sealed class FormReader
             all.Add(ReadText(several[i]));
         }
 
-        return all;
+        return all.AsReadOnly();
     }
 
     internal IReadOnlyList<PdfFieldOption> ReadOptions(PdfArray? options)
@@ -103,7 +103,7 @@ internal sealed class FormReader
                 all.Add(new PdfFieldOption(text, text));
         }
 
-        return all;
+        return all.AsReadOnly();
     }
 
     private List<(PdfDictionary, PdfObject)> FindWidgets()

@@ -157,7 +157,7 @@ public sealed class PdfDocument : IDisposable
             ? version
             : file.HeaderVersion;
 
-    private List<PdfPage> ReadPages()
+    private IReadOnlyList<PdfPage> ReadPages()
     {
         var pages = new List<PdfPage>();
         if (_file.Root.GetDictionary("Pages") is { } root)
@@ -168,7 +168,7 @@ public sealed class PdfDocument : IDisposable
                 [],
                 pages
             );
-        return pages;
+        return pages.AsReadOnly();
     }
 
     private static int GetNumber(PdfObject? written) => (written as PdfReference)?.Number ?? 0;

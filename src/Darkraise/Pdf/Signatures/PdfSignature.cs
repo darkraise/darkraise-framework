@@ -87,6 +87,6 @@ public sealed class PdfSignature
             }
         }
 
-        return all;
+        return all.AsReadOnly();
     }
 }

@@ -123,7 +123,7 @@ internal sealed class SignatureChecker(
         {
             Status = ToStatus(result),
             Signer = message.Signer,
-            Certificates = message.Certificates,
+            Certificates = message.Certificates.AsReadOnly(),
             Digest = message.WeakestDigest,
             Timestamp = stamp,
             ChainStatus = CheckChain(message.Signer, message.Certificates, GetTime(stamp), null),
