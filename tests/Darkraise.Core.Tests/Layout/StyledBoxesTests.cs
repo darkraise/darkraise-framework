@@ -52,4 +52,35 @@ public sealed class StyledBoxesTests
         "0 0 800 3, 0 0 200 3, 0 0 70 3, 0 3 70 3, 0 6 20 3, 0 9 100 3, 0 12 6 3, 0 15 200 3, 0 18 6 3"
     )]
     public void Math_functions_of_a_percentage(string html, string boxes) => FuzzedLayoutTests.MatchesChrome(html, boxes);
+
+    [Theory]
+    [InlineData(
+        "<div>x<div style=\"display:inline-block\"><details><summary>s</summary><p>hidden<p>more</details></div>y</div>",
+        "0 0 800 16, 0 0 800 16, 16.02 0 32.95 16, 16.02 0 32.95 16, 16.02 0 32.95 16, 16.02 32 32.95 16, 16.02 64 32.95 16"
+    )]
+    public void A_closed_details_has_the_baseline_of_its_summary(string html, string boxes) =>
+        FuzzedLayoutTests.MatchesChrome(html, boxes);
+
+    [Theory]
+    [InlineData(
+        "<div style=\"font-size:20px\"><svg width=\"1.5em\" height=\"2em\" viewBox=\"0 0 10 10\"></svg><svg width=\"50%\" height=\"10\"></svg><svg width=\"10pt\" height=\"1rem\"></svg><svg width=\"-5\" height=\" 12 \"></svg><svg width=\"5abc\" height=\"7\"></svg></div>",
+        "0 0 800 64, 0 0 800 64, 0 0 30 40, 30 30 400 10, 430 24 13.33 16, 443.33 28 0 12, 0 53 800 7"
+    )]
+    public void An_svg_takes_any_length_as_its_sides(string html, string boxes) => FuzzedLayoutTests.MatchesChrome(html, boxes);
+
+    [Theory]
+    [InlineData(
+        "<ul><li>a<dl><dt>x<dd>y</dl></ul><dl><dt>a<dd>b<ul><li>c</ul><dl><dt>x</dl></dl>",
+        "0 16 800 128, 0 16 800 48, 40 16 760 48, 40 32 760 32, 40 32 760 16, 80 48 720 16, 0 80 800 64, 0 80 800 16, 40 96 760 48, 40 112 760 16, 80 112 720 16, 40 128 760 16, 40 128 760 16"
+    )]
+    public void A_definition_list_in_a_list_has_no_margins(string html, string boxes) =>
+        FuzzedLayoutTests.MatchesChrome(html, boxes);
+
+    [Theory]
+    [InlineData(
+        "<ul style=\"list-style-position:inside\"><li> a</li><li>  <b>a</b></li><li>a</li></ul><ol style=\"list-style-position:inside\"><li> a</li><li>a</li></ol><details><summary> s</summary></details>",
+        "0 16 800 128, 0 16 800 48, 40 16 760 16, 40 32 760 16, 61 32 16.02 16, 40 48 760 16, 0 80 800 32, 40 80 760 16, 40 96 760 16, 0 128 800 16, 0 128 800 16"
+    )]
+    public void White_space_behind_a_marker_inside_its_item_goes_away(string html, string boxes) =>
+        FuzzedLayoutTests.MatchesChrome(html, boxes);
 }

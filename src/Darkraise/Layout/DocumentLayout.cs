@@ -71,7 +71,8 @@ internal sealed class DocumentLayout
         IReadOnlyList<HtmlElement>? topLayer = null,
         Func<CssUrl, HtmlElement?, ImageSize?>? backgroundSizes = null,
         LayoutBudget? budget = null,
-        bool scripting = false
+        bool scripting = false,
+        Func<HtmlElement, bool>? isBroken = null
     )
     {
         // ex and ch follow the measurer's default font, as CSS Values 4 §6.1.1 allows for the element's own one.
@@ -115,7 +116,8 @@ internal sealed class DocumentLayout
                 topLayer,
                 backgroundSizes,
                 budget,
-                scripting
+                scripting,
+                isBroken
             );
     }
 
@@ -132,7 +134,8 @@ internal sealed class DocumentLayout
         IReadOnlyList<HtmlElement>? topLayer,
         Func<CssUrl, HtmlElement?, ImageSize?>? backgroundSizes,
         LayoutBudget budget,
-        bool scripting
+        bool scripting,
+        Func<HtmlElement, bool>? isBroken
     )
     {
         var context = new LayoutContext(measurer, breaker, viewportWidth, viewportHeight)
@@ -142,8 +145,16 @@ internal sealed class DocumentLayout
             MaxBoxLayouts = maxBoxLayouts,
             Fields = fields,
             BackgroundSizes = backgroundSizes,
+            IsQuirky = document.IsQuirksMode,
+            HasQuirkyLines = document.HasQuirkyLines,
         };
-        var builder = new BoxTreeBuilder(styles, topLayer is { Count: > 0 } ? topLayer : null, scripting, budget: budget);
+        var builder = new BoxTreeBuilder(
+            styles,
+            topLayer is { Count: > 0 } ? topLayer : null,
+            scripting,
+            budget: budget,
+            isBroken: isBroken
+        );
         LayoutBox? root = builder.Build(document);
         var layout = new DocumentLayout(root, viewportWidth, viewportHeight)
         {

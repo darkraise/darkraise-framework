@@ -92,7 +92,8 @@ Internal: `ReplacedLayout` sizes replaced elements and form fields by CSS 2.1 §
 table: an image's natural size comes from the host (`DocumentLayout.Run`'s image sizes, already turned for EXIF
 orientations 5-8; none known is an empty box), an outer `svg` has the sizes of its `width` and
 `height` attributes, percentages apart, and their ratio, or the `viewBox`'s when one is missing; without a size it fills its
-line (300x150 without a ratio either), `video`, `iframe` (without a ratio), `embed` and `object` are 300x150, and a `canvas` is as
+line (300x150 without a ratio either), `video`, `iframe` (without a ratio), `embed` and an `object` of something else than a picture are 300x150 (an `object` with a picture is an image, one whose file cannot
+be shown is the content in it, and `content: url()` in `::before` and `::after` puts a picture there), and a `canvas` is as
 large as its attributes say (300x150 without them) and empty, or shows its fallback content where scripts do not run. Fields take Chrome 150's sizes from their font: a text field is as wide as
 `size` average characters (`FontLineMetrics.AverageAdvance`) and what the font's glyph box (`MaxAdvance`) has more than
 one of them, rounded up, and one line high; a text area is `cols` average characters and a 15 px scrollbar (unless
@@ -290,6 +291,13 @@ content's margins inside it. A closed
 `details` element shows its first `summary`; the rest is laid out after it in an anonymous formatting context of no
 height, which keeps its boxes (`getBoundingClientRect()` finds them in Chrome too) but is neither painted nor hit.
 
+## Quirks mode
+
+In a page in quirks mode (`LayoutContext.IsQuirky`) `html` and `body` fill the viewport, a percentage height is of the next box around
+that has one, the margins that the user agent gives text (`LayoutBox.HasQuirkyTop`, `HasQuirkyBottom`) are dropped at the edges of the
+body and of cells, and a line of nothing but pictures is no higher than they are, which holds in limited quirks mode too. A flex or grid
+`body` does not fill the viewport.
+
 ## Pages
 
 `DocumentLayout.Paginate` parts a laid-out document into the pages of a `PageStack` (`Layout/Paging`, internal; `Darkraise.Documents.Rendering`
@@ -336,7 +344,7 @@ z-index layers, its in-flow blocks' backgrounds and borders, its inline content 
 replaced content, and flex and grid items, each atomically), its positioned boxes and zero z-index layers in tree
 order, its positive z-index layers, and last its outlines. A stacking context comes from the root, a positioned box
 with a z-index, a fixed or sticky box, `opacity` below 1, a `transform` (or `translate`, `rotate`, `scale`),
-`clip-path`, a `filter`, a `backdrop-filter`, a mask, a `mix-blend-mode`, `isolation: isolate`, or a z-index on a flex or
+`clip-path`, a `filter`, a `backdrop-filter`, a mask, a `mix-blend-mode`, `isolation: isolate`, `contain: paint` or `layout`, a `will-change` that names one of these, or a z-index on a flex or
 grid item. Groups (`PushClipItem`, `PushTextClipItem`, `PushScrollItem`, `PushOpacityItem`,
 `PushTransformItem`, `PushLayerItem`) open around what they apply to and close with a `PopItem`; a layer painted out of tree order gets
 the overflow clips of the ancestors its containing block chain passes through, so an absolutely positioned box escapes

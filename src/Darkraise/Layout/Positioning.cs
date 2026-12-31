@@ -34,7 +34,9 @@ internal static class Positioning
     internal static bool Contains(LayoutBox box, LayoutBox child) =>
         box.HoldsFixed || (IsPositioned(box) && child.Style.PositionScheme() != "fixed");
 
-    private static bool IsPositioned(LayoutBox box) => box.Position is "relative" or "absolute" or "fixed" or "sticky";
+    private static bool IsPositioned(LayoutBox box) =>
+        box.Position is "relative" or "absolute" or "fixed" or "sticky"
+        || !box.IsAnonymous && Containment.MayBePositioned(box.Style);
 
     // Origin: where the coordinates of the box's X and Y start.
     private static void Walk(LayoutBox box, float originX, float originY, Frame frame, LayoutContext context)

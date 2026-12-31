@@ -303,7 +303,8 @@ internal sealed class InlineContent
             _flags.Add(flags);
             _advance.Add(0);
             _source.Add(-1);
-            _afterCollapsibleSpace = kind != InlineItemKind.Atomic;
+            // White space after a marker inside its list item is that at the start of a line.
+            _afterCollapsibleSpace = kind != InlineItemKind.Atomic || box.IsMarker;
         }
 
         private void AddText(LayoutBox box, HtmlElement? element)

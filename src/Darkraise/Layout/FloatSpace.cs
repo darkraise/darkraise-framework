@@ -83,6 +83,7 @@ internal sealed class FloatSpace(LayoutContext context)
     internal Level OpenRoot(LayoutBox box)
     {
         Edge = box.ContentTop;
+        Strut = default(MarginSet).AtStartOf(box);
         return Current = new Level(this, null, box, 0, float.NegativeInfinity) { Top = 0 };
     }
 
@@ -91,7 +92,7 @@ internal sealed class FloatSpace(LayoutContext context)
         context.Step(1);
         var level = new Level(this, Current, box, x, _clearance);
         _clearance = float.NegativeInfinity;
-        Strut.Add(box.Margin.Top);
+        Strut.Add(MarginSet.Above(box));
         Current = level;
         _unresolved.Add(level);
         if (!canCollapseTop)
@@ -99,6 +100,7 @@ internal sealed class FloatSpace(LayoutContext context)
             Resolve();
             Edge += box.ContentTop;
         }
+        Strut = Strut.AtStartOf(box);
         return level;
     }
 

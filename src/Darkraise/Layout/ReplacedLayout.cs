@@ -119,8 +119,10 @@ internal static class ReplacedLayout
                 return ReplacedKind.Image;
             case "svg":
                 return ReplacedKind.Svg;
-            case "video" or "iframe" or "embed" or "object":
+            case "video" or "iframe" or "embed":
                 return ReplacedKind.Embedded;
+            case "object":
+                return KindOfObject(element);
             case "audio":
                 return ReplacedKind.Audio;
             // With scripting off a canvas shows its fallback content, as Chrome does.
@@ -153,6 +155,48 @@ internal static class ReplacedLayout
         }
     }
 
+    // The attribute that names the file of an image.
+    internal static string SourceAttribute(HtmlElement image) => image.LocalName == "object" ? "data" : "src";
+
+    // An object shows an image or a page; what is of another type, or of none, shows the object's content instead.
+    private static ReplacedKind KindOfObject(HtmlElement element)
+    {
+        if (element.GetAttributeValue("data")?.Trim() is not { Length: > 0 } address)
+            return ReplacedKind.None;
+        string? type = element.GetAttributeValue("type")?.Split(';')[0].Trim().ToLowerInvariant();
+        if (type is not { Length: > 0 })
+            type = TypeNamed(address);
+        return type switch
+        {
+            _ when type.StartsWith("image/", StringComparison.Ordinal) => ReplacedKind.Image,
+            ""
+            or "text/html"
+            or "text/plain"
+            or "text/xml"
+            or "application/xml"
+            or "application/xhtml+xml"
+            or "application/pdf" => ReplacedKind.Embedded,
+            _ => ReplacedKind.None,
+        };
+    }
+
+    // The type an address says its file has; "" for one that says nothing about an image.
+    private static string TypeNamed(string address)
+    {
+        if (address.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+        {
+            int end = address.AsSpan().IndexOfAny(";,");
+            return end < 0 ? "" : address[5..end].Trim().ToLowerInvariant();
+        }
+        int cut = address.AsSpan().IndexOfAny("?#");
+        string path = cut < 0 ? address : address[..cut];
+        return path[(path.LastIndexOf('.') + 1)..].ToLowerInvariant() switch
+        {
+            "png" or "apng" or "jpg" or "jpeg" or "gif" or "webp" or "avif" or "bmp" or "ico" or "svg" => "image/",
+            _ => "",
+        };
+    }
+
     // The label a button-like input shows: its value, or the default for its type.
     internal static string? ButtonLabel(HtmlElement element)
     {
@@ -176,6 +220,10 @@ internal static class ReplacedLayout
         ComputedStyle style = box.Style;
         if (box.Replaced == ReplacedKind.MarkerSymbol)
             return (ListMarkers.SymbolWidth(box, context.FontOf(style)), 0, null);
+        if (box.Picture is { } picture)
+            return context.BackgroundSizes?.Invoke(picture, box.Origin) is { Width: > 0, Height: > 0 } natural
+                ? (natural.Width, natural.Height, natural.Width / natural.Height)
+                : (0, 0, null);
         HtmlElement element = box.Element!;
         switch (box.Replaced)
         {

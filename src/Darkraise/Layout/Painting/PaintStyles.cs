@@ -17,6 +17,8 @@ internal static class PaintStyles
     internal static readonly CssProperty Rotate = P("rotate");
     internal static readonly CssProperty Scale = P("scale");
     internal static readonly CssProperty ClipPath = P("clip-path");
+    private static readonly CssProperty Clip = P("clip");
+    private static readonly CssProperty BoxDecorationBreak = P("box-decoration-break");
     internal static readonly CssProperty BoxShadow = P("box-shadow");
     internal static readonly CssProperty TextShadow = P("text-shadow");
     internal static readonly CssProperty BackgroundColor = P("background-color");
@@ -374,6 +376,24 @@ internal static class PaintStyles
 
     private static float Radians(CssNumeric angle, ComputedStyle style) =>
         (float)(angle.Resolve(style.Lengths, 0) * Math.PI / 180);
+
+    // Whether each line of an inline box has all of its background, borders and padding.
+    internal static bool ClonesDecorations(this ComputedStyle style) => style.Keyword(BoxDecorationBreak) == "clone";
+
+    // clip: rect(), whose edges are measured from the top and the left of the border box; null for auto.
+    internal static DisplayRect? ClipRectOf(this ComputedStyle style, DisplayRect box)
+    {
+        if (style.Get(Clip) is not CssFunctionValue { Arguments: [var top, var right, var bottom, var left] })
+            return null;
+        float Edge(CssValue value, float whole) => value is CssNumeric length ? (float)length.Resolve(style.Lengths, 0) : whole;
+        (float x, float y) = (Edge(left, 0), Edge(top, 0));
+        return new DisplayRect(
+            box.X + x,
+            box.Y + y,
+            Math.Max(0, Edge(right, box.Width) - x),
+            Math.Max(0, Edge(bottom, box.Height) - y)
+        );
+    }
 
     // clip-path: inset() against the border box at (x, y); null for none or a box keyword alone (which clips nothing
     // a border box shows).

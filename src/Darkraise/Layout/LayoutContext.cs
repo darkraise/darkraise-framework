@@ -84,6 +84,11 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
 
     internal float ViewportHeight { get; } = viewportHeight;
 
+    // The document is in quirks mode; and whether what stands on a line alone makes its height, as in limited-quirks mode too.
+    internal bool IsQuirky { get; init; }
+
+    internal bool HasQuirkyLines { get; init; }
+
     // The natural size of an image element's source, oriented; null while none is known.
     internal Func<HtmlElement, ImageSize?>? ImageSizes { get; init; }
 

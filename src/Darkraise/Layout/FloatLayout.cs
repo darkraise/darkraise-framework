@@ -28,7 +28,7 @@ internal static class FloatLayout
     {
         root.Space.Finish();
         float floats = root.Space.Bottom(FloatSides.Both) - root.Box.ContentTop;
-        if (floats > content + pending.Value)
+        if (floats > content + pending.ValueAtEndOf(root.Box))
             (content, pending) = (floats, default);
     }
 
@@ -156,7 +156,7 @@ internal static class FloatLayout
             space.TakeBack(before);
         }
         else
-            space.Strut.Add(margin);
+            space.Strut.Add(margin, child.HasQuirkyTop);
         y = Math.Max(space.Resolve(), cleared);
         Fit(child, level, width, height, ref y, ref laidOut, onlyHere: false, context);
         Take(child, level, y);
@@ -168,7 +168,7 @@ internal static class FloatLayout
         child.Y = y - level.Top!.Value;
         child.X -= level.X;
         level.Space.Edge = y + child.Height;
-        level.Space.Strut = MarginSet.Of(child.Margin.Bottom);
+        level.Space.Strut = MarginSet.Below(child);
     }
 
     // Lays the box out in the first place from y on that is wide and high enough; false when that is not at y itself and has

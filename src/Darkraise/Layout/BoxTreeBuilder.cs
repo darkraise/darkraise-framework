@@ -13,7 +13,8 @@ internal sealed class BoxTreeBuilder(
     StyleEngine styles,
     IReadOnlyList<HtmlElement>? topLayer = null,
     bool scripting = false,
-    LayoutBudget? budget = null
+    LayoutBudget? budget = null,
+    Func<HtmlElement, bool>? isBroken = null
 )
 {
     // A box built counts as this many steps of the meter.
@@ -92,7 +93,8 @@ internal sealed class BoxTreeBuilder(
     private IReadOnlyList<ComputedStyle> Propagate(IReadOnlyList<ComputedStyle> outer, ComputedStyle style, BoxKind kind) =>
         Propagate(outer, style, kind, _budget);
 
-    // The decorating boxes a box's descendants see: an atomic inline starts afresh (CSS Text Decoration 3 §2.1).
+    // The decorating boxes a box's descendants see: an atomic inline, a float and a box out of the flow start afresh (CSS Text
+    // Decoration 3 §2.1).
     internal static IReadOnlyList<ComputedStyle> Propagate(
         IReadOnlyList<ComputedStyle> outer,
         ComputedStyle style,
@@ -100,7 +102,11 @@ internal sealed class BoxTreeBuilder(
         LayoutBudget budget
     )
     {
-        IReadOnlyList<ComputedStyle> start = kind == BoxKind.Atomic ? [] : outer;
+        bool isApart =
+            kind == BoxKind.Atomic
+            || style.FloatSide() != FloatSides.None
+            || style.Keyword(BoxStyles.Position) is "absolute" or "fixed";
+        IReadOnlyList<ComputedStyle> start = isApart ? [] : outer;
         return style.HasTextDecoration() && budget.TakeContent(8L * start.Count) ? [.. start, style] : start;
     }
 
@@ -272,6 +278,8 @@ internal sealed class BoxTreeBuilder(
         }
         ReportBackgrounds(style);
         ReplacedKind replaced = ReplacedLayout.KindOf(element, scripting);
+        if (name == "object" && replaced == ReplacedKind.Image && isBroken?.Invoke(element) == true)
+            replaced = ReplacedKind.None;
         // One the page draws itself is an ordinary box.
         if (replaced is ReplacedKind.CheckBox or ReplacedKind.Radio && style.Keyword(BoxStyles.Appearance) == "none")
             replaced = ReplacedKind.None;
@@ -670,9 +678,6 @@ internal sealed class BoxTreeBuilder(
         string display = style.Keyword(BoxStyles.Display);
         if (display is "none" || GeneratedContent.ItemsOf(style) is not { } content || !_budget.TakeBox())
             return;
-        int own = Generated.Count(null, style);
-        string text = Generated.TextOf(content, element, style);
-        Generated.End(own);
         BoxKind kind = KindOf(display == "contents" ? "inline" : display, atomic: false);
         var box = new LayoutBox(kind, style, null)
         {
@@ -683,15 +688,42 @@ internal sealed class BoxTreeBuilder(
             Pseudo = pseudo,
         };
         IReadOnlyList<ComputedStyle> inner = Propagate(decorations, style, kind);
-        if (_budget.TakeText(text) is { Length: > 0 } shown)
-            box.Children.Add(
-                new LayoutBox(BoxKind.Text, style, null)
-                {
-                    Text = shown,
-                    Origin = element,
-                    Decorations = inner,
-                }
-            );
+        int own = Generated.Count(null, style);
+        for (int start = 0; start < content.Items.Count; )
+        {
+            if (content.Items[start] is CssUrl url)
+            {
+                if (_budget.TakeBox())
+                    box.Children.Add(
+                        new LayoutBox(BoxKind.Atomic, styles.Inheriting(style), null)
+                        {
+                            Replaced = ReplacedKind.Image,
+                            Picture = url,
+                            Origin = element,
+                        }
+                    );
+                start++;
+                continue;
+            }
+            int end = start + 1;
+            while (end < content.Items.Count && content.Items[end] is not CssUrl)
+                end++;
+            CssValueList texts =
+                end - start == content.Items.Count
+                    ? content
+                    : new CssValueList([.. content.Items.Skip(start).Take(end - start)], content.Separator);
+            start = end;
+            if (_budget.TakeText(Generated.TextOf(texts, element, style)) is { Length: > 0 } shown)
+                box.Children.Add(
+                    new LayoutBox(BoxKind.Text, style, null)
+                    {
+                        Text = shown,
+                        Origin = element,
+                        Decorations = inner,
+                    }
+                );
+        }
+        Generated.End(own);
         if (kind != BoxKind.Inline)
             Fix(box);
         into.Children.Add(box);

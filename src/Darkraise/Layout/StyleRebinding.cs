@@ -56,6 +56,8 @@ internal sealed class StyleRebinding(StyleEngine styles, LayoutBudget budget)
     // Null for an element that has no style any more.
     private ComputedStyle? StyleOf(LayoutBox box, ComputedStyle parent)
     {
+        if (box.Picture is not null)
+            return styles.Inheriting(parent);
         if (box.StyledBy is { } owner)
             return box.Pseudo is { } pseudo ? styles.GetComputedStyle(owner, pseudo) : styles.StyleOf(owner);
         if (box.Element is { } element)
