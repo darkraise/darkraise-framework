@@ -60,6 +60,10 @@ public class ShadowTreeTests
         "root.cloneNode(true)",
         "NotSupportedError: Failed to execute 'cloneNode' on 'Node': ShadowRoot nodes are not clonable."
     )]
+    [InlineData(
+        "document.adoptNode(root)",
+        "HierarchyRequestError: Failed to execute 'adoptNode' on 'Document': The node provided is a shadow root, which may not be adopted."
+    )]
     public void What_a_tree_does_not_take(string source, string expected) =>
         Assert.Equal(expected, Eval($"failure(() => {source})"));
 
@@ -103,6 +107,112 @@ public class ShadowTreeTests
         page.Advance(5);
         page.Settle();
         Assert.Equal("done,sd,sa", page.Eval("told.join()"));
+    }
+
+    // Each step is told by itself: the first slot of a name shows what the host has for it.
+    [Theory]
+    [InlineData("root.append(slot('c', 'a'))", "")]
+    [InlineData("root.prepend(slot('c', 'a'))", "c,sa")]
+    [InlineData("root.append(slot('c', 'other'))", "")]
+    [InlineData("$('sa').remove()", "sa2")]
+    [InlineData("$('sa2').remove()", "")]
+    [InlineData("$('sa').name = 'other'", "sa,sa2")]
+    [InlineData("$('sa2').name = 'none'", "sa2")]
+    [InlineData("root.innerHTML = '<slot id=n1></slot><slot id=n2></slot>'", "n1")]
+    public void A_slot_that_comes_or_goes_is_told_where_it_changes_what_is_shown(string source, string expected)
+    {
+        using Scripted.Page page = Scripted.Open(
+            Body,
+            Script
+                + "const slot = (id, name) => { const s = document.createElement('slot'); s.id = id; s.name = name; return s; };"
+                + "var told = []; root.addEventListener('slotchange', e => told.push(e.target.id));"
+                + $"setTimeout(() => {{ told.length = 0; {source}; }}, 5);"
+        );
+        page.Advance(5);
+        page.Settle();
+        Assert.Equal(expected, page.Eval("told.join()"));
+    }
+
+    [Fact]
+    public void A_script_says_what_each_slot_shows()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<div id=h><b id=x></b><b id=y></b></div>",
+            """
+            const r = h.attachShadow({ mode: 'open', slotAssignment: 'manual' });
+            r.innerHTML = '<slot id=one></slot><slot id=two></slot>';
+            const [one, two] = r.children, ids = s => s.assignedNodes().map(n => n.id).join('+');
+            var told = []; r.addEventListener('slotchange', e => told.push(e.target.id));
+            one.assign(x, y, x);
+            const before = ids(one) + '|' + ids(two);
+            setTimeout(() => { told.push('then'); two.assign(y); }, 5);
+            setTimeout(() => { told.push('same'); two.assign(y); }, 10);
+            setTimeout(() => { told.push('gone'); two.remove(); }, 15);
+            """
+        );
+        for (int i = 0; i < 3; i++)
+        {
+            page.Advance(5);
+            page.Settle();
+        }
+        Assert.Equal("x+y|", page.Eval("before"));
+        Assert.Equal("one,then,one,two,same,gone", page.Eval("told.join()"));
+        Assert.Equal("one,null", page.Eval("x.assignedSlot.id + ',' + y.assignedSlot"));
+    }
+
+    // Scripts that place popups walk the offset parents: those in trees that the element is not in are left out.
+    [Theory]
+    [InlineData("name(t.offsetParent) + t.offsetLeft", "w7")]
+    [InlineData("name(w.offsetParent) + w.offsetLeft", "H5")]
+    [InlineData("name(em.offsetParent) + em.offsetLeft", "H12")]
+    [InlineData("name(h.offsetParent)", "BODY")]
+    [InlineData("String(em.offsetParent.offsetParent.nodeName)", "BODY")]
+    [InlineData("h.style.display = 'none'; t.checkVisibility() + ',' + t.offsetParent", "false,null")]
+    [InlineData("h.style.opacity = 0; t.checkVisibility({ checkOpacity: true })", "false")]
+    public void An_element_of_a_tree_stands_in_what_is_around_its_host(string source, string expected) =>
+        Assert.Equal(
+            expected,
+            Eval(
+                source,
+                "<div id=H style='position:relative;margin-left:40px;border:2px solid'><em id=em style='display:block'>k</em></div>",
+                """
+                const h = H, r = h.attachShadow({ mode: 'open' });
+                r.innerHTML = '<div id=w style="position:relative;margin:5px"><p id=t style="margin:7px">x</p><div style="margin:7px"><slot></slot></div></div>';
+                const w = r.getElementById('w'), t = r.getElementById('t'), name = e => e ? e.id || e.nodeName : 'none';
+                """
+            )
+        );
+
+    [Theory]
+    [InlineData("height:20px;overflow:hidden", "false")]
+    [InlineData("height:20px", "true")]
+    [InlineData("display:none", "false")]
+    public void An_observer_sees_an_element_through_what_is_around_its_host(string style, string expected)
+    {
+        using Scripted.Page page = Scripted.Open(
+            $"<div style='{style}'><div id=h></div></div>",
+            """
+            const r = h.attachShadow({ mode: 'open' }); var seen = [];
+            r.innerHTML = '<p style="margin:50px 0 0;height:10px">x</p>';
+            new IntersectionObserver(list => seen.push(...list.map(e => e.isIntersecting))).observe(r.firstChild);
+            """
+        );
+        page.View.Update();
+        page.Settle();
+        Assert.Equal(expected, page.Eval("seen.join()"));
+    }
+
+    [Fact]
+    public void A_host_that_holds_the_focus_lets_go_of_it()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<div id=h></div>",
+            "const r = h.attachShadow({ mode: 'open' }); r.innerHTML = '<input>'; r.firstChild.focus();"
+        );
+        Assert.Equal(
+            "h,BODY",
+            page.Do("var was = document.activeElement.id; h.blur(); was + ',' + document.activeElement.nodeName")
+        );
     }
 
     [Theory]

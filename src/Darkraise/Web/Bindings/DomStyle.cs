@@ -576,7 +576,7 @@ internal sealed class DomComputedStyle(JsObject prototype, DomBindings dom, Html
 
     private bool IsItem() =>
         pseudo is null
-        && element.ParentElement is { } parent
+        && FlatTree.Parent(element) is { } parent
         && Dom.Page.StyleOf(parent, null)?.BlockifiesChildren == true
         && Box() is { IsOutOfFlow: false };
 

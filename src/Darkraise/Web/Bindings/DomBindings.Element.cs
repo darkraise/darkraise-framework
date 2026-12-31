@@ -95,7 +95,8 @@ internal sealed partial class DomBindings
             static (realm, self, _) =>
             {
                 DomBindings dom = Of(realm);
-                if (ReferenceEquals(dom.Page.FocusedElement, ElementThis(self)))
+                HtmlElement element = ElementThis(self);
+                if (dom.Page.FocusedElement is { } focused && ReferenceEquals(Retarget(focused, element), element))
                     dom.Page.Focus(null, scroll: false);
                 return JsValue.Undefined;
             }
@@ -788,7 +789,7 @@ internal sealed partial class DomBindings
             || visibility && !own.IsVisible()
         )
             return false;
-        for (HtmlElement? e = element; e is not null; e = e.ParentElement)
+        for (HtmlElement? e = element; e is not null; e = FlatTree.Parent(e))
         {
             Heap.Step();
             if (
@@ -853,16 +854,18 @@ internal sealed partial class DomBindings
     }
 
     // The nearest positioned ancestor, or a table or cell above a static element, or the body; none for a fixed element,
-    // the body itself and an element without a box.
+    // the body itself and an element without a box. One in a shadow tree that the element is not in is left out.
     private static HtmlElement? OffsetParent(DocumentLayout layout, HtmlElement element)
     {
         if (layout.UntransformedBox(element) is null || element.LocalName is "body" or "html")
             return null;
         bool isFixed = layout.BoxOf(element)?.Position == "fixed";
         bool isStatic = layout.BoxOf(element)?.Position is null or "static";
-        for (HtmlElement? e = element.ParentElement; e is not null; e = e.ParentElement)
+        for (HtmlElement? e = FlatTree.Parent(element); e is not null; e = FlatTree.Parent(e))
         {
             Heap.Step();
+            if (!ReferenceEquals(Retarget(e, element), e))
+                continue;
             if (layout.BoxOf(e) is { } box && (box.HoldsFixed || !isFixed && box.Position != "static"))
                 return e;
             if (e.LocalName == "body")
@@ -882,7 +885,7 @@ internal sealed partial class DomBindings
         HtmlElement? parent = OffsetParent(layout, element);
         float x = box.X;
         float y = box.Y;
-        for (HtmlElement? e = element.ParentElement; e is not null; e = e.ParentElement)
+        for (HtmlElement? e = FlatTree.Parent(element); e is not null; e = FlatTree.Parent(e))
         {
             Heap.Step();
             if (!IsViewport(e) && layout.ScrollerOf(e) is { } scroller)

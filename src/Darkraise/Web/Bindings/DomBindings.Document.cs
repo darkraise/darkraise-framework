@@ -305,6 +305,14 @@ internal sealed partial class DomBindings
                             "Document",
                             "The node provided is of type '#document', which may not be adopted."
                         );
+                if (node is HtmlShadowRoot)
+                    throw Of(realm)
+                        .Error(
+                            "HierarchyRequestError",
+                            "adoptNode",
+                            "Document",
+                            "The node provided is a shadow root, which may not be adopted."
+                        );
                 node.ParentNode?.RemoveChild(node);
                 Of(realm).Adopt(node, document);
                 return arguments[0];

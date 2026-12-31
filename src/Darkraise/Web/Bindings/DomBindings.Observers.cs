@@ -248,7 +248,7 @@ internal sealed partial class DomBindings
     // is not in view.
     private static bool IsHidden(HtmlElement element)
     {
-        for (HtmlElement? inner = element; inner?.ParentElement is { } outer; inner = outer)
+        for (HtmlElement? inner = element; inner is not null && FlatTree.Parent(inner) is { } outer; inner = outer)
         {
             Heap.Step();
             if (outer.LocalName == "details" && !outer.HasAttribute("open") && !IsFirstSummary(inner))
@@ -282,7 +282,7 @@ internal sealed partial class DomBindings
     private static int DepthOf(HtmlElement element)
     {
         int depth = 0;
-        for (HtmlNode? node = element.ParentNode; node is not null; node = node.ParentNode)
+        for (HtmlElement? around = FlatTree.Parent(element); around is not null; around = FlatTree.Parent(around))
             depth++;
         Heap.Step(depth);
         return depth;
@@ -611,7 +611,7 @@ internal sealed partial class DomBindings
         LayoutBox? until = own?.IsOutOfFlow == true ? own.ContainingBlock : null;
         if (own is not null)
             seen = Meet(seen, PathClip(layout, target, own));
-        for (HtmlElement? around = target.ParentElement; around is not null && !isEscaped; around = around.ParentElement)
+        for (HtmlElement? around = FlatTree.Parent(target); around is not null && !isEscaped; around = FlatTree.Parent(around))
         {
             Heap.Step();
             if (layout.BoxOf(around) is not { } outer)
