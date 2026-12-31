@@ -32,15 +32,17 @@ internal static class PacketLacing
         var lengths = new List<int>();
         for (int i = 0; i < count; i++)
         {
-            int length = 0,
-                part;
+            long length = 0;
+            int part;
             do
             {
                 if (at >= data.Length)
                     return null;
                 length += part = data[at++];
             } while (part == 255);
-            lengths.Add(length);
+            if (length > data.Length - at)
+                return null;
+            lengths.Add((int)length);
         }
 
         if (lengths.Sum(length => (long)length) > data.Length - at)
