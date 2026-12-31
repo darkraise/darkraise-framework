@@ -169,3 +169,9 @@ it since local pages alone were shown. Underscore templates, Knockout and Alpine
 86. `ScopeResolver.cs`, `MapArguments` (since 8b31d211ed): for a function in sloppy code that uses `arguments`, each function declared in
     it is compared with each parameter, without a step, and nothing limits either number. A script with tens of thousands of both
     holds the window past the time of scripts. `Scope.Find` gives the binding of a name at once, and each look counts a step.
+87. `Realm.Promise.cs`, `RejectPromise`, with `DomBindings.Rejections.cs` (since f61ea4bf39, the fix of 77): who rejected a promise is the
+    script that runs, and none runs when a rejection goes on by itself: a rejected promise given back by an async function or a
+    `then` handler, `Promise.all`, `race` and `any`, `finally`. Such a rejection of a script of another origin counts as the page's
+    own, and since the error's own place is not looked at any more, even one with an error object tells its reason. What is
+    adopted or combined hands on who rejected it (`PromiseThenableJob`, `PromiseFunction`, `PromiseCapability`), and a
+    rejection is muted when either the one who rejected or the error's place is. A test for each of these ways, with a text and with an error.
