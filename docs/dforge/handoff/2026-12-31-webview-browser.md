@@ -94,3 +94,9 @@ network? Now it may, as in browsers without private network access. The other wa
     in such a document leads anywhere, submits or runs.
 63. Not shown yet: `createElement("a:")` in a parsed XML document gives an element with an empty name, which may throw past the
     script. By the DOM standard `createElement` takes the whole text as the name.
+64. `WebPage.DocumentScripts.cs`, `RunAndTakeWritten`: every script that `document.write` adds stays in `Load.Scripts`, with its element and
+    text, after it has run and was taken out. A script that writes the next one without end holds memory that nobody counts.
+    What has run is let go; only the queues hold what waits, and they are traced.
+65. `DomBindings.Writing.cs`, `EndWriting`: whether each written script is in the document is looked up by walking to the root,
+    outside any task and so outside the time of scripts: many scripts, written deep in the tree, hold the window. The
+    check belongs into the task, or takes the same time for any depth.
