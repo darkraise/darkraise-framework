@@ -118,6 +118,6 @@ internal sealed class StartPage : Panel
     {
         string text = Search.Text;
         Search.Text = "";
-        _session.GoTo(text, inNewTab: false);
+        _session.GoTo(text);
     }
 }

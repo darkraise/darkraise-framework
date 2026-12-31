@@ -82,7 +82,7 @@ internal sealed class BrowserApp : DarkraiseApplication
         _session.Tabs.Emptied += (_, _) => rootWindow.RequestClose();
         SessionEnding += WriteLast;
         foreach (string place in Arguments)
-            _session.GoTo(place, inNewTab: true);
+            _session.OpenPlace(place);
     }
 
     /// <summary>What another start gave while this browser was closing; empty for nothing. It is for a new one.</summary>
@@ -96,7 +96,7 @@ internal sealed class BrowserApp : DarkraiseApplication
             return;
         }
         foreach (string place in args)
-            _session?.GoTo(place, inNewTab: true);
+            _session?.OpenPlace(place);
     }
 
     protected override void OnExit()
@@ -162,11 +162,12 @@ internal sealed class BrowserApp : DarkraiseApplication
     // Windows is shutting down and waits a few seconds for the program.
     private void WriteLast()
     {
-        if (_hasClosed || _session is null)
+        if (_session is null)
             return;
-        _session.KeepLast();
-        _profile!.Session.End();
-        Task.Run(_profile.Writer.FlushAsync).Wait(LastWrite);
+        // The end that is under way has kept them already.
+        if (!_hasClosed)
+            _session.KeepLast();
+        _profile!.WriteLast(LastWrite);
     }
 }
 

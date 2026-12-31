@@ -100,7 +100,7 @@ internal sealed class CaptureApp(string folder) : DarkraiseApplication
             async () =>
             {
                 await GoAsync(MadeUpNetwork.Page);
-                _session.GoTo(MadeUpNetwork.Slow, inNewTab: false);
+                _session.GoTo(MadeUpNetwork.Slow);
             }
         );
         await CaptureAsync("page", mode, () => GoAsync(MadeUpNetwork.Page));
@@ -222,7 +222,7 @@ internal sealed class CaptureApp(string folder) : DarkraiseApplication
 
     private async Task GoAsync(string address)
     {
-        _session.GoTo(address, inNewTab: false);
+        _session.GoTo(address);
         await SettleAsync();
     }
 

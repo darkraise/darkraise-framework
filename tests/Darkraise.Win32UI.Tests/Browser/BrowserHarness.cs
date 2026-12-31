@@ -55,7 +55,7 @@ internal sealed class BrowserHarness : IDisposable
 
     internal BrowserHarness Go(string text)
     {
-        Session.GoTo(text, inNewTab: false);
+        Session.GoTo(text);
         return Settle();
     }
 

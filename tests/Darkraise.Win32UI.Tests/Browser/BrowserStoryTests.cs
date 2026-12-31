@@ -130,7 +130,7 @@ public sealed class BrowserStoryTests : IDisposable
 
         BrowserHarness next = Start(files);
         Assert.True(next.Settle().View.OfferBar.Visible);
-        Assert.Contains("the 2 tabs", next.View.OfferBar.Text, StringComparison.Ordinal);
+        Assert.Contains("your 2 tabs", next.View.OfferBar.Text, StringComparison.Ordinal);
         Assert.Empty(next.Network.Asked);
 
         // It breaks off again before the answer: the tabs are offered again.
@@ -232,7 +232,7 @@ public sealed class BrowserStoryTests : IDisposable
         );
         sites.Serve("router.example", _ => PageSites.Reply(200, "<title>Router</title>", Html), address: "192.168.0.1");
         BrowserHarness browser = Start(WithSettings(now => now with { OpensLastTabs = true }), sites.Network);
-        browser.Session.GoTo("https://wiki.example/", inNewTab: false);
+        browser.Session.GoTo("https://wiki.example/");
         browser.Until(() => browser.Active.Tab.State == TabState.Failed);
         Assert.Equal("A page led to your own network", browser.View.Error.Title);
 
@@ -257,7 +257,7 @@ public sealed class BrowserStoryTests : IDisposable
         );
         sites.Serve("router.example", _ => PageSites.Reply(200, "<title>Router</title>", Html), address: "192.168.0.1");
         BrowserHarness browser = Start(network: sites.Network);
-        browser.Session.GoTo("https://wiki.example/", inNewTab: false);
+        browser.Session.GoTo("https://wiki.example/");
         browser.Until(() => browser.Active.Tab.State == TabState.Failed);
         Assert.Equal(["Go back", "Open anyway"], browser.View.Error.Buttons.Select(button => ((Button)button).Text));
         ((Button)browser.View.Error.Buttons[1]).PerformClick();
@@ -483,7 +483,7 @@ public sealed class BrowserStoryTests : IDisposable
 
     private static void Visit(BrowserHarness browser, string address, string title)
     {
-        browser.Session.GoTo(address, inNewTab: false);
+        browser.Session.GoTo(address);
         browser.Until(() => browser.Active.Tab.State == TabState.Loaded && browser.Active.Title == title);
     }
 

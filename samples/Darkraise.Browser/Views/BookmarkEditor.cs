@@ -72,7 +72,7 @@ internal sealed class BookmarkEditor : IDisposable
             return;
         SettingsValues settings = _session.Profile.Settings.Values;
         // What is no address, as words to search for, leaves the bookmark's own.
-        bool isAddress = AddressText.Read(Address.Text, settings) is { Kind: not AddressKind.Search };
+        bool isAddress = AddressText.Read(Address.Text, settings) is { Kind: AddressKind.Web or AddressKind.File };
         Address.HasError = !isAddress;
         if (!isAddress)
             return;

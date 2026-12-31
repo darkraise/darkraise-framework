@@ -75,7 +75,7 @@ internal sealed class BrowserView : LPC.DockPanel
 
         (Yes, No) = Answers(_question, agrees => session.Active?.Answer(agrees));
         (OpenOffered, RefuseOffered) = Answers(_offer, session.AnswerOffer);
-        OpenOffered.Text = "Open tabs";
+        OpenOffered.Text = "Reopen";
         var again = new Button
         {
             Text = "Reload",
@@ -334,7 +334,7 @@ internal sealed class BrowserView : LPC.DockPanel
     {
         const int Most = 20;
         foreach (string text in what.Take(Most))
-            _session.GoTo(text, inNewTab: true);
+            _session.OpenPlace(text);
         FocusPage();
     }
 
@@ -546,8 +546,7 @@ internal sealed class BrowserView : LPC.DockPanel
     {
         _offer.Visible = _session.OfferedTabs is not null;
         if (_session.OfferedTabs is { Tabs.Count: var count })
-            _offer.Text =
-                $"The browser did not close as it should. Open {(count == 1 ? "the tab" : $"the {count} tabs")} of the last time?";
+            _offer.Text = $"The browser closed unexpectedly. Reopen your {(count == 1 ? "tab" : $"{count} tabs")}?";
         PageQuestion? question = page.Question;
         _question.Visible = question is not null;
         if (question is not null)
@@ -705,7 +704,7 @@ internal sealed class BrowserView : LPC.DockPanel
     private async Task OpenFileAsync()
     {
         if (await _session.Host.PickFileAsync() is { } path)
-            _session.GoTo(path, inNewTab: true);
+            _session.OpenPlace(path);
     }
 
     private async Task ClearAsync()
@@ -719,8 +718,13 @@ internal sealed class BrowserView : LPC.DockPanel
             )
         )
             return;
-        await _session.ClearBrowsingDataAsync();
-        _session.Host.Notify("Browsing data was cleared", isError: false);
+        if (await _session.ClearBrowsingDataAsync())
+            _session.Host.Notify("Browsing data was cleared", isError: false);
+        else
+            _session.Host.Notify(
+                "The browsing data could not be removed from the disk: another program uses its files, or they are protected",
+                isError: true
+            );
     }
 
     private Task ShowAboutAsync() =>

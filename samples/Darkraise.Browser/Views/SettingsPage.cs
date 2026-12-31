@@ -36,7 +36,7 @@ internal sealed class SettingsPage : Panel
         Asks = Switch("Ask where to save each file", on => Change(now => now with { AsksWhereToSave = on }));
         Scripts = Switch("Run scripts", on => Change(now => now with { RunsScripts = on }));
         DoNotTrack = Switch("Ask sites not to track me", on => Change(now => now with { SendsDoNotTrack = on }));
-        LastTabs = Switch("Open the tabs of the last time", on => Change(now => now with { OpensLastTabs = on }));
+        LastTabs = Switch("Reopen tabs from last time", on => Change(now => now with { OpensLastTabs = on }));
         ClearsOnExit = Switch("Clear when the browser closes", on => Change(now => now with { ClearsOnExit = on }));
         Folder = new Button { Text = "Change...", Variant = ButtonVariant.Outline };
         Folder.Click += () => _ = PickFolderAsync();
@@ -59,7 +59,7 @@ internal sealed class SettingsPage : Panel
             )
         );
         content.Add(
-            Section("Start", Row("Open the tabs of the last time", "Otherwise the browser starts with one empty tab.", LastTabs))
+            Section("Start", Row("Reopen tabs from last time", "Otherwise the browser starts with one empty tab.", LastTabs))
         );
         FolderRow = Row("Downloads folder", "", Folder);
         content.Add(
@@ -68,25 +68,25 @@ internal sealed class SettingsPage : Panel
         content.Add(
             Section(
                 "Pages",
-                Row("Run scripts", "Many pages need them. A change counts from the next load.", Scripts),
+                Row("Run scripts", "Many pages need them. A change applies from the next load.", Scripts),
                 Row("Ask sites not to track me", "Sends \"Do Not Track\", which a site is free to ignore.", DoNotTrack)
             )
         );
-        content.Add(Section("Look", Row("Theme", "Pages that have a dark look follow it.", Theme)));
+        content.Add(Section("Look", Row("Theme", "Pages with a dark design follow it.", Theme)));
         content.Add(
             Section(
                 "Your data",
                 Row(
                     "Browsing data",
-                    "History, cookies, recent files, closed tabs and kept files of pages. You are signed out of sites.",
+                    "History, cookies, recent files, closed tabs and stored page files. You will be signed out of sites.",
                     clear
                 ),
                 Row(
                     "Clear when the browser closes",
-                    "Each time, with the list of downloads. The tabs of the last time are not opened then.",
+                    "Each time, with the list of downloads. Tabs from last time are not reopened then.",
                     ClearsOnExit
                 ),
-                Row("Recent files", "The files of this computer on the start page.", forget)
+                Row("Recent files", "The files on the start page that you opened from this computer.", forget)
             )
         );
         content.Add(

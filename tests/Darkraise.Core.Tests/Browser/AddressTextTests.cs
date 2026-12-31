@@ -50,12 +50,8 @@ public sealed class AddressTextTests
     [InlineData(".net", ".net")]
     [InlineData("1.2.3.999", "1.2.3.999")]
     [InlineData("C:", "C%3A")]
-    // Files of another computer, which would get the user's name with the question.
-    [InlineData(@"\\server\share\a.html", "%5C%5Cserver%5Cshare%5Ca.html")]
-    [InlineData("//server/a.html", "%2F%2Fserver%2Fa.html")]
-    [InlineData("file://server/a.html", "file%3A%2F%2Fserver%2Fa.html")]
-    [InlineData("file:///%5C%5Cserver/a", "file%3A%2F%2F%2F%255C%255Cserver%2Fa")]
-    [InlineData(@"\\?\C:\a.html", "%5C%5C%3F%5CC%3A%5Ca.html")]
+    [InlineData("// a remark", "%2F%2F%20a%20remark")]
+    [InlineData("file: how to open one", "file%3A%20how%20to%20open%20one")]
     public void All_else_is_searched_for(string text, string words) =>
         Assert.Equal(
             new AddressTarget(AddressKind.Search, "https://duckduckgo.com/?q=" + words),
@@ -71,6 +67,28 @@ public sealed class AddressTextTests
     [InlineData("FILE://localhost/C:/a.html", @"C:\a.html")]
     public void A_path_of_this_computer_is_a_file(string text, string path) =>
         Assert.Equal(new AddressTarget(AddressKind.File, path), AddressText.Read(text, Defaults));
+
+    // It would get the user's name with the question, and a server of searches the names of folders and people.
+    [Theory]
+    [InlineData(@"\\server\share\Salaries 2026\ada.html")]
+    [InlineData("//server/a.html")]
+    [InlineData("file://server/a.html")]
+    [InlineData("file:///%5C%5Cserver/a")]
+    [InlineData(@"\\?\C:\a.html")]
+    public void A_file_of_another_computer_is_neither_opened_nor_searched_for(string text)
+    {
+        Assert.Equal(new AddressTarget(AddressKind.OtherComputer, text), AddressText.Read(text, Defaults));
+        Assert.Equal(new AddressTarget(AddressKind.OtherComputer, text), AddressText.ReadPlace(text, Defaults));
+    }
+
+    [Fact]
+    public void What_is_dropped_or_picked_is_never_searched_for()
+    {
+        Assert.Null(AddressText.ReadPlace("Salaries 2026", Defaults));
+        Assert.Null(AddressText.ReadPlace("javascript:alert(1)", Defaults));
+        Assert.Equal(@"C:\a b.html", AddressText.ReadPlace(@"C:\a b.html", Defaults)!.Address);
+        Assert.Equal("https://a.example/", AddressText.ReadPlace("https://a.example/", Defaults)!.Address);
+    }
 
     [Theory]
     [InlineData("")]

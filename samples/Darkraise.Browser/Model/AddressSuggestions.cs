@@ -72,7 +72,7 @@ public static class AddressSuggestions
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(clock);
         SettingsValues settings = profile.Settings.Values;
-        if (AddressText.Read(text, settings) is not { } entered)
+        if (AddressText.Read(text, settings) is not { Kind: not AddressKind.OtherComputer } entered)
             return [];
         var search = new Suggestion(SuggestionKind.Search, AddressText.Search(text, settings)!, DisplayText.Line(text), "");
         bool isAddress = entered.Kind != AddressKind.Search;

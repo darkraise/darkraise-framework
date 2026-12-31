@@ -127,16 +127,41 @@ internal sealed class BrowserSession : IDisposable
             Tabs.Close(from.Tab);
     }
 
-    /// <summary>
-    /// Goes where a text leads: one that was typed, dropped or given on the command line. An empty tab takes it, or else a new one
-    /// when <paramref name="inNewTab"/> is set.
-    /// </summary>
-    public void GoTo(string text, bool inNewTab)
+    /// <summary>Goes in the tab shown where a text leads that the user typed: to an address, a file or a search.</summary>
+    /// <returns>Whether it leads anywhere.</returns>
+    public bool GoTo(string text)
     {
         if (AddressText.Read(text, Profile.Settings.Values) is not { } target)
+            return false;
+        return Opens(target) && Go(target, inNewTab: false);
+    }
+
+    /// <summary>
+    /// Opens an address or a file that was dropped, picked or given on the command line, in the tab shown when that is empty, or else
+    /// in a new one. Whatever it is, no server of searches hears of it.
+    /// </summary>
+    public void OpenPlace(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
             return;
-        TabPage page = Active is { } active && (!inNewTab || active.IsUnused) ? active : OpenTab();
-        page.Go(target);
+        if (AddressText.ReadPlace(text, Profile.Settings.Values) is not { } target)
+            Host.Notify($"\"{DisplayText.Line(text)}\" is neither a file nor an address", isError: true);
+        else if (Opens(target))
+            Go(target, inNewTab: true);
+    }
+
+    private bool Opens(AddressTarget target)
+    {
+        if (target.Kind != AddressKind.OtherComputer)
+            return true;
+        Host.Notify("Files of another computer are not opened", isError: true);
+        return false;
+    }
+
+    private bool Go(AddressTarget target, bool inNewTab)
+    {
+        (Active is { } active && (!inNewTab || active.IsUnused) ? active : OpenTab()).Go(target);
+        return true;
     }
 
     /// <summary>Shows a page of the browser itself: the tab that has it, the tab shown when it is empty, or a new one.</summary>
@@ -183,14 +208,16 @@ internal sealed class BrowserSession : IDisposable
     public void AllowLocalNetwork(string address) => (Network as HttpPageNetwork)?.AllowLocalNetwork(WebOrigin.Of(address));
 
     /// <summary>Removes the history, the closed tabs, the cookies and the cache.</summary>
-    public async Task ClearBrowsingDataAsync()
+    /// <returns>Whether all of it is gone from the disk too.</returns>
+    public async Task<bool> ClearBrowsingDataAsync()
     {
         OfferedTabs = null;
         Tabs.ForgetClosed();
         (Network as HttpPageNetwork)?.Clear();
-        await Profile.ClearAsync(BrowsingData.History | BrowsingData.Cookies);
+        bool isGone = await Profile.ClearAsync(BrowsingData.History | BrowsingData.Cookies);
         // The tabs that are open stay, also for the next start.
         RaiseChanged();
+        return isGone;
     }
 
     public void SaveCookies()
@@ -202,9 +229,28 @@ internal sealed class BrowserSession : IDisposable
     /// <summary>Gives the profile what the next start needs. The browser ends after this.</summary>
     public void KeepLast()
     {
-        AnswerOffer(opens: false);
-        KeepTabs();
+        if (OfferedTabs is { } offered)
+            Profile.Session.KeepOffered(WithTabs(offered));
+        else
+            KeepTabs();
         SaveCookies();
+    }
+
+    // The user has not said whether the tabs offered are to be opened, so that they are offered again. Those of now come with them when
+    // the tabs of the last time are to open, and wait for "Reopen closed tab" when not.
+    private Session WithTabs(Session offered)
+    {
+        Session now = Tabs.TakeSession();
+        return Profile.Settings.Values.OpensLastTabs
+            ? offered with
+            {
+                Tabs = [.. offered.Tabs, .. now.Tabs],
+                Closed = [.. offered.Closed, .. now.Closed],
+            }
+            : offered with
+            {
+                Closed = [.. offered.Closed, .. now.Closed, .. now.Tabs],
+            };
     }
 
     public void Dispose()

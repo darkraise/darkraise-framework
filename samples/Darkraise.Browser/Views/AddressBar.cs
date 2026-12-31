@@ -241,7 +241,7 @@ internal sealed class AddressBar : LPC.DockPanel
             return;
         }
         CloseSuggestions();
-        _session.GoTo(Box.Text, inNewTab: false);
+        _session.GoTo(Box.Text);
         Left?.Invoke();
     }
 
