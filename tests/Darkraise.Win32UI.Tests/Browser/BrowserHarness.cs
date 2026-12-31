@@ -4,6 +4,7 @@ using Darkraise.Browser.Platform;
 using Darkraise.Browser.Views;
 using Darkraise.Imaging.Testing;
 using Darkraise.Layout.Text;
+using Darkraise.Tests;
 using Darkraise.Tests.Browser;
 using Darkraise.Text.Fonts;
 using Darkraise.Web;
@@ -32,12 +33,22 @@ internal sealed class BrowserHarness : IDisposable
         network?.ImportCookies(Profile.Cookies.Read());
         Session = new BrowserSession(Profile, network ?? (IPageNetwork)Network, Host) { MakeView = MakeView };
         Session.Start();
-        View = new BrowserView(Session, TimeProvider.System);
+        View = new BrowserView(Session, Clock);
         View.Address.Suggestions.HwndFreeOpenForTest = true;
         View.Editor.Popover.HwndFreeOpenForTest = true;
         View.ArrangeOverride(new Rectangle(0, 0, width, height));
         View.Tabs.ArrangeOverride(new Rectangle(0, 0, width, 38));
+        // Never shown: it has the focus and the keys of a window, and no handle.
+        Window.AttachInputForHostTest();
+        Window.Add(View);
+        View.Attach(Window);
+        Host.RunPosted();
     }
+
+    internal Window Window { get; } = new();
+
+    // The clock of the window. The profile has the real one.
+    internal ManualClock Clock { get; } = new();
 
     internal MemoryProfile Files { get; }
 
@@ -72,6 +83,7 @@ internal sealed class BrowserHarness : IDisposable
                 isBusy |= host.PendingCount > 0;
                 host.RunUntilIdle();
                 view.Pump();
+                isBusy |= host.PendingCount > 0;
             }
         } while (isBusy);
         return this;
@@ -104,6 +116,24 @@ internal sealed class BrowserHarness : IDisposable
         return Files;
     }
 
+    // What a page brought up has stood there long enough for a click to be meant for it.
+    internal BrowserHarness Wait(int milliseconds = 500)
+    {
+        Clock.Advance(TimeSpan.FromMilliseconds(milliseconds));
+        return Settle();
+    }
+
+    internal ManualWebHost HostOf(TabPage page) => _views.Single(pair => pair.View == page.View).Host;
+
+    // Lets the pages run on.
+    internal BrowserHarness RunPages(int milliseconds)
+    {
+        foreach ((WebView view, ManualWebHost host) in _views)
+            if (!view.IsDisposed)
+                host.Advance(TimeSpan.FromMilliseconds(milliseconds));
+        return Settle();
+    }
+
     internal bool Press(int key, bool ctrl = false, bool shift = false, bool alt = false) =>
         View.HandleKey(new KeyChord(key, ctrl, shift, alt));
 
@@ -111,6 +141,7 @@ internal sealed class BrowserHarness : IDisposable
     {
         View.Dispose();
         Session.Dispose();
+        Window.Dispose();
     }
 
     private WebView MakeView()
@@ -173,7 +204,7 @@ internal sealed class GivenHost : IBrowserHost
 
     public string DownloadsFolder { get; } = Directory.CreateTempSubdirectory("darkraise-browser-").FullName;
 
-    public bool IsMenuOpen { get; set; }
+    public bool IsInputDown { get; set; }
 
     internal List<ProgramAddress> Opened { get; } = [];
 

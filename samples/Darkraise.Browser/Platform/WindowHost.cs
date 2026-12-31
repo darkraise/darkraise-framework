@@ -13,6 +13,9 @@ internal sealed class WindowHost : IBrowserHost, IDisposable
 {
     private const string PageFiles = "Web pages (*.html;*.htm;*.xhtml;*.svg)|*.html;*.htm;*.xhtml;*.svg|All files (*.*)|*.*";
 
+    // The left, the right and the middle button, Enter and the space bar.
+    private static readonly int[] AnsweringKeys = [0x01, 0x02, 0x04, 0x0D, 0x20];
+
     private readonly Window _window;
     private readonly Action<Action> _post;
     private ContextMenu? _menu;
@@ -28,7 +31,7 @@ internal sealed class WindowHost : IBrowserHost, IDisposable
 
     public string DownloadsFolder => UserFolders.Downloads;
 
-    public bool IsMenuOpen => _menu is not null;
+    public bool IsInputDown => AnsweringKeys.Any(Window.IsKeyDown);
 
     public void Post(Action action) => _post(action);
 

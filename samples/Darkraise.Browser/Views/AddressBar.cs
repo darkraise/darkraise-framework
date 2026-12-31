@@ -13,6 +13,9 @@ internal sealed class AddressBar : LPC.DockPanel
     private const int VkUp = 0x26;
     private const int VkDown = 0x28;
 
+    // What the magnifying glass says that stands there without a page.
+    private const string NoMark = "Search or enter an address";
+
     private readonly BrowserSession _session;
     private readonly TimeProvider _clock;
     private IReadOnlyList<Suggestion> _suggestions = [];
@@ -28,7 +31,7 @@ internal sealed class AddressBar : LPC.DockPanel
         Surface = SurfaceLevel.Base;
         Height = 34;
         CornerRadius = 8;
-        Mark = Tool(IconKind.Search, "No page");
+        Mark = Tool(IconKind.Search, NoMark);
         _aboutMark = new Popover { Target = Mark, MaxWidth = 320 };
         Star = Tool(IconKind.Star, "Bookmark this page", "Ctrl+D");
         Issues = Tool(IconKind.CircleAlert, "What this page could not show");
@@ -156,7 +159,7 @@ internal sealed class AddressBar : LPC.DockPanel
         Mark.Describe(
             mark switch
             {
-                SecurityMark.None => "No page",
+                SecurityMark.None => NoMark,
                 SecurityMark.Secure => "Secure connection",
                 _ => text,
             }
@@ -183,8 +186,7 @@ internal sealed class AddressBar : LPC.DockPanel
     private void Suggest(string text)
     {
         _suggestions = AddressSuggestions.For(text, _session.Profile, _session.Tabs, _clock);
-        List.Show([.. _suggestions.Select(RecordOf)]);
-        List.SelectedIndex = -1;
+        List.Show([.. _suggestions.Select(RecordOf)], selected: -1);
         if (_suggestions.Count == 0)
         {
             CloseSuggestions();
@@ -230,6 +232,8 @@ internal sealed class AddressBar : LPC.DockPanel
         int count = List.Records.Count;
         // One more place than rows: none chosen, which is the text as it was typed.
         List.SelectedIndex = (List.SelectedIndex + 1 + (key == VkDown ? 1 : count) + count + 1) % (count + 1) - 1;
+        // The focus stays in the box.
+        Box.Announce(List.SelectedIndex < 0 ? Box.Text : List.Records[List.SelectedIndex].Spoken, interrupts: true);
         return true;
     }
 
@@ -240,8 +244,19 @@ internal sealed class AddressBar : LPC.DockPanel
             Choose(List.SelectedIndex);
             return;
         }
+        if (_session.Active is not { } page)
+            return;
+        if (string.IsNullOrWhiteSpace(Box.Text))
+        {
+            Restore();
+            return;
+        }
         CloseSuggestions();
-        _session.GoTo(Box.Text);
+        // The address as it is, and not the text that shows it.
+        if (page.Tab.Draft is null && Box.Text == page.BarText)
+            page.GoAgain();
+        else if (!_session.GoTo(Box.Text))
+            return;
         Left?.Invoke();
     }
 

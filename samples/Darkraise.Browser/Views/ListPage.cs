@@ -9,6 +9,7 @@ namespace Darkraise.Browser.Views;
 
 /// <summary>A page of the browser that is one list: a title, a box to search in it, buttons, and the rows.</summary>
 internal abstract class ListPage<T> : Panel
+    where T : class
 {
     private readonly EmptyState _empty = new();
     private readonly LPC.DockPanel _content = new() { LastChildFill = true, Padding = new(24, 24, 24, 0) };
@@ -58,8 +59,10 @@ internal abstract class ListPage<T> : Panel
     public void Sync()
     {
         string text = Search.Text.Trim();
+        object? selected = Rows.IsRow(Rows.SelectedIndex) ? KeyOf(_items[Rows.SelectedIndex]) : null;
         _items = Find(text);
-        Rows.Show([.. _items.Select(RecordOf)]);
+        int at = selected is null ? -1 : _items.TakeWhile(item => !selected.Equals(KeyOf(item))).Count();
+        Rows.Show([.. _items.Select(RecordOf)], at < _items.Count ? at : -1);
         Rows.Visible = _items.Count > 0;
         _empty.Visible = _items.Count == 0;
         (_empty.Text, _empty.Hint) = text.Length == 0 ? Nothing : ("Nothing found", "Try other words.");
@@ -83,6 +86,9 @@ internal abstract class ListPage<T> : Panel
     protected abstract IReadOnlyList<T> Find(string text);
 
     protected abstract Record RecordOf(T item);
+
+    /// <summary>What an item is known by while others come and go around it, so that the row selected stays the same one.</summary>
+    protected virtual object KeyOf(T item) => item;
 
     protected abstract void Open(T item);
 

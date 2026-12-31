@@ -99,7 +99,8 @@ internal sealed class TabStrip : Panel
         bool isBusy = page.Inner == InnerPage.None && page.Tab.State == TabState.Loading;
         CustomIconPainter? painter = page.Inner == InnerPage.None ? page.IconPainter : null;
         IconKind icon = IconOf(page);
-        string tooltip = page.BarText is { Length: > 0 } address && address != title ? $"{title}\n{address}" : title;
+        string address = page.Inner == InnerPage.None ? DisplayText.Address(page.Tab.Address) : "";
+        string tooltip = address.Length > 0 && address != title ? $"{title}\n{address}" : title;
         if (
             item.Header == title
             && item.IsBusy == isBusy

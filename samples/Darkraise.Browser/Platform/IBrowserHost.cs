@@ -12,8 +12,8 @@ internal interface IBrowserHost
     /// <summary>Gets the user's downloads folder.</summary>
     string DownloadsFolder { get; }
 
-    /// <summary>Gets whether a menu that <see cref="ShowMenu"/> opened is still open.</summary>
-    bool IsMenuOpen { get; }
+    /// <summary>Gets whether a mouse button, Enter or the space bar is held down.</summary>
+    bool IsInputDown { get; }
 
     /// <summary>Runs something on the window's thread later.</summary>
     void Post(Action action);

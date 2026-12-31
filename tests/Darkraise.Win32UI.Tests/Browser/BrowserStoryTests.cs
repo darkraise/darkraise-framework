@@ -148,6 +148,13 @@ public sealed class BrowserStoryTests : IDisposable
         Assert.True(next.Press('T', ctrl: true, shift: true));
         Assert.Equal("Page A", next.Settle().Active.Title);
 
+        // One that was closed without an answer offers them again, and keeps what was open beside them.
+        next = Start(Start(next.BreakOff()).Close());
+        Assert.True(next.View.OfferBar.Visible);
+        next.View.RefuseOffered.PerformClick();
+        Assert.True(next.Press('T', ctrl: true, shift: true));
+        Assert.Equal("Page A", next.Settle().Active.Title);
+
         // One that was closed is not offered, and its tabs wait for "Reopen closed tab".
         next = Start(next.Close());
         Assert.False(next.View.OfferBar.Visible);
@@ -260,7 +267,20 @@ public sealed class BrowserStoryTests : IDisposable
         browser.Session.GoTo("https://wiki.example/");
         browser.Until(() => browser.Active.Tab.State == TabState.Failed);
         Assert.Equal(["Go back", "Open anyway"], browser.View.Error.Buttons.Select(button => ((Button)button).Text));
-        ((Button)browser.View.Error.Buttons[1]).PerformClick();
+        var anyway = (Button)browser.View.Error.Buttons[1];
+
+        // A click that was meant for what stood there before, and one while a key is held, open nothing.
+        anyway.PerformClick();
+        browser.Wait(499);
+        anyway.PerformClick();
+        browser.Host.IsInputDown = true;
+        browser.Wait(1);
+        anyway.PerformClick();
+        browser.Settle();
+        Assert.DoesNotContain(sites.Asked, ask => ask.Host == "router.example");
+        browser.Host.IsInputDown = false;
+        browser.Wait(100);
+        anyway.PerformClick();
         browser.Until(() => browser.Active.Title == "Router");
     }
 
@@ -272,6 +292,7 @@ public sealed class BrowserStoryTests : IDisposable
             "wiki.example",
             _ => PageSites.Reply(200, "<title>Wiki</title><img src=http://camera.example/now.png>", Html)
         );
+        sites.Serve("other.example", _ => PageSites.Reply(200, "<title>Other</title>", Html));
         sites.Serve("camera.example", _ => PageSites.Reply(404), address: "192.168.0.2");
         BrowserHarness browser = Start(network: sites.Network);
         Visit(browser, "http://wiki.example/", "Wiki");
@@ -279,9 +300,18 @@ public sealed class BrowserStoryTests : IDisposable
         browser.View.Address.Issues.PerformClick();
         Button allow = Assert.Single(
             All(browser.Active.Issues!).OfType<Button>(),
-            button => button.Text == "Allow for this site"
+            button => button.Text == "Allow for wiki.example"
         );
         Assert.DoesNotContain(sites.Asked, ask => ask.Host == "camera.example");
+
+        // It is for that site alone, and not for the one that has taken its place.
+        Visit(browser, "http://other.example/", "Other");
+        allow.PerformClick();
+        browser.Settle();
+        Visit(browser, "http://wiki.example/", "Wiki");
+        browser.Until(() => browser.View.Address.Issues.Visible);
+        Assert.DoesNotContain(sites.Asked, ask => ask.Host == "camera.example");
+        allow = Assert.Single(All(browser.Active.Issues!).OfType<Button>(), button => button.Text == "Allow for wiki.example");
         allow.PerformClick();
         browser.Until(() => sites.Asked.Any(ask => ask.Host == "camera.example"));
     }

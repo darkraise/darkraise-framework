@@ -82,13 +82,13 @@ internal sealed class RecordList : Panel
         set => List.SelectedIndex = value;
     }
 
-    public void Show(IReadOnlyList<Record> records)
+    /// <summary>Shows other rows, one of them selected; -1 for none.</summary>
+    public void Show(IReadOnlyList<Record> records, int selected)
     {
-        int selected = List.SelectedIndex;
         _records = records;
         List.Items.Clear();
         List.Items.AddRange(records.Select(record => record.Spoken));
-        List.SelectedIndex = Math.Min(selected, records.Count - 1);
+        List.SelectedIndex = selected;
         List.Invalidate();
     }
 

@@ -205,9 +205,9 @@ internal sealed class BrowserSession : IDisposable
     }
 
     /// <summary>Lets the pages of a site ask the servers of this computer and of its local network.</summary>
-    public void AllowLocalNetwork(string address) => (Network as HttpPageNetwork)?.AllowLocalNetwork(WebOrigin.Of(address));
+    public void AllowLocalNetwork(WebOrigin origin) => (Network as HttpPageNetwork)?.AllowLocalNetwork(origin);
 
-    /// <summary>Removes the history, the closed tabs, the cookies and the cache.</summary>
+    /// <summary>Removes the history, the closed tabs, the cookies, the cache and who may use the local network.</summary>
     /// <returns>Whether all of it is gone from the disk too.</returns>
     public async Task<bool> ClearBrowsingDataAsync()
     {
@@ -334,6 +334,6 @@ internal sealed class BrowserSession : IDisposable
     {
         foreach (TabPage page in _pages.Values.ToArray())
             if (page.Tab.State == TabState.Offline)
-                page.Reload();
+                page.Reload(byItself: true);
     }
 }

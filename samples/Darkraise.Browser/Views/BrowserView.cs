@@ -12,6 +12,7 @@ namespace Darkraise.Browser.Views;
 internal sealed class BrowserView : LPC.DockPanel
 {
     private const int MaxEntriesListed = 15;
+    private static readonly TimeSpan HistoryRest = TimeSpan.FromMilliseconds(500);
 
     private readonly BrowserSession _session;
     private readonly TimeProvider _clock;
@@ -37,14 +38,23 @@ internal sealed class BrowserView : LPC.DockPanel
         Visible = false,
     };
     private readonly BookmarkEditor _editor;
+    private readonly ClickGuard _questionGuard;
+    private readonly ClickGuard _errorGuard;
     private bool _areListsOld = true;
+    private bool _isHistoryOld = true;
+    private ITimer? _historyRest;
     private bool _isSyncing;
+    private bool _isPlacingFocus;
+    private Control? _shown;
     private BrowserTab? _shownTab;
+    private (BrowserTab? Tab, object? Area) _focused;
     private Window? _window;
 
     public BrowserView(BrowserSession session, TimeProvider clock)
     {
         (_session, _clock) = (session, clock);
+        _questionGuard = new ClickGuard(clock, session.Host);
+        _errorGuard = new ClickGuard(clock, session.Host);
         LastChildFill = true;
         Surface = SurfaceLevel.Raised;
         Tabs = new TabStrip(session);
@@ -54,13 +64,17 @@ internal sealed class BrowserView : LPC.DockPanel
         BackButton = new ToolButton(IconKind.ArrowLeft, "Back", "Alt+Left");
         BackButton.Click += () => session.Active?.Back();
         BackButton.Held += () => ListEntries(BackButton, forward: false);
+        BackButton.ContextMenu = MenuOfEntries(forward: false);
         ForwardButton = new ToolButton(IconKind.ArrowRight, "Forward", "Alt+Right");
         ForwardButton.Click += () => session.Active?.Forward();
         ForwardButton.Held += () => ListEntries(ForwardButton, forward: true);
+        ForwardButton.ContextMenu = MenuOfEntries(forward: true);
         ReloadButton = new ToolButton(IconKind.RotateCw, "Reload", "F5");
         ReloadButton.Click += ReloadOrStop;
         Address = new AddressBar(session, clock) { Margin = new(6, 0, 6, 0) };
         Address.Left += FocusPage;
+        Address.Box.FocusGained += SyncToolbarLater;
+        Address.Box.FocusLost += SyncToolbarLater;
         Address.Star.Click += KeepOrEditBookmark;
         Address.Issues.Click += ToggleIssues;
         DownloadsButton = new ToolButton(IconKind.Download, "Downloads", "Ctrl+J") { CustomIcon = PaintDownloads };
@@ -73,7 +87,14 @@ internal sealed class BrowserView : LPC.DockPanel
             Dock(_toolbar, button, DockPosition.Right);
         _toolbar.Add(Address);
 
-        (Yes, No) = Answers(_question, agrees => session.Active?.Answer(agrees));
+        (Yes, No) = Answers(
+            _question,
+            agrees =>
+            {
+                if (!agrees || _questionGuard.IsOpen)
+                    session.Active?.Answer(agrees);
+            }
+        );
         (OpenOffered, RefuseOffered) = Answers(_offer, session.AnswerOffer);
         OpenOffered.Text = "Reopen";
         var again = new Button
@@ -89,7 +110,11 @@ internal sealed class BrowserView : LPC.DockPanel
         _bars.Add(_stopped);
 
         Start = new StartPage(session);
-        Error = new ErrorView(action => session.Active?.Act(action));
+        Error = new ErrorView(action =>
+        {
+            if (action != ErrorAction.OpenAnyway || _errorGuard.IsOpen)
+                session.Active?.Act(action);
+        });
         var files = new ToolButton(IconKind.EllipsisVertical, "Import and export");
         files.Click += () => session.Host.ShowMenu(BookmarkMenu(), files, atPointer: false);
         Bookmarks = new BookmarksPage(session, (bookmark, at) => _editor.Open(bookmark, at, isNew: false), files, clock);
@@ -111,7 +136,7 @@ internal sealed class BrowserView : LPC.DockPanel
         session.PageMade += OnPageMade;
         session.PageClosed += OnPageClosed;
         session.Profile.Bookmarks.Changed += OnListChanged;
-        session.Profile.History.Changed += OnListChanged;
+        session.Profile.History.Changed += OnHistoryChanged;
         session.Profile.Recent.Changed += OnListChanged;
         session.Profile.Downloads.Changed += OnListChanged;
         session.Profile.Downloads.ItemChanged += OnDownloadChanged;
@@ -171,9 +196,13 @@ internal sealed class BrowserView : LPC.DockPanel
         window.TitleBar = new WindowTitleBar { TitleVisible = false, Content = Tabs };
         window.PreviewKeyDown += HandleKey;
         window.FullScreenChanged += OnFullScreen;
-        var drop = new DropTargetStateMachine(CanDrop) { AcceptsLinks = true };
-        drop.FilesDropped += (_, e) => Drop(e.Files);
-        window.EnableFileDrop(drop);
+        // Windows gives what is dropped to a window that is there.
+        if (window.Handle != IntPtr.Zero)
+        {
+            var drop = new DropTargetStateMachine(CanDrop) { AcceptsLinks = true };
+            drop.FilesDropped += (_, e) => Drop(e.Files);
+            window.EnableFileDrop(drop);
+        }
         Sync();
     }
 
@@ -181,14 +210,15 @@ internal sealed class BrowserView : LPC.DockPanel
     public void NewTab()
     {
         _session.OpenTab();
-        Address.Enter(_window);
+        EnterAddress();
     }
 
     /// <summary>The keys of the browser, which a page does not hear.</summary>
     /// <returns>Whether it was one.</returns>
     public bool HandleKey(KeyChord chord)
     {
-        if (_session.Host.IsMenuOpen || _session.Active is not { } page)
+        // A menu, a popover or a dialog takes the keys first. The suggestions belong to the address bar.
+        if (_window is { HasOpenOverlay: true } && !Address.Suggestions.IsOpen || _session.Active is not { } page)
             return false;
         const int Tab = 0x09,
             Escape = 0x1B,
@@ -221,7 +251,7 @@ internal sealed class BrowserView : LPC.DockPanel
                         _session.Tabs.ActivateBy(1);
                         return true;
                     case 'L':
-                        Address.Enter(_window);
+                        EnterAddress();
                         return true;
                     case 'R':
                         page.Reload();
@@ -277,13 +307,15 @@ internal sealed class BrowserView : LPC.DockPanel
                 switch (chord.KeyCode)
                 {
                     case 'D':
-                        Address.Enter(_window);
+                        EnterAddress();
                         return true;
                     case Left:
                         page.Back();
+                        PlaceFocusAnew();
                         return true;
                     case Right:
                         page.Forward();
+                        PlaceFocusAnew();
                         return true;
                     case Home:
                         page.ShowStart();
@@ -300,7 +332,7 @@ internal sealed class BrowserView : LPC.DockPanel
                         if (Address.Box.IsFocused)
                             FocusPage();
                         else
-                            Address.Enter(_window);
+                            EnterAddress();
                         return true;
                     // The find bar has the key while it is open.
                     case F3 when page.ShowsPage && page.View is { IsFindBarOpen: false }:
@@ -377,12 +409,24 @@ internal sealed class BrowserView : LPC.DockPanel
             ),
         ];
 
-    /// <summary>The entries of the history on one side of the page shown, the nearest first.</summary>
+    /// <summary>
+    /// The entries of the history on one side of the page shown, the nearest first. Behind a page of the browser itself comes what
+    /// it covers.
+    /// </summary>
     internal IReadOnlyList<MenuItem> Entries(bool forward)
     {
-        if (_session.Active is not { View: { } view } page)
+        if (_session.Active is not { } page || forward && !page.CanGoForward)
             return [];
         List<MenuItem> items = [];
+        if (!forward && (page.Inner != InnerPage.None || page.Tab.CoversPage))
+        {
+            bool isPage = page.Inner == InnerPage.None || page.Tab.Area == TabArea.Page;
+            string covered =
+                isPage && page.View?.Title is { } name && DisplayText.Line(name) is { Length: > 0 } line ? line : page.Tab.Title;
+            items.Add(Menus.Item(covered, isPage ? IconKind.Globe : IconKind.House, () => page.Back()));
+        }
+        if (page.View is not { } view)
+            return items;
         int step = forward ? 1 : -1;
         for (int at = view.HistoryIndex + step; at >= 0 && at < view.History.Count && items.Count < MaxEntriesListed; at += step)
         {
@@ -403,12 +447,16 @@ internal sealed class BrowserView : LPC.DockPanel
         _session.PageClosed -= OnPageClosed;
         BrowserProfile profile = _session.Profile;
         profile.Bookmarks.Changed -= OnListChanged;
-        profile.History.Changed -= OnListChanged;
+        profile.History.Changed -= OnHistoryChanged;
         profile.Recent.Changed -= OnListChanged;
         profile.Downloads.Changed -= OnListChanged;
         profile.Downloads.ItemChanged -= OnDownloadChanged;
         profile.Settings.Changed -= OnListChanged;
         _editor.Dispose();
+        _questionGuard.Dispose();
+        _errorGuard.Dispose();
+        _historyRest?.Dispose();
+        _historyRest = null;
         if (_window is { } window)
         {
             window.PreviewKeyDown -= HandleKey;
@@ -418,7 +466,19 @@ internal sealed class BrowserView : LPC.DockPanel
         base.OnDisposing();
     }
 
-    private void OnFullScreen(bool isFull) => _toolbar.Visible = !isFull;
+    private void OnFullScreen(bool isFull) => SyncToolbar();
+
+    // In full screen the page has the window alone, but for the address bar while the user is in it or has nowhere else to go.
+    private void SyncToolbar() =>
+        _toolbar.Visible =
+            _window is not { IsFullScreen: true } || Address.Box.IsFocused || _session.Active is { } page && IsForTyping(page);
+
+    private void SyncToolbarLater() =>
+        _session.Host.Post(() =>
+        {
+            if (!IsDisposed)
+                SyncToolbar();
+        });
 
     private static void Dock(LPC.DockPanel panel, Control child, DockPosition position)
     {
@@ -469,6 +529,26 @@ internal sealed class BrowserView : LPC.DockPanel
         Sync();
     }
 
+    // A page can make visits and titles without end, and each time all rows are made anew.
+    private void OnHistoryChanged(object? sender, EventArgs e)
+    {
+        _isHistoryOld = true;
+        if (_historyRest is not null)
+            return;
+        Sync();
+        _historyRest = _clock.CreateTimer(_ => _session.Host.Post(EndHistoryRest), null, HistoryRest, Timeout.InfiniteTimeSpan);
+    }
+
+    private void EndHistoryRest()
+    {
+        if (_historyRest is null)
+            return;
+        _historyRest.Dispose();
+        _historyRest = null;
+        if (_isHistoryOld)
+            OnHistoryChanged(this, EventArgs.Empty);
+    }
+
     private void OnDownloadChanged(object? sender, DownloadChangedEventArgs e)
     {
         // The end of the browser stops the downloads, and nobody is there to be told.
@@ -500,6 +580,7 @@ internal sealed class BrowserView : LPC.DockPanel
             ShowButtons(page);
             ShowBars(page);
             ShowArea(page);
+            SyncToolbar();
             if (_window is { } window)
                 window.Title = $"{page.Title} - Darkraise Browser";
         }
@@ -507,22 +588,93 @@ internal sealed class BrowserView : LPC.DockPanel
         {
             _isSyncing = false;
         }
-        if (_shownTab == page.Tab)
+        if (_shownTab != page.Tab)
+        {
+            _shownTab = page.Tab;
+            Address.CloseSuggestions();
+        }
+        PlaceFocusLater();
+    }
+
+    // Whether the user has nowhere to go but by the address bar.
+    private static bool IsForTyping(TabPage page) =>
+        page.Inner == InnerPage.None && page.Tab.State == TabState.Empty && page.Tab.Waiting is null;
+
+    private object? AreaShown => _shown == Error ? Error.Shown : _shown;
+
+    // Once what the user did is done: a tab that a link opened is on its way by then, and an empty one is not.
+    private void PlaceFocusLater()
+    {
+        if (
+            _isPlacingFocus
+            || _window is not { } window
+            || _focused == (_shownTab, AreaShown) && !IsLost(window, window.FocusedControl)
+        )
             return;
-        _shownTab = page.Tab;
-        Address.CloseSuggestions();
-        if (page.IsUnused)
-            Address.Enter(_window);
-        else
+        _isPlacingFocus = true;
+        _session.Host.Post(() =>
+        {
+            _isPlacingFocus = false;
+            if (!IsDisposed)
+                PlaceFocus(window);
+        });
+    }
+
+    // The user went on from the address bar without typing.
+    private void PlaceFocusAnew()
+    {
+        _focused = default;
+        PlaceFocusLater();
+    }
+
+    private void PlaceFocus(Window window)
+    {
+        if (_session.Active is not { } page || window.HasOpenOverlay && !Address.Suggestions.IsOpen)
+            return;
+        bool isOtherTab = _focused.Tab != page.Tab;
+        bool isOtherArea = !Equals(_focused.Area, AreaShown);
+        _focused = (page.Tab, AreaShown);
+        Control? now = window.FocusedControl;
+        // The user goes on where they are, in the address bar or at a button, unless that is gone.
+        if (!isOtherTab && !IsLost(window, now) && !(isOtherArea && (now is null || Holds(Area, now))))
+            return;
+        if (!IsForTyping(page))
             FocusPage();
+        else if (!Address.Box.IsFocused)
+            EnterAddress();
+    }
+
+    private static bool Holds(Control holder, Control? control)
+    {
+        for (; control is not null; control = control.Parent)
+            if (control == holder)
+                return true;
+        return false;
+    }
+
+    // Whether keys go to something that is hidden or no longer in the window.
+    private static bool IsLost(Window window, Control? focused)
+    {
+        for (Control? control = focused; control is not null; control = control.Parent)
+        {
+            if (!control.Visible)
+                return true;
+            if (control == window)
+                return false;
+        }
+        return focused is not null;
+    }
+
+    private void EnterAddress()
+    {
+        _toolbar.Visible = true;
+        Address.Enter(_window);
     }
 
     private void ShowButtons(TabPage page)
     {
         BackButton.Enabled = page.CanGoBack;
         ForwardButton.Enabled = page.CanGoForward;
-        BackButton.ContextMenu = MenuOfEntries(BackButton.ContextMenu, forward: false);
-        ForwardButton.ContextMenu = MenuOfEntries(ForwardButton.ContextMenu, forward: true);
         bool stops = page.Tab.CanStop;
         ReloadButton.Icon = stops ? IconKind.X : IconKind.RotateCw;
         ReloadButton.Enabled = stops || page.Tab.CanReload && page.Inner == InnerPage.None;
@@ -534,23 +686,27 @@ internal sealed class BrowserView : LPC.DockPanel
         DownloadsButton.Describe(running == 0 ? "Downloads" : $"Downloads, {running} running", "Ctrl+J");
     }
 
-    private ContextMenu MenuOfEntries(ContextMenu? menu, bool forward)
+    private ContextMenu MenuOfEntries(bool forward)
     {
-        menu ??= new ContextMenu();
-        menu.Items.Clear();
-        menu.Items.AddRange(Entries(forward));
+        var menu = new ContextMenu();
+        menu.Opening += () =>
+        {
+            menu.Items.Clear();
+            menu.Items.AddRange(Entries(forward));
+        };
         return menu;
     }
 
     private void ShowBars(TabPage page)
     {
-        _offer.Visible = _session.OfferedTabs is not null;
         if (_session.OfferedTabs is { Tabs.Count: var count })
             _offer.Text = $"The browser closed unexpectedly. Reopen your {(count == 1 ? "tab" : $"{count} tabs")}?";
+        _offer.Visible = _session.OfferedTabs is not null;
         PageQuestion? question = page.Question;
-        _question.Visible = question is not null;
+        _questionGuard.Show(question is null ? null : (page, question));
         if (question is not null)
             (_question.Text, Yes.Text) = (question.Text, question.Yes);
+        _question.Visible = question is not null;
         _stopped.Visible = page.ShowsPage && page.Tab.HasStoppedUpdating;
         RequestHostLayout();
     }
@@ -574,9 +730,11 @@ internal sealed class BrowserView : LPC.DockPanel
         bool isNew = !shown.Visible;
         if (shown == Error && tab.Error is { } error)
             Error.Show(error, tab.State);
-        if (isNew || _areListsOld)
+        _errorGuard.Show(shown == Error ? (tab, Error.Shown) : null);
+        _shown = shown;
+        if (isNew || _areListsOld || _isHistoryOld && shown == History && _historyRest is null)
         {
-            _areListsOld = false;
+            (_areListsOld, _isHistoryOld) = (false, _isHistoryOld && shown != History);
             (
                 shown == Start ? Start.Sync
                 : shown == Bookmarks ? Bookmarks.Sync
@@ -679,26 +837,30 @@ internal sealed class BrowserView : LPC.DockPanel
     private void ToggleFullScreen()
     {
         if (_window is { } window)
+        {
             window.IsFullScreen = !window.IsFullScreen;
+            if (window.IsFullScreen && _session.Active is { } page && !IsForTyping(page))
+                FocusPage();
+            SyncToolbar();
+        }
     }
 
+    // To what the area shows. While the first page of a tab is on its way there is nothing yet.
     private void FocusPage()
     {
         if (_window is not { } window || _session.Active is not { } page)
             return;
-        Control? target = page.Inner switch
-        {
-            InnerPage.Bookmarks => Bookmarks.Search,
-            InnerPage.History => History.Search,
-            InnerPage.Downloads => Downloads.Search,
-            InnerPage.Settings => Settings.Search,
-            _ => page.Tab.Area == TabArea.Error
-                ? Error.Buttons is [var first, ..]
-                    ? first
+        window.SetFocus(
+            _shown == Bookmarks ? Bookmarks.Search
+            : _shown == History ? History.Search
+            : _shown == Downloads ? Downloads.Search
+            : _shown == Settings ? Settings.Search
+            : _shown == Error ? Error.Buttons.FirstOrDefault()
+            : _shown == Start
+                ? IsForTyping(page) ? Start.Search
                     : null
-                : page.View,
-        };
-        window.SetFocus(target ?? Address.Box);
+            : page.View
+        );
     }
 
     private async Task OpenFileAsync()

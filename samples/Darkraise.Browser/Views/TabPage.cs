@@ -26,6 +26,8 @@ internal sealed class TabPage : IDisposable
     private readonly BrowserSession _session;
     private readonly Queue<PageQuestion> _questions = [];
     private InnerPage _inner;
+    private Visit? _visit;
+    private bool _isLoadingByItself;
     private bool _isSettingZoom;
     private bool _isDisposed;
     private ReadOnlyMemory<byte> _paintedIcon;
@@ -61,8 +63,9 @@ internal sealed class TabPage : IDisposable
         }
     }
 
-    /// <summary>The question that waits for the user; null for none.</summary>
-    public PageQuestion? Question => _questions.TryPeek(out PageQuestion? question) ? question : null;
+    /// <summary>The question that waits for the user; null for none, also while the page that asks it is not to be seen.</summary>
+    public PageQuestion? Question =>
+        Inner == InnerPage.None && !Tab.CoversPage && _questions.TryPeek(out PageQuestion? question) ? question : null;
 
     /// <summary>Whether the tab shows the start page and goes nowhere.</summary>
     public bool IsUnused => Tab.State == TabState.Empty && Tab.Waiting is null && Inner == InnerPage.None && Tab.Draft is null;
@@ -100,28 +103,36 @@ internal sealed class TabPage : IDisposable
         Load(new WebNavigation { Address = address });
     }
 
+    /// <summary>The user goes to the address that the address bar shows, as it is.</summary>
+    public void GoAgain()
+    {
+        if (Tab.CanStop || Tab.Address.Length == 0)
+            return;
+        LeaveInner();
+        if (Tab.CanReload)
+            Tab.GoAgain();
+        else
+            Tab.Go(Tab.Address);
+        Load(new WebNavigation { Address = Tab.Address, ReplacesEntry = View?.Address == Tab.Address });
+    }
+
     /// <summary>A page leads there.</summary>
     public void Follow(WebNavigation navigation)
     {
         Tab.Go(navigation.Address, byPage: true);
-        Load(navigation);
+        Load(navigation, byItself: !navigation.IsUsers);
     }
 
-    /// <summary>Goes some places through the history.</summary>
+    /// <summary>Goes some places through the history of web pages, out of a page of the browser itself.</summary>
     /// <returns>Whether there was somewhere to go.</returns>
     public bool Step(int by)
     {
-        if (by < 0 && Inner != InnerPage.None)
-        {
-            Inner = InnerPage.None;
-            return true;
-        }
-        if (by < 0 && Tab.ReturnToPage())
-            return true;
         if (View is not { } view || by == 0 || view.HistoryIndex + by is var at && (at < 0 || at >= view.History.Count))
             return false;
         LeaveInner();
+        LeaveStart();
         RefuseQuestions();
+        _isLoadingByItself = false;
         Tab.Go(view.History[at].Address);
         if (!view.Go(by))
             _session.Host.Notify("That page cannot be shown again.", isError: false);
@@ -129,17 +140,29 @@ internal sealed class TabPage : IDisposable
         return true;
     }
 
-    public bool Back() => Step(Inner != InnerPage.None || Tab.Area == TabArea.StartPage ? -1 : View?.BackOffset ?? 0);
+    /// <summary>Goes back: from a page of the browser itself or the start page to what they cover, else to the page before.</summary>
+    /// <returns>Whether there was somewhere to go.</returns>
+    public bool Back()
+    {
+        if (Inner == InnerPage.None)
+            return LeaveStart() || Step(View?.BackOffset ?? 0);
+        LeaveInner();
+        return true;
+    }
 
     public bool Forward() => Step(View?.ForwardOffset ?? 0);
 
-    /// <summary>Loads the page again; a hard reload takes nothing that was kept.</summary>
-    public void Reload(bool isHard = false)
+    /// <summary>
+    /// Loads the page again; a hard reload takes nothing that was kept. By itself it also does so below a page of the browser, and
+    /// leaves alone what the user is typing.
+    /// </summary>
+    public void Reload(bool isHard = false, bool byItself = false)
     {
-        if (!Tab.CanReload || Inner != InnerPage.None)
+        if (!Tab.CanReload || Inner != InnerPage.None && !byItself)
             return;
         RefuseQuestions();
-        Tab.Go(Tab.Address);
+        _isLoadingByItself = byItself;
+        Tab.GoAgain(byItself);
         if (isHard)
             View?.ReloadWithoutCache();
         else
@@ -160,6 +183,7 @@ internal sealed class TabPage : IDisposable
     {
         View?.StopLoading();
         LeaveInner();
+        RefuseQuestions();
         Tab.ShowStart();
     }
 
@@ -217,9 +241,20 @@ internal sealed class TabPage : IDisposable
 
     private void LeaveInner() => Inner = InnerPage.None;
 
-    private void Load(WebNavigation navigation)
+    // What was asked for on the start page is given up. False when there is no page below it, also because the load has just
+    // brought one.
+    private bool LeaveStart()
+    {
+        if (!Tab.CoversPage)
+            return false;
+        View?.StopLoading();
+        return Tab.ReturnToPage();
+    }
+
+    private void Load(WebNavigation navigation, bool byItself = false)
     {
         RefuseQuestions();
+        _isLoadingByItself = byItself;
         (View ?? Make()).Navigate(navigation);
         EndQuietLoad();
     }
@@ -231,6 +266,7 @@ internal sealed class TabPage : IDisposable
         view.Network = _session.Network;
         view.RunsScripts = _session.Profile.Settings.Values.RunsScripts;
         view.AutomationName = "Page";
+        view.MessageCaption = () => IsSeen ? $"Message from {SiteOf(view, orElse: "this page")}" : null;
         view.Loaded += (_, _) => OnLoaded(view);
         view.LoadFailed += (_, e) => OnFailed(e);
         view.ProgressChanged += (_, _) => OnProgress(view);
@@ -248,27 +284,38 @@ internal sealed class TabPage : IDisposable
             ToShown = DisplayText.Line,
             HidesWhenClosed = true,
             SummaryOf = count => $"What this page could not show: {count}",
-            ActionFor = item => item.Kind == PageIssueKind.LocalNetwork ? AllowButton() : null,
+            ActionFor = item => item.Kind == PageIssueKind.LocalNetwork ? AllowButton(view) : null,
         };
         _session.RaisePageMade(this);
         return view;
     }
 
-    private Button AllowButton()
+    // For the site whose page was refused something, and for no page that takes its place before the click.
+    private Button? AllowButton(WebView view)
     {
-        var button = new Button { Text = "Allow for this site", Variant = ButtonVariant.Outline };
-        button.Click += AllowLocalNetwork;
+        if (view.Address is not { } address || WebOrigin.Of(address) is not { IsOpaque: false } origin)
+            return null;
+        var button = new Button { Text = $"Allow for {DisplayText.Site(address)}", Variant = ButtonVariant.Outline };
+        button.Click += () =>
+        {
+            if (Tab.State != TabState.Loaded || !WebOrigin.Of(view.Address ?? "").Equals(origin))
+                return;
+            _session.AllowLocalNetwork(origin);
+            Reload();
+        };
         return button;
     }
 
-    private void AllowLocalNetwork()
-    {
-        _session.AllowLocalNetwork(Tab.Address);
-        Reload();
-    }
+    // A page may speak before it is shown, while it loads.
+    private bool IsSeen => _session.Active == this && Inner == InnerPage.None && !IsOfPageBelow;
+
+    // The page below the start page runs on. Whatever it does, the tab stays with the user.
+    private bool IsOfPageBelow => Tab.CoversPage && Tab.State != TabState.Loading;
 
     private void OnLoaded(WebView view)
     {
+        if (IsOfPageBelow)
+            return;
         string address = view.Address ?? view.Source ?? "";
         Tab.ShowLoaded(address, view.Title);
         ShowReport(view);
@@ -276,9 +323,12 @@ internal sealed class TabPage : IDisposable
         if (view.Source is { } path)
             _session.Profile.Recent.Add(path);
         else
-            _session.Profile.History.Add(address, view.Title);
+            // A page that goes on by itself has one place in the history, however far it goes.
+            _visit = _session.Profile.History.Add(address, view.Title, _isLoadingByItself ? _visit : null);
         _session.SaveCookies();
         _ = ReadIconAsync(view, address);
+        // The report and the zoom came after the tab was told.
+        Changed?.Invoke();
     }
 
     private void OnFailed(WebLoadFailedEventArgs e)
@@ -286,19 +336,35 @@ internal sealed class TabPage : IDisposable
         if (e.KeepsPage)
         {
             Tab.KeepPage();
+            if (IsOfPageBelow)
+                return;
             _session.Host.Notify($"The file could not be saved: {DisplayText.Line(e.Reason)}", isError: true);
             return;
         }
+        if (IsOfPageBelow)
+            return;
         var failure = new TabFailure(e.Address ?? e.Path, e.NetworkFailure, e.Status, e.Reason);
         if (Tab.Fail(failure) is { } next)
-            Load(new WebNavigation { Address = next });
+            Load(new WebNavigation { Address = next, ReplacesEntry = true }, _isLoadingByItself);
     }
 
     private void OnProgress(WebView view)
     {
         // A script or a refresh of the page goes through the history by itself.
         if (view.IsLoading && Tab.State != TabState.Loading && view.Progress.Address is { Length: > 0 } address)
+        {
+            if (Tab.CoversPage)
+            {
+                _session.Host.Post(() =>
+                {
+                    if (!_isDisposed && IsOfPageBelow)
+                        view.StopLoading();
+                });
+                return;
+            }
+            _isLoadingByItself = true;
             Tab.Go(address, byPage: true);
+        }
         Tab.ShowProgress(view.Progress);
         // Which event tells how a load has ended comes after this one.
         if (!view.IsLoading)
@@ -350,6 +416,8 @@ internal sealed class TabPage : IDisposable
 
     private void OnNavigation(WebView view, WebNavigationEventArgs e)
     {
+        if (Tab.CoversPage)
+            return;
         if (e.Navigation is { } navigation)
         {
             if (e.NewWindow)
@@ -376,8 +444,14 @@ internal sealed class TabPage : IDisposable
 
     private void OnDownload(WebView view, WebDownloadRequestedEventArgs e)
     {
-        bool closes = Tab.TakeDownload() && (e.IsOfUser || Tab.Opener is { IsClosed: false });
         NetworkResponse answer = e.Answer;
+        if (e.IsMadeByPage ? Tab.CoversPage : IsOfPageBelow)
+        {
+            answer.Dispose();
+            return;
+        }
+        // One that the page made ends no load.
+        bool closes = !e.IsMadeByPage && Tab.TakeDownload() && (e.IsOfUser || Tab.Opener is { IsClosed: false });
         if (e.IsOfUser)
         {
             _ = _session.SaveAsync(answer, e.SuggestedName);
@@ -400,8 +474,8 @@ internal sealed class TabPage : IDisposable
             _session.Tabs.Close(Tab);
     }
 
-    private static string SiteOf(WebView view, string? address = null) =>
-        DisplayText.Host(view.Address ?? address ?? "") is { Length: > 0 } host ? host : "This page";
+    private static string SiteOf(WebView view, string? address = null, string orElse = "This page") =>
+        DisplayText.Site(view.Address ?? address ?? "") is { Length: > 0 } site ? site : orElse;
 
     private void Ask(PageQuestion question)
     {

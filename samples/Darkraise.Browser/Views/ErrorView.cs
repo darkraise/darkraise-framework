@@ -41,9 +41,12 @@ internal sealed class ErrorView : Panel
 
     internal string Title => _title.Text;
 
+    /// <summary>The error shown; the same one as long as nothing of it changes.</summary>
+    internal ErrorPage? Shown => _shown;
+
     public void Show(ErrorPage page, TabState state)
     {
-        if (page == _shown)
+        if (_shown is { } shown && page with { Actions = shown.Actions } == shown && page.Actions.SequenceEqual(shown.Actions))
             return;
         _shown = page;
         _icon.Kind = state switch

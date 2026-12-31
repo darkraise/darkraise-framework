@@ -172,7 +172,7 @@ internal sealed class MadeUpHost(Action<Action> post) : IBrowserHost
 
     public string DownloadsFolder => @"C:\Users\Ada\Downloads";
 
-    public bool IsMenuOpen => false;
+    public bool IsInputDown => false;
 
     public ContextMenu? Menu { get; private set; }
 

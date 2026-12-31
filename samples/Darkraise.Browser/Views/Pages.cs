@@ -25,6 +25,8 @@ internal sealed class BookmarksPage(BrowserSession session, Action<Bookmark, Con
         );
     }
 
+    protected override object KeyOf(Bookmark item) => item.Address;
+
     protected override void Open(Bookmark item) => session.Active?.Go(item.Address);
 
     protected override void Remove(Bookmark item) => session.Profile.Bookmarks.Remove(item);
@@ -131,6 +133,9 @@ internal sealed class HistoryPage(BrowserSession session, Button clear, TimeProv
             TimeZoneInfo.ConvertTime(visit.At, clock.LocalTimeZone).ToString("HH:mm", CultureInfo.InvariantCulture)
         );
     }
+
+    // Its title may come later.
+    protected override object KeyOf(HistoryRow item) => item.Visit is { } visit ? (visit.Address, visit.At) : item;
 
     protected override void Open(HistoryRow item)
     {

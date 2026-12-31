@@ -147,6 +147,9 @@ public sealed class BrowserViewTests : IDisposable
 
         Click(_browser);
         View.Yes.PerformClick();
+        Assert.Empty(_browser.Host.Opened);
+        _browser.Wait();
+        View.Yes.PerformClick();
         Assert.Equal("mailto", Assert.Single(_browser.Host.Opened).Scheme);
     }
 
