@@ -119,3 +119,12 @@ network? Now it may, as in browsers without private network access. The other wa
 71. `WebPage.FrameRights.cs`, `MayWriteClipboard`: `allow` is searched for the text `clipboard-write`, so `clipboard-write 'none'` and
     `x-clipboard-write` allow it, and so does a list with other origins. It is read as the policy it is: features between semicolons,
     each with its list of origins, compared with the origin that the frame shows now; without a list that of its `src`.
+72. `WebDocumentReader.cs`, `Parse`: a text file shown as a page counts as the few words of the page around it, not as its own
+    text, so frames of large text files pass the limit that all frames have together (`FrameDocuments.Take`), and the text is not cut at
+    `MaxInputLength`. The text is cut there and counts in `ParsedLength` and `ParsedNodes`.
+73. `AnswerCache.cs`, `PartitionOf`: `WebSite.Of` is "null" for every opaque origin, so all sandboxed frames in one site's window share
+    a part of the cache, and one finds out by the time an answer takes what another has loaded. An opaque origin has a part of
+    its own, or no cache.
+74. `PortEnd.cs`: a message that is dropped (its port is closed, its page has ended, there is no room, nobody listens) stays the
+    `Carrier` of the ports sent along, so the other end of such a port, which a script may hold, keeps the data, and nothing
+    counts it. Every way that drops a message gives up its ports; a test sends large data with a port to a closed port, again and again.
