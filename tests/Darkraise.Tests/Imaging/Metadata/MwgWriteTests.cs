@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Text;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Metadata;
 using Darkraise.Imaging.Metadata.Containers;
@@ -214,8 +215,8 @@ public sealed class MwgWriteTests
         ).Output;
         byte[] with = Rewrite(without, new MetadataEdit().SetGps(Gps.Latitude, Gps.Longitude, Gps.Altitude)).Output;
         byte[] coordinate = Stored(Read(with).Exif!.Gps!.Find(ExifTags.GpsLatitude)!);
-        (int at, int length) = ExifBlock(container, without);
-        (int hiddenAt, int hiddenLength) = ExifBlock(container, with);
+        (int at, int length) = Block(container, without);
+        (int hiddenAt, int hiddenLength) = Block(container, with);
         // The first block is read, save in a JPEG XL file, where the last one is.
         int place = container == "jxl" ? at : at + length;
         byte[] source = [.. without[..place], .. with[hiddenAt..(hiddenAt + hiddenLength)], .. without[place..]];
@@ -229,14 +230,82 @@ public sealed class MwgWriteTests
         Assert.Equal(without, output);
     }
 
-    // Where the file's EXIF block is, with the header of its container.
-    private static (int Offset, int Length) ExifBlock(string container, byte[] file)
+    [Fact]
+    public void RemoveGps_reaches_a_second_xmp_block_of_a_gif()
+    {
+        byte[] without = Rewrite(
+            MetadataWriterTests.CaseBytes("gif-xmp"),
+            new MetadataEdit().RemoveGps().SetDescription("no position")
+        ).Output;
+        byte[] with = Rewrite(
+            without,
+            new MetadataEdit().SetXmpProperty(ExifNs, "GPSLatitude", XmpProperty.Simple(Latitude))
+        ).Output;
+        (int at, int length) = Block("gif", without, MetadataKinds.Xmp);
+        (int hiddenAt, int hiddenLength) = Block("gif", with, MetadataKinds.Xmp);
+        byte[] source = [.. without[..(at + length)], .. with[hiddenAt..(hiddenAt + hiddenLength)], .. without[(at + length)..]];
+
+        AssertPositionGoes(source, without);
+    }
+
+    // An extension that the main packet does not name is not read.
+    [Fact]
+    public void RemoveGps_reaches_an_extended_xmp_segment_that_nothing_names()
+    {
+        byte[] without = Rewrite(MetadataWriterTests.CaseBytes("jpeg-full"), new MetadataEdit().RemoveGps()).Output;
+        byte[] body =
+        [
+            .. "http://ns.adobe.com/xmp/extension/\0"u8,
+            .. "0123456789ABCDEF0123456789ABCDEF"u8,
+            0,
+            0,
+            0,
+            (byte)Latitude.Length,
+            0,
+            0,
+            0,
+            0,
+            .. Encoding.ASCII.GetBytes(Latitude),
+        ];
+        byte[] segment = [0xFF, 0xE1, 0, (byte)(body.Length + 2), .. body];
+        (int at, int length) = Block("jpeg", without, MetadataKinds.Exif);
+
+        AssertPositionGoes([.. without[..(at + length)], .. segment, .. without[(at + length)..]], without);
+    }
+
+    // The box behind the one that is read says that its data start past its end.
+    [Fact]
+    public void RemoveGps_reaches_a_damaged_box_and_keeps_the_one_that_is_read()
+    {
+        byte[] without = Rewrite(
+            MetadataWriterTests.CaseBytes("jxl-box-xyb"),
+            new MetadataEdit().RemoveGps().SetDescription("no position")
+        ).Output;
+        byte[] payload = [0xFF, 0xFF, 0xFF, 0xFF, .. Encoding.ASCII.GetBytes(Latitude)];
+        byte[] box = [0, 0, 0, (byte)(payload.Length + 8), .. "Exif"u8, .. payload];
+        (int at, int length) = Block("jxl", without, MetadataKinds.Exif);
+
+        AssertPositionGoes([.. without[..(at + length)], .. box, .. without[(at + length)..]], without);
+    }
+
+    private const string Latitude = "21,1.71N";
+
+    private static void AssertPositionGoes(byte[] source, byte[] expected)
+    {
+        Assert.Null(Read(source).Properties.Gps);
+        Assert.True(source.AsSpan().IndexOf(Encoding.ASCII.GetBytes(Latitude)) >= 0);
+
+        Assert.Equal(expected, Rewrite(source, new MetadataEdit().RemoveGps()).Output);
+    }
+
+    // Where the file's block is, with the header of its container.
+    private static (int Offset, int Length) Block(string container, byte[] file, MetadataKinds kind = MetadataKinds.Exif)
     {
         using IByteSource source = ByteSource.FromMemory(file);
         BlockLocation block = MetadataReader
             .Container(container)
             .Read(source, new MetadataReadOptions(), TestContext.Current.CancellationToken)
-            .Blocks.Single(b => b.Kind == MetadataKinds.Exif);
+            .Blocks.Single(b => b.Kind == kind);
         return ((int)block.Offset, (int)(block.Length + (container == "webp" ? block.Length & 1 : 0)));
     }
 

@@ -1,5 +1,5 @@
-using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 
@@ -154,6 +154,18 @@ internal static class ModifyOps
         return mask;
     }
 
+    // Moves a window's counts on by one column.
+    internal static void Slide(Span<ushort> window, ReadOnlySpan<ushort> leaving, ReadOnlySpan<ushort> entering)
+    {
+        var sums = MemoryMarshal.Cast<ushort, Vector128<ushort>>(window);
+        var less = MemoryMarshal.Cast<ushort, Vector128<ushort>>(leaving)[..sums.Length];
+        var more = MemoryMarshal.Cast<ushort, Vector128<ushort>>(entering)[..sums.Length];
+        for (int i = 0; i < sums.Length; i++)
+            sums[i] = sums[i] - less[i] + more[i];
+        for (int i = sums.Length * Vector128<ushort>.Count; i < window.Length; i++)
+            window[i] += (ushort)(entering[i] - leaving[i]);
+    }
+
     // Histograms of 256 counts, with the sums of each sixteen beside them so that a rank is found in two short scans.
     private sealed class Histograms(int count)
     {
@@ -180,23 +192,12 @@ internal static class ModifyOps
 
         public void Slide(Histograms columns, int leaving, int entering)
         {
-            Slide(_fine, columns._fine.AsSpan(leaving * Bins, Bins), columns._fine.AsSpan(entering * Bins, Bins));
-            Slide(
+            ModifyOps.Slide(_fine, columns._fine.AsSpan(leaving * Bins, Bins), columns._fine.AsSpan(entering * Bins, Bins));
+            ModifyOps.Slide(
                 _coarse,
                 columns._coarse.AsSpan(leaving * CoarseBins, CoarseBins),
                 columns._coarse.AsSpan(entering * CoarseBins, CoarseBins)
             );
-        }
-
-        private static void Slide(Span<ushort> window, ReadOnlySpan<ushort> leaving, ReadOnlySpan<ushort> entering)
-        {
-            var sums = MemoryMarshal.Cast<ushort, Vector<ushort>>(window);
-            var less = MemoryMarshal.Cast<ushort, Vector<ushort>>(leaving)[..sums.Length];
-            var more = MemoryMarshal.Cast<ushort, Vector<ushort>>(entering)[..sums.Length];
-            for (int i = 0; i < sums.Length; i++)
-                sums[i] = sums[i] - less[i] + more[i];
-            for (int i = sums.Length * Vector<ushort>.Count; i < window.Length; i++)
-                window[i] += (ushort)(entering[i] - leaving[i]);
         }
 
         public byte ValueAt(int rank)

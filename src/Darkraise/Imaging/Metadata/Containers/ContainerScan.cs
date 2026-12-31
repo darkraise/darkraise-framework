@@ -8,7 +8,8 @@ using Darkraise.IO;
 namespace Darkraise.Imaging.Metadata.Containers;
 
 // Where one container element (segment, chunk, box) holding a block of Kind sits, and whether that kind parsed whole.
-internal readonly record struct BlockLocation(MetadataKinds Kind, long Offset, long Length, bool Parsed);
+// IsRead is false for a further block of a kind of which the set holds another one.
+internal readonly record struct BlockLocation(MetadataKinds Kind, long Offset, long Length, bool Parsed, bool IsRead);
 
 // One adapter's read: the set, where its blocks sit, whether a sequence failure cut the walk short, and the adapter's
 // own walk result in State.
@@ -21,7 +22,7 @@ internal sealed record ContainerScan(
 )
 {
     // Where the blocks start that the set was read from.
-    public HashSet<long> ReadOffsets() => [.. Blocks.Select(block => block.Offset)];
+    public HashSet<long> ReadOffsets() => [.. Blocks.Where(block => block.IsRead).Select(block => block.Offset)];
 }
 
 // Turns the blocks an adapter (or MetadataReader.Parse) finds into a MetadataSet under the read's limits: a block over
@@ -36,6 +37,8 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
     private readonly MetadataLimits _limits = options.Limits;
     private readonly List<(MetadataKinds Kind, long Offset, long Length)> _locations = [];
     private readonly List<EmbeddedThumbnail> _thumbnails = [];
+    private readonly HashSet<long> _xmpAt = [];
+    private long? _exifAt;
     private long _total;
     private ExifData? _exif;
     private ExifData? _propertyExif;
@@ -125,6 +128,7 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
     public void AddExif(long tiffStart, long length, long offset)
     {
         byte[] stored = Read(tiffStart, length);
+        _exifAt = offset;
         _storedExif = stored;
         _exifBlock = null;
         _exif = _propertyExif = ExifReader.Read(
@@ -146,6 +150,7 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
     // and thumbnails are relative to the block, then moved by offset.
     public void AddExifBytes(byte[] tiff, long offset, bool listThumbnails)
     {
+        _exifAt = offset;
         _storedExif = tiff;
         _exifBlock = tiff;
         using var block = ByteSource.FromMemory(tiff);
@@ -164,6 +169,7 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
     // sit in the source.
     public void SetExif(ExifData? exif, byte[]? stored, ExifData? propertyExif)
     {
+        _exifAt = null;
         _exif = exif;
         _propertyExif = propertyExif;
         _storedExif = stored;
@@ -175,13 +181,21 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
     public void AddXmp(byte[] packet, long offset) => AddXmp(packet, [], offset);
 
     // A JPEG's main packet and its extended-XMP chunks; the joined packet is what ToBlocks carries.
-    public void AddXmp(byte[] main, IReadOnlyList<ReadOnlyMemory<byte>> chunks, long offset)
+    public void AddXmp(byte[] main, IReadOnlyList<(long Offset, ReadOnlyMemory<byte> Data)> chunks, long offset)
     {
         int first = Warnings.Count;
-        _xmp =
-            chunks.Count == 0
-                ? XmpReader.Read(main, options, Warnings, cancellationToken)
-                : ExtendedXmp.Join(main, chunks, options, Warnings);
+        _xmpAt.Clear();
+        _xmpAt.Add(offset);
+        if (chunks.Count == 0)
+        {
+            _xmp = XmpReader.Read(main, options, Warnings, cancellationToken);
+        }
+        else
+        {
+            _xmp = ExtendedXmp.Join(main, [.. chunks.Select(chunk => chunk.Data)], options, Warnings, out string? guid);
+            _xmpAt.UnionWith(chunks.Where(chunk => ExtendedXmp.BelongsTo(chunk.Data.Span, guid)).Select(chunk => chunk.Offset));
+        }
+
         Rebase(first, offset);
         _storedXmp = chunks.Count > 0 && _xmp is { IsIncomplete: false } ? _xmp.ToBytes() : main;
     }
@@ -329,9 +343,19 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
     public ContainerScan Scan(string containerId, object? state)
     {
         var set = Build(containerId);
-        var blocks = _locations.Select(l => new BlockLocation(l.Kind, l.Offset, l.Length, Parsed(l.Kind))).ToList();
+        var blocks = _locations
+            .Select(l => new BlockLocation(l.Kind, l.Offset, l.Length, Parsed(l.Kind), IsRead(l.Kind, l.Offset)))
+            .ToList();
         return new ContainerScan(source, set, blocks, HasContainerWarning, state);
     }
+
+    private bool IsRead(MetadataKinds kind, long offset) =>
+        kind switch
+        {
+            MetadataKinds.Exif => _exifAt is null || _exifAt == offset,
+            MetadataKinds.Xmp => _xmpAt.Count == 0 || _xmpAt.Contains(offset),
+            _ => true,
+        };
 
     private bool Parsed(MetadataKinds kind) =>
         kind switch

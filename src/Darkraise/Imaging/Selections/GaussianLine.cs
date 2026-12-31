@@ -1,5 +1,5 @@
-using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace Darkraise.Imaging.Selections;
 
@@ -7,6 +7,7 @@ namespace Darkraise.Imaging.Selections;
 /// A Gaussian cut off at three sigma, along one line of coverage, at a cost for each pixel that does not depend on
 /// sigma. The kernel is written as a short sum of cosines with a period of its own width; the window sum of each
 /// cosine follows from its neighbour's by one rotation, one sample that enters and one that leaves.
+/// Vectors of one width on every processor keep the order of the sums, and with it the result, the same.
 /// </summary>
 internal sealed class GaussianLine
 {
@@ -32,7 +33,7 @@ internal sealed class GaussianLine
         Radius = (int)Math.Ceiling(3 * sigma);
         int width = (2 * Radius) + 1;
         double[] weights = Weights(sigma, Radius);
-        _lanes = (weights.Length + Vector<double>.Count - 1) / Vector<double>.Count * Vector<double>.Count;
+        _lanes = (weights.Length + Vector128<double>.Count - 1) / Vector128<double>.Count * Vector128<double>.Count;
         _tapRe = new double[width * _lanes];
         _tapIm = new double[width * _lanes];
         _sumRe = new double[(width + 1) * _lanes];
@@ -93,26 +94,26 @@ internal sealed class GaussianLine
     /// </summary>
     public void Blur(ReadOnlySpan<byte> line, int start, Span<byte> result)
     {
-        var re = MemoryMarshal.Cast<double, Vector<double>>(_re.AsSpan());
-        var im = MemoryMarshal.Cast<double, Vector<double>>(_im.AsSpan())[..re.Length];
-        var turnRe = MemoryMarshal.Cast<double, Vector<double>>(_turnRe.AsSpan())[..re.Length];
-        var turnIm = MemoryMarshal.Cast<double, Vector<double>>(_turnIm.AsSpan())[..re.Length];
-        var enterRe = MemoryMarshal.Cast<double, Vector<double>>(_enterRe.AsSpan())[..re.Length];
-        var enterIm = MemoryMarshal.Cast<double, Vector<double>>(_enterIm.AsSpan())[..re.Length];
+        var re = MemoryMarshal.Cast<double, Vector128<double>>(_re.AsSpan());
+        var im = MemoryMarshal.Cast<double, Vector128<double>>(_im.AsSpan())[..re.Length];
+        var turnRe = MemoryMarshal.Cast<double, Vector128<double>>(_turnRe.AsSpan())[..re.Length];
+        var turnIm = MemoryMarshal.Cast<double, Vector128<double>>(_turnIm.AsSpan())[..re.Length];
+        var enterRe = MemoryMarshal.Cast<double, Vector128<double>>(_enterRe.AsSpan())[..re.Length];
+        var enterIm = MemoryMarshal.Cast<double, Vector128<double>>(_enterIm.AsSpan())[..re.Length];
 
         Start(line, start);
         int last = line.Length - 1;
         for (int i = 0; ; i++)
         {
-            var sum = Vector<double>.Zero;
+            var sum = Vector128<double>.Zero;
             for (int v = 0; v < re.Length; v++)
                 sum += re[v];
-            result[i] = (byte)Math.Clamp(System.Numerics.Vector.Sum(sum) + 0.5, 0, 255);
+            result[i] = (byte)Math.Clamp(Vector128.Sum(sum) + 0.5, 0, 255);
             if (i + 1 == result.Length)
                 return;
 
             int x = start + i;
-            var step = new Vector<double>(line[Math.Min(x + Radius + 1, last)] - line[Math.Max(x - Radius, 0)]);
+            var step = Vector128.Create((double)(line[Math.Min(x + Radius + 1, last)] - line[Math.Max(x - Radius, 0)]));
             for (int v = 0; v < re.Length; v++)
             {
                 var (oldRe, oldIm) = (re[v], im[v]);

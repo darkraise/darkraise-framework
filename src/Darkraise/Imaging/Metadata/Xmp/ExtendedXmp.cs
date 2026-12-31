@@ -23,13 +23,22 @@ internal static class ExtendedXmp
         IReadOnlyList<ReadOnlyMemory<byte>> chunks,
         MetadataReadOptions options,
         List<MetadataWarning> warnings
+    ) => Join(main, chunks, options, warnings, out _);
+
+    // The GUID is of the extension that the main packet names, or null.
+    public static XmpPacket? Join(
+        ReadOnlySpan<byte> main,
+        IReadOnlyList<ReadOnlyMemory<byte>> chunks,
+        MetadataReadOptions options,
+        List<MetadataWarning> warnings,
+        out string? guid
     )
     {
         ArgumentNullException.ThrowIfNull(chunks);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(warnings);
         var packet = XmpReader.Read(main, options, warnings, CancellationToken.None);
-        string? guid = packet?.Get(XmpNoteNs, HasExtendedXmp)?.Value;
+        guid = packet?.Get(XmpNoteNs, HasExtendedXmp)?.Value;
         if (packet is null || guid is null)
         {
             return packet;
@@ -120,6 +129,9 @@ internal static class ExtendedXmp
 
     // The chunks of the named extension, checked to share one full length and to cover it exactly once; chunks of
     // another GUID belong to no packet here and are ignored.
+    public static bool BelongsTo(ReadOnlySpan<byte> chunk, string? guid) =>
+        chunk.Length >= ChunkHeader && Encoding.ASCII.GetString(chunk[..32]).Equals(guid, StringComparison.OrdinalIgnoreCase);
+
     private static byte[] Assemble(string guid, IReadOnlyList<ReadOnlyMemory<byte>> chunks, MetadataLimits limits)
     {
         var mine = new List<(uint Offset, ReadOnlyMemory<byte> Data)>();
@@ -132,7 +144,7 @@ internal static class ExtendedXmp
                 throw new MalformedFileException($"An extended XMP chunk holds {span.Length} bytes, less than its header.");
             }
 
-            if (!Encoding.ASCII.GetString(span[..32]).Equals(guid, StringComparison.OrdinalIgnoreCase))
+            if (!BelongsTo(span, guid))
             {
                 continue;
             }

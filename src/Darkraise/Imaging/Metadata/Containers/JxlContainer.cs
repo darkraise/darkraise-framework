@@ -82,8 +82,7 @@ internal sealed class JxlContainer : IMetadataContainer
         var state = (JxlScan)scan.State!;
         var source = scan.Source;
         JxlBox? codestream = state.Boxes.Where(IsCodestream).Select(b => (JxlBox?)b).FirstOrDefault();
-        // Of several boxes of one kind the last is the one read.
-        HashSet<long> read = [.. scan.Blocks.GroupBy(block => block.Kind).Select(blocks => blocks.Last().Offset)];
+        HashSet<long> read = scan.ReadOffsets();
         Refuse(source, state, codestream, edit, read);
 
         MakerNoteOutcome? outcome = null;
