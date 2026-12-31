@@ -1,4 +1,6 @@
+using System.Runtime.Versioning;
 using System.Security.AccessControl;
+using Microsoft.Win32.SafeHandles;
 
 namespace Darkraise.IO;
 
@@ -15,7 +17,8 @@ internal static class FileReplacement
 
     /// <summary>
     /// Writes a file, or replaces it. A link stays one, and leads to the new file. Who may use a file that is replaced stays:
-    /// its access list on Windows, its mode elsewhere, where the group and any access list are those of a new file.
+    /// its access list on Windows, its mode elsewhere, where the group and any access list are those of a new file. Where the
+    /// system refuses to set a mode, the new file is its owner's alone, or has the one mode that a mounted share gives to all.
     /// </summary>
     /// <param name="path">The path of the file.</param>
     /// <param name="write">Writes what is in it. When it throws, a file has not changed.</param>
@@ -153,7 +156,7 @@ internal static class FileReplacement
         );
         try
         {
-            File.SetUnixFileMode(stream.SafeFileHandle, File.GetUnixFileMode(replaced));
+            CopyMode(File.GetUnixFileMode(replaced), stream.SafeFileHandle);
             return stream;
         }
         catch
@@ -162,5 +165,19 @@ internal static class FileReplacement
             File.Delete(temporary);
             throw;
         }
+    }
+
+    // Such as a mounted share, which gives every file one mode and refuses to change it. Where a file system has modes, a
+    // refusal leaves the file to its owner alone.
+    [UnsupportedOSPlatform("windows")]
+    internal static void CopyMode(UnixFileMode mode, SafeFileHandle file)
+    {
+        if (File.GetUnixFileMode(file) == mode)
+            return;
+        try
+        {
+            File.SetUnixFileMode(file, mode);
+        }
+        catch (Exception exception) when (exception is UnauthorizedAccessException or IOException) { }
     }
 }

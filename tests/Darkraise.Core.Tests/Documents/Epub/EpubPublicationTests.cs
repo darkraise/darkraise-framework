@@ -684,6 +684,12 @@ public sealed class EpubPublicationTests
         using EpubPackage package = EpubPackage.Open(new MemoryStream(written), false);
         Assert.Equal("a {}", package.ReadText("EPUB/my%2520style.css"));
         Assert.Equal("b {}", package.ReadText("EPUB/my%20style.css"));
+        EpubPackageItem[] items = [.. package.Manifest.Where(item => item.ContentType == EpubContentType.Css)];
+        Assert.Equal(["EPUB/my%20style.css", "EPUB/my style.css"], items.Select(item => item.AbsolutePath));
+        Assert.Equal(["a {}", "b {}"], items.Select(package.ReadText));
+        Assert.Equal("a {}"u8.ToArray(), package.ReadItem(items[0]));
+        using Stream opened = package.OpenItem(items[1]);
+        Assert.Equal('b', opened.ReadByte());
     }
 
     // Older books have such names, which are not right.

@@ -3,6 +3,7 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Effects;
+using Darkraise.Imaging.Formats.Hardening;
 using Darkraise.Imaging.Kernels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Text;
@@ -348,6 +349,13 @@ internal static class ProfileCommandRules
             throw new ColorManagementException(
                 $"'{ProfileText.Printable(profile.Description)}' converts through lookup tables; only matrix RGB profiles can be "
                     + "assigned to a document."
+            );
+        }
+        if (profile.IccBytes.Length > FormatCaps.IccBytes)
+        {
+            throw new ColorManagementException(
+                $"'{ProfileText.Printable(profile.Description)}' has {profile.IccBytes.Length} bytes, over the "
+                    + $"{FormatCaps.IccBytes}-byte cap of a saved document."
             );
         }
     }

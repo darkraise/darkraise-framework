@@ -3,6 +3,7 @@ using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using Darkraise.IO;
+using Microsoft.Win32.SafeHandles;
 
 namespace Darkraise.Tests.IO;
 
@@ -73,6 +74,26 @@ public sealed class FileReplacementTests : IDisposable
         Assert.Equal("new", File.ReadAllText(target));
         if (isThere && !OperatingSystem.IsWindows())
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(target));
+    }
+
+    // Linux refuses it for the files of /proc, whoever asks, as it does for those of some mounted shares.
+    [Fact]
+    public void A_mode_that_cannot_be_set_is_no_failure()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            Assert.Skip("Only Linux has such files.");
+            return;
+        }
+
+        const UnixFileMode Mode = UnixFileMode.UserRead;
+        using SafeFileHandle file = File.OpenHandle("/proc/self/comm", access: FileAccess.ReadWrite, share: FileShare.ReadWrite);
+        UnixFileMode before = File.GetUnixFileMode(file);
+        Assert.NotEqual(Mode, before);
+
+        FileReplacement.CopyMode(Mode, file);
+
+        Assert.Equal(before, File.GetUnixFileMode(file));
     }
 
     [Fact]

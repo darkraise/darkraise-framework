@@ -36,7 +36,8 @@ public sealed class DfpManifestCapTests
 
     private static TextStyle Style() => new() { FontFamily = "Segoe UI", SizePt = 12 };
 
-    // Saves a document, adds `layer` to it, and expects the next save to name the cap and to leave the file alone.
+    // Expects a command to refuse `layer`, and a save over a file to name the cap and to leave the file alone when a document
+    // has it all the same.
     private static async Task AssertSaveRefused(LayerNode layer)
     {
         string dfp = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.dfp");
@@ -47,10 +48,23 @@ public sealed class DfpManifestCapTests
             await engine.Documents.SaveAsync(doc, dfp, ct: Ct);
             byte[] before = await File.ReadAllBytesAsync(dfp, Ct);
             var added = await doc.ExecuteAsync(new AddLayerCommand(layer, LayerInsertion.AboveTop), null, Ct);
-            Assert.True(added.Succeeded, added.Failure?.Message);
+            Assert.False(added.Succeeded);
+            Assert.Contains("cap", added.Failure!.Message, StringComparison.OrdinalIgnoreCase);
+            var size = new SizeI(16, 16);
+            var other = await engine.Documents.AdoptAsync(
+                DocumentRevision.CreateInitial(
+                    new RevisionId(0),
+                    size,
+                    72,
+                    ColorDepth.Bpc8,
+                    ColorProfileId.SRgb,
+                    GroupLayer.NewRoot(size).WithChildren([layer])
+                ),
+                null
+            );
 
             var ex = await Assert.ThrowsAsync<SaveRefusedException>(async () =>
-                await engine.Documents.SaveAsync(doc, dfp, ct: Ct)
+                await engine.Documents.SaveAsync(other, dfp, ct: Ct)
             );
 
             Assert.Contains("cap", ex.Message, StringComparison.OrdinalIgnoreCase);
@@ -267,7 +281,7 @@ public sealed class DfpManifestCapTests
             }
         );
 
-    internal static void MutateManifest(string dfp, Action<JsonNode> mutate)
+    internal static void MutateManifest(string dfp, Action<JsonNode> mutate, Func<string, string>? rewrite = null)
     {
         using var zip = ZipFile.Open(dfp, ZipArchiveMode.Update);
         var entry = zip.GetEntry("manifest.json")!;
@@ -279,6 +293,7 @@ public sealed class DfpManifestCapTests
 
         entry.Delete();
         using var write = zip.CreateEntry("manifest.json").Open();
-        write.Write(Encoding.UTF8.GetBytes(manifest.ToJsonString()));
+        string json = manifest.ToJsonString();
+        write.Write(Encoding.UTF8.GetBytes(rewrite?.Invoke(json) ?? json));
     }
 }

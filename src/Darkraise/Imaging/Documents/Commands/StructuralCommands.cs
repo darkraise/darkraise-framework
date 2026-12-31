@@ -242,7 +242,7 @@ public sealed class DuplicateLayersCommand(ImmutableArray<LayerId> ids) : Docume
         var common = node.Common with
         {
             Id = ctx.NewLayerId(),
-            Name = isTop ? node.Name + " copy" : node.Name,
+            Name = isTop ? DocumentLimits.CopyName(node.Name) : node.Name,
             ContentVersion = ctx.NextContentVersion(),
         };
         if (node is not GroupLayer g)
