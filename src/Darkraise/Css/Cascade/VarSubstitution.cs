@@ -355,7 +355,7 @@ internal sealed class VarResolver(
         _states[name] = State.Done;
         if (_cyclic.Contains(name))
             value = null;
-        if (registration is not null && (value is null || !registration.Accepts(value.Values)))
+        if (registration is not null && (value is null || !registration.Accepts(value.Values, budget.Meter)))
             value = _inherited.GetValueOrDefault(name);
         if (value is not null)
             _resolved[name] = value;

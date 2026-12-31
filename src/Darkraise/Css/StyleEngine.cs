@@ -1204,9 +1204,14 @@ public sealed partial class StyleEngine : IDisposable
     // A side of an svg is a CSS length, or a number of pixels.
     private static string SvgSide(string property, string? value)
     {
-        if (value is null || value.AsSpan().IndexOfAny(";{}!\\") >= 0)
+        if (value is null)
             return "";
         value = value.Trim(' ', '\t', '\n', '\f', '\r');
+        // Nothing in it may reach the declarations behind it.
+        if (value.AsSpan().IndexOfAny(";{}!\\\"'") >= 0 || value.Count(c => c == '(') > value.Count(c => c == ')'))
+            return $"{property}: 100%;";
+        if (value.LastIndexOf("/*", StringComparison.Ordinal) > value.LastIndexOf("*/", StringComparison.Ordinal))
+            value += "*/";
         bool isNumber = double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double number);
         // What is no length is as if it were not there: then a side is the whole of the room (SVG 2 §8.2, as Chrome has it).
         return !isNumber ? $"{property}: 100%; {property}: {value};"
@@ -1840,7 +1845,7 @@ public sealed partial class StyleEngine : IDisposable
 
     // Style sharing: elements under the same parent style that match the same rules, with no style attribute and the same
     // presentational hints, get one computed style, and so do the pseudo-elements of elements that share one.
-    private readonly struct ShareKey(
+    internal readonly struct ShareKey(
         ComputedStyle parent,
         CascadeRule[] rules,
         CssPseudoElement pseudo,
@@ -1868,6 +1873,7 @@ public sealed partial class StyleEngine : IDisposable
             var hash = new HashCode();
             hash.Add(RuntimeHelpers.GetHashCode(_parent));
             hash.Add((int)_pseudo);
+            hash.Add(_hints is null ? 0 : RuntimeHelpers.GetHashCode(_hints));
             foreach (CascadeRule rule in _rules)
                 hash.Add(RuntimeHelpers.GetHashCode(rule));
             return hash.ToHashCode();

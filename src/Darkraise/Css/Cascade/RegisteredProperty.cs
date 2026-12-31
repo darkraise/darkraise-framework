@@ -1,3 +1,4 @@
+using Darkraise.Css.Selectors;
 using Darkraise.Css.Syntax;
 using Darkraise.Css.Values;
 
@@ -95,7 +96,7 @@ internal sealed class RegisteredProperty
         if (ReadSyntax(syntax) is not { } components || initial is null)
             return null;
         var property = new RegisteredProperty(name.Value, components, inherits.Value, initial);
-        return property.Accepts(initial.Values) && !DependsOnElement(initial.Values) ? property : null;
+        return property.Accepts(initial.Values, meter: null) && !DependsOnElement(initial.Values) ? property : null;
     }
 
     private static Component[]? ReadSyntax(string syntax)
@@ -125,13 +126,16 @@ internal sealed class RegisteredProperty
         return components;
     }
 
-    internal bool Accepts(IReadOnlyList<CssComponentValue> values)
+    internal bool Accepts(IReadOnlyList<CssComponentValue> values, ISelectorMeter? meter)
     {
         if (_syntax is null)
             return true;
         foreach (Component component in _syntax)
+        {
+            meter?.Step(1 + values.Count / 4);
             if (Fits(component, values))
                 return true;
+        }
         return false;
     }
 
