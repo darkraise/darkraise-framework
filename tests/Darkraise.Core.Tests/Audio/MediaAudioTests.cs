@@ -43,6 +43,36 @@ public sealed class MediaAudioTests
         }
     }
 
+    [Theory]
+    [InlineData(MediaFormat.Matroska)]
+    [InlineData(MediaFormat.Ogg)]
+    [InlineData(MediaFormat.MpegTs)]
+    public void What_an_encoder_adds_at_the_end_of_Opus_is_not_heard(MediaFormat format)
+    {
+        const int Frames = 48_100;
+        AudioPacketEncoder encoder = AudioPacketEncoder.Create(new OpusEncoderOptions(), 48_000, 1);
+        encoder.Write(new float[Frames]);
+        encoder.Finish();
+        using var file = new MemoryStream();
+        using (MediaWriter writer = MediaWriter.Create(file, format))
+        {
+            writer.AddTrack(encoder.Track);
+            while (encoder.TryTake(out MediaPacket packet))
+                writer.Write(packet);
+            writer.Finish();
+        }
+
+        Assert.Equal(Frames, FramesOf(file.ToArray()));
+        // Copied once more, the end stays where it is.
+        Assert.Equal(Frames, FramesOf(Copy(file.ToArray(), format)));
+
+        static int FramesOf(byte[] file)
+        {
+            using AudioStream stream = new MediaAudioDecoder().Open(ByteSource.FromMemory(file), AudioDecodeOptions.Default);
+            return ReadAll(stream).Length;
+        }
+    }
+
     [Fact]
     public void Files_behind_each_other_are_one_sound()
     {
