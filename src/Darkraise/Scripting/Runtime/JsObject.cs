@@ -659,7 +659,8 @@ internal class JsObject : HeapItem
     // be set again.
     public bool TryAssignFrom(JsObject source)
     {
-        if (source._layout is not { } layout || GetType() != typeof(JsObject))
+        // Symbols come after all strings, whichever was there first.
+        if (source._layout is not { HasSymbols: false } layout || GetType() != typeof(JsObject))
             return false;
         Heap.Step(layout.Count);
         for (int i = 0; i < layout.Count; i++)

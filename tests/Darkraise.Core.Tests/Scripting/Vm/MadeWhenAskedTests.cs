@@ -41,6 +41,10 @@ public sealed class MadeWhenAskedTests
         "let log = ''; class C { set y(v) { log += v; } } const b = Object.assign(new C(), { x: 1, y: 2, z: 3 }); [keys(b), log]",
         "x,z,2"
     )]
+    [InlineData(
+        "const s = Symbol('s'); let log = ''; const b = { set x(v) { log += String(this[s]); } }; Object.assign(b, { [s]: 1, x: 2 }); [log, keys(b)]",
+        "undefined,x,Symbol(s)"
+    )]
     [InlineData("const a = { x: 1, y: 2 }, b = { set x(v) { delete a.y; } }; Object.assign(b, a); keys(b)", "x")]
     [InlineData(
         "const b = Object.freeze({ x: 0 }); let r; try { Object.assign(b, { x: 1 }) } catch (e) { r = e.name }; r + b.x",
