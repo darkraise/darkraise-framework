@@ -166,6 +166,9 @@ internal sealed class GivenNetwork : IPageNetwork
 
     internal List<string> Asked { get; } = [];
 
+    // Addresses that answer once the test gives the answer.
+    internal Dictionary<string, TaskCompletionSource<NetworkResponse>> Held { get; } = [];
+
     internal void Page(string address, string html) =>
         Answers[address] = () =>
             new NetworkResponse(address, 200, new MemoryStream(Encoding.UTF8.GetBytes(html))) { MediaType = "text/html" };
@@ -184,6 +187,8 @@ internal sealed class GivenNetwork : IPageNetwork
     public Task<NetworkResponse> SendAsync(NetworkRequest request, CancellationToken cancellationToken = default)
     {
         Asked.Add(request.Address);
+        if (Held.TryGetValue(request.Address, out TaskCompletionSource<NetworkResponse>? held))
+            return held.Task.WaitAsync(cancellationToken);
         return Task.FromResult(
             Answers.TryGetValue(request.Address, out Func<NetworkResponse>? answer)
                 ? answer()

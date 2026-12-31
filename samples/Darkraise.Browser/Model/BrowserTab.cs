@@ -16,6 +16,9 @@ public sealed class BrowserTab
 
         public bool HasStopped { get; init; }
 
+        // The page is shown and its files are still on their way.
+        public bool IsArriving { get; init; }
+
         // Where to go when the address, asked for again, does not answer either.
         public string? Fallback { get; init; }
     }
@@ -157,7 +160,10 @@ public sealed class BrowserTab
     /// <summary>Gets the page's own icon as it came, an image file that is not trusted; null without one.</summary>
     public ReadOnlyMemory<byte>? SiteIcon => _place.Icon;
 
-    /// <summary>Gets how far the load is, from 0 to 1 and never less than before in one load; null while nothing loads.</summary>
+    /// <summary>
+    /// Gets how far the load is, from 0 to 1 and never less than before in one load, which goes on until the files of the page
+    /// shown are there; null while nothing loads.
+    /// </summary>
     public double? Progress { get; private set; }
 
     /// <summary>Gets what stands in place of the page; null unless <see cref="Area"/> is <see cref="TabArea.Error"/>.</summary>
@@ -177,8 +183,8 @@ public sealed class BrowserTab
     /// <summary>Gets whether Reload is on. It is one button with Stop, which is on while the tab loads.</summary>
     public bool CanReload => State is not (TabState.Empty or TabState.Loading);
 
-    /// <summary>Gets whether Stop is on.</summary>
-    public bool CanStop => State == TabState.Loading;
+    /// <summary>Gets whether Stop is on: the tab loads, or the page shown still reads its files.</summary>
+    public bool CanStop => State == TabState.Loading || _place.IsArriving;
 
     /// <summary>The user goes somewhere by the address bar or the search box.</summary>
     /// <param name="target">Where to.</param>
@@ -212,7 +218,7 @@ public sealed class BrowserTab
     /// <param name="progress">How far it is.</param>
     public void ShowProgress(WebLoadProgress progress)
     {
-        if (IsClosed || _asked is null)
+        if (IsClosed || !CanStop)
             return;
         double share = progress.Stage switch
         {
@@ -233,12 +239,21 @@ public sealed class BrowserTab
     /// <summary>A page is there (<c>WebView.Loaded</c>).</summary>
     /// <param name="address">Its final address.</param>
     /// <param name="title">Its title, which may be empty.</param>
-    public void ShowLoaded(string address, string title)
+    /// <param name="isArriving">Whether its files are still on their way, until <see cref="ShowComplete"/>.</param>
+    public void ShowLoaded(string address, string title, bool isArriving = false)
     {
         ArgumentNullException.ThrowIfNull(address);
         ArgumentNullException.ThrowIfNull(title);
         if (!IsClosed)
-            Arrive(new Place(TabState.Loaded, address, DisplayText.Line(title)));
+            Arrive(new Place(TabState.Loaded, address, DisplayText.Line(title)) { IsArriving = isArriving });
+    }
+
+    /// <summary>The files of the page shown are there, or have failed (<c>WebView.Completed</c>).</summary>
+    public void ShowComplete()
+    {
+        if (_asked is null)
+            Progress = null;
+        ChangePage(page => page with { IsArriving = false });
     }
 
     /// <summary>The address gave no page (<c>WebView.LoadFailed</c> without <c>KeepsPage</c>).</summary>
@@ -402,8 +417,9 @@ public sealed class BrowserTab
     private void Arrive(Place place)
     {
         // A draft belongs to a load that a page began, and outlives it.
+        double? progress = place.IsArriving ? Progress : null;
         EndLoad();
-        (_place, _left) = (place, null);
+        (_place, _left, Progress) = (place, null, progress);
         RaiseChanged();
     }
 

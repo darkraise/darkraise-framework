@@ -216,6 +216,32 @@ public sealed class BrowserViewTests : IDisposable
         Assert.False(View.Address.Suggestions.IsOpen);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_page_that_still_reads_its_files_is_shown_and_can_be_stopped(bool stops)
+    {
+        const string Picture = "https://a.example/slow.png";
+        const string Icon = "https://a.example/icon.png";
+        _browser.Network.Held[Picture] = new TaskCompletionSource<NetworkResponse>();
+        _browser.Network.Page(A, $"<title>Page A</title><link rel=icon href={Icon}><p>Text<img src={Picture}>");
+        _browser.Go(A);
+        Assert.Equal((TabState.Loaded, "Page A"), (_browser.Active.Tab.State, View.Tabs.Strip.Tabs[0].Header));
+        Assert.True(View.Tabs.Strip.Tabs[0].IsBusy && View.Area.Progress.Visible && _browser.Active.View!.IsBusy);
+        Assert.Equal("Stop", View.ReloadButton.AutomationName);
+        Assert.DoesNotContain(Icon, _browser.Network.Asked);
+
+        if (stops)
+            Assert.True(_browser.Press(Escape));
+        else
+            _browser.Network.Held[Picture].SetResult(new NetworkResponse(Picture, 404, Stream.Null));
+        _browser.Until(() => !_browser.Active.Tab.CanStop);
+        Assert.Equal((TabState.Loaded, null), (_browser.Active.Tab.State, _browser.Active.Tab.Progress));
+        Assert.False(View.Tabs.Strip.Tabs[0].IsBusy || View.Area.Progress.Visible);
+        Assert.Equal("Reload", View.ReloadButton.AutomationName);
+        Assert.Contains(Icon, _browser.Network.Asked);
+    }
+
     [Fact]
     public void A_title_that_a_page_makes_up_is_one_plain_line()
     {

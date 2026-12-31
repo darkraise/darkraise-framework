@@ -107,7 +107,7 @@ internal sealed class TabPage : IDisposable
     /// <summary>The user goes to the address that the address bar shows, as it is.</summary>
     public void GoAgain()
     {
-        if (Tab.CanStop || Tab.Address.Length == 0)
+        if (Tab.State == TabState.Loading || Tab.Address.Length == 0)
             return;
         LeaveInner();
         if (Tab.CanReload)
@@ -270,6 +270,7 @@ internal sealed class TabPage : IDisposable
         view.AutomationName = "Page";
         view.MessageCaption = () => IsSeen ? $"Message from {SiteOf(view, orElse: "this page")}" : null;
         view.Loaded += (_, _) => OnLoaded(view);
+        view.Completed += (_, _) => OnCompleted(view);
         view.LoadFailed += (_, e) => OnFailed(e);
         view.ProgressChanged += (_, _) => OnProgress(view);
         view.HistoryChanged += (_, _) => Tab.ShowHistory(view.Address, view.CanGoBack, view.CanGoForward);
@@ -329,7 +330,7 @@ internal sealed class TabPage : IDisposable
         if (IsOfPageBelow)
             return;
         string address = view.Address ?? view.Source ?? "";
-        Tab.ShowLoaded(address, view.Title);
+        Tab.ShowLoaded(address, view.Title, !view.IsComplete);
         ShowReport(view);
         ShowZoom(view);
         if (view.Source is { } path)
@@ -338,8 +339,19 @@ internal sealed class TabPage : IDisposable
             // A page that goes on by itself has one place in the history, however far it goes.
             _visit = _session.Profile.History.Add(address, view.Title, _isLoadingByItself ? _visit : null);
         _session.SaveCookies();
-        _ = ReadIconAsync(view, address);
         // The report and the zoom came after the tab was told.
+        Changed?.Invoke();
+    }
+
+    // Its files are there: also the scripts that name another icon, and the cookies that came with them.
+    private void OnCompleted(WebView view)
+    {
+        Tab.ShowComplete();
+        if (IsOfPageBelow)
+            return;
+        ShowReport(view);
+        _session.SaveCookies();
+        _ = ReadIconAsync(view, view.Address ?? view.Source ?? "");
         Changed?.Invoke();
     }
 

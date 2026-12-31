@@ -45,6 +45,8 @@ on it for the list of pages.
 Everything is in `%LOCALAPPDATA%\Darkraise\Browser`, on this computer alone: settings with the zoom of sites, bookmarks, 90 days of
 history, the lists of downloads and recent files, the open tabs, and the cookies that sites want kept, encrypted for the user.
 
+- A page is shown before all its files are there. Until they are, the tab and the progress line show that it loads and Stop ends
+  the rest; the page can be used, and reloaded with the keys. Its icon is read at the end.
 - The tabs from last time open again when the setting says so, and each loads once it is shown. After a crash the browser asks
   first, and asks again at the next start until you answer. Ctrl+Shift+T brings them back in any case.
 - A page that goes on to another one by itself has one place in the history, that of the last one.
