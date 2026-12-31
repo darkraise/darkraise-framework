@@ -168,7 +168,7 @@ internal sealed class InteractionsWriter(ChatRequest request, string model)
                                 ["type"] = "function_call",
                                 ["id"] = ids[call++],
                                 ["name"] = name,
-                                ["arguments"] = WriteArguments(arguments),
+                                ["arguments"] = JsonBody.ToArguments(arguments),
                             }
                     );
                     break;
@@ -259,21 +259,6 @@ internal sealed class InteractionsWriter(ChatRequest request, string model)
         else
             written["data"] = JsonBody.ToBase64(file.Data);
         return written;
-    }
-
-    // The provider takes nothing but an object, and a model may have written anything.
-    private static JsonNode? WriteArguments(string arguments)
-    {
-        if (string.IsNullOrWhiteSpace(arguments))
-            return new JsonObject();
-        try
-        {
-            var read = JsonText.Parse(arguments);
-            if (read.ValueKind == JsonValueKind.Object)
-                return JsonBody.ToNode(read);
-        }
-        catch (JsonException) { }
-        return new JsonObject { ["INVALID_JSON"] = arguments };
     }
 
     private void Warn(string warning)

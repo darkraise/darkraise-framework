@@ -149,7 +149,7 @@ internal sealed class OllamaRequestWriter(ChatRequest request)
         new()
         {
             ["id"] = id,
-            ["function"] = new JsonObject { ["name"] = call.Name, ["arguments"] = WriteArguments(call.Arguments) },
+            ["function"] = new JsonObject { ["name"] = call.Name, ["arguments"] = JsonBody.ToArguments(call.Arguments) },
         };
 
     private JsonObject WriteResultOf(ToolResultPart result, string? id)
@@ -220,21 +220,6 @@ internal sealed class OllamaRequestWriter(ChatRequest request)
         if (file.FileName is not null)
             Warn("The name of a picture is not sent, because the Ollama API has no place for it.");
         images.Add(JsonBody.ToBase64(file.Data));
-    }
-
-    // The server takes nothing but an object. What a model wrote instead is wrapped, so that it still reads what it did.
-    private static JsonNode? WriteArguments(string arguments)
-    {
-        if (string.IsNullOrWhiteSpace(arguments))
-            return new JsonObject();
-        try
-        {
-            var read = JsonText.Parse(arguments);
-            if (read.ValueKind == JsonValueKind.Object)
-                return JsonBody.ToNode(read);
-        }
-        catch (JsonException) { }
-        return new JsonObject { ["INVALID_JSON"] = arguments };
     }
 
     private void Warn(string warning)

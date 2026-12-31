@@ -9,6 +9,18 @@ namespace Darkraise.Tests.Llm.Http;
 public sealed class JsonBodyTests
 {
     [Theory]
+    [InlineData("", "{}")]
+    [InlineData(" \n", "{}")]
+    [InlineData("""{"a":1}""", """{"a":1}""")]
+    [InlineData("[1]", """{"INVALID_JSON":"[1]"}""")]
+    [InlineData("null", """{"INVALID_JSON":"null"}""")]
+    [InlineData("""{"a":""", """{"INVALID_JSON":"{\"a\":"}""")]
+    public void Arguments_are_always_an_object(string arguments, string expected)
+    {
+        Assert.Equal(expected, JsonBody.ToText(JsonBody.ToArguments(arguments)));
+    }
+
+    [Theory]
     [InlineData("""{"b":2}""", """{"a":{"x":1,"y":[1,null]},"b":2}""")]
     [InlineData("""{"a":{"x":null,"z":{"q":true}}}""", """{"a":{"y":[1,null],"z":{"q":true}}}""")]
     [InlineData("""{"a":{"y":[2]}}""", """{"a":{"x":1,"y":[2]}}""")]

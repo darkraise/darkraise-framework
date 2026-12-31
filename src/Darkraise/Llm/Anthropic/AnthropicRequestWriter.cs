@@ -196,7 +196,7 @@ internal sealed class AnthropicRequestWriter(ChatRequest request, string model)
                     ["type"] = "tool_use",
                     ["id"] = ids[links++],
                     ["name"] = call.Name,
-                    ["input"] = WriteInput(call.Arguments),
+                    ["input"] = JsonBody.ToArguments(call.Arguments),
                 },
                 ToolResultPart result => WriteResultOf(result, ids[links++]),
                 _ => WriteBlock(part),
@@ -303,21 +303,6 @@ internal sealed class AnthropicRequestWriter(ChatRequest request, string model)
         {
             return null;
         }
-    }
-
-    // The provider takes nothing but an object. What a model wrote instead is wrapped as its documentation wraps it for a result.
-    private static JsonNode? WriteInput(string arguments)
-    {
-        if (string.IsNullOrWhiteSpace(arguments))
-            return new JsonObject();
-        try
-        {
-            var input = JsonText.Parse(arguments);
-            if (input.ValueKind == JsonValueKind.Object)
-                return JsonBody.ToNode(input);
-        }
-        catch (JsonException) { }
-        return new JsonObject { ["INVALID_JSON"] = arguments };
     }
 
     private void AddSampling(JsonObject body, bool takesSampling, string name, string option, JsonNode? value)

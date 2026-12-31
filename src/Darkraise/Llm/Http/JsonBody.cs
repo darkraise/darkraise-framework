@@ -43,6 +43,25 @@ internal static class JsonBody
             _ => JsonValue.Create(element),
         };
 
+    /// <summary>
+    /// Makes the object that most providers take as the arguments of a call. What a model wrote instead is wrapped as Anthropic's
+    /// documentation wraps it, so that the model still reads what it did.
+    /// </summary>
+    /// <param name="arguments">What a model wrote.</param>
+    internal static JsonObject ToArguments(string arguments)
+    {
+        if (string.IsNullOrWhiteSpace(arguments))
+            return [];
+        try
+        {
+            var read = JsonText.Parse(arguments);
+            if (read.ValueKind == JsonValueKind.Object)
+                return JsonObject.Create(read)!;
+        }
+        catch (JsonException) { }
+        return new JsonObject { ["INVALID_JSON"] = arguments };
+    }
+
     /// <summary>Makes the base64 text of a file. The bytes are encoded only when the body is written.</summary>
     internal static JsonNode ToBase64(ReadOnlyMemory<byte> data) =>
         JsonValue.Create(data, LlmJsonContext.Default.ReadOnlyMemoryByte)!;
