@@ -186,7 +186,7 @@ public sealed partial class WebPage
             }
             act.HasAskedToResend = true;
         }
-        return _host.ConfirmResend(address) && !_disposed;
+        return Ask(() => _host.ConfirmResend(address)) && !_disposed;
     }
 
     private async Task AskAsync(IPageNetwork network, NetworkRequest request, string? downloadName, Load load, ArrivalCount count)

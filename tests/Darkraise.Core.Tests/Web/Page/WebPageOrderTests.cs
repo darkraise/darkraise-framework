@@ -112,6 +112,40 @@ public sealed class WebPageOrderTests
         Assert.Equal(log == "asked" ? Site + "a" : Site + "b", page.View.Address);
     }
 
+    // The box runs the window's messages, and with them the page and the browser around it.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Nobody_is_asked_while_the_question_is_open(bool mayLeave)
+    {
+        FakeNetwork network = new FakeNetwork().Html(Site + "b", "<p>b").Html(Site + "c", "<p>c");
+        using NetworkPage page = Open(network, Asking);
+        page.Host.AllowsLeaving = mayLeave;
+        page.Run("dirty = true");
+        WebInteraction.Click(page.View, (5, 5));
+        var inner = new List<Task<WebLoadResult>>();
+        page.Host.QuestionShown = () =>
+        {
+            page.Host.QuestionShown = null;
+            for (int i = 0; i < 3; i++)
+                inner.Add(page.View.LoadAsync(new WebNavigation { Address = Site + "c" }));
+            page.Run("location.href = '/c'");
+            page.Settle();
+            inner.Add(page.View.LoadAsync(page.Next));
+        };
+
+        Task<WebLoadResult> load = page.View.LoadAsync(new WebNavigation { Address = Site + "b" });
+        page.Settle();
+
+        Assert.Equal(1, page.Host.LeavingQuestions);
+        Assert.Equal([true, true, true, true], inner.Select(one => one.IsCanceled));
+        Assert.Equal((!mayLeave, mayLeave ? Site + "b" : Site + "a"), (load.IsCanceled, page.View.Address));
+
+        // It is over: whoever goes now is asked again.
+        page.Host.AllowsLeaving = true;
+        page.Load(new WebNavigation { Address = Site + "a" });
+    }
+
     [Fact]
     public void A_page_has_its_user_asked_once_for_each_act()
     {
