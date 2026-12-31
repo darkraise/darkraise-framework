@@ -2,7 +2,7 @@
 
 The JavaScript engine of the webview renderer (`docs/dforge/plans/2026-12-17-webview.md`, D9 and D10). It references
 only the BCL and `Darkraise.Text.Unicode`, itself BCL only. The language is ECMAScript 2020 for classic scripts and
-modules, with import attributes, `await` at a module's top level, logical assignment (`??=`, `||=`, `&&=`), numeric separators, class fields, private names and static blocks, and without
+modules, with import attributes, `await` at a module's top level, logical assignment (`??=`, `||=`, `&&=`), numeric separators, `BigInt`, class fields, private names and static blocks, and without
 `with`, `eval` or the rest of the syntax after ES2020; such syntax is a
 `SyntaxError` naming what is not supported.
 
@@ -95,7 +95,7 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   while its `next` is the built-in one.
 - Built-ins: `Object`, `Function`, `Array`, `String`, `Number`, `Boolean`, `Math`, `JSON`, `Symbol`, `Map`, `Set`,
   `WeakMap`, `WeakSet`, `WeakRef` (which keeps its target), `FinalizationRegistry` (which never calls back), `Reflect`, `Proxy`,
-  `Promise`, `Date`, `RegExp`, `Intl` (`NumberFormat`, `DateTimeFormat`, `PluralRules`, `RelativeTimeFormat`, `ListFormat` and
+  `Promise`, `Date`, `RegExp`, `BigInt`, `Intl` (`NumberFormat`, `DateTimeFormat`, `PluralRules`, `RelativeTimeFormat`, `ListFormat` and
   `Collator`), the `Error` family with `AggregateError`, `structuredClone`, `parseInt`, `parseFloat`, `isNaN`, `isFinite`, the URI functions,
   `escape`, `unescape`,
   `globalThis`, `NaN`, `Infinity`, `undefined` and `console`. Each has every function of ES2020, and the later ones
@@ -104,7 +104,8 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   (`union`, `intersection` and the others), `Promise.try` and `Promise.withResolvers`. Left out:
   `Symbol.isConcatSpreadable`, `Array.fromAsync`, the HTML methods of
   strings, `RegExp.prototype.compile`, `RegExp.$1` with its kin, `Intl.Locale`, `Intl.DisplayNames`, `Intl.Segmenter`, `Intl.DurationFormat` and
-  `Intl.getCanonicalLocales`. `Function` and `new Function` refuse code from strings. Errors have V8's
+  `Intl.getCanonicalLocales`. `eval`, `Function` and `new Function` refuse code from
+  strings, which plan decision D9 leaves out: libraries that compile templates in the page fail. Errors have V8's
   `stack` (their `toString` and the place they were made) and `Error.captureStackTrace`.
 - Text as V8 gives it, in a process with invariant globalization: number formats round the double's exact value
   (`NumberConversions`, a radix's digits as V8 computes them), `toLocaleString` is en-US, case mapping is full
@@ -114,10 +115,12 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   letters, punctuation and common symbols; other characters by code point), and by the `kn` and `kf` keywords of its
   locale, which is checked and otherwise ignored. It reads both texts only up to their first difference. `node tools/webview/text_tables.mjs`
   writes both tables from Node (`--check` compares).
-- `ArrayBuffer`, `DataView` and the typed arrays from `Int8Array` to `Float64Array` (`JsTypedArray`, `Realm.Buffers.cs`),
-  whose bytes count as memory before they are there. A buffer is never resized, transferred, detached or shared, and there are no
-  arrays of BigInts, because there are no BigInts. A host makes one with `Realm.NewBuffer` and a view on a part of it, a typed array
+- `ArrayBuffer`, `DataView` and the typed arrays from `Int8Array` to `BigUint64Array` (`JsTypedArray`, `Realm.Buffers.cs`),
+  whose bytes count as memory before they are there. A buffer is never resized, transferred, detached or shared. A host makes one with `Realm.NewBuffer` and a view on a part of it, a typed array
   or a `DataView`, with `Realm.NewView`.
+- A `BigInt` is a `JsBigInt` around .NET's `BigInteger`, of at most 2^20 bits (V8 takes 2^30): a larger one is V8's `RangeError`. Its
+  operators run beside the arithmetic of numbers: a node of the tree whose operand is not a number gets it from the interpreter's
+  `Other`. `toLocaleString` only groups its digits, and `Intl.NumberFormat` formats the nearest number.
 - A `Proxy` is a `JsProxy`, or a `JsFunctionProxy` for a target that is called; `ProxyTraps` asks the handler and checks its
   answer against the target. Code that walks a prototype chain by itself has to stop at an object that `IsProxy`, and one that asks
   whether a value is an array uses `IProxy.IsArray`.

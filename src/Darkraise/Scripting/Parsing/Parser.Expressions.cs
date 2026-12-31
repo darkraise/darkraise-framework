@@ -578,7 +578,9 @@ internal sealed partial class Parser
                         _token.Start
                     );
                 Next();
-                return Finish(new NumberLiteral(_previous.Number), start);
+                return _previous.BigInt is { } big
+                    ? Finish(new BigIntLiteral(ParseBigInt(big, _previous.Start)), start)
+                    : Finish(new NumberLiteral(_previous.Number), start);
             case TokenKind.String:
                 if (_token.LegacyOctal && _function.Strict)
                     throw Error("Octal escape sequences are not allowed in strict mode.", _token.Start);
@@ -1024,7 +1026,9 @@ internal sealed partial class Parser
                 if (_token.LegacyOctal && _function.Strict)
                     throw Error("Octal literals are not allowed in strict mode.", _token.Start);
                 Next();
-                return (Finish(new NumberLiteral(_previous.Number), start), false);
+                return _previous.BigInt is { } big
+                    ? (Finish(new StringLiteral(JsBigInt.Text(ParseBigInt(big, _previous.Start))), start), false)
+                    : (Finish(new NumberLiteral(_previous.Number), start), false);
             case TokenKind.LeftBracket:
             {
                 Next();
@@ -1038,4 +1042,9 @@ internal sealed partial class Parser
                 return (Finish(new StringLiteral(name), start), false);
         }
     }
+
+    private System.Numerics.BigInteger ParseBigInt(string text, int start) =>
+        text.Length <= JsBigInt.MaxBits / 4 && JsBigInt.Parse(text) is { } value
+            ? value
+            : throw Error("Maximum BigInt size exceeded", start);
 }

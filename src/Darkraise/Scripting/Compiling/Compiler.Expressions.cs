@@ -36,6 +36,10 @@ internal sealed partial class Compiler
             case NumberLiteral number:
                 EmitNumber(number.Value);
                 return;
+            case BigIntLiteral big:
+                _f.Constants.Add(JsBigInt.From(big.Value));
+                Code.Emit(OpCode.PushConst, 1, _f.Constants.Count - 1);
+                return;
             case StringLiteral text:
                 EmitString(text.Value);
                 return;
@@ -501,7 +505,7 @@ internal sealed partial class Compiler
                     return;
                 }
                 EmitLoad(location, identifier.Binding, identifier.Name);
-                Code.Emit(OpCode.ToNumber, 0);
+                Code.Emit(OpCode.ToNumeric, 0);
                 if (keepOld)
                     Code.Emit(OpCode.Dup, 1);
                 Code.Emit(step, 0);
@@ -515,7 +519,7 @@ internal sealed partial class Compiler
                 CompileReference(member);
                 EmitReferenceCopy(member);
                 EmitMemberLoad(member);
-                Code.Emit(OpCode.ToNumber, 0);
+                Code.Emit(OpCode.ToNumeric, 0);
                 if (keepOld)
                 {
                     Code.Emit(OpCode.Dup, 1);

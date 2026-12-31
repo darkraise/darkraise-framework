@@ -29,6 +29,7 @@ internal sealed partial class Realm
         NumberPrototype = new JsPrimitiveObject(ObjectPrototype, 0);
         BooleanPrototype = new JsPrimitiveObject(ObjectPrototype, false);
         SymbolPrototype = new JsObject(ObjectPrototype);
+        BigIntPrototype = new JsObject(ObjectPrototype);
         IteratorPrototype = new JsObject(ObjectPrototype);
         ArrayIteratorPrototype = new JsObject(IteratorPrototype);
         StringIteratorPrototype = new JsObject(IteratorPrototype);
@@ -67,6 +68,8 @@ internal sealed partial class Realm
 
     public JsObject SymbolPrototype { get; }
 
+    public JsObject BigIntPrototype { get; }
+
     public JsObject GlobalObject { get; }
 
     // What the program the engine runs in keeps here (a page's bindings), and how the heap walk reaches the script
@@ -104,6 +107,7 @@ internal sealed partial class Realm
         tracer.Visit(NumberPrototype);
         tracer.Visit(BooleanPrototype);
         tracer.Visit(SymbolPrototype);
+        tracer.Visit(BigIntPrototype);
         tracer.Visit(IteratorPrototype);
         tracer.Visit(ArrayIteratorPrototype);
         tracer.Visit(StringIteratorPrototype);

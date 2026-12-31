@@ -93,6 +93,8 @@ internal sealed partial class Realm
             {
                 if (value.IsString)
                     Count(Heap.StringBytes(value.StringLength));
+                else if (value.Ref is JsBigInt big)
+                    Count(big.Bytes);
                 return new ClonedData.Slot(value, null);
             }
             if (_nodes.TryGetValue(source, out ClonedData.Node? known))

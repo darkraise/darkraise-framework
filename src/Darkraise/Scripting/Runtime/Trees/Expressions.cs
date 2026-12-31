@@ -378,13 +378,16 @@ internal sealed class ArithmeticExpr<TOperator, TLeft, TRight>(TLeft left, TRigh
     where TLeft : struct, IOperand
     where TRight : struct, IOperand
 {
-    public override bool IsSeen => true;
-
     public override bool GivesNumber => true;
 
-    // Its result always is a number.
-    public override void Eval(Interpreter vm, Frame f, JsValue[] s, out JsValue result) =>
-        JsValue.Write(out result, Number(vm, f, s));
+    public override void Eval(Interpreter vm, Frame f, JsValue[] s, out JsValue result)
+    {
+        double number = Number(vm, f, s);
+        if (vm.IsOther(number))
+            result = vm.TakeOther();
+        else
+            JsValue.Write(out result, number);
+    }
 
     public override double Number(Interpreter vm, Frame f, JsValue[] s)
     {
@@ -413,9 +416,9 @@ internal sealed class ArithmeticExpr<TOperator, TLeft, TRight>(TLeft left, TRigh
     {
         f.Pc = pc;
         int held = vm.HoldConverted(a, b);
-        double number = vm.Arithmetic(TOperator.Code, a, b);
+        vm.Arithmetic(TOperator.Code, a, b, out JsValue result);
         vm.ReleaseTo(held);
-        return number;
+        return vm.NumberOf(result);
     }
 }
 
@@ -621,22 +624,55 @@ internal sealed class ToNumberExpr(Expr operand, int pc) : Expr
     }
 }
 
+/// <summary>A number or a BigInt, and one more or less: ++x, or x++ with a step of 0 for the old value.</summary>
+internal sealed class StepExpr(Expr operand, int step, int pc) : Expr
+{
+    public override bool GivesNumber => true;
+
+    public override void Eval(Interpreter vm, Frame f, JsValue[] s, out JsValue result)
+    {
+        double number = Number(vm, f, s);
+        if (vm.IsOther(number))
+            result = vm.TakeOther();
+        else
+            JsValue.Write(out result, number);
+    }
+
+    public override double Number(Interpreter vm, Frame f, JsValue[] s)
+    {
+        double number = operand.Number(vm, f, s);
+        if (!vm.IsOther(number))
+            return step == 0 ? number : number + step;
+        f.Pc = pc;
+        JsValue numeric = Operations.ToNumeric(vm.Realm, vm.TakeOther());
+        return numeric.Tag == JsTag.Number ? numeric.Number + step
+            : step == 0 ? vm.NumberOf(numeric)
+            : vm.NumberOf(JsBigInt.From(numeric.AsBigInt + step));
+    }
+}
+
 /// <summary>-x or ~x.</summary>
 internal sealed class SignExpr(Expr operand, bool negates, int pc) : Expr
 {
-    public override bool IsSeen => true;
-
     public override bool GivesNumber => true;
 
-    // Its result always is a number.
-    public override void Eval(Interpreter vm, Frame f, JsValue[] s, out JsValue result) =>
-        JsValue.Write(out result, Number(vm, f, s));
+    public override void Eval(Interpreter vm, Frame f, JsValue[] s, out JsValue result)
+    {
+        double number = Number(vm, f, s);
+        if (vm.IsOther(number))
+            result = vm.TakeOther();
+        else
+            JsValue.Write(out result, number);
+    }
 
     public override double Number(Interpreter vm, Frame f, JsValue[] s)
     {
         double number = operand.Number(vm, f, s);
         if (vm.IsOther(number))
-            number = vm.ConvertOther(f, pc);
+        {
+            f.Pc = pc;
+            return vm.NumberOf(Operations.Sign(Operations.ToNumeric(vm.Realm, vm.TakeOther()), negates));
+        }
         return negates ? -number : ~Operations.ToInt32(number);
     }
 }

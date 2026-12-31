@@ -163,7 +163,10 @@ internal sealed partial class Realm
         public bool Property(JsObject holder, string key)
         {
             JsValue value = holder.Get(key);
-            if (value.IsObject && Operations.GetValue(realm, value, "toJSON").ObjectOrNull is JsFunction toJson)
+            if (
+                (value.IsObject || value.Tag == JsTag.BigInt)
+                && Operations.GetValue(realm, value, "toJSON").ObjectOrNull is JsFunction toJson
+            )
                 value = toJson.Call(value, [key]);
             if (replacer is not null)
                 value = replacer.Call(holder.AsValue(), [key, value]);
@@ -173,7 +176,7 @@ internal sealed partial class Realm
                 {
                     JsTag.Number => Operations.ToNumber(realm, value),
                     JsTag.String => Operations.ToString(realm, value),
-                    JsTag.Boolean => wrapper.Primitive,
+                    JsTag.Boolean or JsTag.BigInt => wrapper.Primitive,
                     _ => value,
                 };
             }
@@ -191,6 +194,8 @@ internal sealed partial class Realm
                 case JsTag.Number:
                     Append(double.IsFinite(value.Number) ? NumberFormatter.ToString(value.Number) : "null");
                     return true;
+                case JsTag.BigInt:
+                    throw JsException.Type("Do not know how to serialize a BigInt");
                 case JsTag.Object when !value.AsObject.IsCallable:
                     Container(value.AsObject, key);
                     return true;

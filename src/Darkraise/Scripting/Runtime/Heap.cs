@@ -219,6 +219,10 @@ internal sealed class HeapTracer(int mark)
             case JsSymbol symbol:
                 VisitReference(symbol.Description);
                 return;
+            case JsBigInt big:
+                if (FirstVisit(big))
+                    _bytes += big.Bytes;
+                return;
             case HeapItem item:
                 Visit(item);
                 return;

@@ -325,6 +325,12 @@ internal sealed class BlockBuilder(FunctionTree tree, FunctionTemplate t, int st
                 Push(new ToNumberExpr(operand.Value, at), operand.Height + 1);
                 return null;
             }
+            case OpCode.ToNumeric:
+            {
+                Entry operand = Pop();
+                Push(new StepExpr(operand.Value, 0, at), operand.Height + 1);
+                return null;
+            }
             case OpCode.ToText:
             {
                 Entry operand = Pop();
@@ -335,8 +341,7 @@ internal sealed class BlockBuilder(FunctionTree tree, FunctionTemplate t, int st
             case OpCode.Decrement:
             {
                 Entry operand = Pop();
-                Expr one = new ConstantExpr(op == OpCode.Increment ? 1.0 : -1.0);
-                Push(Binary(OpCode.Add, operand.Value, one, at), operand.Height + 1);
+                Push(new StepExpr(operand.Value, op == OpCode.Increment ? 1 : -1, at), operand.Height + 1);
                 return null;
             }
 

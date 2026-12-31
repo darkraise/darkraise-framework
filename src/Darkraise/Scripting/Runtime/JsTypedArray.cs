@@ -41,6 +41,8 @@ internal enum ElementKind : byte
     Uint32,
     Float32,
     Float64,
+    BigInt64,
+    BigUint64,
 }
 
 /// <summary>A view of some bytes of a buffer.</summary>
@@ -91,16 +93,55 @@ internal sealed class JsTypedArray(
         {
             ElementKind.Int16 or ElementKind.Uint16 => 2,
             ElementKind.Int32 or ElementKind.Uint32 or ElementKind.Float32 => 4,
-            ElementKind.Float64 => 8,
+            >= ElementKind.Float64 => 8,
             _ => 1,
         };
 
+    public static bool IsOfBigInts(ElementKind kind) => kind >= ElementKind.BigInt64;
+
     public static string NameOf(ElementKind kind) => $"{kind}Array";
 
+    // A number of an array that holds no BigInts.
     public double this[int index]
     {
         get => Read(Bytes[(index * SizeOf(Kind))..], Kind, isLittleEndian: true);
         set => Write(Bytes[(index * SizeOf(Kind))..], Kind, value, isLittleEndian: true);
+    }
+
+    /// <summary>Gets an element of any kind.</summary>
+    public JsValue ValueAt(int index) =>
+        IsOfBigInts(Kind) ? ReadValue(Bytes[(index * SizeOf(Kind))..], Kind, isLittleEndian: true) : this[index];
+
+    /// <summary>Sets an element to what <see cref="Converted"/> gave.</summary>
+    public void SetValueAt(int index, in JsValue value) =>
+        WriteValue(Bytes[(index * SizeOf(Kind))..], Kind, value, isLittleEndian: true);
+
+    /// <summary>Makes a value one that an array of a kind holds: a BigInt or a number.</summary>
+    public static JsValue Converted(Realm realm, ElementKind kind, JsValue value) =>
+        IsOfBigInts(kind) ? JsBigInt.From(JsBigInt.Of(realm, value)) : Operations.ToNumber(realm, value);
+
+    public static JsValue ReadValue(ReadOnlySpan<byte> bytes, ElementKind kind, bool isLittleEndian)
+    {
+        if (!IsOfBigInts(kind))
+            return Read(bytes, kind, isLittleEndian);
+        ulong bits = isLittleEndian
+            ? BinaryPrimitives.ReadUInt64LittleEndian(bytes)
+            : BinaryPrimitives.ReadUInt64BigEndian(bytes);
+        return JsBigInt.From(kind == ElementKind.BigInt64 ? (long)bits : bits);
+    }
+
+    public static void WriteValue(Span<byte> bytes, ElementKind kind, in JsValue value, bool isLittleEndian)
+    {
+        if (!IsOfBigInts(kind))
+        {
+            Write(bytes, kind, value.Number, isLittleEndian);
+            return;
+        }
+        ulong bits = (ulong)(value.AsBigInt & ulong.MaxValue);
+        if (isLittleEndian)
+            BinaryPrimitives.WriteUInt64LittleEndian(bytes, bits);
+        else
+            BinaryPrimitives.WriteUInt64BigEndian(bytes, bits);
     }
 
     public static double Read(ReadOnlySpan<byte> bytes, ElementKind kind, bool isLittleEndian) =>
@@ -167,14 +208,14 @@ internal sealed class JsTypedArray(
     }
 
     /// <summary>Gets an element; undefined past the end.</summary>
-    public JsValue At(long index) => (ulong)index < (ulong)Length ? this[(int)index] : JsValue.Undefined;
+    public JsValue At(long index) => (ulong)index < (ulong)Length ? ValueAt((int)index) : JsValue.Undefined;
 
     /// <summary>Sets an element; one past the end is dropped without a word, once its value was made a number.</summary>
     public void SetAt(long index, JsValue value)
     {
-        double number = Operations.ToNumber(realm, value);
+        JsValue element = Converted(realm, Kind, value);
         if ((ulong)index < (ulong)Length)
-            this[(int)index] = number;
+            SetValueAt((int)index, element);
     }
 
     public override bool TryGetOwnProperty(in PropertyKey key, out PropertyDescriptor descriptor)
@@ -182,7 +223,7 @@ internal sealed class JsTypedArray(
         if (!IsNumber(key, out long index))
             return base.TryGetOwnProperty(key, out descriptor);
         bool isThere = (ulong)index < (ulong)Length;
-        descriptor = isThere ? PropertyDescriptor.Data(this[(int)index]) : default;
+        descriptor = isThere ? PropertyDescriptor.Data(ValueAt((int)index)) : default;
         return isThere;
     }
 

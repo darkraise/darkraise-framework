@@ -122,6 +122,7 @@ internal enum OpCode
     Instanceof,
     Negate,
     ToNumber,
+    ToNumeric, // ToNumber that leaves a BigInt
     Not,
     BitwiseNot,
     Typeof,

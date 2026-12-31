@@ -1,7 +1,9 @@
+using System.Runtime.InteropServices;
+
 namespace Darkraise.Scripting.Runtime;
 
-// ArrayBuffer, the typed arrays and DataView. There are no BigInts here, so none of the arrays of those; a buffer keeps its
-// size, and none is shared or detached.
+// ArrayBuffer, the typed arrays and DataView. A buffer keeps its size, and none is shared or
+// detached.
 internal sealed partial class Realm
 {
     private static readonly ElementKind[] Kinds = Enum.GetValues<ElementKind>();
@@ -192,13 +194,13 @@ internal sealed partial class Realm
             static (realm, array, arguments) =>
             {
                 double index = Operations.ToIntegerOrInfinity(Operations.ToNumber(realm, Argument(arguments, 0)));
-                double value = Operations.ToNumber(realm, Argument(arguments, 1));
+                JsValue value = JsTypedArray.Converted(realm, array.Kind, Argument(arguments, 1));
                 if (index < 0)
                     index += array.Length;
                 if (!(index >= 0 && index < array.Length))
                     throw JsException.Range("Invalid typed array index");
                 JsTypedArray copy = realm.Copy(array);
-                copy[(int)index] = value;
+                copy.SetValueAt((int)index, value);
                 return copy.AsValue();
             }
         );
@@ -348,7 +350,10 @@ internal sealed partial class Realm
 
     private static void CopyElements(JsTypedArray from, JsTypedArray to, int at)
     {
-        if (from.Kind == to.Kind)
+        if (JsTypedArray.IsOfBigInts(from.Kind) != JsTypedArray.IsOfBigInts(to.Kind) && from.Length > 0)
+            throw JsException.Type("Cannot mix BigInt and other types, use explicit conversions");
+        // Both kinds of 64 bits hold the same bytes for a number.
+        if (from.Kind == to.Kind || JsTypedArray.IsOfBigInts(from.Kind))
         {
             Heap.Step(1 + from.ByteLength / 4096);
             from.Bytes.CopyTo(to.Bytes[(at * JsTypedArray.SizeOf(to.Kind))..]);
@@ -450,13 +455,13 @@ internal sealed partial class Realm
 
     private static JsValue FillTyped(Realm realm, JsTypedArray array, ReadOnlySpan<JsValue> arguments)
     {
-        double value = Operations.ToNumber(realm, Argument(arguments, 0));
+        JsValue value = JsTypedArray.Converted(realm, array.Kind, Argument(arguments, 0));
         int start = (int)Position(realm, arguments, 1, array.Length, 0);
         int end = (int)Position(realm, arguments, 2, array.Length, array.Length);
         for (int i = start; i < end; i++)
         {
             Heap.Pace(i);
-            array[i] = value;
+            array.SetValueAt(i, value);
         }
         return array.AsValue();
     }
@@ -466,7 +471,9 @@ internal sealed partial class Realm
         for (int i = 0, last = array.Length - 1; i < last; i++, last--)
         {
             Heap.Pace(i);
-            (array[i], array[last]) = (array[last], array[i]);
+            JsValue moved = array.ValueAt(i);
+            array.SetValueAt(i, array.ValueAt(last));
+            array.SetValueAt(last, moved);
         }
         return array;
     }
@@ -482,7 +489,7 @@ internal sealed partial class Realm
         for (int i = 0; i < array.Length; i++)
         {
             Heap.Step();
-            made.SetAt(i, map.Call(Argument(arguments, 1), [array[i], i, array.AsValue()]));
+            made.SetAt(i, map.Call(Argument(arguments, 1), [array.ValueAt(i), i, array.AsValue()]));
         }
         return made.AsValue();
     }
@@ -490,19 +497,19 @@ internal sealed partial class Realm
     private static JsValue FilterTyped(Realm realm, JsTypedArray array, ReadOnlySpan<JsValue> arguments)
     {
         JsFunction keeps = CallbackOf(arguments);
-        var kept = new List<double>();
+        var kept = new List<JsValue>();
         for (int i = 0; i < array.Length; i++)
         {
             Heap.Step();
-            double value = array[i];
+            JsValue value = array.ValueAt(i);
             if (!Operations.ToBoolean(keeps.Call(Argument(arguments, 1), [value, i, array.AsValue()])))
                 continue;
-            Heap.Allocate(sizeof(double));
+            Heap.Allocate(Heap.ValueBytes);
             kept.Add(value);
         }
         JsTypedArray made = TypedLike(realm, array, kept.Count);
         for (int i = 0; i < kept.Count; i++)
-            made[i] = kept[i];
+            made.SetAt(i, kept[i]);
         return made.AsValue();
     }
 
@@ -515,6 +522,14 @@ internal sealed partial class Realm
         }
         Heap.Allocate((long)array.Length * sizeof(double));
         Heap.Step(array.Length);
+        if (JsTypedArray.IsOfBigInts(array.Kind))
+        {
+            if (array.Kind == ElementKind.BigInt64)
+                MemoryMarshal.Cast<byte, long>(array.Bytes).Sort();
+            else
+                MemoryMarshal.Cast<byte, ulong>(array.Bytes).Sort();
+            return array;
+        }
         var values = new double[array.Length];
         for (int i = 0; i < values.Length; i++)
             values[i] = array[i];
@@ -576,7 +591,7 @@ internal sealed partial class Realm
                     JsDataView view = ViewThis(self, get);
                     int at = LengthArgument(realm, Argument(arguments, 0), OutsideView);
                     bool isLittleEndian = Operations.ToBoolean(Argument(arguments, 1));
-                    return JsTypedArray.Read(Part(view, at, kind), kind, isLittleEndian);
+                    return JsTypedArray.ReadValue(Part(view, at, kind), kind, isLittleEndian);
                 }
             );
             Method(
@@ -587,9 +602,9 @@ internal sealed partial class Realm
                 {
                     JsDataView view = ViewThis(self, set);
                     int at = LengthArgument(realm, Argument(arguments, 0), OutsideView);
-                    double value = Operations.ToNumber(realm, Argument(arguments, 1));
+                    JsValue value = JsTypedArray.Converted(realm, kind, Argument(arguments, 1));
                     bool isLittleEndian = Operations.ToBoolean(Argument(arguments, 2));
-                    JsTypedArray.Write(Part(view, at, kind), kind, value, isLittleEndian);
+                    JsTypedArray.WriteValue(Part(view, at, kind), kind, value, isLittleEndian);
                     return JsValue.Undefined;
                 }
             );

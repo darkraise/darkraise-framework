@@ -18,6 +18,7 @@ internal sealed partial class Realm
         AddGenerators();
         AddErrors();
         AddNumber();
+        AddBigInt();
         AddString();
         AddMath();
         AddJson();

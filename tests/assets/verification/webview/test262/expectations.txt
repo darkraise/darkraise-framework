@@ -2,7 +2,6 @@
 feature Temporal
 feature TypedArray
 feature TypedArray.prototype.at
-feature BigInt
 feature resizable-arraybuffer
 feature SharedArrayBuffer
 feature Atomics
@@ -30,7 +29,6 @@ folder built-ins/AbstractModuleSource
 folder built-ins/ArrayBuffer
 folder built-ins/AsyncDisposableStack
 folder built-ins/Atomics
-folder built-ins/BigInt
 folder built-ins/DataView
 folder built-ins/DisposableStack
 folder built-ins/ShadowRealm
@@ -145,12 +143,12 @@ fails built-ins/RegExp/CharacterClassEscapes 12
 
 # V8 fails these too (Node 24): a key converted twice in a compound assignment, a matcher looked up on a primitive, others.
 fails built-ins/Promise/try 2
-fails built-ins/String/prototype/match 3
-fails built-ins/String/prototype/matchAll 2
-fails built-ins/String/prototype/replace 3
-fails built-ins/String/prototype/replaceAll 3
-fails built-ins/String/prototype/search 3
-fails built-ins/String/prototype/split 3
+fails built-ins/String/prototype/match 4
+fails built-ins/String/prototype/matchAll 3
+fails built-ins/String/prototype/replace 4
+fails built-ins/String/prototype/replaceAll 4
+fails built-ins/String/prototype/search 4
+fails built-ins/String/prototype/split 4
 fails language/expressions/compound-assignment 12
 fails language/expressions/logical-assignment 3
 fails language/expressions/postfix-decrement 1

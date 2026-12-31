@@ -876,7 +876,7 @@ internal sealed partial class Interpreter(Realm realm)
                     if (a.Tag == JsTag.Number && b.Tag == JsTag.Number)
                         JsValue.Write(out a, a.Number - b.Number);
                     else
-                        JsValue.Write(out a, Arithmetic(OpCode.Subtract, a, b));
+                        Arithmetic(OpCode.Subtract, a, b, out a);
                     break;
                 }
                 case OpCode.Multiply:
@@ -886,7 +886,7 @@ internal sealed partial class Interpreter(Realm realm)
                     if (a.Tag == JsTag.Number && b.Tag == JsTag.Number)
                         JsValue.Write(out a, a.Number * b.Number);
                     else
-                        JsValue.Write(out a, Arithmetic(OpCode.Multiply, a, b));
+                        Arithmetic(OpCode.Multiply, a, b, out a);
                     break;
                 }
                 case OpCode.Divide:
@@ -896,7 +896,7 @@ internal sealed partial class Interpreter(Realm realm)
                     if (a.Tag == JsTag.Number && b.Tag == JsTag.Number)
                         JsValue.Write(out a, a.Number / b.Number);
                     else
-                        JsValue.Write(out a, Arithmetic(OpCode.Divide, a, b));
+                        Arithmetic(OpCode.Divide, a, b, out a);
                     break;
                 }
                 case OpCode.Remainder:
@@ -906,7 +906,7 @@ internal sealed partial class Interpreter(Realm realm)
                     if (a.Tag == JsTag.Number && b.Tag == JsTag.Number)
                         JsValue.Write(out a, Operations.Remainder(a.Number, b.Number));
                     else
-                        JsValue.Write(out a, Arithmetic(OpCode.Remainder, a, b));
+                        Arithmetic(OpCode.Remainder, a, b, out a);
                     break;
                 }
                 case OpCode.ShiftLeft:
@@ -916,7 +916,7 @@ internal sealed partial class Interpreter(Realm realm)
                     if (a.Tag == JsTag.Number && b.Tag == JsTag.Number)
                         JsValue.Write(out a, (double)(Operations.ToInt32(a.Number) << (Operations.ToInt32(b.Number) & 31)));
                     else
-                        JsValue.Write(out a, Arithmetic(OpCode.ShiftLeft, a, b));
+                        Arithmetic(OpCode.ShiftLeft, a, b, out a);
                     break;
                 }
                 case OpCode.ShiftRight:
@@ -926,7 +926,7 @@ internal sealed partial class Interpreter(Realm realm)
                     if (a.Tag == JsTag.Number && b.Tag == JsTag.Number)
                         JsValue.Write(out a, (double)(Operations.ToInt32(a.Number) >> (Operations.ToInt32(b.Number) & 31)));
                     else
-                        JsValue.Write(out a, Arithmetic(OpCode.ShiftRight, a, b));
+                        Arithmetic(OpCode.ShiftRight, a, b, out a);
                     break;
                 }
                 case OpCode.UnsignedShiftRight:
@@ -936,7 +936,7 @@ internal sealed partial class Interpreter(Realm realm)
                     if (a.Tag == JsTag.Number && b.Tag == JsTag.Number)
                         JsValue.Write(out a, (double)((uint)Operations.ToInt32(a.Number) >> (Operations.ToInt32(b.Number) & 31)));
                     else
-                        JsValue.Write(out a, Arithmetic(OpCode.UnsignedShiftRight, a, b));
+                        Arithmetic(OpCode.UnsignedShiftRight, a, b, out a);
                     break;
                 }
                 case OpCode.BitwiseAnd:
@@ -946,7 +946,7 @@ internal sealed partial class Interpreter(Realm realm)
                     if (a.Tag == JsTag.Number && b.Tag == JsTag.Number)
                         JsValue.Write(out a, (double)(Operations.ToInt32(a.Number) & Operations.ToInt32(b.Number)));
                     else
-                        JsValue.Write(out a, Arithmetic(OpCode.BitwiseAnd, a, b));
+                        Arithmetic(OpCode.BitwiseAnd, a, b, out a);
                     break;
                 }
                 case OpCode.BitwiseOr:
@@ -956,7 +956,7 @@ internal sealed partial class Interpreter(Realm realm)
                     if (a.Tag == JsTag.Number && b.Tag == JsTag.Number)
                         JsValue.Write(out a, (double)(Operations.ToInt32(a.Number) | Operations.ToInt32(b.Number)));
                     else
-                        JsValue.Write(out a, Arithmetic(OpCode.BitwiseOr, a, b));
+                        Arithmetic(OpCode.BitwiseOr, a, b, out a);
                     break;
                 }
                 case OpCode.BitwiseXor:
@@ -966,7 +966,7 @@ internal sealed partial class Interpreter(Realm realm)
                     if (a.Tag == JsTag.Number && b.Tag == JsTag.Number)
                         JsValue.Write(out a, (double)(Operations.ToInt32(a.Number) ^ Operations.ToInt32(b.Number)));
                     else
-                        JsValue.Write(out a, Arithmetic(OpCode.BitwiseXor, a, b));
+                        Arithmetic(OpCode.BitwiseXor, a, b, out a);
                     break;
                 }
                 case OpCode.StrictEqual:
@@ -1099,6 +1099,10 @@ internal sealed partial class Interpreter(Realm realm)
                     if (s[sp - 1].Tag != JsTag.Number)
                         s[sp - 1] = Operations.ToNumber(realm, s[sp - 1]);
                     break;
+                case OpCode.ToNumeric:
+                    if (s[sp - 1].Tag != JsTag.Number)
+                        s[sp - 1] = Operations.ToNumeric(realm, s[sp - 1]);
+                    break;
                 case OpCode.ToText:
                     if (s[sp - 1].Tag != JsTag.String)
                         s[sp - 1] = Operations.ToStringValue(realm, s[sp - 1]);
@@ -1115,10 +1119,16 @@ internal sealed partial class Interpreter(Realm realm)
                     JsValue.Write(out s[sp - 1], !Operations.ToBoolean(s[sp - 1]));
                     break;
                 case OpCode.Increment:
-                    JsValue.Write(out s[sp - 1], s[sp - 1].Number + 1);
+                    if (s[sp - 1].Tag == JsTag.Number)
+                        JsValue.Write(out s[sp - 1], s[sp - 1].Number + 1);
+                    else
+                        s[sp - 1] = JsBigInt.From(s[sp - 1].AsBigInt + 1);
                     break;
                 case OpCode.Decrement:
-                    JsValue.Write(out s[sp - 1], s[sp - 1].Number - 1);
+                    if (s[sp - 1].Tag == JsTag.Number)
+                        JsValue.Write(out s[sp - 1], s[sp - 1].Number - 1);
+                    else
+                        s[sp - 1] = JsBigInt.From(s[sp - 1].AsBigInt - 1);
                     break;
 
                 // Control.
@@ -1632,7 +1642,7 @@ internal sealed partial class Interpreter(Realm realm)
                 s[sp - 1] = Operations.ToPropertyKey(realm, s[sp - 1]).ToValue();
                 break;
             case OpCode.Exponent:
-                s[sp - 2] = Arithmetic(OpCode.Exponent, s[sp - 2], s[sp - 1]);
+                Arithmetic(OpCode.Exponent, s[sp - 2], s[sp - 1], out s[sp - 2]);
                 sp--;
                 break;
             case OpCode.In:
@@ -1652,7 +1662,7 @@ internal sealed partial class Interpreter(Realm realm)
                 sp--;
                 break;
             case OpCode.BitwiseNot:
-                s[sp - 1] = ~Operations.ToInt32(Operations.ToNumber(realm, s[sp - 1]));
+                s[sp - 1] = Operations.Sign(Operations.ToNumeric(realm, s[sp - 1]), negates: false);
                 break;
             case OpCode.Typeof:
                 s[sp - 1] = Operations.TypeOf(s[sp - 1]);
@@ -1983,7 +1993,7 @@ internal sealed partial class Interpreter(Realm realm)
                 sp--;
                 break;
             case OpCode.Negate:
-                s[sp - 1] = -Operations.ToNumber(realm, s[sp - 1]);
+                s[sp - 1] = Operations.Sign(Operations.ToNumeric(realm, s[sp - 1]), negates: true);
                 break;
             case OpCode.OptionalJump:
                 if (s[sp - 1 - code[pc + 1]].IsNullish)
@@ -2022,7 +2032,8 @@ internal sealed partial class Interpreter(Realm realm)
     {
         if (value.IsEmpty)
             throw Realm.DeadZone(t.Keys[key].Name);
-        value = Operations.ToNumber(_realm, value) + step;
+        JsValue number = Operations.ToNumeric(_realm, value);
+        value = number.Tag == JsTag.BigInt ? JsBigInt.From(number.AsBigInt + step) : number.Number + step;
     }
 
     internal static void DefineField(JsObject obj, in PropertyKey key, in JsValue value)
@@ -2049,11 +2060,18 @@ internal sealed partial class Interpreter(Realm realm)
         Step();
     }
 
-    internal double Arithmetic(OpCode op, in JsValue a, in JsValue b)
+    internal void Arithmetic(OpCode op, in JsValue a, in JsValue b, out JsValue result)
     {
-        double x = Operations.ToNumber(_realm, a);
-        double y = Operations.ToNumber(_realm, b);
-        return op switch
+        JsValue x = Operations.ToNumeric(_realm, a);
+        JsValue y = Operations.ToNumeric(_realm, b);
+        if (x.Tag == JsTag.Number && y.Tag == JsTag.Number)
+            JsValue.Write(out result, Arithmetic(op, x.Number, y.Number));
+        else
+            result = Operations.BigIntOperator(op, x, y);
+    }
+
+    private static double Arithmetic(OpCode op, double x, double y) =>
+        op switch
         {
             OpCode.Subtract => x - y,
             OpCode.Multiply => x * y,
@@ -2067,7 +2085,6 @@ internal sealed partial class Interpreter(Realm realm)
             OpCode.BitwiseOr => Operations.ToInt32(x) | Operations.ToInt32(y),
             _ => Operations.ToInt32(x) ^ Operations.ToInt32(y),
         };
-    }
 
     internal void LoadGlobal(FunctionTemplate t, int index, out JsValue result)
     {

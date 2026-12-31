@@ -24,12 +24,15 @@ public enum JsValueKind
     /// <summary>A symbol.</summary>
     Symbol,
 
+    /// <summary>A <c>BigInt</c>: an integer of any size.</summary>
+    BigInt,
+
     /// <summary>An object, functions included.</summary>
     Object,
 }
 
 /// <summary>
-/// A JavaScript value: <c>undefined</c>, <c>null</c>, a boolean, a number, a string, a symbol or an object. The default
+/// A JavaScript value: <c>undefined</c>, <c>null</c>, a boolean, a number, a string, a symbol, a BigInt or an object. The default
 /// value is <c>undefined</c>. Objects belong to the <see cref="ScriptEngine"/> that made them.
 /// </summary>
 public readonly struct JsValue : IEquatable<JsValue>
@@ -69,6 +72,7 @@ public readonly struct JsValue : IEquatable<JsValue>
             JsTag.Number => JsValueKind.Number,
             JsTag.String => JsValueKind.String,
             JsTag.Symbol => JsValueKind.Symbol,
+            JsTag.BigInt => JsValueKind.BigInt,
             JsTag.Object => JsValueKind.Object,
             _ => JsValueKind.Undefined,
         };
@@ -161,6 +165,10 @@ public readonly struct JsValue : IEquatable<JsValue>
 
     internal static JsValue From(JsSymbol value) => new(JsTag.Symbol, 0, value);
 
+    internal static JsValue From(JsBigInt value) => new(JsTag.BigInt, 0, value);
+
+    internal System.Numerics.BigInteger AsBigInt => ((JsBigInt)Ref!).Value;
+
     internal static JsValue Internal(object value) => new(JsTag.Internal, 0, value);
 
     /// <summary>Makes a number.</summary>
@@ -199,6 +207,7 @@ public readonly struct JsValue : IEquatable<JsValue>
             JsTag.Number => NumberFormatter.ToString(Number),
             JsTag.String => AsStringUnchecked,
             JsTag.Symbol => ((JsSymbol)Ref!).ToString(),
+            JsTag.BigInt => ((JsBigInt)Ref!).ToString(),
             JsTag.Object => Ref is JsFunction ? "[object Function]" : "[object Object]",
             _ => "undefined",
         };
@@ -214,6 +223,7 @@ public readonly struct JsValue : IEquatable<JsValue>
             JsTag.Number => Number.Equals(other.Number) && double.IsNegative(Number) == double.IsNegative(other.Number),
             JsTag.String => string.Equals(AsStringUnchecked, other.AsStringUnchecked, StringComparison.Ordinal),
             JsTag.Symbol or JsTag.Object => ReferenceEquals(Ref, other.Ref),
+            JsTag.BigInt => AsBigInt == other.AsBigInt,
             _ => true,
         };
     }
@@ -227,6 +237,7 @@ public readonly struct JsValue : IEquatable<JsValue>
         {
             JsTag.Boolean or JsTag.Number => HashCode.Combine(Kind, Number),
             JsTag.String => HashCode.Combine(Kind, StringComparer.Ordinal.GetHashCode(AsStringUnchecked)),
+            JsTag.BigInt => AsBigInt.GetHashCode(),
             JsTag.Symbol or JsTag.Object => HashCode.Combine(
                 Kind,
                 System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Ref!)
@@ -249,6 +260,7 @@ internal enum JsTag : byte
     Number,
     String,
     Symbol,
+    BigInt,
     Object,
 
     // Internal: the temporal dead zone and array holes.

@@ -476,6 +476,13 @@ internal sealed class Identifier(string name) : Expression
     public override IEnumerable<Node?> Children() => [];
 }
 
+internal sealed class BigIntLiteral(System.Numerics.BigInteger value) : Expression
+{
+    public System.Numerics.BigInteger Value { get; } = value;
+
+    public override IEnumerable<Node?> Children() => [];
+}
+
 internal sealed class NumberLiteral(double value) : Expression
 {
     public double Value { get; } = value;
