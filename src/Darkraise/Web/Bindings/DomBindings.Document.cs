@@ -235,6 +235,12 @@ internal sealed partial class DomBindings
         );
         Method(
             p,
+            "getElementsByTagNameNS",
+            2,
+            static (realm, self, arguments) => Of(realm).ByTagNameNS(DocumentThis(self), arguments, "Document")
+        );
+        Method(
+            p,
             "getElementsByClassName",
             1,
             static (realm, self, arguments) => Of(realm).ByClassName(DocumentThis(self), arguments, "Document")

@@ -233,7 +233,9 @@ internal sealed partial class DomBindings
         Getter(p, "baseURI", static (_, self, _) => This(self).Dom.BaseUri());
     }
 
-    private JsValue Copy(HtmlNode node, bool deep, HtmlDocument owner)
+    private JsValue Copy(HtmlNode node, bool deep, HtmlDocument owner) => Wrap(CopyNode(node, deep, owner));
+
+    private HtmlNode CopyNode(HtmlNode node, bool deep, HtmlDocument owner)
     {
         Heap.Allocate(deep ? SubtreeSize(node) : SizeOf(node));
         HtmlNode clone = node.Clone(deep);
@@ -243,7 +245,7 @@ internal sealed partial class DomBindings
         DetailsMade(clone);
         if (clone is HtmlElement { LocalName: "details" } details)
             DetailsChanged(details, wasOpen: false);
-        return Wrap(clone);
+        return clone;
     }
 
     // The text that is given the characters of those after it, and keeps its own.
@@ -721,6 +723,7 @@ internal sealed partial class DomBindings
         Getter(p, "length", static (_, self, _) => CharacterDataThis(self).NodeValue!.Length);
         Getter(p, "previousElementSibling", static (realm, self, _) => Of(realm).Wrap(PreviousElement(CharacterDataThis(self))));
         Getter(p, "nextElementSibling", static (realm, self, _) => Of(realm).Wrap(NextElement(CharacterDataThis(self))));
+        AddTextMethods();
     }
 
     private static HtmlElement? PreviousElement(HtmlNode node)
@@ -1059,6 +1062,12 @@ internal sealed partial class DomBindings
         );
         Method(
             p,
+            "getElementsByTagNameNS",
+            2,
+            static (realm, self, arguments) => Of(realm).ByTagNameNS(ElementThis(self), arguments, "Element")
+        );
+        Method(
+            p,
             "getElementsByClassName",
             1,
             static (realm, self, arguments) => Of(realm).ByClassName(ElementThis(self), arguments, "Element")
@@ -1126,6 +1135,19 @@ internal sealed partial class DomBindings
             return Collection(root, r => Collect(r, e => name == "*" || DomMarkup.NameOf(e) == name), () => ElementVersion)
                 .AsValue();
         return Collection(root, r => Collect(r, e => name == "*" || e.LocalName == lower), () => ElementVersion).AsValue();
+    }
+
+    private JsValue ByTagNameNS(HtmlNode root, ReadOnlySpan<JsValue> arguments, string type)
+    {
+        RequireArguments(arguments, 2, "getElementsByTagNameNS", type);
+        string? space = NamespaceArgument(Realm, arguments[0]);
+        string name = Text(Realm, arguments[1]);
+        return Collection(
+                root,
+                r => Collect(r, e => (space == "*" || NamespaceOf(e) == space) && (name == "*" || LocalNameOf(e) == name)),
+                () => ElementVersion
+            )
+            .AsValue();
     }
 
     private JsValue ByClassName(HtmlNode root, ReadOnlySpan<JsValue> arguments, string type)

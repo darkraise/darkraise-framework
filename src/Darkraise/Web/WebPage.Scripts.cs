@@ -1001,10 +1001,10 @@ public sealed partial class WebPage
                 _page._selection?.Invalidate();
         }
 
-        public void TextChanged(HtmlTextNode text)
+        public void TextChanged(HtmlTextNode text, TextEdit? edit)
         {
             if (IsShown)
-                _page._selection?.TextChanged(text);
+                _page._selection?.TextChanged(text, edit);
         }
 
         public void TextJoined(HtmlTextNode text, int length, HtmlTextNode next)

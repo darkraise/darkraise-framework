@@ -25,8 +25,7 @@ internal sealed partial class DomBindings
         AddTokenList();
         _stringMapPrototype = new JsObject(Realm.ObjectPrototype);
         Interface("DOMStringMap", _stringMapPrototype, null, null);
-        _rectPrototype = new JsObject(Realm.ObjectPrototype);
-        Interface("DOMRect", _rectPrototype, null, null);
+        AddGeometry();
 
         JsObject p = ElementPrototype;
         Reflect(p, "id");
@@ -634,31 +633,11 @@ internal sealed partial class DomBindings
         return token;
     }
 
-    private JsValue Rect(LayoutRect box)
-    {
-        var rect = new JsObject(_rectPrototype);
-        foreach (
-            (string name, float value) in (ReadOnlySpan<(string, float)>)
-                [
-                    ("x", box.X),
-                    ("y", box.Y),
-                    ("width", box.Width),
-                    ("height", box.Height),
-                    ("top", box.Y),
-                    ("right", box.Right),
-                    ("bottom", box.Bottom),
-                    ("left", box.X),
-                ]
-        )
-            rect.Add(name, (double)value, PropertyFlags.Enumerable);
-        return rect.AsValue();
-    }
-
-    private JsValue ClientRects(HtmlElement element)
+    private JsValue ClientRects(IEnumerable<LayoutRect> parts)
     {
         var list = new JsObject(_rectListPrototype);
         int count = 0;
-        foreach (LayoutRect part in PartsOf(element))
+        foreach (LayoutRect part in parts)
             list.Add(NumberFormatter.ToString(count++), Rect(part), PropertyFlags.Enumerable);
         list.Add("length", count, PropertyFlags.None);
         return list.AsValue();
@@ -729,7 +708,7 @@ internal sealed partial class DomBindings
                     : JsValue.Null
         );
         _rectListPrototype.Add(Realm.SymbolIterator, Realm.ArrayValues, PropertyFlags.Hidden);
-        Method(p, "getClientRects", 0, static (realm, self, _) => Of(realm).ClientRects(ElementThis(self)));
+        Method(p, "getClientRects", 0, static (realm, self, _) => Of(realm).ClientRects(Of(realm).PartsOf(ElementThis(self))));
         Number(p, "clientWidth", static (dom, e) => dom.ClientSize(e).Width);
         Number(p, "clientHeight", static (dom, e) => dom.ClientSize(e).Height);
         Number(p, "clientLeft", static (dom, e) => dom.BlockBox(e)?.Border.Left ?? 0);

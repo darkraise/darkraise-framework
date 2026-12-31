@@ -673,8 +673,8 @@ internal sealed partial class DomBindings
             next?.CharacterDataChanged(node, oldValue);
             if (node is HtmlTextNode text && !ReferenceEquals(text, dom._joined))
             {
-                dom.Page.TextChanged(text);
-                dom.MoveRanges(end => TextSelection.AfterChange(end, text));
+                dom.Page.TextChanged(text, dom._edit);
+                dom.MoveRanges(end => TextSelection.AfterChange(end, text, dom._edit));
             }
             Changed(node.ParentNode, null);
             RootOf(node);
@@ -948,7 +948,7 @@ internal interface IScriptPage
     void NodeInserted();
 
     // A text has other characters.
-    void TextChanged(HtmlTextNode text);
+    void TextChanged(HtmlTextNode text, TextEdit? edit);
 
     // A text takes the characters of the one after it, which then leaves, behind a length of others.
     void TextJoined(HtmlTextNode text, int length, HtmlTextNode next);

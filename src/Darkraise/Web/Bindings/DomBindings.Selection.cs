@@ -220,7 +220,12 @@ internal sealed partial class DomBindings
     private void AddRange()
     {
         JsObject p = _rangePrototype = new JsObject(Realm.ObjectPrototype);
-        Interface("Range", p, null, (_, _, newTarget) => NewRange(Realm.PrototypeFor(newTarget, p)).AsValue());
+        NativeFunction constructor = Interface(
+            "Range",
+            p,
+            null,
+            (_, _, newTarget) => NewRange(Realm.PrototypeFor(newTarget, p)).AsValue()
+        );
         Method(
             DocumentPrototype,
             "createRange",
@@ -238,25 +243,7 @@ internal sealed partial class DomBindings
         Getter(p, "endContainer", static (realm, self, _) => Of(realm).Wrap(RangeThis(self).End.Node));
         Getter(p, "endOffset", static (_, self, _) => OffsetOf(RangeThis(self).End));
         Getter(p, "collapsed", static (_, self, _) => RangeThis(self) is var range && range.Start == range.End);
-        Getter(
-            p,
-            "commonAncestorContainer",
-            static (realm, self, _) =>
-            {
-                DomRange range = RangeThis(self);
-                HtmlNode? node = range.Start.Node;
-                while (
-                    node is not null
-                    && (PositionOf(range.End.Node, node) & TreePosition.ContainedBy) == 0
-                    && node != range.End.Node
-                )
-                {
-                    Heap.Step();
-                    node = node.ParentNode;
-                }
-                return Of(realm).Wrap(node);
-            }
-        );
+        Getter(p, "commonAncestorContainer", static (realm, self, _) => Of(realm).Wrap(CommonAncestor(RangeThis(self))));
         foreach ((string name, bool isStart) in new[] { ("setStart", true), ("setEnd", false) })
             Method(
                 p,
@@ -345,6 +332,7 @@ internal sealed partial class DomBindings
         Method(p, "detach", 0, static (_, self, _) => RangeThis(self) is null ? JsValue.Null : JsValue.Undefined);
         Method(p, "toString", 0, static (_, self, _) => TextOf(RangeThis(self)));
         Method(p, "getBoundingClientRect", 0, static (realm, self, _) => Of(realm).Rect(Of(realm).BoxOf(RangeThis(self))));
+        AddRangeContents(p, constructor);
     }
 
     private static JsException NoRange(string method) =>
@@ -597,9 +585,17 @@ internal sealed partial class DomBindings
     // The box around the texts of a range and the elements that are whole in it.
     private LayoutRect BoxOf(DomRange range)
     {
-        if (Page.Layout() is not { } layout)
-            return default;
         LayoutRect? box = null;
+        foreach (LayoutRect part in BoxesOf(range))
+            box = box is { } joined ? joined.UnionShown(part) : part;
+        return box ?? default;
+    }
+
+    private List<LayoutRect> BoxesOf(DomRange range)
+    {
+        var boxes = new List<LayoutRect>();
+        if (Page.Layout() is not { } layout)
+            return boxes;
         var parts = new Dictionary<HtmlTextNode, (int From, int To)>(ReferenceEqualityComparer.Instance);
         HtmlNode? past = null;
         bool isInside = false;
@@ -611,21 +607,16 @@ internal sealed partial class DomBindings
                 Heap.Allocate(Heap.ObjectBytes);
                 parts[text] = PartOf(text, range.Start, range.End);
             }
-            else if (!isInside && node is HtmlElement element && !Holds(element, range.End.Node))
+            else if (!isInside && node is HtmlElement element && !HoldsNode(element, range.End.Node))
             {
                 (isInside, past) = (true, Past(element));
                 if (layout.BorderBox(element) is { } border)
-                    Join(border);
+                    boxes.Add(border);
             }
         }
-        foreach (LayoutRect part in TextBoxes.Of(layout, parts))
-            Join(part);
-        return box ?? default;
-
-        void Join(LayoutRect part) => box = box is { } joined ? joined.UnionShown(part) : part;
-
-        static bool Holds(HtmlNode node, HtmlNode inner) =>
-            ReferenceEquals(node, inner) || (PositionOf(inner, node) & TreePosition.ContainedBy) != 0;
+        boxes.AddRange(TextBoxes.Of(layout, parts));
+        Heap.Allocate(boxes.Count * 16L);
+        return boxes;
     }
 }
 
