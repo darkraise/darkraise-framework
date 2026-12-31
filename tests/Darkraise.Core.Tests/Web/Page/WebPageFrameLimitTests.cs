@@ -45,6 +45,30 @@ public sealed class WebPageFrameLimitTests
         Assert.Contains(page.View.FramePages, frame => frame.Address is null);
     }
 
+    // A frame may start with a long task as long as the page around it loads, and not in a page that somebody works with.
+    [Theory]
+    [InlineData("<iframe src=frame.html></iframe>", "3000")]
+    [InlineData("", "1000")]
+    public void A_frame_of_a_page_that_is_there_has_the_time_of_any_task(string body, string ended)
+    {
+        _network.Html(FrameSites.Own, "<script>for (;;) for (let i = 0; i < 4096; i++);</script>");
+        _network.Html(FrameSites.Top, "<!doctype html><script></script>" + body);
+        using NetworkPage page = _network.Page();
+        page.Host.AdvancePerCheck = TimeSpan.FromMilliseconds(5);
+        page.Load(new WebNavigation { Address = FrameSites.Top });
+        page.Rest();
+        if (body.Length == 0)
+        {
+            Assert.True(page.View.IsComplete);
+            page.Eval("document.body.innerHTML = '<iframe src=frame.html></iframe>'");
+            page.Rest();
+        }
+        Assert.Contains(
+            page.Issues,
+            issue => issue.Message.Contains($"The script ran longer than {ended} ms", StringComparison.Ordinal)
+        );
+    }
+
     [Fact]
     public void One_update_gives_the_frames_a_turn_each_and_goes_on_with_the_next()
     {

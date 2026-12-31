@@ -518,9 +518,13 @@ public sealed partial class WebPage
         private TimeSpan _loading;
         private bool _isLate;
 
-        // The page is still being made: nobody works with it yet, and its scripts have all to do at once.
+        // The page is still being made, and the one of the window with it: nobody works with it yet, and its scripts have all to
+        // do at once.
         private bool IsLoading =>
-            !_isLate && Dom?.ReadyState != "complete" && _loading < MostLoadingTasks * _page._options.Limits.LoadingTaskTimeout;
+            !_isLate
+            && Dom?.ReadyState != "complete"
+            && _loading < MostLoadingTasks * _page._options.Limits.LoadingTaskTimeout
+            && (_page._place is null || _page.Root._current is { HasEnded: false });
 
         // Holds or stops scripts that take too much of the time; what they take while the page loads counts by half.
         private void Count(TimeSpan now, TimeSpan length, bool timedOut)

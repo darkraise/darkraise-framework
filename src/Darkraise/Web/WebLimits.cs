@@ -48,7 +48,8 @@ public sealed class WebLimits
     /// <summary>
     /// Gets how long a task of the scripts may run while the page loads, in place of <see cref="ScriptLimits.TaskTimeout"/>,
     /// where scripts of a megabyte start whole applications. It holds until the page's load event, one such task was ended or its
-    /// scripts ran for five times as long in all. Defaults to three times <see cref="ScriptLimits.TaskTimeout"/>: 3 seconds.
+    /// scripts ran for five times as long in all, and for a frame no longer than the page of the window loads. Defaults to three
+    /// times <see cref="ScriptLimits.TaskTimeout"/>: 3 seconds.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">When set to zero or less.</exception>
     public TimeSpan LoadingTaskTimeout
