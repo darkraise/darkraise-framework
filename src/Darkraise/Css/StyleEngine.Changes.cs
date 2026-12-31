@@ -26,6 +26,8 @@ public sealed partial class StyleEngine
     // For each :has() a change may have turned, the elements at which it was; null for anywhere.
     private readonly Dictionary<HasList, HashSet<HtmlElement>?> _asked = new(ReferenceEqualityComparer.Instance);
 
+    private readonly HashSet<HtmlElement> _askedAt = new(ReferenceEqualityComparer.Instance);
+
     private readonly HasAnswers _hasAnswers = new();
     private readonly List<ReachSet> _reached = [];
     private readonly HashSet<Reach> _reaches = [];
@@ -44,6 +46,7 @@ public sealed partial class StyleEngine
         _searched.Clear();
         _regrouped.Clear();
         _asked.Clear();
+        _askedAt.Clear();
     }
 
     // A change of something no selector's name tells: the element and its siblings, where one reads those, with all inside.
@@ -126,6 +129,7 @@ public sealed partial class StyleEngine
             return;
         }
         (places ??= new(ReferenceEqualityComparer.Instance)).Add(at);
+        _askedAt.Add(at);
     }
 
     // A node came or went: a style of its own is made where it has none.
@@ -149,11 +153,21 @@ public sealed partial class StyleEngine
         if (features.HasSubjects.IsEmpty)
             return;
         _lists.Clear();
-        features.HasSubjects.Collect(element, Context, _lists);
+        AddLists(element);
         foreach (HtmlElement inside in Context.DescendantsOf(element))
-            features.HasSubjects.Collect(inside, Context, _lists);
+            AddLists(inside);
         foreach (HasList list in _lists)
             Ask(list, parent);
+
+        // Those it may match, and those it was changed for before it went, which can match it no more.
+        void AddLists(HtmlElement one)
+        {
+            features.HasSubjects.Collect(one, Context, _lists);
+            if (!came && _askedAt.Remove(one))
+                foreach ((HasList list, HashSet<HtmlElement>? places) in _asked)
+                    if (places?.Remove(one) == true)
+                        _lists.Add(list);
+        }
     }
 
     // Text decides only whether an element is empty.

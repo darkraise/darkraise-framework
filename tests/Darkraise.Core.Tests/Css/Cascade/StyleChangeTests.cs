@@ -1,5 +1,6 @@
 using Darkraise.Css;
 using Darkraise.Css.Cascade;
+using Darkraise.Css.Motion;
 using Darkraise.Css.Values;
 using Darkraise.Text.Html.Core;
 
@@ -10,7 +11,7 @@ namespace Darkraise.Tests.Css.Cascade;
 public sealed class StyleChangeTests
 {
     private static readonly string[] Names = ["a", "b", "c", "d"];
-    private static readonly string[] Types = ["div", "p", "span", "ul", "li"];
+    private static readonly string[] Types = ["div", "p", "span", "ul", "li", "fieldset", "linearGradient"];
 
     private static readonly string[] Declarations =
     [
@@ -40,7 +41,7 @@ public sealed class StyleChangeTests
     private static string Pick(Random random, string[] from) => from[random.Next(from.Length)];
 
     private static string Simple(Random random, int depth) =>
-        random.Next(depth > 1 ? 10 : 21) switch
+        random.Next(depth > 1 ? 10 : 28) switch
         {
             < 4 => "." + Pick(random, Names),
             4 => "#" + Pick(random, Names),
@@ -57,6 +58,12 @@ public sealed class StyleChangeTests
             15 => ":only-of-type",
             16 => ":focus-within",
             17 => ":checked",
+            18 => ":disabled",
+            19 => ":where(" + Complex(random, depth + 1) + ")",
+            20 => ":not(:has(" + Pick(random, ["", "> ", "+ "]) + Complex(random, 2) + "))",
+            21 => ":nth-child(even of :not(" + Compound(random, 2) + "))",
+            22 => ":active",
+            23 => Pick(random, ["[class~=a]", "[id^=b]", "[class$=c i]", "[class]", ":root", ":target", ":enabled"]),
             _ => ":has(" + Pick(random, ["", "", "> ", "+ ", "~ "]) + Complex(random, 2) + ")",
         };
 
@@ -85,6 +92,11 @@ public sealed class StyleChangeTests
             string rule = Complex(random, 0) + (random.Next(8) == 0 ? "::before" : "") + " { " + Pick(random, Declarations);
             if (random.Next(5) == 0)
                 rule += "; &" + Simple(random, 0) + Pick(random, [" ", " > ", " ~ "]) + Compound(random, 0) + " { width: 7px }";
+            if (random.Next(8) == 0)
+                rule +=
+                    "; "
+                    + Pick(random, [":has(&)", ":not(:has(> &))", "&:has(.a &)", ".b &:has(+ .c)", ":is(&, .d) > p"])
+                    + " { left: 9px }";
             rule += " }";
             sheet += random.Next(10) switch
             {
@@ -114,7 +126,11 @@ public sealed class StyleChangeTests
 
     private static HtmlElement Make(HtmlDocument document, Random random)
     {
-        HtmlElement element = document.CreateElement(random.Next(12) == 0 ? "input" : Pick(random, Types));
+        string type = random.Next(12) == 0 ? "input" : Pick(random, Types);
+        HtmlElement element =
+            type == "linearGradient"
+                ? HtmlElement.InNamespace(new ForeignName("http://www.w3.org/2000/svg", type))
+                : document.CreateElement(type);
         if (element.LocalName == "input")
             element.SetAttribute("type", "checkbox");
         Change(element, random);
@@ -123,8 +139,14 @@ public sealed class StyleChangeTests
 
     private static void Change(HtmlElement element, Random random)
     {
-        switch (random.Next(8))
+        switch (random.Next(9))
         {
+            case 8:
+                if (random.Next(2) == 0)
+                    element.SetAttribute("disabled", "");
+                else
+                    element.RemoveAttribute("disabled");
+                break;
             case 0:
                 element.SetAttribute("id", Pick(random, Names));
                 break;
@@ -213,7 +235,7 @@ public sealed class StyleChangeTests
         HtmlElement body = document.QuerySelector("body")!;
         for (int i = 0; i < 4; i++)
             body.AppendChild(Tree(document, random, random.Next(1, 8)));
-        using var engine = new StyleEngine(document);
+        using var engine = new StyleEngine(document) { Motion = seed % 3 == 0 ? new StyleMotion() : null };
         engine.Update();
         for (int step = 0; step < 6; step++)
         {
@@ -237,6 +259,23 @@ public sealed class StyleChangeTests
         int seeds = int.TryParse(Environment.GetEnvironmentVariable("DARKRAISE_STYLE_SEEDS"), out int asked) ? asked : 150;
         for (int seed = 0; seed < seeds; seed++)
             Assert.Null(Compare(seed));
+    }
+
+    // What was noted at an element that then went is asked for where it was.
+    [Theory]
+    [InlineData("body:has(.x) { left: 5px }", "body")]
+    [InlineData("div:has(> p > .x) { left: 5px }", "div")]
+    [InlineData("ul:has(+ p .x) { left: 5px }", "ul")]
+    public void An_element_changed_and_then_removed_turns_what_has_it(string css, string at)
+    {
+        HtmlDocument document = HtmlDocument.Parse($"<style>{css}</style><div><ul></ul><p><b class=x>y</b></p></div>");
+        using var engine = new StyleEngine(document);
+        HtmlElement holder = document.QuerySelector(at)!;
+        Assert.Equal("5px", engine.GetComputedStyle(holder).GetPropertyValue("left"));
+        HtmlElement one = document.QuerySelector(".x")!;
+        one.RemoveAttribute("class");
+        one.ParentNode!.RemoveChild(one);
+        Assert.Equal("auto", engine.GetComputedStyle(holder).GetPropertyValue("left"));
     }
 
     // The elements styled again for one change of a page, whatever its sheet holds beside the names of the change.
