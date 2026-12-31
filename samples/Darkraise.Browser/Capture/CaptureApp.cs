@@ -89,6 +89,12 @@ internal sealed class CaptureApp(string folder) : DarkraiseApplication
     {
         await CaptureAsync("start", mode, () => Task.CompletedTask);
         await CaptureAsync(
+            "start-after-a-break",
+            mode,
+            () => Task.CompletedTask,
+            lastTabs: $$"""{"tabs":["{{MadeUpNetwork.Page}}","https://weather.example/"],"active":0,"hasEnded":false}"""
+        );
+        await CaptureAsync(
             "loading",
             mode,
             async () =>
@@ -138,14 +144,15 @@ internal sealed class CaptureApp(string folder) : DarkraiseApplication
         string mode,
         Func<Task> arrange,
         Func<(byte[] Pixels, int Width, int Height, int X, int Y)?>? popup = null,
-        int width = Width
+        int width = Width,
+        string? lastTabs = null
     )
     {
         string file = $"{state}-{mode}.png";
         try
         {
             ClientArea.Resize(_window.Handle, (int)(width * UiZoom.Factor), (int)(Height * UiZoom.Factor));
-            await BeginAsync();
+            await BeginAsync(lastTabs);
             await arrange();
             await SettleAsync();
             byte[] pixels =
@@ -167,7 +174,7 @@ internal sealed class CaptureApp(string folder) : DarkraiseApplication
     }
 
     // A browser of its own for each picture, so that none depends on the one before.
-    private async Task BeginAsync()
+    private async Task BeginAsync(string? lastTabs)
     {
         if (_view is not null)
         {
@@ -177,11 +184,11 @@ internal sealed class CaptureApp(string folder) : DarkraiseApplication
         }
         _clock = new MadeUpClock();
         _host = new MadeUpHost(MessageLoop.BeginInvoke);
-        var memory = new MadeUpFolder();
+        var memory = new MadeUpFolder(lastTabs);
         _profile = new BrowserProfile(memory, memory, memory, MessageLoop.BeginInvoke, _clock);
         Fill();
         _session = new BrowserSession(_profile, new MadeUpNetwork(), _host);
-        _session.OpenTab();
+        _session.Start();
         _view = new BrowserView(_session, _clock);
         _screen.Root.Add(_view);
         _view.Attach(_window);

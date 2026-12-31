@@ -118,10 +118,12 @@ public sealed class BrowserViewTests : IDisposable
         Assert.Equal("Back", _browser.Settle().Active.Title);
     }
 
-    [Fact]
-    public void Nothing_over_https_leads_to_http_and_says_so()
+    [Theory]
+    [InlineData(NetworkFailure.ConnectionFailed)]
+    [InlineData(NetworkFailure.NoEncryption)]
+    public void Nothing_over_https_leads_to_http_and_says_so(NetworkFailure failure)
     {
-        _browser.Network.Failure("https://old.test/", NetworkFailure.ConnectionFailed);
+        _browser.Network.Failure("https://old.test/", failure);
         _browser.Network.Page("http://old.test/", "<title>Old</title>");
         _browser.Go("old.test");
         Assert.Equal("Old", _browser.Active.Title);
@@ -328,13 +330,6 @@ public sealed class BrowserViewTests : IDisposable
     [InlineData("x\r\nEvil: 1", new[] { "en-US", "en" })]
     public void The_language_sent_is_a_plain_tag(string locale, string[] languages) =>
         Assert.Equal(languages, UserFolders.ToLanguages(locale).Take(languages.Length));
-
-    [Fact]
-    public void The_mark_of_the_web_takes_one_address_and_no_second_line()
-    {
-        Assert.Equal("[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=https://site.test/f\r\n", WebMark.Text("https://site.test/f"));
-        Assert.Equal("[ZoneTransfer]\r\nZoneId=3\r\n", WebMark.Text("https://site.test/\r\nZoneId=0"));
-    }
 
     [Theory]
     [InlineData("mailto", "mailto:a@b.test", true)]

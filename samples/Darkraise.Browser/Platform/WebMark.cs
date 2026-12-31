@@ -1,4 +1,3 @@
-using System.Text;
 using Darkraise.Browser.Model;
 
 namespace Darkraise.Browser.Platform;
@@ -10,16 +9,10 @@ internal sealed class WebMark : IWebMark
     {
         try
         {
-            File.WriteAllText(path + ":Zone.Identifier", Text(address), new UTF8Encoding(false));
+            File.WriteAllBytes($"{path}:{WebMarkText.StreamName}", WebMarkText.Of(address));
         }
         // A disk without such streams (FAT32) keeps no marks.
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         { }
-    }
-
-    internal static string Text(string address)
-    {
-        const string Mark = "[ZoneTransfer]\r\nZoneId=3\r\n";
-        return address.Length == 0 || address.Any(char.IsControl) ? Mark : $"{Mark}HostUrl={address}\r\n";
     }
 }

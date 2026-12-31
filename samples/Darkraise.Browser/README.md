@@ -33,6 +33,17 @@ A second start hands its addresses to the window that is open.
 | Ctrl+D, Ctrl+H, Ctrl+J, Ctrl+O | Bookmark, history, downloads, open a file |
 | F11 | Full screen |
 
+## What it keeps
+
+Everything is in `%LOCALAPPDATA%\Darkraise\Browser`, on this computer alone: settings with the zoom of sites, bookmarks, 90 days of
+history, the lists of downloads and recent files, the open tabs, and the cookies that sites want kept, encrypted for the user.
+
+- The tabs of the last time open again when the setting says so, and each loads once it is shown. After a crash the browser asks
+  first. Ctrl+Shift+T brings them back in any case.
+- "Clear browsing data" removes the history, recent files, zoom, closed tabs, cookies and kept files of pages. A setting does
+  that each time the browser closes, together with the list of downloads.
+- Bookmarks go to and come from the HTML file that other browsers write (the menu of the bookmarks page).
+
 ## What a page may do
 
 - Titles, addresses, file names and messages of a page are shown as one plain line without control or direction characters.
@@ -44,4 +55,4 @@ A second start hands its addresses to the window that is open.
 
 ## Limits
 
-It does not print, play video or sound, or sync. The zoom of a site lasts until the browser is closed.
+It does not print, play video or sound, or sync.

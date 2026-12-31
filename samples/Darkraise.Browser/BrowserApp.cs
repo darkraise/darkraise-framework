@@ -23,6 +23,7 @@ internal sealed class BrowserApp : DarkraiseApplication
     private BrowserSession? _session;
     private Window? _window;
     private bool _isEnding;
+    private bool _hasClosed;
     private bool _hasEnded;
 
     protected override void ConfigureServices(IServiceRegistry services) { }
@@ -70,7 +71,7 @@ internal sealed class BrowserApp : DarkraiseApplication
         );
         _network.ImportCookies(_profile.Cookies.Read());
         _session = new BrowserSession(_profile, _network, _host);
-        _session.OpenTab();
+        _session.Start();
         var view = new BrowserView(_session, TimeProvider.System);
         _screen.Root.Add(view);
         rootWindow.MinWidth = 480;
@@ -84,8 +85,16 @@ internal sealed class BrowserApp : DarkraiseApplication
             _session.GoTo(place, inNewTab: true);
     }
 
+    /// <summary>What another start gave while this browser was closing; empty for nothing. It is for a new one.</summary>
+    public List<string> Late { get; } = [];
+
     protected override void OnArgumentsForwarded(IReadOnlyList<string> args)
     {
+        if (_hasClosed)
+        {
+            Late.AddRange(args);
+            return;
+        }
         foreach (string place in args)
             _session?.GoTo(place, inNewTab: true);
     }
@@ -132,9 +141,11 @@ internal sealed class BrowserApp : DarkraiseApplication
                 return;
             }
         }
+        _hasClosed = true;
+        _window!.Hide();
         try
         {
-            _session!.SaveCookies();
+            _session!.KeepLast();
             _session.Dispose();
             await _profile.CloseAsync();
         }
@@ -151,10 +162,11 @@ internal sealed class BrowserApp : DarkraiseApplication
     // Windows is shutting down and waits a few seconds for the program.
     private void WriteLast()
     {
-        if (_isEnding || _session is null)
+        if (_hasClosed || _session is null)
             return;
-        _session.SaveCookies();
-        Task.Run(_profile!.Writer.FlushAsync).Wait(LastWrite);
+        _session.KeepLast();
+        _profile!.Session.End();
+        Task.Run(_profile.Writer.FlushAsync).Wait(LastWrite);
     }
 }
 

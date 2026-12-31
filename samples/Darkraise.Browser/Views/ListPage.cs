@@ -72,8 +72,8 @@ internal abstract class ListPage<T> : Panel
     {
         if (!Rows.List.IsFocused)
             return false;
-        if (Rows.SelectedIndex is var index && index >= 0 && index < _items.Count)
-            Remove(_items[index]);
+        if (Rows.IsRow(Rows.SelectedIndex))
+            Remove(_items[Rows.SelectedIndex]);
         return true;
     }
 

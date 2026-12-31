@@ -10,20 +10,19 @@ namespace Darkraise.Browser.Views;
 /// <summary>The address with its security mark, the suggestions while the user types, and the star.</summary>
 internal sealed class AddressBar : LPC.DockPanel
 {
-    private const int MaxBookmarks = 4;
-    private const int MaxVisits = 6;
     private const int VkUp = 0x26;
     private const int VkDown = 0x28;
 
     private readonly BrowserSession _session;
-    private readonly List<string> _addresses = [];
+    private readonly TimeProvider _clock;
+    private IReadOnlyList<Suggestion> _suggestions = [];
     private readonly Popover _aboutMark;
     private string _shown = "";
     private bool _isSyncing;
 
-    public AddressBar(BrowserSession session)
+    public AddressBar(BrowserSession session, TimeProvider clock)
     {
-        _session = session;
+        (_session, _clock) = (session, clock);
         LastChildFill = true;
         ShowBorder = true;
         Surface = SurfaceLevel.Base;
@@ -183,47 +182,36 @@ internal sealed class AddressBar : LPC.DockPanel
 
     private void Suggest(string text)
     {
-        _addresses.Clear();
-        List<Record> records = [];
-        SettingsValues settings = _session.Profile.Settings.Values;
-        if (AddressText.Read(text, settings) is not { } target)
+        _suggestions = AddressSuggestions.For(text, _session.Profile, _session.Tabs, _clock);
+        List.Show([.. _suggestions.Select(RecordOf)]);
+        List.SelectedIndex = -1;
+        if (_suggestions.Count == 0)
         {
-            List.Show([]);
             CloseSuggestions();
             return;
         }
-        records.Add(
-            target.Kind switch
-            {
-                AddressKind.Search => new Record(IconKind.Search, DisplayText.Line(text), $"Search with {NameOf(settings)}"),
-                AddressKind.File => new Record(IconKind.File, DisplayText.Address(target.Address), "Open file"),
-                _ => new Record(IconKind.Globe, DisplayText.Address(target.Address), "Open address"),
-            }
-        );
-        _addresses.Add("");
-        void Offer(IconKind icon, string address, string title)
-        {
-            if (_addresses.Contains(address))
-                return;
-            _addresses.Add(address);
-            string shown = DisplayText.Address(address);
-            records.Add(new Record(icon, DisplayText.Line(title) is { Length: > 0 } name ? name : shown, shown));
-        }
-        string[] words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        bool Has(string part) => words.All(word => part.Contains(word, StringComparison.OrdinalIgnoreCase));
-        IEnumerable<Bookmark> bookmarks = _session.Profile.Bookmarks.Items.Where(item => Has($"{item.Title} {item.Address}"));
-        foreach (Bookmark bookmark in bookmarks.Take(MaxBookmarks))
-            Offer(IconKind.Star, bookmark.Address, bookmark.Title);
-        foreach (Visit visit in _session.Profile.History.Search(text, MaxVisits))
-            Offer(IconKind.Clock, visit.Address, visit.Title);
-        List.Show(records);
-        List.SelectedIndex = -1;
         List.Width = Math.Max(Width - 8, 200);
-        List.Height = List.HeightOf(records.Count);
+        List.Height = List.HeightOf(_suggestions.Count);
         if (Suggestions.IsOpen)
             Suggestions.SyncContentSize();
         else
             Suggestions.IsOpen = true;
+    }
+
+    private Record RecordOf(Suggestion suggestion)
+    {
+        bool isFile = suggestion.Target.Kind == AddressKind.File;
+        IconKind page = isFile ? IconKind.File : IconKind.Globe;
+        string title = suggestion.Title.Length > 0 ? suggestion.Title : suggestion.Text;
+        string detail = suggestion.Title.Length > 0 ? suggestion.Text : "";
+        return suggestion.Kind switch
+        {
+            SuggestionKind.Search => new(IconKind.Search, title, $"Search with {NameOf(_session.Profile.Settings.Values)}"),
+            SuggestionKind.Address => new(page, title, isFile ? "Open file" : "Open address"),
+            SuggestionKind.Tab => new(IconKind.AppWindow, title, detail, "Switch to tab"),
+            SuggestionKind.Bookmark => new(IconKind.Star, title, detail),
+            _ => new(IconKind.Clock, title, detail),
+        };
     }
 
     internal static string NameOf(SettingsValues settings) =>
@@ -259,12 +247,14 @@ internal sealed class AddressBar : LPC.DockPanel
 
     private void Choose(int index)
     {
-        string address = index < _addresses.Count ? _addresses[index] : "";
+        if (index >= _suggestions.Count)
+            return;
+        Suggestion chosen = _suggestions[index];
         CloseSuggestions();
-        if (address.Length == 0)
-            _session.GoTo(Box.Text, inNewTab: false);
+        if (chosen.Tab is { IsClosed: false } tab)
+            _session.SwitchTo(tab);
         else
-            _session.Active?.Go(address);
+            _session.Active?.Go(chosen.Target);
         Left?.Invoke();
     }
 

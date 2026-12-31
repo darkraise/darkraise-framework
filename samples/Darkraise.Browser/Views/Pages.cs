@@ -6,8 +6,8 @@ using Darkraise.Win32UI.Graphics;
 namespace Darkraise.Browser.Views;
 
 /// <summary>The bookmarks, in the user's order.</summary>
-internal sealed class BookmarksPage(BrowserSession session, Action<Bookmark, Control> edit)
-    : ListPage<Bookmark>("Bookmarks", IconKind.Bookmark)
+internal sealed class BookmarksPage(BrowserSession session, Action<Bookmark, Control> edit, Button more, TimeProvider clock)
+    : ListPage<Bookmark>("Bookmarks", IconKind.Bookmark, more)
 {
     protected override (string Text, string Hint) Nothing =>
         ("No bookmarks yet", "The star in the address bar keeps the page you are on.");
@@ -51,49 +51,110 @@ internal sealed class BookmarksPage(BrowserSession session, Action<Bookmark, Con
             Menus.Item("Remove", IconKind.Trash2, () => Remove(item), shortcut: "Delete"),
         ];
     }
+
+    /// <summary>Adds the bookmarks of a file that this browser or another one has written.</summary>
+    public async Task ImportAsync()
+    {
+        if (await session.Host.PickFileAsync() is not { } path)
+            return;
+        try
+        {
+            IReadOnlyList<Bookmark> read = await Task.Run(() =>
+            {
+                using FileStream file = File.OpenRead(path);
+                return BookmarkFile.Read(file, clock);
+            });
+            session.Host.Post(() =>
+            {
+                int added = session.Profile.Bookmarks.Import(read);
+                session.Host.Notify(
+                    read.Count == 0 ? "This file has no bookmarks"
+                        : added == 0 ? "All bookmarks of this file are here already"
+                        : added == 1 ? "1 bookmark was added"
+                        : $"{added} bookmarks were added",
+                    isError: read.Count == 0
+                );
+            });
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            session.Host.Post(() => session.Host.Notify("The file could not be read. Nothing was added.", isError: true));
+        }
+    }
+
+    /// <summary>Writes the bookmarks to a file that other browsers read.</summary>
+    public async Task ExportAsync()
+    {
+        if (await session.Host.PickPlaceAsync(session.Host.DownloadsFolder, "bookmarks.html") is not { } path)
+            return;
+        byte[] content = BookmarkFile.Write(session.Profile.Bookmarks.Items);
+        string note = "The bookmarks were exported";
+        bool isError = false;
+        try
+        {
+            await Task.Run(() => File.WriteAllBytes(path, content));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            (note, isError) = ("The bookmarks could not be written there.", true);
+        }
+        session.Host.Post(() => session.Host.Notify(note, isError));
+    }
 }
 
-/// <summary>The pages visited, the newest first.</summary>
+/// <summary>A row of the history: a visit, or the day of those below it.</summary>
+internal sealed record HistoryRow(Visit? Visit, string Day = "");
+
+/// <summary>The pages visited, the newest first, below their days.</summary>
 internal sealed class HistoryPage(BrowserSession session, Button clear, TimeProvider clock)
-    : ListPage<Visit>("History", IconKind.History, clear)
+    : ListPage<HistoryRow>("History", IconKind.History, clear)
 {
     protected override (string Text, string Hint) Nothing =>
         ("No history yet", $"Web pages you visit are kept here for {VisitHistory.MaxAge.Days} days, on this computer alone.");
 
-    protected override IReadOnlyList<Visit> Find(string text) =>
-        text.Length == 0 ? session.Profile.History.Items : session.Profile.History.Search(text, VisitHistory.MaxVisits);
+    protected override IReadOnlyList<HistoryRow> Find(string text) =>
+        [
+            .. session
+                .Profile.History.SearchByDay(text, VisitHistory.MaxVisits)
+                .SelectMany(day => day.Visits.Select(visit => new HistoryRow(visit)).Prepend(new HistoryRow(null, day.Title))),
+        ];
 
-    protected override Record RecordOf(Visit item)
+    protected override Record RecordOf(HistoryRow item)
     {
-        string address = DisplayText.Address(item.Address);
+        if (item.Visit is not { } visit)
+            return new Record(IconKind.Calendar, item.Day, "") { IsHeading = true };
+        string address = DisplayText.Address(visit.Address);
         return new Record(
             IconKind.Globe,
-            DisplayText.Line(item.Title) is { Length: > 0 } title ? title : address,
+            DisplayText.Line(visit.Title) is { Length: > 0 } title ? title : address,
             address,
-            When(item.At, clock)
+            TimeZoneInfo.ConvertTime(visit.At, clock.LocalTimeZone).ToString("HH:mm", CultureInfo.InvariantCulture)
         );
     }
 
-    protected override void Open(Visit item) => session.Active?.Go(item.Address);
-
-    protected override void Remove(Visit item) => session.Profile.History.Remove(item);
-
-    protected override IReadOnlyList<MenuItem> MenuOf(Visit item) =>
-        [
-            Menus.Item("Open", null, () => Open(item)),
-            Menus.Item("Open in new tab", IconKind.ExternalLink, () => session.OpenTab(activate: false).Go(item.Address)),
-            Menus.Item("Copy address", IconKind.Copy, () => session.Host.Copy(item.Address)),
-            MenuItem.Separator(),
-            Menus.Item("Remove", IconKind.Trash2, () => Remove(item), shortcut: "Delete"),
-        ];
-
-    // The time alone for today; else the date before it.
-    internal static string When(DateTimeOffset at, TimeProvider clock)
+    protected override void Open(HistoryRow item)
     {
-        DateTimeOffset local = TimeZoneInfo.ConvertTime(at, clock.LocalTimeZone);
-        string format = local.Date == clock.GetLocalNow().Date ? "HH:mm" : "yyyy-MM-dd HH:mm";
-        return local.ToString(format, CultureInfo.InvariantCulture);
+        if (item.Visit is { } visit)
+            session.Active?.Go(visit.Address);
     }
+
+    protected override void Remove(HistoryRow item)
+    {
+        if (item.Visit is { } visit)
+            session.Profile.History.Remove(visit);
+    }
+
+    protected override IReadOnlyList<MenuItem> MenuOf(HistoryRow item) =>
+        item.Visit is not { } visit
+            ? []
+            :
+            [
+                Menus.Item("Open", null, () => Open(item)),
+                Menus.Item("Open in new tab", IconKind.ExternalLink, () => session.OpenTab(activate: false).Go(visit.Address)),
+                Menus.Item("Copy address", IconKind.Copy, () => session.Host.Copy(visit.Address)),
+                MenuItem.Separator(),
+                Menus.Item("Remove", IconKind.Trash2, () => Remove(item), shortcut: "Delete"),
+            ];
 }
 
 /// <summary>The downloads, the newest first.</summary>
@@ -115,7 +176,7 @@ internal sealed class DownloadsPage(BrowserSession session, Button clear, TimePr
             },
             DisplayText.Line(item.Name),
             DetailOf(item),
-            HistoryPage.When(item.Ended ?? item.Started, clock)
+            When(item.Ended ?? item.Started)
         )
         {
             Progress = item is { State: DownloadState.Running, BytesExpected: > 0 and var expected }
@@ -173,6 +234,14 @@ internal sealed class DownloadsPage(BrowserSession session, Button clear, TimePr
         for (; value >= 1000 && unit < units.Length - 1; unit++)
             value /= 1024;
         return value.ToString(unit == 0 || value >= 10 ? "0" : "0.0", CultureInfo.InvariantCulture) + " " + units[unit];
+    }
+
+    // The time alone for today; else the date before it.
+    private string When(DateTimeOffset at)
+    {
+        DateTimeOffset local = TimeZoneInfo.ConvertTime(at, clock.LocalTimeZone);
+        string format = local.Date == clock.GetLocalNow().Date ? "HH:mm" : "yyyy-MM-dd HH:mm";
+        return local.ToString(format, CultureInfo.InvariantCulture);
     }
 
     private static string Left(TimeSpan time) =>

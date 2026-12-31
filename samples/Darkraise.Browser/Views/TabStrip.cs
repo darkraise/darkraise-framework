@@ -158,7 +158,9 @@ internal sealed class TabStrip : Panel
         var menu = new ContextMenu();
         menu.Items.Add(Menus.Item("New tab", IconKind.Plus, () => _session.OpenTab(), shortcut: "Ctrl+T"));
         menu.Items.Add(Menus.Item("Reload", IconKind.RotateCw, () => page.Reload(), tab.CanReload));
-        menu.Items.Add(Menus.Item("Duplicate", IconKind.Copy, () => _session.OpenTab().Go(tab.Address), tab.Address.Length > 0));
+        menu.Items.Add(
+            Menus.Item("Duplicate", IconKind.Copy, () => _session.OpenTab().Go(tab.AddressToKeep), tab.AddressToKeep.Length > 0)
+        );
         menu.Items.Add(MenuItem.Separator());
         menu.Items.Add(Menus.Item("Close tab", IconKind.X, () => _session.Tabs.Close(tab), shortcut: "Ctrl+W"));
         menu.Items.Add(
@@ -173,7 +175,7 @@ internal sealed class TabStrip : Panel
                 _session.Tabs.Tabs.Count > 1
             )
         );
-        menu.Items.Add(Menus.Item("Reopen closed tab", IconKind.Undo2, _session.Reopen, _session.Tabs.CanReopen, "Ctrl+Shift+T"));
+        menu.Items.Add(Menus.Item("Reopen closed tab", IconKind.Undo2, _session.Reopen, _session.CanReopen, "Ctrl+Shift+T"));
         return menu;
     }
 

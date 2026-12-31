@@ -24,11 +24,14 @@ internal sealed class BrowserHarness : IDisposable
 
     private readonly List<(WebView View, ManualWebHost Host)> _views = [];
 
-    internal BrowserHarness(int width = 1000, int height = 700)
+    // With files it starts where the browser that left them has ended; with a network it asks that one and not the given answers.
+    internal BrowserHarness(int width = 1000, int height = 700, MemoryProfile? files = null, HttpPageNetwork? network = null)
     {
+        Files = files ?? new MemoryProfile();
         Profile = new BrowserProfile(Files, Files, Files, Host.Post, TimeProvider.System);
-        Session = new BrowserSession(Profile, Network, Host) { MakeView = MakeView };
-        Session.OpenTab();
+        network?.ImportCookies(Profile.Cookies.Read());
+        Session = new BrowserSession(Profile, network ?? (IPageNetwork)Network, Host) { MakeView = MakeView };
+        Session.Start();
         View = new BrowserView(Session, TimeProvider.System);
         View.Address.Suggestions.HwndFreeOpenForTest = true;
         View.Editor.Popover.HwndFreeOpenForTest = true;
@@ -36,7 +39,7 @@ internal sealed class BrowserHarness : IDisposable
         View.Tabs.ArrangeOverride(new Rectangle(0, 0, width, 38));
     }
 
-    internal MemoryProfile Files { get; } = new();
+    internal MemoryProfile Files { get; }
 
     internal BrowserProfile Profile { get; }
 
@@ -72,6 +75,33 @@ internal sealed class BrowserHarness : IDisposable
             }
         } while (isBusy);
         return this;
+    }
+
+    // Without await: a page is run by the thread that made it.
+    internal BrowserHarness Until(Func<bool> isDone)
+    {
+        Assert.True(SpinWait.SpinUntil(() => Settle() is not null && isDone(), TimeSpan.FromSeconds(20)), "it does not come");
+        return this;
+    }
+
+    // As BrowserApp ends it when the user closes the window; what it leaves is in Files.
+    internal MemoryProfile Close()
+    {
+        Session.KeepLast();
+        Dispose();
+        Task closed = Profile.CloseAsync();
+        Until(() => closed.IsCompleted);
+        return Files;
+    }
+
+    // It ends without a word, and Windows takes its locks away.
+    internal MemoryProfile BreakOff()
+    {
+        Settle();
+        Task written = Profile.Writer.FlushAsync();
+        Until(() => written.IsCompleted);
+        Files.Locks.Clear();
+        return Files;
     }
 
     internal bool Press(int key, bool ctrl = false, bool shift = false, bool alt = false) =>

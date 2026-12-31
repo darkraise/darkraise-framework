@@ -17,6 +17,12 @@ internal sealed class BrowserView : LPC.DockPanel
     private readonly TimeProvider _clock;
     private readonly LPC.DockPanel _toolbar = new() { LastChildFill = true, Padding = new(6, 4, 6, 4) };
     private readonly LPC.StackPanel _bars = new() { Gap = LPC.StackGap.None };
+    private readonly Banner _offer = new()
+    {
+        Variant = SemanticVariant.Info,
+        Rounded = Banner.BannerRounded.None,
+        Visible = false,
+    };
     private readonly Banner _question = new()
     {
         Variant = SemanticVariant.Info,
@@ -31,7 +37,6 @@ internal sealed class BrowserView : LPC.DockPanel
         Visible = false,
     };
     private readonly BookmarkEditor _editor;
-    private readonly HashSet<DownloadItem> _running = [];
     private bool _areListsOld = true;
     private bool _isSyncing;
     private BrowserTab? _shownTab;
@@ -54,7 +59,7 @@ internal sealed class BrowserView : LPC.DockPanel
         ForwardButton.Held += () => ListEntries(ForwardButton, forward: true);
         ReloadButton = new ToolButton(IconKind.RotateCw, "Reload", "F5");
         ReloadButton.Click += ReloadOrStop;
-        Address = new AddressBar(session) { Margin = new(6, 0, 6, 0) };
+        Address = new AddressBar(session, clock) { Margin = new(6, 0, 6, 0) };
         Address.Left += FocusPage;
         Address.Star.Click += KeepOrEditBookmark;
         Address.Issues.Click += ToggleIssues;
@@ -68,20 +73,9 @@ internal sealed class BrowserView : LPC.DockPanel
             Dock(_toolbar, button, DockPosition.Right);
         _toolbar.Add(Address);
 
-        var yes = new Button { Variant = ButtonVariant.Primary, Size = ButtonSize.Sm };
-        yes.Click += () => session.Active?.Answer(agrees: true);
-        var no = new Button
-        {
-            Text = "Not now",
-            Variant = ButtonVariant.Outline,
-            Size = ButtonSize.Sm,
-        };
-        no.Click += () => session.Active?.Answer(agrees: false);
-        (Yes, No) = (yes, no);
-        var answers = new LPC.Inline { Gap = LPC.StackGap.Sm };
-        answers.Add(yes);
-        answers.Add(no);
-        _question.Action = answers;
+        (Yes, No) = Answers(_question, agrees => session.Active?.Answer(agrees));
+        (OpenOffered, RefuseOffered) = Answers(_offer, session.AnswerOffer);
+        OpenOffered.Text = "Open tabs";
         var again = new Button
         {
             Text = "Reload",
@@ -90,12 +84,15 @@ internal sealed class BrowserView : LPC.DockPanel
         };
         again.Click += () => session.Active?.Reload();
         _stopped.Action = again;
+        _bars.Add(_offer);
         _bars.Add(_question);
         _bars.Add(_stopped);
 
         Start = new StartPage(session);
         Error = new ErrorView(action => session.Active?.Act(action));
-        Bookmarks = new BookmarksPage(session, (bookmark, at) => _editor.Open(bookmark, at, isNew: false));
+        var files = new ToolButton(IconKind.EllipsisVertical, "Import and export");
+        files.Click += () => session.Host.ShowMenu(BookmarkMenu(), files, atPointer: false);
+        Bookmarks = new BookmarksPage(session, (bookmark, at) => _editor.Open(bookmark, at, isNew: false), files, clock);
         History = new HistoryPage(session, ClearButton(), clock);
         var removeEnded = new Button { Text = "Clear list", Variant = ButtonVariant.Outline };
         removeEnded.Click += session.Profile.Downloads.RemoveEnded;
@@ -142,6 +139,12 @@ internal sealed class BrowserView : LPC.DockPanel
     internal Button No { get; }
 
     internal Banner QuestionBar => _question;
+
+    internal Button OpenOffered { get; }
+
+    internal Button RefuseOffered { get; }
+
+    internal Banner OfferBar => _offer;
 
     internal Banner StoppedBar => _stopped;
 
@@ -344,7 +347,7 @@ internal sealed class BrowserView : LPC.DockPanel
         return
         [
             Menus.Item("New tab", IconKind.Plus, NewTab, shortcut: "Ctrl+T"),
-            Menus.Item("Reopen closed tab", IconKind.Undo2, _session.Reopen, _session.Tabs.CanReopen, "Ctrl+Shift+T"),
+            Menus.Item("Reopen closed tab", IconKind.Undo2, _session.Reopen, _session.CanReopen, "Ctrl+Shift+T"),
             Menus.Item("Open file...", IconKind.FolderOpen, () => _ = OpenFileAsync(), shortcut: "Ctrl+O"),
             MenuItem.Separator(),
             Menus.Item("Bookmarks", IconKind.Bookmark, () => _session.Show(InnerPage.Bookmarks)),
@@ -362,6 +365,17 @@ internal sealed class BrowserView : LPC.DockPanel
             Menus.Item($"About Darkraise Browser {SettingsPage.Version}", IconKind.Info, () => _ = ShowAboutAsync()),
         ];
     }
+
+    internal IReadOnlyList<MenuItem> BookmarkMenu() =>
+        [
+            Menus.Item("Import from a file...", IconKind.Import, () => _ = Bookmarks.ImportAsync()),
+            Menus.Item(
+                "Export to a file...",
+                IconKind.FileDown,
+                () => _ = Bookmarks.ExportAsync(),
+                _session.Profile.Bookmarks.Items.Count > 0
+            ),
+        ];
 
     /// <summary>The entries of the history on one side of the page shown, the nearest first.</summary>
     internal IReadOnlyList<MenuItem> Entries(bool forward)
@@ -412,6 +426,24 @@ internal sealed class BrowserView : LPC.DockPanel
         panel.SetDock(child, position);
     }
 
+    private static (Button Yes, Button No) Answers(Banner bar, Action<bool> answer)
+    {
+        var yes = new Button { Variant = ButtonVariant.Primary, Size = ButtonSize.Sm };
+        yes.Click += () => answer(true);
+        var no = new Button
+        {
+            Text = "Not now",
+            Variant = ButtonVariant.Outline,
+            Size = ButtonSize.Sm,
+        };
+        no.Click += () => answer(false);
+        var both = new LPC.Inline { Gap = LPC.StackGap.Sm };
+        both.Add(yes);
+        both.Add(no);
+        bar.Action = both;
+        return (yes, no);
+    }
+
     private Button ClearButton()
     {
         var button = new Button { Text = "Clear browsing data...", Variant = ButtonVariant.Outline };
@@ -439,10 +471,11 @@ internal sealed class BrowserView : LPC.DockPanel
 
     private void OnDownloadChanged(object? sender, DownloadChangedEventArgs e)
     {
+        // The end of the browser stops the downloads, and nobody is there to be told.
+        if (_session.IsDisposed)
+            return;
         DownloadItem item = e.Item;
-        if (item.State == DownloadState.Running)
-            _running.Add(item);
-        else if (_running.Remove(item) && item.State != DownloadState.Cancelled)
+        if (item.State is DownloadState.Finished or DownloadState.Failed)
             _session.Host.Notify(
                 item.State == DownloadState.Finished
                     ? $"{DisplayText.Line(item.Name)} was saved"
@@ -511,6 +544,10 @@ internal sealed class BrowserView : LPC.DockPanel
 
     private void ShowBars(TabPage page)
     {
+        _offer.Visible = _session.OfferedTabs is not null;
+        if (_session.OfferedTabs is { Tabs.Count: var count })
+            _offer.Text =
+                $"The browser did not close as it should. Open {(count == 1 ? "the tab" : $"the {count} tabs")} of the last time?";
         PageQuestion? question = page.Question;
         _question.Visible = question is not null;
         if (question is not null)
@@ -672,8 +709,8 @@ internal sealed class BrowserView : LPC.DockPanel
         if (
             !await _session.Host.ConfirmAsync(
                 "Clear browsing data?",
-                "This removes the history, the cookies, the closed tabs and what is kept of pages. You are signed out of sites. "
-                    + "Bookmarks, downloads and settings stay.",
+                "This removes the history, the recent files, the zoom of sites, the cookies, the closed tabs and what is kept of "
+                    + "pages. You are signed out of sites. Bookmarks, downloads and settings stay.",
                 "Clear"
             )
         )

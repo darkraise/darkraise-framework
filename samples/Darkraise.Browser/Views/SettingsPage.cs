@@ -36,6 +36,8 @@ internal sealed class SettingsPage : Panel
         Asks = Switch("Ask where to save each file", on => Change(now => now with { AsksWhereToSave = on }));
         Scripts = Switch("Run scripts", on => Change(now => now with { RunsScripts = on }));
         DoNotTrack = Switch("Ask sites not to track me", on => Change(now => now with { SendsDoNotTrack = on }));
+        LastTabs = Switch("Open the tabs of the last time", on => Change(now => now with { OpensLastTabs = on }));
+        ClearsOnExit = Switch("Clear when the browser closes", on => Change(now => now with { ClearsOnExit = on }));
         Folder = new Button { Text = "Change...", Variant = ButtonVariant.Outline };
         Folder.Click += () => _ = PickFolderAsync();
         var forget = new Button { Text = "Clear list", Variant = ButtonVariant.Outline };
@@ -56,6 +58,9 @@ internal sealed class SettingsPage : Panel
                 _addressRow
             )
         );
+        content.Add(
+            Section("Start", Row("Open the tabs of the last time", "Otherwise the browser starts with one empty tab.", LastTabs))
+        );
         FolderRow = Row("Downloads folder", "", Folder);
         content.Add(
             Section("Downloads", FolderRow, Row("Ask where to save each file", "Otherwise it goes to the folder above.", Asks))
@@ -73,8 +78,13 @@ internal sealed class SettingsPage : Panel
                 "Your data",
                 Row(
                     "Browsing data",
-                    "History, cookies, closed tabs and kept files of pages. You are signed out of sites.",
+                    "History, cookies, recent files, closed tabs and kept files of pages. You are signed out of sites.",
                     clear
+                ),
+                Row(
+                    "Clear when the browser closes",
+                    "Each time, with the list of downloads. The tabs of the last time are not opened then.",
+                    ClearsOnExit
                 ),
                 Row("Recent files", "The files of this computer on the start page.", forget)
             )
@@ -107,6 +117,10 @@ internal sealed class SettingsPage : Panel
 
     internal ToggleSwitch DoNotTrack { get; }
 
+    internal ToggleSwitch LastTabs { get; }
+
+    internal ToggleSwitch ClearsOnExit { get; }
+
     internal Button Folder { get; }
 
     internal SettingRow FolderRow { get; }
@@ -119,6 +133,11 @@ internal sealed class SettingsPage : Panel
         Search.SelectedIndex = (int)now.Search;
         Theme.SelectedIndex = (int)now.Theme;
         (Asks.IsOn, Scripts.IsOn, DoNotTrack.IsOn) = (now.AsksWhereToSave, now.RunsScripts, now.SendsDoNotTrack);
+        (LastTabs.IsOn, LastTabs.Enabled, ClearsOnExit.IsOn) = (
+            now.OpensLastTabs && !now.ClearsOnExit,
+            !now.ClearsOnExit,
+            now.ClearsOnExit
+        );
         if (!SearchAddress.IsFocused && SearchAddress.Text != now.SearchAddress)
             SearchAddress.Text = now.SearchAddress;
         _addressRow.Visible = now.Search == SearchEngine.Custom;

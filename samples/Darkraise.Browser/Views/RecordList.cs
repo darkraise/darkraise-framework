@@ -18,6 +18,9 @@ internal sealed record Record(IconKind Icon, string Title, string Detail, string
     /// <summary>Whether the detail tells of a failure.</summary>
     public bool IsFailure { get; init; }
 
+    /// <summary>Whether it is only a title over the rows below it, which nothing is done with.</summary>
+    public bool IsHeading { get; init; }
+
     public string Spoken => string.Join(", ", new[] { Title, Detail, Trailing }.Where(text => text.Length > 0));
 }
 
@@ -42,10 +45,11 @@ internal sealed class RecordList : Panel
             ItemHeight = isCompact ? 32 : 52,
             ItemTemplate = Paint,
             SelectionMode = ListSelectionMode.One,
+            IsItemHoverable = IsRow,
         };
         List.ItemActivated += index =>
         {
-            if (index >= 0 && index < _records.Count)
+            if (IsRow(index))
                 Activated?.Invoke(index);
         };
         Add(List);
@@ -64,7 +68,7 @@ internal sealed class RecordList : Panel
         set =>
             List.ItemContextMenu = index =>
             {
-                if (value is null || index < 0 || index >= _records.Count)
+                if (value is null || !IsRow(index))
                     return null;
                 var menu = new ContextMenu();
                 menu.Items.AddRange(value(index));
@@ -88,6 +92,9 @@ internal sealed class RecordList : Panel
         List.Invalidate();
     }
 
+    /// <summary>Whether a row stands there that is no heading.</summary>
+    public bool IsRow(int index) => index >= 0 && index < _records.Count && !_records[index].IsHeading;
+
     public int HeightOf(int count) => count * List.ItemHeight;
 
     private void Paint(IDrawingContext ctx, ListBoxItemContext row)
@@ -98,6 +105,12 @@ internal sealed class RecordList : Panel
         ThemeTokens tokens = row.Tokens;
         Rectangle at = row.Bounds;
         float x = at.X + Inset;
+        if (record.IsHeading)
+        {
+            float width = at.Width - 2 * Inset;
+            Text(ctx, record.Title, tokens.ForegroundMuted, x, at.Y + 12, width, at.Height - 12, tokens.FontSizeEmphasis, 0);
+            return;
+        }
         ListBoxItemContext.DrawIcon(
             ctx,
             record.Icon,

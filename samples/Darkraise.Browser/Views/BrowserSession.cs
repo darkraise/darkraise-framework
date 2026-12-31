@@ -12,14 +12,18 @@ namespace Darkraise.Browser.Views;
 internal sealed class BrowserSession : IDisposable
 {
     private readonly Dictionary<BrowserTab, TabPage> _pages = [];
-    private readonly Dictionary<string, double> _zooms = new(StringComparer.Ordinal);
-    private bool _isDisposed;
+    private bool _isBringingBack;
+    private bool _isKeeping;
 
     public BrowserSession(BrowserProfile profile, IPageNetwork network, IBrowserHost host)
     {
         (Profile, Network, Host) = (profile, network, host);
         Tabs.TabsChanged += (_, _) => OnTabsChanged();
-        Tabs.ActiveTabChanged += (_, _) => Changed?.Invoke();
+        Tabs.ActiveTabChanged += (_, _) =>
+        {
+            Wake();
+            RaiseChanged();
+        };
         profile.Settings.Changed += OnSettingsChanged;
         host.CameOnline += OnCameOnline;
     }
@@ -42,6 +46,15 @@ internal sealed class BrowserSession : IDisposable
 
     public BrowserWindowModel Tabs { get; } = new();
 
+    /// <summary>
+    /// The tabs of the last time, when the browser broke off then: one of them may be why, so the user is asked before they open
+    /// again. Null for none, and once the user has answered.
+    /// </summary>
+    public Session? OfferedTabs { get; private set; }
+
+    /// <summary>Whether the browser ends: its pages are gone, and nothing more is shown.</summary>
+    public bool IsDisposed { get; private set; }
+
     /// <summary>Makes a web view; a test makes one without Direct2D.</summary>
     public Func<WebView> MakeView { get; init; } = () => new WebView();
 
@@ -53,18 +66,65 @@ internal sealed class BrowserSession : IDisposable
         if (_pages.TryGetValue(tab, out TabPage? page))
             return page;
         _pages[tab] = page = new TabPage(this, tab);
-        page.Changed += () => Changed?.Invoke();
+        page.Changed += RaiseChanged;
         return page;
+    }
+
+    /// <summary>Opens the first tabs: those of the last time when the user wants that, or else the start page.</summary>
+    public void Start()
+    {
+        LastSession last = Profile.Session;
+        bool opens = Profile.Settings.Values.OpensLastTabs;
+        if (last.HasBrokenOff && !Profile.IsShared)
+            OfferedTabs = last.Before;
+        else
+            BringBack(last.Before, opens && !Profile.IsShared);
+        if (Tabs.Tabs.Count == 0)
+            OpenTab();
+        if (Profile.IsShared && opens && last.Before.Tabs.Count > 0)
+            Host.Notify(
+                "Another Darkraise Browser uses this profile, so the last tabs were not opened. Ctrl+Shift+T brings them back.",
+                isError: false
+            );
+    }
+
+    /// <summary>Answers whether <see cref="OfferedTabs"/> are to be opened. If not, "Reopen closed tab" still brings them back.</summary>
+    public void AnswerOffer(bool opens)
+    {
+        if (OfferedTabs is not { } offered)
+            return;
+        OfferedTabs = null;
+        BrowserTab? unused = Active is { IsUnused: true } active ? active.Tab : null;
+        BringBack(offered, opens);
+        if (opens && unused is not null)
+            Tabs.Close(unused);
+        RaiseChanged();
     }
 
     /// <summary>Opens a tab with the start page.</summary>
     public TabPage OpenTab(bool activate = true, BrowserTab? opener = null) => PageOf(Tabs.Open(activate, opener));
 
-    /// <summary>Opens a tab again that was closed last.</summary>
+    /// <summary>Opens a tab again that was closed last, or the tabs that are offered.</summary>
     public void Reopen()
     {
-        if (Tabs.TryReopen(out BrowserTab? tab, out string? address))
-            PageOf(tab).Go(address);
+        if (OfferedTabs is not null)
+            AnswerOffer(opens: true);
+        else
+            Tabs.TryReopen(out _, out _);
+    }
+
+    /// <summary>Whether <see cref="Reopen"/> has something to open.</summary>
+    public bool CanReopen => OfferedTabs is not null || Tabs.CanReopen;
+
+    /// <summary>Shows a tab that is open already, in place of what the user typed in this one.</summary>
+    public void SwitchTo(BrowserTab tab)
+    {
+        if (Active is not { } from || from.Tab == tab)
+            return;
+        from.Tab.Draft = null;
+        Tabs.Activate(tab);
+        if (from.IsUnused)
+            Tabs.Close(from.Tab);
     }
 
     /// <summary>
@@ -107,7 +167,7 @@ internal sealed class BrowserSession : IDisposable
                 answer.Dispose();
                 throw;
             }
-            if (_isDisposed || place is null || Path.GetDirectoryName(place) is not { Length: > 0 } chosen)
+            if (IsDisposed || place is null || Path.GetDirectoryName(place) is not { Length: > 0 } chosen)
             {
                 answer.Dispose();
                 return;
@@ -125,10 +185,12 @@ internal sealed class BrowserSession : IDisposable
     /// <summary>Removes the history, the closed tabs, the cookies and the cache.</summary>
     public async Task ClearBrowsingDataAsync()
     {
+        OfferedTabs = null;
         Tabs.ForgetClosed();
         (Network as HttpPageNetwork)?.Clear();
-        await Profile.History.ClearAsync();
-        await Profile.Cookies.ClearAsync();
+        await Profile.ClearAsync(BrowsingData.History | BrowsingData.Cookies);
+        // The tabs that are open stay, also for the next start.
+        RaiseChanged();
     }
 
     public void SaveCookies()
@@ -137,22 +199,19 @@ internal sealed class BrowserSession : IDisposable
             Profile.Cookies.Save(network.ExportCookies());
     }
 
-    /// <summary>The zoom the user gave the pages of a site, for as long as the browser runs.</summary>
-    public double ZoomOf(string address) => _zooms.GetValueOrDefault(ZoomKey(address), 1);
-
-    public void KeepZoom(string address, double zoom)
+    /// <summary>Gives the profile what the next start needs. The browser ends after this.</summary>
+    public void KeepLast()
     {
-        if (zoom == 1)
-            _zooms.Remove(ZoomKey(address));
-        else
-            _zooms[ZoomKey(address)] = zoom;
+        AnswerOffer(opens: false);
+        KeepTabs();
+        SaveCookies();
     }
 
     public void Dispose()
     {
-        if (_isDisposed)
+        if (IsDisposed)
             return;
-        _isDisposed = true;
+        IsDisposed = true;
         Profile.Settings.Changed -= OnSettingsChanged;
         Host.CameOnline -= OnCameOnline;
         foreach (TabPage page in _pages.Values)
@@ -162,9 +221,47 @@ internal sealed class BrowserSession : IDisposable
 
     internal void RaisePageMade(TabPage page) => PageMade?.Invoke(page);
 
-    // All files of this computer share one zoom.
-    private static string ZoomKey(string address) =>
-        Uri.TryCreate(address, UriKind.Absolute, out Uri? uri) && !uri.IsFile ? uri.Authority : "";
+    private void RaiseChanged()
+    {
+        Changed?.Invoke();
+        if (_isKeeping || IsDisposed)
+            return;
+        // Once for all that happens until the window's thread is free.
+        _isKeeping = true;
+        Host.Post(() =>
+        {
+            _isKeeping = false;
+            KeepTabs();
+        });
+    }
+
+    // While the user has not answered, the file keeps the tabs that are offered.
+    private void KeepTabs()
+    {
+        if (!IsDisposed && OfferedTabs is null)
+            Profile.Session.Save(Tabs.TakeSession());
+    }
+
+    private void BringBack(Session session, bool opens)
+    {
+        _isBringingBack = true;
+        try
+        {
+            Tabs.Restore(session, opens);
+        }
+        finally
+        {
+            _isBringingBack = false;
+        }
+        Wake();
+    }
+
+    // A tab that was brought back loads when it is shown.
+    private void Wake()
+    {
+        if (!_isBringingBack && Tabs.ActiveTab is { Waiting: { } address } tab)
+            PageOf(tab).Go(address);
+    }
 
     private void OnTabsChanged()
     {
@@ -174,7 +271,7 @@ internal sealed class BrowserSession : IDisposable
             PageClosed?.Invoke(page);
             page.Dispose();
         }
-        Changed?.Invoke();
+        RaiseChanged();
     }
 
     private void OnSettingsChanged(object? sender, EventArgs e)
@@ -183,8 +280,7 @@ internal sealed class BrowserSession : IDisposable
         if (Network is HttpPageNetwork network)
             network.SendsDoNotTrack = settings.SendsDoNotTrack;
         foreach (TabPage page in _pages.Values)
-            if (page.View is { } view)
-                view.RunsScripts = settings.RunsScripts;
+            page.TakeSettings(settings);
         Changed?.Invoke();
     }
 

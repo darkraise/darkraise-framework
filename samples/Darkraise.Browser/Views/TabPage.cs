@@ -65,7 +65,7 @@ internal sealed class TabPage : IDisposable
     public PageQuestion? Question => _questions.TryPeek(out PageQuestion? question) ? question : null;
 
     /// <summary>Whether the tab shows the start page and goes nowhere.</summary>
-    public bool IsUnused => Tab.State == TabState.Empty && Inner == InnerPage.None && Tab.Draft is null;
+    public bool IsUnused => Tab.State == TabState.Empty && Tab.Waiting is null && Inner == InnerPage.None && Tab.Draft is null;
 
     public string Title => Inner == InnerPage.None ? Tab.Title : Inner.ToString();
 
@@ -121,6 +121,7 @@ internal sealed class TabPage : IDisposable
         if (View is not { } view || by == 0 || view.HistoryIndex + by is var at && (at < 0 || at >= view.History.Count))
             return false;
         LeaveInner();
+        RefuseQuestions();
         Tab.Go(view.History[at].Address);
         if (!view.Go(by))
             _session.Host.Notify("That page cannot be shown again.", isError: false);
@@ -137,21 +138,12 @@ internal sealed class TabPage : IDisposable
     {
         if (!Tab.CanReload || Inner != InnerPage.None)
             return;
-        string address = Tab.Address;
-        Tab.Go(address);
-        if (isHard || View is not { } view)
-        {
-            Load(
-                new WebNavigation
-                {
-                    Address = address,
-                    CacheMode = NetworkCacheMode.Reload,
-                    ReplacesEntry = true,
-                }
-            );
-            return;
-        }
-        view.Reload();
+        RefuseQuestions();
+        Tab.Go(Tab.Address);
+        if (isHard)
+            View?.ReloadWithoutCache();
+        else
+            View?.Reload();
         EndQuietLoad();
     }
 
@@ -193,6 +185,15 @@ internal sealed class TabPage : IDisposable
     {
         if (View is { } view && ShowsPage)
             view.Zoom = direction == 0 ? 1 : WebZoom.Step(view.Zoom, direction);
+    }
+
+    /// <summary>Follows what the user has set: at once, but for the scripts, which count from the next load.</summary>
+    public void TakeSettings(SettingsValues settings)
+    {
+        if (View is not { } view)
+            return;
+        view.RunsScripts = settings.RunsScripts;
+        ShowZoom(view);
     }
 
     /// <summary>Answers the question that waits.</summary>
@@ -271,9 +272,7 @@ internal sealed class TabPage : IDisposable
         string address = view.Address ?? view.Source ?? "";
         Tab.ShowLoaded(address, view.Title);
         ShowReport(view);
-        _isSettingZoom = true;
-        view.Zoom = _session.ZoomOf(address);
-        _isSettingZoom = false;
+        ShowZoom(view);
         if (view.Source is { } path)
             _session.Profile.Recent.Add(path);
         else
@@ -336,8 +335,17 @@ internal sealed class TabPage : IDisposable
     private void OnZoom(WebView view)
     {
         if (!_isSettingZoom && view.Address is { } address)
-            _session.KeepZoom(address, view.Zoom);
+            _session.Profile.Settings.SetZoom(address, view.Zoom);
         Changed?.Invoke();
+    }
+
+    private void ShowZoom(WebView view)
+    {
+        if (view.Address is not { } address)
+            return;
+        _isSettingZoom = true;
+        view.Zoom = _session.Profile.Settings.ZoomOf(address);
+        _isSettingZoom = false;
     }
 
     private void OnNavigation(WebView view, WebNavigationEventArgs e)

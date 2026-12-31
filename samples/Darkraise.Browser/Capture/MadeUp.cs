@@ -7,9 +7,9 @@ using Darkraise.Win32UI.Controls;
 namespace Darkraise.Browser.Capture;
 
 /// <summary>A profile in memory, which a capture leaves nowhere.</summary>
-internal sealed class MadeUpFolder : IProfileFolder, ISecretBox, IWebMark
+internal sealed class MadeUpFolder(string? session = null) : IProfileFolder, ISecretBox, IWebMark
 {
-    public byte[]? Read(string name) => null;
+    public byte[]? Read(string name) => name == "session.json" && session is not null ? Encoding.UTF8.GetBytes(session) : null;
 
     public void Write(string name, ReadOnlyMemory<byte> content) { }
 
@@ -71,6 +71,7 @@ internal sealed class MadeUpNetwork : IPageNetwork
         ("connection-lost", "https://lost.example/", NetworkFailure.ConnectionLost),
         ("timed-out", "https://late.example/", NetworkFailure.TimedOut),
         ("certificate", "https://expired.example/", NetworkFailure.Certificate),
+        ("no-encryption", "https://plain.example/", NetworkFailure.NoEncryption),
         ("redirects", "https://circle.example/", NetworkFailure.TooManyRedirects),
         ("too-large", "https://large.example/", NetworkFailure.TooLarge),
         ("bad-answer", "https://broken.example/", NetworkFailure.BadAnswer),
