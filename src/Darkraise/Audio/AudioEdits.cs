@@ -68,8 +68,10 @@ public static class AudioEdits
 
         if (first < 0)
             return (0, 0);
-        int pad = (int)Math.Round(padding.TotalSeconds * clip.SampleRate);
-        return (Math.Max(0, first - pad), Math.Min(clip.FrameCount, last + 1 + pad));
+        int frames = clip.FrameCount;
+        long pad = (long)Math.Clamp(Math.Round(padding.TotalSeconds * clip.SampleRate), -frames, frames);
+        int start = (int)Math.Clamp(first - pad, 0, frames);
+        return (start, (int)Math.Clamp(last + 1 + pad, start, frames));
     }
 
     /// <summary>Fades the start in over <paramref name="fadeIn"/> frames and the end out over <paramref name="fadeOut"/>.</summary>
@@ -138,7 +140,8 @@ public static class AudioEdits
 
         // The lowest gain needed within the reach of each frame, then its mean over the same reach: every frame averaged
         // into a frame's gain is at most the gain that frame needs, so the result never passes the ceiling.
-        int reach = Math.Max(1, (int)((window ?? TimeSpan.FromMilliseconds(5)).TotalSeconds * clip.SampleRate));
+        TimeSpan span = window ?? TimeSpan.FromMilliseconds(5);
+        int reach = (int)Math.Clamp(span.TotalSeconds * clip.SampleRate, 1, frames);
         float[] lowest = SlidingMinimum(need, reach);
         var prefix = new double[frames + 1];
         for (int i = 0; i < frames; i++)
@@ -147,7 +150,7 @@ public static class AudioEdits
         for (int frame = 0; frame < frames; frame++)
         {
             int from = Math.Max(0, frame - reach);
-            int to = Math.Min(frames, frame + reach + 1);
+            int to = (int)Math.Min(frames, (long)frame + reach + 1);
             float gain = (float)((prefix[to] - prefix[from]) / (to - from));
             gain = Math.Min(gain, need[frame]);
             for (int c = 0; c < channels; c++)
@@ -159,7 +162,7 @@ public static class AudioEdits
 
     /// <summary>
     /// Brings the clip's integrated loudness to <paramref name="targetLufs"/>, then limits peaks to
-    /// <paramref name="ceilingDb"/>. A silent clip is returned as it is.
+    /// <paramref name="ceilingDb"/>. A clip that is silent, or whose loudness is no finite number, is returned as it is.
     /// </summary>
     /// <param name="clip">The clip.</param>
     /// <param name="targetLufs">The loudness wanted: -14 to -16 LUFS for music, around -18 to -23 for effects and dialogue.</param>
@@ -169,7 +172,7 @@ public static class AudioEdits
     {
         ArgumentNullException.ThrowIfNull(clip);
         LoudnessReport before = Loudness.Measure(clip);
-        if (double.IsNegativeInfinity(before.IntegratedLufs))
+        if (!double.IsFinite(before.IntegratedLufs))
             return new NormalizeResult(clip, before, before, 0, false);
         double gain = targetLufs - before.IntegratedLufs;
         (AudioClip limited, bool wasLimited) = Limit(Amplify(clip, gain), ceilingDb);
@@ -222,7 +225,7 @@ public static class AudioEdits
         int next = 0;
         for (int i = 0; i < n; i++)
         {
-            int right = Math.Min(n - 1, i + reach);
+            int right = (int)Math.Min(n - 1, (long)i + reach);
             while (next <= right)
             {
                 while (tail > head && values[queue[tail - 1]] >= values[next])
