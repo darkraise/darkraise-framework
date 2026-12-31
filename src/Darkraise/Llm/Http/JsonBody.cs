@@ -47,7 +47,10 @@ internal static class JsonBody
     internal static JsonNode ToBase64(ReadOnlyMemory<byte> data) =>
         JsonValue.Create(data, LlmJsonContext.Default.ReadOnlyMemoryByte)!;
 
-    private static void Merge(JsonObject target, JsonObject extra)
+    /// <summary>Merges members into an object: objects are merged, anything else replaces, null removes.</summary>
+    /// <param name="target">The object that is changed.</param>
+    /// <param name="extra">The members. They are copied and not changed.</param>
+    internal static void Merge(JsonObject target, JsonObject extra)
     {
         foreach (var (name, value) in extra)
         {
