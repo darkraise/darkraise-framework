@@ -660,12 +660,18 @@ internal sealed partial class DomBindings
         foreach (LayoutRect part in TextBoxes.Of(layout, texts))
         {
             Heap.Step();
-            if (parts.Count > 0 && parts[^1] is var last && part.Y < last.Bottom && last.Y < part.Bottom)
-                parts[^1] = last.UnionShown(part);
-            else
-                parts.Add(part);
+            JoinLine(parts, part);
         }
         return parts.Count < 2 ? [whole] : parts;
+    }
+
+    // Adds a text's box to those of an inline element's lines.
+    private static void JoinLine(List<LayoutRect> lines, LayoutRect part)
+    {
+        if (lines.Count > 0 && lines[^1] is var last && part.Y < last.Bottom && last.Y < part.Bottom)
+            lines[^1] = last.UnionShown(part);
+        else
+            lines.Add(part);
     }
 
     // The box of a drawn element of an inline svg in its own units (SVG 2 §4.6.4).

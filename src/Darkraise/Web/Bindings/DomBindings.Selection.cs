@@ -591,32 +591,56 @@ internal sealed partial class DomBindings
         return box ?? default;
     }
 
+    // In the order of the nodes: the boxes of an element's lines come before those of the texts in it.
     private List<LayoutRect> BoxesOf(DomRange range)
     {
-        var boxes = new List<LayoutRect>();
         if (Page.Layout() is not { } layout)
-            return boxes;
+            return [];
+        var boxes = new List<(int Place, LayoutRect Box)>();
         var parts = new Dictionary<HtmlTextNode, (int From, int To)>(ReferenceEqualityComparer.Instance);
+        var places = new Dictionary<HtmlTextNode, (int Own, int Inline)>(ReferenceEqualityComparer.Instance);
+        var inline = new Dictionary<int, (LayoutRect Whole, List<LayoutRect> Lines)>();
         HtmlNode? past = null;
+        int place = 0;
+        // The place of the inline element that is whole in the range and holds the node.
+        int holder = -1;
         bool isInside = false;
         foreach (HtmlNode node in Between(range.Start, range.End))
         {
-            isInside &= !ReferenceEquals(node, past);
+            place++;
+            if (isInside && ReferenceEquals(node, past))
+                (isInside, holder) = (false, -1);
             if (node is HtmlTextNode text)
             {
-                Heap.Allocate(Heap.ObjectBytes);
+                Heap.Allocate(2 * Heap.ObjectBytes);
                 parts[text] = PartOf(text, range.Start, range.End);
+                places[text] = (place, holder);
             }
             else if (!isInside && node is HtmlElement element && !HoldsNode(element, range.End.Node))
             {
                 (isInside, past) = (true, Past(element));
-                if (layout.BorderBox(element) is { } border)
-                    boxes.Add(border);
+                if (layout.BorderBox(element) is not { } border)
+                    continue;
+                Heap.Allocate(2 * Heap.ObjectBytes);
+                if (BlockBox(element) is not null)
+                    boxes.Add((place, border));
+                else
+                    inline[holder = place] = (border, []);
             }
         }
-        boxes.AddRange(TextBoxes.Of(layout, parts));
-        Heap.Allocate(boxes.Count * 16L);
-        return boxes;
+        foreach ((HtmlTextNode text, LayoutRect part) in TextBoxes.ByText(layout, parts))
+        {
+            (int own, int inlineOf) = places[text];
+            Heap.Allocate(2 * Heap.ObjectBytes);
+            boxes.Add((own, part));
+            if (inlineOf >= 0)
+                JoinLine(inline[inlineOf].Lines, part);
+        }
+        foreach ((int at, (LayoutRect whole, List<LayoutRect> lines)) in inline)
+        foreach (LayoutRect line in lines.Count < 2 ? [whole] : lines)
+            boxes.Add((at, line));
+        Heap.Step(boxes.Count);
+        return [.. boxes.OrderBy(static box => box.Place).Select(static box => box.Box)];
     }
 }
 

@@ -194,6 +194,24 @@ public sealed class RangeContentTests
         "2,true"
     )]
     [InlineData("r.setStart(b.firstChild,1);r.getClientRects().length+','+r.getClientRects().item(1)", "1,null")]
+    [InlineData(
+        "h.innerHTML='aaaa <b>bbbb</b> cc<div>dd<i>ee</i></div>ff';r.selectNodeContents(h);var U=[...r.getClientRects()],D=h.children[1].getBoundingClientRect().width;U.map(q=>q.width==D?'div':Math.round(q.width/U.at(-1).width*2)).join()",
+        "5,4,4,3,div,2,2,2"
+    )]
+    [InlineData(
+        "h.innerHTML='<div style=\"width:0\">xx<b>aa bbb</b>c</div>';r.selectNode(h.querySelector('b'));var U=[...r.getClientRects()];U.map(q=>(q.top>U[0].top)+':'+Math.round(q.width*2/U[0].width)).join()",
+        "false:2,true:3,false:2,true:3"
+    )]
+    [InlineData(
+        "h.innerHTML='<b><i>a</i></b><b>c</b>';r.selectNodeContents(h);var U=[...r.getClientRects()];U.map(q=>q.left>U[0].left).join()",
+        "false,false,true,true"
+    )]
+    [InlineData(
+        "r.setStart(p.firstChild,2);r.collapse(true);r.insertNode(document.createDocumentFragment());at()+','+p.childNodes.length",
+        "#text,2,P,1,4"
+    )]
+    [InlineData("r.setStart(h,1);r.setEnd(h,2);r.insertNode(u);at()", "DIV,1,DIV,2")]
+    [InlineData("r.setStart(h,0);r.collapse(true);r.insertNode(document.createDocumentFragment());at()", "DIV,0,DIV,0")]
     [InlineData("Object.prototype.toString.call(r.getClientRects())", "[object DOMRectList]")]
     [InlineData("typeof reportError+reportError.length", "function1")]
     public void A_script_gets_what_Chrome_gives(string source, string expected)

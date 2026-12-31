@@ -371,7 +371,6 @@ internal sealed partial class DomBindings
                 "Range",
                 "The text that would be split has no parent or is the node itself."
             );
-        bool wasCollapsed = start == range.End;
         var text = start.Node as HtmlTextNode;
         HtmlNode? before = text ?? NextOf(start);
         HtmlNode parent = text?.ParentNode ?? start.Node;
@@ -380,9 +379,10 @@ internal sealed partial class DomBindings
             before = SplitText(text, start.Offset);
         if (ReferenceEquals(before, node))
             before = node.NextSibling;
-        HtmlNode? last = node is HtmlDocumentFragment ? node.LastChild : node;
         Insert(parent, node, before, method, "Range");
-        if (wasCollapsed && last is not null)
+        if (range.Start != range.End)
+            return;
+        if ((before is null ? parent.LastChild : before.PreviousSibling) is { } last)
             SetRange(range, range.Start, TextAnchor.Behind(last));
     }
 
