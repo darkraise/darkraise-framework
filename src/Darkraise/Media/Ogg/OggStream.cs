@@ -24,6 +24,11 @@ internal sealed class OggStream(uint serial, string codec, int headerCount)
     private uint? _sequence;
     private bool _isDone;
     private long _preSkip;
+    private (long Time, MediaTimeBase Unit) _begin = (0, MediaTimeBase.PerSecond(1));
+    private long _untimed;
+
+    // What the pages call the time at which the sound begins.
+    private long _zero;
     private int _headersLeft = headerCount;
 
     internal uint Serial => serial;
@@ -46,6 +51,12 @@ internal sealed class OggStream(uint serial, string codec, int headerCount)
 
     internal int Channels { get; private set; }
 
+    /// <summary>
+    /// What the pages say of where the first sample that was read has its place, also of one that is not heard; null before a page
+    /// tells it. In what was recorded from a running stream that is not 0.
+    /// </summary>
+    internal long? First { get; private set; }
+
     /// <summary>Where the sound that was read ends.</summary>
     internal long End { get; private set; }
 
@@ -67,12 +78,20 @@ internal sealed class OggStream(uint serial, string codec, int headerCount)
     }
 
     /// <summary>How long the stream is when its last page says so much.</summary>
-    internal long LengthAt(long granule) => Math.Max(granule - _preSkip, 0);
+    internal long LengthAt(long granule) => Math.Max(granule - _zero, 0);
+
+    /// <summary>Tells what the pages of the file call its time 0.</summary>
+    internal void BeginAt(long time, MediaTimeBase unit)
+    {
+        _begin = (time, unit);
+        if (SampleRate > 0)
+            _zero = _preSkip + MediaTimeBase.Scale(time, unit, MediaTimeBase.PerSecond(SampleRate));
+    }
 
     /// <summary>Forgets where it is, behind a place that was sought.</summary>
     internal void Reset()
     {
-        (_partial, _position, _sequence, _isDone) = (null, null, null, false);
+        (_partial, _position, _sequence, _isDone, End) = (null, null, null, false, 0);
         _vorbis?.Reset();
     }
 
@@ -148,22 +167,35 @@ internal sealed class OggStream(uint serial, string codec, int headerCount)
         long[] samples = [.. whole.Select(packet => (long)SamplesOf(packet.Span))];
         long sum = samples.Sum(),
             granule = page.Granule;
+        FindFirst(sum, granule);
         // The last page may tell a shorter time than its packets have, to cut off their end. Any other tells where they end.
         long position = page.IsLast ? _position ?? Math.Max(granule - sum, 0) : granule - sum;
         if (granule < 0)
-            position = _position ?? 0;
+            position = _position ?? _zero - _preSkip;
         for (int i = 0; i < whole.Count; i++)
         {
             long length = samples[i];
             if (page.IsLast && granule >= 0)
                 length = Math.Clamp(granule - position, 0, length);
-            packets.Add(new Packet(whole[i], position - _preSkip, length));
+            packets.Add(new Packet(whole[i], position - _zero, length));
             position += samples[i];
         }
 
         _position = position;
         // A page that comes again may lie before others.
-        End = Math.Max(End, (page.IsLast && granule >= 0 ? Math.Min(granule, position) : position) - _preSkip);
+        End = Math.Max(End, (page.IsLast && granule >= 0 ? Math.Min(granule, position) : position) - _zero);
+    }
+
+    private void FindFirst(long samples, long granule)
+    {
+        // Behind it are only times that cannot be.
+        const long Latest = 1L << 56;
+        if (First is not null)
+            return;
+        if (granule >= 0)
+            First = granule <= Latest ? Math.Max(granule - samples - _untimed, 0) : 0;
+        else
+            _untimed += samples;
     }
 
     private static bool IsFlacFrame(ReadOnlySpan<byte> packet) => !packet.IsEmpty && packet[0] == 0xFF;
@@ -208,6 +240,7 @@ internal sealed class OggStream(uint serial, string codec, int headerCount)
         if (SampleRate == 0)
             throw new MalformedFileException("The media file is damaged: a stream of the Ogg file has no sample rate.");
         _headers.Clear();
+        BeginAt(_begin.Time, _begin.Unit);
     }
 
     private void Append(ReadOnlySpan<byte> data, MediaLimits limits)
