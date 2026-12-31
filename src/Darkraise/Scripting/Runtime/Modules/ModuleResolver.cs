@@ -23,13 +23,13 @@ internal static class ModuleResolver
 
         public bool Enter(ModuleRecord module, string name)
         {
-            Heap.Step();
             Interpreter.EnsureStack();
             return (_asked ??= []).Add((module, name));
         }
 
         public Export? Find(ModuleRecord module, string name)
         {
+            Heap.Step();
             if (module.TryGetLocal(name, out int local))
                 return new Export(module, local);
             if (module is not SourceModule source || !Enter(module, name))
@@ -82,6 +82,7 @@ internal static class ModuleResolver
     // GetExportedNames: `export *` hands on all but the default.
     private static void CollectNames(ModuleRecord module, HashSet<string> names, HashSet<ModuleRecord> visited, bool isStar)
     {
+        Heap.Step();
         Interpreter.EnsureStack();
         if (!visited.Add(module))
             return;
