@@ -51,10 +51,10 @@ internal sealed class JsBigInt
     public static string Text(BigInteger value, int radix = 10)
     {
         int words = Words(value);
-        Charge(words, words);
         Heap.Allocate(Heap.StringBytes((long)(value.GetBitLength() / Math.Log2(radix)) + 2));
         if (radix == 10)
-            return value.ToString(CultureInfo.InvariantCulture);
+            return Decimal(value);
+        Charge(words, words);
 
         // Eleven digits at a time fit in 64 bits for every radix.
         const int Count = 11;
@@ -81,6 +81,41 @@ internal sealed class JsBigInt
         char[] text = digits.ToString().ToCharArray();
         Array.Reverse(text);
         return new string(text);
+    }
+
+    // .NET takes more than a second for the longest, so a long number is cut at powers of ten, each the square of the one
+    // before it, down to parts that .NET writes at once.
+    private static string Decimal(BigInteger value)
+    {
+        const int PartDigits = 512;
+        if (value.GetBitLength() < 3 * PartDigits)
+            return value.ToString(CultureInfo.InvariantCulture);
+        BigInteger rest = BigInteger.Abs(value);
+        var powers = new List<BigInteger> { BigInteger.Pow(10, PartDigits) };
+        while (powers[^1].GetBitLength() * 2 <= rest.GetBitLength() + 1)
+        {
+            Charge(Words(powers[^1]), Words(powers[^1]));
+            powers.Add(powers[^1] * powers[^1]);
+        }
+        var text = new StringBuilder(value.Sign < 0 ? "-" : "");
+        Write(rest, powers.Count - 1, isFirst: true);
+        return text.ToString();
+
+        void Write(BigInteger part, int level, bool isFirst)
+        {
+            if (level < 0)
+            {
+                Heap.Step(16);
+                string digits = part.ToString(CultureInfo.InvariantCulture);
+                text.Append('0', isFirst ? 0 : PartDigits - digits.Length).Append(digits);
+                return;
+            }
+            Charge(Words(part), Words(powers[level]));
+            BigInteger high = BigInteger.DivRem(part, powers[level], out BigInteger low);
+            if (!isFirst || !high.IsZero)
+                Write(high, level - 1, isFirst);
+            Write(low, level - 1, isFirst && high.IsZero);
+        }
     }
 
     // StringToBigInt: null for a text that is none.

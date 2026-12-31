@@ -111,4 +111,43 @@ public sealed class HostileLengthTests
         Assert.Equal(["7"], lines);
         Assert.InRange(now.TotalMilliseconds, 500, 50_000);
     }
+
+    // Reading the digits back gives the number.
+    [Theory]
+    [InlineData("10n ** 512n")]
+    [InlineData("10n ** 512n - 1n")]
+    [InlineData("-(10n ** 1024n)")]
+    [InlineData("10n ** 1024n - 1n")]
+    [InlineData("10n ** 2048n + 7n")]
+    [InlineData("2n ** 20000n")]
+    [InlineData("-(3n ** 40000n)")]
+    [InlineData("1n << 1700n")]
+    [InlineData("(1n << 1048575n) - 1n")]
+    public void A_long_big_int_has_its_decimal_digits(string value) =>
+        Assert.Equal(
+            "true",
+            Vm.Js.Value(
+                $"const v = {value}; const s = String(v); const digits = s.replace('-', ''); BigInt(s) === v && digits[0] !== '0'"
+            )
+        );
+
+    [Fact]
+    public void The_longest_big_int_is_written_by_the_clock()
+    {
+        int readings = 0;
+        var engine = new ScriptEngine(
+            new ScriptEngineOptions
+            {
+                Clock = () =>
+                {
+                    readings++;
+                    return TimeSpan.Zero;
+                },
+            }
+        );
+        Assert.Null(engine.Evaluate("const b = (1n << 1048575n) - 1n").Error);
+        readings = 0;
+        Assert.Equal("315653", engine.Evaluate("String(b).length").Value.ToString());
+        Assert.InRange(readings, 20, 1000);
+    }
 }
