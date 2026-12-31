@@ -38,6 +38,8 @@ public static class LayerHitTest
     {
         for (int i = children.Length - 1; i >= 0; i--)
         {
+            if (TreeOps.IsCutToNothing(children, i))
+                continue;
             var hit = HitNode(children[i], point, cx, cy, threshold, is16, ppi, text);
             if (hit is not null)
                 return hit;

@@ -55,6 +55,8 @@ public sealed partial class DocumentManager
     )
     {
         DocumentLimits.Validate(size);
+        if (!double.IsFinite(ppi) || ppi <= 0)
+            throw new ArgumentOutOfRangeException(nameof(ppi), ppi, "The pixels per inch must be a positive number.");
         var format = ColorMapping.ToTileFormat(depth);
         ulong fill = ColorMapping.ResolveFill(background, format);
         var content = TileSurface.CreateUniform(size, format, fill, _runtime.Store);

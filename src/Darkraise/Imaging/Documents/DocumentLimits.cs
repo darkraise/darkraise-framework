@@ -1,4 +1,5 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Effects;
 using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Documents;
@@ -10,6 +11,23 @@ public static partial class DocumentLimits // FR-DOC-16 (D20)
     public const int MaxAxisPixels = 32_768;
     public const long MaxTotalPixels = 200_000_000;
     public const int MaxLayers = 1_000;
+
+    // What a saved document is refused for as well, so that it cannot come into being.
+    internal static void ValidateLayer(LayerNode layer)
+    {
+        ValidateOpacity(layer.Common);
+        layer.Effects.Validate();
+        if (layer is not GroupLayer group)
+            return;
+        foreach (LayerNode child in group.Children)
+            ValidateLayer(child);
+    }
+
+    internal static void ValidateOpacity(LayerCommon layer)
+    {
+        EffectValidation.Unit("Opacity", layer.Opacity);
+        EffectValidation.Unit("FillOpacity", layer.FillOpacity);
+    }
 
     public static void Validate(SizeI canvas)
     {
