@@ -138,15 +138,16 @@ export function decodePng(buf) {
 // LCD text is off: its colour fringes depend on the machine's display settings (Windows Chrome has them, Linux Chrome does
 // not), and alone they differ from grayscale text by up to 2.4 % of a frame.
 // Large pictures are decoded before the frame that shows them: otherwise a screenshot can show their boxes empty.
-export async function launchChrome(chromePath, profile) {
+// Offline unless asked otherwise; of a switch given twice Chrome takes the last, so the caller's flags win.
+export async function launchChrome(chromePath, profile, { extraFlags = [], env = process.env, isOnline = false } = {}) {
   const flags = [
     "--headless=new", "--hide-scrollbars", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
-    "--host-resolver-rules=MAP * ~NOTFOUND", "--force-color-profile=srgb", "--no-first-run",
+    ...(isOnline ? [] : ["--host-resolver-rules=MAP * ~NOTFOUND"]), "--force-color-profile=srgb", "--no-first-run",
     "--no-default-browser-check", "--disable-lcd-text", "--disable-checker-imaging", "--disable-background-networking", "--disable-extensions", "--mute-audio",
-    "--disable-features=Translate,MediaRouter,OptimizationHints", "--lang=en-US",
+    "--disable-features=Translate,MediaRouter,OptimizationHints", "--lang=en-US", ...extraFlags,
   ];
   if (process.getuid?.() === 0) flags.push("--no-sandbox");
-  const chrome = spawn(chromePath, [...flags, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  const chrome = spawn(chromePath, [...flags, "about:blank"], { env, stdio: ["ignore", "ignore", "pipe"] });
   const url = await new Promise((ok, fail) => {
     let err = "";
     const timer = setTimeout(() => fail(new Error(`Chrome did not start:\n${err}`)), STEP_TIMEOUT_MS);
@@ -185,10 +186,10 @@ export class Cdp {
     return new Cdp(ws);
   }
 
-  send(method, params = {}, sessionId) {
+  send(method, params = {}, sessionId, limit = STEP_TIMEOUT_MS) {
     const id = this.next++;
     this.ws.send(JSON.stringify({ id, method, params, sessionId }));
-    return withTimeout(new Promise((ok, fail) => this.pending.set(id, { ok, fail, method })), method);
+    return withTimeout(new Promise((ok, fail) => this.pending.set(id, { ok, fail, method })), method, limit);
   }
 
   waitFor(method, sessionId) {
@@ -204,11 +205,11 @@ export class Cdp {
   }
 }
 
-function withTimeout(promise, what) {
+function withTimeout(promise, what, limit = STEP_TIMEOUT_MS) {
   let timer;
   return Promise.race([
     promise.finally(() => clearTimeout(timer)),
-    new Promise((_, fail) => { timer = setTimeout(() => fail(new Error(`${what} timed out`)), STEP_TIMEOUT_MS); }),
+    new Promise((_, fail) => { timer = setTimeout(() => fail(new Error(`${what} timed out`)), limit); }),
   ]);
 }
 
