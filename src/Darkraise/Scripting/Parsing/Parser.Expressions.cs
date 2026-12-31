@@ -1001,6 +1001,7 @@ internal sealed partial class Parser
         FinishLike(reference, key);
         if (_token.Kind == TokenKind.Assign)
         {
+            CheckAssignableIdentifier(reference);
             _coverError ??= new CoverError(_token.Start, "Invalid shorthand property initializer");
             Next();
             Expression defaultValue = ParseAssignment();
