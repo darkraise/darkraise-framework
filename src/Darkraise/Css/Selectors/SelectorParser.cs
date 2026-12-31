@@ -281,8 +281,8 @@ internal sealed class SelectorParser
         {
             case CssToken { Kind: CssTokenKind.Ident } name:
                 string localName = name.Value.ToLowerInvariant();
-                if (!_types.TryGetValue((localName, prefix), out type))
-                    _types[(localName, prefix)] = type = new TypeSelector(localName, prefix);
+                if (!_types.TryGetValue((name.Value, prefix), out type))
+                    _types[(name.Value, prefix)] = type = new TypeSelector(localName, prefix, name.Value);
                 i++;
                 return true;
             case CssToken { Kind: CssTokenKind.Delim, Value: "*" }:

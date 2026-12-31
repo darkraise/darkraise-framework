@@ -72,8 +72,7 @@ public sealed class BlobTests
     [InlineData("new File([],'\\ud800').name.charCodeAt(0)", "65533")]
     [InlineData("Blob.prototype.size", "!TypeError: Illegal invocation")]
     [InlineData("Blob.prototype.slice.call({})", "!TypeError: Illegal invocation")]
-    // Chrome has these three too: they need typed arrays and streams, which the engine has not.
-    [InlineData("['arrayBuffer','stream','bytes'].filter(n=>n in Blob.prototype).length", "0")]
+    [InlineData("['arrayBuffer','stream','bytes'].filter(n=>n in Blob.prototype).length", "3")]
     public void A_blob_answers_as_in_Chrome(string source, string expected)
     {
         using Scripted.Page page = Scripted.Open("");

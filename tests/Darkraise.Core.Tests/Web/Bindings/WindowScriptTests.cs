@@ -74,7 +74,6 @@ public sealed class WindowScriptTests
                     "page.html:5:1",
                     1
                 ),
-                (PageIssueKind.Script, "A module script's file is not loaded, so it does not run.", "page.html:6:1", 1),
                 (
                     PageIssueKind.Script,
                     "TypeError: Cannot read properties of undefined (reading 'name')",
@@ -86,7 +85,14 @@ public sealed class WindowScriptTests
                 .Where(item => item.Kind != PageIssueKind.File)
                 .Select(item => (item.Kind, item.Message, item.Location, item.Count))
         );
-        PageReportItem missing = Assert.Single(items, item => item.Kind == PageIssueKind.File);
+        Assert.Equal(
+            ("Module app.mjs not loaded: a page opened from a file runs only the modules written in it.", "page.html:6:1"),
+            Assert.Single(items.Where(item => item.Location == "page.html:6:1").Select(item => (item.Message, item.Location)))
+        );
+        PageReportItem missing = Assert.Single(
+            items,
+            item => item.Kind == PageIssueKind.File && item.Location != "page.html:6:1"
+        );
         Assert.Equal(
             ("page.html:8:1", true),
             (missing.Location, missing.Message.Contains("missing.js", StringComparison.Ordinal))
@@ -140,7 +146,7 @@ public sealed class WindowScriptTests
             globalThis.address = typeof import.meta.url;</script>
             <script nomodule>order.push('nomodule');</script>
             </head><body>
-            <script type="module" onerror="order.push('importer error')">order.push('never'); import x from './x.js';</script>
+            <script type="module" onerror="order.push('never')">order.push('never'); import x from './x.js';</script>
             <script type="module">export const a = 1; export default function () {} export { a as b, late }; let late = 2;
             order.push('module 2 ' + typeof local + ' ' + typeof hidden + ' ' + typeof inner);
             await null; order.push('after await'); await new Promise(r => setTimeout(r, 0)); null.late;</script>
@@ -154,21 +160,18 @@ public sealed class WindowScriptTests
         );
         page.Settle();
         Assert.Equal(
-            "classic|classic 2|module 1 true interactive|undefined|undefined|undefined|null|ReferenceError|importer error|"
+            "classic|classic 2|module 1 true interactive|undefined|undefined|undefined|null|ReferenceError|"
                 + "module 2 undefined undefined undefined|after await|module 3|module 5|"
                 + "Failed to resolve module specifier 'bare'|ready|load",
             page.Eval("order.join('|')")
         );
         Assert.Equal(
-            "Uncaught ReferenceError: missing is not defined@16:47|Uncaught SyntaxError: Unexpected token ';'@18:11|"
+            "Uncaught TypeError: Failed to resolve module specifier \"./x.js\". Invalid relative url or base scheme isn't hierarchical.@12:74|"
+                + "Uncaught ReferenceError: missing is not defined@16:47|Uncaught SyntaxError: Unexpected token ';'@18:11|"
                 + "Uncaught TypeError: Cannot read properties of null (reading 'late')@15:87",
             page.Eval("errors.join('|')")
         );
         Assert.Equal("string", page.Eval("address"));
-        Assert.Contains(
-            ("SyntaxError: Modules are not imported, so the module script does not run.", "12:83"),
-            page.ScriptIssues.Select(item => (item.Message, item.Location))
-        );
     }
 
     // Chrome's order for this page.

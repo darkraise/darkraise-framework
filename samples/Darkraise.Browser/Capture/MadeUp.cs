@@ -17,6 +17,8 @@ internal sealed class MadeUpFolder(string? session = null) : IProfileFolder, ISe
 
     public void Delete(string name) { }
 
+    public IReadOnlyList<ProfileEntry> List(string prefix) => [];
+
     public IDisposable? TryLock(string name) => new MemoryStream();
 
     public byte[] Close(ReadOnlySpan<byte> content) => content.ToArray();
@@ -111,9 +113,9 @@ internal sealed class MadeUpNetwork : IPageNetwork
         );
     }
 
-    public string GetScriptCookies(string address) => "";
+    public string GetScriptCookies(string address, NetworkInitiator page) => "";
 
-    public void SetScriptCookie(string address, string cookie) { }
+    public void SetScriptCookie(string address, NetworkInitiator page, string cookie) { }
 }
 
 /// <summary>A download as slow or as short as a capture needs.</summary>

@@ -27,7 +27,7 @@ internal enum NamespacePrefix
     None,
 }
 
-internal sealed class TypeSelector(string? localName, NamespacePrefix prefix) : SimpleSelector
+internal sealed class TypeSelector(string? localName, NamespacePrefix prefix, string? written = null) : SimpleSelector
 {
     internal static readonly TypeSelector Universal = new(null, NamespacePrefix.Default);
 
@@ -39,7 +39,12 @@ internal sealed class TypeSelector(string? localName, NamespacePrefix prefix) : 
     internal override CssSpecificity Specificity => LocalName is null ? default : CssSpecificity.Type;
 
     internal override bool Matches(HtmlElement element, SelectorContext context, HtmlElement? anchor) =>
-        prefix != NamespacePrefix.None && (LocalName is null || LocalName == element.LocalName);
+        prefix != NamespacePrefix.None
+        && (
+            LocalName is null
+            || LocalName == element.LocalName
+            || element.Foreign is { QualifiedName: var name } && name.AsSpan(name.IndexOf(':') + 1).SequenceEqual(written)
+        );
 
     internal override void Write(StringBuilder builder)
     {

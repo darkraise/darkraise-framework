@@ -14,7 +14,9 @@ namespace Darkraise.Web;
 internal static class ReportClassification
 {
     internal const string ScriptNotRun = "Scripts do not run (the host turned them off).";
-    internal const string ModuleNotRun = "A module script's file is not loaded, so it does not run.";
+    internal const string ModuleOfFile = "a page opened from a file runs only the modules written in it.";
+    internal const string ImportMapOfFile =
+        "An import map's file is not read: the map has to stand in the page itself, so its rules do not count.";
     internal const string FileNotOpened = "A page of a web server opens no file of this computer.";
     internal const string UnclosedNotRun = "A script without its end tag does not run: </script> is missing.";
     internal const string FormNotSent = "Form submission is not supported: the form was not sent.";
@@ -35,7 +37,7 @@ internal static class ReportClassification
         "math",
     };
 
-    // Script types that are scripts; any other type is a data block, which never runs in a browser either.
+    // Script types that are scripts, or say what names in scripts stand for; any other type is a data block, which never runs in a browser either.
     internal static readonly IReadOnlySet<string> ScriptTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "",
@@ -50,6 +52,7 @@ internal static class ReportClassification
         "text/x-ecmascript",
         "text/x-javascript",
         "module",
+        "importmap",
     };
 
     internal static PageIssueSeverity SeverityOf(CssIssueSeverity severity) =>

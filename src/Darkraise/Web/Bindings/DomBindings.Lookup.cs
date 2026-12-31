@@ -52,6 +52,8 @@ internal sealed partial class DomBindings
 
     private void AttributeChanged(HtmlElement element, string name, string? oldValue, string? value)
     {
+        if (value is null)
+            WrapperOf(element)?.AttributeMap?.Gone(name, oldValue);
         switch (name.ToLowerInvariant())
         {
             case "id" or "name":
@@ -65,6 +67,9 @@ internal sealed partial class DomBindings
                     && "password".Equals(oldValue, StringComparison.OrdinalIgnoreCase)
                 )
                     PasswordMark.Set(element);
+                break;
+            case "href":
+                _changes++;
                 break;
             case "class":
                 ClassesChanged(oldValue ?? "", value ?? "");
@@ -198,7 +203,7 @@ internal sealed partial class DomBindings
         found = null;
         if (
             selector.Selectors is not [{ PseudoElement: CssPseudoElement.None, Compounds: [[IdSelector { Id: var id }]] }]
-            || RootOf(root) is not HtmlDocument
+            || !IsInPage(root)
         )
             return false;
         bool isDocument = root is HtmlDocument;
@@ -223,7 +228,9 @@ internal sealed partial class DomBindings
     internal static HtmlElement? ControlOf(HtmlElement label)
     {
         if (label.GetAttributeValue("for") is { } id)
-            return RootOf(label) is HtmlDocument document && ById(document, id) is { } named && IsLabelable(named) ? named : null;
+            return RootOf(label) is HtmlDocument { Inert: null } document && ById(document, id) is { } named && IsLabelable(named)
+                ? named
+                : null;
         return Elements(label).FirstOrDefault(IsLabelable);
     }
 

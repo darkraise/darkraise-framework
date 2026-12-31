@@ -25,6 +25,57 @@ public enum NetworkDestination
 
     /// <summary>What a script asks for.</summary>
     Fetch,
+
+    /// <summary>A module that is JSON.</summary>
+    Json,
+
+    /// <summary>A file of another kind, such as a font.</summary>
+    Other,
+}
+
+/// <summary>What another origin's server has to agree to (the Fetch standard's modes). A page and a frame need no word of it.</summary>
+public enum NetworkMode
+{
+    /// <summary>
+    /// Any origin answers, and the answer of another one is <see cref="NetworkResponseType.Opaque"/>. It is asked with GET, HEAD
+    /// or POST alone, and with no header that a form could not send.
+    /// </summary>
+    NoCors,
+
+    /// <summary>
+    /// Another origin says in its answer whether the page may read it, and is asked before when a form could not send the
+    /// request. A script module is asked for so too.
+    /// </summary>
+    Cors,
+
+    /// <summary>Another origin is not asked.</summary>
+    SameOrigin,
+}
+
+/// <summary>Whose cookies go along with a request and are taken from its answer.</summary>
+public enum NetworkCredentials
+{
+    /// <summary>Those of every server, where <c>SameSite</c> lets them.</summary>
+    Include,
+
+    /// <summary>Those of the page's own origin, until a redirect leads to another one.</summary>
+    SameOrigin,
+
+    /// <summary>None.</summary>
+    Omit,
+}
+
+/// <summary>What a redirect does.</summary>
+public enum NetworkRedirect
+{
+    /// <summary>It is followed.</summary>
+    Follow,
+
+    /// <summary>It ends the request with <see cref="NetworkFailure.RefusedRedirect"/>.</summary>
+    Error,
+
+    /// <summary>It is the answer, a <see cref="NetworkResponseType.OpaqueRedirect"/>.</summary>
+    Manual,
 }
 
 /// <summary>How a request uses what the network has kept.</summary>
@@ -41,6 +92,12 @@ public enum NetworkCacheMode
 
     /// <summary>Never a kept answer; the new one is kept: a reload that also skips the cache.</summary>
     Reload,
+
+    /// <summary>Never a kept answer, and the new one is not kept.</summary>
+    NoStore,
+
+    /// <summary>A kept answer however old, and no server is asked when there is none.</summary>
+    OnlyKept,
 }
 
 /// <summary>Who asks: the page a request comes from. A request of the user's own has none.</summary>
@@ -50,7 +107,14 @@ public enum NetworkCacheMode
 /// Whether the page came from this computer or the local network (<see cref="NetworkResponse.IsLocalNetwork"/>), or is a
 /// local file: only such a page reaches there without the user's word.
 /// </param>
-public sealed record NetworkInitiator(WebOrigin Origin, WebOrigin TopLevel, bool IsLocalNetwork);
+public sealed record NetworkInitiator(WebOrigin Origin, WebOrigin TopLevel, bool IsLocalNetwork)
+{
+    /// <summary>
+    /// Gets whether the page is a frame with a page of another site somewhere around it: to that page it is a part of
+    /// another site, whatever the page in the window is.
+    /// </summary>
+    public bool IsBelowOtherSite { get; init; }
+}
 
 /// <summary>A request of a page to a web server.</summary>
 public sealed class NetworkRequest
@@ -77,14 +141,34 @@ public sealed class NetworkRequest
     public ReadOnlyMemory<byte>? Body { get; init; }
 
     /// <summary>
-    /// Gets the address of the page to name as the referrer, or null for none. The network cuts it for the server it goes
-    /// to, at every redirect again: the whole address without its fragment within one origin, the origin alone to another,
-    /// and nothing from https to http.
+    /// Gets what is told the bytes of <see cref="Body"/> that were sent so far, on any thread; it starts again when the body is
+    /// sent again. Null for nobody.
+    /// </summary>
+    public Action<long>? BodySent { get; init; }
+
+    /// <summary>
+    /// Gets the address of the page to name as the referrer, or null for none. The network cuts it for the server it goes to
+    /// as <see cref="ReferrerPolicy"/> says, at every redirect again.
     /// </summary>
     public string? Referrer { get; init; }
 
-    /// <summary>Gets whether cookies are sent and taken. Defaults to true.</summary>
-    public bool UsesCookies { get; init; } = true;
+    /// <summary>Gets what the servers are told of <see cref="Referrer"/>; a redirect may name another policy.</summary>
+    public NetworkReferrerPolicy ReferrerPolicy { get; init; }
+
+    /// <summary>Gets what another origin's server has to agree to; without meaning for a page and a frame.</summary>
+    public NetworkMode Mode { get; init; }
+
+    /// <summary>Gets whose cookies are sent and taken. Defaults to those of every server.</summary>
+    public NetworkCredentials Credentials { get; init; }
+
+    /// <summary>Gets what a redirect does. Of another origin it is only followed, unless <see cref="Mode"/> is Cors.</summary>
+    public NetworkRedirect Redirect { get; init; }
+
+    /// <summary>
+    /// Gets whether another origin is asked before the request in <see cref="NetworkMode.Cors"/>, though a form could have sent
+    /// it too: an upload that is watched tells whether there is a server.
+    /// </summary>
+    public bool AsksFirst { get; init; }
 
     /// <summary>Gets how a kept answer is used.</summary>
     public NetworkCacheMode CacheMode { get; init; }

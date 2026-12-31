@@ -196,6 +196,24 @@ public sealed class BrowserTabTests
     }
 
     [Fact]
+    public void A_page_whose_files_still_arrive_is_loaded_and_can_be_stopped()
+    {
+        _tab.Go("https://a.example/");
+        _tab.ShowProgress(new WebLoadProgress(WebLoadStage.LoadingFiles, "", 9, null, 1, 2));
+        _tab.ShowLoaded("https://a.example/", "A", isArriving: true);
+        Assert.Equal((TabState.Loaded, true, true, 0.725), (_tab.State, _tab.CanStop, _tab.CanReload, _tab.Progress));
+        _tab.ShowProgress(new WebLoadProgress(WebLoadStage.LoadingFiles, "", 9, null, 2, 2));
+        Assert.Equal(0.95, _tab.Progress);
+
+        // Another load that comes to nothing leaves it as it is.
+        _tab.Go("https://a.example/none", byPage: true);
+        _tab.KeepPage();
+        Assert.Equal((TabState.Loaded, true), (_tab.State, _tab.CanStop));
+        _tab.ShowComplete();
+        Assert.Equal((TabState.Loaded, false, true, null), (_tab.State, _tab.CanStop, _tab.CanReload, _tab.Progress));
+    }
+
+    [Fact]
     public void Back_leaves_the_start_page_for_the_page_under_it()
     {
         BrowserTab tab = Loaded("https://a.example/", "A");

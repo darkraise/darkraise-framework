@@ -89,12 +89,18 @@ internal sealed class FakeNetwork : IPageNetwork
             : Answer(request.Address, null, [], 404);
     }
 
-    public string GetScriptCookies(string address) => Cookies;
+    public string GetScriptCookies(string address, NetworkInitiator page) => Cookies;
 
-    public void SetScriptCookie(string address, string cookie) => CookiesSet.Add((address, cookie));
+    public void SetScriptCookie(string address, NetworkInitiator page, string cookie) => CookiesSet.Add((address, cookie));
 
     // A page with this network, with nothing loaded.
-    internal NetworkPage Page(IResourceLoader? loader = null, double pixelRatio = 1, WebLimits? limits = null)
+    internal NetworkPage Page(
+        IResourceLoader? loader = null,
+        double pixelRatio = 1,
+        WebLimits? limits = null,
+        WebStorage? storage = null,
+        IFieldEditorHost? editor = null
+    )
     {
         var log = new List<string>();
         var host = new ManualWebHost();
@@ -104,6 +110,8 @@ internal sealed class FakeNetwork : IPageNetwork
                 TextMeasurer = WebUnitLayout.Measurer(),
                 ResourceLoader = loader ?? LocalResourceLoader.Instance,
                 Network = this,
+                Storage = storage,
+                FieldEditor = editor,
                 Limits = limits ?? WebLimits.Default,
                 Media = new CssMedia
                 {
@@ -119,9 +127,9 @@ internal sealed class FakeNetwork : IPageNetwork
     }
 
     // A page of this network, loaded and laid out once.
-    internal NetworkPage Open(string address)
+    internal NetworkPage Open(string address, WebStorage? storage = null)
     {
-        NetworkPage page = Page();
+        NetworkPage page = Page(storage: storage);
         Assert.True(page.Load(new WebNavigation { Address = address }).IsLoaded);
         return page;
     }

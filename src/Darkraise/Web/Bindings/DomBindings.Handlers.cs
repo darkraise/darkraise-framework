@@ -61,8 +61,21 @@ internal sealed partial class DomBindings
         "wheel",
     ];
 
-    // The window's own; of these only hashchange and popstate fire.
-    private static readonly string[] WindowEvents = ["beforeunload", "hashchange", "pagehide", "pageshow", "popstate", "unload"];
+    // The window's own.
+    private static readonly string[] WindowEvents =
+    [
+        "beforeunload",
+        "hashchange",
+        "message",
+        "messageerror",
+        "pagehide",
+        "pageshow",
+        "popstate",
+        "rejectionhandled",
+        "storage",
+        "unhandledrejection",
+        "unload",
+    ];
 
     // The handlers of a body element that are the window's (HTML §8.1.8.2.1).
     private static readonly HashSet<string> BodyWindowEvents =
@@ -100,6 +113,7 @@ internal sealed partial class DomBindings
         }
         foreach (string type in WindowEvents)
             AddHandler(Realm.GlobalObject, type);
+        AddHandler(DocumentPrototype, "readystatechange");
     }
 
     private void AddHandler(JsObject target, string type) =>
@@ -121,6 +135,8 @@ internal sealed partial class DomBindings
                 listeners.SetHandler(type, Argument(arguments, 0).ObjectOrNull, source: null, element: null);
                 if (self.ObjectOrNull is MediaList list)
                     Of(realm).Watch(list);
+                else if (type == "message" && self.ObjectOrNull is DomMessagePort port)
+                    port.End?.Start();
                 return JsValue.Undefined;
             }
         );
@@ -155,6 +171,9 @@ internal sealed partial class DomBindings
         }
         if (handler.Source is not { } source)
             return handler.Callback;
+        // What a document without a page says of its handlers waits until the element is put into the page's.
+        if (handler.Element!.OwnerDocument?.Inert is not null)
+            return null;
         handler.Source = null;
         handler.Callback = Compile(source, type, handler.Element!, ReferenceEquals(listeners, _windowListeners));
         return handler.Callback;

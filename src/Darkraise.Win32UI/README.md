@@ -193,12 +193,14 @@ web.Loaded += (_, _) =>
 **`WebView`** shows an HTML page, a local one or, given a `Network`, one of the web, through the portable renderer of `Darkraise` (`Darkraise.Css`, `Darkraise.Layout`,
 `Darkraise.Scripting`, `Darkraise.Web`), painted with Direct2D and measured with DirectWrite: HTML, a declared subset of
 CSS with flexbox, grid and tables, images (SVG through `Direct2DSvgRasterizer`), selection and copy, focus and keys, the
-drawn form controls, zoom, and the page's classic scripts with the DOM of `src/Darkraise/Web/README.md`.
+drawn form controls, zoom, the page's scripts and modules with the DOM of `src/Darkraise/Web/README.md`, and the pages in its frames.
 
 - It reads local files and `data:` URIs only, never a UNC share or a device, and no network unless `Network` is set. What it blocked, missed or does
   not support is in `Report`; nothing fails silently.
 - A link, a form or a script that leaves the page raises `NavigationRequested` and opens nothing by itself: check `Location`
   before opening it, and give `Navigation` to `Navigate` to go there in the view. A `#fragment` link scrolls in the page, as `ScrollToFragment` does.
+- `Loaded` comes when the page is shown. A page of the web still reads files then: `IsComplete` and `Completed` tell when they
+  are there, `Progress` goes on until then, and `IsBusy` counts it in, for captures. Escape that the page leaves ends the rest.
 - `Navigate(WebNavigation)` goes to an address. `Address`, `Progress` with `ProgressChanged`, `StopLoading`, and `GoBack`,
   `GoForward`, `Go(by)`, `CanGoBack`, `CanGoForward`, `History` and `HistoryChanged` are what a browser's window needs; the
   history has local files and markup too, and `Source` follows it. An address that gives a file raises `DownloadRequested`
@@ -213,6 +215,10 @@ drawn form controls, zoom, and the page's classic scripts with the DOM of `src/D
   clicked the link itself). Without one the view shows the system's save dialog, with the page's suggestion made a safe name, writes the file
   beside its place, marks it as from the web and renames it, and tells the user when that fails. The dialog opens once
   Enter and Space are up, so that a key held down does not answer it, and not at all if one stays down for three seconds. The page never learns the path or what came of it.
+- An `iframe` of a page with a `Network` shows a page of its own and has the keys, the pointer, the live text box, find and the
+  context menu as the page around it. What it may do is less (`src/Darkraise/Web/README.md`, "Frames"): it leads the view
+  elsewhere, opens a window or saves a file only after a click or key press in it. A frame is drawn with the page, and is no
+  control of its own.
 - Scripts run in the page's own engine under time and memory limits, on the UI thread; `RunsScripts = false` leaves them out.
   Their errors are in `Report`, and `ReportChanged` tells of one that comes after `Loaded`, four times a second at most.
   `TitleChanged` tells when a script changed `Title` after `Loaded`.
@@ -224,7 +230,7 @@ drawn form controls, zoom, and the page's classic scripts with the DOM of `src/D
   refuse one, Ctrl+C and the zoom keys too. It does not hear a key held with Alt (but for Alt+Down), a key an input method
   takes, or a shortcut the window's `PreviewKeyDown` claims.
 - Ctrl+F or F3 opens a find bar in the page's top right corner (`ShowFindBar`, which can take the text, and
-  `CloseFindBar`): it highlights every match, F3
+  `CloseFindBar`): it highlights every match in the page and its frames, F3
   and Enter go to the next one, with Shift to the one before, and Escape closes it. `UsesFindBar = false` leaves the keys to
   the host.
 - The `title` of what the pointer rests on, or an SVG element's `title` child, shows in a `Tooltip`; the live text box of a

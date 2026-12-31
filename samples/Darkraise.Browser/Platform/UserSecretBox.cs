@@ -9,7 +9,7 @@ internal sealed partial class UserSecretBox : ISecretBox
     // Never asks the user anything.
     private const uint NoWindow = 1;
 
-    // Ties the bytes to this file: what another program of the user encrypted is not taken for cookies.
+    // Ties the bytes to this program: what another one of the user encrypted is not taken for cookies or the storage of sites.
     private static ReadOnlySpan<byte> Purpose => "Darkraise.Browser cookies 1"u8;
 
     [StructLayout(LayoutKind.Sequential)]
@@ -20,7 +20,7 @@ internal sealed partial class UserSecretBox : ISecretBox
     }
 
     public byte[] Close(ReadOnlySpan<byte> content) =>
-        Run(content, isClosing: true) ?? throw new IOException("Windows could not encrypt the cookies.");
+        Run(content, isClosing: true) ?? throw new IOException("Windows could not encrypt the data of sites.");
 
     public byte[]? Open(ReadOnlySpan<byte> closed) => closed.IsEmpty ? null : Run(closed, isClosing: false);
 

@@ -168,6 +168,9 @@ internal sealed class GivenNetwork : IPageNetwork
 
     internal NetworkRequest? LastPage { get; private set; }
 
+    // Addresses that answer once the test gives the answer.
+    internal Dictionary<string, TaskCompletionSource<NetworkResponse>> Held { get; } = [];
+
     internal void Page(string address, string html) =>
         Answers[address] = () =>
             new NetworkResponse(address, 200, new MemoryStream(Encoding.UTF8.GetBytes(html))) { MediaType = "text/html" };
@@ -188,6 +191,9 @@ internal sealed class GivenNetwork : IPageNetwork
         Asked.Add(request.Address);
         if (request.Destination == NetworkDestination.Document)
             LastPage = request;
+
+        if (Held.TryGetValue(request.Address, out TaskCompletionSource<NetworkResponse>? held))
+            return held.Task.WaitAsync(cancellationToken);
         return Task.FromResult(
             Answers.TryGetValue(request.Address, out Func<NetworkResponse>? answer)
                 ? answer()
@@ -195,9 +201,9 @@ internal sealed class GivenNetwork : IPageNetwork
         );
     }
 
-    public string GetScriptCookies(string address) => "";
+    public string GetScriptCookies(string address, NetworkInitiator page) => "";
 
-    public void SetScriptCookie(string address, string cookie) { }
+    public void SetScriptCookie(string address, NetworkInitiator page, string cookie) { }
 }
 
 internal sealed class GivenHost : IBrowserHost

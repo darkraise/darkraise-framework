@@ -43,6 +43,9 @@ internal enum BindingKind
     // write.
     PrivateName,
     ClassValue,
+
+    // A module's name for a binding of another: read-only.
+    Import,
 }
 
 internal sealed class Binding(string name, BindingKind kind, Scope scope)
@@ -67,6 +70,15 @@ internal sealed class Binding(string name, BindingKind kind, Scope scope)
 
     // A block's function declaration that is neither async nor a generator.
     public bool IsPlainFunction { get; init; }
+
+    // A variable that a function declared in a block makes in the function around it (Annex B.3.2).
+    public bool IsFromBlock { get; init; }
+
+    // Something assigns to it besides its declaration.
+    public bool IsAssigned { get; set; }
+
+    // Of an import: its place among the module's imports.
+    public int ImportIndex { get; set; }
 
     public override string ToString() => $"{Kind} {Name}";
 }
@@ -116,10 +128,21 @@ internal sealed class Scope(ScopeKind kind, Scope? parent, FunctionNode? functio
 
     public void AddVarName(string name) => (_varNames ??= new HashSet<string>(StringComparer.Ordinal)).Add(name);
 
-    public Binding Add(string name, BindingKind kind, bool startsUnbound = false, bool plainFunction = false)
+    public Binding Add(
+        string name,
+        BindingKind kind,
+        bool startsUnbound = false,
+        bool plainFunction = false,
+        bool fromBlock = false
+    )
     {
         Heap.Allocate(BindingBytes);
-        var binding = new Binding(name, kind, this) { StartsUnbound = startsUnbound, IsPlainFunction = plainFunction };
+        var binding = new Binding(name, kind, this)
+        {
+            StartsUnbound = startsUnbound,
+            IsPlainFunction = plainFunction,
+            IsFromBlock = fromBlock,
+        };
         _lookup.Add(name, binding);
         Bindings.Add(binding);
         return binding;

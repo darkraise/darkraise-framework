@@ -43,7 +43,7 @@ internal sealed partial class Realm
             }
         );
         ObjectMethod("is", 2, static (_, arguments) => Operations.SameValue(Argument(arguments, 0), Argument(arguments, 1)));
-        ObjectMethod("isExtensible", 1, static (_, arguments) => Argument(arguments, 0).ObjectOrNull?.Extensible == true);
+        ObjectMethod("isExtensible", 1, static (_, arguments) => Argument(arguments, 0).ObjectOrNull?.IsExtensibleNow() == true);
         ObjectMethod("isFrozen", 1, static (_, arguments) => IsRestricted(arguments, frozen: true));
         ObjectMethod("isSealed", 1, static (_, arguments) => IsRestricted(arguments, frozen: false));
         ObjectMethod("keys", 1, static (realm, arguments) => OwnProperties(realm, arguments, IterationKind.Keys));
@@ -52,8 +52,8 @@ internal sealed partial class Realm
             1,
             static (_, arguments) =>
             {
-                if (Argument(arguments, 0).ObjectOrNull is { } obj)
-                    obj.Extensible = false;
+                if (Argument(arguments, 0).ObjectOrNull is { } obj && !obj.PreventExtensions())
+                    throw JsException.Type("'preventExtensions' on proxy: trap returned falsish");
                 return Argument(arguments, 0);
             }
         );
@@ -89,7 +89,7 @@ internal sealed partial class Realm
                     return false;
                 JsObject prototype = Operations.ToObject(realm, self);
                 int hops = 0;
-                for (JsObject? p = obj.Prototype; p is not null; p = p.Next(ref hops))
+                for (JsObject? p = obj.PrototypeNow(); p is not null; p = p.Next(ref hops))
                 {
                     if (ReferenceEquals(p, prototype))
                         return true;
@@ -197,8 +197,9 @@ internal sealed partial class Realm
         if (self.IsNull)
             return "[object Null]";
         JsObject obj = Operations.ToObject(realm, self);
+        string kind = obj.Class;
         JsValue tag = obj.Get(realm.SymbolToStringTag, self);
-        return Operations.Concat(Operations.Concat("[object ", tag.IsString ? tag : obj.Class), "]");
+        return Operations.Concat(Operations.Concat("[object ", tag.IsString ? tag : kind), "]");
     }
 
     private static JsValue Invoke(Realm realm, JsValue target, string method) =>
@@ -216,7 +217,7 @@ internal sealed partial class Realm
     // Prototypes.
 
     private static JsValue PrototypeOf(Realm realm, JsValue value) =>
-        Operations.ToObject(realm, value).Prototype is { } prototype ? prototype.AsValue() : JsValue.Null;
+        Operations.ToObject(realm, value).PrototypeNow() is { } prototype ? prototype.AsValue() : JsValue.Null;
 
     private static JsObject? PrototypeArgument(JsValue value) =>
         value.IsObject || value.IsNull
@@ -228,7 +229,8 @@ internal sealed partial class Realm
         if (obj.SetPrototype(prototype))
             return;
         throw JsException.Type(
-            obj.HasFixedPrototype ? "Immutable prototype object 'Object.prototype' cannot have their prototype set"
+            obj.IsProxy ? "'setPrototypeOf' on proxy: trap returned falsish for property 'undefined'"
+            : obj.HasFixedPrototype ? "Immutable prototype object 'Object.prototype' cannot have their prototype set"
             : obj.Extensible ? "Cyclic __proto__ value"
             : $"{Operations.Describe(obj.AsValue())} is not extensible"
         );
@@ -273,9 +275,9 @@ internal sealed partial class Realm
             return;
         string name = Operations.KeyText(key);
         throw JsException.Type(
-            obj.HasOwnProperty(key)
-                ? $"Cannot redefine property: {name}"
-                : $"Cannot define property {name}, object is not extensible"
+            obj.IsProxy ? $"'defineProperty' on proxy: trap returned falsish for property '{name}'"
+            : obj.HasOwnProperty(key) ? $"Cannot redefine property: {name}"
+            : $"Cannot define property {name}, object is not extensible"
         );
     }
 
@@ -311,7 +313,7 @@ internal sealed partial class Realm
     }
 
     // ToPropertyDescriptor.
-    private static PropertyDescriptor DescriptorFrom(JsValue value)
+    internal static PropertyDescriptor DescriptorFrom(JsValue value)
     {
         if (value.ObjectOrNull is not { } source)
             throw JsException.Type($"Property description must be an object: {Operations.Describe(value)}");

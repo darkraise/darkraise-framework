@@ -1,6 +1,3 @@
-using System.Diagnostics;
-using Darkraise.Css;
-using Darkraise.Tests.Layout;
 using Darkraise.Tests.Web.Images;
 using Darkraise.Web;
 using Darkraise.Web.Networking;
@@ -46,7 +43,7 @@ public sealed class WebPageOverNetworkTests
                 },
             tls: true
         );
-        using var page = new Opened(sites);
+        using var page = new OpenedPage(sites);
 
         WebLoadResult result = page.Load("http://old.example/");
 
@@ -57,6 +54,127 @@ public sealed class WebPageOverNetworkTests
         page.Load("https://www.shop.example/start");
         Assert.Equal("seen=1; hidden=1; script=1", sites.Asked.Last(ask => ask.Target == "/start").Header("Cookie"));
         Assert.Empty(page.View.Report.Items);
+    }
+
+    [Fact]
+    public async Task Scripts_read_what_other_servers_let_them_and_nothing_else()
+    {
+        const string Site = "Access-Control-Allow-Origin: https://www.shop.example";
+        await using var sites = new PageSites();
+        sites.Serve("www.shop.example", _ => PageSites.Reply(200, "<script></script>", Html, "Set-Cookie: a=1"), tls: true);
+        sites.Serve(
+            "api.example",
+            ask =>
+                ask.Target switch
+                {
+                    "/open" when ask.Line.StartsWith("OPTIONS", StringComparison.Ordinal) => PageSites.Reply(
+                        204,
+                        "",
+                        Site,
+                        "Access-Control-Allow-Methods: PUT",
+                        "Access-Control-Allow-Headers: content-type"
+                    ),
+                    "/open" => PageSites.Reply(200, $"{{\"line\":\"{ask.Line}\"}}", Site, "X-Hidden: 1"),
+                    "/large" => PageSites.Reply(200, new string('x', 3_000_000), Site),
+                    _ => PageSites.Reply(200, "secret"),
+                },
+            tls: true
+        );
+        using var page = new OpenedPage(sites);
+        page.Load("https://www.shop.example/");
+
+        page.View.Dom!.Engine.Evaluate(
+            """
+            const done = [];
+            const api = 'https://api.example';
+            const ask = (method, url, body) => new Promise((resolve) => {
+                const x = new XMLHttpRequest();
+                x.open(method, url);
+                x.onloadend = () => resolve(`${x.status} ${x.responseText.length}`);
+                x.send(body);
+            });
+            (async () => {
+                const put = await fetch(api + '/open', { method: 'PUT', body: '{}', headers: { 'Content-Type': 'application/json' } });
+                done.push((await put.json()).line, String(put.headers.get('x-hidden')), put.type);
+                done.push(await fetch(api + '/closed').catch((e) => e.message));
+                const opaque = await fetch(api + '/closed', { mode: 'no-cors' });
+                done.push(opaque.type, opaque.status, (await opaque.text()).length);
+                done.push(await ask('POST', api + '/open', 'x'), await ask('GET', api + '/closed'), await ask('GET', api + '/large'));
+                let length = 0;
+                for await (const part of (await fetch(api + '/large')).body) length += part.length;
+                done.push(length);
+                done.push(await fetch('http://127.0.0.1/').catch((e) => e.message));
+                done.end = true;
+            })();
+            """
+        );
+        page.RunUntil(() => page.Eval("done.end") == "true");
+
+        Assert.Equal(
+            "PUT /open|null|cors|Failed to fetch|opaque|0|0|200 21|0 0|200 3000000|3000000|Failed to fetch",
+            page.Eval("done.join('|')")
+        );
+        Assert.All(sites.Asked.Skip(1), ask => Assert.Null(ask.Header("Cookie")));
+        Assert.Contains(
+            page.View.Report.Items,
+            item => item.Message.StartsWith("A script's request to https://api.example/closed failed: ", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(sites.Asked, ask => ask.Header("Host") == "127.0.0.1");
+    }
+
+    [Fact]
+    public async Task Modules_come_from_servers_that_let_the_page_read_them()
+    {
+        const string Script = "Content-Type: text/javascript";
+        const string Any = "Access-Control-Allow-Origin: *";
+        await using var sites = new PageSites();
+        sites.Serve(
+            "www.shop.example",
+            ask =>
+                ask.Target == "/"
+                    ? PageSites.Reply(
+                        200,
+                        "<script>var told = []</script><script type=module src=/main.js></script>"
+                            + "<script type=module src=https://cdn.example/closed.js onerror=\"told.push('closed')\"></script>"
+                            + "<script type=module>import 'http://127.0.0.1/x.js'</script>",
+                        Html,
+                        "Set-Cookie: a=1"
+                    )
+                    : PageSites.Reply(200, "import u from 'https://cdn.example/latest.js'; told.push(u)", Script),
+            tls: true
+        );
+        sites.Serve(
+            "cdn.example",
+            ask =>
+                ask.Target switch
+                {
+                    "/latest.js" => PageSites.Reply(302, "", "Location: /v3/main.js", Any),
+                    "/v3/main.js" => PageSites.Reply(200, "export { default } from './part.js'", Script, Any),
+                    "/v3/part.js" => PageSites.Reply(200, "export default import.meta.url", Script, Any),
+                    _ => PageSites.Reply(200, "told.push('never')", Script),
+                },
+            tls: true
+        );
+        using var page = new OpenedPage(sites);
+        page.Load("https://www.shop.example/");
+        page.RunUntil(() => page.View.IsComplete);
+
+        Assert.Equal("https://cdn.example/v3/part.js|closed", page.Eval("told.join('|')"));
+        PageAsk main = Assert.Single(sites.Asked, ask => ask.Target == "/main.js");
+        PageAsk part = Assert.Single(sites.Asked, ask => ask.Target == "/v3/part.js");
+        Assert.Equal(("a=1", null), (main.Header("Cookie"), main.Header("Origin")));
+        Assert.Equal(
+            (null, "https://www.shop.example", "cors", "script", "https://cdn.example/v3/main.js"),
+            (
+                part.Header("Cookie"),
+                part.Header("Origin"),
+                part.Header("Sec-Fetch-Mode"),
+                part.Header("Sec-Fetch-Dest"),
+                part.Header("Referer")
+            )
+        );
+        Assert.DoesNotContain(sites.Asked, ask => ask.Target == "/x.js");
+        Assert.Equal(2, page.View.Report.Items.Count(item => item.Message.StartsWith("Module http", StringComparison.Ordinal)));
     }
 
     [Theory]
@@ -73,7 +191,7 @@ public sealed class WebPageOverNetworkTests
                     ? PageSites.Reply(status, "", "Location: /done")
                     : PageSites.Reply(200, "<title>Done</title>", Html)
         );
-        using var page = new Opened(sites);
+        using var page = new OpenedPage(sites);
         page.Host.AllowsResend = true;
 
         page.Load(
@@ -98,7 +216,7 @@ public sealed class WebPageOverNetworkTests
             "shop.example",
             ask => PageSites.Reply(200, $"<title>{ask.Method} {ask.Body}</title>", Html, "Cache-Control: max-age=600")
         );
-        using var page = new Opened(sites);
+        using var page = new OpenedPage(sites);
 
         page.Load("http://shop.example/cart");
         page.Load(
@@ -121,7 +239,7 @@ public sealed class WebPageOverNetworkTests
         await using var sites = new PageSites();
         sites.Serve("news.example", _ => PageSites.Reply(200, "<img src=http://router.example/a.png>", Html));
         sites.Serve("router.example", _ => PageSites.Reply(200, "secret"), address: "192.168.0.1");
-        using var page = new Opened(sites);
+        using var page = new OpenedPage(sites);
 
         page.Load("http://news.example/");
         page.RunUntil(() => page.View.Report.Items.Count > 0);
@@ -135,57 +253,12 @@ public sealed class WebPageOverNetworkTests
     {
         await using var sites = new PageSites();
         sites.Serve("news.example", _ => PageSites.Reply(200, "<title>News</title>", Html));
-        using var page = new Opened(sites);
+        using var page = new OpenedPage(sites);
         page.Load("http://news.example/");
 
         WebLoadResult result = page.Load("http://nowhere.example/");
 
         Assert.Equal((false, NetworkFailure.HostNotFound), (result.IsLoaded, result.NetworkFailure));
         Assert.Equal(("News", "http://news.example/"), (page.View.Title, page.View.Address));
-    }
-
-    // The page's thread is the test's; answers come from others, so it runs the host until what it waits for is there.
-    private sealed class Opened : IDisposable
-    {
-        internal Opened(PageSites sites) =>
-            View = WebPage.Create(
-                new WebPageOptions
-                {
-                    TextMeasurer = WebUnitLayout.Measurer(),
-                    Network = sites.Network,
-                    Media = new CssMedia { ViewportWidth = 800, ViewportHeight = 600 },
-                },
-                Host
-            );
-
-        internal ManualWebHost Host { get; } = new();
-
-        internal WebPage View { get; }
-
-        internal WebLoadResult Load(string address) => Load(new WebNavigation { Address = address });
-
-        internal WebLoadResult Load(WebNavigation navigation) => RunUntilDone(View.LoadAsync(navigation));
-
-        internal WebLoadResult RunUntilDone(Task<WebLoadResult> load)
-        {
-            RunUntil(() => load.IsCompleted);
-            return load.GetAwaiter().GetResult();
-        }
-
-        internal void RunUntil(Func<bool> isSo)
-        {
-            long start = Stopwatch.GetTimestamp();
-            while (!isSo())
-            {
-                Assert.True(Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(20), "It did not happen in 20 seconds.");
-                Thread.Sleep(1);
-                Host.RunUntilIdle();
-                View.Update();
-            }
-        }
-
-        internal string? Eval(string source) => View.Dom!.Engine.Evaluate(source).Value.ToString();
-
-        public void Dispose() => View.Dispose();
     }
 }

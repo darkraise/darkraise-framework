@@ -37,6 +37,7 @@ internal sealed partial class DomBindings
     private JsObject _mediaListPrototype = null!;
     private TimeSpan _origin;
     private int _nextTimer = 1;
+    private readonly Queue<Action> _requestTasks = new();
     private int _nextFrame = 1;
     private long _sequence;
 
@@ -64,14 +65,19 @@ internal sealed partial class DomBindings
                 return null;
             if (
                 _events.Count > 0
+                || _requestTasks.Count > 0
                 || _linkTasks.Count > 0
                 || Page.HasReadScript
+                || Page.HasDocumentTask
                 || _awaitsLoad && !Page.IsReading
                 || Page.HasScrolled
                 // What the pointer hovers is laid out after the scripts ran.
                 || IsObserving && _measured.Layout is not null && Page.IsLaidOutSince(_measured.Layout, _measured.Styles)
             )
                 return Page.Now;
+            TimeSpan? requests = Page.Requests?.Due;
+            if (requests <= Page.Now)
+                return requests;
             TimeSpan? due = _frames.Count > 0 || _idle.Count > 0 || _mustMeasure ? Page.Now : null;
             while (due is null && _queue.TryPeek(out Timer? timer, out (TimeSpan Due, long Sequence) key))
             {
@@ -80,7 +86,9 @@ internal sealed partial class DomBindings
                 else
                     _queue.Dequeue();
             }
-            return due < _nextTurn && Page.AreTimersHeld ? _nextTurn : due;
+            if (due < _nextTurn && Page.AreTimersHeld)
+                due = _nextTurn;
+            return requests < due || due is null ? requests : due;
         }
     }
 
@@ -100,11 +108,11 @@ internal sealed partial class DomBindings
 
         global.Add("window", global.AsValue(), PropertyFlags.Enumerable);
         global.Add("document", DocumentValue, PropertyFlags.Enumerable);
-        foreach (string name in new[] { "self", "frames", "parent", "top" })
+        foreach (string name in new[] { "self", "frames" })
             global.Add(name, global.AsValue(), PropertyFlags.Default);
-        global.Add("isSecureContext", true, PropertyFlags.Default);
-        global.Add("origin", "null", PropertyFlags.Default);
-        global.Add("name", "", PropertyFlags.Default);
+        global.Add("isSecureContext", Page.IsSecure, PropertyFlags.Default);
+        Replaceable(global, "origin", static (realm, _, _) => Of(realm).Page.Identity.Origin.ToString());
+        AddFrames(global);
 
         Replaceable(global, "innerWidth", static (realm, _, _) => (int)Of(realm).Page.Media.ViewportWidth);
         Replaceable(global, "innerHeight", static (realm, _, _) => (int)Of(realm).Page.Media.ViewportHeight);
@@ -171,6 +179,7 @@ internal sealed partial class DomBindings
         );
         AddMatchMedia(global);
         AddPerformance(global);
+        AddScreen(global);
         AddLocation(global);
         AddHistory(global);
         AddObservers();
@@ -331,6 +340,8 @@ internal sealed partial class DomBindings
         _frameOrder.Clear();
         _events.Clear();
         _linkTasks.Clear();
+        _requestTasks.Clear();
+        Page.Requests?.CancelAll();
         _awaitsLoad = false;
         _idle.Clear();
         _idleOrder.Clear();
@@ -372,12 +383,20 @@ internal sealed partial class DomBindings
             Dispatch(e, target, other);
             worked = true;
         }
+        Page.Requests?.CheckTimes();
+        for (int requests = _requestTasks.Count; requests > 0 && IsRunnable && !(worked && Page.Now >= until); requests--)
+        {
+            _requestTasks.Dequeue()();
+            worked = true;
+        }
         for (int links = _linkTasks.Count; links > 0 && IsRunnable && !(worked && Page.Now >= until); links--)
         {
             (string code, HtmlElement? link) = _linkTasks.Dequeue();
             Page.RunLink(code, link);
             worked = true;
         }
+        if (Page.HasDocumentTask && IsRunnable && !(worked && Page.Now >= until))
+            worked |= Page.RunDocument(until);
         if (Page.HasReadScript && IsRunnable && !(worked && Page.Now >= until))
         {
             Page.RunReadScript();
@@ -386,9 +405,12 @@ internal sealed partial class DomBindings
         if (_awaitsLoad && _events.Count == 0 && IsRunnable && !Page.IsReading)
         {
             _awaitsLoad = false;
-            ReadyState = "complete";
+            SetReady("complete");
+            _times.Complete = _times.LoadStart = Time;
             Fire(null, EventInterface.Event, "load", bubbles: false, cancelable: false);
             _hasLoaded = true;
+            _times.LoadEnd = Time;
+            Fire(null, EventInterface.PageTransition, "pageshow", bubbles: false, cancelable: false);
         }
         bool isHeld = Page.AreTimersHeld;
         if (!isHeld || now >= _nextTurn)
@@ -525,6 +547,33 @@ internal sealed partial class DomBindings
     }
 
     // One task of the page: a callback, then the microtask checkpoint; each error goes to the report.
+    /// <summary>Something came for a request of a script, which hears of it at the page's next update.</summary>
+    internal void Queue(ScriptExchange exchange)
+    {
+        if (IsRunnable)
+            _requestTasks.Enqueue(exchange.Deliver);
+    }
+
+    /// <summary>Leaves something a request came to for a task of its own.</summary>
+    internal void QueueTask(Action task)
+    {
+        Heap.Allocate(Heap.ObjectBytes);
+        _requestTasks.Enqueue(task);
+    }
+
+    /// <summary>Runs a task of the page's own.</summary>
+    internal void RunTask(Action task)
+    {
+        ScriptResult result = Engine.RunTask(() =>
+        {
+            task();
+            return JsValue.Undefined;
+        });
+        if (result.Error is { } error)
+            Failed(error);
+        Checkpoint();
+    }
+
     private void Call(JsObject callback, JsValue[] arguments)
     {
         if (callback is not JsFunction function)
@@ -566,6 +615,7 @@ internal sealed partial class DomBindings
         TraceObservers(tracer);
         TraceUtilities(tracer);
         TraceEvents(tracer);
+        TracePerformance(tracer);
     }
 
     // queueMicrotask's job: an exception in it is reported, and the jobs after it still run.
@@ -673,18 +723,24 @@ internal sealed partial class DomBindings
         }
     }
 
-    // performance.now: milliseconds since the page's scripts started, to a tenth of a millisecond.
-    private void AddPerformance(JsObject global)
+    // The screen is known by the page's view alone: which screen the user has is nobody's business.
+    private void AddScreen(JsObject global)
     {
-        var performance = new JsObject(Realm.ObjectPrototype);
-        performance.Add(Realm.SymbolToStringTag, "Performance", PropertyFlags.Configurable);
-        Method(performance, "now", 0, static (realm, _, _) => Of(realm).Milliseconds(Of(realm).Page.Now));
-        performance.Add(
-            "timeOrigin",
-            Math.Floor((Realm.WallClock() - DateTimeOffset.UnixEpoch).TotalMilliseconds * 10) / 10,
-            PropertyFlags.Enumerable
-        );
-        global.Add("performance", performance.AsValue(), PropertyFlags.Default);
+        var p = new JsObject(Realm.ObjectPrototype);
+        Interface("Screen", p, null, null);
+        var screen = new JsObject(p);
+        foreach (string name in new[] { "width", "availWidth" })
+            Getter(p, name, static (realm, _, _) => (int)Of(realm).Page.Media.ViewportWidth);
+        foreach (string name in new[] { "height", "availHeight" })
+            Getter(p, name, static (realm, _, _) => (int)Of(realm).Page.Media.ViewportHeight);
+        foreach (string name in new[] { "availLeft", "availTop" })
+            Getter(p, name, static (_, _, _) => 0);
+        foreach (string name in new[] { "colorDepth", "pixelDepth" })
+            Getter(p, name, static (_, _, _) => 24);
+        Getter(p, "isExtended", static (_, _, _) => false);
+        Replaceable(global, "screen", (_, _, _) => screen.AsValue());
+        foreach (string name in new[] { "screenX", "screenY", "screenLeft", "screenTop" })
+            Replaceable(global, name, static (_, _, _) => 0);
     }
 
     // location: another address asks the host to leave the page, a fragment scrolls it.

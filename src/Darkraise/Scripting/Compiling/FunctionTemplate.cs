@@ -1,3 +1,4 @@
+using Darkraise.Scripting.Parsing;
 using Darkraise.Scripting.Runtime;
 using Darkraise.Scripting.Runtime.Trees;
 
@@ -36,6 +37,9 @@ internal sealed class FunctionTemplate
     public bool IsAsync { get; init; }
 
     public bool IsGenerator { get; init; }
+
+    // A module's top level: its call makes its functions and waits, and is resumed once to run it.
+    public bool IsModule { get; init; }
 
     public bool IsConstructor { get; init; }
 
@@ -176,6 +180,17 @@ internal sealed class TemplateTexts() : HeapItem(Heap.ObjectBytes)
     }
 }
 
+/// <summary>A compiled module: the function that is its top level, and what it imports and exports.</summary>
+internal sealed class ModuleCode
+{
+    public required FunctionTemplate Body { get; init; }
+
+    public required ModuleSyntax Syntax { get; init; }
+
+    // For each of the syntax's local exports, its slot in the module's environment.
+    public required int[] ExportSlots { get; init; }
+}
+
 /// <summary>A compiled script: its top-level code and the global declarations to make before it runs.</summary>
 internal sealed class ProgramCode
 {
@@ -183,6 +198,9 @@ internal sealed class ProgramCode
 
     // var names and top-level function declarations become properties of the global object.
     public required List<string> VarNames { get; init; }
+
+    // Functions declared in blocks are such properties too, where no let or const of an earlier script has the name.
+    public required List<string> BlockNames { get; init; }
 
     public required List<(string Name, FunctionTemplate Function)> Functions { get; init; }
 

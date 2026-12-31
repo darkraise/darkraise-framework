@@ -252,6 +252,9 @@ public sealed class ImageItem : DisplayItem
     /// <summary>The gap between vertically repeated images.</summary>
     public float SpacingY { get; init; }
 
+    // The image store of the page whose list drew it: a frame's images stand in the list of the page around it.
+    internal object? Store { get; set; }
+
     // The file of the style sheet a background's address is relative to; null for the document's own.
     internal string? Sheet { get; init; }
 
@@ -630,6 +633,17 @@ public sealed class PushScrollItem : DisplayItem
 
     /// <summary>Whether the container's scrollbars are dark: its used <c>color-scheme</c>.</summary>
     public bool UsesDarkScheme { get; init; }
+}
+
+// Where an iframe shows its page: the page runtime puts that page's items there. Nothing is drawn for one without a page.
+internal sealed class FrameItem(HtmlElement element, DisplayRect bounds, BoxRadii radii, bool usesDarkScheme)
+    : DisplayItem(element)
+{
+    public DisplayRect Bounds { get; } = bounds;
+
+    public BoxRadii Radii { get; } = radii;
+
+    public bool UsesDarkScheme { get; } = usesDarkScheme;
 }
 
 /// <summary>

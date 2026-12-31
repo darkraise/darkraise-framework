@@ -9,7 +9,7 @@ using Darkraise.Web.Bindings;
 namespace Darkraise.Web;
 
 // What the page does for its scripts: user activation (HTML §6.4), messages and navigation they ask for, the state of the
-// fields whose markup they change, scrolling elements, and the storage of each page file.
+// fields whose markup they change, and scrolling elements.
 public sealed partial class WebPage
 {
     // How long a click or a key press lets scripts navigate and write the clipboard.
@@ -17,7 +17,6 @@ public sealed partial class WebPage
 
     private static readonly CssProperty ScrollMarginTop = CssProperties.Find("scroll-margin-top")!;
 
-    private readonly OrderedDictionary<string, StorageArea> _storage = new(StringComparer.Ordinal);
     private TimeSpan? _activatedAt;
 
     // Where a script last asked to go: the page leaves once, when the script and the input it runs for have ended.
@@ -39,7 +38,14 @@ public sealed partial class WebPage
     // page from there waits for the script to end (Hold), and the time counts against nobody.
     private T Show<T>(Load page, Func<T> message, T cancelled)
     {
-        if (_alertsShown >= MaxAlerts)
+        if (_isLeaving)
+            return cancelled;
+        if (RefusalOfMessage(page) is { } reason)
+        {
+            page.Runtime.Add(PageIssueKind.Script, $"A message of the page was not shown: {reason}.", page.FileName);
+            return cancelled;
+        }
+        if (Root._alertsShown >= MaxAlerts)
         {
             page.Runtime.Add(
                 PageIssueKind.Limit,
@@ -48,15 +54,12 @@ public sealed partial class WebPage
             );
             return cancelled;
         }
-        _alertsShown++;
+        Root._alertsShown++;
         TimeSpan start = _host.Now;
         T answer = message();
         _engine?.Exclude(_host.Now - start);
         return answer;
     }
-
-    // What the user did last, and what the page has had for it.
-    private UserAct _act = new();
 
     private bool HasActivation => _activatedAt is { } at && _host.Now - at <= ActivationLifetime;
 
@@ -64,7 +67,7 @@ public sealed partial class WebPage
     private void Activated(Load page, WebKeyEvent key)
     {
         if (!key.IsRepeat)
-            _act = new UserAct();
+            Act = new UserAct();
         if (key.Key is not ("Escape" or "Shift" or "Control" or "Alt" or "Meta" or "AltGraph" or "CapsLock" or "Fn"))
             Activate();
         // The keys of a shortcut do not count.
@@ -78,7 +81,7 @@ public sealed partial class WebPage
     private void Activated(WebPointerEvent pointer)
     {
         if (pointer.Action is WebPointerAction.Down)
-            _act = new UserAct();
+            Act = new UserAct();
         if (pointer.Action is WebPointerAction.Down or WebPointerAction.Up)
             Activate();
     }
@@ -99,6 +102,7 @@ public sealed partial class WebPage
         _alertsShown = 0;
         _printAsked = false;
         _cancelSpent = false;
+        _place?.Owner.Activate();
         if (_current is not { } page)
             return;
         page.WasActivated = true;
@@ -125,7 +129,7 @@ public sealed partial class WebPage
 
     private void Leave()
     {
-        if (_inputs > 0)
+        if (_inputs > 0 || _isLeaving)
             return;
         AskHost();
         TellHistory();
@@ -135,7 +139,7 @@ public sealed partial class WebPage
         if (!IsLive(leaving.Page) || !leaving.IsUsers && IsUserLeaving)
             return;
         bool isUsers = leaving.IsUsers || HasActivation;
-        _activatedAt = null;
+        SpendActivation();
         Leave(leaving.To, isUsers);
     }
 
@@ -157,6 +161,9 @@ public sealed partial class WebPage
             return;
         }
         if (!IsFocusable(element))
+            return;
+        TakeFocus(page);
+        if (!IsLive(page) || !IsFocusable(element))
             return;
         bool moved = element != _focused;
         Focus(element, ShowsFocus, byKey: false);
@@ -229,10 +236,12 @@ public sealed partial class WebPage
             page.Images.Ask(element, again: true);
         else if (HasNetwork && attribute == "loading")
             page.Images.Ask(element, again: false);
-        if (HasNetwork && attribute is "srcset" or "sizes" or "media" or "type")
+        if (HasNetwork && attribute is "srcset" or "sizes" or "media" or "type" or "crossorigin")
             ImageChoiceChanged(page, element);
         if (attribute == "popover")
             PopoverModeChanged(page, element);
+        if (IsFrame(element))
+            FrameChanged(page, element, attribute);
         HtmlElement? owner = element.LocalName is "option" or "optgroup" ? SelectOptions.SelectOf(element) : element;
         if (owner is null || !_fields.TryGetValue(owner, out FormFieldState? field))
             return;
@@ -297,7 +306,8 @@ public sealed partial class WebPage
             _dialogs.RemoveAll(dialog => IsGone(dialog.Element));
         if (_popovers.Count > 0)
             DropPopovers(IsGone);
-        static bool IsGone(HtmlElement? element) => element is not null && DomBindings.RootOf(element) is not HtmlDocument;
+        DropFrames();
+        static bool IsGone(HtmlElement? element) => element is not null && !DomBindings.IsInPage(element);
         if (IsGone(_focused))
         {
             if (_fields.TryGetValue(_focused!, out FormFieldState? field))
@@ -445,22 +455,5 @@ public sealed partial class WebPage
             return;
         (_scrollX, _scrollY) = (layout.ScrollX, layout.ScrollY);
         _paintDirty = true;
-    }
-
-    // Those of web pages are more than a user visits; what the oldest kept is then gone.
-    private const int MaxStorages = 256;
-
-    // One area for each origin and each page file this page showed; markup loaded without a file has one for its own load.
-    private StorageArea StorageOf(Load load)
-    {
-        if ((load.Identity.IsWeb ? load.Identity.Origin.ToString() : load.Identity.FilePath) is not { } name)
-            return load.Storage ??= new StorageArea();
-        if (!_storage.TryGetValue(name, out StorageArea? area))
-        {
-            if (_storage.Count >= MaxStorages)
-                _storage.RemoveAt(0);
-            _storage[name] = area = new StorageArea();
-        }
-        return area;
     }
 }

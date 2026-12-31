@@ -45,6 +45,11 @@ internal sealed record FormSubmission
     // Whether the form's target asks for another window.
     internal bool NewWindow { get; init; }
 
+    // The name of the window that it leads elsewhere, as the form or the page gives it, and which page of this window that is.
+    internal string Target { get; init; } = "";
+
+    internal WebPage? Window { get; init; }
+
     // What the form says of the referrer; null for nothing.
     internal ReferrerPolicy? Referrer { get; init; }
 
@@ -68,7 +73,8 @@ internal sealed record FormSubmission
         var made = new FormSubmission
         {
             Href = action,
-            NewWindow = OpensWindow(form, submitter),
+            NewWindow = OpensWindow(TargetOf(form, submitter)),
+            Target = TargetOf(form, submitter),
             Referrer = ReferrerPolicies.OfElement(form),
         };
         if (WebReference.ScriptOf(action) is not null || WebReference.ObjectOf(action) is not null)
@@ -157,18 +163,17 @@ internal sealed record FormSubmission
     private static string AttributeOf(HtmlElement form, HtmlElement? submitter, string name) =>
         submitter?.GetAttributeValue("form" + name) ?? form.GetAttributeValue(name) ?? "";
 
-    private static bool OpensWindow(HtmlElement form, HtmlElement? submitter)
-    {
-        string? target =
-            submitter?.GetAttributeValue("formtarget")
-            ?? form.GetAttributeValue("target")
-            ?? DomBindings
-                .Elements(DomBindings.RootOf(form))
-                .FirstOrDefault(element => element.LocalName == "base" && element.HasAttribute("target"))
-                ?.GetAttributeValue("target");
-        // A page has no frames, so that a name is another window's.
-        return target?.ToLowerInvariant() is not (null or "" or "_self" or "_parent" or "_top");
-    }
+    private static string TargetOf(HtmlElement form, HtmlElement? submitter) =>
+        submitter?.GetAttributeValue("formtarget")
+        ?? form.GetAttributeValue("target")
+        ?? DomBindings
+            .Elements(DomBindings.RootOf(form))
+            .FirstOrDefault(element => element.LocalName == "base" && element.HasAttribute("target"))
+            ?.GetAttributeValue("target")
+        ?? "";
+
+    // Without a frame of that name it is another window's.
+    private static bool OpensWindow(string target) => target.ToLowerInvariant() is not ("" or "_self" or "_parent" or "_top");
 
     private static string TextOf(FormSubmissionBody body)
     {

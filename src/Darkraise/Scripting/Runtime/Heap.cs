@@ -32,13 +32,22 @@ internal sealed class Heap(Realm realm)
     [ThreadStatic]
     private static Heap? t_current;
 
-    private readonly long _measureEvery = Math.Max(realm.Limits.MaxLiveBytes / 8, 1);
+    // What counts for a script that this thread reads apart from any engine; no task runs meanwhile.
+    [ThreadStatic]
+    private static ReadingMeter? t_reading;
+
+    // Engines that share their memory are measured sooner, as many of them can be near their next measurement at once; one that
+    // holds much is not walked for every little it adds.
+    private readonly long _measureLeast = Math.Max(realm.Limits.MaxLiveBytes / (realm.Limits.Share is null ? 8 : 128), 1);
     private readonly long _maxTaskBytes = realm.Limits.MaxTaskAllocation;
     private long _taskBytes;
     private long _unmeasuredBytes;
     private int _mark;
 
-    public bool MeasureDue => _unmeasuredBytes >= _measureEvery;
+    // What the last measurement found, as the share counts it.
+    private long _shared;
+
+    public bool MeasureDue => _unmeasuredBytes >= Math.Max(_measureLeast, _shared / 4);
 
     // What the running task may still allocate.
     public long TaskBytesLeft => Math.Max(0, realm.Limits.MaxTaskAllocation - _taskBytes);
@@ -54,11 +63,33 @@ internal sealed class Heap(Realm realm)
 
     public static void Leave(Heap? outer) => t_current = outer;
 
+    // Starts the reading of a script on a thread that runs no task; LeaveReading takes back what it returns.
+    public static ReadingMeter? EnterReading(ReadingMeter meter)
+    {
+        ReadingMeter? outer = t_reading;
+        t_reading = meter;
+        return outer;
+    }
+
+    public static void LeaveReading(ReadingMeter? outer) => t_reading = outer;
+
     // Counts bytes about to be allocated; a task past its cap ends here. Outside a task nothing is counted.
-    public static void Allocate(long bytes) => t_current?.Count(bytes);
+    public static void Allocate(long bytes)
+    {
+        if (t_current is { } heap)
+            heap.Count(bytes);
+        else
+            t_reading?.Count(bytes);
+    }
 
     // Counts steps of a loop over an object's own data against the running task's time.
-    public static void Step(int count = 1) => t_current?.Interpreter.Step(count);
+    public static void Step(int count = 1)
+    {
+        if (t_current is { } heap)
+            heap.Interpreter.Step(count);
+        else
+            t_reading?.Step(count);
+    }
 
     // An operation that reads a whole string takes a step for every 256 characters.
     public static void StepText(int length)
@@ -110,16 +141,30 @@ internal sealed class Heap(Realm realm)
     public void Measure()
     {
         _unmeasuredBytes = 0;
-        if (LiveBytes(realm.Limits.MaxLiveBytes) <= realm.Limits.MaxLiveBytes)
+        long live = LiveBytes(realm.Limits.MaxLiveBytes);
+        bool fits = realm.Limits.Share?.Change(_shared, live) ?? true;
+        if (realm.Limits.Share is not null)
+            _shared = live;
+        if (live <= realm.Limits.MaxLiveBytes && fits)
             return;
+        LeaveShare();
         throw new ScriptStoppedException(
             ScriptErrorKind.Limit,
-            $"The scripts hold more than {Megabytes(realm.Limits.MaxLiveBytes)}",
+            fits
+                ? $"The scripts hold more than {Megabytes(realm.Limits.MaxLiveBytes)}"
+                : $"The scripts of the frames hold more than {Megabytes(realm.Limits.Share!.Max)} together",
             Interpreter.CurrentPosition
         )
         {
             StopsEngine = true,
         };
+    }
+
+    // The engine is stopped or its page is gone: others may have what it held.
+    public void LeaveShare()
+    {
+        realm.Limits.Share?.Change(_shared, 0);
+        _shared = 0;
     }
 
     // The estimated size of everything reachable, or some size past the cap once it is passed.
@@ -130,7 +175,7 @@ internal sealed class Heap(Realm realm)
         return tracer.Run(cap);
     }
 
-    private static string Megabytes(long bytes) => bytes % (1024 * 1024) == 0 ? $"{bytes / (1024 * 1024)} MiB" : $"{bytes} bytes";
+    public static string Megabytes(long bytes) => bytes % (1024 * 1024) == 0 ? $"{bytes / (1024 * 1024)} MiB" : $"{bytes} bytes";
 }
 
 /// <summary>
@@ -173,6 +218,10 @@ internal sealed class HeapTracer(int mark)
                 return;
             case JsSymbol symbol:
                 VisitReference(symbol.Description);
+                return;
+            case JsBigInt big:
+                if (FirstVisit(big))
+                    _bytes += big.Bytes;
                 return;
             case HeapItem item:
                 Visit(item);

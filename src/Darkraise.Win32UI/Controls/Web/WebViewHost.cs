@@ -142,6 +142,14 @@ internal sealed class WebViewHost : IWebHost
             NativeMethods.MB_OKCANCEL | NativeMethods.MB_DEFBUTTON2 | NativeMethods.MB_ICONWARNING
         ) == NativeMethods.IDOK;
 
+    public bool ConfirmLeave(string address) =>
+        AreKeysReleased()
+        && ShowBox(
+            "What you entered on this page may not be saved.\n\nLeave the page?",
+            "Leave the page",
+            NativeMethods.MB_OKCANCEL | NativeMethods.MB_ICONWARNING
+        ) == NativeMethods.IDOK;
+
     // The server alone: a page chooses the rest of its form's address.
     private static string ResendQuestion(string address)
     {

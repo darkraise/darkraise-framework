@@ -28,17 +28,15 @@ internal sealed partial class Realm
     }
 
     // HostPromiseRejectionTracker's list: the promises rejected while they had no reaction and still have none.
-    public List<JsValue> TakeUnhandledRejections()
+    public List<JsPromise> TakeUnhandledRejections()
     {
-        var reasons = new List<JsValue>();
-        foreach (JsPromise promise in _rejected)
-        {
-            if (!promise.IsHandled)
-                reasons.Add(promise.Result);
-        }
+        List<JsPromise> unhandled = [.. _rejected.Where(static promise => !promise.IsHandled)];
         _rejected.Clear();
-        return reasons;
+        return unhandled;
     }
+
+    // Told of a promise that got its first reaction after the host had told of it.
+    public Action<JsPromise>? HandledLate { get; set; }
 
     private void TracePromises(HeapTracer tracer)
     {
@@ -279,29 +277,11 @@ internal sealed partial class Realm
                 break;
             default:
                 Enqueue(new PromiseReactionJob(reaction, rejected: true, promise.Result));
+                if (promise is { IsHandled: false, IsToldRejected: true })
+                    HandledLate?.Invoke(promise);
                 break;
         }
         promise.IsHandled = true;
-    }
-
-    // import(): no module is loaded, with Chrome's messages.
-    public JsPromise RefuseImport(JsValue specifier)
-    {
-        JsPromise promise = NewAsyncPromise();
-        try
-        {
-            string name = Operations.Shortened(Operations.ToString(this, specifier));
-            bool isPath = name.StartsWith('/') || name.StartsWith("./", StringComparison.Ordinal);
-            isPath |= name.StartsWith("../", StringComparison.Ordinal) || Uri.TryCreate(name, UriKind.Absolute, out _);
-            throw JsException.Type(
-                isPath ? $"Failed to fetch dynamically imported module: {name}" : $"Failed to resolve module specifier '{name}'"
-            );
-        }
-        catch (JsException e)
-        {
-            RejectPromise(promise, Materialize(e));
-        }
-        return promise;
     }
 
     // Await's first steps: the promise it waits on, which resumes the frame when it settles.

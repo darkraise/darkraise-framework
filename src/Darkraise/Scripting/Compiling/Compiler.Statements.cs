@@ -11,6 +11,10 @@ internal sealed partial class Compiler
         Code.At(statement.Start);
         switch (statement)
         {
+            case ExportDefaultStatement export:
+                CompileExpression(export.Value, "default");
+                CompileBinding(export.Target, initialize: true);
+                break;
             case ExpressionStatement expression:
                 if (_f.CompletionRegister >= 0)
                 {
@@ -22,6 +26,13 @@ internal sealed partial class Compiler
                 break;
             case VariableDeclaration declaration:
                 CompileDeclaration(declaration);
+                break;
+            case FunctionDeclaration { Outer: { } outer, Function.Name: { } name }:
+                EmitLoad(LocationOf(name.Binding, name.Name), name.Binding, name.Name);
+                if (outer.Scope.Kind == ScopeKind.Program)
+                    Code.Emit(OpCode.StoreGlobalVar, -1, KeyIndex(name.Name));
+                else
+                    EmitStore(LocationOf(outer, name.Name));
                 break;
             case FunctionDeclaration:
                 break;

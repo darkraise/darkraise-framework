@@ -87,6 +87,11 @@ internal sealed class ScriptSource(string text)
     // null for any other script.
     public JsObject[]? Scope { get; init; }
 
+    // The address a module's specifiers are resolved against, and what it imports once it is linked.
+    public string? ModuleAddress { get; init; }
+
+    public ModuleImports? Imports { get; set; }
+
     public TemplateTexts? TemplateTexts { get; set; }
 
     public (int Line, int Column) Locate(int offset)
@@ -96,6 +101,13 @@ internal sealed class ScriptSource(string text)
         if (line < 0)
             line = ~line - 1;
         return (line + 1, offset - _lineStarts[line] + 1);
+    }
+
+    // The offset of a 1-based line and column.
+    public int OffsetOf(int line, int column)
+    {
+        _lineStarts ??= LineStarts(Text);
+        return _lineStarts[Math.Clamp(line, 1, _lineStarts.Length) - 1] + column - 1;
     }
 
     private static int[] LineStarts(string text)

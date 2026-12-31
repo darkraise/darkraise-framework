@@ -747,7 +747,7 @@ internal sealed class BrowserView : LPC.DockPanel
         foreach (Control child in Area.Children)
             if (child != Area.Progress && child is not Panel { IsHitTestVisible: false })
                 child.Visible = child == shown;
-        Area.Progress.Visible = page.Inner == InnerPage.None && tab.State == TabState.Loading;
+        Area.Progress.Visible = page.Inner == InnerPage.None && tab.CanStop;
         Area.Progress.Value = tab.Progress ?? 0;
         Area.Link = page.ShowsPage && page.View?.HoveredLink is { } link ? DisplayText.Address(link) : "";
         if (isNew)
@@ -823,7 +823,16 @@ internal sealed class BrowserView : LPC.DockPanel
         }
         if (page.View is { IsFindBarOpen: true } || Address.Box.IsFocused && page.Tab.Draft is not null)
             return false;
-        if (page.Tab.CanStop)
+        // The page that has the focus hears it first, and its view stops the rest.
+        if (
+            page.Tab.CanStop
+            && !(
+                page.Tab.State == TabState.Loaded
+                && page.View is { } view
+                && _window?.FocusedControl is { } focused
+                && Holds(view, focused)
+            )
+        )
         {
             page.Stop();
             return true;
@@ -874,8 +883,8 @@ internal sealed class BrowserView : LPC.DockPanel
         if (
             !await _session.Host.ConfirmAsync(
                 "Clear browsing data?",
-                "This removes the history, recent files, zoom levels, cookies, closed tabs, stored page files and the sites allowed "
-                    + "on your local network. You will be signed out of sites. Bookmarks, downloads and settings stay.",
+                "This removes the history, recent files, zoom levels, cookies and what sites stored, closed tabs, stored page files and "
+                    + "the sites allowed on your local network. You will be signed out of sites. Bookmarks, downloads and settings stay.",
                 "Clear"
             )
         )

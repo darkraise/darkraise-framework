@@ -100,7 +100,7 @@ internal sealed partial class DomBindings
             throw Error("NotSupportedError", method, "HTMLElement", NoPopover);
         if (Page.IsPopoverOpen(element))
             return;
-        if (RootOf(element) is not HtmlDocument)
+        if (!IsInPage(element))
             throw Error("InvalidStateError", method, "HTMLElement", "Invalid on disconnected popover elements.");
         if (element.LocalName == "dialog" && element.HasAttribute("open"))
             throw Error(
@@ -192,7 +192,7 @@ internal sealed partial class DomBindings
         HtmlElement? given = attribute == "commandfor" ? wrapper?.CommandTarget : wrapper?.PopoverTarget;
         if (given is not null)
             return ReferenceEquals(RootOf(given), RootOf(element)) ? given : null;
-        return id.Length > 0 && RootOf(element) is HtmlDocument document ? ById(document, id) : null;
+        return id.Length > 0 && RootOf(element) is HtmlDocument { Inert: null } document ? ById(document, id) : null;
     }
 
     // What a script gave holds until the attribute is written.

@@ -46,6 +46,7 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
             (int)Math.Min(_options.MaxCacheBytes, _options.MaxCachedAnswerBytes),
             _options.MaxHeaderKiB * 1024
         );
+        _agreements = new AgreementCache(seams.Time);
         _internet = CreateClient(NetworkSide.Internet);
         _localNetwork = CreateClient(NetworkSide.LocalNetwork);
     }
@@ -109,10 +110,21 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
             {
                 if (step.Refusal() is { } refusal)
                     throw refusal;
+                await AskFirstAsync(step, exchange).ConfigureAwait(false);
                 NetworkResponse answer = await AnswerAsync(step, exchange).ConfigureAwait(false);
+                if (FaultOf(step, answer) is { } fault)
+                {
+                    answer.Dispose();
+                    throw fault;
+                }
                 string[] locations = LocationsOf(answer.Status, answer.Headers);
+                if (request.Redirect == NetworkRedirect.Manual && IsRedirect(answer.Status))
+                {
+                    answer.Dispose();
+                    return Unfollowed(step, answer);
+                }
                 if (locations.Length == 0)
-                    return answer;
+                    return ForPage(step, answer);
                 // The cache takes an answer once its body, which is empty here, was read to its end.
                 await answer.ReadAsync(1, cancellationToken: cancellationToken).ConfigureAwait(false);
                 answer.Dispose();
@@ -127,7 +139,21 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
                         NetworkFailure.BadAnswer,
                         $"{PageFault.Named(step.Host)} sends the request on to an address that is not valid."
                     );
-                step = step.Redirected(answer.Status, Secured(request, location));
+                PageStep next = step.Redirected(
+                    answer.Status,
+                    Secured(request, location),
+                    NetworkReferrerPolicies.OfHeaders(ValuesOf(answer.Headers, "Referrer-Policy"))
+                );
+                // A name and a password in an address would reach a server that nobody asked for its word about them.
+                if (
+                    location is not { Username: "", Password: "" }
+                    && (step.Type == NetworkResponseType.Cors || next.Type == NetworkResponseType.Cors)
+                )
+                    throw new PageNetworkException(
+                        NetworkFailure.RefusedCrossOrigin,
+                        $"{PageFault.Named(step.Host)} sends the request on to an address with a user name."
+                    );
+                step = next;
             }
         }
         catch (PageNetworkException fault)
@@ -157,16 +183,16 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
 
     // Empty for an answer that is no redirect, or one that does not say where to.
     private static string[] LocationsOf(int status, IReadOnlyList<NetworkHeader> headers) =>
-        status is 301 or 302 or 303 or 307 or 308
-            ?
-            [
-                .. headers
-                    .Where(static header => header.Name.Equals("Location", StringComparison.OrdinalIgnoreCase))
-                    .Select(static header => header.Value)
-                    .Where(static value => value.Length > 0)
-                    .Distinct(StringComparer.Ordinal),
-            ]
+        IsRedirect(status)
+            ? [.. ValuesOf(headers, "Location").Where(static value => value.Length > 0).Distinct(StringComparer.Ordinal)]
             : [];
+
+    private static bool IsRedirect(int status) => status is 301 or 302 or 303 or 307 or 308;
+
+    private static IEnumerable<string> ValuesOf(IReadOnlyList<NetworkHeader> headers, string name) =>
+        headers
+            .Where(header => header.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+            .Select(static header => header.Value);
 
     private static NetworkResponse Open(PageStep step, StepAnswer answer, PageExchange exchange)
     {

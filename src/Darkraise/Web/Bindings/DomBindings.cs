@@ -5,6 +5,7 @@ using Darkraise.Layout;
 using Darkraise.Scripting;
 using Darkraise.Scripting.Runtime;
 using Darkraise.Text.Html.Core;
+using Darkraise.Web.Networking;
 
 namespace Darkraise.Web.Bindings;
 
@@ -51,6 +52,8 @@ internal sealed partial class DomBindings
         CommentPrototype = new JsObject(CharacterDataPrototype);
         ElementPrototype = new JsObject(NodePrototype);
         HtmlElementPrototype = new JsObject(ElementPrototype);
+        SvgElementPrototype = new JsObject(ElementPrototype);
+        MathMlElementPrototype = new JsObject(ElementPrototype);
         DocumentPrototype = new JsObject(NodePrototype);
         HtmlDocumentPrototype = new JsObject(DocumentPrototype);
         FragmentPrototype = new JsObject(NodePrototype);
@@ -116,6 +119,9 @@ internal sealed partial class DomBindings
         AddLists();
         AddElementMembers();
         AddElementTypes();
+        AddPlainInterfaces();
+        AddShapeInterfaces();
+        AddAttributeNodes();
         AddDocument();
         AddDocumentType();
         DocumentValue = Wrap(document);
@@ -124,7 +130,11 @@ internal sealed partial class DomBindings
         AddDialogs();
         AddSelection();
         AddHandlers();
+        ShareElementMembers();
         AddEvents();
+        AddOldEvents();
+        AddTraversal();
+        AddXPath();
         RememberNames(document);
     }
 
@@ -201,9 +211,12 @@ internal sealed partial class DomBindings
         node switch
         {
             HtmlElement { Foreign: not null } => ElementPrototype,
+            HtmlElement { IsSvg: true } shape => _shapePrototypes.GetValueOrDefault(shape.LocalName, SvgElementPrototype),
+            HtmlElement { IsMathMl: true } => MathMlElementPrototype,
             HtmlElement element => _elementPrototypes.GetValueOrDefault(element.LocalName, HtmlElementPrototype),
             HtmlTextNode => TextPrototype,
             HtmlComment => CommentPrototype,
+            HtmlDocument { Inert: { IsHtml: false } } => _xmlDocumentPrototype,
             HtmlDocument => HtmlDocumentPrototype,
             HtmlDocumentFragment => FragmentPrototype,
             HtmlDocumentType => DocumentTypePrototype,
@@ -219,7 +232,11 @@ internal sealed partial class DomBindings
         TraceWindow(tracer);
         TraceLookups(tracer);
         TraceFiles(tracer);
+        if (Page.Requests is { } requests)
+            tracer.Add(requests.HeldBytes);
         tracer.Visit(_selectionObject);
+        tracer.Visit(_localStorage);
+        tracer.Visit(_sessionStorage);
         tracer.Add(Page.Styles.HeldBytes(Realm.Limits.MaxLiveBytes));
     }
 
@@ -397,7 +414,7 @@ internal sealed partial class DomBindings
         foreach (HtmlElement script in scripts)
         {
             Heap.Step();
-            if (WrapperOf(script) is not { IsUnstarted: true } wrapper || RootOf(script) is not HtmlDocument)
+            if (WrapperOf(script) is not { IsUnstarted: true } wrapper || !IsInPage(script))
                 continue;
             // A script without text, or of a type that is no script's, may still become one that runs.
             if (!script.HasAttribute("src") && TextOf(script).Length == 0)
@@ -432,6 +449,14 @@ internal sealed partial class DomBindings
         if (arguments.Length < count)
             throw JsException.Type(
                 $"Failed to execute '{method}' on '{type}': {count} argument{(count == 1 ? "" : "s")} required, but only {arguments.Length} present."
+            );
+    }
+
+    internal static void RequireArguments(ReadOnlySpan<JsValue> arguments, int count, string type)
+    {
+        if (arguments.Length < count)
+            throw JsException.Type(
+                $"Failed to construct '{type}': {count} argument{(count == 1 ? "" : "s")} required, but only {arguments.Length} present."
             );
     }
 
@@ -503,7 +528,7 @@ internal sealed partial class DomBindings
             Changed(parent, null);
             if (dom.SelectOfOptions(parent, child) is { } field)
                 OptionsChanged(field, field.OptionsCame((HtmlElement)child));
-            bool attached = RootOf(parent) is HtmlDocument;
+            bool attached = IsInPage(parent);
             List<HtmlElement>? details = null;
             foreach (HtmlNode node in Walk(child).Prepend(child))
             {
@@ -523,6 +548,8 @@ internal sealed partial class DomBindings
                     AddId(ids, element, element.GetAttributeValue("id"));
                 if (element.LocalName == "base")
                     dom.Page.Identity.BaseChanged();
+                if (attached && element.LocalName == "iframe")
+                    dom.Page.FrameCame(element);
                 if (attached && element.LocalName == "meta")
                     dom.Page.MetaCame(element);
                 if (attached && element.HasAttribute("autofocus"))
@@ -574,10 +601,11 @@ internal sealed partial class DomBindings
             next?.ChildRemoved(parent, child, previous);
             dom.Page.NodeRemoved(parent, previous);
             dom.RangesLeave(parent, child, previous);
+            dom.IteratorsLeave(parent, child, previous);
             Changed(parent, null);
             if (dom.SelectOfOptions(parent, child) is { } field)
                 OptionsChanged(field, field.OptionsLeft((HtmlElement)child));
-            if (RootOf(parent) is not HtmlDocument)
+            if (!IsInPage(parent))
                 ids = null;
             foreach (HtmlNode node in Walk(child).Prepend(child))
             {
@@ -618,7 +646,7 @@ internal sealed partial class DomBindings
                 && name.Equals("selected", StringComparison.OrdinalIgnoreCase)
             )
                 OptionMarked(element, value is not null);
-            bool attached = RootOf(element) is HtmlDocument;
+            bool attached = IsInPage(element);
             if (attached && ids is not null && name.Equals("id", StringComparison.OrdinalIgnoreCase))
             {
                 RemoveId(ids, oldValue);
@@ -682,14 +710,23 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
 
     public DomTokens? ClassList { get; set; }
 
+    // A document's implementation.
+    public DomImplementation? Implementation { get; set; }
+
     // An output's for attribute.
     public DomTokens? HtmlFor { get; set; }
+
+    public DomTokens? RelList { get; set; }
+
+    public DomTokens? Sandbox { get; set; }
 
     // The controls and images a form was asked for by name, which it keeps under that name once they have another (HTML
     // §4.10.3, the past names map).
     public Dictionary<string, HtmlElement>? PastNames { get; set; }
 
     public DomDataset? Dataset { get; set; }
+
+    public DomAttributeMap? AttributeMap { get; set; }
 
     // A control's ValidityState, once a script asked for it, and what one said is wrong with the control.
     public DomValidity? Validity { get; set; }
@@ -736,6 +773,7 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
     {
         base.Trace(tracer);
         tracer.Visit(ChildNodes);
+        tracer.Visit(Implementation);
         tracer.Visit(Children);
         if (Lists is not null)
             foreach ((string name, DomList list) in Lists)
@@ -746,6 +784,7 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
             }
         tracer.Visit(ClassList);
         tracer.Visit(HtmlFor);
+        tracer.Visit(RelList);
         if (PastNames is not null)
             foreach ((string name, HtmlElement element) in PastNames)
             {
@@ -754,6 +793,7 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
                 DomBindings.TraceTree(tracer, element);
             }
         tracer.Visit(Dataset);
+        tracer.Visit(AttributeMap);
         tracer.Visit(Validity);
         tracer.VisitReference(CustomError);
         tracer.Visit(Style);
@@ -914,7 +954,17 @@ internal interface IScriptPage
 
     WebImageStore Images { get; }
 
-    StorageArea Storage { get; }
+    /// <summary>A promise was rejected with this and nobody took it.</summary>
+    void Rejected(ScriptError error);
+
+    /// <summary>Whether the page came as nobody on the way could change it, with each page around it (Secure Contexts §3.1).</summary>
+    bool IsSecure { get; }
+
+    /// <summary>The items of the page's origin; null for one that has none.</summary>
+    StorageArea? StorageOf(bool isSession);
+
+    /// <summary>Whether it is a page of the web that is of no origin: it has no cookies and keeps nothing.</summary>
+    bool HasOpaqueOrigin { get; }
 
     // Runs a script element that a script made and put into the document, or has its file read for a later turn.
     void RunInserted(HtmlElement script);
@@ -931,6 +981,12 @@ internal interface IScriptPage
     bool HasReadScript { get; }
 
     void RunReadScript();
+
+    // Whether a script of the document that appeared early may run now, or the document is done with them; and what does as
+    // much of that as there is time for until then. False when it did nothing.
+    bool HasDocumentTask { get; }
+
+    bool RunDocument(TimeSpan until);
 
     // Whether something the window's load event waits for is still being read.
     bool IsReading { get; }
@@ -966,6 +1022,37 @@ internal interface IScriptPage
     // Asks for the page of an entry of another document.
     void Go(HistoryEntry entry);
 
+    // The page itself, as a window that other pages know.
+    WebPage Window { get; }
+
+    // The name of a frame's window; "" for the page of the window itself.
+    string WindowName { get; set; }
+
+    IReadOnlyList<WebPage> Frames { get; }
+
+    WebPage? FrameOf(HtmlElement element);
+
+    WebPage? FrameNamed(string name);
+
+    // The page of this window that a target names; null when it is another window's name.
+    WebPage? WindowFor(string target);
+
+    bool IsOfOrigin(WebPage window);
+
+    // Gives a message to another page, or this one, when that is of the origin.
+    void Post(WebPage window, PortMessage message, WebOrigin? required);
+
+    // The page did not do something for a script since it was too much.
+    void TellLimit(string message);
+
+    // Leads another page of the window to an address, where the page may.
+    void Lead(WebPage window, string href);
+
+    void FocusWindow(WebPage window);
+
+    // An iframe came into the document.
+    void FrameCame(HtmlElement element);
+
     // Refused, and reported, when it leaves the page without activation and the page has no network.
     void Navigate(string href, NavigationMode mode = NavigationMode.Push);
 
@@ -985,6 +1072,9 @@ internal interface IScriptPage
     // Asks the host for another window with an address; refused, and reported, without activation, which it uses up.
     void Open(string href, bool hidesReferrer);
 
+    // Ends what is on its way to the page.
+    void StopLoading();
+
     // Asks the host to print the page.
     void Print();
 
@@ -996,6 +1086,9 @@ internal interface IScriptPage
 
     // Where the page is from, and what its addresses start from.
     PageIdentity Identity { get; }
+
+    // The requests of its scripts; null for a page without a network.
+    ScriptRequests? Requests { get; }
 
     string ContentType { get; }
 

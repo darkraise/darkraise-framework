@@ -55,7 +55,7 @@ public sealed partial class WebPage
                 page.Add(at, PageIssueSeverity.NotShown, PageIssueKind.Html, ReportClassification.FormNotSent);
             return;
         }
-        if (isDialog || DomBindings.RootOf(form) is not HtmlDocument)
+        if (isDialog || !DomBindings.IsInPage(form))
             return;
         PageIdentity identity = page.Identity;
         bool hasAddress = identity.IsWeb || identity.FilePath is not null;
@@ -90,9 +90,16 @@ public sealed partial class WebPage
             page.Runtime.Add(kind, message, page.LocationOf(at));
             return;
         }
-        sent = sent with { NewWindow = sent.NewWindow || source.NewWindow };
+        (bool opens, WebPage? window) = RouteOf(sent.Target);
+        opens |= source.NewWindow;
+        sent = sent with { NewWindow = opens, Window = opens ? null : window };
+        if (!page.Allows.HasFlag(SandboxAllows.Forms))
+        {
+            RefuseToLeave(page, sent.Action, Sandboxed);
+            return;
+        }
         if (WebReference.ScriptOf(sent.Href) is not null || WebReference.ObjectOf(sent.Href) is not null)
-            Navigate(sent.Href, new LinkTerms(null, sent.NewWindow, null, null));
+            Navigate(sent.Href, new LinkTerms(null, sent.NewWindow, null, null) { Window = sent.Window });
         else if (StaysOn(page, sent))
             MoveToFragment(page, sent.Location[(sent.Location.IndexOf('#') + 1)..], isReplacing: false);
         else if (!source.ByScript)
@@ -115,12 +122,13 @@ public sealed partial class WebPage
                 }
                 : null,
             Program = sent.Kind == PageDestinationKind.Program ? sent.Action : null,
+            Window = sent.Window,
         };
 
     // Whether a form that sends nothing but its address leads to a fragment of the page as it is. A file's query is not
     // kept, so that whether it is another cannot be told.
     private static bool StaysOn(Load page, FormSubmission sent) =>
-        sent is { NewWindow: false, Navigation: { Method: "GET" } }
+        sent is { NewWindow: false, Window: null, Navigation: { Method: "GET" } }
         && sent.Location.IndexOf('#') is >= 0 and var hash
         && page.Identity is { IsWeb: true, Own: var own }
         && own.ToString().AsSpan().SequenceEqual(sent.Location.AsSpan(0, hash));

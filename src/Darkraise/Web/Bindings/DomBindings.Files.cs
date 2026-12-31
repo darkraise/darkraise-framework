@@ -1,8 +1,8 @@
-using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using Darkraise.Scripting;
 using Darkraise.Scripting.Runtime;
+using Darkraise.Web.Networking;
 
 namespace Darkraise.Web.Bindings;
 
@@ -12,10 +12,6 @@ internal sealed partial class DomBindings
 {
     // A browser has no such cap: a page that needs more has forgotten to give them up.
     internal const int MaxObjectUrls = 1024;
-
-    // What windows-1252 has in place of Latin-1's controls from 0x80 to 0x9F.
-    private const string Windows1252 =
-        "\u20AC\u0081\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\u008D\u017D\u008F\u0090\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\u009D\u017E\u0178";
 
     private readonly Dictionary<string, DomBlob> _objectUrls = new(StringComparer.Ordinal);
     private int _objectUrlsMade;
@@ -50,9 +46,40 @@ internal sealed partial class DomBindings
             static (realm, self, _) =>
             {
                 DomBlob read = BlobThis(self);
-                var promise = new JsPromise(realm.PromisePrototype);
-                realm.ResolvePromise(promise, Decode(read.Bytes.Span, null));
-                return promise.AsValue();
+                return Resolved(realm, TextOf(read.Bytes.Span));
+            }
+        );
+
+        Method(
+            blobs,
+            "arrayBuffer",
+            0,
+            static (realm, self, _) =>
+            {
+                DomBlob read = BlobThis(self);
+                return Resolved(realm, realm.NewBuffer(Copy(read.Bytes.Span)).AsValue());
+            }
+        );
+        Method(
+            blobs,
+            "bytes",
+            0,
+            static (realm, self, _) =>
+            {
+                DomBlob read = BlobThis(self);
+                return Resolved(realm, NewBytes(realm, Copy(read.Bytes.Span)).AsValue());
+            }
+        );
+        Method(
+            blobs,
+            "stream",
+            0,
+            static (realm, self, _) =>
+            {
+                DomBindings dom = Of(realm);
+                DomStream stream = dom.NewByteStream(0);
+                stream.Start(new BytesSource(dom, BlobThis(self).Bytes));
+                return stream.AsValue();
             }
         );
 
@@ -91,6 +118,20 @@ internal sealed partial class DomBindings
         Page.Images.Objects = ObjectAt;
     }
 
+    internal static byte[] Copy(ReadOnlySpan<byte> bytes)
+    {
+        Heap.Step(1 + bytes.Length / 4096);
+        Heap.Allocate(Heap.HeaderBytes + bytes.Length);
+        return bytes.ToArray();
+    }
+
+    private static JsValue Resolved(Realm realm, JsValue value)
+    {
+        var promise = new JsPromise(realm.PromisePrototype);
+        realm.ResolvePromise(promise, value);
+        return promise.AsValue();
+    }
+
     private static DomBlob BlobThis(JsValue self) => self.ObjectOrNull as DomBlob ?? throw JsException.Type("Illegal invocation");
 
     private static DomFile FileThis(JsValue self) => self.ObjectOrNull as DomFile ?? throw JsException.Type("Illegal invocation");
@@ -117,6 +158,13 @@ internal sealed partial class DomBindings
                     {
                         parts.Add(blob);
                         total += blob.Bytes.Length;
+                        return;
+                    }
+                    // As it is now: the script may change it later.
+                    if (Realm.TryGetBytes(part, out ReadOnlySpan<byte> bytes))
+                    {
+                        parts.Add(new DomBlob(_blobPrototype, Copy(bytes), ""));
+                        total += bytes.Length;
                         return;
                     }
                     string text = Text(Realm, part);
@@ -204,34 +252,6 @@ internal sealed partial class DomBindings
         }
     }
 
-    // Text as the Encoding standard decodes it: a byte order mark decides, else the encoding a label names, else UTF-8.
-    private static string Decode(ReadOnlySpan<byte> bytes, string? label)
-    {
-        Heap.Step(1 + bytes.Length / 4096);
-        Heap.Allocate(Heap.StringBytes(bytes.Length));
-        if (bytes.StartsWith(Encoding.UTF8.Preamble))
-            return Encoding.UTF8.GetString(bytes[3..]);
-        if (bytes is [0xFF, 0xFE, ..])
-            return Encoding.Unicode.GetString(bytes[2..]);
-        if (bytes is [0xFE, 0xFF, ..])
-            return Encoding.BigEndianUnicode.GetString(bytes[2..]);
-        switch (label?.Trim('\t', '\n', '\f', '\r', ' ').ToLowerInvariant())
-        {
-            case "utf-16le" or "utf-16" or "unicode" or "ucs-2":
-                return Encoding.Unicode.GetString(bytes);
-            case "utf-16be":
-                return Encoding.BigEndianUnicode.GetString(bytes);
-            case "windows-1252" or "latin1" or "iso-8859-1" or "ascii" or "us-ascii" or "l1" or "cp1252" or "x-cp1252":
-                char[] text = new char[bytes.Length];
-                for (int i = 0; i < bytes.Length; i++)
-                    text[i] = bytes[i] is >= 0x80 and < 0xA0 ? Windows1252[bytes[i] - 0x80] : (char)bytes[i];
-                Heap.Allocate(2L * text.Length);
-                return new string(text);
-            default:
-                return Encoding.UTF8.GetString(bytes);
-        }
-    }
-
     // FileReader.
 
     private void AddFileReader()
@@ -246,14 +266,18 @@ internal sealed partial class DomBindings
         foreach (JsObject target in new[] { reader, readers })
             AddConstants(target, ("EMPTY", 0), ("LOADING", 1), ("DONE", 2));
         Getter(readers, "readyState", static (_, self, _) => (int)ReaderThis(self).State);
-        Getter(readers, "result", static (_, self, _) => ReaderThis(self).Result is { } text ? text : JsValue.Null);
+        Getter(readers, "result", static (_, self, _) => ReaderThis(self).Result);
         Getter(readers, "error", static (_, self, _) => ReaderThis(self).Error);
         foreach (string type in new[] { "loadstart", "progress", "load", "abort", "error", "loadend" })
             AddHandler(readers, type);
         Read(
             "readAsText",
             static (realm, blob, arguments) =>
-                Decode(blob.Bytes.Span, Argument(arguments, 1) is { IsUndefined: false } label ? Text(realm, label) : null)
+            {
+                string? label = Argument(arguments, 1) is { IsUndefined: false } given ? Text(realm, given) : null;
+                Charge(blob.Bytes.Length);
+                return WebTextDecoder.Decode(blob.Bytes.Span, label, Encoding.UTF8);
+            }
         );
         Read(
             "readAsDataURL",
@@ -275,6 +299,7 @@ internal sealed partial class DomBindings
                 return Encoding.Latin1.GetString(blob.Bytes.Span);
             }
         );
+        Read("readAsArrayBuffer", static (realm, blob, _) => realm.NewBuffer(Copy(blob.Bytes.Span)).AsValue());
         Method(
             readers,
             "abort",
@@ -307,15 +332,15 @@ internal sealed partial class DomBindings
             );
     }
 
-    private delegate string ReadBlob(Realm realm, DomBlob blob, ReadOnlySpan<JsValue> arguments);
+    private delegate JsValue ReadBlob(Realm realm, DomBlob blob, ReadOnlySpan<JsValue> arguments);
 
     private static DomFileReader ReaderThis(JsValue self) =>
         self.ObjectOrNull as DomFileReader ?? throw JsException.Type("Illegal invocation");
 
     // The events of a read, each a task of its own. An abort or another read leaves those of the one before unsaid.
-    private void StartRead(DomFileReader reader, string text, int bytes)
+    private void StartRead(DomFileReader reader, JsValue content, int bytes)
     {
-        int read = reader.Start(text);
+        int read = reader.Start(content);
         Tell("loadstart", 0, () => reader.IsReading(read));
         if (bytes > 0)
             Tell("progress", bytes, () => reader.IsReading(read));
@@ -343,7 +368,7 @@ internal sealed partial class DomBindings
         Dispatch(Progress("loadend", 0, 0), null, reader);
     }
 
-    private DomEvent Progress(string type, int loaded, int total) =>
+    internal DomEvent Progress(string type, long loaded, long total) =>
         Make(
             EventInterface.Progress,
             type,
@@ -351,8 +376,8 @@ internal sealed partial class DomBindings
             cancelable: false,
             trusted: true,
             ("lengthComputable", total > 0),
-            ("loaded", loaded),
-            ("total", total)
+            ("loaded", (double)loaded),
+            ("total", (double)total)
         );
 
     // Object URLs.
@@ -462,18 +487,18 @@ internal enum ReaderState
 /// <summary>A reader of blobs: what it read is at hand from the start, and given to the script with its load event.</summary>
 internal sealed class DomFileReader(JsObject prototype) : ListenerTarget(prototype)
 {
-    private string? _text;
+    private JsValue _content = JsValue.Null;
     private int _read;
 
     public ReaderState State { get; private set; }
 
-    public string? Result { get; private set; }
+    public JsValue Result { get; private set; } = JsValue.Null;
 
     public JsValue Error { get; private set; } = JsValue.Null;
 
-    public int Start(string text)
+    public int Start(JsValue content)
     {
-        (State, _text, Result, Error) = (ReaderState.Loading, text, null, JsValue.Null);
+        (State, _content, Result, Error) = (ReaderState.Loading, content, JsValue.Null, JsValue.Null);
         return ++_read;
     }
 
@@ -486,21 +511,21 @@ internal sealed class DomFileReader(JsObject prototype) : ListenerTarget(prototy
     {
         if (!IsReading(read))
             return false;
-        (State, Result, _text, Finished) = (ReaderState.Done, _text, null, read);
+        (State, Result, _content, Finished) = (ReaderState.Done, _content, JsValue.Null, read);
         return true;
     }
 
     public void Abort(JsValue error)
     {
-        (State, _text, Error) = (ReaderState.Done, null, error);
+        (State, _content, Error) = (ReaderState.Done, JsValue.Null, error);
         _read++;
     }
 
     internal override void Trace(HeapTracer tracer)
     {
         base.Trace(tracer);
-        tracer.VisitReference(_text);
-        tracer.VisitReference(Result);
+        tracer.Visit(_content);
+        tracer.Visit(Result);
         tracer.Visit(Error);
     }
 }

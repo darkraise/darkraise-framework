@@ -2,10 +2,7 @@
 feature Temporal
 feature TypedArray
 feature TypedArray.prototype.at
-feature BigInt
 feature resizable-arraybuffer
-feature Proxy
-feature proxy-missing-checks
 feature SharedArrayBuffer
 feature Atomics
 feature Atomics.waitAsync
@@ -32,10 +29,8 @@ folder built-ins/AbstractModuleSource
 folder built-ins/ArrayBuffer
 folder built-ins/AsyncDisposableStack
 folder built-ins/Atomics
-folder built-ins/BigInt
 folder built-ins/DataView
 folder built-ins/DisposableStack
-folder built-ins/Proxy
 folder built-ins/ShadowRealm
 folder built-ins/SharedArrayBuffer
 folder built-ins/SuppressedError
@@ -44,21 +39,14 @@ folder built-ins/TypedArray
 folder built-ins/TypedArrayConstructors
 folder built-ins/Uint8Array
 include detachArrayBuffer.js
-include proxyTrapsHelper.js
 include testTypedArray.js
 
-# Syntax the engine refuses: modules beyond one inline script, eval, with and what came after ES2020.
-feature dynamic-import
-feature import-attributes
+# Syntax the engine refuses: modules by source, bytes, text and deferred, eval, with and what came after ES2020.
 feature import-bytes
 feature import-defer
 feature import-text
-feature import.meta
-feature json-modules
 feature source-phase-imports
 feature source-phase-imports-module-source
-feature top-level-await
-feature export-star-as-namespace-from-module
 feature decorators
 feature explicit-resource-management
 feature regexp-duplicate-named-groups
@@ -70,8 +58,6 @@ feature regexp-buffer-boundaries
 folder built-ins/eval
 folder language/eval-code
 folder language/export
-folder language/import
-folder language/module-code
 folder staging
 
 # Built-ins later than the engine's, or left out by the README.
@@ -103,10 +89,15 @@ include tcoHelper.js
 # Known failures, each group for one reason.
 
 # Functions and generator functions made from strings, which the engine refuses.
+fails built-ins/AggregateError 1
 fails built-ins/AsyncFunction 2
 fails built-ins/AsyncGeneratorFunction 7
 fails built-ins/Boolean 1
 fails built-ins/Function 5
+fails language/expressions/dynamic-import/update-to-dynamic-import.js 1
+fails language/expressions/import.meta/syntax/goal-async-generator-params-or-body.js 1
+fails language/expressions/import.meta/syntax/goal-generator-params-or-body.js 1
+fails language/module-code/instn-same-global.js 1
 fails built-ins/Function/prototype/apply 1
 fails built-ins/Function/prototype/call 2
 fails built-ins/Function/prototype/toString 1
@@ -127,13 +118,9 @@ fails language/statements/class/subclass-builtins 1
 fails language/statements/class/subclass/builtin-objects/Function 4
 fails language/statements/class/subclass/builtin-objects/GeneratorFunction 5
 
-# The arguments object is never mapped to the parameters (the Scripting README).
+# An arguments object that only another function assigns to is not mapped to the parameters (the Scripting README).
 fails built-ins/Object/defineProperty 6
-fails language/arguments-object 2
-fails language/arguments-object/mapped 21
-fails language/expressions/yield 1
-fails language/statements/async-function 1
-fails language/statements/for-of 1
+fails language/arguments-object/mapped 5
 
 # An array is no longer than its limit, far below 2^32 - 1; attributes of an array's own length.
 fails built-ins/Array/length 4
@@ -156,12 +143,12 @@ fails built-ins/RegExp/CharacterClassEscapes 12
 
 # V8 fails these too (Node 24): a key converted twice in a compound assignment, a matcher looked up on a primitive, others.
 fails built-ins/Promise/try 2
-fails built-ins/String/prototype/match 3
-fails built-ins/String/prototype/matchAll 2
-fails built-ins/String/prototype/replace 3
-fails built-ins/String/prototype/replaceAll 3
-fails built-ins/String/prototype/search 3
-fails built-ins/String/prototype/split 3
+fails built-ins/String/prototype/match 4
+fails built-ins/String/prototype/matchAll 3
+fails built-ins/String/prototype/replace 4
+fails built-ins/String/prototype/replaceAll 4
+fails built-ins/String/prototype/search 4
+fails built-ins/String/prototype/split 4
 fails language/expressions/compound-assignment 12
 fails language/expressions/logical-assignment 3
 fails language/expressions/postfix-decrement 1
@@ -184,6 +171,5 @@ fails built-ins/Promise/prototype/finally 1
 fails built-ins/Set/prototype/isDisjointFrom 1
 fails built-ins/Set/prototype/isSubsetOf 1
 fails language/expressions/async-arrow-function/await-as-param-rest-nested-arrow-parameter-position.js 1
-fails language/statements/for-await-of 1
 fails language/statements/function 1
 fails language/statements/try 1

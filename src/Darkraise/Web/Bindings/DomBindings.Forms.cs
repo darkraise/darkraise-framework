@@ -6,6 +6,7 @@ using Darkraise.Layout.Painting;
 using Darkraise.Scripting;
 using Darkraise.Scripting.Runtime;
 using Darkraise.Text.Html.Core;
+using Darkraise.Web.Networking;
 
 namespace Darkraise.Web.Bindings;
 
@@ -95,6 +96,7 @@ internal sealed partial class DomBindings
         AddForm(ElementType("HTMLFormElement", "form"));
         AddAnchor(ElementType("HTMLAnchorElement", "a"));
         AddImage(ElementType("HTMLImageElement", "img"));
+        AddFrame(ElementType("HTMLIFrameElement", "iframe"));
         AddLink(ElementType("HTMLLinkElement", "link"));
         AddBase(ElementType("HTMLBaseElement", "base"));
         AddStyle(ElementType("HTMLStyleElement", "style"));
@@ -116,7 +118,6 @@ internal sealed partial class DomBindings
         ReflectBoolean(details, "open");
         Reflect(details, "name");
         AddDialog(ElementType("HTMLDialogElement", "dialog"));
-        AddShape(ElementType("SVGGraphicsElement", ShapeTags));
         JsObject progress = ElementType("HTMLProgressElement", "progress");
         Number(progress, "value", static e => Gauge.Progress(e).Value, static value => Math.Max(0, value));
         Number(progress, "max", static e => Gauge.Progress(e).Maximum, static value => value > 0 ? value : null);
@@ -264,7 +265,7 @@ internal sealed partial class DomBindings
     {
         if (!IsListed(element) && element.LocalName is not ("img" or "option"))
             return null;
-        if (element.GetAttributeValue("form") is { } id && RootOf(element) is HtmlDocument document)
+        if (element.GetAttributeValue("form") is { } id && RootOf(element) is HtmlDocument { Inert: null } document)
             return ById(document, id) is { LocalName: "form" } named ? named : null;
         for (HtmlElement? e = element.ParentElement; e is not null; e = e.ParentElement)
         {
@@ -549,7 +550,7 @@ internal sealed partial class DomBindings
             {
                 DomBindings dom = Of(realm);
                 HtmlElement element = ElementThis(self);
-                if (RootOf(element) is HtmlDocument)
+                if (IsInPage(element))
                     dom.Page.Focus(element, scroll: false);
                 // A focus listener may have changed the field.
                 if (dom.FieldOf(self) is { IsText: true } field)
@@ -1255,6 +1256,7 @@ internal sealed partial class DomBindings
         Address(p, "href");
         Reflect(p, "target");
         Reflect(p, "rel");
+        AddRelList(p);
         Reflect(p, "download");
         AddLinkAddress(p);
         Getter(p, "text", static (_, self, _) => TextContent(ElementThis(self)), SetText);
@@ -1387,6 +1389,74 @@ internal sealed partial class DomBindings
             }
         );
         ReflectBoolean(p, "disabled");
+        AddRequestMembers(p);
+        AddRelList(p);
+    }
+
+    private void AddRelList(JsObject p) =>
+        Getter(
+            p,
+            "relList",
+            static (realm, self, _) =>
+            {
+                DomNode node = ElementWrapper(self);
+                return (node.RelList ??= new DomTokens(Of(realm)._tokenListPrototype, (HtmlElement)node.Node, "rel")).AsValue();
+            },
+            static (realm, self, arguments) =>
+            {
+                SetAttribute(ElementThis(self), "rel", Text(realm, Argument(arguments, 0)));
+                return JsValue.Undefined;
+            }
+        );
+
+    // How a script's or a link's file is asked for.
+    private void AddRequestMembers(JsObject p)
+    {
+        Reflect(p, "integrity");
+        Getter(
+            p,
+            "referrerPolicy",
+            static (_, self, _) =>
+                ElementThis(self).GetAttributeValue("referrerpolicy")?.ToLowerInvariant() is { } policy
+                && NetworkReferrerPolicies.Of(policy) is not null
+                    ? policy
+                    : "",
+            static (realm, self, arguments) =>
+            {
+                SetAttribute(ElementThis(self), "referrerpolicy", Text(realm, Argument(arguments, 0)));
+                return JsValue.Undefined;
+            }
+        );
+        Getter(
+            p,
+            "crossOrigin",
+            static (_, self, _) =>
+                ElementThis(self).GetAttributeValue("crossorigin") is not { } value ? JsValue.Null
+                : value.Equals("use-credentials", StringComparison.OrdinalIgnoreCase) ? "use-credentials"
+                : "anonymous",
+            static (realm, self, arguments) =>
+            {
+                HtmlElement element = ElementThis(self);
+                if (Argument(arguments, 0) is { IsNull: false } value)
+                    SetAttribute(element, "crossorigin", Text(realm, value));
+                else
+                    element.RemoveAttribute("crossorigin");
+                return JsValue.Undefined;
+            }
+        );
+        Getter(
+            p,
+            "fetchPriority",
+            static (_, self, _) =>
+                ElementThis(self).GetAttributeValue("fetchpriority")?.ToLowerInvariant() is ("high" or "low") and var priority
+                    ? priority
+                    : "auto",
+            static (realm, self, arguments) =>
+            {
+                SetAttribute(ElementThis(self), "fetchpriority", Text(realm, Argument(arguments, 0)));
+                return JsValue.Undefined;
+            }
+        );
     }
 
     private void AddStyle(JsObject p)
@@ -1427,6 +1497,17 @@ internal sealed partial class DomBindings
             }
         );
         Getter(p, "text", static (_, self, _) => TextOf(ElementThis(self)), SetTextContent);
+        AddRequestMembers(p);
+        Method(
+            (JsObject)p.Get("constructor").ObjectOrNull!,
+            "supports",
+            1,
+            static (realm, _, arguments) =>
+            {
+                RequireArguments(arguments, 1, "supports", "HTMLScriptElement");
+                return Text(realm, arguments[0]) is "classic" or "module" or "importmap";
+            }
+        );
     }
 
     private void AddImage(JsObject p)
@@ -1554,7 +1635,7 @@ internal sealed partial class DomBindings
                 "HTMLDialogElement",
                 "The dialog is already open as a Popover, and therefore cannot be opened as a modal dialog."
             );
-        if (modal && RootOf(dialog) is not HtmlDocument)
+        if (modal && !IsInPage(dialog))
             throw Error("InvalidStateError", method, "HTMLDialogElement", "The element is not in a Document.");
         Page.ShowDialog(dialog, modal);
         return JsValue.Undefined;

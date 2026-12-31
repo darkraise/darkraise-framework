@@ -175,7 +175,7 @@ public sealed class LexerTests
     [InlineData("3in", "Invalid or unexpected token", 1, 1)]
     [InlineData("0x", "Invalid or unexpected token", 1, 1)]
     [InlineData("1e+", "Invalid or unexpected token", 1, 2)]
-    [InlineData("10n", "BigInt literals are not supported", 1, 1)]
+    [InlineData("1.5n", "Invalid or unexpected token", 1, 1)]
     [InlineData("1__0", "Only one underscore is allowed as numeric separator", 1, 3)]
     [InlineData("1_.5", "Numeric separators are not allowed at the end of numeric literals", 1, 3)]
     [InlineData("0xf_g", "Numeric separators are not allowed at the end of numeric literals", 1, 5)]

@@ -43,14 +43,20 @@ on it for the list of pages.
 ## What it keeps
 
 Everything is in `%LOCALAPPDATA%\Darkraise\Browser`, on this computer alone: settings with the zoom of sites, bookmarks, 90 days of
-history, the lists of downloads and recent files, the open tabs, and the cookies that sites want kept, encrypted for the user.
+history, the lists of downloads and recent files, the open tabs, and, encrypted for the user, the cookies that sites want kept and
+what they store with scripts (`localStorage`).
 
+- A page is shown before all its files are there. Until they are, the tab and the progress line show that it loads and Stop ends
+  the rest; the page can be used, and reloaded with the keys. Its icon is read at the end.
 - The tabs from last time open again when the setting says so, and each loads once it is shown. After a crash the browser asks
   first, and asks again at the next start until you answer. Ctrl+Shift+T brings them back in any case.
 - A page that goes on to another one by itself has one place in the history, that of the last one.
-- "Clear browsing data" removes the history, recent files, zoom, closed tabs, cookies, stored page files and the sites allowed on
-  the local network, and says so when the disk did not let it. A setting does that each time the browser closes, together with
-  the list of downloads.
+- "Clear browsing data" removes the history, recent files, zoom, closed tabs, cookies and what sites stored, stored page files and
+  the sites allowed on the local network, and says so when the disk did not let it. A setting does that each time the browser
+  closes, together with the list of downloads.
+- What a site stores is in a file for each site and origin, `storage-….bin`, 20 MiB for each site and 50 MiB
+  together; the site that has the most gives room, by its file written longest ago. It is written about a second after a change, and at most once in a minute when it is large.
+  `sessionStorage` is the tab's and is never written.
 - Bookmarks go to and come from the HTML file that other browsers write (the menu of the bookmarks page).
 
 ## What a page may do
@@ -65,6 +71,25 @@ history, the lists of downloads and recent files, the open tabs, and the cookies
 - A page of the web reaches no server of the local network until you allow it for that site, and never a file of this computer.
   Files on other computers (`\\server\share`) are not opened at all.
 - A site whose certificate is not trusted is not opened, and there is no way around it.
+
+- A frame of another site cannot read the page around it, shows no message, and leads the tab elsewhere, opens a tab or saves a
+  file only after you clicked or pressed a key in it. It gets only those of its cookies that its server marked for that
+  (`SameSite=None`), and stores apart from what it stores as a page of its own.
+
+## What sites need
+
+There is: HTML, CSS, scripts and modules, `fetch` and `XMLHttpRequest` with the rules for other origins, frames with messages between
+them, cookies, `localStorage`, `history` and forms. `src/Darkraise/Web/README.md` has the whole list, and under "Left out" what a
+script finds undefined. Sites miss most:
+
+- `WebSocket`, `EventSource`, workers, `indexedDB` and notifications: a chat or a live list asks again with `fetch`, or shows nothing new.
+- Custom elements and shadow trees, `contentEditable`, and drawing on a `canvas`.
+- Code made from text: `eval`, `new Function`, a `setTimeout` with a string, and the `with` statement are refused. Sites that compile
+  their templates in the page, and some consent and analytics scripts, stop there.
+- Files picked in a form.
+- Of a Content-Security-Policy all but who may frame a page and `sandbox`: the site's rules for scripts are not kept.
+- A frame of the page's own origin is as far from it as one of another site: `contentDocument` is null.
+- Fonts that a page brings are not shown.
 
 ## Limits
 

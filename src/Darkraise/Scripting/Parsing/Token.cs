@@ -133,6 +133,9 @@ internal struct Token
     // A template part ends the template (`), not at a substitution (${).
     public bool TemplateTail;
 
+    // The text of a BigInt literal without its n and separators.
+    public string? BigInt;
+
     // The identifier's name, the string's or template part's value, or the regular expression's pattern.
     public string? Value;
 

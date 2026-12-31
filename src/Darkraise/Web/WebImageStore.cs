@@ -322,11 +322,16 @@ public sealed class WebImageStore
         }
     }
 
-    // Tells of the images the document came with, whose headers were read before its scripts ran.
+    // Tells of the images the document came with: at once of those whose headers were read before its scripts ran, and of the
+    // others when they are.
     internal void SettleNamed()
     {
         foreach (HtmlElement element in _named)
-            if (_requested.TryGetValue(element, out Request? request) && request.Entry.Status != Status.Reading)
+            if (!_requested.TryGetValue(element, out Request? request))
+                continue;
+            else if (request.Entry.Status == Status.Reading)
+                request.Entry.Waiting.Add(element);
+            else
                 Settle(element, request);
         _named.Clear();
     }
@@ -349,11 +354,11 @@ public sealed class WebImageStore
     private Entry EntryOf(HtmlElement element) => EntryOf(element, ChoiceOf(element));
 
     private Entry EntryOf(HtmlElement element, ImageChoice choice) =>
-        choice.Source is { Length: > 0 } source ? Lookup(source, element, choice.From, isBackground: false) : _empty;
+        choice.Source is { Length: > 0 } source ? Lookup(source, element, choice.From, isBackground: false, choice.Cors) : _empty;
 
     private string KeyOf(HtmlElement element) => KeyOf(ChoiceOf(element));
 
-    private static string KeyOf(ImageChoice choice) => Key(choice.Source ?? "", choice.From);
+    private static string KeyOf(ImageChoice choice) => Key(choice.Source ?? "", choice.From, choice.Cors);
 
     // The entry of an image's source; one given back is still known to the images that asked for it.
     private Entry? Known(HtmlElement element) =>
@@ -389,6 +394,7 @@ public sealed class WebImageStore
         ImageCandidates.Choose(element, _styles.Media) with
         {
             From = from,
+            Cors = !element.HasAttribute("crossorigin") ? null : WebPage.CredentialsOf(element),
         };
 
     // An image that is not given its source anew keeps what that started from when it was, as in Chrome.
@@ -513,6 +519,7 @@ public sealed class WebImageStore
 
         void Draw(ImageItem image)
         {
+            image.Store = this;
             if (EntryFor(image) is not { Status: Status.Ready } entry)
                 return;
             if (entry.LastUsed != paint)
@@ -664,7 +671,9 @@ public sealed class WebImageStore
     // Where an image's bytes are from; null for an inline svg.
     internal string? LocationOf(ImageItem item) => Find(item) is { Location.Length: > 0 } entry ? entry.Location : null;
 
-    private Entry? Find(ImageItem item)
+    private Entry? Find(ImageItem item) => item.Store is WebImageStore store ? store.Own(item) : Own(item);
+
+    private Entry? Own(ImageItem item)
     {
         if (item.Source.Length == 0)
             return item.Element is { } element ? _inline.GetValueOrDefault(element) : null;
@@ -675,7 +684,11 @@ public sealed class WebImageStore
 
     // A source names the same file wherever it stands in the document, and another one where it starts from another folder:
     // in a sheet of that, or once a script has moved the document.
-    private static string Key(string source, string? from) => from is null ? source : $"{from}\n{source}";
+    private static string Key(string source, string? from, NetworkCredentials? cors = null)
+    {
+        string key = from is null ? source : $"{from}\n{source}";
+        return cors is null ? key : $"{cors} {key}";
+    }
 
     private Entry? EntryFor(ImageItem item)
     {
@@ -691,9 +704,9 @@ public sealed class WebImageStore
     }
 
     // The entry of a source; a source first met here (a later DOM change) has its header read, then a new layout.
-    private Entry Lookup(string source, HtmlElement element, string? from, bool isBackground)
+    private Entry Lookup(string source, HtmlElement element, string? from, bool isBackground, NetworkCredentials? cors = null)
     {
-        string key = Key(source, from);
+        string key = Key(source, from, cors);
         if (_bySource.TryGetValue(key, out Entry? known))
         {
             known.Met = _paints;
@@ -727,7 +740,8 @@ public sealed class WebImageStore
             : address is not null
                 ? new WebReference(WebReferenceKind.Refused, "", "The object URL was never made by this page, or it was revoked.")
             : _page.Resolve(source, from);
-        if (resolved.IsLoadable && _byLocation.TryGetValue(resolved.Location, out Entry? shared))
+        string location = Key(resolved.Location, null, cors);
+        if (resolved.IsLoadable && _byLocation.TryGetValue(location, out Entry? shared))
         {
             shared.Met = _paints;
             return _bySource[key] = shared;
@@ -739,6 +753,7 @@ public sealed class WebImageStore
             Kind = resolved.Kind,
             IsBackground = isBackground,
             Sheet = isBackground ? from : null,
+            Cors = cors,
         };
         _entries.Add(entry);
         _bySource[key] = entry;
@@ -747,7 +762,7 @@ public sealed class WebImageStore
             entry.Fail(ReportClassification.Unloaded("image", source, resolved, null));
             return entry;
         }
-        _byLocation[resolved.Location] = entry;
+        _byLocation[location] = entry;
         _headersPending++;
         ReadHeader(entry);
         return entry;
@@ -850,14 +865,16 @@ public sealed class WebImageStore
     {
         if (entry.Object is not { } known)
         {
+            ReferrerPolicy? policy = entry.IsBackground ? null : ReferrerPolicies.OfElement(entry.Element);
             _files.Read(
                 entry.File,
                 NetworkDestination.Image,
                 work,
                 done,
-                entry.IsBackground ? null : ReferrerPolicies.OfElement(entry.Element),
+                policy,
                 entry.Sheet,
-                isLast
+                isLast,
+                entry.Cors is { } credentials ? new CorsFetch(credentials, _page.ReferrerTo(entry.Location, policy)) : null
             );
             return;
         }
@@ -1587,6 +1604,9 @@ public sealed class WebImageStore
 
         // The style sheet that names a background, by where that was read from; null for the document.
         internal string? Sheet { get; init; }
+
+        // Whose cookies go along when its server has to let the page read it.
+        internal NetworkCredentials? Cors { get; init; }
 
         // What an object URL gave, which the page may revoke before the image is decoded, or decoded again.
         internal ResourceLoadResult? Object { get; init; }

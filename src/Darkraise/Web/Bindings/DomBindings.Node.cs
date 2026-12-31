@@ -199,7 +199,8 @@ internal sealed partial class DomBindings
                 HtmlNode node = This(self).Node;
                 if (node is HtmlDocument)
                     throw Of(realm).Error("NotSupportedError", "cloneNode", "Node", "Documents cannot be cloned.");
-                return Of(realm).Copy(node, Operations.ToBoolean(Argument(arguments, 0)));
+                return Of(realm)
+                    .Copy(node, Operations.ToBoolean(Argument(arguments, 0)), node.OwnerDocument ?? Of(realm).Document);
             }
         );
         Method(
@@ -232,11 +233,11 @@ internal sealed partial class DomBindings
         Getter(p, "baseURI", static (_, self, _) => This(self).Dom.BaseUri());
     }
 
-    private JsValue Copy(HtmlNode node, bool deep)
+    private JsValue Copy(HtmlNode node, bool deep, HtmlDocument owner)
     {
         Heap.Allocate(deep ? SubtreeSize(node) : SizeOf(node));
         HtmlNode clone = node.Clone(deep);
-        clone.SetOwnerDocument(Document);
+        clone.SetOwnerDocument(owner);
         CopyFields(node, clone);
         CopyUnstarted(node, clone);
         DetailsMade(clone);
@@ -427,7 +428,7 @@ internal sealed partial class DomBindings
     }
 
     // The DOM's numbers, which HtmlNodeType's are not.
-    private static int NodeType(HtmlNode node) =>
+    internal static int NodeType(HtmlNode node) =>
         node switch
         {
             HtmlElement => 1,
@@ -443,6 +444,7 @@ internal sealed partial class DomBindings
         node switch
         {
             HtmlDocumentType doctype => doctype.Name,
+            HtmlElement element when IsXml(element) => DomMarkup.NameOf(element),
             HtmlElement { IsSvg: true } or HtmlElement { IsMathMl: true } or HtmlElement { Foreign: not null } =>
                 DomMarkup.NameOf((HtmlElement)node),
             _ => node.NodeName,
@@ -1111,6 +1113,9 @@ internal sealed partial class DomBindings
         RequireArguments(arguments, 1, "getElementsByTagName", type);
         string name = Text(Realm, arguments[0]);
         string lower = name.ToLowerInvariant();
+        if (IsXml(root))
+            return Collection(root, r => Collect(r, e => name == "*" || DomMarkup.NameOf(e) == name), () => ElementVersion)
+                .AsValue();
         return Collection(root, r => Collect(r, e => name == "*" || e.LocalName == lower), () => ElementVersion).AsValue();
     }
 

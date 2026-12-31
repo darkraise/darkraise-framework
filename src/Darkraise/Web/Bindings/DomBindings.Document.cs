@@ -9,13 +9,51 @@ namespace Darkraise.Web.Bindings;
 internal sealed partial class DomBindings
 {
     // "loading" while the classic scripts run, "interactive" while the deferred ones do, then "complete".
-    public string ReadyState { get; set; } = "loading";
+    public string ReadyState { get; private set; } = "loading";
+
+    public void SetReady(string state)
+    {
+        ReadyState = state;
+        if (state == "interactive")
+            _times.Interactive = Time;
+        if (IsRunnable)
+            Fire(Document, EventInterface.Event, "readystatechange", bubbles: false, cancelable: false);
+    }
+
+    // How long the scripts of a page that goes may hold up the next one before the rest of them is not asked any more.
+    private static readonly TimeSpan LeavingTime = TimeSpan.FromMilliseconds(250);
+
+    private bool _isHidden;
+
+    /// <summary>Tells the scripts that the page goes, in HTML's order (§7.5.10). One that takes too long ends the telling.</summary>
+    public void PageHides()
+    {
+        TimeSpan until = Page.Now + LeavingTime;
+        Fire(null, EventInterface.PageTransition, "pagehide", bubbles: false, cancelable: false);
+        _isHidden = true;
+        if (Page.Now < until)
+            Fire(Document, EventInterface.Event, "visibilitychange", bubbles: true, cancelable: false);
+        if (Page.Now < until)
+            Fire(null, EventInterface.Event, "unload", bubbles: false, cancelable: false);
+    }
+
+    /// <summary>Asks the scripts whether the page may go; true when one of them wants the user to be asked.</summary>
+    public bool AsksToStay()
+    {
+        if (!Hears(null, "beforeunload"))
+            return false;
+        DomEvent e = Make(EventInterface.BeforeUnload, "beforeunload", bubbles: false, cancelable: true, trusted: true);
+        Dispatch(e, null);
+        return e.IsCanceled || e.Values[^1].ToString().Length > 0;
+    }
 
     // The script element whose script runs, or null.
     public HtmlElement? CurrentScript { get; set; }
 
     private static HtmlDocument DocumentThis(JsValue self) =>
         (self.ObjectOrNull as DomNode)?.Node as HtmlDocument ?? throw JsException.Type("Illegal invocation");
+
+    private static bool IsInert(JsValue self) => DocumentThis(self).Inert is not null;
 
     private void AddDocument()
     {
@@ -25,9 +63,9 @@ internal sealed partial class DomBindings
         Getter(p, "body", static (realm, self, _) => Of(realm).Wrap(BodyOf(DocumentThis(self))));
         Getter(p, "doctype", static (realm, self, _) => Of(realm).Wrap(DocumentThis(self).DocumentType));
         Getter(p, "title", static (_, self, _) => Title(DocumentThis(self)), SetTitle);
-        Getter(p, "readyState", static (realm, self, _) => Of(realm).ReadyState);
-        Getter(p, "visibilityState", static (_, _, _) => "visible");
-        Getter(p, "hidden", static (_, _, _) => false);
+        Getter(p, "readyState", static (realm, self, _) => IsInert(self) ? "complete" : Of(realm).ReadyState);
+        Getter(p, "visibilityState", static (realm, self, _) => IsInert(self) || Of(realm)._isHidden ? "hidden" : "visible");
+        Getter(p, "hidden", static (realm, self, _) => IsInert(self) || Of(realm)._isHidden);
         Getter(
             p,
             "activeElement",
@@ -35,28 +73,45 @@ internal sealed partial class DomBindings
             {
                 HtmlDocument document = DocumentThis(self);
                 DomBindings dom = Of(realm);
-                return dom.Wrap(dom.Page.FocusedElement ?? BodyOf(document) ?? document.DocumentElement);
+                return dom.Wrap(
+                    (document.Inert is null ? dom.Page.FocusedElement : null) ?? BodyOf(document) ?? document.DocumentElement
+                );
             }
         );
-        Getter(p, "currentScript", static (realm, _, _) => Of(realm).Wrap(Of(realm).CurrentScript));
-        Getter(p, "defaultView", static (realm, _, _) => realm.GlobalObject.AsValue());
-        Getter(p, "URL", static (realm, _, _) => Of(realm).Href());
-        Getter(p, "documentURI", static (realm, _, _) => Of(realm).Href());
-        Getter(p, "referrer", static (realm, _, _) => Of(realm).Page.Identity.Referrer);
+        Getter(
+            p,
+            "currentScript",
+            static (realm, self, _) => IsInert(self) ? JsValue.Null : Of(realm).Wrap(Of(realm).CurrentScript)
+        );
+        Getter(p, "defaultView", static (realm, self, _) => IsInert(self) ? JsValue.Null : realm.GlobalObject.AsValue());
+        Getter(p, "URL", static (realm, self, _) => DocumentThis(self).Inert?.Address ?? Of(realm).Href());
+        Getter(p, "documentURI", static (realm, self, _) => DocumentThis(self).Inert?.Address ?? Of(realm).Href());
+        Getter(p, "referrer", static (realm, self, _) => IsInert(self) ? "" : Of(realm).Page.Identity.Referrer);
         // What is set changes nothing: pages of two hosts never reach each other's scripts.
-        Getter(p, "domain", static (realm, _, _) => Of(realm).Page.Identity.Origin.Host, static (_, _, _) => JsValue.Undefined);
+        Getter(
+            p,
+            "domain",
+            static (realm, self, _) => IsInert(self) ? "" : Of(realm).Page.Identity.Origin.Host,
+            static (_, _, _) => JsValue.Undefined
+        );
         // A file has no cookies: one that is set is dropped, as in Chrome.
         Getter(
             p,
             "cookie",
-            static (realm, _, _) =>
+            static (realm, self, _) =>
             {
+                if (IsInert(self))
+                    return "";
+                Of(realm).RequireOrigin("Failed to read the 'cookie' property from 'Document': ");
                 string cookies = Of(realm).Page.Cookies;
                 Heap.Allocate(Heap.StringBytes(cookies.Length));
                 return cookies;
             },
-            static (realm, _, arguments) =>
+            static (realm, self, arguments) =>
             {
+                if (IsInert(self))
+                    return JsValue.Undefined;
+                Of(realm).RequireOrigin("Failed to set the 'cookie' property on 'Document': ");
                 string cookie = Text(realm, Argument(arguments, 0));
                 Heap.StepText(cookie.Length);
                 Of(realm).Page.SetCookie(cookie);
@@ -64,39 +119,34 @@ internal sealed partial class DomBindings
             }
         );
         foreach (string name in new[] { "characterSet", "charset", "inputEncoding" })
-            Getter(p, name, static (realm, _, _) => Of(realm).Page.Charset);
-        Getter(p, "contentType", static (realm, _, _) => Of(realm).Page.ContentType);
+            Getter(p, name, static (realm, self, _) => IsInert(self) ? "UTF-8" : Of(realm).Page.Charset);
+        Getter(p, "contentType", static (realm, self, _) => DocumentThis(self).Inert?.ContentType ?? Of(realm).Page.ContentType);
         Getter(p, "compatMode", static (_, self, _) => DocumentThis(self).DocumentType is null ? "BackCompat" : "CSS1Compat");
         Getter(p, "scrollingElement", static (realm, self, _) => Of(realm).Wrap(DocumentThis(self).DocumentElement));
+        DocumentList("forms", static e => e.LocalName == "form", static dom => dom.ElementVersion);
+        DocumentList("images", static e => e.LocalName == "img", static dom => dom.ElementVersion);
+        DocumentList("scripts", static e => e is { LocalName: "script", IsSvg: false }, static dom => dom.ElementVersion);
+        DocumentList(
+            "links",
+            static e => e is { LocalName: "a" or "area", IsSvg: false } && e.HasAttribute("href"),
+            static dom => dom._changes
+        );
         Getter(
             p,
-            "forms",
-            static (realm, self, _) =>
-            {
-                DocumentThis(self);
-                return This(self)
-                    .List(
-                        "forms",
-                        static node =>
-                            node.Dom.Collection(
-                                node.Node,
-                                static root => Collect(root, e => e.LocalName == "form"),
-                                () => node.Dom.ElementVersion
-                            )
-                    )
-                    .AsValue();
-            }
+            "location",
+            static (realm, self, _) => IsInert(self) ? JsValue.Null : realm.GlobalObject.Get("location"),
+            static (realm, self, arguments) => IsInert(self) ? JsValue.Undefined : Navigate(realm, self, arguments)
         );
-        Getter(p, "location", static (realm, _, _) => realm.GlobalObject.Get("location"), Navigate);
         Method(
             p,
             "getElementById",
             1,
             static (realm, self, arguments) =>
             {
-                DocumentThis(self);
+                HtmlDocument document = DocumentThis(self);
                 RequireArguments(arguments, 1, "getElementById", "Document");
-                return Of(realm).Wrap(Of(realm).ById(Text(realm, arguments[0])));
+                string id = Text(realm, arguments[0]);
+                return id.Length == 0 ? JsValue.Null : Of(realm).Wrap(ById(document, id));
             }
         );
         Method(
@@ -116,7 +166,12 @@ internal sealed partial class DomBindings
                             "Document",
                             $"The tag name provided ('{name}') is not a valid name."
                         );
-                return Of(realm).Made(document.CreateElement(AsciiLower(name)));
+                return Of(realm)
+                    .Made(
+                        document.Inert is { IsHtml: false } kind
+                            ? ElementIn(document, kind.ContentType == "application/xhtml+xml" ? HtmlNamespace : null, name)
+                            : document.CreateElement(AsciiLower(name))
+                    );
             }
         );
         Method(
@@ -128,14 +183,9 @@ internal sealed partial class DomBindings
                 HtmlDocument document = DocumentThis(self);
                 RequireArguments(arguments, 2, "createElementNS", "Document");
                 string? space = NamespaceArgument(realm, arguments[0]);
-                (string? prefix, string local) = Of(realm)
-                    .QualifiedName(space, Text(realm, arguments[1]), "createElementNS", "Document");
-                HtmlElement element = space is HtmlNamespace or SvgDocument.Namespace
-                    ? document.CreateElement(local)
-                    : HtmlElement.InNamespace(new ForeignName(space, prefix is null ? local : $"{prefix}:{local}"));
-                element.SetOwnerDocument(document);
-                element.IsSvg = space == SvgDocument.Namespace;
-                return Of(realm).Made(element);
+                string name = Text(realm, arguments[1]);
+                Of(realm).QualifiedName(space, name, "createElementNS", "Document");
+                return Of(realm).Made(ElementIn(document, space, name));
             }
         );
         Method(
@@ -144,10 +194,12 @@ internal sealed partial class DomBindings
             1,
             static (realm, self, arguments) =>
             {
-                DocumentThis(self);
+                HtmlDocument document = DocumentThis(self);
                 RequireArguments(arguments, 1, "createTextNode", "Document");
                 DomBindings dom = Of(realm);
-                return dom.Wrap(dom.NewText(Text(realm, arguments[0])));
+                HtmlTextNode text = dom.NewText(Text(realm, arguments[0]));
+                text.SetOwnerDocument(document);
+                return dom.Wrap(text);
             }
         );
         Method(
@@ -214,7 +266,7 @@ internal sealed partial class DomBindings
             1,
             static (realm, self, arguments) =>
             {
-                DocumentThis(self);
+                HtmlDocument document = DocumentThis(self);
                 HtmlNode node = NodeArgument(arguments, 0, "importNode", "Document");
                 if (node is HtmlDocument)
                     throw Of(realm)
@@ -224,7 +276,7 @@ internal sealed partial class DomBindings
                             "Document",
                             "The node provided is a document, which may not be imported."
                         );
-                return Of(realm).Copy(node, Operations.ToBoolean(Argument(arguments, 1)));
+                return Of(realm).Copy(node, Operations.ToBoolean(Argument(arguments, 1)), document);
             }
         );
         Method(
@@ -233,7 +285,7 @@ internal sealed partial class DomBindings
             1,
             static (realm, self, arguments) =>
             {
-                DocumentThis(self);
+                HtmlDocument document = DocumentThis(self);
                 HtmlNode node = NodeArgument(arguments, 0, "adoptNode", "Document");
                 if (node is HtmlDocument)
                     throw Of(realm)
@@ -244,12 +296,27 @@ internal sealed partial class DomBindings
                             "The node provided is of type '#document', which may not be adopted."
                         );
                 node.ParentNode?.RemoveChild(node);
+                Adopt(node, document);
                 return arguments[0];
             }
         );
         // The host does not say whether its window is in front: the page is taken to be, as visibilityState has it.
-        Method(p, "hasFocus", 0, static (_, _, _) => true);
+        Method(p, "hasFocus", 0, static (_, self, _) => !IsInert(self));
     }
+
+    // A live list of the document, the same object each time.
+    private void DocumentList(string name, Func<HtmlElement, bool> belongs, Func<DomBindings, long> version) =>
+        Getter(
+            DocumentPrototype,
+            name,
+            (_, self, _) =>
+            {
+                DocumentThis(self);
+                return This(self)
+                    .List(name, node => node.Dom.Collection(node.Node, root => Collect(root, belongs), () => version(node.Dom)))
+                    .AsValue();
+            }
+        );
 
     private void AddDocumentType()
     {

@@ -56,7 +56,9 @@ public sealed partial class WebPage
             return;
         }
         var terms = new LinkTerms(null, NewWindow: true, null, hidesReferrer ? ReferrerPolicy.None : null);
-        if (WayTo(page, href, terms, NavigationMode.Push, isUsers: true) is { } to)
+        if (page.Allows.HasFlag(SandboxAllows.Popups) is false)
+            RefuseToLeave(page, href, Sandboxed);
+        else if (WayTo(page, href, terms, NavigationMode.Push, isUsers: true) is { } to)
             LeaveLater(page, to);
     }
 
@@ -220,7 +222,7 @@ public sealed partial class WebPage
                 if (!IsShown || _page._selection is not { } selection)
                     return;
                 // A page has one selection, and the focused field's goes when a script sets the page's.
-                if (_page.FocusedField is { IsText: true } focused && focused.SelectionStart != focused.SelectionEnd)
+                if (_page.OwnField is { IsText: true } focused && focused.SelectionStart != focused.SelectionEnd)
                 {
                     focused.SelectionStart = focused.SelectionEnd = 0;
                     _page._paintDirty = true;

@@ -20,11 +20,14 @@ public sealed class WebLimits
 
     private int _maxBoxLayouts = LayoutLimits.MaxBoxLayouts;
     private TimeSpan _layoutTimeout = TimeSpan.FromSeconds(2);
+    private TimeSpan _sheetTimeout = TimeSpan.FromSeconds(3);
     private int _maxResourceBytes = 256 * 1024 * 1024;
     private long _maxImagePixels = 64 * 1024 * 1024;
     private long _imageMemoryBudget = 512L * 1024 * 1024;
     private long _maxAnimationBytes = 256L * 1024 * 1024;
     private ScriptLimits _scripts = ScriptLimits.Default;
+    private int _maxScriptRequests = 64;
+    private TimeSpan _scriptRequestTimeout = TimeSpan.FromMinutes(30);
 
     /// <summary>The default caps.</summary>
     public static WebLimits Default { get; } = new();
@@ -69,6 +72,21 @@ public sealed class WebLimits
         {
             ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, TimeSpan.Zero);
             _layoutTimeout = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets how long a page of the web waits, from when its document has arrived, for the style sheets that its head names: it
+    /// is shown then without those that are missing, and restyled when they come. Defaults to 3 seconds.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">When set below zero.</exception>
+    public TimeSpan SheetTimeout
+    {
+        get => _sheetTimeout;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, TimeSpan.Zero);
+            _sheetTimeout = value;
         }
     }
 
@@ -129,6 +147,33 @@ public sealed class WebLimits
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
             _maxAnimationBytes = value;
+        }
+    }
+
+    /// <summary>Gets how many requests of a page's scripts run at once; the others wait for them. Defaults to 64.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">When set below 1.</exception>
+    public int MaxScriptRequests
+    {
+        get => _maxScriptRequests;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            _maxScriptRequests = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets how long a request of a page's scripts may take with its answer, unless a script goes on reading that as a
+    /// stream. Defaults to 30 minutes.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">When set to zero or less.</exception>
+    public TimeSpan ScriptRequestTimeout
+    {
+        get => _scriptRequestTimeout;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, TimeSpan.Zero);
+            _scriptRequestTimeout = value;
         }
     }
 }

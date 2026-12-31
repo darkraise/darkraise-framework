@@ -3,7 +3,7 @@
 `Darkraise.Web` is the webview renderer's page runtime (`docs/dforge/plans/2026-12-17-webview.md`, D4, D5, D11,
 D12 and D13): it loads a page, a local file or one of a web server, and the files it refers to, styles it with `Darkraise.Css`, lays it out and paints it with
 `Darkraise.Layout`, and reports what it could not show. It references only the BCL, the renderer's modules,
-`Darkraise.Text.Html`, the image modules, `Darkraise.Scripting` and `Darkraise.IO`, and the outline sink of `Darkraise.Text.Fonts`. Classic scripts and inline modules run, with the DOM of
+`Darkraise.Text.Html`, the image modules, `Darkraise.Scripting` and `Darkraise.IO`, and the outline sink of `Darkraise.Text.Fonts`. Classic scripts and modules run, with the DOM of
 [Scripts](#scripts) and the events of [Events](#events).
 
 ## Pages
@@ -13,7 +13,7 @@ that thread (`InvalidOperationException` elsewhere). `LoadAsync(path)` reads the
 (`IWebHost.RunBackground`) and continues through `IWebHost.Post`, so parsing, style and layout run on the owner thread
 whatever context the caller awaits on; `LoadHtml(html, baseDirectory)` parses markup at once. Either then reads the
 local sheets the document links and imports in the background, building the rules again until none is missing, and
-completes its task with a `WebLoadResult` (loaded, or why the page file was not: "The file does not exist."). A later
+completes its task, for a page of the web sooner (§A page appears early), with a `WebLoadResult` (loaded, or why the page file was not: "The file does not exist."). A later
 load cancels an earlier one; until it completes, the page shown so far stays. Markup is parsed with
 `HtmlParserOptions.BrowserLineBreaks`: a CR LF or a lone CR is a line feed, and the one after `<pre>` is dropped. Where scripts run, what a `noscript`
 holds is its text and no element of it is made. A byte order mark is not part of the page. `Update()` restyles, lays out and paints what changed and returns the new
@@ -73,7 +73,10 @@ named again and a part that failed are asked for again. A style sheet asks for i
 address, by its own `Referrer-Policy`. Style sheets must be `text/css` (in quirks mode any type
 from the page's own origin), scripts must not be an image, a sound, a video or CSV, and under `nosniff` must say that they are
 scripts. The page's `onerror` hears of an error in a script of another origin, also one that an own address led to, as `Script error.`
-alone, while the report has it whole. Neither counts with a status that is an error, while an image does. The text of a sheet or script is in the encoding
+alone, while the report has it whole. An element with `crossorigin` has its file asked for with the other server's leave (`CorsFetch`): a sheet,
+a script or an image that the server does not let the page read fails, and one that it does is as the page's own to `onerror` and to
+`integrity`. That holds for scripts and style sheets: the file has to have the hash, and without `crossorigin` one of another
+origin fails, since the page may not learn what it holds. Neither counts with a status that is an error, while an image does. The text of a sheet or script is in the encoding
 its server names, else in the document's. References in a sheet start from the address that answered.
 
 ## Navigation
@@ -155,7 +158,89 @@ that is not kept any more (`WebHistoryEntry.CanLoad`).
 
 `Progress` says how far a load is (`Waiting`, `Receiving` with the bytes, `LoadingFiles` with the files asked for and read), and
 `ProgressChanged` tells of it at most once in 16 ms, through a post or `NextWake`. `StopLoading()` ends it: before the document
-has arrived the page shown stays and the task is cancelled; after that the page is shown with the files it has.
+has arrived the page shown stays and the task is cancelled; after that the page is shown with the files it has. It ends the
+requests of the page's scripts too, whose promises reject, and so does a script's `stop()`.
+
+A page that another one replaces, or that is unloaded or disposed of, tells its scripts first (`WebPage.Leaving.cs`): `pagehide`,
+`visibilitychange` with a `visibilityState` of `hidden`, and `unload`, together in about 250 ms: the time is looked at between two
+of them, and each handler has the task's own deadline. A load or an activation that such a handler asks for is refused. Its
+requests end after that, but for beacons and those with `keepalive`. Before another page is loaded in its place, its scripts and
+those of its frames hear `beforeunload`. One that wants to keep the user, who has clicked or pressed a key in the page before, has the
+host ask (`IWebHost.ConfirmLeave`), once for each act; `LoadAsync` is cancelled when the user stays. A host that closes a page does not ask.
+
+### A page appears early
+
+A page of the web is shown, and `LoadAsync` ends, once its document has arrived and the style sheets that its head names are read
+with their imports, or `WebLimits.SheetTimeout` (3 s) after the document, which `NextWake` asks for. A page of a local file, one
+without a network and an image that is the whole page are shown once, when all their files are there. The rest of an early page
+arrives in the page shown (`WebPage.Arrival.cs`): `Progress` goes on, `StopLoading()` ends it and keeps the page, and
+`IsComplete` with `Completed` tells when nothing is on its way and the `load` event was sent, which a host that captures the page
+waits for. A refresh counts from then. While another load is under way the page's own files go on, and `Progress` is the load's.
+
+- **Sheets** that come later restyle the page, each as it comes. One that a script put there, a preload or a sheet for another
+  medium holds up nothing.
+- **Scripts** (`WebPage.DocumentScripts.cs`) run in the turns of `Update`, those that are there already before the first frame: a
+  classic one once it is read, those before it have run and the sheets that the markup names before it are read with their
+  imports; `async` as soon as it is read; deferred ones and modules in order after the classic ones and once all sheets of
+  the markup are read; then `DOMContentLoaded`. A turn takes 8 ms, or as much more as the last layout took, 1 s at most. The
+  element of a file hears `load` or `error`. A slow script holds only those behind it: timers, events and what the user does go
+  on. A text of 16 Ki characters or more is read into code as background work, two at a time (`ScriptCode`), with the time and
+  the memory of one task.
+- **Images**, frames and sheets of the markup tell of themselves as they come, but never before the classic scripts that stand
+  before their element have run, which may define what its `onload` or `onerror` calls. On a page that is slow to lay
+  out several share a layout. What gets its size above the view does not move what the user reads (`WebPage.Anchor.cs`): the
+  first element that begins in the view keeps its place, when images and sheets arrive and not when a script changes the page.
+- What the user typed, scrolled, selected or focused stays, for the document stays the same.
+
+## Frames
+
+With a network, an `iframe` shows a page of its own: a child `WebPage` that the page around it owns, with its own document, script
+engine and origin (`WebPage.Frames.cs`). Without one it stays an unsupported element of the report. At most 30 frames are in a window, 3
+deep; the others are an empty box and an item of the report.
+
+- **What it shows** - `srcdoc`, `src` (addresses of the web, `data:`, and `blob:` of the page) or nothing, `about:blank`. Markup of `srcdoc` and
+  of a `blob:` has the origin, the base address and the cookies of the page, that of `data:` an origin of its own. A frame that cannot be shown says why in its box and in
+  the report. The element hears `load` in each case, and the page's own `load` waits for the frames, but for lazy ones
+  (`loading=lazy`), which are loaded when their box is 1,250 px from the view. A frame that is taken out of the document ends, and begins anew when it
+  is put in again.
+- **Box** - A replaced element of 300 by 150 px without a size of its own (`src/Darkraise/Layout/README.md`); its content box is the
+  frame's viewport. `Update()` gives one `DisplayList`: a `PushScrollItem` of the `iframe` with a transform and the frame's items, so that a painter needs
+  nothing for frames. An `ImageItem` knows the store that has its picture. Printed pages have what the frames show.
+- **Time and memory** - The frames of a window have together what the scripts of one page have: past it they are held, and the one that took the
+  most is stopped, with a sentence in its box. One update gives them a quarter of `LayoutTimeout`, the next goes on with the others. Their scripts
+  hold together at most `ScriptLimits.MaxLiveBytes`, one of them half of that; a layout has half the time, and pictures a sixteenth of the memory.
+  Their documents hold together the nodes and the markup that one page may (1,000,000 nodes): a frame that finds nothing left says so in its box. Markup that a page gives a
+  frame is read one frame after the other, and after a tenth of a second the window has its turn.
+- **Input** - The pointer is a frame's when it is over its content box, and until the button is up when that went down there. Wheel and scroll keys that a
+  frame does not use scroll the page around it. Tab goes through a frame. `FocusedField`, `SelectedText`, `Cursor`, `HoveredLink` and `HoveredTitle` are the frame's where
+  it has the focus or the pointer. The host's field editor lies over a frame's field only where the whole field is seen, and the list of a `select` opens only there. `Find` looks into every frame that has a box, after
+  the page around it, and shows a match in all pages around it.
+- **Windows** - Pages know each other's windows by `contentWindow`, `parent`, `top` and `window[name]`, whatever their origins: `postMessage` with the origin checked,
+  `closed`, `length`, `location` to be set, and nothing else (a `SecurityError`). A message takes the ports of a `MessageChannel` along (below). `contentDocument` is null also for a page of the same origin. 1,000 messages or 64 MiB
+  of them wait for a page at most.
+- **History** - What a frame shows next takes the place of what it showed: the window's Back leaves the page and never goes through a frame, unlike in
+  Chrome. A page that the user comes back to has its frames as its markup names them. `pushState` in a frame makes entries of the frame alone.
+
+What a frame may do beyond its box is decided in `WebPage.FrameRights.cs`:
+
+| What | A frame |
+|---|---|
+| Lead the window elsewhere, open another, ask for a program, save a file | after a click or key press in the frame; one act is one for the whole window |
+| Lead another frame | when that is inside of it, or is held by a page of its origin |
+| `javascript:` for another window | never |
+| `alert`, `confirm`, `prompt` | when it is of the origin of the window's page |
+| Clipboard | when it is of that origin, or the element has `allow="clipboard-write"` |
+| `print()`, asking to send a form again | never |
+| The focus | when it has it already, after an act in it, or of the window's origin |
+| Cookies | with the page of the window in mind (`NetworkInitiator`): of another site only `SameSite=None` |
+| Storage and cache | apart for each site of the window, the cache also for each site that is framed; `localStorage`, `sessionStorage` and `document.cookie` throw a `SecurityError` in an opaque origin |
+| Files of this computer | never in a page of the web |
+| The local network | never from a page of the internet, as for its other requests |
+| Its server's say | `X-Frame-Options`, or `frame-ancestors` of a Content-Security-Policy, for every page around it |
+
+`sandbox` takes away what it does not allow, also from frames inside and from windows that are opened, but for `allow-popups-to-escape-sandbox`: scripts, the
+origin, forms, popups, the window, programs, message boxes and downloads (`SandboxAllows`). A server puts its own page in one with the `sandbox`
+directive of a Content-Security-Policy, in a frame or in the window; of its other directives only `frame-ancestors` is read.
 
 ## Images
 
@@ -358,11 +443,10 @@ ones, each followed by its microtask checkpoint, in one `Darkraise.Scripting` en
 `WebLimits.Scripts`. The whole document is parsed first, so a script sees elements after it, where a browser would not
 yet. A script that a script makes with `createElement` runs once it is in the document with a text or a `src`: an inline
 one before the call that put it there returns, a local file once it is read, one after the other in the order they were
-put in (`async` is not told apart), with its `load` or `error` event. One that `innerHTML` writes never runs, as in Chrome.
-An inline `type=module` script runs after the document's other scripts, strict, in a scope of its own with `import.meta.url`
-and top-level `await`; one that imports or exports from another module is reported and gets an `error` event, and does not
-run. `nomodule` scripts are left out, as in Chrome.
-Module files, network scripts of a page without a network and timer code given as a string do not run and are reported. The DOM is in
+put in (of the web, each `async` one as soon as it is read), with its `load` or `error` event. One that `innerHTML` writes never runs, as in Chrome.
+A page of the web runs its scripts while its files arrive (§A page appears early); what follows here holds for both.
+`nomodule` scripts are left out, as in Chrome.
+Network scripts of a page without a network and timer code given as a string do not run and are reported. The DOM is in
 `Bindings/`: an interface object and prototype for each node kind (`Node`, `Element`, `HTMLElement`, `Text`, `Comment`,
 `Document`, `DocumentFragment`, `NodeList`, `HTMLCollection`, `Window`, `MediaQueryList`), `EventTarget`, which a
 script can construct and extend, a wrapper made the first time a script reaches a node and kept on it, and Chrome's
@@ -370,8 +454,43 @@ exceptions (`DOMException`, its names and messages). The window,
 document and node-tree members of the plan's DOM surface are there: lookups, selector queries, element and text
 creation, navigation, insertion and removal, `insertAdjacentElement`, `textContent`, clones, live `childNodes`,
 `children` and `getElementsBy*`, static `querySelectorAll`, `document.forms`, the viewport, `scrollingElement`,
-scrolling, `matchMedia`, `performance.now`, `location`, `history`, timers, animation and idle callbacks, `queueMicrotask`, `btoa` and `atob`. An element is a member of the window by its `id` too (an image or a form
+scrolling, `matchMedia`, `screen` (the view, for a page learns nothing of the real one), `performance` with the times of the page's load, marks and measures, `location`, `history`, timers, animation and idle callbacks, `queueMicrotask`, `btoa` and `atob`. An element is a member of the window by its `id` too (an image or a form
 also by its `name`), behind the window's own members and the scripts' variables (`WindowNames`).
+
+**Modules** (`WebPage.Modules.cs`, the `IModuleHost` of the engine, which links and runs them; [its
+README](../Scripting/README.md#modules)):
+
+- A module's file is asked for in the mode `Cors`, without the cookies of other origins unless the element has
+  `crossorigin=use-credentials`. What it imports is asked for as it was, with the importing file as the referrer. The server has
+  to say that it is JavaScript, or JSON for `with { type: 'json' }`, and `integrity` holds for the file that the element names.
+  `PageFiles` keeps these answers apart from those of classic scripts.
+- `data:` addresses and the page's own `blob:` ones are modules too. A page opened from a file loads no module file of this
+  computer, as in Chrome: it runs the modules written in it, which import from the web when the page has a network.
+- A module script takes its place among the classic scripts, where the parser would meet it: from there what it imports is loaded.
+  It runs with the deferred scripts in order or, with `async` or put in by a script, as soon as all of it is there. The files that the markup names itself
+  are asked for before that, while the page waits for its sheets, and a `modulepreload` link's too, which hears `load` or `error`.
+- `import()` in a script starts from the file it stands in, in a handler from the document. In a script of another origin, whose errors the page is not
+  told either, only whole addresses and names of an import map work (HTML's rule).
+- **Import maps** (`ImportMaps.cs`): `imports` and `scopes` of every inline `type=importmap` script, joined in order. A later map
+  changes no name that was imported before. `integrity` in a map is not used, and a map in a file is not read. Rules that are left out are reported.
+- A file that is missing is reported with its address, the reason and the file that imports it. The element of each script that needs it
+  hears `error`, and the scripts behind it run. Any other error is the window's, at its place in the module's file.
+- Limits: 10,000 modules, `ScriptLimits.MaxLiveBytes / 4` characters of all together (128 Mi), 1 Mi characters of import maps, and 50,000 names
+  imported before a later map. A text of 16 Ki characters or more is read into code as background work.
+
+**Other documents** (`DomBindings.InertDocuments.cs`) come from `DOMParser`, `document.implementation` and an
+`XMLHttpRequest`. Such an `HtmlDocument` has an `InertDocument`: nothing in it is loaded or runs, and no handler of its
+attributes is called, until its nodes are put into the page; a script that a parser made never runs. Code that asks whether an
+element is on the page asks `DomBindings.IsInPage`, not whether its root is a document. XML (`XmlDocumentReader`) is read
+without a document type definition, 5,000 elements deep at most, and what is not well-formed gives a `parsererror` element, as in
+Chrome; processing instructions and the document type are left out. `XMLSerializer` and the `innerHTML` of an XML document
+write XML (`XmlMarkup`). Addresses in such a document are resolved against the page's, and setting `innerHTML` in an XML
+document parses HTML.
+
+**`document.write`** (`DomBindings.Writing.cs`): the parser has read the whole document before its first script runs, so what a
+classic script of the markup writes is put in behind that script: at once when every element it began has ended (`WrittenMarkup`), so
+the script finds what it wrote, and the rest once it ends. The scripts among it run after it and before the document's next one. What is written later or by an `async`, deferred or module script is left out and reported;
+`open` and `close` do nothing.
 
 Elements have their attributes, `classList`, `dataset`, `innerHTML`, `outerHTML` and `insertAdjacentHTML` (written by
 `DomMarkup`, the standard's serialization), `style` and `getComputedStyle`, geometry and scrolling, `focus`, `blur`,
@@ -397,7 +516,13 @@ of the HTML and SVG namespaces, so a script can build an `svg` node by node, and
 element of any other namespace is in the tree and is not shown. An SVG name's prefix is dropped. The attribute members
 with a namespace (`setAttributeNS`) know none, XLink, XML and XMLNS, as the prefix the attribute is kept with.
 A shape or a group has `getBoundingClientRect` and `getBBox`, both without its stroke. `checkVisibility` answers by an
-element's styles and its closed `details`. A file has no cookies and no referrer, and `document.hasFocus()` is always true.
+element's styles and its closed `details`. A page that came with `http`, but for one of this computer, is no secure context: `isSecureContext` is false,
+and `navigator.clipboard` and `crypto.randomUUID` are undefined. A file has no cookies and no referrer, and `document.hasFocus()` is always true.
+
+An attribute is an `Attr` for a script that asks for one (`attributes`, `getAttributeNode`), made then (`DomBindings.Attributes.cs`);
+the parser's own keeps no wrapper. `TreeWalker` and `NodeIterator` (`DomBindings.Traversal.cs`) follow the standard, also when a node is
+taken out while it is walked past, as sanitizers do. `document.evaluate` and `XPathEvaluator` run .NET's XPath 1.0 over a navigator of
+the document (`DomXPath.cs`), whose every step counts as one of the script's; names are compared as HTML writes them, in lower case.
 
 Members for fields and lists:
 
@@ -416,24 +541,21 @@ Members for fields and lists:
 
 Left out, so undefined for a script, which can only test for them (a call or `new` throws):
 
-- of the window: `ArrayBuffer` and the typed arrays, so also `arrayBuffer`, `bytes` and `stream` of a blob and
-  `readAsArrayBuffer`, `TextEncoder`, `TextDecoder`, `DOMParser`, `XMLSerializer`,
-  `PerformanceObserver`, `customElements`, `CSSStyleSheet`, `Path2D`, `DOMMatrix`, `Audio`, `AudioContext`,
-  `speechSynthesis`, `Notification`, `indexedDB`, `postMessage`, `MessageChannel`, `BroadcastChannel`, `Worker`, `screen`,
-  `visualViewport`, `crypto.subtle` and `getRandomValues`, `close`, `stop`,
-  and everything that reaches the network (`fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`);
-- of the document: `scripts`, `images`, `links`, `styleSheets`, `fonts`, `implementation`, `write`, `open`,
-  `createEvent`, `createTreeWalker`, `createNodeIterator`, `caretPositionFromPoint`,
+- of the window: `PerformanceObserver`, `customElements`, `CSSStyleSheet`, `Path2D`, `DOMMatrix`, `Audio`, `AudioContext`,
+  `speechSynthesis`, `Notification`, `indexedDB`, `BroadcastChannel`, `Worker`,
+  `visualViewport`, `crypto.subtle`, `close`, `WebSocket`, `EventSource`, and without a network `fetch`,
+  `Request`, `Response`, `Headers`, `XMLHttpRequest` and `navigator.sendBeacon`;
+- of the document: `styleSheets`, `fonts`, `caretPositionFromPoint`,
   `fullscreenElement`, `startViewTransition`, `lastModified`, `dir`, `designMode`;
-- of elements: `attributes`, `getAttributeNode`, `getClientRects`, `getElementsByTagNameNS`, `attachShadow`, `animate`,
+- of elements: `getElementsByTagNameNS`, `attachShadow`, `animate`,
   `getAnimations`, `requestFullscreen`, `contentEditable`, `draggable`, `role` and the `aria` properties
   (their attributes can be set), `setRangeText`, `valueAsDate`, `files`, `list`, `getContext` of a `canvas`, `play` of a video, `currentSrc`, `srcset` and `sizes` without a network and
   `decode` of an image, `sheet` of a `style`;
 - of the selection and of ranges: `modify`, `containsNode`, `deleteFromDocument`, `getClientRects`, `comparePoint`,
   `compareBoundaryPoints`, `isPointInRange`, `intersectsNode` and everything that changes the document (`deleteContents`,
   `extractContents`, `cloneContents`, `insertNode`, `surroundContents`, `createContextualFragment`);
-- the interfaces of SVG elements (`SVGElement`, `createSVGPoint`), which are `HTMLElement`s here, and those of the
-  elements without members of their own (`HTMLDivElement`).
+- of an SVG element the objects of its geometry (`createSVGPoint`, `getTotalLength`, `width.baseVal`); its `className` is a text.
+  `HTMLUnknownElement` is left out, and `ShadowRoot` is there only to be asked for with `instanceof`.
 
 `history` is the page's (Navigation, History) and, without a network, shows a script the entries of its document alone:
 `pushState` and `replaceState` give the address another
@@ -442,6 +564,12 @@ past 200 in ten seconds do nothing. A fragment of the page makes an entry too, e
 what a script sets `location` to before the page has loaded. `back`, `forward` and `go` show an entry
 in a task of its own: `popstate`, where it was scrolled to unless `scrollRestoration` is `manual`, `hashchange`. An
 entry of another document asks the host for it. Going past either end does nothing, and `go(0)` asks the host for a reload.
+
+`MessageChannel` makes two `MessagePort`s (`DomBindings.Messages.cs`): what is posted to one comes to the other as a copy, each message in a
+task of its own, once that has an `onmessage` or was started. A port that is named to go along with a message belongs to the window that gets
+it, with the messages that wait for it. Of an `ArrayBuffer` named so a copy goes, and the sender keeps its own; no other object can be named.
+What waits counts to the page's heap, with what waits in the ports that a message has with it; from another page at most 1,000 messages or 64 MiB wait at a port.
+Ports lie at most 16 deep in the messages of other ports, and never in themselves: such a message is left out.
 
 `URL` and `URLSearchParams` read addresses as links do (`WebAddress`). `AbortSignal` has
 `abort`, `any` and `timeout`, and a listener takes a `signal`.
@@ -502,8 +630,13 @@ into its popover. One whose `popover` attribute changes while it is open closes 
 An `on<event>` attribute is compiled when its handler is first asked for, with the element, its form and the document
 in scope; an error stands at its element. An attribute of an event outside the DOM surface never runs and is reported.
 
-`localStorage` and `sessionStorage` are one area for each page file, in memory while the `WebPage` lives, 5 MiB of
-UTF-16 text (`QuotaExceededError` past it). Leaving the page (`location`, `click()` on a link) and
+`localStorage` and `sessionStorage` hold 5 Mi characters each (`QuotaExceededError` past it), as in Chrome. `sessionStorage` is the
+window's, shared with its frames of the same origin, and lasts as long as the `WebPage`. `localStorage` of a web page is in the `WebStorage` of
+`WebPageOptions.Storage`, one object for all pages of a program: an area for each site of the top page and origin, 20 MiB for a site and
+50 MiB in all. The site that has the most gives room, by the area that no page shown uses and that is unused for longest. Each change goes to the storage's
+`IWebStorageKeeper`, if it has one, which writes it later, and to the other pages of the same site and origin as a `storage`
+event, in a turn of their own. Changes of `sessionStorage` are told in the window alone. Without a `WebStorage`, and always for a page file, `localStorage` too is the `WebPage`'s own.
+Leaving the page (`location`, `click()` on a link) and
 `navigator.clipboard.writeText` or `execCommand('copy')` need user activation: a button pressed or released or a key
 other than Escape and the modifiers in the last five seconds. The page is left when the script and the input it runs
 for have ended, for the last address given, a clicked link's own among them, and that uses the activation up. Setting
@@ -574,16 +707,16 @@ dispatched, for functions called without it. The page fires, in Chrome's order:
   and a color or file field, which it clicks;
 - `focus`, `blur`, `focusin`, `focusout`; `cancel` and `close` of a dialog, `beforetoggle` and `toggle` of a popover, `command`, `toggle` of a `details` that opened or
   closed, or that markup, `innerHTML` or a clone made open; `scroll`, `resize`,
-  `hashchange`; `load` and `error` of an image, a `link` or a script file that a script put in, `DOMContentLoaded`, the window's
-  `load` once the images, sheets and scripts its scripts asked for are read; and the window's `error` for what no script caught, which keeps an error it cancels out of the report.
+  `hashchange`, `popstate`, `message`, `selectionchange`; `pageshow`, `pagehide`, `visibilitychange` and `unload`; `load` and `error` of an image, a `link` or a script file that a script put in, `DOMContentLoaded`, the window's
+  `load` once the images, sheets and scripts its scripts asked for are read; and the window's `error` for what no script caught, which keeps an error it cancels out of the report, as `unhandledrejection` does for a promise that nobody took (`rejectionhandled` when somebody does later).
 
-Not fired: `beforeinput`, `keypress`, `auxclick`, `selectionchange`, `popstate`, `pagehide`, and `beforetoggle` and `toggle` of a dialog opened as one.
+Not fired: `beforeinput`, `keypress`, `auxclick`, and `beforetoggle` and `toggle` of a dialog opened as one.
 
 ## Report
 
 `IssueCount` changes when the page met another issue, so that a host knows when to read the report again. `WebPage.Report` lists what the loaded page could not show as a browser would (D4), deduplicated by kind and message
 with a count and the first location (`file:line:column`). `NotShown` items change what the page looks like:
-unsupported CSS, unsupported elements (`iframe`, `video`, `audio` with controls, `canvas`, `object`, `embed`, `math`),
+unsupported CSS, unsupported elements (`iframe` without a network, `video`, `audio` with controls, `canvas`, `object`, `embed`, `math`),
 web addresses not loaded, with the reason, missing or refused files, a script without its end tag, scripts and handler attributes of other events not run, script
 errors (`TypeError: …` at the place in the page or script file), and limits reached. `Ignored` items are read and have no visible effect: `will-change`, vendor-prefixed duplicates,
 `@page`, `@media print` (both count when a book is laid out on pages). `ReportClassification` holds each issue's badge (`Css`, `Html`, `Network`, `File`, `Script`,
@@ -634,7 +767,16 @@ bytes that came (`NetworkContent.Bytes`).
   TLS). Nothing gets past it. Nothing is fetched to
   check one, because the certificate says from where: a server that forgets to send its intermediate certificate fails, and
   revocation is not checked;
+- an answer of another origin that a script may not read (`RefusedCrossOrigin`), and a redirect that it does not want or that
+  leads a request with a question before it astray (`RefusedRedirect`): see Other origins;
 - the methods `CONNECT`, `TRACE` and `TRACK`, and headers that only a browser writes (`Host`, `Cookie`, `Origin`, `Sec-*` ...).
+
+**Other origins** (`HttpPageNetwork.CrossOrigin.cs`, `CrossOriginRules`) are asked as the Fetch standard says, by the
+request's `Mode`, `Credentials`, `Redirect` and `ReferrerPolicy`, at each step again. A request with `Cors` that a form could
+not send is preceded by a question (`OPTIONS`), whose answer is kept for the page's site for as long as it says, two hours at
+most, and holds for all the methods and headers that it names (`AgreementCache`). The network decides, whoever asks: a request of a script (`NetworkDestination.Fetch`) gets no more of
+an answer than the script may read, so an `Opaque` one has neither status nor headers nor body. Any other destination gets the
+whole answer with its `Type`, for the page to use and never to show a script.
 
 **Cookies** (`CookieJar`) follow RFC 6265bis: `Secure`, `HttpOnly`, `SameSite` (`Lax` when nothing is said; `None` needs
 `Secure`), the `__Host-` and `__Secure-` names, 400 days at most, and no cookie for a public suffix such as `co.uk`. What a
@@ -642,14 +784,15 @@ redirect gets depends on the page that asks and the server it leads to, as in Ch
 is not among an answer's headers. A cookie that says no `SameSite` also goes with another site's form in its first two minutes.
 When there are too many in all, those that pages of other sites have set go first, and then those of the site with the most.
 Cookies are in memory alone; the host saves those with an expiry, which sign the user in and so need the care of passwords.
-`GetScriptCookies` does not know of frames and treats each script as one of the window's page.
+`GetScriptCookies` and `SetScriptCookie` take the page of the script with that of the window: in a frame of another site only cookies with
+`SameSite=None` are there.
 
 **The cache** (`AnswerCache`) keeps answers to GET in memory (RFC 9111, as a private cache): for the site in the window alone, so
 that no site learns what another has loaded, and apart for requests without cookies. An answer is kept once its body was read
 to its end, a redirect at once; `Vary`, `Age`, `Expires`, `no-store`, `immutable` and the usual guess from `Last-Modified` count,
 an old answer is asked about with its `ETag` or date, and a POST makes its address forgotten, with the answers that are still on
 their way. `NetworkCacheMode` has the
-four ways to use it: `Default`, `PreferKept` for back and forward, `Revalidate` and `Reload`.
+ways to use it: `Default`, `PreferKept` for back and forward, `Revalidate`, `Reload`, `NoStore` and `OnlyKept`.
 
 **Limits** (`PageNetworkOptions`, read when the network is made):
 
@@ -657,6 +800,7 @@ four ways to use it: `Default`, `PreferKept` for back and forward, `Revalidate` 
 |---|---|
 | To connect; from the request to the answer's headers; between two parts of a body | 15 s, 30 s, 30 s |
 | The last two for a request of a script | 5 min |
+| A part of a page with its body (`PartTimeout`; not a request of a script) | 15 min |
 | Redirects | 20 |
 | Connections to one server | 6 |
 | Headers of an answer | 300 KiB |
@@ -666,12 +810,30 @@ four ways to use it: `Default`, `PreferKept` for back and forward, `Revalidate` 
 Fixed are 256 open requests (128 for the page in one window and its parts, 32 kept for the user), 512 connections, 32 name
 lookups at a time (8 for a page, 8 kept for the user), 5 minutes of waiting for a request's place, 65,000 characters of an
 address, 200 headers or 128 KiB of them from a page, and 4,096 bytes of a cookie. The size of a body is the reader's to limit
-(`NetworkResponse.ReadAsync`), and a body that keeps arriving slowly is ended only by that or by a cancel.
+(`NetworkResponse.ReadAsync`).
 
 `WebTextDecoder` reads text as the web does: a byte order mark comes before the server's `charset`, and labels mean what the
 Encoding standard says. Hong Kong's characters in Big5, JIS X 0212 in EUC-JP and a few rare Japanese ones become U+FFFD.
 `public_suffixes.bin` is the Public Suffix List with its private part; `tools/webview/public_suffixes.py` writes a new one.
 
-Not there: HTTP sign-in (a 401 is shown, and a name and password in an address are dropped).
+**Requests of scripts.** `fetch`, `XMLHttpRequest` and `navigator.sendBeacon` go through the page's `ScriptRequests`. A
+`ScriptExchange` is one request: the network works for it on any thread, and what comes waits until the page's next update,
+where the script hears of it in a task of its own (`DomBindings.Fetch.cs`, `DomXhr.cs`). A body is read 1 MiB ahead of a
+script that takes it as a stream, up to `WebLimits.MaxResourceBytes` for one that is read whole, and its request ends when the
+answer is collected. 64 run at once (`WebLimits.MaxScriptRequests`) and 4,096 wait. One may take 30 minutes
+(`WebLimits.ScriptRequestTimeout`), unless the script goes on reading a stream. All end with the page or its scripts, but a
+beacon and a request with `keepalive`, which are at most 64 in a window with 64 KiB of body together, its frames included, and have 30 seconds after the page is gone. A script
+learns that a request failed and never why; the report has the reason and the address without its user, query and fragment.
+
+A synchronous `XMLHttpRequest` fails with a `NetworkError`, because nothing here waits for the network. A stream that is sent
+is read to its end first. The name and password of `open`, or of its address, answer one 401 that asks for `Basic`, from the
+page's own origin only. A `blob:` address answers a `Range` header with a 206 (`ByteRange`).
+
+**Streams** (`DomStream`, `DomByteStream`, `DomWritable`, `DomTransform`, `DomPipe`) are the Streams standard's, with byte
+streams, `pipeTo`, `pipeThrough`, `TextDecoderStream`, `TextEncoderStream`, `CompressionStream` and `DecompressionStream` (gzip,
+deflate and deflate-raw). A body and `Blob.stream()` are byte streams. A buffer that is handed over is not detached, because the
+engine has no detaching.
+
+Not there: HTTP sign-in of a page (a 401 is shown, and a name and password in an address are dropped).
 
 Tests use `PageSites` (`tests/Darkraise.Core.Tests/Web/Networking`): names, public addresses, TLS and a proxy, all on 127.0.0.1.

@@ -59,6 +59,27 @@ public sealed class WebViewNavigationTests : IDisposable
     }
 
     [Fact]
+    public void Views_with_one_storage_share_what_a_site_keeps()
+    {
+        const string Counts = "<title></title><script>document.title = localStorage.n = +(localStorage.n ?? 0) + 1</script>";
+        Servers servers = Site().Html("/n", Counts);
+        var storage = new WebStorage();
+        string[] titles =
+        [
+            .. new[] { storage, null, storage }.Select(shared =>
+            {
+                using var web = new WebViewHarness();
+                web.View.RunsScripts = true;
+                web.View.Network = servers;
+                web.View.Storage = shared;
+                Go(web, To("/n"));
+                return web.View.Title!;
+            }),
+        ];
+        Assert.Equal(["1", "1", "2"], titles);
+    }
+
+    [Fact]
     public void A_link_is_followed_when_the_host_navigates_and_the_history_leads_back()
     {
         Servers servers = Site();
@@ -83,6 +104,30 @@ public sealed class WebViewNavigationTests : IDisposable
         web.Settle();
         Assert.Equal(["A", "B"], web.View.History.Select(entry => entry.Title));
         Assert.Equal((false, "B"), (web.View.GoForward(), web.View.Title));
+    }
+
+    [Fact]
+    public void A_page_is_loaded_before_its_files_and_escape_ends_the_rest()
+    {
+        Servers servers = new Servers().Html("/a", "<title>A</title><p>x<img src=/slow.png><script src=/slow.js></script>");
+        servers.Held.Add("https://site.test/slow.png");
+        servers.Held.Add("https://site.test/slow.js");
+        using var web = new WebViewHarness();
+        web.View.Network = servers;
+        var told = new List<string>();
+        web.View.Loaded += (_, _) => told.Add($"loaded {web.View.IsComplete}");
+        web.View.Completed += (_, _) => told.Add($"completed {web.View.IsComplete}");
+        Go(web, To("/a"));
+        Assert.Equal(["loaded False"], told);
+        Assert.Equal((false, true, "A"), (web.View.IsLoading, web.View.IsBusy, web.View.Title));
+        Assert.Equal(WebLoadStage.LoadingFiles, web.View.Progress.Stage);
+
+        Assert.True(web.View.PressKey("Escape"));
+        web.Settle();
+        web.Settle();
+        Assert.Equal(["loaded False", "completed True"], told);
+        Assert.Equal((false, WebLoadProgress.None), (web.View.IsBusy, web.View.Progress));
+        Assert.False(web.View.PressKey("Escape"));
     }
 
     [Fact]
@@ -340,6 +385,35 @@ public sealed class WebViewNavigationTests : IDisposable
     }
 
     [Fact]
+    public void A_frame_is_shown_scrolled_and_gives_its_files()
+    {
+        Servers servers = Site()
+            .Html(
+                "/frames",
+                "<title>Frames</title><iframe src=/inner style='position:absolute;border:0;left:0;top:0;width:200px;height:100px'></iframe>"
+            )
+            .Html(
+                "/inner",
+                "<a href=/file style='position:absolute;width:200px;height:50px'>Get</a><div style='height:400px'></div>"
+            )
+            .Give("/file", 200, "application/zip", "zip", ("Content-Disposition", "attachment; filename=x.zip"));
+        using WebViewHarness web = Open(servers, "/frames");
+        web.View.LoadFailed += (_, e) => Assert.Fail(e.Reason);
+        WebDownloadRequestedEventArgs? asked = null;
+        web.View.DownloadRequested += (_, e) => asked = e;
+        Assert.False(web.View.IsBusy);
+
+        web.Click((50, 20));
+        web.Settle();
+        Assert.Equal(("x.zip", true), (asked!.SuggestedName, asked.IsOfUser));
+        asked.Answer.Dispose();
+
+        Assert.True(web.Wheel((50, 60), -120));
+        web.Settle();
+        Assert.Equal(("Frames", 1, "https://site.test/frames"), (web.View.Title, web.View.History.Count, web.View.Address));
+    }
+
+    [Fact]
     public void A_view_that_is_not_seen_shows_no_message()
     {
         const string Ask =
@@ -552,6 +626,9 @@ public sealed class WebViewNavigationTests : IDisposable
 
         internal List<Body> Bodies { get; } = [];
 
+        // Addresses that never answer.
+        internal HashSet<string> Held { get; } = [];
+
         internal Servers Html(string path, string html) => Give(path, 200, "text/html", WebViewHarness.Sheet + html);
 
         internal Servers Give(string path, int status, string? type, string text, params (string Name, string Value)[] headers)
@@ -579,6 +656,12 @@ public sealed class WebViewNavigationTests : IDisposable
         {
             Requests.Add(request);
             cancellationToken.ThrowIfCancellationRequested();
+            if (Held.Contains(request.Address))
+            {
+                var never = new TaskCompletionSource<NetworkResponse>();
+                cancellationToken.Register(() => never.TrySetCanceled(cancellationToken));
+                return never.Task;
+            }
             return Task.FromResult(
                 _answers.TryGetValue(request.Address.Split('#')[0], out Func<string, NetworkResponse>? answer)
                     ? answer(request.Address)
@@ -586,8 +669,8 @@ public sealed class WebViewNavigationTests : IDisposable
             );
         }
 
-        public string GetScriptCookies(string address) => "";
+        public string GetScriptCookies(string address, NetworkInitiator page) => "";
 
-        public void SetScriptCookie(string address, string cookie) { }
+        public void SetScriptCookie(string address, NetworkInitiator page, string cookie) { }
     }
 }

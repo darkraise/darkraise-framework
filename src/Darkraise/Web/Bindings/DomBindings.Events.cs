@@ -59,6 +59,17 @@ internal sealed partial class DomBindings
             }
         );
         AddEventMembers(_eventPrototypes[EventInterface.Event]);
+        Getter(
+            _eventPrototypes[EventInterface.BeforeUnload],
+            "returnValue",
+            static (_, self, _) => EventThis(self, EventInterface.BeforeUnload).Values[EventInterface.BeforeUnload.Start],
+            static (realm, self, arguments) =>
+            {
+                EventThis(self, EventInterface.BeforeUnload).Set("returnValue", Text(realm, Argument(arguments, 0)));
+                return JsValue.Undefined;
+            }
+        );
+        AddRejections();
         foreach (JsObject target in new[] { constructors[EventInterface.Event], _eventPrototypes[EventInterface.Event] })
             AddConstants(target, ("NONE", 0), ("CAPTURING_PHASE", 1), ("AT_TARGET", 2), ("BUBBLING_PHASE", 3));
         AddMouseMembers(_eventPrototypes[EventInterface.Mouse]);
@@ -77,12 +88,12 @@ internal sealed partial class DomBindings
                     throw JsException.Type(
                         "Failed to execute 'dispatchEvent' on 'EventTarget': parameter 1 is not of type 'Event'."
                     );
-                if (e.IsDispatched)
+                if (e.IsDispatched || e.IsUnnamed)
                     throw dom.Error(
                         "InvalidStateError",
                         "dispatchEvent",
                         "EventTarget",
-                        "The event is already being dispatched."
+                        e.IsUnnamed ? "The event provided is uninitialized." : "The event is already being dispatched."
                     );
                 HtmlNode? node = (self.ObjectOrNull as DomNode)?.Node;
                 // A script's own click activates what the user's does (DOM §2.9 step 5).
@@ -119,14 +130,17 @@ internal sealed partial class DomBindings
             (string name, JsValue initial) = part.Members[i];
             JsValue value = init.Get(name);
             if (!value.IsUndefined)
-                e.Values[part.Start + i] =
-                    initial.IsNumber ? Operations.ToNumber(Realm, value)
-                    : initial.IsBoolean ? Operations.ToBoolean(value)
-                    : initial.IsString ? Text(Realm, value)
-                    : value;
+                e.Values[part.Start + i] = InitValue(initial, value);
         }
         return e.AsValue();
     }
+
+    // A member's value as its default's type.
+    private JsValue InitValue(JsValue initial, JsValue value) =>
+        initial.IsNumber ? Operations.ToNumber(Realm, value)
+        : initial.IsBoolean ? Operations.ToBoolean(value)
+        : initial.IsString ? Text(Realm, value)
+        : value;
 
     private void AddEventMembers(JsObject p)
     {
@@ -403,7 +417,9 @@ internal sealed partial class DomBindings
     {
         if (!IsRunnable)
             return;
+        _times.ContentStart = Time;
         Fire(Document, EventInterface.Event, "DOMContentLoaded", bubbles: true, cancelable: false);
+        _times.ContentEnd = Time;
         if (!IsRunnable)
             return;
         Page.Images.SettleNamed();
@@ -567,6 +583,17 @@ internal sealed partial class DomBindings
     {
         if (callback is not JsFunction function)
             return;
+        if (e.Kind == EventInterface.BeforeUnload)
+        {
+            // Whatever it returns asks to stay, but for null.
+            JsValue asked = function.Call(current, [e.AsValue()]);
+            if (asked.IsUndefined || asked.IsNull)
+                return;
+            e.Cancel();
+            if (e.Values[^1].ToString().Length == 0)
+                e.Set("returnValue", Text(Realm, asked));
+            return;
+        }
         bool isError = e.Kind == EventInterface.Error && ReferenceEquals(current.ObjectOrNull, Realm.GlobalObject);
         JsValue result = function.Call(current, isError ? e.Values : [e.AsValue()]);
         if (isError ? result.IsBoolean && Operations.ToBoolean(result) : result.IsBoolean && !Operations.ToBoolean(result))
@@ -617,7 +644,7 @@ internal sealed partial class DomBindings
                         ("filename", file),
                         ("lineno", line),
                         ("colno", column),
-                        ("error", isMuted ? JsValue.Null : error.Thrown)
+                        ("error", isMuted ? JsValue.Null : ValueOf(error))
                     )
                 )
                     return;
@@ -629,6 +656,12 @@ internal sealed partial class DomBindings
         }
         Page.Failed(error);
     }
+
+    // A script that is not JavaScript threw nothing, and the window is told as if it had.
+    private JsValue ValueOf(ScriptError error) =>
+        error.Kind == ScriptErrorKind.Syntax && error.Thrown.IsUndefined
+            ? Realm.CreateError(ErrorType.SyntaxError, error.Message, default).AsValue()
+            : error.Thrown;
 
     private void TraceEvents(HeapTracer tracer)
     {

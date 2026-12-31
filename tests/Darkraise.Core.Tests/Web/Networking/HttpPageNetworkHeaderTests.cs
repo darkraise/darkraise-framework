@@ -56,6 +56,7 @@ public sealed class HttpPageNetworkHeaderTests
     [InlineData(NetworkDestination.Frame, "https://other.example/", "iframe", "navigate", "cross-site", null)]
     [InlineData(NetworkDestination.Fetch, "https://wiki.example/", "empty", "cors", "same-origin", null)]
     [InlineData(NetworkDestination.Fetch, "https://other.example/", "empty", "cors", "cross-site", "https://other.example")]
+    [InlineData(NetworkDestination.Script, "https://other.example/", "script", "cors", "cross-site", "https://other.example")]
     public async Task The_page_that_asks_is_told_by_its_relation_to_the_server(
         NetworkDestination destination,
         string page,
@@ -73,6 +74,7 @@ public sealed class HttpPageNetworkHeaderTests
             {
                 Address = "https://wiki.example/",
                 Destination = destination,
+                Mode = mode == "cors" ? NetworkMode.Cors : NetworkMode.NoCors,
                 Initiator = PageSites.Page(page),
             }
         );

@@ -112,6 +112,36 @@ public sealed class HttpPageNetworkLimitTests
         Assert.Equal(NetworkFailure.TimedOut, answer.Failure);
     }
 
+    [Theory]
+    [InlineData(NetworkDestination.Image, NetworkFailure.TimedOut)]
+    [InlineData(NetworkDestination.Document, NetworkFailure.None)]
+    public async Task A_part_of_a_page_that_trickles_ends(NetworkDestination destination, NetworkFailure failure)
+    {
+        await using var sites = Hanging("HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nabc");
+        using NetworkResponse answer = await sites.Network.SendAsync(
+            new NetworkRequest
+            {
+                Address = Address,
+                Destination = destination,
+                Initiator = PageSites.Page(Address),
+            }
+        );
+        Assert.Equal(1, await answer.Body.ReadAsync(new byte[1]));
+        _clock.Advance(TimeSpan.FromMinutes(15));
+
+        NetworkFailure ended = NetworkFailure.None;
+        try
+        {
+            Assert.Equal(1, await answer.Body.ReadAsync(new byte[1]));
+        }
+        catch (NetworkBodyException e)
+        {
+            ended = e.Failure;
+        }
+
+        Assert.Equal(failure, ended);
+    }
+
     [Fact]
     public async Task A_body_that_stops_arriving_fails_after_the_idle_limit()
     {

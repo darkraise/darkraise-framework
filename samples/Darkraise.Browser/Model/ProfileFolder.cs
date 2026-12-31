@@ -88,6 +88,21 @@ public sealed class ProfileFolder : IProfileFolder
         });
 
     /// <inheritdoc/>
+    public IReadOnlyList<ProfileEntry> List(string prefix) =>
+        Try<IReadOnlyList<ProfileEntry>>(() =>
+        {
+            var folder = new DirectoryInfo(Path);
+            return folder.Exists
+                ?
+                [
+                    .. folder
+                        .EnumerateFiles(prefix + "*")
+                        .Select(file => new ProfileEntry(file.Name, file.Length, file.LastWriteTimeUtc)),
+                ]
+                : [];
+        });
+
+    /// <inheritdoc/>
     public IDisposable? TryLock(string name)
     {
         Directory.CreateDirectory(Path);

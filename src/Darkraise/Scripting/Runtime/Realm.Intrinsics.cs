@@ -18,12 +18,15 @@ internal sealed partial class Realm
         AddGenerators();
         AddErrors();
         AddNumber();
+        AddBigInt();
         AddString();
         AddMath();
         AddJson();
         AddCollections();
         AddWeak();
+        AddBuffers();
         AddReflect();
+        AddProxy();
         AddStructuredClone();
         AddPromise();
         AddRegExp();

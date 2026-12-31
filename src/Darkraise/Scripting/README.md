@@ -1,8 +1,8 @@
 # Darkraise.Scripting
 
 The JavaScript engine of the webview renderer (`docs/dforge/plans/2026-12-17-webview.md`, D9 and D10). It references
-only the BCL and `Darkraise.Text.Unicode`, itself BCL only. The language is ECMAScript 2020 for classic scripts, with
-logical assignment (`??=`, `||=`, `&&=`), numeric separators, class fields, private names and static blocks, and without
+only the BCL and `Darkraise.Text.Unicode`, itself BCL only. The language is ECMAScript 2020 for classic scripts and
+modules, with import attributes, `await` at a module's top level, logical assignment (`??=`, `||=`, `&&=`), numeric separators, `BigInt`, class fields, private names and static blocks, and without
 `with`, `eval` or the rest of the syntax after ES2020; such syntax is a
 `SyntaxError` naming what is not supported.
 
@@ -24,7 +24,8 @@ string where = $"{error!.Message} at {error.Line}:{error.Column}";
 - A first line that starts with `#!` is a comment. A keyword spelled with an escape is a property name and nothing else.
 - Declarations are entered into scopes as they are read, with the early errors of redeclaration, strict mode and
   Annex B's allowances (`catch (e) { var e }`, duplicate sloppy parameters, legacy octal). A function declared in a
-  block is block-scoped in sloppy code too: Annex B's extra var binding is not made.
+  block of sloppy code is a `var` of the function around it too (`Parser.HoistFromBlocks`), which takes the function when the
+  declaration is run.
 - When a parameter has a default or a computed key, the body's declarations have a scope of their own inside the
   parameters', so a default never sees them; a body `var` of a parameter's name starts with the parameter's value. Such
   parameters are in their dead zone until they are bound, left to right.
@@ -64,8 +65,6 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   apart from its properties.
 - A tagged template is a call whose first argument is its place's array of texts (`TemplateSite`), made once and frozen
   with its `raw`; an escape that means nothing leaves `undefined` there and is an error in any other template.
-- A module (`ScriptEngine.EvaluateModule`, internal) is an async function whose hidden parameter is `import.meta`: exports
-  are checked and dropped, an import from anywhere is an error, and `import()` gives a rejected promise.
 - `Scripting/Runtime` (internal) holds the values and the interpreter: `JsObject` keeps own properties in insertion
   order (array indices first), `JsArray` is dense with holes and turns sparse for a far index or an element with
   attributes, `ScriptFunction` is compiled code with the environment it closes over and, for a method, the object it was
@@ -95,8 +94,8 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   `html += row` copies each row once. A built-in iterator (`JsIterator`) is stepped directly, without result objects,
   while its `next` is the built-in one.
 - Built-ins: `Object`, `Function`, `Array`, `String`, `Number`, `Boolean`, `Math`, `JSON`, `Symbol`, `Map`, `Set`,
-  `WeakMap`, `WeakSet`, `WeakRef` (which keeps its target), `FinalizationRegistry` (which never calls back), `Reflect`,
-  `Promise`, `Date`, `RegExp`, `Intl` (`NumberFormat`, `DateTimeFormat`, `PluralRules`, `RelativeTimeFormat`, `ListFormat` and
+  `WeakMap`, `WeakSet`, `WeakRef` (which keeps its target), `FinalizationRegistry` (which never calls back), `Reflect`, `Proxy`,
+  `Promise`, `Date`, `RegExp`, `BigInt`, `Intl` (`NumberFormat`, `DateTimeFormat`, `PluralRules`, `RelativeTimeFormat`, `ListFormat` and
   `Collator`), the `Error` family with `AggregateError`, `structuredClone`, `parseInt`, `parseFloat`, `isNaN`, `isFinite`, the URI functions,
   `escape`, `unescape`,
   `globalThis`, `NaN`, `Infinity`, `undefined` and `console`. Each has every function of ES2020, and the later ones
@@ -105,7 +104,8 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   (`union`, `intersection` and the others), `Promise.try` and `Promise.withResolvers`. Left out:
   `Symbol.isConcatSpreadable`, `Array.fromAsync`, the HTML methods of
   strings, `RegExp.prototype.compile`, `RegExp.$1` with its kin, `Intl.Locale`, `Intl.DisplayNames`, `Intl.Segmenter`, `Intl.DurationFormat` and
-  `Intl.getCanonicalLocales`. `Function` and `new Function` refuse code from strings. Errors have V8's
+  `Intl.getCanonicalLocales`. `eval`, `Function` and `new Function` refuse code from
+  strings, which plan decision D9 leaves out: libraries that compile templates in the page fail. Errors have V8's
   `stack` (their `toString` and the place they were made) and `Error.captureStackTrace`.
 - Text as V8 gives it, in a process with invariant globalization: number formats round the double's exact value
   (`NumberConversions`, a radix's digits as V8 computes them), `toLocaleString` is en-US, case mapping is full
@@ -115,9 +115,20 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   letters, punctuation and common symbols; other characters by code point), and by the `kn` and `kf` keywords of its
   locale, which is checked and otherwise ignored. It reads both texts only up to their first difference. `node tools/webview/text_tables.mjs`
   writes both tables from Node (`--check` compares).
+- `ArrayBuffer`, `DataView` and the typed arrays from `Int8Array` to `BigUint64Array` (`JsTypedArray`, `Realm.Buffers.cs`),
+  whose bytes count as memory before they are there. A buffer is never resized, transferred, detached or shared. A host makes one with `Realm.NewBuffer` and a view on a part of it, a typed array
+  or a `DataView`, with `Realm.NewView`.
+- A `BigInt` is a `JsBigInt` around .NET's `BigInteger`, of at most 2^20 bits (V8 takes 2^30): a larger one is V8's `RangeError`. Its
+  operators run beside the arithmetic of numbers: a node of the tree whose operand is not a number gets it from the interpreter's
+  `Other`. `toLocaleString` only groups its digits, and `Intl.NumberFormat` formats the nearest number.
+- A `Proxy` is a `JsProxy`, or a `JsFunctionProxy` for a target that is called; `ProxyTraps` asks the handler and checks its
+  answer against the target. Code that walks a prototype chain by itself has to stop at an object that `IsProxy`, and one that asks
+  whether a value is an array uses `IProxy.IsArray`.
 - `Map` and `Set` keep insertion order; an iterator goes on past deletions and rebuilds, as V8's do. `structuredClone`
-  copies plain data (objects as plain objects, arrays, `Map`, `Set`, errors, primitive wrappers, `Date`, `RegExp`) and keeps shared
-  values shared and cycles closed; anything else is a `DataCloneError`.
+  copies plain data (objects as plain objects, arrays, buffers and their views, `Map`, `Set`, errors, primitive wrappers, `Date`,
+  `RegExp`) and keeps shared
+  values shared and cycles closed; anything else is a `DataCloneError`. What `transfer` names is copied too, and stays with its owner. The
+  objects that a host gives `ToData` stand in the copy for those it gives `FromData` in their places: the ports of a message.
 - `call`, `apply` and bound functions called from script push the frame of the function behind them, so recursion
   through them reaches `MaxCallDepth`; any other built-in that calls back nests the loop.
 - `Object.freeze` and `Object.seal` keep an array dense. `ArraySorter` is a stable merge sort that asks up to 63 elements
@@ -171,18 +182,61 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   `RelativeTimeFormat`, `ListFormat` and their parts are whole, and `Collator` compares as `localeCompare` does. A
   range of a weekday with an hour alone, and components ICU has no pattern for (a year with a day, an hour with
   fractional seconds alone), can read differently.
-- `arguments` is never mapped to the parameters. A function's `caller` and `arguments` are null for a sloppy function, also
+- `arguments` and the parameters are one variable in sloppy code (`JsArguments`) where the function itself assigns to a parameter or
+  to an element of `arguments`; one that another function assigns to changes no parameter. A function's `caller` and `arguments` are null for a sloppy function, also
   while it runs, when V8 gives them, and refused for any other.
 - Identifiers take the Unicode version of .NET (16 in .NET 10), and so do the names of capture groups.
+
+## Modules
+
+`import` and `export` in all their forms, `import()` also from classic scripts and handlers, `import.meta` with `url` and
+`resolve`, JSON modules, cycles, live bindings and `await` at the top level, as ECMA-262 has them. The engine knows no address
+and reads nothing. A host gives it an `IModuleHost` (internal, `ScriptEngineOptions.ModuleHost`):
+
+- `Resolve(specifier, referrer)` names the address a specifier stands for, or refuses it with the text of a `TypeError`. The
+  referrer has the address of the module that imports, null for a classic script or a handler, and the `Origin` the host gave
+  the engine with that text. An import map and a page's base address belong here. It must answer the same each time.
+- `Fetch(request)` asks for the text at an address, once for each address and type (`JavaScript`, `Json`). The host answers with
+  `request.Complete(text, finalAddress, origin)`, `request.Complete(code)` with what `ScriptCode.ReadModule` made of a long text on
+  another thread, or `request.Fail(message)`, at once or later, on the engine's thread, and then
+  calls `RunMicrotasks` unless a script runs (`IsBusy`). The final address is `import.meta.url` and what the module's own
+  specifiers are resolved against; the one asked for stays the module's key. `request.Referrer` is the first import that asked,
+  and `request.Tag` what the host gave `LoadModule` or `PreloadModule`.
+
+A host's own entries are on `ScriptEngine` (internal, `ScriptEngine.Modules.cs`):
+
+| Member | For |
+|---|---|
+| `LoadModule(address, tag, done)` | `<script type=module src>`: loads and links the module with all it needs |
+| `LoadModuleText(text, address, origin, done)` | an inline module, which has no key; the address is what its imports resolve against |
+| `PreloadModule(address, type, tag)` | `modulepreload`: that text alone |
+| `RunModule(module, failed)` | runs what `done` was given, in the host's order; a second run gives what the first ended with |
+
+- `done` gets a `ScriptModule` or a `ModuleFailure`: the error for the report, the address of the file that failed and whether
+  its text never came (`IsFetch`). It can come before the call returns, and while a script runs. An address that failed stays so, as
+  in Chrome. A script learns of a missing text only by the address it asked for.
+- Whoever asks for a module that is loading waits for the one load of it. What a load has met counts to the memory, and all that wait at
+  once meet at most 2,000,000 modules together.
+- Without a host a module that imports is refused (`ScriptError.IsImport`), and each `import()` is rejected.
+- A module's text is compiled to one function (`FunctionTemplate.IsModule`) whose first call, when it is linked, makes its
+  environment and its functions and waits (`InitialYield`); running the module resumes that frame once. It is async only when `await`
+  stands at its top level, so a module without one runs as blocks like any function. What it exports lives in the one
+  environment; an import is an instruction of its own (`LoadImport`), which reads the slot of the other module's environment
+  through the script's `ModuleImports`. No other variable knows of modules.
+- `Runtime/Modules`: `ModuleLoader` keeps the entries, `ModuleGraphLoad` gets a graph (LoadRequestedModules), `ModuleResolver` finds
+  what a name stands for and links, `ModuleEvaluation` runs modules in the standard's order, `ModuleNamespace` is the
+  object of `import * as`.
+- An engine keeps at most 10,000 modules. A module counts to the heap with its text, and what a limit ended while it ran is a
+  `RangeError` for each later import.
 
 ## Conformance
 
 `Test262Tests` runs the part of [test262](https://github.com/tc39/test262) this engine claims: the files of
-`test/language` and `test/built-ins`, in sloppy and strict code as their front matter asks, one engine for each. The
-suite is never committed: `python3 tools/webview/conformance_suites.py test262` fetches it at a pinned commit into
+`test/language` and `test/built-ins`, in sloppy and strict code as their front matter asks, one engine for each,
+and its modules. The suite is never committed: `python3 tools/webview/conformance_suites.py test262` fetches it at a pinned commit into
 `artifacts/tools/test262`, and without it the test skips, as it does in CI. `expectations.txt`
 (`tests/assets/verification/webview/test262`) names the features and folders not claimed, and how many files of each folder fail
-and why: 32,278 pass and 187 fail, 47 of them in Node 24 too. The test fails on a count that rises or falls.
+and why: 33,411 pass and 190 fail, 47 of them in Node 24 too. The test fails on a count that rises or falls.
 `DARKRAISE_TEST262_ONLY=<path prefix>` runs a part of it, and `DARKRAISE_CONFORMANCE_REPORT=<folder>` writes each failure
 with its message.
 

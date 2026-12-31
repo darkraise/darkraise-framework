@@ -18,7 +18,7 @@ namespace Darkraise.Scripting;
 /// <see cref="ScriptLimits.MaxLiveBytes"/>: it stops the engine (<see cref="StoppedBy"/>), as does an exception that is
 /// no script's (<see cref="ScriptErrorKind.Internal"/>).
 /// </remarks>
-public sealed class ScriptEngine
+public sealed partial class ScriptEngine
 {
     private readonly Realm _realm;
     private readonly Action<ScriptError>? _unhandledRejection;
@@ -38,6 +38,8 @@ public sealed class ScriptEngine
         _realm.TimeZone = options.TimeZone ?? TimeZoneInfo.Local;
         if (options.WallClock is { } wallClock)
             _realm.WallClock = wallClock;
+        if (options.ModuleHost is { } modules)
+            _realm.Modules = new ModuleLoader(this, _realm, modules);
     }
 
     /// <summary>Gets the caps scripts are held to.</summary>
@@ -92,7 +94,7 @@ public sealed class ScriptEngine
         if (StoppedBy is not null)
             return new ScriptResult(JsValue.Undefined, StoppedBy);
         var script = new ScriptSource(source) { Origin = origin };
-        (ProgramCode? program, ScriptError? error) = Read(
+        (ProgramCode? program, ScriptError? error) = Read<ProgramCode>(
             () =>
             {
                 ParseResult parsed = ScriptParser.Parse(source, Limits, cancellationToken);
@@ -100,64 +102,33 @@ public sealed class ScriptEngine
             },
             origin
         );
-        if (program is null)
-            return new ScriptResult(JsValue.Undefined, error);
-        return RunTask(() =>
+        return program is null ? new ScriptResult(JsValue.Undefined, error) : RunScript(program, script);
+    }
+
+    private ScriptResult RunScript(ProgramCode program, ScriptSource script) =>
+        RunTask(() =>
         {
             _realm.DeclareGlobals(program, new SourcePosition(script, 0));
             return _realm.Interpreter.RunProgram(program.Code);
         });
-    }
 
-    // Runs a module that imports nothing: strict, in a scope of its own, `this` undefined, with import.meta's url. The
-    // result is undefined; `failed` is told of an error after its first await.
-    internal ScriptResult EvaluateModule(string source, string url, object? origin, Action<ScriptError> failed)
+    // Runs a script that was read apart, which ends in what EvaluateScript gives for its text.
+    internal ScriptResult Run(ScriptCode code)
     {
         if (StoppedBy is not null)
             return new ScriptResult(JsValue.Undefined, StoppedBy);
-        var script = new ScriptSource(source) { Origin = origin };
-        (ProgramCode? program, ScriptError? error) = Read(
-            () => (Compiler.Compile(ScriptParser.ParseModule(source, Limits, CancellationToken.None), script), null),
-            origin
-        );
-        if (program is null)
-            return new ScriptResult(JsValue.Undefined, error);
-        ScriptError? thrown = null;
-        ScriptResult result = RunTask(() =>
-        {
-            var meta = new JsObject(null);
-            meta.Add("url", url);
-            var body = (JsFunction)_realm.Interpreter.RunProgram(program.Code).AsObject;
-            var promise = (JsPromise)body.Call(JsValue.Undefined, [meta.AsValue()]).AsObject;
-            if (promise.State == PromiseState.Rejected)
-            {
-                promise.IsHandled = true;
-                thrown = ErrorOf(promise.Result, default);
-            }
-            else if (promise.State == PromiseState.Pending)
-            {
-                var onRejected = new NativeFunction(
-                    _realm,
-                    "",
-                    1,
-                    (_, _, arguments) =>
-                    {
-                        failed(ErrorOf(arguments[0], default));
-                        return JsValue.Undefined;
-                    }
-                );
-                _realm.PerformThen(promise, JsValue.Undefined, onRejected.AsValue(), null);
-            }
-            return JsValue.Undefined;
-        });
-        return new ScriptResult(JsValue.Undefined, result.Error ?? thrown);
+        if (code.Program is not { } program)
+            return new ScriptResult(JsValue.Undefined, code.Error);
+        _realm.Heap.Grow(code.Bytes);
+        return RunScript(program, code.Source);
     }
 
     // Reads and compiles a script as a task of its own, held to the time and the memory of one: the lexer, the parser, the
     // scope resolver and the compiler count their steps and their nodes on the running task's heap.
-    private (ProgramCode? Program, ScriptError? Error) Read(Func<(ProgramCode?, ScriptError?)> read, object? origin)
+    private (T? Program, ScriptError? Error) Read<T>(Func<(T?, ScriptError?)> read, object? origin)
+        where T : class
     {
-        ProgramCode? program = null;
+        T? program = null;
         ScriptError? error = null;
         ExceptionDispatchInfo? cancelled = null;
         ScriptResult task = RunTask(() =>
@@ -193,7 +164,7 @@ public sealed class ScriptEngine
         if (StoppedBy is not null)
             return (null, StoppedBy);
         var script = new ScriptSource(source) { Origin = origin, Scope = scope };
-        (ProgramCode? code, ScriptError? error) = Read(
+        (ProgramCode? code, ScriptError? error) = Read<ProgramCode>(
             () => (Compiler.Compile(ScriptParser.ParseHandler(source, name, parameters, Limits), script), null),
             origin
         );
@@ -202,6 +173,9 @@ public sealed class ScriptEngine
         ScriptResult made = RunTask(() => _realm.Interpreter.RunProgram(code.Code));
         return (made.Value.ObjectOrNull as JsFunction, made.Error);
     }
+
+    // Takes the place of the option of the same purpose, for a host that shows the promise to its scripts.
+    internal Action<JsPromise, ScriptError>? Rejected { get; set; }
 
     /// <summary>
     /// Runs the queued promise jobs until none is left, as one task, then hands each promise that was rejected and still
@@ -213,8 +187,14 @@ public sealed class ScriptEngine
         if (_realm.PendingMicrotasks == 0 && !_realm.HasRejections)
             return null;
         ScriptError? error = _realm.PendingMicrotasks == 0 ? null : RunTask(_realm.DrainMicrotasks).Error;
-        foreach (JsValue reason in _realm.TakeUnhandledRejections())
-            _unhandledRejection?.Invoke(ErrorOf(reason, default));
+        foreach (JsPromise promise in _realm.TakeUnhandledRejections())
+        {
+            ScriptError reason = ErrorOf(promise.Result, default);
+            if (Rejected is { } told)
+                told(promise, reason);
+            else
+                _unhandledRejection?.Invoke(reason);
+        }
         return error;
     }
 
@@ -297,7 +277,7 @@ public sealed class ScriptEngine
     internal ScriptError ErrorOf(JsException exception) => ErrorOf(_realm.Materialize(exception), exception.Position);
 
     // A thrown or rejected value, placed where its error object was made, else at the fallback.
-    private static ScriptError ErrorOf(JsValue value, SourcePosition fallback)
+    internal static ScriptError ErrorOf(JsValue value, SourcePosition fallback)
     {
         SourcePosition position = value.ObjectOrNull is JsError { Position.IsKnown: true } error ? error.Position : fallback;
         (int line, int column) = Locate(position);
@@ -320,7 +300,7 @@ public sealed class ScriptEngine
     // A string data property, read without running any getter.
     private static string? DataString(JsObject obj, string name)
     {
-        for (JsObject? o = obj; o is not null; o = o.Prototype)
+        for (JsObject? o = obj; o is { IsProxy: false }; o = o.Prototype)
         {
             if (o.TryGetOwnProperty(name, out PropertyDescriptor descriptor))
                 return !descriptor.IsAccessor && descriptor.Value.IsString ? descriptor.Value.AsStringUnchecked : null;
@@ -364,6 +344,9 @@ public sealed class ScriptEngineOptions
 
     /// <summary>Gets the wall clock <c>Date.now</c> and <c>new Date()</c> read, or null for the system's.</summary>
     public Func<DateTimeOffset>? WallClock { get; init; }
+
+    // What modules are loaded through; null refuses every import.
+    internal IModuleHost? ModuleHost { get; init; }
 
     // Null for the process's default.
     internal bool? ContainsFaults { get; init; }

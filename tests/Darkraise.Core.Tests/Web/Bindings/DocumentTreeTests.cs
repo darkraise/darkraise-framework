@@ -61,7 +61,7 @@ public sealed class DocumentTreeTests
             page.Eval("document instanceof HTMLDocument && document instanceof Document && window instanceof EventTarget")
         );
         Assert.Equal(
-            "[object HTMLElement] [object Text] [object Comment] [object HTMLDocument] [object NodeList] [object HTMLCollection]",
+            "[object HTMLDivElement] [object Text] [object Comment] [object HTMLDocument] [object NodeList] [object HTMLCollection]",
             page.Eval(
                 "[a, p1.firstChild, a.childNodes[1], document, a.childNodes, a.children].map(o => Object.prototype.toString.call(o)).join(' ')"
             )

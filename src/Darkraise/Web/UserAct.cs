@@ -14,4 +14,7 @@ internal sealed class UserAct
 
     /// <summary>Gets or sets whether the page had the user asked to send a form again.</summary>
     public bool HasAskedToResend { get; set; }
+
+    /// <summary>Gets or sets what the user said when the page wanted to be asked before it goes; null when it was not asked.</summary>
+    public bool? MayLeave { get; set; }
 }

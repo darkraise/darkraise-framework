@@ -15,8 +15,9 @@ namespace Darkraise.Web;
 /// A page: it loads a local HTML file or markup with its local style sheets, styles and lays it out, and gives the
 /// display list to paint. It belongs to the thread that created it (the owner thread): every member must be called
 /// there, and parsing, style and layout run there whatever context a caller awaits on; file reads run as the host's
-/// background work and come back through <see cref="IWebHost.Post"/>. Classic scripts run when the load completes, their
-/// event listeners when input is dispatched, and the timers and animation frames they leave in <see cref="Update"/>.
+/// background work and come back through <see cref="IWebHost.Post"/>. Classic scripts run when the load completes, and those
+/// of a page of the web, which is shown before its files are there (<see cref="IsComplete"/>), as they come; their event
+/// listeners when input is dispatched, and the timers and animation frames they leave in <see cref="Update"/>.
 /// While a script waits in the host's message box, input and a finished load wait too, and an update gives null.
 /// </summary>
 /// <example>
@@ -56,10 +57,13 @@ public sealed partial class WebPage : IDisposable
     private float _scrollY;
     private bool _disposed;
 
-    private WebPage(WebPageOptions options, IWebHost host)
+    private WebPage(WebPageOptions options, IWebHost host, PageFrame? place)
     {
+        _place = place;
         _options = options;
         _host = host;
+        options.Storage?.Add(this);
+        Root._ownStorage.Add(this);
         _history = new PageHistory(options.Limits.MaxResourceBytes);
         _parserOptions = new HtmlParserOptions { BrowserLineBreaks = true, RunsScripts = options.RunsScripts };
         _meter = new PassMeter(host);
@@ -100,7 +104,7 @@ public sealed partial class WebPage : IDisposable
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(host);
-        return new WebPage(options, host);
+        return new WebPage(options, host, place: null);
     }
 
     /// <summary>
@@ -146,7 +150,7 @@ public sealed partial class WebPage : IDisposable
         CancellationToken cancellationToken
     )
     {
-        PageIdentity identity = PageIdentity.OfFile(path, fragment, HasNetwork);
+        PageIdentity identity = PageIdentity.OfFile(path, fragment, HasNetwork, PlaceOf(navigation.Allows));
         var document = new HistoryDocument
         {
             FilePath = path,
@@ -157,6 +161,8 @@ public sealed partial class WebPage : IDisposable
             _history.Current is { } shown
             && shown.Document.IsSameSource(document)
             && (fragment.Length == 0 || shown.Hash == identity.Hash);
+        if (!MayLeave(navigation))
+            return Task.FromCanceled<WebLoadResult>(new CancellationToken(canceled: true));
         Load load = Begin(navigation, document, isShown, path, cancellationToken);
         Identify(load, identity);
         load.Files.Read(
@@ -172,7 +178,10 @@ public sealed partial class WebPage : IDisposable
                 else
                     Start(
                         load,
-                        HtmlDocument.Parse(new MemoryStream(file.Content.ToArray(), writable: false), options: _parserOptions)
+                        HtmlDocument.Parse(
+                            new MemoryStream(file.Content.ToArray(), writable: false),
+                            options: ParserOptionsOf(load)
+                        )
                     );
             }
         );
@@ -183,7 +192,7 @@ public sealed partial class WebPage : IDisposable
     {
         if (ReferenceEquals(_loading, load))
             _loading = null;
-        SetProgress(WebLoadProgress.None);
+        ProgressMoved();
         if (!load.IsDownload && IsPlace(result))
         {
             if (!load.GoesTo)
@@ -191,6 +200,7 @@ public sealed partial class WebPage : IDisposable
             Enter(load, _current);
         }
         load.Finish(result);
+        _place?.Owner.FrameLoaded(_place, result);
         TellHistory();
     }
 
@@ -226,9 +236,11 @@ public sealed partial class WebPage : IDisposable
     {
         var document = new HistoryDocument { Markup = (html, folder) };
         bool isShown = _history.Current is { } shown && shown.Document.IsSameSource(document);
+        if (!MayLeave(navigation))
+            return Task.FromCanceled<WebLoadResult>(new CancellationToken(canceled: true));
         Load load = Begin(navigation, document, isShown, navigation.Address, token);
-        Identify(load, PageIdentity.OfMarkup(folder, HasNetwork));
-        Start(load, HtmlDocument.Parse(html, _parserOptions));
+        Identify(load, PageIdentity.OfMarkup(folder, HasNetwork, PlaceOf(navigation.Allows)));
+        ParseAndStart(load, options => HtmlDocument.Parse(html, options));
         return load.Task;
     }
 
@@ -244,9 +256,19 @@ public sealed partial class WebPage : IDisposable
     public DisplayList? Update()
     {
         CheckAccess();
-        if (IsBusy)
+        if (IsTreeBusy)
             return null;
+        CloseGone();
         RunHeld();
+        ShowLate();
+        DisplayList? frame = WithFrames(MakeFrame());
+        if (!_disposed && _current is { HasEnded: false } page)
+            TryEnd(page);
+        return frame;
+    }
+
+    private DisplayList? MakeFrame()
+    {
         if (_progressDue <= _host.Now)
             TellProgress();
         TellHistory();
@@ -318,7 +340,7 @@ public sealed partial class WebPage : IDisposable
                     page.Images.Paint(frame.Items, _zoom * _deviceScale);
                     if (_find is { } find)
                     {
-                        SearchAgain(find, layout);
+                        SearchAgain(find, layout, _host.Now + _options.Limits.LayoutTimeout);
                         frame = find.Paint(frame);
                     }
                     _frame = _selection is { } selection ? selection.Paint(frame, _selectionColor) : frame;
@@ -412,6 +434,7 @@ public sealed partial class WebPage : IDisposable
                     + page.Styles.IssueCount
                     + (_layout?.Issues.Count ?? 0)
                     + (_layoutStopped is null ? 0 : 1)
+                    + page.Frames.Sum(frame => frame.Page.IssueCount)
                 : 0;
         }
     }
@@ -425,6 +448,8 @@ public sealed partial class WebPage : IDisposable
     public void Unload()
     {
         CheckAccess();
+        if (_current is { } page)
+            TellLeaving(page);
         Release();
     }
 
@@ -439,9 +464,13 @@ public sealed partial class WebPage : IDisposable
             throw new InvalidOperationException(OffThread);
         if (_disposed)
             return;
+        if (_current is { } page)
+            TellLeaving(page);
         // The host may tell what its editor holds as it closes it.
         CloseEditor();
         _disposed = true;
+        _options.Storage?.Remove(this);
+        Root._ownStorage.Remove(this);
         _lifetime.Cancel();
         Release();
     }
@@ -454,12 +483,15 @@ public sealed partial class WebPage : IDisposable
         CancelLoading();
         if (_current is { } page)
         {
+            EndFrames(page);
             if (!_disposed)
             {
                 LeaveEntry(page);
                 KeepFields(page);
             }
             _current = null;
+            if (!_disposed)
+                ProgressMoved();
             // A script that is running finds the page gone; what it still holds of it is closed once it ends.
             if (IsBusy)
                 _closing = page;
@@ -470,6 +502,7 @@ public sealed partial class WebPage : IDisposable
         _frame = null;
         _layoutStopped = null;
         _stoppedUnpainted = _isPart = false;
+        _fragmentAt = null;
         _scrollX = _scrollY = 0;
         ClearInteraction();
     }
@@ -493,8 +526,8 @@ public sealed partial class WebPage : IDisposable
     )
     {
         _loading?.Cancel();
-        if (navigation.Act is null)
-            _act = new UserAct();
+        if (navigation.Act is null && _place is null)
+            Act = new UserAct();
         HistoryEntry? known = EntryOf(navigation);
         var load = new Load(CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token), cancellationToken)
         {
@@ -507,8 +540,9 @@ public sealed partial class WebPage : IDisposable
             Act = navigation.Act,
             BegunAt = _host.Now,
         };
+        load.Allows = load.Entry.Document.Allows = known?.Document.Allows ?? navigation.Allows;
         _loading = load;
-        SetProgress(new WebLoadProgress(WebLoadStage.Waiting, address, 0, null, 0, 0));
+        SetProgress(load, new WebLoadProgress(WebLoadStage.Waiting, address, 0, null, 0, 0));
         return load;
     }
 
@@ -536,7 +570,7 @@ public sealed partial class WebPage : IDisposable
         {
             load.Fail(new InvalidOperationException("The host ran a post off the owner thread."));
             _loading = null;
-            SetProgress(WebLoadProgress.None);
+            ProgressMoved();
             return false;
         }
         return true;
@@ -545,11 +579,15 @@ public sealed partial class WebPage : IDisposable
     private void Start(Load load, HtmlDocument document)
     {
         load.Document = load.Identity.Document = document;
+        load.IsEarly = AppearsEarly(load);
+        if (load.IsEarly)
+            load.ShowBy = _host.Now + _options.Limits.SheetTimeout;
         SetProgress(
-            _progress with
+            load,
+            load.Progress with
             {
                 Stage = WebLoadStage.LoadingFiles,
-                Address = load.Identity.IsWeb ? load.Identity.Address + load.Identity.Hash : _progress.Address,
+                Address = load.Identity.IsWeb ? load.Identity.Address + load.Identity.Hash : load.Progress.Address,
             }
         );
         SetReferrerPolicy(load);
@@ -558,6 +596,7 @@ public sealed partial class WebPage : IDisposable
             Meter = _meter,
             LoadLink = load.LoadLink,
             IsReadable = load.IsReadable,
+            ModuleNamed = (link, href) => PreloadModule(load, link, href),
             DocumentBase = () => load.Identity.BaseSource,
         };
         SetMotion(load);
@@ -573,22 +612,15 @@ public sealed partial class WebPage : IDisposable
                 if (!ReferenceEquals(_current, load))
                     return;
                 if (layout)
-                    _layoutDirty = true;
+                    ImagesMoved();
                 else
                     _paintDirty = true;
             },
             load.Token
         );
-        Scan(load, _options.RunsScripts);
+        Scan(load, RunsScriptsOf(load));
         LoadScripts(load);
-        load.Images.ReadHeaders(
-            document,
-            () =>
-            {
-                load.HeadersRead = true;
-                TryComplete(load);
-            }
-        );
+        load.Images.ReadHeaders(document, () => ImagesRead(load));
         LoadSheets(load);
     }
 
@@ -599,7 +631,8 @@ public sealed partial class WebPage : IDisposable
         && !load.Token.IsCancellationRequested
         && Environment.CurrentManagedThreadId == _ownerThread;
 
-    // A load completes once its sheets are read and its images' headers, and no script of the page before is running.
+    // The page of a load is shown once its sheets are read and, unless it appears early, its scripts and its images' headers,
+    // and no script of the page before is running.
     private void TryComplete(Load load)
     {
         void Now()
@@ -607,7 +640,12 @@ public sealed partial class WebPage : IDisposable
             if (ReferenceEquals(_loading, load))
                 Complete(load);
         }
-        if (load.SheetsRead && load.HeadersRead && load.ScriptsRead && !HoldLoad(Now))
+        if (
+            ReferenceEquals(_loading, load)
+            && load.SheetsRead
+            && (load.IsEarly || load is { HeadersRead: true, ScriptsRead: true })
+            && !HoldLoad(Now)
+        )
             Now();
     }
 
@@ -615,17 +653,19 @@ public sealed partial class WebPage : IDisposable
     // build misses nothing (imports nest at most CascadeRuleSet.MaxImportDepth deep).
     private void LoadSheets(Load load)
     {
+        load.HasNewSheets = false;
         _meter.Begin(_host.Now + _options.Limits.LayoutTimeout);
         load.Styles.ReloadSheets();
         _meter.End();
         ReadSheets(load);
-        if (load.IsReadingSheets)
+        if (load.IsEarly ? load.IsReadingHeadSheets : load.IsReadingSheets)
             return;
         load.SheetsRead = true;
         TryComplete(load);
     }
 
-    // Reads the sheets the rules were built without. The page shown keeps its rules until all of them are read.
+    // Reads the sheets the rules were built without. A page that waited for its files keeps its rules, once shown, until all
+    // of them are read; one that appears early takes each as it comes.
     private void ReadSheets(Load load)
     {
         foreach (SheetKey key in load.TakeMissing())
@@ -634,6 +674,9 @@ public sealed partial class WebPage : IDisposable
             PageIdentity identity = load.Identity;
             bool isQuirky = load.Document.IsQuirksMode;
             Encoding encoding = load.Document.Encoding;
+            CorsFetch? cors = key.Credentials is { } credentials
+                ? new CorsFetch(credentials, identity.ReferrerTo(resolved.Location, key.Policy))
+                : null;
             load.Files.Read(
                 resolved,
                 key.Destination,
@@ -641,6 +684,7 @@ public sealed partial class WebPage : IDisposable
                 {
                     bool isSheet = key.Destination == NetworkDestination.Style;
                     string? reason = isSheet ? file.RefusalAsSheet(identity, isQuirky) : file.Reason ?? file.StatusRefusal;
+                    reason ??= file.RefusalByIntegrity(key.Integrity);
                     CssLoadedSheet? sheet = reason is null
                         ? new CssLoadedSheet(isSheet ? file.Text(encoding) : "", file.Location)
                         : null;
@@ -653,7 +697,9 @@ public sealed partial class WebPage : IDisposable
                     if (result is { Sheet: { } read, Policy: not ReferrerPolicy.Default })
                         identity.SheetPolicies[read.Location] = result.Policy;
                     load.Add(key, result);
-                    if (load.IsReadingSheets)
+                    if (load.IsEarly)
+                        SheetArrived(load);
+                    if (load.IsEarly || load.IsReadingSheets)
                         return;
                     if (IsLive(load))
                         load.Styles.SheetsRead();
@@ -661,7 +707,8 @@ public sealed partial class WebPage : IDisposable
                         LoadSheets(load);
                 },
                 key.Policy,
-                key.IsImported ? key.Source : null
+                key.IsImported ? key.Source : null,
+                cors: cors
             );
         }
     }
@@ -673,13 +720,17 @@ public sealed partial class WebPage : IDisposable
             CancelLoading();
             return;
         }
+        if (_current is { } leaving)
+            TellLeaving(leaving);
         _loading = null;
-        load.Files.Loaded();
-        SetProgress(WebLoadProgress.None);
+        if (!load.IsEarly)
+            load.Files.Loaded();
+        load.HasEnded = !load.IsEarly;
         CloseEditor();
         Load? before = _current;
         if (before is not null)
         {
+            EndFrames(before);
             LeaveEntry(before);
             KeepFields(before);
             before.Close();
@@ -698,20 +749,30 @@ public sealed partial class WebPage : IDisposable
         else
             Locate(entry, load.Identity, null);
         _current = load;
+        ProgressMoved();
         Enter(load, before);
         _restoring = null;
+        _refresh = null;
         _layout = null;
         _frame = null;
         _layoutStopped = null;
         _stoppedUnpainted = _isPart = false;
+        _imagesDue = null;
+        _lastLayout = default;
+        _movesContent = false;
+        _fragmentAt = null;
         _scrollX = _scrollY = 0;
+        _place?.Owner.PlaceOnce(_place);
         ResetInteraction(load);
         if (isBack)
             RestoreFields(load);
         _layoutDirty = true;
         if (load.IsImage)
             NameImage(load);
-        SetRefresh(load);
+        if (load.IsEarly)
+            TakeSheets(load);
+        else
+            SetRefresh(load);
         bool isRestored = isBack && entry.RestoresScroll;
         if (isRestored)
         {
@@ -719,21 +780,28 @@ public sealed partial class WebPage : IDisposable
             RestoreScroll(entry);
         }
         bool isThere = isRestored || ShowFirstFragment(load);
+        AttachFrames(load);
         RunScripts(load);
         if (!isThere && IsLive(load))
             ShowFirstFragment(load);
         load.Finish(load.Result);
+        _place?.Owner.FrameLoaded(_place, load.Result);
+        if (load.HasEnded)
+            TellCompleted(load);
+        TryEnd(load);
         TellHistory();
     }
 
     // The document's scripts, handler attributes and unsupported elements, found once after parsing.
-    private static void Scan(Load load, bool runsScripts)
+    private void Scan(Load load, bool runsScripts)
     {
         if (load.Document.DocumentElement is not { } root)
             return;
         foreach (HtmlElement element in root.DescendantElements().Prepend(root))
         {
             HtmlSourcePosition location = element.SourcePosition;
+            if (load.IsEarly)
+                load.Place(element);
             foreach (HtmlAttribute attribute in element.Attributes)
                 if (attribute.Name.StartsWith("on", StringComparison.OrdinalIgnoreCase) && attribute.Name.Length > 2)
                 {
@@ -764,7 +832,9 @@ public sealed partial class WebPage : IDisposable
                 ScanScript(load, element, location, runsScripts);
             }
             else if (
-                ReportClassification.UnsupportedElements.Contains(name) && (name != "audio" || element.HasAttribute("controls"))
+                ReportClassification.UnsupportedElements.Contains(name)
+                && (name != "audio" || element.HasAttribute("controls"))
+                && !(HasNetwork && IsFrame(element))
             )
             {
                 load.Add(location, PageIssueSeverity.NotShown, PageIssueKind.Html, ReportClassification.UnsupportedElement(name));
@@ -847,6 +917,16 @@ public sealed partial class WebPage : IDisposable
                     + (_isPart ? "only a part of the page is shown, and it stopped updating." : "the page stopped updating."),
                 page.FileName
             );
+        foreach (PageFrame frame in page.Frames)
+            if (frame.Page.Address is { } address)
+                foreach (PageReportItem item in frame.Page.Report.Items)
+                    log.Add(
+                        item.Severity,
+                        item.Kind,
+                        $"In the frame {WebReference.Shown(address)}: {item.Message}",
+                        item.Location,
+                        item.Count
+                    );
         return new PageReport(log.Items);
     }
 
@@ -901,7 +981,20 @@ public sealed partial class WebPage : IDisposable
         bool IsImported,
         NetworkDestination Destination = NetworkDestination.Style,
         ReferrerPolicy? Policy = null
-    );
+    )
+    {
+        // Whose cookies go along when its server has to let the page read it.
+        public NetworkCredentials? Credentials { get; private init; }
+
+        public string? Integrity { get; private init; }
+
+        public static SheetKey Of(HtmlElement link, string href, string? from, NetworkDestination destination) =>
+            new(href, from, IsImported: false, destination, ReferrerPolicies.OfElement(link))
+            {
+                Credentials = link.HasAttribute("crossorigin") ? CredentialsOf(link) : null,
+                Integrity = link.GetAttributeValue("integrity"),
+            };
+    }
 
     private sealed record SheetResult(
         CssLoadedSheet? Sheet,
@@ -917,7 +1010,7 @@ public sealed partial class WebPage : IDisposable
     }
 
     // One load: its document and styles while its sheets arrive, then the page's current one.
-    private sealed class Load(CancellationTokenSource cancellation, CancellationToken callers)
+    private sealed partial class Load(CancellationTokenSource cancellation, CancellationToken callers)
     {
         private readonly CancellationTokenRegistration _callers = callers.UnsafeRegister(
             static source => ((CancellationTokenSource)source!).Cancel(),
@@ -934,7 +1027,7 @@ public sealed partial class WebPage : IDisposable
 
         // The sheets not read yet: the ones to ask for, in order, and those with the ones being read.
         private readonly List<SheetKey> _missing = [];
-        private readonly HashSet<SheetKey> _unread = [];
+        private readonly Dictionary<SheetKey, SheetPlace> _unread = [];
         private long _sheetText;
         private bool _leavesSheetsOut;
         private int _releasedAt;
@@ -1006,7 +1099,10 @@ public sealed partial class WebPage : IDisposable
         internal PageScripting? Scripting { get; set; }
 
         // The storage of markup loaded without a file.
-        internal StorageArea? Storage { get; set; }
+        internal WebStorage? Storage { get; set; }
+
+        // Which part of the host's storage is this page's, once it was asked for.
+        internal WebStorageKey? StorageKey { get; set; }
 
         // The elements of the markup that ask for the focus were looked for.
         internal bool IsAutofocused { get; set; }
@@ -1025,10 +1121,11 @@ public sealed partial class WebPage : IDisposable
         internal List<Located> Items { get; } = [];
 
         // The style engine asks for a linked or an imported sheet while it builds its rules.
-        internal CssLoadedSheet? LoadSheet(string href, string? source) => Ask(new SheetKey(href, source, IsImported: true));
+        internal CssLoadedSheet? LoadSheet(string href, string? source) =>
+            Ask(new SheetKey(href, source, IsImported: true), IsEarly ? PlaceOfImport(href, source) : SheetPlace.None);
 
         internal CssLoadedSheet? LoadLink(HtmlElement link, string href, string? from) =>
-            Ask(new SheetKey(href, from, IsImported: false, Policy: ReferrerPolicies.OfElement(link)));
+            Ask(SheetKey.Of(link, href, from, NetworkDestination.Style), PlaceOf(link));
 
         // Whether the file a link preloads can be read, or null while that is not known.
         internal bool? IsReadable(HtmlElement link, string href, string? from, string kind)
@@ -1040,24 +1137,27 @@ public sealed partial class WebPage : IDisposable
             {
                 "script" => NetworkDestination.Script,
                 "image" => NetworkDestination.Image,
-                _ => NetworkDestination.Fetch,
+                _ => NetworkDestination.Other,
             };
-            CssLoadedSheet? answer = Ask(
-                new SheetKey(href, from, IsImported: false, destination, ReferrerPolicies.OfElement(link))
-            );
+            CssLoadedSheet? answer = Ask(SheetKey.Of(link, href, from, destination), SheetPlace.None);
             return ReferenceEquals(answer, CssLoadedSheet.Pending) ? null : answer is { HasText: true };
         }
 
-        private CssLoadedSheet? Ask(SheetKey key)
+        private CssLoadedSheet? Ask(SheetKey key, SheetPlace place)
         {
             string href = key.Href;
             if (Sheets.TryGetValue(key, out SheetResult? known))
             {
                 known.LastBuild = Styles.Builds;
+                if (IsEarly && known.Sheet is { } sheet)
+                    CanImport(sheet.Location, place);
                 return known.Sheet;
             }
-            if (_unread.Contains(key))
+            if (_unread.TryGetValue(key, out SheetPlace asked))
+            {
+                _unread[key] = asked.Before(place);
                 return CssLoadedSheet.Pending;
+            }
             if (IsFull(href))
                 Release();
             if (IsFull(href))
@@ -1078,14 +1178,15 @@ public sealed partial class WebPage : IDisposable
                 Sheets[key] = new SheetResult(null, resolved, null) { LastBuild = Styles.Builds };
                 return null;
             }
-            _unread.Add(key);
+            _unread.Add(key, place);
             _missing.Add(key);
             return CssLoadedSheet.Pending;
         }
 
         internal void Add(SheetKey key, SheetResult result)
         {
-            _unread.Remove(key);
+            if (_unread.Remove(key, out SheetPlace place) && IsEarly && result.Sheet is { } sheet)
+                CanImport(sheet.Location, place);
             result.LastBuild = Styles.Builds;
             Sheets[key] = result;
             _sheetText += result.Sheet?.Text.Length ?? 0;
@@ -1162,6 +1263,7 @@ public sealed partial class WebPage : IDisposable
             if (!cancellation.IsCancellationRequested)
                 cancellation.Cancel();
             _completion.TrySetCanceled();
+            GivePart();
             Files?.Close();
             Images?.Close();
             Styles?.Dispose();
@@ -1173,8 +1275,10 @@ public sealed partial class WebPage : IDisposable
             if (!cancellation.IsCancellationRequested)
                 cancellation.Cancel();
             cancellation.Dispose();
+            GivePart();
             Files.Close();
             Images.Close();
+            Scripting?.Engine.Realm.Heap.LeaveShare();
             Styles.Dispose();
         }
     }

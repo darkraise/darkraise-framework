@@ -96,7 +96,7 @@ internal sealed class TabStrip : Panel
     private void Show(TabPage page, TabItem item)
     {
         string title = page.Title;
-        bool isBusy = page.Inner == InnerPage.None && page.Tab.State == TabState.Loading;
+        bool isBusy = page.Inner == InnerPage.None && page.Tab.CanStop;
         CustomIconPainter? painter = page.Inner == InnerPage.None ? page.IconPainter : null;
         IconKind icon = IconOf(page);
         string address = page.Inner == InnerPage.None ? DisplayText.Address(page.Tab.Address) : "";

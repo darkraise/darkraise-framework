@@ -657,6 +657,8 @@ internal sealed class OrderedTable : HeapItem
                 case JsTag.String:
                     Heap.StepText(value.StringLength);
                     return StringComparer.Ordinal.GetHashCode(value.AsStringUnchecked);
+                case JsTag.BigInt:
+                    return value.GetHashCode();
                 case JsTag.Symbol or JsTag.Object:
                     return RuntimeHelpers.GetHashCode(value.Ref!);
                 default:

@@ -1,3 +1,5 @@
+using Darkraise.Scripting.Compiling;
+
 namespace Darkraise.Scripting.Runtime;
 
 /// <summary>The abstract operations of ECMAScript the interpreter and built-ins share: conversions, comparison, operators.</summary>
@@ -12,6 +14,7 @@ internal static class Operations
             JsTag.Number => !(value.Number == 0 || double.IsNaN(value.Number)),
             JsTag.String => value.StringLength != 0,
             JsTag.Symbol or JsTag.Object => true,
+            JsTag.BigInt => !value.AsBigInt.IsZero,
             _ => false,
         };
 
@@ -26,8 +29,26 @@ internal static class Operations
             JsTag.String => ParseNumber(value),
             JsTag.Null => 0,
             JsTag.Symbol => throw JsException.Type("Cannot convert a Symbol value to a number"),
+            JsTag.BigInt => throw JsException.Type("Cannot convert a BigInt value to a number"),
             _ => double.NaN,
         };
+
+    // ToNumeric: a number or a BigInt.
+    public static JsValue ToNumeric(Realm realm, JsValue value)
+    {
+        value = ToPrimitive(realm, value, PreferredType.Number);
+        return value.Tag == JsTag.BigInt ? value : PrimitiveToNumber(value);
+    }
+
+    // What Number() makes of a numeric.
+    public static double NumericToNumber(JsValue numeric) =>
+        numeric.Tag == JsTag.BigInt ? JsBigInt.ToDouble(numeric.AsBigInt) : numeric.Number;
+
+    // An operator over two numerics that are not both numbers.
+    public static JsValue BigIntOperator(OpCode op, in JsValue a, in JsValue b) =>
+        a.Tag == JsTag.BigInt && b.Tag == JsTag.BigInt
+            ? JsBigInt.Apply(op, a.AsBigInt, b.AsBigInt)
+            : throw JsException.Type("Cannot mix BigInt and other types, use explicit conversions");
 
     private static double ParseNumber(JsValue text)
     {
@@ -43,6 +64,7 @@ internal static class Operations
             JsTag.Boolean => value.Number != 0 ? "true" : "false",
             JsTag.Null => "null",
             JsTag.Symbol => throw JsException.Type("Cannot convert a Symbol value to a string"),
+            JsTag.BigInt => value.ToString(),
             JsTag.Object => ToString(realm, ToPrimitive(realm, value, PreferredType.String)),
             _ => "undefined",
         };
@@ -82,6 +104,8 @@ internal static class Operations
                 return new JsPrimitiveObject(realm.NumberPrototype, value);
             case JsTag.Boolean:
                 return new JsPrimitiveObject(realm.BooleanPrototype, value);
+            case JsTag.BigInt:
+                return new JsPrimitiveObject(realm.BigIntPrototype, value);
             default:
                 return new JsPrimitiveObject(realm.SymbolPrototype, value);
         }
@@ -202,6 +226,7 @@ internal static class Operations
             JsTag.Boolean => a.Number == b.Number,
             JsTag.String => StringEquals(a, b),
             JsTag.Symbol or JsTag.Object => ReferenceEquals(a.Ref, b.Ref),
+            JsTag.BigInt => a.AsBigInt == b.AsBigInt,
             _ => true,
         };
     }
@@ -232,6 +257,14 @@ internal static class Operations
                     return a.Number == ParseNumber(b);
                 case (JsTag.String, JsTag.Number):
                     return ParseNumber(a) == b.Number;
+                case (JsTag.BigInt, JsTag.Number):
+                    return JsBigInt.Compare(a.AsBigInt, b.Number) == 0;
+                case (JsTag.Number, JsTag.BigInt):
+                    return JsBigInt.Compare(b.AsBigInt, a.Number) == 0;
+                case (JsTag.BigInt, JsTag.String):
+                    return JsBigInt.Parse(b.AsStringUnchecked) is { } right && a.AsBigInt == right;
+                case (JsTag.String, JsTag.BigInt):
+                    return JsBigInt.Parse(a.AsStringUnchecked) is { } left && b.AsBigInt == left;
             }
             if (a.Tag == JsTag.Boolean)
             {
@@ -243,12 +276,12 @@ internal static class Operations
                 b = b.Number;
                 continue;
             }
-            if (a.Tag == JsTag.Object && b.Tag is JsTag.Number or JsTag.String or JsTag.Symbol)
+            if (a.Tag == JsTag.Object && b.Tag is JsTag.Number or JsTag.String or JsTag.Symbol or JsTag.BigInt)
             {
                 a = ToPrimitive(realm, a);
                 continue;
             }
-            if (b.Tag == JsTag.Object && a.Tag is JsTag.Number or JsTag.String or JsTag.Symbol)
+            if (b.Tag == JsTag.Object && a.Tag is JsTag.Number or JsTag.String or JsTag.Symbol or JsTag.BigInt)
             {
                 b = ToPrimitive(realm, b);
                 continue;
@@ -276,6 +309,8 @@ internal static class Operations
         b = SecondToPrimitive(realm, b, a);
         if (a.Tag == JsTag.String || b.Tag == JsTag.String)
             return Concat(ToStringValue(realm, a), ToStringValue(realm, b));
+        if (a.Tag == JsTag.BigInt || b.Tag == JsTag.BigInt)
+            return BigIntOperator(OpCode.Add, ToNumeric(realm, a), ToNumeric(realm, b));
         return ToNumber(realm, a) + ToNumber(realm, b);
     }
 
@@ -297,6 +332,12 @@ internal static class Operations
         Heap.Allocate(Heap.StringBytes(length));
         return string.Concat(a.AsStringUnchecked, b.AsStringUnchecked);
     }
+
+    // -x or ~x of a numeric.
+    public static JsValue Sign(JsValue numeric, bool negates) =>
+        numeric.Tag == JsTag.BigInt ? JsBigInt.From(negates ? -numeric.AsBigInt : -numeric.AsBigInt - 1)
+        : negates ? -numeric.Number
+        : ~ToInt32(numeric.Number);
 
     public static double Exponent(double x, double y)
     {
@@ -329,11 +370,25 @@ internal static class Operations
             Heap.StepText(Math.Min(px.StringLength, py.StringLength));
             return string.CompareOrdinal(px.AsStringUnchecked, py.AsStringUnchecked) < 0;
         }
+        if (px.Tag == JsTag.BigInt || py.Tag == JsTag.BigInt)
+            return Compare(px, py) is { } order ? order < 0 : null;
         double nx = ToNumber(realm, px);
         double ny = ToNumber(realm, py);
         if (double.IsNaN(nx) || double.IsNaN(ny))
             return null;
         return nx < ny;
+    }
+
+    // Orders two primitives of which at least one is a BigInt; null when one is no number.
+    private static int? Compare(JsValue a, JsValue b)
+    {
+        if (a.Tag != JsTag.BigInt)
+            return -Compare(b, a);
+        if (b.Tag == JsTag.BigInt)
+            return a.AsBigInt.CompareTo(b.AsBigInt);
+        if (b.Tag != JsTag.String)
+            return JsBigInt.Compare(a.AsBigInt, PrimitiveToNumber(b));
+        return JsBigInt.Parse(b.AsStringUnchecked) is { } value ? a.AsBigInt.CompareTo(value) : null;
     }
 
     public static string TypeOf(JsValue value) =>
@@ -344,6 +399,7 @@ internal static class Operations
             JsTag.Number => "number",
             JsTag.String => "string",
             JsTag.Symbol => "symbol",
+            JsTag.BigInt => "bigint",
             JsTag.Object => value.AsObject.IsCallable ? "function" : "object",
             _ => "undefined",
         };
@@ -379,7 +435,7 @@ internal static class Operations
         if (inherited.ObjectOrNull is not { } prototype)
             throw JsException.Type($"Function has non-object prototype '{Describe(inherited)}' in instanceof check");
         int hops = 0;
-        for (JsObject? p = obj.Prototype; p is not null; p = p.Next(ref hops))
+        for (JsObject? p = obj.PrototypeNow(); p is not null; p = p.Next(ref hops))
         {
             if (ReferenceEquals(p, prototype))
                 return true;
@@ -410,6 +466,8 @@ internal static class Operations
                 return realm.BooleanPrototype.Get(key, target);
             case JsTag.Symbol:
                 return realm.SymbolPrototype.Get(key, target);
+            case JsTag.BigInt:
+                return realm.BigIntPrototype.Get(key, target);
             default:
                 throw JsException.Type(
                     $"Cannot read properties of {(target.IsNull ? "null" : "undefined")} (reading '{KeyText(key)}')"
@@ -446,7 +504,11 @@ internal static class Operations
 
     public static JsException RefusedAssignment(JsObject obj, in PropertyKey key)
     {
+        if (obj.IsProxy)
+            return JsException.Type($"'set' on proxy: trap returned falsish for property '{KeyText(key)}'");
         string name = DescribeOwner(obj);
+        if (obj is ModuleNamespace module && module.Has(key))
+            return JsException.Type($"Cannot assign to read only property '{KeyText(key)}' of object '{name}'");
         int hops = 0;
         for (JsObject? o = obj; o is not null; o = o.Next(ref hops))
         {
@@ -467,9 +529,19 @@ internal static class Operations
     }
 
     public static JsException RefusedDeletion(JsObject obj, in PropertyKey key) =>
-        JsException.Type($"Cannot delete property '{KeyText(key)}' of {DescribeOwner(obj)}");
+        JsException.Type(
+            obj.IsProxy
+                ? $"'deleteProperty' on proxy: trap returned falsish for property '{KeyText(key)}'"
+                : $"Cannot delete property '{KeyText(key)}' of {DescribeOwner(obj)}"
+        );
 
-    private static string DescribeOwner(JsObject obj) => obj is JsArray ? "[object Array]" : Describe(obj.AsValue());
+    private static string DescribeOwner(JsObject obj) =>
+        obj switch
+        {
+            JsArray => "[object Array]",
+            ModuleNamespace => "[object Module]",
+            _ => Describe(obj.AsValue()),
+        };
 
     // LengthOfArrayLike: at most 2^53 - 1.
     public static long LengthOf(Realm realm, JsObject obj)
@@ -517,6 +589,9 @@ internal static class Operations
         int hops = 0;
         for (JsObject? o = obj; o is not null; o = o.Next(ref hops))
         {
+            // A message calls no traps.
+            if (o.IsProxy)
+                return "Object";
             if (!o.TryGetOwnProperty("constructor", out PropertyDescriptor constructor))
                 continue;
             return

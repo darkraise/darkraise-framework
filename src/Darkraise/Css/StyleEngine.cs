@@ -280,6 +280,9 @@ public sealed partial class StyleEngine : IDisposable
     // Answers whether the file of a link that preloads another kind of file can be read, null while it is not known.
     internal Func<HtmlElement, string, string?, string, bool?>? IsReadable { get; init; }
 
+    // Told of each link that asks for a module before anything needs it, with its address, whenever the rules are built.
+    internal Action<HtmlElement, string>? ModuleNamed { get; init; }
+
     // Loads a link's sheet, by its address and what that starts from, where the loader of imported sheets is not to be asked.
     internal Func<HtmlElement, string, string?, CssLoadedSheet?>? LoadLink { get; init; }
 
@@ -1181,7 +1184,7 @@ public sealed partial class StyleEngine : IDisposable
     private string DimensionHints(HtmlElement element)
     {
         string name = element.LocalName;
-        bool replaced = name is "img" or "video" or "svg" || IsInput(element, "image");
+        bool replaced = name is "img" or "video" or "svg" or "iframe" || IsInput(element, "image");
         if (!replaced && name is not ("table" or "td" or "th" or "col" or "colgroup" or "tr"))
             return "";
         string? width = Dimension(ReadAttribute(element, "width"), allowZero: replaced);
@@ -1203,7 +1206,7 @@ public sealed partial class StyleEngine : IDisposable
         return css;
     }
 
-    // HTML §15.3.4, §15.4.3: align floats an image or a table, clear puts what follows a br below the floats.
+    // HTML §15.3.4, §15.4.3: align floats an image, a frame or a table, clear puts what follows a br below the floats.
     private string FloatHints(HtmlElement element)
     {
         string name = element.LocalName;
@@ -1215,7 +1218,7 @@ public sealed partial class StyleEngine : IDisposable
                 "all" or "both" => "clear: both;",
                 _ => "",
             };
-        if (name is not ("img" or "table") && !IsInput(element, "image"))
+        if (name is not ("img" or "iframe" or "table") && !IsInput(element, "image"))
             return "";
         return ReadAttribute(element, "align")?.ToLowerInvariant() switch
         {
@@ -1470,6 +1473,8 @@ public sealed partial class StyleEngine : IDisposable
         {
             if (relations.Contains("preload"))
                 Preload(element, href, seen);
+            else if (ModuleNamed is { } named && relations.Contains("modulepreload") && MediaOf(element).Matches(_media))
+                named(element, href);
             return null;
         }
         if (relations.Contains("alternate") || element.HasAttribute("disabled"))

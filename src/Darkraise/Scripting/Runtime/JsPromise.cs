@@ -24,6 +24,9 @@ internal sealed class JsPromise : JsObject
     // Whether a reaction was ever added: a promise rejected without one is reported at the end of the checkpoint.
     public bool IsHandled { get; set; }
 
+    // The page's scripts were told that nobody handles it: they are told too when somebody does.
+    public bool IsToldRejected { get; set; }
+
     public void AddReaction(PromiseReaction reaction)
     {
         Heap.Allocate(IntPtr.Size);

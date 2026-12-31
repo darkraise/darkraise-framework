@@ -78,7 +78,7 @@ internal sealed class SettingsPage : Panel
                 "Your data",
                 Row(
                     "Browsing data",
-                    "History, cookies, recent files, closed tabs and stored page files. You will be signed out of sites.",
+                    "History, cookies and what sites stored, recent files, closed tabs and stored page files. You will be signed out of sites.",
                     clear
                 ),
                 Row(

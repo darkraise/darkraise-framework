@@ -160,4 +160,71 @@ public sealed class FindInPageTests
         page.Update();
         return page;
     }
+
+    [Fact]
+    public void A_text_is_found_in_frames_too_after_those_of_the_page_around_them()
+    {
+        var network = new FakeNetwork();
+        network.Html("https://deep.test/", "<!doctype html><p>word");
+        using NetworkPage page = network.OpenFrame(
+            "<p>Word<p style='margin-top:900px'>word</p><iframe src='https://deep.test/'></iframe>",
+            attributes: "align=right"
+        );
+        page.Run("document.body.insertAdjacentHTML('beforeend', '<div style=height:3000px></div><p>word one</p>')");
+        page.Rest();
+        WebPage frame = page.Frame();
+
+        Assert.Equal(new WebFindResult(4, 1, true), page.View.Find("word"));
+        page.Rest();
+        Assert.True(page.View.Frame!.ScrollY > 2000);
+        Assert.Equal([1, 0, 0], Chosen(page));
+
+        Assert.Equal(new WebFindResult(4, 2, true), page.View.FindNext());
+        page.Rest();
+        Assert.True(page.View.Frame!.ScrollY < 100);
+        Assert.Equal([0, 1, 0], Chosen(page));
+
+        Assert.Equal(3, page.View.FindNext().Current);
+        page.Rest();
+        Assert.InRange(frame.Frame!.ScrollY, 700, 1000);
+
+        Assert.Equal(4, page.View.FindNext().Current);
+        page.Rest();
+        Assert.Equal([0, 0, 1], Chosen(page));
+        Assert.Equal(1, page.View.FindNext().Current);
+        Assert.Equal(4, page.View.FindNext(backwards: true).Current);
+        Assert.Equal(3, page.View.FindNext(backwards: true).Current);
+
+        Assert.Equal(new WebFindResult(4, 3, true), page.View.Find("wor"));
+        Assert.Equal(new WebFindResult(1, 1, true), page.View.Find("word one"));
+
+        page.View.Find("word");
+        page.Run("f.remove()");
+        page.Rest();
+        Assert.Equal(new WebFindResult(1, 1, true), page.View.Found);
+        page.View.StopFinding();
+        Assert.Equal(new WebFindResult(0, 0, true), page.View.Found);
+
+        // How many matches each page paints as the one the user is at.
+        static int[] Chosen(NetworkPage page) =>
+            [
+                .. new[] { page.View, page.Frame(), page.Frame().FramePages[0] }.Select(shown =>
+                    shown.Frame!.Items.OfType<FillItem>().Count(fill => fill.Color == new DisplayColor(1, 0.588f, 0.196f, 1))
+                ),
+            ];
+    }
+
+    [Fact]
+    public void A_frame_that_comes_while_the_user_looks_for_a_text_is_searched_too()
+    {
+        FakeNetwork network = new FakeNetwork().Hold(FrameSites.Other);
+        using NetworkPage page = network.OpenFrame("<p>word");
+        Assert.Equal(new WebFindResult(0, 0, true), page.View.Find("word"));
+
+        network.LetGo(FrameSites.Other);
+        page.Rest();
+
+        Assert.Equal(new WebFindResult(1, 0, true), page.View.Found);
+        Assert.Equal(new WebFindResult(1, 1, true), page.View.FindNext());
+    }
 }

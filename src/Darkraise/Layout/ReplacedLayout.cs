@@ -196,8 +196,9 @@ internal static class ReplacedLayout
                 float canvasWidth = IntegerAttribute(element, "width") ?? DefaultWidth;
                 float canvasHeight = IntegerAttribute(element, "height") ?? DefaultHeight;
                 return (canvasWidth, canvasHeight, canvasWidth > 0 && canvasHeight > 0 ? canvasWidth / canvasHeight : null);
+            // A page has no ratio of its own: a frame that is given one side alone keeps the other of 300x150.
             case ReplacedKind.Embedded:
-                return (DefaultWidth, DefaultHeight, 2);
+                return (DefaultWidth, DefaultHeight, element.LocalName == "iframe" ? null : 2);
             case ReplacedKind.Audio:
                 return (300, 54, null);
             case ReplacedKind.CheckBox or ReplacedKind.Radio:

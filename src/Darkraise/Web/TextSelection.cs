@@ -43,7 +43,7 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
     // As a script sees them; null once what Ctrl+A selected is gone.
     internal (TextAnchor Anchor, TextAnchor Focus)? Ends =>
         _all is { } all
-            ? DomBindings.RootOf(all) is HtmlDocument
+            ? DomBindings.IsInPage(all)
                 ? (new TextAnchor(all, -1), new TextAnchor(all, -1, all.LastChild))
                 : null
             : _anchor is { } anchor && _focus is { } focus
@@ -199,7 +199,7 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
         Dictionary<HtmlTextNode, int> order = Order();
         if (end.Node is HtmlTextNode own)
             return order.ContainsKey(own) ? new TextPoint(own, Math.Min(end.Offset, own.Text.Length)) : null;
-        if (DomBindings.RootOf(end.Node) is not HtmlDocument)
+        if (!DomBindings.IsInPage(end.Node))
             return null;
         HtmlNode? node = end.Previous is { } previous ? Past(previous, null) : end.Node.FirstChild ?? Past(end.Node, null);
         for (; node is not null; node = node.FirstChild ?? Past(node, null))

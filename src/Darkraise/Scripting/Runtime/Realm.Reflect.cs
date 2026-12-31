@@ -47,23 +47,15 @@ internal sealed partial class Realm
             }
         );
         Add("getOwnPropertyDescriptor", 2, static (realm, _, arguments) => GetOwnPropertyDescriptor(realm, arguments));
-        Add("getPrototypeOf", 1, static (_, target, _) => target.Prototype?.AsValue() ?? JsValue.Null);
+        Add("getPrototypeOf", 1, static (_, target, _) => target.PrototypeNow()?.AsValue() ?? JsValue.Null);
         Add(
             "has",
             2,
             static (realm, target, arguments) => target.HasProperty(Operations.ToPropertyKey(realm, Argument(arguments, 1)))
         );
-        Add("isExtensible", 1, static (_, target, _) => target.Extensible);
+        Add("isExtensible", 1, static (_, target, _) => target.IsExtensibleNow());
         Add("ownKeys", 1, static (realm, target, _) => AllOwnKeys(realm, target));
-        Add(
-            "preventExtensions",
-            1,
-            static (_, target, _) =>
-            {
-                target.Extensible = false;
-                return true;
-            }
-        );
+        Add("preventExtensions", 1, static (_, target, _) => target.PreventExtensions());
         Add(
             "set",
             3,

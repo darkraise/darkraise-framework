@@ -198,6 +198,9 @@ public sealed class WebNavigationEventArgs : EventArgs
 
     /// <summary>Gets how the report names an address of another program, for which the user acted; null for any other.</summary>
     internal string? Program { get; init; }
+
+    // Another page of the window that goes there; null for the page itself.
+    internal WebPage? Window { get; init; }
 }
 
 /// <summary>The zoom levels a host steps through (Ctrl+wheel, Ctrl+= and Ctrl+-), as browsers step them.</summary>

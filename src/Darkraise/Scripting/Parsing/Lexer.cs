@@ -63,6 +63,8 @@ internal sealed class Lexer
     private int _line = 1;
     private int _lineStart;
 
+    public bool IsModule { get; init; }
+
     public Lexer(string source, CancellationToken cancellationToken)
     {
         _source = source;
@@ -263,10 +265,10 @@ internal sealed class Lexer
                     }
                 }
             }
-            // Annex B's HTML-like comments, which inline scripts still carry.
-            else if (c == '<' && Peek(1) == '!' && Peek(2) == '-' && Peek(3) == '-')
+            // Annex B's HTML-like comments, which inline scripts still carry, and no module.
+            else if (!IsModule && c == '<' && Peek(1) == '!' && Peek(2) == '-' && Peek(3) == '-')
                 SkipLineComment();
-            else if (c == '-' && Peek(1) == '-' && Peek(2) == '>' && newline)
+            else if (!IsModule && c == '-' && Peek(1) == '-' && Peek(2) == '>' && newline)
                 SkipLineComment();
             else
                 break;
@@ -467,6 +469,7 @@ internal sealed class Lexer
     {
         int start = _position;
         token.Kind = TokenKind.Number;
+        bool hasTail = false;
         char c = _source[_position];
         char next = Peek(1);
         if (c == '0' && next is 'x' or 'X' or 'o' or 'O' or 'b' or 'B')
@@ -507,15 +510,21 @@ internal sealed class Lexer
         else
         {
             bool separated = ReadDigits(10);
+            int tail = _position;
             separated |= ReadDecimalTail();
+            hasTail = _position > tail;
             token.Number = double.Parse(NumberText(start, separated), NumberStyles.Float, CultureInfo.InvariantCulture);
         }
 
         if (_position < _source.Length)
         {
             char after = _source[_position];
-            if (after == 'n')
-                throw Error("BigInt literals are not supported", start);
+            if (after == 'n' && !token.LegacyOctal && !hasTail)
+            {
+                token.BigInt = _source.Substring(start, _position - start).Replace("_", "", StringComparison.Ordinal);
+                _position++;
+                after = Peek(0);
+            }
             if (after is >= '0' and <= '9' || IsIdentifierStart(after) || after == '\\' || char.IsHighSurrogate(after))
                 throw Error("Invalid or unexpected token", start);
         }
@@ -590,7 +599,11 @@ internal sealed class Lexer
         // Past 2^53: exact in a BigInteger, then rounded to nearest, ties to even.
         var big = new BigInteger(value);
         for (; i < digits.Length; i++)
+        {
             big = big * radix + DigitValue(digits[i]);
+            if (big.GetBitLength() > 1024)
+                return double.PositiveInfinity;
+        }
         return RoundToDouble(big);
     }
 

@@ -3,6 +3,7 @@ using Darkraise.Css;
 using Darkraise.Css.Cascade;
 using Darkraise.Css.Values;
 using Darkraise.Text.Html.Core;
+using Darkraise.Web.Networking;
 
 namespace Darkraise.Web;
 
@@ -11,6 +12,9 @@ internal readonly record struct ImageChoice(string? Source, float Density = 1)
 {
     /// <summary>Gets what the source starts from: the page's base when it was chosen (<see cref="PageIdentity.BaseSource"/>).</summary>
     public string? From { get; init; }
+
+    /// <summary>Gets whose cookies go along when the server has to let the page read it; null when it is not asked.</summary>
+    public NetworkCredentials? Cors { get; init; }
 }
 
 /// <summary>

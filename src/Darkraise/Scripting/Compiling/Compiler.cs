@@ -23,6 +23,9 @@ internal sealed partial class Compiler
 
     public static ProgramCode Compile(ScriptProgram program, ScriptSource source) => new Compiler(source).CompileProgram(program);
 
+    public static ModuleCode CompileModule(ScriptProgram program, ScriptSource source) =>
+        new Compiler(source).CompileModuleBody(program);
+
     private sealed class EnvironmentInfo
     {
         public readonly List<JsValue> Initial = [];
@@ -33,6 +36,9 @@ internal sealed partial class Compiler
         Register,
         Environment,
         Global,
+
+        // Another module's binding, by its place among the module's imports.
+        Import,
     }
 
     private readonly record struct Location(LocationKind Kind, int Index, int Environment);
@@ -147,12 +153,15 @@ internal sealed partial class Compiler
     {
         _f = new FunctionBuilder(null, null, program.Strict);
         _f.CompletionRegister = _f.NewRegister();
+        var blockNames = new List<string>();
         var varNames = new List<string>();
         var lexicalNames = new List<(string, bool)>();
         foreach (Binding binding in program.Scope.Bindings)
         {
             if (binding.IsLexical)
                 lexicalNames.Add((binding.Name, binding.Kind == BindingKind.Const));
+            else if (binding.IsFromBlock)
+                blockNames.Add(binding.Name);
             else if (binding.Kind != BindingKind.Function)
                 varNames.Add(binding.Name);
         }
@@ -177,8 +186,24 @@ internal sealed partial class Compiler
         {
             Code = code,
             VarNames = varNames,
+            BlockNames = blockNames,
             Functions = functions,
             LexicalNames = lexicalNames,
+        };
+    }
+
+    // The module's function has one environment, for all the bindings that outlive its frame.
+    private Dictionary<Binding, Location>? _moduleLocations;
+
+    private ModuleCode CompileModuleBody(ScriptProgram program)
+    {
+        FunctionNode node = ((FunctionExpression)((ExpressionStatement)program.Body[0]).Expression).Function;
+        FunctionTemplate body = CompileFunction(node, "");
+        return new ModuleCode
+        {
+            Body = body,
+            Syntax = program.Module!,
+            ExportSlots = [.. program.Module!.LocalExports.Select(export => _moduleLocations![export.Local].Index)],
         };
     }
 
@@ -213,6 +238,7 @@ internal sealed partial class Compiler
             IsArrow = kind == FunctionKind.Arrow,
             IsAsync = node?.IsAsync == true,
             IsGenerator = node?.IsGenerator == true,
+            IsModule = node?.IsModule == true,
             IsConstructor = isConstructor,
             IsClassConstructor = kind is FunctionKind.ClassConstructor or FunctionKind.DerivedConstructor,
             IsDerivedConstructor = kind == FunctionKind.DerivedConstructor,
@@ -255,7 +281,9 @@ internal sealed partial class Compiler
         var captured = new List<Binding>();
         foreach (Binding binding in node.Scope.Bindings)
         {
-            if (binding.Captured)
+            if (binding.Kind == BindingKind.Import)
+                f.Locations[binding] = new Location(LocationKind.Import, binding.ImportIndex, 0);
+            else if (binding.Captured)
                 captured.Add(binding);
         }
         Binding? selfBinding = node.NameScope?.Find(node.Name!.Name);
@@ -361,6 +389,8 @@ internal sealed partial class Compiler
             Code.Emit(OpCode.CreateRest, 1, parameterCount);
             CompileBinding(node.Rest, initialize: true);
         }
+        if (node.MapsArguments)
+            MapArguments(node);
         EmitScopeEntry(node.Scope);
         if (node.BodyScope is { } body)
         {
@@ -376,8 +406,10 @@ internal sealed partial class Compiler
             }
         }
 
-        // A generator's call ends here, its parameters bound.
-        if (node.IsGenerator)
+        // A generator's call ends here, its parameters bound, and a module's, its functions made.
+        if (node.IsModule)
+            _moduleLocations = f.Locations;
+        if (node.IsGenerator || node.IsModule)
             Code.Emit(OpCode.InitialYield, 0);
         if (node.ExpressionBody is not null)
         {
@@ -403,9 +435,27 @@ internal sealed partial class Compiler
         bool isConstructor =
             !node.IsAsync
             && !node.IsGenerator
+            && !node.IsModule
             && node.Kind is FunctionKind.Normal or FunctionKind.ClassConstructor or FunctionKind.DerivedConstructor;
         Node text = @class is null ? node : @class;
         return Finish(f, name, text.Start, text.End, length, parameterCount, node.Kind, isConstructor, node);
+    }
+
+    // The last parameter of a name is the variable; those before it are only values.
+    private void MapArguments(FunctionNode node)
+    {
+        Binding arguments = node.ArgumentsBinding!;
+        var seen = new HashSet<Binding>(ReferenceEqualityComparer.Instance);
+        for (int i = node.Parameters.Count - 1; i >= 0; i--)
+        {
+            if (node.Parameters[i] is not Identifier { Binding: { } parameter } || !seen.Add(parameter))
+                continue;
+            Location place = _f.Locations[parameter];
+            if (place.Kind != LocationKind.Environment || ReferenceEquals(parameter, arguments))
+                continue;
+            EmitLoad(_f.Locations[arguments], arguments, arguments.Name);
+            Code.Emit(OpCode.MapArgument, -1, i, _environments.Count - 1 - place.Environment, place.Index);
+        }
     }
 
     // Whether an arrow function inside this one (through other arrows only) reads `this` or new.target.
@@ -521,7 +571,7 @@ internal sealed partial class Compiler
         foreach (FunctionNode function in scope.HoistedFunctions)
         {
             Code.At(function.Start);
-            EmitClosure(function, function.Name!.Name);
+            EmitClosure(function, function.Name!.Name == ModuleSyntax.DefaultBinding ? "default" : function.Name.Name);
             EmitStore(LocationOf(function.Name.Binding, function.Name.Name), initialize: true, function.Name.Binding);
         }
     }
@@ -562,6 +612,9 @@ internal sealed partial class Compiler
                 else
                     Code.Emit(OpCode.LoadEnv, 1, hops, location.Index);
                 break;
+            case LocationKind.Import:
+                Code.Emit(OpCode.LoadImport, 1, location.Index, KeyIndex(name));
+                break;
             default:
                 Code.Emit(OpCode.LoadGlobal, 1, location.Index);
                 break;
@@ -601,7 +654,7 @@ internal sealed partial class Compiler
     {
         if (!initialize && binding is not null)
         {
-            if (binding.Kind is BindingKind.Const or BindingKind.ClassName)
+            if (binding.Kind is BindingKind.Const or BindingKind.ClassName or BindingKind.Import)
             {
                 // A constant still in its dead zone throws a ReferenceError first.
                 EmitLoad(location, binding, binding.Name);

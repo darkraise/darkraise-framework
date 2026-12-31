@@ -1,10 +1,11 @@
 using Darkraise.Layout;
+using Darkraise.Text.Html.Core;
 using Darkraise.Web.Bindings;
 
 namespace Darkraise.Web;
 
 /// <summary>What a search in the page found.</summary>
-/// <param name="Count">How many matches there are, at most 10,000.</param>
+/// <param name="Count">How many matches there are, at most 10,000 in the page and in each frame.</param>
 /// <param name="Current">The match the user is at, from 1; 0 when there is none.</param>
 /// <param name="IsComplete">False when the page has more matches than were counted, or more text than was searched in time.</param>
 public readonly record struct WebFindResult(int Count, int Current, bool IsComplete);
@@ -25,12 +26,24 @@ public sealed partial class WebPage
         get
         {
             CheckAccess();
-            return _find is { } find ? new WebFindResult(find.Count, find.Current + 1, find.IsComplete) : new(0, 0, true);
+            int count = 0;
+            int current = 0;
+            bool isComplete = true;
+            foreach (FindPlace place in PlacesToFind())
+            {
+                if (place.Find is not { } find)
+                    continue;
+                if (find is { HasTurn: true, Current: >= 0 })
+                    current = count + find.Current + 1;
+                count += find.Count;
+                isComplete &= find.IsComplete;
+            }
+            return new WebFindResult(count, current, isComplete);
         }
     }
 
     /// <summary>
-    /// Finds a text in what the page shows, highlights every match from the next <see cref="Update"/> on and scrolls to the
+    /// Finds a text in what the page and its frames show, highlights every match from the next <see cref="Update"/> on and scrolls to the
     /// one that follows: the one the search before was at when it still matches, else the first in or below the view. The text
     /// can go over inline elements and line ends, not from one block into the next. The search lasts until
     /// <see cref="StopFinding"/>, also when another page is loaded.
@@ -52,15 +65,21 @@ public sealed partial class WebPage
             return Found;
         }
         TextFind? before = _find;
-        _find = new TextFind(text, matchCase);
+        _find = new TextFind(text, matchCase) { HasTurn = before?.HasTurn ?? true };
         _paintDirty = true;
         if (LayOutToFind() is not { } layout)
             return Found;
         _find.StartFrom(before);
-        SearchAgain(_find, layout);
-        if (!_find.KeptItsPlace)
-            _find.Choose(FirstInView(_find));
-        ShowMatch(_find, layout);
+        TimeSpan until = _host.Now + _options.Limits.LayoutTimeout;
+        SearchAgain(_find, layout, until);
+        List<FindPlace> places = PlacesToFind();
+        foreach (FindPlace place in places.Skip(1))
+        {
+            place.Page.TakeFind(place.Around!.Page._find);
+            place.Page.SearchToFind(until);
+        }
+        FindPlace? at = places.Find(place => place.Find is { HasTurn: true, Count: > 0, KeptItsPlace: true });
+        GoTo(places, at ?? places.Find(place => place.Find is { Count: > 0 }) ?? places[0], at is null ? FirstInView : null);
         return Found;
     }
 
@@ -72,14 +91,24 @@ public sealed partial class WebPage
     public WebFindResult FindNext(bool backwards = false)
     {
         CheckAccess();
-        if (_find is not { } find || LayOutToFind() is not { } layout)
+        if (_find is null || LayOutToFind() is null)
             return Found;
-        SearchAgain(find, layout);
-        if (find.Count == 0)
+        TimeSpan until = _host.Now + _options.Limits.LayoutTimeout;
+        List<FindPlace> places = PlacesToFind();
+        foreach (FindPlace place in places)
+            place.Page.SearchToFind(until);
+        int count = places.Sum(place => place.Find?.Count ?? 0);
+        if (count == 0)
             return Found;
-        find.Choose((find.Current + (backwards ? find.Count - 1 : 1)) % find.Count);
-        _paintDirty = true;
-        ShowMatch(find, layout);
+        int turn = Math.Max(places.FindIndex(place => place.Find is { HasTurn: true }), 0);
+        int next = (places[turn].Find?.Current ?? -1) + (backwards ? -1 : 1);
+        // Past an end of one page comes the next one that has a match.
+        while (next < 0 || next >= (places[turn].Find?.Count ?? 0))
+        {
+            turn = (turn + (backwards ? places.Count - 1 : 1)) % places.Count;
+            next = backwards ? (places[turn].Find?.Count ?? 0) - 1 : 0;
+        }
+        GoTo(places, places[turn], _ => next);
         return Found;
     }
 
@@ -89,8 +118,8 @@ public sealed partial class WebPage
     public void StopFinding()
     {
         CheckAccess();
-        _paintDirty |= _find is not null;
-        _find = null;
+        foreach (FindPlace place in PlacesToFind())
+            place.Page.TakeFind(null);
     }
 
     private DocumentLayout? LayOutToFind()
@@ -101,12 +130,10 @@ public sealed partial class WebPage
         return _layout;
     }
 
-    private void SearchAgain(TextFind find, DocumentLayout layout)
+    private void SearchAgain(TextFind find, DocumentLayout layout, TimeSpan until)
     {
-        if (find.IsOf(layout))
-            return;
-        TimeSpan until = _host.Now + _options.Limits.LayoutTimeout;
-        find.Search(layout, () => _host.Now > until);
+        if (!find.IsOf(layout))
+            find.Search(layout, () => _host.Now > until);
     }
 
     private static int FirstInView(TextFind find)
@@ -117,9 +144,83 @@ public sealed partial class WebPage
         return find.Count > 0 ? 0 : -1;
     }
 
-    private void ShowMatch(TextFind find, DocumentLayout layout)
+    // A page in which a text is looked for, and the frame of the page around it that shows it.
+    private sealed record FindPlace(WebPage Page, PageFrame? Frame, FindPlace? Around)
     {
-        if (find.Current is >= 0 and var at)
-            ScrollIntoView(layout, find.HolderOf(at), () => find.BoxOf(at), "shown", "nearest", 0, ScrollBehavior.Instant);
+        public TextFind? Find => Page._find;
+    }
+
+    // The page and those in its frames that have a box, each before its own frames, as Chrome goes through them.
+    private List<FindPlace> PlacesToFind()
+    {
+        var places = new List<FindPlace>();
+        Add(new FindPlace(this, null, null));
+        return places;
+
+        void Add(FindPlace place)
+        {
+            places.Add(place);
+            foreach (PageFrame frame in place.Page._current?.Frames ?? [])
+                if (frame is { IsGone: false, View.Box: { Width: > 0, Height: > 0 } })
+                    Add(new FindPlace(frame.Shown, frame, place));
+        }
+    }
+
+    // A frame's page looks for what the page around it does.
+    private void TakeFind(TextFind? around)
+    {
+        if (around?.Text == _find?.Text && around?.MatchCase == _find?.MatchCase)
+            return;
+        TextFind? before = _find;
+        _find = around is null ? null : new TextFind(around.Text, around.MatchCase) { HasTurn = before?.HasTurn ?? false };
+        _find?.StartFrom(before);
+        _paintDirty = true;
+    }
+
+    private void SearchToFind(TimeSpan until)
+    {
+        if (_find is { } find && LayOutToFind() is { } layout)
+            SearchAgain(find, layout, until);
+    }
+
+    // Goes to a match of one of the pages, by default the one its search kept, and shows it in all pages around it.
+    private static void GoTo(List<FindPlace> places, FindPlace to, Func<TextFind, int>? choose)
+    {
+        foreach (FindPlace place in places)
+        {
+            if (place.Find is not { } find)
+                continue;
+            find.HasTurn = place == to;
+            place.Page._paintDirty = true;
+        }
+        if (to is not { Find: { } chosen, Page._layout: { } shown })
+            return;
+        if (choose is not null)
+            chosen.Choose(choose(chosen));
+        if (chosen.Current is not (>= 0 and var at))
+            return;
+        Show(to.Page, shown, chosen.HolderOf(at), () => chosen.BoxOf(at));
+        Func<LayoutRect?> inner = () => chosen.BoxOf(at);
+        for (FindPlace? place = to; place is { Frame: { } frame, Around: { } around }; place = around)
+        {
+            if (around.Page._layout is not { } layout)
+                return;
+            Func<LayoutRect?> own = inner;
+            inner = () => InFrame(layout, frame.Element, own());
+            Show(around.Page, layout, frame.Element.ParentElement, inner);
+        }
+
+        static void Show(WebPage page, DocumentLayout layout, HtmlElement? holder, Func<LayoutRect?> box) =>
+            page.ScrollIntoView(layout, holder, box, "shown", "nearest", 0, ScrollBehavior.Instant);
+    }
+
+    // A place in a frame, in the view of the page around it; of one that a transform turns or scales the frame's own.
+    private static LayoutRect? InFrame(DocumentLayout layout, HtmlElement element, LayoutRect? inner)
+    {
+        if (layout.BorderBox(element) is not { } border || layout.BoxOf(element) is not { } box || inner is not { } rect)
+            return null;
+        return border.Width == box.Width && border.Height == box.Height
+            ? rect.Offset(border.X + box.ContentLeft, border.Y + box.ContentTop)
+            : border;
     }
 }

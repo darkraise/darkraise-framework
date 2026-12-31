@@ -45,7 +45,7 @@ internal sealed partial class Realm
             static (realm, arguments, newTarget) => NewArray(realm, arguments, newTarget)
         );
         Method(_arrayConstructor, "from", 1, ArrayFrom);
-        Method(_arrayConstructor, "isArray", 1, static (_, _, arguments) => Argument(arguments, 0).Ref is JsArray);
+        Method(_arrayConstructor, "isArray", 1, static (_, _, arguments) => IProxy.IsArray(Argument(arguments, 0).ObjectOrNull));
         Method(_arrayConstructor, "of", 0, ArrayOf);
         Accessor(_arrayConstructor, SymbolSpecies, "[Symbol.species]", static (_, self, _) => self);
 
@@ -141,7 +141,7 @@ internal sealed partial class Realm
     // caller knows are coming.
     private static JsObject ArrayLike(Realm realm, JsObject source, long length, int capacity = 0)
     {
-        if (source is JsArray)
+        if (IProxy.IsArray(source))
         {
             JsValue constructor = source.Get("constructor");
             if (constructor.ObjectOrNull is { } named)
@@ -222,8 +222,8 @@ internal sealed partial class Realm
     private static JsValue ElementAt(JsObject obj, long index)
     {
         Heap.Step();
-        return obj is JsArray array && index < uint.MaxValue && array.TryGetDense((uint)index, out JsValue value)
-            ? value
+        return obj is JsArray array && index < uint.MaxValue && array.TryGetDense((uint)index, out JsValue value) ? value
+            : obj is JsTypedArray typed ? typed.At(index)
             : obj.Get(IndexKey(index));
     }
 
@@ -233,6 +233,11 @@ internal sealed partial class Realm
         Heap.Step();
         if (obj is JsArray array && index < uint.MaxValue && array.TryGetDense((uint)index, out value))
             return true;
+        if (obj is JsTypedArray typed)
+        {
+            value = typed.At(index);
+            return index < typed.Length;
+        }
         PropertyKey key = IndexKey(index);
         bool found = obj.HasProperty(key);
         value = found ? obj.Get(key) : default;
@@ -244,6 +249,11 @@ internal sealed partial class Realm
     {
         if (obj is JsArray array && index < uint.MaxValue && array.TrySetElement((uint)index, value))
             return;
+        if (obj is JsTypedArray typed)
+        {
+            typed.SetAt(index, value);
+            return;
+        }
         SetOwn(obj, IndexKey(index), value);
     }
 
@@ -431,8 +441,8 @@ internal sealed partial class Realm
                 continue;
             if (map is not null)
                 value = map.Call(mapThis, [value, i, source.AsValue()]);
-            if (depth > 0 && value.Ref is JsArray inner)
-                next = Flatten(realm, result, inner, inner.Length, next, depth - 1, null, default);
+            if (depth > 0 && value.ObjectOrNull is { } inner && IProxy.IsArray(inner))
+                next = Flatten(realm, result, inner, Operations.LengthOf(realm, inner), next, depth - 1, null, default);
             else
                 DefineAt(result, next++, value);
         }
@@ -708,22 +718,22 @@ internal sealed partial class Realm
     {
         JsObject result = ArrayLike(realm, array, 0);
         long next = 0;
-        ConcatItem(result, array.AsValue(), ref next);
+        ConcatItem(realm, result, array.AsValue(), ref next);
         foreach (JsValue argument in arguments)
-            ConcatItem(result, argument, ref next);
+            ConcatItem(realm, result, argument, ref next);
         SetLength(result, next);
         return result.AsValue();
     }
 
-    private static void ConcatItem(JsObject result, JsValue item, ref long next)
+    private static void ConcatItem(Realm realm, JsObject result, JsValue item, ref long next)
     {
-        if (item.Ref is not JsArray array)
+        if (item.ObjectOrNull is not { } array || !IProxy.IsArray(array))
         {
             DefineAt(result, next++, item);
             return;
         }
-        uint length = array.Length;
-        for (uint i = 0; i < length; i++)
+        long length = Operations.LengthOf(realm, array);
+        for (long i = 0; i < length; i++)
         {
             if (TryElementAt(array, i, out JsValue value))
                 DefineAt(result, next + i, value);

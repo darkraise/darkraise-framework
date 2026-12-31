@@ -10,21 +10,21 @@ namespace Darkraise.Web.Bindings;
 // or XMLNS is the attribute of that prefix, as the parser writes it.
 internal sealed partial class DomBindings
 {
-    private const string HtmlNamespace = "http://www.w3.org/1999/xhtml";
+    internal const string HtmlNamespace = "http://www.w3.org/1999/xhtml";
     private const string MathMlNamespace = "http://www.w3.org/1998/Math/MathML";
-    private const string XlinkNamespace = "http://www.w3.org/1999/xlink";
+    internal const string XlinkNamespace = "http://www.w3.org/1999/xlink";
     private const string XmlNamespace = "http://www.w3.org/XML/1998/namespace";
     private const string XmlnsNamespace = "http://www.w3.org/2000/xmlns/";
 
     private static readonly SearchValues<char> NotInElementNames = SearchValues.Create(" \t\n\f\r\0/>");
 
-    private static string? NamespaceOf(HtmlElement element) =>
+    internal static string? NamespaceOf(HtmlElement element) =>
         element.Foreign is { } foreign ? foreign.Namespace
         : element.IsSvg ? SvgDocument.Namespace
         : element.IsMathMl ? MathMlNamespace
         : HtmlNamespace;
 
-    private static string LocalNameOf(HtmlElement element) =>
+    internal static string LocalNameOf(HtmlElement element) =>
         element.Foreign is { QualifiedName: var name } ? name[(name.IndexOf(':') + 1)..] : DomMarkup.NameOf(element);
 
     private static string? PrefixOf(HtmlElement element) =>

@@ -24,7 +24,23 @@ internal sealed class MemoryProfile : IProfileFolder, ISecretBox, IWebMark
         if (WriteFailure is { } failure)
             throw failure;
         Files[name] = content.ToArray();
+        _order[name] = Interlocked.Increment(ref _writes);
     }
+
+    // When each file was written, a second after the one before.
+    private readonly ConcurrentDictionary<string, int> _order = new(StringComparer.Ordinal);
+    private int _writes;
+
+    public IReadOnlyList<ProfileEntry> List(string prefix) =>
+        [
+            .. Files
+                .Where(file => file.Key.StartsWith(prefix, StringComparison.Ordinal))
+                .Select(file => new ProfileEntry(
+                    file.Key,
+                    file.Value.Length,
+                    DateTimeOffset.UnixEpoch.AddSeconds(_order.GetValueOrDefault(file.Key))
+                )),
+        ];
 
     public void SetAside(string name)
     {

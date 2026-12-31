@@ -10,6 +10,8 @@ public sealed partial class WebView
 {
     private IPageNetwork? _network;
     private IPageNetwork? _pageNetwork;
+    private WebStorage? _storage;
+    private WebStorage? _pageStorage;
 
     // The page shown, or the load under way, came by Navigate or through the history and not by Source or LoadHtml.
     private bool _isNavigated;
@@ -51,12 +53,26 @@ public sealed partial class WebView
     }
 
     /// <summary>
+    /// Gets or sets where web pages keep what their scripts give <c>localStorage</c>, used from the next load: one object for all
+    /// views of a program, made and used on their thread. Defaults to null: it lasts as long as the view's page. Another storage
+    /// begins another <see cref="History"/>.
+    /// </summary>
+    public WebStorage? Storage
+    {
+        get => _storage;
+        set => _storage = value;
+    }
+
+    /// <summary>
     /// Gets the address of the page shown, with its fragment: of the web, a <c>file:</c> address, or <c>about:blank</c> for
     /// markup; null while there is no page.
     /// </summary>
     public string? Address => _page?.Address;
 
-    /// <summary>Gets how far the load under way is; <see cref="WebLoadProgress.None"/> while nothing loads.</summary>
+    /// <summary>
+    /// Gets how far the load under way is, or the page shown while its files still arrive;
+    /// <see cref="WebLoadProgress.None"/> while nothing loads.
+    /// </summary>
     public WebLoadProgress Progress => _page?.Progress ?? WebLoadProgress.None;
 
     /// <summary>
@@ -100,7 +116,7 @@ public sealed partial class WebView
     }
 
     /// <summary>
-    /// Gets whether a load is under way. After <see cref="Navigate"/> or <see cref="Go"/> it is false when the address was a place
+    /// Gets whether a load is under way, until its page is shown (<see cref="IsComplete"/> tells of its files). After <see cref="Navigate"/> or <see cref="Go"/> it is false when the address was a place
     /// in the page shown; when it turns false without <see cref="Loaded"/>, <see cref="LoadFailed"/> or
     /// <see cref="DownloadRequested"/>, the page shown stays, as after an answer without content.
     /// </summary>
@@ -153,7 +169,8 @@ public sealed partial class WebView
 
     /// <summary>
     /// Ends the load under way, as a browser's Stop button does: the page shown before stays unless the new document has
-    /// arrived, which is then shown with the files it has.
+    /// arrived, which is then shown with the files it has. A page that is shown keeps those it has. Escape does it too for a
+    /// page whose files still arrive, when the page leaves that key.
     /// </summary>
     public void StopLoading()
     {
@@ -284,6 +301,8 @@ internal sealed class ShownPageHost(WebView view, IWebHost host) : IWebHost
     public string? ShowPrompt(string message, string defaultText) => view.IsSeen ? host.ShowPrompt(message, defaultText) : null;
 
     public bool ConfirmResend(string address) => (view.IsSeen || !view.IsLedByPage) && host.ConfirmResend(address);
+
+    public bool ConfirmLeave(string address) => !view.IsSeen || host.ConfirmLeave(address);
 
     public bool SaveFile(WebFileDownload file) => view.Offer(file) || !view.IsSeen || host.SaveFile(file);
 }

@@ -126,6 +126,18 @@ public sealed partial class ElementMemberTests
         "JSON.stringify(document.createElement('p').getBoundingClientRect())",
         "{\"x\":0,\"y\":0,\"width\":0,\"height\":0,\"top\":0,\"right\":0,\"bottom\":0,\"left\":0}"
     )]
+    [InlineData(
+        "(l => [l.crossOrigin, l.crossOrigin = 'Use-Credentials', l.crossOrigin, l.crossOrigin = 'x', l.crossOrigin, (l.crossOrigin = null, l.outerHTML)].join('|'))(document.createElement('script'))",
+        "|Use-Credentials|use-credentials|x|anonymous|<script></script>"
+    )]
+    [InlineData(
+        "(l => (l.relList.add('icon', 'x'), l.fetchPriority = 'no', l.referrerPolicy = 'no-referrer', [l.rel, l.relList.supports('icon'), l.relList === l.relList, l.fetchPriority, l.referrerPolicy, l.integrity].join('|')))(document.createElement('link'))",
+        "icon x|true|true|auto|no-referrer|"
+    )]
+    [InlineData(
+        "(a => (a.relList = 'noopener', a.rel + a.relList.supports('noopener') + a.relList.supports('icon')))(document.createElement('a'))",
+        "noopenertruefalse"
+    )]
     public void Members_answer_as_chromes_do(string source, string expected)
     {
         using Scripted.Page page = ElementPages.Open();

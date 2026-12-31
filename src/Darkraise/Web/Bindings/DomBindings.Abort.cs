@@ -77,7 +77,7 @@ internal sealed partial class DomBindings
             : Realm.NewDomException(Realm.DomExceptionPrototype, "AbortError", "signal is aborted without reason");
 
     // The signal and those made from it are aborted before any listener of theirs runs.
-    private void Abort(DomAbortSignal signal, JsValue reason)
+    internal void Abort(DomAbortSignal signal, JsValue reason)
     {
         if (signal.IsAborted)
             return;
@@ -94,6 +94,7 @@ internal sealed partial class DomBindings
         signal.Dependents.Clear();
         foreach (DomAbortSignal one in aborted)
         {
+            one.RunSteps();
             one.RemoveListeners();
             Dispatch(Make(EventInterface.Event, "abort", bubbles: false, cancelable: false), null, one);
         }
@@ -151,11 +152,16 @@ internal sealed partial class DomBindings
                         )
                 );
             });
+        return Following(sources).AsValue();
+    }
+
+    private DomAbortSignal Following(List<DomAbortSignal> sources)
+    {
         var any = new DomAbortSignal(_signalPrototype) { Sources = [] };
         if (sources.Find(source => source.IsAborted) is { } aborted)
         {
             any.Abort(aborted.Reason);
-            return any.AsValue();
+            return any;
         }
         // It follows the sources of a signal that is itself made from others, so that one abort reaches all at once.
         foreach (DomAbortSignal source in sources.SelectMany(source => source.Sources ?? [source]).Distinct())
@@ -165,7 +171,7 @@ internal sealed partial class DomBindings
             any.Sources.Add(source);
             source.Dependents.Add(any);
         }
-        return any.AsValue();
+        return any;
     }
 }
 
@@ -173,6 +179,9 @@ internal sealed partial class DomBindings
 internal sealed class DomAbortSignal(JsObject prototype) : ListenerTarget(prototype)
 {
     private List<(EventListeners Of, EventListener Listener)> _removed = [];
+
+    // What the page itself does when it is aborted (its abort algorithms), in order.
+    private readonly LinkedList<Action> _steps = new();
 
     public bool IsAborted { get; private set; }
 
@@ -184,6 +193,28 @@ internal sealed class DomAbortSignal(JsObject prototype) : ListenerTarget(protot
     public List<DomAbortSignal>? Sources { get; init; }
 
     public void Abort(JsValue reason) => (IsAborted, Reason) = (true, reason);
+
+    /// <summary>Takes a step when it is aborted, before its listeners hear of it, unless <see cref="Leave"/> comes first.</summary>
+    public LinkedListNode<Action> Follow(Action step)
+    {
+        Heap.Allocate(Heap.ObjectBytes);
+        return _steps.AddLast(step);
+    }
+
+    public void Leave(LinkedListNode<Action> step)
+    {
+        if (step.List == _steps)
+            _steps.Remove(step);
+    }
+
+    public void RunSteps()
+    {
+        while (_steps.First is { } step)
+        {
+            _steps.Remove(step);
+            step.Value();
+        }
+    }
 
     public void Removes(EventListeners listeners, EventListener listener)
     {
@@ -213,6 +244,7 @@ internal sealed class DomAbortSignal(JsObject prototype) : ListenerTarget(protot
     {
         base.Trace(tracer);
         tracer.Visit(Reason);
+        tracer.Add((long)_steps.Count * Heap.ObjectBytes);
         // What the listeners are on may be held by nothing else, and one that is gone keeps its callback until it is let go.
         foreach ((EventListeners listeners, EventListener listener) in _removed)
         {

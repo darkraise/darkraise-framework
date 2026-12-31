@@ -67,6 +67,9 @@ internal class JsObject : HeapItem
         }
     } = true;
 
+    // Answers by traps: whoever reads a property of its own or walks the prototype chain has to ask it.
+    protected internal bool IsProxy { get; protected init; }
+
     // Object.prototype's prototype cannot be set.
     public bool HasFixedPrototype { get; init; }
 
@@ -259,7 +262,17 @@ internal class JsObject : HeapItem
     // creation order.
     public virtual void CollectOwnKeys(List<PropertyKey> keys) => OrderKeys(keys, [], null);
 
-    public bool SetPrototype(JsObject? prototype)
+    public virtual JsObject? PrototypeNow() => Prototype;
+
+    public virtual bool IsExtensibleNow() => Extensible;
+
+    public virtual bool PreventExtensions()
+    {
+        Extensible = false;
+        return true;
+    }
+
+    public virtual bool SetPrototype(JsObject? prototype)
     {
         if (ReferenceEquals(prototype, Prototype))
             return true;
@@ -270,6 +283,8 @@ internal class JsObject : HeapItem
         {
             if (ReferenceEquals(p, this))
                 return false;
+            if (p.IsProxy)
+                break;
         }
         // Its layout is one of the old prototype's objects.
         LeaveLayout();
@@ -353,7 +368,7 @@ internal class JsObject : HeapItem
     {
         if (++hops > 32)
             Heap.Step();
-        return Prototype;
+        return IsProxy ? PrototypeNow() : Prototype;
     }
 
     // Whether the property map alone says what own properties the object has. Any class not named here has the last word on
@@ -513,6 +528,8 @@ internal class JsObject : HeapItem
         int hops = 0;
         for (JsObject? o = this; o is not null; o = o.Next(ref hops))
         {
+            if (o.IsProxy)
+                return ((IProxy)o).Traps.Get(key, receiver);
             if (!o.TryGetOwnProperty(key, out PropertyDescriptor descriptor))
                 continue;
             if (!descriptor.IsAccessor)
@@ -529,6 +546,11 @@ internal class JsObject : HeapItem
         int hops = 0;
         for (JsObject? o = this; o is not null; o = o.Next(ref hops))
         {
+            // It refuses every assignment, whatever its binding holds.
+            if (o is ModuleNamespace)
+                return false;
+            if (o.IsProxy)
+                return ((IProxy)o).Traps.Set(key, value, receiver);
             if (!o.TryGetOwnProperty(key, out PropertyDescriptor descriptor))
                 continue;
             if (descriptor.IsAccessor)
@@ -561,7 +583,10 @@ internal class JsObject : HeapItem
         int hops = 0;
         for (JsObject? o = this; o is not null; o = o.Next(ref hops))
         {
-            if (o.TryGetOwnProperty(key, out _))
+            if (o.IsProxy)
+                return ((IProxy)o).Traps.Has(key);
+            // An export has a name before it has a value.
+            if (o is ModuleNamespace module ? module.Has(key) : o.TryGetOwnProperty(key, out _))
                 return true;
         }
         return false;
@@ -641,6 +666,15 @@ internal class JsObject : HeapItem
         return flags;
     }
 
+    // Whether a property could be defined so where one like that is (IsCompatiblePropertyDescriptor).
+    public static bool IsCompatible(in PropertyDescriptor own, in PropertyDescriptor descriptor)
+    {
+        var slot = new PropertyMap.Slot { Flags = own.Flags, Value = own.Value };
+        if (own.IsAccessor)
+            (slot.Getter, slot.Setter) = (own.Getter, own.Setter);
+        return Apply(ref slot, descriptor);
+    }
+
     // The existing-property half of ValidateAndApplyPropertyDescriptor.
     protected static bool Apply(ref PropertyMap.Slot slot, in PropertyDescriptor descriptor)
     {
@@ -702,12 +736,6 @@ internal class JsObject : HeapItem
                 : slot.Flags & ~PropertyFlags.Configurable;
         return true;
     }
-}
-
-/// <summary>An <c>arguments</c> object: ordinary, with its own tag. It is unmapped: assigning to it changes no parameter.</summary>
-internal sealed class JsArguments(JsObject prototype) : JsObject(prototype)
-{
-    public override string Class => "Arguments";
 }
 
 /// <summary>An error object, with the place in the source where it was made, for the report of an uncaught error.</summary>

@@ -21,8 +21,6 @@ internal sealed class ProfileFile<T>(
 )
     where T : class
 {
-    private static readonly TimeSpan LockWait = TimeSpan.FromSeconds(3);
-
     private readonly Lock _gate = new();
     private readonly T _empty = empty;
 
@@ -72,7 +70,7 @@ internal sealed class ProfileFile<T>(
             {
                 try
                 {
-                    using (Lock())
+                    using (ProfileLock.Take(folder))
                         folder.Delete(name);
                 }
                 catch
@@ -100,7 +98,7 @@ internal sealed class ProfileFile<T>(
 
     private void Write()
     {
-        using (Lock())
+        using (ProfileLock.Take(folder))
         {
             T data = Current();
             List<Func<T, T>> changes;
@@ -127,18 +125,5 @@ internal sealed class ProfileFile<T>(
             return data;
         folder.SetAside(name);
         return _known;
-    }
-
-    private IDisposable Lock()
-    {
-        long start = Environment.TickCount64;
-        while (true)
-        {
-            if (folder.TryLock("profile") is { } hold)
-                return hold;
-            if (Environment.TickCount64 - start > LockWait.TotalMilliseconds)
-                throw new IOException("Another browser keeps the profile locked.");
-            Thread.Sleep(15);
-        }
     }
 }

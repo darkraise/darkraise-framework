@@ -37,6 +37,9 @@ internal sealed record PageFile
     /// <summary>Gets what the server says that those who the file leads to may be told of it.</summary>
     public ReferrerPolicy ReferrerPolicy { get; init; }
 
+    /// <summary>Gets whether it is another origin's, whose server was not asked whether the page may know what it holds.</summary>
+    public bool IsOpaque { get; init; }
+
     public bool IsWeb => Status != 0;
 
     public static PageFile Of(string location, ResourceLoadResult? read) =>
@@ -104,11 +107,28 @@ internal sealed record PageFile
                 : null
         );
 
+    /// <summary>Gets why a file is no module, or null: its type has to say that it is one (HTML §8.1.4.2).</summary>
+    public string? RefusalAsModule(bool isJson) =>
+        Reason
+        ?? StatusRefusal
+        ?? (
+            MediaType is not null && (isJson ? MediaTypes.IsJson(MediaType) : MediaTypes.IsScript(MediaType))
+                ? null
+                : WrongType(isJson ? "JSON file" : "script")
+        );
+
     /// <summary>Gets what the server says of a file it did not give, or null. A picture is shown whatever the status is.</summary>
     public string? StatusRefusal =>
         !IsWeb || Status is >= 200 and < 300 ? null
         : StatusText.Length > 0 ? $"The server answered {Status} ({RuntimeIssues.Cut(StatusText)})."
         : $"The server answered {Status}.";
+
+    /// <summary>Gets why a file is not the one that an element's <c>integrity</c> names, or null.</summary>
+    public string? RefusalByIntegrity(string? integrity) =>
+        Reason is not null || integrity is null || !SubresourceIntegrity.HasHash(integrity) ? null
+        : IsOpaque ? "It has an integrity value that another origin's file cannot be compared with: crossorigin is missing."
+        : SubresourceIntegrity.Matches(integrity, Content.Span) ? null
+        : "It is not the file that the page expects: its integrity value differs.";
 
     private string WrongType(string what) =>
         MediaType is null
@@ -191,6 +211,9 @@ internal static class MediaTypes
     };
 
     public static bool IsScript(string type) => Scripts.Contains(type);
+
+    public static bool IsJson(string type) =>
+        type is "application/json" or "text/json" || type.EndsWith("+json", StringComparison.Ordinal);
 
     public static bool IsShownImage(string type) => Images.Contains(type);
 

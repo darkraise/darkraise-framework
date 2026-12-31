@@ -63,7 +63,7 @@ internal sealed partial class Interpreter
         return double.NaN;
     }
 
-    private void SetOther(in JsValue value)
+    internal void SetOther(in JsValue value)
     {
         _other = value;
         _hasOther = true;

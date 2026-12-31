@@ -140,6 +140,19 @@ public sealed class ManualWebHost : IWebHost
         return AllowsResend;
     }
 
+    /// <summary>Gets or sets whether a page that wants to keep the user is left. Defaults to true.</summary>
+    public bool AllowsLeaving { get; set; } = true;
+
+    /// <summary>Gets how often the user was asked whether to leave a page.</summary>
+    public int LeavingQuestions { get; private set; }
+
+    /// <inheritdoc/>
+    public bool ConfirmLeave(string address)
+    {
+        LeavingQuestions++;
+        return AllowsLeaving;
+    }
+
     /// <summary>Fills bytes with 0, 1, 2 and so on, going on from the call before, so that a test knows them.</summary>
     /// <param name="bytes">The bytes to fill.</param>
     public void FillRandom(Span<byte> bytes)

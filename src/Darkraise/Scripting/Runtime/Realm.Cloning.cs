@@ -11,6 +11,11 @@ internal sealed class ClonedData
     {
         public required NodeKind Kind { get; init; }
 
+        // The bytes of a buffer; for a view its class's name is the text, and its buffer the one item.
+        public byte[] Data { get; init; } = [];
+
+        public (int Offset, int Length) Part { get; init; }
+
         // The value of a wrapper, a date's time, an array's length, a pattern's source or an error's message, if it has one.
         public JsValue Value { get; set; } = JsValue.Undefined;
 
@@ -35,6 +40,11 @@ internal sealed class ClonedData
         Date,
         Pattern,
         Error,
+        Buffer,
+        View,
+
+        // An object that goes along with the data and is not copied: the value is its place among those.
+        Given,
     }
 
     internal Slot Root { get; init; }
@@ -53,18 +63,22 @@ internal sealed partial class Realm
     // `refusal` stands before the message of a value that cannot be cloned.
     public JsValue StructuredClone(JsValue value, string refusal) => FromData(ToData(value, refusal));
 
-    /// <summary>Copies a value out of the realm; one that cannot be cloned is a DataCloneError.</summary>
-    public ClonedData ToData(JsValue value, string refusal)
+    /// <summary>
+    /// Copies a value out of the realm; one that cannot be cloned is a DataCloneError. The objects given stand in the copy
+    /// for those that <see cref="FromData"/> has in their places.
+    /// </summary>
+    public ClonedData ToData(JsValue value, string refusal, IReadOnlyList<JsObject>? given = null)
     {
-        var writer = new CloneWriter(this, refusal);
+        var writer = new CloneWriter(this, refusal, given ?? []);
         ClonedData.Slot root = writer.Write(value);
         return new ClonedData { Root = root, Bytes = writer.Bytes };
     }
 
     /// <summary>Makes this realm's own values of a copy.</summary>
-    public JsValue FromData(ClonedData data) => new CloneReader(this).Read(data.Root);
+    public JsValue FromData(ClonedData data, IReadOnlyList<JsObject>? given = null) =>
+        new CloneReader(this, given ?? []).Read(data.Root);
 
-    private sealed class CloneWriter(Realm realm, string refusal)
+    private sealed class CloneWriter(Realm realm, string refusal, IReadOnlyList<JsObject> given)
     {
         private readonly Dictionary<JsObject, ClonedData.Node> _nodes = new(ReferenceEqualityComparer.Instance);
         private int _depth;
@@ -79,6 +93,8 @@ internal sealed partial class Realm
             {
                 if (value.IsString)
                     Count(Heap.StringBytes(value.StringLength));
+                else if (value.Ref is JsBigInt big)
+                    Count(big.Bytes);
                 return new ClonedData.Slot(value, null);
             }
             if (_nodes.TryGetValue(source, out ClonedData.Node? known))
@@ -154,9 +170,29 @@ internal sealed partial class Realm
                             Text = regExp.Flags,
                         }
                     );
+                case JsArrayBuffer buffer:
+                    Count(Heap.HeaderBytes + buffer.Data.Length);
+                    return Known(source, new ClonedData.Node { Kind = ClonedData.NodeKind.Buffer, Data = [.. buffer.Data] });
+                case JsBufferView view:
+                {
+                    ClonedData.Node node = Known(
+                        source,
+                        new ClonedData.Node
+                        {
+                            Kind = ClonedData.NodeKind.View,
+                            Text = view.Class,
+                            Part = (view.Offset, (view as JsTypedArray)?.Length ?? view.ByteLength),
+                        }
+                    );
+                    Add(node, default, Write(view.Buffer.AsValue()));
+                    return node;
+                }
                 case JsFunction:
                     throw realm.DataCloneError($"{refusal}{FunctionText(source.AsValue())} could not be cloned.");
             }
+            for (int i = 0; i < given.Count; i++)
+                if (ReferenceEquals(given[i], source))
+                    return Known(source, new ClonedData.Node { Kind = ClonedData.NodeKind.Given, Value = i });
             if (source.GetType() != typeof(JsObject))
                 throw realm.DataCloneError($"{refusal}{Operations.Describe(source.AsValue())} could not be cloned.");
             ClonedData.Node plain = Known(source, new ClonedData.Node { Kind = ClonedData.NodeKind.Plain });
@@ -214,7 +250,7 @@ internal sealed partial class Realm
         }
     }
 
-    private sealed class CloneReader(Realm realm)
+    private sealed class CloneReader(Realm realm, IReadOnlyList<JsObject> given)
     {
         private readonly Dictionary<ClonedData.Node, JsObject> _made = new(ReferenceEqualityComparer.Instance);
 
@@ -227,6 +263,8 @@ internal sealed partial class Realm
             Interpreter.EnsureStack();
             Heap.Step();
             JsObject made = _made[node] = Make(node);
+            if (node.Kind == ClonedData.NodeKind.View)
+                return made.AsValue();
             foreach ((ClonedData.Slot key, ClonedData.Slot value) in node.Items)
                 if (made is JsMap map)
                     map.Table.Set(Read(key), Read(value));
@@ -261,6 +299,26 @@ internal sealed partial class Realm
                     if (node.Value.IsString)
                         error.Add("message", node.Value, PropertyFlags.Hidden);
                     return error;
+                case ClonedData.NodeKind.Buffer:
+                    Heap.Allocate(Heap.HeaderBytes + node.Data.Length);
+                    return realm.NewBuffer([.. node.Data]);
+                case ClonedData.NodeKind.View:
+                {
+                    var buffer = (JsArrayBuffer)Read(node.Items[0].Value).AsObject;
+                    int kind = Array.FindIndex(Kinds, kind => JsTypedArray.NameOf(kind) == node.Text);
+                    return kind < 0
+                        ? new JsDataView(realm._dataViewPrototype!, buffer, node.Part.Offset, node.Part.Length)
+                        : new JsTypedArray(
+                            realm,
+                            realm._typedPrototypes[kind],
+                            Kinds[kind],
+                            buffer,
+                            node.Part.Offset,
+                            node.Part.Length
+                        );
+                }
+                case ClonedData.NodeKind.Given:
+                    return given[(int)node.Value.Number];
                 default:
                     return new JsObject(realm.ObjectPrototype);
             }

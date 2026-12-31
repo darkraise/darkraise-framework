@@ -21,7 +21,7 @@ internal readonly record struct TextAnchor(HtmlNode Node, int Offset, HtmlNode? 
 
     // A node left a parent, where it stood after a sibling, or first.
     internal TextAnchor AfterRemoval(HtmlNode parent, HtmlNode? previous) =>
-        DomBindings.RootOf(Node) is not HtmlDocument ? new TextAnchor(parent, -1, previous)
+        !DomBindings.IsInPage(Node) ? new TextAnchor(parent, -1, previous)
         : Previous is not null && !ReferenceEquals(Previous.ParentNode, Node) ? this with { Previous = previous }
         : this;
 }

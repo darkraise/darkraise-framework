@@ -29,6 +29,7 @@ internal sealed partial class Realm
         NumberPrototype = new JsPrimitiveObject(ObjectPrototype, 0);
         BooleanPrototype = new JsPrimitiveObject(ObjectPrototype, false);
         SymbolPrototype = new JsObject(ObjectPrototype);
+        BigIntPrototype = new JsObject(ObjectPrototype);
         IteratorPrototype = new JsObject(ObjectPrototype);
         ArrayIteratorPrototype = new JsObject(IteratorPrototype);
         StringIteratorPrototype = new JsObject(IteratorPrototype);
@@ -67,6 +68,8 @@ internal sealed partial class Realm
 
     public JsObject SymbolPrototype { get; }
 
+    public JsObject BigIntPrototype { get; }
+
     public JsObject GlobalObject { get; }
 
     // What the program the engine runs in keeps here (a page's bindings), and how the heap walk reaches the script
@@ -104,6 +107,7 @@ internal sealed partial class Realm
         tracer.Visit(NumberPrototype);
         tracer.Visit(BooleanPrototype);
         tracer.Visit(SymbolPrototype);
+        tracer.Visit(BigIntPrototype);
         tracer.Visit(IteratorPrototype);
         tracer.Visit(ArrayIteratorPrototype);
         tracer.Visit(StringIteratorPrototype);
@@ -120,6 +124,7 @@ internal sealed partial class Realm
         TraceRegistry(tracer);
         TraceCollections(tracer);
         TracePromises(tracer);
+        Modules?.Trace(tracer);
         TraceRegExps(tracer);
         tracer.Visit(_datePrototype);
         TraceIntl(tracer);
@@ -183,7 +188,7 @@ internal sealed partial class Realm
             else
                 GlobalObject.Set(name, function.AsValue(), GlobalObject.AsValue());
         }
-        foreach (string name in program.VarNames)
+        foreach (string name in program.VarNames.Concat(program.BlockNames.Where(name => !_lexicals.ContainsKey(name))))
         {
             if (!GlobalObject.HasOwnProperty(name))
             {
@@ -276,6 +281,12 @@ internal sealed partial class Realm
             throw JsException.Type($"Cannot assign to read only property '{name}' of object '#<Object>'");
     }
 
+    public void SetGlobalVar(string name, JsValue value)
+    {
+        if (!_lexicals.ContainsKey(name))
+            GlobalObject.Set(name, value, GlobalObject.AsValue());
+    }
+
     public void InitializeGlobalLexical(string name, JsValue value) => _lexicals[name].Value = value;
 
     public bool DeleteGlobal(string name) => !_lexicals.ContainsKey(name) && GlobalObject.Delete(name);
@@ -303,8 +314,14 @@ internal sealed partial class Realm
         );
 
     // What a built-in constructor's object inherits from: the prototype of new.target, so a class can extend it.
-    public static JsObject PrototypeFor(JsObject? newTarget, JsObject fallback) =>
-        newTarget?.GetAt(ScriptFunction.PrototypeIndex, "prototype").ObjectOrNull ?? fallback;
+    public static JsObject PrototypeFor(JsObject? newTarget, JsObject fallback)
+    {
+        if (newTarget?.GetAt(ScriptFunction.PrototypeIndex, "prototype").ObjectOrNull is { } prototype)
+            return prototype;
+        // Its realm is asked for, which a revoked proxy has none of.
+        (newTarget as IProxy)?.Traps.Target("construct");
+        return fallback;
+    }
 }
 
 /// <summary>A global <c>let</c>, <c>const</c> or class: it is never removed.</summary>

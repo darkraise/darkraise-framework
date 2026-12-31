@@ -10,9 +10,10 @@ using Darkraise.Web.Networking;
 
 namespace Darkraise.Web;
 
-// The page's scripts (D11): classic scripts and inline modules found in the document, local files read with the sheets,
-// run in document order once the load completes (deferred and async ones and modules after the others), and the timers, events and animation frames
-// they leave, run by Update, in the share of the time they may take (D10).
+// The page's scripts (D11): classic scripts and modules (WebPage.Modules.cs) found in the document, local files read with the
+// sheets, run in document order once the load completes (deferred and async ones and modules after the others), or while the files of
+// a page that appears early arrive (WebPage.DocumentScripts.cs), and the timers, events and animation frames they leave, run
+// by Update, in the share of the time they may take (D10).
 public sealed partial class WebPage
 {
     /// <summary>
@@ -27,13 +28,19 @@ public sealed partial class WebPage
         get
         {
             CheckAccess();
-            TimeSpan? next = _refresh?.At;
+            TimeSpan? next = WakeOfFrames(_refresh?.At);
+            if (_loading?.ShowBy is { } shownBy && !(next <= shownBy))
+                next = shownBy;
+            if (_current is { HasEnded: false } arriving && IsAllThere(arriving))
+                return _host.Now;
             if (_progressDue is { } told && !(next <= told))
                 next = told;
             if (_layoutStopped is not null)
                 return _stoppedUnpainted ? _host.Now : next;
             if (IsGliding)
                 return _host.Now;
+            if (_current is not null && _imagesDue is { } images && !(next <= images))
+                next = images;
             if (_current?.Scripting?.Dom.NextWake is { } scripts && !(next <= scripts))
                 next = scripts;
             if (DueOf(_current?.Styles.Motion) is { } motion && !(next <= motion))
@@ -46,16 +53,13 @@ public sealed partial class WebPage
     internal DomBindings? Dom => _current?.Scripting?.Dom;
 
     // A script of the document: its element, where its text starts and, for a file, the file.
-    private sealed class PageScript(HtmlElement element, bool deferred, WebReference? file)
+    private sealed partial class PageScript(HtmlElement element, bool deferred, WebReference? file)
     {
         public HtmlElement Element { get; } = element;
 
         public bool Deferred { get; } = deferred;
 
         public WebReference? File { get; } = file;
-
-        // An inline module, which waits for the whole document as a deferred script does.
-        public bool IsModule { get; init; }
 
         // A file's text once read, null when it could not be; an inserted module's, as it was then.
         public string? Text { get; set; }
@@ -68,12 +72,30 @@ public sealed partial class WebPage
         // Where that was read from, after the redirects.
         public string? Answered { get; set; }
 
-        // An inserted script of the web runs as soon as it is read, before those that a script put there earlier.
+        // The hashes that its element gave when it was asked for.
+        public string? Integrity { get; set; }
+
+        // Its server lets the page read it.
+        public bool IsReadable { get; set; }
+
+        // A script of the web runs as soon as it is read: one with async, and an inserted one before those that a script put
+        // there earlier.
         public bool IsAsync { get; init; }
+
+        // Its place among the markup's links, styles and scripts.
+        public int Order { get; init; }
+
+        // A long one is read into code off the owner thread.
+        public bool IsCompiling { get; set; }
+
+        public ScriptCode? Code { get; set; }
+
+        public bool IsReady => (File is null && !IsModule || IsRead) && !IsCompiling;
     }
 
-    private static void ScanScript(Load load, HtmlElement script, HtmlSourcePosition location, bool runs)
+    private static void ScanScript(Load load, HtmlElement script, HtmlSourcePosition location, bool runs, int? order = null)
     {
+        int place = order ?? load.OrderOf(script);
         string type = (script.GetAttributeValue("type") ?? "").Trim();
         if (!ReportClassification.ScriptTypes.Contains(type))
             return;
@@ -82,38 +104,64 @@ public sealed partial class WebPage
             load.Add(location, PageIssueSeverity.NotShown, PageIssueKind.Script, ReportClassification.ScriptNotRun);
             return;
         }
+        bool isAsync = script.HasAttribute("async");
         if (type.Equals("module", StringComparison.OrdinalIgnoreCase))
         {
-            // A browser loads no module file of a page opened from a file either.
-            if (script.HasAttribute("src"))
-                load.Add(location, PageIssueSeverity.NotShown, PageIssueKind.Script, ReportClassification.ModuleNotRun);
-            else
-                load.Scripts.Add(new PageScript(script, deferred: true, null) { IsModule = true });
+            load.Scripts.Add(
+                new PageScript(script, deferred: true, null)
+                {
+                    IsModule = true,
+                    IsAsync = isAsync,
+                    Order = place,
+                }
+            );
+            return;
+        }
+        if (type.Equals("importmap", StringComparison.OrdinalIgnoreCase))
+        {
+            load.Scripts.Add(new PageScript(script, deferred: false, null) { IsImportMap = true, Order = place });
             return;
         }
         if (script.HasAttribute("nomodule"))
             return;
         if (script.GetAttributeValue("src") is not { } src)
         {
-            load.Scripts.Add(new PageScript(script, deferred: false, null));
+            load.Scripts.Add(new PageScript(script, deferred: false, null) { Order = place });
             return;
         }
+        // On a page that has all its files async runs as defer (D11).
+        bool deferred = script.HasAttribute("defer") || isAsync;
         WebReference resolved = load.Identity.Resolve(src);
         if (!resolved.IsLoadable)
         {
             (PageIssueKind kind, string message) = ReportClassification.Unloaded("script", src, resolved, null);
             load.Add(location, PageIssueSeverity.NotShown, kind, message);
+            // Its element hears of it in its turn.
+            if (load.IsEarly)
+                load.Scripts.Add(
+                    new PageScript(script, deferred, resolved)
+                    {
+                        IsRead = true,
+                        IsAsync = isAsync,
+                        Order = place,
+                    }
+                );
             return;
         }
-        // async runs as defer (D11).
-        bool deferred = script.HasAttribute("defer") || script.HasAttribute("async");
-        load.Scripts.Add(new PageScript(script, deferred, resolved));
+        load.Scripts.Add(new PageScript(script, deferred, resolved) { IsAsync = isAsync, Order = place });
     }
 
-    // Reads the scripts' files in the background; the load completes once they are read.
+    // Reads the scripts' files in the background; the load completes once they are read, or before when it appears early.
     private void LoadScripts(Load load)
     {
-        List<PageScript> files = [.. load.Scripts.Where(script => script.File is not null)];
+        if (load.IsEarly)
+        {
+            foreach (PageScript script in load.Scripts)
+                if (script is { File: null, IsModule: false, IsImportMap: false })
+                    Compile(load, script, script.Element.InnerText);
+            AskForModules(load);
+        }
+        List<PageScript> files = [.. load.Scripts.Where(script => script is { File: not null, IsRead: false })];
         if (files.Count == 0)
         {
             load.ScriptsRead = true;
@@ -126,7 +174,7 @@ public sealed partial class WebPage
                 script,
                 file =>
                 {
-                    if (file.RefusalAsScript is { } reason)
+                    if (RefusalOf(script, file) is { } reason)
                     {
                         (PageIssueKind kind, string message) = ReportClassification.Unloaded(
                             "script",
@@ -149,10 +197,13 @@ public sealed partial class WebPage
     private void ReadScript(Load load, PageScript script, Action<PageFile> done)
     {
         Encoding encoding = PageText.EncodingOf(script.Element.GetAttributeValue("charset")) ?? load.Document.Encoding;
+        script.Integrity = script.Element.GetAttributeValue("integrity");
+        CorsFetch? cors = CorsOf(load, script.Element, script.File!.Value.Location);
+        script.IsReadable = cors is not null;
         load.Files.Read(
             script.File!.Value,
             NetworkDestination.Script,
-            file => (File: file, Text: file.RefusalAsScript is null ? file.Text(encoding) : null),
+            file => (File: file, Text: RefusalOf(script, file) is null ? file.Text(encoding) : null),
             read =>
             {
                 if (!Continue(load))
@@ -160,26 +211,47 @@ public sealed partial class WebPage
                 script.Text = read.Text;
                 script.IsRead = true;
                 script.Answered = read.File.Location;
+                if (script.Text is { } text)
+                    Compile(load, script, text);
                 done(read.File);
             },
-            ReferrerPolicies.OfElement(script.Element)
+            ReferrerPolicies.OfElement(script.Element),
+            cors: cors
         );
     }
+
+    private static string? RefusalOf(PageScript script, PageFile file) =>
+        file.RefusalAsScript ?? file.RefusalByIntegrity(script.Integrity);
 
     // Runs the document's scripts, the classic ones in order and then the deferred ones, each followed by its
     // microtask checkpoint.
     private void RunScripts(Load load)
     {
-        if (!_options.RunsScripts || load.Scripts.Count == 0 && !load.HasHandlers && !_options.KeepsScriptEngine)
+        if (!RunsScriptsOf(load) || load.Scripts.Count == 0 && !load.HasHandlers && !_options.KeepsScriptEngine)
             return;
         var scripting = new PageScripting(this, load);
         load.Scripting = scripting;
         scripting.Dom.DetailsMade(load.Document);
-        foreach (PageScript script in load.Scripts.Where(script => !script.Deferred))
-            scripting.Run(script);
-        scripting.Dom.ReadyState = "interactive";
+        if (load.IsEarly)
+        {
+            scripting.Begin();
+            return;
+        }
+        scripting.PreloadNamed();
+        foreach (PageScript script in load.Scripts.Where(script => !script.Deferred || script.IsModule))
+            if (!scripting.Prepare(script))
+                scripting.RunWriting(script);
+        scripting.Dom.SetReady("interactive");
+        if (load.Scripts.Exists(script => !script.IsReady && script.IsModule))
+        {
+            scripting.RunWhenReady([.. load.Scripts.Where(script => script.Deferred)]);
+            return;
+        }
         foreach (PageScript script in load.Scripts.Where(script => script.Deferred))
-            scripting.Run(script);
+            if (script.IsModule)
+                scripting.RunAndTell(script);
+            else
+                scripting.Run(script);
         scripting.Loaded();
     }
 
@@ -194,11 +266,13 @@ public sealed partial class WebPage
     private bool LayOut(Load page)
     {
         SettleRadios();
+        TakeImages();
         if (_layoutStopped is not null || !IsLayoutStale(page))
             return false;
         // Scripts ask for it from inside their own calls.
         if (IsBusy && !NativeStack.Has(LayoutStack))
             throw JsException.Range("Maximum call stack size exceeded");
+        (HtmlElement, float)? anchor = FindAnchor(page);
         TimeSpan start = _host.Now;
         StyleImpact made = StyleImpact.None;
         if (!Bounded(page, start, () => made = Refresh(page)))
@@ -210,7 +284,9 @@ public sealed partial class WebPage
         }
         TimeSpan end = _host.Now;
         TimeSpan spent = end - start;
+        _lastLayout = (end, spent);
         Settle(page, made);
+        KeepAnchor(anchor);
         if (spent > _options.Limits.LayoutTimeout)
         {
             Stop(page, spent);
@@ -254,7 +330,7 @@ public sealed partial class WebPage
             [.. TopLayer],
             page.Images.BackgroundSize,
             budget,
-            _options.RunsScripts
+            RunsScriptsOf(page)
         );
     }
 
@@ -278,22 +354,51 @@ public sealed partial class WebPage
     {
         // Of another origin: the page's scripts are not told what went wrong in it.
         public bool IsMuted { get; init; }
+
+        // What the names in an import() of a classic script start from; null for a module, whose own address that is, and
+        // for a handler, which starts from the document.
+        public string? Base { get; init; }
+
+        // How the modules it imports are asked for: naming this file as the referrer, or null for the page.
+        public string? Asker { get; init; }
+
+        public NetworkCredentials Credentials { get; init; } = NetworkCredentials.SameOrigin;
+
+        public ReferrerPolicy? Policy { get; init; }
     }
 
     private static ScriptOrigin OriginOf(Load load, PageScript script)
     {
         if (script.File is { } file)
+        {
+            string address = script.Answered ?? file.Location;
+            // An address of the page's own may lead to another origin, whose words the page is not told either.
+            bool isMuted =
+                file.Kind == WebReferenceKind.Web
+                && !script.IsReadable
+                && !(load.Identity.IsOwn(file.Location) && load.Identity.IsOwn(address));
             return new ScriptOrigin(load.Shown(file.Location), 1, 1)
             {
-                // An address of the page's own may lead to another origin, whose words the page is not told either.
-                IsMuted = file.Kind == WebReferenceKind.Web && !(IsOwn(file.Location) && IsOwn(script.Answered ?? file.Location)),
+                IsMuted = isMuted,
+                // Nor where it came from (HTML §8.1.4.2, creating a classic script).
+                Base =
+                    isMuted ? "about:blank"
+                    : file.Kind == WebReferenceKind.Web ? address
+                    : null,
+                Asker = isMuted || file.Kind != WebReferenceKind.Web ? null : address,
+                Credentials = CredentialsOf(script.Element),
+                Policy = ReferrerPolicies.OfElement(script.Element),
             };
+        }
         HtmlSourcePosition at = script.Element.FirstChild is { SourcePosition.IsKnown: true } text
             ? text.SourcePosition
             : script.Element.SourcePosition;
-        return new ScriptOrigin(load.FileName, Math.Max(at.Line, 1), Math.Max(at.Column, 1));
-
-        bool IsOwn(string address) => WebOrigin.Of(address).Equals(load.Identity.Origin);
+        return new ScriptOrigin(load.FileName, Math.Max(at.Line, 1), Math.Max(at.Column, 1))
+        {
+            Base = load.Identity.BaseAddress.ToString(),
+            Credentials = CredentialsOf(script.Element),
+            Policy = ReferrerPolicies.OfElement(script.Element),
+        };
     }
 
     // The page's side of its scripts: the engine and its DOM, and what the bindings ask of the page.
@@ -322,8 +427,8 @@ public sealed partial class WebPage
                     Limits = page._options.Limits.Scripts,
                     Clock = () => page._host.Now,
                     Console = page._options.ScriptConsole,
-                    UnhandledRejection = error => Report(error, rejected: true),
                     ContainsFaults = page._options.ContainsScriptFaults,
+                    ModuleHost = this,
                 }
             )
             {
@@ -337,15 +442,28 @@ public sealed partial class WebPage
             load.Styles.Kept = Engine.Realm.Heap.Grow;
         }
 
-        private void Settled(HtmlElement element, bool loaded, Func<bool>? stands = null) =>
-            Dom.QueueWhile(stands, element, loaded ? "load" : "error");
+        // An element of the markup hears of its file once the scripts that stand before it have run, which may give it its
+        // handler's functions and listeners.
+        public void Settled(HtmlElement element, bool loaded, Func<bool>? stands = null)
+        {
+            if (_phase == Phase.Classic && _load.OrderOf(element) is < int.MaxValue and var order && order > ReachedOrder)
+                _early.Add((order, element, loaded, stands));
+            else
+                Dom.QueueWhile(stands, element, loaded ? "load" : "error");
+        }
 
-        // The document's own scripts have run; the links whose sheets were read before them are told of it now.
-        public void Loaded()
+        // The links whose sheets were read before the scripts ran are told of it now.
+        private void TellLinks()
         {
             foreach ((HtmlElement link, bool loaded) in _links)
                 Settled(link, loaded);
             _links.Clear();
+        }
+
+        // The document's own scripts have run.
+        public void Loaded()
+        {
+            TellLinks();
             Dom.Loaded();
         }
 
@@ -359,13 +477,15 @@ public sealed partial class WebPage
                 gone.Close();
             }
             _page.Leave();
-            _page.PostHeld();
+            _page.Root.PostHeld();
         }
 
-        // A layout: its time is the scripts' when they made it necessary, and one a script forced is in its task's.
+        // A layout: its time is the scripts' when they made it necessary, and one a script forced is in its task's. Those between
+        // the scripts of the document are there so that the page is seen, and not the scripts' doing.
         public void LaidOut(TimeSpan now, TimeSpan length)
         {
-            if (_changedByScript && !Engine.IsBusy)
+            _lastLayout = length;
+            if (_changedByScript && !Engine.IsBusy && _phase == Phase.Done)
                 Count(now, length, timedOut: false);
             _changedByScript = false;
         }
@@ -388,6 +508,7 @@ public sealed partial class WebPage
                 return;
             Dom.ClearTasks();
             _inserted.Clear();
+            ClearDocumentScripts();
         }
 
         public bool AreTimersHeld => _pace.IsHeld(_page._host.Now);
@@ -398,9 +519,14 @@ public sealed partial class WebPage
 
         public void Run(PageScript script)
         {
-            string? text = script.File is null ? script.Text ?? script.Element.InnerText : script.Text;
+            if (script.Code is { } code)
+            {
+                Run(script.Element, () => Engine.Run(code));
+                return;
+            }
+            string? text = script.File is null ? script.Element.InnerText : script.Text;
             if (text is not null)
-                Run(text, WebPage.OriginOf(_load, script), script.Element, script.IsModule);
+                Run(text, WebPage.OriginOf(_load, script), script.Element);
         }
 
         public void RunLink(string code, HtmlElement? link) =>
@@ -410,56 +536,50 @@ public sealed partial class WebPage
                 null
             );
 
-        private void Run(string text, ScriptOrigin origin, HtmlElement? element, bool isModule = false)
+        private void Run(string text, ScriptOrigin origin, HtmlElement? element) =>
+            Run(element, () => Engine.EvaluateScript(text, origin));
+
+        // The element is null for a module, which has no document.currentScript.
+        private void Run(HtmlElement? element, Func<ScriptResult> run)
         {
             if (!IsShown || Engine.StoppedBy is not null)
                 return;
             HtmlElement? outer = Dom.CurrentScript;
-            Dom.CurrentScript = isModule ? null : element;
-            ScriptResult result;
+            Dom.CurrentScript = element;
             try
             {
-                result = isModule
-                    ? Engine.EvaluateModule(text, Identity.Address, origin, Dom.Failed)
-                    : Engine.EvaluateScript(text, origin);
+                ScriptResult result = run();
+                // Its promise jobs still see it as the script that runs.
+                if (result.Error is { } error)
+                    Dom.Failed(error);
+                Dom.Checkpoint();
             }
             finally
             {
                 Dom.CurrentScript = outer;
             }
-            // A browser that cannot load what a module imports tells its element, not the window.
-            if (result.Error is { IsImport: true } import)
-            {
-                Failed(import);
-                Dom.Fire(element!, EventInterface.Event, "error", bubbles: false, cancelable: false);
-            }
-            else if (result.Error is { } error)
-                Dom.Failed(error);
-            Dom.Checkpoint();
         }
 
         // HTML §4.12.1: an inline script runs before the call that inserted it returns, any other once its file is read.
         public void RunInserted(HtmlElement element)
         {
-            if ((element.GetAttributeValue("type") ?? "").Trim().Equals("module", StringComparison.OrdinalIgnoreCase))
+            string type = (element.GetAttributeValue("type") ?? "").Trim();
+            if (type.Equals("importmap", StringComparison.OrdinalIgnoreCase))
             {
-                if (element.HasAttribute("src"))
+                AddImportMap(new PageScript(element, deferred: false, null));
+                return;
+            }
+            if (type.Equals("module", StringComparison.OrdinalIgnoreCase))
+            {
+                var module = new PageScript(element, deferred: true, null)
                 {
-                    Report(PageIssueKind.Script, ReportClassification.ModuleNotRun);
-                    Settled(element, loaded: false);
-                    return;
-                }
-                string text = element.InnerText;
-                Heap.Allocate(Heap.ObjectBytes + Heap.StringBytes(text.Length));
-                _inserted.Add(
-                    new PageScript(element, deferred: true, null)
-                    {
-                        IsModule = true,
-                        Text = text,
-                        IsAsked = true,
-                        IsRead = true,
-                    }
-                );
+                    IsModule = true,
+                    IsAsked = true,
+                    IsAsync = Dom.IsAsyncScript(element),
+                };
+                Heap.Allocate(Heap.ObjectBytes);
+                _inserted.Add(module);
+                LoadModule(module);
                 return;
             }
             if (element.HasAttribute("nomodule"))
@@ -493,33 +613,54 @@ public sealed partial class WebPage
 
         private void ReadInserted()
         {
+            bool isFirst = true;
             for (int i = 0; i < _inserted.Count; i++)
             {
                 PageScript script = _inserted[i];
-                if (script.IsAsked || i > 0 && script.File is not { Kind: WebReferenceKind.Web })
+                if (script.IsModule)
                     continue;
-                script.IsAsked = true;
-                _page.ReadScript(
-                    _load,
-                    script,
-                    file =>
-                    {
-                        if (file.RefusalAsScript is { } reason)
-                            NotLoaded(script.Element.GetAttributeValue("src") ?? "", script.File!.Value, reason, file.Failure);
-                    }
-                );
+                if (!script.IsAsked && (isFirst || script.File is { Kind: WebReferenceKind.Web }))
+                {
+                    script.IsAsked = true;
+                    ReadReported(script);
+                }
+                isFirst = false;
             }
         }
 
-        public IEnumerable<HtmlElement> InsertedScripts => _inserted.Select(script => script.Element);
+        private void ReadReported(PageScript script) =>
+            _page.ReadScript(
+                _load,
+                script,
+                file =>
+                {
+                    if (RefusalOf(script, file) is { } reason)
+                        NotLoaded(script.Element.GetAttributeValue("src") ?? "", script.File!.Value, reason, file.Failure);
+                }
+            );
+
+        public IEnumerable<HtmlElement> InsertedScripts => _inserted.Concat(WaitingOfDocument).Select(script => script.Element);
 
         public IEnumerable<string> InsertedTexts =>
-            _inserted.Where(script => script.IsModule).Select(script => script.Text ?? "");
+            _inserted.Where(script => script.IsModule).Concat(WaitingOfDocument).Select(script => script.Text ?? "");
 
         public bool HasReadScript => NextRead >= 0;
 
-        private int NextRead =>
-            _inserted is [{ IsRead: true }, ..] ? 0 : _inserted.FindIndex(script => script.IsAsync && script.IsRead);
+        private int NextRead
+        {
+            get
+            {
+                bool isHeld = false;
+                for (int i = 0; i < _inserted.Count; i++)
+                {
+                    PageScript script = _inserted[i];
+                    if (script.IsReady && (script.IsAsync || !isHeld))
+                        return i;
+                    isHeld |= !script.IsAsync;
+                }
+                return -1;
+            }
+        }
 
         public void RunReadScript()
         {
@@ -528,11 +669,31 @@ public sealed partial class WebPage
                 return;
             PageScript script = _inserted[next];
             _inserted.RemoveAt(next);
+            RunAndTell(script);
+            if (IsShown)
+                ReadInserted();
+        }
+
+        /// <summary>Runs a classic script of a page that has all its files, and those that it writes.</summary>
+        public void RunWriting(PageScript script)
+        {
+            Dom.BeginWriting(script.Element);
             Run(script);
-            if (!IsShown)
-                return;
-            if (script.File is not null)
+            foreach (HtmlElement element in Dom.EndWriting())
+                if (ReportClassification.ScriptTypes.Contains((element.GetAttributeValue("type") ?? "").Trim()))
+                    RunInserted(element);
+        }
+
+        // A script's element hears once its file has run, or could not be read.
+        public void RunAndTell(PageScript script)
+        {
+            if (script.IsModule)
             {
+                RunModule(script);
+                return;
+            }
+            Run(script);
+            if (IsShown && script.File is not null)
                 Dom.Fire(
                     script.Element,
                     EventInterface.Event,
@@ -540,11 +701,15 @@ public sealed partial class WebPage
                     bubbles: false,
                     cancelable: false
                 );
-            }
-            ReadInserted();
         }
 
-        public bool IsReading => Images.IsReadingRequested || _load.IsReadingSheets || Styles.HasNewLinks || _inserted.Count > 0;
+        public bool IsReading =>
+            Images.IsReadingRequested
+            || _load.Frames.Exists(HoldsLoad)
+            || _load.IsReadingSheets
+            || Styles.HasNewLinks
+            || _inserted.Count > 0
+            || _async.Count > 0;
 
         public TimeSpan Now => _page._host.Now;
 
@@ -595,7 +760,11 @@ public sealed partial class WebPage
 
         public WebImageStore Images => _load.Images;
 
-        public StorageArea Storage => _page.StorageOf(_load);
+        public StorageArea? StorageOf(bool isSession) => _page.StorageOf(_load, isSession);
+
+        public bool IsSecure => _load.Identity.IsSecure && (_page.Parent is not { } around || around.IsSecure);
+
+        public bool HasOpaqueOrigin => _load.Identity is { IsWeb: true, Origin.IsOpaque: true };
 
         // A layout is one long step, and so is moving every box of one: the script's deadline is checked right after. What the
         // user's last input scrolls to is there before a script reads or moves it.
@@ -746,7 +915,7 @@ public sealed partial class WebPage
                 // What the script has just made counts, and has no style yet.
                 if (_load.Document.DocumentElement is { } root)
                     StyleOf(root, null);
-                return _page.SelectedText;
+                return _page.OwnSelectedText;
             }
         }
 
@@ -840,6 +1009,12 @@ public sealed partial class WebPage
                 _page.MetaCame(_load, element);
         }
 
+        public void FrameCame(HtmlElement element)
+        {
+            if (IsShown && IsFrame(element))
+                _page.FrameCame(_load, element);
+        }
+
         public void AutofocusCame(HtmlElement element)
         {
             if (IsShown)
@@ -855,7 +1030,7 @@ public sealed partial class WebPage
             Engine.Realm.Interpreter.RequestCheck();
         }
 
-        public bool CopyText(string text) => IsShown && _page._host.SetClipboardText(text);
+        public bool CopyText(string text) => IsShown && _page.MayWriteClipboard(_load) && _page._host.SetClipboardText(text);
 
         public bool IsLaidOutSince(DocumentLayout layout, StyleVersions styles) =>
             IsShown && _page._layout is { } last && (!ReferenceEquals(last, layout) || _page._laidOutStyles != styles);
@@ -878,18 +1053,24 @@ public sealed partial class WebPage
         public string Charset => PageText.NameOf(_load.Document.Encoding);
 
         public string Cookies =>
-            Identity.IsWeb && _page._options.Network is { } network ? network.GetScriptCookies(Identity.Address) : "";
+            Identity is { IsWeb: true, Origin.IsOpaque: false } && _page._options.Network is { } network
+                ? network.GetScriptCookies(Identity.SenderAddress, Identity.Initiator)
+                : "";
 
         public void SetCookie(string cookie)
         {
-            if (Identity.IsWeb && _page._options.Network is { } network)
-                network.SetScriptCookie(Identity.Address, cookie);
+            if (Identity is { IsWeb: true, Origin.IsOpaque: false } && _page._options.Network is { } network)
+                network.SetScriptCookie(Identity.SenderAddress, Identity.Initiator, cookie);
         }
 
         public void Report(PageIssueKind kind, string message) =>
             _load.Runtime.Add(kind, RuntimeIssues.Cut(message), _load.FileName);
 
         public void Failed(ScriptError error) => Report(error, rejected: false);
+
+        public void Rejected(ScriptError error) => Report(error, rejected: true);
+
+        public bool AsksToStay() => IsShown && Dom.IsRunnable && Dom.AsksToStay();
 
         public (string File, int Line, int Column) PlaceOf(ScriptError error) =>
             error.Origin is not ScriptOrigin origin ? (_load.FileName ?? "", error.Line, error.Column)

@@ -111,6 +111,32 @@ internal sealed class EventInterface
     );
     public static readonly EventInterface FormData = new("FormDataEvent", Event, ("formData", JsValue.Null));
     public static readonly EventInterface HashChange = new("HashChangeEvent", Event, ("oldURL", ""), ("newURL", ""));
+    public static readonly EventInterface PageTransition = new("PageTransitionEvent", Event, ("persisted", false));
+    public static readonly EventInterface Storage = new(
+        "StorageEvent",
+        Event,
+        ("key", JsValue.Null),
+        ("oldValue", JsValue.Null),
+        ("newValue", JsValue.Null),
+        ("url", ""),
+        ("storageArea", JsValue.Null)
+    );
+    public static readonly EventInterface Message = new(
+        "MessageEvent",
+        Event,
+        ("data", JsValue.Null),
+        ("origin", ""),
+        ("lastEventId", ""),
+        ("source", JsValue.Null),
+        ("ports", JsValue.Null)
+    );
+    public static readonly EventInterface Rejection = new(
+        "PromiseRejectionEvent",
+        Event,
+        ("promise", JsValue.Undefined),
+        ("reason", JsValue.Undefined)
+    );
+    public static readonly EventInterface BeforeUnload = new("BeforeUnloadEvent", Event, ("returnValue", ""));
     public static readonly EventInterface PopState = new(
         "PopStateEvent",
         Event,
@@ -149,7 +175,12 @@ internal sealed class EventInterface
         Progress,
         FormData,
         HashChange,
+        PageTransition,
         PopState,
+        Rejection,
+        BeforeUnload,
+        Message,
+        Storage,
         MediaChange,
         Error,
     ];
@@ -190,6 +221,8 @@ internal sealed class EventInterface
         throw new ArgumentException($"{Name} has no member {member}.", nameof(member));
     }
 
+    public JsValue DefaultOf(string member) => Defaults()[IndexOf(member)];
+
     public JsValue[] Defaults()
     {
         var values = new JsValue[Start + Members.Length];
@@ -214,7 +247,10 @@ internal sealed class DomEvent : JsObject
 
     public EventInterface Kind { get; }
 
-    public string Type { get; }
+    public string Type { get; private set; }
+
+    // createEvent made it, and no init method has given it a type yet.
+    public bool IsUnnamed { get; set; }
 
     // The values of the interface's members, its parents' first.
     public JsValue[] Values { get; }
@@ -259,6 +295,14 @@ internal sealed class DomEvent : JsObject
     {
         if (Cancelable && !InPassiveListener)
             IsCanceled = true;
+    }
+
+    // An init method was called: the event starts anew (DOM §2.2, "initialize").
+    public void Renew(string type, bool bubbles, bool cancelable)
+    {
+        (Type, Bubbles, Cancelable) = (type, bubbles, cancelable);
+        IsUnnamed = PropagationStopped = ListenersStopped = IsCanceled = false;
+        Target = JsValue.Null;
     }
 
     public void Set(string member, JsValue value) => Values[Kind.IndexOf(member)] = value;

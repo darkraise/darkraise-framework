@@ -39,6 +39,7 @@ internal sealed record PageStep
         Body = Method is "GET" or "HEAD" ? null : request.Body;
         SetAddress(address);
         Relation = RelationTo(request.Initiator, Origin);
+        ReferrerPolicy = request.ReferrerPolicy;
     }
 
     public NetworkRequest Request { get; }
@@ -65,6 +66,24 @@ internal sealed record PageStep
 
     public PageRelation Relation { get; private init; }
 
+    public NetworkReferrerPolicy ReferrerPolicy { get; private init; }
+
+    // A page and a frame are opened, whoever leads there.
+    public bool IsNavigation => Request.Destination is NetworkDestination.Document or NetworkDestination.Frame;
+
+    /// <summary>Gets what the page may know of an answer to this step (the Fetch standard's response tainting).</summary>
+    public NetworkResponseType Type =>
+        IsNavigation || Relation is PageRelation.None or PageRelation.SameOrigin ? NetworkResponseType.Basic
+        : Request.Mode == NetworkMode.Cors ? NetworkResponseType.Cors
+        : NetworkResponseType.Opaque;
+
+    public bool UsesCookies =>
+        Request.Credentials == NetworkCredentials.Include
+        || Request.Credentials == NetworkCredentials.SameOrigin && Type == NetworkResponseType.Basic;
+
+    /// <summary>Gets the page's origin as the server is told it.</summary>
+    public string InitiatorText => HasNullOrigin ? "null" : Request.Initiator?.Origin.ToString() ?? "null";
+
     /// <summary>Gets the address as it is asked for: absolute and without its fragment.</summary>
     public string Text { get; private set; } = "";
 
@@ -75,7 +94,7 @@ internal sealed record PageStep
     public static PageStep First(NetworkRequest request, WebAddress address) => new(request, address);
 
     /// <summary>The step a redirect leads to (Fetch, HTTP-redirect fetch).</summary>
-    public PageStep Redirected(int status, WebAddress location)
+    public PageStep Redirected(int status, WebAddress location, NetworkReferrerPolicy? policy)
     {
         bool becomesGet = status is 301 or 302 && Method == "POST" || status == 303 && Method is not ("GET" or "HEAD");
         var next = this with
@@ -93,8 +112,14 @@ internal sealed record PageStep
             HasLeftOrigin = HasLeftOrigin || leaves,
             HasNullOrigin = HasNullOrigin || leaves && Request.Initiator is { } asks && !asks.Origin.Equals(Origin),
             Relation = relation > Relation ? relation : Relation,
+            ReferrerPolicy = policy ?? ReferrerPolicy,
         };
     }
+
+    /// <summary>The question whether the server takes this step (Fetch, CORS-preflight fetch).</summary>
+    public PageStep Question() => this with { Method = "OPTIONS", Body = null, IsQuestion = true };
+
+    public bool IsQuestion { get; private init; }
 
     /// <summary>Says why the step is not taken, whatever its server is; null when it may be.</summary>
     public PageNetworkException? Refusal()
@@ -111,6 +136,18 @@ internal sealed record PageStep
             return new(
                 NetworkFailure.RefusedInsecure,
                 $"A secure page asked for a part of itself over an insecure connection, from {PageFault.Named(Host)}."
+            );
+        if (Type == NetworkResponseType.Basic || Request.Mode == NetworkMode.Cors)
+            return null;
+        if (Request.Mode == NetworkMode.SameOrigin)
+            return new(
+                NetworkFailure.RefusedCrossOrigin,
+                $"The page asked its own server alone, and the request led to {PageFault.Named(Host)}."
+            );
+        if (!CrossOriginRules.IsSafe(Method) || Request.Redirect != NetworkRedirect.Follow)
+            return new(
+                NetworkFailure.RefusedCrossOrigin,
+                $"The page asked {PageFault.Named(Host)} without its word, which this request needs."
             );
         return null;
     }

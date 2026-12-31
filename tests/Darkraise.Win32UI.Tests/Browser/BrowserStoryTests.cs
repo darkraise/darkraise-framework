@@ -212,6 +212,27 @@ public sealed class BrowserStoryTests : IDisposable
     }
 
     [Fact]
+    public async Task What_a_site_stores_is_for_all_tabs_and_lasts_until_the_cookies_are_cleared()
+    {
+        await using var sites = Shop();
+        BrowserHarness browser = Start(network: sites.Network);
+        Visit(browser, "https://shop.example/count", "1 1");
+        browser.View.NewTab();
+        Visit(browser, "https://shop.example/count", "2 1");
+        Visit(browser, "https://shop.example/counted", "2 1");
+        await using var later = Shop();
+        browser = Start(browser.Close(), later.Network);
+        browser.View.NewTab();
+        Visit(browser, "https://shop.example/counted", "2 0");
+
+        browser.Host.Agrees = true;
+        ClearButton(browser).PerformClick();
+        browser.Until(() => browser.Host.Notes.Contains("Browsing data was cleared"));
+        browser.View.NewTab();
+        Visit(browser, "https://shop.example/counted", "0 0");
+    }
+
+    [Fact]
     public async Task Clearing_at_the_end_leaves_bookmarks_and_settings()
     {
         await using var sites = Shop();
@@ -557,6 +578,13 @@ public sealed class BrowserStoryTests : IDisposable
                         $"<title>Hello {ask.Header("Cookie") ?? "nobody"}</title>",
                         Html,
                         "Cache-Control: max-age=3600"
+                    ),
+                    "/count" or "/counted" => PageSites.Reply(
+                        200,
+                        "<title></title><script>for (const kept of [localStorage, sessionStorage]) {"
+                            + "kept.n ??= 0; if (!location.pathname.endsWith('ed')) kept.n = +kept.n + 1; }"
+                            + "document.title = localStorage.n + ' ' + sessionStorage.n</script>",
+                        Html
                     ),
                     _ => PageSites.Reply(404),
                 },

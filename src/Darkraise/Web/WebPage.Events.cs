@@ -54,7 +54,7 @@ public sealed partial class WebPage
     // Whether an input has to wait for the running script to end. What waited comes first.
     private bool Hold(Action action, bool isMove = false)
     {
-        if (!IsBusy)
+        if (!IsTreeBusy)
         {
             RunHeld();
             return false;
@@ -72,7 +72,7 @@ public sealed partial class WebPage
 
     private bool HoldLoad(Action complete)
     {
-        if (IsBusy)
+        if (IsTreeBusy)
             _held.AddLast(new Held(null, complete, IsMove: false, TimeSpan.Zero));
         else
             RunHeld();
@@ -81,6 +81,8 @@ public sealed partial class WebPage
 
     private void PostHeld()
     {
+        foreach (PageFrame frame in _current?.Frames ?? [])
+            frame.Page.PostHeld();
         if (_heldPosted || _held.Count == 0)
             return;
         _heldPosted = true;
@@ -94,7 +96,7 @@ public sealed partial class WebPage
     // Input whose page was replaced or taken away while it waited is dropped: the next page is not what the user acted on.
     private void RunHeld()
     {
-        while (!_disposed && !IsBusy && Environment.CurrentManagedThreadId == _ownerThread && _held.First is { } next)
+        while (!_disposed && !IsTreeBusy && Environment.CurrentManagedThreadId == _ownerThread && _held.First is { } next)
         {
             _held.RemoveFirst();
             (Load? page, Action run, _, TimeSpan at) = next.Value;
@@ -219,7 +221,7 @@ public sealed partial class WebPage
         if (_captured is { } lost)
         {
             _captured = null;
-            bool isGone = DomBindings.RootOf(lost) is not HtmlDocument;
+            bool isGone = !DomBindings.IsInPage(lost);
             FirePointer(page, isGone ? page.Document : lost, "lostpointercapture", pointer);
         }
         if (!IsLive(page) || _capture is not { } got)
@@ -510,7 +512,7 @@ public sealed partial class WebPage
             source.OnText
             && (
                 _selection is { IsEmpty: false } selection && selection.IsSelectable(label)
-                || FocusedField is { IsText: true } field && field.SelectionStart != field.SelectionEnd
+                || OwnField is { IsText: true } field && field.SelectionStart != field.SelectionEnd
             );
         if (selected && source.Detail <= 1)
             return;

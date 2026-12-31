@@ -34,6 +34,9 @@ internal sealed class ScriptProgram(List<Statement> body, bool strict, Scope sco
     // `this` appears at the top level, outside every function, or in an arrow function there.
     public bool UsesThis { get; set; }
 
+    // Null for a classic script.
+    public ModuleSyntax? Module { get; init; }
+
     public override IEnumerable<Node?> Children() => Body;
 }
 
@@ -50,17 +53,17 @@ internal enum FunctionKind
 
 internal sealed class FunctionNode(Identifier? name, FunctionKind kind, bool isAsync, bool isGenerator = false) : Node
 {
-    public Identifier? Name { get; } = name;
+    public Identifier? Name { get; set; } = name;
 
     public FunctionKind Kind { get; } = kind;
 
-    public bool IsAsync { get; } = isAsync;
+    public bool IsAsync { get; set; } = isAsync;
 
     public bool IsGenerator { get; } = isGenerator;
 
     public bool IsArrow => Kind == FunctionKind.Arrow;
 
-    // A module's top level, which is run as an async function: it has no `arguments` and no return.
+    // A module's top level: it has no `arguments` and no return, and its call waits once its functions are made.
     public bool IsModule { get; init; }
 
     // Identifiers, patterns, or AssignmentPatterns for those with a default.
@@ -94,6 +97,12 @@ internal sealed class FunctionNode(Identifier? name, FunctionKind kind, bool isA
 
     // The implicit `arguments` binding, made when a reference to it reaches this function.
     public Binding? ArgumentsBinding { get; set; }
+
+    // An element of `arguments` and the parameter of its place are to be one variable (sloppy code).
+    public bool MapsArguments { get; set; }
+
+    // Something is assigned to an element of `arguments`.
+    public bool AssignsArguments { get; set; }
 
     public bool UsesThis { get; set; }
 
@@ -248,7 +257,20 @@ internal sealed class FunctionDeclaration(FunctionNode function) : Statement
 {
     public FunctionNode Function { get; } = function;
 
+    // The variable of the function around its block that takes the function when the declaration is run.
+    public Binding? Outer { get; set; }
+
     public override IEnumerable<Node?> Children() => [Function];
+}
+
+// export default value: the target is the binding no script can write.
+internal sealed class ExportDefaultStatement(Expression value, Identifier target) : Statement
+{
+    public Expression Value { get; } = value;
+
+    public Identifier Target { get; } = target;
+
+    public override IEnumerable<Node?> Children() => [Value, Target];
 }
 
 internal sealed class ClassDeclaration(ClassNode @class) : Statement
@@ -450,6 +472,13 @@ internal sealed class Identifier(string name) : Expression
 
     // What the name resolves to; null for a global looked up when the code runs.
     public Binding? Binding { get; set; }
+
+    public override IEnumerable<Node?> Children() => [];
+}
+
+internal sealed class BigIntLiteral(System.Numerics.BigInteger value) : Expression
+{
+    public System.Numerics.BigInteger Value { get; } = value;
 
     public override IEnumerable<Node?> Children() => [];
 }

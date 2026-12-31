@@ -11,11 +11,12 @@ internal sealed partial class Realm
             "Number",
             1,
             NumberPrototype,
-            static (realm, _, arguments) => arguments.Length == 0 ? 0 : Operations.ToNumber(realm, arguments[0]),
+            static (realm, _, arguments) =>
+                arguments.Length == 0 ? 0 : Operations.NumericToNumber(Operations.ToNumeric(realm, arguments[0])),
             static (realm, arguments, newTarget) =>
                 new JsPrimitiveObject(
                     PrototypeFor(newTarget, realm.NumberPrototype),
-                    arguments.Length == 0 ? 0 : Operations.ToNumber(realm, arguments[0])
+                    arguments.Length == 0 ? 0 : Operations.NumericToNumber(Operations.ToNumeric(realm, arguments[0]))
                 ).AsValue()
         );
         number.Add("EPSILON", Math.Pow(2, -52), PropertyFlags.None);

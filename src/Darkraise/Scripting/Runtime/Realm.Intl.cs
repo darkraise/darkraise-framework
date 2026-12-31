@@ -317,7 +317,7 @@ internal sealed class JsNumberFormat(JsObject prototype, NumberFormatOptions opt
 
     public static JsValue Format(Realm realm, NumberFormatOptions options, JsValue value)
     {
-        string text = options.Format(Operations.ToNumber(realm, value));
+        string text = options.Format(Operations.NumericToNumber(Operations.ToNumeric(realm, value)));
         Heap.Allocate(Heap.StringBytes(text.Length));
         return text;
     }
@@ -523,7 +523,7 @@ internal sealed class NumberFormatOptions
     {
         if (value.IsUndefined)
             return fallback;
-        double number = Operations.ToNumber(realm, value);
+        double number = Operations.NumericToNumber(Operations.ToNumeric(realm, value));
         if (double.IsNaN(number) || number < min || number > max)
             throw JsException.Range($"{name} value is out of range.");
         return (int)Math.Floor(number);

@@ -23,6 +23,8 @@ public sealed partial class WebPage
         get
         {
             CheckAccess();
+            if (_pointerFrame is { } frame)
+                return frame.Shown.HoveredLink;
             return _pointer is null || _overIsGone || _current is not { } page ? null : LocationOf(page, LinkOver(_over));
         }
     }
@@ -44,7 +46,14 @@ public sealed partial class WebPage
         HtmlElement? link = LinkOver(clicked);
         string? location = LocationOf(page, link);
         // A script may change the link while the menu is open: it leads where it led when the user saw it.
-        LinkTerms terms = link is null ? default : TermsOf(page, link) with { NewWindow = true, InBackground = true };
+        LinkTerms terms = link is null
+            ? default
+            : TermsOf(page, link) with
+            {
+                NewWindow = true,
+                Window = null,
+                InBackground = true,
+            };
         WebNavigationEventArgs? to = location is null
             ? null
             : WayTo(page, link!.GetAttributeValue("href")!, terms, NavigationMode.Push, isUsers: true);
@@ -58,7 +67,7 @@ public sealed partial class WebPage
                     if (to is null || !IsLive(page))
                         return;
                     // Choosing it is an act of the user, as a middle click is.
-                    _act = new UserAct();
+                    Act = new UserAct();
                     Activate();
                     Handle(() =>
                     {
