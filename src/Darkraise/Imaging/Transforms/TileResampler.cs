@@ -66,7 +66,8 @@ internal enum PictureEdges : byte
 
 // Inverse-mapping resampler: the shared CPU reference for every Stage 4 transform. Filters in
 // premultiplied space for straight-alpha correctness, widens support by the local Jacobian on
-// minification, and routes pure axis-aligned scale through a separable two-pass (doc 08).
+// minification, and routes pure axis-aligned scale through a separable two-pass (doc 08). `outside` is the
+// coverage past the edge of a single-channel source: a mask's default value; colour is transparent there.
 internal static class TileResampler
 {
     internal delegate (int R, int G, int B, int A) PixelSampler(int destX, int destY);
@@ -79,8 +80,23 @@ internal static class TileResampler
         TileStore store,
         out TileDeltaSet delta,
         IProgress<OperationProgress>? progress = null,
+        byte outside = 0,
         CancellationToken ct = default
-    ) => Resample(source, model, filter, destBounds, store, ResampleStrategy.Auto, out delta, progress, ct);
+    ) =>
+        Resample(
+            source,
+            model,
+            filter,
+            destBounds,
+            store,
+            ResampleStrategy.Auto,
+            PictureEdges.None,
+            false,
+            outside,
+            out delta,
+            progress,
+            ct
+        );
 
     // A pure scale of the whole surface onto the whole of destBounds; the given edges stay as opaque as the source's.
     internal static TileSurface Scale(
@@ -92,6 +108,7 @@ internal static class TileResampler
         PictureEdges edges,
         out TileDeltaSet delta,
         IProgress<OperationProgress>? progress = null,
+        byte outside = 0,
         CancellationToken ct = default
     ) =>
         Resample(
@@ -103,6 +120,7 @@ internal static class TileResampler
             ResampleStrategy.Auto,
             edges,
             wholeSurface: true,
+            outside,
             out delta,
             progress,
             ct
@@ -118,7 +136,7 @@ internal static class TileResampler
         out TileDeltaSet delta,
         IProgress<OperationProgress>? progress = null,
         CancellationToken ct = default
-    ) => Resample(source, model, filter, destBounds, store, strategy, PictureEdges.None, false, out delta, progress, ct);
+    ) => Resample(source, model, filter, destBounds, store, strategy, PictureEdges.None, false, 0, out delta, progress, ct);
 
     private static TileSurface Resample(
         TileSurface source,
@@ -129,6 +147,7 @@ internal static class TileResampler
         ResampleStrategy strategy,
         PictureEdges edges,
         bool wholeSurface,
+        byte outside,
         out TileDeltaSet delta,
         IProgress<OperationProgress>? progress,
         CancellationToken ct
@@ -140,7 +159,7 @@ internal static class TileResampler
         if (!destBounds.IsEmpty)
         {
             var inv = model.Inverse();
-            var src = new SourceTileCache(source);
+            var src = new SourceTileCache(source, outside);
             int maxVal = source.Format.Depth == PixelDepth.Unorm16 ? 65535 : 255;
             bool canSeparable = filter != ResampleFilter.Nearest && model.IsPureAxisAlignedScale() && inv is AffineTransform;
             bool separable = strategy switch
@@ -227,7 +246,8 @@ internal static class TileResampler
                     nx = OnFarEdge(sp.X, size.Width) ? size.Width - 1 : nx;
                     ny = OnFarEdge(sp.Y, size.Height) ? size.Height - 1 : ny;
                 }
-                return src.TryRead(nx, ny, out int r, out int g, out int b, out int a) ? (r, g, b, a) : (0, 0, 0, 0);
+                src.TryRead(nx, ny, out int r, out int g, out int b, out int a);
+                return (r, g, b, a);
             }
             var (sx0, cntX) = ResampleKernels.BuildWeights(filter, sp.X - 0.5, scaleX, wx);
             var (sy0, cntY) = ResampleKernels.BuildWeights(filter, sp.Y - 0.5, scaleY, wy);
@@ -301,39 +321,6 @@ internal static class TileResampler
                 wxFlat[dx * maxCountX + k] = wxTmp[k];
         }
 
-        // Pass 1 (horizontal): premultiplied float intermediate, one row per source row.
-        var inter = new float[destW * srcH * 4];
-        for (int sy = 0; sy < srcH; sy++)
-        {
-            ct.ThrowIfCancellationRequested();
-            for (int dx = 0; dx < destW; dx++)
-            {
-                double accR = 0,
-                    accG = 0,
-                    accB = 0,
-                    accA = 0;
-                int start = sxStart[dx],
-                    c = sxCount[dx],
-                    baseW = dx * maxCountX;
-                for (int k = 0; k < c; k++)
-                {
-                    if (!src.TryRead(start + k, sy, out int r, out int g, out int b, out int a))
-                        continue;
-                    double w = wxFlat[baseW + k];
-                    double an = a * invMax;
-                    accR += w * r * an;
-                    accG += w * g * an;
-                    accB += w * b * an;
-                    accA += w * a;
-                }
-                int p = (sy * destW + dx) * 4;
-                inter[p] = (float)accR;
-                inter[p + 1] = (float)accG;
-                inter[p + 2] = (float)accB;
-                inter[p + 3] = (float)accA;
-            }
-        }
-
         var wyFlat = new double[destH * maxCountY];
         var syStart = new int[destH];
         var syCount = new int[destH];
@@ -355,36 +342,89 @@ internal static class TileResampler
                 wyFlat[dy * maxCountY + k] = wyTmp[k];
         }
 
-        // Pass 2 (vertical): filter the premultiplied intermediate, then un-premultiply at store.
+        // One destination tile at a time, or the intermediate would hold every source row at the full
+        // destination width. A source row is filtered horizontally into premultiplied floats and added to
+        // each of the tile's rows that taps it, so nothing but the row is kept.
+        const int T = TileFormat.TileSize;
+        var line = new float[T * 4];
+        var sums = new double[T * T * 4];
+
+        void OnTileBegin(int baseX, int baseY, int cols, int rows)
+        {
+            Array.Clear(sums);
+            int firstRow = int.MaxValue,
+                endRow = int.MinValue;
+            for (int dy = baseY; dy < baseY + rows; dy++)
+            {
+                firstRow = Math.Min(firstRow, syStart[dy]);
+                endRow = Math.Max(endRow, syStart[dy] + syCount[dy]);
+            }
+            if (baseX == 0)
+                src.KeepRows(firstRow, endRow);
+            for (int sy = firstRow; sy < endRow; sy++)
+            {
+                ct.ThrowIfCancellationRequested();
+                if ((uint)sy < (uint)srcH)
+                    FilterLine(sy, baseX, cols);
+                else if (src.Outside == 0)
+                    continue;
+                else
+                    for (int px = 0; px < cols; px++)
+                        (line[px * 4], line[px * 4 + 1], line[px * 4 + 2], line[px * 4 + 3]) = (0, 0, 0, src.Outside);
+                for (int py = 0; py < rows; py++)
+                {
+                    int tap = sy - syStart[baseY + py];
+                    if ((uint)tap >= (uint)syCount[baseY + py])
+                        continue;
+                    double w = wyFlat[(baseY + py) * maxCountY + tap];
+                    var row = sums.AsSpan(py * T * 4, cols * 4);
+                    for (int i = 0; i < row.Length; i++)
+                        row[i] += w * line[i];
+                }
+            }
+        }
+
+        void FilterLine(int sy, int baseX, int cols)
+        {
+            for (int px = 0; px < cols; px++)
+            {
+                double accR = 0,
+                    accG = 0,
+                    accB = 0,
+                    accA = 0;
+                int dx = baseX + px;
+                int start = sxStart[dx],
+                    c = sxCount[dx],
+                    baseW = dx * maxCountX;
+                for (int k = 0; k < c; k++)
+                {
+                    if (!src.TryRead(start + k, sy, out int r, out int g, out int b, out int a))
+                        continue;
+                    double w = wxFlat[baseW + k];
+                    double an = a * invMax;
+                    accR += w * r * an;
+                    accG += w * g * an;
+                    accB += w * b * an;
+                    accA += w * a;
+                }
+                line[px * 4] = (float)accR;
+                line[px * 4 + 1] = (float)accG;
+                line[px * 4 + 2] = (float)accB;
+                line[px * 4 + 3] = (float)accA;
+            }
+        }
+
         PixelSampler sampler = (dx, dy) =>
         {
-            double accR = 0,
-                accG = 0,
-                accB = 0,
-                accA = 0;
-            int start = syStart[dy],
-                c = syCount[dy],
-                baseW = dy * maxCountY;
-            for (int k = 0; k < c; k++)
-            {
-                int iy = start + k;
-                if ((uint)iy >= (uint)srcH)
-                    continue;
-                double w = wyFlat[baseW + k];
-                int p = (iy * destW + dx) * 4;
-                accR += w * inter[p];
-                accG += w * inter[p + 1];
-                accB += w * inter[p + 2];
-                accA += w * inter[p + 3];
-            }
-            return Resolve(accR, accG, accB, accA, maxVal);
+            int p = ((dy % T) * T + (dx % T)) * 4;
+            return Resolve(sums[p], sums[p + 1], sums[p + 2], sums[p + 3], maxVal);
         };
-        WriteTiles(writer, dest, sampler, progress, ct);
+        WriteTiles(writer, dest, sampler, progress, ct, OnTileBegin);
     }
 
     // onTileBegin, when supplied, fires once per tile with (baseX, baseY, cols, rows) BEFORE that tile's
     // pixels are sampled — the hook a position-dependent sampler (homography) uses to re-estimate its
-    // per-tile Jacobian at the tile center. Affine passes null, so its behavior is byte-for-byte unchanged.
+    // per-tile Jacobian at the tile center, and the separable scale to filter the tile's pixels.
     internal static void WriteTiles(
         SurfaceWriter writer,
         TileSurface dest,
@@ -498,8 +538,10 @@ internal static class TileResampler
         private readonly bool _wide;
         private readonly bool _alpha;
 
-        internal SourceTileCache(TileSurface surface)
+        // `outside` is what lies past the surface's edge: a mask's own default coverage, 0 for colour.
+        internal SourceTileCache(TileSurface surface, byte outside = 0)
         {
+            Outside = outside;
             _surface = surface;
             _width = surface.Size.Width;
             _height = surface.Size.Height;
@@ -508,12 +550,24 @@ internal static class TileResampler
             _alpha = surface.Format.Channels == TileChannels.Alpha;
         }
 
+        internal int Outside { get; }
+
+        // Forgets the copied tiles that hold none of the source rows [first, end).
+        internal void KeepRows(int first, int end)
+        {
+            foreach (var index in _tiles.Keys)
+                if ((index.Y + 1) * TileFormat.TileSize <= first || index.Y * TileFormat.TileSize >= end)
+                    _tiles.Remove(index);
+        }
+
+        // False past the surface's edge when nothing is there; the pixel is always set.
         internal bool TryRead(int x, int y, out int r, out int g, out int b, out int a)
         {
             if ((uint)x >= (uint)_width || (uint)y >= (uint)_height)
             {
-                r = g = b = a = 0;
-                return false;
+                r = g = b = 0;
+                a = Outside;
+                return Outside != 0;
             }
             var ti = new TileIndex(x / TileFormat.TileSize, y / TileFormat.TileSize);
             if (!_tiles.TryGetValue(ti, out var data))

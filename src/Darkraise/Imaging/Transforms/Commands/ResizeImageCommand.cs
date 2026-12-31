@@ -210,7 +210,7 @@ public sealed class ResizeImageCommand(SizeI newSize, ResampleFilter filter) : D
                 EdgesOf(new RectI(oldOffset.X, oldOffset.Y, src.Size.Width, src.Size.Height)),
                 out var delta,
                 progress,
-                ctx.Cancellation
+                ct: ctx.Cancellation
             );
             _done++;
             ctx.RecordDelta(delta);

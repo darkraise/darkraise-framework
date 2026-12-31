@@ -624,7 +624,7 @@ internal static class SurfaceResample
             ctx.Store,
             out var delta,
             ctx.Progress,
-            ctx.Cancellation
+            ct: ctx.Cancellation
         );
         ctx.RecordDelta(delta);
         return (surface, new PointI(bounds.X, bounds.Y));
@@ -660,7 +660,7 @@ internal static class SurfaceResample
             ctx.Store,
             out var delta,
             ctx.Progress,
-            ctx.Cancellation
+            ct: ctx.Cancellation
         );
         ctx.RecordDelta(delta);
         var mask = MaskSurface.FromSurface(surface);
@@ -710,7 +710,7 @@ internal static class SurfaceResample
             ctx.Store,
             out var delta,
             ctx.Progress,
-            ctx.Cancellation
+            ct: ctx.Cancellation
         );
         ctx.RecordDelta(delta);
         return (surface, new PointI(bounds.X, bounds.Y));
