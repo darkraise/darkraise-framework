@@ -2136,6 +2136,8 @@ internal sealed partial class Interpreter(Realm realm)
             {
                 if (target.Ref is JsArray array && target.Tag == JsTag.Object && array.TryGetDense(index, out JsValue value))
                     return value;
+                if (target.Ref is JsTypedArray typed)
+                    return typed.At(index);
                 if (target.Tag == JsTag.String)
                 {
                     string text = target.AsStringUnchecked;
@@ -2163,6 +2165,15 @@ internal sealed partial class Interpreter(Realm realm)
             uint index = (uint)number;
             if (index == number && index != uint.MaxValue && array.TrySetElement(index, value))
                 return;
+        }
+        if (key.Tag == JsTag.Number && target.Ref is JsTypedArray typed && key.Number is >= 0 and < int.MaxValue and var at)
+        {
+            if (at == (int)at)
+            {
+                typed.SetAt((int)at, value);
+                Step();
+                return;
+            }
         }
         if (target.IsNullish)
         {

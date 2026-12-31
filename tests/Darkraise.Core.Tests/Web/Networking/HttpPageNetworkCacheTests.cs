@@ -147,7 +147,7 @@ public sealed class HttpPageNetworkCacheTests
             {
                 Address = Address,
                 Destination = NetworkDestination.Document,
-                UsesCookies = false,
+                Credentials = NetworkCredentials.Omit,
             }
         );
 

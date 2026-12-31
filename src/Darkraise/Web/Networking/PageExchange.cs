@@ -12,6 +12,11 @@ internal sealed class PageExchange : IDisposable
     private readonly Lock _gate = new();
     private readonly TimeSpan _answerTimeout;
     private readonly TimeSpan _idleTimeout;
+    private readonly TimeProvider _time;
+
+    // Null where the body may take as long as it likes.
+    private readonly TimeSpan? _bodyTimeout;
+    private long? _bodyStart;
     private readonly CancellationToken _caller;
     private readonly CancellationToken _network;
 
@@ -34,6 +39,8 @@ internal sealed class PageExchange : IDisposable
         bool isScripts = request.Destination == NetworkDestination.Fetch;
         _answerTimeout = isScripts ? options.FetchTimeout : options.AnswerTimeout;
         _idleTimeout = isScripts ? options.FetchTimeout : options.IdleTimeout;
+        _bodyTimeout = isScripts || request.Destination == NetworkDestination.Document ? null : options.PartTimeout;
+        _time = time;
         Site =
             request.Destination != NetworkDestination.Document && request.Initiator is { } page
                 ? WebSite.Of(page.TopLevel)
@@ -88,7 +95,22 @@ internal sealed class PageExchange : IDisposable
         }
     }
 
-    public void StartRead() => _end.CancelAfter(_idleTimeout);
+    public void StartRead()
+    {
+        TimeSpan limit = _idleTimeout;
+        if (_bodyTimeout is { } whole)
+        {
+            TimeSpan left = whole - _time.GetElapsedTime(_bodyStart ??= _time.GetTimestamp());
+            if (left <= TimeSpan.Zero)
+            {
+                // Bytes that are there already would be given before a timer ends the read.
+                _end.Cancel();
+                return;
+            }
+            limit = left < limit ? left : limit;
+        }
+        _end.CancelAfter(limit);
+    }
 
     public void EndRead() => _end.CancelAfter(Timeout.InfiniteTimeSpan);
 

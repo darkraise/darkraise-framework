@@ -48,6 +48,7 @@ public sealed partial class HttpPageNetwork
     {
         _cookies.Clear();
         _cache.Clear();
+        _agreements.Clear();
         _allowed.Clear();
     }
 
@@ -56,24 +57,34 @@ public sealed partial class HttpPageNetwork
     {
         CookieRelation relation = CookieJar.RelationOf(step.Request, step.Origin, step.Method);
         List<NetworkHeader> headers = _headers.For(step);
-        if (step.Request.UsesCookies && _cookies.HeaderFor(step.Text, relation) is { } cookies)
+        if (step.UsesCookies && _cookies.HeaderFor(step.Text, relation) is { } cookies)
             headers.Add(new NetworkHeader("Cookie", cookies));
+        NetworkCacheMode mode = step.Request.CacheMode;
+        if (step.Method != "GET" && mode == NetworkCacheMode.OnlyKept)
+            throw NotKept();
         if (step.Method != "GET")
         {
             StepAnswer done = await AskAsync(step, headers, relation, exchange).ConfigureAwait(false);
             _cache.Invalidate(step.Method, step.Text, done.Status, done.Headers);
             return Open(step, done, exchange);
         }
-        var request = new CacheRequest(AnswerCache.PartitionOf(step.Request, step.Text), step.Text, headers);
-        CacheHit? hit = _cache.Find(request, step.Request.CacheMode);
+        var request = new CacheRequest(AnswerCache.PartitionOf(step.Request, step.Text, step.UsesCookies), step.Text, headers);
+        CacheHit? hit = _cache.Find(request, mode);
         // To another page than the one it was kept for the answer may be out of reach.
         if (hit is { Answer.IsLocalNetwork: true } && !MayReachLocalNetwork(step))
             hit = null;
+        // It may have been kept for a request that did not ask whether the page may read it.
+        if (mode != NetworkCacheMode.OnlyKept && hit is { } found && !MayRead(step, found.Answer.Headers))
+            hit = null;
+        if (hit is null && mode == NetworkCacheMode.OnlyKept)
+            throw NotKept();
         if (hit is { NeedsCheck: false } kept)
             return kept.Answer.Open(step.Address.ToString(), step.HasLeftOrigin);
         List<NetworkHeader> sent = [.. headers, .. hit?.Answer.Conditions ?? [], .. PageRequestHeaders.ForCaches(step.Request)];
         CacheMoment asked = _cache.Begin(step.Text);
         StepAnswer answer = await AskAsync(step, sent, relation, exchange).ConfigureAwait(false);
+        if (mode == NetworkCacheMode.NoStore)
+            return Open(step, answer, exchange);
         if (answer.Status != 304)
             return _cache.Keep(request, Open(step, answer, exchange), asked);
         if (hit is not { } old)
@@ -81,6 +92,9 @@ public sealed partial class HttpPageNetwork
         answer.Dispose();
         return _cache.Refresh(request, old.Answer, answer.Headers, asked).Open(step.Address.ToString(), step.HasLeftOrigin);
     }
+
+    private static PageNetworkException NotKept() =>
+        new(NetworkFailure.ConnectionFailed, "The page asked for an answer that was kept, and none is.");
 
     private async Task<StepAnswer> AskAsync(
         PageStep step,
@@ -90,7 +104,7 @@ public sealed partial class HttpPageNetwork
     )
     {
         StepAnswer answer = await SendAsync(step, headers, exchange).ConfigureAwait(false);
-        if (step.Request.UsesCookies)
+        if (step.UsesCookies)
             // One answer sets no more than its site may have, however many it sends.
             foreach (string cookie in answer.Cookies.Take(_options.MaxCookiesPerSite))
                 _cookies.Take(step.Text, cookie, relation);

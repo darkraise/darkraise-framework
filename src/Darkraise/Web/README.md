@@ -440,12 +440,12 @@ Members for fields and lists:
 
 Left out, so undefined for a script, which can only test for them (a call or `new` throws):
 
-- of the window: `ArrayBuffer` and the typed arrays, so also `arrayBuffer`, `bytes` and `stream` of a blob and
-  `readAsArrayBuffer`, `TextEncoder`, `TextDecoder`, `DOMParser`, `XMLSerializer`,
+- of the window: `DOMParser`, `XMLSerializer`, `WritableStream`, `TransformStream` and what is made of them
+  (`pipeTo`, `pipeThrough`, `TextDecoderStream`, `CompressionStream`),
   `PerformanceObserver`, `customElements`, `CSSStyleSheet`, `Path2D`, `DOMMatrix`, `Audio`, `AudioContext`,
   `speechSynthesis`, `Notification`, `indexedDB`, `postMessage`, `MessageChannel`, `BroadcastChannel`, `Worker`, `screen`,
-  `visualViewport`, `crypto.subtle` and `getRandomValues`, `close`, `stop`,
-  and everything that reaches the network (`fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`);
+  `visualViewport`, `crypto.subtle`, `close`, `stop`, `WebSocket`, `EventSource`, and without a network `fetch`,
+  `Request`, `Response`, `Headers`, `XMLHttpRequest` and `navigator.sendBeacon`;
 - of the document: `scripts`, `images`, `links`, `styleSheets`, `fonts`, `implementation`, `write`, `open`,
   `createEvent`, `createTreeWalker`, `createNodeIterator`, `caretPositionFromPoint`,
   `fullscreenElement`, `startViewTransition`, `lastModified`, `dir`, `designMode`;
@@ -658,7 +658,16 @@ bytes that came (`NetworkContent.Bytes`).
   TLS). Nothing gets past it. Nothing is fetched to
   check one, because the certificate says from where: a server that forgets to send its intermediate certificate fails, and
   revocation is not checked;
+- an answer of another origin that a script may not read (`RefusedCrossOrigin`), and a redirect that it does not want or that
+  leads a request with a question before it astray (`RefusedRedirect`): see Other origins;
 - the methods `CONNECT`, `TRACE` and `TRACK`, and headers that only a browser writes (`Host`, `Cookie`, `Origin`, `Sec-*` ...).
+
+**Other origins** (`HttpPageNetwork.CrossOrigin.cs`, `CrossOriginRules`) are asked as the Fetch standard says, by the
+request's `Mode`, `Credentials`, `Redirect` and `ReferrerPolicy`, at each step again. A request with `Cors` that a form could
+not send is preceded by a question (`OPTIONS`), whose answer is kept for the page's site for as long as it says, two hours at
+most (`AgreementCache`). The network decides, whoever asks: a request of a script (`NetworkDestination.Fetch`) gets no more of
+an answer than the script may read, so an `Opaque` one has neither status nor headers nor body. Any other destination gets the
+whole answer with its `Type`, for the page to use and never to show a script.
 
 **Cookies** (`CookieJar`) follow RFC 6265bis: `Secure`, `HttpOnly`, `SameSite` (`Lax` when nothing is said; `None` needs
 `Secure`), the `__Host-` and `__Secure-` names, 400 days at most, and no cookie for a public suffix such as `co.uk`. What a
@@ -673,7 +682,7 @@ that no site learns what another has loaded, and apart for requests without cook
 to its end, a redirect at once; `Vary`, `Age`, `Expires`, `no-store`, `immutable` and the usual guess from `Last-Modified` count,
 an old answer is asked about with its `ETag` or date, and a POST makes its address forgotten, with the answers that are still on
 their way. `NetworkCacheMode` has the
-four ways to use it: `Default`, `PreferKept` for back and forward, `Revalidate` and `Reload`.
+ways to use it: `Default`, `PreferKept` for back and forward, `Revalidate`, `Reload`, `NoStore` and `OnlyKept`.
 
 **Limits** (`PageNetworkOptions`, read when the network is made):
 
@@ -681,6 +690,7 @@ four ways to use it: `Default`, `PreferKept` for back and forward, `Revalidate` 
 |---|---|
 | To connect; from the request to the answer's headers; between two parts of a body | 15 s, 30 s, 30 s |
 | The last two for a request of a script | 5 min |
+| A part of a page with its body (`PartTimeout`; not a request of a script) | 15 min |
 | Redirects | 20 |
 | Connections to one server | 6 |
 | Headers of an answer | 300 KiB |
@@ -690,11 +700,23 @@ four ways to use it: `Default`, `PreferKept` for back and forward, `Revalidate` 
 Fixed are 256 open requests (128 for the page in one window and its parts, 32 kept for the user), 512 connections, 32 name
 lookups at a time (8 for a page, 8 kept for the user), 5 minutes of waiting for a request's place, 65,000 characters of an
 address, 200 headers or 128 KiB of them from a page, and 4,096 bytes of a cookie. The size of a body is the reader's to limit
-(`NetworkResponse.ReadAsync`), and a body that keeps arriving slowly is ended only by that or by a cancel.
+(`NetworkResponse.ReadAsync`).
 
 `WebTextDecoder` reads text as the web does: a byte order mark comes before the server's `charset`, and labels mean what the
 Encoding standard says. Hong Kong's characters in Big5, JIS X 0212 in EUC-JP and a few rare Japanese ones become U+FFFD.
 `public_suffixes.bin` is the Public Suffix List with its private part; `tools/webview/public_suffixes.py` writes a new one.
+
+**Requests of scripts.** `fetch`, `XMLHttpRequest` and `navigator.sendBeacon` go through the page's `ScriptRequests`. A
+`ScriptExchange` is one request: the network works for it on any thread, and what comes waits until the page's next update,
+where the script hears of it in a task of its own (`DomBindings.Fetch.cs`, `DomXhr.cs`). A body is read 1 MiB ahead of a
+script that takes it as a stream, up to `WebLimits.MaxResourceBytes` for one that is read whole, and its request ends when the
+answer is collected. 64 run at once (`WebLimits.MaxScriptRequests`) and 4,096 wait. One may take 30 minutes
+(`WebLimits.ScriptRequestTimeout`), unless the script goes on reading a stream. All end with the page or its scripts, but a
+beacon and a request with `keepalive`, which have 64 KiB of body together and 30 seconds after the page is gone. A script
+learns that a request failed and never why; the report has the reason and the address without its user, query and fragment.
+
+A synchronous `XMLHttpRequest` fails with a `NetworkError`, because nothing here waits for the network, and one has no
+`responseType` `document`. A stream that is sent is read to its end first. A `ReadableStream` has no `type` `bytes`.
 
 Not there: HTTP sign-in (a 401 is shown, and a name and password in an address are dropped).
 

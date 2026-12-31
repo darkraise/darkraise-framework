@@ -219,6 +219,8 @@ internal sealed partial class DomBindings
         TraceWindow(tracer);
         TraceLookups(tracer);
         TraceFiles(tracer);
+        if (Page.Requests is { } requests)
+            tracer.Add(requests.HeldBytes);
         tracer.Visit(_selectionObject);
         tracer.Add(Page.Styles.HeldBytes(Realm.Limits.MaxLiveBytes));
     }
@@ -432,6 +434,14 @@ internal sealed partial class DomBindings
         if (arguments.Length < count)
             throw JsException.Type(
                 $"Failed to execute '{method}' on '{type}': {count} argument{(count == 1 ? "" : "s")} required, but only {arguments.Length} present."
+            );
+    }
+
+    internal static void RequireArguments(ReadOnlySpan<JsValue> arguments, int count, string type)
+    {
+        if (arguments.Length < count)
+            throw JsException.Type(
+                $"Failed to construct '{type}': {count} argument{(count == 1 ? "" : "s")} required, but only {arguments.Length} present."
             );
     }
 
@@ -1002,6 +1012,9 @@ internal interface IScriptPage
 
     // Where the page is from, and what its addresses start from.
     PageIdentity Identity { get; }
+
+    // The requests of its scripts; null for a page without a network.
+    ScriptRequests? Requests { get; }
 
     string ContentType { get; }
 

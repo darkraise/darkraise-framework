@@ -37,7 +37,7 @@ public sealed class HttpPageNetworkCookieTests
     [Theory]
     [InlineData("user", "GET", NetworkDestination.Document, "lax=1; strict=1; none=1")]
     [InlineData(Wiki, "GET", NetworkDestination.Image, "lax=1; strict=1; none=1")]
-    [InlineData("https://www.wiki.example/", "POST", NetworkDestination.Fetch, "lax=1; strict=1; none=1")]
+    [InlineData("https://www.wiki.example/", "POST", NetworkDestination.Script, "lax=1; strict=1; none=1")]
     [InlineData(Other, "GET", NetworkDestination.Document, "lax=1; none=1")]
     // "lax" does not say what it is, and is new.
     [InlineData(Other, "POST", NetworkDestination.Document, "lax=1; none=1")]
@@ -141,7 +141,7 @@ public sealed class HttpPageNetworkCookieTests
             {
                 Address = Wiki,
                 Destination = NetworkDestination.Fetch,
-                UsesCookies = false,
+                Credentials = NetworkCredentials.Omit,
             }
         );
 

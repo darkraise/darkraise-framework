@@ -61,15 +61,16 @@ internal sealed class AnswerCache(
     /// </summary>
     /// <param name="request">The request.</param>
     /// <param name="address">The address that this step of the request goes to.</param>
+    /// <param name="usesCookies">Whether cookies go along with this step.</param>
     /// <returns>The key of the site's cache; for the page of the window its own site's.</returns>
-    public static string PartitionOf(NetworkRequest request, string address)
+    public static string PartitionOf(NetworkRequest request, string address, bool usesCookies)
     {
         string site = WebSite.Of(
             request.Destination != NetworkDestination.Document && request.Initiator is { } initiator
                 ? initiator.TopLevel
                 : WebOrigin.Of(address)
         );
-        return request.UsesCookies ? site : $"{site} without cookies";
+        return usesCookies ? site : $"{site} without cookies";
     }
 
     /// <summary>Notes the time before a request is sent, to give with its answer.</summary>
@@ -101,7 +102,7 @@ internal sealed class AnswerCache(
     public CacheHit? Find(CacheRequest request, NetworkCacheMode mode)
     {
         CacheControl wish = CacheControl.Of(request.Headers);
-        if (mode == NetworkCacheMode.Reload || wish.NoStore || HasOwnConditions(request))
+        if (mode is NetworkCacheMode.Reload or NetworkCacheMode.NoStore || wish.NoStore || HasOwnConditions(request))
             return null;
         string address = KeyOf(request.Address);
         DateTimeOffset now = clock.GetUtcNow();
@@ -113,7 +114,7 @@ internal sealed class AnswerCache(
             _uses.AddLast(kept.Place!);
             bool holds = mode switch
             {
-                NetworkCacheMode.PreferKept => true,
+                NetworkCacheMode.PreferKept or NetworkCacheMode.OnlyKept => true,
                 // Over http anybody on the way could make an answer last (RFC 8246 §3).
                 NetworkCacheMode.Revalidate => kept.Age.IsImmutable
                     && kept.Age.IsFresh(now)

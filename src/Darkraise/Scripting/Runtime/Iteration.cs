@@ -27,7 +27,7 @@ internal sealed class ArrayIterator(Realm realm, JsObject target, IterationKind 
         if (_target is null)
             return false;
         var array = _target as JsArray;
-        if (_index >= (array?.Length ?? Operations.LengthOf(realm, _target)))
+        if (_index >= (array?.Length ?? (_target as JsTypedArray)?.Length ?? Operations.LengthOf(realm, _target)))
         {
             _target = null;
             return false;
@@ -39,7 +39,9 @@ internal sealed class ArrayIterator(Realm realm, JsObject target, IterationKind 
             return true;
         }
         if (array is null || !array.TryGetDense((uint)index, out value))
-            value = _target.Get(new PropertyKey(NumberFormatter.ToString(index)));
+            value = _target is JsTypedArray typed
+                ? typed.At(index)
+                : _target.Get(new PropertyKey(NumberFormatter.ToString(index)));
         if (kind == IterationKind.Entries)
             value = new JsArray(realm.ArrayPrototype, [index, value]).AsValue();
         return true;

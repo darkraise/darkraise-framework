@@ -278,6 +278,9 @@ internal sealed class EventListeners
 {
     private readonly Dictionary<string, List<EventListener>> _byType = new(StringComparer.Ordinal);
 
+    // Whether one was added, and is there yet.
+    public bool HasAny => _byType.Values.Any(static listeners => listeners.Count > 0);
+
     // The listeners of a type, or null for none.
     public List<EventListener>? Of(string type) => _byType.GetValueOrDefault(type);
 

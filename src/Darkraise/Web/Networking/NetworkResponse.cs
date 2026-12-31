@@ -46,6 +46,31 @@ public enum NetworkFailure
 
     /// <summary>An https page asked for a part of itself over http.</summary>
     RefusedInsecure,
+
+    /// <summary>A page asked another origin, whose server did not let it, or the page itself wanted none.</summary>
+    RefusedCrossOrigin,
+
+    /// <summary>The server sent the request on to another address, which the page did not want.</summary>
+    RefusedRedirect,
+}
+
+/// <summary>What a page may know of an answer (the Fetch standard's response types).</summary>
+public enum NetworkResponseType
+{
+    /// <summary>All of it: its own origin's, or a page.</summary>
+    Basic,
+
+    /// <summary>Another origin's that lets the page read it, but no header that its server did not name.</summary>
+    Cors,
+
+    /// <summary>
+    /// Another origin's whose server was not asked for its word. An image is shown and a script runs, and no script of the page
+    /// learns what it holds. One that a script asked for has no status, no headers and no body.
+    /// </summary>
+    Opaque,
+
+    /// <summary>A redirect that was not followed, without status, headers and body.</summary>
+    OpaqueRedirect,
 }
 
 /// <summary>
@@ -127,6 +152,15 @@ public sealed class NetworkResponse : IDisposable
     /// network does not say.
     /// </summary>
     public bool HasLeftOrigin { get; init; }
+
+    /// <summary>Gets whether a redirect led to <see cref="Address"/>; false when the network does not say.</summary>
+    public bool IsRedirected { get; init; }
+
+    /// <summary>
+    /// Gets what the page may know of the answer. The network has taken out what a script may not read; what is asked for with
+    /// another destination than <see cref="NetworkDestination.Fetch"/> is whole, for the page to use and not to tell.
+    /// </summary>
+    public NetworkResponseType Type { get; init; }
 
     /// <summary>Gets whether this computer or the local network answered.</summary>
     public bool IsLocalNetwork { get; init; }

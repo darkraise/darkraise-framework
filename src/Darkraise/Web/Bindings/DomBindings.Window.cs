@@ -37,6 +37,7 @@ internal sealed partial class DomBindings
     private JsObject _mediaListPrototype = null!;
     private TimeSpan _origin;
     private int _nextTimer = 1;
+    private readonly Queue<Action> _requestTasks = new();
     private int _nextFrame = 1;
     private long _sequence;
 
@@ -64,6 +65,7 @@ internal sealed partial class DomBindings
                 return null;
             if (
                 _events.Count > 0
+                || _requestTasks.Count > 0
                 || _linkTasks.Count > 0
                 || Page.HasReadScript
                 || Page.HasDocumentTask
@@ -73,6 +75,9 @@ internal sealed partial class DomBindings
                 || IsObserving && _measured.Layout is not null && Page.IsLaidOutSince(_measured.Layout, _measured.Styles)
             )
                 return Page.Now;
+            TimeSpan? requests = Page.Requests?.Due;
+            if (requests <= Page.Now)
+                return requests;
             TimeSpan? due = _frames.Count > 0 || _idle.Count > 0 || _mustMeasure ? Page.Now : null;
             while (due is null && _queue.TryPeek(out Timer? timer, out (TimeSpan Due, long Sequence) key))
             {
@@ -81,7 +86,9 @@ internal sealed partial class DomBindings
                 else
                     _queue.Dequeue();
             }
-            return due < _nextTurn && Page.AreTimersHeld ? _nextTurn : due;
+            if (due < _nextTurn && Page.AreTimersHeld)
+                due = _nextTurn;
+            return requests < due || due is null ? requests : due;
         }
     }
 
@@ -332,6 +339,8 @@ internal sealed partial class DomBindings
         _frameOrder.Clear();
         _events.Clear();
         _linkTasks.Clear();
+        _requestTasks.Clear();
+        Page.Requests?.CancelAll();
         _awaitsLoad = false;
         _idle.Clear();
         _idleOrder.Clear();
@@ -371,6 +380,12 @@ internal sealed partial class DomBindings
             if (target?.RuntimeData is DomNode { Toggle: { } toggle } node && ReferenceEquals(toggle, e))
                 node.Toggle = null;
             Dispatch(e, target, other);
+            worked = true;
+        }
+        Page.Requests?.CheckTimes();
+        for (int requests = _requestTasks.Count; requests > 0 && IsRunnable && !(worked && Page.Now >= until); requests--)
+        {
+            _requestTasks.Dequeue()();
             worked = true;
         }
         for (int links = _linkTasks.Count; links > 0 && IsRunnable && !(worked && Page.Now >= until); links--)
@@ -528,6 +543,33 @@ internal sealed partial class DomBindings
     }
 
     // One task of the page: a callback, then the microtask checkpoint; each error goes to the report.
+    /// <summary>Something came for a request of a script, which hears of it at the page's next update.</summary>
+    internal void Queue(ScriptExchange exchange)
+    {
+        if (IsRunnable)
+            _requestTasks.Enqueue(exchange.Deliver);
+    }
+
+    /// <summary>Leaves something a request came to for a task of its own.</summary>
+    internal void QueueTask(Action task)
+    {
+        Heap.Allocate(Heap.ObjectBytes);
+        _requestTasks.Enqueue(task);
+    }
+
+    /// <summary>Runs a task of the page's own.</summary>
+    internal void RunTask(Action task)
+    {
+        ScriptResult result = Engine.RunTask(() =>
+        {
+            task();
+            return JsValue.Undefined;
+        });
+        if (result.Error is { } error)
+            Failed(error);
+        Checkpoint();
+    }
+
     private void Call(JsObject callback, JsValue[] arguments)
     {
         if (callback is not JsFunction function)

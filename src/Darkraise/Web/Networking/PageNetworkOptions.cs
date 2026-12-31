@@ -41,6 +41,12 @@ public sealed class PageNetworkOptions
     /// </summary>
     public TimeSpan FetchTimeout { get; set; } = TimeSpan.FromMinutes(5);
 
+    /// <summary>
+    /// Gets or sets how long the body of a part of a page may take in all, so that one that trickles ends. Not for the page
+    /// itself, which may be a large file to save, nor for what a script asks for, which its page limits. Defaults to 15 minutes.
+    /// </summary>
+    public TimeSpan PartTimeout { get; set; } = TimeSpan.FromMinutes(15);
+
     /// <summary>Gets or sets how many redirects are followed. Defaults to 20.</summary>
     public int MaxRedirects { get; set; } = 20;
 
@@ -81,6 +87,7 @@ public sealed class PageNetworkOptions
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(AnswerTimeout, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(IdleTimeout, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(FetchTimeout, TimeSpan.Zero);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(PartTimeout, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfNegative(MaxRedirects);
         ArgumentOutOfRangeException.ThrowIfLessThan(MaxConnectionsPerServer, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(MaxHeaderKiB, 1);
