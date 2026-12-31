@@ -799,7 +799,8 @@ internal static class BlockLayout
             return null;
         // In Chrome a table whose width is max-content takes no account of its percentage columns.
         bool isPlain =
-            property != BoxStyles.MinWidth && property != BoxStyles.MaxWidth && box.Style.Keyword(property) == "max-content";
+            box.Style.Keyword(BoxStyles.Width) == "max-content"
+            || property == BoxStyles.FlexBasis && box.Style.Keyword(property) == "max-content";
         (float min, float max) =
             isPlain && box.Table is not null
                 ? TableLayout.Intrinsic(box, context, countsPercents: false)

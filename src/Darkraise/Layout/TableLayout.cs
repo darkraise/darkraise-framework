@@ -368,7 +368,7 @@ internal static class TableLayout
             max += column.Max;
         }
         // A table of no fixed width is as wide as its percentage columns need to be their percentages.
-        if ((countsPercents ?? !table.IsInItem) && (table.IsAnonymous || table.Style.LengthOrNull(BoxStyles.Width, null) is null))
+        if (countsPercents ?? (!table.IsInItem && (table.IsAnonymous || table.Style.LengthOrNull(BoxStyles.Width, null) is null)))
         {
             float percents = 0;
             float widest = 0;
@@ -411,8 +411,9 @@ internal static class TableLayout
         LayoutContext context
     )
     {
-        (float min, float max) = Intrinsic(table, context, countsPercents: true);
         ComputedStyle style = table.Style;
+        bool isPlain = !table.IsAnonymous && style.Keyword(BoxStyles.Width) == "max-content";
+        (float min, float max) = Intrinsic(table, context, countsPercents: !isPlain);
         bool borderBox = style.IsBorderBox();
         float width = specified is { } given ? Math.Max(given, min) : Math.Min(Math.Max(min, available), max);
         // Positioning has kept its width within them.

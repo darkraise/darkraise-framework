@@ -231,4 +231,33 @@ public sealed class TableCellTests
             return meter.Steps;
         }
     }
+
+    // Limits by content count percentages, unless the width is max-content itself.
+    [Theory]
+    [InlineData(
+        "<!doctype html><table style=\"min-width:max-content\"><tr><td style=\"width:120%\">x<td>x</table>",
+        "8 8 784 22, 8 8 1000006 22, 10 10 1000002 18, 10 10 1000002 18, 10 10 999982 18, 999994 10 18 18"
+    )]
+    [InlineData(
+        "<!doctype html><table style=\"width:max-content;min-width:max-content\"><tr><td style=\"width:120%\">x<td>x</table>",
+        "8 8 784 22, 8 8 42.03 22, 10 10 38.03 18, 10 10 38.03 18, 10 10 18.02 18, 30.02 10 18.02 18"
+    )]
+    [InlineData(
+        "<!doctype html><table style=\"width:max-content;min-width:max-content\"><tr><td style=\"width:50%\">x<td>x</table>",
+        "8 8 784 22, 8 8 42.03 22, 10 10 38.03 18, 10 10 38.03 18, 10 10 18.02 18, 30.02 10 18.02 18"
+    )]
+    [InlineData(
+        "<!doctype html><table style=\"min-width:max-content;width:10px\"><tr><td style=\"width:20%;padding:8px\"><td style=\"padding:8px\"></table>",
+        "8 8 784 20, 8 8 86 20, 10 10 82 16, 10 10 82 16, 10 10 16 16, 28 10 64 16"
+    )]
+    [InlineData(
+        "<!doctype html><table style=\"min-width:fit-content;width:10px\"><tr><td style=\"width:20%;padding:8px\"><td style=\"padding:8px\"></table>",
+        "8 8 784 20, 8 8 86 20, 10 10 82 16, 10 10 82 16, 10 10 16 16, 28 10 64 16"
+    )]
+    [InlineData(
+        "<!doctype html><table style=\"width:200px;max-width:max-content\"><tr><td style=\"width:20%;padding:8px\"><td style=\"padding:8px\"></table>",
+        "8 8 784 20, 8 8 86 20, 10 10 82 16, 10 10 82 16, 10 10 16 16, 28 10 64 16"
+    )]
+    public void Limits_of_a_table_by_its_content_count_percentages(string html, string boxes) =>
+        FuzzedLayoutTests.MatchDocument(html, boxes);
 }
