@@ -20,6 +20,10 @@ internal sealed class DomPipe
     private readonly PipeOptions _options;
     private readonly JsPromise _promise;
     private JsPromise? _write;
+
+    // A chunk was read and is not written yet; what waits for that.
+    private bool _isMoving;
+    private Action? _moved;
     private LinkedListNode<Action>? _step;
     private bool _isEnding;
 
@@ -161,6 +165,11 @@ internal sealed class DomPipe
 
     private void AfterWrites(Action then)
     {
+        if (_isMoving)
+        {
+            _moved = () => AfterWrites(then);
+            return;
+        }
         if (_write is not { } last)
         {
             then();
@@ -193,11 +202,14 @@ internal sealed class DomPipe
 
     private sealed class Request(DomPipe pipe) : ReadRequest
     {
-        public override void Chunk(JsValue chunk) =>
+        public override void Chunk(JsValue chunk)
+        {
+            pipe._isMoving = true;
             pipe._dom.After(
                 null,
                 _ =>
                 {
+                    pipe._isMoving = false;
                     try
                     {
                         JsPromise write = pipe._writer.Write(pipe.Realm, chunk);
@@ -206,11 +218,13 @@ internal sealed class DomPipe
                         pipe._write = write;
                     }
                     catch (JsException) { }
+                    pipe._moved?.Invoke();
                     pipe.Next();
                 },
                 static _ => { },
                 chunk.ObjectOrNull
             );
+        }
 
         public override void Close() => pipe.LookForEnd();
 

@@ -1,3 +1,5 @@
+using Darkraise.Tests.Web.Page;
+
 namespace Darkraise.Tests.Web.Bindings;
 
 [Trait("Category", "Webview")]
@@ -164,4 +166,30 @@ public sealed class WritableStreamTests
                 """
             )
         );
+
+    [Theory]
+    [InlineData(
+        "const o = []; await one(1).pipeTo(new WritableStream({ write(c) { o.push(c) }, close() { o.push('closed') } })); console.log(o.join())",
+        "1,closed"
+    )]
+    [InlineData(
+        "const o = []; await one(1).pipeTo(new WritableStream({ write(c) { o.push(c) }, close() { o.push('closed') } }), { preventClose: true }); console.log(o.join())",
+        "1"
+    )]
+    [InlineData(
+        "console.log(await new Response(one(new TextEncoder().encode('hello')).pipeThrough(new TextDecoderStream()).pipeThrough(new TextEncoderStream())).text())",
+        "hello"
+    )]
+    [InlineData(
+        "console.log(await new Response(one(new TextEncoder().encode('hello')).pipeThrough(new CompressionStream('gzip')).pipeThrough(new DecompressionStream('gzip'))).text())",
+        "hello"
+    )]
+    public void The_last_chunk_of_a_stream_is_written_before_the_end(string script, string expected)
+    {
+        using NetworkPage page = new FakeNetwork().OpenHtml(
+            $"<script>const one = value => new ReadableStream({{ start(c) {{ c.enqueue(value); c.close(); }} }}); (async () => {{ {script} }})()</script>"
+        );
+        page.Settle();
+        Assert.Equal([expected], page.Log);
+    }
 }
