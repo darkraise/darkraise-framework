@@ -203,7 +203,7 @@ public sealed class LogicalPropertyTests
             string row = $"<div {attribute}><p>a</p></div>";
             HtmlDocument document = HtmlDocument.Parse(
                 "<style>div { margin-inline-start: 1px; color: red } p { padding-inline-end: 2px }</style>"
-                    + string.Concat(Enumerable.Repeat(row, 10_000))
+                    + string.Concat(Enumerable.Repeat(row, 20_000))
             );
             var counter = new Counter();
             var engine = new StyleEngine(document);
@@ -214,7 +214,7 @@ public sealed class LogicalPropertyTests
 
         long plain = Steps("title=a");
         long turned = Steps("dir=rtl");
-        Assert.InRange(turned, plain + 10_000 * 16, 3 * plain);
+        Assert.InRange(turned, plain + 20_000 * 16, 3 * plain);
     }
 
     internal sealed class Counter : ISelectorMeter

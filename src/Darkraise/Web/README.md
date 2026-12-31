@@ -270,8 +270,9 @@ A `link` that a script adds or changes has its sheet read, while the sheet befor
 link has the file it names read for those events alone, and shows a style sheet once a script turns it into one.
 Reading geometry lays the page out when it changed. `style` holds the declarations of the `style` attribute as
 longhands, by index and under their CSS and camel case names; it writes them as Chrome does, values normalized and
-shorthands put together again where their longhands allow. A property or value outside the subset is reported. Logical
-properties are written as the physical ones they set, and a colour as `rgb()` or `rgba()` also where Chrome keeps `lab()`,
+shorthands put together again where their longhands allow. A property or value outside the subset is reported. A set
+property that a later one of the other form, logical or physical, would hide moves to the end, as in Chrome; unlike there,
+longhands with such a one between them are not put together, for the text would say something else. A colour is written as `rgb()` or `rgba()` also where Chrome keeps `lab()`,
 `oklch()` or `color-mix()`. `getComputedStyle` lays a page with containers out first, gives shorthands too, and the used value of
 `width`, `height`, `margin`, `padding`, a positioned box's insets, a grid's tracks, `transform` (a matrix) and
 `transform-origin` where the element has a box; an automatic `min-width` or `min-height` is `0px` but on a flex or grid

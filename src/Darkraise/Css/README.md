@@ -1,7 +1,7 @@
 # Darkraise.Css
 
 CSS for the webview renderer (`docs/dforge/plans/2026-12-17-webview.md`): syntax, values, selectors, the cascade and
-computed style. It references only the BCL and `Darkraise.Text.Html`.
+computed style. It references only the BCL, `Darkraise.Text.Html` and `Darkraise.Text.Unicode`.
 
 ## Parsing a style sheet
 
@@ -54,7 +54,8 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
 ```
 
 - The properties are D3's and the blind pages' additions (`CssProperties`; each longhand with its id, inheritance and
-  initial value). Logical properties are aliases of the physical ones, as if every element ran from left to right.
+  initial value). A logical longhand (`margin-inline-start`) is a property of its own without an id: `In(flow)` is the
+  physical one it sets in an element of that direction, and `Group` what tells the two forms of one side from others.
   `will-change`, `contain` and the other D4 `Ignored` properties take any value and have no effect; a
   value holding `var()` or `env()` waits for the cascade (`NeedsSubstitution`). The `-webkit-` names Chrome aliases
   (`-webkit-user-select`, `-webkit-background-clip`, `-webkit-margin-start`, …) are the unprefixed properties; every
@@ -177,8 +178,14 @@ string size = style.GetPropertyValue("font-size");
   more than 1/64 px apart are equal. `container-type: scroll-state` is not known: a declaration with it is left out. Custom properties are compared as they are written out
   again, so that `1.0` equals `1`, which it does not in Chrome.
 - `direction` and `unicode-bidi`: `all` leaves both out, and no animation changes them. `dir="ltr"` and `dir="rtl"` are a hint
-  below every rule of the page, except in SVG; `dir="auto"` gives no direction yet. `ComputedStyle.Flow` says which way an
-  element's lines run (`StyleFlow`), and `StyleEngine.HasFlow` whether any style so far ran from right to left.
+  below every rule of the page, except in SVG. `dir="auto"` and a `bdi` without `dir` take the direction of the first letter
+  that has one (`ElementDirection`), and a change of the text asks again; a field asks its `value` attribute or its markup, not
+  what was typed or set by a script. `ComputedStyle.Flow` says which way an element's lines run (`StyleFlow`), and
+  `StyleEngine.HasFlow` whether any style so far ran from right to left.
+- Logical and physical declarations of one side share a slot, so the later one wins. The direction decides the side, so an
+  element that sets one cascades with its parent's first, and once more where its own differs. `inherit` takes the
+  parent's value of the same physical side, as in Chrome. A page box's logical margins (`@page`) are those from left to right.
+- `text-align: match-parent` is the side the parent shows. Chrome knows it only as `-webkit-match-parent`, which is the same here.
 - `@keyframes`: a finite animation that fills forwards shows its last keyframe (by direction and iteration count); any
   other shows the base style (D3). `!important` in a keyframe is ignored.
 - Animations and transitions on a clock (`Motion`, `StyleEngine.Motion`, off unless the page runtime sets it): every animation
