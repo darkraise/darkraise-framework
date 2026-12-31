@@ -84,8 +84,8 @@ internal static class FlexLayout
         var asked = new ColumnsAsked(widest, box.StyledHeight, least, most);
         if (box.Columns is { } known && known.Pass >= context.Since && known.Asked == asked)
             return known.Width;
-        // Measuring the items leaves them other than they were placed.
-        context.IsUnsettled |= box.IsSettled;
+        // Measuring the items leaves them other than they were placed, for good or by this pass.
+        context.IsUnsettled |= box.IsSettled || box.LaidOutPass == context.Pass;
         context.MeasuresColumns = true;
         float width = new Container(box, widest, box.StyledHeight, least, most, false, context).LinesCross();
         context.MeasuresColumns = false;

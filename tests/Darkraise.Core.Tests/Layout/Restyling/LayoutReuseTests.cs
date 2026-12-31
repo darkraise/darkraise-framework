@@ -561,6 +561,21 @@ public sealed partial class LayoutReuseTests
         }
     }
 
+    // A column of several lines measures its width by laying its items out, also after it was laid out in the same layout.
+    [Fact]
+    public void Items_stand_as_laid_out_after_their_column_is_measured()
+    {
+        using var page = new Page(
+            "<!DOCTYPE html><section id=at><p></p><div style='display:grid'><details></details>"
+                + "<div style='display:flex;flex-flow:column wrap'><div id=x style='height:10px'></div><p></p></div></div></section>"
+        );
+        page["x"].AppendChild(page.Document.CreateElement("svg"));
+        page["x"].AppendChild(page.Document.CreateTextNode("longerwordsomelongerword"));
+        Assert.Null(Difference(page.Again(), page.Whole()));
+        page["at"].AppendChild(page.Document.CreateTextNode("b"));
+        Assert.Null(Difference(page.Again(), page.Whole()));
+    }
+
     // Items have numbers and notes count on: those before a change stand, and so do those after it while their numbers do. The
     // root, the body and the list are laid out again, the item that changed or came with its marker and paragraph, and of each
     // item after it the item, its marker and, for another note, its paragraph.
