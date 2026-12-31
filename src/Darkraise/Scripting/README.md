@@ -39,7 +39,8 @@ and returns the value of the last expression statement it ran, or a `ScriptError
 runs (`Syntax`), an exception no `catch` handled (`Exception`, with the error's `name`, `message` and the place it was
 made), the end of its time (`Timeout`) or of its memory (`Limit`). Scripts evaluated one after another share their
 globals. Promise jobs wait in the engine until `RunMicrotasks` runs them all as one task; it then hands each promise
-rejected with no handler to `ScriptEngineOptions.UnhandledRejection`. `Date` reads `TimeZone` and `WallClock` (the
+rejected with no handler, 1,000 at most, to `ScriptEngineOptions.UnhandledRejection`. An error's text (`ErrorOf`) comes from
+stored properties alone: it runs no script, asks no proxy, never throws and has at most 100,000 characters. `Date` reads `TimeZone` and `WallClock` (the
 system's when null).
 
 ```csharp

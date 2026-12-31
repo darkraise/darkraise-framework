@@ -94,7 +94,7 @@ it in the fragment alone scrolls.
 A page never loads another by itself: `NavigationRequested` gives the host a `WebNavigation` with the initiator and the
 referrer, and the host passes it to `LoadAsync`. The referrer follows `Referrer-Policy`, `meta name=referrer`,
 `referrerpolicy` of links, `link` elements, scripts and images, and `rel=noreferrer`; the network cuts it once more, so that `unsafe-url` and
-`no-referrer-when-downgrade` act as the default does. A link with `download` to the page's own origin gives a navigation with a
+`no-referrer-when-downgrade` act as the default does. A redirect only takes away from what was sent before it. A link with `download` to the page's own origin gives a navigation with a
 `DownloadName`, whose load ends with a file to save, unless a redirect led to another origin, also on the way back to the own one
 (`NetworkResponse.HasLeftOrigin`): then the name does not count. With a network, `target` and `<base target>` ask
 for a new window, a script leaves the page without the user's doing (a new window still needs it), and `<meta
@@ -167,6 +167,8 @@ of them, and each handler has the task's own deadline. A load or an activation t
 requests end after that, but for beacons and those with `keepalive`. Before another page is loaded in its place, its scripts and
 those of its frames hear `beforeunload`. One that wants to keep the user, who has clicked or pressed a key in the page before, has the
 host ask (`IWebHost.ConfirmLeave`), once for each act; `LoadAsync` is cancelled when the user stays. A host that closes a page does not ask.
+While a question or a message of the page is open, whose box may run the window's messages, nobody is asked anything else (`WebPage.Ask`): another
+load is cancelled, a script's `alert`, `confirm` and `prompt` are answered as if closed, and `print()` is refused.
 
 ### A page appears early
 
@@ -207,7 +209,7 @@ deep; the others are an empty box and an item of the report.
   frame's viewport. `Update()` gives one `DisplayList`: a `PushScrollItem` of the `iframe` with a transform and the frame's items, so that a painter needs
   nothing for frames. An `ImageItem` knows the store that has its picture. Printed pages have what the frames show.
 - **Time and memory** - The frames of a window have together what the scripts of one page have: past it they are held, and the one that took the
-  most is stopped, with a sentence in its box. One update gives them a quarter of `LayoutTimeout`, the next goes on with the others. Their scripts
+  most is stopped, with a sentence in its box, and so is one whose scripts were stopped for their memory. One update gives them a quarter of `LayoutTimeout`, the next goes on with the others. Their scripts
   hold together at most `ScriptLimits.MaxLiveBytes`, one of them half of that; a layout has half the time, and pictures a sixteenth of the memory.
   Their documents hold together the nodes and the markup that one page may (1,000,000 nodes): a frame that finds nothing left says so in its box. Markup that a page gives a
   frame is read one frame after the other, and after a tenth of a second the window has its turn.
@@ -229,7 +231,7 @@ What a frame may do beyond its box is decided in `WebPage.FrameRights.cs`:
 | Lead another frame | when that is inside of it, or is held by a page of its origin |
 | `javascript:` for another window | never |
 | `alert`, `confirm`, `prompt` | when it is of the origin of the window's page |
-| Clipboard | when it is of that origin, or the element has `allow="clipboard-write"` |
+| Clipboard | when it is of the origin of the page around it, or that page's `allow` gives `clipboard-write` to the origin that the frame shows now (`FramePolicy`); every page further out has to have the clipboard too |
 | `print()`, asking to send a form again | never |
 | The focus | when it has it already, after an act in it, or of the window's origin |
 | Cookies | with the page of the window in mind (`NetworkInitiator`): of another site only `SameSite=None` |
@@ -239,7 +241,8 @@ What a frame may do beyond its box is decided in `WebPage.FrameRights.cs`:
 | Its server's say | `X-Frame-Options`, or `frame-ancestors` of a Content-Security-Policy, for every page around it |
 
 `sandbox` takes away what it does not allow, also from frames inside and from windows that are opened, but for `allow-popups-to-escape-sandbox`: scripts, the
-origin, forms, popups, the window, programs, message boxes and downloads (`SandboxAllows`). A server puts its own page in one with the `sandbox`
+origin, forms, popups, the window, programs, message boxes and downloads (`SandboxAllows`). It stays when the page is loaded again or comes back from
+the history, and with a window that was opened from it until the user goes elsewhere. A server puts its own page in one with the `sandbox`
 directive of a Content-Security-Policy, in a frame or in the window; of its other directives only `frame-ancestors` is read.
 
 ## Images
@@ -472,11 +475,12 @@ README](../Scripting/README.md#modules)):
 - `import()` in a script starts from the file it stands in, in a handler from the document. In a script of another origin, whose errors the page is not
   told either, only whole addresses and names of an import map work (HTML's rule).
 - **Import maps** (`ImportMaps.cs`): `imports` and `scopes` of every inline `type=importmap` script, joined in order. A later map
-  changes no name that was imported before. `integrity` in a map is not used, and a map in a file is not read. Rules that are left out are reported.
+  changes no name that was imported before. `integrity` in a map says what hash a module has whose element says nothing; the first map to name an address counts. A map in a file is not read. Rules that are left out are reported.
 - A file that is missing is reported with its address, the reason and the file that imports it. The element of each script that needs it
   hears `error`, and the scripts behind it run. Any other error is the window's, at its place in the module's file.
 - Limits: 10,000 modules, `ScriptLimits.MaxLiveBytes / 4` characters of all together (128 Mi), 1 Mi characters of import maps, and 50,000 names
-  imported before a later map. A text of 16 Ki characters or more is read into code as background work.
+  imported before a later map. A text of 16 Ki characters or more is read into code as background work,
+  that of a classic script too; the code that waits for its turn counts for the scripts' memory, up to an eighth of it, and the rest is read at its turn.
 
 **Other documents** (`DomBindings.InertDocuments.cs`) come from `DOMParser`, `document.implementation` and an
 `XMLHttpRequest`. Such an `HtmlDocument` has an `InertDocument`: nothing in it is loaded or runs, and no handler of its
@@ -640,7 +644,7 @@ window's, shared with its frames of the same origin, and lasts as long as the `W
 `WebPageOptions.Storage`, one object for all pages of a program: an area for each site of the top page and origin, 20 MiB for a site and
 50 MiB in all. The site that has the most gives room, by the area that no page shown uses and that is unused for longest. Each change goes to the storage's
 `IWebStorageKeeper`, if it has one, which writes it later, and to the other pages of the same site and origin as a `storage`
-event, in a turn of their own. Changes of `sessionStorage` are told in the window alone. Without a `WebStorage`, and always for a page file, `localStorage` too is the `WebPage`'s own.
+event, in a turn of their own. 1,000 of these events or 16 Mi characters wait for a page at most. Changes of `sessionStorage` are told in the window alone. Without a `WebStorage`, and always for a page file, `localStorage` too is the `WebPage`'s own.
 Leaving the page (`location`, `click()` on a link) and
 `navigator.clipboard.writeText` or `execCommand('copy')` need user activation: a button pressed or released or a key
 other than Escape and the modifiers in the last five seconds. The page is left when the script and the input it runs
@@ -714,6 +718,7 @@ dispatched, for functions called without it. The page fires, in Chrome's order:
   closed, or that markup, `innerHTML` or a clone made open; `scroll`, `resize`,
   `hashchange`, `popstate`, `message`, `selectionchange`; `pageshow`, `pagehide`, `visibilitychange` and `unload`; `load` and `error` of an image, a `link` or a script file that a script put in, `DOMContentLoaded`, the window's
   `load` once the images, sheets and scripts its scripts asked for are read; and the window's `error` for what no script caught, which keeps an error it cancels out of the report, as `unhandledrejection` does for a promise that nobody took (`rejectionhandled` when somebody does later).
+  Neither tells of a promise that a script of another origin rejected; the report has it, as it has those past the 4,096 tasks that may wait.
 
 Not fired: `beforeinput`, `keypress`, `auxclick`, and `beforetoggle` and `toggle` of a dialog opened as one.
 
@@ -780,7 +785,7 @@ bytes that came (`NetworkContent.Bytes`).
 request's `Mode`, `Credentials`, `Redirect` and `ReferrerPolicy`, at each step again. A request with `Cors` that a form could
 not send is preceded by a question (`OPTIONS`), whose answer is kept for the page's site for as long as it says, two hours at
 most, and holds for all the methods and headers that it names (`AgreementCache`). The network decides, whoever asks: a request of a script (`NetworkDestination.Fetch`) gets no more of
-an answer than the script may read, so an `Opaque` one has neither status nor headers nor body. Any other destination gets the
+an answer than the script may read, so an `Opaque` one has neither status nor headers nor body, nor its last address or that it was redirected. Any other destination gets the
 whole answer with its `Type`, for the page to use and never to show a script.
 
 **Cookies** (`CookieJar`) follow RFC 6265bis: `Secure`, `HttpOnly`, `SameSite` (`Lax` when nothing is said; `None` needs
@@ -793,7 +798,7 @@ Cookies are in memory alone; the host saves those with an expiry, which sign the
 `SameSite=None` are there.
 
 **The cache** (`AnswerCache`) keeps answers to GET in memory (RFC 9111, as a private cache): for the site in the window alone, so
-that no site learns what another has loaded, and apart for requests without cookies. An answer is kept once its body was read
+that no site learns what another has loaded, apart for each page without an origin (`WebOrigin.OpaqueId`), and apart for requests without cookies. An answer is kept once its body was read
 to its end, a redirect at once; `Vary`, `Age`, `Expires`, `no-store`, `immutable` and the usual guess from `Last-Modified` count,
 an old answer is asked about with its `ETag` or date, and a POST makes its address forgotten, with the answers that are still on
 their way. `NetworkCacheMode` has the
