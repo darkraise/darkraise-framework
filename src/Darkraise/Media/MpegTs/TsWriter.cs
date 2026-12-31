@@ -110,11 +110,19 @@ internal sealed class TsWriter(Stream output) : MediaWriter(MediaFormat.MpegTs, 
         MediaTrack track = Tracks[packet.Track];
         Track own = _tracks[packet.Track];
         long time,
-            decoded;
+            decoded,
+            unheard = 0;
         if (own.Clock is { } clock)
         {
-            time = MediaTimeBase.Scale(clock.Next(packet).Time, MediaTimeBase.PerSecond(track.SampleRate), s_unit);
+            (long start, long heard) = clock.Next(packet);
+            time = MediaTimeBase.Scale(start, MediaTimeBase.PerSecond(track.SampleRate), s_unit);
             decoded = time;
+            // Of other sound the stream cannot tell that it is not heard.
+            if (clock.IsUnheard && track.Codec != MediaCodecs.Opus)
+                return;
+            // A duration of 0 is mostly one that is not known.
+            if (track.Codec == MediaCodecs.Opus && (heard > 0 || clock.IsUnheard))
+                unheard = Math.Max(OpusConfig.SamplesOf(packet.Data.Span) - heard, 0);
         }
         else
         {
@@ -129,7 +137,7 @@ internal sealed class TsWriter(Stream output) : MediaWriter(MediaFormat.MpegTs, 
         own.LastDecodeTime = decoded;
         if (track.Kind == MediaKind.Audio)
         {
-            AddSound(packet.Track, time, packet.Data.Span);
+            AddSound(packet.Track, time, (int)unheard, packet.Data.Span);
             return;
         }
 
@@ -170,7 +178,7 @@ internal sealed class TsWriter(Stream output) : MediaWriter(MediaFormat.MpegTs, 
             WriteTables(0);
     }
 
-    private void AddSound(int index, long time, ReadOnlySpan<byte> data)
+    private void AddSound(int index, long time, int unheard, ReadOnlySpan<byte> data)
     {
         const int MostBytes = 2800,
             MostUnits = TsStream.UnitsPerSecond / 10;
@@ -189,18 +197,22 @@ internal sealed class TsWriter(Stream output) : MediaWriter(MediaFormat.MpegTs, 
         }
         else if (track.Codec == MediaCodecs.Opus)
         {
-            const int MostTrim = 0x1FFF;
+            const int MostTrim = 0x1FFF,
+                Early = 0x10,
+                Late = 8;
             // What is not heard is told once.
             long early = own.HasTrim ? 0 : Math.Max(-time, 0) * OpusConfig.SampleRate / TsStream.UnitsPerSecond;
             int trim = (int)Math.Min(early, MostTrim);
             own.HasTrim = true;
-            own.Waiting.Write<byte>([0x7F, trim > 0 ? (byte)0xF0 : (byte)0xE0]);
+            own.Waiting.Write<byte>([0x7F, (byte)(0xE0 | (trim > 0 ? Early : 0) | (unheard > 0 ? Late : 0))]);
             int left = data.Length;
             for (; left >= 255; left -= 255)
                 own.Waiting.Write<byte>([255]);
             own.Waiting.Write<byte>([(byte)left]);
             if (trim > 0)
                 own.Waiting.Write<byte>([(byte)(trim >> 8), (byte)trim]);
+            if (unheard > 0)
+                own.Waiting.Write<byte>([(byte)(unheard >> 8), (byte)unheard]);
         }
 
         own.Waiting.Write(data);
@@ -401,7 +413,8 @@ internal sealed class TsWriter(Stream output) : MediaWriter(MediaFormat.MpegTs, 
                 Tracks[i].Codec switch
                 {
                     MediaCodecs.Mpeg2 => 2,
-                    MediaCodecs.Mp3 => 3,
+                    // The rates below those of MPEG-1 are of ISO/IEC 13818-3.
+                    MediaCodecs.Mp3 => Tracks[i].SampleRate is > 0 and < 32_000 ? (byte)4 : (byte)3,
                     MediaCodecs.Aac => 0x0F,
                     MediaCodecs.Mpeg4 => 0x10,
                     MediaCodecs.H264 => 0x1B,

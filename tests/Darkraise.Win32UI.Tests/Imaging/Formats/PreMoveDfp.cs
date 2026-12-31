@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Text.Json.Nodes;
 using Darkraise.Imaging.Testing;
 using Xunit;
 
@@ -31,7 +32,8 @@ internal static class PreMoveDfp
         }
     }
 
-    // Every entry byte for byte, except the preview, which is compared as decoded pixels. Zip entry
+    // Every entry byte for byte, except the preview, which is compared as decoded pixels, and the tiles of zeros in the
+    // manifest's tile map: the pre-move build listed them, and a reader takes a tile that is not listed as zeros. Zip entry
     // timestamps are not entry content, so the save time never takes part. Every differing entry is
     // reported together: the pattern says whether the engine or the runtime's zlib changed.
     internal static void AssertSamePackage(string expectedPath, string actualPath)
@@ -54,12 +56,26 @@ internal static class PreMoveDfp
                 )
                     differing.Add(entry.FullName);
             }
+            else if (entry.FullName == "manifest.json")
+            {
+                if (WithoutZeroTiles(want) != JsonNode.Parse(got)!.ToJsonString())
+                    differing.Add(entry.FullName);
+            }
             else if (!want.AsSpan().SequenceEqual(got))
             {
                 differing.Add(entry.FullName);
             }
         }
         Assert.True(differing.Count == 0, $"entries differ: {string.Join(", ", differing)}");
+    }
+
+    private static string WithoutZeroTiles(byte[] manifest)
+    {
+        JsonNode root = JsonNode.Parse(manifest)!;
+        root["tileMap"]!["entries"]!
+            .AsArray()
+            .RemoveAll(tile => (string?)tile!["encoding"] == "Uniform" && (ulong)tile["uniformValue"]! == 0);
+        return root.ToJsonString();
     }
 
     private static byte[] ReadAll(ZipArchiveEntry entry)

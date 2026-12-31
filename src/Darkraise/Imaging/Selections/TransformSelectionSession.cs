@@ -192,7 +192,9 @@ internal sealed class TransformSelectionCommitCommand(Matrix3x2D matrix) : Docum
             ResampleFilter.Bilinear,
             canvasRect,
             ctx.Store,
-            out var delta
+            out var delta,
+            ctx.Progress,
+            ct: ctx.Cancellation
         );
         ctx.RecordDelta(delta);
         ctx.MarkDirty(canvasRect);

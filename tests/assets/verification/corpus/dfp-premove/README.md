@@ -14,5 +14,6 @@ Generated with .NET 10.0.12 on x64. Tile bytes come from the runtime's zlib, and
 CRC over each compressed chunk, so a runtime that compresses differently changes `manifest.json` and
 `tiles/...` together while `mimetype`, `profiles/...` and `metadata/...` still match. `PreMoveDfpTests`
 lists every differing entry: that pattern is a runtime change, and any other difference is an engine one.
+The one difference the test allows is that the tile map of a later build leaves out the tiles of zeros.
 Never regenerate these after the move: they are the record
 of the pre-move engine.

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/ciftionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+<description>
+<title-inf/>
+<genre>sf</genre><genre>adventure</genre>
+<st-ublisher>House</publisher><city>Town</city><year>2019</year><isbn>978-0-00-000000-2</isbn></publish-info>Š</description>
+<body>
+<title><p>The Book</p><p>of Tests</p></title>
+<epigraph><p>Before all</p><text-author>Someone</text-authong> and <<text-author>Speaker</text-author></cite>
+  <table><tr><th>Head</th><td colspan="1" align="right">Cell</td></tr></table>
+</section>
+<section>
+  <title><p>Two</p></title>
+  <section><p>See <a l:href="#said">there/p>
+  <empty-line/>
+  <image l:href="#picture.png" alt="A dot" title="Dot"/>
+  <subtitle>* * *</subtitle>
+  <cite i"><p>Quoted</p><text-author>Speaker</text-author></cite>
+  <table><tr><th>Head</th><td colspan="2" align="right">Cell</td></tr></table>
+</section>
+<section>
+  <title><p>Two</p></title>
+  <section><p>See <a l:href="#said">there</a> or <a l:href="http<!DOCTaid"><p>Quoted</p><text-author>Speaker</text-author></cite>
+  <table><tr><th>Head</th><td colspan="2" align="right">Cell</td></tr></table>
+</section>
+<section>
+  <title><p>Two</p></title>
+  <section><p>See <a l:href="#said">there/p>
+  <empty-line/>
+  <image l:href="#picture.png" alt="A dot" title="Dot"/>
+  <subtitle>* * *</subtitle>
+  <cite id="said"><p>Quoted</p><text-author>Speaker</text-author></cite>
+  <table><tr><th>Head</th><td colspan="2" align="right">Cell</td></tr></table>
+</section>
+<section>
+  <title><p>Two</p></title>
+  <section><p>lockquote>
+<p>one <b>s://b<i>i</i></be>

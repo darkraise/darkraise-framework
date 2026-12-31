@@ -545,7 +545,9 @@ namespace Darkraise.Imaging.Documents
             if (!parentVisible || !node.IsVisible)
                 return false;
             if (node is GroupLayer group)
-                return group.Children.Any(child => RendersSomething(child, parentVisible: true));
+                return group
+                    .Children.Where((_, i) => !TreeOps.IsCutToNothing(group.Children, i))
+                    .Any(child => RendersSomething(child, parentVisible: true));
             return true;
         }
 

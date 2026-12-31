@@ -61,13 +61,14 @@ internal sealed class Mp4TrackWriter
     /// <summary>What a decoder of the first samples needs.</summary>
     internal ReadOnlyMemory<byte> CodecData => _codecData[0];
 
-    /// <summary>How long the last sample lasts.</summary>
+    /// <summary>How long the last sample is shown or heard, which is not until the next one is decoded when pictures are reordered.</summary>
     internal long LastDuration { get; private set; }
 
     internal bool IsPlain => _plainSize > 0;
 
     /// <summary>Adds a packet.</summary>
-    internal Sample Add(in MediaPacket packet, int size)
+    /// <returns>False when nothing of it is heard: a duration of 0 would not tell that, so the file goes without it.</returns>
+    internal bool TryAdd(in MediaPacket packet, int size)
     {
         long time,
             decoded,
@@ -75,6 +76,8 @@ internal sealed class Mp4TrackWriter
         if (_clock is not null)
         {
             (time, duration) = _clock.Next(packet);
+            if (_clock.IsUnheard)
+                return false;
             decoded = time;
         }
         else
@@ -117,10 +120,9 @@ internal sealed class Mp4TrackWriter
         LastDuration = lasts;
         _earliest = Math.Min(_earliest, time);
         _end = Math.Max(_end, time + LastDuration);
-        var sample = new Sample(size, decoded, shift, packet.IsKey || Track.Kind != MediaKind.Video);
-        _samples.Add(sample);
+        _samples.Add(new Sample(size, decoded, shift, packet.IsKey || Track.Kind != MediaKind.Video));
         _lastTime = decoded;
-        return sample;
+        return true;
     }
 
     /// <summary>Whether only its first packet will tell what a decoder needs.</summary>
@@ -165,8 +167,8 @@ internal sealed class Mp4TrackWriter
         static string HashOf(ReadOnlyMemory<byte> data) => Convert.ToHexString(SHA256.HashData(data.Span));
     }
 
-    /// <summary>Forgets the samples that a fragment has.</summary>
-    internal void Forget() => _samples.Clear();
+    /// <summary>Forgets the first samples, which a fragment has.</summary>
+    internal void Forget(int count) => _samples.RemoveRange(0, count);
 
     /// <summary>Tells where in the file samples are that follow each other.</summary>
     internal void AddChunk(long offset, int samples, long bytes)
@@ -504,9 +506,9 @@ internal sealed class Mp4TrackWriter
         box.Patch(at, runs);
     }
 
-    /// <summary>Writes the box <c>traf</c> of the samples that no fragment has yet.</summary>
+    /// <summary>Writes the box <c>traf</c> of the first samples that no fragment has yet.</summary>
     /// <returns>Where the place of their data has to be written, which is not known yet.</returns>
-    internal int WriteFragment(Mp4BoxWriter box)
+    internal int WriteFragment(Mp4BoxWriter box, int count)
     {
         const int FromFragment = 0x20000,
             WithOffset = 1,
@@ -529,10 +531,10 @@ internal sealed class Mp4TrackWriter
                     WithOffset | WithDuration | WithSize | WithFlags | WithShift,
                     () =>
                     {
-                        box.U32(_samples.Count);
+                        box.U32(count);
                         place = box.Length;
                         box.U32(0);
-                        for (int i = 0; i < _samples.Count; i++)
+                        for (int i = 0; i < count; i++)
                         {
                             Sample sample = _samples[i];
                             box.U32(i + 1 < _samples.Count ? _samples[i + 1].DecodeTime - sample.DecodeTime : LastDuration);

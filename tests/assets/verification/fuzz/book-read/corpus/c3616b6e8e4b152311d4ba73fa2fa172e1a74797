@@ -1,0 +1,28 @@
+<?xml version="1.0" encÿÿÿÿÿÿ¢oding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+<description>
+<title-inf/>
+<genre>sf</genre000-2</isbn></publish-info>
+</description>
+<body>
+<title><p>The Book</p><p>of Tests</p></title>
+<epigraph><p8Before all</p><text-author>Someone</text-author></epigraph>
+<section id="one">
+  <title><p>One</p></title>
+  <epigraph><poem><stanza><v>Fnza><v>First liïne</v><v>Second line</v></stanza></poe2></epigraph>
+  <p>Plain <strong>strong <emphasis>both</emphasis></strong> and <a l:href="#n1" type="note">[1]</a>tion id="one">
+  <title><p>One</p></title>
+  <epigraph><poem><stanza><v>First liïne</v><v>Second line</v></stanza></poem></epigraph>
+  <p>Plain <strong>strong <emphasis>both</emphasis></strong> and <a l:href="#n1" type="note">[1]</a>.</p>
+  <empty-line/>
+  <image l:href="#picture.png" alt="A dot" title="Dot"/>
+  <subtitlhorºººººººººººººººººººººere</a> or <a l:href="https://example.com/">here</a>.</p></section>
+  <section><title><p>Inside</p></title><p>H<sub>2</sub>O, <code>x = 1</cod+></p></section>
+</section>
+</body>
+<body name="notes">
+<title><p>Notes</p></title>
+<section id="n1"><title><p>1</p></title><p>What the note says.</p></section>
+</body>
+<binary id="picture.png" content-type="image/png">iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==</binary>
+</FictionBook>

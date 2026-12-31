@@ -48,31 +48,35 @@ namespace Darkraise.Imaging.Documents
                             // pinned content does not hold.
                             int generation = _runtime.Recovery.HeadGeneration(document.Id);
                             pinned = document.Revisions.Pin(); // editing continues while this writes
-                            using (var ms = new MemoryStream())
+                            // The host's flattened copy goes first (modder-adoption spec §3.2,
+                            // D-MA10): it reads the same pinned revision the .dfp will hold, so an
+                            // edit landing meanwhile is in neither file, and a throw here leaves
+                            // the .dfp and the save point exactly as they were.
+                            string? fingerprint = null;
+                            if (effective.WriteFlattened is { } writeFlattened)
                             {
-                                // The host's flattened copy goes first (modder-adoption spec §3.2,
-                                // D-MA10): it reads the same pinned revision the .dfp will hold, so an
-                                // edit landing meanwhile is in neither file, and a throw here leaves
-                                // the .dfp and the save point exactly as they were.
-                                string? fingerprint = null;
-                                if (effective.WriteFlattened is { } writeFlattened)
-                                {
-                                    var flattened = new ExportService(
-                                        _runtime.Codecs,
-                                        _runtime.Color,
-                                        _runtime.Text
-                                    ).FlattenToRgba8(pinned, ct);
-                                    fingerprint = writeFlattened(flattened, ct);
-                                }
-                                var writer = new DfpWriter(_runtime.Store, _runtime.Color, _runtime.Text);
-                                result = writer.Write(ms, pinned, effective, document.UnknownNodes, fingerprint, progress, ct);
-                                AtomicFile.Replace(
-                                    path,
-                                    ms.GetBuffer().AsSpan(0, (int)ms.Length),
-                                    AtomicWriteChannel.Save,
-                                    _runtime.SessionId // scope: only THIS engine's saves take its fault
+                                var flattened = new ExportService(_runtime.Codecs, _runtime.Color, _runtime.Text).FlattenToRgba8(
+                                    pinned,
+                                    ct
                                 );
+                                fingerprint = writeFlattened(flattened, ct);
                             }
+                            var writer = new DfpWriter(_runtime.Store, _runtime.Color, _runtime.Text);
+                            AtomicFile.Replace(
+                                path,
+                                file =>
+                                    result = writer.Write(
+                                        file,
+                                        pinned,
+                                        effective,
+                                        document.UnknownNodes,
+                                        fingerprint,
+                                        progress,
+                                        ct
+                                    ),
+                                AtomicWriteChannel.Save,
+                                _runtime.SessionId // scope: only THIS engine's saves take its fault
+                            );
                             document.History.MarkSaved(pinned);
                             _runtime.Recovery.NotifySaved(document.Id, generation);
                         }

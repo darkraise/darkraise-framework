@@ -16,7 +16,9 @@ internal partial interface IDWriteFontFamily
     // IDWriteFont is exposed only as a raw IUnknown pointer (out nint): the catalog confirms a matching font
     // exists and releases it, never reading its properties, so no IDWriteFont interface is needed here.
     [PreserveSig]
-    int GetFontCollection(out IDWriteFontCollection fontCollection);
+    int GetFontCollection(
+        [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDWriteFontCollection>))] out IDWriteFontCollection fontCollection
+    );
 
     [PreserveSig]
     uint GetFontCount();
@@ -25,7 +27,9 @@ internal partial interface IDWriteFontFamily
     int GetFont(uint index, out nint font);
 
     [PreserveSig]
-    int GetFamilyNames(out IDWriteLocalizedStrings names);
+    int GetFamilyNames(
+        [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDWriteLocalizedStrings>))] out IDWriteLocalizedStrings names
+    );
 
     [PreserveSig]
     int GetFirstMatchingFont(int weight, int stretch, int style, out nint matchingFont);

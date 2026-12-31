@@ -51,8 +51,9 @@ internal sealed class DjvuFile : IDisposable
     private readonly bool _isPageAlone;
     private bool _isClosed;
 
-    internal DjvuFile(IByteSource source, DjvuOptions options)
+    internal DjvuFile(IByteSource source, DjvuOptions options, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         (_source, _options) = (source, options);
         Span<byte> start = stackalloc byte[16];
         int read = ReadUpTo(source, 0, start);
@@ -62,7 +63,7 @@ internal sealed class DjvuFile : IDisposable
             throw new UnsupportedFormatException("The file is not a DjVu document.");
         ReadOnlySpan<byte> kind = start.Slice(form + 8, 4);
         if (kind.SequenceEqual("DJVM"u8))
-            ReadDirectory(form);
+            ReadDirectory(form, cancellationToken);
         else if (KindOf(kind) == DjvuComponentKind.Page)
             _isPageAlone = true;
         if (_isPageAlone)
@@ -217,7 +218,7 @@ internal sealed class DjvuFile : IDisposable
         return parts;
     }
 
-    private void ReadDirectory(long form)
+    private void ReadDirectory(long form, CancellationToken cancellationToken)
     {
         List<DjvuPart> parts = ReadForm(_source, form);
         Contents = parts.Find(part => part.Name == "NAVM") is { Name: not null } contents ? contents : null;
@@ -230,13 +231,14 @@ internal sealed class DjvuFile : IDisposable
             at = isTogether ? 3 + (count * 4) : 3;
         if (data.Length < at)
             throw Damaged("its directory ends too early");
-        byte[] names = ReadNames(data.AsSpan(at), count, isTogether);
+        byte[] names = ReadNames(data.AsSpan(at), count, isTogether, cancellationToken);
         // Three bytes of size and one of flags for each come first.
         int next = count * 4;
         // One place for many pages would make a small file a long document.
         var starts = new HashSet<long>();
         for (int i = 0; i < count; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             long start = isTogether ? BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(3 + (i * 4))) : -1;
             byte flags = names.Length > 0 ? names[(count * 3) + i] : (byte)0;
             string name = NextText(names, ref next);
@@ -268,11 +270,15 @@ internal sealed class DjvuFile : IDisposable
     }
 
     // Pages can be shown without the names, unless they are files of their own.
-    private byte[] ReadNames(ReadOnlySpan<byte> data, int count, bool isTogether)
+    private byte[] ReadNames(ReadOnlySpan<byte> data, int count, bool isTogether, CancellationToken cancellationToken)
     {
         try
         {
-            byte[] names = BzzDecoder.Decode(data, Math.Min(MaxNameBytes, _options.MaxPartBytes));
+            byte[] names = BzzDecoder.Decode(
+                data,
+                Math.Min(MaxNameBytes, _options.MaxPartBytes),
+                cancellationToken: cancellationToken
+            );
             if (names.Length >= count * 4)
                 return names;
         }

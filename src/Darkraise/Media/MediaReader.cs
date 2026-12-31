@@ -60,8 +60,8 @@ public abstract class MediaReader : IDisposable
     public TimeSpan? Duration { get; }
 
     /// <summary>
-    /// What the file calls its start, which is the time 0 of all packets. Only transport streams, which can be cut out of longer
-    /// ones, call it anything but 0.
+    /// What the file calls its start, which is the time 0 of all packets. Only transport streams and Ogg files, which can be cut out
+    /// of longer ones, call it anything but 0. Of several Ogg files behind each other it is that of the first.
     /// </summary>
     public TimeSpan StartTime { get; }
 

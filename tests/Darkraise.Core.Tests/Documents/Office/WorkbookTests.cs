@@ -232,6 +232,28 @@ public sealed class WorkbookTests
     }
 
     [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, 0)]
+    [InlineData(1048577, 1)]
+    [InlineData(1, 16385)]
+    public void Links_and_notes_that_are_on_no_cell_are_not_saved(int row, int column)
+    {
+        var nowhere = new CellAddress(row, column);
+        CellAddress first = CellAddress.Parse("A1");
+        using var workbook = new Workbook();
+        Worksheet sheet = workbook.AddSheet("A");
+        foreach (CellRange range in (CellRange[])[new(nowhere, nowhere), new(first, nowhere), new(nowhere, first)])
+        {
+            sheet.Links.Add(new SheetLink(range, "https://example.com"));
+            Assert.Throws<InvalidOperationException>(() => Save(workbook));
+            sheet.Links.Clear();
+        }
+
+        sheet.Notes.Add(new SheetNote(nowhere, "Note"));
+        Assert.Throws<InvalidOperationException>(() => Save(workbook));
+    }
+
+    [Theory]
     [InlineData("A1:B2", "B2:C3")]
     [InlineData("C5:D9", "A1:C5")]
     [InlineData("A1:XFD1", "C1:C9")]

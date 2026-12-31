@@ -96,7 +96,7 @@ internal sealed class ImageStretcher
         if (_rows.TryGetValue(y, out byte[]? row))
             return row;
         row = _spare.TryPop(out byte[]? spare) ? spare : new byte[_part.Width * Channels];
-        _work.Charge((_source.Length * _image.Cost) + (2L * _sums.Length));
+        _work.Charge(Math.Max(_source.Length * _image.Cost, _image.Stride) + (2L * _sums.Length));
         _image.ReadRow(y, _source);
         switch (Channels)
         {

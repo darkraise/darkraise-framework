@@ -130,6 +130,7 @@ public sealed class HeicCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         CheckFrame(request);
         return Open(source, new HeifDecodeBudget(request.Limits), cancellationToken)
             .Composer.Compose(request, sink, cancellationToken);
@@ -215,6 +216,7 @@ public sealed class HeicCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         CheckFrame(request);
         HeicImage image = Open(source, new HeifDecodeBudget(request.Limits), cancellationToken);
         IReadOnlyList<HeifAuxiliaryItem> auxiliaries = image.Description.Auxiliaries;

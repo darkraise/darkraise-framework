@@ -7,7 +7,8 @@ using Darkraise.IO;
 namespace Darkraise.Archives.Rar;
 
 /// <summary>The headers of RAR 5, after the description of the format by its maker.</summary>
-internal sealed class Rar5Headers(ArchiveOptions options) : RarHeaders(options)
+internal sealed class Rar5Headers(ArchiveOptions options, CancellationToken cancellationToken)
+    : RarHeaders(options, cancellationToken)
 {
     private const int MaxHeader = 1 << 21;
 

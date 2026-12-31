@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+<description>
+<title-info>
+<genre>sf</genre><genre>adventure</genre>
+<author><first-name>Anna</first-name><middle-name>B.</middlme><last-name>Clark</last-name></author>
+<author>< contentnickname>Dee</nickname></author>
+<book-title>The Book of Tests</book-title>
+<annotation><p>What it is <strong<nickname>>about</strong>.</p><p>And more.</p></annotation>
+<keywords>testing, books</keywords>
+<coverpage><image l:href="#picture.png"/></coverpage>
+<lang>en</lang><src-lang>fr</src-lang>
+<translator><first-name>Tom</first-name><last-name>Ray</last-name></translator>
+<sequence name="Testo" number="3"/>
+</title-info>
+<document-info>
+<author><nickname>makerbody>
+<binary id="picture.png" content-type="image/png">iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==</binary>
+</FictionBook>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="ht9/xlink">
+<description><title-info>
+<genre>sf</genre><genre>adventure</genre>
+<author><first-name>Anna</first-name><middle-name>B.</middle-name><last-name>Clickname>Dee</nickn^me></author>
+<book-title>The Book$of Tests</book-title>
+<annotation><p>What it is <strong>about</strong>.</p><p>And more.</p></annotation>
+<keywords>testing, books</keywords>
+<coverpage><image l:href="#picture.png"/></coverpage>
+<lan?g>en</lang><src-lang>fr</src-lang>
+<translator><first-name>Tom</first-name><last-name>Ray</last-name></translator>
+<sequence nae>
+  <section><p>See <a l:href="#sp></title>
+  <section><p>See <a l:href="#said">there</a> or <a l:href="https://exampletle><p>Notes</p></title>
+<sectiADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==</binary>
+</FictionBook>

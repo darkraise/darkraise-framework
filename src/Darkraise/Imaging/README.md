@@ -1,7 +1,6 @@
 # Darkraise.Imaging
 
-The tiled, layered image engine darkfoto is built on, moved into the framework
-(spec `docs/superpowers/specs/2026-10-05-imaging-engine-design.md`). It references only .NET and
+The tiled, layered image engine darkfoto is built on, moved into the framework. It references only .NET and
 has no native import and runs on every OS. Every flat image format is an `IImageCodec` in a `CodecRegistry` (below):
 PNG, BMP, ICO, CUR, GIF, JPEG, JPEG XL, WebP, TGA, PNM, QOI, DDS, AVIF, HEIC, TIFF, JBIG2 and JPEG 2000 are portable codecs,
 and text comes from the DirectWrite backend in `Darkraise.Win32UI.Imaging`. The engine opens camera raw files, DNG
@@ -53,6 +52,13 @@ calls `ImagingProcess.Configure(name)` once at start-up, before anything can mar
 darkfoto configures `darkfoto`, so its users' files stay where they were. The `.dfp` mime type,
 `application/x-darkfoto`, is format and does not change.
 
+**Autosave and closing.** `DocumentManager.CloseAsync` gives up the document's unsaved work, so it deletes the
+document's autosaved recovery data. A document still open when the engine is disposed, or when the process dies,
+keeps it, and the next start's `RecoveryManager.ScanAsync` offers it. A document opened by
+`RecoveryManager.RecoverAsync` takes over the data it came from: closing or saving the document deletes that data, and
+so does the document's own first autosave, which replaces it. A host calls `DiscardAsync` only for a candidate that it
+does not recover.
+
 darkfoto's design documents remain its design record: `docs/design/` in the darkfoto repository.
 
 ## Codecs
@@ -88,7 +94,14 @@ registry.Encode("png", [new EncodeFrame(buffer)], stream, new PngEncoderOptions(
 using PixelBuffer decoded = registry.DecodeToBuffer(ByteSource.FromMemory(stream.ToArray()), target: PixelFormat.Rgba8);
 ```
 
-A decode can also stream rows into an `IPixelSink` (`registry.Decode`), or decode one rectangle (`DecodeRegion`).
+A decode can also stream rows into an `IPixelSink` (`registry.Decode`), or decode one rectangle (`DecodeRegion`). A request
+names a `Region` or a `TargetSize`, never both. `DecodeFrames` crops each frame to the region; `Decode` may deliver more of
+the frame, and `ImageHeader.Extent` says how much. `DecodeLimits.MaxInputBytes` is the registry's check of the source's
+length: whoever calls a codec directly compares `IByteSource.Length` with it first.
+
+`PixelBuffer.Orientation` is written by PNG, JPEG, JPEG XL, WebP, AVIF, HEIC, TIFF and JP2. GIF, BMP, ICO, CUR, TGA, PNM, QOI
+and DDS have no place for it and store the pixels as they are held, so turn the picture before you encode it to one of them,
+or it comes back on its side. A bare JPEG 2000 codestream is refused rather than lose it.
 
 ## JPEG
 
@@ -841,7 +854,11 @@ management above the codec module, which references none of them.
   smaller than EXIF defines it) and where a removed directory has no entries or names a next one. Another tag's count or
   type that is wrong but valid cannot be told from a right one: only the bytes it states are zeroed. The EXIF model holds
   IFD0's Exif and GPS directories only. `Remove(MetadataKinds.Exif)` is refused where a later page or a SubIFD has either,
-  and `RemoveGps` where one has a GPS directory beside IFD0's; `RemoveGps` leaves a position that only those have.
+  and `RemoveGps` where one has a GPS directory or an XMP packet with a position.
+- **Several pictures in one file:** `RemoveGps`, and `Remove` of EXIF, XMP or IPTC, reach every picture of a JPEG that
+  holds several (those its MPF index names, and JPEGs that start where the picture before them ends) and every EXIF and
+  XMP item of a HEIF or AVIF file. A later JPEG that cannot be searched refuses the rewrite. Every other edit changes the
+  first or primary picture alone. A video behind a picture and the metadata inside a preview JPEG are copied as they are.
 - **Orientation:** `Properties.Orientation` is the transform from the stored image to the displayed one, as the EXIF
   values 1 to 8. In HEIF and AVIF it comes from the primary item's `irot` and `imir`, which decoders apply themselves,
   and in JPEG XL from the codestream header; an EXIF `Orientation` that disagrees there is a warning, and
@@ -951,8 +968,9 @@ ServeResult result = ImageServer.Serve(source, request);
 RGB and RGBA frames, alpha as an auxiliary image, with EXIF, XMP and ICC items; decoding is described under
 [AVIF decoding](#avif-decoding). Its AV1 encoder is an intra-only port
 of libaom 3.14.1's all-intra mode at `cpu-used` 6 and 9 with `tune=psnr`: CDEF on, loop restoration, delta-q,
-palette, intra block copy and screen-content tools off, one tile, on the calling thread. A sequence is a run of key
-frames.
+palette, intra block copy and screen-content tools off, on the calling thread, in the fewest tiles AV1 allows (one up
+to 4,096 pixels wide and 4,096x2,304 pixels in area). A sequence is a run of key frames, each at most 65,535 pixels a
+side; its delays are whole milliseconds, and one whose delays are all 0 is written with 1 ms for each.
 
 - **Options** (`AvifEncoderOptions`): `Quality` 0-100 (60; mapped to the quantiser as libavif maps it), `AlphaQuality`,
   `Lossless` (quantiser 0, 4:4:4 and, for RGB, the identity matrix), `Speed` 6 (default) or 9, `BitDepth` 8, 10 or

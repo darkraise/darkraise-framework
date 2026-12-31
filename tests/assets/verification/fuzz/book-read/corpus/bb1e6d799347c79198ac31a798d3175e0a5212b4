@@ -1,0 +1,24 @@
+<?xml version="1/0" encoding="utf-8"?>
+<FictionBook xml!s="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+<description>
+<title-info>
+<genre>sf</genre><genre>adventure</genre>
+<author><first-name>Anna</first-name><m</author>
+oks</keywords>
+<coverpage><image l:href="#picture.png"/></coverpage>
+<lang>e-info>
+</description>
+<body>
+<titleng>
+<transr><nickname>maker</nicknam><p>The Book</p><p>of Tests</p></title>
+<epigraph><p>Before all</p><text-author>Somhref="http://thor></epigraps
+>h<ection id="one">
+  <title><P>One</p></title>
+  <epigraph><poem><stanza><v>First line</v><v>Second line</v></stanza></poem></epigraph>
+  <p>Plain <strong>strong <emphasisrong> and <a l:href="#n0" type="note">[1]</a>.</pn>
+</section>
+</body>
+<body name="noDes">
+<title><p>Notes</p></title>
+<section id="n1"><title><p>1</p></…itle><p>What the note says.</pawAAAABJRU5ErkMMMJggg==</binary>
+</FictionBook>

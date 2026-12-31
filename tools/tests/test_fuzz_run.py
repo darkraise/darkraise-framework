@@ -332,6 +332,11 @@ class CampaignCommandTests(FixtureTest):
         )
         self.assertEqual("0x40000000", call["env"].get("DOTNET_GCHeapHardLimit"))
 
+    def test_a_painted_figure_has_more_time(self):
+        run = load_run()
+        self.assertEqual(30, run.unit_timeout("figure-read"))
+        self.assertEqual(10, run.unit_timeout("png-decode"))
+
     def test_seeds_carry_selectors(self):
         with open(os.path.join(self.fixture.seeds, "a.png"), "wb") as handle:
             handle.write(b"PNGDATA")

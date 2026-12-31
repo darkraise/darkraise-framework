@@ -571,6 +571,51 @@ public sealed class AudioTagFileTests
         Assert.Equal(Sound(3), cleared);
     }
 
+    [Theory]
+    [InlineData(100_000)]
+    [InlineData(200_000)]
+    public void A_large_tag_behind_another_does_not_hide_the_sound(int size)
+    {
+        byte[] first = Tag(4, 0, Frame24("TIT2", [3, (byte)'a']), []);
+        byte[] second =
+        [
+            .. "ID3"u8,
+            4,
+            0,
+            0,
+            (byte)(size >> 21),
+            (byte)(size >> 14 & 127),
+            (byte)(size >> 7 & 127),
+            (byte)(size & 127),
+            .. new byte[size],
+        ];
+        byte[] file = [.. first, .. second, .. Sound(3)];
+
+        byte[] changed = Write(file, new AudioTags { Title = "b" });
+
+        Assert.Equal(("a", Read(Sound(3)).Duration), (Read(file).Tags.Title, Read(file).Duration));
+        Assert.Equal("b", Read(changed).Tags.Title);
+        Assert.Equal((byte[])[.. second, .. Sound(3)], changed[^(second.Length + 3 * FrameLength)..]);
+    }
+
+    [Fact]
+    public void A_second_tag_that_tells_of_more_than_the_file_has_does_not_hide_the_sound()
+    {
+        byte[] first = Tag(4, 0, Frame24("TIT2", [3, (byte)'a']), []);
+
+        Assert.Equal(Read(Sound(3)).Duration, Read([.. first, .. "ID3"u8, 4, 0, 0, 127, 127, 127, 127, .. Sound(3)]).Duration);
+    }
+
+    [Fact]
+    public void Sound_that_was_recorded_from_a_running_stream_is_as_long_as_it_plays()
+    {
+        const long Before = 36_000L * 48_000;
+        byte[] packet = [0xF8, 1, 2, 3];
+        byte[] file = [.. Make("opus")[..^31], .. Page(0, Before + 960, 2, packet), .. Page(4, Before + 1920, 3, packet)];
+
+        Assert.Equal(TimeSpan.FromMilliseconds(40), Read(file).Duration);
+    }
+
     [Fact]
     public void Tags_in_a_row_do_not_hide_what_the_file_is()
     {

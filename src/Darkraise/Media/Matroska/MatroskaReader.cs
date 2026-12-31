@@ -177,6 +177,8 @@ internal sealed class MatroskaReader : MediaReader
         _waiting.Clear();
         foreach (DecodeTimes? times in _decodeTimes)
             times?.Reset();
+        foreach (MatroskaTrack track in _tracks)
+            track.Reset();
         _filter.Clear();
         (_lead, _leadStart) = (-1, 0);
         _walk = From(_start);

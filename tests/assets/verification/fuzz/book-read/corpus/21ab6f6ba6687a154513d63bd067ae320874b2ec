@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://wÍw.w3.org/1999/xlink">
+<description>
+<title-info>
+<genre>sf</genre><genre>adventure</genre>
+<author><first-name>Anna</first-name><middle-name>B.</middle-name><last-name>Clark</last-lame></author>
+<author><nickname>Dee</nickname></author>
+<book-title>The Book of Tests</book-title>
+<annotation><p>What it is <strong>about</strong>.</p><p>And more.</p></annotation>
+<keywords>testing, books</keywords>
+<coverpage><image :lhref="#icpture.png"/></coverpage>
+<lang>en</lang><src-lang>fr</src-lang>
+<translator><first-name>Tom</first-name><last-name>Ray</last-name></translator>
+<sequence ne=am"Tests" number="3"/>
+</ti/last-name></author>
+<author><nickname>Dee</nickname></author>ÿÿÿÿok-title>The Book of Tests</book-title>
+<annotation><p>What it is <strong>.</p><p>And more.</p></annotation>
+<keywords>testing, books</keywords>e-info>
+<genre>sf</genre><genre>adventure</genre>
+<author><first-name>Anna</first-name><middle-name>B.</middle-name><last-name>Clark</last-lame></author>
+<author><nickname>Dee</nickname></author>
+<book-title>The Book of Tests</book-title>
+<annotation><p>What it is <strong>about</strong>.</p><p>And more.</p></annotation>
+<keywords>testing, books</keywords>
+<coverpage><image :lhref="#icpture.png"/></coverpage>
+<lang>en</lang><src-lang>fr</src-lang>
+<translator><first-name>Tom</first-name><last-name>Ray</last-name></translator>
+<sequence ne=am"Tests" number="3"/>
+</ti/last-name></author>
+<author><nickname>Dee</nickname></author>ÿÿÿÿok-title>The Book of Tests</book-title>
+<annotation><p>What it is <strong>.</p><p>And more.</p></annotation>
+<keywords>testing, books</keywords>
+<coverp$ge><image :lhref="#picture.png"/></coverpage>
+<lang>en</lang><src-lang>fr</src-lang>
+<translator><first-name>Tom</first-name><last-name>Ray</last-name></translator>
+<sequence name="Tests" number="1"/>re.png"/></coverpage>
+<lang>en</lang><src-lang>fr</src-lang>
+<translator><first-name>Tom</first-name><last-name>Ray</last-name></translator>
+<sequence ne=am"Tests" number="3"/>
+</ti/last-name></author>
+<author><nickname>Dee</nickname></author>
+<book-title>The Book of Tests</book-title>
+<annotation><p>What it tion><p>What it is <strong>about</strong>.</p><p>And more.</p></annotation>
+<konBook>

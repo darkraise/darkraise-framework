@@ -75,7 +75,8 @@ public static class StreamPackager
         if (chosen.All(tracks => tracks.Count == 0))
             throw new ArgumentException("The sources have nothing that a player could take.", nameof(sources));
 
-        (IReadOnlyList<TimeSpan>? cuts, TimeSpan end) = FindCuts(sources, chosen, options, cancellationToken);
+        SourceTimes times = FindTimes(sources, chosen, cancellationToken);
+        (IReadOnlyList<TimeSpan>? cuts, TimeSpan end) = FindCuts(sources, chosen, times, options, cancellationToken);
         var writers = new List<SegmentWriter>();
         var texts = new List<SubtitleFile>();
         var budget = new SubtitleFile.Budget();
@@ -86,6 +87,7 @@ public static class StreamPackager
                     sources[i],
                     i,
                     chosen[i],
+                    times,
                     new Cuts(cuts, end),
                     options,
                     create,
@@ -97,6 +99,8 @@ public static class StreamPackager
             SegmentWriter[] filled = [.. writers.Where(writer => writer.Segments.Count > 0)];
             if (filled.Length == 0)
                 throw new ArgumentException("The tracks of the sources are empty.", nameof(sources));
+            left.AddRange(writers.Where(writer => writer.Segments.Count == 0).Select(writer => (writer.Source, writer.Track)));
+            left.AddRange(texts.Where(text => text.Count == 0).Select(text => (text.Source, text.Track)));
             texts.RemoveAll(text => text.Count == 0);
             StreamDescription description = new(filled, texts, options);
             foreach (SubtitleFile text in texts)
@@ -180,10 +184,31 @@ public static class StreamPackager
             _ => !track.IsEncrypted && track.Codec is MediaCodecs.WebVtt or MediaCodecs.SubRip,
         };
 
+    // The sources show the same, so the one time at which the earliest begins is 0 for all of them.
+    private static SourceTimes FindTimes(
+        IReadOnlyList<MediaReader> sources,
+        List<MediaTrack>[] chosen,
+        CancellationToken cancellationToken
+    )
+    {
+        SourceTimes? first = null;
+        for (int i = 0; i < chosen.Length; i++)
+        {
+            if (chosen[i].TrueForAll(track => track.Kind is not (MediaKind.Video or MediaKind.Audio)))
+                continue;
+            SourceTimes own = SourceTimes.Find(sources[i], chosen[i], cancellationToken);
+            if (first is null || own.Begin < first.Value.Begin)
+                first = own;
+        }
+
+        return first ?? default;
+    }
+
     // The sound and the other videos are cut where the first video is, and where it can be is known only from its pictures.
     private static (IReadOnlyList<TimeSpan>? Times, TimeSpan End) FindCuts(
         IReadOnlyList<MediaReader> sources,
         List<MediaTrack>[] chosen,
+        SourceTimes times,
         StreamPackageOptions options,
         CancellationToken cancellationToken
     )
@@ -200,8 +225,9 @@ public static class StreamPackager
             TimeSpan end = default;
             source.SelectTracks(leading.Index);
             source.Rewind(cancellationToken);
-            for (bool isFirst = true; source.TryRead(out MediaPacket packet, cancellationToken); isFirst = false)
+            for (bool isFirst = true; source.TryRead(out MediaPacket read, cancellationToken); isFirst = false)
             {
+                MediaPacket packet = times.Shift(read, leading.TimeBase);
                 TimeSpan time = leading.TimeBase.ToTimeSpan(packet.Time);
                 if ((packet.IsKey || kind == MediaKind.Audio) && grid.IsNext(time) && !isFirst)
                     cuts.Add(time);
@@ -222,6 +248,7 @@ public static class StreamPackager
         MediaReader source,
         int index,
         List<MediaTrack> chosen,
+        SourceTimes times,
         Cuts cuts,
         StreamPackageOptions options,
         Func<string, Stream> create,
@@ -253,8 +280,9 @@ public static class StreamPackager
 
         source.SelectTracks([.. chosen.Select(track => track.Index)]);
         source.Rewind(cancellationToken);
-        while (source.TryRead(out MediaPacket packet, cancellationToken))
+        while (source.TryRead(out MediaPacket read, cancellationToken))
         {
+            MediaPacket packet = times.Shift(read, source.Tracks[read.Track].TimeBase);
             if (own.TryGetValue(packet.Track, out SegmentWriter? writer))
                 writer.Write(packet);
             else

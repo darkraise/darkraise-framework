@@ -123,7 +123,7 @@ public static class AudioTagFile
 
         if (IsOther(start))
             throw new UnsupportedFormatException("The file is of a kind whose tags are not read here.");
-        var mp3 = new Id3Tags(source, tag);
+        var mp3 = new Id3Tags(source, tag, end);
         return (mp3.Info, mp3.Write);
     }
 

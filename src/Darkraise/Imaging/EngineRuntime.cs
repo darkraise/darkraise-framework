@@ -76,33 +76,47 @@ public sealed class EngineRuntime : IAsyncDisposable
         Diagnostics = new EngineDiagnostics();
         var pool = new TileBufferPool(Memory);
         string scratchDirectory = options.ScratchDirectory ?? Path.GetTempPath();
-        Scratch = new ScratchFile(scratchDirectory, SessionId, Memory, ApplicationName, options.ScratchLimitBytes ?? 0);
-        pool.Scratch = Scratch;
-        Store = new TileStore
+        try
         {
-            Pool = pool,
-            Interns = new UniformValueTable(),
-            Memory = Memory,
-            Diagnostics = Diagnostics,
-        };
-        Workers = new WorkerPool(options.WorkerThreads ?? Environment.ProcessorCount, ApplicationName);
-        TileJobs.ConfigurePool(Workers);
-        UndoSteps = options.UndoSteps;
-        Documents = new Documents.DocumentManager(this);
-        Recovery = new RecoveryManager(this, options.Recovery);
-        Hygiene = new Recovery.StorageHygiene(Recovery.RecoveryRoot, scratchDirectory, options.Recovery, ApplicationName);
-        Hygiene.StorageHealthChanged += Recovery.RaiseStorageHealth;
-        // Queued onto the SAME background lane RecoveryManager's own snapshots use, not run inline:
-        // a sweep walks the whole recovery tree (every session, not just this one), so running it
-        // synchronously here would make Create's cost scale with how much OTHER sessions have left
-        // behind. Our own session is always alive (the lock above is already held) by the time this
-        // runs, so backgrounding it never risks the new session racing its own hygiene pass.
-        EnqueueHygieneSweep();
-        _hygieneTimer = new Timer(OnHygieneTimer, null, HygieneInterval, HygieneInterval);
-        Accelerator =
-            options.Gpu != GpuMode.Off && options.AcceleratorFactory is { } factory
-                ? TryCreateAccelerator(factory, options.Gpu)
-                : null;
+            Scratch = new ScratchFile(scratchDirectory, SessionId, Memory, ApplicationName, options.ScratchLimitBytes ?? 0);
+            pool.Scratch = Scratch;
+            Store = new TileStore
+            {
+                Pool = pool,
+                Interns = new UniformValueTable(),
+                Memory = Memory,
+                Diagnostics = Diagnostics,
+            };
+            Workers = new WorkerPool(options.WorkerThreads ?? Environment.ProcessorCount, ApplicationName);
+            UndoSteps = options.UndoSteps;
+            Documents = new Documents.DocumentManager(this);
+            Recovery = new RecoveryManager(this, options.Recovery);
+            Hygiene = new Recovery.StorageHygiene(Recovery.RecoveryRoot, scratchDirectory, options.Recovery, ApplicationName);
+            Hygiene.StorageHealthChanged += Recovery.RaiseStorageHealth;
+            // Queued onto the SAME background lane RecoveryManager's own snapshots use, not run inline:
+            // a sweep walks the whole recovery tree (every session, not just this one), so running it
+            // synchronously here would make Create's cost scale with how much OTHER sessions have left
+            // behind. Our own session is always alive (the lock above is already held) by the time this
+            // runs, so backgrounding it never risks the new session racing its own hygiene pass.
+            EnqueueHygieneSweep();
+            _hygieneTimer = new Timer(OnHygieneTimer, null, HygieneInterval, HygieneInterval);
+            Accelerator =
+                options.Gpu != GpuMode.Off && options.AcceleratorFactory is { } factory
+                    ? TryCreateAccelerator(factory, options.Gpu)
+                    : null;
+            TileJobs.ConfigurePool(Workers);
+        }
+        catch
+        {
+            _hygieneCancellation.Cancel();
+            _hygieneTimer?.Dispose();
+            Recovery?.Shutdown();
+            Workers?.Dispose();
+            Color.Dispose();
+            _hygieneCancellation.Dispose();
+            Scratch?.Dispose();
+            throw;
+        }
     }
 
     public static EngineRuntime Create(EngineOptions options) => new(options);

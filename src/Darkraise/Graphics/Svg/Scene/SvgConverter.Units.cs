@@ -24,6 +24,7 @@ internal sealed partial class SvgConverter
             case SvgUnit.Ex:
                 return n * GetFontSize(node) / 2;
             case SvgUnit.Percent:
+                state.Influence.AddView();
                 double width = state.ViewBox.Width,
                     height = state.ViewBox.Height;
                 double whole = attribute switch
@@ -82,33 +83,49 @@ internal sealed partial class SvgConverter
     private static double GetFontSize(SvgNode node)
     {
         double size = DefaultFontSize;
-        foreach (SvgNode outer in node.Ancestors.Reverse())
+        var unknown = new Stack<SvgNode>();
+        foreach (SvgNode outer in node.Ancestors)
         {
-            if (outer.Get("font-size") is not { } text)
-                continue;
-            size = SvgLength.Parse(text) switch
+            if (outer.FontSize is { } known)
             {
-                { Unit: SvgUnit.Em } em => em.Number * size,
-                { Unit: SvgUnit.Ex } ex => ex.Number * size / 2,
-                { Unit: SvgUnit.Percent } share => share.Number * size / 100,
-                { } length => ToPixels(length),
-                null => size
-                    * Math.Pow(
-                        1.2,
-                        text switch
-                        {
-                            "xx-small" => -3,
-                            "x-small" => -2,
-                            "small" or "smaller" => -1,
-                            "large" or "larger" => 1,
-                            "x-large" => 2,
-                            "xx-large" => 3,
-                            _ => 0,
-                        }
-                    ),
-            };
+                size = known;
+                break;
+            }
+
+            unknown.Push(outer);
+        }
+
+        while (unknown.TryPop(out SvgNode? next))
+        {
+            if (next.Get("font-size") is { } text)
+                size = GetFontSize(text, size);
+            next.FontSize = size;
         }
 
         return size;
     }
+
+    // The size that a value comes to inside an element with another.
+    private static double GetFontSize(string text, double outer) =>
+        SvgLength.Parse(text) switch
+        {
+            { Unit: SvgUnit.Em } em => em.Number * outer,
+            { Unit: SvgUnit.Ex } ex => ex.Number * outer / 2,
+            { Unit: SvgUnit.Percent } share => share.Number * outer / 100,
+            { } length => ToPixels(length),
+            null => outer
+                * Math.Pow(
+                    1.2,
+                    text switch
+                    {
+                        "xx-small" => -3,
+                        "x-small" => -2,
+                        "small" or "smaller" => -1,
+                        "large" or "larger" => 1,
+                        "x-large" => 2,
+                        "xx-large" => 3,
+                        _ => 0,
+                    }
+                ),
+        };
 }

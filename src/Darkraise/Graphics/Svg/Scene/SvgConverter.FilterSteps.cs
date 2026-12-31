@@ -27,6 +27,7 @@ internal sealed partial class SvgConverter
     /// <param name="state">Where the filter is used.</param>
     private List<SvgFilterStep> GetSteps(SvgNode holder, RectD region, RectD? box, State state)
     {
+        _work.Charge(holder.Children.Count);
         var steps = new List<SvgFilterStep>();
         var names = new Dictionary<string, int>();
         foreach (SvgNode node in holder.Elements)
@@ -34,6 +35,7 @@ internal sealed partial class SvgConverter
             if (!node.Name.StartsWith("fe", StringComparison.Ordinal))
                 continue;
             _work.AddElement();
+            _work.Charge(node.Length + node.Children.Count);
             RectD area = GetStepRegion(node, region, box, state);
             if (!area.HasArea())
                 break;
@@ -121,7 +123,8 @@ internal sealed partial class SvgConverter
             case "feDiffuseLighting" or "feSpecularLighting":
                 return GetLighting(node, input) ?? (SvgFilterStep)Nothing;
             case "feMerge":
-                return new SvgFilterMerge([.. node.Elements.Select(layer => inputs.Get(layer, "in"))]);
+                _work.AddNumbers(node.Children.Count);
+                return new SvgFilterMerge([.. node.Elements.Select(GetLayer)]);
             case "feMorphology":
                 return GetMorphology(node, input, unitX, unitY);
             case "feOffset":
@@ -133,6 +136,19 @@ internal sealed partial class SvgConverter
             default:
                 return null;
         }
+
+        int GetLayer(SvgNode layer)
+        {
+            _work.Charge(layer.Length);
+            return inputs.Get(layer, "in");
+        }
+    }
+
+    private List<double>? GetNumbers(SvgNode node, string attribute)
+    {
+        if (node.Get(attribute) is { } text)
+            _work.ChargeReading(text);
+        return node.GetNumbers(attribute);
     }
 
     private static ColorRgba GetFlood(SvgNode node)
@@ -143,11 +159,11 @@ internal sealed partial class SvgConverter
         return color with { A = (byte)((color.A * (node.GetOpacity("flood-opacity") ?? 1)) + 0.5) };
     }
 
-    private static (double X, double Y) GetDeviation(SvgNode node, double otherwise)
+    private (double X, double Y) GetDeviation(SvgNode node, double otherwise)
     {
         if (!node.Has("stdDeviation"))
             return (otherwise, otherwise);
-        (double x, double y) = node.GetNumbers("stdDeviation") switch
+        (double x, double y) = GetNumbers(node, "stdDeviation") switch
         {
             [double both] => (both, both),
             [double first, double second] => (first, second),
@@ -165,9 +181,9 @@ internal sealed partial class SvgConverter
             _ => 3,
         };
 
-    private static float[] GetMatrix(SvgNode node)
+    private float[] GetMatrix(SvgNode node)
     {
-        List<double>? values = node.GetNumbers("values");
+        List<double>? values = GetNumbers(node, "values");
         switch (node.Get("type"))
         {
             case "saturate" when values is not null:
@@ -244,8 +260,8 @@ internal sealed partial class SvgConverter
             };
             if (channel < 0)
                 continue;
-            float[] values = [.. (child.GetNumbers("tableValues") ?? []).Select(value => (float)value)];
-            _work.Charge(256 + values.Length);
+            float[] values = [.. (GetNumbers(child, "tableValues") ?? []).Select(value => (float)value)];
+            _work.Charge(256 + child.Length);
             Func<float, float>? function = child.Get("type") switch
             {
                 "table" when values.Length > 0 => Table(values),
@@ -256,7 +272,10 @@ internal sealed partial class SvgConverter
                 _ => null,
             };
             if (function is not null)
+            {
+                _work.AddNumbers(256 / 8);
                 tables[channel] = MakeTable(function);
+            }
 
             float Number(string attribute, float otherwise) => (float)(child.GetNumber(attribute) ?? otherwise);
         }
@@ -304,9 +323,9 @@ internal sealed partial class SvgConverter
         float Number(string attribute) => (float)(node.GetNumber(attribute) ?? 0);
     }
 
-    private static SvgFilterConvolve? GetConvolution(SvgNode node, int input)
+    private SvgFilterConvolve? GetConvolution(SvgNode node, int input)
     {
-        (double columns, double rows) = node.GetNumbers("order") switch
+        (double columns, double rows) = GetNumbers(node, "order") switch
         {
             [double both] => (both, both),
             [double first, double second, ..] => (first, second),
@@ -315,9 +334,10 @@ internal sealed partial class SvgConverter
         (columns, rows) = (Math.Truncate(columns), Math.Truncate(rows));
         if (!(columns > 0 && rows > 0))
             (columns, rows) = (3, 3);
-        List<double>? kernel = node.GetNumbers("kernelMatrix");
+        List<double>? kernel = GetNumbers(node, "kernelMatrix");
         if (kernel is null || kernel.Count > MaxKernel || kernel.Count != columns * rows)
             return null;
+        _work.AddNumbers(kernel.Count);
         double sum = Math.Round(kernel.Sum(), 6),
             divisor = node.GetNumber("divisor") ?? (sum == 0 ? 1 : sum),
             targetX = Math.Truncate(node.GetNumber("targetX") ?? Math.Floor(columns / 2)),
@@ -343,9 +363,9 @@ internal sealed partial class SvgConverter
         );
     }
 
-    private static SvgFilterMorphology GetMorphology(SvgNode node, int input, double unitX, double unitY)
+    private SvgFilterMorphology GetMorphology(SvgNode node, int input, double unitX, double unitY)
     {
-        (double x, double y) = node.GetNumbers("radius") switch
+        (double x, double y) = GetNumbers(node, "radius") switch
         {
             [double both] => (both, both),
             [double first, double second] => (first, second),
@@ -359,9 +379,9 @@ internal sealed partial class SvgConverter
         return new SvgFilterMorphology(input, node.Get("operator") == "dilate", x * unitX, y * unitY);
     }
 
-    private static SvgFilterNoise GetNoise(SvgNode node)
+    private SvgFilterNoise GetNoise(SvgNode node)
     {
-        (double x, double y) = node.GetNumbers("baseFrequency") switch
+        (double x, double y) = GetNumbers(node, "baseFrequency") switch
         {
             [double both] => (both, both),
             [double first, double second] => (first, second),
@@ -379,13 +399,14 @@ internal sealed partial class SvgConverter
         );
     }
 
-    private static SvgFilterLighting? GetLighting(SvgNode node, int input)
+    private SvgFilterLighting? GetLighting(SvgNode node, int input)
     {
         SvgNode? source = node.Elements.FirstOrDefault(child =>
             child.Name is "feDistantLight" or "fePointLight" or "feSpotLight"
         );
         if (source is null)
             return null;
+        _work.Charge(source.Length);
         double? exponent = null;
         if (node.Name == "feSpecularLighting")
         {

@@ -10,7 +10,10 @@ public static class ByteSource
     /// <param name="memory">The bytes.</param>
     public static IByteSource FromMemory(ReadOnlyMemory<byte> memory) => new MemorySource(memory);
 
-    /// <summary>A source over the file at <paramref name="path"/>, opened for shared reading until disposed.</summary>
+    /// <summary>
+    /// A source over the file at <paramref name="path"/>, opened for shared reading until disposed. The file may be replaced or
+    /// deleted meanwhile; the source goes on with what was in it.
+    /// </summary>
     /// <param name="path">The file path.</param>
     public static IByteSource FromFile(string path)
     {
@@ -97,7 +100,13 @@ public static class ByteSource
 
         public FileSource(string path)
         {
-            _handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.RandomAccess);
+            _handle = File.OpenHandle(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read | FileShare.Delete,
+                FileOptions.RandomAccess
+            );
             try
             {
                 Length = RandomAccess.GetLength(_handle);

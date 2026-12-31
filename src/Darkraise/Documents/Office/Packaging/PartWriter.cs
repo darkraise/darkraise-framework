@@ -17,15 +17,24 @@ internal sealed class PartWriter : IDisposable
     private readonly XmlWriter _xml;
     private readonly string _prefix;
     private readonly string _space;
+    private readonly CancellationToken _cancellationToken;
 
     /// <param name="stream">Where to. It is closed with this object.</param>
     /// <param name="root">The first element with its prefix, for example <c>w:document</c>.</param>
     /// <param name="space">Its vocabulary.</param>
+    /// <param name="cancellationToken">Ends the writing at the next element.</param>
     /// <param name="others">The prefixes of other vocabularies.</param>
-    internal PartWriter(Stream stream, string root, string space, params ReadOnlySpan<(string Prefix, string Space)> others)
+    internal PartWriter(
+        Stream stream,
+        string root,
+        string space,
+        CancellationToken cancellationToken,
+        params ReadOnlySpan<(string Prefix, string Space)> others
+    )
     {
         _xml = XmlWriter.Create(stream, s_settings);
         _space = space;
+        _cancellationToken = cancellationToken;
         int colon = root.IndexOf(':', StringComparison.Ordinal);
         _prefix = root[..Math.Max(colon, 0)];
         _xml.WriteStartDocument(true);
@@ -38,6 +47,7 @@ internal sealed class PartWriter : IDisposable
     /// <param name="name">Its name, with a prefix when it is of another vocabulary.</param>
     internal PartWriter Start(string name)
     {
+        _cancellationToken.ThrowIfCancellationRequested();
         int colon = name.IndexOf(':', StringComparison.Ordinal);
         if (colon < 0)
             _xml.WriteStartElement(_prefix, name, _space);

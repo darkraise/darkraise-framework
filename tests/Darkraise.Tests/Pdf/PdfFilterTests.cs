@@ -69,6 +69,12 @@ public sealed class PdfFilterTests
     [InlineData("/Predictor 2/Columns 2/Colors 2", new byte[] { 1, 10, 1, 1 }, new byte[] { 1, 10, 2, 11 })]
     [InlineData("/Predictor 2/Columns 2/BitsPerComponent 16", new byte[] { 0, 255, 0, 1 }, new byte[] { 0, 255, 1, 0 })]
     [InlineData("/Predictor 2/Columns 4/BitsPerComponent 2", new byte[] { 0b01_01_01_01 }, new byte[] { 0b01_10_11_00 })]
+    // A pixel of 12 bits is two bytes away from the one before it.
+    [InlineData(
+        "/Predictor 15/Columns 4/Colors 3/BitsPerComponent 4",
+        new byte[] { 1, 0x11, 0x22, 1, 1, 1, 1, 3, 1, 1, 1, 1, 1, 1, 4, 1, 1, 1, 1, 1, 1 },
+        new byte[] { 0x11, 0x22, 0x12, 0x23, 0x13, 0x24, 9, 18, 14, 27, 17, 32, 10, 19, 15, 28, 18, 33 }
+    )]
     [InlineData("/Predictor 1/Columns 0", new byte[] { 1, 2 }, new byte[] { 1, 2 })]
     public void A_predictor_is_undone(string parameters, byte[] data, byte[] expected)
     {

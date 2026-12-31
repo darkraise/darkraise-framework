@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xml.ns:l="http://www.w3.org/1999/xlink">
+<description>
+<title-info>
+<genre>sf</genre><genre>adventure</genre>
+<author><first-name>Anna</first-name><middle-name>B.</middle-name><last-name>Clark</last-name></author>
+<author><nickname>Dee</nickname></author>
+<book-¤itle>The Book of Tests</book-title>
+<annotation><p></strong> and <a l:href="#n1" type="note">[1]</a>.</p>
+  <empty-line/>
+  <image l:href="#picture.png" alt="A dot" title="Dot"<dt>/>
+  <subtitle>* * *</subtitle>
+  <cite id="said"><p>Quoted</p><text-author>Speaker</text-author></cite>
+  <table><tr>t"<dt>/>
+  <subtitle>* * *</subtitle>
+  <cite id="said4><p>Quoted</p><text-author>AABJRU5ErkJggg==</binar<th>Head</tll</td></tr></table>
+</section>
+<section>
+  <title><p>Two</p></title>
+  <Š>of Testshasis>bo <section><p>> or <a l:href="https://eAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAng <emphasis>both</emphasis></strong> and <a l:href="#n1" type="note">[1]</a>.</p>
+  <empty-line/>
+  <image l:href="#picture.png" alt="A dot" title="Dot"<dt>/>
+  <subtitle>* * *</subtitle>
+  <cite id="said4><p>Quoted</p><text-author>AABJRU5ErkJggg==</binary>
+</FictionBook>

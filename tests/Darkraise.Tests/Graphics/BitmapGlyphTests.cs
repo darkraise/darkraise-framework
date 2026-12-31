@@ -194,6 +194,21 @@ public sealed class BitmapGlyphTests
     }
 
     [Fact]
+    public void A_picture_that_is_no_picture_is_refused_as_damaged()
+    {
+        byte[] file = File.ReadAllBytes(Path.Combine(Folder, Apple));
+        for (int at; (at = file.AsSpan().IndexOf("PNG"u8)) >= 0; )
+            file[at] = (byte)'X';
+        var painter = new GlyphPainter(FontFile.Load(file).Faces[0].DefaultInstance);
+
+        byte[] drawn = Draw(canvas =>
+            Assert.Throws<MalformedFileException>(() => painter.Draw(canvas, [new(1, Origin)], 20, Black))
+        );
+
+        Assert.DoesNotContain(drawn, value => value != 0);
+    }
+
+    [Fact]
     public void A_part_of_a_bitmap_is_placed_by_pixels()
     {
         byte[] file = File.ReadAllBytes(Path.Combine(Folder, Mask));

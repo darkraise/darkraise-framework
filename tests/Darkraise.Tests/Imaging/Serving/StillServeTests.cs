@@ -575,4 +575,72 @@ public sealed class StillServeTests
             throw new InvalidOperationException("The failing encoder fails.");
         }
     }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(10)]
+    public void Float_pixels_with_alpha_are_flattened_for_jpeg_and_keep_it_in_png(int dxgiFormat)
+    {
+        // Half red over blue, as DXGI_FORMAT_R32G32B32A32_FLOAT (2) and R16G16B16A16_FLOAT (10).
+        using IByteSource source = ByteSource.FromMemory(FloatDds(dxgiFormat, 8, [1f, 0f, 0f, 0.5f]));
+        var jpeg = new MemoryStream();
+        var png = new MemoryStream();
+        var request = new ServeRequest
+        {
+            Outputs =
+            [
+                Output("jpeg", 8, jpeg) with
+                {
+                    Background = new ColorRgba(0, 0, 255, 255),
+                    Encoder = new JpegEncoderOptions { Quality = 100 },
+                },
+                Output("png", 8, png),
+            ],
+        };
+
+        ImageServer.Serve(source, request, Codecs, Ct);
+
+        using PixelBuffer flat = Decode(jpeg.ToArray());
+        ReadOnlySpan<byte> pixel = flat.GetRow(0, 4)[12..15];
+        Assert.InRange(pixel[0], 124, 131);
+        Assert.InRange(pixel[1], 0, 4);
+        Assert.InRange(pixel[2], 124, 131);
+        using PixelBuffer kept = Decode(png.ToArray());
+        Assert.Equal(PixelFormat.Rgba8, kept.Format);
+        Assert.Equal(new byte[] { 255, 0, 0, 128 }, kept.GetRow(0, 0)[..4].ToArray());
+    }
+
+    private static byte[] FloatDds(int dxgiFormat, int side, float[] pixel)
+    {
+        using var file = new MemoryStream();
+        using var writer = new BinaryWriter(file);
+        writer.Write("DDS "u8);
+        writer.Write(124);
+        writer.Write(0x1007); // caps, height, width, pixel format
+        writer.Write(side);
+        writer.Write(side);
+        writer.Write(new byte[4 * 14]);
+        writer.Write(32);
+        writer.Write(4); // FourCC
+        writer.Write("DX10"u8);
+        writer.Write(new byte[20]);
+        writer.Write(0x1000); // texture
+        writer.Write(new byte[16]);
+        writer.Write(dxgiFormat);
+        writer.Write(3); // Texture2D
+        writer.Write(0);
+        writer.Write(1);
+        writer.Write(0);
+        for (int i = 0; i < side * side; i++)
+        {
+            foreach (float value in pixel)
+            {
+                if (dxgiFormat == 2)
+                    writer.Write(value);
+                else
+                    writer.Write((Half)value);
+            }
+        }
+        return file.ToArray();
+    }
 }

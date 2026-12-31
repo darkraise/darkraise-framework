@@ -93,7 +93,8 @@ public sealed class CurCodec : IImageCodec
     /// Writes the frames as the images of one cursor file, one directory entry per frame in the order given. A frame
     /// whose width or height is at least <see cref="IcoEncoderOptions.PngThreshold"/> is stored as a PNG file, as
     /// <see cref="Png.PngCodec"/> writes it with its default options; any other is a bitmap at
-    /// <see cref="IcoEncoderOptions.Depth"/> with its mask. Delays and metadata are not written.
+    /// <see cref="IcoEncoderOptions.Depth"/> with its mask. Delays, metadata and
+    /// <see cref="PixelBuffer.Orientation"/> are not written: the pixels are stored as they are held.
     /// </summary>
     /// <remarks>
     /// Options that are not <see cref="CurEncoderOptions"/> write a hotspot of (0, 0) for every frame, and options that

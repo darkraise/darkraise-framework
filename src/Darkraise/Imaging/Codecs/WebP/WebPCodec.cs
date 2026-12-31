@@ -91,6 +91,7 @@ public sealed class WebPCodec : IImageCodec, IPushEncodingCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         WebPFile file = Open(source, request, cancellationToken);
         return DecodeFrames(source, file, request, new OneFrameSink(sink), request.Frame, cancellationToken);
     }
@@ -101,6 +102,7 @@ public sealed class WebPCodec : IImageCodec, IPushEncodingCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         WebPFile file = Open(source, request, cancellationToken);
         return DecodeFrames(source, file, request, sink, file.Frames.Count - 1, cancellationToken);
     }

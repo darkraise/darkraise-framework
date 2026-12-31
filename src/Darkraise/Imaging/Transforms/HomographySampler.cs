@@ -121,13 +121,14 @@ internal static class HomographySampler
         TileResampler.PixelSampler sampler = (dx, dy) =>
         {
             if (!inverse.TryProject(new PointD(destBounds.X + dx + 0.5, destBounds.Y + dy + 0.5), out var sp))
-                return (0, 0, 0, 0); // horizon crossing → maps to infinity → transparent
+                return (0, 0, 0, src.Outside); // horizon crossing → maps to infinity → outside the source
 
             if (filter == ResampleFilter.Nearest)
             {
                 int nx = (int)Math.Floor(sp.X),
                     ny = (int)Math.Floor(sp.Y);
-                return src.TryRead(nx, ny, out int r, out int g, out int b, out int a) ? (r, g, b, a) : (0, 0, 0, 0);
+                src.TryRead(nx, ny, out int r, out int g, out int b, out int a);
+                return (r, g, b, a);
             }
 
             var (sx0, cntX) = ResampleKernels.BuildWeights(filter, sp.X - 0.5, scaleX, wx);

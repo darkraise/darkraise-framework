@@ -4,15 +4,23 @@ using Darkraise.Imaging;
 
 namespace Darkraise.Archives.Reading;
 
-/// <summary>What one entry may cost: how many bytes a decoder may give for it.</summary>
-internal sealed class WorkBudget(long max)
+/// <summary>What one entry may cost: how many bytes a decoder may give for it, and what ends the work.</summary>
+internal sealed class WorkBudget(long max, CancellationToken cancellationToken = default)
 {
+    private CancellationToken _cancellationToken = cancellationToken;
+
     internal long Max => max;
 
     /// <summary>Counts the entries; a stream starts anew with each.</summary>
     internal int Turn { get; private set; }
 
-    internal void Renew() => Turn++;
+    internal void Renew(CancellationToken cancellationToken)
+    {
+        Turn++;
+        _cancellationToken = cancellationToken;
+    }
+
+    internal void ThrowIfCancelled() => _cancellationToken.ThrowIfCancellationRequested();
 
     internal ImageLimitExceededException Exceeded() => new($"More than {max} bytes would have to be decoded for one entry.");
 }

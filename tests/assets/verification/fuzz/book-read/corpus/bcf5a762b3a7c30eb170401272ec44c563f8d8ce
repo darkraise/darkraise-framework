@@ -1,0 +1,36 @@
+<FictionBook><description><title-info><genre>sf<author>A. Name</author><book-title>Tom & Jerry</title-info><document-info><id>1</description>
+<body><title><p>T</title><section id=a><title><p>One<p>two</title><p>A &nbsp; B <emphasis>C</p>2p>D <1 E &#0;<image l:href="#i"><poem><v>x<v#y</poem></section>
+<section id="a"><p>Seen <a l:href="#a" type=note>x</a><table><trѕ<td>1<td>2</table>ииииииииииииииииииииииииииииииииии<s0"><title><p>0.1<Х/p></titl**********************<subtitle>s</sub(title><p><a l:href="#s1">nжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжext</a></p></section></section><section><title><p.1</p></title><section><p>text text text text text text text text text text text text text text text text text text text text text text text text text text text text text text </p></section><section id="s1"><title><p>1.1</p></title><subtitle>s</subtitle><p><a l:href="#s2">next</a></p></section></section><section><title><p>2</p></title><section><p>text text text text text text text text text text text text text text text text text texsection>
+<![CDATA[raw]]><cite><cite><p>q</cite><!-- c --><binary id="t text text text text text texsection>
+<![CDATA[raw]]><cite><cite><p>q</cite><!-- c --><binary id="i">iVBORwl="http://www.w3.org/1999/xlink">
+<description>
+<title-info>
+<genre>sf</genre><genre>adventure</genre>
+<author><first-name>Anna</first-name><middlei">iVBORwl="http://www.w3.org/1999/xlink">
+<description>
+<title-info>
+<genre>sf</genre><genre>adventure</genre>
+<author><first-name>Anna</first-name><middle-name>B.</middle-name><last-name>Clark</last-name></author>
+<author><nickname>Dee</nickname></author>
+<book-title>The Book oitle><p>One</p></title>
+  <epigraph><poem><stanza><v>First line</v><v>Second line</v></stanza></poem></epigraph>
+  <p>Plain <strong>strong <emphasis>both</emphasis></strong> and <a l:href="#n1" type="note">[1]</a>.</p>
+  <empty-line/>
+  <image l:href="#picture.png" alt="A dot" title="Dot"/>
+  <subtitle>* * *</subtitle>
+  <cite id="said"><p>Quoted</p><text-author>Speaker</text-author></cite>
+  <table><tr><th>Head</tll</td></tr></table>
+</section>
+<section>
+  <title><p>Two</p></title>
+  <section><p>See <a l:href="#said">there</a> or <a l:href="https://example.com/">here</a>.</p></section>
+  <section><title><p>Inside</p></title><p>H<sub>2</sub>O, <code>x = 1</code></p></section>
+</section>
+</body>Ё
+<body name="notes">
+<title><p>Notes</p></title>
+<section id="n1"><title><p>1or>Someone</text-author></epigraph>
+<seИИИction id="one">
+  <title><p>One</p></title>
+  <epigraph><poem><stanza><v>First line</v><v>Second line</v></stanza></poem></epigraph>
+  <p>Plain <strong>str<genre>=

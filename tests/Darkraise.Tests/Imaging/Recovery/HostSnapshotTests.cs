@@ -104,4 +104,35 @@ public sealed class HostSnapshotTests
         Assert.False(await e.Recovery.WriteSnapshotAsync(doc.Id, folder, Ct));
         Assert.False(Directory.Exists(folder));
     }
+
+    [Fact]
+    public async Task Open_OfATileFileOverTwoGigabytes_ReadsItsTiles()
+    {
+        string root = Directory.CreateTempSubdirectory("darkraise-imaging-host-").FullName;
+        string folder = Path.Combine(root, "copy");
+        try
+        {
+            await using var e = NewEngine(Path.Combine(root, "engine"));
+            var doc = await e.Documents.CreateAsync(
+                new SizeI(256, 256),
+                72,
+                ColorDepth.Bpc8,
+                ColorProfileId.SRgb,
+                BackgroundFill.White,
+                Ct
+            );
+            await doc.ExecuteAsync(new FillTileCommand(new TileIndex(0, 0), 7), ct: Ct);
+            Assert.True(await e.Recovery.WriteSnapshotAsync(doc.Id, folder, Ct));
+            using (var tiles = new FileStream(Path.Combine(folder, "tiles-g0000.bin"), FileMode.Open))
+                tiles.SetLength((1L << 31) + 1);
+
+            var opened = await e.Recovery.OpenSnapshotAsync(folder, Ct);
+
+            Assert.Equal(7, FirstByte(opened, new TileIndex(0, 0)));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }

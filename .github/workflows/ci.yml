@@ -187,8 +187,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: core, target: tests/Darkraise.Tests/Darkraise.Tests.csproj, program: tests }
-          - { part: framework, target: tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj, program: framework }
+          - { part: core 1, target: tests/Darkraise.Tests/Darkraise.Tests.csproj, program: tests --part 1/2 }
+          - { part: core 2, target: tests/Darkraise.Tests/Darkraise.Tests.csproj, program: tests --part 2/2 }
+          - { part: framework 1, target: tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj, program: framework --part 1/2 }
+          - { part: framework 2, target: tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj, program: framework --part 2/2 }
           - { part: solution, target: Darkraise Framework.slnx, program: acceptance }
     steps:
       - uses: actions/checkout@v4
@@ -209,9 +211,9 @@ jobs:
 
       # The SQLite engine's tests against the pinned reference sqlite3, in a step of their own so that their result
       # stands apart from the Core tests step; the full fault matrix (Category=SqliteFaults) runs on Linux only. They are in
-      # the program that the part `core` builds.
+      # the program that the parts `core` build, and the first runs them.
       - name: SQLite engine tests
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.part == 'core' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.part == 'core 1' }}
         timeout-minutes: 20
         shell: bash
         run: |
@@ -251,7 +253,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           suites=(--suite core="$GITHUB_WORKSPACE/test-results/core")
-          if [ "${{ matrix.part }}" = core ]; then suites+=(--suite sqlite="$GITHUB_WORKSPACE/test-results/sqlite"); fi
+          if [ "${{ matrix.part }}" = "core 1" ]; then suites+=(--suite sqlite="$GITHUB_WORKSPACE/test-results/sqlite"); fi
           if [ "${{ matrix.part }}" = solution ]; then
             suites+=(--suite win32ui="$GITHUB_WORKSPACE/test-results/win32ui")
             suites+=(--suite editor="$GITHUB_WORKSPACE/test-results/editor")
@@ -1079,7 +1081,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 441
+          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 444
           --results "$GITHUB_WORKSPACE/test-results/aot/${{ matrix.rid }}/aot.trx"
 
       # Runs whatever the first publish did, so one red leg does not hide the other's result.
@@ -1095,7 +1097,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 441
+          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 444
           --results "$GITHUB_WORKSPACE/test-results/aot/win-x64-v3/aot.trx"
 
       # A host that crashed leaves a journal and no report, or under the platform a report with no result; a failed

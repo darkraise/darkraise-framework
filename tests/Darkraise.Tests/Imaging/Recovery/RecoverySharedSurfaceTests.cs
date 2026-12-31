@@ -137,9 +137,9 @@ public sealed class RecoverySharedSurfaceTests
                 int g1 = scope.Store.WriteSnapshot(reloaded, lastSnapshotted: null);
                 var manifest = ReadManifest(scope.DocDir, g1);
 
-                // Independently derived: the document's only surface is 512x512, so its grid is 2x2 and
-                // the whole re-written tile map is four entries -- not the eight a split surface records.
-                Assert.Equal(4, manifest.TileMap.Entries.Length);
+                // Independently derived: the document's only surface has one painted tile, and empty tiles are
+                // left out, so the whole re-written tile map is one entry -- not the two a split surface records.
+                Assert.Single(manifest.TileMap.Entries);
                 Assert.Single(manifest.Surfaces);
                 var ra = (DfpRasterDto)((DfpGroupDto)manifest.Root).Children[0];
                 var rb = (DfpRasterDto)((DfpGroupDto)manifest.Root).Children[1];

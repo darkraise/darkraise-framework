@@ -109,6 +109,29 @@ public sealed class RelaunchTests
         Assert.Empty(await b.Recovery.ScanAsync(Ct));
     }
 
+    [Fact]
+    public async Task Discard_OfACandidateThatIsGone_Succeeds()
+    {
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-relaunch-").FullName;
+        SeedDeadDirtySession(recDir);
+
+        await using var b = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions
+            {
+                WorkerThreads = 1,
+                Gpu = GpuMode.Off,
+                Recovery = new RecoveryOptions { RecoveryDirectory = recDir },
+            }
+        );
+        var id = Assert.Single(await b.Recovery.ScanAsync(Ct)).Id;
+        var recovered = await b.Recovery.RecoverAsync(id, ct: Ct);
+        await b.Documents.CloseAsync(recovered.Id);
+        Assert.Empty(await b.Recovery.ScanAsync(Ct));
+
+        await b.Recovery.DiscardAsync(id, Ct);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => b.Recovery.RecoverAsync(id, ct: Ct));
+    }
+
     // doc 11 §Error handling: a corrupt store must yield an IsReadable=false, discard-only candidate —
     // never a crash that would take the rest of the scan down with it.
     [Fact]
@@ -338,4 +361,127 @@ public sealed class RelaunchTests
             Gpu = GpuMode.Off,
             Recovery = new RecoveryOptions { RecoveryDirectory = recDir },
         };
+
+    [Fact]
+    public async Task Scan_AfterTheHostClosedTheDocument_FindsNothing()
+    {
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-relaunch-").FullName;
+        var options = new EngineOptions
+        {
+            WorkerThreads = 2,
+            Gpu = GpuMode.Off,
+            Recovery = new RecoveryOptions { RecoveryDirectory = recDir },
+        };
+        await using (var a = global::Darkraise.Imaging.Testing.TestEngines.Create(options))
+        {
+            var doc = await a.Documents.CreateAsync(
+                new SizeI(512, 512),
+                72,
+                ColorDepth.Bpc8,
+                ColorProfileId.SRgb,
+                BackgroundFill.Transparent,
+                Ct
+            );
+            await doc.ExecuteAsync(new FillTileCommand(new TileIndex(0, 0), 0x55), ct: Ct);
+            await a.Recovery.SnapshotNowAsync(doc.Id, Ct);
+            await a.Documents.CloseAsync(doc.Id);
+        }
+
+        await using var b = global::Darkraise.Imaging.Testing.TestEngines.Create(options);
+        Assert.Empty(await b.Recovery.ScanAsync(Ct));
+    }
+
+    public enum HowItEnds
+    {
+        Closed,
+        Saved,
+        SavedAndClosed,
+        ClosedAfterItsOwnSnapshot,
+        LeftOpen,
+    }
+
+    [Theory]
+    [InlineData(HowItEnds.Closed, 0)]
+    [InlineData(HowItEnds.Saved, 0)]
+    [InlineData(HowItEnds.SavedAndClosed, 0)]
+    [InlineData(HowItEnds.ClosedAfterItsOwnSnapshot, 0)]
+    [InlineData(HowItEnds.LeftOpen, 1)]
+    public async Task ARecoveredDocument_IsOfferedAgainOnlyWhenItWasLeftOpen(HowItEnds how, int offers)
+    {
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-relaunch-").FullName;
+        SeedDeadDirtySession(recDir);
+        await using (var b = TestEngines.Create(Options(recDir)))
+        {
+            var doc = await b.Recovery.RecoverAsync(Assert.Single(await b.Recovery.ScanAsync(Ct)).Id, ct: Ct);
+            if (how == HowItEnds.ClosedAfterItsOwnSnapshot)
+                await b.Recovery.SnapshotNowAsync(doc.Id, Ct);
+            if (how is HowItEnds.Saved or HowItEnds.SavedAndClosed)
+                await b.Documents.SaveAsync(doc, Path.Combine(recDir, "saved.dfp"), ct: Ct);
+            if (how is not (HowItEnds.Saved or HowItEnds.LeftOpen))
+            {
+                await b.Documents.CloseAsync(doc.Id);
+                Assert.Empty(await b.Recovery.ScanAsync(Ct));
+            }
+        }
+
+        await using var c = TestEngines.Create(Options(recDir));
+        Assert.Equal(offers, (await c.Recovery.ScanAsync(Ct)).Count);
+    }
+
+    // The second start recovers the document and dies as well, after its own snapshot: one piece of work, one offer.
+    [Fact]
+    public async Task ARecoveredDocumentsOwnSnapshot_TakesThePlaceOfTheOldOne()
+    {
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-relaunch-").FullName;
+        SeedDeadDirtySession(recDir);
+        await using (var b = TestEngines.Create(Options(recDir)))
+        {
+            var doc = await b.Recovery.RecoverAsync(Assert.Single(await b.Recovery.ScanAsync(Ct)).Id, ct: Ct);
+            await b.Recovery.SnapshotNowAsync(doc.Id, Ct);
+        }
+
+        await using var c = TestEngines.Create(Options(recDir));
+        Assert.Single(await c.Recovery.ScanAsync(Ct));
+    }
+
+    [Fact]
+    public async Task ACandidateRecoveredTwice_StaysUntilBothDocumentsHaveEnded()
+    {
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-relaunch-").FullName;
+        SeedDeadDirtySession(recDir);
+        await using var b = TestEngines.Create(Options(recDir));
+        var id = Assert.Single(await b.Recovery.ScanAsync(Ct)).Id;
+        var first = await b.Recovery.RecoverAsync(id, ct: Ct);
+        var second = await b.Recovery.RecoverAsync(id, ct: Ct);
+
+        await b.Documents.CloseAsync(first.Id);
+        Assert.Single(await b.Recovery.ScanAsync(Ct));
+        await b.Documents.CloseAsync(second.Id);
+        Assert.Empty(await b.Recovery.ScanAsync(Ct));
+    }
+
+    [Fact]
+    public async Task ADocumentSavedJustBeforeTheEngineEnds_IsNotOffered()
+    {
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-relaunch-").FullName;
+        await using (var a = TestEngines.Create(Options(recDir)))
+        {
+            var doc = await a.Documents.CreateAsync(
+                new SizeI(256, 256),
+                72,
+                ColorDepth.Bpc8,
+                ColorProfileId.SRgb,
+                BackgroundFill.Transparent,
+                Ct
+            );
+            await doc.ExecuteAsync(new FillTileCommand(new TileIndex(0, 0), 0x55), ct: Ct);
+            await a.Recovery.SnapshotNowAsync(doc.Id, Ct);
+            await doc.ExecuteAsync(new FillTileCommand(new TileIndex(0, 0), 0x66), ct: Ct);
+            await doc.History.UndoAsync(Ct);
+            await a.Documents.SaveAsync(doc, Path.Combine(recDir, "saved.dfp"), ct: Ct);
+        }
+
+        await using var b = TestEngines.Create(Options(recDir));
+        Assert.Empty(await b.Recovery.ScanAsync(Ct));
+    }
 }

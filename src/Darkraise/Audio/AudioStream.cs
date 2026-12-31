@@ -10,6 +10,7 @@ namespace Darkraise.Audio;
 public abstract class AudioStream : IDisposable
 {
     private bool _disposed;
+    private bool _isLost;
     private ExceptionDispatchInfo? _failure;
 
     /// <summary>Creates a stream at frame 0.</summary>
@@ -50,12 +51,21 @@ public abstract class AudioStream : IDisposable
             failure.Throw();
         }
 
+        if (_isLost)
+        {
+            Position = SeekFrames(Position, cancellationToken);
+            _isLost = false;
+        }
+
         int read = ReadFrames(destination[..(frames * Info.Channels)], cancellationToken);
         Position += read;
         return read;
     }
 
-    /// <summary>Moves to <paramref name="frame"/>; past the end of a stream of known length moves to its end.</summary>
+    /// <summary>
+    /// Moves to <paramref name="frame"/>; past the end of a stream of known length moves to its end. When it fails or is
+    /// cancelled, <see cref="Position"/> stays as it is, and the next <see cref="Read"/> goes on from there.
+    /// </summary>
     /// <param name="frame">The frame to read next.</param>
     /// <param name="cancellationToken">Stops the seek.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="frame"/> is negative.</exception>
@@ -68,7 +78,9 @@ public abstract class AudioStream : IDisposable
         if (Info.FrameCount is long count && frame > count)
             frame = count;
         _failure = null;
+        _isLost = true;
         Position = SeekFrames(frame, cancellationToken);
+        _isLost = false;
     }
 
     /// <inheritdoc />
@@ -113,6 +125,7 @@ public abstract class AudioStream : IDisposable
     /// <param name="frame">The frame asked for.</param>
     /// <param name="cancellationToken">Stops the seek.</param>
     /// <returns>The frame reached: <paramref name="frame"/>, or the end when the stream is shorter than it said.</returns>
+    /// <remarks>It may throw at any place on the way: before the next read it is called again, with <see cref="Position"/>.</remarks>
     protected abstract long SeekFrames(long frame, CancellationToken cancellationToken);
 
     /// <summary>Releases what the stream holds.</summary>
@@ -124,7 +137,10 @@ public abstract class AudioStream : IDisposable
 /// <param name="Codec">The codec's name, such as <c>PCM</c> or <c>Vorbis</c>.</param>
 /// <param name="SampleRate">Frames per second.</param>
 /// <param name="Channels">Samples per frame. They have the order of WAVE files, such as left, right, centre, low, back left, back right.</param>
-/// <param name="FrameCount">The number of frames, or null when the file does not say.</param>
+/// <param name="FrameCount">
+/// The number of frames, or null when the file does not say. Matroska and WebM round times, so for Vorbis in them it can be a few
+/// frames more or less than reading gives.
+/// </param>
 /// <param name="BitRate">The encoded bits per second (nominal for a variable rate), or null when unknown.</param>
 /// <param name="BitsPerSample">The stored bits per sample of an uncompressed codec, or null.</param>
 public sealed record AudioStreamInfo(

@@ -235,6 +235,7 @@ internal sealed class IconFile
     )
     {
         ArgumentNullException.ThrowIfNull(request);
+        request.RefuseRegionWithTargetSize();
         ArgumentOutOfRangeException.ThrowIfNegative(request.Frame, nameof(request));
         IconFile icon = Read(source, request.Limits, cursor, cancellationToken);
         int count = icon._frames.Length;

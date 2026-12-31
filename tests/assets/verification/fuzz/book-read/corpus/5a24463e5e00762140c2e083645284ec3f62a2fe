@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+<description>
+<title-info>
+<genre>sf</genre><genre>adventure</genre>
+<author><first-name>Anna</first-name><middle-name>B.</middle-name><last-name>Clark</last-name></author>
+<author><nickname>Dee</nickme="Tests" number="3"/>
+</title-info>
+<document-info>
+<author><nicte value="2020-02-03">3 February</date><id>ABC-1</id><version>1.1</version>
+</document-info>
+<publish-info><publisher>House</publisher><cit{>ame>Ray</last-name></translator>
+<sequence name="Tests" number="3></sяяяяяяяяяяяяяяяя:яяяяяяяяяяяяяяяяяяяяяяRU0ErkJggg==</binary>
+</FictionBook>

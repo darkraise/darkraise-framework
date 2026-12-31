@@ -159,9 +159,11 @@ internal sealed class ContentMark
     {
         Around = around;
         OptionalContent = name == "OC" ? properties : null;
+        Layer = OptionalContent is null ? around?.Layer : this;
         if (properties?["ActualText"] is PdfString text)
         {
             ActualText = TextString.Read(text.Bytes, work);
+            ReplacesWithText = ActualText.Any(value => value is (> '\u0080' and < '\uFFFD') or (>= ' ' and <= '~'));
             Replacing = this;
         }
         else
@@ -175,8 +177,14 @@ internal sealed class ContentMark
     /// <summary>What says whether it is shown, or null.</summary>
     internal PdfDictionary? OptionalContent { get; }
 
+    /// <summary>The nearest mark with <see cref="OptionalContent"/>, this one or one around it.</summary>
+    internal ContentMark? Layer { get; }
+
     /// <summary>What is to be read in place of what the page shows here; null when it says nothing of that.</summary>
     internal string? ActualText { get; }
+
+    /// <summary>Whether <see cref="ActualText"/> has a character that is seen.</summary>
+    internal bool ReplacesWithText { get; }
 
     /// <summary>The nearest mark with an <see cref="ActualText"/>, this one or one around it.</summary>
     internal ContentMark? Replacing { get; }

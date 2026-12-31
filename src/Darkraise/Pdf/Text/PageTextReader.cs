@@ -406,9 +406,7 @@ internal sealed class PageTextReader
             return ReplacementState.IsDone;
         if (mark.ActualText!.Length == 0)
             return ReplacementState.None;
-        return mark.ActualText.Any(value => value is (> '\u0080' and < '\uFFFD') or (>= ' ' and <= '~'))
-            ? ReplacementState.IsDue
-            : ReplacementState.IsDone;
+        return mark.ReplacesWithText ? ReplacementState.IsDue : ReplacementState.IsDone;
     }
 
     private bool AddReplacement(TextObject text, in Matrix3x2 matrix)

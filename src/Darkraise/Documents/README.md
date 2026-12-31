@@ -26,6 +26,8 @@ made.Save(file);
 
 A damaged file throws a `FileFormatException`; one over a limit throws `ImageLimitExceededException`. A book is used by one
 thread at a time.
+The opening of Kindle books, comics, DjVu and Office files takes a `CancellationToken`, and so does the saving of Office files. It
+holds for that call only, not for what the open book reads later.
 
 ## Pages (`Darkraise.Documents.Rendering`, `Darkraise.Documents.Conversion`)
 
@@ -64,7 +66,7 @@ BookPdfResult result = BookPdf.Write(book, pdf, options);
   JPEG 2000 and JPEG XL without transparency; a JPEG that JPEG XL packed comes back as it was) or a PNG, under the same path; one
   that cannot be read stays as it is. A file of the
   same name stays as it was until the new one is whole.
-- `EpubPackageProbe` reads the metadata and the cover fast, and `EpubPackageEditor` changes the metadata of a file in place.
+- `EpubPackageProbe` reads the metadata and the cover fast, and `EpubPackageEditor` writes a copy of a file with other metadata.
 
 ### Checking a book
 
