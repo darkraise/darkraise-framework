@@ -18,7 +18,17 @@ public sealed class MergeDownCommand(LayerId top) : DocumentCommand
         var below = parent.Children[idx - 1];
         if (below is AdjustmentLayer)
             throw new InvalidLayerOperationException(LayerOperationError.MergeTargetNotBakeable, "cannot merge onto adjustment");
-        var merged = SubtreeRasterizer.Render(ImmutableArray.Create(below, parent.Children[idx]), ctx, opaqueWhite: false);
+        var above = parent.Children[idx];
+        // A hidden layer draws nothing, so its pixels would be gone from the merged layer without a word.
+        if (!below.IsVisible || !above.IsVisible)
+            throw new InvalidLayerOperationException(LayerOperationError.MergeTargetNotBakeable, "cannot merge a hidden layer");
+        // One layer cannot be cut to a base in the part that was the lower layer and free in the rest.
+        if (below.ClipsToBelow && !above.ClipsToBelow && parent.Children.Take(idx - 1).Any(c => !c.ClipsToBelow))
+            throw new InvalidLayerOperationException(
+                LayerOperationError.MergeTargetNotBakeable,
+                "cannot merge an unclipped layer onto a clipped one"
+            );
+        var merged = SubtreeRasterizer.Render(ImmutableArray.Create(below, above), ctx, opaqueWhite: false);
         var rasterId = ctx.NewLayerId();
         var node = new RasterLayer(
             new LayerCommon(
@@ -29,7 +39,7 @@ public sealed class MergeDownCommand(LayerId top) : DocumentCommand
                 1f,
                 BlendMode.Normal,
                 LayerLocks.None,
-                false,
+                below.ClipsToBelow && above.ClipsToBelow,
                 null,
                 LayerEffectStack.Empty,
                 ctx.NextContentVersion()
@@ -51,8 +61,14 @@ public sealed class MergeVisibleCommand : DocumentCommand
     {
         var visible = ImmutableArray.CreateBuilder<LayerNode>();
         var kept = ImmutableArray.CreateBuilder<LayerNode>();
+        LayerNode? clipBase = null;
         foreach (var c in ctx.Revision.Root.Children)
-            (c.IsVisible ? visible : kept).Add(c);
+        {
+            if (!c.ClipsToBelow)
+                clipBase = c;
+            // A hidden base hides the layers clipped to it, whatever their own state: they stay with it.
+            (c.IsVisible && clipBase is not { IsVisible: false } ? visible : kept).Add(c);
+        }
 
         var merged = SubtreeRasterizer.Render(visible.ToImmutable(), ctx, opaqueWhite: false);
         var node = new RasterLayer(
@@ -84,12 +100,8 @@ public sealed class FlattenCommand : DocumentCommand
 
     protected internal override DocumentRevision Apply(CommandContext ctx)
     {
-        var visible = ImmutableArray.CreateBuilder<LayerNode>();
-        foreach (var c in ctx.Revision.Root.Children)
-            if (c.IsVisible)
-                visible.Add(c);
-
-        var merged = SubtreeRasterizer.Render(visible.ToImmutable(), ctx, opaqueWhite: true); // onto white
+        // Every child, the hidden ones too: the compositor skips them with the layers clipped to them.
+        var merged = SubtreeRasterizer.Render(ctx.Revision.Root.Children, ctx, opaqueWhite: true); // onto white
         var node = new RasterLayer(
             new LayerCommon(
                 ctx.NewLayerId(),
