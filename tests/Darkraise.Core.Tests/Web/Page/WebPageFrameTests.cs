@@ -252,6 +252,25 @@ public sealed class WebPageFrameTests
     }
 
     [Fact]
+    public void Going_back_in_a_frame_stays_in_the_frame()
+    {
+        _network.Html("https://other.test/b.html", "<p>B</p><script>onpopstate = e => console.log(e.state)</script>");
+        using NetworkPage page = _network.OpenFrame("<p>First</p><script>history.pushState(1, '', '#p')</script>");
+        page.Frame().Dom!.Engine.Evaluate("location = 'b.html'");
+        page.Rest();
+        page.Frame().Dom!.Engine.Evaluate("history.pushState(2, '', '#q'); history.pushState(3, '', '#r')");
+
+        page.Frame().Dom!.Engine.Evaluate("history.back()");
+        page.Rest();
+        Assert.Equal(["2"], page.Log);
+
+        page.Frame().Dom!.Engine.Evaluate("history.go(-2)");
+        page.Rest();
+        Assert.Equal("First", page.Frame().Text());
+        Assert.Equal((1, 0), (page.View.History.Count, page.Asked.Count));
+    }
+
+    [Fact]
     public void A_frame_that_works_without_end_does_not_hold_the_page()
     {
         using NetworkPage page = _network.OpenFrame(

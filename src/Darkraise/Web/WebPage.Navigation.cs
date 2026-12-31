@@ -165,6 +165,12 @@ public sealed partial class WebPage
     // user there. What the host itself loads, without an act on the page, is asked about each time.
     private bool MayResend(string address, UserAct? act)
     {
+        // The question would be in the name of the window's page.
+        if (_place is not null)
+        {
+            _current?.Runtime.Add(PageIssueKind.Script, "A form of a frame was not sent again.", _current.FileName);
+            return false;
+        }
         if (act is not null)
         {
             if (act.HasAskedToResend)

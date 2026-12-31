@@ -199,6 +199,23 @@ public sealed class WebPageFrameSecurityTests
     }
 
     [Fact]
+    public void A_frame_asks_nobody_to_send_a_form_again()
+    {
+        _network.Html("https://other.test/sent", "<script>console.log('sent')</script>");
+        using NetworkPage page = _network.OpenFrame("<form id=q method=post action=sent></form>");
+        page.Host.AllowsResend = true;
+        page.Frame().Dom!.Engine.Evaluate("q.submit()");
+        page.Rest();
+        Assert.Equal(["sent"], page.Log);
+
+        page.Frame().Dom!.Engine.Evaluate("location.reload()");
+        page.Rest();
+
+        Assert.Empty(page.Host.Resends);
+        Assert.Equal(1, _network.Requests.Count(request => request.Method == "POST"));
+    }
+
+    [Fact]
     public void A_frame_prints_nothing()
     {
         using NetworkPage page = _network.OpenFrame("<script>print()</script>");
