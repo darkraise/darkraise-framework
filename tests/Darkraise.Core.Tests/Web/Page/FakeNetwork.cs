@@ -98,7 +98,8 @@ internal sealed class FakeNetwork : IPageNetwork
         IResourceLoader? loader = null,
         double pixelRatio = 1,
         WebLimits? limits = null,
-        WebStorage? storage = null
+        WebStorage? storage = null,
+        IFieldEditorHost? editor = null
     )
     {
         var log = new List<string>();
@@ -110,6 +111,7 @@ internal sealed class FakeNetwork : IPageNetwork
                 ResourceLoader = loader ?? LocalResourceLoader.Instance,
                 Network = this,
                 Storage = storage,
+                FieldEditor = editor,
                 Limits = limits ?? WebLimits.Default,
                 Media = new CssMedia
                 {
