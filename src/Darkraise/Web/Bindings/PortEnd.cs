@@ -34,6 +34,21 @@ internal sealed class PortMessage
         foreach (PortEnd port in Ports)
             port.Carrier = null;
     }
+
+    /// <summary>
+    /// The message arrives nowhere, and neither do its ports: their other ends, which a script may hold, hear that they are
+    /// closed and keep nothing of it.
+    /// </summary>
+    public void Drop()
+    {
+        GiveUpPorts();
+        // As deep as messages of ports may lie in each other.
+        foreach (PortEnd port in Ports)
+        {
+            port.Clear();
+            port.Close();
+        }
+    }
 }
 
 /// <summary>
@@ -111,6 +126,13 @@ internal class MessageQueue(int maxMessages, long maxBytes)
             Height = 0;
         return true;
     }
+
+    /// <summary>Drops all that waits here.</summary>
+    public void Clear()
+    {
+        while (TryTake(out PortMessage? message))
+            message.Drop();
+    }
 }
 
 /// <summary>
@@ -134,11 +156,16 @@ internal sealed class PortEnd() : MessageQueue(MaxMessages, MaxBytes)
 
     protected override bool IsOwn(DomBindings sender) => Dom == sender;
 
-    /// <summary>Leaves a message here; false when there is no room for it.</summary>
+    /// <summary>
+    /// Leaves a message here; false when there is no room for it. A page that is gone takes none, and what waited for it goes.
+    /// </summary>
     public bool TakeFrom(PortMessage message, DomBindings sender)
     {
         if (Dom is { IsRunnable: false })
+        {
+            Clear();
             return true;
+        }
         if (!Take(message, sender))
             return false;
         if (_isStarted)

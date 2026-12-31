@@ -341,6 +341,7 @@ internal sealed partial class DomBindings
         _events.Clear();
         _linkTasks.Clear();
         _requestTasks.Clear();
+        _windowMessages.Clear();
         Page.Requests?.CancelAll();
         _awaitsLoad = false;
         _idle.Clear();

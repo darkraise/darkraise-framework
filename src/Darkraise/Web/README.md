@@ -569,7 +569,8 @@ entry of another document asks the host for it. Going past either end does nothi
 task of its own, once that has an `onmessage` or was started. A port that is named to go along with a message belongs to the window that gets
 it, with the messages that wait for it. Of an `ArrayBuffer` named so a copy goes, and the sender keeps its own; no other object can be named.
 What waits counts to the page's heap, with what waits in the ports that a message has with it; from another page at most 1,000 messages or 64 MiB wait at a port.
-Ports lie at most 16 deep in the messages of other ports, and never in themselves: such a message is left out.
+Ports lie at most 16 deep in the messages of other ports, and never in themselves: such a message is left out. A message that arrives
+nowhere closes the ports it had, so that their other ends keep nothing of it.
 
 `URL` and `URLSearchParams` read addresses as links do (`WebAddress`). `AbortSignal` has
 `abort`, `any` and `timeout`, and a listener takes a `signal`.
