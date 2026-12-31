@@ -488,6 +488,26 @@ public sealed class RotateFlipTests
         Assert.True(layer.Surface.Size.Width > 200); // the layer surface grew to the rotated bounds
     }
 
+    // The sine of such an angle is not quite 0 or 1.
+    [Theory]
+    [InlineData(180, 200, 100)]
+    [InlineData(-90, 100, 200)]
+    [InlineData(270, 100, 200)]
+    public async Task RotateCanvasArbitrary_ByAStraightAngle_AddsNoColumnOrRow(double degrees, int width, int height)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var rt = NewRuntime();
+        var doc = DocFromRevision(
+            rt,
+            Rev(new SizeI(200, 100), ColorDepth.Bpc8, Raster(1, Noise(rt, 200, 100, ColorDepth.Bpc8, 9u), new PointI(0, 0)))
+        );
+
+        Assert.True((await doc.ExecuteAsync(new RotateCanvasCommand(RotationKind.Arbitrary, degrees), null, ct)).Succeeded);
+
+        Assert.Equal(new SizeI(width, height), doc.CurrentRevision.CanvasSize);
+        Assert.Equal(new SizeI(width, height), Layer(doc, 1).Surface.Size);
+    }
+
     [Fact]
     public async Task RotateCanvasArbitrary_OverLimit_FailsTypedBeforeMutating()
     {

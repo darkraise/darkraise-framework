@@ -53,17 +53,12 @@ public sealed class RevealAllCommand : DocumentCommand
                 foreach (var child in group.Children)
                     Accumulate(child, ppi, text, ref union, ref any);
                 break;
+            case ShapeLayer { Content: { Fill: null, Stroke: null } }:
+                break; // paints nothing
             default:
                 if (TransformGeometry.ParametricInkBounds(node, ppi, text) is { } ink)
                 {
-                    int x = (int)Math.Floor(ink.X),
-                        y = (int)Math.Floor(ink.Y);
-                    var covering = new RectI(
-                        x,
-                        y,
-                        (int)Math.Ceiling(ink.X + ink.Width) - x,
-                        (int)Math.Ceiling(ink.Y + ink.Height) - y
-                    );
+                    var covering = TransformGeometry.CoveringPixels(ink);
                     union = any ? RectI.Union(union, covering) : covering;
                     any = true;
                 }

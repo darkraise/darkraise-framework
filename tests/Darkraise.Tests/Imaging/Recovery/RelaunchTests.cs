@@ -109,6 +109,29 @@ public sealed class RelaunchTests
         Assert.Empty(await b.Recovery.ScanAsync(Ct));
     }
 
+    [Fact]
+    public async Task Discard_OfACandidateThatIsGone_Succeeds()
+    {
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-relaunch-").FullName;
+        SeedDeadDirtySession(recDir);
+
+        await using var b = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions
+            {
+                WorkerThreads = 1,
+                Gpu = GpuMode.Off,
+                Recovery = new RecoveryOptions { RecoveryDirectory = recDir },
+            }
+        );
+        var id = Assert.Single(await b.Recovery.ScanAsync(Ct)).Id;
+        var recovered = await b.Recovery.RecoverAsync(id, ct: Ct);
+        await b.Documents.CloseAsync(recovered.Id);
+        Assert.Empty(await b.Recovery.ScanAsync(Ct));
+
+        await b.Recovery.DiscardAsync(id, Ct);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => b.Recovery.RecoverAsync(id, ct: Ct));
+    }
+
     // doc 11 §Error handling: a corrupt store must yield an IsReadable=false, discard-only candidate —
     // never a crash that would take the rest of the scan down with it.
     [Fact]

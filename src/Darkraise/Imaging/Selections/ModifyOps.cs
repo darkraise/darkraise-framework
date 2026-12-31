@@ -337,7 +337,7 @@ internal static class ModifyOps
     // the locations of the envelope's parabolas, `z` their intersection abscissae; both are scratch
     // supplied by the caller. `arg[q]` is the source index of the parabola that wins at q. f[q] + q² −
     // (f[vk] + vk²) keeps the equal-Inf background terms cancelling exactly.
-    private static void Dt1D(double[] f, double[] d, int[] arg, int n, int[] v, double[] z)
+    internal static void Dt1D(double[] f, double[] d, int[] arg, int n, int[] v, double[] z)
     {
         int k = 0;
         v[0] = 0;

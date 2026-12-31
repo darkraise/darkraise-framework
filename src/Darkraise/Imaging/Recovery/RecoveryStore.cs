@@ -242,8 +242,15 @@ internal sealed class RecoveryStore
 
     public void Delete()
     {
-        if (Directory.Exists(_dir))
-            Directory.Delete(_dir, recursive: true);
+        try
+        {
+            if (Directory.Exists(_dir))
+                Directory.Delete(_dir, recursive: true);
+        }
+        catch (DirectoryNotFoundException)
+        {
+            // Somebody else deleted it meanwhile: a discard and the save of the recovered document may meet here.
+        }
     }
 
     // doc 11 §Recovery-on-relaunch flow (Task 20): a cheap, defensive peek at this store's head — pointer

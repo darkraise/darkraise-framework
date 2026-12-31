@@ -9,8 +9,8 @@ namespace Darkraise.Imaging.Compositing;
 public static class PyramidMath
 {
     // Box-average a 256² source tile into the 128² quadrant (qx,qy) of a 256² destination. Colour is
-    // straight alpha, so each pixel's colour counts by its alpha; where the four alphas are equal that is
-    // the plain average, which every fast path below computes.
+    // straight alpha, so each pixel's colour counts by its alpha; where the four alphas are equal, that is
+    // the plain average, which every fast path below computes. A transparent box keeps the colour of its pixels.
     // Deterministic — integer results are bit-identical across runs (doc 01 §Determinism), and the
     // wide 8-bit BGRA path below computes the same integer expression as the scalar loops here.
     public static void Downsample2x2(ReadOnlySpan<byte> src, Span<byte> dst, int qx, int qy, TileFormat format) =>
@@ -32,7 +32,7 @@ public static class PyramidMath
             var s16 = MemoryMarshal.Cast<byte, ushort>(src);
             var d16 = MemoryMarshal.Cast<byte, ushort>(dst);
             for (int dy = 0; dy < S / 2; dy++)
-                AverageColor<ushort>(s16, d16, qx, qy, dy, 0, S / 2);
+                AverageWideColor(s16, d16, qx, qy, dy);
         }
         else if (width == SimdWidth.V256)
             Downsample8Bgra(src, dst, qx, qy);
@@ -60,6 +60,34 @@ public static class PyramidMath
         }
     }
 
+    // One row of 16-bit pixels, each as one number: where the four alphas are equal, two channels are summed at a
+    // time in the halves of one.
+    private static void AverageWideColor(ReadOnlySpan<ushort> src, Span<ushort> dst, int qx, int qy, int dy)
+    {
+        const int S = TileFormat.TileSize;
+        const ulong Halves = 0x0000_FFFF_0000_FFFF,
+            Rounding = 0x0000_0002_0000_0002;
+        var pixels = MemoryMarshal.Cast<ushort, ulong>(src);
+        var top = pixels.Slice(2 * dy * S, S);
+        var bottom = pixels.Slice(((2 * dy) + 1) * S, S);
+        var row = MemoryMarshal.Cast<ushort, ulong>(dst).Slice((((qy * (S / 2)) + dy) * S) + (qx * (S / 2)), S / 2);
+        for (int dx = 0; dx < row.Length; dx++)
+        {
+            ulong a = top[2 * dx],
+                b = top[(2 * dx) + 1],
+                c = bottom[2 * dx],
+                d = bottom[(2 * dx) + 1];
+            if (((a ^ b) | (a ^ c) | (a ^ d)) >> 48 != 0)
+            {
+                AverageColor(src, dst, qx, qy, dy, dx, dx + 1);
+                continue;
+            }
+            ulong even = (a & Halves) + (b & Halves) + (c & Halves) + (d & Halves) + Rounding,
+                odd = ((a >> 16) & Halves) + ((b >> 16) & Halves) + ((c >> 16) & Halves) + ((d >> 16) & Halves) + Rounding;
+            row[dx] = ((even >> 2) & Halves) | (((odd >> 2) & Halves) << 16);
+        }
+    }
+
     // Destination pixels [from, to) of one row, each from its 2x2 box of straight-alpha pixels.
     private static void AverageColor<T>(ReadOnlySpan<T> src, Span<T> dst, int qx, int qy, int dy, int from, int to)
         where T : unmanaged, IBinaryInteger<T>
@@ -74,10 +102,20 @@ public static class PyramidMath
                 a1 = ulong.CreateTruncating(a[7]),
                 a2 = ulong.CreateTruncating(b[3]),
                 a3 = ulong.CreateTruncating(b[7]);
-            ulong alpha = a0 + a1 + a2 + a3;
-            // A transparent box keeps the colour its pixels hold.
-            if (alpha == 0)
-                a0 = a1 = a2 = a3 = 1;
+            if (a0 == a1 && a0 == a2 && a0 == a3)
+            {
+                for (int c = 0; c < 3; c++)
+                {
+                    uint plain =
+                        uint.CreateTruncating(a[c])
+                        + uint.CreateTruncating(a[c + 4])
+                        + uint.CreateTruncating(b[c])
+                        + uint.CreateTruncating(b[c + 4]);
+                    d[c] = T.CreateTruncating((plain + 2) / 4);
+                }
+                d[3] = a[3];
+                continue;
+            }
             ulong weight = a0 + a1 + a2 + a3;
             for (int c = 0; c < 3; c++)
             {
@@ -88,7 +126,7 @@ public static class PyramidMath
                     + (ulong.CreateTruncating(b[c + 4]) * a3);
                 d[c] = T.CreateTruncating((sum + (weight / 2)) / weight);
             }
-            d[3] = T.CreateTruncating((alpha + 2) / 4);
+            d[3] = T.CreateTruncating((weight + 2) / 4);
         }
     }
 

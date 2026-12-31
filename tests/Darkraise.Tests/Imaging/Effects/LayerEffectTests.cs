@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.IO;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
@@ -312,6 +313,156 @@ public sealed class LayerEffectTests
         );
     }
 
+    // ── Cost: a tile at the largest effect, cancellation inside one, memory of several at a time ─────
+
+    // Each pass works on what the tile reads of it. Over the whole region that reaches into the tile, a blur of this
+    // size alone takes minutes, and the passes more than a gigabyte.
+    [Theory]
+    [InlineData(1f)]
+    [InlineData(0f)]
+    public void ATileAtTheLargestEffect_StaysCheap(float spread)
+    {
+        const double Max = LayerEffect.MaxLengthPx;
+        var canvas = new SizeI(3 * T, 3 * T);
+        var stack = new LayerEffectStack([
+            new DropShadowEffect(Black, 1f, Max, 135, Max, spread, BlendMode.Normal, true),
+            new OuterGlowEffect(Yellow, 1f, Max, spread, BlendMode.Normal, true),
+            new StrokeEffect(new SolidPaint(Blue), Max, StrokeAlignment.Inside, BlendMode.Normal, 1f, true),
+        ]);
+        foreach (var effect in stack.Effects)
+            effect.Validate();
+        var store = TileStore.CreateForTests(1L << 30);
+        var layer = Square(store, 1, new EngineRectI(300, 300, 150, 150), Red, stack, canvas: canvas);
+
+        long allocated = GC.GetAllocatedBytesForCurrentThread();
+        long start = Stopwatch.GetTimestamp();
+        CompositeTile(store, canvas, new TileIndex(1, 1), [layer]);
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 200L << 20);
+        Assert.InRange(Stopwatch.GetElapsedTime(start).TotalSeconds, 0, 20);
+    }
+
+    [Fact]
+    public void AnEffect_StopsInsideATile_WhenItIsCancelled()
+    {
+        using var cancel = new CancellationTokenSource();
+        cancel.Cancel();
+        LayerEffect[] effects =
+        [
+            new DropShadowEffect(Black, 1f, 20, 135, 20, 0, BlendMode.Normal, true),
+            new OuterGlowEffect(Yellow, 1f, 20, 0.5f, BlendMode.Normal, true),
+            new StrokeEffect(new SolidPaint(Blue), 20, StrokeAlignment.Outside, BlendMode.Normal, 1f, true),
+        ];
+        foreach (var effect in effects)
+        {
+            var stack = new LayerEffectStack([effect]);
+            int outset = LayerEffectRenderer.MeasureOutset(stack, 1);
+            var cover = new CoverField(T + (2 * outset), T + (2 * outset));
+            var context = new EffectRenderContext(cover, outset, new float[T * T * 4], stack, 1, cancel.Token);
+            Assert.Throws<OperationCanceledException>(() =>
+            {
+                LayerEffectRenderer.RenderBelowContent(in context);
+                LayerEffectRenderer.RenderAboveContent(in context);
+            });
+        }
+        var store = TileStore.CreateForTests(1L << 30);
+        Assert.Throws<OperationCanceledException>(() =>
+            CompositeTile(store, new SizeI(T, T), new TileIndex(0, 0), [Uniform(0, White)], ct: cancel.Token)
+        );
+    }
+
+    [Fact]
+    public async Task WorkGate_LetsInWhatFits_AndLargerWorkAlone()
+    {
+        var gate = new WorkGate(10);
+        gate.Enter(6, Ct);
+        gate.Enter(4, Ct);
+        using var cancel = new CancellationTokenSource();
+        var refused = Task.Run(() => gate.Enter(1, cancel.Token), Ct);
+        var alone = Task.Run(() => gate.Enter(50, Ct), Ct);
+        await cancel.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => refused);
+
+        gate.Leave(6);
+        await Task.Delay(50, Ct);
+        Assert.False(alone.IsCompleted);
+        gate.Leave(4);
+        await alone.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(496.6698)] // the rounding of the outer taps adds up to more than the center tap
+    [InlineData(500)]
+    public void TheBlurKernel_IsAWeightedMean(double sigma)
+    {
+        var kernel = LayerEffectRenderer.BuildKernel(sigma, (int)Math.Ceiling(3 * sigma));
+        Assert.Equal(65536, kernel.Sum());
+        Assert.All(kernel, tap => Assert.True(tap >= 0));
+        Assert.Equal(Enumerable.Reverse(kernel), kernel);
+    }
+
+    // The definition itself: every contour pixel's distance, then the whole kernel in two dimensions.
+    [Theory]
+    [InlineData(6, 0.5f)]
+    [InlineData(3, 1f)]
+    [InlineData(5, 0f)]
+    public void OuterGlow_MatchesItsDefinition(double size, float spread)
+    {
+        var store = TileStore.CreateForTests(1L << 30);
+        var square = new EngineRectI(100, 110, 12, 9);
+        var soft = Red with { A = 160 }; // above one half, so that the contour lies off its pixels
+        var glow = new OuterGlowEffect(White, 1f, size, spread, BlendMode.Normal, true);
+        var buf = Composite(store, Uniform(0, Black), Square(store, 1, square, soft, new LayerEffectStack([glow])));
+
+        double alpha = soft.A / 255.0,
+            sigma = size / 2;
+        var contour = new List<PointI>();
+        for (int y = square.Y - 1; y <= square.Bottom; y++)
+        for (int x = square.X - 1; x <= square.Right; x++)
+        {
+            bool inside = square.Contains(new PointI(x, y));
+            PointI[] around = [new(x - 1, y), new(x + 1, y), new(x, y - 1), new(x, y + 1)];
+            if (around.Any(p => square.Contains(p) != inside))
+                contour.Add(new PointI(x, y));
+        }
+        double Dilated(int x, int y)
+        {
+            bool inside = square.Contains(new PointI(x, y));
+            if (spread == 0)
+                return inside ? alpha : 0;
+            double nearest = double.MaxValue,
+                offset = 0;
+            foreach (var p in contour)
+            {
+                double squares = ((x - p.X) * (x - p.X)) + ((y - p.Y) * (y - p.Y));
+                if (squares < nearest)
+                    (nearest, offset) = (squares, Math.Abs(0.5 - (square.Contains(p) ? alpha : 0)));
+            }
+            double distance = Math.Sqrt(nearest) + offset;
+            return Math.Clamp(0.5 + ((size * spread) - (inside ? -distance : distance)), 0, 1);
+        }
+        int radius = (int)Math.Ceiling(3 * sigma);
+        var dilated = new Dictionary<(int, int), double>();
+        for (int y = 80; y < 150; y++)
+        for (int x = 90 - radius; x < 96 + radius; x++)
+            dilated[(x, y)] = Dilated(x, y);
+        for (int y = 95; y < 130; y += 7)
+        for (int x = 90; x < 96; x++)
+        {
+            double sum = 0,
+                whole = 0;
+            for (int dy = -radius; dy <= radius; dy++)
+            for (int dx = -radius; dx <= radius; dx++)
+            {
+                double weight = Math.Exp(-((dx * dx) + (dy * dy)) / (2 * sigma * sigma));
+                whole += weight;
+                sum += weight * dilated[(x + dx, y + dy)];
+            }
+            Assert.InRange(G8(buf, x, y), (255 * sum / whole) - 1.5, (255 * sum / whole) + 1.5);
+        }
+    }
+
     // ── Text layer with a drop shadow: the T6 parametric arm feeds the alpha (item 7) ───────────────
 
     [Fact]
@@ -556,7 +707,8 @@ public sealed class LayerEffectTests
         SizeI canvas,
         TileIndex tile,
         LayerNode[] children,
-        TileFormat format = default
+        TileFormat format = default,
+        CancellationToken ct = default
     )
     {
         var fmt = format == default ? TileFormat.Bgra8 : format;
@@ -571,7 +723,7 @@ public sealed class LayerEffectTests
         );
         var comp = new LayerCompositor(fmt, TestEngines.Text);
         var dst = new byte[T * T * fmt.BytesPerPixel];
-        comp.CompositeRootTile(rev, tile, dst);
+        comp.CompositeRootTile(rev, tile, dst, ct);
         return dst;
     }
 

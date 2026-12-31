@@ -295,7 +295,8 @@ internal static class SelectionKernels
         CancellationToken ct = default
     )
     {
-        if (!(sigma > 0) || bounds.IsEmpty)
+        // Below a tenth of a pixel a neighbour's weight is e^-50, and the square of a tiny sigma is 0.
+        if (!(sigma > 0.1) || bounds.IsEmpty)
             return m;
         ct.ThrowIfCancellationRequested();
         var blur = new GaussianLine(sigma);
