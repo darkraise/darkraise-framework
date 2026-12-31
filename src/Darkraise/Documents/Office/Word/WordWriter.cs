@@ -24,9 +24,9 @@ internal sealed class WordWriter
 
     private WordWriter(PackageWriter package) => _package = package;
 
-    internal static void Write(WordDocument document, Stream stream)
+    internal static void Write(WordDocument document, Stream stream, CancellationToken cancellationToken)
     {
-        using var package = new PackageWriter(stream);
+        using var package = new PackageWriter(stream, cancellationToken);
         new WordWriter(package).Write(document);
         package.Finish(document.Properties);
     }
@@ -87,8 +87,9 @@ internal sealed class WordWriter
         texts.Reverse().DistinctBy(text => text.Pages);
 
     private PartWriter Open(string path, string root, string type) =>
-        new(
-            _package.Open(path, $"{MediaType}{type}+xml"),
+        _package.OpenXml(
+            path,
+            $"{MediaType}{type}+xml",
             $"w:{root}",
             OfficeNamespaces.Word,
             ("r", OfficeNamespaces.Relations),
@@ -435,11 +436,18 @@ internal sealed class WordWriter
             if (row.IsHeader)
                 xml.Value("tblHeader");
             xml.End();
+            int column = first;
             foreach (OfficeGrid<WordCell>.Place place in places)
             {
-                xml.Start("tc").Start("tcPr").Start("tcW").Set("w:w", 0).Set("w:type", "auto").End();
-                if (place.Width > 1)
-                    xml.Value("gridSpan", place.Width);
+                // A cell stands behind the one before it, so a gap needs a cell of its own.
+                if (place.Column > column)
+                {
+                    StartCell(place.Column - column);
+                    xml.End().Value("p").End();
+                }
+
+                column = place.End;
+                StartCell(place.Width);
                 if (place.Cell.RowSpan > 1)
                     xml.Value("vMerge", place.IsContinued ? "continue" : "restart");
                 xml.End();
@@ -451,6 +459,13 @@ internal sealed class WordWriter
             if (places.Count == 0)
                 xml.Start("tc").Value("p").End();
             xml.End();
+        }
+
+        private void StartCell(int width)
+        {
+            xml.Start("tc").Start("tcPr").Start("tcW").Set("w:w", 0).Set("w:type", "auto").End();
+            if (width > 1)
+                xml.Value("gridSpan", width);
         }
     }
 }

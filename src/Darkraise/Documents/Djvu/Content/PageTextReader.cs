@@ -33,13 +33,14 @@ internal ref struct PageTextReader
     // A place as the file has it.
     private readonly record struct Place(long Left, long Bottom, long Width, long Height, long Start, long Length);
 
-    internal static DjvuPageText Read(DjvuPage page)
+    internal static DjvuPageText Read(DjvuPage page, CancellationToken cancellationToken)
     {
         DjvuPart part = page.GetOwnParts().Find(part => part.Name is "TXTa" or "TXTz");
         if (part.Name is null)
             return DjvuPageText.Empty;
         long most = Math.Min(MaxTextBytes + (MaxZones * ZoneBytes), page.Options.MaxPartBytes);
-        byte[] data = part.Name == "TXTz" ? BzzDecoder.Decode(part.Read(), most) : part.Read();
+        byte[] data =
+            part.Name == "TXTz" ? BzzDecoder.Decode(part.Read(), most, cancellationToken: cancellationToken) : part.Read();
         if (data.Length < 3)
             return DjvuPageText.Empty;
         int length = (data[0] << 16) | (data[1] << 8) | data[2];

@@ -71,5 +71,21 @@ public sealed class FileReplacementTests : IDisposable
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(target));
     }
 
+    [Fact]
+    public void A_file_that_is_read_is_replaced_and_read_on()
+    {
+        string path = Path.Combine(_folder, "file");
+        File.WriteAllText(path, "old");
+        using IByteSource source = ByteSource.FromFile(path);
+
+        FileReplacement.Write(path, stream => stream.Write("new"u8));
+
+        byte[] read = new byte[3];
+        source.ReadAt(0, read);
+        Assert.Equal("old"u8.ToArray(), read);
+        Assert.Equal("new", File.ReadAllText(path));
+        Assert.Single(Directory.GetFiles(_folder));
+    }
+
     public void Dispose() => Directory.Delete(_folder, true);
 }

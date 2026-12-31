@@ -7,7 +7,8 @@ using Darkraise.IO;
 namespace Darkraise.Archives.Rar;
 
 /// <summary>The headers of RAR before version 5, after libarchive (BSD; Andres Mejia) and the <c>technote.txt</c> of RAR.</summary>
-internal sealed class Rar4Headers(ArchiveOptions options) : RarHeaders(options)
+internal sealed class Rar4Headers(ArchiveOptions options, CancellationToken cancellationToken)
+    : RarHeaders(options, cancellationToken)
 {
     private const int BlockBytes = 7;
     private const int UnicodeComment = 1;

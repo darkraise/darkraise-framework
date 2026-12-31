@@ -30,10 +30,10 @@ internal sealed class WorkbookWriter
         _uses1904 = uses1904;
     }
 
-    internal static void Write(Workbook workbook, Stream stream)
+    internal static void Write(Workbook workbook, Stream stream, CancellationToken cancellationToken)
     {
         Check(workbook);
-        using var package = new PackageWriter(stream);
+        using var package = new PackageWriter(stream, cancellationToken);
         new WorkbookWriter(package, workbook.Uses1904Dates).Write(workbook);
         package.Finish(workbook.Properties);
     }
@@ -61,6 +61,17 @@ internal sealed class WorkbookWriter
             }
 
             CheckMerged(sheet);
+            foreach (SheetLink link in sheet.Links)
+            {
+                if (!link.Range.IsValid)
+                    throw new InvalidOperationException($"A link of \"{sheet.Name}\" to \"{link.Address}\" is on no cell.");
+            }
+
+            foreach (SheetNote note in sheet.Notes)
+            {
+                if (!note.Cell.IsValid)
+                    throw new InvalidOperationException($"The note \"{note.Text}\" of \"{sheet.Name}\" is on no cell.");
+            }
         }
 
         var known = new HashSet<(string, string)>();
@@ -86,8 +97,7 @@ internal sealed class WorkbookWriter
 
             int at = Place(open.Keys, range.First.Column);
             if (
-                !range.First.IsValid
-                || !range.Last.IsValid
+                !range.IsValid
                 || (at > 0 && open.Values[at - 1].Last.Column >= range.First.Column)
                 || (at < open.Count && open.Keys[at] <= range.Last.Column)
             )
@@ -189,7 +199,7 @@ internal sealed class WorkbookWriter
     }
 
     private PartWriter Open(string path, string root, string type) =>
-        new(_package.Open(path, $"{MediaType}{type}+xml"), root, OfficeNamespaces.Sheet, ("r", OfficeNamespaces.Relations));
+        _package.OpenXml(path, $"{MediaType}{type}+xml", root, OfficeNamespaces.Sheet, ("r", OfficeNamespaces.Relations));
 
     private static void WriteNames(PartWriter xml, Workbook workbook)
     {

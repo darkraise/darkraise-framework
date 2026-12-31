@@ -23,12 +23,42 @@ internal static class FileReplacement
                 stream.Flush(flushToDisk: true);
             }
 
-            File.Move(temporary, target, overwrite: true);
+            Replace(temporary, target);
         }
         catch
         {
             File.Delete(temporary);
             throw;
+        }
+    }
+
+    private static void Replace(string temporary, string target)
+    {
+        try
+        {
+            File.Move(temporary, target, overwrite: true);
+        }
+        catch (Exception error)
+            when (OperatingSystem.IsWindows()
+                && error is IOException or UnauthorizedAccessException
+                && File.Exists(target)
+                && (File.GetAttributes(target) & FileAttributes.ReadOnly) == 0
+            )
+        {
+            // Windows writes over no file that is open, but gives another name to one whose readers allow it.
+            string old = $"{target}.{Guid.NewGuid():N}.tmp";
+            File.Move(target, old);
+            try
+            {
+                File.Move(temporary, target);
+            }
+            catch
+            {
+                File.Move(old, target);
+                throw;
+            }
+
+            File.Delete(old);
         }
     }
 

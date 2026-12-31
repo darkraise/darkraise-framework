@@ -5,6 +5,7 @@ using Darkraise.Documents.Kindle;
 using Darkraise.Documents.Kindle.Mobi;
 using Darkraise.Imaging;
 using Darkraise.IO;
+using Darkraise.Tests.IO;
 
 namespace Darkraise.Tests.Documents.Kindle;
 
@@ -96,6 +97,20 @@ public sealed class HostileKindleTests
 
         Assert.Contains("href=\"part0001.xhtml#é&amp;b\"", page);
         Assert.Contains("<p id=\"é&amp;b\">", page);
+    }
+
+    [Fact]
+    public void The_opening_can_be_stopped()
+    {
+        byte[] head = new byte[78],
+            first = new byte[16];
+        "TEXtREAd"u8.CopyTo(head.AsSpan(60));
+        first[1] = 1;
+        first[9] = 3;
+        byte[] file = Join([first, .. Enumerable.Repeat("Some text.\n"u8.ToArray(), 3)], head);
+
+        // Those of the text are the last three.
+        Assert.True(StoppingByteSource.CountStops(file, (source, token) => KindleBook.Open(source, null, token)) > 5);
     }
 
     private static KindleBook OpenOld(string text)

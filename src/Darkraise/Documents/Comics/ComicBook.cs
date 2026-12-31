@@ -45,7 +45,7 @@ public sealed class ComicBook : IBook
     private readonly Dictionary<string, int> _byPath = new(StringComparer.Ordinal);
     private (int Page, byte[] Bytes)? _last;
 
-    private ComicBook(ArchiveFile archive, string? title)
+    private ComicBook(ArchiveFile archive, string? title, CancellationToken cancellationToken)
     {
         _archive = archive;
         _entries =
@@ -60,7 +60,7 @@ public sealed class ComicBook : IBook
         ];
         if (_entries.Length == 0)
             throw new UnsupportedFormatException("The archive is no comic: it has no pictures.");
-        Info = ReadInfo(archive);
+        Info = ReadInfo(archive, cancellationToken);
         Metadata = Info?.ToMetadata(title) ?? new BookMetadata { Title = title };
 
         var pages = new ComicPage[_entries.Length];
@@ -113,26 +113,35 @@ public sealed class ComicBook : IBook
     /// <summary>Opens a comic.</summary>
     /// <param name="path">The path of the archive.</param>
     /// <param name="options">How the archive is read.</param>
+    /// <param name="cancellationToken">Ends the opening.</param>
     /// <exception cref="FileFormatException">The file is no archive that can be read, or it has no pictures.</exception>
-    public static ComicBook Open(string path, ArchiveOptions? options = null) =>
-        Open(ArchiveFile.Open(path, options), Path.GetFileNameWithoutExtension(path));
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static ComicBook Open(string path, ArchiveOptions? options = null, CancellationToken cancellationToken = default) =>
+        Open(ArchiveFile.Open(path, options, cancellationToken), Path.GetFileNameWithoutExtension(path), cancellationToken);
 
     /// <summary>Opens a comic, which closes the source when it is disposed.</summary>
     /// <param name="source">The bytes of the archive.</param>
     /// <param name="options">How the archive is read.</param>
+    /// <param name="cancellationToken">Ends the opening.</param>
     /// <exception cref="FileFormatException">The file is no archive that can be read, or it has no pictures.</exception>
-    public static ComicBook Open(IByteSource source, ArchiveOptions? options = null) =>
-        Open(ArchiveFile.Open(source, options), null);
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static ComicBook Open(
+        IByteSource source,
+        ArchiveOptions? options = null,
+        CancellationToken cancellationToken = default
+    ) => Open(ArchiveFile.Open(source, options, cancellationToken), null, cancellationToken);
 
     /// <summary>Reads the picture of a page as it is in the archive.</summary>
     /// <param name="page">The place of the page, from 0 on.</param>
+    /// <param name="cancellationToken">Ends the reading.</param>
     /// <exception cref="FileFormatException">It is damaged, encrypted or too large.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     /// <remarks>In a solid archive the pages are read fast in the order of the archive only.</remarks>
-    public byte[] ReadPage(int page)
+    public byte[] ReadPage(int page, CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(page);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(page, _entries.Length);
-        return [.. Read(page)];
+        return [.. Read(page, cancellationToken)];
     }
 
     /// <inheritdoc/>
@@ -147,11 +156,11 @@ public sealed class ComicBook : IBook
     /// <summary>Closes the archive.</summary>
     public void Dispose() => _archive.Dispose();
 
-    private static ComicBook Open(ArchiveFile archive, string? title)
+    private static ComicBook Open(ArchiveFile archive, string? title, CancellationToken cancellationToken)
     {
         try
         {
-            return new ComicBook(archive, title);
+            return new ComicBook(archive, title, cancellationToken);
         }
         catch
         {
@@ -192,7 +201,7 @@ public sealed class ComicBook : IBook
     private static string DocumentOf(int page) =>
         string.Create(CultureInfo.InvariantCulture, $"pages/page-{page + 1:0000}.xhtml");
 
-    private static ComicInfo? ReadInfo(ArchiveFile archive)
+    private static ComicInfo? ReadInfo(ArchiveFile archive, CancellationToken cancellationToken)
     {
         ArchiveEntry? entry = archive
             .Entries.Where(one =>
@@ -205,7 +214,7 @@ public sealed class ComicBook : IBook
             return null;
         try
         {
-            return ComicInfo.Read(archive.ReadEntry(entry, MaxInfoBytes));
+            return ComicInfo.Read(archive.ReadEntry(entry, MaxInfoBytes, cancellationToken));
         }
         catch (FileFormatException)
         {
@@ -214,10 +223,10 @@ public sealed class ComicBook : IBook
         }
     }
 
-    private byte[] Read(int page)
+    private byte[] Read(int page, CancellationToken cancellationToken = default)
     {
         if (_last is not { } last || last.Page != page)
-            _last = last = (page, _archive.ReadEntry(_entries[page]));
+            _last = last = (page, _archive.ReadEntry(_entries[page], cancellationToken: cancellationToken));
         return last.Bytes;
     }
 

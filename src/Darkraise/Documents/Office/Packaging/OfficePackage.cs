@@ -26,8 +26,12 @@ internal sealed class OfficePackage : IDisposable
     private long _readAgain;
     private long _unpacked;
 
-    private OfficePackage(ArchiveFile archive, OfficeOptions options)
+    // What ends the opening of the document; a caller who asks for more of it later has none.
+    private CancellationToken _opening;
+
+    private OfficePackage(ArchiveFile archive, OfficeOptions options, CancellationToken cancellationToken)
     {
+        _opening = cancellationToken;
         _archive = archive;
         _options = options;
         foreach (ArchiveEntry entry in archive.Entries)
@@ -50,27 +54,44 @@ internal sealed class OfficePackage : IDisposable
     /// <param name="source">The file. It is disposed with the package, also when this method throws.</param>
     /// <param name="options">The limits.</param>
     /// <param name="read">Makes the document.</param>
+    /// <param name="cancellationToken">Ends the opening.</param>
     /// <exception cref="FileFormatException">It is no such file, or it is damaged or protected.</exception>
-    internal static T Open<T>(IByteSource source, OfficeOptions options, Func<OfficePackage, T> read)
+    internal static T Open<T>(
+        IByteSource source,
+        OfficeOptions options,
+        Func<OfficePackage, T> read,
+        CancellationToken cancellationToken
+    )
     {
-        Span<byte> start = stackalloc byte[8];
-        if (source.ReadAt(0, start) == 8 && BinaryPrimitives.ReadUInt64BigEndian(start) == 0xD0CF11E0A1B11AE1)
+        try
+        {
+            Span<byte> start = stackalloc byte[8];
+            if (source.ReadAt(0, start) == 8 && BinaryPrimitives.ReadUInt64BigEndian(start) == 0xD0CF11E0A1B11AE1)
+            {
+                throw new UnsupportedFormatException(
+                    "The file is protected by a password, or it is one of Office 2003 or older; neither can be read."
+                );
+            }
+        }
+        catch
         {
             source.Dispose();
-            throw new UnsupportedFormatException(
-                "The file is protected by a password, or it is one of Office 2003 or older; neither can be read."
-            );
+            throw;
         }
 
         ArchiveFile archive = ArchiveFile.Open(
             source,
-            new ArchiveOptions { MaxEntries = options.MaxParts, MaxExpandedBytes = long.MaxValue }
+            new ArchiveOptions { MaxEntries = options.MaxParts, MaxExpandedBytes = long.MaxValue },
+            cancellationToken
         );
         try
         {
             if (archive.Format is not ArchiveFormat.Zip)
                 throw new MalformedFileException("An Office file is a ZIP archive, and this is another one.");
-            return read(new OfficePackage(archive, options));
+            var package = new OfficePackage(archive, options, cancellationToken);
+            T document = read(package);
+            package._opening = default;
+            return document;
         }
         catch
         {
@@ -99,7 +120,7 @@ internal sealed class OfficePackage : IDisposable
             CountUnpacked(entry, ref _unpacked);
         else if (!isAsked && (_readAgain += (entry.Length ?? 0) + OpeningBytes) > _options.MaxPartBytes)
             throw new ImageLimitExceededException($"The document reads more than {_options.MaxPartBytes} bytes again.");
-        return new PartReader(_archive.OpenBeside(entry), _options.MaxPartBytes);
+        return new PartReader(_archive.OpenBeside(entry, _opening), _options.MaxPartBytes, _opening);
     }
 
     internal byte[]? ReadBytes(string path)
@@ -109,7 +130,7 @@ internal sealed class OfficePackage : IDisposable
         Check(entry);
         if (_opened.Add(path))
             CountUnpacked(entry, ref _unpacked);
-        return _archive.ReadEntry(entry, (int)Math.Min(_options.MaxPartBytes, Array.MaxLength));
+        return _archive.ReadEntry(entry, (int)Math.Min(_options.MaxPartBytes, Array.MaxLength), _opening);
     }
 
     private void Check(ArchiveEntry entry)
@@ -236,12 +257,13 @@ internal sealed class OfficePackage : IDisposable
     }
 
     /// <summary>Writes the parts into a new archive in their order, some of them with other contents.</summary>
-    internal void CopyTo(ZipArchive archive, Dictionary<string, byte[]> changed)
+    internal void CopyTo(ZipArchive archive, Dictionary<string, byte[]> changed, CancellationToken cancellationToken)
     {
         var left = new Dictionary<string, byte[]>(changed, StringComparer.OrdinalIgnoreCase);
         long unpacked = 0;
         foreach (ArchiveEntry entry in _archive.Entries)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (entry.Kind is not ArchiveEntryKind.File)
                 continue;
             if (Encoding.UTF8.GetByteCount(entry.StoredPath) is 0 or > ushort.MaxValue)
@@ -263,7 +285,7 @@ internal sealed class OfficePackage : IDisposable
 
             Check(entry);
             CountUnpacked(entry, ref unpacked);
-            using Stream part = _archive.OpenBeside(entry);
+            using Stream part = _archive.OpenBeside(entry, cancellationToken);
             part.CopyTo(target);
         }
 

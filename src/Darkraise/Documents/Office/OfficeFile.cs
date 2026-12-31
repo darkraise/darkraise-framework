@@ -11,20 +11,28 @@ public static class OfficeFile
 {
     /// <summary>Tells what a file holds, without reading it.</summary>
     /// <param name="source">The file. It is disposed.</param>
+    /// <param name="cancellationToken">Ends the reading.</param>
     /// <returns>The kind.</returns>
     /// <exception cref="FileFormatException">It is no file of Office 2007 or later, or it is damaged or protected.</exception>
-    public static OfficeKind GetKind(IByteSource source)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static OfficeKind GetKind(IByteSource source, CancellationToken cancellationToken = default)
     {
-        using OfficePackage package = Open(source, null);
+        using OfficePackage package = Open(source, null, cancellationToken);
         return KindOf(package);
     }
 
     /// <summary>Reads the properties of a file.</summary>
     /// <param name="source">The file. It is disposed.</param>
     /// <param name="options">The limits; null for <see cref="OfficeOptions.Default"/>.</param>
+    /// <param name="cancellationToken">Ends the reading.</param>
     /// <returns>The properties.</returns>
     /// <exception cref="FileFormatException">It is no file of Office 2007 or later, or it is damaged or protected.</exception>
-    public static OfficeProperties ReadProperties(IByteSource source, OfficeOptions? options = null)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static OfficeProperties ReadProperties(
+        IByteSource source,
+        OfficeOptions? options = null,
+        CancellationToken cancellationToken = default
+    )
     {
         ArgumentNullException.ThrowIfNull(source);
         return OfficePackage.Open(
@@ -34,7 +42,8 @@ public static class OfficeFile
             {
                 using (package)
                     return OfficePropertiesReader.Read(package);
-            }
+            },
+            cancellationToken
         );
     }
 
@@ -48,25 +57,28 @@ public static class OfficeFile
     /// All properties, commonly those of <see cref="ReadProperties"/> with changes: what is null is removed.
     /// </param>
     /// <param name="options">The limits; null for <see cref="OfficeOptions.Default"/>.</param>
+    /// <param name="cancellationToken">Ends the work before anything is written.</param>
     /// <exception cref="FileFormatException">It is no file of Office 2007 or later, or it is damaged or protected.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     /// <exception cref="ArgumentException">A custom property is of a type that a file cannot have.</exception>
     public static void WriteProperties(
         IByteSource source,
         Stream destination,
         OfficeProperties properties,
-        OfficeOptions? options = null
+        OfficeOptions? options = null,
+        CancellationToken cancellationToken = default
     )
     {
         ArgumentNullException.ThrowIfNull(destination);
         ArgumentNullException.ThrowIfNull(properties);
         // A damaged part is found only when it is read, so nothing is written until all are.
         using var copy = new MemoryStream();
-        using (OfficePackage package = Open(source, options))
+        using (OfficePackage package = Open(source, options, cancellationToken))
         {
             try
             {
                 using var archive = new ZipArchive(copy, ZipArchiveMode.Create, leaveOpen: true);
-                package.CopyTo(archive, OfficePropertiesWriter.Replace(package, properties));
+                package.CopyTo(archive, OfficePropertiesWriter.Replace(package, properties), cancellationToken);
             }
             catch (XmlException exception)
             {
@@ -78,10 +90,10 @@ public static class OfficeFile
         copy.CopyTo(destination);
     }
 
-    private static OfficePackage Open(IByteSource source, OfficeOptions? options)
+    private static OfficePackage Open(IByteSource source, OfficeOptions? options, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
-        return OfficePackage.Open(source, options ?? OfficeOptions.Default, package => package);
+        return OfficePackage.Open(source, options ?? OfficeOptions.Default, package => package, cancellationToken);
     }
 
     private static OfficeKind KindOf(OfficePackage package)

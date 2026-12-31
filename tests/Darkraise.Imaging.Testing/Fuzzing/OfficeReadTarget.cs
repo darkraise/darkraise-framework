@@ -139,14 +139,20 @@ public static class OfficeReadTarget
         }
     }
 
-    private static string Compare(OfficeKind kind, string text, bool isSaved, Action<Stream> save, CancellationToken token)
+    private static string Compare(
+        OfficeKind kind,
+        string text,
+        bool isSaved,
+        Action<Stream, CancellationToken> save,
+        CancellationToken token
+    )
     {
         if (!isSaved)
             return text;
         using var copy = new MemoryStream();
         try
         {
-            save(copy);
+            save(copy, token);
         }
         // Another program wrote what this one would not.
         catch (InvalidOperationException)

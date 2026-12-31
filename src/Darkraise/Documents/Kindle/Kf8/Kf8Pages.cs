@@ -34,7 +34,8 @@ internal sealed partial class Kf8Pages : IKindlePages
         MobiHeader header,
         MobiFiles files,
         MobiIndex? contents,
-        string title
+        string title,
+        CancellationToken cancellationToken
     )
     {
         (_text, _encoding, _files, _title) = (text, header.Encoding, files, title);
@@ -42,7 +43,8 @@ internal sealed partial class Kf8Pages : IKindlePages
         ReadFlows(database, start, header);
         string[] pages = Assemble(
             new MobiIndex(database, start, header.Skeletons, header.Encoding),
-            header.Fragments == MobiHeader.None ? null : new MobiIndex(database, start, header.Fragments, header.Encoding)
+            header.Fragments == MobiHeader.None ? null : new MobiIndex(database, start, header.Fragments, header.Encoding),
+            cancellationToken
         );
 
         var places = new SortedSet<int>[pages.Length];
@@ -51,6 +53,7 @@ internal sealed partial class Kf8Pages : IKindlePages
         int count = 0;
         foreach (string page in pages)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             foreach (Match link in PlacePattern().Matches(page))
             {
                 if (count++ < MaxLinks && FindPlace(Number(link.Groups[1]), Number(link.Groups[2])) is { } place)
@@ -66,6 +69,7 @@ internal sealed partial class Kf8Pages : IKindlePages
 
         for (int i = 0; i < pages.Length; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var names = new Dictionary<int, string>();
             int body = Math.Max(pages[i].IndexOf("<body", StringComparison.OrdinalIgnoreCase), 0);
             // A link to what is before the text leads to the whole document.
@@ -146,13 +150,14 @@ internal sealed partial class Kf8Pages : IKindlePages
 
     private (int Start, int End) Body { get; set; }
 
-    private string[] Assemble(MobiIndex skeletons, MobiIndex? fragments)
+    private string[] Assemble(MobiIndex skeletons, MobiIndex? fragments, CancellationToken cancellationToken)
     {
         var pages = new List<string>();
         int next = 0;
         long used = 0;
         foreach (MobiIndexEntry skeleton in skeletons.Entries)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             int count = skeleton.Value(1) ?? 0,
                 start = skeleton.Value(6) ?? throw Damaged(),
                 length = skeleton.Value(6, 1) ?? throw Damaged();
@@ -164,6 +169,7 @@ internal sealed partial class Kf8Pages : IKindlePages
             using var page = new PageBuilder(_text.AsMemory(start, length));
             for (int i = 0; i < count; i++, next++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 MobiIndexEntry fragment = fragments!.Entries[next];
                 int size = fragment.Value(6, 1) ?? throw Damaged();
                 if (
