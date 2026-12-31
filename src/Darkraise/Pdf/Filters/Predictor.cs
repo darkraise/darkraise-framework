@@ -63,8 +63,9 @@ internal static class Predictor
         before.Clear();
         int mask = (1 << bits) - 1,
             color = 0;
-        foreach (ref byte packed in samples)
+        for (int i = 0; i < samples.Length; i++)
         {
+            ref byte packed = ref samples[i];
             for (int shift = 8 - bits; shift >= 0; shift -= bits)
             {
                 int value = ((packed >> shift) + before[color]) & mask;
