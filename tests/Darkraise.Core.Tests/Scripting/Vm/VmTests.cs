@@ -122,9 +122,9 @@ public sealed class VmTests
     [Fact]
     public void Deep_recursion_is_a_range_error_a_script_can_catch()
     {
-        // 400 frames: the program's and 399 calls.
+        // 5,000 frames: the program's and 4,999 calls.
         Assert.Equal(
-            "RangeError Maximum call stack size exceeded 399",
+            "RangeError Maximum call stack size exceeded 4999",
             Js.Output(
                 "var depth = 0; function down() { depth++; down(); } try { down(); } catch (e) { console.log(e.name, e.message, depth); }"
             )

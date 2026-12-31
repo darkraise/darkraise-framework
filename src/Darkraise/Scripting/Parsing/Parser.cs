@@ -1,3 +1,4 @@
+using Darkraise.Scripting.Compiling;
 using Darkraise.Scripting.Runtime;
 
 namespace Darkraise.Scripting.Parsing;
@@ -15,6 +16,7 @@ internal sealed partial class Parser
     private readonly string _source;
     private readonly Lexer _lexer;
     private readonly ScriptLimits _limits;
+    private readonly int _mostNesting;
     private readonly bool _isModule;
     private readonly HeightVisitor _heights = new();
     private Token _token;
@@ -35,6 +37,7 @@ internal sealed partial class Parser
     {
         _source = source;
         _limits = limits;
+        _mostNesting = DeepCode.MostNesting(limits);
         _lexer = new Lexer(source, cancellationToken) { IsModule = isModule };
         _isModule = isModule;
     }
@@ -240,7 +243,7 @@ internal sealed partial class Parser
 
     private void Enter()
     {
-        if (++_depth > _limits.MaxNesting)
+        if (++_depth > _mostNesting)
             throw NestingError(_token.Start);
         Interpreter.EnsureStack();
     }
@@ -290,7 +293,7 @@ internal sealed partial class Parser
         _heights.Tallest = 0;
         node.ShowChildren(_heights);
         node.Height = _heights.Tallest + 1;
-        if (node.Height > _limits.MaxNesting)
+        if (node.Height > _mostNesting)
             throw NestingError(node.Start);
     }
 
@@ -301,8 +304,10 @@ internal sealed partial class Parser
     private static ScriptSyntaxException Error(string message, Node node) =>
         new(ScriptErrorKind.Syntax, message, node.Line, node.Column);
 
-    private ScriptSyntaxException NestingError(int offset)
+    private Exception NestingError(int offset)
     {
+        if (_mostNesting < _limits.MaxNesting)
+            return new DeepCodeException();
         (int line, int column) = _lexer.PositionOf(offset);
         return new ScriptSyntaxException(
             ScriptErrorKind.Limit,

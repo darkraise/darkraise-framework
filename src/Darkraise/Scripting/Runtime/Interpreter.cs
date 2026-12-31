@@ -7,7 +7,7 @@ namespace Darkraise.Scripting.Runtime;
 /// <summary>A function's activation: its registers and operand stack, environment, handlers and caller.</summary>
 internal sealed class Frame
 {
-    private const int CountedFrom = 256;
+    private const int CountedFrom = 64;
     private const int FrameBytes = 176;
     private const int FewHandlers = 4;
     private const int HandlerBytes = 16;
@@ -214,6 +214,9 @@ internal sealed partial class Interpreter(Realm realm)
 
     public TimeSpan Deadline { get; set; } = TimeSpan.MaxValue;
 
+    // What the running task was given.
+    public TimeSpan TaskTime { get; set; } = realm.Limits.TaskTimeout;
+
     // The native stack a built-in starts with at least, besides what .NET needs: a host whose built-ins parse, restyle or
     // lay out asks for more.
     public int StackReserve { get; set; }
@@ -232,11 +235,14 @@ internal sealed partial class Interpreter(Realm realm)
 
     public bool IsRunning => _reentry > 0;
 
+    // Whether script alone runs, all of whose values the heap walk finds.
+    public bool HidesNothing => _reentry == 1 && _nativeCalls == 0;
+
     // Measures the heap when enough was allocated since the last time, then reads the clock.
     private void Check()
     {
         _budget = StepsPerCheck;
-        if (_realm.Heap.MeasureDue)
+        if (_realm.Heap.MeasureDue || _realm.Heap.ForgetDue)
             _realm.Heap.Measure();
         if (_realm.Clock() < Deadline)
             return;
@@ -244,11 +250,7 @@ internal sealed partial class Interpreter(Realm realm)
     }
 
     public ScriptStoppedException TimedOut() =>
-        new(
-            ScriptErrorKind.Timeout,
-            $"The script ran longer than {_realm.Limits.TaskTimeout.TotalMilliseconds:0} ms",
-            CurrentPosition
-        );
+        new(ScriptErrorKind.Timeout, $"The script ran longer than {TaskTime.TotalMilliseconds:0} ms", CurrentPosition);
 
     // Makes the next instruction or step check.
     public void RequestCheck() => _budget = 0;
@@ -347,6 +349,9 @@ internal sealed partial class Interpreter(Realm realm)
         finally
         {
             _nativeCalls--;
+            // The heap is measured before the task ends for things that the built-in let go of.
+            if (_realm.Heap.ForgetDue)
+                RequestCheck();
         }
     }
 

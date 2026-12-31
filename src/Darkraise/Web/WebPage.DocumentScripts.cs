@@ -30,7 +30,7 @@ public sealed partial class WebPage
         ScriptLimits limits = _options.Limits.Scripts;
         Compile(
             load,
-            () => ScriptCode.Read(text, origin, limits, load.Token),
+            () => ScriptCode.Read(text, origin, limits, _options.Limits.LoadingTaskTimeout, load.Token),
             code =>
             {
                 script.Code = code;

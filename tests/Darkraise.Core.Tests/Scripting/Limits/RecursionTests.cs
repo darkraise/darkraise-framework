@@ -74,7 +74,7 @@ public sealed class RecursionTests
     public void Generators_nest_to_the_cap(string source)
     {
         List<string> lines = OnSmallStack(() =>
-            Js.Lines($"var n = 0; try {{ {source} }} catch (e) {{ console.log(e.name, n > 190 && n <= 400); }}")
+            Js.Lines($"var n = 0; try {{ {source} }} catch (e) {{ console.log(e.name, n > 2400 && n <= 5000); }}")
         );
         Assert.Equal(["RangeError true"], lines);
     }

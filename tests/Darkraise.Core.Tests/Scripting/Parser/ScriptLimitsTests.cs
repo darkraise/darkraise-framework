@@ -11,7 +11,7 @@ public sealed class ScriptLimitsTests
     public void Defaults_are_the_plans()
     {
         Assert.Equal(16 * 1024 * 1024, ScriptLimits.Default.MaxSourceLength);
-        Assert.Equal(128, ScriptLimits.Default.MaxNesting);
+        Assert.Equal(1024, ScriptLimits.Default.MaxNesting);
         Assert.Throws<ArgumentOutOfRangeException>(() => new ScriptLimits { MaxNesting = 0 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new ScriptLimits { MaxNesting = 1025 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new ScriptLimits { MaxSourceLength = 0 });
@@ -86,9 +86,9 @@ public sealed class ScriptLimitsTests
     [InlineData("a", "[0]")]
     public void Long_left_to_right_chains_count_against_the_cap_by_their_height(string first, string unit)
     {
-        ScriptError error = ScriptDump.Error(first + string.Concat(Enumerable.Repeat(unit, 200)));
+        ScriptError error = ScriptDump.Error(first + string.Concat(Enumerable.Repeat(unit, 1100)));
         Assert.Equal(ScriptErrorKind.Limit, error.Kind);
-        Assert.Null(ScriptParser.Parse(first + string.Concat(Enumerable.Repeat(unit, 100))).Error);
+        Assert.Null(ScriptParser.Parse(first + string.Concat(Enumerable.Repeat(unit, 1000))).Error);
     }
 
     [Fact]

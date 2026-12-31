@@ -24,7 +24,7 @@ public sealed class ScriptLimits
     /// <summary>
     /// Gets the most levels of syntax inside each other: brackets, blocks, functions, operators and their operands.
     /// It bounds both the parser's recursion and the height of the syntax tree, so every later walk over the tree is
-    /// bounded too. A script that passes it is refused whole. Defaults to 128.
+    /// bounded too. A script that passes it is refused whole. Defaults to 1,024.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">When set below 1 or above 1,024.</exception>
     public int MaxNesting
@@ -55,7 +55,7 @@ public sealed class ScriptLimits
 
     /// <summary>
     /// Gets the most function calls inside each other, the script's own top level counted as one. A deeper call throws a
-    /// <c>RangeError</c> in the script. Defaults to 400.
+    /// <c>RangeError</c> in the script. Defaults to 5,000.
     /// </summary>
     /// <remarks>
     /// A built-in that calls back into script (a getter, a conversion, an iterator's <c>next</c>) also counts against a
@@ -75,7 +75,8 @@ public sealed class ScriptLimits
     /// <summary>
     /// Gets the most bytes one task may allocate before it is ended, with no <c>catch</c> or <c>finally</c> of the
     /// script running. The objects, elements, closures and strings a script makes are counted at their estimated size,
-    /// whether or not they are still in use. Defaults to 256 MiB.
+    /// whether or not they are still in use, until <see cref="MaxLiveBytes"/> is measured while no built-in runs: then the
+    /// count starts again, up to eight times this in all. Defaults to 256 MiB.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">When set below 1.</exception>
     public long MaxTaskAllocation
@@ -101,8 +102,8 @@ public sealed class ScriptLimits
 
     private readonly TimeSpan _taskTimeout = TimeSpan.FromSeconds(1);
     private readonly int _maxSourceLength = 16 * 1024 * 1024;
-    private readonly int _maxNesting = 128;
-    private readonly int _maxCallDepth = 400;
+    private readonly int _maxNesting = 1024;
+    private readonly int _maxCallDepth = 5_000;
     private readonly long _maxTaskAllocation = 256L * 1024 * 1024;
     private readonly long _maxLiveBytes = 512L * 1024 * 1024;
 

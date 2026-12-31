@@ -183,7 +183,8 @@ public sealed class ElementStyleValueTests
             }
         );
         long before = GC.GetAllocatedBytesForCurrentThread();
-        Assert.Equal(ScriptErrorKind.Limit, page.View.Dom!.Engine.Evaluate(script).Error?.Kind);
+        ScriptError? error = page.View.Dom!.Engine.Evaluate(Scripted.Held(script)).Error;
+        Assert.True(error?.Kind == ScriptErrorKind.Limit, error?.ToString());
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 256L * 1024 * 1024);
     }
 }

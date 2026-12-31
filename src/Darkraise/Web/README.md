@@ -686,6 +686,9 @@ animation frame or an idle callback waits), or null, as it does once the page st
 No script holds the page (D10):
 
 - A task ends after `ScriptLimits.TaskTimeout`; one dispatch is one task, whatever the number of its listeners.
+- While a page loads, its tasks have `WebLimits.LoadingTaskTimeout` (three times that) and count by half below, since nobody
+  works with it yet and the bundles of an application start at once. That ends with the load event, with the first task
+  that was ended, and once the scripts ran for five times as long in all.
 - The time of a layout that scripts made necessary is theirs too.
 - Scripts that ran for more than half of the last ten seconds have their timers and frames held to one task a second. Past
   four fifths of it, or after three tasks ended by the deadline in ten seconds, they are stopped for good: links, fields,

@@ -23,11 +23,34 @@ public sealed class ScriptMemoryTests
     {
         Assert.Equal(256 * MiB, ScriptLimits.Default.MaxTaskAllocation);
         Assert.Equal(512 * MiB, ScriptLimits.Default.MaxLiveBytes);
-        Assert.Equal(400, ScriptLimits.Default.MaxCallDepth);
+        Assert.Equal(5_000, ScriptLimits.Default.MaxCallDepth);
         Assert.Throws<ArgumentOutOfRangeException>(() => new ScriptLimits { MaxTaskAllocation = 0 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new ScriptLimits { MaxLiveBytes = 0 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new ScriptLimits { MaxCallDepth = 0 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new ScriptLimits { MaxCallDepth = 10_001 });
+    }
+
+    // A task may make far more than its cap of things that it lets go of; in a built-in, which may hold what no walk over the
+    // heap finds, no more than the cap; and one without an end has an end whether or not its clock moves.
+    [Theory]
+    [InlineData("for (let i = 0; i < 6000; i++) 'x'.repeat(8192) + i;", null)]
+    [InlineData(
+        "const all = []; for (let i = 0; i < 6000; i++) all.push('x'.repeat(8192) + i);",
+        "The scripts hold more than 32 MiB"
+    )]
+    [InlineData(
+        "[1].forEach(() => { for (let i = 0; i < 6000; i++) 'x'.repeat(8192) + i; });",
+        "The script allocated more than 16 MiB in one task"
+    )]
+    [InlineData("for (;;) [1, 2, 3];", "The script allocated more than 16 MiB in one task")]
+    public void What_a_task_lets_go_of_is_given_back(string source, string? error)
+    {
+        var options = new ScriptEngineOptions
+        {
+            Clock = () => TimeSpan.Zero,
+            Limits = new ScriptLimits { MaxTaskAllocation = 16 * MiB, MaxLiveBytes = 32 * MiB },
+        };
+        Assert.Equal(error, new ScriptEngine(options).Evaluate(source).Error?.Message);
     }
 
     // A page can keep the function alone, which must not hide what hangs on its object.
@@ -156,8 +179,8 @@ public sealed class ScriptMemoryTests
     [InlineData("var s = 'x'.repeat(1 << 18); /^[\\D\\W]*$/.test(s);")]
     [InlineData("var s = 'x'.repeat(1 << 13); /(?:\\b\\b\\b\\b\\b\\b\\b\\bx)*$/.test(s);")]
     [InlineData("var s = 'a'.repeat(1 << 15); /(a)(?:\\1\\1\\1\\1\\1\\1\\1\\1a)*$/.test(s);")]
-    [InlineData("var s = 'a'.repeat(4000); for (const m of s.matchAll(/(?=(a+))/g));")]
-    [InlineData("var s = 'a'.repeat(2048); for (const m of s.matchAll(/(?=(a)+)/g));")]
+    [InlineData("var s = 'a'.repeat(4000); for (;;) for (const m of s.matchAll(/(?=(a+))/g));")]
+    [InlineData("var s = 'a'.repeat(2048); for (;;) for (const m of s.matchAll(/(?=(a)+)/g));")]
     [InlineData("for (;;) (1234.5).toLocaleString('en-US', { style: 'currency', currency: 'USD' });")]
     [InlineData("const f = new Intl.DateTimeFormat('en-US', { dateStyle: 'full' }); for (;;) f.formatToParts(0);")]
     [InlineData("const f = new Intl.RelativeTimeFormat(); for (;;) f.format(1e300, 'day');")]
@@ -187,7 +210,7 @@ public sealed class ScriptMemoryTests
         string names = string.Join(", ", Enumerable.Range(0, 20_000).Select(i => $"v{i}"));
         ScriptError error = Js.Error(
             $"function f(n) {{ var {names}; return n ? f(n - 1) : 0; }} f(300);",
-            Options(task: 32 * MiB)
+            Options(live: 32 * MiB)
         );
         Assert.Equal(ScriptErrorKind.Limit, error.Kind);
     }
@@ -448,7 +471,7 @@ public sealed class ScriptMemoryTests
     {
         string locals = string.Join(',', Enumerable.Range(0, 200).Select(i => $"a{i}"));
         string script =
-            $"const never = new Promise(() => {{}}); async function f() {{ var {locals}; await never; return a1 }} for (let i = 0; i < 5000; i++) f();";
+            $"const never = new Promise(() => {{}}); async function f() {{ var {locals}; await never; return a1 }} Array(5000).fill(0).forEach(f);";
 
         Assert.Equal(ScriptErrorKind.Limit, new ScriptEngine(Options(task: 16 * MiB)).Evaluate(script).Error!.Kind);
         ScriptEngine held = new(Options(live: 16 * MiB));
@@ -521,7 +544,7 @@ public sealed class ScriptMemoryTests
     [Fact]
     public void A_task_the_cap_ends_leaves_the_whole_call_depth()
     {
-        string locals = string.Join(',', Enumerable.Range(0, 300).Select(i => $"a{i}"));
+        string locals = string.Join(',', Enumerable.Range(0, 3_000).Select(i => $"a{i}"));
         var engine = new ScriptEngine(Options(task: 8 * MiB));
         engine.Evaluate($"function big() {{ var {locals}; }} var d; function deep(n) {{ d = n; deep(n + 1); }}");
         const string Depth = "try { deep(1) } catch (e) {} d";

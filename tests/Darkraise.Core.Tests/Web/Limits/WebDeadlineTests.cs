@@ -40,6 +40,35 @@ public sealed class WebDeadlineTests
         Assert.Equal("2", page.Eval("1 + 1"));
     }
 
+    // A page that loads may start with a long task, once: 3 seconds of it, and the ones after a task that was ended have one.
+    [Theory]
+    [InlineData("<script>for (;;);</script><script>for (;;);</script>", "3000 1000")]
+    [InlineData("<script>onload = () => { for (;;); }</script>", "1000")]
+    [InlineData("<script>wait(2500)</script><script>onload = () => { wait(500); wait(700) }</script>", "1000")]
+    [InlineData("<script>wait(2400)</script><script>wait(2400)</script><script>wait(2400)</script>", "")]
+    [InlineData("<script>onload = () => setTimeout(() => wait(1500))</script>", "1000")]
+    public void A_task_has_more_time_while_the_page_loads(string scripts, string ended)
+    {
+        var host = new ManualWebHost { AdvancePerCheck = TimeSpan.FromMilliseconds(10) };
+        using Scripted.Page page = Scripted.OpenHtml(
+            "<!doctype html><script>function wait(ms) { for (const end = performance.now() + ms; performance.now() < end;) for (let i = 0; i < 4096; i++); }</script>"
+                + scripts,
+            host: host
+        );
+        page.Advance(1);
+        host.AdvancePerCheck = TimeSpan.Zero;
+        Assert.Equal(
+            ended,
+            string.Join(
+                " ",
+                Limits(page)
+                    .Where(message => message.StartsWith("The script ran longer than", StringComparison.Ordinal))
+                    .Select(message => message.Split(' ')[5])
+            )
+        );
+        Assert.Null(page.View.Dom!.Engine.StoppedBy);
+    }
+
     // The shapes are read outside a pass of the page, by the first call that needs one.
     [Theory]
     [InlineData("s.getBBox()")]

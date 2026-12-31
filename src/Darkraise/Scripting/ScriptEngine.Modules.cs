@@ -174,7 +174,9 @@ public sealed partial class ScriptEngine
 
     private SourceModule Compile(ScriptSource source)
     {
-        ModuleCode code = Compiler.CompileModule(ScriptParser.ParseModule(source.Text, Limits, CancellationToken.None), source);
+        ModuleCode code = DeepCode.Read(() =>
+            Compiler.CompileModule(ScriptParser.ParseModule(source.Text, Limits, CancellationToken.None), source)
+        );
         if (_realm.Modules is null && code.Syntax.Requests is [{ } first, ..])
         {
             (int line, int column) = source.Locate(first.Offset);

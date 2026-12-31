@@ -219,7 +219,15 @@ public sealed partial class WebPage
                 }
                 _page.Compile(
                     _load,
-                    () => ScriptCode.ReadModule(text, answer.Address, from, Limits, _load.Token),
+                    () =>
+                        ScriptCode.ReadModule(
+                            text,
+                            answer.Address,
+                            from,
+                            Limits,
+                            _page._options.Limits.LoadingTaskTimeout,
+                            _load.Token
+                        ),
                     code =>
                         Settle(
                             isRead: true,
@@ -345,7 +353,8 @@ public sealed partial class WebPage
             else
                 _page.Compile(
                     _load,
-                    () => ScriptCode.ReadModule(text, from, origin, Limits, _load.Token),
+                    () =>
+                        ScriptCode.ReadModule(text, from, origin, Limits, _page._options.Limits.LoadingTaskTimeout, _load.Token),
                     code =>
                     {
                         if (code is null)

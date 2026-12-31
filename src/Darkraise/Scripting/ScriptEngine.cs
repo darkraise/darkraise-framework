@@ -143,7 +143,7 @@ public sealed partial class ScriptEngine
         {
             try
             {
-                (program, error) = read();
+                (program, error) = DeepCode.Read(read);
             }
             catch (ScriptSyntaxException e)
             {
@@ -206,6 +206,9 @@ public sealed partial class ScriptEngine
         return error;
     }
 
+    // How long the task that begins may run, for a host that gives some more than the limits say.
+    internal Func<TimeSpan>? TaskTime { get; init; }
+
     // A task: the outermost one sets the deadline and counts the memory; a limit passed inside a nested one ends the
     // outermost.
     internal ScriptResult RunTask(Func<JsValue> body)
@@ -219,7 +222,9 @@ public sealed partial class ScriptEngine
         if (outermost)
         {
             _taskStart = _realm.Clock();
-            _realm.Interpreter.Deadline = _taskStart + Limits.TaskTimeout;
+            TimeSpan given = TaskTime?.Invoke() ?? Limits.TaskTimeout;
+            _realm.Interpreter.TaskTime = given;
+            _realm.Interpreter.Deadline = _taskStart + given;
             outer = _realm.Heap.Enter();
         }
         try

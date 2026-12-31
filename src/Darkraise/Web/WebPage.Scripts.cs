@@ -441,6 +441,7 @@ public sealed partial class WebPage
             )
             {
                 TaskEnded = TaskEnded,
+                TaskTime = () => IsLoading ? page._options.Limits.LoadingTaskTimeout : page._options.Limits.Scripts.TaskTimeout,
             };
             page._engine = Engine;
             Dom = new DomBindings(Engine, load.Document, this);
@@ -508,10 +509,24 @@ public sealed partial class WebPage
         private bool _ranDocument;
         private TimeSpan _documentLayouts;
 
-        // Holds or stops scripts that take too much of the time.
+        // How many times as long as one may take the tasks last that run while the page loads.
+        private const int MostLoadingTasks = 5;
+
+        private TimeSpan _loading;
+        private bool _isLate;
+
+        // The page is still being made: nobody works with it yet, and its scripts have all to do at once.
+        private bool IsLoading =>
+            !_isLate && Dom?.ReadyState != "complete" && _loading < MostLoadingTasks * _page._options.Limits.LoadingTaskTimeout;
+
+        // Holds or stops scripts that take too much of the time; what they take while the page loads counts by half.
         private void Count(TimeSpan now, TimeSpan length, bool timedOut)
         {
-            _pace.Add(now, length, timedOut);
+            bool isLoading = IsLoading;
+            if (isLoading)
+                _loading += length;
+            _isLate |= timedOut;
+            _pace.Add(now, isLoading ? length / 2 : length, timedOut);
             if (Engine.StoppedBy is null && _pace.Excess(now) is { } excess)
             {
                 Engine.Stop(new ScriptError(ScriptErrorKind.Limit, "RangeError", excess, 1, 1));

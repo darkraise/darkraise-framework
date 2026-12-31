@@ -10,7 +10,20 @@ public sealed class ScriptCodeTests
         string text,
         ScriptLimits? limits = null,
         CancellationToken token = default
-    ) => (await Task.Run(() => ScriptCode.Read(text, "origin", limits ?? ScriptLimits.Default, token), token))!;
+    ) =>
+        (
+            await Task.Run(
+                () =>
+                    ScriptCode.Read(
+                        text,
+                        "origin",
+                        limits ?? ScriptLimits.Default,
+                        (limits ?? ScriptLimits.Default).TaskTimeout,
+                        token
+                    ),
+                token
+            )
+        )!;
 
     [Fact]
     public async Task Code_read_on_another_thread_runs_as_its_text_does()
@@ -51,7 +64,7 @@ public sealed class ScriptCodeTests
     {
         string text = string.Concat(Enumerable.Repeat("a = b + c;", 20_000));
         Assert.Throws<OperationCanceledException>(() =>
-            ScriptCode.Read(text, null, ScriptLimits.Default, new CancellationToken(canceled: true))
+            ScriptCode.Read(text, null, ScriptLimits.Default, TimeSpan.FromSeconds(1), new CancellationToken(canceled: true))
         );
     }
 }

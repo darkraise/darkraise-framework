@@ -142,7 +142,7 @@ public sealed class XPathLimitTests
     {
         using Scripted.Page page = Scripted.Open("");
         ScriptResult result = page.View.Dom!.Engine.Evaluate(
-            "for (let i = 0; i < 1500; i++) document.createExpression('concat(a' + ',a'.repeat(1000) + ')')"
+            Scripted.Held("for (let i = 0; i < 1500; i++) document.createExpression('concat(a' + ',a'.repeat(1000) + ')')")
         );
         Assert.Equal(ScriptErrorKind.Limit, result.Error?.Kind);
     }

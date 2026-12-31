@@ -296,7 +296,7 @@ public sealed class ElementStateTests
                 Scripts = new ScriptLimits { MaxTaskAllocation = 64 * 1024 * 1024, TaskTimeout = TimeSpan.FromHours(1) },
             }
         );
-        ScriptError? error = page.View.Dom!.Engine.Evaluate(work).Error;
+        ScriptError? error = page.View.Dom!.Engine.Evaluate(Scripted.Held(work)).Error;
         Assert.Equal(
             (ScriptErrorKind.Limit, true),
             (error?.Kind, error?.Message.Contains("in one task", StringComparison.Ordinal))

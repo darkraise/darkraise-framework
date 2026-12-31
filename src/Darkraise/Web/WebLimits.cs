@@ -26,6 +26,7 @@ public sealed class WebLimits
     private long _imageMemoryBudget = 512L * 1024 * 1024;
     private long _maxAnimationBytes = 256L * 1024 * 1024;
     private ScriptLimits _scripts = ScriptLimits.Default;
+    private TimeSpan? _loadingTaskTimeout;
     private int _maxScriptRequests = 64;
     private TimeSpan _scriptRequestTimeout = TimeSpan.FromMinutes(30);
 
@@ -41,6 +42,22 @@ public sealed class WebLimits
         {
             ArgumentNullException.ThrowIfNull(value);
             _scripts = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets how long a task of the scripts may run while the page loads, in place of <see cref="ScriptLimits.TaskTimeout"/>,
+    /// where scripts of a megabyte start whole applications. It holds until the page's load event, one such task was ended or its
+    /// scripts ran for five times as long in all. Defaults to three times <see cref="ScriptLimits.TaskTimeout"/>: 3 seconds.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">When set to zero or less.</exception>
+    public TimeSpan LoadingTaskTimeout
+    {
+        get => _loadingTaskTimeout ?? 3 * _scripts.TaskTimeout;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, TimeSpan.Zero);
+            _loadingTaskTimeout = value;
         }
     }
 

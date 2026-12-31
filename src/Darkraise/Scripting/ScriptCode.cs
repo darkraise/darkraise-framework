@@ -26,15 +26,21 @@ internal sealed class ScriptCode
     internal long Bytes { get; private set; }
 
     /// <summary>
-    /// Reads a script under the limits that one task of an engine has: its time, here on a clock of its own, its memory and
-    /// the length of its text.
+    /// Reads a script under the limits that one task of an engine has, its memory and the length of its text, and in a time that
+    /// is measured on a clock of its own.
     /// </summary>
     /// <returns>The code or its error; null when the text nests deeper than this thread's stack reaches.</returns>
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
-    public static ScriptCode? Read(string text, object? origin, ScriptLimits limits, CancellationToken cancellationToken) =>
+    public static ScriptCode? Read(
+        string text,
+        object? origin,
+        ScriptLimits limits,
+        TimeSpan time,
+        CancellationToken cancellationToken
+    ) =>
         Read(
             new ScriptSource(text) { Origin = origin },
-            limits,
+            new ReadingMeter(limits, time, cancellationToken),
             source =>
             {
                 ParseResult parsed = ScriptParser.Parse(text, limits, cancellationToken);
@@ -43,8 +49,7 @@ internal sealed class ScriptCode
                     Program = parsed.Program is { } tree ? Compiler.Compile(tree, source) : null,
                     Error = parsed.Error?.WithOrigin(origin),
                 };
-            },
-            cancellationToken
+            }
         );
 
     /// <summary>The same for a module, whose imports are resolved against <paramref name="address"/>.</summary>
@@ -53,31 +58,25 @@ internal sealed class ScriptCode
         string address,
         object? origin,
         ScriptLimits limits,
+        TimeSpan time,
         CancellationToken cancellationToken
     ) =>
         Read(
             new ScriptSource(text) { Origin = origin, ModuleAddress = address },
-            limits,
+            new ReadingMeter(limits, time, cancellationToken),
             source => new ScriptCode(source)
             {
                 Module = Compiler.CompileModule(ScriptParser.ParseModule(text, limits, cancellationToken), source),
-            },
-            cancellationToken
+            }
         );
 
-    private static ScriptCode? Read(
-        ScriptSource source,
-        ScriptLimits limits,
-        Func<ScriptSource, ScriptCode> read,
-        CancellationToken cancellationToken
-    )
+    private static ScriptCode? Read(ScriptSource source, ReadingMeter meter, Func<ScriptSource, ScriptCode> read)
     {
         object? origin = source.Origin;
-        var meter = new ReadingMeter(limits, cancellationToken);
         ReadingMeter? outer = Heap.EnterReading(meter);
         try
         {
-            ScriptCode code = read(source);
+            ScriptCode code = DeepCode.Read(() => read(source));
             code.Bytes = meter.Bytes;
             return code;
         }
@@ -104,7 +103,7 @@ internal sealed class ScriptCode
 /// <summary>
 /// Holds the reading of a script outside of any engine to the time and the memory of one task. Used by one thread.
 /// </summary>
-internal sealed class ReadingMeter(ScriptLimits limits, CancellationToken token)
+internal sealed class ReadingMeter(ScriptLimits limits, TimeSpan time, CancellationToken token)
 {
     private const int StepsPerCheck = 4096;
 
@@ -131,10 +130,10 @@ internal sealed class ReadingMeter(ScriptLimits limits, CancellationToken token)
             return;
         _steps = StepsPerCheck;
         token.ThrowIfCancellationRequested();
-        if (Stopwatch.GetElapsedTime(_start) >= limits.TaskTimeout)
+        if (Stopwatch.GetElapsedTime(_start) >= time)
             throw new ScriptStoppedException(
                 ScriptErrorKind.Timeout,
-                $"The script ran longer than {limits.TaskTimeout.TotalMilliseconds:0} ms",
+                $"The script ran longer than {time.TotalMilliseconds:0} ms",
                 default
             );
     }

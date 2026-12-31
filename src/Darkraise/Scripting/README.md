@@ -249,11 +249,11 @@ one past its memory is ended, with a `ScriptError` of kind `Limit` (`RangeError`
 | Cap | Default | Counts |
 |---|---|---|
 | `MaxSourceLength` | 16,777,216 characters | the script's length |
-| `MaxNesting` | 128 levels | the parser's recursion and the syntax tree's height |
+| `MaxNesting` | 1,024 levels | the parser's recursion and the syntax tree's height |
 | `TaskTimeout` | 1 second | one task's time on the engine's clock, read about every 4,096 instructions |
-| `MaxTaskAllocation` | 256 MiB | what one task allocates, still in use or not |
+| `MaxTaskAllocation` | 256 MiB | what one task allocates, still in use or not, until it is given back (below) |
 | `MaxLiveBytes` | 512 MiB | what the scripts can still reach, measured after each eighth of the cap allocated |
-| `MaxCallDepth` | 400 calls | functions running inside each other, the script's top level included |
+| `MaxCallDepth` | 5,000 calls | functions running inside each other, the script's top level included |
 
 - A task past its time or a memory cap is ended with no `catch` or `finally` of the script running, and the engine
   stays usable; past `MaxLiveBytes` it is stopped for good: `StoppedBy` holds the error and every later task gives it.
@@ -267,6 +267,9 @@ one past its memory is ended, with a `ScriptError` of kind `Limit` (`RangeError`
   (objects, environments, ropes, iterators) counts itself when it is made, and element and property storage as it
   grows, on the heap of the task the thread runs. `Trace` visits what an item refers to; a new kind of item, and a new
   root in `Realm.Trace`, must report everything it holds, or it is held uncounted.
+- When the live memory is measured and only script runs (`Interpreter.HidesNothing`: no built-in, no nested loop), all that
+  the task holds was counted and the rest is garbage, so its allocation counts from nothing again, up to eight times the
+  cap in all: a clock that stands still ends no loop. Past half of the cap the measurement is made for that alone.
 - What a built-in holds only while it runs, such as the array `map` is filling, is counted against the task but not seen by
   the walk, so for that time a script can hold up to `MaxTaskAllocation` more than `MaxLiveBytes`.
 - `JSON.parse` and its reviver keep their own stacks, so data of any depth reads. `JSON.stringify` and `structuredClone`
@@ -302,7 +305,10 @@ one past its memory is ended, with a `ScriptError` of kind `Limit` (`RangeError`
   large") when the stack is short. A built-in starts only with `Interpreter.StackReserve` bytes left, which a host sets
   for work of its own that does not check; `NativeStack.Has` measures more.
 
-Because the tree's height is capped, every walk over it (scopes, the compiler) recurses at most 128 levels: a nested
-function costs four or five levels, a left-to-right chain such as `a + b + c` or `a.b.c` one level per link, while
+Because the tree's height is capped, every walk over it (scopes, the compiler) recurses at most `MaxNesting` levels, and
+`DeepCode.Read` sees to the stack: the caller's reads scripts of up to 128 levels, and a deeper one, or one that finds the
+stack short, is read again from the start on a thread of its own with 16 MiB while the caller waits. What reads text of a
+script goes through it, whole, so that nothing of a deep tree is left to walk outside. How deep a script may be therefore
+depends on neither the thread nor what already runs on it. Calls among script functions take no native stack. A nested function costs four or five levels, a left-to-right chain such as `a + b + c` or `a.b.c` one level per link, while
 lists (array elements, statements, template parts) cost nothing. The parse checks its `CancellationToken` at every
 token and throws `OperationCanceledException`.

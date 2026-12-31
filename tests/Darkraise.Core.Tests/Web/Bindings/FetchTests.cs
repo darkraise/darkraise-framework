@@ -477,6 +477,6 @@ public sealed class FetchTests
         );
         // Two steps of the clock for a thousand checks: a list of some thousand is walked in much fewer.
         page.Host.AdvancePerCheck = TimeSpan.FromMilliseconds(2);
-        Assert.Equal(expected, page.View.Dom!.Engine.Evaluate(script).Error?.Kind);
+        Assert.Equal(expected, page.View.Dom!.Engine.Evaluate(Scripted.Held(script)).Error?.Kind);
     }
 }

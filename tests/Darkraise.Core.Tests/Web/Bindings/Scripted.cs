@@ -9,6 +9,9 @@ namespace Darkraise.Tests.Web.Bindings;
 // Pages whose scripts run, through a manual host: what they log, and expressions evaluated in their global scope.
 internal static class Scripted
 {
+    // The script inside a built-in, where nothing that a task has allocated is given back before its end.
+    internal static string Held(string script) => $"[0].forEach(() => {{ {script} }})";
+
     internal static WebPageOptions Options(
         List<string> log,
         double width = 800,

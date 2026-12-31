@@ -3,8 +3,8 @@ using Darkraise.Scripting.Parsing;
 
 namespace Darkraise.Tests.Scripting.Parser;
 
-// D6 and D10: a script nested to ScriptLimits.MaxNesting parses and resolves its scopes on a 512 KiB stack in Debug,
-// and one level more is a limit error, never a stack overflow.
+// D6 and D10: a script nested to ScriptLimits.MaxNesting is read by a thread with a 512 KiB stack in Debug, and one level
+// more is a limit error, never a stack overflow.
 [Trait("Category", "Webview")]
 public sealed class DeepNestingTests
 {
@@ -35,16 +35,18 @@ public sealed class DeepNestingTests
             { "a + (", ")" },
         };
 
-    private static ParseResult OnSmallStack(string source)
+    private static ParseResult OnSmallStack(string source) => OnSmallStack(() => ScriptParser.Parse(source));
+
+    private static T OnSmallStack<T>(Func<T> read)
     {
-        ParseResult result = default;
+        T result = default!;
         Exception? failure = null;
         var thread = new Thread(
             () =>
             {
                 try
                 {
-                    result = ScriptParser.Parse(source);
+                    result = read();
                 }
                 catch (Exception e)
                 {
@@ -106,6 +108,23 @@ public sealed class DeepNestingTests
         Assert.Null(fits.Error);
         ParseResult refused = OnSmallStack(prefix + ScriptLimitsTests.Nest(open, close, deepest + 1) + suffix);
         Assert.Equal(ScriptErrorKind.Limit, refused.Error?.Kind);
+    }
+
+    // Whatever thread reads it, and the compiler and the interpreter take it from there.
+    [Theory]
+    [InlineData("x = ", "(", ")", 1000)]
+    [InlineData("x = ", "f(", ")", 500)]
+    [InlineData("x = ", "1 + (", ")", 500)]
+    [InlineData("", "(function () {", "})()", 200)]
+    public void A_deep_script_runs_from_a_512_KiB_stack(string prefix, string open, string close, int levels)
+    {
+        string deep = "var x = 1; function f(v) { return v; } " + prefix + ScriptLimitsTests.Nest(open, close, levels);
+        Assert.Null(OnSmallStack(() => new ScriptEngine().Evaluate(deep)).Error);
+        ScriptCode? code = OnSmallStack(() =>
+            ScriptCode.Read(deep, null, ScriptLimits.Default, TimeSpan.FromMinutes(1), CancellationToken.None)
+        );
+        Assert.Null(code!.Error);
+        Assert.Null(OnSmallStack(() => new ScriptEngine().Run(code)).Error);
     }
 
     [Fact]

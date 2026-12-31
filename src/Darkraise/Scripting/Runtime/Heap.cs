@@ -39,8 +39,13 @@ internal sealed class Heap(Realm realm)
     // Engines that share their memory are measured sooner, as many of them can be near their next measurement at once; one that
     // holds much is not walked for every little it adds.
     private readonly long _measureLeast = Math.Max(realm.Limits.MaxLiveBytes / (realm.Limits.Share is null ? 8 : 128), 1);
+
+    // How many times the cap a task may allocate in all: one without an end has an end, whatever its clock says.
+    private const int MaxTaskRounds = 8;
+
     private readonly long _maxTaskBytes = realm.Limits.MaxTaskAllocation;
     private long _taskBytes;
+    private long _forgotten;
     private long _unmeasuredBytes;
     private int _mark;
 
@@ -48,6 +53,11 @@ internal sealed class Heap(Realm realm)
     private long _shared;
 
     public bool MeasureDue => _unmeasuredBytes >= Math.Max(_measureLeast, _shared / 4);
+
+    // Whether a measurement here lets the task go on past what it may allocate.
+    public bool ForgetDue => _taskBytes > _maxTaskBytes / 2 && CanForget;
+
+    private bool CanForget => Interpreter.HidesNothing && _forgotten / MaxTaskRounds < _maxTaskBytes;
 
     // What the running task may still allocate.
     public long TaskBytesLeft => Math.Max(0, realm.Limits.MaxTaskAllocation - _taskBytes);
@@ -58,10 +68,18 @@ internal sealed class Heap(Realm realm)
         Heap? outer = t_current;
         t_current = this;
         _taskBytes = 0;
+        _forgotten = 0;
         return outer;
     }
 
     public static void Leave(Heap? outer) => t_current = outer;
+
+    // What this thread counts for, to go on on another that does a part of its work while it waits.
+    public readonly record struct Running(Heap? Task, ReadingMeter? Reading);
+
+    public static Running Take() => new(t_current, t_reading);
+
+    public static void Give(Running running) => (t_current, t_reading) = (running.Task, running.Reading);
 
     // Starts the reading of a script on a thread that runs no task; LeaveReading takes back what it returns.
     public static ReadingMeter? EnterReading(ReadingMeter meter)
@@ -122,7 +140,7 @@ internal sealed class Heap(Realm realm)
             );
         }
         _unmeasuredBytes += bytes;
-        if (MeasureDue)
+        if (MeasureDue || ForgetDue)
             Interpreter.RequestCheck();
     }
 
@@ -149,7 +167,16 @@ internal sealed class Heap(Realm realm)
         if (realm.Limits.Share is not null)
             _shared = live;
         if (live <= realm.Limits.MaxLiveBytes && fits)
+        {
+            // What the task made and let go of is gone, and what it holds was counted; only a built-in that runs, or what an
+            // instruction does as it calls another function, can hold what the walk does not see.
+            if (CanForget)
+            {
+                _forgotten += _taskBytes;
+                _taskBytes = 0;
+            }
             return;
+        }
         // It holds all of it until its page is closed, which gives its part back (LeaveShare).
         IsFull = true;
         throw new ScriptStoppedException(

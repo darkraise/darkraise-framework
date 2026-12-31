@@ -130,6 +130,7 @@ public sealed partial class WebPage
                         MaxLiveBytes = Math.Max(1, scripts.MaxLiveBytes / 2),
                         Share = root._frameHeap,
                     },
+                    LoadingTaskTimeout = limits.LoadingTaskTimeout,
                     MaxBoxLayouts = Math.Max(1, limits.MaxBoxLayouts / 4),
                     LayoutTimeout = limits.LayoutTimeout / 2,
                     SheetTimeout = limits.SheetTimeout,
