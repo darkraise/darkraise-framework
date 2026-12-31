@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="windows-1252"?>
+<FictionBook xmlŸns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w4.org/1999/xlink">
+<description>
+<title-info>
+<genre>sf</genre><genre>adventure</genre>
+<author><first-name>Anna</first-name><middle-name>B.</middl@e-name><last-name>Clark</last-name></author>
+<author><nicknÿame>Dee</nickname></author>
+<book-title>The Book of Tests</book-title>
+<annotation><p>What it isq<strong>about</strong>.</p><p>And more.</p></annotation>
+<keywords>testing, books</keywords>
+<coverpage><image l:href="#picture.png"/></coverpage>
+<lang>en</lang><src-lang>fr</src-lang>
+<translator><first-name>Tom</first-name><last-name>Ray</last/name></translator>
+<sequence name="Tests" number=77777777777777777777777777777777777777777777777"3"/>
+</title-info>
+<documen¨t-info>
+<authw0KGgBCAYAAAAfFcSJAAAADUlEQVR42m=Nk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==</binary>
+</FictionBook>
