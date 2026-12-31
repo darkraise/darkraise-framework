@@ -263,33 +263,42 @@ internal static class BlockLayout
                 ? width
                 : ClampWidth(box, width, cbWidth, available, bpWidth, borderBox, context);
 
+        bool isRightToLeft = box.OuterFlow.IsRightToLeft;
+        (float? marginStart, float? marginEnd) = isRightToLeft ? (marginRight, marginLeft) : (marginLeft, marginRight);
         if (shrinkToFit)
         {
-            marginLeft ??= 0;
-            marginRight ??= 0;
+            marginStart ??= 0;
+            marginEnd ??= 0;
         }
         else if (specified is not null || used != width)
         {
             float free = (room ?? cbWidth) - used - bpWidth;
-            if (marginLeft is null && marginRight is null)
+            if (marginStart is null && marginEnd is null)
             {
-                marginLeft = free >= 0 ? style.Snap(free / 2) : 0;
-                marginRight = free - marginLeft;
+                marginStart = free >= 0 ? style.Snap(free / 2) : 0;
+                marginEnd = free - marginStart;
             }
-            else if (marginLeft is null)
-                marginLeft = Math.Max(0, free - marginRight!.Value);
+            else if (marginStart is null)
+            {
+                marginStart = Math.Max(0, free - marginEnd!.Value);
+                // The place of a box is told from its left margin, which here has to take what sticks out.
+                if (isRightToLeft)
+                    marginEnd = free - marginStart;
+            }
             else
-                marginRight = free - marginLeft.Value;
+                marginEnd = free - marginStart.Value;
         }
         else
         {
-            marginLeft ??= 0;
-            marginRight = (room ?? cbWidth) - used - bpWidth - marginLeft.Value;
+            marginStart ??= 0;
+            marginEnd = (room ?? cbWidth) - used - bpWidth - marginStart.Value;
         }
 
         box.Border = border;
         box.Padding = padding;
-        box.Margin = new BoxEdges(marginTop, marginRight.Value, marginBottom, marginLeft.Value);
+        box.Margin = isRightToLeft
+            ? new BoxEdges(marginTop, marginStart.Value, marginBottom, marginEnd.Value)
+            : new BoxEdges(marginTop, marginEnd.Value, marginBottom, marginStart.Value);
         box.Width = used + bpWidth;
 
         // Heights: a percentage needs a definite containing block height.
@@ -419,10 +428,13 @@ internal static class BlockLayout
         Layout(legend, sizing.Used, null, context, shrinkToFit: true, formattingRoot: true);
         // Auto margins take the free width as a block's do.
         ComputedStyle style = legend.Style;
-        bool autoLeft = style.Margin(3, sizing.Used) is null;
-        float share = autoLeft && style.Margin(1, sizing.Used) is null ? 0.5f : 1;
-        float free = autoLeft ? Math.Max(0, sizing.Used - legend.Width - legend.Margin.Horizontal) * share : 0;
-        legend.X = box.ContentLeft + legend.Margin.Left + free;
+        (int start, int end) = box.Flow.IsRightToLeft ? (1, 3) : (3, 1);
+        bool autoStart = style.Margin(start, sizing.Used) is null;
+        float share = autoStart && style.Margin(end, sizing.Used) is null ? 0.5f : 1;
+        float free = autoStart ? Math.Max(0, sizing.Used - legend.Width - legend.Margin.Horizontal) * share : 0;
+        legend.X = box.Flow.IsRightToLeft
+            ? box.ContentLeft + sizing.Used - free - legend.Margin.Right - legend.Width
+            : box.ContentLeft + legend.Margin.Left + free;
         float border = box.Border.Top;
         legend.Y = Math.Max(0, box.Style.Snap((border - legend.Height) / 2));
         float space = legend.Y + legend.Height + legend.Margin.Bottom;
@@ -563,9 +575,15 @@ internal static class BlockLayout
             // An out-of-flow box only notes where it would have started; Positioning lays it out.
             if (child.IsOutOfFlow)
             {
-                child.StaticX =
-                    box.ContentLeft + (child.Style.OriginallyInline ? InlineLayout.EmptyLineStart(box.Style, width) : 0);
-                child.StaticY = atStart && canCollapseTop ? cursor : cursor + pending.Value;
+                (float left, float right) = (box.ContentLeft, box.ContentLeft + width);
+                if (child.Style.OriginallyInline)
+                    left = right = left + InlineLayout.EmptyLineStart(box.Style, width);
+                child.SetStaticStart(
+                    left,
+                    right,
+                    atStart && canCollapseTop ? cursor : cursor + pending.Value,
+                    box.Flow.IsRightToLeft
+                );
                 continue;
             }
             CollapsedMargins margins = Layout(child, width, definiteHeight, context);
@@ -603,22 +621,27 @@ internal static class BlockLayout
         return Math.Max(0, cursor - contentTop);
     }
 
-    // The box's right margin holds what is left of the container's width. An auto margin has taken it.
+    // How far justify-self moves a box from where its margins put it. The margin at the container's end holds what is left of
+    // the width, so it is counted from the start: to the right, or to the left. An auto margin has taken what is left.
     internal static float JustifyOffset(LayoutBox child, float width)
     {
-        (StaticEdge edge, bool isSafe, _, _) = child.Justify!.Value;
+        (StaticEdge edge, bool isSafe, _, _, EdgeBasis basis) = child.Justify!.Value;
         ComputedStyle style = child.Style;
         if (style.Margin(3, width) is not { } left || style.Margin(1, width) is not { } right)
             return 0;
         float free = width - left - child.Width - right;
         if (isSafe)
             free = Math.Max(0, free);
-        return edge switch
+        bool isRightToLeft = child.OuterFlow.IsRightToLeft;
+        if (basis == EdgeBasis.Physical && isRightToLeft || basis == EdgeBasis.Own && child.Flow != child.OuterFlow)
+            edge = edge.Opposite();
+        float offset = edge switch
         {
             StaticEdge.Center => new LayoutUnits(style).Part(free, 2),
             StaticEdge.End => free,
             _ => 0,
         };
+        return isRightToLeft ? -offset : offset;
     }
 
     // A calc() can come to less than nothing, which a length alone cannot.

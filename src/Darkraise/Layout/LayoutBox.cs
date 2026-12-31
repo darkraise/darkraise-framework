@@ -51,9 +51,38 @@ internal enum StaticEdge : byte
     End,
 }
 
+internal static class StaticEdges
+{
+    internal static StaticEdge Opposite(this StaticEdge edge) => (StaticEdge)(StaticEdge.End - edge);
+
+    // An alignment along the lines of a container, its left and right given as the start and the end they are there.
+    internal static string ToLogical(string alignment, StyleFlow container)
+    {
+        if (!container.IsRightToLeft)
+            return alignment;
+        if (alignment.EndsWith("left", StringComparison.Ordinal))
+            return alignment[..^4] + "end";
+        return alignment.EndsWith("right", StringComparison.Ordinal) ? alignment[..^5] + "start" : alignment;
+    }
+}
+
 // justify-self of a block in a block container: the edge it is put at, whether it then stays inside the container, and whether
 // an auto width is its content's or, whatever a ratio makes of the height, the container's.
-internal readonly record struct Justification(StaticEdge Edge, bool IsSafe, bool FitsContent, bool Stretches = false);
+internal readonly record struct Justification(
+    StaticEdge Edge,
+    bool IsSafe,
+    bool FitsContent,
+    bool Stretches = false,
+    EdgeBasis Basis = EdgeBasis.Container
+);
+
+/// <summary>What the start and the end of an alignment go by: the container's direction, the box's own, or neither (left and right).</summary>
+internal enum EdgeBasis : byte
+{
+    Container,
+    Own,
+    Physical,
+}
 
 /// <summary>
 /// One axis of a grid as laid out: each track's size, the index of the template's first track (implicit ones may come
@@ -170,11 +199,19 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
 
     internal StaticEdge StaticEdgeY { get; private set; }
 
-    // The static position of a child aligned in a rectangle of its container.
-    internal void SetStaticPosition(LayoutRect area, StaticEdge x, StaticEdge y)
+    // The static position at the inline start of a rectangle of the container that begins and ends at these places.
+    internal void SetStaticStart(float left, float right, float y, bool isRightToLeft)
     {
-        (StaticX, StaticY) = (area.X + At(x, area.Width), area.Y + At(y, area.Height));
-        (StaticEdgeX, StaticEdgeY) = (x, y);
+        (StaticX, StaticY) = (isRightToLeft ? right : left, y);
+        StaticEdgeX = isRightToLeft ? StaticEdge.End : StaticEdge.Start;
+    }
+
+    // The static position of a child aligned in a rectangle of its container, whose start and end these are.
+    internal void SetStaticPosition(LayoutRect area, StaticEdge x, StaticEdge y, bool isRightToLeft)
+    {
+        float across = At(x, area.Width);
+        (StaticX, StaticY) = (area.X + (isRightToLeft ? area.Width - across : across), area.Y + At(y, area.Height));
+        (StaticEdgeX, StaticEdgeY) = (isRightToLeft ? x.Opposite() : x, y);
 
         float At(StaticEdge edge, float size) =>
             edge switch

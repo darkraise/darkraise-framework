@@ -13,22 +13,28 @@ internal static class Positioning
     internal static void Run(LayoutBox root, LayoutContext context)
     {
         var viewport = new LayoutRect(0, 0, context.ViewportWidth, context.ViewportHeight);
-        Walk(root, 0, 0, new Frame(viewport, null, viewport, null), context);
+        Walk(root, 0, 0, new Frame(viewport, null, viewport, null, root.Flow), context);
     }
 
     // Places a box of the top layer: in the viewport, whatever its element is inside.
     internal static void RunTop(LayoutBox box, LayoutContext context)
     {
         var viewport = new LayoutRect(0, 0, context.ViewportWidth, context.ViewportHeight);
-        var frame = new Frame(viewport, null, viewport, null);
+        var frame = new Frame(viewport, null, viewport, null, box.OuterFlow);
         Place(box, 0, 0, frame, context);
         Walk(box, 0, 0, frame, context);
     }
 
     // The containing blocks of the out-of-flow boxes inside a box, from the viewport's top left, and their boxes (null
     // for the initial containing block and the viewport): the padding box of the nearest box that is positioned or holds
-    // fixed boxes for absolute boxes, and of the nearest that holds them for fixed boxes.
-    private readonly record struct Frame(LayoutRect Absolute, LayoutBox? AbsoluteBox, LayoutRect Fixed, LayoutBox? FixedBox);
+    // fixed boxes for absolute boxes, and of the nearest that holds them for fixed boxes. Page: the flow of the page.
+    private readonly record struct Frame(
+        LayoutRect Absolute,
+        LayoutBox? AbsoluteBox,
+        LayoutRect Fixed,
+        LayoutBox? FixedBox,
+        StyleFlow Page
+    );
 
     // Whether an out-of-flow box right inside this one is placed in it.
     internal static bool Contains(LayoutBox box, LayoutBox child) =>
@@ -45,7 +51,13 @@ internal static class Positioning
         if (transformed || IsPositioned(box))
         {
             var padding = new LayoutRect(x + box.Border.Left, y + box.Border.Top, box.ClientWidth, box.ClientHeight);
-            frame = transformed ? new Frame(padding, box, padding, box) : frame with { Absolute = padding, AbsoluteBox = box };
+            frame = transformed
+                ? new Frame(padding, box, padding, box, frame.Page)
+                : frame with
+                {
+                    Absolute = padding,
+                    AbsoluteBox = box,
+                };
         }
         if (box.ChildrenInline)
         {
@@ -93,7 +105,7 @@ internal static class Positioning
                 bool holdsFixed = box.HoldsFixed;
                 if ((holdsFixed || IsPositioned(box)) && InlinePaddingBox(box, x, y) is { } padding)
                     inner = holdsFixed
-                        ? new Frame(padding, box, padding, box)
+                        ? new Frame(padding, box, padding, box, frame.Page)
                         : frame with
                         {
                             Absolute = padding,
@@ -106,8 +118,8 @@ internal static class Positioning
         }
     }
 
-    // A relatively positioned box's offset (CSS 2.1 §9.4.3): left wins over right, top over bottom; percentages of
-    // the containing block, a grid item's being its area, top and bottom only when its height is definite.
+    // A relatively positioned box's offset (CSS 2.1 §9.4.3): left wins over right, or right over left where the containing
+    // block runs from right to left, and top over bottom; percentages of the containing block, a grid item's being its area, top and bottom only when its height is definite.
     private static (float Dx, float Dy) Offset(LayoutBox box, LayoutBox container)
     {
         ComputedStyle style = box.Style;
@@ -116,9 +128,10 @@ internal static class Positioning
             : (container.ContentWidth, container.DefiniteHeight);
         float? right = style.Inset(1, width);
         float? bottom = style.Inset(2, height);
-        float dx = style.Inset(3, width) ?? -(right ?? 0);
+        float? left = style.Inset(3, width);
+        float dx = box.OuterFlow.IsRightToLeft && right is not null ? -right.Value : left ?? -(right ?? 0);
         float dy = style.Inset(0, height) ?? -(bottom ?? 0);
-        box.Insets = new BoxEdges(dy, right ?? -dx, bottom ?? -dy, dx);
+        box.Insets = new BoxEdges(dy, right ?? -dx, bottom ?? -dy, left ?? dx);
         return (dx, dy);
     }
 
@@ -195,6 +208,7 @@ internal static class Positioning
         ComputedStyle style = box.Style;
         bool isFixed = style.PositionScheme() == "fixed";
         box.ContainingBlock = isFixed ? frame.FixedBox : frame.AbsoluteBox;
+        bool isRightToLeft = (box.ContainingBlock?.Flow ?? frame.Page).IsRightToLeft;
         LayoutRect rect = isFixed ? frame.Fixed : frame.Absolute;
         float cbWidth = rect.Width;
         float cbHeight = rect.Height;
@@ -288,6 +302,8 @@ internal static class Positioning
             {
                 marginLeft = free > 0 ? units.Part(free, 2) : 0;
                 marginRight = free - marginLeft.Value;
+                if (isRightToLeft)
+                    (marginLeft, marginRight) = (marginRight, marginLeft);
             }
             else if (marginLeft is null)
                 marginLeft = free - marginRight!.Value;
@@ -298,6 +314,8 @@ internal static class Positioning
         marginRight ??= 0;
         float outerWidth = marginLeft.Value + bpWidth + usedWidth + marginRight.Value;
         left ??= staysX ? StartAt(staticX, box.StaticEdgeX, cbWidth, outerWidth, units) : cbWidth - right!.Value - outerWidth;
+        // Of two insets that leave the box no choice the one at the containing block's end gives way.
+        float x = isRightToLeft && right is not null ? cbWidth - right.Value - outerWidth : left.Value;
 
         BlockLayout.Layout(
             box,
@@ -337,7 +355,7 @@ internal static class Positioning
             bottom ?? cbHeight - top.Value - marginTop.Value - outerHeight - marginBottom.Value,
             left.Value
         );
-        box.X = rect.X + left.Value + marginLeft.Value - flowX;
+        box.X = rect.X + x + marginLeft.Value - flowX;
         box.Y = rect.Y + top.Value + marginTop.Value - flowY;
     }
 

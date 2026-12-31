@@ -176,10 +176,13 @@ internal static class ListMarkers
 
     // An inside symbol's margins: a device pixel less before it and one em of the item's font after it; 0.4 em after a
     // disclosure triangle and none before it.
-    internal static BoxEdges InsideSymbolMargins(LayoutBox marker) =>
-        IsDisclosure(marker)
-            ? new(0, marker.Style.Snap(0.4 * marker.Style.FontSize), 0, 0)
-            : new(0, marker.Style.Snap(marker.Style.FontSize), 0, -1 / (float)marker.Style.Lengths.DevicePixelRatio);
+    internal static BoxEdges InsideSymbolMargins(LayoutBox marker)
+    {
+        (float before, float after) = IsDisclosure(marker)
+            ? (0, marker.Style.Snap(0.4 * marker.Style.FontSize))
+            : (-1 / (float)marker.Style.Lengths.DevicePixelRatio, marker.Style.Snap(marker.Style.FontSize));
+        return marker.Flow.IsRightToLeft ? new(0, before, 0, after) : new(0, after, 0, before);
+    }
 
     // Whether a list item has a line an outside marker can sit on.
     internal static bool HasLine(LayoutBox box)
@@ -200,15 +203,17 @@ internal static class ListMarkers
         BlockLayout.LayoutAtomic(marker, item.ContentWidth, null, context);
         float baseline = BlockLayout.FirstBaseline(item, context) ?? item.ContentTop + Above(context.FontOf(item.Style));
         float padding = (MarkerPadding + 1) / (float)marker.Style.Lengths.DevicePixelRatio;
+        float before = marker.Width;
         if (IsDisclosure(marker))
-            marker.X = item.ContentLeft - (marker.Width + padding);
+            before = marker.Width + padding;
         else if (marker.Replaced == ReplacedKind.MarkerSymbol)
         {
             FontInfo font = context.FontOf(marker.Style);
-            marker.X = item.ContentLeft - (TwoThirds(font) / font.DevicePixelRatio + padding);
+            before = TwoThirds(font) / font.DevicePixelRatio + padding;
         }
-        else
-            marker.X = item.ContentLeft - marker.Width;
+        marker.X = item.Flow.IsRightToLeft
+            ? item.ContentLeft + item.ContentWidth + before - marker.Width
+            : item.ContentLeft - before;
         marker.Y = baseline - (marker.Baseline ?? marker.Height);
     }
 

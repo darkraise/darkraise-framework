@@ -528,7 +528,7 @@ internal sealed class DocumentLayout
         var rect = new LayoutRect(originX + box.X - shiftX, originY + box.Y - shiftY, box.Width, box.Height);
         if (box.Position == "sticky")
         {
-            (box.StickyX, box.StickyY) = Sticky(box.Style, rect, box.Margin, port.View, cb);
+            (box.StickyX, box.StickyY) = Sticky(box, rect, box.Margin, port.View, cb);
             rect = rect.Offset(box.StickyX, box.StickyY);
             shiftX -= box.StickyX;
             shiftY -= box.StickyY;
@@ -669,7 +669,7 @@ internal sealed class DocumentLayout
             LayoutRect union = fragments[0];
             foreach (LayoutRect fragment in fragments)
                 union = union.Union(fragment);
-            (box.StickyX, box.StickyY) = Sticky(box.Style, union.Offset(x - shiftX, y - shiftY), default, port.View, cb);
+            (box.StickyX, box.StickyY) = Sticky(box, union.Offset(x - shiftX, y - shiftY), default, port.View, cb);
             shiftX -= box.StickyX;
             shiftY -= box.StickyY;
         }
@@ -682,14 +682,9 @@ internal sealed class DocumentLayout
     }
 
     // A sticky box's offset (CSS Position 3 §3.4, in Chrome's order: right, left, bottom, top): each inset keeps the
-    // border box inside the view rectangle, and the margin box stays inside its containing block's content box.
-    private static (float Dx, float Dy) Sticky(
-        ComputedStyle style,
-        LayoutRect box,
-        BoxEdges margin,
-        LayoutRect view,
-        LayoutRect cb
-    )
+    // border box inside the view rectangle, and the margin box stays inside its containing block's content box. In one that
+    // runs from right to left the right inset comes after the left one, and has its way.
+    private static (float Dx, float Dy) Sticky(LayoutBox stuck, LayoutRect box, BoxEdges margin, LayoutRect view, LayoutRect cb)
     {
         var limit = new LayoutRect(
             cb.X + margin.Left,
@@ -697,17 +692,27 @@ internal sealed class DocumentLayout
             cb.Width - margin.Horizontal,
             cb.Height - margin.Vertical
         );
+        ComputedStyle style = stuck.Style;
         float dx = 0;
         float dy = 0;
-        if (style.Inset(1, view.Width) is { } right)
-            dx += Math.Max(Math.Min(0, view.Right - right - box.Right), Math.Min(0, limit.X - box.X));
+        bool isRightLast = stuck.OuterFlow.IsRightToLeft;
+        if (!isRightLast)
+            KeepRight();
         if (style.Inset(3, view.Width) is { } left)
             dx += Math.Min(Math.Max(0, view.X + left - box.X), Math.Max(0, limit.Right - box.Right));
+        if (isRightLast)
+            KeepRight();
         if (style.Inset(2, view.Height) is { } bottom)
             dy += Math.Max(Math.Min(0, view.Bottom - bottom - box.Bottom), Math.Min(0, limit.Y - box.Y));
         if (style.Inset(0, view.Height) is { } top)
             dy += Math.Min(Math.Max(0, view.Y + top - box.Y), Math.Max(0, limit.Bottom - box.Bottom));
         return (dx, dy);
+
+        void KeepRight()
+        {
+            if (style.Inset(1, view.Width) is { } right)
+                dx += Math.Max(Math.Min(0, view.Right - right - box.Right), Math.Min(0, limit.X - box.X));
+        }
     }
 }
 
