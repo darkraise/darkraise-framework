@@ -78,3 +78,9 @@ network? Now it may, as in browsers without private network access. The other wa
     a list of headers has no limit of its own either. The copy is counted before it is made, and a list has a largest number.
 57. `DomHeaders.Add` searches the whole list and counts no step, so building a long list runs past the script's time. It
     counts as `Get` and `Set` do.
+58. `DomXhr.Send`: turning the body into text runs the script's `toString`, which may call `open` or `send` of the same object, after
+    the state was checked. Two requests then share one object, and an old one tells its events to the new one, by which a
+    script hears of an upload that a preflight should have hidden. The state is checked again after the body, and what a
+    request tells goes to its own run alone.
+59. `DomXhr.Send`, `DomBindings.QueueTask`: the bytes of a `data:` or `blob:` address wait in a closure that the heap does not see (as
+    52), any number of them at once. What waits is traced, and its number has the limit of the other requests.
