@@ -266,6 +266,7 @@ internal sealed class TabPage : IDisposable
         WebView view = _session.MakeView();
         View = view;
         view.Network = _session.Network;
+        view.Storage = _session.Profile.Storage;
         view.RunsScripts = _session.Profile.Settings.Values.RunsScripts;
         view.AutomationName = "Page";
         view.MessageCaption = () => IsSeen ? $"Message from {SiteOf(view, orElse: "this page")}" : null;

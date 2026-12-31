@@ -17,6 +17,8 @@ internal sealed class MadeUpFolder(string? session = null) : IProfileFolder, ISe
 
     public void Delete(string name) { }
 
+    public IReadOnlyList<ProfileEntry> List(string prefix) => [];
+
     public IDisposable? TryLock(string name) => new MemoryStream();
 
     public byte[] Close(ReadOnlySpan<byte> content) => content.ToArray();

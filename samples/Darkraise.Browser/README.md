@@ -43,14 +43,18 @@ on it for the list of pages.
 ## What it keeps
 
 Everything is in `%LOCALAPPDATA%\Darkraise\Browser`, on this computer alone: settings with the zoom of sites, bookmarks, 90 days of
-history, the lists of downloads and recent files, the open tabs, and the cookies that sites want kept, encrypted for the user.
+history, the lists of downloads and recent files, the open tabs, and, encrypted for the user, the cookies that sites want kept and
+what they store with scripts (`localStorage`).
 
 - The tabs from last time open again when the setting says so, and each loads once it is shown. After a crash the browser asks
   first, and asks again at the next start until you answer. Ctrl+Shift+T brings them back in any case.
 - A page that goes on to another one by itself has one place in the history, that of the last one.
-- "Clear browsing data" removes the history, recent files, zoom, closed tabs, cookies, stored page files and the sites allowed on
-  the local network, and says so when the disk did not let it. A setting does that each time the browser closes, together with
+- "Clear browsing data" removes the history, recent files, zoom, closed tabs, cookies and what sites stored, stored page files and
+  the sites allowed on the local network, and says so when the disk did not let it. A setting does that each time the browser closes, together with
   the list of downloads.
+- What a site stores is in a file for each site and origin, `storage-….bin`, 5 MiB at most and 50 MiB together; the files written
+  longest ago go first. It is written about a second after a change, and at most once in a minute when it is large.
+  `sessionStorage` is the tab's and is never written.
 - Bookmarks go to and come from the HTML file that other browsers write (the menu of the bookmarks page).
 
 ## What a page may do

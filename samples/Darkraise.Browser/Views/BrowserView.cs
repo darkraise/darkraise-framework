@@ -874,8 +874,8 @@ internal sealed class BrowserView : LPC.DockPanel
         if (
             !await _session.Host.ConfirmAsync(
                 "Clear browsing data?",
-                "This removes the history, recent files, zoom levels, cookies, closed tabs, stored page files and the sites allowed "
-                    + "on your local network. You will be signed out of sites. Bookmarks, downloads and settings stay.",
+                "This removes the history, recent files, zoom levels, cookies and what sites stored, closed tabs, stored page files and "
+                    + "the sites allowed on your local network. You will be signed out of sites. Bookmarks, downloads and settings stay.",
                 "Clear"
             )
         )
