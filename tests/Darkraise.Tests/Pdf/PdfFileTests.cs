@@ -141,17 +141,44 @@ public sealed class PdfFileTests
         source.Stop = null;
         Assert.Equal("a", Assert.Single(document.Pages).GetText(TestContext.Current.CancellationToken).Text);
         Assert.True(document.IsRepaired);
+    }
 
-        static string Move(string file, int number)
-        {
-            string offset = file.IndexOf($"\n{number} 0 obj", StringComparison.Ordinal)
-                .ToString("0000000000", CultureInfo.InvariantCulture);
-            string right = (int.Parse(offset, CultureInfo.InvariantCulture) + 1).ToString(
-                "0000000000",
-                CultureInfo.InvariantCulture
-            );
-            return file.Replace(right, "0000000009", StringComparison.Ordinal);
-        }
+    [Fact]
+    public void A_search_for_a_signature_can_be_stopped()
+    {
+        string text = Encoding.Latin1.GetString(
+            PdfFiles.Write(
+                "<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[4 0 R]>>>>",
+                PdfFiles.Pages,
+                PdfFiles.Page,
+                "<</FT/Sig/T(s)/V 5 0 R>>",
+                "<</Type/Sig/Contents<00>/ByteRange[0 1 2 3]>>",
+                "9"
+            )
+        );
+        text = Move(text, 5).Replace("6 0 obj\n9", "6 0 obj\n9" + new string(' ', 4 << 20), StringComparison.Ordinal);
+        int tail = text.LastIndexOf("xref\n0 7", StringComparison.Ordinal);
+        text = text[..text.LastIndexOf("startxref", StringComparison.Ordinal)] + $"startxref\n{tail}\n%%EOF\n";
+        using var stop = new CancellationTokenSource();
+        using var source = new SlowSource(Encoding.Latin1.GetBytes(text));
+        using PdfDocument document = PdfDocument.Open(source, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.NotNull(document.GetForm(TestContext.Current.CancellationToken));
+        Assert.False(document.IsRepaired);
+
+        source.Stop = stop;
+        Assert.ThrowsAny<OperationCanceledException>(() => document.GetSignatures(stop.Token));
+        Assert.InRange(source.Windows, 1, 4);
+
+        source.Stop = null;
+        Assert.Single(document.GetSignatures(TestContext.Current.CancellationToken));
+    }
+
+    private static string Move(string file, int number)
+    {
+        string offset = file.IndexOf($"\n{number} 0 obj", StringComparison.Ordinal)
+            .ToString("0000000000", CultureInfo.InvariantCulture);
+        string right = (int.Parse(offset, CultureInfo.InvariantCulture) + 1).ToString("0000000000", CultureInfo.InvariantCulture);
+        return file.Replace(right, "0000000009", StringComparison.Ordinal);
     }
 
     [Theory]
