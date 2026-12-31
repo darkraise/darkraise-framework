@@ -274,6 +274,7 @@ public sealed class BrowserStoryTests : IDisposable
         for (int i = 0; i < 3; i++)
         {
             anyway.PerformClick();
+            Assert.Equal(TabState.Failed, browser.Active.Tab.State);
             browser.Wait(499);
         }
         browser.Host.IsInputDown = true;
@@ -282,6 +283,7 @@ public sealed class BrowserStoryTests : IDisposable
         Assert.DoesNotContain(sites.Asked, ask => ask.Host == "router.example");
         browser.Wait(1000);
         anyway.PerformClick();
+        Assert.Equal(TabState.Failed, browser.Active.Tab.State);
         browser.Host.IsInputDown = false;
         browser.Wait();
         anyway.PerformClick();
@@ -319,8 +321,7 @@ public sealed class BrowserStoryTests : IDisposable
         allow = Assert.Single(All(browser.Active.Issues!).OfType<Button>(), button => button.Text == "Allow for wiki.example");
         // Its row can have come below the pointer just now.
         allow.PerformClick();
-        browser.Settle();
-        Assert.DoesNotContain(sites.Asked, ask => ask.Host == "camera.example");
+        Assert.Equal(TabState.Loaded, browser.Active.Tab.State);
         browser.Wait();
         allow.PerformClick();
         browser.Until(() => sites.Asked.Any(ask => ask.Host == "camera.example"));
