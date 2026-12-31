@@ -3,6 +3,8 @@ using System.IO.Compression;
 using System.Text;
 using Darkraise.Archives;
 using Darkraise.Archives.Reading;
+using Darkraise.Archives.SevenZip;
+using Darkraise.Archives.Zip;
 using Darkraise.Imaging;
 using Darkraise.IO;
 
@@ -17,6 +19,10 @@ public sealed class ArchiveFileTests
         "N3q8ryccAATJxdT4IQAAAAAAAABSAAAAAAAAAJXL3nDgACIAGV0AJBlJmG8WAoxsbnwgjJnUpUxzQsqF9bwAAAABBAYAAQkhAAcLAQABISEBAAwjAAgKATPOgsMAAAUBGQwAAAAAAAAAAAAAAAARDQBoAC4AdAB4AHQAAAAUCgEAqVEFxr2V3QEVBgEAIICkgQAA";
     private const string Encrypted =
         "N3q8ryccAAR/utWroAAAAAAAAAAuAAAAAAAAAN0ypBDOItJrTJSvDwQg1syReYsggLBgVU2ZwPKlkstKB/GOphna2mOX8kxW/5+yFtAqS835hyLMYgtDaEcu5+MyEIGhpHoe/ZgvqzIMiB+kZ7NaNAfk+Fu/EnPhxsvbUkIdluzQN5fV26cUJTDF4Q1FcP2JExTt1QViS4VIlXuGqKiVIsk+MypIGOSF9fut+VJH83To4ObY+AECJE8IbwevZHIQFwYwAQlwAAcLAQABJAbxBwESUw+sPLcn+6K5eye17gUJuoiqDGIKAfAv2tgAAA==";
+
+    // Written by a script: "a" with 300,000 zeros, "b" with as many letters b and "c" with "three", packed together by Deflate.
+    private const string Solid =
+        "N3q8ryccAASk/UvtXgIAAAAAAABEAAAAAAAAADfAWA7twUEKAAAEADBvVcpZ/p9/aFsEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD8kQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8Mj2VB0BBAYAAQmCXgAHCwEAAQMEAQgMycUnAAgNAwnE4JPE4JMKAfvisvbEIcO29djFRgAABQMRDQBhAAAAYgAAAGMAAAAAAA==";
 
     [Fact]
     public void Entries_of_a_zip_are_listed_and_read()
@@ -222,6 +228,45 @@ public sealed class ArchiveFileTests
 
         Assert.ThrowsAny<InvalidOperationException>(() => first.ReadByte());
         Assert.Equal('t', second.ReadByte());
+    }
+
+    [Fact]
+    public void The_decoder_of_an_entry_ends_with_its_stream()
+    {
+        using var reader = new ZipReader(ByteSource.FromMemory(Zip(("a.txt", "one"), ("b.txt", "two"))), new ArchiveOptions());
+        OpenedEntry closed = reader.Open(reader.Entries[0]),
+            ended = reader.Open(reader.Entries[1]);
+
+        new EntryStream(closed, new ArchiveOptions()).Dispose();
+        new EntryStream(ended, new ArchiveOptions()).End();
+
+        Assert.IsType<DeflateStream>(closed.Content);
+        Assert.False(closed.Content.CanRead);
+        Assert.False(ended.Content.CanRead);
+    }
+
+    [Fact]
+    public void The_decoders_of_a_solid_archive_end_with_it_and_not_with_an_entry()
+    {
+        var decoder = new DeflateStream(Stream.Null, CompressionMode.Decompress);
+        using (ArchiveFile archive = Open(Convert.FromBase64String(Solid)))
+        {
+            archive.OpenEntry(archive.Entries[0]).Dispose();
+            Assert.Equal("three", Read(archive, archive.Entries[2]));
+        }
+
+        new SevenZipReader.FolderStream(Stream.Null, [decoder]).Dispose();
+        Assert.False(decoder.CanRead);
+    }
+
+    [Fact]
+    public void A_search_that_goes_over_the_limit_does_not_spoil_the_next_one()
+    {
+        using ArchiveFile archive = Open(Convert.FromBase64String(Solid), new ArchiveOptions { MaxExpandedBytes = 400_000 });
+        archive.OpenEntry(archive.Entries[0]);
+
+        Assert.Throws<ImageLimitExceededException>(() => archive.OpenEntry(archive.Entries[2]));
+        Assert.Equal(new string('b', 300_000), Read(archive, archive.Entries[1]));
     }
 
     private static ArchiveFile Open(byte[] file, ArchiveOptions? options = null) =>

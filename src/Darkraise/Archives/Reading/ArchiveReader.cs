@@ -44,4 +44,11 @@ internal abstract class ArchiveReader : IDisposable
 /// <param name="Length">How many they are; null when only their end tells.</param>
 /// <param name="Checksum">What they add up to; null when the archive does not say.</param>
 /// <param name="IsEncrypted">Whether a wrong password may be the cause of a difference.</param>
-internal readonly record struct OpenedEntry(Stream Content, long? Length, Checksum? Checksum, bool IsEncrypted = false);
+/// <param name="IsShared">Whether the entries behind it are read from the same stream, which then does not end with it.</param>
+internal readonly record struct OpenedEntry(
+    Stream Content,
+    long? Length,
+    Checksum? Checksum,
+    bool IsEncrypted = false,
+    bool IsShared = false
+);

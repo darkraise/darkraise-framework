@@ -111,7 +111,7 @@ internal sealed class RarReader : ArchiveReader
         }
 
         _next = entry.Index + 1;
-        return new OpenedEntry(_open!, file.Length, checksum);
+        return new OpenedEntry(_open!, file.Length, checksum, IsShared: true);
     }
 
     private static void CheckReadable(RarFile file)

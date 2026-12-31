@@ -67,7 +67,10 @@ internal sealed class SevenZipReader : ArchiveReader
                 throw ArchiveFile.TooLarge(_options);
             Skip(_open, long.MaxValue, ref left);
             _open = null;
+            // Where a search that does not come to its end leaves the stream is not known.
+            _folder = -1;
             Skip(_output, before, ref left);
+            _folder = file.Folder;
         }
         catch (Exception error)
             when (folder.IsEncrypted && error is (MalformedFileException or InvalidDataException or EndOfStreamException))
@@ -77,7 +80,7 @@ internal sealed class SevenZipReader : ArchiveReader
 
         _part = file.Part + 1;
         _open = new ExactStream(_output, size);
-        return new OpenedEntry(_open, size, Checksum.OfCrc(folder.PartCrcs[file.Part]), folder.IsEncrypted);
+        return new OpenedEntry(_open, size, Checksum.OfCrc(folder.PartCrcs[file.Part]), folder.IsEncrypted, IsShared: true);
     }
 
     public override void Dispose()
@@ -212,7 +215,16 @@ internal sealed class SevenZipReader : ArchiveReader
         SevenZipFolder folder = header.Folders[index];
         bool[] isOpen = new bool[folder.Coders.Length];
         var memory = new DictionaryBudget(_options.MaxDictionaryBytes);
-        return OpenOutput(folder.MainOutput);
+        var decoders = new List<Stream>();
+        try
+        {
+            return new FolderStream(OpenOutput(folder.MainOutput), decoders);
+        }
+        catch
+        {
+            decoders.ForEach(decoder => decoder.Dispose());
+            throw;
+        }
 
         Stream OpenOutput(int output)
         {
@@ -224,7 +236,9 @@ internal sealed class SevenZipReader : ArchiveReader
             var inputs = new Stream[coder.Inputs];
             for (int i = 0; i < inputs.Length; i++)
                 inputs[i] = OpenInput(coder.FirstInput + i);
-            return new ExactStream(Decoder(coder, inputs, folder.Sizes[output], memory), folder.Sizes[output]);
+            Stream decoder = Decoder(coder, inputs, folder.Sizes[output], memory);
+            decoders.Add(decoder);
+            return new ExactStream(decoder, folder.Sizes[output]);
         }
 
         Stream OpenInput(int input)
@@ -273,5 +287,18 @@ internal sealed class SevenZipReader : ArchiveReader
 
         BranchStream Branch(BranchKind kind) =>
             new(input, new BranchFilter(kind, properties.Length == 4 ? BinaryPrimitives.ReadUInt32LittleEndian(properties) : 0));
+    }
+
+    /// <summary>What a folder gives, with all of its decoders, some of which hold memory that is not managed.</summary>
+    internal sealed class FolderStream(Stream output, List<Stream> decoders) : DecodingStream
+    {
+        public override int Read(Span<byte> buffer) => output.Read(buffer);
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                decoders.ForEach(decoder => decoder.Dispose());
+            base.Dispose(disposing);
+        }
     }
 }
