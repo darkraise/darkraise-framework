@@ -889,7 +889,7 @@ internal sealed partial class DomBindings
             Getter(p, name, static (_, _, _) => 24);
         Getter(p, "isExtended", static (_, _, _) => false);
         AddOrientation(p);
-        Replaceable(global, "screen", (_, _, _) => screen.AsValue());
+        Replaceable(global, "screen", Always(screen));
         foreach (string name in new[] { "screenX", "screenY", "screenLeft", "screenTop" })
             Replaceable(global, name, static (_, _, _) => 0);
     }
@@ -958,7 +958,7 @@ internal sealed partial class DomBindings
             }
         );
         Method(location, "toString", 0, static (realm, _, _) => Of(realm).Href());
-        Getter(global, "location", (_, _, _) => location.AsValue(), Navigate);
+        Getter(global, "location", Always(location), Navigate);
 
         // A part of the address, whose setter leaves the page for the address with another one there.
         void Part(string name, Func<PageIdentity, string> read, Func<PageIdentity, string, string> offline) =>

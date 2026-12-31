@@ -149,6 +149,8 @@ internal sealed partial class DomBindings
 
     public Realm Realm { get; }
 
+    private readonly List<JsObject> _shared = [];
+
     public HtmlDocument Document { get; }
 
     public IScriptPage Page { get; }
@@ -402,6 +404,15 @@ internal sealed partial class DomBindings
     }
 
     // Members.
+
+    // The getter of an object that is the same each time. The heap walk does not see what the code of a getter holds, nor then what
+    // a script hangs on it.
+    private NativeCall Always(JsObject item)
+    {
+        _shared.Add(item);
+        JsValue value = item.AsValue();
+        return (_, _, _) => value;
+    }
 
     private void Getter(JsObject target, string name, NativeCall get, NativeCall? set = null) =>
         target.AddAccessor(

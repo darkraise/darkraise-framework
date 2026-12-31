@@ -173,17 +173,16 @@ internal sealed partial class DomBindings
                     );
                 }
             );
-        JsValue none = new JsObject(times).AsValue();
+        NativeCall none = Always(new JsObject(times));
         foreach (string name in new[] { "buffered", "played", "seekable" })
-            Getter(media, name, (_, _, _) => none);
+            Getter(media, name, none);
 
         var tracks = new JsObject(EventTargetPrototype);
         Interface("TextTrackList", tracks, (JsObject)EventTargetPrototype.Get("constructor").ObjectOrNull!, null);
         Getter(tracks, "length", static (_, _, _) => 0);
         Method(tracks, "getTrackById", 1, static (_, _, _) => JsValue.Null);
         tracks.Add(Realm.SymbolIterator, Realm.ArrayValues, PropertyFlags.Hidden);
-        JsValue noTracks = new ListenerTarget(tracks).AsValue();
-        Getter(media, "textTracks", (_, _, _) => noTracks);
+        Getter(media, "textTracks", Always(new ListenerTarget(tracks)));
     }
 
     private static Dictionary<string, double> SettingsOf(JsValue self)

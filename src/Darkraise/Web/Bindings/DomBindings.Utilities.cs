@@ -173,6 +173,8 @@ internal sealed partial class DomBindings
     {
         tracer.Visit(_crypto);
         tracer.Visit(_subtle);
+        foreach (JsObject item in _shared)
+            tracer.Visit(item);
         foreach (DomBroadcastChannel channel in _channels)
             tracer.Visit(channel);
         foreach (DomTimeObserver observer in _timing)
@@ -203,7 +205,7 @@ internal sealed partial class DomBindings
                 }
             );
         }
-        Getter(global, "crypto", (_, _, _) => crypto.AsValue());
+        Getter(global, "crypto", Always(crypto));
     }
 
     // The turn keeps the ones made for a purpose apart where a host's random bytes, a test's, come round again.

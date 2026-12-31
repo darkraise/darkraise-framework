@@ -366,7 +366,7 @@ internal sealed partial class DomBindings
         Interface("Navigator", navigatorPrototype, null, null);
         var navigator = new JsObject(navigatorPrototype);
         if (Page.IsSecure)
-            Getter(navigatorPrototype, "clipboard", (_, _, _) => clipboard.AsValue());
+            Getter(navigatorPrototype, "clipboard", Always(clipboard));
         Getter(
             navigatorPrototype,
             "cookieEnabled",
@@ -375,7 +375,7 @@ internal sealed partial class DomBindings
         Getter(navigatorPrototype, "language", static (_, _, _) => "en-US");
         var languages = new JsArray(Realm.ArrayPrototype, ["en-US"]);
         languages.Restrict(freeze: true);
-        Getter(navigatorPrototype, "languages", (_, _, _) => languages.AsValue());
+        Getter(navigatorPrototype, "languages", Always(languages));
         Getter(navigatorPrototype, "maxTouchPoints", static (_, _, _) => 0);
         Getter(navigatorPrototype, "vendor", static (_, _, _) => "");
         Getter(navigatorPrototype, "onLine", static (realm, _, _) => Of(realm).Page.Identity.HasNetwork);

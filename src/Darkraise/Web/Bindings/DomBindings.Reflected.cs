@@ -91,11 +91,9 @@ internal sealed partial class DomBindings
         AddNonce(p);
 
         p = _elementPrototypes["img"];
-        foreach (string name in new[] { "name", "align", "border", "useMap" })
+        foreach (string name in new[] { "name", "useMap" })
             Reflect(p, name);
         ReflectBoolean(p, "isMap");
-        foreach (string name in new[] { "hspace", "vspace" })
-            ReflectNumber(p, name, name, static _ => 0);
         ReflectReferrerPolicy(p);
         ReflectCrossOrigin(p);
         ReflectFetchPriority(p);
@@ -428,14 +426,14 @@ internal sealed partial class DomBindings
                 Method(prototype, "refresh", 0, static (_, _, _) => JsValue.Undefined);
             prototype.Add(Realm.SymbolIterator, Realm.ArrayValues, PropertyFlags.Hidden);
             var empty = new JsObject(prototype);
-            Getter(p, member, (_, _, _) => empty.AsValue());
+            Getter(p, member, Always(empty));
         }
         var activationPrototype = new JsObject(Realm.ObjectPrototype);
         Interface("UserActivation", activationPrototype, null, null);
         Getter(activationPrototype, "isActive", static (realm, _, _) => Of(realm).Page.HasActivation);
         Getter(activationPrototype, "hasBeenActive", static (realm, _, _) => Of(realm).Page.HasBeenActive);
         var activation = new JsObject(activationPrototype);
-        Getter(p, "userActivation", (_, _, _) => activation.AsValue());
+        Getter(p, "userActivation", Always(activation));
     }
 
     private void AddOrientation(JsObject screens)
@@ -453,6 +451,6 @@ internal sealed partial class DomBindings
         Getter(p, "angle", static (_, _, _) => 0);
         AddHandler(p, "change");
         var orientation = new ListenerTarget(p);
-        Getter(screens, "orientation", (_, _, _) => orientation.AsValue());
+        Getter(screens, "orientation", Always(orientation));
     }
 }

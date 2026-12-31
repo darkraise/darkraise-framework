@@ -31,7 +31,7 @@ internal sealed partial class DomBindings
         var fonts = new DomFontSet(p);
         var ready = new JsPromise(Realm.PromisePrototype);
         Realm.ResolvePromise(ready, fonts.AsValue());
-        Getter(p, "ready", (_, _, _) => ready.AsValue());
+        Getter(p, "ready", Always(ready));
         Getter(p, "status", static (_, _, _) => "loaded");
         Getter(p, "size", static (_, self, _) => FontsThis(self).Count);
         Method(
