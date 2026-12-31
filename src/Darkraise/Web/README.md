@@ -573,16 +573,14 @@ Members for fields and lists:
 
 Left out, so undefined for a script, which can only test for them (a call or `new` throws):
 
-- of the window: `customElements`, `CSSStyleSheet`, `Path2D`, `DOMMatrix`, `Audio`, `AudioContext`,
+- of the window: `customElements`, `CSSStyleSheet`, `Path2D`, `DOMMatrix`, `AudioContext`,
   `speechSynthesis`, `indexedDB`, `SharedWorker`, `navigator.serviceWorker` (as in a browser that keeps no storage),
   `visualViewport`, `close`, and without a network `WebSocket`, `EventSource`, `Worker`, `fetch`,
   `Request`, `Response`, `Headers`, `XMLHttpRequest` and `navigator.sendBeacon`;
-- of the document: `styleSheets`, `fonts`, `caretPositionFromPoint`,
-  `fullscreenElement`, `startViewTransition`, `lastModified`, `dir`, `designMode`;
+- of the document: `styleSheets`, `caretPositionFromPoint`, `startViewTransition`, `designMode`;
 - of elements: `attachShadow`, `animate`,
-  `getAnimations`, `requestFullscreen`, `draggable`, `role` and the `aria` properties
-  (their attributes can be set), `setRangeText`, `valueAsDate`, `list`, `srcset` and `sizes` without a network and
-  `decode` of an image, `sheet` of a `style`;
+  `getAnimations`, `requestFullscreen`, `outerText`, `setRangeText`, `valueAsDate`, `srcset` and `sizes` without a network,
+  `sheet` of a `style`;
 - of the selection: `modify`, `containsNode` and `deleteFromDocument`;
 - of an SVG element the objects of its geometry (`createSVGPoint`, `getTotalLength`, `width.baseVal`); its `className` is a text.
   `HTMLUnknownElement` is left out, and `ShadowRoot` is there only to be asked for with `instanceof`.
@@ -595,7 +593,12 @@ There, and saying no, so that a script goes on as it does where they fail:
 - `Notification.permission` is always `denied`, and a notification gets an `error` event.
 - `crypto.subtle` of a secure page has `digest` (SHA-1, 256, 384 and 512); what needs a key is a `NotSupportedError`.
 - A video and an audio know no format (`canPlayType` gives `""`, `play()` a `NotSupportedError`), `getContext` of a canvas
-  gives null, and `files` of a file field is an empty `FileList`.
+  gives null and its `toDataURL()` the empty `data:,`, and `files` of a file field is an empty `FileList`.
+- `document.fonts` is ready at once and holds the `FontFace` objects a script adds; no file is read, so `load()` of one is a
+  `NetworkError` (`DomBindings.Fonts.cs`).
+- `navigator` has no plugins, shows no PDF files and tells four processors for every machine; the document is never full screen
+  and supports no editing command but `copy` (`DomBindings.Reflected.cs`, which has the properties that only hold an attribute too).
+- An image's `decode()` settles once its header was read, or failed: the pixels come when it is drawn.
 
 `BroadcastChannel` reaches the other channels of its name in this page and in the frames of its window that are of its
 origin, not in other windows. `PerformanceObserver` tells of marks, measures and the page's load, which is what

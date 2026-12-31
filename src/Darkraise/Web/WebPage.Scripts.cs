@@ -1044,6 +1044,8 @@ public sealed partial class WebPage
 
         public bool HasActivation => IsShown && _page.HasActivation;
 
+        public bool HasBeenActive => IsShown && _page._activatedAt is not null;
+
         public void Navigate(string href, NavigationMode mode)
         {
             if (IsShown)

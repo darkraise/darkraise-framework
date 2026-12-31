@@ -404,7 +404,9 @@ internal sealed partial class DomBindings
         for (int events = _events.Count; events > 0 && IsRunnable && !(worked && Page.Now >= until); events--)
         {
             (HtmlNode? target, DomEvent e, Func<bool>? stands, ListenerTarget? other) = _events.Dequeue();
-            if (stands is not null && !stands())
+            bool isLatest = stands is null || stands();
+            SettleDecoding(target, e.Type == "load", isLatest);
+            if (!isLatest)
                 continue;
             if (target?.RuntimeData is DomNode { Toggle: { } toggle } node && ReferenceEquals(toggle, e))
             {
@@ -797,6 +799,7 @@ internal sealed partial class DomBindings
         foreach (string name in new[] { "colorDepth", "pixelDepth" })
             Getter(p, name, static (_, _, _) => 24);
         Getter(p, "isExtended", static (_, _, _) => false);
+        AddOrientation(p);
         Replaceable(global, "screen", (_, _, _) => screen.AsValue());
         foreach (string name in new[] { "screenX", "screenY", "screenLeft", "screenTop" })
             Replaceable(global, name, static (_, _, _) => 0);

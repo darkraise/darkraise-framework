@@ -380,6 +380,7 @@ internal sealed partial class DomBindings
         Getter(navigatorPrototype, "vendor", static (_, _, _) => "");
         Getter(navigatorPrototype, "onLine", static (realm, _, _) => Of(realm).Page.Identity.HasNetwork);
         Getter(navigatorPrototype, "platform", static (_, _, _) => "");
+        AddNavigatorFacts(navigatorPrototype);
         Getter(navigatorPrototype, "userAgent", static (_, _, _) => "Mozilla/5.0 (compatible; Darkraise)");
         Realm.GlobalObject.Add("navigator", navigator.AsValue(), PropertyFlags.Default);
 

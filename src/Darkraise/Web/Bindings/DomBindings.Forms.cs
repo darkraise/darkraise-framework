@@ -1414,6 +1414,12 @@ internal sealed partial class DomBindings
     private void AddRequestMembers(JsObject p)
     {
         Reflect(p, "integrity");
+        ReflectReferrerPolicy(p);
+        ReflectCrossOrigin(p);
+        ReflectFetchPriority(p);
+    }
+
+    private void ReflectReferrerPolicy(JsObject p) =>
         Getter(
             p,
             "referrerPolicy",
@@ -1428,6 +1434,8 @@ internal sealed partial class DomBindings
                 return JsValue.Undefined;
             }
         );
+
+    private void ReflectCrossOrigin(JsObject p) =>
         Getter(
             p,
             "crossOrigin",
@@ -1441,10 +1449,12 @@ internal sealed partial class DomBindings
                 if (Argument(arguments, 0) is { IsNull: false } value)
                     SetAttribute(element, "crossorigin", Text(realm, value));
                 else
-                    element.RemoveAttribute("crossorigin");
+                    RemoveAttribute(element, "crossorigin");
                 return JsValue.Undefined;
             }
         );
+
+    private void ReflectFetchPriority(JsObject p) =>
         Getter(
             p,
             "fetchPriority",
@@ -1458,7 +1468,6 @@ internal sealed partial class DomBindings
                 return JsValue.Undefined;
             }
         );
-    }
 
     private void AddStyle(JsObject p)
     {

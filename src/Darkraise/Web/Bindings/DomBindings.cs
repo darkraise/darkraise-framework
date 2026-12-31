@@ -120,6 +120,7 @@ internal sealed partial class DomBindings
         AddElementMembers();
         AddElementTypes();
         AddPlainInterfaces();
+        AddReflected();
         AddShapeInterfaces();
         AddAttributeNodes();
         AddDocument();
@@ -731,6 +732,12 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
     // What a script set of a video or an audio.
     public Dictionary<string, double>? Settings { get; set; }
 
+    // What a script set as the nonce, and what the attribute was then.
+    public (string Value, string? Beside)? Nonce { get; set; }
+
+    // The promises of an image's decode() that wait, each with the source it was asked for.
+    public List<(string? Source, JsPromise Promise)>? Decoding { get; set; }
+
     // The files of a field that asks for some.
     public JsObject? Files { get; set; }
 
@@ -790,6 +797,16 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
         base.Trace(tracer);
         tracer.Visit(Files);
         tracer.Add((Settings?.Count ?? 0) * (long)Heap.ValueBytes * 2);
+        if (Nonce is { } nonce)
+        {
+            tracer.Add(Heap.ObjectBytes);
+            tracer.VisitReference(nonce.Value);
+        }
+        foreach ((_, JsPromise promise) in Decoding ?? [])
+        {
+            tracer.Add(Heap.ObjectBytes);
+            tracer.Visit(promise);
+        }
         tracer.Visit(ChildNodes);
         tracer.Visit(Implementation);
         tracer.Visit(Children);
@@ -1014,6 +1031,9 @@ internal interface IScriptPage
 
     // The user clicked or pressed a key in the last seconds.
     bool HasActivation { get; }
+
+    // Whether the user ever clicked or pressed a key here.
+    bool HasBeenActive { get; }
 
     // The entry of the history that the document shows, and all of its own.
     HistoryEntry Entry { get; }
