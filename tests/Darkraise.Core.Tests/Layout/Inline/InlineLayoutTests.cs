@@ -99,7 +99,7 @@ public sealed class InlineLayoutTests
     public void An_ellipsis_follows_what_leaves_it_room(string style, string content, string shown)
     {
         (_, DocumentLayout layout) = WebUnitLayout.Load(
-            $"<style>i {{ display: inline-block }}</style><body style='margin:0'><div style='{style}'>{content}</div>"
+            $"<!doctype html><style>i {{ display: inline-block }}</style><body style='margin:0'><div style='{style}'>{content}</div>"
         );
         IEnumerable<TextRunItem> runs = layout.Paint().Items.OfType<TextRunItem>().Where(run => run.LineTop < 16);
         Assert.Equal(
@@ -697,7 +697,7 @@ public sealed class InlineLayoutTests
 
     private static (HtmlDocument Document, DocumentLayout Layout) LoadLines(string style, string content) =>
         WebUnitLayout.Load(
-            "<style>body, p, fieldset { margin: 0 } p, legend, summary { padding: 0; text-indent: 0; list-style: none } "
+            "<!doctype html><style>body, p, fieldset { margin: 0 } p, legend, summary { padding: 0; text-indent: 0; list-style: none } "
                 + $"fieldset {{ border: 0; padding: 0 }}</style><div id=d style='font:8px/20px WebBox;{style}'>{content}</div>"
         );
 

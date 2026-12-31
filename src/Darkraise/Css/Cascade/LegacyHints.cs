@@ -248,13 +248,22 @@ internal static class LegacyHints
             css += "border-collapse: collapse;";
         if (FrameSides(Lower(read(element, "frame"))) is { } sides)
             return css
-                + (border is null ? "border-width: 1px;" : "")
+                + (border is null || FrameComesLast(element) ? "border-width: 1px;" : "")
                 + $"border-style: {Style(sides[0])} {Style(sides[1])} {Style(sides[2])} {Style(sides[3])};";
         if (border is null && colour is null)
             return rules is null ? css : css + "border-style: hidden;";
         return css + (colour is null ? "border-style: outset;" : "border-style: solid;");
 
         static string Style(char side) => side == '1' ? "solid" : "hidden";
+    }
+
+    // Of two attributes that give one property, the later in the tag counts in Chrome.
+    private static bool FrameComesLast(HtmlElement table)
+    {
+        foreach (HtmlAttribute attribute in table.Attributes)
+            if (attribute.Name is "frame" or "border")
+                return attribute.Name == "border";
+        return false;
     }
 
     // The sides a frame has a line on, from the top clockwise.

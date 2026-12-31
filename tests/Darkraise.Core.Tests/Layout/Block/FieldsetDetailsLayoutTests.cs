@@ -7,7 +7,7 @@ namespace Darkraise.Tests.Layout.Block;
 [Trait("Category", "Webview")]
 public sealed class FieldsetDetailsLayoutTests
 {
-    private const string Sheet = "<style>*{font-size:16px;line-height:20px} body{margin:0}</style>";
+    private const string Sheet = "<!doctype html><style>*{font-size:16px;line-height:20px} body{margin:0}</style>";
 
     // A fieldset's first legend sits in its block-start border, shrink-to-fit: the border is centred on it when the
     // legend is taller, and it is centred in the border otherwise; the legend's top margin is dropped.

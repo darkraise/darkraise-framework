@@ -309,7 +309,7 @@ public sealed class PaintedContentTests
     public void A_file_input_clips_its_button_at_its_padding_box()
     {
         (_, DisplayList list) = Paint.Load(
-            "<style>body { margin: 0 } input { display: block; margin: 0; border: 4px solid green; padding: 10px; width: 100px; "
+            "<!doctype html><style>body { margin: 0 } input { display: block; margin: 0; border: 4px solid green; padding: 10px; width: 100px; "
                 + "font-size: 14px } ::file-selector-button { margin: -20px 0 0 -20px; border: 0; width: 300px }</style>"
                 + "<input type=file>"
         );

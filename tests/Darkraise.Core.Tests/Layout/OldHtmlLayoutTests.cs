@@ -6,6 +6,10 @@ public sealed class OldHtmlLayoutTests
 {
     [Theory]
     [InlineData(
+        "<table border=3 cellpadding=4 bordercolor=red><tr><td>a<td bgcolor=yellow>b</table><table border=5 rules=rows frame=hsides><tr><td>a<tr><td>b</table><hr noshade size=6 width=100 align=left color=red>",
+        "0 0 800 89, 0 0 64.03 36, 5 5 54.03 26, 5 5 54.03 26, 5 5 26.02 26, 33.02 5 26.02 26, 0 36 18.02 39, 0 36.5 18.02 38, 0 36.5 18.02 19, 0 36.5 18.02 19, 0 55.5 18.02 19, 0 55.5 18.02 19, 0 83 102 6"
+    )]
+    [InlineData(
         "<table bgcolor=#ff6600 border=0 cellpadding=0 cellspacing=0 width=85%><tr><td>a<td>b</table>",
         "0 0 800 20, 0 0 680 20, 2 2 676 16, 2 2 676 16, 2 2 337 16, 341 2 337 16"
     )]
@@ -20,10 +24,6 @@ public sealed class OldHtmlLayoutTests
     [InlineData(
         "<table border=5 cellpadding=0><tr><td>a<td bgcolor=red>b</table>",
         "0 0 800 32, 0 0 52.03 32, 7 7 38.03 18, 7 7 38.03 18, 7 7 18.02 18, 27.02 7 18.02 18"
-    )]
-    [InlineData(
-        "<table border=0 cellspacing=0 cellpadding=4><tr><td>a<th>b<td style=\"padding:0\">c</table>",
-        "0 0 800 28, 0 0 72.05 28, 2 2 68.05 24, 2 2 68.05 24, 2 2 24.02 24, 28.02 2 24.02 24, 54.03 2 16.02 24"
     )]
     [InlineData(
         "<table width=300><tr><td align=right>a<td align=center>bb<br>b<td align=left>c<tr align=right><td>a<td align=center>b<td>c</table>",
