@@ -272,7 +272,15 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // Geometry.
     internal float X { get; set; }
 
-    internal float Y { get; set; }
+    internal float Y
+    {
+        get;
+        set
+        {
+            field = value;
+            ShiftY = 0;
+        }
+    }
 
     internal float Width { get; set; }
 
@@ -371,11 +379,11 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // The size it had then, which its container may give it after laying it out.
     internal (float Width, float Height, float? DefiniteHeight) SettledSize { get; set; }
 
-    // How far down Positioning moved the box from where its container's layout put it.
+    // How far down Positioning moved the box from where its container's layout put it, which ends any move before it (Y).
     internal float ShiftY { get; set; }
 
     // Where the layout of this box put one in it.
-    internal float FlowY(LayoutBox child) => IsSettled ? child.Y - child.ShiftY : child.Y;
+    internal static float FlowY(LayoutBox child) => child.Y - child.ShiftY;
 
     // Inline, text and line-break boxes: one rectangle per line they appear on (border boxes; content areas for text).
     internal List<LayoutRect>? Fragments { get; set; }

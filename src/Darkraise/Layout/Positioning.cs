@@ -207,7 +207,6 @@ internal static class Positioning
         // What no layout ever placed, as in a row that holds no cell, may have been moved for the last one.
         if (box is { LaidOutPass: < 0, Kind: BoxKind.Block or BoxKind.Atomic, Part: TablePart.None or TablePart.Table })
             (box.X, box.Y) = (0, 0);
-        box.ShiftY = (moved is null || !moved.ContainsKey(box) ? 0 : box.ShiftY) + dy;
         if (dx == 0 && dy == 0)
             return;
         if (moved is not null)
@@ -220,8 +219,10 @@ internal static class Positioning
         }
         if (box.Kind is BoxKind.Block or BoxKind.Atomic)
         {
+            float shift = box.ShiftY + dy;
             box.X += dx;
             box.Y += dy;
+            box.ShiftY = shift;
             return;
         }
         if (box.Fragments is { } fragments)

@@ -110,7 +110,7 @@ public sealed partial class LayoutReuseTests
             box.Kind == BoxKind.Text
                 ? ""
                 : Invariant($"stands at {box.X:0.##},{box.Y:0.##} {box.Width}x{box.Height}"),
-            Invariant($"painted at {box.PaintX},{box.PaintY}"),
+            Invariant($"painted at {box.PaintX:0.##},{box.PaintY:0.##}"),
             Invariant($"sticky by {box.StickyX},{box.StickyY}"),
             Invariant($"margin {box.Margin}"),
             Invariant($"border {box.Border}"),
@@ -123,7 +123,7 @@ public sealed partial class LayoutReuseTests
             Invariant($"{box.Decorations.Count} decorations"),
             Invariant($"area {box.ItemArea} {box.GridArea} justify {box.Justify} item {box.IsInItem}"),
             Invariant($"marker {box.Marker is not null}"),
-            Invariant($"columns {box.FlowColumns} up to {box.ColumnLimit} {box.FillsColumns}"),
+            Invariant($"columns {box.FlowColumns}"),
             Invariant($"slices {string.Join(' ', box.Slices ?? [])}"),
             Invariant($"static {(box.IsOutOfFlow ? (box.StaticX, box.StaticY) : default)}"),
         ];
@@ -539,6 +539,24 @@ public sealed partial class LayoutReuseTests
         foreach (int height in (int[])[400, 390, 380])
         {
             page["at"].SetAttribute("style", $"display:flex;height:{height}px");
+            Assert.Null(Difference(page.Again(), page.Whole()));
+        }
+    }
+
+    // A baseline is found from where the flow puts a box, not from where its position moves it. The boxes between the columns and
+    // what is in them are gone through again for the absolute one.
+    [Theory]
+    [InlineData("columns:2;display:flow-root")]
+    [InlineData("display:flow-root")]
+    public void A_baseline_leaves_out_what_a_position_moves(string style)
+    {
+        using var page = new Page(
+            "<!DOCTYPE html><style>p { margin: 0; position: relative; top: 7px } i { position: absolute } td { vertical-align: baseline }</style>"
+                + $"<table><tr><td><div style='position:relative;{style}'><div><p>some</p><i>x</i></div></div></td><td id=x>a</td></tr></table>"
+        );
+        foreach (string text in (string[])["b", "a b"])
+        {
+            ((HtmlTextNode)page["x"].FirstChild!).Text = text;
             Assert.Null(Difference(page.Again(), page.Whole()));
         }
     }

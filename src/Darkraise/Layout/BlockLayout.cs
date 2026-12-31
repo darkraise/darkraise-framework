@@ -983,7 +983,7 @@ internal static class BlockLayout
                 if (line.Block is { } block)
                 {
                     if (FirstBaseline(block, context) is { } inside)
-                        return box.FlowY(block) + inside;
+                        return LayoutBox.FlowY(block) + inside;
                 }
                 else if (line.Height > 0)
                     return line.Baseline;
@@ -991,7 +991,7 @@ internal static class BlockLayout
         }
         foreach (LayoutBox child in box.Children)
             if (child.IsBlockLevel && !ReferenceEquals(child, box.Legend) && FirstBaseline(child, context) is { } baseline)
-                return box.FlowY(child) + baseline;
+                return LayoutBox.FlowY(child) + baseline;
         return null;
     }
 
@@ -1013,7 +1013,7 @@ internal static class BlockLayout
             for (int i = box.Lines.Count - 1; i >= 0; i--)
                 if (box.Lines[i].Block is { } block)
                 {
-                    if (LastBaselineOf(block, box, context) is { } inside)
+                    if (LastBaselineOf(block, context) is { } inside)
                         return inside;
                 }
                 else if (box.Lines[i].Height > 0 || box.Lines[i].Fragments.Count > 0)
@@ -1023,17 +1023,17 @@ internal static class BlockLayout
         for (int i = box.Children.Count - 1; i >= 0; i--)
         {
             LayoutBox child = box.Children[i];
-            if (child.IsBlockLevel && LastBaselineOf(child, box, context) is { } baseline)
+            if (child.IsBlockLevel && LastBaselineOf(child, context) is { } baseline)
                 return baseline;
         }
         return null;
     }
 
     // What a block in the box gives it.
-    private static float? LastBaselineOf(LayoutBox block, LayoutBox holder, LayoutContext context) =>
+    private static float? LastBaselineOf(LayoutBox block, LayoutContext context) =>
         block.Part == TablePart.Table || block.HidesContent ? null
-        : block.IsScrollContainer && !block.HasItems ? holder.FlowY(block) + block.Height + block.Margin.Bottom
-        : LastBaseline(block, context) is { } baseline ? holder.FlowY(block) + baseline
+        : block.IsScrollContainer && !block.HasItems ? LayoutBox.FlowY(block) + block.Height + block.Margin.Bottom
+        : LastBaseline(block, context) is { } baseline ? LayoutBox.FlowY(block) + baseline
         : null;
 
     // The content width a box has at its max-content contribution.
