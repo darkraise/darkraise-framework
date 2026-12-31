@@ -143,3 +143,9 @@ network? Now it may, as in browsers without private network access. The other wa
 79. `WebPage.Leaving.cs`, `MayLeave`: the answer is kept only after the box closes, and without an act not at all. Whether a page
     can ask again while the box is open (it runs the window's messages) is not shown yet. Nobody is asked while a box is open: a
     second way out is refused. A test asks again from within `ManualWebHost.ConfirmLeave`.
+80. **High.** `ScriptEngine.cs`, `ErrorOf`, with `JsProxy.Class` (since 0f47469fc4): `Class` throws for a revoked proxy, and
+    `RunMicrotasks` calls `ErrorOf` outside any task, so `Promise.reject` of a revoked proxy may end the whole browser.
+    Describing an error never throws and runs no script: a proxy gets a fixed text, and `DataString` does not look into one. Tests throw
+    a revoked proxy, and one with traps, and reject promises with both.
+81. `Realm.Json.cs`: the names that `JSON.stringify` takes from a replacer list are kept without being counted. A proxy with a huge
+    `length` gives new ones without end, until the time of the task is over. Each kept name is counted, as in `for…in`.
