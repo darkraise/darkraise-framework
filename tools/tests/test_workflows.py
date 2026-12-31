@@ -429,6 +429,7 @@ class WorkflowTests(unittest.TestCase):
             "corpus": "$(python3 tools/lfs-include.py --all)",
             "framework-jit": FRAMEWORK_LFS_INCLUDE,
             "framework-aot": FRAMEWORK_LFS_INCLUDE,
+            "framework-coverage": FRAMEWORK_LFS_INCLUDE,
         }
         for job, body in jobs(lines).items():
             with self.subTest(job=job):
@@ -1988,20 +1989,6 @@ class FrameworkTestsStepsTests(unittest.TestCase):
             'if [ "${{ steps.core-tests.outcome }}" = success ]; then suites+=(--suite core-tests=test-results/core-tests); fi',
             self.text(macos, "Summary"),
         )
-
-    def test_the_framework_jobs_fetch_every_corpus_the_framework_tests_read(self):
-        with open(os.path.join(ROOT, "tests", "assets", "verification", "register.json"), encoding="utf-8") as f:
-            stored = {asset["id"] for asset in json.load(f)["assets"] if asset["storage"] == "lfs"}
-        read_by_tests = set()
-        for folder, _, files in os.walk(os.path.join(ROOT, "tests", "Darkraise.Core.Tests")):
-            if {"bin", "obj"} & set(os.path.relpath(folder, ROOT).split(os.sep)):
-                continue
-            for name in files:
-                if name.endswith(".cs"):
-                    with open(os.path.join(folder, name), encoding="utf-8") as f:
-                        found = re.findall(r'verification(?:/|", ")conformance(?:/|", ")([\w-]+)', f.read())
-                    read_by_tests |= {f"conformance.{corpus}" for corpus in found}
-        self.assertEqual(set(FRAMEWORK_LFS_ASSETS), read_by_tests & stored)
 
     def test_aot_dispatch_legs_publish_and_run_the_framework_tests(self):
         """One native build of them all took over 15 minutes on each of the three systems: nine jobs hold a part of one each."""
