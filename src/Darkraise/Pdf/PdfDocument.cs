@@ -17,7 +17,7 @@ namespace Darkraise.Pdf;
 public sealed class PdfDocument : IDisposable
 {
     private readonly PdfFile _file;
-    private readonly Lazy<IReadOnlyList<PdfPage>> _pages;
+    private readonly SharedValue<IReadOnlyList<PdfPage>> _pages = new();
     private IReadOnlyList<PdfOutlineItem>? _outline;
     private DestinationReader? _destinations;
     private IReadOnlyList<PdfAttachment>? _attachments;
@@ -26,7 +26,6 @@ public sealed class PdfDocument : IDisposable
     internal PdfDocument(PdfFile file)
     {
         _file = file;
-        _pages = new Lazy<IReadOnlyList<PdfPage>>(ReadPages);
         Version = GetVersion(file);
     }
 
@@ -48,7 +47,7 @@ public sealed class PdfDocument : IDisposable
     /// <summary>The pages, which are looked up at the first use.</summary>
     /// <exception cref="ImageLimitExceededException">There are more pages or objects than the limits allow.</exception>
     /// <exception cref="MalformedFileException">The page tree is too deep.</exception>
-    public IReadOnlyList<PdfPage> Pages => _pages.Value;
+    public IReadOnlyList<PdfPage> Pages => _pages.Get(ReadPages, PdfFile.Stopping);
 
     internal PdfFile File => _file;
 
@@ -106,15 +105,21 @@ public sealed class PdfDocument : IDisposable
     /// <param name="cancellationToken">Stops the search.</param>
     /// <exception cref="ImageLimitExceededException">There are more objects than the limits allow.</exception>
     /// <exception cref="OperationCanceledException">The search was stopped.</exception>
-    public IReadOnlyList<PdfOutlineItem> GetOutline(CancellationToken cancellationToken = default) =>
-        _outline ??= OutlineReader.Read(this, cancellationToken);
+    public IReadOnlyList<PdfOutlineItem> GetOutline(CancellationToken cancellationToken = default)
+    {
+        using PdfFile.Stop stop = PdfFile.StopWith(cancellationToken);
+        return _outline ??= OutlineReader.Read(this, cancellationToken);
+    }
 
     /// <summary>Lists the files the document carries with it, in its own order. They are kept for the next call.</summary>
     /// <param name="cancellationToken">Stops the search.</param>
     /// <exception cref="ImageLimitExceededException">There are more objects than the limits allow.</exception>
     /// <exception cref="OperationCanceledException">The search was stopped.</exception>
-    public IReadOnlyList<PdfAttachment> GetAttachments(CancellationToken cancellationToken = default) =>
-        _attachments ??= PdfAttachment.ReadAll(_file, cancellationToken);
+    public IReadOnlyList<PdfAttachment> GetAttachments(CancellationToken cancellationToken = default)
+    {
+        using PdfFile.Stop stop = PdfFile.StopWith(cancellationToken);
+        return _attachments ??= PdfAttachment.ReadAll(_file, cancellationToken);
+    }
 
     /// <summary>Reads the document's form. It is kept for the next call.</summary>
     /// <param name="cancellationToken">Stops the reading.</param>
@@ -122,8 +127,11 @@ public sealed class PdfDocument : IDisposable
     /// <exception cref="ImageLimitExceededException">There are more objects than the limits allow.</exception>
     /// <exception cref="MalformedFileException">The fields lie too deep in each other.</exception>
     /// <exception cref="OperationCanceledException">The reading was stopped.</exception>
-    public PdfForm? GetForm(CancellationToken cancellationToken = default) =>
-        (_form ??= new StrongBox<PdfForm?>(FormReader.Read(this, cancellationToken))).Value;
+    public PdfForm? GetForm(CancellationToken cancellationToken = default)
+    {
+        using PdfFile.Stop stop = PdfFile.StopWith(cancellationToken);
+        return (_form ??= new StrongBox<PdfForm?>(FormReader.Read(this, cancellationToken))).Value;
+    }
 
     /// <summary>Lists the signatures of the document, and its time stamps, in the order of its form.</summary>
     /// <param name="cancellationToken">Stops the reading.</param>

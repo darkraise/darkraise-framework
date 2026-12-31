@@ -19,12 +19,16 @@ internal sealed class PdfFile : IDisposable
     [ThreadStatic]
     private static bool s_isUnpacking;
 
+    // What stops the search that a reference may start, wherever it is followed.
+    [ThreadStatic]
+    private static CancellationToken s_stopping;
+
     private readonly IByteSource _source;
     private readonly long _origin;
     private readonly ConcurrentDictionary<int, PdfObject> _objects = new();
     private readonly ConcurrentDictionary<int, ObjectStream?> _objectStreams = new();
     private readonly ConcurrentDictionary<int, bool> _missed = new();
-    private readonly Lazy<CrossReferences> _searched;
+    private readonly SharedValue<CrossReferences> _searched = new();
     private CrossReferences _places = new();
 
     private PdfFile(IByteSource source, PdfLimits limits, long origin, string version)
@@ -36,8 +40,10 @@ internal sealed class PdfFile : IDisposable
         Colors = new Color.ColorSpaces(this);
         HeaderVersion = version;
         Structure = new PdfWork(checked(limits.MaxStructureBytes + (4 * source.Length)), "objects");
-        _searched = new Lazy<CrossReferences>(Search);
     }
+
+    /// <summary>The token of what this thread is doing.</summary>
+    internal static CancellationToken Stopping => s_stopping;
 
     internal PdfLimits Limits { get; }
 
@@ -97,6 +103,20 @@ internal sealed class PdfFile : IDisposable
     }
 
     public void Dispose() => _source.Dispose();
+
+    /// <summary>Lets a token stop what this thread reads of any file, until the result is disposed.</summary>
+    internal static Stop StopWith(CancellationToken cancellationToken)
+    {
+        var stop = new Stop(s_stopping);
+        s_stopping = cancellationToken;
+        return stop;
+    }
+
+    /// <summary>Goes back to the token there was before.</summary>
+    internal readonly struct Stop(CancellationToken before) : IDisposable
+    {
+        public void Dispose() => s_stopping = before;
+    }
 
     /// <summary>The file as it was when it ended earlier; null when it was none that ends there.</summary>
     internal PdfFile? OpenRevision(long length, CancellationToken cancellationToken)
@@ -258,7 +278,7 @@ internal sealed class PdfFile : IDisposable
     private CrossReferences Search()
     {
         using var search = new ObjectSearch(_source, this, _origin);
-        CrossReferences found = search.Find(CancellationToken.None);
+        CrossReferences found = search.Find(s_stopping);
         IsRepaired = true;
         return found;
     }
@@ -286,11 +306,8 @@ internal sealed class PdfFile : IDisposable
         {
             if (TryRead(entry, number, mayUseObjectStreams) is { } value)
                 return value;
-            if (!IsRepaired || _searched.IsValueCreated)
-            {
-                if (_searched.Value.Entries.TryGetValue(number, out PdfEntry other) && other != entry)
-                    return TryRead(other, number, mayUseObjectStreams);
-            }
+            if (!IsRebuilt && _searched.Get(Search, s_stopping).Entries.TryGetValue(number, out PdfEntry other) && other != entry)
+                return TryRead(other, number, mayUseObjectStreams);
         }
 
         return null;

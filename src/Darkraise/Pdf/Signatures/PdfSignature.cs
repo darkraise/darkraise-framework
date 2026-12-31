@@ -67,8 +67,11 @@ public sealed class PdfSignature
     /// <returns>What was found. A damaged signature is a part of it, and no failure.</returns>
     /// <exception cref="IOException">The file cannot be read.</exception>
     /// <exception cref="OperationCanceledException">The check was stopped.</exception>
-    public PdfSignatureReport Check(PdfSignatureCheck? check = null, CancellationToken cancellationToken = default) =>
-        new SignatureChecker(_document, this, check ?? new PdfSignatureCheck(), cancellationToken).Check();
+    public PdfSignatureReport Check(PdfSignatureCheck? check = null, CancellationToken cancellationToken = default)
+    {
+        using PdfFile.Stop stop = PdfFile.StopWith(cancellationToken);
+        return new SignatureChecker(_document, this, check ?? new PdfSignatureCheck(), cancellationToken).Check();
+    }
 
     internal static IReadOnlyList<PdfSignature> Read(PdfDocument document, CancellationToken cancellationToken)
     {

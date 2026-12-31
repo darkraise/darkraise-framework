@@ -76,7 +76,11 @@ public sealed class PdfPage
     /// <exception cref="ImageLimitExceededException">The page's content or its fonts take more than the limits allow.</exception>
     /// <exception cref="MalformedFileException">The page's content nests values too deep.</exception>
     /// <exception cref="OperationCanceledException">The reading was stopped.</exception>
-    public PdfPageText GetText(CancellationToken cancellationToken = default) => PdfPageText.Read(this, _file, cancellationToken);
+    public PdfPageText GetText(CancellationToken cancellationToken = default)
+    {
+        using PdfFile.Stop stop = PdfFile.StopWith(cancellationToken);
+        return PdfPageText.Read(this, _file, cancellationToken);
+    }
 
     /// <summary>
     /// Lists the notes, marks and links of the page, which are not kept, in the order they are drawn in. The fields of a form
@@ -85,8 +89,11 @@ public sealed class PdfPage
     /// <param name="cancellationToken">Stops the reading.</param>
     /// <exception cref="ImageLimitExceededException">There is more than the limits allow.</exception>
     /// <exception cref="OperationCanceledException">The reading was stopped.</exception>
-    public IReadOnlyList<PdfAnnotation> GetAnnotations(CancellationToken cancellationToken = default) =>
-        AnnotationReader.Read(this, cancellationToken);
+    public IReadOnlyList<PdfAnnotation> GetAnnotations(CancellationToken cancellationToken = default)
+    {
+        using PdfFile.Stop stop = PdfFile.StopWith(cancellationToken);
+        return AnnotationReader.Read(this, cancellationToken);
+    }
 
     /// <summary>Draws the page as a picture of its own.</summary>
     /// <param name="options">How large, and what of it; null for <see cref="PdfRenderOptions.Default"/>.</param>
@@ -135,6 +142,7 @@ public sealed class PdfPage
         {
             // The parts of a page are drawn one by one, so what the canvas does to a whole is done to a group.
             bool isWhole = !canvas.IsPlain;
+        using PdfFile.Stop stop = PdfFile.StopWith(cancellationToken);
             canvas.Matrix = Matrix3x2D.Identity;
             if (isWhole)
                 canvas.BeginGroup();
