@@ -32,6 +32,10 @@ internal sealed class Heap(Realm realm)
     [ThreadStatic]
     private static Heap? t_current;
 
+    // What counts for a script that this thread reads apart from any engine; no task runs meanwhile.
+    [ThreadStatic]
+    private static ReadingMeter? t_reading;
+
     private readonly long _measureEvery = Math.Max(realm.Limits.MaxLiveBytes / 8, 1);
     private readonly long _maxTaskBytes = realm.Limits.MaxTaskAllocation;
     private long _taskBytes;
@@ -54,11 +58,33 @@ internal sealed class Heap(Realm realm)
 
     public static void Leave(Heap? outer) => t_current = outer;
 
+    // Starts the reading of a script on a thread that runs no task; LeaveReading takes back what it returns.
+    public static ReadingMeter? EnterReading(ReadingMeter meter)
+    {
+        ReadingMeter? outer = t_reading;
+        t_reading = meter;
+        return outer;
+    }
+
+    public static void LeaveReading(ReadingMeter? outer) => t_reading = outer;
+
     // Counts bytes about to be allocated; a task past its cap ends here. Outside a task nothing is counted.
-    public static void Allocate(long bytes) => t_current?.Count(bytes);
+    public static void Allocate(long bytes)
+    {
+        if (t_current is { } heap)
+            heap.Count(bytes);
+        else
+            t_reading?.Count(bytes);
+    }
 
     // Counts steps of a loop over an object's own data against the running task's time.
-    public static void Step(int count = 1) => t_current?.Interpreter.Step(count);
+    public static void Step(int count = 1)
+    {
+        if (t_current is { } heap)
+            heap.Interpreter.Step(count);
+        else
+            t_reading?.Step(count);
+    }
 
     // An operation that reads a whole string takes a step for every 256 characters.
     public static void StepText(int length)
@@ -130,7 +156,7 @@ internal sealed class Heap(Realm realm)
         return tracer.Run(cap);
     }
 
-    private static string Megabytes(long bytes) => bytes % (1024 * 1024) == 0 ? $"{bytes / (1024 * 1024)} MiB" : $"{bytes} bytes";
+    public static string Megabytes(long bytes) => bytes % (1024 * 1024) == 0 ? $"{bytes / (1024 * 1024)} MiB" : $"{bytes} bytes";
 }
 
 /// <summary>

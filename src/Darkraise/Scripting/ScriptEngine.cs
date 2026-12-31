@@ -100,13 +100,25 @@ public sealed class ScriptEngine
             },
             origin
         );
-        if (program is null)
-            return new ScriptResult(JsValue.Undefined, error);
-        return RunTask(() =>
+        return program is null ? new ScriptResult(JsValue.Undefined, error) : RunScript(program, script);
+    }
+
+    private ScriptResult RunScript(ProgramCode program, ScriptSource script) =>
+        RunTask(() =>
         {
             _realm.DeclareGlobals(program, new SourcePosition(script, 0));
             return _realm.Interpreter.RunProgram(program.Code);
         });
+
+    // Runs a script that was read apart, which ends in what EvaluateScript gives for its text.
+    internal ScriptResult Run(ScriptCode code)
+    {
+        if (StoppedBy is not null)
+            return new ScriptResult(JsValue.Undefined, StoppedBy);
+        if (code.Program is not { } program)
+            return new ScriptResult(JsValue.Undefined, code.Error);
+        _realm.Heap.Grow(code.Bytes);
+        return RunScript(program, code.Source);
     }
 
     // Runs a module that imports nothing: strict, in a scope of its own, `this` undefined, with import.meta's url. The
