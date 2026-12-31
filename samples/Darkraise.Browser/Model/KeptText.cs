@@ -26,12 +26,15 @@ internal static class KeptText
     public static string? WebAddress(string address)
     {
         WebOrigin origin = WebOrigin.Of(address);
-        if (origin.IsOpaque || !address.StartsWith(origin.Scheme + "://", StringComparison.OrdinalIgnoreCase))
+        if (origin.IsOpaque || !address.StartsWith(origin.Scheme + ":", StringComparison.OrdinalIgnoreCase))
             return null;
-        int start = origin.Scheme.Length + 3;
-        int length = address.AsSpan(start).IndexOfAny("/?#\\");
-        int at = address.AsSpan(start, length < 0 ? address.Length - start : length).LastIndexOf('@');
-        return at < 0 ? address : address.Remove(start, at + 1);
+        // Any number of slashes of either kind, and breaks between them, lead to the host.
+        address = string.Concat(address.Split('\t', '\r', '\n'));
+        string scheme = address[..(origin.Scheme.Length + 1)];
+        ReadOnlySpan<char> rest = address.AsSpan(scheme.Length).TrimStart("/\\");
+        int length = rest.IndexOfAny("/?#\\");
+        int at = (length < 0 ? rest : rest[..length]).LastIndexOf('@');
+        return $"{scheme}//{rest[(at + 1)..]}";
     }
 
     /// <summary>Gets whether two addresses stand for the same page or file.</summary>
