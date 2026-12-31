@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using Darkraise.Audio;
+using Darkraise.Audio.Encoders;
 using Darkraise.Audio.Vorbis;
 using Darkraise.Imaging;
 using Darkraise.IO;
@@ -221,6 +222,58 @@ public sealed class MediaAudioTests
         Assert.Equal(10, stream.Read(samples.AsSpan(0, 10)));
     }
 
+    [Theory]
+    [InlineData("flac")]
+    [InlineData("vorbis.ogg")]
+    [InlineData("opus.ogg")]
+    [InlineData("opus.mka")]
+    [InlineData("opus.mp4")]
+    [InlineData("opus.ts")]
+    public void Reading_goes_on_at_the_position_behind_a_seek_that_was_cancelled(string kind)
+    {
+        const int Often = 48_000;
+        // A sweep sounds nowhere as it does elsewhere.
+        float[] sweep = new float[15 * Often],
+            read = new float[Often / 10];
+        for (int i = 0; i < sweep.Length; i++)
+            sweep[i] = 0.4f * (float)Math.Sin(Math.Tau * (200 + 40.0 * i / Often) * i / Often);
+        byte[] file = Encode(new AudioClip(sweep, 1, Often), kind);
+        AudioDecoderRegistry decoders = AudioDecoderRegistry.CreateDefault();
+        using AudioStream whole = decoders.Open(ByteSource.FromMemory(file), Path.GetExtension(kind));
+        float[] all = ReadAll(whole);
+        int cancelled = 0;
+        for (int reads = 1; reads <= 30; reads++)
+        {
+            foreach ((int from, int to) in ((int, int)[])[(0, 12 * Often), (9 * Often, 2000)])
+            {
+                using var cancellation = new CancellationTokenSource();
+                using var source = new CountingSource(file);
+                using AudioStream stream = decoders.Open(source, Path.GetExtension(kind));
+                stream.Seek(from);
+                stream.Read(read);
+                long position = stream.Position;
+                source.CancelAfter(reads, cancellation);
+                try
+                {
+                    stream.Seek(to, cancellation.Token);
+                    position = to;
+                }
+                catch (OperationCanceledException)
+                {
+                    cancelled++;
+                }
+
+                Assert.Equal(position, stream.Position);
+                Assert.Equal(read.Length, stream.Read(read));
+                Assert.Equal(position + read.Length, stream.Position);
+                for (int i = 0; i < read.Length; i++)
+                    Assert.Equal(all[position + i], read[i], 1e-4f);
+            }
+        }
+
+        Assert.True(cancelled > 0, "No seek was cancelled.");
+    }
+
     [Fact]
     public void Packets_larger_than_the_limit_of_sound_are_refused()
     {
@@ -340,5 +393,50 @@ public sealed class MediaAudioTests
         return new AudioClip(samples, channels, Rate);
     }
 
+    private static byte[] Encode(AudioClip clip, string kind)
+    {
+        using var output = new MemoryStream();
+        (MediaFormat? format, AudioEncoderOptions options) = kind switch
+        {
+            "flac" => ((MediaFormat?)null, (AudioEncoderOptions)new FlacEncoderOptions()),
+            "vorbis.ogg" => (MediaFormat.Ogg, new VorbisEncoderOptions()),
+            "opus.ogg" => (MediaFormat.Ogg, new OpusEncoderOptions()),
+            "opus.mka" => (MediaFormat.Matroska, new OpusEncoderOptions()),
+            "opus.mp4" => (MediaFormat.Mp4, new OpusEncoderOptions()),
+            _ => (MediaFormat.MpegTs, new OpusEncoderOptions()),
+        };
+        using (var writer = AudioFileWriter.Create(output, format, options, clip.SampleRate, clip.Channels))
+        {
+            writer.Write(clip.Samples);
+            writer.Finish();
+        }
+
+        return output.ToArray();
+    }
+
     private static AudioStream Open(byte[] file) => AudioDecoderRegistry.CreateDefault().Open(ByteSource.FromMemory(file), null);
+
+    private sealed class CountingSource(byte[] file) : IByteSource
+    {
+        private CancellationTokenSource? _cancellation;
+        private int _left;
+
+        public long Length => file.Length;
+
+        public void CancelAfter(int reads, CancellationTokenSource cancellation) =>
+            (_left, _cancellation) = (reads, cancellation);
+
+        public int ReadAt(long offset, Span<byte> destination)
+        {
+            if (--_left == 0)
+                _cancellation?.Cancel();
+            if (offset >= file.Length)
+                return 0;
+            int count = (int)Math.Min(destination.Length, file.Length - offset);
+            file.AsSpan((int)offset, count).CopyTo(destination);
+            return count;
+        }
+
+        public void Dispose() { }
+    }
 }

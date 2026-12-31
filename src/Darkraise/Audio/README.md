@@ -36,7 +36,8 @@ default registry as a singleton; `With(...)` returns a registry with more decode
 - `Seek(frame)` moves to a frame; past the end of a stream of known length it moves to the end. The samples after a seek
   are bit for bit those a sequential read gives there, with three exceptions. Opus carries its past along, so its samples are
   nearly equal (within 3e-7 for music, 0.0035 for voices). The noise that high-efficiency AAC adds is another one. Matroska and WebM round times, so Vorbis in them can be up to half
-  a millisecond off its place.
+  a millisecond off its place, and `Info.FrameCount` a few frames more or less than reading from the start gives. A seek that
+  fails or is cancelled leaves `Position` as it was, and the next `Read` goes on from there.
 - Channels come in the order of WAVE files (left, right, centre, low, back, side), whatever order the format has.
 - A stream is read by one caller at a time. Malformed data, wherever it is met, throws a `FileFormatException`; a read or
   seek takes a `CancellationToken`.
@@ -231,7 +232,8 @@ Checked against mutagen and FFmpeg (`tests/assets/verification/conformance/audio
 - `Normalize(clip, targetLufs, ceilingDb = -1)`: gain to the target integrated loudness, then the limiter; the result
   says the loudness before and after and whether the limiter worked.
 - `Loudness.Measure(clip)`: integrated loudness of ITU-R BS.1770-4 (K weighting designed for the clip's rate, 400 ms
-  blocks, gates at -70 LUFS and -10 LU), the sample peak and the RMS level. A full-scale 1 kHz sine reads -3.0 LUFS.
+  blocks, gates at -70 LUFS and -10 LU), the sample peak and the RMS level. A full-scale 1 kHz sine reads -3.0 LUFS. Clips of 5 to
+  8 channels are weighed as 5.0, 5.1, 6.1 and 7.1: the channel for low effects does not count, the surround ones count 1.41 times.
 - `Spectrogram.Compute(clip, columns, rows)`: Hann-windowed FFTs, levels in dB of full scale on logarithmic bands from
   20 Hz to half the rate, plus the whole clip's average spectrum. `Darkraise.Win32UI.Controls.SpectrogramView` draws it.
 
@@ -263,7 +265,7 @@ Matroska for Opus, MP4 for AAC.
   96,000. The encoder is the framework's own. It shapes no noise
   in time, replaces none, and does not join channels at high frequencies, so below about 48,000 bits a second and channel others sound
   better. Whoever distributes an application that encodes AAC has to see to the patent licences, as with decoding.
-- **`VorbisEncoderOptions`** (`Darkraise.Audio.Vorbis`): `Quality` 0 to 1 keeps the noise equally far below what is heard, and the bit
+- **`VorbisEncoderOptions`** (`Darkraise.Audio.Vorbis`): `Quality`, which must be 0 to 1, keeps the noise equally far below what is heard, and the bit
   rate follows (about 110,000 bits a second for two channels at 0.5). `VorbisEncoder.Write` and `Encode` make an Ogg file of a clip.
 
 `AudioResampler` converts between sample rates, piece by piece: a windowed sine with 64 crossings on each side. What a lower rate
