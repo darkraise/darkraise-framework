@@ -567,6 +567,32 @@ public sealed class MediaTranscoderTests
     }
 
     [Theory]
+    [InlineData(MediaCodecs.SubRip)]
+    [InlineData(MediaCodecs.Mp3)]
+    public void Tracks_that_have_nothing_are_told(string codec)
+    {
+        using var joined = new MemoryStream();
+        using (MediaWriter writer = MediaWriter.Create(joined, MediaFormat.Matroska))
+        using (MediaReader video = MediaReader.Open(ByteSource.FromMemory(SourceFile.Create(5, 32, 32))))
+        {
+            writer.AddTrack(video.Tracks[0]);
+            writer.AddTrack(SampleTracks.Create(codec).Track);
+            foreach (MediaPacket packet in MediaRoundTripTests.ReadAll(video))
+                writer.Write(packet);
+            writer.Finish();
+        }
+
+        StreamPackage package = MediaTranscoder.WriteLadder(
+            ByteSource.FromMemory(joined.ToArray()),
+            _ => new MemoryStream(),
+            new LadderOptions([new VideoConversion(s_fast)])
+        );
+
+        Assert.Equal([MediaCodecs.Vp9], package.Renditions.Select(rendition => rendition.Track.Codec));
+        Assert.Equal([(0, codec)], package.LeftOut.Select(left => (left.Source, left.Track.Codec)));
+    }
+
+    [Theory]
     [InlineData("720 480 240", "720 480 240")]
     [InlineData("2160 1080 480", "1080 480")]
     [InlineData("1080 720 480", "720 480")]

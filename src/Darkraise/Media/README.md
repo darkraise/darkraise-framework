@@ -86,7 +86,9 @@ Console.WriteLine($"{package.HlsFile} {package.DashFile} {package.Duration}");  
 - A second overload of `Write` asks for a stream for each file, for one to put them into a store. The playlists come last.
 - WebVTT and SubRip become one WebVTT file for each track, without the places of the cues.
 - `LeftOut` has the tracks that were not taken: those that another source has too, and what players or the segments cannot take, such as VP8,
-  Vorbis and uncompressed sound.
+  Vorbis and uncompressed sound, and tracks without any packets.
+- A recording that was cut out of a longer one keeps its times in some files. The package begins at 0 all the same: with the first of the
+  video and the sound of all sources, and the others stay as far behind it as they are. An MP4 file in one piece says itself where it begins.
 - `CodecStrings.Of` gives the name by which players know the codec of a track (`avc1.64001F`), as `MediaSource.isTypeSupported` asks for it.
 
 What players make of it: Chrome plays MP3 only in transport streams, and cannot jump into H.264 whose groups of pictures are open. A player of
