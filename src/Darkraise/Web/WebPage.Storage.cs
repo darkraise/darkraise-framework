@@ -62,10 +62,11 @@ public sealed partial class WebPage
         if (!scripting.Dom.IsRunnable || !scripting.Dom.HearsStorage)
             return;
         long length = (long)(change.Key?.Length ?? 0) + (change.OldValue?.Length ?? 0) + (change.NewValue?.Length ?? 0);
+        string address = (source as PageScripting)?.Identity is { } identity ? identity.Address + identity.Hash : "";
+        length += address.Length;
         if (StorageHeld is var (count, text) && (count >= MaxStorageEvents || text + length > MaxStorageText))
             return;
         bool isSession = StorageKey != key;
-        string address = (source as PageScripting)?.Identity is { } identity ? identity.Address + identity.Hash : "";
         _storagePosted = (_storagePosted.Count + 1, _storagePosted.Text + length);
         _host.Post(() =>
         {

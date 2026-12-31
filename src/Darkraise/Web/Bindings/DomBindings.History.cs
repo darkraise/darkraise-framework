@@ -82,7 +82,7 @@ internal sealed partial class DomBindings
         {
             string text = Text(Realm, given);
             WebAddress? to = ReadAddress(text);
-            if (to is null || !IsOwn(to))
+            if (to is null || !IsOwn(to) || to.ToString().Length > FormSubmission.MaxAddressLength)
                 throw Error(
                     "SecurityError",
                     method,
@@ -206,6 +206,8 @@ internal sealed partial class DomBindings
     {
         if (hash == Hash)
             return true;
+        if (hash.Length > FormSubmission.MaxAddressLength)
+            return false;
         if (Realm.Interpreter.IsRunning && !MayMove())
             return false;
         string old = Href();

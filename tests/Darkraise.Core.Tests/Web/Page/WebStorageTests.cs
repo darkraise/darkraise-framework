@@ -132,6 +132,19 @@ public sealed class WebStorageTests
     }
 
     [Fact]
+    public void The_address_of_a_page_counts_with_each_change_it_tells_of()
+    {
+        _network.Html(Sites[1], "<script>n = 0; addEventListener('storage', () => n++)</script>");
+        using NetworkPage hears = _network.Open(Sites[1], _storage);
+        using NetworkPage writes = _network.Open(Sites[0], _storage);
+        writes.Run(
+            "history.replaceState(null, '', '#' + 'x'.repeat(2_000_000)); for (let i = 0; i < 100; i++) localStorage.a = i"
+        );
+        hears.Settle();
+        Assert.Equal("8", hears.Eval("n"));
+    }
+
+    [Fact]
     public void An_event_of_a_script_has_what_it_is_given()
     {
         using NetworkPage page = _network.Open(Sites[0], _storage);

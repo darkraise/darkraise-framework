@@ -38,6 +38,17 @@ public sealed class HistoryTests : IDisposable
     }
 
     [Fact]
+    public void An_address_has_a_limit_whoever_gives_it()
+    {
+        using Scripted.Page page = Open();
+        Assert.StartsWith("SecurityError:", page.Throws("history.pushState(1, '', '#' + 'x'.repeat(2 * 1024 * 1024))"));
+        Run(page, "location.hash = 'x'.repeat(2 * 1024 * 1024)");
+        Assert.Equal("0 1", page.Eval("[location.hash.length, history.length].join(' ')"));
+        Run(page, "location.hash = 'x'.repeat(1024 * 1024)");
+        Assert.Equal("1048577 2", page.Eval("[location.hash.length, history.length].join(' ')"));
+    }
+
+    [Fact]
     public void A_pushed_state_is_a_copy_and_gives_the_address_another_fragment_or_query()
     {
         using Scripted.Page page = Open();
