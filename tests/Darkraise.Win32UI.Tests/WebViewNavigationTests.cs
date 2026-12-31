@@ -307,6 +307,61 @@ public sealed class WebViewNavigationTests : IDisposable
     }
 
     [Fact]
+    public void A_file_that_the_page_made_goes_where_the_others_go()
+    {
+        Servers servers = Site()
+            .Html(
+                "/made",
+                "<title>Made</title><a id=l download='a.txt' href='data:text/plain,made' style='position:fixed'>save</a>"
+                    + "<button id=b style='position:fixed;top:200px'>b</button>"
+                    + "<script>document.getElementById('b').onclick = () => document.getElementById('l').click()</script>"
+            );
+        using var web = new WebViewHarness();
+        web.View.Network = servers;
+        web.View.RunsScripts = true;
+        Go(web, To("/made"));
+
+        web.Click("#l");
+        web.Settle();
+        Assert.Equal("a.txt", Assert.Single(web.Host.Downloads).SuggestedName);
+
+        var asked = new List<WebDownloadRequestedEventArgs>();
+        web.View.DownloadRequested += (_, e) => asked.Add(e);
+        web.Click("#l");
+        web.Settle();
+        web.Click("#b");
+        web.Settle();
+        Assert.Single(web.Host.Downloads);
+        Assert.Equal([(true, true), (true, false)], asked.Select(e => (e.IsMadeByPage, e.IsOfUser)));
+        Assert.Equal(("a.txt", "https://site.test/made"), (asked[0].SuggestedName, asked[0].Answer.Address));
+        using var text = new StreamReader(asked[0].Answer.Body);
+        Assert.Equal("made", text.ReadToEnd());
+        Assert.Equal(("Made", 1), (web.View.Title, web.View.History.Count));
+    }
+
+    [Fact]
+    public void A_view_that_is_not_seen_shows_no_message()
+    {
+        const string Ask =
+            "<title>x</title><script>alert('a'); const c = confirm('c'), p = prompt('p', 'q'); document.title = c + ' ' + p</script>";
+        using var web = new WebViewHarness();
+        web.Host.ConfirmAnswer = _ => true;
+        web.Host.PromptAnswer = (_, text) => text;
+        web.View.Network = Site().Html("/ask", Ask);
+        web.View.RunsScripts = true;
+        web.View.Visible = false;
+        Go(web, To("/ask"));
+        Assert.Equal("false null", web.View.Title);
+        Assert.Empty(web.Host.Alerts);
+        Assert.Empty(web.Host.Confirms);
+        Assert.Empty(web.Host.Prompts);
+
+        web.View.Visible = true;
+        Go(web, To("/ask"));
+        Assert.Equal(("true q", 1), (web.View.Title, web.Host.Alerts.Count));
+    }
+
+    [Fact]
     public void A_second_file_that_the_page_led_to_by_itself_leaves_the_page_too()
     {
         Servers servers = Site()

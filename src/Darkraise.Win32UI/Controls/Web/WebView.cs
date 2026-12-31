@@ -272,6 +272,13 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
     /// </summary>
     public string? HoveredLink { get; private set; }
 
+    /// <summary>
+    /// Gets or sets what gives the caption over a message, a question or a prompt of the page's script, asked for each of them; null
+    /// for "Message from the page". A host that shows more than one site names the page's there. A view that is not visible, itself
+    /// or what holds it, shows none of them: the script goes on as after a cancel.
+    /// </summary>
+    public Func<string>? MessageCaption { get; set; }
+
     /// <summary>Gets the selected text, with a line break between blocks; empty when nothing is selected.</summary>
     public string SelectedText => _page?.SelectedText ?? "";
 
@@ -289,7 +296,10 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
                 Pump,
                 text => ClipboardSetter(ForClipboard(text)),
                 () => (OwnerWindow ?? FindOwnerWindow())?.Handle ?? Handle
-            );
+            )
+            {
+                Caption = () => MessageCaption?.Invoke() ?? WebViewHost.DefaultCaption,
+            };
         set => _host = value;
     }
 
@@ -769,7 +779,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
                 RunsScripts = _runsScripts,
                 RunsAnimations = _runsAnimations,
             },
-            Host
+            new ShownPageHost(this, Host)
         );
         _page.SetViewport(width, height, DeviceScale);
         if (_zoom != 1)

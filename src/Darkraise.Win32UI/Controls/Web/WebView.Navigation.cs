@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Darkraise.Web;
 using Darkraise.Web.Networking;
 using Darkraise.Win32UI.Theming;
@@ -14,6 +15,9 @@ public sealed partial class WebView
     private bool _isNavigated;
     private bool _isNavigating;
 
+    // A page leads where the view is going right now, and not its host.
+    private bool _isLedByPage;
+
     // The load under way is that of a file to save, and what the page shown has read, should it stay.
     private bool _isDownloading;
     private RecordedFiles? _readBefore;
@@ -22,6 +26,8 @@ public sealed partial class WebView
     /// Raised when <see cref="Navigate"/> led to a file and not to a page: the page shown stays. The listener takes over the
     /// open answer, saves its body where the user wants it, and disposes it. Without a listener it is closed unread. A page
     /// that leads to files by itself has one of them for each act of the user; the rest are in its <see cref="Report"/>.
+    /// A file that the page made itself, a <c>data:</c> or object URL of a link with a <c>download</c> attribute, comes here too
+    /// (<see cref="WebDownloadRequestedEventArgs.IsMadeByPage"/>); without a listener the view asks the user where to save it.
     /// </summary>
     public event EventHandler<WebDownloadRequestedEventArgs>? DownloadRequested;
 
@@ -82,7 +88,15 @@ public sealed partial class WebView
         ArgumentNullException.ThrowIfNull(navigation);
         ArgumentException.ThrowIfNullOrWhiteSpace(navigation.Address, nameof(navigation));
         EnsurePage();
-        Start(navigation.Address, page => page.LoadAsync(navigation), navigation.DownloadName is not null);
+        _isLedByPage = navigation.Initiator is not null;
+        try
+        {
+            Start(navigation.Address, page => page.LoadAsync(navigation), navigation.DownloadName is not null);
+        }
+        finally
+        {
+            _isLedByPage = false;
+        }
     }
 
     /// <summary>
@@ -205,6 +219,25 @@ public sealed partial class WebView
         );
     }
 
+    internal bool IsLedByPage => _isLedByPage;
+
+    // Whether a listener took a file that the page made.
+    internal bool Offer(WebFileDownload file)
+    {
+        if (DownloadRequested is not { } asked)
+            return false;
+        Stream content = MemoryMarshal.TryGetArray(file.Content, out ArraySegment<byte> bytes)
+            ? new MemoryStream(bytes.Array!, bytes.Offset, bytes.Count, writable: false)
+            : new MemoryStream(file.Content.ToArray(), writable: false);
+        var answer = new NetworkResponse(Address ?? "about:blank", 200, content)
+        {
+            MediaType = file.MediaType,
+            Length = file.Content.Length,
+        };
+        asked(this, new WebDownloadRequestedEventArgs(answer, file.SuggestedName, file.IsOfUser) { IsMadeByPage = true });
+        return true;
+    }
+
     private void Offer(WebLoadResult result, NetworkResponse answer)
     {
         if (DownloadRequested is null)
@@ -215,6 +248,35 @@ public sealed partial class WebView
                 new WebDownloadRequestedEventArgs(answer, result.DownloadName ?? "download", result.IsDownloadOfUser)
             );
     }
+}
+
+// What the page asks of the user goes to them only while they see it, and a file that it made to who saves the others.
+internal sealed class ShownPageHost(WebView view, IWebHost host) : IWebHost
+{
+    public TimeSpan Now => host.Now;
+
+    public void Post(Action callback) => host.Post(callback);
+
+    public void RunBackground(Action work) => host.RunBackground(work);
+
+    public bool SetClipboardText(string text) => host.SetClipboardText(text);
+
+    public void FillRandom(Span<byte> bytes) => host.FillRandom(bytes);
+
+    public void ShowAlert(string message)
+    {
+        if (view.IsVisibleInTree)
+            host.ShowAlert(message);
+    }
+
+    public bool ShowConfirm(string message) => view.IsVisibleInTree && host.ShowConfirm(message);
+
+    public string? ShowPrompt(string message, string defaultText) =>
+        view.IsVisibleInTree ? host.ShowPrompt(message, defaultText) : null;
+
+    public bool ConfirmResend(string address) => (view.IsVisibleInTree || !view.IsLedByPage) && host.ConfirmResend(address);
+
+    public bool SaveFile(WebFileDownload file) => view.Offer(file) || !view.IsVisibleInTree || host.SaveFile(file);
 }
 
 /// <summary>A file that a <see cref="WebView"/> was led to, with the server's open answer.</summary>
@@ -244,4 +306,10 @@ public sealed class WebDownloadRequestedEventArgs : EventArgs
     /// which a listener asks about, and one more after each act of the user.
     /// </summary>
     public bool IsOfUser { get; }
+
+    /// <summary>
+    /// Gets whether the page made the file, so that no load led to it: <see cref="Answer"/> then has the page's own address and
+    /// the bytes at hand, and a load under way goes on.
+    /// </summary>
+    public bool IsMadeByPage { get; init; }
 }
