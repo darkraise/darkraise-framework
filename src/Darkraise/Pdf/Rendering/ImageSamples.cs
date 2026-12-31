@@ -91,6 +91,9 @@ internal sealed record ImageSamples(ReadOnlyMemory<byte> Bytes, int Width, int H
         return new byte[size];
     }
 
+    // What is missing at the end takes no memory, since an image counts only the bytes it has.
+    private static byte[] Cut(byte[] bytes, int length) => length == bytes.Length ? bytes : bytes[..length];
+
     private static ImageSamples UnpackFax(
         PdfStreamData data,
         int width,
@@ -135,7 +138,7 @@ internal sealed record ImageSamples(ReadOnlyMemory<byte> Bytes, int Width, int H
                 Invert(to);
         }
 
-        return new ImageSamples(bytes.AsMemory(0, row * stride), width, height, 1, 1);
+        return new ImageSamples(Cut(bytes, row * stride), width, height, 1, 1);
 
         static bool BeginsWithEol(ReadOnlySpan<byte> bytes) => bytes is [0, < 0x20, ..];
 
@@ -222,13 +225,7 @@ internal sealed record ImageSamples(ReadOnlyMemory<byte> Bytes, int Width, int H
             // What was read before the damage is shown.
         }
 
-        return new ImageSamples(
-            sink.Bytes.AsMemory(0, sink.Rows * sink.Stride),
-            sink.Width,
-            sink.Height,
-            BlockSize,
-            sink.Components
-        );
+        return new ImageSamples(Cut(sink.Bytes, sink.Rows * sink.Stride), sink.Width, sink.Height, BlockSize, sink.Components);
     }
 
     private static int Shrink(int size, int reduction) => (int)(((long)size + (1 << reduction) - 1) >> reduction);
