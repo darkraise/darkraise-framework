@@ -105,6 +105,7 @@ public sealed class ConnectionTests
         "error Event false"
     )]
     [InlineData("const w = new Worker('w.js'); w.onerror = (e) => L(e.type); w.terminate();", "")]
+    [InlineData("new Worker(URL.createObjectURL(new Blob(['1']))).onerror = (e) => L(e.type);", "error")]
     public void One_that_fails_tells_its_script_and_the_report(string source, string expected)
     {
         FakeNetwork network = new();

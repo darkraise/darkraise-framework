@@ -266,7 +266,9 @@ internal sealed partial class DomBindings
                         "SyntaxError",
                         $"Failed to construct 'Worker': '{RuntimeIssues.Cut(href)}' is not a valid URL."
                     );
-                if (address.Scheme != "data" && !WebOrigin.Of(address.ToString()).Equals(Page.Identity.Origin))
+                // A blob: address has the origin of the page that made it after its scheme.
+                string place = address.Scheme == "blob" ? address.ToString()["blob:".Length..] : address.ToString();
+                if (address.Scheme != "data" && !WebOrigin.Of(place).Equals(Page.Identity.Origin))
                     throw Realm.DomException(
                         "SecurityError",
                         $"Failed to construct 'Worker': Script at '{RuntimeIssues.Cut(address.ToString())}' cannot be accessed from origin '{Page.Identity.Origin}'."
