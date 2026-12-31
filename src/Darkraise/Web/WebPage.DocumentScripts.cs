@@ -1,4 +1,5 @@
 using Darkraise.Scripting;
+using Darkraise.Text.Html.Core;
 
 namespace Darkraise.Web;
 
@@ -141,7 +142,9 @@ public sealed partial class WebPage
                 _async.Remove(read);
                 RunAndTell(read);
             }
-            else if ((_phase == Phase.Classic ? _classic : _deferred).TryDequeue(out PageScript? next))
+            else if (_phase == Phase.Classic && _classic.TryDequeue(out PageScript? next))
+                RunAndTakeWritten(next);
+            else if (_phase == Phase.Deferred && _deferred.TryDequeue(out next))
                 RunAndTell(next);
             else if (_phase == Phase.Classic)
             {
@@ -153,6 +156,31 @@ public sealed partial class WebPage
                 _phase = Phase.Done;
                 Loaded();
             }
+        }
+
+        // The scripts it writes stand behind it, and run before those that the document has there.
+        private void RunAndTakeWritten(PageScript script)
+        {
+            Dom.BeginWriting();
+            RunAndTell(script);
+            IReadOnlyList<HtmlElement> written = Dom.EndWriting(script.Element);
+            if (written.Count == 0 || !IsShown)
+                return;
+            int known = _load.Scripts.Count;
+            foreach (HtmlElement element in written)
+                ScanScript(_load, element, script.Element.SourcePosition, runs: true, script.Order);
+            PageScript[] added = [.. _load.Scripts.Skip(known)];
+            PageScript[] waiting = [.. _classic];
+            _classic.Clear();
+            foreach (PageScript next in added.Where(next => next is { IsAsync: false, Deferred: false }).Concat(waiting))
+                _classic.Enqueue(next);
+            foreach (PageScript next in added.Where(next => next.IsAsync || next.Deferred))
+                if (next.IsAsync)
+                    _async.Add(next);
+                else
+                    _deferred.Enqueue(next);
+            foreach (PageScript next in added.Where(next => next is { File: not null, IsRead: false }))
+                ReadReported(next);
         }
     }
 }

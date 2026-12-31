@@ -90,8 +90,9 @@ public sealed partial class WebPage
         public bool IsReady => (File is null || IsRead) && !IsCompiling;
     }
 
-    private static void ScanScript(Load load, HtmlElement script, HtmlSourcePosition location, bool runs)
+    private static void ScanScript(Load load, HtmlElement script, HtmlSourcePosition location, bool runs, int? order = null)
     {
+        int place = order ?? load.OrderOf(script);
         string type = (script.GetAttributeValue("type") ?? "").Trim();
         if (!ReportClassification.ScriptTypes.Contains(type))
             return;
@@ -106,14 +107,14 @@ public sealed partial class WebPage
             if (script.HasAttribute("src"))
                 load.Add(location, PageIssueSeverity.NotShown, PageIssueKind.Script, ReportClassification.ModuleNotRun);
             else
-                load.Scripts.Add(new PageScript(script, deferred: true, null) { IsModule = true, Order = load.OrderOf(script) });
+                load.Scripts.Add(new PageScript(script, deferred: true, null) { IsModule = true, Order = place });
             return;
         }
         if (script.HasAttribute("nomodule"))
             return;
         if (script.GetAttributeValue("src") is not { } src)
         {
-            load.Scripts.Add(new PageScript(script, deferred: false, null) { Order = load.OrderOf(script) });
+            load.Scripts.Add(new PageScript(script, deferred: false, null) { Order = place });
             return;
         }
         bool isAsync = script.HasAttribute("async");
@@ -131,12 +132,12 @@ public sealed partial class WebPage
                     {
                         IsRead = true,
                         IsAsync = isAsync,
-                        Order = load.OrderOf(script),
+                        Order = place,
                     }
                 );
             return;
         }
-        load.Scripts.Add(new PageScript(script, deferred, resolved) { IsAsync = isAsync, Order = load.OrderOf(script) });
+        load.Scripts.Add(new PageScript(script, deferred, resolved) { IsAsync = isAsync, Order = place });
     }
 
     // Reads the scripts' files in the background; the load completes once they are read, or before when it appears early.
@@ -215,7 +216,7 @@ public sealed partial class WebPage
             return;
         }
         foreach (PageScript script in load.Scripts.Where(script => !script.Deferred))
-            scripting.Run(script);
+            scripting.RunWriting(script);
         scripting.Dom.SetReady("interactive");
         foreach (PageScript script in load.Scripts.Where(script => script.Deferred))
             scripting.Run(script);
@@ -564,17 +565,20 @@ public sealed partial class WebPage
                 if (script.IsAsked || i > 0 && script.File is not { Kind: WebReferenceKind.Web })
                     continue;
                 script.IsAsked = true;
-                _page.ReadScript(
-                    _load,
-                    script,
-                    file =>
-                    {
-                        if (file.RefusalAsScript is { } reason)
-                            NotLoaded(script.Element.GetAttributeValue("src") ?? "", script.File!.Value, reason, file.Failure);
-                    }
-                );
+                ReadReported(script);
             }
         }
+
+        private void ReadReported(PageScript script) =>
+            _page.ReadScript(
+                _load,
+                script,
+                file =>
+                {
+                    if (file.RefusalAsScript is { } reason)
+                        NotLoaded(script.Element.GetAttributeValue("src") ?? "", script.File!.Value, reason, file.Failure);
+                }
+            );
 
         public IEnumerable<HtmlElement> InsertedScripts => _inserted.Concat(WaitingOfDocument).Select(script => script.Element);
 
@@ -596,6 +600,16 @@ public sealed partial class WebPage
             RunAndTell(script);
             if (IsShown)
                 ReadInserted();
+        }
+
+        /// <summary>Runs a classic script of a page that has all its files, and those that it writes.</summary>
+        public void RunWriting(PageScript script)
+        {
+            Dom.BeginWriting();
+            Run(script);
+            foreach (HtmlElement element in Dom.EndWriting(script.Element))
+                if (ReportClassification.ScriptTypes.Contains((element.GetAttributeValue("type") ?? "").Trim()))
+                    RunInserted(element);
         }
 
         // A script's element hears once its file has run, or could not be read.
