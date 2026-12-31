@@ -22,16 +22,16 @@ internal static class Predictor
         if (rowBits / 8 >= Array.MaxLength)
             throw new ImageLimitExceededException("The rows of a stream of the PDF file are too long.");
         int row = (int)((rowBits + 7) / 8),
-            pixel = Math.Max(colors * bits / 8, 1);
+            pixel = ((colors * bits) + 7) / 8;
         work.Charge(data.Length);
         return kind == 2 ? AddTiff(data.ToArray(), row, colors, bits) : AddPng(data.Span, row, pixel);
     }
 
     private static byte[] AddTiff(byte[] data, int row, int colors, int bits)
     {
-        for (int start = 0; start < data.Length; start += row)
+        for (long start = 0; start < data.Length; start += row)
         {
-            Span<byte> samples = data.AsSpan(start, Math.Min(row, data.Length - start));
+            Span<byte> samples = data.AsSpan((int)start, (int)Math.Min(row, data.Length - start));
             switch (bits)
             {
                 case 8:
@@ -61,14 +61,17 @@ internal static class Predictor
     {
         Span<int> before = stackalloc int[MaxColors];
         before.Clear();
-        int mask = (1 << bits) - 1;
-        for (int i = 0; i < samples.Length * 8 / bits; i++)
+        int mask = (1 << bits) - 1,
+            color = 0;
+        foreach (ref byte packed in samples)
         {
-            int shift = 8 - bits - (i * bits % 8);
-            ref byte packed = ref samples[(int)((long)i * bits / 8)];
-            int value = ((packed >> shift) + before[i % colors]) & mask;
-            before[i % colors] = value;
-            packed = (byte)((packed & ~(mask << shift)) | (value << shift));
+            for (int shift = 8 - bits; shift >= 0; shift -= bits)
+            {
+                int value = ((packed >> shift) + before[color]) & mask;
+                before[color] = value;
+                packed = (byte)((packed & ~(mask << shift)) | (value << shift));
+                color = color + 1 < colors ? color + 1 : 0;
+            }
         }
     }
 

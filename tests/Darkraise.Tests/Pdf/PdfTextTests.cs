@@ -154,6 +154,16 @@ public sealed class PdfTextTests
     public void Damaged_contents_show_what_is_whole(string content) => Assert.Equal("a", Read(content).Text);
 
     [Fact]
+    public void An_unpacked_picture_of_impossible_size_takes_what_is_left() =>
+        Assert.Equal(
+            "a",
+            Read(
+                "BT /F 10 Tf 50 500 Td (a) Tj ET BI /W 2147483647 /H 2147483647 /BPC 16 /CS /CMYK ID aaaa EI "
+                    + "BT /F 10 Tf 50 400 Td (b) Tj ET"
+            ).Text
+        );
+
+    [Fact]
     public void A_page_without_contents_has_no_text()
     {
         using PdfDocument document = PdfDocument.Open(PdfFiles.Create());

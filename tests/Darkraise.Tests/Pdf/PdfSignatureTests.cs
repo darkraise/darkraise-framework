@@ -328,6 +328,25 @@ public sealed class PdfSignatureTests
             Sign("refused", null, new PdfSigning { TimeAuthority = _ => [0x30, 0x05, 0x30, 0x03, 0x02, 0x01, 0x02] })
         );
         Assert.Throws<MalformedFileException>(() => Sign("refused", null, new PdfSigning { TimeAuthority = _ => [1, 2, 3] }));
+    [Fact]
+    public void A_time_before_there_were_certificates_is_no_time_of_theirs()
+    {
+        byte[] signed = Sign(
+            "stamped-3",
+            null,
+            new PdfSigning
+            {
+                Signer = s_certificates.Signer,
+                TimeAuthority = request => s_certificates.Answer(request, DateTimeOffset.MinValue),
+            }
+        );
+
+        PdfTimestamp stamp = CheckOnly(signed).Timestamp!;
+
+        Assert.Equal((PdfSignatureStatus.Intact, DateTimeOffset.MinValue), (stamp.Status, stamp.Time));
+        Assert.True(stamp.ChainStatus.HasFlag(X509ChainStatusFlags.NotTimeValid));
+    }
+
     }
 
     [Fact]
