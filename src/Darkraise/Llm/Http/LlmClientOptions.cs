@@ -33,7 +33,9 @@ public abstract class LlmClientOptions
     /// <summary>The proxy; null for the system's.</summary>
     public IWebProxy? Proxy { get; set; }
 
-    /// <summary>The most bytes of one response; 64 MiB by default.</summary>
+    /// <summary>
+    /// The most bytes of one response; 64 MiB by default. An answer takes many times its bytes of memory while it is read.
+    /// </summary>
     public long MaxResponseBytes { get; set; } = 64 * 1024 * 1024;
 
     /// <summary>Gets a line for each request, retry and failure, without keys, prompts or answers; null for none.</summary>

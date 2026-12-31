@@ -15,6 +15,7 @@ internal sealed class OllamaAssembler(ErrorReader errors) : IStreamAssembler
     private readonly StringBuilder _thinking = new();
     private readonly List<JsonElement> _calls = [];
     private readonly List<JsonElement> _logprobs = [];
+    private readonly PartCounter _parts = new();
     private bool _hasMessage;
 
     public bool IsComplete { get; private set; }
@@ -81,6 +82,7 @@ internal sealed class OllamaAssembler(ErrorReader errors) : IStreamAssembler
         {
             var call = OllamaCodec.ToCall(entry, _calls.Count)
                 ?? throw new JsonException("A tool is called without a name or with arguments that are no object.");
+            _parts.Add();
             _calls.Add(entry);
             updates.Add(new ChatUpdate { ToolCall = call });
         }

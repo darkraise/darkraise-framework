@@ -11,6 +11,7 @@ internal sealed class ChatCompletionsAssembler(ErrorReader errors) : IStreamAsse
 {
     private readonly Pieces _members = new(_ => false);
     private readonly OrderedDictionary<long, Choice> _choices = [];
+    private readonly PartCounter _parts = new();
     private bool _isEmpty = true;
 
     /// <inheritdoc/>
@@ -37,6 +38,9 @@ internal sealed class ChatCompletionsAssembler(ErrorReader errors) : IStreamAsse
             if (member.Name is not ("object" or "choices"))
                 _members.Add(member);
         }
+        // Why the server stopped the stream early.
+        if (JsonText.Member(chunk, "x_groq") is { } groq && JsonText.String(groq, "error") is { Length: > 0 })
+            Error = errors.Read(groq);
         if (JsonText.Member(chunk, "choices", JsonValueKind.Array) is not { } choices)
             return;
         foreach (var piece in choices.EnumerateArray())
@@ -67,20 +71,21 @@ internal sealed class ChatCompletionsAssembler(ErrorReader errors) : IStreamAsse
         var index = JsonText.Long(piece, "index") ?? 0;
         if (!_choices.TryGetValue(index, out var choice))
         {
-            choice = new Choice();
+            _parts.Add();
+            choice = new Choice(_parts);
             _choices.Add(index, choice);
         }
         choice.Add(piece, ReferenceEquals(choice, _choices.GetAt(0).Value) ? updates : null);
     }
 
-    private sealed class Choice
+    private sealed class Choice(PartCounter parts)
     {
         private readonly Pieces _members = new(_ => false);
         private readonly Pieces _message = new(name => name != "role");
-        private readonly Content _content = new();
+        private readonly Content _content = new(parts);
         private readonly List<Call> _calls = [];
         private readonly Dictionary<long, Call> _openCalls = [];
-        private readonly OrderedDictionary<(long Index, string Type), Pieces> _details = [];
+        private readonly List<Detail> _details = [];
         private Pieces? _logprobs;
         private string? _reason;
         private int? _reasoningSource;
@@ -128,9 +133,7 @@ internal sealed class ChatCompletionsAssembler(ErrorReader errors) : IStreamAsse
             message["role"] ??= "assistant";
             message["content"] = _content.ToJson();
             if (_details.Count > 0)
-                message["reasoning_details"] = new JsonArray([
-                    .. _details.OrderBy(detail => detail.Key.Index).Select(detail => detail.Value.ToJson()),
-                ]);
+                message["reasoning_details"] = new JsonArray([.. _details.Select(detail => detail.ToJson())]);
             if (_calls.Count > 0)
                 message["tool_calls"] = CallsToJson();
 
@@ -185,6 +188,7 @@ internal sealed class ChatCompletionsAssembler(ErrorReader errors) : IStreamAsse
             var index = JsonText.Long(piece, "index") ?? 0;
             if (!_openCalls.TryGetValue(index, out var call) || call.IsFollowedBy(piece))
             {
+                parts.Add();
                 call = new Call(index);
                 _calls.Add(call);
                 _openCalls[index] = call;
@@ -192,19 +196,55 @@ internal sealed class ChatCompletionsAssembler(ErrorReader errors) : IStreamAsse
             call.Add(piece);
         }
 
-        // Several kinds can stand at one index, such as a summary and the encrypted whole.
         private void AddToDetail(JsonElement piece)
         {
             if (piece.ValueKind != JsonValueKind.Object)
                 return;
-            var key = (JsonText.Long(piece, "index") ?? 0, JsonText.String(piece, "type") ?? "");
-            if (!_details.TryGetValue(key, out var detail))
+            // A signature that comes alone belongs to the text before it, also when something else stands between them.
+            var isSignature =
+                JsonText.String(piece, "signature") is { Length: > 0 } && JsonText.String(piece, "text") is null or "";
+            var detail = isSignature ? _details.FindLast(known => known.IsText) : _details.LastOrDefault();
+            if (detail?.GoesOnWith(piece) != true)
             {
-                detail = new Pieces(name => name is "text" or "summary" or "data");
-                _details.Add(key, detail);
+                parts.Add();
+                detail = new Detail(piece);
+                _details.Add(detail);
             }
-            detail.AddAll(piece);
+            detail.Add(piece);
         }
+    }
+
+    // One entry of reasoning_details. The index does not tell the entries apart, because many answers have 0 in all of them, but two
+    // that differ belong to two entries.
+    private sealed class Detail(JsonElement start)
+    {
+        private const string TextType = "reasoning.text";
+
+        private readonly Pieces _members = new(name => name is "text" or "summary");
+        private readonly string? _type = JsonText.String(start, "type");
+        private string? _id;
+        private long? _index;
+        private bool _isSigned;
+
+        public bool IsText => _type == TextType;
+
+        public bool GoesOnWith(JsonElement piece) =>
+            _type is TextType or "reasoning.summary"
+            && !_isSigned
+            && JsonText.String(piece, "type") == _type
+            && (_id is null || JsonText.String(piece, "id") is not { Length: > 0 } id || id == _id)
+            && (_index is null || JsonText.Long(piece, "index") is not { } index || index == _index);
+
+        public void Add(JsonElement piece)
+        {
+            if (JsonText.String(piece, "id") is { Length: > 0 } id)
+                _id = id;
+            _index ??= JsonText.Long(piece, "index");
+            _isSigned |= JsonText.String(piece, "signature") is { Length: > 0 };
+            _members.AddAll(piece);
+        }
+
+        public JsonObject ToJson() => _members.ToJson();
     }
 
     private sealed class Call(long index)
@@ -246,7 +286,7 @@ internal sealed class ChatCompletionsAssembler(ErrorReader errors) : IStreamAsse
     }
 
     // A text, or the list of chunks that Mistral sends. Pieces of the same kind that follow each other become one chunk.
-    private sealed class Content
+    private sealed class Content(PartCounter parts)
     {
         private readonly List<object> _chunks = [];
         private bool _isList;
@@ -268,12 +308,12 @@ internal sealed class ChatCompletionsAssembler(ErrorReader errors) : IStreamAsse
                 else if (ChatCompletionsJson.IsThinking(chunk))
                 {
                     if (_chunks.LastOrDefault() is not Thinking { IsClosed: false } thinking)
-                        _chunks.Add(thinking = new Thinking());
+                        Append(thinking = new Thinking(parts));
                     thinking.Add(chunk);
                 }
                 else
                 {
-                    _chunks.Add(chunk);
+                    Append(chunk);
                 }
             }
         }
@@ -288,8 +328,14 @@ internal sealed class ChatCompletionsAssembler(ErrorReader errors) : IStreamAsse
         private void AddText(string text)
         {
             if (_chunks.LastOrDefault() is not StringBuilder open)
-                _chunks.Add(open = new StringBuilder());
+                Append(open = new StringBuilder());
             open.Append(text);
+        }
+
+        private void Append(object chunk)
+        {
+            parts.Add();
+            _chunks.Add(chunk);
         }
 
         private static JsonNode? ChunkToJson(object chunk) =>
@@ -301,10 +347,10 @@ internal sealed class ChatCompletionsAssembler(ErrorReader errors) : IStreamAsse
             };
     }
 
-    private sealed class Thinking
+    private sealed class Thinking(PartCounter parts)
     {
         private readonly Pieces _members = new(_ => false);
-        private readonly Content _thinking = new();
+        private readonly Content _thinking = new(parts);
 
         // The signature covers what stands before it, so nothing is added behind one.
         public bool IsClosed { get; private set; }

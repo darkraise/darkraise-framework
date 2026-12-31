@@ -316,6 +316,22 @@ public sealed class OpenAiReadTests
         Assert.Equal(LlmErrorKind.InvalidResponse, lost.Error?.Kind);
     }
 
+    [Theory]
+    [InlineData("output_index")]
+    [InlineData("content_index")]
+    public async Task An_answer_of_very_many_parts_is_refused(string counted)
+    {
+        var events = Enumerable
+            .Range(0, 10_001)
+            .Select(i => $$"""{"type":"response.output_text.delta","{{counted}}":{{i}},"{{Other()}}":0,"delta":""}""");
+
+        var (_, response) = await StreamAsync(OpenAiSse.Of([.. events, Ended("completed")]));
+
+        Assert.Equal(LlmErrorKind.InvalidResponse, response.Error?.Kind);
+
+        string Other() => counted == "output_index" ? "content_index" : "output_index";
+    }
+
     [Fact]
     public async Task Very_large_indexes_cost_nothing()
     {

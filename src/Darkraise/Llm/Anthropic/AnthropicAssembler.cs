@@ -12,6 +12,7 @@ internal sealed class AnthropicAssembler(ErrorReader errors) : IStreamAssembler
     private const string ToolUse = "tool_use";
 
     private readonly SortedDictionary<long, Block> _blocks = [];
+    private readonly PartCounter _parts = new();
     private JsonObject? _message;
     private string? _stopReason;
 
@@ -65,6 +66,7 @@ internal sealed class AnthropicAssembler(ErrorReader errors) : IStreamAssembler
             throw new JsonException("A block begins before its message.");
         var start = Required(item, "content_block");
         var block = new Block(start);
+        _parts.Add();
         if (!_blocks.TryAdd(IndexOf(item), block))
             throw new JsonException("Two blocks have one index.");
         AddText(block, JsonText.String(start, "text"), updates);

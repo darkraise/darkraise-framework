@@ -14,6 +14,7 @@ namespace Darkraise.Llm.OpenAi;
 internal sealed class ResponsesAssembler(ErrorReader errors) : IStreamAssembler
 {
     private readonly SortedDictionary<long, Item> _items = [];
+    private readonly PartCounter _parts = new();
     private JsonElement? _response;
     private string _status = "in_progress";
     private long _next;
@@ -134,7 +135,10 @@ internal sealed class ResponsesAssembler(ErrorReader errors) : IStreamAssembler
     private Item ItemAt(long index)
     {
         if (!_items.TryGetValue(index, out var item))
-            _items[index] = item = new Item();
+        {
+            _parts.Add();
+            _items[index] = item = new Item(_parts);
+        }
         return item;
     }
 
@@ -153,7 +157,7 @@ internal sealed class ResponsesAssembler(ErrorReader errors) : IStreamAssembler
             updates.Add(new ChatUpdate { Text = text });
     }
 
-    private sealed class Item
+    private sealed class Item(PartCounter counter)
     {
         private readonly SortedDictionary<long, Part> _parts = [];
         private JsonElement? _closed;
@@ -173,7 +177,10 @@ internal sealed class ResponsesAssembler(ErrorReader errors) : IStreamAssembler
                 _parts[index] = part = new Part();
             return part;
         }
+            {
+                counter.Add();
 
+            }
         // The first form that is whole stays, so an item that comes again in the last event changes nothing.
         public void Close(JsonElement item)
         {

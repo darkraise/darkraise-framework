@@ -14,6 +14,7 @@ namespace Darkraise.Llm.Gemini;
 internal sealed class InteractionsAssembler(ErrorReader errors) : IStreamAssembler
 {
     private readonly SortedDictionary<long, Step> _steps = [];
+    private readonly PartCounter _parts = new();
     private readonly JsonObject _interaction = [];
     private long _next;
 
@@ -42,6 +43,7 @@ internal sealed class InteractionsAssembler(ErrorReader errors) : IStreamAssembl
                 if (!_steps.TryAdd(IndexOf(item), new Step(Required(item, "step"))))
                     throw new JsonException("Two steps have one index.");
                 Show(updates);
+                _parts.Add();
                 break;
             case "step.delta":
                 StepOf(item).Extend(Required(item, "delta"));

@@ -137,6 +137,44 @@ public sealed class OpenAiCompatibleReadTests
         );
     }
 
+    // Each piece of the first line is one of the stream; the second line has the entries of the message. The index says nothing,
+    // because many answers have 0 in all of them; a signature closes its text, and what is encrypted is always whole.
+    [Theory]
+    [InlineData(
+        """{"type":"reasoning.text","text":"A","index":0}|{"type":"reasoning.text","text":"a","signature":"s1","index":0}|{"type":"reasoning.text","text":"B","index":0}|{"type":"reasoning.text","text":"","signature":"s2","index":0}""",
+        """[{"type":"reasoning.text","text":"Aa","index":0,"signature":"s1"},{"type":"reasoning.text","text":"B","index":0,"signature":"s2"}]"""
+    )]
+    [InlineData(
+        """{"type":"reasoning.encrypted","data":"AA==","id":"rs_1","index":0}|{"type":"reasoning.encrypted","data":"BB==","id":"rs_2","index":0}""",
+        """[{"type":"reasoning.encrypted","data":"AA==","id":"rs_1","index":0},{"type":"reasoning.encrypted","data":"BB==","id":"rs_2","index":0}]"""
+    )]
+    [InlineData(
+        """{"type":"reasoning.text","text":"A","index":0}|{"type":"reasoning.encrypted","data":"AA==","index":0}|{"type":"reasoning.text","text":"B","index":0}""",
+        """[{"type":"reasoning.text","text":"A","index":0},{"type":"reasoning.encrypted","data":"AA==","index":0},{"type":"reasoning.text","text":"B","index":0}]"""
+    )]
+    [InlineData(
+        """{"type":"reasoning.summary","summary":"A","id":"rs_1","index":0}|{"type":"reasoning.summary","summary":"a","index":0}|{"type":"reasoning.summary","summary":"B","id":"rs_2","index":0}|{"type":"reasoning.summary","summary":"C","index":1}""",
+        """[{"type":"reasoning.summary","summary":"Aa","id":"rs_1","index":0},{"type":"reasoning.summary","summary":"B","id":"rs_2","index":0},{"type":"reasoning.summary","summary":"C","index":1}]"""
+    )]
+    [InlineData(
+        """{"type":"reasoning.text","text":"B","index":1}|{"type":"reasoning.text","text":"A","index":0}""",
+        """[{"type":"reasoning.text","text":"B","index":1},{"type":"reasoning.text","text":"A","index":0}]"""
+    )]
+    public async Task The_details_of_the_reasoning_are_put_together_in_the_order_they_came(string pieces, string expected)
+    {
+        var stream = string.Concat(
+            pieces
+                .Split('|')
+                .Select(piece => $$$"""data: {"choices":[{"delta":{"reasoning_details":[{{{piece}}}]}}]}""" + "\n\n")
+                .Append("""data: {"choices":[{"delta":{"content":"a"},"finish_reason":"stop"}]}""" + "\n\n")
+        );
+        using var client = Client(new ScriptedProvider().Stream(stream), "openrouter");
+
+        var raw = (await client.CompleteAsync("Hello?")).Raw!.Value;
+
+        AssertJson(expected, JsonText.Member(raw.GetProperty("choices")[0].GetProperty("message"), "reasoning_details"));
+    }
+
     [Fact]
     public async Task Calls_that_are_mixed_are_put_together_by_their_index()
     {
@@ -292,6 +330,23 @@ public sealed class OpenAiCompatibleReadTests
         );
     }
 
+    [Fact]
+    public async Task Calls_with_one_id_get_different_ones_in_the_updates_and_in_the_message_that_goes_back()
+    {
+        const string Stream = """
+            data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","function":{"name":"f","arguments":"{}"}},{"index":1,"id":"a","function":{"name":"g","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}
+
+
+            """;
+        using var client = Client(new ScriptedProvider().Stream(Stream));
+
+        var updates = await ReadAsync(client);
+
+        Assert.Equal(["C a f {}", "C call_1 g {}", "= ToolCalls 0/0"], updates.Select(Describe));
+        var calls = updates[^1].Response!.Message!.Native!.Json.GetProperty("tool_calls");
+        Assert.Equal(["a", "call_1"], calls.EnumerateArray().Select(call => call.GetProperty("id").GetString()));
+    }
+
     [Theory]
     [InlineData("openrouter", 429, OfficialFixtures.F_OR_1, LlmErrorKind.RateLimited, "Rate limit exceeded")]
     [InlineData("openrouter", 200, OfficialFixtures.F_OR_1, LlmErrorKind.RateLimited, "Rate limit exceeded")]
@@ -347,6 +402,11 @@ public sealed class OpenAiCompatibleReadTests
         "Input should be less than or equal to 1.5"
     )]
     [InlineData("data: {\"choices\":[{\"error\":{\"code\":502,\"message\":\"Gone\"}}]}\n\n", LlmErrorKind.ServerError, "Gone")]
+    [InlineData(
+        "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"x_groq\":{\"id\":\"req_1\",\"error\":\"over capacity\"}}\n\n",
+        LlmErrorKind.ServerError,
+        "over capacity"
+    )]
     public async Task An_error_inside_a_stream_ends_it(string rest, LlmErrorKind expected, string message)
     {
         const string Start = "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hel\"}}]}\n\n";
@@ -379,6 +439,26 @@ public sealed class OpenAiCompatibleReadTests
         Assert.Equal(expected, response.Error?.Kind);
         if (expected is null)
             Assert.Equal("a", response.Text);
+    }
+
+    // Each of them takes far more memory than the few bytes that name it.
+    [Theory]
+    [InlineData("""{"index":0,"delta":{"tool_calls":[""", """{"index":#}""", "]}}")]
+    [InlineData("""{"index":0,"delta":{"reasoning_details":[""", "{}", "]}}")]
+    [InlineData("""{"index":0,"delta":{"content":[""", "{}", "]}}")]
+    [InlineData("", """{"index":#}""", "")]
+    public async Task An_answer_of_very_many_parts_is_refused(string start, string part, string end)
+    {
+        var parts = Enumerable.Range(0, 10_001).Select(i => part.Replace("#", $"{i}", StringComparison.Ordinal));
+        var stream = $"data: {{\"choices\":[{start}{string.Join(',', parts)}{end}]}}\n\n";
+        using var client = Client(new ScriptedProvider().Stream(stream));
+
+        var error = (await client.CompleteAsync("Hello?")).Error;
+
+        Assert.Equal(
+            (LlmErrorKind.InvalidResponse, true),
+            (error?.Kind, error?.Message.Contains("10000", StringComparison.Ordinal))
+        );
     }
 
     [Fact]

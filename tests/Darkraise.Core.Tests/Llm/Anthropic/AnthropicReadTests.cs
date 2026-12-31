@@ -340,6 +340,33 @@ public sealed class AnthropicReadTests
         Assert.DoesNotContain(updates, update => update.ToolCall is not null);
     }
 
+    // Its signature comes last, and without it the provider refuses the block.
+    [Theory]
+    [InlineData("", 0)]
+    [InlineData("""{"type":"signature_delta","signature":"c2ln"}""", 1)]
+    public async Task Reasoning_that_broke_off_goes_back_only_with_its_signature(string last, int blocks)
+    {
+        var stream =
+            Start
+            + Open(0, """{"type":"thinking","thinking":"","signature":""}""")
+            + Piece(0, """{"type":"thinking_delta","thinking":"Hm."}""")
+            + (last.Length > 0 ? Piece(0, last) : "")
+            + Open(1, """{"type":"text","text":"I"}""");
+
+        var response = (await StreamAsync(stream))[^1].Response!;
+
+        Assert.Equal((LlmErrorKind.Interrupted, "I"), (response.Error?.Kind, response.Text));
+        Assert.Equal(blocks + 1, response.Message!.Native!.Json.GetArrayLength());
+    }
+
+    [Fact]
+    public async Task An_answer_of_very_many_blocks_is_refused()
+    {
+        var stream = Start + string.Concat(Enumerable.Range(0, 10_001).Select(i => Open(i, """{"type":"x"}""")));
+
+        Assert.Equal(LlmErrorKind.InvalidResponse, (await StreamAsync(stream))[^1].Response!.Error?.Kind);
+    }
+
     [Theory]
     [InlineData("""{\"a\":""")]
     [InlineData("""{\"a\":1,\"a\":2}""")]

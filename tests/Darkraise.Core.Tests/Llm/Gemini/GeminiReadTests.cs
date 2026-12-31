@@ -340,6 +340,16 @@ public sealed class GeminiReadTests
     }
 
     [Fact]
+    public async Task An_answer_of_very_many_steps_is_refused()
+    {
+        var events = Enumerable.Range(0, 10_001).Select(i => Start(i, """{"type":"model_output"}"""));
+
+        var (_, response) = await StreamAsync(GeminiSse.Of([.. events, Ended("completed")]));
+
+        Assert.Equal(LlmErrorKind.InvalidResponse, response.Error?.Kind);
+    }
+
+    [Fact]
     public async Task Very_large_indexes_cost_nothing()
     {
         var (updates, response) = await StreamAsync(
