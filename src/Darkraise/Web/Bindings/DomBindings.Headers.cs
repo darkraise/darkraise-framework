@@ -8,7 +8,7 @@ internal sealed partial class DomBindings
 {
     private JsObject _headersPrototype = null!;
 
-    private DomHeaders NewHeaders(HeadersGuard guard) => new(_headersPrototype, guard);
+    internal DomHeaders NewHeaders(HeadersGuard guard) => new(_headersPrototype, guard);
 
     private void AddHeaders()
     {

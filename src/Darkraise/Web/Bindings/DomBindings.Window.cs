@@ -37,7 +37,7 @@ internal sealed partial class DomBindings
     private JsObject _mediaListPrototype = null!;
     private TimeSpan _origin;
     private int _nextTimer = 1;
-    private readonly Queue<ScriptExchange> _requestTasks = new();
+    private readonly Queue<Action> _requestTasks = new();
     private int _nextFrame = 1;
     private long _sequence;
 
@@ -384,7 +384,7 @@ internal sealed partial class DomBindings
         Page.Requests?.CheckTimes();
         for (int requests = _requestTasks.Count; requests > 0 && IsRunnable && !(worked && Page.Now >= until); requests--)
         {
-            _requestTasks.Dequeue().Deliver();
+            _requestTasks.Dequeue()();
             worked = true;
         }
         for (int links = _linkTasks.Count; links > 0 && IsRunnable && !(worked && Page.Now >= until); links--)
@@ -544,7 +544,14 @@ internal sealed partial class DomBindings
     internal void Queue(ScriptExchange exchange)
     {
         if (IsRunnable)
-            _requestTasks.Enqueue(exchange);
+            _requestTasks.Enqueue(exchange.Deliver);
+    }
+
+    /// <summary>Leaves something a request came to for a task of its own.</summary>
+    internal void QueueTask(Action task)
+    {
+        Heap.Allocate(Heap.ObjectBytes);
+        _requestTasks.Enqueue(task);
     }
 
     /// <summary>Runs a task of the page's own.</summary>

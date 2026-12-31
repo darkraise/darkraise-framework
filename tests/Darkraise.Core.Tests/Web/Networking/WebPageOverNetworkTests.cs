@@ -59,6 +59,72 @@ public sealed class WebPageOverNetworkTests
         Assert.Empty(page.View.Report.Items);
     }
 
+    [Fact]
+    public async Task Scripts_read_what_other_servers_let_them_and_nothing_else()
+    {
+        const string Site = "Access-Control-Allow-Origin: https://www.shop.example";
+        await using var sites = new PageSites();
+        sites.Serve("www.shop.example", _ => PageSites.Reply(200, "<script></script>", Html, "Set-Cookie: a=1"), tls: true);
+        sites.Serve(
+            "api.example",
+            ask =>
+                ask.Target switch
+                {
+                    "/open" when ask.Line.StartsWith("OPTIONS", StringComparison.Ordinal) => PageSites.Reply(
+                        204,
+                        "",
+                        Site,
+                        "Access-Control-Allow-Methods: PUT",
+                        "Access-Control-Allow-Headers: content-type"
+                    ),
+                    "/open" => PageSites.Reply(200, $"{{\"line\":\"{ask.Line}\"}}", Site, "X-Hidden: 1"),
+                    "/large" => PageSites.Reply(200, new string('x', 3_000_000), Site),
+                    _ => PageSites.Reply(200, "secret"),
+                },
+            tls: true
+        );
+        using var page = new Opened(sites);
+        page.Load("https://www.shop.example/");
+
+        page.View.Dom!.Engine.Evaluate(
+            """
+            const done = [];
+            const api = 'https://api.example';
+            const ask = (method, url, body) => new Promise((resolve) => {
+                const x = new XMLHttpRequest();
+                x.open(method, url);
+                x.onloadend = () => resolve(`${x.status} ${x.responseText.length}`);
+                x.send(body);
+            });
+            (async () => {
+                const put = await fetch(api + '/open', { method: 'PUT', body: '{}', headers: { 'Content-Type': 'application/json' } });
+                done.push((await put.json()).line, String(put.headers.get('x-hidden')), put.type);
+                done.push(await fetch(api + '/closed').catch((e) => e.message));
+                const opaque = await fetch(api + '/closed', { mode: 'no-cors' });
+                done.push(opaque.type, opaque.status, (await opaque.text()).length);
+                done.push(await ask('POST', api + '/open', 'x'), await ask('GET', api + '/closed'), await ask('GET', api + '/large'));
+                let length = 0;
+                for await (const part of (await fetch(api + '/large')).body) length += part.length;
+                done.push(length);
+                done.push(await fetch('http://127.0.0.1/').catch((e) => e.message));
+                done.end = true;
+            })();
+            """
+        );
+        page.RunUntil(() => page.Eval("done.end") == "true");
+
+        Assert.Equal(
+            "PUT /open|null|cors|Failed to fetch|opaque|0|0|200 21|0 0|200 3000000|3000000|Failed to fetch",
+            page.Eval("done.join('|')")
+        );
+        Assert.All(sites.Asked.Skip(1), ask => Assert.Null(ask.Header("Cookie")));
+        Assert.Contains(
+            page.View.Report.Items,
+            item => item.Message.StartsWith("A script's request to https://api.example/closed failed: ", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(sites.Asked, ask => ask.Header("Host") == "127.0.0.1");
+    }
+
     [Theory]
     [InlineData(303, 0, "GET /done")]
     [InlineData(302, 0, "GET /done")]

@@ -24,6 +24,7 @@ internal sealed partial class DomBindings
         AddRequest();
         AddResponse();
         AddFetch();
+        AddXhr();
     }
 
     private void AddRequest()

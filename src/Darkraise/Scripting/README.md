@@ -115,8 +115,12 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   letters, punctuation and common symbols; other characters by code point), and by the `kn` and `kf` keywords of its
   locale, which is checked and otherwise ignored. It reads both texts only up to their first difference. `node tools/webview/text_tables.mjs`
   writes both tables from Node (`--check` compares).
+- `ArrayBuffer`, `DataView` and the typed arrays from `Int8Array` to `Float64Array` (`JsTypedArray`, `Realm.Buffers.cs`),
+  whose bytes count as memory before they are there. A buffer is never resized, transferred or shared, and there are no
+  arrays of BigInts, because there are no BigInts.
 - `Map` and `Set` keep insertion order; an iterator goes on past deletions and rebuilds, as V8's do. `structuredClone`
-  copies plain data (objects as plain objects, arrays, `Map`, `Set`, errors, primitive wrappers, `Date`, `RegExp`) and keeps shared
+  copies plain data (objects as plain objects, arrays, buffers and their views, `Map`, `Set`, errors, primitive wrappers, `Date`,
+  `RegExp`) and keeps shared
   values shared and cycles closed; anything else is a `DataCloneError`.
 - `call`, `apply` and bound functions called from script push the frame of the function behind them, so recursion
   through them reaches `MaxCallDepth`; any other built-in that calls back nests the loop.

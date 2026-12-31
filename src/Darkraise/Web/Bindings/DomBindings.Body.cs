@@ -73,7 +73,7 @@ internal sealed partial class DomBindings
     private static byte[] Own(ReadOnlyMemory<byte> bytes) => Copy(bytes.Span);
 
     /// <summary>What a script gives for a body, with the type it implies (Fetch's extract); null for none.</summary>
-    private (DomBody? Body, string? Type) BodyOf(JsValue given)
+    internal (DomBody? Body, string? Type) BodyOf(JsValue given)
     {
         if (given.IsNullish)
             return default;

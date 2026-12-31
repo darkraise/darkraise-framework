@@ -117,9 +117,9 @@ internal sealed partial class DomBindings
         };
 
     // The network shortens it for each server by the policy.
-    private string? OwnReferrer => Page.Identity.ReferrerTo(Page.Identity.Address, ReferrerPolicy.Default);
+    internal string? OwnReferrer => Page.Identity.ReferrerTo(Page.Identity.Address, ReferrerPolicy.Default);
 
-    private NetworkReferrerPolicy PagePolicy =>
+    internal NetworkReferrerPolicy PagePolicy =>
         Page.Identity.ReferrerPolicy switch
         {
             ReferrerPolicy.None => NetworkReferrerPolicy.NoReferrer,
@@ -160,7 +160,7 @@ internal sealed partial class DomBindings
     /// Answers a request for an address that no network is asked for: <c>data:</c>, the page's own <c>blob:</c>; null with a
     /// reason for any other.
     /// </summary>
-    private (string Type, ReadOnlyMemory<byte> Bytes)? OwnAnswer(WebAddress address, string method, out string? reason)
+    internal (string Type, ReadOnlyMemory<byte> Bytes)? OwnAnswer(WebAddress address, string method, out string? reason)
     {
         reason = null;
         if (address.Scheme == "data")
@@ -187,7 +187,7 @@ internal sealed partial class DomBindings
         return null;
     }
 
-    private static bool IsAskedOfNetwork(WebAddress address) => address.Scheme is "http" or "https";
+    internal static bool IsAskedOfNetwork(WebAddress address) => address.Scheme is "http" or "https";
 
     private JsValue FetchFailed(string message = "Failed to fetch") => Realm.Materialize(JsException.Type(message));
 
@@ -450,7 +450,7 @@ internal sealed partial class DomBindings
     }
 
     /// <summary>The headers of an answer that a script may read: never the cookies.</summary>
-    private static IEnumerable<NetworkHeader> ReadableHeaders(NetworkResponse answer) =>
+    internal static IEnumerable<NetworkHeader> ReadableHeaders(NetworkResponse answer) =>
         answer.Headers.Where(static header =>
             !header.Name.Equals("Set-Cookie", StringComparison.OrdinalIgnoreCase)
             && !header.Name.Equals("Set-Cookie2", StringComparison.OrdinalIgnoreCase)

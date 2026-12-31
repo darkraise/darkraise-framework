@@ -121,7 +121,7 @@ internal sealed partial class DomBindings
         where T : JsObject => self.ObjectOrNull as T ?? throw JsException.Type("Illegal invocation");
 
     // The work and the text of reading some bytes as text.
-    private static void Charge(int bytes)
+    internal static void Charge(int bytes)
     {
         Heap.Step(1 + bytes / 1024);
         Heap.Allocate(Heap.StringBytes(bytes));

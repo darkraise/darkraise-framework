@@ -368,7 +368,7 @@ internal sealed partial class DomBindings
         Dispatch(Progress("loadend", 0, 0), null, reader);
     }
 
-    private DomEvent Progress(string type, int loaded, int total) =>
+    internal DomEvent Progress(string type, long loaded, long total) =>
         Make(
             EventInterface.Progress,
             type,
@@ -376,8 +376,8 @@ internal sealed partial class DomBindings
             cancelable: false,
             trusted: true,
             ("lengthComputable", total > 0),
-            ("loaded", loaded),
-            ("total", total)
+            ("loaded", (double)loaded),
+            ("total", (double)total)
         );
 
     // Object URLs.

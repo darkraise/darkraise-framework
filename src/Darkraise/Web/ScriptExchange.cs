@@ -155,6 +155,13 @@ internal sealed class ScriptExchange
         }
     }
 
+    /// <summary>Gets the bytes that have come after the first ones, of a body that is read whole.</summary>
+    public byte[] Peek(int from)
+    {
+        lock (_lock)
+            return from < _count ? _bytes[from.._count] : [];
+    }
+
     /// <summary>Ends it; its client hears no more.</summary>
     public void Cancel()
     {
@@ -168,7 +175,8 @@ internal sealed class ScriptExchange
     /// <summary>The client was collected: nobody can ask for the rest. Any thread.</summary>
     public void Abandon()
     {
-        if (!_isDone)
+        // A page that is gone has ended it, and its host may take no more work.
+        if (!_isDone && !_end.IsCancellationRequested)
             _requests.Post(this);
     }
 
