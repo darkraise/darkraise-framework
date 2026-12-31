@@ -54,6 +54,7 @@ public sealed class PdfAttachment
     {
         if (_data is null)
             return default;
+        using PdfFile.Stop stop = PdfFile.StopWith(cancellationToken);
         var work = new PdfWork(_file.Limits.MaxContentBytes, "attachments");
         return _data.Decode(work, _file.Limits.MaxStreamBytes, cancellationToken).Bytes;
     }

@@ -561,6 +561,118 @@ public sealed class PdfWriterTests
     }
 
     [Fact]
+    public void An_open_group_does_not_hide_why_the_drawing_ended()
+    {
+        using var output = new MemoryStream();
+        using var writer = new PdfWriter(output);
+
+        Assert.Throws<IOException>(Draw);
+        Assert.Throws<InvalidOperationException>(writer.Finish);
+
+        void Draw()
+        {
+            using PdfPageWriter page = writer.AddPage(100, 100);
+            page.BeginGroup();
+            throw new IOException();
+        }
+    }
+
+    [Fact]
+    public void An_address_is_written_in_ascii()
+    {
+        byte[] file = PdfWritten.Write(
+            "address",
+            writer =>
+            {
+                using PdfPageWriter page = writer.AddPage(100, 100);
+                page.AddLink(new RectD(0, 0, 9, 9), "https://example.com/caf\u00E9%20a?q=\u5831\U0001F600");
+            }
+        );
+
+        using PdfDocument document = PdfDocument.Open(file);
+        Assert.Equal(
+            "https://example.com/caf%C3%A9%20a?q=%E5%A0%B1%F0%9F%98%80",
+            Assert.Single(document.Pages[0].GetAnnotations(TestContext.Current.CancellationToken)).Address
+        );
+    }
+
+    [Fact]
+    public void Control_characters_are_read_as_they_were_written()
+    {
+        const string Text = "A\u0018B\u001FC\u007FD\u0001E";
+        byte[] file = PdfWritten.Write(
+            "control",
+            writer =>
+            {
+                writer.AddPage(100, 100).Dispose();
+                writer.Attach("a", new byte[1], description: Text + "\u001BF");
+            }
+        );
+
+        using PdfDocument document = PdfDocument.Open(file);
+        // The character that marks a language in such a text cannot be written.
+        Assert.Equal(Text + "F", Assert.Single(document.GetAttachments(TestContext.Current.CancellationToken)).Description);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void What_a_file_says_of_itself_is_the_same_in_its_metadata(bool isWhole)
+    {
+        const string Metadata =
+            "<?xpacket begin='' id='W5M0MpCehiHzreSzNTczkc9d'?><x:xmpmeta xmlns:x='adobe:ns:meta/'>"
+            + "<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>"
+            + "<rdf:Description rdf:about='' xmlns:dc='http://purl.org/dc/elements/1.1/'>"
+            + "<dc:title><rdf:Alt><rdf:li xml:lang='x-default'>old title</rdf:li></rdf:Alt></dc:title>"
+            + "<dc:rights><rdf:Alt><rdf:li xml:lang='x-default'>kept</rdf:li></rdf:Alt></dc:rights></rdf:Description>"
+            + "<rdf:Description rdf:about='' xmlns:xmp='http://ns.adobe.com/xap/1.0/' xmp:CreatorTool='old tool' xmp:Rating='4'/>"
+            + "</rdf:RDF></x:xmpmeta><?xpacket end='w'?>";
+        byte[] file = PdfFiles.Write(
+            "<</Type/Catalog/Pages 2 0 R/Metadata 4 0 R>>",
+            PdfFiles.Pages,
+            PdfFiles.Page,
+            PdfFiles.Stream("/Type/Metadata/Subtype/XML", isWhole ? Metadata : Metadata[..^40])
+        );
+
+        using PdfDocument same = PdfDocument.Open(PdfWritten.Append("metadata-0", file, (_, _) => { })),
+            changed = PdfDocument.Open(
+                PdfWritten.Append(
+                    "metadata-1",
+                    file,
+                    (_, _) => { },
+                    new PdfWriterOptions
+                    {
+                        Title = "new <title> \u0001",
+                        Creator = "new tool",
+                        Modified = new DateTimeOffset(2026, 12, 31, 1, 2, 3, TimeSpan.FromHours(2)),
+                    }
+                )
+            );
+
+        Assert.Contains("old title", Read(same), StringComparison.Ordinal);
+        if (!isWhole)
+        {
+            Assert.IsType<PdfNull>(changed.File.Root["Metadata"]);
+            return;
+        }
+
+        string text = Read(changed);
+        Assert.DoesNotContain("old", text, StringComparison.Ordinal);
+        Assert.Contains("<rdf:li xml:lang=\"x-default\">new &lt;title&gt; \uFFFD</rdf:li>", text, StringComparison.Ordinal);
+        Assert.Contains("<xmp:CreatorTool>new tool</xmp:CreatorTool>", text, StringComparison.Ordinal);
+        Assert.Contains("<xmp:ModifyDate>2026-12-31T01:02:03+02:00</xmp:ModifyDate>", text, StringComparison.Ordinal);
+        Assert.Contains(">kept<", text, StringComparison.Ordinal);
+        Assert.Contains("xmp:Rating=\"4\"", text, StringComparison.Ordinal);
+        Assert.Contains("<?xpacket end='w'?>", text, StringComparison.Ordinal);
+
+        static string Read(PdfDocument document)
+        {
+            var metadata = Assert.IsType<PdfStream>(document.File.Root["Metadata"]);
+            return Encoding.UTF8.GetString(metadata.Decode(document.File.Structure, 1 << 20).Bytes.Span);
+        }
+    }
+
+    [Fact]
     public void Misuse_is_refused()
     {
         using var output = new MemoryStream();
@@ -572,7 +684,8 @@ public sealed class PdfWriterTests
         Assert.Throws<InvalidOperationException>(page.EndGroup);
         Assert.Throws<ArgumentOutOfRangeException>(() => page.Transform(Matrix3x2D.Scale(double.NaN, 1)));
         page.BeginGroup();
-        Assert.Throws<InvalidOperationException>(page.Dispose);
+        page.Dispose();
+        Assert.Throws<InvalidOperationException>(writer.Finish);
         page.EndGroup();
         page.Dispose();
         Assert.Throws<InvalidOperationException>(page.Save);

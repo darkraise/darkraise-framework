@@ -75,9 +75,19 @@ public sealed class MeshPaint : Paint
     }
 
     /// <inheritdoc/>
-    public override void Fill(in Matrix3x2D toPaint, int x, int y, Span<Vector4> pixels)
+    public override void Fill(in Matrix3x2D toPaint, int x, int y, Span<Vector4> pixels) =>
+        Fill(toPaint, x, y, pixels, CancellationToken.None);
+
+    internal override void Fill(in Matrix3x2D toPaint, int x, int y, Span<Vector4> pixels, CancellationToken cancellationToken)
     {
         pixels.Clear();
+        Prepare(toPaint).Fill(x, y, pixels, cancellationToken);
+    }
+
+    internal override long CountWork(in Matrix3x2D toPaint, RectI area) => Prepare(toPaint).CountWork(area);
+
+    private Prepared Prepare(in Matrix3x2D toPaint)
+    {
         Prepared? prepared = Volatile.Read(ref _prepared);
         if (prepared is null || prepared.ToPaint != toPaint)
         {
@@ -85,7 +95,7 @@ public sealed class MeshPaint : Paint
             Volatile.Write(ref _prepared, prepared);
         }
 
-        prepared.Fill(x, y, pixels);
+        return prepared;
     }
 
     // The squares a patch is cut into where a point of it is a pixel.
@@ -138,6 +148,8 @@ public sealed class MeshPaint : Paint
         // The rows each triangle reaches.
         private readonly RangeTree _rows;
 
+        private Tuple<RectI, long>? _counted;
+
         internal Prepared(MeshPaint mesh, in Matrix3x2D toPaint)
         {
             ToPaint = toPaint;
@@ -165,10 +177,42 @@ public sealed class MeshPaint : Paint
 
         internal Matrix3x2D ToPaint { get; }
 
-        internal void Fill(int x, int y, Span<Vector4> pixels)
+        internal void Fill(int x, int y, Span<Vector4> pixels, CancellationToken cancellationToken)
         {
             for (int i = _rows.Next(0, y + 0.5); i >= 0; i = _rows.Next(i + 1, y + 0.5))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
                 FillTriangle(i, x, y + 0.5, pixels);
+            }
+        }
+
+        // The pixels that the triangles cover in an area, those under others too, and what finding each of their rows takes.
+        internal long CountWork(RectI area)
+        {
+            const int RowCost = 16;
+            if (Volatile.Read(ref _counted) is { } known && known.Item1 == area)
+                return known.Item2;
+            double work = 0;
+            for (int i = 0; i < _triangles.Length; i += 3)
+            {
+                PointD a = _points[_triangles[i]],
+                    b = _points[_triangles[i + 1]],
+                    c = _points[_triangles[i + 2]];
+                double left = Math.Max(Math.Min(a.X, Math.Min(b.X, c.X)), area.X),
+                    right = Math.Min(Math.Max(a.X, Math.Max(b.X, c.X)), area.Right),
+                    top = Math.Max(Math.Min(a.Y, Math.Min(b.Y, c.Y)), area.Y),
+                    bottom = Math.Min(Math.Max(a.Y, Math.Max(b.Y, c.Y)), area.Bottom);
+                if (!(left <= right && top <= bottom))
+                    continue;
+                double covered = Math.Abs(((b.X - a.X) * (c.Y - a.Y)) - ((b.Y - a.Y) * (c.X - a.X))) / 2,
+                    box = (right - left) * (bottom - top);
+                // The first is no number for points too far away.
+                work += (covered < box ? covered : box) + (RowCost * (bottom - top));
+            }
+
+            long count = (long)Math.Min(work, long.MaxValue / 2);
+            Volatile.Write(ref _counted, Tuple.Create(area, count));
+            return count;
         }
 
         private void FillTriangle(int triangle, int x, double y, Span<Vector4> pixels)

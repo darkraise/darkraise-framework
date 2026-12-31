@@ -13,7 +13,8 @@ using PixelBuffer picture = document.Pages[0].Render(new PdfRenderOptions { Scal
 ```
 
 - `PdfDocument.Open` takes a path, bytes or an `IByteSource`. Objects are read when they are asked for, so the source stays open
-  until the document is disposed. Any number of threads may read one document.
+  until the document is disposed. The document owns the source: `Open` disposes it when the file cannot be opened. Any number of
+  threads may read one document.
 - `Pages` is looked up at its first use. A page has its paper (`MediaBox`), what is shown of it (`CropBox`) and its `Rotation`,
   its own or those of the page tree around it.
 - `PdfPasswordException` means that the file needs a password, or another one (`HadPassword`). `Permissions` is what the author
@@ -102,8 +103,8 @@ disposed, a picture or an attachment when it is added, and `Finish` writes the r
 
 `PdfWriter.Append` adds to a file: its own bytes come first as they are, and what is new or changed after them, so a signature stays
 valid for what it signed. `AddPage`, `DrawOn` (over or beneath what a page has, in the coordinates it is shown in, turned or not),
-`Attach`, `Bookmarks` and the options' title and other words work on it, and it keeps its encryption. The output is another stream
-than the file. A damaged file is written anew with the objects that were found, which ends its signatures. The permissions of a file
+`Attach`, `Bookmarks` and the options' title and other words work on it, and it keeps its encryption. The title and other words go into
+the file's XMP metadata too, where it has such; metadata that is damaged is left out then. The output is another stream than the file. A damaged file is written anew with the objects that were found, which ends its signatures. The permissions of a file
 are not looked at; that is the host's part.
 
 Pages can be moved, turned and taken out (`MovePage`, `TurnPage`, `RemovePage`), and `AddPage` and `AddPages` copy pages of other

@@ -193,7 +193,8 @@ internal sealed class RevisionComparer
                 changed = after.GetWritten(key) ?? PdfNull.Instance;
             switch (role, key)
             {
-                case (Role.Catalog, "DSS" or "Extensions"):
+                // What the file says of itself is not shown, no more than the dictionary beside the catalog that says it too.
+                case (Role.Catalog, "DSS" or "Extensions" or "Metadata"):
                 case (Role.AcroForm, "SigFlags"):
                     break;
                 case (Role.Catalog, "Pages"):

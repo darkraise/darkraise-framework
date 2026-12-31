@@ -29,6 +29,13 @@ public abstract class Paint
     /// </param>
     public Paint WithMatrix(Matrix3x2D matrix) => new TransformedPaint(this, matrix);
 
+    // As the other, for a paint that may be long at one row.
+    internal virtual void Fill(in Matrix3x2D toPaint, int x, int y, Span<Vector4> pixels, CancellationToken cancellationToken) =>
+        Fill(toPaint, x, y, pixels);
+
+    // What painting an area takes beyond a step for each of its pixels, in pixels.
+    internal virtual long CountWork(in Matrix3x2D toPaint, RectI area) => 0;
+
     internal static Vector4 Premultiply(Vector4 color) => (color with { W = 1 }) * color.W;
 
     internal static Vector4 FromBytes(ColorRgba color) => new Vector4(color.R, color.G, color.B, color.A) / 255;
