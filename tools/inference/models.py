@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Downloads the real models that the tests with the trait Category=ModelFiles read.
+
+models.py list
+models.py fetch <set> [--to <folder>]
+
+Each file is pinned by repository, revision, size and SHA-256; a file that differs is refused. The folder is the one that
+DARKRAISE_INFERENCE_MODELS names, unless --to gives another. It gets one folder for each model.
+"""
+
+import argparse
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+from typing import NamedTuple
+
+HOST = "https://huggingface.co"
+FREE_MARGIN = 1 << 30
+
+
+class Model(NamedTuple):
+    folder: str
+    repository: str
+    revision: str
+    prefix: str
+    licence: str
+    files: dict[str, tuple[int, str]]
+
+
+SETS = {
+    "marian": [
+        Model(
+            "srhd-translation",
+            "darkraise/srhd-translation",
+            "006d9e5836f6d4967fa8ff42b0a465741a77a75d",
+            "ct2-int8/",
+            "CC-BY-4.0",
+            {
+                "added_tokens.json": (5979, "2777fe83f2296aca9310b9391b0cd7d887b97122cd5829bd393e3e550d4963e8"),
+                "config.json": (233, "72901fbd8abd89fb5cf4a388f26fc681f5c4c58a1e1a88b30b879f107270e7ee"),
+                "model.bin": (78412715, "c7fe528af157262e8f1cbfd984d392eb48866d841f9c847ed2e45348d0136fc0"),
+                "shared_vocabulary.json": (2368512, "19ab5eaaa27a90540b2de46019a842c4e4ecdc1a1797ad07f4561bc33d310326"),
+                "source.spm": (1080169, "745998e51ba5b058e38b7ac7765c25c43ed5c1c39cc92b27163b9b2e323c9d7c"),
+                "special_tokens_map.json": (439, "3e032339c3bd9cfc4ee5eeb9b9ec393077a18224cd2c85b852e15927cb9d99ee"),
+                "target.spm": (802781, "16bebef1389a0b8ab452772c4e35b9e605e5713f8ac7baa71ca701394eaa086d"),
+                "tokenizer_config.json": (48620, "c8771748edc6212e45613b68fb74e68842cfc8745a93a9c7f22a2f582553a86f"),
+                "vocab.json": (2789315, "5cf82d518313b98ea802177d7ea73e6a7c9c0cc079c1f74fe910f8b1faa535bc"),
+            },
+        ),
+        Model(
+            "opus-mt-ru-en",
+            "Helsinki-NLP/opus-mt-ru-en",
+            "cb05b7a31ef3a716041e549371619e49c59de016",
+            "",
+            "Apache-2.0, CC-BY-4.0",
+            {
+                "config.json": (1381, "5ea76c78596bce8fe005ef89e00de0924bf83e5f532ce08784ff1fcefb699f5f"),
+                "generation_config.json": (293, "31cff5e74efc263ff53efac09e3e350cd462d5c8198b1136b455d63a02d8cad5"),
+                "pytorch_model.bin": (306991893, "535450eb5613f3cc912f9ca3e54cfef6c14d201b319c24a88faf776a65538b5d"),
+                "source.spm": (1080169, "745998e51ba5b058e38b7ac7765c25c43ed5c1c39cc92b27163b9b2e323c9d7c"),
+                "target.spm": (802781, "16bebef1389a0b8ab452772c4e35b9e605e5713f8ac7baa71ca701394eaa086d"),
+                "tokenizer_config.json": (42, "8d826099b8c67179c83ab4ff94aff7ca7bf24ca14319cb0287b9a0b4c40b2a96"),
+                "vocab.json": (2601758, "33e95da3be3fa3b50169c4c46693ba2f29fbf4cb29d99044bd07d72d181fa1e9"),
+            },
+        ),
+    ],
+}
+
+
+class FetchError(Exception):
+    pass
+
+
+def check(path, size, sha256):
+    """Raises unless the file at the path has the size and the hash."""
+    actual = os.path.getsize(path)
+    if actual != size:
+        raise FetchError(f"{path} has {actual} bytes, the pin says {size}")
+    with open(path, "rb") as file:
+        digest = hashlib.file_digest(file, "sha256").hexdigest()
+    if digest != sha256:
+        raise FetchError(f"{path} has sha256 {digest}, the pin says {sha256}")
+
+
+def download(url, path, size):
+    command = ["curl", "--fail", "--location", "--silent", "--show-error", "--proto", "=https", "--connect-timeout", "30"]
+    command += ["--speed-limit", "1024", "--speed-time", "60", "--retry", "3", "--max-filesize", str(size), "--output", path, url]
+    if subprocess.run(command, check=False).returncode != 0:
+        raise FetchError(f"{url} could not be downloaded")
+
+
+def fetch(models, root):
+    """Brings every file of the models below the root. A file is given its name only after its hash was checked."""
+    missing = []
+    for model in models:
+        for name, (size, sha256) in model.files.items():
+            path = os.path.join(root, model.folder, name)
+            if os.path.exists(path):
+                check(path, size, sha256)
+            else:
+                missing.append((f"{HOST}/{model.repository}/resolve/{model.revision}/{model.prefix}{name}", path, size, sha256))
+
+    os.makedirs(root, exist_ok=True)
+    needed = sum(size for _, _, size, _ in missing)
+    free = shutil.disk_usage(root).free
+    if missing and free < needed + FREE_MARGIN:
+        raise FetchError(f"{root} has {free >> 20} MiB free; the files need {needed >> 20} MiB and {FREE_MARGIN >> 20} MiB must stay free")
+
+    for url, path, size, sha256 in missing:
+        print(f"{path} ({size} bytes)", flush=True)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        part = path + ".part"
+        try:
+            download(url, part, size)
+            check(part, size, sha256)
+            os.replace(part, path)
+        finally:
+            if os.path.exists(part):
+                os.remove(part)
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(prog="models.py")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("list")
+    command = commands.add_parser("fetch")
+    command.add_argument("set", choices=sorted(SETS))
+    command.add_argument("--to", default=os.environ.get("DARKRAISE_INFERENCE_MODELS"))
+    args = parser.parse_args(argv)
+
+    if args.command == "list":
+        for name, models in SETS.items():
+            for model in models:
+                size = sum(size for size, _ in model.files.values())
+                print(f"{name}: {model.folder}, {size >> 20} MiB, {model.licence}, {HOST}/{model.repository}")
+        return 0
+
+    if not args.to:
+        parser.error("name a folder with --to or DARKRAISE_INFERENCE_MODELS")
+    try:
+        fetch(SETS[args.set], args.to)
+    except FetchError as error:
+        print(f"models.py: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
