@@ -529,6 +529,22 @@ public sealed class WebPageArrivalTests
         Assert.Equal(["named", "late"], page.Log);
     }
 
+    [Fact]
+    public void Many_scripts_that_each_write_one_run_in_their_order()
+    {
+        const int Count = 1000;
+        FakeNetwork network = Held(
+            "<script>ran = 0; seen = 0; function turn(i) { if (ran++ === 2 * i) seen++; document.write(`<script>if (ran++ === 2 * ${i} + 1) seen++</scr` + `ipt>`) }</script>"
+                + string.Concat(Enumerable.Range(0, Count).Select(i => $"<script>turn({i})</script>")),
+            "never.js"
+        );
+        using NetworkPage page = network.Page();
+        page.Load(new WebNavigation { Address = Address });
+        page.Settle();
+
+        Assert.Equal("2000", page.Eval("seen"));
+    }
+
     // Each layout takes a good part of the time, on a clock that goes on whenever it is read.
     [Theory]
     [InlineData("setInterval(turn, 10)", "", true)]
