@@ -594,7 +594,7 @@ internal sealed class PerLayerResampleWalker(CommandContext ctx, HashSet<LayerId
         var common = r.Common with { ContentVersion = ctx.NextContentVersion() };
         if (r.Common.Mask is { } mask)
         {
-            var (maskSurface, maskOffset) = SurfaceResample.RotateMask(ctx, mask.Surface, mask.Offset, rotate, filter);
+            var (maskSurface, maskOffset) = SurfaceResample.RotateMask(ctx, mask, rotate, filter);
             common = common with { Mask = mask.With(surface: maskSurface, offset: maskOffset) };
         }
         return new RasterLayer(common, surface, offset);
@@ -611,7 +611,8 @@ internal static class SurfaceResample
         TileSurface src,
         PointI srcOffset,
         Matrix3x2D docToNew,
-        ResampleFilter filter
+        ResampleFilter filter,
+        byte outside = 0
     )
     {
         var model = docToNew * Matrix3x2D.Translation(srcOffset.X, srcOffset.Y);
@@ -624,21 +625,23 @@ internal static class SurfaceResample
             ctx.Store,
             out var delta,
             ctx.Progress,
-            ct: ctx.Cancellation
+            outside,
+            ctx.Cancellation
         );
         ctx.RecordDelta(delta);
         return (surface, new PointI(bounds.X, bounds.Y));
     }
 
+    // A layer mask covers by its default value everywhere past its surface, also between its turned edges and the
+    // bounding box around them.
     internal static (MaskSurface Surface, PointI Offset) RotateMask(
         CommandContext ctx,
-        MaskSurface src,
-        PointI srcOffset,
+        LayerMask mask,
         Matrix3x2D docToNew,
         ResampleFilter filter
     )
     {
-        var (surface, offset) = Rotate(ctx, src.Surface, srcOffset, docToNew, filter);
+        var (surface, offset) = Rotate(ctx, mask.Surface.Surface, mask.Offset, docToNew, filter, mask.DefaultValue);
         return (MaskSurface.FromSurface(surface), offset);
     }
 
@@ -696,7 +699,8 @@ internal static class SurfaceResample
         TileSurface src,
         PointI srcOffset,
         Homography docToNew,
-        ResampleFilter filter
+        ResampleFilter filter,
+        byte outside = 0
     )
     {
         var toDoc = new Homography(1, 0, srcOffset.X, 0, 1, srcOffset.Y, 0, 0, 1);
@@ -710,7 +714,8 @@ internal static class SurfaceResample
             ctx.Store,
             out var delta,
             ctx.Progress,
-            ct: ctx.Cancellation
+            outside,
+            ctx.Cancellation
         );
         ctx.RecordDelta(delta);
         return (surface, new PointI(bounds.X, bounds.Y));
@@ -718,13 +723,12 @@ internal static class SurfaceResample
 
     internal static (MaskSurface Surface, PointI Offset) RotatePerspectiveMask(
         CommandContext ctx,
-        MaskSurface src,
-        PointI srcOffset,
+        LayerMask mask,
         Homography docToNew,
         ResampleFilter filter
     )
     {
-        var (surface, offset) = RotatePerspective(ctx, src.Surface, srcOffset, docToNew, filter);
+        var (surface, offset) = RotatePerspective(ctx, mask.Surface.Surface, mask.Offset, docToNew, filter, mask.DefaultValue);
         return (MaskSurface.FromSurface(surface), offset);
     }
 
@@ -922,7 +926,7 @@ internal static class ArbitraryRotate
                 changed = false;
                 return c;
             }
-            var (mask, offset) = SurfaceResample.RotateMask(ctx, c.Mask.Surface, c.Mask.Offset, docToNew, filter);
+            var (mask, offset) = SurfaceResample.RotateMask(ctx, c.Mask, docToNew, filter);
             changed = true;
             return c with { Mask = c.Mask.With(surface: mask, offset: offset) };
         }
