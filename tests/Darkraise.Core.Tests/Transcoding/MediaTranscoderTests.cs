@@ -15,6 +15,7 @@ using Darkraise.Transcoding;
 using Darkraise.Video;
 using Darkraise.Video.Encoders;
 using Darkraise.Video.H264;
+using Darkraise.Video.Hevc;
 
 namespace Darkraise.Tests.Transcoding;
 
@@ -189,6 +190,69 @@ public sealed class MediaTranscoderTests
     }
 
     // What the source does not tell is told by its size, and other colours are made from that.
+    [Theory]
+    [InlineData("h264", false, null)]
+    [InlineData("h264", true, null)]
+    [InlineData("h264", false, 5.0)]
+    [InlineData("hevc", true, 5.0)]
+    [InlineData("vp9", true, null)]
+    public void A_video_with_a_pause_ends_with_the_picture_that_is_shown_last(string codec, bool isFragmented, double? rate)
+    {
+        const int Pictures = 24;
+        const double Usual = 0.04,
+            End = Pictures * Usual + 5;
+        VideoEncoderOptions options = codec switch
+        {
+            "h264" => new H264EncoderOptions { Effort = VideoEncodeEffort.Fast },
+            "hevc" => new HevcEncoderOptions { Effort = VideoEncodeEffort.Fast },
+            _ => s_fast,
+        };
+        VideoPacketEncoder encoder = VideoPacketEncoder.Create(options with { KeyInterval = TimeSpan.FromMinutes(1) }, 32, 32);
+        for (int i = 0; i < Pictures; i++)
+        {
+            using VideoFrame made = MovingPictures.MakeFrame(32, 32, i, 25),
+                frame = made.Share(
+                    TimeSpan.FromSeconds(i * Usual + (i < Pictures / 2 ? 0 : 5)),
+                    made.Color,
+                    TimeSpan.FromSeconds(Usual)
+                );
+            encoder.Write(frame);
+        }
+
+        encoder.Finish();
+        using var source = new MemoryStream();
+        using (
+            MediaWriter writer = MediaWriter.Create(
+                source,
+                MediaFormat.Mp4,
+                new MediaWriteOptions { IsFragmented = isFragmented }
+            )
+        )
+        {
+            writer.AddTrack(encoder.Track);
+            while (encoder.TryTake(out MediaPacket packet))
+                writer.Write(packet);
+            writer.Finish();
+        }
+
+        using MediaReader before = MediaReader.Open(ByteSource.FromMemory(source.ToArray()));
+        Assert.InRange(before.Duration!.Value.TotalSeconds, End - 0.01, End + 0.01);
+        (_, byte[] file) = Convert(
+            source.ToArray(),
+            MediaFormat.Mp4,
+            new TranscodeOptions
+            {
+                Video = new VideoConversion(s_fast),
+                MaxFrameRate = rate,
+                VideoDecoding = VideoDecodeOptions.Default.WithH264().WithHevc(),
+            }
+        );
+
+        using MediaReader reader = MediaReader.Open(ByteSource.FromMemory(file));
+        MediaPacket last = MediaRoundTripTests.ReadAll(reader)[^1];
+        Assert.InRange(reader.Tracks[0].TimeBase.ToTimeSpan(last.Time + last.Duration).TotalSeconds, End - 0.01, End + 0.01);
+    }
+
     [Fact]
     public void Colours_that_are_not_told_are_converted_like_others()
     {

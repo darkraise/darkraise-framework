@@ -25,7 +25,7 @@ internal sealed class PictureFeed : IDisposable
     private long _lastTime = -1;
     private long _lastPlace = -1;
 
-    // When the last picture that was read has been shown, whether it was handed on or not.
+    // When the picture has been shown that was read last, whether it was handed on or not.
     private TimeSpan _end;
 
     // No two pictures are nearer than a unit, so a higher rate leaves none out.
@@ -166,7 +166,7 @@ internal sealed class PictureFeed : IDisposable
             time = _times.Shift(frame.Time);
             // Damaged files may tell any duration.
             TimeSpan end = time + TimeSpan.FromTicks(Math.Min(frame.Duration.Ticks, long.MaxValue / 2));
-            _end = end > _end ? end : _end;
+            _end = end;
             if (time < TimeSpan.Zero && end > TimeSpan.Zero)
                 time = TimeSpan.Zero;
             long units = MediaTimeBase.PerSecond(UnitsPerSecond).FromTimeSpan(time);

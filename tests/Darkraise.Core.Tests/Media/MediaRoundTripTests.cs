@@ -112,6 +112,70 @@ public sealed class MediaRoundTripTests
     }
 
     [Theory]
+    [InlineData(MediaCodecs.H264, false)]
+    [InlineData(MediaCodecs.H264, true)]
+    [InlineData(MediaCodecs.Vp9, false)]
+    [InlineData(MediaCodecs.Vp9, true)]
+    public void A_pause_belongs_to_the_picture_that_is_shown_before_it(string codec, bool isFragmented)
+    {
+        const int Pictures = 30,
+            Usual = 40,
+            Pause = 10_000;
+        for (int pause = 1; pause <= Pictures; pause++)
+        {
+            SampleTrack sample = Pausing(SampleTracks.Create(codec, 1.2), pause, Usual, Pause);
+            Assert.Equal(Pictures, sample.Packets.Count);
+            byte[] file = SampleTracks.Write(MediaFormat.Mp4, new MediaWriteOptions { IsFragmented = isFragmented }, sample);
+
+            using MediaReader reader = MediaReader.Open(ByteSource.FromMemory(file));
+            List<MediaPacket> packets = [.. ReadAll(reader).OrderBy(packet => packet.Time)];
+
+            string where = $"The pause stands before picture {pause}.";
+            long[] times = [.. packets.Select(packet => packet.Time)],
+                ends = [.. packets.Select(packet => packet.Time + packet.Duration)];
+            // Fragments do not tell of a picture that is shown last how long it lasts, unless it is decoded last.
+            if (!isFragmented || codec == MediaCodecs.Vp9)
+                Assert.True(times[1..].Append(Usual * Pictures + Pause - Usual).SequenceEqual(ends), where);
+            else
+                Assert.True(times[1..].Zip(ends).All(pair => pair.Second <= pair.First), where);
+            if (isFragmented && pause == Pictures && codec == MediaCodecs.H264)
+                continue;
+            Assert.True(ends[^1] == Usual * Pictures + Pause - Usual, $"{where} The last picture ends at {ends[^1]}.");
+            Assert.True(
+                Math.Abs((reader.Duration!.Value - reader.Tracks[0].TimeBase.ToTimeSpan(ends[^1])).TotalSeconds) < 0.002,
+                $"{where} The file lasts {reader.Duration}."
+            );
+        }
+    }
+
+    // One picture of the track is shown much longer than the others. They are decoded as encoders do it: when a picture is shown
+    // that stands a fixed number of places before.
+    private static SampleTrack Pausing(SampleTrack sample, int pause, long usual, long longer)
+    {
+        int depth = sample.Packets.Max(packet => (int)((packet.Time - packet.DecodeTime) / usual)) > 0 ? 1 : 0;
+        return sample with
+        {
+            Packets =
+            [
+                .. sample.Packets.Select(
+                    (packet, i) =>
+                    {
+                        long place = packet.Time / usual;
+                        return packet with
+                        {
+                            Time = TimeOf(place),
+                            DecodeTime = i < depth ? (i - depth) * usual : TimeOf(i - depth),
+                            Duration = TimeOf(place + 1) - TimeOf(place),
+                        };
+                    }
+                ),
+            ],
+        };
+
+        long TimeOf(long place) => place * usual + (place >= pause ? longer - usual : 0);
+    }
+
+    [Theory]
     [InlineData(MediaFormat.Mp4)]
     [InlineData(MediaFormat.Matroska)]
     public void What_is_said_of_a_track_is_kept(MediaFormat format)
