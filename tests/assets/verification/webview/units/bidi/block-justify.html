@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Blocks put at an edge from right to left</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { width: 301px; margin-bottom: 6px; background: #eee; }
+  .r { direction: rtl; }
+  .l { direction: ltr; }
+  section > div { height: 8px; width: 100px; background: #ccd; }
+  .auto > div { width: auto; }
+  i { display: block; width: 33px; height: 8px; }
+</style>
+</head>
+<body>
+  <section class="r"><div style="justify-self: start"></div><div style="justify-self: end"></div><div style="justify-self: left"></div><div style="justify-self: right"></div><div style="justify-self: center"></div><div style="justify-self: self-start"></div><div style="justify-self: self-end"></div></section>
+  <section class="r"><div class="l" style="justify-self: start"></div><div class="l" style="justify-self: self-start"></div><div class="l" style="justify-self: self-end"></div><div class="l" style="justify-self: flex-end"></div></section>
+  <section class="l"><div class="r" style="justify-self: start"></div><div class="r" style="justify-self: self-start"></div><div class="r" style="justify-self: self-end"></div><div class="r" style="justify-self: right"></div></section>
+  <section class="r auto"><div style="justify-self: start"><i></i></div><div style="justify-self: center"><i></i></div><div style="justify-self: left; margin: 0 5px 0 9px"><i></i></div><div style="justify-self: right; margin: 0 5px 0 9px"><i></i></div><div style="justify-self: stretch"><i></i></div></section>
+  <section class="r"><div style="width: 340px; justify-self: center"></div><div style="width: 340px; justify-self: safe center"></div><div style="width: 340px; justify-self: left"></div><div style="width: 340px; justify-self: safe left"></div><div style="width: 340px; justify-self: end"></div></section>
+  <section class="r" style="justify-items: left"><div></div><div style="margin-left: auto"></div><div style="margin-right: auto"></div><div style="margin: 0 7px 0 13px"></div></section>
+  <section class="r" style="text-align: -webkit-center"><div></div><div style="margin-right: 10px"></div></section>
+  <section class="r" style="text-align: -webkit-left"><div></div><div style="margin: 0 10px 0 20px"></div></section>
+  <section class="r" style="text-align: -webkit-right"><div></div><div style="margin: 0 10px 0 20px"></div></section>
+</body>
+</html>

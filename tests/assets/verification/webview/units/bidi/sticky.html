@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sticky boxes from right to left</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  .port { width: 200px; height: 50px; margin-bottom: 6px; overflow: auto; background: #eee; }
+  .wide { width: 600px; height: 24px; background: #dcc; }
+  .k { position: sticky; width: 100px; height: 10px; background: #ccd; }
+  .r { direction: rtl; }
+  .l { direction: ltr; }
+</style>
+</head>
+<body>
+  <div class="port" id="a"><div class="wide" style="display: flex"><div class="k r" style="left: 50px; right: 120px"></div></div></div>
+  <div class="port" id="b"><div class="wide r"><div class="k" style="left: 50px; right: 120px"></div><div class="k l" style="left: 50px; right: 120px"></div></div></div>
+  <div class="port" id="c"><div class="wide r"><div class="k" style="left: 20px"></div><div class="k" style="right: 20px; margin-right: 30px"></div></div></div>
+  <div class="port" id="d"><div class="wide r" style="display: flex"><div class="k" style="left: 50px; right: 120px"></div><div class="k" style="right: 0"></div></div></div>
+  <div class="port r"><div class="wide"><div class="k" style="left: 50px; right: 120px"></div><div class="k" style="left: 20px; margin-left: auto; margin-right: auto"></div></div></div>
+</body>
+</html>

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Items in their grid areas from right to left</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { width: 301px; margin-bottom: 6px; background: #eee; }
+  .r { direction: rtl; }
+  .l { direction: ltr; }
+  .g { display: grid; grid-template-columns: 50px 80px 40px; padding: 0 5px 0 11px; }
+  .g > * { height: 10px; background: #ccd; }
+  i { display: block; width: 20px; height: 5px; }
+  .w { width: 21px; }
+  section { margin-bottom: 3px; }
+</style>
+</head>
+<body>
+  <section class="g r" style="justify-items: start"><div class="w"></div><div class="w l"></div><div class="w" style="margin: 0 3px 0 8px"></div></section>
+  <section class="g r" style="justify-items: end"><div class="w"></div><div class="w l"></div><div class="w" style="margin: 0 3px 0 8px"></div></section>
+  <section class="g r" style="justify-items: left"><div class="w"></div><div class="w l"></div><div class="w" style="margin: 0 3px 0 8px"></div></section>
+  <section class="g r" style="justify-items: right"><div class="w"></div><div class="w l"></div><div class="w" style="margin: 0 3px 0 8px"></div></section>
+  <section class="g r" style="justify-items: center"><div class="w"></div><div class="w l"></div><div class="w" style="margin: 0 3px 0 8px"></div></section>
+  <section class="g r" style="justify-items: self-start"><div class="w"></div><div class="w l"></div><div class="w" style="margin: 0 3px 0 8px"></div></section>
+  <section class="g r" style="justify-items: self-end"><div class="w"></div><div class="w l"></div><div class="w" style="margin: 0 3px 0 8px"></div></section>
+  <section class="g r" style="justify-items: flex-start"><div class="w"></div><div class="w l"></div><div class="w" style="margin: 0 3px 0 8px"></div></section>
+  <section class="g r" style="justify-items: flex-end"><div class="w"></div><div class="w l"></div><div class="w" style="margin: 0 3px 0 8px"></div></section>
+  <section class="g r" style="justify-items: stretch"><div class="w"></div><div class="w l"></div><div class="w" style="margin: 0 3px 0 8px"></div></section>
+  <section class="g r" style="justify-items: baseline"><div class="w"></div><div class="w l"></div><div class="w" style="margin: 0 3px 0 8px"></div></section>
+  <section class="g l" style="justify-items: self-start"><div class="w r"></div><div class="w"></div><div class="w r" style="justify-self: self-end"></div></section>
+  <section class="g r"><div class="w" style="margin-right: auto"></div><div class="w" style="margin-left: auto"></div><div class="w" style="margin: 0 auto"></div></section>
+  <section class="g r"><div style="width: 90px"></div><div style="width: 91px; justify-self: center"></div><div style="width: 91px; justify-self: safe end"></div></section>
+  <section class="g r" style="justify-items: legacy left"><div class="w"></div><div class="w" style="justify-self: legacy right"></div><div class="w" style="justify-self: unsafe left"></div></section>
+</body>
+</html>

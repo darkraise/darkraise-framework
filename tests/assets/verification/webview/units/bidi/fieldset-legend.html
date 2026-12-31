@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Legends from right to left</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { width: 301px; margin-bottom: 6px; background: #eee; }
+  .r { direction: rtl; }
+  .l { direction: ltr; }
+  fieldset { width: 301px; margin: 0 0 4px; border: 3px solid; padding: 2px 5px 2px 15px; }
+  legend { width: 60px; height: 12px; padding: 0; background: #ccd; }
+  p { width: 50px; height: 6px; margin: 0; background: #dcc; }
+</style>
+</head>
+<body>
+  <fieldset class="r"><legend></legend><p></p></fieldset>
+  <fieldset class="r"><legend style="margin-left: auto"></legend><p></p></fieldset>
+  <fieldset class="r"><legend style="margin-right: auto"></legend><p></p></fieldset>
+  <fieldset class="r"><legend style="margin: 0 auto"></legend><p></p></fieldset>
+  <fieldset class="r"><legend style="margin: 0 10px 0 20px"></legend><p></p></fieldset>
+  <fieldset class="r"><legend style="width: 340px"></legend><p></p></fieldset>
+  <fieldset class="r"><legend class="l"><p></p></legend><p class="l"></p></fieldset>
+  <fieldset class="l"><legend class="r"><p></p></legend><p class="r"></p></fieldset>
+</body>
+</html>
