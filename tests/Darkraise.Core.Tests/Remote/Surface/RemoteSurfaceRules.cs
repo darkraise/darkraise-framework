@@ -22,6 +22,7 @@ namespace Darkraise.Tests.Remote.Surface;
 // A fault is "S6 Ssh.SshConnectionInfo.HostKey: <why>", the type without the root namespace. A second test project links this
 // file, so it names nothing of this one and no test framework. A trimmed program has not every member: its callers ask nothing there.
 [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = Untrimmed)]
+[UnconditionalSuppressMessage("Trimming", "IL2067", Justification = Untrimmed)]
 [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = Untrimmed)]
 internal static class RemoteSurfaceRules
 {

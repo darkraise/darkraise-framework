@@ -49,7 +49,7 @@ COMMANDS = {
     },
     "windows-data (jit)": {
         **build(UNIT_TESTS),
-        "Data tests": "dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll --no-ansi"
+        "Data tests": "dotnet tests/Darkraise.Tests/bin/Release/net11.0/Darkraise.Tests.dll --no-ansi"
         ' --filter-trait "Category=Database" --minimum-expected-tests 979 --timeout 1140s --report-trx'
         " --results-directory " + RESULTS + 'data"',
     },

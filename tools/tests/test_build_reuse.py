@@ -11,8 +11,8 @@ DOTNET_STUB = """#!/bin/sh
 echo "$*" >> "{log}"
 if [ "$1" = build ]; then
   root=${{2%/tests/*}}
-  for exe in "$root/tests/Darkraise.Tests/bin/Debug/net10.0/Darkraise.Tests" \\
-             "$root/tests/Darkraise.Core.Tests/bin/Debug/net10.0/darkraise-core-tests"; do
+  for exe in "$root/tests/Darkraise.Tests/bin/Debug/net11.0/Darkraise.Tests" \\
+             "$root/tests/Darkraise.Core.Tests/bin/Debug/net11.0/darkraise-core-tests"; do
     mkdir -p "$(dirname "$exe")"
     printf '#!/bin/sh\\necho "  total: 1"\\necho "  failed: 0"\\necho "  succeeded: 1"\\necho "  skipped: 0"\\n' > "$exe"
     chmod +x "$exe"

@@ -27,9 +27,10 @@ public sealed partial class SessionFailureTests : IDisposable
     {
         string file = F("shared.trx");
         File.WriteAllText(file, "original");
-        string[] args = second == "--report-trx"
-            ? [second, "--results-directory", dir, "--report-trx-filename", "shared.trx"]
-            : [second, Path.Combine(dir, ".", "shared.trx")];
+        string[] args =
+            second == "--report-trx"
+                ? [second, "--results-directory", dir, "--report-trx-filename", "shared.trx"]
+                : [second, Path.Combine(dir, ".", "shared.trx")];
         FixtureResult result = PlatformFixture.Run(["--trait", "Kind=pass", first, file, .. args], Limit);
         Assert.Equal(5, result.ExitCode);
         Assert.Equal("original", File.ReadAllText(file));
@@ -232,7 +233,7 @@ public sealed partial class SessionFailureTests : IDisposable
         string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
         string coreTests = Path.Combine(
             CallSiteCensus.RepositoryRoot(),
-            $"tests/Darkraise.Core.Tests/bin/{configuration}/net10.0/darkraise-core-tests.dll"
+            $"tests/Darkraise.Core.Tests/bin/{configuration}/net11.0/darkraise-core-tests.dll"
         );
         FixtureResult core = PlatformFixture.RunProcess(
             "dotnet",

@@ -77,7 +77,7 @@ internal sealed class DfpReader
         // resolves to the real primaries and curve instead of silently falling back to sRGB.
         var warnings = new List<ImportWarning>();
         RestoreEmbeddedProfile(zip, manifest, runtime, warnings, ct);
-        var blocks = ReadMetadataBlocks(zip, ct);
+        var blocks = ReadMetadataBlocks(zip, warnings, ct);
 
         ct.ThrowIfCancellationRequested();
         progress?.Report(new OperationProgress(null, "Reading tiles"));
@@ -134,11 +134,15 @@ internal sealed class DfpReader
     // mimetype is STORED and first so the container is identifiable without inflating anything.
     // The raw EXIF/XMP the container carries (doc 10's metadata entries). Reading them back is what
     // keeps a saved document's metadata alive across a reopen.
-    private static (byte[]? Exif, byte[]? Xmp, byte[]? Iptc) ReadMetadataBlocks(ZipArchive zip, CancellationToken ct) =>
+    private static (byte[]? Exif, byte[]? Xmp, byte[]? Iptc) ReadMetadataBlocks(
+        ZipArchive zip,
+        List<ImportWarning> warnings,
+        CancellationToken ct
+    ) =>
         (
-            BareExif(ReadEntry(zip, "metadata/exif.bin", FormatCaps.ExifBlockBytes, ct)),
-            ReadEntry(zip, "metadata/xmp.xml", FormatCaps.XmpPacketBytes, ct),
-            ReadEntry(zip, "metadata/iptc.bin", FormatCaps.IptcBlockBytes, ct)
+            BareExif(ReadBlock(zip, "metadata/exif.bin", FormatCaps.ExifBlockBytes, "EXIF", warnings, ct)),
+            ReadBlock(zip, "metadata/xmp.xml", FormatCaps.XmpPacketBytes, "XMP", warnings, ct),
+            ReadBlock(zip, "metadata/iptc.bin", FormatCaps.IptcBlockBytes, "IPTC", warnings, ct)
         );
 
     // A document saved before the codec registry stored a JPEG's EXIF with its APP1 "Exif\0\0" prefix; an open now
@@ -150,7 +154,14 @@ internal sealed class DfpReader
     // hostile and fails the open naming the cap, while a merely CORRUPT one loses the metadata and keeps the
     // document. ReadCapped raises MalformedFileException, which is not an InvalidDataException, so the cap
     // violation travels straight past the corrupt-entry catch below.
-    private static byte[]? ReadEntry(ZipArchive zip, string name, long cap, CancellationToken ct)
+    private static byte[]? ReadBlock(
+        ZipArchive zip,
+        string name,
+        long cap,
+        string block,
+        List<ImportWarning> warnings,
+        CancellationToken ct
+    )
     {
         var entry = zip.GetEntry(name);
         if (entry is null)
@@ -169,7 +180,14 @@ internal sealed class DfpReader
         }
         catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException)
         {
-            return null; // a corrupt entry loses metadata, never the document
+            // A corrupt entry loses metadata, never the document; the next save writes the file without the block.
+            warnings.Add(
+                new ImportWarning(
+                    ImportWarningKind.MetadataUnreadable,
+                    $"The document's stored {block} metadata is damaged and was left out; saving over the file removes it."
+                )
+            );
+            return null;
         }
     }
 

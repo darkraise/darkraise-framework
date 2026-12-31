@@ -84,7 +84,7 @@ def msbuild_path(path):
 def project_text(host, assembly_name, sources_dir, baseline=None):
     properties = [
         "<OutputType>Exe</OutputType>",
-        "<TargetFramework>net10.0</TargetFramework>",
+        "<TargetFramework>net11.0</TargetFramework>",
         f"<AssemblyName>{assembly_name}</AssemblyName>",
         "<RootNamespace>Darkraise.Tests</RootNamespace>",
         "<ImplicitUsings>enable</ImplicitUsings>",
@@ -195,11 +195,12 @@ def capped(command, seconds):
 
 
 def build_command(project):
-    return capped(["dotnet", "build", project, "-c", "Release", "-m:2", "-nologo"], BUILD_TIMEOUT)
+    return capped(["dotnet", "build", project, "-c", "Release", "-m:2", "-nodeReuse:false", "-nologo"], BUILD_TIMEOUT)
 
 
 def publish_command(project, rid, out):
-    return capped(["dotnet", "publish", project, "-c", "Release", "-r", rid, "-o", out, "-m:2", "-nologo"], PUBLISH_TIMEOUT)
+    return capped(["dotnet", "publish", project, "-c", "Release", "-r", rid, "-o", out, "-m:2", "-nodeReuse:false", "-nologo"],
+                  PUBLISH_TIMEOUT)
 
 
 def runtime_identifier():
@@ -237,7 +238,7 @@ def prepare(name, work, sources, baseline=None):
     commands = {}
     for host, project in projects.items():
         run_step(build_command(project), f"building the {name} {host} host", BUILD_TIMEOUT)
-        commands[host + "-jit"] = ["dotnet", os.path.join(root, host, "bin", "Release", "net10.0", assembly + ".dll")]
+        commands[host + "-jit"] = ["dotnet", os.path.join(root, host, "bin", "Release", "net11.0", assembly + ".dll")]
         if host != "xunit":
             published = os.path.join(root, "publish" if host == "framework" else "baseline-publish")
             run_step(publish_command(project, runtime_identifier(), published), f"publishing the {name} {host} host",

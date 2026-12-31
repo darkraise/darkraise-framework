@@ -69,7 +69,7 @@ internal ref struct PageTextReader
             if (rune.Value is 0x0B or 0x1D or 0x1F)
                 text.Append('\n');
             else
-                text.Append(rune.ToString());
+                text.Append(rune);
             i += count;
         }
 

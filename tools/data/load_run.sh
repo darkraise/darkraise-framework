@@ -64,7 +64,7 @@ for ((run = 1; run <= RUNS; run++)); do
         --filter-not-trait Category=Timing
       status=$?
       echo "peak $(cat "/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/memory.peak")"
-      exit $status' load "$TIMEOUT" "$ROOT/tests/$assembly/bin/Release/net10.0/$assembly.dll" >"$log" 2>&1
+      exit $status' load "$TIMEOUT" "$ROOT/tests/$assembly/bin/Release/net11.0/$assembly.dll" >"$log" 2>&1
     status=$?
     peak=$(sed -n 's/^peak //p' "$log" | tail -1)
     printf '%-4s %-26s %7s %7s %8s %9s %9s\n' "$run" "$assembly" "$(field total "$log")" "$(field failed "$log")" \

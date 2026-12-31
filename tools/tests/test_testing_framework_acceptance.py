@@ -64,7 +64,7 @@ def census_rows(text):
 class TestingFrameworkAcceptance(unittest.TestCase):
     def test_a1_the_two_projects_have_their_settings(self):
         testing = project(TESTING)
-        self.assertEqual(property_value(testing, "TargetFramework"), "net10.0")
+        self.assertEqual(property_value(testing, "TargetFramework"), "net11.0")
         self.assertEqual(list(testing.iter("PackageReference")), [])
         self.assertEqual(list(testing.iter("ProjectReference")), [])
         self.assertEqual(property_value(testing, "IsAotCompatible"), "true")
@@ -125,7 +125,7 @@ class TestingFrameworkAcceptance(unittest.TestCase):
 
     def test_a41_test_sh_runs_the_second_core_host(self):
         text = read("tools/test.sh")
-        self.assertRegex(text, r"tests/Darkraise\.Core\.Tests/bin/[^/]+/net10\.0/darkraise-core-tests\$EXE_SUFFIX")
+        self.assertRegex(text, r"tests/Darkraise\.Core\.Tests/bin/[^/]+/net11\.0/darkraise-core-tests\$EXE_SUFFIX")
         self.assertRegex(text, r"(dotnet build|projects\+=\()[^\n]*tests/Darkraise\.Core\.Tests/Darkraise\.Core\.Tests\.csproj")
         for option in ("--filter", "--not-trait", "--results", "--junit"):
             self.assertIn(option, text)

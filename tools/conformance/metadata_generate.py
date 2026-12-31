@@ -1328,7 +1328,7 @@ def rewrite_host():
     result = subprocess.run(command, capture_output=True, text=True, timeout=HOST_BUILD_TIMEOUT_SECONDS)
     if result.returncode != 0:
         raise GenerateError(f"building the rewrite host failed: {result.stdout}{result.stderr}")
-    return ["dotnet", os.path.join(REWRITE_HOST, "bin", "Release", "net10.0", "metadata-rewrite-host.dll")]
+    return ["dotnet", os.path.join(REWRITE_HOST, "bin", "Release", "net11.0", "metadata-rewrite-host.dll")]
 
 
 class Rewrites:

@@ -466,7 +466,7 @@ It keeps a secret out of the application's own files. It does not promise:
 
 ## Requirements
 
-Targets `net10.0-windows` and requires Windows. Direct2D rendering needs a D3D-capable device; the framework falls back
+Targets `net11.0-windows` and requires Windows. Direct2D rendering needs a D3D-capable device; the framework falls back
 gracefully on device loss.
 
 ## Documentation

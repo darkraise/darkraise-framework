@@ -61,7 +61,7 @@ public sealed class PdfPageText
             PdfCharacter character = Create(glyph, text.Length);
             characters.Add(character);
             if (character.Origin != PdfCharacterOrigin.LineEndHyphen)
-                text.Append(character.Value.ToString());
+                text.Append(character.Value);
         }
 
         return new PdfPageText(text.ToString(), characters, glyphs, file.Limits.MaxContentBytes);

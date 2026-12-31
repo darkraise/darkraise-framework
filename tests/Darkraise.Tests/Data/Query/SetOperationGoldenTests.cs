@@ -196,7 +196,7 @@ public sealed class SetOperationGoldenTests
     [Fact]
     public void Refusals()
     {
-        using Led.LedgerContext ledger = LedgerOracle.Offline();
+        using Led.LedgerContext ledger = LedgerOf<SetOperationGoldenTests>.Offline();
         using var shelves = new ShelfContext(new DbContextOptionsBuilder<ShelfContext>().UsePostgres(Offline).Options);
         QueryCache cache = ledger.GetQueries();
         IReadOnlyList<int> before = cache.TextsPerShape();

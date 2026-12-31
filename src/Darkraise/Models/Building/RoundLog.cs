@@ -297,6 +297,7 @@ public sealed record Round
     public double? Mean { get; init; }
 
     /// <summary>The outline agreement of each view, in percent.</summary>
+    [JsonRequired]
     public IReadOnlyDictionary<string, double> Views { get; init; } = new Dictionary<string, double>();
 
     /// <summary>The bad edges.</summary>

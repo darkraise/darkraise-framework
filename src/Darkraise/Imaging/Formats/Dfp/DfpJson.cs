@@ -20,7 +20,7 @@ internal static class DfpJson
     private static JsonException IsNull<T>() => new($"A {typeof(T).Name} is null.");
 
     private static JsonTypeInfo<T> Strict<T>(JsonTypeInfo<T> info) =>
-        (JsonTypeInfo<T>)StrictOptions.GetValue(info.Options, Build).GetTypeInfo(typeof(T));
+        StrictOptions.GetValue(info.Options, Build).GetTypeInfo<T>();
 
     private static JsonSerializerOptions Build(JsonSerializerOptions written) =>
         new(written)

@@ -138,6 +138,7 @@ class CompareTests(unittest.TestCase):
         for command in commands:
             self.assertEqual(cap, command[: len(cap)])
             self.assertIn("-m:2", command)
+            self.assertIn("-nodeReuse:false", command)
             rest = command[len(cap):]
             self.assertEqual("timeout", rest[0])
             self.assertGreater(int(rest[1]), 0)

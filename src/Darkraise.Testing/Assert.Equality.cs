@@ -105,7 +105,7 @@ public static partial class Assert
     /// <summary>Passes when the two values are equal after rounding to <paramref name="precision"/> decimal places.</summary>
     /// <param name="expected">The expected value.</param>
     /// <param name="actual">The actual value.</param>
-    /// <param name="precision">The number of decimal places, 0 to 15.</param>
+    /// <param name="precision">The number of decimal places, zero or more.</param>
     public static void Equal(double expected, double actual, int precision)
     {
         double expectedRounded = Math.Round(expected, precision);
@@ -129,7 +129,7 @@ public static partial class Assert
     /// <summary>Passes when the two values are equal after rounding to <paramref name="precision"/> decimal places.</summary>
     /// <param name="expected">The expected value.</param>
     /// <param name="actual">The actual value.</param>
-    /// <param name="precision">The number of decimal places, 0 to 15.</param>
+    /// <param name="precision">The number of decimal places, zero or more.</param>
     public static void Equal(float expected, float actual, int precision)
     {
         double expectedRounded = Math.Round(expected, precision);
