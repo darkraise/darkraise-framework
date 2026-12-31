@@ -24,6 +24,9 @@ internal sealed partial class DomBindings
     private readonly Dictionary<HtmlElement, Queue<Reaction>> _reactions = new(ReferenceEqualityComparer.Instance);
     private bool _isReactionAsked;
 
+    // Whether some class asks to be told of that.
+    private bool _tellsDisabled;
+
     // One thing due for an element: a callback with its arguments, or, with none, its upgrade.
     private readonly record struct Reaction(JsFunction? Callback, JsValue[] Arguments);
 
@@ -153,9 +156,10 @@ internal sealed partial class DomBindings
         if (!_definitions.TryAdd(name, definition))
             throw Error("NotSupportedError", "define", Registry, $"the name \"{name}\" has already been used with this registry");
         _definitionsByClass[made] = definition;
+        _tellsDisabled |= definition.FormDisabled is not null;
         Heap.Allocate(Heap.ObjectBytes * 3 + Heap.StringBytes(name.Length));
         if (_undefinedNames.Remove(name))
-            UpgradeIn(Document);
+            UpgradeIn(Document, definition);
         if (_awaitedNames.Remove(name, out JsPromise? promise))
             Realm.ResolvePromise(promise, made.AsValue());
 
@@ -403,15 +407,16 @@ internal sealed partial class DomBindings
             Enqueue(element, null);
     }
 
-    // The elements in a tree, shadow trees included, that a class is defined for and has not taken over.
-    private void UpgradeIn(HtmlNode root)
+    // The elements in a tree, shadow trees included, that a class is defined for and has not taken over: any class, or one that
+    // was just defined, for the others may wait for their turn in a queue around this.
+    private void UpgradeIn(HtmlNode root, CustomElementDefinition? defined = null)
     {
         if (_definitions.Count == 0)
             return;
         foreach (HtmlNode node in FlatTree.ComposedDescendants(root))
         {
             Heap.Step();
-            if (node is HtmlElement element)
+            if (node is HtmlElement element && (defined is null || ReferenceEquals(DefinitionFor(element), defined)))
                 MayUpgrade(element);
         }
     }
@@ -458,9 +463,21 @@ internal sealed partial class DomBindings
             element.IsFormAssociated = true;
             NameVersion = ++_changes;
             FormOwnerChanged(element);
-            if (definition.FormDisabled is { } disabled && FormStates.IsDisabled(element))
-                Enqueue(element, disabled, true);
+            DisabledChanged(element);
         }
+    }
+
+    // A form-associated element is told when it, or a fieldset around it, is disabled or no longer is.
+    private void DisabledChanged(HtmlElement element)
+    {
+        if (DefinitionOf(element) is not { FormDisabled: { } told })
+            return;
+        DomNode wrapper = This(Wrap(element));
+        bool isDisabled = FormStates.IsDisabled(element);
+        if (wrapper.ToldDisabled == isDisabled)
+            return;
+        wrapper.ToldDisabled = isDisabled;
+        Enqueue(element, told, isDisabled);
     }
 
     // A form-associated element is told when it gets another form.
@@ -483,6 +500,7 @@ internal sealed partial class DomBindings
             if (definition.Connected is { } connected)
                 Enqueue(element, connected);
             FormOwnerChanged(element);
+            DisabledChanged(element);
         }
         else if (element.CustomState == CustomElementState.Undefined && element.MayBeCustom)
         {
@@ -506,16 +524,21 @@ internal sealed partial class DomBindings
         if (definition.Disconnected is { } disconnected)
             Enqueue(element, disconnected);
         FormOwnerChanged(element);
+        DisabledChanged(element);
     }
 
     private void CustomAttributeChanged(HtmlElement element, string name, string? oldValue, string? value)
     {
-        if (
-            oldValue is null != value is null
-            && name.Equals("disabled", StringComparison.OrdinalIgnoreCase)
-            && DefinitionOf(element) is { FormDisabled: { } told }
-        )
-            Enqueue(element, told, value is not null);
+        if (oldValue is null != value is null && name.Equals("disabled", StringComparison.OrdinalIgnoreCase))
+        {
+            DisabledChanged(element);
+            if (_tellsDisabled && element.LocalName == "fieldset")
+                foreach (HtmlElement inside in Elements(element))
+                {
+                    Heap.Step();
+                    DisabledChanged(inside);
+                }
+        }
         if (
             DefinitionOf(element) is { AttributeChanged: { } changed } definition
             && definition.Observed.Contains(name.ToLowerInvariant())

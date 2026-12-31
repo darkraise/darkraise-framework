@@ -44,10 +44,58 @@ public class CustomElementTests
         "outu1 adoptedtruefalse outu2 adoptedtruefalse"
     )]
     [InlineData("var d = document.createElement('div'); d.innerHTML = '<x-up a=7></x-up>'; take()", "new- attr:a,,7")]
+    [InlineData(
+        "var other = document.implementation.createHTMLDocument(''); u1.innerHTML = ''; take(); other.body.append(u1); take()",
+        "outu1 adoptedtruefalse"
+    )]
+    [InlineData(
+        "var other = document.implementation.createHTMLDocument(''), f = document.createDocumentFragment(); u1.innerHTML = ''; f.append(u1); take(); other.body.append(f); take() + (f.ownerDocument === document) + (u1.ownerDocument === other)",
+        "adoptedtruefalsetruetrue"
+    )]
     public void What_happens_to_an_element_calls_it_back(string source, string expected)
     {
         using Scripted.Page page = Scripted.Open(Body, Script);
         Assert.Equal(expected, page.Do(source));
+    }
+
+    // What the constructor of the outer element defines takes over its own elements alone, and the inner ones wait for theirs.
+    [Fact]
+    public void An_element_is_taken_over_before_those_in_it()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<x-item id=a><x-item id=b></x-item></x-item><x-part id=c></x-part>",
+            """
+            const log = [];
+            class Part extends HTMLElement { constructor() { super(); log.push('part ' + this.id); } }
+            customElements.define('x-item', class extends HTMLElement {
+                constructor() { super(); if (!customElements.get('x-part')) customElements.define('x-part', Part); log.push('new ' + this.id); }
+                connectedCallback() { log.push('in ' + this.id); }
+            });
+            """
+        );
+        Assert.Equal("part c,new a,in a,new b,in b", page.Do("log.join()"));
+    }
+
+    [Fact]
+    public void An_element_is_told_that_the_fieldset_around_it_is_disabled()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<form><fieldset id=set disabled><x-in></x-in></fieldset></form>",
+            """
+            const log = [];
+            customElements.define('x-in', class extends HTMLElement {
+                static formAssociated = true;
+                formDisabledCallback(is) { log.push(is); }
+            });
+            const e = document.querySelector('x-in');
+            """
+        );
+        Assert.Equal(
+            "true,false,true,false,true",
+            page.Do(
+                "set.disabled = false; set.disabled = true; document.body.append(e); e.setAttribute('disabled', ''); e.setAttribute('disabled', 1); log.join()"
+            )
+        );
     }
 
     private const string Define = "Failed to execute 'define' on 'CustomElementRegistry': ";

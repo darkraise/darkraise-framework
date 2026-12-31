@@ -623,6 +623,7 @@ internal sealed partial class DomBindings
         CheckInsertion(parent, node, child, method, type);
         if (ReferenceEquals(child, node))
             child = node.NextSibling;
+        AdoptInto(parent, node);
         using ChangeScope change =
             node is HtmlDocumentFragment
                 ? BeginChange(parent, node, child is null ? parent.LastChild : child.PreviousSibling, child)
@@ -704,6 +705,7 @@ internal sealed partial class DomBindings
         CheckInsertion(parent, node, child, method, type, replaced: child);
         if (ReferenceEquals(child, node))
             return;
+        AdoptInto(parent, node);
         node.ParentNode?.RemoveChild(node);
         HtmlNode? reference = child.NextSibling;
         using ChangeScope change = BeginChange(parent, node, child.PreviousSibling, reference);

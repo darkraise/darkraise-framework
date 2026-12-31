@@ -790,6 +790,8 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
     // The form its class was last told of, what it adds to that form's entries, and what it says is wrong with it.
     public HtmlElement? ToldForm { get; set; }
 
+    public bool ToldDisabled { get; set; }
+
     public DomFormData? FormValue { get; set; }
 
     public FieldFaults OwnFaults { get; set; }

@@ -235,6 +235,24 @@ internal sealed partial class DomBindings
         return element;
     }
 
+    // What a node goes into may be of another document, which custom elements are told of between leaving and coming.
+    private void AdoptInto(HtmlNode parent, HtmlNode node)
+    {
+        if (
+            _definitions.Count == 0
+            || (parent as HtmlDocument ?? parent.OwnerDocument) is not { } document
+            || ReferenceEquals(node.OwnerDocument, document)
+        )
+            return;
+        node.ParentNode?.RemoveChild(node);
+        // A fragment gives its children away and stays where it is.
+        if (node is HtmlDocumentFragment)
+            foreach (HtmlNode child in node.ChildNodes)
+                Adopt(child, document);
+        else
+            Adopt(node, document);
+    }
+
     // Moves a node without a parent to another document.
     private void Adopt(HtmlNode node, HtmlDocument document)
     {
