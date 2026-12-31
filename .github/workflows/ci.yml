@@ -1172,7 +1172,7 @@ jobs:
           - part: remote
             minimum: 3592
           - part: others
-            minimum: 4586
+            minimum: 8559
     steps:
       - uses: actions/checkout@v4
         with:

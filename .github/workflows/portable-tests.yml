@@ -684,7 +684,7 @@ jobs:
         timeout-minutes: 6
         run: |
           dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --list-tests json > "$RUNNER_TEMP/core-tests.list.json"
-          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --not-trait Category=Webview --not-trait Category=RemoteServer --minimum-expected-tests 12209 \
+          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --not-trait Category=Webview --not-trait Category=RemoteServer --minimum-expected-tests 16182 \
             --results-directory "$GITHUB_WORKSPACE/test-results/core-tests" --report-trx --report-trx-filename core-tests.trx \
             --journal "$RUNNER_TEMP/core-tests.journal" || status=$?
           grep -h 'platform: MLKem.IsSupported=' "$RUNNER_TEMP/core-tests.journal"
@@ -750,7 +750,7 @@ jobs:
           - part: remote
             minimum: 3592
           - part: others
-            minimum: 4586
+            minimum: 8559
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -964,7 +964,7 @@ jobs:
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
         timeout-minutes: 10
         run: |
-          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --not-trait Category=Webview --not-trait Category=RemoteServer --minimum-expected-tests 12209 \
+          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --not-trait Category=Webview --not-trait Category=RemoteServer --minimum-expected-tests 16182 \
             --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-coverage" \
             --coverage --coverage-output-format cobertura --coverage-output core-tests.cobertura.xml
           grep -q 'src/Darkraise/' "$GITHUB_WORKSPACE/test-results/core-tests-coverage/core-tests.cobertura.xml"
@@ -2143,7 +2143,7 @@ jobs:
       - name: Framework tests (JIT)
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
         run: |
-          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --not-trait Category=RemoteServer --minimum-expected-tests 12209 \
+          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --not-trait Category=RemoteServer --minimum-expected-tests 16182 \
             --results-directory "$GITHUB_WORKSPACE/test-results/core-tests" --report-trx --report-trx-filename core-tests.trx \
             --journal "$RUNNER_TEMP/core-tests.journal" || status=$?
           grep -h 'platform: MLKem.IsSupported=' "$RUNNER_TEMP/core-tests.journal"
