@@ -1187,12 +1187,12 @@ jobs:
         shell: bash
         run: tools/ci-tool-check.sh clang git-lfs
 
-      # The Vorbis, font and DjVu corpora are the only LFS assets the framework tests read. Python on Windows ends its line with CRLF.
+      # The Vorbis, font, DjVu and inference corpora are the only LFS assets the framework tests read. Python on Windows ends its line with CRLF.
       - name: LFS objects
         shell: bash
         run: |
           git lfs install --local --skip-smudge
-          include="$(${{ matrix.python }} tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu | tr -d '\r')"
+          include="$(${{ matrix.python }} tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu --asset conformance.inference | tr -d '\r')"
           [ -n "$include" ] || { echo "::error::the assets of the framework tests name no LFS files"; exit 1; }
           git lfs pull --include "$include"
 
