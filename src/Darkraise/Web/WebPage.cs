@@ -1040,7 +1040,7 @@ public sealed partial class WebPage : IDisposable
             {
                 "script" => NetworkDestination.Script,
                 "image" => NetworkDestination.Image,
-                _ => NetworkDestination.Fetch,
+                _ => NetworkDestination.Other,
             };
             CssLoadedSheet? answer = Ask(
                 new SheetKey(href, from, IsImported: false, destination, ReferrerPolicies.OfElement(link))

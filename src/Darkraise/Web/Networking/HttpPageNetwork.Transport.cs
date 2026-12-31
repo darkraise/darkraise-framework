@@ -106,7 +106,7 @@ public sealed partial class HttpPageNetwork
         {
             Version = HttpVersion.Version20,
             VersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
-            Content = step.Body is { } body ? new SentBody(body, exchange) : null,
+            Content = step.Body is { } body ? new SentBody(body, exchange, step.Request.BodySent) : null,
         };
         request.Options.Set(ExchangeKey, exchange);
         foreach (NetworkHeader header in headers)
@@ -331,7 +331,7 @@ public sealed partial class HttpPageNetwork
     }
 
     // A body whose sending keeps the server's time from running out.
-    private sealed class SentBody(ReadOnlyMemory<byte> body, PageExchange exchange) : HttpContent
+    private sealed class SentBody(ReadOnlyMemory<byte> body, PageExchange exchange, Action<long>? told) : HttpContent
     {
         protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
             SerializeToStreamAsync(stream, context, CancellationToken.None);
@@ -347,6 +347,7 @@ public sealed partial class HttpPageNetwork
                 ReadOnlyMemory<byte> part = body.Slice(at, Math.Min(BodyPart, body.Length - at));
                 await stream.WriteAsync(part, cancellationToken).ConfigureAwait(false);
                 exchange.Sent();
+                told?.Invoke(at + part.Length);
             }
         }
 

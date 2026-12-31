@@ -477,7 +477,7 @@ public sealed class AnswerCacheTests
             Initiator = page is null ? null : new(WebOrigin.Of("https://frame.com/"), WebOrigin.Of(page), false),
         };
 
-        Assert.Equal(expected, AnswerCache.PartitionOf(request, "https://www.cdn.com/x"));
+        Assert.Equal(expected, AnswerCache.PartitionOf(request, "https://www.cdn.com/x", usesCookies: true));
     }
 
     [Fact]

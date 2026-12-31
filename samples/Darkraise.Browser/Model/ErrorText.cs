@@ -83,6 +83,8 @@ public static class ErrorText
                 "This page is not secure",
                 $"A secure page asked for {site} over a connection that others can read."
             ),
+            // A page itself is never asked for so.
+            NetworkFailure.RefusedCrossOrigin or NetworkFailure.RefusedRedirect => ("This page cannot be opened", reason ?? ""),
             _ when isFile => (
                 "This file cannot be opened",
                 reason ?? $"{site} may have been moved, renamed or deleted, or the browser cannot show files of this kind."

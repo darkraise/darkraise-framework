@@ -22,7 +22,6 @@ internal sealed class PageRequestHeaders
     {
         "Accept-Charset",
         "Accept-Encoding",
-        "Accept-Language",
         "Access-Control-Request-Headers",
         "Access-Control-Request-Method",
         "Access-Control-Request-Private-Network",
@@ -73,11 +72,12 @@ internal sealed class PageRequestHeaders
 
     public List<NetworkHeader> For(PageStep step)
     {
-        List<NetworkHeader> headers = [.. _always];
+        List<NetworkHeader> own = OfPage(step);
+        List<NetworkHeader> headers = [.. _always.Where(header => !Has(own, header.Name))];
         if (SendsDoNotTrack)
             headers.Add(new("DNT", "1"));
-        AddOfPage(headers, step);
-        if (!headers.Exists(static header => header.Name.Equals("Accept", StringComparison.OrdinalIgnoreCase)))
+        headers.AddRange(own);
+        if (!Has(own, "Accept"))
             headers.Add(new("Accept", Accepted(step.Request.Destination)));
         if (OriginOf(step) is { } origin)
             headers.Add(new("Origin", origin));
@@ -87,10 +87,20 @@ internal sealed class PageRequestHeaders
         {
             NetworkDestination destination = step.Request.Destination;
             headers.Add(new("Sec-Fetch-Dest", NameOf(destination)));
-            headers.Add(new("Sec-Fetch-Mode", ModeOf(destination)));
+            headers.Add(new("Sec-Fetch-Mode", ModeOf(step)));
             headers.Add(new("Sec-Fetch-Site", NameOf(step.Relation)));
         }
         headers.Add(new("Accept-Encoding", ContentCoding.Accepted));
+        return headers;
+    }
+
+    /// <summary>Writes the question whether the server takes a step, with these names of headers.</summary>
+    public List<NetworkHeader> ForQuestion(PageStep step, string[] names)
+    {
+        List<NetworkHeader> headers = For(step.Question());
+        headers.Add(new("Access-Control-Request-Method", step.Method));
+        if (names.Length > 0)
+            headers.Add(new("Access-Control-Request-Headers", string.Join(",", names)));
         return headers;
     }
 
@@ -104,12 +114,20 @@ internal sealed class PageRequestHeaders
             : request.CacheMode switch
             {
                 NetworkCacheMode.Revalidate => [new("Cache-Control", "max-age=0")],
-                NetworkCacheMode.Reload => [new("Cache-Control", "no-cache"), new("Pragma", "no-cache")],
+                NetworkCacheMode.Reload or NetworkCacheMode.NoStore =>
+                [
+                    new("Cache-Control", "no-cache"),
+                    new("Pragma", "no-cache"),
+                ],
                 _ => [],
             };
 
-    private static void AddOfPage(List<NetworkHeader> headers, PageStep step)
+    /// <summary>Gets what the page adds, without what it may not say.</summary>
+    public static List<NetworkHeader> OfPage(PageStep step)
     {
+        List<NetworkHeader> headers = [];
+        if (step.IsQuestion)
+            return headers;
         int length = 0;
         int count = 0;
         foreach (NetworkHeader header in step.Request.Headers)
@@ -122,6 +140,7 @@ internal sealed class PageRequestHeaders
                 || IsForbidden(header.Name, value)
                 || step.HasLostBody && OfTheBody.Contains(header.Name)
                 || step.HasLeftOrigin && header.Name.Equals("Authorization", StringComparison.OrdinalIgnoreCase)
+                || step.Type == NetworkResponseType.Opaque && !CrossOriginRules.IsSafeWithoutAsking(header.Name, value)
             )
                 continue;
             length += header.Name.Length + value.Length;
@@ -129,7 +148,11 @@ internal sealed class PageRequestHeaders
                 throw new PageNetworkException(NetworkFailure.TooLarge, "The page asked with headers that are too large.");
             headers.Add(new(header.Name, value));
         }
+        return headers;
     }
+
+    private static bool Has(List<NetworkHeader> headers, string name) =>
+        headers.Exists(header => header.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
     private static bool IsForbidden(string name, string value) =>
         NotThePages.Contains(name)
@@ -138,33 +161,56 @@ internal sealed class PageRequestHeaders
         || name.ToUpperInvariant() is "X-HTTP-METHOD" or "X-HTTP-METHOD-OVERRIDE" or "X-METHOD-OVERRIDE"
             && value.Split(',').Any(static method => HttpPageNetwork.IsForbiddenMethod(method.Trim()));
 
-    // A script's request to another server names its page too, for the server to say whether the page may read the answer.
+    // A request whose answer another server has to give the page names the page too.
     private static string? OriginOf(PageStep step)
     {
         if (step.Request.Initiator is not { } page)
             return null;
-        bool isCrossOrigin = step.Relation != PageRelation.SameOrigin && step.Request.Destination == NetworkDestination.Fetch;
-        if (step.Method is "GET" or "HEAD" && !isCrossOrigin)
+        if (step.Type == NetworkResponseType.Cors)
+            return step.InitiatorText;
+        if (step.Method is "GET" or "HEAD")
             return null;
-        return step.HasNullOrigin || !isCrossOrigin && page.Origin.Scheme == "https" && step.Address.Scheme != "https"
-            ? "null"
-            : page.Origin.ToString();
+        bool isHidden = step.ReferrerPolicy switch
+        {
+            NetworkReferrerPolicy.Origin or NetworkReferrerPolicy.OriginWhenCrossOrigin or NetworkReferrerPolicy.UnsafeUrl =>
+                false,
+            NetworkReferrerPolicy.NoReferrer => step.Request.Mode != NetworkMode.Cors,
+            NetworkReferrerPolicy.SameOrigin when !page.Origin.Equals(step.Origin) => true,
+            _ => page.Origin.Scheme == "https" && step.Address.Scheme != "https",
+        };
+        return isHidden ? "null" : step.InitiatorText;
     }
 
-    // strict-origin-when-cross-origin.
+    // Referrer Policy §8.3.
     private static string? ReferrerFor(PageStep step)
     {
         if (
             step.Request.Referrer is not { } text
             || Bindings.WebAddress.Parse(text, null) is not { Scheme: "http" or "https" } address
-            || address.Scheme == "https" && step.Address.Scheme != "https"
         )
             return null;
         address = address.With("username", "") ?? address;
         address = (address.With("password", "") ?? address) with { Fragment = null };
-        string origin = WebOrigin.Of(address.ToString()).ToString();
+        string own = WebOrigin.Of(address.ToString()).ToString();
+        string origin = $"{own}/";
         string whole = address.ToString();
-        return origin == step.Origin.ToString() && whole.Length <= MaxReferrer ? whole : $"{origin}/";
+        if (whole.Length > MaxReferrer)
+            whole = origin;
+        bool isSame = own == step.Origin.ToString();
+        bool isDowngrade = address.Scheme == "https" && step.Address.Scheme != "https";
+        return step.ReferrerPolicy switch
+        {
+            NetworkReferrerPolicy.NoReferrer => null,
+            NetworkReferrerPolicy.NoReferrerWhenDowngrade => isDowngrade ? null : whole,
+            NetworkReferrerPolicy.SameOrigin => isSame ? whole : null,
+            NetworkReferrerPolicy.Origin => origin,
+            NetworkReferrerPolicy.StrictOrigin => isDowngrade ? null : origin,
+            NetworkReferrerPolicy.OriginWhenCrossOrigin => isSame ? whole : origin,
+            NetworkReferrerPolicy.UnsafeUrl => whole,
+            _ => isSame ? whole
+            : isDowngrade ? null
+            : origin,
+        };
     }
 
     private static string Weighted(string language, int index) =>
@@ -191,13 +237,15 @@ internal sealed class PageRequestHeaders
             _ => "empty",
         };
 
-    private static string ModeOf(NetworkDestination destination) =>
-        destination switch
-        {
-            NetworkDestination.Document or NetworkDestination.Frame => "navigate",
-            NetworkDestination.Fetch => "cors",
-            _ => "no-cors",
-        };
+    private static string ModeOf(PageStep step) =>
+        step.IsNavigation
+            ? "navigate"
+            : step.Request.Mode switch
+            {
+                NetworkMode.Cors => "cors",
+                NetworkMode.SameOrigin => "same-origin",
+                _ => "no-cors",
+            };
 
     private static string NameOf(PageRelation relation) =>
         relation switch
