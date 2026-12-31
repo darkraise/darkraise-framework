@@ -76,6 +76,13 @@ public sealed class RecoveryManager : IDisposable
     // caller the owner of this lifetime, so this dictionary IS that owner.
     private readonly ConcurrentDictionary<DocumentId, DocumentRevision> _lastSnapshotted = new();
 
+    // The candidate a recovered document came from. Its store goes when the document is closed with its work given up,
+    // when it is saved, and when the document's own store holds the work instead; until then it is what a later start
+    // offers. Complete is false when the store could not be read in full: then only the host's decision deletes it.
+    private readonly record struct RecoverySource(RecoveryCandidateId Id, Recovery.RecoveryStore Store, bool Complete);
+
+    private readonly ConcurrentDictionary<DocumentId, RecoverySource> _sources = new();
+
     // Per-document mutual exclusion: guards both directions of the single-caller contract (RecoveryStore
     // permits at most one in-flight WriteSnapshot per document) AND serializes a snapshot against
     // NotifySaved's StampClean for the SAME document (both rewrite that store's current.json) AND against
@@ -173,6 +180,7 @@ public sealed class RecoveryManager : IDisposable
                 return; // close won the gate race and removed the store; nothing to stamp
             if (_stores.TryGetValue(id, out var store))
                 store.StampClean(generation);
+            DiscardSource(id);
         }
         finally
         {
@@ -294,6 +302,16 @@ public sealed class RecoveryManager : IDisposable
             ? RunBackground<IReadOnlyList<RecoveryCandidate>>(() => ScanCore(ct), ct)
             : Task.FromResult<IReadOnlyList<RecoveryCandidate>>([]);
 
+    /// <summary>
+    /// Opens a candidate of <see cref="ScanAsync"/> as a new document, which reads as changed since its last save. The
+    /// candidate's data belongs to the document from then on: it is deleted when the document is closed or saved, or
+    /// when autosave has written the document anew, and it stays for the next start when neither happened.
+    /// </summary>
+    /// <param name="id">The candidate.</param>
+    /// <param name="progress">Told how far the reading is.</param>
+    /// <param name="ct">Cancels the recovery.</param>
+    /// <returns>The recovered document, open in the engine's document manager.</returns>
+    /// <exception cref="MalformedFileException">The candidate's data cannot be read; it is kept.</exception>
     public Task<Document> RecoverAsync(
         RecoveryCandidateId id,
         IProgress<OperationProgress>? progress = null,
@@ -335,7 +353,15 @@ public sealed class RecoveryManager : IDisposable
         if (!Guid.TryParseExact(dirName, "N", out var docGuid))
             return null; // not a recovery-store directory — ignore anything stray
 
-        var probe = new Recovery.RecoveryStore(sessionDir, docGuid).Probe();
+        Recovery.RecoveryStoreProbe probe;
+        try
+        {
+            probe = new Recovery.RecoveryStore(sessionDir, docGuid).Probe();
+        }
+        catch (IOException) when (!Directory.Exists(docDir))
+        {
+            return null; // deleted meanwhile: the document recovered from it was closed or saved
+        }
         if (probe.State == Recovery.RecoveryStoreState.Clean)
             return null; // no unsaved work at head: hygiene's concern (retention sweep), not recovery's
 
@@ -364,8 +390,9 @@ public sealed class RecoveryManager : IDisposable
         // warnings has no carrier on this API's shape (doc 11's RecoverAsync returns a bare Document);
         // Load's own defensive parsing already turned any corrupt content into a thrown
         // MalformedFileException before reaching here, so what remains is non-fatal, droppable detail.
-        var revision = store.Load(_runtime, out _, out var unknownNodes);
+        var revision = store.Load(_runtime, out var warnings, out var unknownNodes);
         var doc = await _runtime.Documents.AdoptRecoveredAsync(revision, unknownNodes).ConfigureAwait(false);
+        _sources[doc.Id] = new RecoverySource(id, store, warnings.IsEmpty);
         progress?.Report(new OperationProgress(1.0, "Done"));
         return doc;
     }
@@ -456,6 +483,8 @@ public sealed class RecoveryManager : IDisposable
                     throw new InvalidOperationException("snapshotted revision was released while this snapshot still held it");
                 _lastSnapshotted[id] = pinned;
                 last?.Release();
+                if (_sources.TryGetValue(id, out var source) && source.Complete)
+                    DiscardSource(id);
             }
             catch (Exception ex)
             {
@@ -503,8 +532,8 @@ public sealed class RecoveryManager : IDisposable
     // resolve against a live revision instead of failing on one the teardown has already released. Marking the document closing first stops any
     // not-yet-started snapshot from re-creating the state released here; a queued-but-unstarted snapshot
     // does not hold the gate, so acquiring it never blocks on work that will not run.
-    // discardStore is false when the engine closes the documents left open at its own shutdown: nobody decided
-    // about their unsaved work, so the store stays for the next start to offer.
+    // discardStore is false when the engine closes a document left open with unsaved work at its own shutdown: nobody
+    // decided about that work, so the store stays for the next start to offer.
     internal void PrepareForClose(DocumentId id, bool discardStore)
     {
         _closing[id] = 0;
@@ -514,6 +543,10 @@ public sealed class RecoveryManager : IDisposable
         {
             if (_stores.TryRemove(id, out var store) && discardStore)
                 TryDelete(store);
+            if (discardStore)
+                DiscardSource(id);
+            else
+                _sources.TryRemove(id, out _);
             if (_lastSnapshotted.TryRemove(id, out var last))
                 last.Release();
             ReleaseHostStore(id);
@@ -523,6 +556,13 @@ public sealed class RecoveryManager : IDisposable
             Monitor.Exit(gate);
         }
         _docGates.TryRemove(id, out _);
+    }
+
+    // A candidate recovered twice stays as long as another document still stands for it.
+    private void DiscardSource(DocumentId id)
+    {
+        if (_sources.TryRemove(id, out var source) && !_sources.Values.Any(other => other.Id == source.Id))
+            TryDelete(source.Store);
     }
 
     private static void TryDelete(Recovery.RecoveryStore store)

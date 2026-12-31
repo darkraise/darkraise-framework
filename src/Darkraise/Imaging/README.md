@@ -54,7 +54,10 @@ darkfoto configures `darkfoto`, so its users' files stay where they were. The `.
 
 **Autosave and closing.** `DocumentManager.CloseAsync` gives up the document's unsaved work, so it deletes the
 document's autosaved recovery data. A document still open when the engine is disposed, or when the process dies,
-keeps it, and the next start's `RecoveryManager.ScanAsync` offers it.
+keeps it, and the next start's `RecoveryManager.ScanAsync` offers it. A document opened by
+`RecoveryManager.RecoverAsync` takes over the data it came from: closing or saving the document deletes that data, and
+so does the document's own first autosave, which replaces it. A host calls `DiscardAsync` only for a candidate that it
+does not recover.
 
 darkfoto's design documents remain its design record: `docs/design/` in the darkfoto repository.
 
