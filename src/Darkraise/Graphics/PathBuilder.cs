@@ -26,6 +26,8 @@ public sealed class PathBuilder
     /// <summary>The end of the last segment, or null before the first contour.</summary>
     public PointD? CurrentPoint => _hasStart ? _current : null;
 
+    internal int PointCount => _points.Count;
+
     /// <summary>Starts a contour. A contour with no segment is dropped when the next one starts.</summary>
     /// <param name="x">The x coordinate of its first point.</param>
     /// <param name="y">The y coordinate of its first point.</param>

@@ -13,14 +13,17 @@ namespace Darkraise.Graphics.Svg.Scene;
 internal sealed partial class SvgConverter
 {
     // The filters that are the same for every element that names them.
-    private readonly Dictionary<SvgNode, SvgFilter> _filters = [];
+    private readonly Shared<SvgFilter> _filters = new();
+
+    // What a filter made by a function takes in memory, in numbers of eight bytes.
+    private const int FunctionSize = 80;
 
     // The filters of an element; null when it names some and none can be used, which hides it.
     private List<SvgFilter>? GetFilters(SvgNode node, string value, State state, RectD? box)
     {
         var filters = new List<SvgFilter>();
         bool isBroken = false;
-        _work.Charge(value.Length * 8L);
+        _work.ChargeReading(value);
         var reader = new SvgReader(value);
         while (!reader.IsDone())
         {
@@ -35,7 +38,7 @@ internal sealed partial class SvgConverter
                 else if (_open.Contains(link))
                     continue;
                 else if (GetFilter(link, state, box) is { } filter)
-                    filters.Add(filter);
+                    Add(filter, 1);
                 else
                     isBroken = true;
                 continue;
@@ -52,10 +55,16 @@ internal sealed partial class SvgConverter
             double margin = step is SvgFilterBlur or SvgFilterShadow ? 0.5 : 0.1;
             RectD region = WithinUnit(new RectD(-margin, -margin, 1 + (2 * margin), 1 + (2 * margin)), bounds);
             if (Grow(region, step) is { } wide)
-                filters.Add(new SvgFilter(wide, [step with { Region = wide }]));
+                Add(new SvgFilter(wide, [step with { Region = wide }]), FunctionSize);
         }
 
         return filters.Count == 0 && isBroken ? null : filters;
+
+        void Add(SvgFilter filter, int size)
+        {
+            _work.AddNumbers(size);
+            filters.Add(filter);
+        }
     }
 
     // The region with the room that a blur and a shadow need.
@@ -89,8 +98,10 @@ internal sealed partial class SvgConverter
         bool isRelative = IsBoxRelative(Owner(node, "filterUnits").Get("filterUnits"), true),
             isStepRelative = IsBoxRelative(Owner(node, "primitiveUnits").Get("primitiveUnits"), false),
             isShared = !isRelative && !isStepRelative;
-        if (isShared && _filters.TryGetValue(node, out SvgFilter? known))
+        if (isShared && _filters.TryGet(node, state, out SvgFilter? known))
             return known;
+        _work.Charge(node.Length);
+        state = state.ForShared();
         SvgLength corner = SvgLength.Percent(-10),
             size = SvgLength.Percent(120);
         var region = new RectD(Number("x", corner), Number("y", corner), Number("width", size), Number("height", size));
@@ -121,7 +132,7 @@ internal sealed partial class SvgConverter
             return null;
         var filter = new SvgFilter(region, steps);
         if (isShared)
-            _filters[node] = filter;
+            _filters.Add(node, state, filter);
         return filter;
 
         double Number(string attribute, SvgLength otherwise) =>
