@@ -629,7 +629,8 @@ bytes that came (`NetworkContent.Bytes`).
   internet count, and with IPv6 those beside them. Behind a proxy the name decides, and a lookup can only add to the refusals.
   The user's own requests and local pages reach it, and so does an origin that the host has passed to `AllowLocalNetwork` at the
   user's word;
-- a certificate that the system does not trust (`Certificate`), and TLS before 1.2. Nothing gets past it. Nothing is fetched to
+- a certificate that the system does not trust (`Certificate`), and TLS before 1.2 (`NoEncryption`, as a server that speaks no
+  TLS). Nothing gets past it. Nothing is fetched to
   check one, because the certificate says from where: a server that forgets to send its intermediate certificate fails, and
   revocation is not checked;
 - the methods `CONNECT`, `TRACE` and `TRACK`, and headers that only a browser writes (`Host`, `Cookie`, `Origin`, `Sec-*` ...).

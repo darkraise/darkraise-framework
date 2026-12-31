@@ -37,7 +37,7 @@ public sealed class CertificateTests
         using NetworkResponse answer = await sites.GetAsync("https://wiki.example/");
 
         Assert.Equal(
-            (NetworkFailure.Certificate, "No secure connection to wiki.example could be made."),
+            (NetworkFailure.NoEncryption, "No secure connection to wiki.example could be made."),
             (answer.Failure, answer.Reason)
         );
     }

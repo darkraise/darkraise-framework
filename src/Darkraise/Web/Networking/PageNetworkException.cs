@@ -78,8 +78,9 @@ internal static class PageFault
                 NetworkFailure.ConnectionFailed,
                 $"The proxy server gave no connection to {Named(server)}."
             ),
+            // A certificate that was refused has said so with an exception of its own.
             HttpRequestError.SecureConnectionError => new(
-                NetworkFailure.Certificate,
+                NetworkFailure.NoEncryption,
                 $"No secure connection to {Named(server)} could be made."
             ),
             HttpRequestError.ConfigurationLimitExceeded => new(
