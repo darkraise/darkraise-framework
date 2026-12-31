@@ -46,7 +46,7 @@ public sealed class ChatTranslator : ITranslator
         _glossary = [.. options.Glossary];
         _protectedText = options.ProtectedText;
         _prompt = options.Prompt;
-        _chat = options.Chat;
+        _chat = options.Chat.Copy();
     }
 
     /// <inheritdoc/>
@@ -72,7 +72,9 @@ public sealed class ChatTranslator : ITranslator
     private async Task<TranslationResult> AskAsync(TranslationInput input, CancellationToken cancellationToken)
     {
         var protectedParts = ProtectedParts.Find(_protectedText, input.SourceText);
-        var terms = Array.FindAll(_glossary, term => term.IsIn(input.SourceText));
+        // The name of a tag is not a word of the text.
+        var words = ProtectedParts.Remove(_protectedText, input.SourceText);
+        var terms = Array.FindAll(_glossary, term => term.IsIn(words));
         var options = _prompt is null ? _chat with { System = WriteInstructions(input) } : _chat;
         IReadOnlyList<ChatMessage> messages =
         [

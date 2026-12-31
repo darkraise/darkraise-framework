@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Darkraise.Llm;
 using Darkraise.Tests.Llm;
@@ -98,6 +99,37 @@ public sealed partial class ChatTranslatorTests
         );
         Assert.Equal(["Деньги"], TextsOf(client.Requests[1]));
         Assert.Equal(Instructions, client.Requests[0].Options?.System);
+    }
+
+    [Fact]
+    public async Task A_tag_with_the_name_of_a_term_does_not_hold_the_term()
+    {
+        using var client = new ScriptedChatClient().Answer("Привет, <Player>!").Answer("<Player> ждёт игрока");
+        var translator = new ChatTranslator(
+            client,
+            new ChatTranslatorOptions { Glossary = [new GlossaryTerm("Player", "Игрок")], ProtectedText = GameTokens }
+        );
+
+        await translator.TranslateAsync(English("Hello, <Player>!"), Token);
+        await translator.TranslateAsync(English("<Player> waits for a player"), Token);
+
+        Assert.Equal(["Hello, <Player>!"], TextsOf(client.Requests[0]));
+        Assert.Contains("Player = Игрок", TextsOf(client.Requests[1]).Single());
+
+        static TranslationInput English(string text) => new(Languages.English, Languages.Russian, text);
+    }
+
+    [Fact]
+    public async Task A_change_of_the_options_does_not_reach_the_translator()
+    {
+        using var client = new ScriptedChatClient().Answer("Hello");
+        var extra = new JsonObject { ["service_tier"] = "flex" };
+        var translator = new ChatTranslator(client, new ChatTranslatorOptions { Chat = new ChatOptions { ExtraBody = extra } });
+
+        extra.Clear();
+        await translator.TranslateAsync(Russian("Привет"), Token);
+
+        Assert.Equal("flex", client.Requests[0].Options!.ExtraBody!["service_tier"]!.GetValue<string>());
     }
 
     [Fact]

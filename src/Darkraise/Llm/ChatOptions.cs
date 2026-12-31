@@ -62,6 +62,16 @@ public sealed record ChatOptions
     /// </summary>
     public JsonObject? ExtraBody { get; init; }
 
+    /// <summary>A copy that no later change of the lists, the schema or the extra members reaches.</summary>
+    internal ChatOptions Copy() =>
+        this with
+        {
+            Tools = [.. Tools],
+            StopSequences = [.. StopSequences],
+            ExtraBody = (JsonObject?)ExtraBody?.DeepClone(),
+            OutputFormat = OutputFormat is { } format ? format with { Schema = (JsonObject)format.Schema.DeepClone() } : null,
+        };
+
     /// <summary>Whether the request says how tools are chosen. Providers refuse that in a request that has none.</summary>
     internal bool HasTools => Tools.Count > 0 || ExtraBody?["tools"] is not null;
 }

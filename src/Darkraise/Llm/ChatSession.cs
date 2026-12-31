@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 
 namespace Darkraise.Llm;
 
@@ -48,7 +47,7 @@ public sealed class ChatSession
         _maxToolRounds = options.MaxToolRounds;
         _maxToolCalls = options.MaxToolCalls;
         _toolTimeout = options.ToolTimeout;
-        _options = Copy(options.Chat);
+        _options = options.Chat.Copy();
         // A model that has to call a tool in every round would never come to its answer.
         var isForced = _options.ToolChoice is { } choice && (choice == ChatToolChoice.Required || choice.ToolName is not null);
         _followUpOptions = isForced ? _options with { ToolChoice = null } : _options;
@@ -97,20 +96,6 @@ public sealed class ChatSession
         ArgumentNullException.ThrowIfNull(text);
         return ChatMessage.User(text);
     }
-
-    private static ChatOptions Copy(ChatOptions options) =>
-        options with
-        {
-            Tools = [.. options.Tools],
-            StopSequences = [.. options.StopSequences],
-            ExtraBody = (JsonObject?)options.ExtraBody?.DeepClone(),
-            OutputFormat = options.OutputFormat is { } format
-                ? format with
-                {
-                    Schema = (JsonObject)format.Schema.DeepClone(),
-                }
-                : null,
-        };
 
     private async IAsyncEnumerable<ChatUpdate> RunTurnAsync(
         ChatMessage message,
