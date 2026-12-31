@@ -47,6 +47,8 @@ public sealed class OpenAiCompatibleClientTests
     [InlineData("localhost:1234/v1")]
     [InlineData("/v1")]
     [InlineData("ftp://localhost/v1")]
+    [InlineData("http://gpu:8080/v1?api-version=1")]
+    [InlineData("http://gpu:8080/v1#a")]
     public void An_address_that_is_none_is_refused_at_once(string address)
     {
         Assert.ThrowsAny<ArgumentException>(() => CompatibleServer.At(address));

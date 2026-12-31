@@ -9,7 +9,7 @@ public sealed record CompatibleServer
     public required string Name { get; init; }
 
     /// <summary>The address up to the version.</summary>
-    /// <exception cref="ArgumentException">It is no absolute http or https address.</exception>
+    /// <exception cref="ArgumentException">It is no absolute http or https address, or has a query or a fragment.</exception>
     public required Uri BaseUrl
     {
         get;
@@ -18,6 +18,8 @@ public sealed record CompatibleServer
             ArgumentNullException.ThrowIfNull(value);
             if (!value.IsAbsoluteUri || (value.Scheme != Uri.UriSchemeHttp && value.Scheme != Uri.UriSchemeHttps))
                 throw new ArgumentException($"{nameof(BaseUrl)} is no absolute http or https address.", nameof(value));
+            if (value.Query.Length > 0 || value.Fragment.Length > 0)
+                throw new ArgumentException($"{nameof(BaseUrl)} has a query or a fragment.", nameof(value));
             field = value;
         }
     }
@@ -163,7 +165,7 @@ public sealed record CompatibleServer
 
     /// <summary>Any other server, with the most common habits. Its name is the host with the port.</summary>
     /// <param name="baseUrl">The address up to the version, such as <c>http://localhost:11434/v1</c>.</param>
-    /// <exception cref="ArgumentException">It is no absolute http or https address.</exception>
+    /// <exception cref="ArgumentException">It is no absolute http or https address, or has a query or a fragment.</exception>
     public static CompatibleServer At(string baseUrl) =>
         Uri.TryCreate(baseUrl, UriKind.Absolute, out var address)
             ? new CompatibleServer { BaseUrl = address, Name = address.Authority }
