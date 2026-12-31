@@ -119,22 +119,36 @@ internal sealed partial class DomBindings
     private DomXPath Compiled(string text, JsValue resolver, string method, string type)
     {
         Interpreter.EnsureStack();
-        try
+        XPathExpression? expression = null;
+        if (text.Length <= MaxXPathLength)
         {
-            if (text.Length <= MaxXPathLength)
+            // The tree .NET makes of it has an object for each name and each operator.
+            Heap.Step(1 + text.Length / 4);
+            // Of the same length one can take a hundred times what another does, so what it took is measured.
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            try
             {
-                // The tree .NET makes of it has an object for each name and each operator.
-                Heap.Step(1 + text.Length / 4);
-                var made = new DomXPath(_expressionPrototype, text.Length, resolver.ObjectOrNull);
-                made.Expression = XPathExpression.Compile(XPathTexts.Rewritten(text));
-                made.Expression.SetContext(new XPathNames(Realm, made.Resolver));
-                return made;
+                expression = XPathExpression.Compile(XPathTexts.Rewritten(text));
             }
+            catch (Exception e) when (IsWrongExpression(e)) { }
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            Heap.Allocate(bytes);
+            try
+            {
+                if (expression is not null)
+                {
+                    expression.SetContext(new XPathNames(Realm, resolver.ObjectOrNull));
+                    return new DomXPath(_expressionPrototype, expression, bytes, resolver.ObjectOrNull);
+                }
+            }
+            catch (Exception e) when (IsWrongExpression(e)) { }
         }
-        // .NET tells of a wrong expression by several exceptions.
-        catch (Exception e) when (e is XPathException or ArgumentException or FormatException or OverflowException) { }
         throw Error("SyntaxError", method, type, $"The string '{Operations.Shortened(text)}' is not a valid XPath expression.");
     }
+
+    // .NET tells of a wrong expression by several exceptions.
+    private static bool IsWrongExpression(Exception e) =>
+        e is XPathException or ArgumentException or FormatException or OverflowException;
 
     private JsValue Evaluate(DomXPath expression, HtmlNode node, JsValue wanted, string type)
     {
@@ -144,9 +158,11 @@ internal sealed partial class DomBindings
         {
             Interpreter.EnsureStack();
             Heap.Step(1 + (int)(expression.Bytes / 1024));
-            Heap.Allocate(expression.Bytes);
             // The value of an expression is found with its state, so each evaluation has its own.
-            object found = new DomNavigator(node).Evaluate(expression.Expression.Clone());
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            XPathExpression own = expression.Expression.Clone();
+            Heap.Allocate(GC.GetAllocatedBytesForCurrentThread() - before);
+            object found = new DomNavigator(node).Evaluate(own);
             return Result(found, kind, type);
         }
         catch (Exception e) when (e is XPathException or ArgumentException or InvalidOperationException or FormatException)

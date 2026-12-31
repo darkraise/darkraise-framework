@@ -9,22 +9,15 @@ using Darkraise.Text.Html.Core;
 namespace Darkraise.Web.Bindings;
 
 /// <summary>An XPath expression a script made.</summary>
-internal sealed class DomXPath : JsObject
+internal sealed class DomXPath(JsObject prototype, XPathExpression expression, long bytes, JsObject? resolver)
+    : JsObject(prototype)
 {
-    public DomXPath(JsObject prototype, int length, JsObject? resolver)
-        : base(prototype)
-    {
-        Bytes = 2048 + 64L * length;
-        Resolver = resolver;
-        Heap.Allocate(Bytes);
-    }
+    // What making it took, which its tree is a part of.
+    public long Bytes => bytes;
 
-    // About what the tree of an expression takes, that of an evaluation too.
-    public long Bytes { get; }
+    public JsObject? Resolver => resolver;
 
-    public JsObject? Resolver { get; }
-
-    public XPathExpression Expression { get; set; } = null!;
+    public XPathExpression Expression => expression;
 
     internal override void Trace(HeapTracer tracer)
     {

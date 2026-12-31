@@ -124,6 +124,29 @@ public sealed class XPathLimitTests
         Assert.Equal(ScriptErrorKind.Limit, result.Error?.Kind);
     }
 
+    // As pages that look up each of their rows do.
+    [Fact]
+    public void A_task_has_room_for_many_evaluations()
+    {
+        using Scripted.Page page = Scripted.Open("<div id=d><b class=a>x</b><b>y</b></div>");
+        ScriptResult result = page.View.Dom!.Engine.Evaluate(
+            "let n = 0; for (let i = 0; i < 25000; i++) n += document.evaluate(\"//div[@id='d']/b[contains(concat(' ', normalize-space(@class), ' '), ' a ')]\", document).iterateNext().textContent.length; n"
+        );
+        Assert.Null(result.Error);
+        Assert.Equal(25_000, result.Value.AsNumber());
+    }
+
+    // Each of its characters is a node of the expression's tree or stands between two.
+    [Fact]
+    public void An_expression_counts_what_its_tree_takes()
+    {
+        using Scripted.Page page = Scripted.Open("");
+        ScriptResult result = page.View.Dom!.Engine.Evaluate(
+            "for (let i = 0; i < 1500; i++) document.createExpression('concat(a' + ',a'.repeat(1000) + ')')"
+        );
+        Assert.Equal(ScriptErrorKind.Limit, result.Error?.Kind);
+    }
+
     [Fact]
     public void The_attributes_of_an_element_are_found_at_once()
     {
