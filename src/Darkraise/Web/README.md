@@ -526,8 +526,13 @@ into its popover. One whose `popover` attribute changes while it is open closes 
 An `on<event>` attribute is compiled when its handler is first asked for, with the element, its form and the document
 in scope; an error stands at its element. An attribute of an event outside the DOM surface never runs and is reported.
 
-`localStorage` and `sessionStorage` are one area for each page file, in memory while the `WebPage` lives, 5 MiB of
-UTF-16 text (`QuotaExceededError` past it). Leaving the page (`location`, `click()` on a link) and
+`localStorage` and `sessionStorage` hold 5 MiB of UTF-16 text each (`QuotaExceededError` past it). `sessionStorage` is the
+`WebPage`'s own, by origin, and lasts as long as it. `localStorage` of a web page is in the `WebStorage` of
+`WebPageOptions.Storage`, one object for all pages of a program: an area for each site of the top page and origin, 50 MiB in all,
+where the area that no page shown uses and that is unused for longest goes first. Each change goes to the storage's
+`IWebStorageKeeper`, if it has one, which writes it later, and to the other pages of the same site and origin as a `storage`
+event, in a turn of their own. Without a `WebStorage`, and always for a page file, `localStorage` too is the `WebPage`'s own.
+Leaving the page (`location`, `click()` on a link) and
 `navigator.clipboard.writeText` or `execCommand('copy')` need user activation: a button pressed or released or a key
 other than Escape and the modifiers in the last five seconds. The page is left when the script and the input it runs
 for have ended, for the last address given, a clicked link's own among them, and that uses the activation up. Setting

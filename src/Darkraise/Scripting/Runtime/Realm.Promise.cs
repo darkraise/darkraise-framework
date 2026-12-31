@@ -284,26 +284,6 @@ internal sealed partial class Realm
         promise.IsHandled = true;
     }
 
-    // import(): no module is loaded, with Chrome's messages.
-    public JsPromise RefuseImport(JsValue specifier)
-    {
-        JsPromise promise = NewAsyncPromise();
-        try
-        {
-            string name = Operations.Shortened(Operations.ToString(this, specifier));
-            bool isPath = name.StartsWith('/') || name.StartsWith("./", StringComparison.Ordinal);
-            isPath |= name.StartsWith("../", StringComparison.Ordinal) || Uri.TryCreate(name, UriKind.Absolute, out _);
-            throw JsException.Type(
-                isPath ? $"Failed to fetch dynamically imported module: {name}" : $"Failed to resolve module specifier '{name}'"
-            );
-        }
-        catch (JsException e)
-        {
-            RejectPromise(promise, Materialize(e));
-        }
-        return promise;
-    }
-
     // Await's first steps: the promise it waits on, which resumes the frame when it settles.
     public JsPromise PromiseForAwait(JsValue value) => PromiseResolve(_promiseConstructor!, value);
 

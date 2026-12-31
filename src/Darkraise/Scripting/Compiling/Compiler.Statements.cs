@@ -11,6 +11,10 @@ internal sealed partial class Compiler
         Code.At(statement.Start);
         switch (statement)
         {
+            case ExportDefaultStatement export:
+                CompileExpression(export.Value, "default");
+                CompileBinding(export.Target, initialize: true);
+                break;
             case ExpressionStatement expression:
                 if (_f.CompletionRegister >= 0)
                 {

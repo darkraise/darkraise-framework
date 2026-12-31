@@ -59,6 +59,27 @@ public sealed class WebViewNavigationTests : IDisposable
     }
 
     [Fact]
+    public void Views_with_one_storage_share_what_a_site_keeps()
+    {
+        const string Counts = "<title></title><script>document.title = localStorage.n = +(localStorage.n ?? 0) + 1</script>";
+        Servers servers = Site().Html("/n", Counts);
+        var storage = new WebStorage();
+        string[] titles =
+        [
+            .. new[] { storage, null, storage }.Select(shared =>
+            {
+                using var web = new WebViewHarness();
+                web.View.RunsScripts = true;
+                web.View.Network = servers;
+                web.View.Storage = shared;
+                Go(web, To("/n"));
+                return web.View.Title!;
+            }),
+        ];
+        Assert.Equal(["1", "1", "2"], titles);
+    }
+
+    [Fact]
     public void A_link_is_followed_when_the_host_navigates_and_the_history_leads_back()
     {
         Servers servers = Site();

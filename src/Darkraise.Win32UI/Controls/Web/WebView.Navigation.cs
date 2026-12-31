@@ -10,6 +10,8 @@ public sealed partial class WebView
 {
     private IPageNetwork? _network;
     private IPageNetwork? _pageNetwork;
+    private WebStorage? _storage;
+    private WebStorage? _pageStorage;
 
     // The page shown, or the load under way, came by Navigate or through the history and not by Source or LoadHtml.
     private bool _isNavigated;
@@ -48,6 +50,17 @@ public sealed partial class WebView
     {
         get => _network;
         set => _network = value;
+    }
+
+    /// <summary>
+    /// Gets or sets where web pages keep what their scripts give <c>localStorage</c>, used from the next load: one object for all
+    /// views of a program, made and used on their thread. Defaults to null: it lasts as long as the view's page. Another storage
+    /// begins another <see cref="History"/>.
+    /// </summary>
+    public WebStorage? Storage
+    {
+        get => _storage;
+        set => _storage = value;
     }
 
     /// <summary>

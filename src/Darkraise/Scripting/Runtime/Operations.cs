@@ -447,6 +447,8 @@ internal static class Operations
     public static JsException RefusedAssignment(JsObject obj, in PropertyKey key)
     {
         string name = DescribeOwner(obj);
+        if (obj is ModuleNamespace module && module.Has(key))
+            return JsException.Type($"Cannot assign to read only property '{KeyText(key)}' of object '{name}'");
         int hops = 0;
         for (JsObject? o = obj; o is not null; o = o.Next(ref hops))
         {
@@ -469,7 +471,13 @@ internal static class Operations
     public static JsException RefusedDeletion(JsObject obj, in PropertyKey key) =>
         JsException.Type($"Cannot delete property '{KeyText(key)}' of {DescribeOwner(obj)}");
 
-    private static string DescribeOwner(JsObject obj) => obj is JsArray ? "[object Array]" : Describe(obj.AsValue());
+    private static string DescribeOwner(JsObject obj) =>
+        obj switch
+        {
+            JsArray => "[object Array]",
+            ModuleNamespace => "[object Module]",
+            _ => Describe(obj.AsValue()),
+        };
 
     // LengthOfArrayLike: at most 2^53 - 1.
     public static long LengthOf(Realm realm, JsObject obj)

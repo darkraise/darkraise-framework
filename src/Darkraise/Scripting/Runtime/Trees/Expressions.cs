@@ -169,6 +169,17 @@ internal sealed class CapturedExpr(FunctionTemplate t, int hops, int slot, int k
     }
 }
 
+internal sealed class ImportExpr(FunctionTemplate t, int import, int key, int pc) : Expr
+{
+    public override bool RunsScript => false;
+
+    public override void Eval(Interpreter vm, Frame f, JsValue[] s, out JsValue result)
+    {
+        f.Pc = pc;
+        t.Source.Imports!.Load(import, t, key, out result);
+    }
+}
+
 internal sealed class GlobalExpr(FunctionTemplate t, int key, int pc) : Expr
 {
     public override void Eval(Interpreter vm, Frame f, JsValue[] s, out JsValue result)

@@ -243,8 +243,6 @@ internal sealed partial class DomBindings
     private static DomStyleObject StyleThis(JsValue self) =>
         self.ObjectOrNull as DomStyleObject ?? throw JsException.Type("Illegal invocation");
 
-    // Storage: localStorage and sessionStorage are the same area (decision 4).
-
     private void AddStorage()
     {
         var p = new JsObject(Realm.ObjectPrototype);
@@ -295,7 +293,7 @@ internal sealed partial class DomBindings
                 StorageArea area = StorageThis(self).Area;
                 RequireArguments(arguments, 1, "removeItem", "Storage");
                 Heap.Step(area.Count);
-                area.Remove(Text(realm, arguments[0]));
+                area.Remove(Text(realm, arguments[0]), Of(realm).Page);
                 return JsValue.Undefined;
             }
         );
@@ -303,9 +301,9 @@ internal sealed partial class DomBindings
             p,
             "clear",
             0,
-            static (_, self, _) =>
+            static (realm, self, _) =>
             {
-                StorageThis(self).Area.Clear();
+                StorageThis(self).Area.Clear(Of(realm).Page);
                 return JsValue.Undefined;
             }
         );
@@ -315,9 +313,10 @@ internal sealed partial class DomBindings
         foreach (PropertyKey member in members)
             if (!member.IsSymbol)
                 StorageMembers.Add(member.Name);
-        var storage = new DomStorage(p, this);
-        Realm.GlobalObject.Add("localStorage", storage.AsValue(), PropertyFlags.Enumerable);
-        Realm.GlobalObject.Add("sessionStorage", storage.AsValue(), PropertyFlags.Enumerable);
+        _localStorage = new DomStorage(p, this, isSession: false);
+        Realm.GlobalObject.Add("localStorage", _localStorage.AsValue(), PropertyFlags.Enumerable);
+        var session = new DomStorage(p, this, isSession: true);
+        Realm.GlobalObject.Add("sessionStorage", session.AsValue(), PropertyFlags.Enumerable);
     }
 
     private static DomStorage StorageThis(JsValue self) =>
@@ -421,13 +420,16 @@ internal sealed partial class DomBindings
 }
 
 /// <summary>A page's storage as a script sees it: its items are properties too, unless Storage has a member of the name.</summary>
-internal sealed class DomStorage(JsObject prototype, DomBindings dom) : JsObject(prototype)
+internal sealed class DomStorage(JsObject prototype, DomBindings dom, bool isSession) : JsObject(prototype)
 {
-    public StorageArea Area => dom.Page.Storage;
+    // Null until a script uses it: only then is it read from where it is kept.
+    private StorageArea? _used;
+
+    public StorageArea Area => _used = dom.Page.StorageOf(isSession);
 
     public void SetItem(Realm realm, string key, string value, string failed)
     {
-        if (!Area.Set(key, value))
+        if (!Area.Set(key, value, dom.Page))
             throw realm.DomException(
                 "QuotaExceededError",
                 $"{failed}: Setting the value of '{RuntimeIssues.Cut(key)}' exceeded the quota."
@@ -440,7 +442,8 @@ internal sealed class DomStorage(JsObject prototype, DomBindings dom) : JsObject
     internal override void Trace(HeapTracer tracer)
     {
         base.Trace(tracer);
-        tracer.Add(Area.Bytes + (long)Area.Count * Heap.ObjectBytes);
+        if (_used is { } area)
+            tracer.Add(area.Bytes + (long)area.Count * Heap.ObjectBytes);
     }
 
     public override bool MayHaveIndices => true;
@@ -469,7 +472,7 @@ internal sealed class DomStorage(JsObject prototype, DomBindings dom) : JsObject
         if (!IsItem(key))
             return base.Delete(key);
         Heap.Step(Area.Count);
-        Area.Remove(key.Name);
+        Area.Remove(key.Name, dom.Page);
         return true;
     }
 

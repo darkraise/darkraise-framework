@@ -36,6 +36,7 @@ internal enum OpCode
     StoreEnv, // [hops, slot] value →
     LoadEnvChecked, // [hops, slot, key] → value
     StoreEnvChecked, // [hops, slot, key] value →
+    LoadImport, // [import, key] → value (another module's binding)
     LoadGlobal, // [key] → value
     TypeofGlobal, // [key] → type name
     StoreGlobal, // [key] value →
@@ -157,13 +158,13 @@ internal enum OpCode
     LeaveTry,
     NewRegExp, // [source constant, flags constant] → a new RegExp
 
-    ImportCall, // specifier → a promise rejected with why it is not loaded
+    ImportCall, // specifier, options → a promise of the module's namespace
 
     Await, // value → (the frame waits) value, rejected
     AwaitResume, // value, rejected → value, or throws it
 
     // Generators: a frame that yields is left, and resumed with a value and a ResumeMode.
-    InitialYield, // (the frame waits; its caller gets the generator)
+    InitialYield, // (the frame waits; its caller gets the generator, or a module's gets undefined)
     Yield, // value → received, mode
     YieldDelegate, // value, raw → received, mode (raw: the value is the delegate's result object, handed on as it is)
     AsyncYield, // value → received, mode (the oldest request's promise gets the value)

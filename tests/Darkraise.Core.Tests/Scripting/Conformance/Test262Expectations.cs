@@ -46,8 +46,7 @@ internal sealed class Test262Expectations
 
     public bool SkipsFolder(string id) => _folders.Exists(folder => id.StartsWith(folder, StringComparison.Ordinal));
 
-    public bool SkipsFeature(Test262File file) =>
-        file.Flags.Contains("module") || file.Features.Overlaps(_features) || file.Includes.Overlaps(_includes);
+    public bool SkipsFeature(Test262File file) => file.Features.Overlaps(_features) || file.Includes.Overlaps(_includes);
 
     public List<string> Compare(IEnumerable<string> failures)
     {

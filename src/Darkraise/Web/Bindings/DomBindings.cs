@@ -924,7 +924,7 @@ internal interface IScriptPage
 
     WebImageStore Images { get; }
 
-    StorageArea Storage { get; }
+    StorageArea StorageOf(bool isSession);
 
     // Runs a script element that a script made and put into the document, or has its file read for a later turn.
     void RunInserted(HtmlElement script);

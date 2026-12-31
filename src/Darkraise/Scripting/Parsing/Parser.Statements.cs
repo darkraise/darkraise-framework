@@ -305,6 +305,7 @@ internal sealed partial class Parser
         {
             if (!_function.InAsync)
                 throw Error("Unexpected reserved word", _token.Start);
+            NoteAwait(_token.Start);
             Next();
         }
         Expect(TokenKind.LeftParen);

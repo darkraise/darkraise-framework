@@ -61,6 +61,7 @@ public sealed partial class WebPage : IDisposable
     {
         _options = options;
         _host = host;
+        options.Storage?.Add(this);
         _history = new PageHistory(options.Limits.MaxResourceBytes);
         _parserOptions = new HtmlParserOptions { BrowserLineBreaks = true, RunsScripts = options.RunsScripts };
         _meter = new PassMeter(host);
@@ -452,6 +453,7 @@ public sealed partial class WebPage : IDisposable
         // The host may tell what its editor holds as it closes it.
         CloseEditor();
         _disposed = true;
+        _options.Storage?.Remove(this);
         _lifetime.Cancel();
         Release();
     }
@@ -1041,7 +1043,10 @@ public sealed partial class WebPage : IDisposable
         internal PageScripting? Scripting { get; set; }
 
         // The storage of markup loaded without a file.
-        internal StorageArea? Storage { get; set; }
+        internal WebStorage? Storage { get; set; }
+
+        // Which part of the host's storage is this page's, once it was asked for.
+        internal WebStorageKey? StorageKey { get; set; }
 
         // The elements of the markup that ask for the focus were looked for.
         internal bool IsAutofocused { get; set; }

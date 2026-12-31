@@ -69,7 +69,7 @@ public sealed class ScriptError
     // The value the script threw, for the window's error event; undefined for any other error.
     internal JsValue Thrown { get; init; }
 
-    // The script is a module that imports another, so nothing of it ran.
+    // The script is a module that imports another and there is no host for modules, so nothing of it ran.
     internal bool IsImport { get; init; }
 
     internal ScriptError WithOrigin(object? origin) =>

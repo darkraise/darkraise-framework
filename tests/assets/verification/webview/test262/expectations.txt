@@ -47,18 +47,12 @@ include detachArrayBuffer.js
 include proxyTrapsHelper.js
 include testTypedArray.js
 
-# Syntax the engine refuses: modules beyond one inline script, eval, with and what came after ES2020.
-feature dynamic-import
-feature import-attributes
+# Syntax the engine refuses: modules by source, bytes, text and deferred, eval, with and what came after ES2020.
 feature import-bytes
 feature import-defer
 feature import-text
-feature import.meta
-feature json-modules
 feature source-phase-imports
 feature source-phase-imports-module-source
-feature top-level-await
-feature export-star-as-namespace-from-module
 feature decorators
 feature explicit-resource-management
 feature regexp-duplicate-named-groups
@@ -70,8 +64,6 @@ feature regexp-buffer-boundaries
 folder built-ins/eval
 folder language/eval-code
 folder language/export
-folder language/import
-folder language/module-code
 folder staging
 
 # Built-ins later than the engine's, or left out by the README.
@@ -107,6 +99,10 @@ fails built-ins/AsyncFunction 2
 fails built-ins/AsyncGeneratorFunction 7
 fails built-ins/Boolean 1
 fails built-ins/Function 5
+fails language/expressions/dynamic-import/update-to-dynamic-import.js 1
+fails language/expressions/import.meta/syntax/goal-async-generator-params-or-body.js 1
+fails language/expressions/import.meta/syntax/goal-generator-params-or-body.js 1
+fails language/module-code/instn-same-global.js 1
 fails built-ins/Function/prototype/apply 1
 fails built-ins/Function/prototype/call 2
 fails built-ins/Function/prototype/toString 1
@@ -184,6 +180,5 @@ fails built-ins/Promise/prototype/finally 1
 fails built-ins/Set/prototype/isDisjointFrom 1
 fails built-ins/Set/prototype/isSubsetOf 1
 fails language/expressions/async-arrow-function/await-as-param-rest-nested-arrow-parameter-position.js 1
-fails language/statements/for-await-of 1
 fails language/statements/function 1
 fails language/statements/try 1

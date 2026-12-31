@@ -43,6 +43,9 @@ internal enum BindingKind
     // write.
     PrivateName,
     ClassValue,
+
+    // A module's name for a binding of another: read-only.
+    Import,
 }
 
 internal sealed class Binding(string name, BindingKind kind, Scope scope)
@@ -67,6 +70,9 @@ internal sealed class Binding(string name, BindingKind kind, Scope scope)
 
     // A block's function declaration that is neither async nor a generator.
     public bool IsPlainFunction { get; init; }
+
+    // Of an import: its place among the module's imports.
+    public int ImportIndex { get; set; }
 
     public override string ToString() => $"{Kind} {Name}";
 }

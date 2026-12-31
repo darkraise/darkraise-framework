@@ -1,3 +1,5 @@
+using Darkraise.Web;
+
 namespace Darkraise.Browser.Model;
 
 /// <summary>What "Clear browsing data" clears. The window sees to what the profile does not have: the cache and the closed tabs.</summary>
@@ -10,7 +12,7 @@ public enum BrowsingData
     /// <summary>Where the user has been: visits, files opened last, tabs of the last time and the zoom of sites.</summary>
     History = 1,
 
-    /// <summary>The saved cookies. Those of the network are to be cleared before.</summary>
+    /// <summary>The saved cookies, and what sites keep with scripts. The cookies of the network are to be cleared before.</summary>
     Cookies = 2,
 
     /// <summary>The list of the downloads that have ended; their files stay.</summary>
@@ -27,10 +29,11 @@ public sealed class BrowserProfile
     private static readonly TimeSpan StopTime = TimeSpan.FromSeconds(5);
 
     private readonly IDisposable? _hold;
+    private readonly StorageFiles _storage;
 
     /// <summary>Reads the profile.</summary>
     /// <param name="folder">Where it is.</param>
-    /// <param name="box">What encrypts the cookies.</param>
+    /// <param name="box">What encrypts the cookies and the storage of sites.</param>
     /// <param name="mark">What marks downloaded files.</param>
     /// <param name="post">Runs something on the window's thread later.</param>
     /// <param name="clock">The time.</param>
@@ -43,6 +46,8 @@ public sealed class BrowserProfile
         Recent = new RecentFiles(folder, Writer, clock);
         Downloads = new Downloads(folder, Writer, clock, mark, post);
         Cookies = new CookieFile(folder, Writer, box);
+        _storage = new StorageFiles(folder, Writer, box, clock);
+        Storage = new WebStorage(_storage);
         Session = new LastSession(folder, Writer, clock);
         try
         {
@@ -85,13 +90,18 @@ public sealed class BrowserProfile
     /// <summary>Gets the saved cookies.</summary>
     public CookieFile Cookies { get; }
 
+    /// <summary>Gets what sites keep with <c>localStorage</c>, for the pages of all tabs.</summary>
+    public WebStorage Storage { get; }
+
     /// <summary>Clears what the user chose, from the memory now and from the disk at once.</summary>
     /// <param name="data">What to clear.</param>
     /// <returns>
     /// Whether it is gone from the disk, once that has been tried; if not, <see cref="ProfileWriter.Failed"/> was told, and it is tried
     /// again with the next change.
     /// </returns>
-    public async Task<bool> ClearAsync(BrowsingData data)
+    public Task<bool> ClearAsync(BrowsingData data) => ClearAsync(data, isLast: false);
+
+    private async Task<bool> ClearAsync(BrowsingData data, bool isLast)
     {
         var tasks = new List<Task>();
         var files = new List<string>();
@@ -103,8 +113,9 @@ public sealed class BrowserProfile
         }
         if (data.HasFlag(BrowsingData.Cookies))
         {
-            tasks.Add(Cookies.ClearAsync());
-            files.Add(CookieFile.FileName);
+            Storage.Clear();
+            tasks.AddRange([Cookies.ClearAsync(), _storage.ClearAsync(isLast)]);
+            files.AddRange([CookieFile.FileName, StorageFiles.AllName]);
         }
         if (data.HasFlag(BrowsingData.Downloads))
         {
@@ -132,7 +143,7 @@ public sealed class BrowserProfile
     {
         await Downloads.StopAsync(StopTime).ConfigureAwait(true);
         if (Settings.Values.ClearsOnExit)
-            await ClearAsync(BrowsingData.All).ConfigureAwait(true);
+            await ClearAsync(BrowsingData.All, isLast: true).ConfigureAwait(true);
         else
             Session.End();
         await Writer.FlushAsync().ConfigureAwait(false);

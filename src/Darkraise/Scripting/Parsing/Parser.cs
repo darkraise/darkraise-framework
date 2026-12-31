@@ -15,6 +15,7 @@ internal sealed partial class Parser
     private readonly string _source;
     private readonly Lexer _lexer;
     private readonly ScriptLimits _limits;
+    private readonly bool _isModule;
     private readonly HashSet<Node> _parenthesized = new(ReferenceEqualityComparer.Instance);
     private Token _token;
     private Token _previous;
@@ -22,7 +23,6 @@ internal sealed partial class Parser
     private Scope _scope = null!;
     private FunctionState _function;
     private bool _allowIn = true;
-    private bool _isModule;
 
     // The first thing read that only a pattern may hold, or more than once, not yet taken into one: a `{a = 1}`
     // shorthand initializer, or a second `__proto__: value`.
@@ -31,11 +31,12 @@ internal sealed partial class Parser
     // The labels that apply to the statement being read, when it follows them directly.
     private List<Label>? _labelChain;
 
-    private Parser(string source, ScriptLimits limits, CancellationToken cancellationToken)
+    private Parser(string source, ScriptLimits limits, CancellationToken cancellationToken, bool isModule = false)
     {
         _source = source;
         _limits = limits;
-        _lexer = new Lexer(source, cancellationToken);
+        _lexer = new Lexer(source, cancellationToken) { IsModule = isModule };
+        _isModule = isModule;
     }
 
     private sealed record CoverError(int Offset, string Message);
@@ -98,10 +99,10 @@ internal sealed partial class Parser
         return program;
     }
 
-    // A module's text as an async function of import.meta: a program whose only statement is the function.
+    // A module's text as a function of import.meta: a program whose only statement is the function.
     public static ScriptProgram ParseModule(string source, ScriptLimits limits, CancellationToken cancellationToken)
     {
-        var parser = new Parser(source, limits, cancellationToken) { _isModule = true };
+        var parser = new Parser(source, limits, cancellationToken, isModule: true);
         ScriptProgram program = parser.ParseModuleProgram();
         ScopeResolver.Resolve(program);
         return program;
@@ -359,7 +360,7 @@ internal sealed partial class Parser
         // A module's own functions are lexical declarations: a second one, or a var, of the name is refused.
         bool redeclared =
             scope.Function is { IsModule: true } && (kind == BindingKind.Function || existing.Kind == BindingKind.Function);
-        if (existing.IsLexical || redeclared)
+        if (existing.IsLexical || existing.Kind == BindingKind.Import || redeclared)
             throw Error($"Identifier '{name}' has already been declared", at);
         if (kind == BindingKind.Function && existing.Kind == BindingKind.Var)
             existing.Kind = BindingKind.Function;

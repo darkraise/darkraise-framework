@@ -9,7 +9,7 @@ using Darkraise.Web.Bindings;
 namespace Darkraise.Web;
 
 // What the page does for its scripts: user activation (HTML §6.4), messages and navigation they ask for, the state of the
-// fields whose markup they change, scrolling elements, and the storage of each page file.
+// fields whose markup they change, and scrolling elements.
 public sealed partial class WebPage
 {
     // How long a click or a key press lets scripts navigate and write the clipboard.
@@ -17,7 +17,6 @@ public sealed partial class WebPage
 
     private static readonly CssProperty ScrollMarginTop = CssProperties.Find("scroll-margin-top")!;
 
-    private readonly OrderedDictionary<string, StorageArea> _storage = new(StringComparer.Ordinal);
     private TimeSpan? _activatedAt;
 
     // Where a script last asked to go: the page leaves once, when the script and the input it runs for have ended.
@@ -445,22 +444,5 @@ public sealed partial class WebPage
             return;
         (_scrollX, _scrollY) = (layout.ScrollX, layout.ScrollY);
         _paintDirty = true;
-    }
-
-    // Those of web pages are more than a user visits; what the oldest kept is then gone.
-    private const int MaxStorages = 256;
-
-    // One area for each origin and each page file this page showed; markup loaded without a file has one for its own load.
-    private StorageArea StorageOf(Load load)
-    {
-        if ((load.Identity.IsWeb ? load.Identity.Origin.ToString() : load.Identity.FilePath) is not { } name)
-            return load.Storage ??= new StorageArea();
-        if (!_storage.TryGetValue(name, out StorageArea? area))
-        {
-            if (_storage.Count >= MaxStorages)
-                _storage.RemoveAt(0);
-            _storage[name] = area = new StorageArea();
-        }
-        return area;
     }
 }

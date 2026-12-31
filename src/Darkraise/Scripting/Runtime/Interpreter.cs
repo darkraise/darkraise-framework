@@ -163,6 +163,7 @@ internal sealed class Frame
         tracer.Add(FrameBytes + HandlersBytes + (Slots.Length + (Arguments?.LongLength ?? 0)) * Heap.ValueBytes);
         tracer.Visit(Function);
         tracer.Visit(Template.Source.TemplateTexts);
+        tracer.Visit(Template.Source.Imports);
         tracer.Visit(Environment);
         tracer.Visit(This);
         tracer.Visit(NewTarget);
@@ -291,6 +292,22 @@ internal sealed partial class Interpreter(Realm realm)
         var frame = new Frame(code, null, null) { This = _realm.GlobalObject.AsValue() };
         PushFrameCount();
         return Run(frame);
+    }
+
+    // Calls a module's function up to where its functions are made: the frame waits there until RunModule.
+    public Frame EnterModule(ScriptFunction function, JsValue meta)
+    {
+        Frame frame = NewFrame(function, JsValue.Undefined, [meta], null);
+        Run(frame);
+        frame.CountWaiting();
+        return frame;
+    }
+
+    // Runs a module's code: what its own `await` leaves goes to the frame's promise.
+    public void RunModule(Frame frame)
+    {
+        PushFrameCount();
+        Run(frame);
     }
 
     public JsValue Call(ScriptFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments)
@@ -768,6 +785,10 @@ internal sealed partial class Interpreter(Realm realm)
                     pc += 3;
                     break;
                 }
+                case OpCode.LoadImport:
+                    t.Source.Imports!.Load(code[pc], t, code[pc + 1], out s[sp++]);
+                    pc += 2;
+                    break;
                 case OpCode.StoreEnvChecked:
                 {
                     ref JsValue value = ref EnvironmentAt(f, code[pc]).Slots[code[pc + 1]];
@@ -1251,6 +1272,9 @@ internal sealed partial class Interpreter(Realm realm)
                 {
                     f.Pc = pc;
                     f.Sp = sp;
+                    // It stays with the module, which called it from outside any script (ModuleLinking).
+                    if (t.IsModule)
+                        return JsValue.Undefined;
                     JsValue generator = MakeGenerator(f);
                     if (f == entry)
                         return generator;
@@ -1493,7 +1517,8 @@ internal sealed partial class Interpreter(Realm realm)
                 s[sp++] = t.TemplateSites[code[pc++]].GetTexts(realm, t.Source).AsValue();
                 break;
             case OpCode.ImportCall:
-                s[sp - 1] = realm.RefuseImport(s[sp - 1]).AsValue();
+                sp--;
+                s[sp - 1] = realm.ImportCall(s[sp - 1], s[sp], t.Source).AsValue();
                 break;
             case OpCode.NewPrivateName:
                 Heap.Allocate(Heap.ObjectBytes);
