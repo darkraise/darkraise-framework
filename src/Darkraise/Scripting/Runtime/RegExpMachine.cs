@@ -57,6 +57,7 @@ internal sealed class RegExpMachine
 
     private readonly Dictionary<int, CharacterSet> _letters = [];
     private CharacterSet? _any;
+    private CharacterSet? _anyInLine;
     private readonly List<Instruction> _instructions = [];
     private readonly Instruction[] _code;
     private readonly bool _unicode;
@@ -159,7 +160,13 @@ internal sealed class RegExpMachine
             return new Instruction(Op.Set, Back: back, Set: letter);
         }
         // Every `.` of a pattern is the same, by its `s` flag.
-        return new Instruction(Op.Set, Back: back, Set: node is AnyCharacter ? _any ??= Counted(node) : Counted(node));
+        CharacterSet set = node switch
+        {
+            AnyCharacter { All: true } => _any ??= Counted(node),
+            AnyCharacter => _anyInLine ??= Counted(node),
+            _ => Counted(node),
+        };
+        return new Instruction(Op.Set, Back: back, Set: set);
     }
 
     private CharacterSet Counted(Node node)

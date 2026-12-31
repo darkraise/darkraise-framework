@@ -90,3 +90,15 @@ for (const source of ["(?<a>x)(?<a>y)", "(?:(?<a>x)|(?<b>y))(?<a>z)", "(?<a>x)|(
     console.log(source, error.name);
   }
 }
+
+// The two meanings of a dot in one pattern
+console.log(esc(all(/a.(?s:.)+/iu, "a b\nA")), esc(all(/(?s:.).(?s:.)/iu, "\na\n")), esc(all(/(?-s:.)(?:.)/isu, "a\nb\n\n")));
+// A negated class whose form could have strings
+for (const source of ["[^[\\q{ab}--\\q{ab}]]", "[^\\q{ab}&&\\q{cd}]", "[^\\q{ab}&&a]", "[^a--\\q{ab}]", "[^\\q{a|b}]", "[^\\q{}]"]) {
+  try {
+    new RegExp(source, "v");
+    console.log(source, "taken");
+  } catch (error) {
+    console.log(source, error.name);
+  }
+}

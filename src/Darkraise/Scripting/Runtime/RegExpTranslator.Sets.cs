@@ -15,6 +15,9 @@ internal sealed partial class RegExpTranslator
         // The one character the operand is, which can start or end a range; -1 for anything else.
         public int Character = -1;
         public bool Listed;
+
+        // By its form, whether or not any string is left: a class with strings cannot be negated.
+        public bool MayHaveStrings;
     }
 
     private Node ParseSet()
@@ -65,7 +68,7 @@ internal sealed partial class RegExpTranslator
         _depth--;
         if (negated)
         {
-            if (result.Strings.Count > 0)
+            if (result.MayHaveStrings)
                 throw new InvalidPatternException("Negated character class may contain strings");
             result.Ranges = [.. Rest(result.Ranges)];
         }
@@ -95,6 +98,7 @@ internal sealed partial class RegExpTranslator
             Heap.Step(1 + operand.Ranges.Count);
             result.Ranges.AddRange(operand.Ranges);
             result.Listed |= operand.Listed;
+            result.MayHaveStrings |= operand.MayHaveStrings;
             foreach ((string key, int[] text) in operand.Strings)
                 result.Strings.TryAdd(key, text);
             if (result.Ranges.Count > merged)
@@ -119,6 +123,7 @@ internal sealed partial class RegExpTranslator
             Ranges = left.Ranges,
             Strings = left.Strings,
             Listed = left.Listed,
+            MayHaveStrings = left.MayHaveStrings,
         };
         while (IsNext(sign))
         {
@@ -131,6 +136,7 @@ internal sealed partial class RegExpTranslator
             result.Ranges = Common(result.Ranges, common ? right.Ranges : Rest(right.Ranges));
             result.Strings = result.Strings.Where(text => right.Strings.ContainsKey(text.Key) == common).ToDictionary();
             result.Listed |= right.Listed;
+            result.MayHaveStrings &= !common || right.MayHaveStrings;
         }
         return result;
     }
@@ -210,6 +216,7 @@ internal sealed partial class RegExpTranslator
                 result.Ranges.AddRange(Folded([(text[0], text[0])]).Ranges);
             else
             {
+                result.MayHaveStrings = true;
                 Heap.Allocate(Heap.ObjectBytes + 8L * text.Count);
                 string key = string.Concat(text.Select(codePoint => FoldedText(codePoint)));
                 result.Strings.TryAdd(key, [.. text]);

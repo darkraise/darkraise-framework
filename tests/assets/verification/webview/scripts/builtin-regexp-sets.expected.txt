@@ -165,3 +165,10 @@ ax Ax É K K
 (?<a>x)(?:(?<a>y)|z) SyntaxError
 (?:(?<a>x)|(?<a>y))|(?<a>z) taken
 (?<a>x)|y|(?<b>x)(?<a>y) taken
+"a b\nA" "\na\n" "a\n b\n"
+[^[\q{ab}--\q{ab}]] SyntaxError
+[^\q{ab}&&\q{cd}] SyntaxError
+[^\q{ab}&&a] taken
+[^a--\q{ab}] taken
+[^\q{a|b}] taken
+[^\q{}] SyntaxError
