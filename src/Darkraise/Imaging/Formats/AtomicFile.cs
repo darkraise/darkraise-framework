@@ -1,5 +1,6 @@
 using Darkraise.Imaging;
 using Darkraise.Imaging.Diagnostics;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Formats;
 
@@ -33,8 +34,9 @@ internal sealed record AtomicWriteChannel(string TempWrite, string TempWritten, 
 /// The bytes are flushed to a temporary file beside the destination, which is then renamed over it; the rename
 /// is atomic on every supported OS. The rename itself is not flushed, because .NET has no portable directory
 /// flush: a power cut right after a save can leave the previous version, on Windows when the destination did
-/// not exist yet and on Linux and macOS always. Off Windows the replace is a plain rename of a freshly created
-/// file, so the destination's mode and owner are not preserved.
+/// not exist yet and on Linux and macOS always. Who may use the destination stays: its access list on Windows, its
+/// mode elsewhere, where the replace is a plain rename of a freshly created file, which has the owner and the group
+/// of a new one.
 /// </remarks>
 internal static class AtomicFile
 {
@@ -71,26 +73,31 @@ internal static class AtomicFile
         ArgumentNullException.ThrowIfNull(finalPath);
         ArgumentNullException.ThrowIfNull(channel);
         string fullPath = Path.GetFullPath(finalPath);
-        string dir = Path.GetDirectoryName(fullPath)!;
-        string tmp = Path.Combine(dir, $"{Path.GetFileName(fullPath)}.tmp-{Guid.NewGuid():N}");
+        string? tmp = null;
 
         try
         {
-            WriteTemp(tmp, content, write, ref neededBytes, channel, faultScope);
+            using (FileStream file = FileReplacement.CreateBeside(fullPath))
+            {
+                tmp = file.Name;
+                WriteTemp(file, content, write, ref neededBytes, channel, faultScope);
+            }
+
             VerificationHooks.Checkpoint(channel.TempWritten);
             VerificationHooks.Checkpoint(channel.PreRename);
             Rename(tmp, fullPath);
         }
         catch (Exception ex)
         {
-            SafeDelete(tmp);
+            if (tmp is not null)
+                SafeDelete(tmp);
             throw Translate(ex, fullPath, neededBytes);
         }
     }
 
     // neededBytes grows to what was written when the content's size was not known before.
     private static void WriteTemp<TContent>(
-        string tmp,
+        FileStream fs,
         TContent content,
         Action<FileStream, TContent> write,
         ref long neededBytes,
@@ -99,7 +106,6 @@ internal static class AtomicFile
     )
         where TContent : allows ref struct
     {
-        using var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         // Per-channel fault id. Distinct from doc-01's ScratchFile "scratch.write" for the same reason it
         // is now distinct per caller: VerificationHooks keeps one global hit counter per id, so any shared
         // id lets two writers consume each other's Nth injection across threads (phantom disk-full on one,

@@ -143,7 +143,7 @@ public sealed class Workbook : IDisposable
     /// <summary>Writes the workbook as a new XLSX file. The same workbook gives the same bytes.</summary>
     /// <param name="path">
     /// The file. It is replaced when all is written, so it may be the one that the sheets are read from, and stays as it was when
-    /// this method throws.
+    /// this method throws. Other names of it (hard links) keep the old file.
     /// </param>
     /// <param name="cancellationToken">Ends the writing.</param>
     /// <inheritdoc cref="Save(Stream, CancellationToken)" path="/exception"/>
