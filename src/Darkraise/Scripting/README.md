@@ -248,7 +248,7 @@ A host's own entries are on `ScriptEngine` (internal, `ScriptEngine.Modules.cs`)
 and its modules. The suite is never committed: `python3 tools/webview/conformance_suites.py test262` fetches it at a pinned commit into
 `artifacts/tools/test262`, and without it the test skips, as it does in CI. `expectations.txt`
 (`tests/assets/verification/webview/test262`) names the features and folders not claimed, and how many files of each folder fail
-and why: 33,411 pass and 190 fail, 47 of them in Node 24 too. The test fails on a count that rises or falls.
+and why: 35,135 pass and 293 fail, 47 of them in Node 24 too. The test fails on a count that rises or falls.
 `DARKRAISE_TEST262_ONLY=<path prefix>` runs a part of it, and `DARKRAISE_CONFORMANCE_REPORT=<folder>` writes each failure
 with its message.
 
