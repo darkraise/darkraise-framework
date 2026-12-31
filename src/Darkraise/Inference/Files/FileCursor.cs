@@ -30,17 +30,24 @@ internal sealed class FileCursor(MappedFile file, long position, string kind, lo
 
     internal ReadOnlySpan<byte> Read(int length, string what)
     {
+        long start = Position;
+        Pass(length, what);
+        return file.Slice(start, length);
+    }
+
+    /// <summary>Passes over a part of the header, which counts as if it had been read.</summary>
+    internal void Pass(long length, string what)
+    {
         Require(length, what);
         _headerBytes += length;
         if (_headerBytes > maxHeaderBytes)
             throw new InferenceLimitExceededException(
                 $"The header of the {kind} is longer than the {maxHeaderBytes} bytes allowed."
             );
-        ReadOnlySpan<byte> bytes = file.Slice(Position, length);
         Position += length;
-        return bytes;
     }
 
+    /// <summary>Passes over the numbers of a weight.</summary>
     internal void Skip(long length, string what)
     {
         Require(length, what);

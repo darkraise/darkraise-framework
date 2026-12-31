@@ -3,36 +3,40 @@ using Darkraise.IO;
 
 namespace Darkraise.Inference.Files;
 
-/// <summary>A folder with the files of one model: the weights, which are opened at once, and the small files beside them.</summary>
+/// <summary>The files of one model: the weights, which are opened at once, and the small files beside them.</summary>
 internal sealed class ModelFolder : IDisposable
 {
-    // The first one that is there counts.
-    private static readonly (
-        string File,
-        Func<MappedFile, InferenceLimits, CancellationToken, IWeightContainer> Read
-    )[] Formats =
-    [
-        ("model.bin", static (file, limits, token) => new Ct2Container(file, limits, token)),
-        ("pytorch_model.bin", static (file, limits, token) => new PyTorchContainer(file, limits, token)),
-    ];
+    private const string Ct2File = "model.bin";
+    private const string SafetensorsFile = "model.safetensors";
+    private const string PyTorchFile = "pytorch_model.bin";
 
-    private readonly string _path;
+    // Hidden files are left out: macOS puts notes beside a file under its name with a dot before it.
+    private static readonly EnumerationOptions AnyCase = new()
+    {
+        MatchCasing = MatchCasing.CaseInsensitive,
+        IgnoreInaccessible = false,
+    };
+
+    private readonly string? _folder;
     private readonly InferenceLimits _limits;
 
-    private ModelFolder(string path, InferenceLimits limits, IWeightContainer weights)
+    private ModelFolder(string name, string? folder, InferenceLimits limits, IWeightContainer weights)
     {
-        _path = path;
+        Name = name;
+        _folder = folder;
         _limits = limits;
         Weights = weights;
-        Name = Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
     }
 
-    /// <summary>The name of the folder.</summary>
+    /// <summary>The name of the folder, or of the file when the model was opened by it.</summary>
     internal string Name { get; }
 
     internal IWeightContainer Weights { get; }
 
-    /// <summary>Opens a folder. The file with the weights must not be made shorter until this object is disposed.</summary>
+    /// <summary>
+    /// Opens a folder, or a <c>.gguf</c> file, which holds a whole model or is one of its parts. The files with the weights must
+    /// not be made shorter until this object is disposed.
+    /// </summary>
     /// <exception cref="FileFormatException">The weights are damaged, over a limit, or of a kind that is not supported.</exception>
     /// <exception cref="IOException">There is no such folder, it holds no weights, or a file cannot be read.</exception>
     internal static ModelFolder Open(string path, InferenceLimits limits, CancellationToken cancellationToken)
@@ -40,48 +44,115 @@ internal sealed class ModelFolder : IDisposable
         ArgumentException.ThrowIfNullOrEmpty(path);
         path = Path.GetFullPath(path);
         if (File.Exists(path))
-            throw new UnsupportedFormatException(
-                $"'{path}' is a file. A model is opened by the folder that holds all its files."
-            );
-        if (!Directory.Exists(path))
-            throw new DirectoryNotFoundException($"There is no folder '{path}'.");
-        foreach ((string name, Func<MappedFile, InferenceLimits, CancellationToken, IWeightContainer> read) in Formats)
         {
-            string weights = Path.Combine(path, name);
-            if (!File.Exists(weights))
-                continue;
-            MappedFile file = MappedFile.Open(weights);
-            try
-            {
-                return new ModelFolder(path, limits, read(file, limits, cancellationToken));
-            }
-            catch
-            {
-                file.Dispose();
-                throw;
-            }
+            if (!GgufName.IsGguf(path))
+                throw new UnsupportedFormatException(
+                    $"'{path}' is a file. A model is opened by the folder that holds all its files, or by its .gguf file."
+                );
+            // What lies beside it can belong to other models.
+            GgufName name = GgufName.Parse(path);
+            return new ModelFolder(name.Model, folder: null, limits, OpenGguf(name, limits, cancellationToken));
         }
 
-        throw new FileNotFoundException(
-            $"The folder '{path}' holds no weights that can be read. It needs {string.Join(" or ", Formats.Select(format => format.File))}."
+        if (!Directory.Exists(path))
+            throw new DirectoryNotFoundException($"There is no folder '{path}'.");
+        return new ModelFolder(
+            Path.GetFileName(Path.TrimEndingDirectorySeparator(path)),
+            path,
+            limits,
+            OpenWeights(path, limits, cancellationToken)
         );
     }
 
-    /// <summary>Reads a small file of the folder, such as <c>config.json</c>; null when it is not there.</summary>
+    /// <summary>
+    /// Reads a small file of the folder, such as <c>config.json</c>; null when it is not there, or when the model was opened by a
+    /// file, which then holds everything.
+    /// </summary>
     /// <param name="name">A plain name that the engine knows, never one that a file gave.</param>
     /// <exception cref="InferenceLimitExceededException">The file is larger than <see cref="InferenceLimits.MaxConfigBytes"/>.</exception>
-    internal byte[]? ReadFile(string name)
+    internal byte[]? ReadFile(string name) => _folder is null ? null : ReadFile(_folder, name, _limits);
+
+    public void Dispose() => Weights.Dispose();
+
+    private static byte[]? ReadFile(string folder, string name, InferenceLimits limits)
     {
-        string path = Path.Combine(_path, name);
+        string path = Path.Combine(folder, name);
         if (!File.Exists(path))
             return null;
         using MappedFile file = MappedFile.Open(path);
-        if (file.Length > Math.Min(_limits.MaxConfigBytes, Array.MaxLength))
+        if (file.Length > Math.Min(limits.MaxConfigBytes, Array.MaxLength))
             throw new InferenceLimitExceededException(
-                $"The file {name} has {file.Length} bytes, and {_limits.MaxConfigBytes} are allowed."
+                $"The file {name} has {file.Length} bytes, and {limits.MaxConfigBytes} are allowed."
             );
         return file.Slice(0, (int)file.Length).ToArray();
     }
 
-    public void Dispose() => Weights.Dispose();
+    // The first kind that is there counts.
+    private static IWeightContainer OpenWeights(string folder, InferenceLimits limits, CancellationToken cancellationToken)
+    {
+        GgufName[] models = [.. Directory.EnumerateFiles(folder, "*.gguf", AnyCase).Select(GgufName.Parse).Distinct()];
+        if (models.Length > 0)
+            return OpenGguf(Single(folder, models, model => model.Model + model.Extension), limits, cancellationToken);
+
+        string weights = Path.Combine(folder, Ct2File);
+        if (File.Exists(weights))
+            return OpenAll([weights], files => new Ct2Container(files[0], limits, cancellationToken));
+
+        if (ReadFile(folder, SafetensorsIndex.FileName, limits) is { } json)
+        {
+            SafetensorsIndex index = SafetensorsIndex.Read(json, limits, cancellationToken);
+            return OpenAll(index.Files.Select(name => Path.Combine(folder, name)), files => new SafetensorsContainer(
+                files,
+                index.Places,
+                limits,
+                cancellationToken
+            ));
+        }
+
+        string[] safetensors = File.Exists(weights = Path.Combine(folder, SafetensorsFile))
+            ? [weights]
+            : [.. Directory.EnumerateFiles(folder, "*.safetensors", AnyCase)];
+        if (safetensors.Length > 0)
+            return OpenAll([Single(folder, safetensors, file => Path.GetFileName(file))], files => new SafetensorsContainer(
+                files,
+                places: null,
+                limits,
+                cancellationToken
+            ));
+
+        weights = Path.Combine(folder, PyTorchFile);
+        if (File.Exists(weights))
+            return OpenAll([weights], files => new PyTorchContainer(files[0], limits, cancellationToken));
+
+        throw new FileNotFoundException(
+            $"The folder '{folder}' holds no weights that can be read. It needs a .gguf file, {Ct2File}, {SafetensorsFile} or {PyTorchFile}."
+        );
+    }
+
+    private static T Single<T>(string folder, T[] found, Func<T, string> nameOf) =>
+        found.Length == 1
+            ? found[0]
+            : throw new UnsupportedFormatException(
+                $"The folder '{folder}' holds several files with weights, and which one is meant is not known: {FileCursor.Quote(string.Join(", ", found.Select(nameOf).Order(StringComparer.Ordinal)))}."
+            );
+
+    private static IWeightContainer OpenGguf(GgufName model, InferenceLimits limits, CancellationToken cancellationToken) =>
+        OpenAll(model.Files, files => new GgufContainer(files, limits, cancellationToken));
+
+    private static IWeightContainer OpenAll(IEnumerable<string> paths, Func<IReadOnlyList<MappedFile>, IWeightContainer> read)
+    {
+        List<MappedFile> files = [];
+        try
+        {
+            foreach (string path in paths)
+                files.Add(MappedFile.Open(path));
+            return read(files);
+        }
+        catch
+        {
+            foreach (MappedFile file in files)
+                file.Dispose();
+            throw;
+        }
+    }
 }

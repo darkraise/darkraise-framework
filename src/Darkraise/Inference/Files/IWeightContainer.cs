@@ -45,18 +45,32 @@ internal interface IWeightContainer : IDisposable
     ReadOnlySpan<byte> Slice(WeightEntry entry, long offset, int length);
 }
 
-/// <summary>A container that lies in one file. It owns the file once it is made; a constructor that throws leaves it to its caller.</summary>
+/// <summary>
+/// A container that lies in one file, or in several whose bytes are counted as if they followed one another. It owns the files
+/// once it is made; a constructor that throws leaves them to its caller.
+/// </summary>
 internal abstract class MappedContainer : IWeightContainer
 {
-    private readonly MappedFile _file;
+    private readonly MappedFile[] _files;
+    private readonly long[] _starts;
 
     protected MappedContainer(MappedFile file, InferenceLimits limits)
+        : this([file], limits) { }
+
+    protected MappedContainer(IReadOnlyList<MappedFile> files, InferenceLimits limits)
     {
-        if (file.Length > limits.MaxFileBytes)
-            throw new InferenceLimitExceededException(
-                $"The model's file has {file.Length} bytes, and {limits.MaxFileBytes} are allowed."
-            );
-        _file = file;
+        _files = [.. files];
+        _starts = new long[_files.Length];
+        long start = 0;
+        for (int i = 0; i < _files.Length; i++)
+        {
+            if (_files[i].Length > limits.MaxFileBytes)
+                throw new InferenceLimitExceededException(
+                    $"The model's file has {_files[i].Length} bytes, and {limits.MaxFileBytes} are allowed."
+                );
+            _starts[i] = start;
+            start += _files[i].Length;
+        }
     }
 
     public abstract IReadOnlyDictionary<string, WeightEntry> Weights { get; }
@@ -66,8 +80,22 @@ internal abstract class MappedContainer : IWeightContainer
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
         ArgumentOutOfRangeException.ThrowIfNegative(length);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(length, entry.Length - offset);
-        return _file.Slice(entry.Offset + offset, length);
+        int file = Array.BinarySearch(_starts, entry.Offset);
+        if (file < 0)
+            file = ~file - 1;
+        return _files[file].Slice(entry.Offset - _starts[file] + offset, length);
     }
 
-    public void Dispose() => _file.Dispose();
+    public void Dispose()
+    {
+        foreach (MappedFile file in _files)
+            file.Dispose();
+    }
+
+    /// <summary>The place of a file's first byte in the container.</summary>
+    protected long StartOf(int file) => _starts[file];
+
+    /// <summary>What a file is, for the errors.</summary>
+    protected string KindOf(string format, int file) =>
+        _files.Length == 1 ? format : $"{format} {file + 1} of {_files.Length} of the model";
 }
