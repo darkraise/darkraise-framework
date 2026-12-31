@@ -59,7 +59,7 @@
       "text-anchor", "dominant-baseline", "alignment-baseline", "marker", "marker-start", "marker-mid", "marker-end",
       "break-before", "break-after", "break-inside", "page-break-before", "page-break-after", "page-break-inside",
       "orphans", "widows",
-      "contain", "will-change", "box-decoration-break", "scrollbar-gutter", "text-box", "text-box-trim", "text-box-edge",
+      "contain", "will-change", "box-decoration-break", "scrollbar-gutter", "unicode-bidi", "text-box", "text-box-trim", "text-box-edge",
       "columns", "column-width", "column-count", "column-fill", "column-span",
       "column-rule", "column-rule-width", "column-rule-style", "column-rule-color"
     ],

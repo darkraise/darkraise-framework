@@ -513,6 +513,7 @@ internal static class CssProperties
                     + "-internal-button"
             )
         );
+        L("unicode-bidi", false, "normal", G.Keywords("normal embed isolate bidi-override isolate-override plaintext"));
         L("text-box-trim", false, "none", G.Keywords("none trim-both trim-start trim-end"));
         L("text-box-edge", true, "auto", G.TextBoxEdge);
         Shorthand("text-box", ["text-box-trim", "text-box-edge"], S.TextBox);

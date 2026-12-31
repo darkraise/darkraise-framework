@@ -56,7 +56,7 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
 - The properties are D3's and the blind pages' additions (`CssProperties`; each longhand with its id, inheritance and
   initial value). Logical properties are aliases of the physical ones, since pages are horizontal and left to right.
   The D4 `Ignored` properties take any value and have no effect, and `scrollbar-gutter` has none because scroll bars lie over
-  the content; a value holding `var()` or `env()` waits for the cascade (`NeedsSubstitution`). The `-webkit-` names Chrome aliases
+  the content; `unicode-bidi` only keeps a line from ending right in front of the element, as Chrome's control characters do; a value holding `var()` or `env()` waits for the cascade (`NeedsSubstitution`). The `-webkit-` names Chrome aliases
   (`-webkit-user-select`, `-webkit-background-clip`, `-webkit-margin-start`, …) are the unprefixed properties; every
   other prefixed name is unknown. `font-variant-caps` draws `small-caps` and `all-small-caps`, and
   petite capitals as those; its other values and `font-stretch` are reported, and text looks the same whatever they, `font-variant-numeric`,

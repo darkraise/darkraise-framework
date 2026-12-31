@@ -447,6 +447,10 @@ internal static class StyleComputer
             {
                 CssNumericLiteral { Kind: CssNumericKind.Number } number => number,
                 CssNumeric { Kind: CssNumericKind.Number } number => CssNumeric.Number(number.Resolve(lengths, 0)),
+                // Chrome takes the whole part of a percentage here, and of no other one.
+                CssNumericLiteral { Unit: CssUnit.Percent } percent => CssNumeric.Px(
+                    Math.Truncate(percent.Value) * lengths.FontSize / 100
+                ),
                 CssNumeric numeric => CssNumeric.Px(numeric.Resolve(lengths, lengths.FontSize)),
                 _ => specified,
             };

@@ -73,6 +73,8 @@ internal static class UserAgentStyles
         tr { display: table-row; vertical-align: inherit }
         td, th { display: table-cell; vertical-align: inherit; padding: 1px }
         center { text-align: -webkit-center }
+        bdi, output, [dir=ltr i], [dir=rtl i], [dir=auto i] { unicode-bidi: isolate }
+        bdo, bdo[dir] { unicode-bidi: isolate-override }
         th { font-weight: bold; text-align: -internal-center }
 
         img, svg, video, canvas { overflow: clip }

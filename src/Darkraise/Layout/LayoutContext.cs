@@ -167,13 +167,26 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
         float normal = ascent + descent + FontInfo.Rounded(metrics.LineGap, ratio);
         float lineHeight = style.Get(BoxStyles.LineHeight) switch
         {
-            CssNumericLiteral { Unit: CssUnit.None } number => BoxStyles.Snap(number.Value * style.FontSize, pixels),
-            CssNumeric length => BoxStyles.Snap(length.Resolve(style.Lengths, style.FontSize), pixels),
+            CssNumericLiteral { Unit: CssUnit.None } number => Multiplied(number.Value),
+            CssNumeric length => LengthOf(length),
             _ => normal,
         };
         font = new FontInfo(handle, metrics, ascent, descent, lineHeight, (float)style.FontSize, ratio);
         _fonts[style] = font;
         return font;
+
+        // Chrome multiplies in single precision and cuts the product to a layout unit, and takes the nearest one of a length:
+        // 1.5 times 11.5pt is less than 23px.
+        float Multiplied(double number) =>
+            (float)(
+                Math.Truncate(Math.Clamp((float)number * (float)(style.FontSize * pixels), 0f, 1 << 24) * 64.0) / 64 / pixels
+            );
+
+        float LengthOf(CssNumeric length)
+        {
+            var units = new LayoutUnits(pixels);
+            return units.Pixels(units.Count(length.Resolve(style.Lengths, style.FontSize)));
+        }
     }
 
     internal float AdvanceOf(FontInfo font, string text)
