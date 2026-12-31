@@ -102,6 +102,7 @@ public sealed class FlowStyleTests
         Assert.True(engine.HasFlow);
 
         document.GetElementById("a")!.RemoveAttribute("dir");
+        Assert.Equal("ltr normal", Of(engine, document, "a"));
         Assert.Equal("ltr normal", Of(engine, document, "b"));
     }
 

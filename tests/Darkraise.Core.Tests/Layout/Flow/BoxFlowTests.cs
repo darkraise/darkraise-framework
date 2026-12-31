@@ -66,6 +66,17 @@ public sealed class BoxFlowTests
     }
 
     [Fact]
+    public void An_anonymous_box_of_the_root_has_the_flow_of_the_root()
+    {
+        LayoutBox root = Boxes(
+            "<style>html::before { content: 'a'; display: block }</style><body dir=rtl style='display: inline'>x"
+        )[0];
+
+        LayoutBox line = Assert.Single(root.Children, box => box.IsAnonymous);
+        Assert.Equal("rtl in rtl", FlowsOf(line));
+    }
+
+    [Fact]
     public void The_computed_style_of_the_root_stays_its_own()
     {
         (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load("<body dir=rtl>x");
