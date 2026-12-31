@@ -11,7 +11,8 @@ Plan: `docs/dforge/plans/2026-12-31-webview-browser.md`. Contracts and window st
 - 2026-12-31: phase 2 done: the window, `samples/Darkraise.Browser`, by the design in the spec, reviewed twice; the findings
   30 to 45 are fixed with tests. 7,869 web tests and 69 tests of the window pass, and the architecture checks of
   `Darkraise.Tests` (`*Layering*`, `*Portability*`, `*Aot.*`, `*Guard*`), which every phase runs at its end.
-- Phase 3 is next.
+- Phase 3 runs as a workflow by the design in the spec, in checkouts of `feat/webview-browser-load`, `-fetch` and `-modules`
+  (`git worktree list`); all ends in `-load`.
 
 Limits here: heavy jobs one at a time, 3 GB and 6 processors together. The disk had 9.5 GB free on 2026-12-31: remove
 finished checkouts. A strict build of the whole core needs more than 3 GB: run it alone with up to 6 GB.
