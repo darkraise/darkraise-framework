@@ -197,7 +197,8 @@ internal sealed partial class Realm
         if (self.IsNull)
             return "[object Null]";
         JsObject obj = Operations.ToObject(realm, self);
-        string kind = obj.Class;
+        // Of a proxy, IsArray asks its target, and refuses a revoked one.
+        string kind = obj.IsProxy && IProxy.IsArray(obj) ? "Array" : obj.Class;
         JsValue tag = obj.Get(realm.SymbolToStringTag, self);
         return Operations.Concat(Operations.Concat("[object ", tag.IsString ? tag : kind), "]");
     }

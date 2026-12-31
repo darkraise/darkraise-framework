@@ -39,8 +39,6 @@ internal sealed class JsProxy : JsObject, IProxy
 
     public ProxyTraps Traps { get; }
 
-    public override string Class => IProxy.IsArray(this) ? "Array" : "Object";
-
     public override bool MayHaveIndices => true;
 
     public override JsObject? PrototypeNow() => Traps.PrototypeOf();

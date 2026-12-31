@@ -185,7 +185,11 @@ internal class JsObject : HeapItem
 
     // Own properties.
 
-    public virtual bool TryGetOwnProperty(in PropertyKey key, out PropertyDescriptor descriptor)
+    public virtual bool TryGetOwnProperty(in PropertyKey key, out PropertyDescriptor descriptor) =>
+        TryGetStored(key, out descriptor);
+
+    // An own property as the object's map has it, whatever its class says of it: this runs no script and throws nothing.
+    public bool TryGetStored(in PropertyKey key, out PropertyDescriptor descriptor)
     {
         if (_layout is { } layout)
         {

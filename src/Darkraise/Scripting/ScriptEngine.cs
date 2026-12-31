@@ -20,6 +20,13 @@ namespace Darkraise.Scripting;
 /// </remarks>
 public sealed partial class ScriptEngine
 {
+    // What the text of an error shows of a value, and how far up its prototypes a name is looked for.
+    private const int MaxDescribedText = 10_000;
+    private const int MaxDescribedLevels = 1000;
+
+    // What a script rejects beyond this in one checkpoint is told to nobody: each is told outside any task.
+    private const int MaxToldRejections = 1000;
+
     private readonly Realm _realm;
     private readonly Action<ScriptError>? _unhandledRejection;
     private readonly bool _containsFaults;
@@ -187,7 +194,7 @@ public sealed partial class ScriptEngine
         if (_realm.PendingMicrotasks == 0 && !_realm.HasRejections)
             return null;
         ScriptError? error = _realm.PendingMicrotasks == 0 ? null : RunTask(_realm.DrainMicrotasks).Error;
-        foreach (JsPromise promise in _realm.TakeUnhandledRejections())
+        foreach (JsPromise promise in _realm.TakeUnhandledRejections(MaxToldRejections))
         {
             ScriptError reason = ErrorOf(promise.Result, default);
             if (Rejected is { } told)
@@ -276,7 +283,8 @@ public sealed partial class ScriptEngine
     // The error a host reports for an exception it caught itself (a job of its own that threw).
     internal ScriptError ErrorOf(JsException exception) => ErrorOf(_realm.Materialize(exception), exception.Position);
 
-    // A thrown or rejected value, placed where its error object was made, else at the fallback.
+    // A thrown or rejected value, placed where its error object was made, else at the fallback. It also describes values
+    // outside any task, so it runs no script, never throws and is quick whatever the value is.
     internal static ScriptError ErrorOf(JsValue value, SourcePosition fallback)
     {
         SourcePosition position = value.ObjectOrNull is JsError { Position.IsKnown: true } error ? error.Position : fallback;
@@ -289,7 +297,7 @@ public sealed partial class ScriptEngine
             message = DataString(obj, "message") ?? (obj is JsError ? "" : $"#<{obj.Class}>");
         }
         else
-            message = value.ToString();
+            message = PrimitiveText(value);
         return new ScriptError(ScriptErrorKind.Exception, name, message, line, column)
         {
             Origin = position.Source?.Origin,
@@ -297,15 +305,36 @@ public sealed partial class ScriptEngine
         };
     }
 
-    // A string data property, read without running any getter.
+    // A string data property, as the objects' own maps hold it: a proxy and what is behind it are not asked.
     private static string? DataString(JsObject obj, string name)
     {
-        for (JsObject? o = obj; o is { IsProxy: false }; o = o.Prototype)
+        int levels = 0;
+        for (JsObject? o = obj; o is { IsProxy: false } && levels++ < MaxDescribedLevels; o = o.Prototype)
         {
-            if (o.TryGetOwnProperty(name, out PropertyDescriptor descriptor))
-                return !descriptor.IsAccessor && descriptor.Value.IsString ? descriptor.Value.AsStringUnchecked : null;
+            if (o.TryGetStored(name, out PropertyDescriptor descriptor))
+                return !descriptor.IsAccessor && descriptor.Value.IsString ? PrimitiveText(descriptor.Value) : null;
         }
         return null;
+    }
+
+    private static string PrimitiveText(JsValue value)
+    {
+        switch (value.Tag)
+        {
+            // Joining the parts of a text no script has read takes its whole length again.
+            case JsTag.String when value.StringLength > MaxDescribedText && value.Ref is not string:
+                return $"(a string of {value.StringLength} characters)";
+            case JsTag.String:
+                return Cut(value.AsStringUnchecked);
+            case JsTag.Symbol when value.Ref is JsSymbol { Description: { Length: > MaxDescribedText } description }:
+                return $"Symbol({Cut(description)})";
+            case JsTag.BigInt when value.AsBigInt.GetBitLength() > MaxDescribedText:
+                return "(a BigInt)";
+            default:
+                return value.ToString();
+        }
+
+        static string Cut(string text) => text.Length <= MaxDescribedText ? text : $"{text.AsSpan(0, MaxDescribedText)}…";
     }
 
     private static (int Line, int Column) Locate(SourcePosition position) =>

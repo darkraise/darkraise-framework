@@ -28,9 +28,9 @@ internal sealed partial class Realm
     }
 
     // HostPromiseRejectionTracker's list: the promises rejected while they had no reaction and still have none.
-    public List<JsPromise> TakeUnhandledRejections()
+    public List<JsPromise> TakeUnhandledRejections(int most)
     {
-        List<JsPromise> unhandled = [.. _rejected.Where(static promise => !promise.IsHandled)];
+        List<JsPromise> unhandled = [.. _rejected.Where(static promise => !promise.IsHandled).Take(most)];
         _rejected.Clear();
         return unhandled;
     }
