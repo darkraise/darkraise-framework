@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- src/Darkraise/Net, with Telegram and Crawling, which use it, and the tests of the three in one small program, built against a
-       Darkraise.dll without them: the quick check of a change to Net (tools/net-check.sh, which also sees to that DLL). It takes the
-       place of nothing: the push run builds the real projects. It is not in the solution, because it needs that DLL before it builds. -->
+  <!-- src/Darkraise/Net, with Telegram, Crawling and the folders of Llm that use it, and their tests in one small program, built
+       against a Darkraise.dll without them, which the rest of Llm is in: the quick check of a change to Net (tools/net-check.sh,
+       which also sees to that DLL). It takes the place of nothing: the push run builds the real projects. It is not in the solution,
+       because it needs that DLL before it builds. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
@@ -26,10 +27,17 @@
     <Compile Include="../../src/Darkraise/Net/**/*.cs" LinkBase="module/Net" />
     <Compile Include="../../src/Darkraise/Telegram/**/*.cs" LinkBase="module/Telegram" />
     <Compile Include="../../src/Darkraise/Crawling/**/*.cs" LinkBase="module/Crawling" />
+    <Compile Include="../../src/Darkraise/Llm/Http/**/*.cs" LinkBase="module/Llm/Http" />
+    <Compile Include="../../src/Darkraise/Llm/Anthropic/**/*.cs" LinkBase="module/Llm/Anthropic" />
+    <Compile Include="../../src/Darkraise/Llm/OpenAi/**/*.cs" LinkBase="module/Llm/OpenAi" />
+    <Compile Include="../../src/Darkraise/Llm/OpenAiCompatible/**/*.cs" LinkBase="module/Llm/OpenAiCompatible" />
+    <Compile Include="../../src/Darkraise/Llm/Gemini/**/*.cs" LinkBase="module/Llm/Gemini" />
+    <Compile Include="../../src/Darkraise/Llm/Ollama/**/*.cs" LinkBase="module/Llm/Ollama" />
     <!-- Without the tests that start a second process: the helper program needs the whole library. -->
     <Compile Include="../Darkraise.Core.Tests/Net/**/*.cs" Exclude="../Darkraise.Core.Tests/**/ChildPeer.cs;../Darkraise.Core.Tests/**/*ProcessTests.cs" LinkBase="tests/Net" />
     <Compile Include="../Darkraise.Core.Tests/Telegram/**/*.cs" LinkBase="tests/Telegram" />
     <Compile Include="../Darkraise.Core.Tests/Crawling/**/*.cs" LinkBase="tests/Crawling" />
+    <Compile Include="../Darkraise.Core.Tests/Llm/**/*.cs" LinkBase="tests/Llm" />
     <Compile Include="../Darkraise.Core.Tests/net-mailing-api-defects.acceptance.cs;../Darkraise.Core.Tests/Mailing/ScriptedSmtpServer.cs" LinkBase="tests" />
     <Compile Include="../Darkraise.Core.Tests/InlinePostContext.cs;../Darkraise.Core.Tests/LateFailure.cs;../Darkraise.Core.Tests/ManualClock.cs;../Darkraise.Core.Tests/RepositoryFiles.cs;../Darkraise.Core.Tests/TestCulture.cs" LinkBase="tests" />
     <Compile Include="../Darkraise.Core.Tests/Serialization/RecordingResolver.cs" LinkBase="tests" />

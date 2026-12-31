@@ -16,7 +16,9 @@ LIBRARIES = {
 }
 SOURCES = ["Directory.Build.props", "global.json", ".editorconfig", "src/Darkraise/Logging/Logger.cs", "src/Darkraise/Logging/Old.cs",
            "src/Darkraise/README.md", "src/Darkraise/Remote/Ssh/Shell.cs", "src/Darkraise/Net/Http/RestClient.cs",
-           "src/Darkraise/Telegram/Bot.cs", "src/Darkraise/Crawling/Crawler.cs", "src/Darkraise.Testing/Assert.cs", "src/Darkraise.Testing.Generators/Generator.cs",
+           "src/Darkraise/Telegram/Bot.cs", "src/Darkraise/Crawling/Crawler.cs", "src/Darkraise/Llm/ChatRequest.cs",
+           *(f"src/Darkraise/Llm/{part}/Part.cs" for part in ("Http", "Anthropic", "OpenAi", "OpenAiCompatible", "Gemini", "Ollama")),
+           "src/Darkraise.Testing/Assert.cs", "src/Darkraise.Testing.Generators/Generator.cs",
            "tests/Darkraise.Remote.Dev/Darkraise.Remote.Dev.csproj", "tests/Darkraise.Net.Dev/Darkraise.Net.Dev.csproj", "tests/Darkraise.Remote.Testing/Peer.cs",
            "tests/Darkraise.Core.Tests/ManualClock.cs", "tests/Darkraise.Core.Tests/Remote/ShellTests.cs",
            "tests/Darkraise.Win32UI.Remote.Dev/Darkraise.Win32UI.Remote.Dev.csproj", "samples/Darkraise.Remote.Sample/Connect.cs"]
@@ -52,8 +54,8 @@ class ModuleCheck:
     """The cases of both modules, over a copy of the script in a small tree. MODULE and NAME: how the script and the project are called."""
 
     MODULE = NAME = ""
-    FOLDERS = ()  # the module's own sources, one of each folder
-    OUTSIDE = ""  # a source of the other module, which belongs to the library here
+    FOLDERS = {}  # the module's own folders in src/Darkraise, and a source of each
+    OUTSIDE = ()  # sources that belong to the library here: of the other module, and beside the module's own folders
 
     def library(self, name):
         return LIBRARIES[name].format(module=self.MODULE)
@@ -108,8 +110,8 @@ class ModuleCheck:
         return [name for name in LIBRARIES if any(call.startswith(f"build src/{name}/{name}.csproj ") for call in calls)]
 
     def test_a_change_in_the_module_builds_the_small_program_twice_and_runs_it(self):
-        for path in self.FOLDERS:
-            self.write(path, "changed")
+        for folder, source in self.FOLDERS.items():
+            self.write(f"src/Darkraise/{folder}/{source}", "changed")
 
         code, output, calls = self.run_check("--not-trait", "Category=Timing", "--filter", "Sftp")
 
@@ -126,7 +128,7 @@ class ModuleCheck:
             "a file that is gone": (["Darkraise"], lambda: os.remove(self.path("src/Darkraise/Logging/Old.cs"))),
             "the library itself": (["Darkraise.Testing"], lambda: os.remove(self.path(self.library("Darkraise.Testing")))),
             "the generator": (["Darkraise.Testing.Generators"], lambda: self.write("src/Darkraise.Testing.Generators/Generator.cs", "x")),
-            "the other module": (["Darkraise"], lambda: self.write(self.OUTSIDE, "changed")),
+            **{path: (["Darkraise"], lambda path=path: self.write(path, "changed")) for path in self.OUTSIDE},
             "what all are built with": (list(LIBRARIES), lambda: self.write("Directory.Build.props", "changed")),
         }
         for name, (expected, change) in changes.items():
@@ -186,12 +188,11 @@ class ModuleCheck:
         self.assertEqual(["PropertyGroup", "ItemGroup"], [name for name, _ in without])
         self.assertIn(f"<OutputPath>bin/without-{self.MODULE}/</OutputPath>", without[0][1])
         self.assertIn(f"<IntermediateOutputPath>obj/without-{self.MODULE}/</IntermediateOutputPath>", without[0][1])
-        folders = [path.split("/")[2] for path in self.FOLDERS]
-        self.assertEqual([";".join(f"{folder}/**" for folder in folders)], re.findall(r'<Compile Remove="(.*)" />', without[1][1]))
+        self.assertEqual([";".join(f"{folder}/**" for folder in self.FOLDERS)], re.findall(r'<Compile Remove="(.*)" />', without[1][1]))
         program = read(os.path.join(ROOT, "tests", f"Darkraise.{self.NAME}.Dev", f"Darkraise.{self.NAME}.Dev.csproj"))
         self.assertEqual([f"../../src/Darkraise/bin/without-{self.MODULE}/net10.0/Darkraise.dll"],
                          re.findall(r"<HintPath>(.*/Darkraise\.dll)</HintPath>", program))
-        for folder in folders:
+        for folder in self.FOLDERS:
             self.assertIn(f'<Compile Include="../../src/Darkraise/{folder}/**/*.cs"', program)
         self.assertNotIn("CS0436", re.search(r"<NoWarn>(.*)</NoWarn>", program).group(1))
         self.assertIn("<TreatWarningsAsErrors>true</TreatWarningsAsErrors>", program)
@@ -199,8 +200,9 @@ class ModuleCheck:
 
 class NetCheckTests(ModuleCheck, unittest.TestCase):
     MODULE, NAME = "net", "Net"
-    FOLDERS = ("src/Darkraise/Net/Http/RestClient.cs", "src/Darkraise/Telegram/Bot.cs", "src/Darkraise/Crawling/Crawler.cs")
-    OUTSIDE = "src/Darkraise/Remote/Ssh/Shell.cs"
+    FOLDERS = {"Net": "Http/RestClient.cs", "Telegram": "Bot.cs", "Crawling": "Crawler.cs", "Llm/Http": "Part.cs", "Llm/Anthropic": "Part.cs",
+               "Llm/OpenAi": "Part.cs", "Llm/OpenAiCompatible": "Part.cs", "Llm/Gemini": "Part.cs", "Llm/Ollama": "Part.cs"}
+    OUTSIDE = ("src/Darkraise/Remote/Ssh/Shell.cs", "src/Darkraise/Llm/ChatRequest.cs")
 
     def test_on_windows_too_there_is_no_half(self):
         for windows in (False, True):
@@ -222,8 +224,8 @@ class NetCheckTests(ModuleCheck, unittest.TestCase):
 
 class RemoteCheckTests(ModuleCheck, unittest.TestCase):
     MODULE, NAME = "remote", "Remote"
-    FOLDERS = ("src/Darkraise/Remote/Ssh/Shell.cs",)
-    OUTSIDE = "src/Darkraise/Net/Http/RestClient.cs"
+    FOLDERS = {"Remote": "Ssh/Shell.cs"}
+    OUTSIDE = ("src/Darkraise/Net/Http/RestClient.cs", "src/Darkraise/Llm/Http/Part.cs")
 
     def test_on_windows_the_half_is_built_after_the_module_and_run_beside_it(self):
         code, output, calls = self.run_check("--not-trait", "Category=Timing", windows=True)
