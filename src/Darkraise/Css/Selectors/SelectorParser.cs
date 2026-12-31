@@ -1,3 +1,6 @@
+using System.Text;
+using Darkraise.Css.Cascade;
+
 namespace Darkraise.Css.Selectors;
 
 /// <summary>
@@ -56,7 +59,7 @@ internal sealed class SelectorParser
             if (i < end && values[i] is not CssToken { Kind: CssTokenKind.Comma })
                 continue;
             ComplexSelector? item = ParseComplex(values, itemStart, i, mode, depth, topLevel);
-            if (item is not null && item.PseudoElement != CssPseudoElement.None && !topLevel)
+            if (item is { SelectsElements: false } && !topLevel)
                 item = null;
             if (item is not null)
                 result.Add(item);
@@ -111,18 +114,17 @@ internal sealed class SelectorParser
             combinators.Add(Combinator.Descendant);
         }
 
-        var pseudoElement = CssPseudoElement.None;
-        string? pseudoElementName = null;
+        PseudoTail? tail;
         int size = 0;
         while (true)
         {
-            SimpleSelector[]? compound = ParseCompound(values, ref i, end, depth, out pseudoElement, out pseudoElementName);
+            SimpleSelector[]? compound = ParseCompound(values, ref i, end, depth, out tail);
             if (compound is null)
                 return null;
             compounds.Add(compound);
             if ((size += compound.Sum(simple => simple.Size)) > MaxSize)
                 return null;
-            if (pseudoElement != CssPseudoElement.None)
+            if (tail is not null)
             {
                 if (i != end)
                     return null;
@@ -157,12 +159,7 @@ internal sealed class SelectorParser
             combinators.InsertRange(0, single.Combinators);
         }
 
-        var selector = new ComplexSelector(
-            [.. compounds],
-            combinators.Count == 0 ? [] : [.. combinators],
-            pseudoElement,
-            pseudoElementName
-        );
+        var selector = new ComplexSelector([.. compounds], combinators.Count == 0 ? [] : [.. combinators], tail);
         return selector.Size <= MaxSize ? selector : null;
     }
 
@@ -171,12 +168,10 @@ internal sealed class SelectorParser
         ref int i,
         int end,
         int depth,
-        out CssPseudoElement pseudoElement,
-        out string? pseudoElementName
+        out PseudoTail? tail
     )
     {
-        pseudoElement = CssPseudoElement.None;
-        pseudoElementName = null;
+        tail = null;
         List<SimpleSelector> simples = Scratch(_simples, depth);
         if (!TryParseTypeSelector(values, ref i, end, out TypeSelector? type))
             return null;
@@ -213,36 +208,11 @@ internal sealed class SelectorParser
                     i++;
                     break;
                 case CssToken { Kind: CssTokenKind.Colon }:
-                    if (i + 1 >= end)
+                    if (IsPseudoElement(values, i, end))
+                        return TryParsePseudoElement(values, ref i, end, depth, isInner: false, out tail) ? [.. simples] : null;
+                    if (ParsePseudoClass(values, ref i, end, depth) is not { } pseudo)
                         return null;
-                    if (values[i + 1] is CssToken { Kind: CssTokenKind.Colon })
-                    {
-                        if (i + 2 >= end || values[i + 2] is not CssToken { Kind: CssTokenKind.Ident } element)
-                            return null;
-                        pseudoElement = PseudoElementOf(element.Value, legacy: false);
-                        pseudoElementName = element.Value.ToLowerInvariant();
-                        i += 3;
-                        return pseudoElement == CssPseudoElement.None ? null : [.. simples];
-                    }
-                    if (values[i + 1] is CssToken { Kind: CssTokenKind.Ident } pseudo)
-                    {
-                        if (PseudoElementOf(pseudo.Value, legacy: true) is not CssPseudoElement.None and var legacy)
-                        {
-                            pseudoElement = legacy;
-                            pseudoElementName = pseudo.Value.ToLowerInvariant();
-                            i += 2;
-                            return [.. simples];
-                        }
-                        if (PseudoClassOf(pseudo.Value) is not { } kind)
-                            return null;
-                        simples.Add(new PseudoClassSelector(kind, pseudo.Value.ToLowerInvariant()));
-                        i += 2;
-                        break;
-                    }
-                    if (values[i + 1] is not CssFunction function || ParseFunctional(function, depth) is not { } functional)
-                        return null;
-                    simples.Add(functional);
-                    i += 2;
+                    simples.Add(pseudo);
                     break;
                 case CssToken { Kind: CssTokenKind.Ident }:
                 case CssToken { Kind: CssTokenKind.Delim, Value: "*" or "|" }:
@@ -253,6 +223,155 @@ internal sealed class SelectorParser
         }
         return simples.Count == 0 ? null : [.. simples];
     }
+
+    private static bool IsPseudoElement(IReadOnlyList<CssComponentValue> values, int i, int end) =>
+        At(values, i, end) is CssToken { Kind: CssTokenKind.Colon }
+        && At(values, i + 1, end) switch
+        {
+            CssToken { Kind: CssTokenKind.Colon } => true,
+            CssToken { Kind: CssTokenKind.Ident } name => PseudoElementOf(name.Value, legacy: true) != CssPseudoElement.None,
+            _ => false,
+        };
+
+    private SimpleSelector? ParsePseudoClass(IReadOnlyList<CssComponentValue> values, ref int i, int end, int depth)
+    {
+        SimpleSelector? selector = At(values, i + 1, end) switch
+        {
+            CssToken { Kind: CssTokenKind.Ident } name when name.Value.Equals("host", StringComparison.OrdinalIgnoreCase) =>
+                HostSelector.Bare,
+            CssToken { Kind: CssTokenKind.Ident } name => PseudoClassOf(name.Value) is { } kind
+                ? new PseudoClassSelector(kind, name.Value.ToLowerInvariant())
+                : null,
+            CssFunction function => ParseFunctional(function, depth),
+            _ => null,
+        };
+        i += 2;
+        return selector;
+    }
+
+    // A pseudo-element and what may stand behind it: a state of a part or of one no element here has, and another
+    // pseudo-element of a slotted element, a part or a ::before.
+    private bool TryParsePseudoElement(
+        IReadOnlyList<CssComponentValue> values,
+        ref int i,
+        int end,
+        int depth,
+        bool isInner,
+        out PseudoTail? tail
+    )
+    {
+        tail = null;
+        bool legacy = At(values, i + 1, end) is not CssToken { Kind: CssTokenKind.Colon };
+        CssComponentValue? named = At(values, legacy ? i + 1 : i + 2, end);
+        i += legacy ? 2 : 3;
+        if (named is CssFunction function)
+        {
+            string name = function.Name.ToLowerInvariant();
+            if (name is "slotted" or "part" && isInner)
+                return false;
+            if (name == "slotted")
+            {
+                if (ParseOneCompound(function.Arguments, depth) is not { } slotted)
+                    return false;
+                PseudoTail? inner = null;
+                if (
+                    IsPseudoElement(values, i, end) && !TryParsePseudoElement(values, ref i, end, depth, isInner: true, out inner)
+                )
+                    return false;
+                tail = new PseudoTail(inner?.Element ?? CssPseudoElement.None, inner?.Name) { Slotted = slotted };
+                return true;
+            }
+            if (name == "part")
+            {
+                if (PartNames(function.Arguments) is not { } parts)
+                    return false;
+                var states = new List<SimpleSelector>();
+                while (i < end && states.Count < MaxSize && !IsPseudoElement(values, i, end))
+                    if (
+                        values[i] is not CssToken { Kind: CssTokenKind.Colon }
+                        || ParsePseudoClass(values, ref i, end, depth) is not { } state
+                    )
+                        return false;
+                    else
+                        states.Add(state);
+                PseudoTail? inner = null;
+                if (i < end && !TryParsePseudoElement(values, ref i, end, depth, isInner: true, out inner))
+                    return false;
+                tail = new PseudoTail(inner?.Element ?? CssPseudoElement.None, inner?.Name)
+                {
+                    Parts = parts,
+                    States = [.. states],
+                };
+                return true;
+            }
+            if (!UndrawnFunctions.Contains(name) || function.Arguments.Count == 0)
+                return false;
+            return TryParseUndrawn(values, ref i, end, depth, CssComponentWriter.Write([function], 80), out tail);
+        }
+        if (named is not CssToken { Kind: CssTokenKind.Ident } element)
+            return false;
+        CssPseudoElement kind = PseudoElementOf(element.Value, legacy);
+        string lower = element.Value.ToLowerInvariant();
+        if (kind == CssPseudoElement.None)
+            return false;
+        if (kind == CssPseudoElement.Unsupported && lower is not ("first-line" or "first-letter"))
+            return TryParseUndrawn(values, ref i, end, depth, lower, out tail);
+        if (
+            kind is CssPseudoElement.Before or CssPseudoElement.After
+            && IsPseudoElement(values, i, end)
+            && At(values, i + 2, end) is CssToken { Kind: CssTokenKind.Ident } marker
+            && PseudoElementOf(marker.Value, legacy: false) == CssPseudoElement.Marker
+        )
+        {
+            (kind, lower) = (CssPseudoElement.Unsupported, lower + "::marker");
+            i += 3;
+        }
+        tail = new PseudoTail(kind, lower);
+        return true;
+    }
+
+    private bool TryParseUndrawn(
+        IReadOnlyList<CssComponentValue> values,
+        ref int i,
+        int end,
+        int depth,
+        string name,
+        out PseudoTail? tail
+    )
+    {
+        tail = null;
+        var written = new StringBuilder(name);
+        while (i < end)
+        {
+            if (values[i] is not CssToken { Kind: CssTokenKind.Colon } || IsPseudoElement(values, i, end))
+                return false;
+            if (ParsePseudoClass(values, ref i, end, depth) is not { } state)
+                return false;
+            state.Write(written);
+        }
+        tail = new PseudoTail(CssPseudoElement.Unsupported, written.ToString());
+        return true;
+    }
+
+    private static string[]? PartNames(IReadOnlyList<CssComponentValue> arguments)
+    {
+        var names = new List<string>();
+        foreach (CssComponentValue argument in arguments)
+            if (argument is CssToken { Kind: CssTokenKind.Ident } name)
+                names.Add(name.Value);
+            else if (!IsWhitespace(argument))
+                return null;
+        return names.Count == 0 ? null : [.. names];
+    }
+
+    // The argument of :host() and its kin: one compound selector.
+    private ComplexSelector[]? ParseOneCompound(IReadOnlyList<CssComponentValue> arguments, int depth) =>
+        depth + 1 <= MaxNesting
+        && ParseList(arguments, 0, arguments.Count, ListMode.Unforgiving, depth + 1, topLevel: false)
+            is [{ Combinators.Length: 0 }]
+                and var list
+            ? list
+            : null;
 
     // An optional type or universal selector with its namespace prefix: false when one is malformed, a null type when
     // none is there.
@@ -433,6 +552,17 @@ internal sealed class SelectorParser
                 _hasDepth--;
                 return list is null ? null : new LogicalSelector(LogicalKind.Has, list);
             }
+            case "host":
+                return ParseOneCompound(arguments, depth) is { } host ? new HostSelector(host, isContext: false) : null;
+            case "host-context":
+                return ParseOneCompound(arguments, depth) is { } around ? new HostSelector(around, isContext: true) : null;
+            // Chrome 150 takes one language and one direction, each a name and not a string.
+            case "lang":
+                return OneName(arguments) is { } language ? new LanguageSelector(language) : null;
+            case "dir":
+                return OneName(arguments) is { } direction ? new DirectionSelector(direction) : null;
+            case "state":
+                return OneName(arguments) is { } state ? new PseudoClassSelector(PseudoClass.Never, $"state({state})") : null;
             case "nth-child":
                 return ParseNth(arguments, NthKind.Child, depth);
             case "nth-last-child":
@@ -444,6 +574,17 @@ internal sealed class SelectorParser
             default:
                 return null;
         }
+    }
+
+    private static string? OneName(IReadOnlyList<CssComponentValue> arguments)
+    {
+        int i = 0;
+        SkipWhitespace(arguments, ref i, arguments.Count);
+        if (At(arguments, i, arguments.Count) is not CssToken { Kind: CssTokenKind.Ident } name)
+            return null;
+        i++;
+        SkipWhitespace(arguments, ref i, arguments.Count);
+        return i == arguments.Count ? name.Value : null;
     }
 
     private NthSelector? ParseNth(IReadOnlyList<CssComponentValue> arguments, NthKind kind, int depth)
@@ -495,7 +636,7 @@ internal sealed class SelectorParser
             "default" => PseudoClass.Default,
             "open" => PseudoClass.Open,
             "link" => PseudoClass.Link,
-            "any-link" => PseudoClass.AnyLink,
+            "any-link" or "-webkit-any-link" => PseudoClass.AnyLink,
             "visited" => PseudoClass.Visited,
             "target" => PseudoClass.Target,
             "root" => PseudoClass.Root,
@@ -508,8 +649,30 @@ internal sealed class SelectorParser
             "first-of-type" => PseudoClass.FirstOfType,
             "last-of-type" => PseudoClass.LastOfType,
             "only-of-type" => PseudoClass.OnlyOfType,
+            "fullscreen"
+            or "-webkit-full-screen"
+            or "autofill"
+            or "-webkit-autofill"
+            or "picture-in-picture"
+            or "active-view-transition"
+            or "current"
+            or "past"
+            or "future" => PseudoClass.Never,
             _ => null,
         };
+
+    // Chrome's pseudo-elements of what no page here has.
+    private static readonly HashSet<string> UndrawnFunctions =
+    [
+        "highlight",
+        "cue",
+        "picker",
+        "scroll-button",
+        "view-transition-group",
+        "view-transition-image-pair",
+        "view-transition-old",
+        "view-transition-new",
+    ];
 
     private static CssPseudoElement PseudoElementOf(string name, bool legacy)
     {
@@ -531,7 +694,20 @@ internal sealed class SelectorParser
             "selection" => CssPseudoElement.Selection,
             "backdrop" => CssPseudoElement.Backdrop,
             "file-selector-button" or "-webkit-file-upload-button" => CssPseudoElement.FileSelectorButton,
-            "first-line" or "first-letter" => CssPseudoElement.Unsupported,
+            "first-line"
+            or "first-letter"
+            or "cue"
+            or "details-content"
+            or "target-text"
+            or "search-text"
+            or "spelling-error"
+            or "grammar-error"
+            or "view-transition"
+            or "column"
+            or "checkmark"
+            or "picker-icon"
+            or "scroll-marker"
+            or "scroll-marker-group" => CssPseudoElement.Unsupported,
             _ when lower.StartsWith("-webkit-", StringComparison.Ordinal) => CssPseudoElement.Unsupported,
             _ => CssPseudoElement.None,
         };

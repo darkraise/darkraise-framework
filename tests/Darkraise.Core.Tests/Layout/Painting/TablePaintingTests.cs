@@ -263,7 +263,7 @@ public sealed class TablePaintingTests
     public void A_table_has_Chromes_pixels(string css, string rows, string pixels)
     {
         (_, DisplayList list) = Paint.Load(
-            "<style>body { margin: 0 } table { border-collapse: collapse; border-spacing: 0 } "
+            "<!doctype html><style>body { margin: 0 } table { border-collapse: collapse; border-spacing: 0 } "
                 + $"td {{ width: 4px; height: 2px; padding: 0; font-size: 0; line-height: 0 }} {css}</style><table>{rows}</table>"
         );
         Paint.AssertBalanced(list);
@@ -290,7 +290,7 @@ public sealed class TablePaintingTests
     public void Translucent_edges_overlap_at_their_joints()
     {
         (_, DisplayList list) = Paint.Load(
-            "<body style='margin:0'><table style='border-collapse:collapse'>"
+            "<!doctype html><body style='margin:0'><table style='border-collapse:collapse'>"
                 + "<tr><td style='border:4px solid rgba(0,0,255,.4);padding:0;width:10px;height:10px'></table>"
         );
         DisplayRect[] lines = [.. list.Items.OfType<BorderItem>().Select(line => line.Bounds)];
@@ -308,7 +308,7 @@ public sealed class TablePaintingTests
     public void A_table_clips_what_overflows_it(string style, float caption, float inset, float radius)
     {
         (_, DisplayList list) = Paint.Load(
-            $"<body style='margin:0'><table id=t style='{style}'>"
+            $"<!doctype html><body style='margin:0'><table id=t style='{style}'>"
                 + (caption > 0 ? $"<caption style='height:{caption}px'></caption>" : "")
                 + "<tr><td style='width:50px;height:30px;padding:0'>a</table>"
         );

@@ -40,9 +40,7 @@ internal sealed partial class InlineSvg
             : null;
 
     private HtmlElement? PatternAt(string address) =>
-        address.Trim() is ['#', .. var id] && _targets.Find(_root.OwnerDocument, id) is { LocalName: "pattern" } pattern
-            ? pattern
-            : null;
+        address.Trim() is ['#', .. var id] && Find(id) is { LocalName: "pattern" } pattern ? pattern : null;
 
     private void WritePattern(
         HtmlElement pattern,
@@ -53,7 +51,7 @@ internal sealed partial class InlineSvg
         int depth
     )
     {
-        if (!IsVisible(style) || style.Get(Display) is CssKeyword { Name: "none" } || _targets.IsHidden(pattern))
+        if (!IsVisible(style) || style.Get(Display) is CssKeyword { Name: "none" } || Lookup.IsHidden(pattern))
             return;
         if (Drawing.OwnBoxOf(shape) is not { } box)
         {
@@ -71,7 +69,7 @@ internal sealed partial class InlineSvg
                     return value;
             return null;
         }
-        ComputedStyle own = _styles.GetComputedStyle(pattern);
+        ComputedStyle own = Styles.GetComputedStyle(pattern);
         bool isOfBox = Given("patternUnits") != "userSpaceOnUse";
         float Length(string name, float whole, float boxed) =>
             isOfBox

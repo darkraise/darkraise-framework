@@ -121,7 +121,16 @@ internal sealed class CssSystemColor : CssColorValue
         ("marktext", 0xff000000, 0xff000000),
         ("selecteditem", 0xff1967d2, 0xff99c8ff),
         ("selecteditemtext", 0xffffffff, 0xff3b3b3b),
-        ("visitedtext", 0xff551a8b, 0xffd0adf0)
+        ("visitedtext", 0xff551a8b, 0xffd0adf0),
+        ("-webkit-activelink", 0xffff0000, 0xffff9e9e),
+        ("-webkit-link", 0xff0000ee, 0xff9e9eff)
+    );
+
+    // -webkit-focus-ring-color, which only outlines take.
+    internal static readonly CssSystemColor FocusRing = new(
+        "-webkit-focus-ring-color",
+        FromArgb(0xff101010),
+        FromArgb(0xff101010)
     );
 
     private static Dictionary<string, CssSystemColor> Table(params (string Name, uint Light, uint Dark)[] entries) =>

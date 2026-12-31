@@ -47,6 +47,28 @@ public sealed class CssSelectorMatchingTests
         Assert.Equal("", Ids(document, ":target", SelectorContext.None));
     }
 
+    // As Chrome 150 matches them.
+    [Theory]
+    [InlineData(":lang(en)", "b c")]
+    [InlineData(":lang(en-US)", "b c")]
+    [InlineData(":lang(e)", "")]
+    [InlineData(":lang(sr-latn)", "e")]
+    [InlineData(":lang(sr-RS)", "")]
+    [InlineData(":dir(rtl)", "g h")]
+    [InlineData(":not(:dir(ltr))", "g h")]
+    [InlineData(":host", "")]
+    [InlineData(":not(:host)", "html head body a b c d e g h i")]
+    [InlineData(":is(::slotted(i), :host, #a)", "a")]
+    [InlineData("::slotted(i), ::part(i)", "")]
+    public void Languages_directions_and_shadow_hosts(string selector, string expected)
+    {
+        HtmlDocument document = HtmlDocument.Parse(
+            "<!doctype html><div id=a></div><div id=b lang=EN-us><i id=c></i><i id=d lang=''></i></div><p id=e lang=sr-Latn-RS></p>"
+                + "<div id=g dir=RTL><i id=h></i><i id=i dir=auto>x</i></div>"
+        );
+        Assert.Equal(expected, Ids(document, selector, SelectorContext.None));
+    }
+
     [Fact]
     public void A_runtime_checkedness_replaces_the_markups_for_checkable_elements_only()
     {

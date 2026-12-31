@@ -15,6 +15,9 @@ public readonly record struct FontLineMetrics
     /// <summary>The height of the lowercase x, which <c>ex</c> and <c>vertical-align: middle</c> read.</summary>
     public float XHeight { get; init; }
 
+    /// <summary>The height of a capital letter, which <c>text-box</c> reads.</summary>
+    public float CapHeight { get; init; }
+
     /// <summary>The advance of the digit zero, which <c>ch</c> reads.</summary>
     public float ZeroAdvance { get; init; }
 

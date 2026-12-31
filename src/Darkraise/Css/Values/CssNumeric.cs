@@ -20,6 +20,11 @@ internal readonly record struct CssLengthContext(
     // The device pixels a CSS pixel is wide, which lines are painted in whole ones of.
     internal double DevicePixelRatio { get; init; } = 1;
 
+    // The used line height of the element and the root's, which lh and rlh are.
+    internal double LineHeight { get; init; }
+
+    internal double RootLineHeight { get; init; }
+
     // The part of them that is the page's zoom.
     internal double Zoom { get; init; } = 1;
 
@@ -32,8 +37,7 @@ internal readonly record struct CssLengthContext(
 }
 
 /// <summary>
-/// A number, percentage or dimension, or a math function (<c>calc()</c>, <c>min()</c>, <c>max()</c>,
-/// <c>clamp()</c>) over them. The parser folds what it can, so a <c>calc()</c> of absolute lengths is a literal; what
+/// A number, percentage or dimension, or a math function (<c>calc()</c>, <c>min()</c>, <c>round()</c>, …) over them. The parser folds what it can, so a <c>calc()</c> of absolute lengths is a literal; what
 /// is left needs a font size, a viewport or a percentage basis. A range a property imposes (non-negative widths) is
 /// not applied to a math function here: CSS clamps it when the value is computed.
 /// </summary>
@@ -141,6 +145,8 @@ internal sealed class CssNumericLiteral(double value, CssUnit unit)
             CssUnit.Rem => Value * context.RootFontSize,
             CssUnit.Ex => Value * context.ExHeight,
             CssUnit.Ch => Value * context.ChWidth,
+            CssUnit.Lh => Value * context.LineHeight,
+            CssUnit.Rlh => Value * context.RootLineHeight,
             CssUnit.Vw => Value * context.ViewportWidth / 100,
             CssUnit.Vh => Value * context.ViewportHeight / 100,
             CssUnit.Vmin => Value * Math.Min(context.ViewportWidth, context.ViewportHeight) / 100,

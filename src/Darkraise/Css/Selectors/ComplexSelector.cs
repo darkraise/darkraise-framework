@@ -27,23 +27,42 @@ internal enum CssPseudoElement
 }
 
 /// <summary>
+/// The pseudo-element at the end of a selector, <see cref="CssPseudoElement.None"/> where <c>::slotted()</c> or
+/// <c>::part()</c> stands alone.
+/// </summary>
+internal sealed class PseudoTail(CssPseudoElement element, string? name)
+{
+    internal CssPseudoElement Element { get; } = element;
+
+    internal string? Name { get; } = name;
+
+    // The compound of ::slotted(): what a slot of the sheet's own shadow tree shows.
+    internal ComplexSelector[]? Slotted { get; init; }
+
+    // The names of ::part(), and the states asked of the part.
+    internal string[]? Parts { get; init; }
+
+    internal SimpleSelector[] States { get; init; } = [];
+}
+
+/// <summary>
 /// Compound selectors joined by combinators, left to right; <c>Combinators[i]</c> joins <c>Compounds[i]</c> and
 /// <c>Compounds[i + 1]</c>. A pseudo-element belongs to the last compound.
 /// </summary>
 internal sealed class ComplexSelector
 {
-    internal ComplexSelector(
-        SimpleSelector[][] compounds,
-        Combinator[] combinators,
-        CssPseudoElement pseudoElement,
-        string? pseudoElementName
-    )
+    internal ComplexSelector(SimpleSelector[][] compounds, Combinator[] combinators, PseudoTail? tail)
     {
         Compounds = compounds;
         Combinators = combinators;
-        PseudoElement = pseudoElement;
-        PseudoElementName = pseudoElementName;
-        CssSpecificity specificity = pseudoElement == CssPseudoElement.None ? default : CssSpecificity.Type;
+        Tail = tail;
+        CssSpecificity specificity = PseudoElement == CssPseudoElement.None ? default : CssSpecificity.Type;
+        if (IsAcrossTrees)
+        {
+            specificity += CssSpecificity.Type + CssSpecificity.Max(tail!.Slotted ?? []);
+            foreach (SimpleSelector state in tail.States)
+                specificity += state.Specificity;
+        }
         int size = 0;
         foreach (SimpleSelector[] compound in compounds)
         foreach (SimpleSelector simple in compound)
@@ -51,6 +70,7 @@ internal sealed class ComplexSelector
             specificity += simple.Specificity;
             size += simple.Size;
         }
+        size += tail?.Slotted?.Sum(slotted => slotted.Size) ?? 0;
         Specificity = specificity;
         Size = Math.Max(size, 1);
     }
@@ -59,9 +79,17 @@ internal sealed class ComplexSelector
 
     internal Combinator[] Combinators { get; }
 
-    internal CssPseudoElement PseudoElement { get; }
+    internal PseudoTail? Tail { get; }
 
-    internal string? PseudoElementName { get; }
+    internal CssPseudoElement PseudoElement => Tail?.Element ?? CssPseudoElement.None;
+
+    internal string? PseudoElementName => Tail?.Name;
+
+    // ::slotted() and ::part() name elements of another tree than the sheet's, so a document's own sheet gives them nothing.
+    internal bool IsAcrossTrees => Tail is { Slotted: not null } or { Parts: not null };
+
+    // The elements it matches are those of its last compound.
+    internal bool SelectsElements => PseudoElement == CssPseudoElement.None && !IsAcrossTrees;
 
     internal CssSpecificity Specificity { get; }
 
@@ -90,6 +118,17 @@ internal sealed class ComplexSelector
             }
             WriteCompound(builder, Compounds[i], last: i == Compounds.Length - 1);
         }
+        if (Tail?.Slotted is { } slotted)
+        {
+            CssSerializer.WriteList(builder.Append("::slotted("), slotted);
+            builder.Append(')');
+        }
+        if (Tail?.Parts is { } parts)
+        {
+            builder.Append("::part(").AppendJoin(' ', parts).Append(')');
+            foreach (SimpleSelector state in Tail.States)
+                state.Write(builder);
+        }
         if (PseudoElement != CssPseudoElement.None)
             builder.Append("::").Append(PseudoElementName);
     }
@@ -103,7 +142,7 @@ internal sealed class ComplexSelector
                 continue;
             simple.Write(builder);
         }
-        if (builder.Length == start && compound is not [AnchorSelector] && !(last && PseudoElement != CssPseudoElement.None))
+        if (builder.Length == start && compound is not [AnchorSelector] && !(last && !SelectsElements))
             builder.Append('*');
     }
 

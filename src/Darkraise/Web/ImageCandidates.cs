@@ -2,6 +2,7 @@ using System.Globalization;
 using Darkraise.Css;
 using Darkraise.Css.Cascade;
 using Darkraise.Css.Values;
+using Darkraise.Layout;
 using Darkraise.Text.Html.Core;
 using Darkraise.Web.Networking;
 
@@ -33,6 +34,15 @@ internal static class ImageCandidates
 
     public static ImageChoice Choose(HtmlElement image, CssMedia media)
     {
+        if (SourceOf(image, media) is var (_, choice))
+            return choice;
+        string? src = image.GetAttributeValue(ReplacedLayout.SourceAttribute(image));
+        return image.LocalName == "img" ? Pick(image, src, media) : new ImageChoice(src);
+    }
+
+    // The source element of a picture that its image shows, and the file of it.
+    private static (HtmlElement Source, ImageChoice Choice)? SourceOf(HtmlElement image, CssMedia media)
+    {
         if (image.LocalName == "img" && image.ParentNode is HtmlElement { LocalName: "picture" } picture)
             foreach (HtmlElement source in picture.ChildNodes.OfType<HtmlElement>())
             {
@@ -43,11 +53,16 @@ internal static class ImageCandidates
                     && Fits(source, media)
                     && Pick(source, null, media) is { Source: not null } found
                 )
-                    return found;
+                    return (source, found);
             }
-        string? src = image.GetAttributeValue("src");
-        return image.LocalName == "img" ? Pick(image, src, media) : new ImageChoice(src);
+        return null;
     }
+
+    /// <summary>The source element whose width and height an image has: the one it shows, where it names a side.</summary>
+    public static HtmlElement? SidesOf(HtmlElement image, CssMedia media) =>
+        SourceOf(image, media) is var (source, _) && (source.HasAttribute("width") || source.HasAttribute("height"))
+            ? source
+            : null;
 
     private static bool Fits(HtmlElement source, CssMedia media)
     {

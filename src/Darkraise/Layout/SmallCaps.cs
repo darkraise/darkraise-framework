@@ -8,7 +8,7 @@ using Darkraise.Text.Html.Core;
 
 namespace Darkraise.Layout;
 
-// font-variant-caps: small-caps and all-small-caps, made as Chrome makes them where a font has no such letters: capitals
+// font-variant-caps: small-caps, petite-caps and both for all letters, made as Chrome makes them where a font has no such letters: capitals
 // in a smaller size. The text itself keeps its letters, for lines, selection and search; only its measure and its paint
 // see the capitals.
 internal static class SmallCaps
@@ -21,8 +21,8 @@ internal static class SmallCaps
     internal static bool Has(ComputedStyle style, out bool all)
     {
         string value = style.Keyword(Caps);
-        all = value == "all-small-caps";
-        return all || value == "small-caps";
+        all = value is "all-small-caps" or "all-petite-caps";
+        return all || value is "small-caps" or "petite-caps";
     }
 
     internal static FontQuery QueryOf(ComputedStyle style)

@@ -28,7 +28,7 @@ internal sealed partial class InlineSvg
     private HtmlElement? MarkerOf(ComputedStyle style, CssProperty property) =>
         style.Get(property) is CssUrl url
         && url.Address.Trim() is ['#', .. var id]
-        && _targets.Find(_root.OwnerDocument, id) is { LocalName: "marker" } marker
+        && Find(id) is { LocalName: "marker" } marker
         && !_copied.Contains(marker)
             ? marker
             : null;
@@ -101,7 +101,7 @@ internal sealed partial class InlineSvg
     private MarkerPlan? PlanOf(HtmlElement marker, float line)
     {
         StepAttributes(marker);
-        ComputedStyle style = _styles.GetComputedStyle(marker);
+        ComputedStyle style = Styles.GetComputedStyle(marker);
         float Length(string name, float whole, float unset) =>
             SvgReader.Length(marker.GetAttributeValue(name), whole, style.FontSize) ?? unset;
         float width = Length("markerWidth", _width, 3);

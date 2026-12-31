@@ -8,6 +8,8 @@ internal sealed record StyleEnvironment(
     double RootFontSize,
     double ExRatio,
     double ChRatio,
+    double NormalLineRatio,
+    double RootLineHeight,
     Selectors.ISelectorMeter? Meter,
     ContainerUnits? Containers = null
 );
@@ -44,8 +46,11 @@ internal static class StyleComputer
     private static readonly CssProperty Float = CssProperties.Find("float")!;
     private static readonly CssProperty ListStylePosition = CssProperties.Find("list-style-position")!;
     private static readonly CssProperty Opacity = CssProperties.Find("opacity")!;
+    private static readonly CssProperty MarginTop = CssProperties.Find("margin-top")!;
+    private static readonly CssProperty MarginBottom = CssProperties.Find("margin-bottom")!;
     private static readonly CssProperty TextAlign = CssProperties.Find("text-align")!;
     private static readonly CssProperty OutlineWidth = CssProperties.Find("outline-width")!;
+    private static readonly CssProperty ColumnRuleWidth = CssProperties.Find("column-rule-width")!;
     private static readonly CssProperty OutlineOffset = CssProperties.Find("outline-offset")!;
 
     private static readonly (CssProperty Width, CssProperty Style)[] Borders =
@@ -154,7 +159,19 @@ internal static class StyleComputer
             DevicePixelRatio = environment.Media.DevicePixelRatio,
             Zoom = environment.Media.Zoom,
             Containers = environment.Containers,
+            LineHeight = parent?.Lengths.LineHeight ?? MediumFontSize * environment.NormalLineRatio,
+            RootLineHeight = isRoot ? MediumFontSize * environment.NormalLineRatio : environment.RootLineHeight,
         };
+        // An lh in the line height itself is the parent's.
+        values[LineHeight.Id] =
+            Inherit(specified, LineHeight, parent) ?? ComputeValue(LineHeight, specified[LineHeight.Id]!, parent, lengths, false);
+        double lineHeight = values[LineHeight.Id] switch
+        {
+            CssNumericLiteral { Unit: CssUnit.None } number => number.Value * fontSize,
+            CssNumericLiteral length => length.Value,
+            _ => fontSize * environment.NormalLineRatio,
+        };
+        lengths = lengths with { LineHeight = lineHeight, RootLineHeight = isRoot ? lineHeight : environment.RootLineHeight };
 
         values[ColorScheme.Id] = Inherit(specified, ColorScheme, parent) ?? specified[ColorScheme.Id]!;
         bool dark = UsesDark(values[ColorScheme.Id], environment.Media);
@@ -216,6 +233,9 @@ internal static class StyleComputer
         {
             DeclaredPlacing = declared,
             KeepsControlFrame = KeepsControlFrame(values, cascaded),
+            HasOwnMarginTop = cascaded.Slots[MarginTop.Id].IsAuthor,
+            HasOwnMarginBottom = cascaded.Slots[MarginBottom.Id].IsAuthor,
+            PassedCustomProperties = variables.Passed,
             CustomBytes = variables.TableBytes,
             ValueBytes = OwnBytes(values, cascaded, parent, out List<CssValue>? large),
             LargeValues = large ?? [],
@@ -388,6 +408,8 @@ internal static class StyleComputer
                 {
                     Meter = environment.Meter,
                     Containers = environment.Containers,
+                    LineHeight = parent?.Lengths.LineHeight ?? MediumFontSize * environment.NormalLineRatio,
+                    RootLineHeight = isRoot ? MediumFontSize * environment.NormalLineRatio : environment.RootLineHeight,
                 };
                 return (Math.Max(0, numeric.Resolve(context, parentSize)), -1, 1);
             default:
@@ -425,6 +447,10 @@ internal static class StyleComputer
             {
                 CssNumericLiteral { Kind: CssNumericKind.Number } number => number,
                 CssNumeric { Kind: CssNumericKind.Number } number => CssNumeric.Number(number.Resolve(lengths, 0)),
+                // Chrome takes the whole part of a percentage here, and of no other one.
+                CssNumericLiteral { Unit: CssUnit.Percent } percent => CssNumeric.Px(
+                    Math.Truncate(percent.Value) * lengths.FontSize / 100
+                ),
                 CssNumeric numeric => CssNumeric.Px(numeric.Resolve(lengths, lengths.FontSize)),
                 _ => specified,
             };
@@ -433,7 +459,7 @@ internal static class StyleComputer
             return CssNumeric.Number(
                 Math.Clamp(opacity.HasPercent ? opacity.Resolve(lengths, 1) : opacity.Resolve(lengths, 0), 0, 1)
             );
-        if (property == OutlineWidth || Array.Exists(Borders, b => b.Width == property))
+        if (property == OutlineWidth || property == ColumnRuleWidth || Array.Exists(Borders, b => b.Width == property))
             return CssNumeric.Px(LineWidth(specified, lengths));
         return Absolutize(specified, lengths, dark);
     }
@@ -630,6 +656,13 @@ internal static class StyleComputer
                     Absolutize(clamp.Value, lengths),
                     Absolutize(clamp.Maximum, lengths),
                     clamp.Kind
+                );
+            case CssNumericFunction function:
+                lengths.Meter?.Step(function.Arguments.Count);
+                return new CssNumericFunction(
+                    function.Function,
+                    [.. function.Arguments.Select(a => Absolutize(a, lengths))],
+                    function.Kind
                 );
             default:
                 return numeric;

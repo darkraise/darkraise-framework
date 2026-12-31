@@ -1,4 +1,5 @@
 using Darkraise.Css;
+using Darkraise.Css.Values;
 using Darkraise.Layout.Painting;
 using Darkraise.Text.Html.Core;
 
@@ -235,6 +236,21 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // hidden): a formatting context of no height and no intrinsic size, laid out but never painted or hit.
     internal bool HidesContent { get; init; }
 
+    // The anonymous box around what flows through the columns of its container (ColumnLayout), up to a box that spans them all.
+    internal bool IsColumnFlow { get; init; }
+
+    // The height that the container leaves the columns of a flow, and whether they take all of it instead of being balanced.
+    internal float ColumnLimit { get; set; } = float.PositiveInfinity;
+
+    internal bool FillsColumns { get; set; }
+
+    // How many columns of a flow have something in them, how wide they are, and what is between two.
+    internal (int Count, float Width, float Gap) Columns { get; set; }
+
+    // The parts of a box that goes on in another column, relative to its border box, which is the rectangle around them; null
+    // for any other box.
+    internal List<ColumnSlice>? Slices { get; set; }
+
     // A list item's outside marker, placed beside its first line and outside the flow; null for none or inside.
     internal LayoutBox? Marker { get; set; }
 
@@ -261,6 +277,39 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
 
     // An atomic inline's baseline from its border-box top; null when it is its bottom margin edge.
     internal float? Baseline { get; set; }
+
+    // Quirks mode drops the margins that the user agent gives these elements at the edges of the body and of a cell. Chrome keeps
+    // the bottom margins of the others.
+    internal bool HasQuirkyTop =>
+        IsQuirky
+        && !Style.HasOwnMarginTop
+        && (
+            HasTextMargins
+            || Element!.LocalName
+                is "blockquote"
+                    or "h1"
+                    or "h2"
+                    or "h3"
+                    or "h4"
+                    or "h5"
+                    or "h6"
+                    or "ul"
+                    or "ol"
+                    or "menu"
+                    or "dir"
+                    or "dl"
+        );
+
+    internal bool HasQuirkyBottom => IsQuirky && !Style.HasOwnMarginBottom && HasTextMargins;
+
+    internal bool DropsQuirkyMargins => IsQuirky && (Part == TablePart.Cell || Element!.LocalName == "body");
+
+    private bool IsQuirky => !IsAnonymous && Element is { OwnerDocument.IsQuirksMode: true };
+
+    private bool HasTextMargins => Element!.LocalName is "p" or "pre" or "listing" or "xmp" or "plaintext";
+
+    // The file that content: url() names, for the picture in a pseudo-element.
+    internal CssUrl? Picture { get; init; }
 
     // A flex or grid container's first baseline from its border-box top (FlexLayout, GridLayout); null without items.
     internal float? ContainerBaseline { get; set; }
@@ -335,6 +384,17 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // A grid container that lays its children out as grid items.
     internal bool IsGridContainer => !ChildrenInline && !IsAnonymous && Replaced == ReplacedKind.None && Style.IsGridContainer();
 
+    // A block container whose content is in columns.
+    internal bool HasColumns =>
+        !IsAnonymous
+        && Kind is BoxKind.Block or BoxKind.Atomic
+        && Replaced == ReplacedKind.None
+        && Part is TablePart.None or TablePart.Cell or TablePart.Caption
+        && !IsButton
+        && ColumnLayout.AsksForColumns(Style)
+        && !Style.IsFlexContainer()
+        && !Style.IsGridContainer();
+
     // A flex or grid container, whose baseline is its items' (ContainerBaseline).
     internal bool HasItems => IsFlexContainer || IsGridContainer;
 
@@ -347,9 +407,16 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // An inline box takes no transform.
     internal bool IsTransformed => Kind is BoxKind.Block or BoxKind.Atomic && !IsAnonymous && Style.HasTransform();
 
-    // A transformed or filtered box is the containing block of its absolute and fixed descendants (CSS Transforms 1 §3,
-    // Filter Effects 1 §5); the root's filter leaves them to the viewport.
-    internal bool HoldsFixed => IsTransformed || !IsAnonymous && Style.HasFilter() && Element?.LocalName != "html";
+    // A transformed or filtered box, one that says it will be, and one of contained layout or paint are the containing block of
+    // their absolute and fixed descendants (CSS Transforms 1 §3, Filter Effects 1 §5); the root's filter leaves them to the
+    // viewport.
+    internal bool HoldsFixed =>
+        IsTransformed
+        || !IsAnonymous
+            && (
+                Element?.LocalName != "html" && (Style.HasFilter() || Containment.MayTransform(Style))
+                || this.ContainsLayoutOrPaint()
+            );
 
     internal bool IsBlockLevel => Kind == BoxKind.Block && !IsOutOfFlow && !IsFloat;
 

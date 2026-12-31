@@ -315,7 +315,8 @@ drawn in the page's fonts and in their place among the shapes: with `x`, `y`, `d
 out are `textPath`, `rotate` and `textLength` (reported), `baseline-shift`, `text-decoration`, `paint-order` and right-to-left anchoring; a gradient's
 box is that of each part, an emoji has one colour, and the letters are not hit or measured by `getBBox()`. The text of an SVG
 file is drawn by a rasterizer whose `SupportedElements` have `text`, and else reported. A `use` element is written as a group holding a copy of what it
-names by `#id` in any inline svg of the page, a `symbol` or `svg` in the size it gives, styled by the rules of its own place
+names by `#id` in any inline svg of the page or in an SVG file of the page's own origin (`SvgFiles`: read once, at most 64 files and
+4 MiB, styled by the style sheets in it and not by the page's), a `symbol` or `svg` in the size it gives, styled by the rules of its own place
 and by what the `use` element hands down (custom properties, fonts and `currentcolor` included); dashes along a `pathLength`
 are not scaled in a copy from another svg, and a nested `svg` is always clipped to its size. Inside a `clipPath`, which holds no
 groups, a `use` or `text` is written as the bare shapes. The markers of a `path`, `line`, `polyline` or `polygon` are written as
@@ -481,7 +482,9 @@ document and node-tree members of the plan's DOM surface are there: lookups, sel
 creation, navigation, insertion and removal, `insertAdjacentElement`, `textContent`, clones, live `childNodes`,
 `children` and `getElementsBy*`, static `querySelectorAll`, `document.forms`, the viewport, `scrollingElement`,
 scrolling, `matchMedia`, `screen` (the view, for a page learns nothing of the real one), `performance` with the times of the page's load, marks and measures, `location`, `history`, timers, animation and idle callbacks, `queueMicrotask`, `btoa` and `atob`. An element is a member of the window by its `id` too (an image or a form
-also by its `name`), behind the window's own members and the scripts' variables (`WindowNames`).
+also by its `name`), behind the window's own members and the scripts' variables (`WindowNames`). The members of old HTML
+(`document.body.bgColor`, `table.cellPadding`, `font.size`) give the text of their attribute (`DomBindings.OldAttributes.cs`), and in
+quirks mode class names and ids are found whatever the case of their letters, but for `getElementById`.
 
 **Modules** (`WebPage.Modules.cs`, the `IModuleHost` of the engine, which links and runs them; [its
 README](../Scripting/README.md#modules)):
@@ -768,9 +771,9 @@ Not fired: `beforeinput`, `keypress`, `auxclick`, and `beforetoggle` and `toggle
 
 `IssueCount` changes when the page met another issue, so that a host knows when to read the report again. `WebPage.Report` lists what the loaded page could not show as a browser would (D4), deduplicated by kind and message
 with a count and the first location (`file:line:column`). `NotShown` items change what the page looks like:
-unsupported CSS, unsupported elements (`iframe` without a network, `video`, `audio` with controls, `canvas`, `object`, `embed`, `math`),
+unsupported CSS, unsupported elements (`iframe` without a network, `video`, `audio` with controls, `canvas`, `object` without a picture or other content, `embed`, `math`),
 web addresses not loaded, with the reason, missing or refused files, a script without its end tag, scripts and handler attributes of other events not run, script
-errors (`TypeError: …` at the place in the page or script file), and limits reached. `Ignored` items are read and have no visible effect: `will-change`, vendor-prefixed duplicates,
+errors (`TypeError: …` at the place in the page or script file), and limits reached. `Ignored` items are read and have no visible effect: vendor-prefixed duplicates,
 `@page`, `@media print` (both count when a book is laid out on pages). `ReportClassification` holds each issue's badge (`Css`, `Html`, `Network`, `File`, `Script`,
 `Limit`, and `LocalNetwork` for what a host can offer the user to allow for the page's `Origin`) and message; the ignored properties are `CssProperties.Ignored`. Items of the document's own elements come
 first in document order, then what the scripts ran into in the order it happened (each name and message cut to 500

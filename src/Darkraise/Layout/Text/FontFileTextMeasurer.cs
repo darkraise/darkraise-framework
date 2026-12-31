@@ -64,6 +64,7 @@ public sealed class FontFileTextMeasurer : ITextMeasurer
             Descent = -metrics.Descender * scale,
             LineGap = metrics.LineGap * scale,
             XHeight = XHeight * scale,
+            CapHeight = (metrics.CapHeight is { } cap and > 0 ? cap : metrics.Ascender) * scale,
             ZeroAdvance = AdvanceOf('0') * scale,
             AverageAdvance = _average * scale,
             MaxAdvance = (_instance.Face.Bounds.XMax - _instance.Face.Bounds.XMin) * scale,

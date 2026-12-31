@@ -23,7 +23,7 @@ internal sealed partial class InlineSvg
     private Matrix3x2? _clip;
 
     private ComputedStyle StyleOf(HtmlElement element) =>
-        _around is { } around ? _styles.StyleOfCopy(element, around) : _styles.GetComputedStyle(element);
+        _around is { } around ? Styles.StyleOfCopy(element, around) : Styles.GetComputedStyle(element);
 
     // What a use element inside a clip path may name (CSS Masking §6.1).
     private static readonly HashSet<string> ClipShapes =
@@ -48,16 +48,37 @@ internal sealed partial class InlineSvg
     private readonly HashSet<string> _ids = new(StringComparer.Ordinal);
     private readonly List<string> _named = [];
 
+    // The file that what is written stands in; null for the page.
+    private SvgFiles.Drawing? _file;
+
+    private StyleEngine Styles => _file?.Styles ?? _styles;
+
+    private SvgTargets Lookup => _file?.Targets ?? _targets;
+
+    private HtmlElement? Find(string id) => Lookup.Find(_file?.Document ?? _root.OwnerDocument, id);
+
     private void WriteUse(HtmlElement use, ComputedStyle style, Vector2 view, string[] handed, int depth)
     {
         string address = (use.GetAttributeValue("href") ?? use.GetAttributeValue("xlink:href") ?? "").Trim();
-        if (!address.StartsWith('#'))
-        {
-            if (address.Length > 0)
-                Report("An SVG use element that names another file is not shown.");
+        int hash = address.IndexOf('#');
+        if (hash < 0)
             return;
+        SvgFiles.Drawing? file = _file;
+        string id = address[(hash + 1)..];
+        if (hash > 0)
+        {
+            // A file that another one names is not read.
+            if (file is not null)
+                return;
+            file = _files.Find(address[..hash], use, out string? issue);
+            if (issue is not null)
+                Report(issue);
+            if (file is null)
+                return;
+            id = Uri.UnescapeDataString(id);
         }
-        if (_targets.Find(_root.OwnerDocument, address[1..]) is not { } target || _copied.Contains(target) || Holds(target, use))
+        HtmlElement? target = file is null ? _targets.Find(_root.OwnerDocument, id) : file.Targets.Find(file.Document, id);
+        if (target is null || _copied.Contains(target) || Holds(target, use))
             return;
         (float x, float y) = (Place("x", view.X), Place("y", view.Y));
         if (_clip is { } clip)
@@ -65,7 +86,7 @@ internal sealed partial class InlineSvg
             if (!ClipShapes.Contains(target.LocalName) || style.Get(Display) is CssKeyword { Name: "none" })
                 return;
             _clip = Matrix3x2.CreateTranslation(x, y) * MatrixOf(use, style, view) * clip;
-            WriteCopy(target, use, style, view, handed, depth);
+            WriteCopy(target, file, use, style, view, handed, depth);
             _clip = clip;
             return;
         }
@@ -79,7 +100,7 @@ internal sealed partial class InlineSvg
             Attribute("transform", $"translate({Number(x)} {Number(y)})");
             _builder.Append('>');
         }
-        WriteCopy(target, use, style, view, own, depth);
+        WriteCopy(target, file, use, style, view, own, depth);
         _builder.Append(moved ? "</g></g>" : "</g>");
 
         float Place(string name, float whole) =>
@@ -88,13 +109,29 @@ internal sealed partial class InlineSvg
                 : SvgReader.Length(use.GetAttributeValue(name), whole, style.FontSize) ?? 0;
     }
 
-    private void WriteCopy(HtmlElement target, HtmlElement use, ComputedStyle style, Vector2 view, string[] handed, int depth)
+    private void WriteCopy(
+        HtmlElement target,
+        SvgFiles.Drawing? file,
+        HtmlElement use,
+        ComputedStyle style,
+        Vector2 view,
+        string[] handed,
+        int depth
+    )
     {
-        ComputedStyle? around = _around;
+        (ComputedStyle? around, SvgFiles.Drawing? from) = (_around, _file);
+        int named = _named.Count;
         bool wasCopy = BeginCopy(target);
-        _around = style;
+        (_around, _file) = (style, file);
         WriteElement(target, view, handed, depth + 1, use);
-        _around = around;
+        // What it names is in its own file.
+        if (!ReferenceEquals(file, from))
+        {
+            if (_clip is null)
+                WriteNamed(view, handed, named);
+            _named.RemoveRange(named, _named.Count - named);
+        }
+        (_around, _file) = (around, from);
         EndCopy(wasCopy);
     }
 
@@ -152,16 +189,15 @@ internal sealed partial class InlineSvg
     }
 
     // The gradients and clip paths the drawing names that stand in another svg of the page or in a symbol.
-    private void WriteNamed(Vector2 view, string[] handed)
+    private void WriteNamed(Vector2 view, string[] handed, int from = 0)
     {
         bool open = false;
-        for (int i = 0; i < _named.Count && _builder.Length <= SvgDocument.MaxBytes; i++)
+        for (int i = from; i < _named.Count && _builder.Length <= SvgDocument.MaxBytes; i++)
         {
             if (
                 !_ids.Add(_named[i])
-                || _targets.Find(_root.OwnerDocument, _named[i])
-                    is not { LocalName: "lineargradient" or "radialgradient" or "clippath" } target
-                || _targets.IsHidden(target)
+                || Find(_named[i]) is not { LocalName: "lineargradient" or "radialgradient" or "clippath" } target
+                || Lookup.IsHidden(target)
             )
                 continue;
             if (!open)

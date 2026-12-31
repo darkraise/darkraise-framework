@@ -14,6 +14,32 @@ internal static class CssPropertyGrammars
         return reader => CssGrammar.Keyword(reader, allowed);
     }
 
+    // Those of them that Chrome also takes with the prefix -webkit-, and keeps the same meaning.
+    private static Func<CssValueReader, CssValue?> WebkitKeywords(string names)
+    {
+        string[] allowed = names.Split(' ');
+        return reader =>
+        {
+            const string Prefix = "-webkit-";
+            if (reader.PeekKeyword() is not { } name || !name.StartsWith(Prefix, StringComparison.Ordinal))
+                return null;
+            string plain = name[Prefix.Length..];
+            if (Array.IndexOf(allowed, plain) < 0)
+                return null;
+            reader.Next();
+            return CssKeyword.Of(plain == "fill-available" ? "stretch" : plain);
+        };
+    }
+
+    private static readonly Func<CssValueReader, CssValue?> WebkitSize = WebkitKeywords(
+        "min-content max-content fit-content fill-available"
+    );
+
+    internal static readonly Func<CssValueReader, CssValue?> UnicodeBidi = Or(
+        Keywords("normal embed isolate bidi-override isolate-override plaintext"),
+        WebkitKeywords("isolate isolate-override plaintext")
+    );
+
     internal static Func<CssValueReader, CssValue?> Or(params Func<CssValueReader, CssValue?>[] grammars) =>
         reader =>
         {
@@ -28,6 +54,11 @@ internal static class CssPropertyGrammars
         };
 
     internal static readonly Func<CssValueReader, CssValue?> Color = CssGrammar.Color;
+
+    internal static readonly Func<CssValueReader, CssValue?> OutlineColor = Or(
+        CssGrammar.Color,
+        r => r.TryKeyword(CssSystemColor.FocusRing.Name) ? CssSystemColor.FocusRing : null
+    );
 
     internal static readonly Func<CssValueReader, CssValue?> LengthPercentage = r => CssGrammar.LengthPercentage(r);
 
@@ -80,10 +111,13 @@ internal static class CssPropertyGrammars
     internal static CssValue? PositiveInteger(CssValueReader reader) =>
         IntegerValue(reader) is CssNumeric number && (!number.IsLiteral(out double value, out _) || value >= 1) ? number : null;
 
-    private static readonly Func<CssValueReader, CssValue?> DisplayKeyword = Keywords(
-        "block inline inline-block flex inline-flex grid inline-grid flow-root table inline-table table-row table-cell "
-            + "table-caption table-row-group table-header-group table-footer-group table-column table-column-group "
-            + "list-item none contents -webkit-box -webkit-inline-box"
+    private static readonly Func<CssValueReader, CssValue?> DisplayKeyword = Or(
+        Keywords(
+            "block inline inline-block flex inline-flex grid inline-grid flow-root table inline-table table-row table-cell "
+                + "table-caption table-row-group table-header-group table-footer-group table-column table-column-group "
+                + "list-item none contents -webkit-box -webkit-inline-box"
+        ),
+        WebkitKeywords("flex inline-flex")
     );
 
     // One keyword, or CSS Display 3's two-keyword form (an outer and an inner type, in either order), read as the
@@ -125,13 +159,15 @@ internal static class CssPropertyGrammars
 
     // width, height: auto, a non-negative length or percentage, or an intrinsic size.
     internal static readonly Func<CssValueReader, CssValue?> Size = Or(
-        Keywords("auto min-content max-content fit-content"),
-        NonNegativeLengthPercentage
+        Keywords("auto min-content max-content fit-content stretch"),
+        NonNegativeLengthPercentage,
+        WebkitSize
     );
 
     internal static readonly Func<CssValueReader, CssValue?> MaxSize = Or(
-        Keywords("none min-content max-content fit-content"),
-        NonNegativeLengthPercentage
+        Keywords("none min-content max-content fit-content stretch"),
+        NonNegativeLengthPercentage,
+        WebkitSize
     );
 
     internal static readonly Func<CssValueReader, CssValue?> Margin = Or(Keywords("auto"), LengthPercentage);
@@ -149,6 +185,93 @@ internal static class CssPropertyGrammars
     );
 
     internal static readonly Func<CssValueReader, CssValue?> ContainerType = Keywords("normal size inline-size");
+
+    // CSS Containment 3 §3: the words in the order of the standard, whatever the page's is.
+    internal static CssValue? Contain(CssValueReader reader)
+    {
+        if (CssGrammar.Keyword(reader, "none", "strict", "content") is { } alone)
+            return alone;
+        string? size = null;
+        bool hasLayout = false;
+        bool hasStyle = false;
+        bool hasPaint = false;
+        while (CssGrammar.Keyword(reader, "size", "inline-size", "layout", "style", "paint") is { Name: var name })
+        {
+            ref bool seen = ref hasLayout;
+            if (name is "size" or "inline-size")
+            {
+                if (size is not null)
+                    return null;
+                size = name;
+                continue;
+            }
+            if (name == "style")
+                seen = ref hasStyle;
+            else if (name == "paint")
+                seen = ref hasPaint;
+            if (seen)
+                return null;
+            seen = true;
+        }
+        var words = new List<CssValue>(4);
+        if (size is not null)
+            words.Add(CssKeyword.Of(size));
+        if (hasLayout)
+            words.Add(CssKeyword.Of("layout"));
+        if (hasStyle)
+            words.Add(CssKeyword.Of("style"));
+        if (hasPaint)
+            words.Add(CssKeyword.Of("paint"));
+        return words.Count == 0 ? null : new CssValueList(words, CssSeparator.Space);
+    }
+
+    // CSS Overflow 4 §3.2: auto, or stable, with both-edges before or after it.
+    internal static CssValue? ScrollbarGutter(CssValueReader reader)
+    {
+        if (reader.TryKeyword("auto"))
+            return CssKeyword.Auto;
+        bool isBoth = reader.TryKeyword("both-edges");
+        if (!reader.TryKeyword("stable"))
+            return null;
+        isBoth = isBoth || reader.TryKeyword("both-edges");
+        return isBoth
+            ? new CssValueList([CssKeyword.Of("stable"), CssKeyword.Of("both-edges")], CssSeparator.Space)
+            : CssKeyword.Of("stable");
+    }
+
+    internal static readonly Func<CssValueReader, CssValue?> ColumnWidth = Or(Keywords("auto"), NonNegativeLength);
+
+    internal static readonly Func<CssValueReader, CssValue?> ColumnCount = Or(Keywords("auto"), PositiveInteger);
+
+    // CSS Inline 3 §5.2: the edge over the text, then that under it, which one word may name both.
+    internal static CssValue? TextBoxEdge(CssValueReader reader)
+    {
+        if (reader.TryKeyword("auto"))
+            return CssKeyword.Auto;
+        if (CssGrammar.Keyword(reader, "text", "cap", "ex") is not { } over)
+            return null;
+        CssValue? under = CssGrammar.Keyword(reader, "text", "alphabetic");
+        if (under is null)
+            return over is CssKeyword { Name: "text" } ? over : null;
+        return new CssValueList([over, under], CssSeparator.Space);
+    }
+
+    // CSS Will Change 1 §2: any property name, known or not.
+    internal static CssValue? WillChange(CssValueReader reader)
+    {
+        if (reader.TryKeyword("auto"))
+            return CssKeyword.Auto;
+        var names = new List<CssValue>();
+        do
+        {
+            if (CssGrammar.CustomIdent(reader, NotChanging) is not { } name)
+                return null;
+            names.Add(new CssCustomIdent(name.ToLowerInvariant()));
+        } while (reader.TryComma());
+        return new CssValueList(names, CssSeparator.Comma);
+    }
+
+    private static readonly string[] NotChanging = ["will-change", "none", "all", "auto"];
 
     // CSS Conditional 5 §5.2: none, or the names a query may ask for.
     internal static CssValue? ContainerName(CssValueReader reader)
@@ -206,6 +329,8 @@ internal static class CssPropertyGrammars
 
     internal static readonly Func<CssValueReader, CssValue?> Cursor = CursorValue;
 
+    private static readonly Func<CssValueReader, CssValue?> WebkitCursor = WebkitKeywords("grab grabbing zoom-in zoom-out");
+
     private static readonly string[] CursorKeywords =
     [
         .. (
@@ -233,7 +358,7 @@ internal static class CssPropertyGrammars
                 return null;
             items.Add(image);
         }
-        if (CssGrammar.Keyword(reader, CursorKeywords) is not { } keyword)
+        if ((CssGrammar.Keyword(reader, CursorKeywords) ?? WebkitCursor(reader)) is not { } keyword)
             return null;
         if (items.Count == 0)
             return keyword;
@@ -379,7 +504,10 @@ internal static class CssPropertyGrammars
 
     internal static readonly Func<CssValueReader, CssValue?> FlexWrap = Keywords("nowrap wrap wrap-reverse");
 
-    internal static readonly Func<CssValueReader, CssValue?> FlexBasis = Or(Keywords("content"), Size);
+    internal static readonly Func<CssValueReader, CssValue?> FlexBasis = Or(
+        Keywords("content auto min-content max-content fit-content stretch"),
+        NonNegativeLengthPercentage
+    );
 
     private const string ContentPositions = "center start end flex-start flex-end";
     private const string SelfPositions = "center start end self-start self-end flex-start flex-end";
@@ -484,7 +612,7 @@ internal static class CssPropertyGrammars
     }
 
     internal static readonly Func<CssValueReader, CssValue?> VerticalAlign = Or(
-        Keywords("baseline sub super text-top text-bottom middle top bottom"),
+        Keywords("baseline sub super text-top text-bottom middle top bottom -webkit-baseline-middle"),
         LengthPercentage
     );
 
@@ -1040,8 +1168,9 @@ internal static class CssPropertyGrammars
 
     internal static readonly Func<CssValueReader, CssValue?> Spacing = Or(Keywords("normal"), LengthPercentage);
 
-    internal static readonly Func<CssValueReader, CssValue?> TextAlign = Keywords(
-        "start end left right center justify match-parent -webkit-center -webkit-left -webkit-right -internal-center"
+    internal static readonly Func<CssValueReader, CssValue?> TextAlign = Or(
+        Keywords("start end left right center justify match-parent -webkit-center -webkit-left -webkit-right -internal-center"),
+        WebkitKeywords("match-parent")
     );
 
     internal static CssValue? TextIndent(CssValueReader reader)

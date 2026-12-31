@@ -56,7 +56,7 @@ internal static class UserAgentStyles
         ul, menu, dir { list-style-type: disc }
         ol { list-style-type: decimal }
         ul, ol, menu, dir { margin-block: 1em; padding-inline-start: 40px }
-        :is(ul, ol, menu, dir) :is(ul, ol, menu, dir) { margin-block: 0 }
+        :is(ul, ol, menu, dir, dl) :is(ul, ol, menu, dir, dl) { margin-block: 0 }
         :is(ul, ol, menu, dir) :is(ul, menu, dir) { list-style-type: circle }
         :is(ul, ol, menu, dir) :is(ul, ol, menu, dir) :is(ul, menu, dir) { list-style-type: square }
         li { display: list-item }
@@ -73,6 +73,8 @@ internal static class UserAgentStyles
         tr { display: table-row; vertical-align: inherit }
         td, th { display: table-cell; vertical-align: inherit; padding: 1px }
         center { text-align: -webkit-center }
+        bdi, output, [dir=ltr i], [dir=rtl i], [dir=auto i] { unicode-bidi: isolate }
+        bdo, bdo[dir] { unicode-bidi: isolate-override }
         th { font-weight: bold; text-align: -internal-center }
 
         img, svg, video, canvas { overflow: clip }
@@ -183,5 +185,17 @@ internal static class UserAgentStyles
         :popover-open::backdrop { position: fixed; inset: 0; background-color: transparent; pointer-events: none !important }
         :focus-visible { outline: auto 2px rgb(16, 16, 16) }
         ::placeholder { color: rgb(117, 117, 117) }
+        """;
+
+    // What quirks mode adds (HTML §15.3.7 and §15.3.11), and Chrome's bullets of items outside of a list. The colour of a table is the body's text attribute, where it has one
+    // (LegacyHints).
+    internal const string Quirks = """
+        table {
+          font-weight: initial; font-style: initial; font-variant: initial; font-size: initial; line-height: initial;
+          white-space: initial; text-align: initial; color: canvastext
+        }
+        form { margin-block-end: 1em }
+        li:not(:is(ul, ol, menu, dir) li) { list-style-position: inside }
+        input:not([type=image i]), textarea { box-sizing: border-box }
         """;
 }

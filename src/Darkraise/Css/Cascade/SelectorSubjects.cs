@@ -30,13 +30,18 @@ internal sealed class SelectorSubjects
     // The same for a compound that takes this many simple selectors to try, those of the rule it is nested in included.
     private const int MaxCompoundSize = 32;
 
-    private readonly HashSet<string> _ids = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _classes = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _ids;
+    private readonly HashSet<string> _classes;
     private readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> _classLookup;
     private readonly List<(PointerStates States, SimpleSelector[] Compound)> _compounds = [];
     private PointerStates _anywhere;
 
-    internal SelectorSubjects() => _classLookup = _classes.GetAlternateLookup<ReadOnlySpan<char>>();
+    internal SelectorSubjects(StringComparer names)
+    {
+        _ids = new(names);
+        _classes = new(names);
+        _classLookup = _classes.GetAlternateLookup<ReadOnlySpan<char>>();
+    }
 
     internal void Add(SimpleSelector[] compound)
     {

@@ -12,7 +12,7 @@ namespace Darkraise.Tests.Layout;
 [Trait("Category", "Webview")]
 public sealed class LayoutBudgetTests
 {
-    private sealed class Meter : ISelectorMeter
+    internal sealed class Meter : ISelectorMeter
     {
         public long Steps { get; private set; }
 
@@ -29,7 +29,7 @@ public sealed class LayoutBudgetTests
         public void Allocate(long bytes) { }
     }
 
-    private static DocumentLayout Lay(string html, Meter? meter = null, int part = 1)
+    internal static DocumentLayout Lay(string html, Meter? meter = null, int part = 1)
     {
         HtmlDocument document = HtmlDocument.Parse(html);
         using var styles = new StyleEngine(document, new CssMedia { ViewportWidth = 400, ViewportHeight = 300 })

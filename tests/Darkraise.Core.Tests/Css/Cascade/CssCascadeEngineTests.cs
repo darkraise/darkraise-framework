@@ -650,7 +650,7 @@ public sealed class CssCascadeEngineTests
         (HtmlDocument document, StyleEngine engine) = Load(
             """
             <style>
-            a { color: red; flot: left; offset-path: none; will-change: auto; -moz-transform: none; transform: none; width: -5px }
+            a { color: red; flot: left; offset-path: none; touch-action: auto; -moz-transform: none; transform: none; width: -5px }
             @position-try --a { a { color: blue } }
             @media print { a { color: green } }
             @page { margin: 0 }
@@ -668,7 +668,7 @@ public sealed class CssCascadeEngineTests
                 "NotShown SheetNotLoaded x.css",
                 "NotShown UnknownProperty flot",
                 "NotShown UnknownProperty offset-path",
-                "Ignored IgnoredProperty will-change",
+                "Ignored IgnoredProperty touch-action",
                 "Ignored VendorPrefixed -moz-transform",
                 "NotShown UnsupportedValue width: -5px",
                 "NotShown UnsupportedAtRule @position-try",
@@ -904,5 +904,46 @@ public sealed class CssCascadeEngineTests
         CascadeRuleSet rules = CascadeRuleSet.Build([input], CssMedia.Default, null, issues);
         Assert.Empty(issues.Items);
         Assert.True(rules.RuleCount > 80, $"{rules.RuleCount} rules");
+    }
+
+    // Else a page with an attribute of its own on every element has them all in one bucket.
+    [Fact]
+    public void Shared_styles_with_other_hints_have_other_hashes()
+    {
+        (HtmlDocument document, StyleEngine engine) = Load("<p id=x></p>");
+        ComputedStyle parent = engine.GetComputedStyle(document.GetElementById("x")!);
+
+        int[] hashes =
+        [
+            .. Enumerable
+                .Range(0, 100)
+                .Select(_ =>
+                    new StyleEngine.ShareKey(parent, [], CssPseudoElement.None, null, new DeclarationBlock([])).GetHashCode()
+                ),
+        ];
+
+        Assert.InRange(hashes.Distinct().Count(), 90, 100);
+    }
+
+    [Fact]
+    public void The_types_of_a_registered_property_count()
+    {
+        long few = Steps(1);
+
+        Assert.True(Steps(5000) > few + 100 * 4000);
+
+        static long Steps(int types)
+        {
+            string syntax = string.Join('|', Enumerable.Range(0, types).Select(i => "a" + i));
+            string uses = string.Concat(Enumerable.Range(0, 100).Select(i => $"<p style='--x:b{i};color:var(--x)'></p>"));
+            (HtmlDocument document, StyleEngine engine) = Load(
+                $"<style>@property --x{{syntax:\"{syntax}\";inherits:false;initial-value:a0}}</style>{uses}"
+            );
+            var counter = new Counter();
+            engine.Meter = counter;
+            foreach (HtmlElement element in document.DescendantElements())
+                engine.GetComputedStyle(element);
+            return counter.Steps;
+        }
     }
 }

@@ -124,6 +124,18 @@ public class HtmlDocument : HtmlNode
     /// </summary>
     public bool IsQuirksMode { get; internal set; }
 
+    /// <summary>
+    /// Whether a line is as high as what stands on it and no higher: in quirks mode, and in the "limited-quirks mode" of the
+    /// transitional document types.
+    /// </summary>
+    internal bool HasQuirkyLines
+    {
+        get => IsQuirksMode || _hasQuirkyLines;
+        set => _hasQuirkyLines = value;
+    }
+
+    private bool _hasQuirkyLines;
+
     /// <summary>Told of every change to this document's nodes; null for none.</summary>
     internal IHtmlMutationObserver? MutationObserver { get; set; }
 
@@ -452,7 +464,12 @@ public class HtmlDocument : HtmlNode
     /// <inheritdoc/>
     public override HtmlNode Clone(bool deep = true)
     {
-        var clone = new HtmlDocument { Encoding = Encoding, IsQuirksMode = IsQuirksMode };
+        var clone = new HtmlDocument
+        {
+            Encoding = Encoding,
+            IsQuirksMode = IsQuirksMode,
+            HasQuirkyLines = HasQuirkyLines,
+        };
         clone.SetOwnerDocument(null);
 
         if (deep)

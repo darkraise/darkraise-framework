@@ -19,6 +19,7 @@ public sealed class HitTestTests
     {
         (_, DisplayList list) = Paint.Load(
             """
+            <!doctype html>
             <body style='margin:0'>
             <div id=top style='position:absolute;z-index:1;left:0;top:0;width:20px;height:20px'></div>
             <div id=under style='position:absolute;left:0;top:0;width:40px;height:40px'></div>

@@ -843,6 +843,7 @@ internal sealed class HtmlTreeBuilder
             doctype.SourcePosition = new HtmlSourcePosition(doctypeToken.Line, doctypeToken.Column);
             _document.AppendChild(doctype);
             _document.IsQuirksMode = AsksForQuirks(doctypeToken);
+            _document.HasQuirkyLines = AsksForQuirkyLines(doctypeToken.PublicId);
             _mode = InsertionMode.BeforeHtml;
             return;
         }
@@ -887,6 +888,19 @@ internal sealed class HtmlTreeBuilder
 
         static bool Is(string? value, string expected) => string.Equals(value, expected, StringComparison.OrdinalIgnoreCase);
     }
+
+    // The limited-quirks mode: the document types of quirks mode are not looked at again.
+    private static bool AsksForQuirkyLines(string? publicId) =>
+        publicId is not null
+        && Array.Exists(
+            [
+                "-//W3C//DTD XHTML 1.0 Frameset//",
+                "-//W3C//DTD XHTML 1.0 Transitional//",
+                "-//W3C//DTD HTML 4.01 Frameset//",
+                "-//W3C//DTD HTML 4.01 Transitional//",
+            ],
+            prefix => publicId.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+        );
 
     // =========================================================================
     // Insertion mode: BeforeHtml

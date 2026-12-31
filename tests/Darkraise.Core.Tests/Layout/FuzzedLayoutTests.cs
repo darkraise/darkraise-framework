@@ -270,11 +270,13 @@ public sealed class FuzzedLayoutTests
 
     internal static void MatchesChrome(string html, string expected)
     {
-        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
-            "<!doctype html><style>body { margin: 0 } table { border-spacing: 2px }</style><body>" + html,
-            800,
-            600
-        );
+        const string Start = "<!doctype html><style>body { margin: 0 } table { border-spacing: 2px }</style><body>";
+        MatchDocument(Start + html, expected);
+    }
+
+    internal static void MatchDocument(string html, string expected)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(html, 800, 600);
         var boxes = new List<string>();
         Collect(document.Body!, layout, boxes);
         string[] places = expected.Split(", ");

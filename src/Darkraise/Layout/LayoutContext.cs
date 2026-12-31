@@ -84,6 +84,11 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
 
     internal float ViewportHeight { get; } = viewportHeight;
 
+    // The document is in quirks mode; and whether what stands on a line alone makes its height, as in limited-quirks mode too.
+    internal bool IsQuirky { get; init; }
+
+    internal bool HasQuirkyLines { get; init; }
+
     // The natural size of an image element's source, oriented; null while none is known.
     internal Func<HtmlElement, ImageSize?>? ImageSizes { get; init; }
 
@@ -103,6 +108,12 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
     internal LayoutBudget Budget { get; init; } = new(meter: null);
 
     internal void Step(int count) => Budget.Step(count);
+
+    // How many flows of columns are being laid out around the current box.
+    internal int ColumnDepth { get; set; }
+
+    // How many cells whose content may be laid out twice, for a percentage of their height, are being laid out around the box.
+    internal int FilledCells { get; set; }
 
     internal bool OverBudget => BoxLayouts > MaxBoxLayouts;
 
@@ -159,13 +170,30 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
         float normal = ascent + descent + FontInfo.Rounded(metrics.LineGap, ratio);
         float lineHeight = style.Get(BoxStyles.LineHeight) switch
         {
-            CssNumericLiteral { Unit: CssUnit.None } number => BoxStyles.Snap(number.Value * style.FontSize, pixels),
-            CssNumeric length => BoxStyles.Snap(length.Resolve(style.Lengths, style.FontSize), pixels),
+            CssNumericLiteral { Unit: CssUnit.None } number => Multiplied(number.Value),
+            CssNumeric length => LengthOf(length),
             _ => normal,
         };
         font = new FontInfo(handle, metrics, ascent, descent, lineHeight, (float)style.FontSize, ratio);
         _fonts[style] = font;
         return font;
+
+        // Chrome multiplies the nearest layout unit of the font size and cuts the product to one, and takes the nearest one of a
+        // length: 1.5 times 11.5pt is less than 23px, and 1.5 times 14.4px is more than 21.6px.
+        float Multiplied(double number) =>
+            (float)(
+                Math.Truncate(
+                    Math.Clamp((float)number * (float)(Math.Floor(style.FontSize * pixels * 64 + 0.5) / 64), 0f, 1 << 24) * 64.0
+                )
+                / 64
+                / pixels
+            );
+
+        float LengthOf(CssNumeric length)
+        {
+            var units = new LayoutUnits(pixels);
+            return units.Pixels(units.Count(length.Resolve(style.Lengths, style.FontSize)));
+        }
     }
 
     internal float AdvanceOf(FontInfo font, string text)

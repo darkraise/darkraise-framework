@@ -291,7 +291,7 @@ public sealed class TableLayoutTests
     public void A_table_is_never_narrower_than_its_content(string container, string table, string boxes)
     {
         (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
-            $"<body style='margin:0'><div style='width:260px;font:8px WebBox;{container}'>"
+            $"<!doctype html><body style='margin:0'><div style='width:260px;font:8px WebBox;{container}'>"
                 + $"<table id=t style='border-spacing:0;white-space:nowrap;{table}'><td style='padding:0'>aaaa bbbb<td style='padding:0'>cc</table>"
                 + "<div id=n style='width:20px'></div></div>"
         );

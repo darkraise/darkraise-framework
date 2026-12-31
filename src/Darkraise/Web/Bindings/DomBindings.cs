@@ -106,6 +106,10 @@ internal sealed partial class DomBindings
         AddConstants(exception, Realm.DomExceptionCodes);
         AddConstants(Realm.DomExceptionPrototype, Realm.DomExceptionCodes);
 
+        bool isQuirky = document.IsQuirksMode;
+        _classNames = isQuirky ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        _followedClasses = new(isQuirky ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
         AddEventTarget();
         AddNode();
         AddCharacterData();
@@ -121,6 +125,7 @@ internal sealed partial class DomBindings
         AddElementTypes();
         AddPlainInterfaces();
         AddReflected();
+        AddOldAttributes();
         AddShapeInterfaces();
         AddAttributeNodes();
         AddDocument();

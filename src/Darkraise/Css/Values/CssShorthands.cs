@@ -53,7 +53,7 @@ internal static class CssShorthands
                 width = w;
             else if (style is null && (outline ? G.OutlineStyle : G.LineStyle)(reader) is { } s)
                 style = s;
-            else if (color is null && G.Color(reader) is { } c)
+            else if (color is null && (outline ? G.OutlineColor : G.Color)(reader) is { } c)
                 color = c;
             else
                 break;
@@ -195,6 +195,39 @@ internal static class CssShorthands
         CssValue? wrap = G.FlexWrap(reader);
         direction ??= G.FlexDirection(reader);
         return direction is null && wrap is null ? null : [direction, wrap];
+    };
+
+    // columns: a width and a number, in any order; auto is for the one that is not there.
+    internal static readonly Func<CssValueReader, CssValue?[]?> Columns = reader =>
+    {
+        CssValue? width = null;
+        CssValue? count = null;
+        int parts = 0;
+        for (; parts < 2; parts++)
+        {
+            if (reader.TryKeyword("auto"))
+                continue;
+            if (count is null && G.ColumnCount(reader) is { } number)
+                count = number;
+            else if (width is null && G.ColumnWidth(reader) is { } length)
+                width = length;
+            else
+                break;
+        }
+        return parts == 0 ? null : [width ?? CssKeyword.Auto, count ?? CssKeyword.Auto];
+    };
+
+    // text-box: what is trimmed, both where only the edges are named, and the edges.
+    internal static readonly Func<CssValueReader, CssValue?[]?> TextBox = reader =>
+    {
+        if (reader.TryKeyword("normal"))
+            return [CssKeyword.Of("none"), CssKeyword.Auto];
+        CssValue? trim = Trim(reader);
+        CssValue? edge = G.TextBoxEdge(reader);
+        trim ??= Trim(reader);
+        return trim is null && edge is null ? null : [trim ?? CssKeyword.Of("trim-both"), edge ?? CssKeyword.Auto];
+
+        static CssValue? Trim(CssValueReader reader) => CssGrammar.Keyword(reader, "none", "trim-both", "trim-start", "trim-end");
     };
 
     internal static readonly Func<CssValueReader, CssValue?[]?> Container = reader =>

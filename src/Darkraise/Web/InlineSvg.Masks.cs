@@ -30,10 +30,7 @@ internal sealed partial class InlineSvg
             address = inside.Trim().Trim('"', '\'');
         else
             return null;
-        return
-            address.Trim() is ['#', .. var id]
-            && _targets.Find(_root.OwnerDocument, id) is { LocalName: "mask" } mask
-            && !_copied.Contains(mask)
+        return address.Trim() is ['#', .. var id] && Find(id) is { LocalName: "mask" } mask && !_copied.Contains(mask)
             ? mask
             : null;
     }
@@ -77,7 +74,7 @@ internal sealed partial class InlineSvg
             _styles.Meter?.Step(1);
             if (shape.LocalName is "title" or "desc")
                 continue;
-            ComputedStyle style = _styles.GetComputedStyle(shape);
+            ComputedStyle style = Styles.GetComputedStyle(shape);
             if (
                 !ClipShapes.Contains(shape.LocalName)
                 || shape.LocalName == "text"

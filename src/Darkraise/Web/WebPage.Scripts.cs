@@ -340,7 +340,8 @@ public sealed partial class WebPage
             [.. TopLayer],
             page.Images.BackgroundSize,
             budget,
-            RunsScriptsOf(page)
+            RunsScriptsOf(page),
+            page.Images.IsBroken
         );
     }
 

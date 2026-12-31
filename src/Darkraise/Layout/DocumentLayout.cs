@@ -71,12 +71,15 @@ internal sealed class DocumentLayout
         IReadOnlyList<HtmlElement>? topLayer = null,
         Func<CssUrl, HtmlElement?, ImageSize?>? backgroundSizes = null,
         LayoutBudget? budget = null,
-        bool scripting = false
+        bool scripting = false,
+        Func<HtmlElement, bool>? isBroken = null
     )
     {
         // ex and ch follow the measurer's default font, as CSS Values 4 §6.1.1 allows for the element's own one.
         FontLineMetrics metrics = measurer.GetMetrics(measurer.ResolveFont(new FontQuery(["sans-serif"], 16)));
-        (double Ex, double Ch) ratios = (metrics.XHeight / 16, metrics.ZeroAdvance / 16);
+        float normalLine =
+            FontInfo.Rounded(metrics.Ascent, 1) + FontInfo.Rounded(metrics.Descent, 1) + FontInfo.Rounded(metrics.LineGap, 1);
+        (double Ex, double Ch, double NormalLine) ratios = (metrics.XHeight / 16, metrics.ZeroAdvance / 16, normalLine / 16);
         if (styles.FontRatios != ratios)
             styles.FontRatios = ratios;
         budget ??= new LayoutBudget(styles.Meter);
@@ -113,7 +116,8 @@ internal sealed class DocumentLayout
                 topLayer,
                 backgroundSizes,
                 budget,
-                scripting
+                scripting,
+                isBroken
             );
     }
 
@@ -130,7 +134,8 @@ internal sealed class DocumentLayout
         IReadOnlyList<HtmlElement>? topLayer,
         Func<CssUrl, HtmlElement?, ImageSize?>? backgroundSizes,
         LayoutBudget budget,
-        bool scripting
+        bool scripting,
+        Func<HtmlElement, bool>? isBroken
     )
     {
         var context = new LayoutContext(measurer, breaker, viewportWidth, viewportHeight)
@@ -140,8 +145,16 @@ internal sealed class DocumentLayout
             MaxBoxLayouts = maxBoxLayouts,
             Fields = fields,
             BackgroundSizes = backgroundSizes,
+            IsQuirky = document.IsQuirksMode,
+            HasQuirkyLines = document.HasQuirkyLines,
         };
-        var builder = new BoxTreeBuilder(styles, topLayer is { Count: > 0 } ? topLayer : null, scripting, budget: budget);
+        var builder = new BoxTreeBuilder(
+            styles,
+            topLayer is { Count: > 0 } ? topLayer : null,
+            scripting,
+            budget: budget,
+            isBroken: isBroken
+        );
         LayoutBox? root = builder.Build(document);
         var layout = new DocumentLayout(root, viewportWidth, viewportHeight)
         {
@@ -674,11 +687,50 @@ internal sealed class DocumentLayout
             shiftY -= box.StickyY;
         }
         (box.PaintX, box.PaintY) = (x - shiftX, y - shiftY);
+        bool hasOwnBox = HasOwnBox(box);
+        LayoutRect? own = null;
         foreach (LayoutRect fragment in fragments)
-            Add(box.Element, fragment.Offset(x - shiftX, y - shiftY));
+            own = own is { } most ? most.UnionShown(fragment) : fragment;
+        own = own?.Offset(x - shiftX, y - shiftY);
+        if (own is { } rect && (hasOwnBox || box.Children.Any(child => child.Kind != BoxKind.Inline)))
+            Add(box.Element, rect);
         if (box.Position is not ("static" or ""))
             _shifts[box] = (shiftX, shiftY, port);
         CollectInline(box.Children, x, y, shiftX, shiftY, cb, in port);
+        if (hasOwnBox || own is not { } across)
+            return;
+        foreach (LayoutBox child in box.Children)
+            if (child is { Kind: BoxKind.Inline, Element: { } element } && _boxes.TryGetValue(element, out LayoutRect inner))
+                Add(box.Element, new LayoutRect(across.X, inner.Y, across.Width, inner.Height));
+    }
+
+    // As in Chrome, an inline box that shows nothing of its own, and whose text is on the line of the boxes in it, is as high as
+    // they are.
+    private static bool HasOwnBox(LayoutBox box)
+    {
+        ComputedStyle style = box.Style;
+        return box.IsAnonymous
+            || box.Children.Count == 0
+            || box.Position is not ("static" or "")
+            || style.BorderWidths() != default
+            || style.PaddingEdges(1) != default
+            || Enumerable.Range(0, 4).Any(side => style.Margin(side, 1) != 0)
+            || !style.Color(PaintStyles.BackgroundColor).IsTransparent
+            || style.Layers(PaintStyles.BackgroundImage).Any(image => image is not CssKeyword)
+            || style.Get(PaintStyles.BoxShadow) is CssValueList
+            || style.Keyword(PaintStyles.OutlineStyle) != "none"
+            || style.OpacityOf() < 1
+            || style.HasFilter()
+            || style.HasMask()
+            || style.HasClipPath()
+            || style.BlendOf() != DisplayBlend.Normal
+            || style.Keyword(PaintStyles.Isolation) == "isolate"
+            || Containment.MayStack(style) && !Containment.MayTransform(style)
+            || box.Children.Any(child =>
+                child.Kind == BoxKind.Atomic
+                || child.Kind == BoxKind.Inline
+                    && (child.Style.FontSize != style.FontSize || child.Style.Keyword(BoxStyles.VerticalAlign) != "baseline")
+            );
     }
 
     // A sticky box's offset (CSS Position 3 §3.4, in Chrome's order: right, left, bottom, top): each inset keeps the
