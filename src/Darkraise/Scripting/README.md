@@ -249,8 +249,8 @@ one every text is refused with a `TypeError`, and there is no `eval`. `Runtime/R
 - What a sloppy direct eval declares with `var` or as a function in a function is a property of an object that only names see, asked
   as that of a `with` is; `delete` takes it away again. In strict code, and for `let`, `const` and `class`, the names end with the text.
 - The order in which a `with` asks a proxy is V8's, which differs from the standard's in a few places (`expectations.txt`).
-- Known differences from V8: `new Function('', '}), (function(){')` is refused with another message, as is an `await` misplaced in an
-  async generator's parameters or `yield await` in an async function.
+- Known differences from V8: `new Function('', '}), (function(){')` is refused with another message, as is
+  `yield await 1` as the body of an async function.
 
 ## Conformance
 
