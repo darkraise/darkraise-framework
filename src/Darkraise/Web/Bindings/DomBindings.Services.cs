@@ -363,7 +363,13 @@ internal sealed partial class DomBindings
         var navigatorPrototype = new JsObject(Realm.ObjectPrototype);
         Interface("Navigator", navigatorPrototype, null, null);
         var navigator = new JsObject(navigatorPrototype);
-        Getter(navigatorPrototype, "clipboard", (_, _, _) => clipboard.AsValue());
+        if (Page.IsSecure)
+            Getter(navigatorPrototype, "clipboard", (_, _, _) => clipboard.AsValue());
+        Getter(
+            navigatorPrototype,
+            "cookieEnabled",
+            static (realm, _, _) => Of(realm).Page is { Identity.IsWeb: true, HasOpaqueOrigin: false }
+        );
         Getter(navigatorPrototype, "language", static (_, _, _) => "en-US");
         var languages = new JsArray(Realm.ArrayPrototype, ["en-US"]);
         languages.Restrict(freeze: true);

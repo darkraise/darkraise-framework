@@ -182,17 +182,19 @@ internal sealed partial class DomBindings
         var p = new JsObject(Realm.ObjectPrototype);
         Interface("Crypto", p, null, null);
         JsObject crypto = _crypto = new JsObject(p);
-        Method(
-            p,
-            "randomUUID",
-            0,
-            (realm, self, _) =>
-            {
-                if (!ReferenceEquals(self.ObjectOrNull, crypto))
-                    throw JsException.Type("Illegal invocation");
-                return Of(realm).NewUuid();
-            }
-        );
+        // As the clipboard, for pages that nobody on the way can change.
+        if (Page.IsSecure)
+            Method(
+                p,
+                "randomUUID",
+                0,
+                (realm, self, _) =>
+                {
+                    if (!ReferenceEquals(self.ObjectOrNull, crypto))
+                        throw JsException.Type("Illegal invocation");
+                    return Of(realm).NewUuid();
+                }
+            );
         Getter(global, "crypto", (_, _, _) => crypto.AsValue());
     }
 

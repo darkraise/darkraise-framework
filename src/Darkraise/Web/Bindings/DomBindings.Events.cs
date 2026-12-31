@@ -59,6 +59,17 @@ internal sealed partial class DomBindings
             }
         );
         AddEventMembers(_eventPrototypes[EventInterface.Event]);
+        Getter(
+            _eventPrototypes[EventInterface.BeforeUnload],
+            "returnValue",
+            static (_, self, _) => EventThis(self, EventInterface.BeforeUnload).Values[EventInterface.BeforeUnload.Start],
+            static (realm, self, arguments) =>
+            {
+                EventThis(self, EventInterface.BeforeUnload).Set("returnValue", Text(realm, Argument(arguments, 0)));
+                return JsValue.Undefined;
+            }
+        );
+        AddRejections();
         foreach (JsObject target in new[] { constructors[EventInterface.Event], _eventPrototypes[EventInterface.Event] })
             AddConstants(target, ("NONE", 0), ("CAPTURING_PHASE", 1), ("AT_TARGET", 2), ("BUBBLING_PHASE", 3));
         AddMouseMembers(_eventPrototypes[EventInterface.Mouse]);
@@ -403,7 +414,9 @@ internal sealed partial class DomBindings
     {
         if (!IsRunnable)
             return;
+        _times.ContentStart = Time;
         Fire(Document, EventInterface.Event, "DOMContentLoaded", bubbles: true, cancelable: false);
+        _times.ContentEnd = Time;
         if (!IsRunnable)
             return;
         Page.Images.SettleNamed();
@@ -567,6 +580,17 @@ internal sealed partial class DomBindings
     {
         if (callback is not JsFunction function)
             return;
+        if (e.Kind == EventInterface.BeforeUnload)
+        {
+            // Whatever it returns asks to stay, but for null.
+            JsValue asked = function.Call(current, [e.AsValue()]);
+            if (asked.IsUndefined || asked.IsNull)
+                return;
+            e.Cancel();
+            if (e.Values[^1].ToString().Length == 0)
+                e.Set("returnValue", Text(Realm, asked));
+            return;
+        }
         bool isError = e.Kind == EventInterface.Error && ReferenceEquals(current.ObjectOrNull, Realm.GlobalObject);
         JsValue result = function.Call(current, isError ? e.Values : [e.AsValue()]);
         if (isError ? result.IsBoolean && Operations.ToBoolean(result) : result.IsBoolean && !Operations.ToBoolean(result))

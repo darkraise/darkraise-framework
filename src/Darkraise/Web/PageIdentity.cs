@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Net;
 using Darkraise.Text.Html.Core;
 using Darkraise.Web.Bindings;
 using Darkraise.Web.Networking;
@@ -121,6 +122,15 @@ internal sealed class PageIdentity
 
     [MemberNotNullWhen(false, nameof(_folder))]
     public bool IsWeb => _folder is null;
+
+    /// <summary>
+    /// Gets whether nobody on the way could change the page: it came with https, from this computer or from the page around it.
+    /// </summary>
+    public bool IsSecure =>
+        Own is not { Scheme: "http" }
+        || Own.Host is "localhost" or "[::1]"
+        || Own.Host.EndsWith(".localhost", StringComparison.Ordinal)
+        || IPAddress.TryParse(Own.Host, out IPAddress? address) && IPAddress.IsLoopback(address);
 
     /// <summary>Gets the page's address without its fragment: a script gives it another query or, on the web, path.</summary>
     public WebAddress Own { get; private set; }

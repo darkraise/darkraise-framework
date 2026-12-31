@@ -139,6 +139,8 @@ public sealed partial class WebPage
                 is { Entry: null, EntryElsewhere: null, CacheMode: NetworkCacheMode.Revalidate or NetworkCacheMode.Reload }
         )
             navigation = navigation with { Entry = last };
+        if (!MayLeave(navigation))
+            return Task.FromCanceled<WebLoadResult>(new CancellationToken(canceled: true));
         if (navigation.Entry?.Posted is not null && !MayResend(text, navigation.Act))
             return Task.FromCanceled<WebLoadResult>(new CancellationToken(canceled: true));
         var document = new HistoryDocument { Initiator = navigation.Initiator, Referrer = navigation.Referrer };

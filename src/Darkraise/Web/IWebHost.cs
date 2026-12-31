@@ -75,6 +75,15 @@ public interface IWebHost
     bool ConfirmResend(string address) => false;
 
     /// <summary>
+    /// Asks the user whether to leave a page that would lose something, such as a text that is not saved: a script of it wants
+    /// that. Called on the owner thread; the host may run a message loop. The page has no word in the question. It is asked once
+    /// until the next click or key press; what the host itself loads is asked about each time.
+    /// </summary>
+    /// <param name="address">The address of the page in the window.</param>
+    /// <returns>Whether to go on; true from a host that does not ask.</returns>
+    bool ConfirmLeave(string address) => true;
+
+    /// <summary>
     /// Fills bytes at random for the page's script (<c>crypto.randomUUID</c>): with the system's secure random numbers,
     /// unless a host for tests gives others.
     /// </summary>

@@ -135,8 +135,8 @@ public sealed partial class WebPage
         });
     }
 
-    // Where a style sheet is named: how manieth of the links, styles and scripts of the markup names it, and whether that
-    // stands in the head. A sheet that a script put there holds up nothing.
+    // Where a style sheet is named: how manieth of the links, styles, scripts, images and frames of the markup names it, and
+    // whether that stands in the head. A sheet that a script put there holds up nothing.
     private readonly record struct SheetPlace(int Order, bool IsOfHead)
     {
         public static SheetPlace None { get; } = new(int.MaxValue, false);
@@ -173,7 +173,7 @@ public sealed partial class WebPage
         // The elements of the markup whose order counts, found as the document is scanned.
         internal void Place(HtmlElement element)
         {
-            if (element.LocalName is not ("link" or "style" or "script"))
+            if (element.LocalName is not ("link" or "style" or "script" or "img" or "iframe"))
                 return;
             bool isOfHead = false;
             for (HtmlElement? around = element.ParentElement; around is not null && !isOfHead; around = around.ParentElement)

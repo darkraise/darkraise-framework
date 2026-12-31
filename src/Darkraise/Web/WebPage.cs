@@ -161,6 +161,8 @@ public sealed partial class WebPage : IDisposable
             _history.Current is { } shown
             && shown.Document.IsSameSource(document)
             && (fragment.Length == 0 || shown.Hash == identity.Hash);
+        if (!MayLeave(navigation))
+            return Task.FromCanceled<WebLoadResult>(new CancellationToken(canceled: true));
         Load load = Begin(navigation, document, isShown, path, cancellationToken);
         Identify(load, identity);
         load.Files.Read(
@@ -234,6 +236,8 @@ public sealed partial class WebPage : IDisposable
     {
         var document = new HistoryDocument { Markup = (html, folder) };
         bool isShown = _history.Current is { } shown && shown.Document.IsSameSource(document);
+        if (!MayLeave(navigation))
+            return Task.FromCanceled<WebLoadResult>(new CancellationToken(canceled: true));
         Load load = Begin(navigation, document, isShown, navigation.Address, token);
         Identify(load, PageIdentity.OfMarkup(folder, HasNetwork, PlaceOf(navigation.Allows)));
         ParseAndStart(load, options => HtmlDocument.Parse(html, options));

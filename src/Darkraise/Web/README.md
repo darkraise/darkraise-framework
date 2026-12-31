@@ -164,7 +164,9 @@ requests of the page's scripts too, whose promises reject, and so does a script'
 A page that another one replaces, or that is unloaded or disposed of, tells its scripts first (`WebPage.Leaving.cs`): `pagehide`,
 `visibilitychange` with a `visibilityState` of `hidden`, and `unload`, together in about 250 ms: the time is looked at between two
 of them, and each handler has the task's own deadline. A load or an activation that such a handler asks for is refused. Its
-requests end after that, but for beacons and those with `keepalive`. `beforeunload` is not fired.
+requests end after that, but for beacons and those with `keepalive`. Before another page is loaded in its place, its scripts and
+those of its frames hear `beforeunload`. One that wants to keep the user, who has clicked or pressed a key in the page before, has the
+host ask (`IWebHost.ConfirmLeave`), once for each act; `LoadAsync` is cancelled when the user stays. A host that closes a page does not ask.
 
 ### A page appears early
 
@@ -184,7 +186,8 @@ waits for. A refresh counts from then. While another load is under way the page'
   element of a file hears `load` or `error`. A slow script holds only those behind it: timers, events and what the user does go
   on. A text of 16 Ki characters or more is read into code as background work, two at a time (`ScriptCode`), with the time and
   the memory of one task.
-- **Images** tell of themselves as they come, the first ones after the scripts of the first turn. On a page that is slow to lay
+- **Images**, frames and sheets of the markup tell of themselves as they come, but never before the classic scripts that stand
+  before their element have run, which may define what its `onload` or `onerror` calls. On a page that is slow to lay
   out several share a layout. What gets its size above the view does not move what the user reads (`WebPage.Anchor.cs`): the
   first element that begins in the view keeps its place, when images and sheets arrive and not when a script changes the page.
 - What the user typed, scrolled, selected or focused stays, for the document stays the same.
@@ -451,7 +454,7 @@ exceptions (`DOMException`, its names and messages). The window,
 document and node-tree members of the plan's DOM surface are there: lookups, selector queries, element and text
 creation, navigation, insertion and removal, `insertAdjacentElement`, `textContent`, clones, live `childNodes`,
 `children` and `getElementsBy*`, static `querySelectorAll`, `document.forms`, the viewport, `scrollingElement`,
-scrolling, `matchMedia`, `performance.now`, `location`, `history`, timers, animation and idle callbacks, `queueMicrotask`, `btoa` and `atob`. An element is a member of the window by its `id` too (an image or a form
+scrolling, `matchMedia`, `screen` (the view, for a page learns nothing of the real one), `performance` with the times of the page's load, marks and measures, `location`, `history`, timers, animation and idle callbacks, `queueMicrotask`, `btoa` and `atob`. An element is a member of the window by its `id` too (an image or a form
 also by its `name`), behind the window's own members and the scripts' variables (`WindowNames`).
 
 **Modules** (`WebPage.Modules.cs`, the `IModuleHost` of the engine, which links and runs them; [its
@@ -513,7 +516,8 @@ of the HTML and SVG namespaces, so a script can build an `svg` node by node, and
 element of any other namespace is in the tree and is not shown. An SVG name's prefix is dropped. The attribute members
 with a namespace (`setAttributeNS`) know none, XLink, XML and XMLNS, as the prefix the attribute is kept with.
 A shape or a group has `getBoundingClientRect` and `getBBox`, both without its stroke. `checkVisibility` answers by an
-element's styles and its closed `details`. A file has no cookies and no referrer, and `document.hasFocus()` is always true.
+element's styles and its closed `details`. A page that came with `http`, but for one of this computer, is no secure context: `isSecureContext` is false,
+and `navigator.clipboard` and `crypto.randomUUID` are undefined. A file has no cookies and no referrer, and `document.hasFocus()` is always true.
 
 Members for fields and lists:
 
@@ -533,7 +537,7 @@ Members for fields and lists:
 Left out, so undefined for a script, which can only test for them (a call or `new` throws):
 
 - of the window: `PerformanceObserver`, `customElements`, `CSSStyleSheet`, `Path2D`, `DOMMatrix`, `Audio`, `AudioContext`,
-  `speechSynthesis`, `Notification`, `indexedDB`, `BroadcastChannel`, `Worker`, `screen`,
+  `speechSynthesis`, `Notification`, `indexedDB`, `BroadcastChannel`, `Worker`,
   `visualViewport`, `crypto.subtle`, `close`, `WebSocket`, `EventSource`, and without a network `fetch`,
   `Request`, `Response`, `Headers`, `XMLHttpRequest` and `navigator.sendBeacon`;
 - of the document: `styleSheets`, `fonts`,
@@ -700,9 +704,9 @@ dispatched, for functions called without it. The page fires, in Chrome's order:
 - `focus`, `blur`, `focusin`, `focusout`; `cancel` and `close` of a dialog, `beforetoggle` and `toggle` of a popover, `command`, `toggle` of a `details` that opened or
   closed, or that markup, `innerHTML` or a clone made open; `scroll`, `resize`,
   `hashchange`, `popstate`, `message`, `selectionchange`; `pageshow`, `pagehide`, `visibilitychange` and `unload`; `load` and `error` of an image, a `link` or a script file that a script put in, `DOMContentLoaded`, the window's
-  `load` once the images, sheets and scripts its scripts asked for are read; and the window's `error` for what no script caught, which keeps an error it cancels out of the report.
+  `load` once the images, sheets and scripts its scripts asked for are read; and the window's `error` for what no script caught, which keeps an error it cancels out of the report, as `unhandledrejection` does for a promise that nobody took (`rejectionhandled` when somebody does later).
 
-Not fired: `beforeinput`, `keypress`, `auxclick`, `beforeunload`, and `beforetoggle` and `toggle` of a dialog opened as one.
+Not fired: `beforeinput`, `keypress`, `auxclick`, and `beforetoggle` and `toggle` of a dialog opened as one.
 
 ## Report
 

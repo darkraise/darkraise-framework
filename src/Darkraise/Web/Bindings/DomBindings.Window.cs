@@ -110,7 +110,7 @@ internal sealed partial class DomBindings
         global.Add("document", DocumentValue, PropertyFlags.Enumerable);
         foreach (string name in new[] { "self", "frames" })
             global.Add(name, global.AsValue(), PropertyFlags.Default);
-        global.Add("isSecureContext", true, PropertyFlags.Default);
+        global.Add("isSecureContext", Page.IsSecure, PropertyFlags.Default);
         Replaceable(global, "origin", static (realm, _, _) => Of(realm).Page.Identity.Origin.ToString());
         AddFrames(global);
 
@@ -179,6 +179,7 @@ internal sealed partial class DomBindings
         );
         AddMatchMedia(global);
         AddPerformance(global);
+        AddScreen(global);
         AddLocation(global);
         AddHistory(global);
         AddObservers();
@@ -405,8 +406,10 @@ internal sealed partial class DomBindings
         {
             _awaitsLoad = false;
             SetReady("complete");
+            _times.Complete = _times.LoadStart = Time;
             Fire(null, EventInterface.Event, "load", bubbles: false, cancelable: false);
             _hasLoaded = true;
+            _times.LoadEnd = Time;
             Fire(null, EventInterface.PageTransition, "pageshow", bubbles: false, cancelable: false);
         }
         bool isHeld = Page.AreTimersHeld;
@@ -612,6 +615,7 @@ internal sealed partial class DomBindings
         TraceObservers(tracer);
         TraceUtilities(tracer);
         TraceEvents(tracer);
+        TracePerformance(tracer);
     }
 
     // queueMicrotask's job: an exception in it is reported, and the jobs after it still run.
@@ -719,18 +723,24 @@ internal sealed partial class DomBindings
         }
     }
 
-    // performance.now: milliseconds since the page's scripts started, to a tenth of a millisecond.
-    private void AddPerformance(JsObject global)
+    // The screen is known by the page's view alone: which screen the user has is nobody's business.
+    private void AddScreen(JsObject global)
     {
-        var performance = new JsObject(Realm.ObjectPrototype);
-        performance.Add(Realm.SymbolToStringTag, "Performance", PropertyFlags.Configurable);
-        Method(performance, "now", 0, static (realm, _, _) => Of(realm).Milliseconds(Of(realm).Page.Now));
-        performance.Add(
-            "timeOrigin",
-            Math.Floor((Realm.WallClock() - DateTimeOffset.UnixEpoch).TotalMilliseconds * 10) / 10,
-            PropertyFlags.Enumerable
-        );
-        global.Add("performance", performance.AsValue(), PropertyFlags.Default);
+        var p = new JsObject(Realm.ObjectPrototype);
+        Interface("Screen", p, null, null);
+        var screen = new JsObject(p);
+        foreach (string name in new[] { "width", "availWidth" })
+            Getter(p, name, static (realm, _, _) => (int)Of(realm).Page.Media.ViewportWidth);
+        foreach (string name in new[] { "height", "availHeight" })
+            Getter(p, name, static (realm, _, _) => (int)Of(realm).Page.Media.ViewportHeight);
+        foreach (string name in new[] { "availLeft", "availTop" })
+            Getter(p, name, static (_, _, _) => 0);
+        foreach (string name in new[] { "colorDepth", "pixelDepth" })
+            Getter(p, name, static (_, _, _) => 24);
+        Getter(p, "isExtended", static (_, _, _) => false);
+        Replaceable(global, "screen", (_, _, _) => screen.AsValue());
+        foreach (string name in new[] { "screenX", "screenY", "screenLeft", "screenTop" })
+            Replaceable(global, name, static (_, _, _) => 0);
     }
 
     // location: another address asks the host to leave the page, a fragment scrolls it.

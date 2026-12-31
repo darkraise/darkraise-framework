@@ -61,7 +61,7 @@ internal sealed partial class DomBindings
         "wheel",
     ];
 
-    // The window's own; of these only beforeunload does not fire.
+    // The window's own.
     private static readonly string[] WindowEvents =
     [
         "beforeunload",
@@ -71,7 +71,9 @@ internal sealed partial class DomBindings
         "pagehide",
         "pageshow",
         "popstate",
+        "rejectionhandled",
         "storage",
+        "unhandledrejection",
         "unload",
     ];
 

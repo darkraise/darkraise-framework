@@ -92,6 +92,26 @@ public sealed partial class WebPage
             Done,
         }
 
+        // The events of elements that the parser would not have met yet: a classic script before them has to run first.
+        private readonly List<(int Order, HtmlElement Element, bool IsLoaded, Func<bool>? Stands)> _early = [];
+
+        // How far the parser of HTML would have come.
+        private int ReachedOrder =>
+            _phase != Phase.Classic ? int.MaxValue
+            : _classic.FirstOrDefault(script => script is { IsModule: false, IsImportMap: false }) is { } next ? next.Order
+            : int.MaxValue;
+
+        private void TellReached()
+        {
+            if (_early.Count == 0)
+                return;
+            int reached = ReachedOrder;
+            foreach ((int order, HtmlElement element, bool isLoaded, Func<bool>? stands) in _early.ToArray())
+                if (order <= reached)
+                    Dom.QueueWhile(stands, element, isLoaded ? "load" : "error");
+            _early.RemoveAll(told => told.Order <= reached);
+        }
+
         private IEnumerable<PageScript> WaitingOfDocument => _classic.Concat(_deferred).Concat(_async);
 
         /// <summary>Runs those that are there already, before the page is painted, and tells of the files that are.</summary>
@@ -130,6 +150,7 @@ public sealed partial class WebPage
             _classic.Clear();
             _deferred.Clear();
             _async.Clear();
+            _early.Clear();
             _phase = Phase.Done;
         }
 
@@ -156,6 +177,7 @@ public sealed partial class WebPage
             while (Dom.IsRunnable && !(worked && Now >= until) && HasDocumentTask)
             {
                 RunNext();
+                TellReached();
                 worked = true;
             }
             return worked;

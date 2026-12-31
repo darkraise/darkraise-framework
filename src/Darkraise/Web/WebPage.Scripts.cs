@@ -427,7 +427,6 @@ public sealed partial class WebPage
                     Limits = page._options.Limits.Scripts,
                     Clock = () => page._host.Now,
                     Console = page._options.ScriptConsole,
-                    UnhandledRejection = error => Report(error, rejected: true),
                     ContainsFaults = page._options.ContainsScriptFaults,
                     ModuleHost = this,
                 }
@@ -443,8 +442,15 @@ public sealed partial class WebPage
             load.Styles.Kept = Engine.Realm.Heap.Grow;
         }
 
-        private void Settled(HtmlElement element, bool loaded, Func<bool>? stands = null) =>
-            Dom.QueueWhile(stands, element, loaded ? "load" : "error");
+        // An element of the markup hears of its file once the scripts that stand before it have run, which may give it its
+        // handler's functions and listeners.
+        public void Settled(HtmlElement element, bool loaded, Func<bool>? stands = null)
+        {
+            if (_phase == Phase.Classic && _load.OrderOf(element) is < int.MaxValue and var order && order > ReachedOrder)
+                _early.Add((order, element, loaded, stands));
+            else
+                Dom.QueueWhile(stands, element, loaded ? "load" : "error");
+        }
 
         // The links whose sheets were read before the scripts ran are told of it now.
         private void TellLinks()
@@ -540,18 +546,18 @@ public sealed partial class WebPage
                 return;
             HtmlElement? outer = Dom.CurrentScript;
             Dom.CurrentScript = element;
-            ScriptResult result;
             try
             {
-                result = run();
+                ScriptResult result = run();
+                // Its promise jobs still see it as the script that runs.
+                if (result.Error is { } error)
+                    Dom.Failed(error);
+                Dom.Checkpoint();
             }
             finally
             {
                 Dom.CurrentScript = outer;
             }
-            if (result.Error is { } error)
-                Dom.Failed(error);
-            Dom.Checkpoint();
         }
 
         // HTML §4.12.1: an inline script runs before the call that inserted it returns, any other once its file is read.
@@ -755,6 +761,8 @@ public sealed partial class WebPage
         public WebImageStore Images => _load.Images;
 
         public StorageArea? StorageOf(bool isSession) => _page.StorageOf(_load, isSession);
+
+        public bool IsSecure => _load.Identity.IsSecure && (_page.Parent is not { } around || around.IsSecure);
 
         public bool HasOpaqueOrigin => _load.Identity is { IsWeb: true, Origin.IsOpaque: true };
 
@@ -1059,6 +1067,10 @@ public sealed partial class WebPage
             _load.Runtime.Add(kind, RuntimeIssues.Cut(message), _load.FileName);
 
         public void Failed(ScriptError error) => Report(error, rejected: false);
+
+        public void Rejected(ScriptError error) => Report(error, rejected: true);
+
+        public bool AsksToStay() => IsShown && Dom.IsRunnable && Dom.AsksToStay();
 
         public (string File, int Line, int Column) PlaceOf(ScriptError error) =>
             error.Origin is not ScriptOrigin origin ? (_load.FileName ?? "", error.Line, error.Column)

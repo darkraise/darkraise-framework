@@ -939,6 +939,12 @@ internal interface IScriptPage
 
     WebImageStore Images { get; }
 
+    /// <summary>A promise was rejected with this and nobody took it.</summary>
+    void Rejected(ScriptError error);
+
+    /// <summary>Whether the page came as nobody on the way could change it, with each page around it (Secure Contexts §3.1).</summary>
+    bool IsSecure { get; }
+
     /// <summary>The items of the page's origin; null for one that has none.</summary>
     StorageArea? StorageOf(bool isSession);
 

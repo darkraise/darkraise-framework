@@ -130,6 +130,13 @@ internal sealed class EventInterface
         ("source", JsValue.Null),
         ("ports", JsValue.Null)
     );
+    public static readonly EventInterface Rejection = new(
+        "PromiseRejectionEvent",
+        Event,
+        ("promise", JsValue.Undefined),
+        ("reason", JsValue.Undefined)
+    );
+    public static readonly EventInterface BeforeUnload = new("BeforeUnloadEvent", Event, ("returnValue", ""));
     public static readonly EventInterface PopState = new(
         "PopStateEvent",
         Event,
@@ -170,6 +177,8 @@ internal sealed class EventInterface
         HashChange,
         PageTransition,
         PopState,
+        Rejection,
+        BeforeUnload,
         Message,
         Storage,
         MediaChange,

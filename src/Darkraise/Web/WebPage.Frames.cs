@@ -40,6 +40,8 @@ public sealed partial class WebPage
     /// <summary>Gets the page of the window.</summary>
     internal WebPage Root => _place is { } place ? place.Owner.Root : this;
 
+    private bool IsSecure => _current is not { } page || page.Identity.IsSecure && Parent?.IsSecure != false;
+
     /// <summary>Gets whether the frame was taken out of its page.</summary>
     internal bool IsGone => _disposed || _place is { IsGone: true };
 
@@ -332,7 +334,7 @@ public sealed partial class WebPage
     private static void TellLoaded(Load page, PageFrame frame)
     {
         frame.IsLoading = frame.OwesLoad = false;
-        page.Scripting?.Dom.QueueWhile(() => !frame.IsGone, frame.Element, "load");
+        page.Scripting?.Settled(frame.Element, loaded: true, () => !frame.IsGone);
     }
 
     private static void ShowBlank(PageFrame frame)

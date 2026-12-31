@@ -295,6 +295,8 @@ internal sealed class ShownPageHost(WebView view, IWebHost host) : IWebHost
 
     public bool ConfirmResend(string address) => (view.IsSeen || !view.IsLedByPage) && host.ConfirmResend(address);
 
+    public bool ConfirmLeave(string address) => !view.IsSeen || host.ConfirmLeave(address);
+
     public bool SaveFile(WebFileDownload file) => view.Offer(file) || !view.IsSeen || host.SaveFile(file);
 }
 

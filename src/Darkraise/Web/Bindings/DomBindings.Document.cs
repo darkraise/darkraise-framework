@@ -14,6 +14,8 @@ internal sealed partial class DomBindings
     public void SetReady(string state)
     {
         ReadyState = state;
+        if (state == "interactive")
+            _times.Interactive = Time;
         if (IsRunnable)
             Fire(Document, EventInterface.Event, "readystatechange", bubbles: false, cancelable: false);
     }
@@ -33,6 +35,16 @@ internal sealed partial class DomBindings
             Fire(Document, EventInterface.Event, "visibilitychange", bubbles: true, cancelable: false);
         if (Page.Now < until)
             Fire(null, EventInterface.Event, "unload", bubbles: false, cancelable: false);
+    }
+
+    /// <summary>Asks the scripts whether the page may go; true when one of them wants the user to be asked.</summary>
+    public bool AsksToStay()
+    {
+        if (!Hears(null, "beforeunload"))
+            return false;
+        DomEvent e = Make(EventInterface.BeforeUnload, "beforeunload", bubbles: false, cancelable: true, trusted: true);
+        Dispatch(e, null);
+        return e.IsCanceled || e.Values[^1].ToString().Length > 0;
     }
 
     // The script element whose script runs, or null.

@@ -28,17 +28,15 @@ internal sealed partial class Realm
     }
 
     // HostPromiseRejectionTracker's list: the promises rejected while they had no reaction and still have none.
-    public List<JsValue> TakeUnhandledRejections()
+    public List<JsPromise> TakeUnhandledRejections()
     {
-        var reasons = new List<JsValue>();
-        foreach (JsPromise promise in _rejected)
-        {
-            if (!promise.IsHandled)
-                reasons.Add(promise.Result);
-        }
+        List<JsPromise> unhandled = [.. _rejected.Where(static promise => !promise.IsHandled)];
         _rejected.Clear();
-        return reasons;
+        return unhandled;
     }
+
+    // Told of a promise that got its first reaction after the host had told of it.
+    public Action<JsPromise>? HandledLate { get; set; }
 
     private void TracePromises(HeapTracer tracer)
     {
@@ -279,6 +277,8 @@ internal sealed partial class Realm
                 break;
             default:
                 Enqueue(new PromiseReactionJob(reaction, rejected: true, promise.Result));
+                if (promise is { IsHandled: false, IsToldRejected: true })
+                    HandledLate?.Invoke(promise);
                 break;
         }
         promise.IsHandled = true;
