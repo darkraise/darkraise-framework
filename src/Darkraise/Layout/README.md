@@ -337,7 +337,7 @@ document in eight of every kind and one in twenty-five without tables:
   `unicode-bidi: isolate`, such as a `div` made `inline`.
 - A percentage margin on an inline box around a block in a width that fits its content.
 - In tables: the `border-spacing` of one without cells, the width of a collapsed one whose rows have borders of several widths,
-  how a cell that spans rows or columns shares its size among those without one, and the height of a row group.
+  how a cell that spans columns shares its size among those without one, and the height of a row group.
 - Stray table parts inside an inline box: Chrome puts them in an anonymous `inline-table`, here they are a block between the
   box's lines.
 - Where the line in front of a block inside an inline ends when a text without wrapping is too long for it, or a `br` ends one

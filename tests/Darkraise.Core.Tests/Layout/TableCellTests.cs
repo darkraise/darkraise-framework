@@ -2,7 +2,7 @@ namespace Darkraise.Tests.Layout;
 
 // Boxes of small documents with the box font, as Chrome 150 lays them out.
 [Trait("Category", "Webview")]
-public sealed class CellHeightsTests
+public sealed class TableCellTests
 {
     [Theory]
     [InlineData(
@@ -130,5 +130,81 @@ public sealed class CellHeightsTests
         "0 0 800 22, 0 0 26.02 22, 2 2 22.02 18, 2 2 22.02 18, 2 2 18.02 18, 22.02 2 2 18, 23.02 11 0 5, 23.02 11 0 5, 23.02 16 16.02 16"
     )]
     public void Empty_cells_and_css_tables_are_as_in_Chrome(string html, string boxes) =>
+        FuzzedLayoutTests.MatchesChrome(html, boxes);
+
+    [Theory]
+    [InlineData(
+        "<table><tr><td>x<td colspan=2 style=\"width:65px\">x<tr><td>x<td>xxxxxxx xxxx</table>",
+        "0 0 800 42, 0 0 218.03 42, 2 2 214.03 38, 2 2 214.03 18, 2 2 18.02 18, 22.02 2 194.02 18, 2 22 214.03 18, 2 22 18.02 18, 22.02 22 194.02 18"
+    )]
+    [InlineData(
+        "<table style=\"width:400px\"><tr><td colspan=2 style=\"width:98px\">x<td>x<tr><td>a<td>b<td>c</table>",
+        "0 0 800 42, 0 0 400 42, 2 2 396 38, 2 2 396 18, 2 2 333.13 18, 337.13 2 60.88 18, 2 22 396 18, 2 22 165.56 18, 169.56 22 165.56 18, 337.13 22 60.88 18"
+    )]
+    [InlineData(
+        "<table style=\"width:400px\"><tr><td colspan=2 style=\"width:98px\">x<td>x<tr><td width=30>a<td>bbb<td>c</table>",
+        "0 0 800 42, 0 0 400 42, 2 2 396 38, 2 2 396 18, 2 2 316.8 18, 320.8 2 77.2 18, 2 22 396 18, 2 22 32 18, 36 22 282.8 18, 320.8 22 77.2 18"
+    )]
+    [InlineData(
+        "<table style=\"width:400px\"><tr><td colspan=2 style=\"width:98px\">x<td>x<tr><td width=30>a<td width=20>b<td>c</table>",
+        "0 0 800 42, 0 0 400 42, 2 2 396 38, 2 2 396 18, 2 2 100 18, 104 2 294 18, 2 22 396 18, 2 22 58.06 18, 62.06 22 39.94 18, 104 22 294 18"
+    )]
+    [InlineData(
+        "<table><tr><td colspan=2 style=\"width:198px\">x<td>x<tr><td>a<td>bbb<td>c</table>",
+        "0 0 800 42, 0 0 224.02 42, 2 2 220.02 38, 2 2 220.02 18, 2 2 200 18, 204 2 18.02 18, 2 22 220.02 18, 2 22 52.42 18, 56.42 22 145.58 18, 204 22 18.02 18"
+    )]
+    [InlineData(
+        "<table><tr><td colspan=2 style=\"width:198px\">x<td>x<tr><td width=30>a<td>bbb<td>c</table>",
+        "0 0 800 42, 0 0 224.02 42, 2 2 220.02 38, 2 2 220.02 18, 2 2 200 18, 204 2 18.02 18, 2 22 220.02 18, 2 22 32 18, 36 22 166 18, 204 22 18.02 18"
+    )]
+    [InlineData(
+        "<table><tr><td colspan=3 width=300>x<tr><td width=30>a<td width=20>b<td>c c c</table>",
+        "0 0 800 42, 0 0 306 42, 2 2 302 38, 2 2 302 18, 2 2 302 18, 2 22 302 18, 2 22 32 18, 36 22 22 18, 60 22 244 18"
+    )]
+    [InlineData(
+        "<table width=500><tr><td colspan=2 width=200>x<td colspan=2 width=100>y<tr><td>a<td>b<td>c<td>d</table>",
+        "0 0 800 42, 0 0 500 42, 2 2 496 38, 2 2 496 18, 2 2 328.66 18, 332.66 2 165.34 18, 2 22 496 18, 2 22 163.33 18, 167.33 22 163.33 18, 332.66 22 81.66 18, 416.31 22 81.69 18"
+    )]
+    [InlineData(
+        "<table width=500><tr><td colspan=2>x x x x x x x x x x<td>y<tr><td>a<td>b<td>c</table>",
+        "0 0 800 42, 0 0 500 42, 2 2 496 38, 2 2 496 18, 2 2 466.45 18, 470.45 2 27.55 18, 2 22 496 18, 2 22 232.22 18, 236.22 22 232.23 18, 470.45 22 27.55 18"
+    )]
+    [InlineData(
+        "<table><tr><td rowspan=2><div style=\"height:85px\"></div><td style=\"height:26px\">x<tr><td>x</table>",
+        "0 0 800 91, 0 0 26.02 91, 2 2 22.02 87, 2 2 22.02 28, 2 2 2 87, 3 3 0 85, 6 2 18.02 28, 2 32 22.02 57, 6 32 18.02 57"
+    )]
+    [InlineData(
+        "<table><tr><td rowspan=2><div style=\"height:85px\"></div><td style=\"height:26px\">x<tr><td height=10>x</table>",
+        "0 0 800 91, 0 0 26.02 91, 2 2 22.02 87, 2 2 22.02 51.73, 2 2 2 87, 3 3 0 85, 6 2 18.02 51.73, 2 55.73 22.02 33.27, 6 55.73 18.02 33.27"
+    )]
+    [InlineData(
+        "<table><tr><td rowspan=3><div style=\"height:125px\"></div><td>x<tr><td height=30>x<tr><td>x<br>x</table>",
+        "0 0 800 131, 0 0 26.02 131, 2 2 22.02 127, 2 2 22.02 31.5, 2 2 2 127, 3 3 0 125, 6 2 18.02 31.5, 2 35.5 22.02 32, 6 35.5 18.02 32, 2 69.5 22.02 59.5, 6 69.5 18.02 59.5, 23.02 83.25 0 16"
+    )]
+    [InlineData(
+        "<table><tr height=30><td rowspan=2><div style=\"height:85px\"></div><td>x<tr><td>x</table>",
+        "0 0 800 91, 0 0 26.02 91, 2 2 22.02 87, 2 2 22.02 30, 2 2 2 87, 3 3 0 85, 6 2 18.02 30, 2 34 22.02 55, 6 34 18.02 55"
+    )]
+    [InlineData(
+        "<table><tr><td rowspan=2><div style=\"height:85px\"></div><td>x<tr><td></table>",
+        "0 0 800 91, 0 0 26.02 91, 2 2 22.02 87, 2 2 22.02 76.5, 2 2 2 87, 3 3 0 85, 6 2 18.02 76.5, 2 80.5 22.02 8.5, 6 80.5 18.02 8.5"
+    )]
+    [InlineData(
+        "<table><tr><td rowspan=2><div style=\"height:85px\"></div><td>x<tr></table>",
+        "0 0 800 91, 0 0 26.02 91, 2 2 22.02 87, 2 2 22.02 85, 2 2 2 87, 3 3 0 85, 6 2 18.02 85, 2 89 22.02 0"
+    )]
+    [InlineData(
+        "<div style=\"display:table-cell;padding:9px\"><div style=\"position:absolute\">y</div></div><div style=\"display:table-cell\">x</div>",
+        "0 0 800 22, 0 0 18 22, 9 9 16.02 16, 18 0 16.02 22"
+    )]
+    [InlineData(
+        "<div style=\"display:table-cell;padding:9px\"></div><div style=\"display:table-cell\">x</div>",
+        "0 0 800 18, 0 0 18 18, 18 0 16.02 18"
+    )]
+    [InlineData(
+        "<div style=\"display:table-cell;padding:9px\"><i style=\"position:absolute\">y</i></div><div style=\"display:table-cell\">x</div>",
+        "0 0 800 22, 0 0 18 22, 9 9 16.02 16, 18 0 16.02 22"
+    )]
+    public void Spanning_cells_share_their_size_as_in_Chrome(string html, string boxes) =>
         FuzzedLayoutTests.MatchesChrome(html, boxes);
 }

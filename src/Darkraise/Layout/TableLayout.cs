@@ -17,6 +17,9 @@ internal sealed class TableCell(LayoutBox box, int row, int column, int rowSpan,
 
     internal int ColumnSpan { get; set; } = columnSpan;
 
+    // Whether the cell spans columns of which only one has a cell of its own.
+    internal bool SpansEmptyColumns { get; set; }
+
     // The baseline from the cell's border-box top; null when the cell is not baseline-aligned.
     internal float? Baseline { get; set; }
 }
@@ -297,6 +300,7 @@ internal static class TableLayout
         {
             int last = merged[cell.Column + cell.ColumnSpan - 1];
             cell.Column = merged[cell.Column];
+            cell.SpansEmptyColumns = cell.ColumnSpan > 1 && last == cell.Column;
             cell.ColumnSpan = last - cell.Column + 1;
         }
         grid.ColumnCount = count;
@@ -448,8 +452,12 @@ internal static class TableLayout
         foreach (TableCell cell in grid.Cells)
         {
             Contribution contribution = Contribute(cell.Box, context);
+            // A width of a cell that spans columns fixes none of them.
             if (cell.ColumnSpan == 1)
-                Encompass(columns[cell.Column], contribution);
+                Encompass(
+                    columns[cell.Column],
+                    cell.SpansEmptyColumns ? contribution with { Constrained = false } : contribution
+                );
             else
                 (spanning ??= []).Add((cell, contribution));
         }
@@ -942,7 +950,7 @@ internal static class TableLayout
             float content = box.ContentExtent + box.Border.Vertical + box.Padding.Vertical;
             float offset =
                 cell.Baseline is { } baseline && baselines[cell.Row] is { } rowBaseline
-                    ? rowBaseline - baseline
+                    ? (box.Children.TrueForAll(child => child.IsOutOfFlow) ? 0 : rowBaseline - baseline)
                     : Align(box) switch
                     {
                         "middle" => BoxStyles.Snap((height - content) / 2, grid.DevicePixelRatio),
@@ -991,11 +999,11 @@ internal static class TableLayout
         cell.Baseline = BaselineOf(box, context);
     }
 
-    // As in Chrome a cell without content has none, and stays at the top.
+    // As in Chrome a cell without content has none, and one with nothing but out-of-flow boxes has one but does not move to it.
     private static float? BaselineOf(LayoutBox box, LayoutContext context) =>
         Align(box) != "baseline" ? null
         : BlockLayout.FirstBaseline(box, context) is { } baseline ? baseline
-        : box.Children.Exists(child => !child.IsOutOfFlow) ? box.ContentTop + box.ContentExtent
+        : box.Children.Count > 0 ? box.ContentTop + box.ContentExtent
         : null;
 
     // Whether a percentage of the cell's height means something: Chrome asks for a height of the cell or of its table, and not
@@ -1075,10 +1083,12 @@ internal static class TableLayout
             heights[cell.Row] = Math.Max(heights[cell.Row], needed);
         }
         own = [.. heights];
+        bool[]? isFixed = null;
         foreach (TableCell cell in grid.Cells)
         {
             if (cell.RowSpan == 1)
                 continue;
+            isFixed ??= AskedHeights(grid).IsFixed;
             context.Step(cell.RowSpan);
             int end = cell.Row + cell.RowSpan;
             float have = (cell.RowSpan - 1) * grid.SpacingY;
@@ -1088,13 +1098,23 @@ internal static class TableLayout
             if (excess <= 0)
                 continue;
             float total = have - (cell.RowSpan - 1) * grid.SpacingY;
+            float free = 0;
+            for (int r = cell.Row; r < end; r++)
+                if (!isFixed[r])
+                    free += heights[r];
+            // Rows with a height of their own keep it while there are others to grow.
+            bool keepsFixed = free > 0;
+            if (keepsFixed)
+                total = free;
             // The last row with a height takes the rest, so that rounding gives an empty row none.
             int last = end - 1;
-            while (total > 0 && heights[last] == 0)
+            while (total > 0 && (heights[last] == 0 || keepsFixed && isFixed[last]))
                 last--;
             float given = 0;
             for (int r = cell.Row; r < last && total > 0; r++)
             {
+                if (keepsFixed && isFixed[r])
+                    continue;
                 float share = Share(excess, heights[r], total, grid.DevicePixelRatio);
                 heights[r] += share;
                 given += share;
