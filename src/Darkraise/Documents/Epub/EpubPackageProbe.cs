@@ -172,7 +172,7 @@ public sealed class EpubPackageProbe
             }
 
             using var source = entry.Open();
-            using var content = new MemoryStream((int)entry.Length);
+            using var content = new MemoryStream();
             CopyBounded(source, content, _options.MaximumCoverEntryUncompressedBytes, cancellationToken);
             var mediaType = opf.Manifest.Items.FirstOrDefault(item => item.Href == href)?.MediaType;
             return new EpubCoverImage(href, mediaType, content.ToArray());
@@ -285,7 +285,7 @@ public sealed class EpubPackageProbe
             return new WrapperInspection();
         }
 
-        if (entries.Count != _options.MaximumWrapperEntryCount)
+        if (entries.Count > _options.MaximumWrapperEntryCount)
         {
             return new WrapperInspection(
                 null,
@@ -311,7 +311,7 @@ public sealed class EpubPackageProbe
             throw new InvalidDataException("The wrapper EPUB entry exceeds the configured size limit.");
         }
 
-        var destination = new MemoryStream((int)entry.Length);
+        var destination = new MemoryStream();
         try
         {
             using var source = entry.Open();
@@ -334,7 +334,7 @@ public sealed class EpubPackageProbe
         }
 
         using var source = entry.Open();
-        using var bounded = new MemoryStream((int)entry.Length);
+        using var bounded = new MemoryStream();
         CopyBounded(source, bounded, _options.MaximumXmlDocumentBytes, cancellationToken);
         bounded.Position = 0;
 
@@ -350,8 +350,15 @@ public sealed class EpubPackageProbe
         return XDocument.Load(reader, LoadOptions.None);
     }
 
-    private static void CopyBounded(Stream source, Stream destination, long maximumBytes, CancellationToken cancellationToken)
+    // What an archive declares need not be right, so no memory is taken for it beforehand.
+    private static void CopyBounded(
+        Stream source,
+        MemoryStream destination,
+        long maximumBytes,
+        CancellationToken cancellationToken
+    )
     {
+        maximumBytes = Math.Min(maximumBytes, Array.MaxLength);
         var buffer = new byte[81920];
         long copied = 0;
         while (true)
