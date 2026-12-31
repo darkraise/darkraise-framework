@@ -97,6 +97,8 @@ public sealed partial class StyleEngine : IDisposable
         "cursor",
     ];
 
+    private static readonly HashSet<string> SvgPaintNames = new(SvgPaintAttributes, StringComparer.OrdinalIgnoreCase);
+
     // The style attribute and the presentational hints, which are the element's own style alone.
     private static readonly HashSet<string> HintAttributes = new(
         [.. SvgPaintAttributes, "style", "hidden", "width", "height", "align", "clear"],
@@ -135,6 +137,10 @@ public sealed partial class StyleEngine : IDisposable
     private readonly Dictionary<ShareKey, ComputedStyle> _shared = [];
     private readonly HashSet<HtmlElement> _dirty = new(ReferenceEqualityComparer.Instance);
     private readonly List<CascadeRule> _candidates = [];
+    private readonly List<CascadeRule> _matched = [];
+
+    // The names around the element whose rules are matched, while a restyle knows them.
+    private AncestorNames? _around;
     private readonly Dictionary<(ComputedStyle Before, ComputedStyle After), StyleImpact?> _compared = [];
     private readonly CssIssueLog _issues = new();
     private readonly VarBudget _varBudget = new();
@@ -276,6 +282,7 @@ public sealed partial class StyleEngine : IDisposable
     internal void Interrupted()
     {
         Context.Siblings!.Clear();
+        _around = null;
         // What the styles it did replace were is gone: whether they passed on something new is not known any more.
         _forced.UnionWith(_dirty);
         _pending = StyleImpact.Layout;
@@ -828,11 +835,11 @@ public sealed partial class StyleEngine : IDisposable
     private void StyleTree(HtmlElement root, Dictionary<HtmlElement, ElementStyle> styles)
     {
         HashSet<HtmlElement>? around = _allDirty ? null : AroundChanged();
-        var stack = new Stack<(HtmlElement Element, ComputedStyle? Parent, Descent Descent, bool IsShown)>();
-        stack.Push((root, null, _allDirty ? Descent.All : Descent.None, true));
+        var stack = new Stack<(HtmlElement Element, ComputedStyle? Parent, Descent Descent, bool IsShown, AncestorNames Names)>();
+        stack.Push((root, null, _allDirty ? Descent.All : Descent.None, true, default));
         while (stack.Count > 0)
         {
-            (HtmlElement element, ComputedStyle? parent, Descent descent, bool isShown) = stack.Pop();
+            (HtmlElement element, ComputedStyle? parent, Descent descent, bool isShown, AncestorNames names) = stack.Pop();
             Context.Meter?.Step(1);
             if (_forced.Contains(element))
                 descent = Descent.All;
@@ -842,7 +849,9 @@ public sealed partial class StyleEngine : IDisposable
                 bool isRoot = parent is null;
                 _styles.TryGetValue(element, out ElementStyle? old);
                 ElementStyle? shown = _motion is null ? null : ShownBefore(element, old);
+                _around = names;
                 style = ComputeElement(element, parent, isRoot, out CascadeInput input);
+                _around = null;
                 if (_motion is not null)
                 {
                     if (!isShown)
@@ -868,9 +877,8 @@ public sealed partial class StyleEngine : IDisposable
                 if (isRoot)
                     _rootFontSize = style.FontSize;
                 // What asks for a container may be anywhere inside it.
-                if (_containers.ContainsKey(element) && !ReferenceEquals(old?.Style, style) || ContainerState.IsContainer(style))
+                if (!KeepContainer(element, style) || descent == Descent.Children && _containers.ContainsKey(element))
                     descent = Descent.All;
-                KeepContainer(element, style);
                 var data = new ElementStyle(style) { IsShown = isShown };
                 if (old is null)
                     _pending = StyleImpact.Layout;
@@ -907,8 +915,9 @@ public sealed partial class StyleEngine : IDisposable
             HtmlElement? last = null;
             for (HtmlElement? child = element.FirstElementChild; child is not null; child = child.NextElementSibling)
                 last = child;
+            AncestorNames inside = last is null ? default : names.With(element);
             for (HtmlElement? child = last; child is not null; child = child.PreviousElementSibling)
-                stack.Push((child, style, descent, isShown));
+                stack.Push((child, style, descent, isShown, inside));
         }
     }
 
@@ -999,12 +1008,17 @@ public sealed partial class StyleEngine : IDisposable
 
     private CascadeRule[] Match(HtmlElement element, List<CascadeRule> candidates, HtmlElement? container, ComputedStyle? around)
     {
-        var matched = new List<CascadeRule>();
+        List<CascadeRule> matched = _matched;
+        matched.Clear();
         SelectorMatcher.Enter();
         try
         {
             foreach (CascadeRule rule in candidates)
-                if (SelectorMatcher.Matches(rule.Selector, element, Context) && HoldsIn(rule, container, around))
+                if (
+                    _around?.MayHold(rule.Around) != false
+                    && SelectorMatcher.Matches(rule.Selector, element, Context)
+                    && HoldsIn(rule, container, around)
+                )
                 {
                     Context.Meter?.Step(1 + rule.Block.ValueCount);
                     matched.Add(rule);
@@ -1242,6 +1256,11 @@ public sealed partial class StyleEngine : IDisposable
     // A value that could close its declaration or block is dropped, so an attribute sets its own property only.
     private string SvgPaintHints(HtmlElement element)
     {
+        bool isSet = false;
+        for (int i = 0; i < element.AttributeCount && !isSet; i++)
+            isSet = SvgPaintNames.Contains(element.AttributeAt(i).Name);
+        if (!isSet)
+            return "";
         string css = "";
         foreach (string attribute in SvgPaintAttributes)
             if (ReadAttribute(element, attribute) is { } value && value.AsSpan().IndexOfAny(";{}!\\") < 0)

@@ -77,6 +77,9 @@ internal sealed class CascadeRule(
 {
     internal ComplexSelector Selector { get; } = selector;
 
+    // What the elements around the one it matches have to be called.
+    internal byte[] Around { get; } = AncestorNames.AskedBy(selector);
+
     internal CssSpecificity Specificity { get; } = selector.Specificity;
 
     // Position in the cascade: sheets in order, rules in tree order.
@@ -203,9 +206,9 @@ internal sealed class RuleIndex
     // The rules that may match the element, in no particular order.
     internal void Collect(HtmlElement element, List<CascadeRule> into)
     {
-        if (element.GetAttributeValue("id") is { Length: > 0 } id && _byId.TryGetValue(id, out List<CascadeRule>? byId))
+        if (element.IdText is { Length: > 0 } id && _byId.TryGetValue(id, out List<CascadeRule>? byId))
             into.AddRange(byId);
-        if (element.GetAttributeValue("class") is { Length: > 0 } classes)
+        if (element.ClassText is { Length: > 0 } classes)
             AddClasses(classes, into);
         if (_byType.TryGetValue(element.LocalName, out List<CascadeRule>? byType))
             into.AddRange(byType);

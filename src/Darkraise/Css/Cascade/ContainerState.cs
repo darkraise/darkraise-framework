@@ -26,7 +26,20 @@ internal sealed class ContainerState
         _names = (style.Get(ContainerName) as CssValueList)?.Items ?? [];
     }
 
-    internal ComputedStyle Style { get; }
+    internal ComputedStyle Style { get; private set; }
+
+    // Takes a new style of the element where that is the same container; false where it is another.
+    internal bool Take(ComputedStyle style, ContainerState? outer)
+    {
+        if (
+            !ReferenceEquals(outer, Outer)
+            || !StyleDifference.Same(Style.Get(ContainerType), style.Get(ContainerType), meter: null)
+            || !StyleDifference.Same(Style.Get(ContainerName), style.Get(ContainerName), meter: null)
+        )
+            return false;
+        Style = style;
+        return true;
+    }
 
     // The nearest one around it.
     internal ContainerState? Outer { get; }

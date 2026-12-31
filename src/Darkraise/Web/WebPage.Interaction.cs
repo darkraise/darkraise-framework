@@ -558,7 +558,9 @@ public sealed partial class WebPage
     // After a new layout: the page's and each scroll container's offsets as they were, clamped to the new sizes.
     private void RestoreScrolling()
     {
-        _layout!.ScrollTo(null, _scrollX, _scrollY);
+        if (_scrollX == 0 && _scrollY == 0 && _scrolled.Count == 0)
+            return;
+        _layout!.MoveTo(null, _scrollX, _scrollY);
         (_scrollX, _scrollY) = (_layout.ScrollX, _layout.ScrollY);
         foreach ((HtmlElement element, (float x, float y)) in _scrolled.ToList())
         {
@@ -568,8 +570,9 @@ public sealed partial class WebPage
                     _scrolled.Remove(element);
                 continue;
             }
-            _layout.ScrollTo(element, x, y);
+            _layout.MoveTo(element, x, y);
         }
+        _layout.Moved();
     }
 
     private void ResetInteraction(Load load)

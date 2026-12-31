@@ -176,13 +176,9 @@ internal sealed class SubjectIndex<T>
             foreach ((string type, List<(SimpleSelector[], T)> list) in _byType)
                 if (name.EndsWith(type, StringComparison.OrdinalIgnoreCase))
                     Collect(list, element, context, into);
-        if (
-            _byId.Count > 0
-            && element.GetAttributeValue("id") is { } id
-            && _byId.TryGetValue(id, out List<(SimpleSelector[], T)>? byId)
-        )
+        if (_byId.Count > 0 && element.IdText is { } id && _byId.TryGetValue(id, out List<(SimpleSelector[], T)>? byId))
             Collect(byId, element, context, into);
-        if (_byClass.Count == 0 || element.GetAttributeValue("class") is not { } classes)
+        if (_byClass.Count == 0 || element.ClassText is not { } classes)
             return;
         Dictionary<string, List<(SimpleSelector[], T)>>.AlternateLookup<ReadOnlySpan<char>> lookup = _byClass.GetAlternateLookup<
             ReadOnlySpan<char>

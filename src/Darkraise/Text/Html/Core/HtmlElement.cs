@@ -11,6 +11,10 @@ public class HtmlElement : HtmlNode
     // In the order they were added, whichever were removed since.
     private readonly OrderedDictionary<string, HtmlAttribute> _attributes = new(StringComparer.OrdinalIgnoreCase);
 
+    // The two attributes that selectors ask every element for.
+    private HtmlAttribute? _id;
+    private HtmlAttribute? _class;
+
     private HtmlDocumentFragment? _templateContent;
 
     /// <summary>
@@ -188,6 +192,7 @@ public class HtmlElement : HtmlNode
             Observer?.Changing(this);
             var attr = new HtmlAttribute(name, value) { OwnerElement = this };
             _attributes[name] = attr;
+            Keep(name, attr);
             Observer?.AttributeChanged(this, attr.Name, null);
         }
     }
@@ -216,7 +221,26 @@ public class HtmlElement : HtmlNode
             Observer?.Changing(this);
             attr.OwnerElement = null;
             _attributes.Remove(name);
+            Keep(name, null);
             Observer?.AttributeChanged(this, attr.Name, attr.Value);
+        }
+    }
+
+    /// <summary>The value of the <c>id</c> attribute, or null without one.</summary>
+    internal string? IdText => _id?.Value;
+
+    /// <summary>The value of the <c>class</c> attribute, or null without one.</summary>
+    internal string? ClassText => _class?.Value;
+
+    private void Keep(string name, HtmlAttribute? attribute)
+    {
+        if (name.Equals("id", StringComparison.OrdinalIgnoreCase))
+        {
+            _id = attribute;
+        }
+        else if (name.Equals("class", StringComparison.OrdinalIgnoreCase))
+        {
+            _class = attribute;
         }
     }
 

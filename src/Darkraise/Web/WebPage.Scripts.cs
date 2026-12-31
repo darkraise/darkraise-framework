@@ -760,21 +760,25 @@ public sealed partial class WebPage
         {
             if (!IsShown)
                 return null;
-            LayOutContainers();
-            if (pseudo is null && !Styles.IsDirty)
-                return Styles.StyleOf(element);
             ComputedStyle? style = null;
-            _page.Bounded(_load, Now, () => style = Styles.GetComputedStyle(element, pseudo));
-            _page.ReadSheets(_load);
-            // They may be the first ones.
-            if (LayOutContainers())
+            if (pseudo is null && !Styles.IsDirty)
+                style = Styles.StyleOf(element);
+            else
+            {
+                _page.Bounded(_load, Now, () => style = Styles.GetComputedStyle(element, pseudo));
+                _page.ReadSheets(_load);
+            }
+            if (LayOutContainers(element, pseudo is not null))
                 _page.Bounded(_load, Now, () => style = Styles.GetComputedStyle(element, pseudo));
             return style;
         }
 
         // A style that asks for the size of a container is there once the page is laid out.
-        private bool LayOutContainers() =>
-            Styles.HasContainers && _page._layoutStopped is null && _page.IsLayoutStale(_load) && Layout() is not null;
+        private bool LayOutContainers(HtmlElement element, bool isPseudo) =>
+            _page._layoutStopped is null
+            && _page.IsLayoutStale(_load)
+            && Styles.FollowsContainer(element, isPseudo)
+            && Layout() is not null;
 
         public WebImageStore Images => _load.Images;
 

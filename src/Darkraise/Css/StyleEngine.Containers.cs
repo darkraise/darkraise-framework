@@ -30,6 +30,17 @@ public sealed partial class StyleEngine
     // Whether the styles can depend on a layout.
     internal bool HasContainers => _containers.Count > 0;
 
+    // Whether the style of an element, or that of a pseudo-element of it, does.
+    internal bool FollowsContainer(HtmlElement element, bool isPseudo)
+    {
+        if (_containers.Count == 0 || _rules is not { } rules || rules.ContainerConditions.Count == 0 && !_unitUse.IsUsed)
+            return false;
+        for (HtmlElement? e = isPseudo ? element : element.ParentElement; e is not null; e = e.ParentElement)
+            if (_containers.ContainsKey(e))
+                return true;
+        return false;
+    }
+
     internal IReadOnlyCollection<HtmlElement> Containers => _containers.Keys;
 
     private ContainerState? ContainerAt(HtmlElement? element)
@@ -55,18 +66,23 @@ public sealed partial class StyleEngine
     private bool HoldsIn(CascadeRule rule, HtmlElement? from, ComputedStyle? around) =>
         rule.Container is not { } query || query.Matches(ContainerAt(from), around, Context.Meter);
 
-    private void KeepContainer(HtmlElement element, ComputedStyle style)
+    // Whether the element is a container as it was, which those inside it know already.
+    private bool KeepContainer(HtmlElement element, ComputedStyle style)
     {
+        bool isKnown = _containers.TryGetValue(element, out ContainerState? known);
         if (!ContainerState.IsContainer(style))
         {
             ForgetContainer(element);
-            return;
+            return !isKnown;
         }
-        ContainerSize size = _containers.TryGetValue(element, out ContainerState? known) ? known.Size : default;
         _nearest = default;
-        _containers[element] = new ContainerState(style, ContainerAt(element.ParentElement)) { Size = size };
+        ContainerState? outer = ContainerAt(element.ParentElement);
         _nearest = default;
+        if (known?.Take(style, outer) == true)
+            return true;
+        _containers[element] = new ContainerState(style, outer) { Size = known?.Size ?? default };
         _containerSizes++;
+        return false;
     }
 
     private void ForgetContainer(HtmlElement element)

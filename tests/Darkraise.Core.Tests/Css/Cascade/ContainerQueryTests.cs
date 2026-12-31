@@ -333,7 +333,7 @@ public sealed class ContainerQueryTests
         );
         page.Document.GetElementById("a")!.SetAttribute("style", "width: 250px");
         page.LayOut();
-        Assert.Equal(3, page.Styles.RestyledCount);
+        Assert.Equal(1, page.Styles.RestyledCount);
         StyleVersions before = page.Styles.Versions;
         page.Document.GetElementById("b")!.SetAttribute("style", "width: 350px");
         page.LayOut();
