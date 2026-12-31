@@ -744,6 +744,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   ends the reading of the stream it gives.
 - `GraphicsLimits.MaxMeshPixels` bounds what the triangles of a `MeshPaint` may cover in one drawing: 2^32 pixels unless set.
 - `LayerEffect.MaxLengthPx` (1,000): the largest size, distance or stroke width of a layer effect. `FormatCaps.AlphaChannels` (1,000): the most alpha channels a document file may declare.
+- `EpubPackage.OpenItem`, `ReadItem` and `ReadText` take an `EpubPackageItem`. Give them the item and not its
+  `AbsolutePath`: that is the name in the archive, while the methods that take a path want it as it is written in a URL, so
+  in a book with both `a%20b.css` and `a b.css` the path of the first gave the text of the second.
+- `DocumentLimits.MaxGroupDepth` (30): how many groups of a document may lie in one another.
 
 ### Changed
 
@@ -1625,10 +1629,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - An EPUB with files whose names differ only in being escaped, such as `a b.css` and `a%20b.css`, is read; it was refused as having one file twice.
 - The package document and the NCX of an EPUB are read in the encoding they really have, as its pages are: also in Windows-1251, or in UTF-8 where they say `us-ascii`.
 - Media: `MediaPacket.Duration` of a picture in an MP4 file is how long it is until the next one is shown. It was how long it is until the next one is decoded, which differs when H.264 or HEVC pictures come out of order at an uneven rate. In files in fragments it is the shorter of the two.
-- Audio tags: `AudioTagInfo.Duration` of Ogg files that stand behind each other in one file is the length of all of them, as `MediaReader.Duration` tells it. It was that of the last one, or none.
+- Audio tags: `AudioTagInfo.Duration` of Ogg files that stand behind each other in one file is the length of all of them, as `MediaReader.Duration` tells it. It was that of the last one, or none. It is null where only reading the whole file tells it: for such a file, or one without a page of its sound in the last MiB, that is longer than `AudioTagOptions.MaxTagBytes` (256 MiB by default). The tags are read and written as before.
 - Audio: `AudioClip.Read` throws `ArgumentOutOfRangeException` for a negative `maxFrames`. It was an `AudioLimitExceededException`, or an `OverflowException` when the stream does not tell its length.
 - Media: a transport stream with MP3 below 32 kHz announces it as MPEG-2 sound (stream type 4), as the standard asks. It was announced as MPEG-1 sound.
 - `AddLayerCommand` and `SetLayerPropertiesCommand` throw `ArgumentOutOfRangeException` for an opacity outside 0 to 1, `AddLayerCommand` also for effects out of range, and `DocumentManager.CreateAsync` for a resolution that is not a positive number. Such a document could not be saved.
+- A layer effect works only on the pixels that the drawn tile reads, a row at a time, and with the same result to the last bit: a tile with a glow of 400 pixels takes a tenth of a second instead of half a minute. The tiles drawn in parallel share a memory budget of 256 MB for their effects, so tiles with very large effects wait for each other.
+- `LayerCompositor.CompositeRootTile` and `CompositeRootTileBelow` take a `CancellationToken`, and `Compositor.CompositeTile` obeys its own inside a tile, also at level 0: a cancelled call throws `OperationCanceledException` between two layers or inside a layer's effects.
+- `RecoveryManager.DiscardAsync` succeeds when the candidate is already gone, for example because the document recovered from it was saved. It threw `InvalidOperationException` ("No recovery candidate found").
+- A command of the image engine fails with a `DocumentLimitException` where its document could not be saved or its file not
+  be opened again: an id that is in use, a layer name over 512 characters, an unknown blend mode, adjustment parameters, a
+  stroke or a transform out of range, a guide that is nowhere, too many gradient stops, a text over its cap, a layer over the
+  largest size, or groups nested more than 30 deep. Such a command succeeded, and the save after it failed. This holds for a
+  command of your own too, because `CommandContext.With` checks what changes; a preview is not checked.
+- `AssignProfileCommand` and `ConvertToProfileCommand` refuse a profile over 16 MiB, and the slice commands bounds that reach
+  past the largest coordinate; a saved document could not hold them.
+- `CommandContext.NewLayerId` passes over ids that the document's layers have already.
+- A copy of a layer keeps to 512 characters: the end of a long name is cut before " copy".
+- Media: `MediaWriter` leaves out sound packets of which nothing is heard, as an Ogg or a Matroska file can tell of its last ones, in MP4 files and, unless they are Opus, in transport streams, because these cannot tell it. `StreamPackager` leaves them out too.
+- Media: whether a fragment of an MP4 file has reached `FragmentDuration` is measured to the time when the next key picture is decoded, no longer with how long the last picture is shown. At an uneven rate that can move the start of a fragment.
 
 ### Removed
 
@@ -2190,8 +2208,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Media: an Ogg file whose first page of sound is damaged keeps its times and its length. It was taken for a recording of a running stream, and the time of the damaged page was lost.
 - Media: the first Vorbis packet behind a seek in a Matroska file no longer has a duration that comes from the packet read before the seek. It is 0, as at the start of a file.
 - Media and audio: damaged Opus in transport streams, damaged headers of Vorbis, padding of Opus packets over 2 GB as they tell it, and Vorbis sound with heights that no floor has no longer end in `ArgumentOutOfRangeException`, `IndexOutOfRangeException` or `OverflowException`.
-- `MetadataEdit.RemoveGps` also drops a second EXIF or XMP block of a JPEG, PNG, WebP or JPEG XL file, which is not read and could keep the position.
+- `MetadataEdit.RemoveGps` also drops a second EXIF or XMP block of a JPEG, PNG, GIF, WebP or JPEG XL file, which is not read and could keep the position.
 - The Move tool no longer picks a layer that is clipped to a hidden one, and the editor offers Merge Down only where the command takes it.
+- `RevealAllCommand` no longer adds an empty column or row for a scaled shape, text or placed picture that ends at the canvas edge, and no longer enlarges the canvas for a shape without fill and stroke.
+- Rotating the canvas or a layer by an arbitrary angle of 90, 180 or 270 degrees no longer adds an empty column or row: 200 x 100 pixels turned by 180 degrees became 200 x 102.
+- The reduced levels of an opaque 16-bit document are built without the division for each colour that weighing by alpha needs.
+- A feather radius too small to change anything (below 0.2 pixels) leaves the selection as it is; one near 0 emptied it.
+- Saving over an existing file works again where the file system refuses to change a file's mode, such as some mounted shares:
+  `.dfp`, exports, presets, books, Office and audio files. The save failed, for a `.dfp` with "Destination is read-only".
+- A `.dfp` whose layers lie in up to 30 groups is saved whatever the innermost layer holds. A rich layer deep in groups, or
+  any layer in 30, ended the save in a `JsonException`. A build before this one refuses such a file.
+- A `.dfp` with half a character (a lone surrogate escape) in a field this version does not know opened and could not be
+  saved again. It becomes U+FFFD when the file is read; in a field this version knows, it no longer keeps the file from opening.
+- Audio tags: `AudioTagFile.Read`, `Write` and `Save` of a long Ogg file, such as a radio recording of several files behind each other, no longer read all of its sound without a limit.
+- Media: a copy of an Ogg file whose last page ends more than one packet early ends where the source does, in every container and in a streaming package. The packets that are not heard were played, and copies to Ogg and MP4 also played the part that is cut off the packet before them.
+- Media: the samples of a fragment or of a segment of a streaming package add up to the start of the next one, also when pictures come out of order at an uneven rate.
 
 ### Darkraise.Win32UI — 1.0 polish
 
