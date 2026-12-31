@@ -12,7 +12,11 @@ public static partial class DocumentLimits // FR-DOC-16 (D20)
     public const long MaxTotalPixels = 200_000_000;
     public const int MaxLayers = 1_000;
 
-    // What a saved document is refused for as well, so that it cannot come into being.
+    /// <summary>How many groups may lie in one another.</summary>
+    public const int MaxGroupDepth = 30;
+
+    // The ranges a caller is told of by an argument exception. CommandContext.With holds every change against all rules of a
+    // saved document.
     internal static void ValidateLayer(LayerNode layer)
     {
         ValidateOpacity(layer.Common);

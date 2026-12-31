@@ -119,7 +119,7 @@ internal sealed class DfpWriter
         {
             WriteStored(zip, "mimetype", "application/x-darkfoto"u8);
             using (var entry = new CappedStream(zip.CreateEntry("manifest.json", CompressionLevel.Optimal).Open(), _manifestCap))
-                JsonSerializer.Serialize(entry, manifest, DfpJsonContext.Default.DfpManifest);
+                WriteManifest(entry, manifest);
             WriteStored(zip, "preview.png", preview);
             WriteProfilesAndMetadata(zip, manifest, revision.Metadata);
 
@@ -148,6 +148,19 @@ internal sealed class DfpWriter
         catch (Exception ex) when (ex is MalformedFileException || DfpReader.IsManifestDataError(ex))
         {
             throw Unreadable(ex.Message);
+        }
+    }
+
+    // What a newer version wrote is kept unread, and moving its group may have nested it too deep.
+    private static void WriteManifest(Stream output, DfpManifest manifest)
+    {
+        try
+        {
+            JsonSerializer.Serialize(output, manifest, DfpJsonContext.Default.DfpManifest);
+        }
+        catch (JsonException ex)
+        {
+            throw Unreadable(ex.InnerException?.Message ?? ex.Message);
         }
     }
 

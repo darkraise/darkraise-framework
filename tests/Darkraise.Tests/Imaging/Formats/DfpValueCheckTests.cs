@@ -240,6 +240,106 @@ public sealed class DfpValueCheckTests
             }
         );
 
+    // Half a character, as an escape of its own, is JSON that no writer makes.
+    [Fact]
+    public async Task AnUnknownFieldWithHalfACharacter_IsKeptWithoutIt()
+    {
+        string path = NewPath();
+        try
+        {
+            await using var engine = NewEngine();
+            var doc = await engine.Documents.CreateAsync(
+                new SizeI(16, 16),
+                72,
+                ColorDepth.Bpc8,
+                ColorProfileId.SRgb,
+                BackgroundFill.White,
+                Ct
+            );
+            await engine.Documents.SaveAsync(doc, path, ct: Ct);
+            DfpManifestCapTests.MutateManifest(
+                path,
+                m =>
+                {
+                    m["future"] = "HIGH-LOW-HIGHLOW-SLASH";
+                    Layer(m)["futureLayer"] = new JsonObject { ["HIGH"] = "HIGHHIGHLOW" };
+                    Layer(m)["name"] = "LOW";
+                    AddNode(m, """{"kind":"hologram","id":77,"text":["LOW"]}""");
+                    m["develop"] = JsonNode.Parse("""{"source":{"kind":"later","path":"HIGH"},"parameters":{"a":"LOW"}}""");
+                },
+                json =>
+                    json.Replace("SLASH", @"\\ud800", StringComparison.Ordinal)
+                        .Replace("HIGH", @"\ud83d", StringComparison.Ordinal)
+                        .Replace("LOW", @"\uDE00", StringComparison.Ordinal)
+            );
+
+            OpenResult opened = await engine.Documents.OpenAsync(path, ct: Ct);
+
+            Assert.Equal("\uFFFD", Assert.Single(opened.Document.CurrentRevision.Root.Children).Name);
+            JsonNode saved = await SavedManifest(engine, opened.Document);
+            Assert.Equal("\uFFFD-\uFFFD-\U0001F600-\\ud800", (string)saved["future"]!);
+            Assert.Equal("\uFFFD\U0001F600", (string)Layer(saved)["futureLayer"]!["\uFFFD"]!);
+            Assert.Equal("\uFFFD", (string)saved["root"]!["children"]![1]!["text"]![0]!);
+            Assert.Equal("\uFFFD", (string)saved["develop"]!["source"]!["path"]!);
+            Assert.Equal("\uFFFD", (string)saved["develop"]!["parameters"]!["a"]!);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    private static JsonObject NestedGroups(int count)
+    {
+        JsonObject? inner = null;
+        for (int i = 0; i < count; i++)
+        {
+            inner = new JsonObject
+            {
+                ["kind"] = "group",
+                ["id"] = 100 + i,
+                ["children"] = inner is null ? new JsonArray() : new JsonArray(inner),
+            };
+        }
+        return inner!;
+    }
+
+    [Fact]
+    public Task GroupsNestedTooDeep_AreRefused() =>
+        AssertRefused(m => m["root"]!["children"]!.AsArray().Add(NestedGroups(DocumentLimits.MaxGroupDepth + 1)));
+
+    [Fact]
+    public Task GroupsNestedToTheLimit_AreSavedAgain() =>
+        OpenChanged(
+            m => m["root"]!["children"]!.AsArray().Add(NestedGroups(DocumentLimits.MaxGroupDepth)),
+            async (engine, opened) => Assert.NotNull(await SavedManifest(engine, opened.Document))
+        );
+
+    // What an unknown layer holds is not looked into, so only the save can tell that its group lies too deep for it now.
+    [Fact]
+    public Task AnUnknownLayerNestedTooDeep_RefusesTheSaveByName() =>
+        OpenChanged(
+            m =>
+            {
+                JsonNode deep = new JsonArray();
+                for (int i = 1; i < DfpJson.MaxDepth - 7; i++)
+                    deep = new JsonArray(deep);
+                JsonObject group = NestedGroups(1);
+                group["children"]!.AsArray().Add(new JsonObject { ["kind"] = "hologram", ["deep"] = deep });
+                m["root"]!["children"]!.AsArray().Add(group);
+            },
+            async (engine, opened) =>
+            {
+                Assert.NotNull(await SavedManifest(engine, opened.Document));
+                CommandResult grouped = await opened.Document.ExecuteAsync(new GroupLayersCommand([new LayerId(100)]), null, Ct);
+                Assert.True(grouped.Succeeded, grouped.Failure?.Message);
+                grouped = await opened.Document.ExecuteAsync(new GroupLayersCommand([new LayerId(100)]), null, Ct);
+                Assert.True(grouped.Succeeded, grouped.Failure?.Message);
+
+                await Assert.ThrowsAsync<SaveRefusedException>(() => SavedManifest(engine, opened.Document));
+            }
+        );
+
     private static async Task<JsonNode> SavedManifest(EngineRuntime engine, Document document)
     {
         string path = NewPath();
@@ -249,7 +349,7 @@ public sealed class DfpValueCheckTests
             await using var file = File.OpenRead(path);
             using var zip = new ZipArchive(file, ZipArchiveMode.Read);
             await using var entry = await zip.GetEntry("manifest.json")!.OpenAsync(Ct);
-            return JsonNode.Parse(entry)!;
+            return JsonNode.Parse(entry, documentOptions: new JsonDocumentOptions { MaxDepth = 256 })!;
         }
         finally
         {

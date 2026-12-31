@@ -644,7 +644,8 @@ public sealed partial class Document : IDisposable
                 _runtime.Color,
                 _runtime.Text,
                 null,
-                ct
+                ct,
+                unknownNodes: UnknownNodes
             );
             var next = command.Apply(ctx);
             // A command answering its own input holds no reference of its own to hand over; take one.
@@ -704,7 +705,8 @@ public sealed partial class Document : IDisposable
                 _runtime.Color,
                 _runtime.Text,
                 progress,
-                ct
+                ct,
+                unknownNodes: UnknownNodes
             );
             var tcs = new TaskCompletionSource<CommandResult>(TaskCreationOptions.RunContinuationsAsynchronously);
             // Discrete commands run on the Refine lane so they never jump ahead of interactive dab

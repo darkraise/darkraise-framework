@@ -31,7 +31,7 @@ namespace Darkraise.Imaging.Formats.Dfp;
 // Registration dedupes by reference, so a surface shared across layers gets one stable id and its tiles are
 // recorded exactly once. Two serializations of the same revision therefore assign identical ids and emit
 // byte-identical manifests.
-internal sealed class DfpDocumentSerializer : IDocumentSerializer
+internal sealed partial class DfpDocumentSerializer : IDocumentSerializer
 {
     // A placed/linked layer whose content carries no source pixels records this sentinel instead of a
     // surface id; the read side rebuilds it as an empty carrier.
@@ -90,7 +90,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
 
         var guides = ImmutableArray.CreateBuilder<DfpGuideDto>(revision.Guides.Length);
         foreach (var g in revision.Guides)
-            guides.Add(new DfpGuideDto(g.Id.Value, g.Orientation.ToString(), g.Position));
+            guides.Add(MapGuide(g));
 
         DfpSliceDto[]? slices = revision.Slices.IsEmpty
             ? null
@@ -447,7 +447,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
                     member.WriteTo(writer);
             writer.WriteEndObject();
         }
-        using var doc = JsonDocument.Parse(buffer.WrittenMemory);
+        using var doc = JsonDocument.Parse(buffer.WrittenMemory, new JsonDocumentOptions { MaxDepth = DfpJson.MaxDepth });
         return doc.RootElement.Clone();
     }
 
@@ -760,80 +760,6 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
         );
     }
 
-    // Refuses with the reader's own exceptions what a reader refuses in a manifest, so that a writer can ask before it
-    // replaces a file with one that does not open.
-    internal static void CheckReadable(DfpManifest manifest)
-    {
-        DocumentLimits.CheckDimensions(manifest.Canvas.Width, manifest.Canvas.Height);
-        foreach (DfpSurfaceDto surface in manifest.Surfaces)
-            DocumentLimits.CheckDimensions(surface.Width, surface.Height);
-        DocumentLimits.CheckLayerCount(DfpReader.CountNodes(manifest.Root));
-        CheckDocument(manifest);
-        CheckNode(manifest.Root);
-    }
-
-    private static void CheckNode(DfpNodeDto node)
-    {
-        if (node is DfpUnknownDto unknown)
-        {
-            ManifestCaps.CheckUnknownParamBytes(unknown.Raw);
-            return;
-        }
-        ReadCommon(node, mask: null);
-        switch (node)
-        {
-            case DfpGroupDto group:
-                foreach (DfpNodeDto child in group.Children)
-                    CheckNode(child);
-                break;
-            case DfpAdjustmentDto adjustment:
-                ReadAdjustment(adjustment);
-                break;
-            case DfpLiveFilterDto filter:
-                ManifestCaps.CheckUnknownParamBytes(filter.Parameters);
-                break;
-            case DfpFillDto fill:
-                ReadFill(fill.Content, fill.Name, static _ => { });
-                break;
-            case DfpTextDto text:
-                ReadText(text.Content);
-                break;
-            case DfpShapeDto shape:
-                ReadShape(shape.Content);
-                break;
-        }
-    }
-
-    // What holds for the document as a whole, before anything is built from it.
-    private static void CheckDocument(DfpManifest manifest)
-    {
-        if (manifest.Root is not DfpGroupDto)
-            throw new MalformedFileException("The .dfp manifest's root is not a group.");
-        if (!double.IsFinite(manifest.Canvas.Ppi) || manifest.Canvas.Ppi <= 0)
-            throw new MalformedFileException($"The canvas declares {manifest.Canvas.Ppi} pixels per inch.");
-        ManifestCaps.CheckAlphaChannels(manifest.AlphaChannels.Length);
-        foreach (DfpGuideDto guide in manifest.Guides)
-        {
-            if (!double.IsFinite(guide.Position))
-                throw new MalformedFileException($"Guide {guide.Id} has no finite position.");
-        }
-        CheckLayerIds(manifest.Root, []);
-    }
-
-    // An edit finds its layer by the id and replaces every node that has it, so two layers with one id become one.
-    private static void CheckLayerIds(DfpNodeDto node, HashSet<uint> seen)
-    {
-        if (node is DfpUnknownDto)
-            return;
-        if (!seen.Add(node.Id))
-            throw new MalformedFileException($"Two layers have the id {node.Id}.");
-        if (node is DfpGroupDto group)
-        {
-            foreach (DfpNodeDto child in group.Children)
-                CheckLayerIds(child, seen);
-        }
-    }
-
     // Enum.Parse alone takes any number, also one no member has.
     private static T ParseEnum<T>(string token, string what)
         where T : struct, Enum =>
@@ -875,8 +801,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
     private static string ForWarning(string name)
     {
         const int MaxLength = 64;
-        int kept = name.Length > MaxLength && char.IsHighSurrogate(name[MaxLength - 1]) ? MaxLength - 1 : MaxLength;
-        string cut = name.Length > MaxLength ? name[..kept] + "…" : name;
+        string cut = name.Length > MaxLength ? DocumentLimits.CutName(name, MaxLength) + "…" : name;
         return string.Concat(cut.Select(c => BreaksALogLine(c) ? ' ' : c));
     }
 
