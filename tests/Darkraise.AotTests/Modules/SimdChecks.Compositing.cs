@@ -149,17 +149,15 @@ internal static partial class SimdChecks
         {
             int so = ((2 * dy * TileSide) + (2 * dx)) * 4;
             int at = ((((qy * (TileSide / 2)) + dy) * TileSide) + (qx * (TileSide / 2)) + dx) * 4;
+            int[] box = [so, so + 4, so + (TileSide * 4), so + ((TileSide + 1) * 4)];
+            int alpha = box.Sum(p => source[p + 3]);
             int expected =
-                (
-                    source[so + c]
-                    + source[so + 4 + c]
-                    + source[so + (TileSide * 4) + c]
-                    + source[so + ((TileSide + 1) * 4) + c]
-                    + 2
-                ) / 4;
+                c == 3 || alpha == 0
+                    ? (box.Sum(p => source[p + c]) + 2) / 4
+                    : (box.Sum(p => source[p + c] * source[p + 3]) + (alpha / 2)) / alpha;
             context.Require(
                 expected == output[at + c],
-                $"{label}: Scalar q{qx},{qy} d{dx},{dy} ch{c} is {output[at + c]}, the box average {expected}"
+                $"{label}: Scalar q{qx},{qy} d{dx},{dy} ch{c} is {output[at + c]}, the average weighted by alpha {expected}"
             );
         }
     }
