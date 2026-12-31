@@ -200,4 +200,90 @@ public sealed class MipChainTests
         using PixelBuffer planar = PixelBuffer.Allocate(8, 8, PixelFormat.YCbCr420Planar8);
         Assert.Throws<NotSupportedException>(() => MipChain.Generate(planar, null, Ct));
     }
+
+    [Theory]
+    [InlineData(255, 0.5f)]
+    [InlineData(255, 0.1f)]
+    [InlineData(100, 0.5f)]
+    [InlineData(100, 0.2f)]
+    public void An_even_alpha_stays_as_it_is_down_the_chain(byte alpha, float cutoff)
+    {
+        using PixelBuffer source = TextureImages.Solid(8, 8, 20, 200, 20, alpha);
+        IReadOnlyList<PixelBuffer> levels = MipChain.Generate(
+            source,
+            new MipOptions { PreserveAlphaCoverage = true, AlphaCutoff = cutoff },
+            Ct
+        );
+        try
+        {
+            Assert.All(levels, level => Assert.Equal(alpha, TextureImages.At(level, 0, 0).A));
+        }
+        finally
+        {
+            DisposeAll(levels);
+        }
+    }
+
+    [Fact]
+    public void Alpha_coverage_leaves_the_opaque_inside_of_a_leaf_opaque()
+    {
+        // A leaf of 18 columns whose edges fall inside a pixel of the third level.
+        using PixelBuffer source = TextureImages.Make(32, 32, (x, _) => (20, 200, 20, (byte)(x is >= 7 and < 25 ? 255 : 0)));
+        IReadOnlyList<PixelBuffer> levels = MipChain.Generate(
+            source,
+            new MipOptions { MaxLevels = 3, PreserveAlphaCoverage = true },
+            Ct
+        );
+        try
+        {
+            Assert.InRange(TextureImages.At(levels[1], 8, 8).A, 250, 255);
+            Assert.InRange(TextureImages.At(levels[2], 4, 4).A, 250, 255);
+        }
+        finally
+        {
+            DisposeAll(levels);
+        }
+    }
+
+    [Theory]
+    [InlineData(0.5f)]
+    [InlineData(0.25f)]
+    [InlineData(0.8f)]
+    public void Alpha_coverage_holds_in_the_stored_bytes(float cutoff)
+    {
+        byte[] alpha = new byte[64 * 64];
+        new Random(5).NextBytes(alpha);
+        using PixelBuffer source = TextureImages.Make(64, 64, (x, y) => (20, 200, 20, alpha[(y * 64) + x]));
+        IReadOnlyList<PixelBuffer> levels = MipChain.Generate(
+            source,
+            new MipOptions
+            {
+                MaxLevels = 3,
+                PreserveAlphaCoverage = true,
+                AlphaCutoff = cutoff,
+            },
+            Ct
+        );
+        try
+        {
+            double wanted = Share(levels[0], cutoff);
+            Assert.All(levels, level => Assert.InRange(Share(level, cutoff), wanted, wanted + 0.05));
+        }
+        finally
+        {
+            DisposeAll(levels);
+        }
+    }
+
+    private static double Share(PixelBuffer level, float cutoff)
+    {
+        int passing = 0;
+        for (int y = 0; y < level.Height; y++)
+        for (int x = 0; x < level.Width; x++)
+        {
+            if (TextureImages.At(level, x, y).A / 255f > cutoff)
+                passing++;
+        }
+        return passing / (double)(level.Width * level.Height);
+    }
 }
