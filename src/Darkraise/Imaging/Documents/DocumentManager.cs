@@ -211,13 +211,21 @@ public sealed partial class DocumentManager
         }
     }
 
-    public async Task CloseAsync(DocumentId id)
+    /// <summary>
+    /// Closes a document. Work that was not saved is given up with it: the document's autosaved recovery data is
+    /// deleted, and a later start does not offer it. A document still open when the engine is disposed keeps its
+    /// recovery data.
+    /// </summary>
+    /// <param name="id">The document; one that is not open is ignored.</param>
+    public Task CloseAsync(DocumentId id) => CloseAsync(id, discardRecovery: true);
+
+    private async Task CloseAsync(DocumentId id, bool discardRecovery)
     {
         if (_docs.TryRemove(id, out var doc))
         {
             // Drain any in-flight recovery snapshot before the revision teardown below: its Pin() must
             // resolve against a still-live revision, not one this teardown has already zeroed.
-            _runtime.Recovery.PrepareForClose(id);
+            _runtime.Recovery.PrepareForClose(id, discardRecovery);
             await doc.CloseAsync().ConfigureAwait(false);
             Changed?.Invoke(this, new DocumentLifecycleEventArgs(doc, DocumentLifecycle.Closed));
         }
@@ -226,6 +234,6 @@ public sealed partial class DocumentManager
     internal async Task CloseAllAsync()
     {
         foreach (var id in _docs.Keys)
-            await CloseAsync(id).ConfigureAwait(false);
+            await CloseAsync(id, discardRecovery: false).ConfigureAwait(false);
     }
 }

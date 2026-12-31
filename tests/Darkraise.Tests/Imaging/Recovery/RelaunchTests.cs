@@ -338,4 +338,33 @@ public sealed class RelaunchTests
             Gpu = GpuMode.Off,
             Recovery = new RecoveryOptions { RecoveryDirectory = recDir },
         };
+
+    [Fact]
+    public async Task Scan_AfterTheHostClosedTheDocument_FindsNothing()
+    {
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-relaunch-").FullName;
+        var options = new EngineOptions
+        {
+            WorkerThreads = 2,
+            Gpu = GpuMode.Off,
+            Recovery = new RecoveryOptions { RecoveryDirectory = recDir },
+        };
+        await using (var a = global::Darkraise.Imaging.Testing.TestEngines.Create(options))
+        {
+            var doc = await a.Documents.CreateAsync(
+                new SizeI(512, 512),
+                72,
+                ColorDepth.Bpc8,
+                ColorProfileId.SRgb,
+                BackgroundFill.Transparent,
+                Ct
+            );
+            await doc.ExecuteAsync(new FillTileCommand(new TileIndex(0, 0), 0x55), ct: Ct);
+            await a.Recovery.SnapshotNowAsync(doc.Id, Ct);
+            await a.Documents.CloseAsync(doc.Id);
+        }
+
+        await using var b = global::Darkraise.Imaging.Testing.TestEngines.Create(options);
+        Assert.Empty(await b.Recovery.ScanAsync(Ct));
+    }
 }
