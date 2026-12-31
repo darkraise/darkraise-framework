@@ -20,39 +20,21 @@ internal static class FramingRules
     public static bool Allow(IReadOnlyList<NetworkHeader> headers, WebOrigin own, IReadOnlyList<WebOrigin> around)
     {
         bool hasPolicy = false;
-        foreach (string policy in ValuesOf(headers, "Content-Security-Policy"))
+        foreach (string[] sources in ContentPolicies.Of(headers, "frame-ancestors"))
         {
-            if (AncestorsOf(policy) is not { } sources)
-                continue;
             hasPolicy = true;
             if (sources.Length > MaxSources || !around.All(page => sources.Any(source => Matches(source, page, own))))
                 return false;
         }
         if (hasPolicy)
             return true;
-        HashSet<string> options = [.. ValuesOf(headers, "X-Frame-Options").Select(value => value.ToLowerInvariant())];
+        HashSet<string> options =
+        [
+            .. ContentPolicies.ValuesOf(headers, "X-Frame-Options").Select(value => value.ToLowerInvariant()),
+        ];
         if (options.Count > 1 && options.Overlaps(["deny", "sameorigin", "allowall"]) || options.Contains("deny"))
             return false;
         return !options.Contains("sameorigin") || around.All(page => page.Equals(own));
-    }
-
-    private static IEnumerable<string> ValuesOf(IReadOnlyList<NetworkHeader> headers, string name) =>
-        headers
-            .Where(header => header.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-            .SelectMany(header => header.Value.Split(','))
-            .Select(value => value.Trim())
-            .Where(value => value.Length > 0);
-
-    // The first directive of a name counts.
-    private static string[]? AncestorsOf(string policy)
-    {
-        foreach (string directive in policy.Split(';'))
-        {
-            string[] words = directive.Split([' ', '\t', '\n', '\f', '\r'], StringSplitOptions.RemoveEmptyEntries);
-            if (words.Length > 0 && words[0].Equals("frame-ancestors", StringComparison.OrdinalIgnoreCase))
-                return words[1..];
-        }
-        return null;
     }
 
     private static bool Matches(string source, WebOrigin page, WebOrigin own)

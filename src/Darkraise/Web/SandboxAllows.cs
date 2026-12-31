@@ -1,6 +1,8 @@
+using Darkraise.Web.Networking;
+
 namespace Darkraise.Web;
 
-/// <summary>What a page may do that the <c>sandbox</c> attribute of a frame can take from it; a page outside of one has it all.</summary>
+/// <summary>What a page may do that the <c>sandbox</c> attribute of a frame, or its server, can take from it.</summary>
 [Flags]
 internal enum SandboxAllows
 {
@@ -26,6 +28,12 @@ internal enum SandboxAllows
 
 internal static class Sandbox
 {
+    /// <summary>Reads what a server allows its page by the <c>sandbox</c> directives of its policies.</summary>
+    public static SandboxAllows Of(IReadOnlyList<NetworkHeader> headers) =>
+        ContentPolicies
+            .Of(headers, "sandbox")
+            .Aggregate(SandboxAllows.All, (allows, tokens) => allows & Of(string.Join(' ', tokens)));
+
     /// <summary>Reads a <c>sandbox</c> attribute (HTML §7.1.5).</summary>
     /// <param name="attribute">Its value; null when the frame has none, which allows everything.</param>
     /// <returns>What its page may do.</returns>

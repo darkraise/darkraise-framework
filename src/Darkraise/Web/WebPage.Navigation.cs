@@ -249,6 +249,8 @@ public sealed partial class WebPage
             && asked with { Fragment = null } != address with { Fragment = null };
         if (load.Entry.Posted is not null && (document.Method ?? (isElsewhere ? "GET" : request.Method)) == "GET")
             load.Entry.Posted = null;
+        // Of this answer alone: the history keeps what the frame allows.
+        load.Allows &= Sandbox.Of(document.Headers);
         Identify(load, PageIdentity.OfAnswer(address, document.IsLocalNetwork, request.Referrer, PlaceOf(load.Allows)));
         load.Identity.ReferrerPolicy = document.ReferrerPolicy;
         load.Result = document.Result;

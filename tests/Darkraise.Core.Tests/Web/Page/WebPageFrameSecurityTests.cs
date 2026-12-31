@@ -16,6 +16,41 @@ public sealed class WebPageFrameSecurityTests
         Assert.Contains(page.Issues, issue => issue.Message.Contains(why, StringComparison.Ordinal));
 
     [Theory]
+    [InlineData("default-src *", "ran", "https://other.test", "k=v")]
+    [InlineData("sandbox", "", "opaque", "")]
+    [InlineData("SANDBOX allow-scripts; sandbox allow-same-origin", "ran", "null", "")]
+    [InlineData("sandbox allow-scripts allow-same-origin", "ran", "https://other.test", "k=v")]
+    [InlineData("sandbox allow-scripts allow-same-origin, sandbox allow-scripts", "ran", "null", "")]
+    public void A_server_puts_its_page_in_a_sandbox_in_a_frame_and_in_the_window(
+        string policy,
+        string ran,
+        string origin,
+        string cookies
+    )
+    {
+        const string Html = "<!doctype html><script>console.log('ran')</script>";
+        _network.Cookies = "k=v";
+        _network.Give(FrameSites.Other, "text/html", Html, headers: ("Content-Security-Policy", policy));
+        using NetworkPage around = _network.OpenTop($"<iframe src='{FrameSites.Other}'></iframe>");
+        using NetworkPage window = _network.Open(FrameSites.Other);
+        window.Rest();
+
+        foreach ((NetworkPage page, WebPage shown) in new[] { (around, around.Frame()), (window, window.View) })
+        {
+            Assert.Equal(ran.Length == 0 ? [] : [ran], page.Log);
+            Assert.Equal(ran.Length == 0, shown.Dom is null);
+            if (shown.Dom is null)
+                continue;
+            Assert.Equal(origin, shown.Eval("origin"));
+            Assert.Equal(cookies, shown.Eval("(() => { try { return document.cookie } catch { return '' } })()"));
+        }
+        // What it says holds for its own answer: another page in its place has all that the window has.
+        window.Load(new WebNavigation { Address = FrameSites.Top });
+        window.Rest();
+        Assert.Equal("https://site.test", window.Eval("origin"));
+    }
+
+    [Theory]
     [InlineData("top.location = 'https://evil.test/'")]
     [InlineData("top.location.href = 'https://evil.test/'")]
     [InlineData("parent.location.replace('https://evil.test/')")]
