@@ -164,14 +164,27 @@ public sealed class FontCollection
             }
         }
 
-        while (missing.Count > 0 && found.Count <= MaxFallbacks)
+        var searched = new List<(CharacterRanges Characters, bool IsEmoji)>();
+        CharacterRanges? all = null;
+        foreach ((int codePoint, bool isEmoji) in missing)
         {
-            (int codePoint, bool isEmoji) = missing[0];
+            cancellationToken.ThrowIfCancellationRequested();
+            if (found.Count > MaxFallbacks)
+            {
+                break;
+            }
+
+            if (searched.Exists(font => font.IsEmoji == isEmoji && font.Characters.Contains(codePoint)))
+            {
+                continue;
+            }
+
+            bool isInOwn = own.Contains(codePoint);
             UnicodeScript script = UnicodeProperties.GetScript(codePoint);
             IEnumerable<string> families = FamilyNames.For(script, isEmoji, language);
-            CharacterRanges? characters = null;
+            bool isFound = false;
             foreach (
-                string name in own.Contains(codePoint)
+                string name in isInOwn || all?.Contains(codePoint) == false
                     ? families
                     : families.Concat(order).Distinct(StringComparer.OrdinalIgnoreCase)
             )
@@ -185,7 +198,8 @@ public sealed class FontCollection
                 CharacterRanges ranges = Characters(font, cancellationToken);
                 if (ranges.Contains(codePoint))
                 {
-                    characters = ranges;
+                    isFound = true;
+                    searched.Add((ranges, isEmoji));
                     if (!found.Exists(match => match.Font == font))
                     {
                         found.Add(new FontMatch(font, request, isSubstitute: true));
@@ -195,10 +209,12 @@ public sealed class FontCollection
                 }
             }
 
-            missing.RemoveAt(0);
-            if (characters is not null)
+            // The search has read a font of every family, so what none of them has need not be looked for in each.
+            if (!isFound && !isInOwn)
             {
-                missing.RemoveAll(other => other.IsEmoji == isEmoji && characters.Contains(other.CodePoint));
+                all ??= CharacterRanges.Union(
+                    order.Select(name => Characters(Nearest(_families[name], request), cancellationToken))
+                );
             }
         }
 
