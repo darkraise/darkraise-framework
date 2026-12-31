@@ -355,7 +355,7 @@ internal sealed class DfpReader
     // nonsense "kind" values.
     private void ValidateLayerCount(DfpManifest manifest) => _limits.CheckLayerCount(CountNodes(manifest.Root));
 
-    private static int CountNodes(DfpNodeDto node)
+    internal static int CountNodes(DfpNodeDto node)
     {
         int count = 1;
         if (node is DfpGroupDto group)
@@ -405,7 +405,7 @@ internal sealed class DfpReader
     // The reader is the trust boundary, so each of those becomes a typed MalformedFileException here —
     // MalformedFileException/UnsupportedFormatVersionException (ImagingException) and
     // OperationCanceledException deliberately fall outside this filter and propagate unchanged.
-    private static bool IsManifestDataError(Exception ex) =>
+    internal static bool IsManifestDataError(Exception ex) =>
         ex
             is ArgumentException
                 or FormatException
@@ -484,7 +484,8 @@ internal sealed class DfpReader
                 return DevelopSourceState.Missing;
             // The document supplies the path. A device, a pipe and the like exist with no length, and reading one can
             // wait or run without end.
-            if (new FileInfo(path).Length == 0)
+            // Nor does a document get to have a file of any size read through.
+            if (new FileInfo(path).Length is 0 or > FormatCaps.RawFileBytes)
                 return DevelopSourceState.Changed;
             if (string.IsNullOrEmpty(expectedSha256))
                 return DevelopSourceState.Ok; // nothing recorded to compare against

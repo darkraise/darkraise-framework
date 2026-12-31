@@ -8,8 +8,9 @@ namespace Darkraise.Imaging.Formats.Dfp;
 // The .dfp manifest DTO graph (doc 10 §The .dfp container, §Data structures). This is a pure mapping layer:
 // primitives/strings only, adjustment/text/shape/effect payloads carried opaquely as JsonElement so the
 // revision<->manifest mapping (Task 8) owns the typed (de)serialization via DfpJsonContext. Every extensible
-// DTO carries [JsonExtensionData] so unknown fields written by a newer version round-trip untouched
-// (versioning policy: unknown fields ignored-but-preserved, never a minReader bump).
+// DTO carries [JsonExtensionData] so unknown fields written by a newer version survive the DTO graph (versioning
+// policy: unknown fields ignored-but-preserved, never a minReader bump). DfpForeignFields carries them through a load and
+// a save of the document, but for those of the surface table and the tile map: a save stores the pixels anew.
 /// <summary>The manifest of a <c>.dfp</c> file: the whole document but its pixels.</summary>
 public sealed record DfpManifest
 {
