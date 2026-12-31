@@ -58,7 +58,7 @@ internal static class ChatCompletionsJson
 
     /// <summary>Reads the calls of functions. Calls of another type have no neutral form and are left out.</summary>
     /// <param name="message">The message.</param>
-    /// <param name="ids">An id for each member of <c>tool_calls</c>, made where the server gave none.</param>
+    /// <param name="ids">An id for each member of <c>tool_calls</c>, made where the server gave none or one a second time.</param>
     /// <param name="isUsable">False when a call does not name its function.</param>
     internal static List<ToolCallPart> ReadToolCalls(JsonElement message, out string[] ids, out bool isUsable)
     {
@@ -88,15 +88,14 @@ internal static class ChatCompletionsJson
             ids[i] = JsonText.String(calls[i], "id") ?? "";
 
         var taken = ids.ToHashSet(StringComparer.Ordinal);
+        var used = new HashSet<string>(StringComparer.Ordinal);
         var number = 0;
         for (var i = 0; i < ids.Length; i++)
         {
-            while (ids[i].Length == 0)
-            {
-                var made = string.Create(CultureInfo.InvariantCulture, $"call_{++number}");
-                if (taken.Add(made))
-                    ids[i] = made;
-            }
+            if (ids[i].Length > 0 && used.Add(ids[i]))
+                continue;
+            do ids[i] = string.Create(CultureInfo.InvariantCulture, $"call_{++number}");
+            while (!taken.Add(ids[i]));
         }
         return ids;
     }
