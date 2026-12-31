@@ -110,9 +110,20 @@ internal sealed class PageIdentity
             (own, policy) = (asking, SheetPolicies.GetValueOrDefault(sheet));
         else if (!IsWeb)
             return null;
+        return Told(own, address, policy ?? ReferrerPolicy);
+    }
+
+    /// <summary>The same where a file asks in its own name, as a module does for those it imports.</summary>
+    public string? ReferrerOf(string asker, string address, ReferrerPolicy? policy) =>
+        WebReference.IsWebAddress(asker) && WebAddress.Parse(asker, null) is { } own
+            ? Told(own, address, policy ?? ReferrerPolicy)
+            : null;
+
+    private static string? Told(WebAddress own, string address, ReferrerPolicy policy)
+    {
         string origin = own.Origin + "/";
         bool isOwn = WebAddress.Parse(address, null)?.Origin == own.Origin;
-        return (policy ?? ReferrerPolicy) switch
+        return policy switch
         {
             ReferrerPolicy.None => null,
             ReferrerPolicy.Origin => origin,
@@ -181,6 +192,10 @@ internal sealed class PageIdentity
     /// </param>
     public WebReference Resolve(string reference, string? source = null) =>
         WebReference.Resolve(reference, BaseOf(source), IsWeb, HasNetwork);
+
+    /// <summary>Gets the whole address of a reference of the document, fragment and all; null when it is none.</summary>
+    public string? AddressOf(string reference) =>
+        reference.AsSpan().Trim(WebAddress.Blanks).IsEmpty ? null : WebAddress.Parse(reference, BaseAddress)?.ToString();
 
     /// <summary>Resolves where a link or a script leads: without a path that is the page itself.</summary>
     public WebReference ResolveLink(string href)

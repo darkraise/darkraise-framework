@@ -104,6 +104,16 @@ internal sealed record PageFile
                 : null
         );
 
+    /// <summary>Gets why a file is no module, or null: its type has to say that it is one (HTML §8.1.4.2).</summary>
+    public string? RefusalAsModule(bool isJson) =>
+        Reason
+        ?? StatusRefusal
+        ?? (
+            MediaType is not null && (isJson ? MediaTypes.IsJson(MediaType) : MediaTypes.IsScript(MediaType))
+                ? null
+                : WrongType(isJson ? "JSON file" : "script")
+        );
+
     /// <summary>Gets what the server says of a file it did not give, or null. A picture is shown whatever the status is.</summary>
     public string? StatusRefusal =>
         !IsWeb || Status is >= 200 and < 300 ? null
@@ -191,6 +201,9 @@ internal static class MediaTypes
     };
 
     public static bool IsScript(string type) => Scripts.Contains(type);
+
+    public static bool IsJson(string type) =>
+        type is "application/json" or "text/json" || type.EndsWith("+json", StringComparison.Ordinal);
 
     public static bool IsShownImage(string type) => Images.Contains(type);
 

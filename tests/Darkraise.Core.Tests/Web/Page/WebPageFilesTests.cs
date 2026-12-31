@@ -256,7 +256,7 @@ public sealed class WebPageFilesTests
             network.Give($"https://site.test/{i}.js", "text/javascript", $"console.log({i})");
         using NetworkPage page = network.OpenHtml(
             "<script>for (let i = 1; i <= 4; i++) { let s = document.createElement('script'); s.src = `/${i}.js`;"
-                + "s.async = i != 4; document.head.append(s) }</script>"
+                + "s.async = i == 2 || i == 3; document.head.append(s) }</script>"
         );
         page.Settle();
         Assert.Equal(["2", "3"], page.Log);

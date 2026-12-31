@@ -280,6 +280,9 @@ public sealed partial class StyleEngine : IDisposable
     // Answers whether the file of a link that preloads another kind of file can be read, null while it is not known.
     internal Func<HtmlElement, string, string?, string, bool?>? IsReadable { get; init; }
 
+    // Told of each link that asks for a module before anything needs it, with its address, whenever the rules are built.
+    internal Action<HtmlElement, string>? ModuleNamed { get; init; }
+
     // Loads a link's sheet, by its address and what that starts from, where the loader of imported sheets is not to be asked.
     internal Func<HtmlElement, string, string?, CssLoadedSheet?>? LoadLink { get; init; }
 
@@ -1470,6 +1473,8 @@ public sealed partial class StyleEngine : IDisposable
         {
             if (relations.Contains("preload"))
                 Preload(element, href, seen);
+            else if (ModuleNamed is { } named && relations.Contains("modulepreload") && MediaOf(element).Matches(_media))
+                named(element, href);
             return null;
         }
         if (relations.Contains("alternate") || element.HasAttribute("disabled"))
