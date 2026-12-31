@@ -118,8 +118,14 @@ internal sealed class ScopeResolver
 
     private void VisitChildren(Node node)
     {
-        foreach (Node? child in node.Children())
-            Visit(child);
+        node.ShowChildren(_children ??= new ChildVisitor(this));
+    }
+
+    private ChildVisitor? _children;
+
+    private sealed class ChildVisitor(ScopeResolver resolver) : NodeVisitor
+    {
+        public override void Take(Node? child) => resolver.Visit(child);
     }
 
     private void VisitFunction(FunctionNode function, bool resolveName)

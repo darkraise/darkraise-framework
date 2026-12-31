@@ -299,8 +299,8 @@ public sealed class ScriptMemoryTests
 
         Assert.Same(error, engine.StoppedBy);
         Assert.Same(error, engine.Evaluate("1").Error);
-        // What the task was making when it stopped is no longer held.
-        Assert.InRange(engine.Realm.Heap.LiveBytes(), 4 * MiB - 1024, 6 * MiB);
+        // What the task was making when it stopped is no longer held, but a table that grew to twice its size is.
+        Assert.InRange(engine.Realm.Heap.LiveBytes(), 4 * MiB - 1024, 8 * MiB);
     }
 
     // What a pattern was translated and built into is held by its RegExp and by the realm's cache of programs.

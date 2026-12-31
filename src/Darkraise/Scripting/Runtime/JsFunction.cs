@@ -45,12 +45,20 @@ internal abstract class JsFunction(Realm realm, JsObject? prototype) : JsObject(
         Add("length", length, PropertyFlags.Configurable);
         Add("name", name, PropertyFlags.Configurable);
     }
+
+    private protected static PropertyMap LengthAndName(double length, string name)
+    {
+        var map = new PropertyMap();
+        map.Add("length", length, null, null, PropertyFlags.Configurable);
+        map.Add("name", name, null, null, PropertyFlags.Configurable);
+        return map;
+    }
 }
 
 /// <summary>A function made from script: compiled code and the environment it closes over.</summary>
 internal sealed class ScriptFunction : JsFunction
 {
-    // Where the constructor below puts it, after the length and the name.
+    // Where MakeOwn puts it, after the length and the name.
     public const int PrototypeIndex = 2;
 
     public ScriptFunction(Realm realm, FunctionTemplate template, Environment? environment)
@@ -58,19 +66,25 @@ internal sealed class ScriptFunction : JsFunction
     {
         Template = template;
         Environment = environment;
-        AddLengthAndName(template.Length, template.Name);
+        MakesOwn = true;
+    }
+
+    protected override PropertyMap MakeOwn()
+    {
+        PropertyMap map = LengthAndName(Template.Length, Template.Name);
         // A class's prototype is made with the class.
-        if (template.IsConstructor && !template.IsClassConstructor)
+        if (Template.IsConstructor && !Template.IsClassConstructor)
         {
-            var prototype = new JsObject(realm.ObjectPrototype);
+            var prototype = new JsObject(Realm.ObjectPrototype);
             prototype.Add("constructor", AsValue(), PropertyFlags.Hidden);
-            Add("prototype", prototype.AsValue(), PropertyFlags.Writable);
+            map.Add("prototype", prototype.AsValue(), null, null, PropertyFlags.Writable);
         }
-        if (template.IsGenerator)
+        if (Template.IsGenerator)
         {
-            var prototype = new JsObject(template.IsAsync ? realm.AsyncGeneratorPrototype : realm.GeneratorPrototype);
-            Add("prototype", prototype.AsValue(), PropertyFlags.Writable);
+            var prototype = new JsObject(Template.IsAsync ? Realm.AsyncGeneratorPrototype : Realm.GeneratorPrototype);
+            map.Add("prototype", prototype.AsValue(), null, null, PropertyFlags.Writable);
         }
+        return map;
     }
 
     public FunctionTemplate Template { get; }
@@ -109,6 +123,7 @@ internal sealed class NativeFunction : JsFunction
 {
     private readonly NativeCall _call;
     private readonly NativeConstruct? _construct;
+    private readonly int _length;
 
     public NativeFunction(Realm realm, string name, int length, NativeCall call, NativeConstruct? construct = null)
         : base(realm, realm.FunctionPrototype)
@@ -116,8 +131,11 @@ internal sealed class NativeFunction : JsFunction
         _call = call;
         _construct = construct;
         Name = name;
-        AddLengthAndName(length, name);
+        _length = length;
+        MakesOwn = true;
     }
+
+    protected override PropertyMap MakeOwn() => LengthAndName(_length, Name);
 
     // The realm's %Function.prototype%, made before the realm has one: itself a function returning undefined.
     internal NativeFunction(Realm realm, JsObject objectPrototype)

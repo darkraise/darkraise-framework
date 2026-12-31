@@ -16,7 +16,7 @@ internal sealed partial class Parser
     private readonly Lexer _lexer;
     private readonly ScriptLimits _limits;
     private readonly bool _isModule;
-    private readonly HashSet<Node> _parenthesized = new(ReferenceEqualityComparer.Instance);
+    private readonly HeightVisitor _heights = new();
     private Token _token;
     private Token _previous;
     private int _depth;
@@ -165,7 +165,7 @@ internal sealed partial class Parser
             if (
                 statement is ExpressionStatement { Expression: StringLiteral literal }
                 && first.Kind == TokenKind.String
-                && !_parenthesized.Contains(literal)
+                && !literal.IsInParentheses
                 && literal.End == first.End
             )
             {
@@ -273,16 +273,23 @@ internal sealed partial class Parser
     // About what a node takes, its lists and its place in its parent among it.
     private const int NodeBytes = 96;
 
+    private sealed class HeightVisitor : NodeVisitor
+    {
+        internal int Tallest { get; set; }
+
+        public override void Take(Node? child)
+        {
+            if (child is not null && child.Height > Tallest)
+                Tallest = child.Height;
+        }
+    }
+
     private void SetHeight(Node node)
     {
         Heap.Allocate(NodeBytes);
-        int height = 0;
-        foreach (Node? child in node.Children())
-        {
-            if (child is not null && child.Height > height)
-                height = child.Height;
-        }
-        node.Height = height + 1;
+        _heights.Tallest = 0;
+        node.ShowChildren(_heights);
+        node.Height = _heights.Tallest + 1;
         if (node.Height > _limits.MaxNesting)
             throw NestingError(node.Start);
     }

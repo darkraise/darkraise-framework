@@ -44,12 +44,17 @@ internal sealed class ObjectLayout
     {
         _keys = [.. before._keys, key];
         _empty = before._empty;
+        HasSymbols = before.HasSymbols || key.IsSymbol;
     }
 
     // Never zero and never used again, whatever engine the layout is of.
     public long Id { get; } = Interlocked.Increment(ref s_lastId);
 
     public int Count => _keys.Length;
+
+    public ObjectLayout Empty => _empty;
+
+    public bool HasSymbols { get; }
 
     public ReadOnlySpan<PropertyKey> Keys => _keys;
 

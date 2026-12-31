@@ -53,7 +53,7 @@ internal sealed partial class Parser
                 new AssignmentExpression(CompoundOperator(operatorKind), target, value)
                 {
                     Logical = AssignedLogical(operatorKind),
-                    IsParenthesized = left is Identifier && _parenthesized.Contains(left),
+                    IsParenthesized = left is Identifier && left.IsInParentheses,
                 },
                 start
             );
@@ -129,8 +129,8 @@ internal sealed partial class Parser
         };
 
     // An arrow function not in parentheses ends its expression: it is no operand.
-    private bool IsBareArrow(Expression expression) =>
-        expression is FunctionExpression { Function.IsArrow: true } && !_parenthesized.Contains(expression);
+    private static bool IsBareArrow(Expression expression) =>
+        expression is FunctionExpression { Function.IsArrow: true } && !expression.IsInParentheses;
 
     private Expression ParseConditional()
     {
@@ -177,7 +177,7 @@ internal sealed partial class Parser
             int precedence = Precedence(kind);
             if (precedence <= minimum)
                 break;
-            if (kind == TokenKind.StarStar && left is UnaryExpression or AwaitExpression && !_parenthesized.Contains(left))
+            if (kind == TokenKind.StarStar && left is UnaryExpression or AwaitExpression && !left.IsInParentheses)
                 throw Error(
                     "Unary operator used immediately before exponentiation expression. Parenthesis must be used to disambiguate operator precedence",
                     _token.Start
@@ -211,7 +211,7 @@ internal sealed partial class Parser
         return Finish(new PrivateInExpression(name, target), start);
     }
 
-    private Expression MakeBinary(TokenKind kind, Expression left, Expression right)
+    private static Expression MakeBinary(TokenKind kind, Expression left, Expression right)
     {
         if (kind is TokenKind.AmpAmp or TokenKind.PipePipe or TokenKind.QuestionQuestion)
         {
@@ -254,9 +254,9 @@ internal sealed partial class Parser
         return new BinaryExpression(binary, left, right);
     }
 
-    private bool IsMixedCoalesce(LogicalOperator op, Expression operand) =>
+    private static bool IsMixedCoalesce(LogicalOperator op, Expression operand) =>
         operand is LogicalExpression logical
-        && !_parenthesized.Contains(operand)
+        && !operand.IsInParentheses
         && (op == LogicalOperator.Coalesce) != (logical.Operator == LogicalOperator.Coalesce);
 
     private Expression ParseUnary()
@@ -369,7 +369,7 @@ internal sealed partial class Parser
             && start.Kind == TokenKind.Identifier
             && !start.Escaped
             && start.End == expression.End
-            && !_parenthesized.Contains(expression);
+            && !expression.IsInParentheses;
         while (true)
         {
             switch (_token.Kind)
@@ -483,7 +483,7 @@ internal sealed partial class Parser
                 Expression argument = ParseAssignment(cover);
                 arguments.Add(Finish(new SpreadElement(argument), spreadStart));
                 if (cover && _token.Kind == TokenKind.Comma)
-                    _spreadWithComma.Add(arguments[^1]);
+                    arguments[^1].HasComma = true;
             }
             else
                 arguments.Add(ParseAssignment(cover));
@@ -839,7 +839,7 @@ internal sealed partial class Parser
         _coverError = outerCover;
         RestoreSuspensions(outerSuspensions, keep: true);
         Expression expression = items.Count == 1 ? items[0] : FinishSequence(items);
-        _parenthesized.Add(expression);
+        expression.IsInParentheses = true;
         return expression;
     }
 
@@ -885,15 +885,12 @@ internal sealed partial class Parser
                 throw Unexpected(_token);
             Next();
             if (element is SpreadElement)
-                _spreadWithComma.Add(element);
+                element.HasComma = true;
         }
         Next();
         _allowIn = allowIn;
         return Finish(new ArrayExpression(elements), start);
     }
-
-    // Spread elements followed by a comma, which may not become a rest element.
-    private readonly HashSet<Node> _spreadWithComma = new(ReferenceEqualityComparer.Instance);
 
     private ObjectExpression ParseObjectLiteral()
     {
@@ -919,7 +916,7 @@ internal sealed partial class Parser
                 throw Unexpected(_token);
             Next();
             if (member is SpreadElement)
-                _spreadWithComma.Add(member);
+                member.HasComma = true;
         }
         Next();
         _allowIn = allowIn;

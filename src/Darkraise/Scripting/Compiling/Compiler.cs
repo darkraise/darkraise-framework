@@ -461,23 +461,24 @@ internal sealed partial class Compiler
     // Whether an arrow function inside this one (through other arrows only) reads `this` or new.target.
     private static bool ArrowCapturesThis(Node node)
     {
-        foreach (Node? child in node.Children())
+        var arrows = new CapturingArrows();
+        node.ShowChildren(arrows);
+        return arrows.IsFound;
+    }
+
+    private sealed class CapturingArrows : NodeVisitor
+    {
+        internal bool IsFound { get; private set; }
+
+        public override void Take(Node? child)
         {
-            switch (child)
-            {
-                case null:
-                    continue;
-                case FunctionNode { IsArrow: true, CapturesThis: true }:
-                    return true;
-                case FunctionNode:
-                    continue;
-                default:
-                    if (ArrowCapturesThis(child))
-                        return true;
-                    break;
-            }
+            if (IsFound || child is null)
+                return;
+            if (child is FunctionNode function)
+                IsFound = function is { IsArrow: true, CapturesThis: true };
+            else
+                child.ShowChildren(this);
         }
-        return false;
     }
 
     // A method that no DefineMember gives its home object takes the one `homeDepth` below the top.

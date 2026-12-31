@@ -76,7 +76,28 @@ internal class JsObject : HeapItem
     private JsValue[] Values => Unsafe.As<JsValue[]>(_store!);
 
     // Null while the object has a layout or no property.
-    private PropertyMap? Map => _layout is null ? Unsafe.As<PropertyMap?>(_store) : null;
+    private PropertyMap? Map => _layout is null ? Unsafe.As<PropertyMap?>(_store) ?? Made() : null;
+
+    // The map a key can be in.
+    private PropertyMap? MapWith(in PropertyKey key) => _store is null && MakesOwn && !IsMadeLate(key) ? null : Map;
+
+    // Most functions are called and never asked for the properties that all functions have: such an object gets its map
+    // when somebody asks for one of them, for all of its properties or for a change.
+    protected bool MakesOwn { private get; set; }
+
+    protected virtual PropertyMap MakeOwn() => throw new InvalidOperationException();
+
+    private static bool IsMadeLate(in PropertyKey key) => key.Reference is "length" or "name" or "prototype";
+
+    private PropertyMap? Made()
+    {
+        if (!MakesOwn)
+            return null;
+        PropertyMap map = MakeOwn();
+        MakesOwn = false;
+        _store = map;
+        return map;
+    }
 
     // The map to add to or change.
     private PropertyMap Properties
@@ -84,7 +105,7 @@ internal class JsObject : HeapItem
         get
         {
             LeaveLayout();
-            _store ??= new PropertyMap();
+            _store ??= Made() ?? new PropertyMap();
             return Unsafe.As<PropertyMap>(_store);
         }
     }
@@ -161,7 +182,7 @@ internal class JsObject : HeapItem
                 tracer.Visit(values[i]);
         }
         else
-            Map?.Trace(tracer);
+            Unsafe.As<PropertyMap?>(_store)?.Trace(tracer);
         if (_extras is null)
             return;
         _extras.Privates?.Trace(tracer);
@@ -197,7 +218,7 @@ internal class JsObject : HeapItem
             descriptor = place < 0 ? default : new PropertyDescriptor { Flags = PropertyFlags.Default, Value = Values[place] };
             return place >= 0;
         }
-        PropertyMap? map = Map;
+        PropertyMap? map = MapWith(key);
         int index = map?.Find(key) ?? -1;
         if (index < 0)
         {
@@ -249,7 +270,7 @@ internal class JsObject : HeapItem
 
     public virtual bool Delete(in PropertyKey key)
     {
-        if (_layout?.Find(key) < 0 || _store is null)
+        if (_layout?.Find(key) < 0 || _layout is null && MapWith(key) is null)
             return true;
         PropertyMap map = Properties;
         int index = map.Find(key);
@@ -264,7 +285,9 @@ internal class JsObject : HeapItem
 
     // Own keys in the order of OrdinaryOwnPropertyKeys: array indices ascending, then strings, then symbols, each in
     // creation order.
-    public virtual void CollectOwnKeys(List<PropertyKey> keys) => OrderKeys(keys, [], null);
+    public virtual void CollectOwnKeys(List<PropertyKey> keys) => OrderKeys(keys, NoIndices, null);
+
+    private static readonly uint[] NoIndices = [];
 
     public virtual JsObject? PrototypeNow() => Prototype;
 
@@ -416,7 +439,7 @@ internal class JsObject : HeapItem
                 site.Remember(_layout, index, hops, s_inheritance);
                 return ref o.Values[index];
             }
-            if (o.Map is not { } map)
+            if (o.MapWith(key) is not { } map)
                 continue;
             index = map.Find(ref key, ref site.Slot);
             if (index < 0)
@@ -490,7 +513,11 @@ internal class JsObject : HeapItem
         JsObject? o = Prototype;
         for (int hops = 0; o is not null; hops++, o = o.Prototype)
         {
-            if (hops == 16 || !o.IsOrdinary || (o._layout is { } inherited ? inherited.Find(key) : o.Map?.Find(key)) >= 0)
+            if (
+                hops == 16
+                || !o.IsOrdinary
+                || (o._layout is { } inherited ? inherited.Find(key) : o.MapWith(key)?.Find(key)) >= 0
+            )
                 return false;
         }
         ObjectLayout? before = _layout;
@@ -600,11 +627,63 @@ internal class JsObject : HeapItem
 
     public bool CreateDataProperty(in PropertyKey key, JsValue value) => DefineOwnProperty(key, PropertyDescriptor.Data(value));
 
+    // Copies the properties of an object that has plain ones alone, as a spread does; false leaves it to the caller. No code
+    // of the script runs meanwhile.
+    public bool TryCopyFrom(JsObject source, HashSet<PropertyKey>? excluded)
+    {
+        if (source._layout is not { } layout || GetType() != typeof(JsObject) || !Extensible)
+            return false;
+        Heap.Step(layout.Count);
+        JsValue[] values = source.Values;
+        if (excluded is null && layout.Count > 0 && _layout is null or { Count: 0 } && _store is null or JsValue[])
+        {
+            if (Prototype is not null && ReferenceEquals(layout.Empty, Prototype.EmptyLayout))
+            {
+                Heap.Allocate(Heap.HeaderBytes + (long)values.Length * Heap.ValueBytes);
+                _store = values.AsSpan().ToArray();
+                _layout = layout;
+                NoteChange();
+                return true;
+            }
+        }
+        for (int i = 0; i < layout.Count; i++)
+        {
+            PropertyKey key = layout.Keys[i];
+            if (excluded?.Contains(key) != true)
+                DefineOwnProperty(key, PropertyDescriptor.Data(values[i]));
+        }
+        return true;
+    }
+
+    // The same as assignments do it, for as long as no setter and no read-only property has a say; those set before that can
+    // be set again.
+    public bool TryAssignFrom(JsObject source)
+    {
+        if (source._layout is not { } layout || GetType() != typeof(JsObject))
+            return false;
+        Heap.Step(layout.Count);
+        for (int i = 0; i < layout.Count; i++)
+        {
+            PropertyKey key = layout.Keys[i];
+            KeySite site = default;
+            if (!TrySetOwn(ref key, ref site, source.Values[i]))
+                return false;
+        }
+        return true;
+    }
+
     // Helpers for exotic objects.
 
     // Orders the ordinary keys with an exotic object's own index keys (ascending) and leading strings first.
     protected void OrderKeys(List<PropertyKey> keys, IEnumerable<uint> exoticIndices, string[]? leadingStrings)
     {
+        if (_layout is { HasSymbols: false } plain && leadingStrings is null && ReferenceEquals(exoticIndices, NoIndices))
+        {
+            Heap.Step(plain.Count);
+            Heap.Allocate(2L * plain.Count * IntPtr.Size);
+            keys.AddRange(plain.Keys);
+            return;
+        }
         PropertyMap? map = Map;
         int count = _layout?.Count ?? map?.Count ?? 0;
         Heap.Step(_layout?.Count ?? map?.SlotCount ?? 0);

@@ -556,6 +556,8 @@ internal static class Operations
         if (source.IsNullish)
             return;
         JsObject from = ToObject(realm, source);
+        if (target.TryCopyFrom(from, excluded))
+            return;
         var keys = new List<PropertyKey>();
         from.CollectOwnKeys(keys);
         foreach (PropertyKey key in keys)

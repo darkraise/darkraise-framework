@@ -31,7 +31,7 @@ public sealed class CssPropertyTableTests
     {
         foreach (CssProperty longhand in CssProperties.Longhands)
             Assert.NotNull(longhand.Initial);
-        Assert.Equal(Enumerable.Range(0, CssProperties.Longhands.Count), CssProperties.Longhands.Select(l => l.Id));
+        Assert.Equal(Enumerable.Range(0, CssProperties.Longhands.Length), CssProperties.Longhands.Select(l => l.Id));
     }
 
     [Fact]

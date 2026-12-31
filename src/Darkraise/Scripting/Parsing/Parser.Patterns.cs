@@ -150,7 +150,7 @@ internal sealed partial class Parser
     // member expression, or an array or object literal read again as a pattern.
     private Expression ToAssignmentTarget(Expression expression, bool inPattern, bool forLoop)
     {
-        bool parenthesized = _parenthesized.Contains(expression);
+        bool parenthesized = expression.IsInParentheses;
         switch (expression)
         {
             case Identifier identifier:
@@ -167,7 +167,7 @@ internal sealed partial class Parser
                     Expression? element = array.Elements[i];
                     if (element is SpreadElement spread)
                     {
-                        if (i != array.Elements.Count - 1 || _spreadWithComma.Contains(spread))
+                        if (i != array.Elements.Count - 1 || spread.HasComma)
                             throw Error("Rest element must be last element", spread);
                         if (spread.Argument is AssignmentExpression)
                             throw Error("Invalid destructuring assignment target", spread.Argument);
@@ -187,7 +187,7 @@ internal sealed partial class Parser
                     Node member = obj.Properties[i];
                     if (member is SpreadElement spread)
                     {
-                        if (i != obj.Properties.Count - 1 || _spreadWithComma.Contains(spread))
+                        if (i != obj.Properties.Count - 1 || spread.HasComma)
                             throw Error("Rest element must be last element", spread);
                         if (spread.Argument is not (Identifier or MemberExpression))
                             throw Error(
@@ -224,7 +224,7 @@ internal sealed partial class Parser
     // An element of an array or object pattern: a target, or a target = default.
     private Expression ToAssignmentElement(Expression element, bool forLoop)
     {
-        if (element is AssignmentExpression { Operator: null } assignment && !_parenthesized.Contains(element))
+        if (element is AssignmentExpression { Operator: null } assignment && !element.IsInParentheses)
             return FinishLike(new AssignmentPattern(assignment.Target, assignment.Value), assignment);
         return ToAssignmentTarget(element, inPattern: true, forLoop);
     }
@@ -232,7 +232,7 @@ internal sealed partial class Parser
     // An arrow function's parameter, read as an expression first: a binding target, with no member expression.
     private Expression ToBindingPattern(Expression expression, bool isAsync)
     {
-        bool parenthesized = _parenthesized.Contains(expression);
+        bool parenthesized = expression.IsInParentheses;
         if (parenthesized)
             throw Error("Invalid destructuring assignment target", expression);
         switch (expression)

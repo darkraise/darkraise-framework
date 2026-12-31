@@ -313,7 +313,7 @@ internal sealed partial class Parser
     )
     {
         Expression? rest = null;
-        if (arguments.Count > 0 && arguments[^1] is SpreadElement spread && !_spreadWithComma.Contains(spread))
+        if (arguments.Count > 0 && arguments[^1] is SpreadElement spread && !spread.HasComma)
         {
             rest = spread.Argument;
             arguments.RemoveAt(arguments.Count - 1);

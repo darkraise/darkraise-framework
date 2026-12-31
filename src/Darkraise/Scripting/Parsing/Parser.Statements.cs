@@ -195,7 +195,7 @@ internal sealed partial class Parser
             expression is Identifier identifier
             && start.Kind == TokenKind.Identifier
             && _token.Kind == TokenKind.Colon
-            && !_parenthesized.Contains(identifier)
+            && !identifier.IsInParentheses
             && identifier.End == start.End
         )
         {
@@ -343,7 +343,7 @@ internal sealed partial class Parser
                     && expression is Identifier { Name: "async" }
                     && expressionStart.Kind == TokenKind.Identifier
                     && !expressionStart.Escaped
-                    && !_parenthesized.Contains(expression)
+                    && !expression.IsInParentheses
                 )
                     throw Error("The left-hand side of a for-of loop may not be 'async'.", expressionStart.Start);
                 if (IsContextual("of") && expressionStart is { Kind: TokenKind.Identifier, Escaped: false, Value: "let" })

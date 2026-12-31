@@ -69,7 +69,7 @@ public sealed class WebPageFrameLimitTests
     {
         _network.Html(
             FrameSites.Own,
-            "<script>onmessage = () => { held = []; for (let i = 0; i < 45; i++) held.push('x'.repeat(15000) + i); console.log('held') }</script>"
+            "<script>onmessage = () => { held = []; for (let i = 0; i < 60; i++) held.push('x'.repeat(15000) + i); console.log('held') }</script>"
         );
         using NetworkPage page = Open(
             string.Concat(Enumerable.Repeat("<iframe src=frame.html></iframe>", 4)),

@@ -16,7 +16,26 @@ internal abstract class Node
 
     public int Height { get; set; }
 
-    public abstract IEnumerable<Node?> Children();
+    // Whether it stands in parentheses of its own.
+    public bool IsInParentheses { get; set; }
+
+    // Whether it is a spread that a comma follows, which no rest element may have.
+    public bool HasComma { get; set; }
+
+    // Shows the visitor each child in the order of the source.
+    public abstract void ShowChildren(NodeVisitor visitor);
+}
+
+internal abstract class NodeVisitor
+{
+    public abstract void Take(Node? child);
+
+    public void Take<T>(List<T> children)
+        where T : Node?
+    {
+        foreach (T child in children)
+            Take(child);
+    }
 }
 
 internal abstract class Statement : Node;
@@ -37,7 +56,7 @@ internal sealed class ScriptProgram(List<Statement> body, bool strict, Scope sco
     // Null for a classic script.
     public ModuleSyntax? Module { get; init; }
 
-    public override IEnumerable<Node?> Children() => Body;
+    public override void ShowChildren(NodeVisitor visitor) => visitor.Take(Body);
 }
 
 internal enum FunctionKind
@@ -109,14 +128,13 @@ internal sealed class FunctionNode(Identifier? name, FunctionKind kind, bool isA
     // An arrow function whose body (or a nested arrow's) uses its outer function's `this`.
     public bool CapturesThis { get; set; }
 
-    public override IEnumerable<Node?> Children()
+    public override void ShowChildren(NodeVisitor visitor)
     {
-        yield return Name;
-        foreach (Expression parameter in Parameters)
-            yield return parameter;
-        yield return Rest;
-        yield return Body;
-        yield return ExpressionBody;
+        visitor.Take(Name);
+        visitor.Take(Parameters);
+        visitor.Take(Rest);
+        visitor.Take(Body);
+        visitor.Take(ExpressionBody);
     }
 }
 
@@ -145,13 +163,12 @@ internal sealed class ClassNode(Identifier? name, Expression? superClass, Scope 
     // Where the class keeps the function of Initializer for its constructor.
     public Binding? InitializerBinding { get; set; }
 
-    public override IEnumerable<Node?> Children()
+    public override void ShowChildren(NodeVisitor visitor)
     {
-        yield return Name;
-        yield return SuperClass;
-        foreach (ClassMember member in Members)
-            yield return member;
-        yield return Initializer;
+        visitor.Take(Name);
+        visitor.Take(SuperClass);
+        visitor.Take(Members);
+        visitor.Take(Initializer);
     }
 }
 
@@ -186,7 +203,11 @@ internal sealed class ClassMethod(Expression key, bool computed, bool isStatic, 
     // Where the class keeps the function of a private method for its instances.
     public Binding? FunctionBinding { get; set; }
 
-    public override IEnumerable<Node?> Children() => [Key, Function];
+    public override void ShowChildren(NodeVisitor visitor)
+    {
+        visitor.Take(Key);
+        visitor.Take(Function);
+    }
 }
 
 internal sealed class ClassField(Expression key, bool computed, bool isStatic, Expression? value)
@@ -200,14 +221,18 @@ internal sealed class ClassField(Expression key, bool computed, bool isStatic, E
     // A static field's own initializer, whose body is one FieldDefinition; an instance's is the class's.
     public FunctionNode? Initializer { get; set; }
 
-    public override IEnumerable<Node?> Children() => [Key, Initializer];
+    public override void ShowChildren(NodeVisitor visitor)
+    {
+        visitor.Take(Key);
+        visitor.Take(Initializer);
+    }
 }
 
 internal sealed class StaticBlock(FunctionNode function) : ClassMember(null, computed: false, isStatic: true)
 {
     public FunctionNode Function { get; } = function;
 
-    public override IEnumerable<Node?> Children() => [Function];
+    public override void ShowChildren(NodeVisitor visitor) => visitor.Take(Function);
 }
 
 // In an initializer's body: defines the field on `this`.
@@ -215,7 +240,7 @@ internal sealed class FieldDefinition(ClassField field) : Statement
 {
     public ClassField Field { get; } = field;
 
-    public override IEnumerable<Node?> Children() => [Field.Value];
+    public override void ShowChildren(NodeVisitor visitor) => visitor.Take(Field.Value);
 }
 
 // In an initializer's body: gives `this` the private method or accessor.
@@ -223,7 +248,7 @@ internal sealed class PrivateMethodDefinition(ClassMethod method) : Statement
 {
     public ClassMethod Method { get; } = method;
 
-    public override IEnumerable<Node?> Children() => [];
+    public override void ShowChildren(NodeVisitor visitor) { }
 }
 
 // Statements.
@@ -241,7 +266,7 @@ internal sealed class VariableDeclaration(DeclarationKind kind, List<VariableDec
 
     public List<VariableDeclarator> Declarations { get; } = declarations;
 
-    public override IEnumerable<Node?> Children() => Declarations;
+    public override void ShowChildren(NodeVisitor visitor) => visitor.Take(Declarations);
 }
 
 internal sealed class VariableDeclarator(Expression target, Expression? init) : Node
@@ -250,7 +275,11 @@ internal sealed class VariableDeclarator(Expression target, Expression? init) : 
 
     public Expression? Init { get; } = init;
 
-    public override IEnumerable<Node?> Children() => [Target, Init];
+    public override void ShowChildren(NodeVisitor visitor)
+    {
+        visitor.Take(Target);
+        visitor.Take(Init);
+    }
 }
 
 internal sealed class FunctionDeclaration(FunctionNode function) : Statement
@@ -260,7 +289,7 @@ internal sealed class FunctionDeclaration(FunctionNode function) : Statement
     // The variable of the function around its block that takes the function when the declaration is run.
     public Binding? Outer { get; set; }
 
-    public override IEnumerable<Node?> Children() => [Function];
+    public override void ShowChildren(NodeVisitor visitor) => visitor.Take(Function);
 }
 
 // export default value: the target is the binding no script can write.
@@ -270,21 +299,25 @@ internal sealed class ExportDefaultStatement(Expression value, Identifier target
 
     public Identifier Target { get; } = target;
 
-    public override IEnumerable<Node?> Children() => [Value, Target];
+    public override void ShowChildren(NodeVisitor visitor)
+    {
+        visitor.Take(Value);
+        visitor.Take(Target);
+    }
 }
 
 internal sealed class ClassDeclaration(ClassNode @class) : Statement
 {
     public ClassNode Class { get; } = @class;
 
-    public override IEnumerable<Node?> Children() => [Class];
+    public override void ShowChildren(NodeVisitor visitor) => visitor.Take(Class);
 }
 
 internal sealed class ExpressionStatement(Expression expression) : Statement
 {
     public Expression Expression { get; } = expression;
 
-    public override IEnumerable<Node?> Children() => [Expression];
+    public override void ShowChildren(NodeVisitor visitor) => visitor.Take(Expression);
 }
 
 internal sealed class BlockStatement(List<Statement> body, Scope? scope) : Statement
@@ -295,17 +328,17 @@ internal sealed class BlockStatement(List<Statement> body, Scope? scope) : State
     // the function's or the catch clause's scope.
     public Scope? Scope { get; } = scope;
 
-    public override IEnumerable<Node?> Children() => Body;
+    public override void ShowChildren(NodeVisitor visitor) => visitor.Take(Body);
 }
 
 internal sealed class EmptyStatement : Statement
 {
-    public override IEnumerable<Node?> Children() => [];
+    public override void ShowChildren(NodeVisitor visitor) { }
 }
 
 internal sealed class DebuggerStatement : Statement
 {
-    public override IEnumerable<Node?> Children() => [];
+    public override void ShowChildren(NodeVisitor visitor) { }
 }
 
 internal sealed class IfStatement(Expression test, Statement consequent, Statement? alternate) : Statement
@@ -316,7 +349,12 @@ internal sealed class IfStatement(Expression test, Statement consequent, Stateme
 
     public Statement? Alternate { get; } = alternate;
 
-    public override IEnumerable<Node?> Children() => [Test, Consequent, Alternate];
+    public override void ShowChildren(NodeVisitor visitor)
+    {
+        visitor.Take(Test);
+        visitor.Take(Consequent);
+        visitor.Take(Alternate);
+    }
 }
 
 internal sealed class ForStatement(Node? init, Expression? test, Expression? update, Statement body, Scope? scope) : Statement
@@ -333,7 +371,13 @@ internal sealed class ForStatement(Node? init, Expression? test, Expression? upd
     // The let or const declaration's scope: each iteration gets its own copy of its bindings.
     public Scope? Scope { get; } = scope;
 
-    public override IEnumerable<Node?> Children() => [Init, Test, Update, Body];
+    public override void ShowChildren(NodeVisitor visitor)
+    {
+        visitor.Take(Init);
+        visitor.Take(Test);
+        visitor.Take(Update);
+        visitor.Take(Body);
+    }
 }
 
 internal sealed class ForInOfStatement(bool isOf, Node left, Expression right, Statement body, Scope? scope) : Statement
@@ -352,7 +396,12 @@ internal sealed class ForInOfStatement(bool isOf, Node left, Expression right, S
 
     public Scope? Scope { get; } = scope;
 
-    public override IEnumerable<Node?> Children() => [Left, Right, Body];
+    public override void ShowChildren(NodeVisitor visitor)
+    {
+        visitor.Take(Left);
+        visitor.Take(Right);
+        visitor.Take(Body);
+    }
 }
 
 internal sealed class WhileStatement(Expression test, Statement body) : Statement
@@ -361,7 +410,11 @@ internal sealed class WhileStatement(Expression test, Statement body) : Statemen
 
     public Statement Body { get; } = body;
 
-    public override IEnumerable<Node?> Children() => [Test, Body];
+    public override void ShowChildren(NodeVisitor visitor)
+    {
+        visitor.Take(Test);
+        visitor.Take(Body);
+    }
 }
 
 internal sealed class DoWhileStatement(Statement body, Expression test) : Statement
@@ -370,35 +423,39 @@ internal sealed class DoWhileStatement(Statement body, Expression test) : Statem
 
     public Expression Test { get; } = test;
 
-    public override IEnumerable<Node?> Children() => [Body, Test];
+    public override void ShowChildren(NodeVisitor visitor)
+    {
+        visitor.Take(Body);
+        visitor.Take(Test);
+    }
 }
 
 internal sealed class ReturnStatement(Expression? argument) : Statement
 {
     public Expression? Argument { get; } = argument;
 
-    public override IEnumerable<Node?> Children() => [Argument];
+    public override void ShowChildren(NodeVisitor visitor) => visitor.Take(Argument);
 }
 
 internal sealed class BreakStatement(string? label) : Statement
 {
     public string? Label { get; } = label;
 
-    public override IEnumerable<Node?> Children() => [];
+    public override void ShowChildren(NodeVisitor visitor) { }
 }
 
 internal sealed class ContinueStatement(string? label) : Statement
 {
     public string? Label { get; } = label;
 
-    public override IEnumerable<Node?> Children() => [];
+    public override void ShowChildren(NodeVisitor visitor) { }
 }
 
 internal sealed class ThrowStatement(Expression argument) : Statement
 {
     public Expression Argument { get; } = argument;
 
-    public override IEnumerable<Node?> Children() => [Argument];
+    public override void ShowChildren(NodeVisitor visitor) => visitor.Take(Argument);
 }
 
 internal sealed class TryStatement(BlockStatement block, CatchClause? handler, BlockStatement? finalizer) : Statement
@@ -409,7 +466,12 @@ internal sealed class TryStatement(BlockStatement block, CatchClause? handler, B
 
     public BlockStatement? Finalizer { get; } = finalizer;
 
-    public override IEnumerable<Node?> Children() => [Block, Handler, Finalizer];
+    public override void ShowChildren(NodeVisitor visitor)
+    {
+        visitor.Take(Block);
+        visitor.Take(Handler);
+        visitor.Take(Finalizer);
+    }
 }
 
 internal sealed class CatchClause(Expression? parameter, BlockStatement body, Scope scope) : Node
@@ -421,7 +483,11 @@ internal sealed class CatchClause(Expression? parameter, BlockStatement body, Sc
     // The parameter's bindings and the block's lexical declarations.
     public Scope Scope { get; } = scope;
 
-    public override IEnumerable<Node?> Children() => [Parameter, Body];
+    public override void ShowChildren(NodeVisitor visitor)
+    {
+        visitor.Take(Parameter);
+        visitor.Take(Body);
+    }
 }
 
 internal sealed class SwitchStatement(Expression discriminant, List<SwitchCase> cases, Scope? scope) : Statement
@@ -432,11 +498,10 @@ internal sealed class SwitchStatement(Expression discriminant, List<SwitchCase> 
 
     public Scope? Scope { get; } = scope;
 
-    public override IEnumerable<Node?> Children()
+    public override void ShowChildren(NodeVisitor visitor)
     {
-        yield return Discriminant;
-        foreach (SwitchCase @case in Cases)
-            yield return @case;
+        visitor.Take(Discriminant);
+        visitor.Take(Cases);
     }
 }
 
@@ -447,11 +512,10 @@ internal sealed class SwitchCase(Expression? test, List<Statement> consequent) :
 
     public List<Statement> Consequent { get; } = consequent;
 
-    public override IEnumerable<Node?> Children()
+    public override void ShowChildren(NodeVisitor visitor)
     {
-        yield return Test;
-        foreach (Statement statement in Consequent)
-            yield return statement;
+        visitor.Take(Test);
+        visitor.Take(Consequent);
     }
 }
 
@@ -461,7 +525,7 @@ internal sealed class LabeledStatement(string label, Statement body) : Statement
 
     public Statement Body { get; } = body;
 
-    public override IEnumerable<Node?> Children() => [Body];
+    public override void ShowChildren(NodeVisitor visitor) => visitor.Take(Body);
 }
 
 // Expressions.
@@ -473,40 +537,40 @@ internal sealed class Identifier(string name) : Expression
     // What the name resolves to; null for a global looked up when the code runs.
     public Binding? Binding { get; set; }
 
-    public override IEnumerable<Node?> Children() => [];
+    public override void ShowChildren(NodeVisitor visitor) { }
 }
 
 internal sealed class BigIntLiteral(System.Numerics.BigInteger value) : Expression
 {
     public System.Numerics.BigInteger Value { get; } = value;
 
-    public override IEnumerable<Node?> Children() => [];
+    public override void ShowChildren(NodeVisitor visitor) { }
 }
 
 internal sealed class NumberLiteral(double value) : Expression
 {
     public double Value { get; } = value;
 
-    public override IEnumerable<Node?> Children() => [];
+    public override void ShowChildren(NodeVisitor visitor) { }
 }
 
 internal sealed class StringLiteral(string value) : Expression
 {
     public string Value { get; } = value;
 
-    public override IEnumerable<Node?> Children() => [];
+    public override void ShowChildren(NodeVisitor visitor) { }
 }
 
 internal sealed class BooleanLiteral(bool value) : Expression
 {
     public bool Value { get; } = value;
 
-    public override IEnumerable<Node?> Children() => [];
+    public override void ShowChildren(NodeVisitor visitor) { }
 }
 
 internal sealed class NullLiteral : Expression
 {
-    public override IEnumerable<Node?> Children() => [];
+    public override void ShowChildren(NodeVisitor visitor) { }
 }
 
 internal sealed class RegExpLiteral(string pattern, string flags) : Expression
@@ -515,7 +579,7 @@ internal sealed class RegExpLiteral(string pattern, string flags) : Expression
 
     public string Flags { get; } = flags;
 
-    public override IEnumerable<Node?> Children() => [];
+    public override void ShowChildren(NodeVisitor visitor) { }
 }
 
 internal sealed class TemplateLiteral(List<string> quasis, List<Expression> expressions) : Expression
@@ -525,7 +589,7 @@ internal sealed class TemplateLiteral(List<string> quasis, List<Expression> expr
 
     public List<Expression> Expressions { get; } = expressions;
 
-    public override IEnumerable<Node?> Children() => Expressions;
+    public override void ShowChildren(NodeVisitor visitor) => visitor.Take(Expressions);
 }
 
 // The array of texts a tagged template gives its function, one per place in the source: its first argument.
@@ -536,7 +600,7 @@ internal sealed class TemplateObjectExpression(List<string?> cooked, List<string
 
     public List<string> Raw { get; } = raw;
 
-    public override IEnumerable<Node?> Children() => [];
+    public override void ShowChildren(NodeVisitor visitor) { }
 }
 
 internal sealed class ArrayExpression(List<Expression?> elements) : Expression
@@ -544,7 +608,7 @@ internal sealed class ArrayExpression(List<Expression?> elements) : Expression
     // Null for a hole; a SpreadElement for ...x.
     public List<Expression?> Elements { get; } = elements;
 
-    public override IEnumerable<Node?> Children() => Elements;
+    public override void ShowChildren(NodeVisitor visitor) => visitor.Take(Elements);
 }
 
 internal enum PropertyKind
@@ -569,7 +633,11 @@ internal sealed class Property(Expression key, bool computed, Expression value, 
 
     public bool Method { get; init; }
 
-    public override IEnumerable<Node?> Children() => [Key, Value];
+    public override void ShowChildren(NodeVisitor visitor)
+    {
+        visitor.Take(Key);
+        visitor.Take(Value);
+    }
 }
 
 internal sealed class ObjectExpression(List<Node> properties) : Expression
@@ -577,44 +645,44 @@ internal sealed class ObjectExpression(List<Node> properties) : Expression
     // Property or SpreadElement.
     public List<Node> Properties { get; } = properties;
 
-    public override IEnumerable<Node?> Children() => Properties;
+    public override void ShowChildren(NodeVisitor visitor) => visitor.Take(Properties);
 }
 
 internal sealed class SpreadElement(Expression argument) : Expression
 {
     public Expression Argument { get; } = argument;
 
-    public override IEnumerable<Node?> Children() => [Argument];
+    public override void ShowChildren(NodeVisitor visitor) => visitor.Take(Argument);
 }
 
 internal sealed class FunctionExpression(FunctionNode function) : Expression
 {
     public FunctionNode Function { get; } = function;
 
-    public override IEnumerable<Node?> Children() => [Function];
+    public override void ShowChildren(NodeVisitor visitor) => visitor.Take(Function);
 }
 
 internal sealed class ClassExpression(ClassNode @class) : Expression
 {
     public ClassNode Class { get; } = @class;
 
-    public override IEnumerable<Node?> Children() => [Class];
+    public override void ShowChildren(NodeVisitor visitor) => visitor.Take(Class);
 }
 
 internal sealed class ThisExpression : Expression
 {
-    public override IEnumerable<Node?> Children() => [];
+    public override void ShowChildren(NodeVisitor visitor) { }
 }
 
 // `super` as the object of a member expression or the callee of a call.
 internal sealed class SuperExpression : Expression
 {
-    public override IEnumerable<Node?> Children() => [];
+    public override void ShowChildren(NodeVisitor visitor) { }
 }
 
 internal sealed class NewTargetExpression : Expression
 {
-    public override IEnumerable<Node?> Children() => [];
+    public override void ShowChildren(NodeVisitor visitor) { }
 }
 
 internal enum UnaryOperator
@@ -634,7 +702,7 @@ internal sealed class UnaryExpression(UnaryOperator @operator, Expression argume
 
     public Expression Argument { get; } = argument;
 
-    public override IEnumerable<Node?> Children() => [Argument];
+    public override void ShowChildren(NodeVisitor visitor) => visitor.Take(Argument);
 }
 
 internal sealed class UpdateExpression(bool increment, bool prefix, Expression argument) : Expression
@@ -645,7 +713,7 @@ internal sealed class UpdateExpression(bool increment, bool prefix, Expression a
 
     public Expression Argument { get; } = argument;
 
-    public override IEnumerable<Node?> Children() => [Argument];
+    public override void ShowChildren(NodeVisitor visitor) => visitor.Take(Argument);
 }
 
 internal enum BinaryOperator
@@ -682,7 +750,11 @@ internal sealed class BinaryExpression(BinaryOperator @operator, Expression left
 
     public Expression Right { get; } = right;
 
-    public override IEnumerable<Node?> Children() => [Left, Right];
+    public override void ShowChildren(NodeVisitor visitor)
+    {
+        visitor.Take(Left);
+        visitor.Take(Right);
+    }
 }
 
 internal enum LogicalOperator
@@ -700,7 +772,11 @@ internal sealed class LogicalExpression(LogicalOperator @operator, Expression le
 
     public Expression Right { get; } = right;
 
-    public override IEnumerable<Node?> Children() => [Left, Right];
+    public override void ShowChildren(NodeVisitor visitor)
+    {
+        visitor.Take(Left);
+        visitor.Take(Right);
+    }
 }
 
 internal sealed class AssignmentExpression(BinaryOperator? @operator, Expression target, Expression value) : Expression
@@ -719,7 +795,11 @@ internal sealed class AssignmentExpression(BinaryOperator? @operator, Expression
 
     public Expression Value { get; } = value;
 
-    public override IEnumerable<Node?> Children() => [Target, Value];
+    public override void ShowChildren(NodeVisitor visitor)
+    {
+        visitor.Take(Target);
+        visitor.Take(Value);
+    }
 }
 
 internal sealed class ConditionalExpression(Expression test, Expression consequent, Expression alternate) : Expression
@@ -730,7 +810,12 @@ internal sealed class ConditionalExpression(Expression test, Expression conseque
 
     public Expression Alternate { get; } = alternate;
 
-    public override IEnumerable<Node?> Children() => [Test, Consequent, Alternate];
+    public override void ShowChildren(NodeVisitor visitor)
+    {
+        visitor.Take(Test);
+        visitor.Take(Consequent);
+        visitor.Take(Alternate);
+    }
 }
 
 internal sealed class CallExpression(Expression callee, List<Expression> arguments, bool optional) : Expression
@@ -743,11 +828,10 @@ internal sealed class CallExpression(Expression callee, List<Expression> argumen
     // f?.(): short-circuits the enclosing ChainExpression when the callee is null or undefined.
     public bool Optional { get; } = optional;
 
-    public override IEnumerable<Node?> Children()
+    public override void ShowChildren(NodeVisitor visitor)
     {
-        yield return Callee;
-        foreach (Expression argument in Arguments)
-            yield return argument;
+        visitor.Take(Callee);
+        visitor.Take(Arguments);
     }
 }
 
@@ -757,11 +841,10 @@ internal sealed class NewExpression(Expression callee, List<Expression> argument
 
     public List<Expression> Arguments { get; } = arguments;
 
-    public override IEnumerable<Node?> Children()
+    public override void ShowChildren(NodeVisitor visitor)
     {
-        yield return Callee;
-        foreach (Expression argument in Arguments)
-            yield return argument;
+        visitor.Take(Callee);
+        visitor.Take(Arguments);
     }
 }
 
@@ -783,7 +866,11 @@ internal sealed class MemberExpression(Expression @object, string? name, Express
     // o?.x: short-circuits the enclosing ChainExpression when the object is null or undefined.
     public bool Optional { get; } = optional;
 
-    public override IEnumerable<Node?> Children() => [Object, PrivateName ?? Property];
+    public override void ShowChildren(NodeVisitor visitor)
+    {
+        visitor.Take(Object);
+        visitor.Take(PrivateName ?? Property);
+    }
 }
 
 // import(specifier, options)
@@ -793,7 +880,11 @@ internal sealed class ImportCall(Expression specifier, Expression? options) : Ex
 
     public Expression? Options { get; } = options;
 
-    public override IEnumerable<Node?> Children() => [Specifier, Options];
+    public override void ShowChildren(NodeVisitor visitor)
+    {
+        visitor.Take(Specifier);
+        visitor.Take(Options);
+    }
 }
 
 // import.meta: the module function's parameter, read as a value, so that it is no assignment's target.
@@ -801,7 +892,7 @@ internal sealed class ImportMetaExpression(Identifier parameter) : Expression
 {
     public Identifier Parameter { get; } = parameter;
 
-    public override IEnumerable<Node?> Children() => [Parameter];
+    public override void ShowChildren(NodeVisitor visitor) => visitor.Take(Parameter);
 }
 
 // #x in o
@@ -811,7 +902,11 @@ internal sealed class PrivateInExpression(Identifier name, Expression @object) :
 
     public Expression Object { get; } = @object;
 
-    public override IEnumerable<Node?> Children() => [Name, Object];
+    public override void ShowChildren(NodeVisitor visitor)
+    {
+        visitor.Take(Name);
+        visitor.Take(Object);
+    }
 }
 
 // The extent of an optional chain: where a short-circuited ?. lands with undefined.
@@ -819,21 +914,21 @@ internal sealed class ChainExpression(Expression expression) : Expression
 {
     public Expression Expression { get; } = expression;
 
-    public override IEnumerable<Node?> Children() => [Expression];
+    public override void ShowChildren(NodeVisitor visitor) => visitor.Take(Expression);
 }
 
 internal sealed class SequenceExpression(List<Expression> expressions) : Expression
 {
     public List<Expression> Expressions { get; } = expressions;
 
-    public override IEnumerable<Node?> Children() => Expressions;
+    public override void ShowChildren(NodeVisitor visitor) => visitor.Take(Expressions);
 }
 
 internal sealed class AwaitExpression(Expression argument) : Expression
 {
     public Expression Argument { get; } = argument;
 
-    public override IEnumerable<Node?> Children() => [Argument];
+    public override void ShowChildren(NodeVisitor visitor) => visitor.Take(Argument);
 }
 
 // yield or, delegating, yield*, which always has an argument.
@@ -843,7 +938,7 @@ internal sealed class YieldExpression(Expression? argument, bool delegates) : Ex
 
     public bool Delegates { get; } = delegates;
 
-    public override IEnumerable<Node?> Children() => [Argument];
+    public override void ShowChildren(NodeVisitor visitor) => visitor.Take(Argument);
 }
 
 // Patterns: binding and assignment targets.
@@ -855,11 +950,10 @@ internal sealed class ArrayPattern(List<Expression?> elements, Expression? rest)
 
     public Expression? Rest { get; } = rest;
 
-    public override IEnumerable<Node?> Children()
+    public override void ShowChildren(NodeVisitor visitor)
     {
-        foreach (Expression? element in Elements)
-            yield return element;
-        yield return Rest;
+        visitor.Take(Elements);
+        visitor.Take(Rest);
     }
 }
 
@@ -873,7 +967,11 @@ internal sealed class PatternProperty(Expression key, bool computed, Expression 
 
     public bool Shorthand { get; } = shorthand;
 
-    public override IEnumerable<Node?> Children() => [Key, Value];
+    public override void ShowChildren(NodeVisitor visitor)
+    {
+        visitor.Take(Key);
+        visitor.Take(Value);
+    }
 }
 
 internal sealed class ObjectPattern(List<PatternProperty> properties, Expression? rest) : Expression
@@ -882,11 +980,10 @@ internal sealed class ObjectPattern(List<PatternProperty> properties, Expression
 
     public Expression? Rest { get; } = rest;
 
-    public override IEnumerable<Node?> Children()
+    public override void ShowChildren(NodeVisitor visitor)
     {
-        foreach (PatternProperty property in Properties)
-            yield return property;
-        yield return Rest;
+        visitor.Take(Properties);
+        visitor.Take(Rest);
     }
 }
 
@@ -896,5 +993,9 @@ internal sealed class AssignmentPattern(Expression target, Expression @default) 
 
     public Expression Default { get; } = @default;
 
-    public override IEnumerable<Node?> Children() => [Target, Default];
+    public override void ShowChildren(NodeVisitor visitor)
+    {
+        visitor.Take(Target);
+        visitor.Take(Default);
+    }
 }

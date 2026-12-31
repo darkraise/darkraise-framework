@@ -468,6 +468,8 @@ internal sealed partial class Realm
             if (arguments[i].IsNullish)
                 continue;
             JsObject source = Operations.ToObject(realm, arguments[i]);
+            if (target.AsObject.TryAssignFrom(source))
+                continue;
             foreach (PropertyKey key in EnumerableKeys(source, symbols: true))
                 Operations.SetValue(realm, target, key, source.Get(key), strict: true);
         }

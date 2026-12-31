@@ -18,8 +18,12 @@ public sealed class ScopeTests
             return;
         if (node is Identifier identifier)
             found.Add(identifier);
-        foreach (Node? child in node.Children())
-            Collect(child, found);
+        node.ShowChildren(new Children(found));
+    }
+
+    private sealed class Children(List<Identifier> found) : NodeVisitor
+    {
+        public override void Take(Node? child) => Collect(child, found);
     }
 
     // Each identifier as name:kind@scope, in source order; a global is name:global.
