@@ -687,11 +687,50 @@ internal sealed class DocumentLayout
             shiftY -= box.StickyY;
         }
         (box.PaintX, box.PaintY) = (x - shiftX, y - shiftY);
+        bool hasOwnBox = HasOwnBox(box);
+        LayoutRect? own = null;
         foreach (LayoutRect fragment in fragments)
-            Add(box.Element, fragment.Offset(x - shiftX, y - shiftY));
+            own = own is { } most ? most.UnionShown(fragment) : fragment;
+        own = own?.Offset(x - shiftX, y - shiftY);
+        if (own is { } rect && (hasOwnBox || box.Children.Any(child => child.Kind != BoxKind.Inline)))
+            Add(box.Element, rect);
         if (box.Position is not ("static" or ""))
             _shifts[box] = (shiftX, shiftY, port);
         CollectInline(box.Children, x, y, shiftX, shiftY, cb, in port);
+        if (hasOwnBox || own is not { } across)
+            return;
+        foreach (LayoutBox child in box.Children)
+            if (child is { Kind: BoxKind.Inline, Element: { } element } && _boxes.TryGetValue(element, out LayoutRect inner))
+                Add(box.Element, new LayoutRect(across.X, inner.Y, across.Width, inner.Height));
+    }
+
+    // As in Chrome, an inline box that shows nothing of its own, and whose text is on the line of the boxes in it, is as high as
+    // they are.
+    private static bool HasOwnBox(LayoutBox box)
+    {
+        ComputedStyle style = box.Style;
+        return box.IsAnonymous
+            || box.Children.Count == 0
+            || box.Position is not ("static" or "")
+            || style.BorderWidths() != default
+            || style.PaddingEdges(1) != default
+            || Enumerable.Range(0, 4).Any(side => style.Margin(side, 1) != 0)
+            || !style.Color(PaintStyles.BackgroundColor).IsTransparent
+            || style.Layers(PaintStyles.BackgroundImage).Any(image => image is not CssKeyword)
+            || style.Get(PaintStyles.BoxShadow) is CssValueList
+            || style.Keyword(PaintStyles.OutlineStyle) != "none"
+            || style.OpacityOf() < 1
+            || style.HasFilter()
+            || style.HasMask()
+            || style.HasClipPath()
+            || style.BlendOf() != DisplayBlend.Normal
+            || style.Keyword(PaintStyles.Isolation) == "isolate"
+            || Containment.MayStack(style) && !Containment.MayTransform(style)
+            || box.Children.Any(child =>
+                child.Kind == BoxKind.Atomic
+                || child.Kind == BoxKind.Inline
+                    && (child.Style.FontSize != style.FontSize || child.Style.Keyword(BoxStyles.VerticalAlign) != "baseline")
+            );
     }
 
     // A sticky box's offset (CSS Position 3 §3.4, in Chrome's order: right, left, bottom, top): each inset keeps the

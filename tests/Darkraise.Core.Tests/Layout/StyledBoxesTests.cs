@@ -83,4 +83,12 @@ public sealed class StyledBoxesTests
     )]
     public void White_space_behind_a_marker_inside_its_item_goes_away(string html, string boxes) =>
         FuzzedLayoutTests.MatchesChrome(html, boxes);
+
+    [Theory]
+    [InlineData(
+        "<!doctype html><p><i><a style=\"padding:8px 0\">x</a></i> <i>y<a style=\"padding:8px 0\">x</a></i></p><p><i><b style=\"font-size:30px\">x</b></i></p><p><i><b style=\"border-left:3px solid;margin-left:5px\">x</b></i></p><p><i style=\"position:relative\"><a style=\"padding:8px 0\">x</a></i> <i style=\"background:red\"><a style=\"padding:8px 0\">x</a></i></p><p><i><b><a style=\"padding:8px 0\">x</a></b></i></p><p><i><img style=\"width:9px;height:30px\"><a style=\"padding:8px 0\">x</a></i> <i></i></p><p><span><i style=\"padding:3px\"></i></span></p>",
+        "8 16 784 239, 8 16 784 16, 8 8 16.02 32, 8 8 16.02 32, 40.03 8 32.03 32, 56.05 8 16.02 32, 8 48 784 30, 8 59 30 16, 8 48 30 30, 8 94 784 16, 8 94 24.02 16, 13 94 19.02 16, 8 126 784 16, 8 126 16.02 16, 8 118 16.02 32, 40.03 126 16.02 16, 40.03 118 16.02 32, 8 158 784 16, 8 150 16.02 32, 8 150 16.02 32, 8 150 16.02 32, 8 190 784 33, 8 207 25.02 16, 8 190 9 30, 17 199 16.02 32, 33.02 207 0 16, 8 239 784 16, 8 236 6 22, 8 236 6 22"
+    )]
+    public void An_inline_box_that_shows_nothing_is_as_high_as_those_in_it(string html, string boxes) =>
+        FuzzedLayoutTests.MatchDocument(html, boxes);
 }
