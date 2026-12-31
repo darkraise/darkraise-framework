@@ -230,8 +230,7 @@ public sealed class OpenAiCompatibleWriteTests
     public void Only_a_typed_tool_asks_to_be_held_to_its_schema_and_only_where_the_server_can()
     {
         var typed = ChatTool.Create("typed", "", SessionJson.Default.WeatherQuery, (_, _) => Task.FromResult(""));
-        var free = new ChatTool("free", "", Json("""{"type":"object"}"""), (_, _) => throw new NotSupportedException());
-        var options = new ChatOptions { Tools = [typed, free] };
+        var options = new ChatOptions { Tools = [typed, Free("free")] };
 
         Assert.Equal([true, null], Strict(CompatibleServer.OpenAi));
         Assert.Equal([null, null], Strict(CompatibleServer.DeepSeek));
@@ -257,12 +256,99 @@ public sealed class OpenAiCompatibleWriteTests
     [MemberData(nameof(ToolChoices))]
     public void A_tool_choice_has_the_nested_form(ChatToolChoice choice, string expected)
     {
-        var options = new ChatOptions { ToolChoice = choice, ParallelToolCalls = false };
+        var options = new ChatOptions
+        {
+            Tools = [Free("x")],
+            ToolChoice = choice,
+            ParallelToolCalls = false,
+        };
 
+        var body = Options(Body(CompatibleServer.OpenAi, options, stream: false));
+
+        Assert.True(body.Remove("tools"));
+        AssertJson($$"""{"tool_choice":{{expected}},"parallel_tool_calls":false}""", body);
+    }
+
+    // The server refuses both members in a request that has no tools. Those of ExtraBody are tools too.
+    [Fact]
+    public void Without_tools_nothing_is_said_of_their_choice()
+    {
+        var options = new ChatOptions { ToolChoice = ChatToolChoice.None, ParallelToolCalls = false };
+        var own = options with { ExtraBody = new() { ["tools"] = new JsonArray(new JsonObject { ["type"] = "web_search" }) } };
+
+        AssertJson("{}", Options(Body(CompatibleServer.OpenAi, options, stream: false)));
         AssertJson(
-            $$"""{"tool_choice":{{expected}},"parallel_tool_calls":false}""",
-            Options(Body(CompatibleServer.OpenAi, options, stream: false))
+            """{"tool_choice":"none","parallel_tool_calls":false}""",
+            Options(Body(CompatibleServer.OpenAi, own, stream: false))
         );
+        AssertJson(
+            """{"tool_choice":"required"}""",
+            Options(Body(CompatibleServer.OpenAi, new ChatOptions { ToolChoice = ChatToolChoice.Required }, stream: false))
+        );
+    }
+
+    [Fact]
+    public void A_server_that_cannot_be_strict_is_not_asked_to_be()
+    {
+        var options = new ChatOptions { OutputFormat = Proofread };
+
+        Assert.True(IsStrict(CompatibleServer.Groq));
+        Assert.Null(IsStrict(CompatibleServer.Groq with { StrictSchemas = false }));
+
+        bool? IsStrict(CompatibleServer server) =>
+            Body(server, options, stream: false)["response_format"]!["json_schema"]!["strict"]?.GetValue<bool>();
+    }
+
+    // DeepSeek refuses a request with tools in which a message of the model has no reasoning, whoever wrote that message.
+    [Fact]
+    public void With_tools_every_message_of_the_model_has_the_reasoning_that_the_server_wants()
+    {
+        var own = Read(CompatibleServer.DeepSeek, ConstructedFixtures.F_DS_1).Message!;
+        var silent = Read(CompatibleServer.DeepSeek, """{"choices":[{"message":{"content":"Yes."},"finish_reason":"stop"}]}""");
+        ChatMessage[] history =
+        [
+            ChatMessage.User("a"),
+            own,
+            silent.Message!,
+            new ChatMessage(ChatRole.Assistant, [new ReasoningPart("Think"), new ReasoningPart("more."), new TextPart("Yes.")]),
+            .. Turn("call_1", ToolOutput.FromText("c")),
+        ];
+        var withTools = new ChatOptions { Tools = [Free("x")] };
+
+        Assert.Equal(["Compare 9.80 and 9.11.", " ", "Think\nmore.", " "], Reasoning(CompatibleServer.DeepSeek, withTools));
+        Assert.Equal(["Compare 9.80 and 9.11.", null, null, null], Reasoning(CompatibleServer.DeepSeek, new ChatOptions()));
+        Assert.Equal(
+            ["Compare 9.80 and 9.11.", null, null, null],
+            Reasoning(CompatibleServer.DeepSeek, withTools with { Reasoning = ReasoningEffort.None })
+        );
+        Assert.Equal([null, null, null, null], Reasoning(CompatibleServer.OpenAi, withTools));
+
+        string?[] Reasoning(CompatibleServer server, ChatOptions options) =>
+            [
+                .. Body(server, options, stream: false, history)["messages"]!
+                    .AsArray()
+                    .Where(message => message!["role"]!.GetValue<string>() == "assistant")
+                    .Select(message => message!["reasoning_content"]?.GetValue<string>()),
+            ];
+    }
+
+    // Older models of Mistral take nothing but nine letters and digits.
+    [Fact]
+    public void The_ids_of_calls_have_the_length_that_the_server_wants()
+    {
+        ChatMessage[] history =
+        [
+            ChatMessage.User("a"),
+            .. Turn("D681PevKs", ToolOutput.FromText("b")),
+            .. Turn("toolu_01A", ToolOutput.FromText("c")),
+        ];
+
+        var messages = Write(CompatibleServer.Mistral, null, false, "m", history).Body!["messages"]!;
+
+        Assert.Equal("D681PevKs", messages[1]!["tool_calls"]![0]!["id"]!.GetValue<string>());
+        Assert.Equal("D681PevKs", messages[2]!["tool_call_id"]!.GetValue<string>());
+        Assert.Equal("000000001", messages[3]!["tool_calls"]![0]!["id"]!.GetValue<string>());
+        Assert.Equal("000000001", messages[4]!["tool_call_id"]!.GetValue<string>());
     }
 
     [Fact]
@@ -475,6 +561,9 @@ public sealed class OpenAiCompatibleWriteTests
         Assert.Equal("chat/completions", written.Path);
         return written.Body!;
     }
+
+    private static ChatTool Free(string name) =>
+        new(name, "", Json("""{"type":"object"}"""), (_, _) => throw new NotSupportedException());
 
     private static JsonObject Options(JsonObject body)
     {

@@ -30,6 +30,12 @@ public sealed record CompatibleServer
     /// <summary>How the server is held to a JSON Schema.</summary>
     public StructuredOutputSupport StructuredOutput { get; init; } = StructuredOutputSupport.JsonSchema;
 
+    /// <summary>
+    /// Whether the server is asked with <c>strict</c> to hold an answer to its schema. Set it to false for a model that takes a schema
+    /// only as a hint; the answer is checked against it either way.
+    /// </summary>
+    public bool StrictSchemas { get; init; } = true;
+
     /// <summary>Whether a request with a schema may be streamed.</summary>
     public bool StreamsStructuredOutput { get; init; } = true;
 
@@ -38,6 +44,18 @@ public sealed record CompatibleServer
 
     /// <summary>Members of the model's message that have to be sent back, beside its content and tool calls.</summary>
     public IReadOnlyList<string> ReplayedFields { get; init; } = [];
+
+    /// <summary>
+    /// The member with the reasoning that every message of the model has to have in a request with tools, also one that had none; or
+    /// null.
+    /// </summary>
+    public string? RequiredReasoningField { get; init; }
+
+    /// <summary>
+    /// How many ASCII letters and digits the id of a tool call has to have, for a server that takes no other form; or null. An id that
+    /// came from the server itself is sent back as it is.
+    /// </summary>
+    public int? ToolCallIdLength { get; init; }
 
     /// <summary>The reasoning levels the server knows; empty for all.</summary>
     public IReadOnlyList<ReasoningEffort> ReasoningEfforts { get; init; } = [];
@@ -67,6 +85,9 @@ public sealed record CompatibleServer
     public bool StrictTools { get; init; } = true;
 
     /// <summary>OpenAI's own Chat Completions API, for older models; <c>OpenAiClient</c> is the full one.</summary>
+    /// <remarks>
+    /// Newer models, <c>gpt-5.4-nano</c> among them, refuse tools together with a reasoning level here. <c>OpenAiClient</c> takes both.
+    /// </remarks>
     public static CompatibleServer OpenAi { get; } =
         new()
         {
@@ -99,6 +120,7 @@ public sealed record CompatibleServer
             StructuredOutput = StructuredOutputSupport.JsonObject,
             AsksForStreamUsage = false,
             ReplayedFields = ["reasoning_content"],
+            RequiredReasoningField = "reasoning_content",
             ReasoningEfforts = [ReasoningEffort.None, ReasoningEffort.Low, ReasoningEffort.High, ReasoningEffort.Maximum],
             SeedField = null,
             // Only its beta address knows the member.
@@ -106,6 +128,11 @@ public sealed record CompatibleServer
         };
 
     /// <summary>Groq.</summary>
+    /// <remarks>
+    /// Only some of its models are held to a schema, such as <c>openai/gpt-oss-20b</c> and <c>openai/gpt-oss-120b</c>. One that takes a
+    /// schema as a hint needs <see cref="StrictSchemas"/> set to false, and any other one <see cref="StructuredOutput"/> set to
+    /// <see cref="StructuredOutputSupport.JsonObject"/>.
+    /// </remarks>
     public static CompatibleServer Groq { get; } =
         new()
         {
@@ -123,6 +150,8 @@ public sealed record CompatibleServer
             Name = "mistral",
             BaseUrl = new Uri("https://api.mistral.ai/v1"),
             AsksForStreamUsage = false,
+            // What its models up to version 11 of the tokenizer take; the later ones take any id.
+            ToolCallIdLength = 9,
             SeedField = "random_seed",
             DimensionsField = "output_dimension",
         };

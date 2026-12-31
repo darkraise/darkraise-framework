@@ -10,11 +10,13 @@ internal sealed class ChatCompletionsWriter(CompatibleServer server, string form
 {
     private readonly List<string> _warnings = [];
     private string? _problem;
+    private bool _needsReasoning;
 
     /// <summary>Writes the call; see <see cref="IChatCodec.Write"/>.</summary>
     internal WriteResult Write(ChatRequest request, string model, bool stream)
     {
         var options = request.Options ?? new ChatOptions();
+        _needsReasoning = options.HasTools && options.Reasoning != ReasoningEffort.None;
         var body = new JsonObject { ["model"] = model, ["messages"] = Messages(request.Messages, SystemOf(options)) };
         if (_problem is not null)
             return WriteResult.Unsupported(_problem);
@@ -46,20 +48,33 @@ internal sealed class ChatCompletionsWriter(CompatibleServer server, string form
         if (!string.IsNullOrEmpty(system))
             written.Add((JsonNode)new JsonObject { ["role"] = "system", ["content"] = system });
 
-        var ids = ToolCallIds.Choose(messages, format);
+        var ids = ToolCallIds.Choose(messages, format, server.ToolCallIdLength);
         for (var i = 0; i < messages.Count; i++)
         {
             var message = messages[i];
             if (message.Native is { } native && native.Format == format)
-                written.Add(JsonBody.ToNode(native.Json));
+                written.Add(WithReasoning(JsonBody.ToNode(native.Json), message));
             else if (message.Role == ChatRole.Assistant)
-                written.Add((JsonNode)AssistantMessage(message, ids[i]));
+                written.Add(WithReasoning(AssistantMessage(message, ids[i]), message));
             else if (message.Role == ChatRole.Tool)
                 foreach (var (result, id) in message.Parts.OfType<ToolResultPart>().Zip(ids[i]))
                     written.Add((JsonNode)ToolMessage(result, id));
             else
                 written.Add((JsonNode)new JsonObject { ["role"] = "user", ["content"] = UserContent(message.Parts) });
         }
+        return written;
+    }
+
+    private JsonNode? WithReasoning(JsonNode? written, ChatMessage message)
+    {
+        if (!_needsReasoning || server.RequiredReasoningField is not { } field || written is not JsonObject members)
+            return written;
+        if (members[field] is JsonValue known && known.TryGetValue<string>(out var text) && text.Length > 0)
+            return written;
+
+        var reasoning = string.Join('\n', message.Parts.OfType<ReasoningPart>().Select(part => part.Text));
+        // An empty text counts as none.
+        members[field] = reasoning.Length > 0 ? reasoning : " ";
         return written;
     }
 
@@ -233,18 +248,16 @@ internal sealed class ChatCompletionsWriter(CompatibleServer server, string form
         if (output is null)
             return;
         if (server.StructuredOutput == StructuredOutputSupport.JsonSchema)
-            body["response_format"] = new JsonObject
-            {
-                ["type"] = "json_schema",
-                ["json_schema"] = new JsonObject
-                {
-                    ["name"] = output.Name,
-                    ["strict"] = true,
-                    ["schema"] = output.Schema.DeepClone(),
-                },
-            };
+        {
+            var schema = new JsonObject { ["name"] = output.Name, ["schema"] = output.Schema.DeepClone() };
+            if (server.StrictSchemas)
+                schema["strict"] = true;
+            body["response_format"] = new JsonObject { ["type"] = "json_schema", ["json_schema"] = schema };
+        }
         else if (server.StructuredOutput == StructuredOutputSupport.JsonObject)
+        {
             body["response_format"] = new JsonObject { ["type"] = "json_object" };
+        }
         if (server.StructuredOutputBody is { } needed)
             JsonBody.Merge(body, needed);
     }

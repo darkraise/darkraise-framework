@@ -50,6 +50,22 @@ public sealed class ToolCallIdsTests
         Assert.Equal(["call_1", "id"], elsewhere[1]);
     }
 
+    [Fact]
+    public void A_server_can_want_ids_of_one_length_without_marks()
+    {
+        var ids = ToolCallIds.Choose(
+            [
+                Calls("D681PevKs", "000000001", "call_abcd", "D681PevKsx"),
+                Results("D681PevKs", "000000001", "call_abcd", "D681PevKsx"),
+            ],
+            "x",
+            9
+        );
+
+        Assert.Equal(["D681PevKs", "000000001", "000000002", "000000003"], ids[0]);
+        Assert.Equal(ids[0], ids[1]);
+    }
+
     private static ChatMessage Calls(params string[] ids) =>
         new(ChatRole.Assistant, [.. ids.Select(id => new ToolCallPart(id, "tool", "{}"))]);
 
