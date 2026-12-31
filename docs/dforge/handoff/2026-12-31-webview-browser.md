@@ -190,3 +190,9 @@ it since local pages alone were shown. Underscore templates, Knockout and Alpine
 91. `DomBindings.Frames.cs`, `Drop`: a message refused for its target origin, or that nobody hears, closes its ports, and the sender hears `close` at the other
     end: so a page finds out which site a frame shows, for example whether a user is signed in. What waits there is let go without an event
     in both cases.
+92. `DomMarkup.cs`, `IsRaw` (since 3ca1305f37, the fix of 60): a `noscript` made by `createElement` or read as XHTML in a document of scripts does not
+    bear `IsReadWithoutScripts`. Put into the page, its text is written raw, and text that looks like a tag becomes one. Every
+    `noscript` that is made for, or taken out of, such a document bears the mark.
+93. `DomBindings.Element.cs`, `RunsScriptsIn`: for a `template`, `outerHTML` and `insertAdjacentHTML` with `beforebegin` or `afterend` put the markup
+    beside it, into the page, but read it as in the template's content, without scripts: what stands in a `noscript` becomes elements,
+    whose handlers run. The node that the markup goes into decides. A test for each place, in a page and in an inert document.
