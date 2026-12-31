@@ -3,6 +3,7 @@ using System.Text;
 using System.Xml.Linq;
 using Darkraise.Documents.Epub.Validation;
 using Darkraise.Imaging;
+using Darkraise.IO;
 using static Darkraise.Documents.FictionBook.FictionBookNames;
 
 namespace Darkraise.Documents.FictionBook;
@@ -117,7 +118,7 @@ internal sealed class FictionBookPages
     {
         string text = data.Value;
         byte[] bytes = new byte[(text.Length / 4 * 3) + 3];
-        if (Convert.TryFromBase64String(text, bytes, out int count))
+        if (LenientBase64.TryDecode(text, bytes, out int count))
             return bytes[..count];
         return DecodeLetters(text.Where(IsBase64));
     }
@@ -128,7 +129,9 @@ internal sealed class FictionBookPages
         // One letter alone holds no byte.
         if (text.Length % 4 == 1)
             text = text[..^1];
-        return Convert.FromBase64String(text.PadRight((text.Length + 3) / 4 * 4, '='));
+        byte[] bytes = new byte[(text.Length / 4 * 3) + 3];
+        LenientBase64.TryDecode(text.PadRight((text.Length + 3) / 4 * 4, '='), bytes, out int count);
+        return bytes[..count];
     }
 
     private static bool IsBase64(char letter) => char.IsAsciiLetterOrDigit(letter) || letter is '+' or '/';

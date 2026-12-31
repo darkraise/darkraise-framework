@@ -264,6 +264,19 @@ public class FictionBookFileTests
         Assert.Equal(picture, book.ReadResource(book.CoverPath!));
     }
 
+    [Theory]
+    [InlineData("/9j/4AECAwQFBgcICQo=", "/9j/4AECAwQFBgcICQp=")]
+    [InlineData("/9j/4AECAwQFBgcICQ==", "/9j/4AECAwQFBgcICR==")]
+    [InlineData("/9j/4AECAwQFBgcICQ==", "/9j/4AEC*AwQFBgcICR==")]
+    public void A_picture_whose_last_letter_tells_too_much_is_read(string exact, string loose)
+    {
+        string text = FictionBookFixture.Whole.Replace(FictionBookFixture.Picture, loose, StringComparison.Ordinal);
+
+        using FictionBookFile book = FictionBookFile.Read(Encoding.UTF8.GetBytes(text));
+
+        Assert.Equal(Convert.FromBase64String(exact), book.ReadResource(book.CoverPath!));
+    }
+
     private static string Read(FictionBookFile book, int section) =>
         Encoding.UTF8.GetString(book.ReadResource(book.Sections[section].Path));
 }

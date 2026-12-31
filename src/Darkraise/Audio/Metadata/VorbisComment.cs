@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Audio.Metadata;
 
@@ -279,7 +280,7 @@ internal sealed class VorbisComment
                 continue;
             source.CountBytes(comment.text.Length);
             var data = new byte[comment.text.Length / 4 * 3 + 3];
-            if (!Convert.TryFromBase64String(TextOf(comment), data, out int length))
+            if (!LenientBase64.TryDecode(TextOf(comment), data, out int length))
                 continue;
             ReadOnlyMemory<byte> bytes = data.AsMemory(0, length);
             if (!isPlain)
