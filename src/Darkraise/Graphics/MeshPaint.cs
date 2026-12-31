@@ -193,11 +193,11 @@ public sealed class MeshPaint : Paint
             if (Volatile.Read(ref _counted) is { } known && known.Item1 == area)
                 return known.Item2;
             double work = 0;
-            for (int i = 0; i < _triangles.Length; i += 3)
+            for (int i = Next(0); i >= 0; i = Next(i + 1))
             {
-                PointD a = _points[_triangles[i]],
-                    b = _points[_triangles[i + 1]],
-                    c = _points[_triangles[i + 2]];
+                PointD a = _points[_triangles[i * 3]],
+                    b = _points[_triangles[(i * 3) + 1]],
+                    c = _points[_triangles[(i * 3) + 2]];
                 double left = Math.Max(Math.Min(a.X, Math.Min(b.X, c.X)), area.X),
                     right = Math.Min(Math.Max(a.X, Math.Max(b.X, c.X)), area.Right),
                     top = Math.Max(Math.Min(a.Y, Math.Min(b.Y, c.Y)), area.Y),
@@ -213,6 +213,8 @@ public sealed class MeshPaint : Paint
             long count = (long)Math.Min(work, long.MaxValue / 2);
             Volatile.Write(ref _counted, Tuple.Create(area, count));
             return count;
+
+            int Next(int triangle) => _rows.Next(triangle, area.Y, area.Bottom);
         }
 
         private void FillTriangle(int triangle, int x, double y, Span<Vector4> pixels)
