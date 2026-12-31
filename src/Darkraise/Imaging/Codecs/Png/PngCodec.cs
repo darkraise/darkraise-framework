@@ -32,6 +32,9 @@ public sealed class PngCodec : IImageCodec, IPushEncodingCodec
 
     internal const int BandRows = 256;
 
+    // Enough for BandRows rows of the widest image the default limits let through.
+    private const int BandBytes = 128 << 20;
+
     private const int IdatChunkBytes = 1024 * 1024;
 
     private static readonly PixelFormat[] EncodableFormats =
@@ -189,6 +192,9 @@ public sealed class PngCodec : IImageCodec, IPushEncodingCodec
 
         var rows = new PngNativeRows(header, png.Palette, png.Transparency);
         PixelFormat format = ChooseFormat(rows.Format, sink);
+        long stride = (long)header.Width * format.BytesPerPixel(0);
+        if (stride > Array.MaxLength)
+            throw new ImageLimitExceededException($"A row of the PNG needs {stride} bytes, more than one buffer can hold.");
         sink.Begin(
             new ImageHeader(
                 new SizeI(header.Width, header.Height),
@@ -582,6 +588,9 @@ public sealed class PngCodec : IImageCodec, IPushEncodingCodec
         : native == PixelFormat.Rgb16 ? PixelFormat.Rgba16
         : native;
 
+    // BandRows, or fewer for rows so wide that a band of them would not fit one buffer.
+    private static int RowsPerBand(int stride, int height) => Math.Clamp(BandBytes / stride, 1, Math.Min(BandRows, height));
+
     internal static void DecodeSequential(
         Stream zlib,
         PngHeader header,
@@ -596,15 +605,16 @@ public sealed class PngCodec : IImageCodec, IPushEncodingCodec
         int stride = format.MinStride(0, header.Width);
         byte[] current = CodecBuffers.Rent(rowBytes);
         byte[] previous = CodecBuffers.Rent(rowBytes);
-        byte[] band = CodecBuffers.Rent(stride * Math.Min(BandRows, header.Height));
+        int bandRows = RowsPerBand(stride, header.Height);
+        byte[] band = CodecBuffers.Rent(stride * bandRows);
         try
         {
             Array.Clear(previous, 0, rowBytes);
             Span<byte> filter = stackalloc byte[1];
-            for (int bandY = 0; bandY < endRow; bandY += BandRows)
+            for (int bandY = 0; bandY < endRow; bandY += bandRows)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                int count = Math.Min(BandRows, header.Height - bandY);
+                int count = Math.Min(bandRows, header.Height - bandY);
                 for (int r = 0; r < count; r++)
                 {
                     var row = current.AsSpan(0, rowBytes);
@@ -652,7 +662,8 @@ public sealed class PngCodec : IImageCodec, IPushEncodingCodec
         byte[] current = CodecBuffers.Rent(maxRowBytes);
         byte[] previous = CodecBuffers.Rent(maxRowBytes);
         byte[] unpacked = CodecBuffers.Rent(stride);
-        byte[] band = CodecBuffers.Rent(stride * Math.Min(BandRows, header.Height));
+        int bandRows = RowsPerBand(stride, header.Height);
+        byte[] band = CodecBuffers.Rent(stride * bandRows);
         try
         {
             Span<byte> filter = stackalloc byte[1];
@@ -683,10 +694,10 @@ public sealed class PngCodec : IImageCodec, IPushEncodingCodec
             }
 
             Array.Clear(previous, 0, maxRowBytes);
-            for (int bandY = 0; bandY < header.Height; bandY += BandRows)
+            for (int bandY = 0; bandY < header.Height; bandY += bandRows)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                int count = Math.Min(BandRows, header.Height - bandY);
+                int count = Math.Min(bandRows, header.Height - bandY);
                 for (int r = 0; r < count; r++)
                 {
                     int y = bandY + r;
