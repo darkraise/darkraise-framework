@@ -80,7 +80,7 @@ public sealed class OllamaClient : IChatClient, IEmbeddingClient, IModelCatalog
     /// <inheritdoc/>
     /// <remarks>These are the models that the server has, not all that it could fetch.</remarks>
     public Task<LlmResult<IReadOnlyList<ModelInfo>>> ListModelsAsync(CancellationToken cancellationToken = default) =>
-        ModelPages.ReadAsync(_transport, _ => "tags", page => (ReadModels(page), null), cancellationToken);
+        ModelPages.ReadAsync(_transport, _ => "tags", page => new ModelPage(ReadModels(page), null), cancellationToken);
 
     /// <inheritdoc/>
     public void Dispose() => _transport.Dispose();

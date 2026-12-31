@@ -126,7 +126,8 @@ public sealed class GeminiClient : IChatClient, IEmbeddingClient, IModelCatalog
         );
     }
 
-    private static (IEnumerable<ModelInfo> Models, string? Next) ReadModels(JsonElement page)
+    // Google leaves out what is empty: the list, and the mark behind the last page.
+    private static ModelPage ReadModels(JsonElement page)
     {
         var models = new List<ModelInfo>();
         if (JsonText.Member(page, "models", JsonValueKind.Array) is { } entries)
@@ -144,7 +145,7 @@ public sealed class GeminiClient : IChatClient, IEmbeddingClient, IModelCatalog
                     );
             }
         }
-        return (models, JsonText.String(page, "nextPageToken"));
+        return new ModelPage(models, JsonText.String(page, "nextPageToken") is { Length: > 0 } next ? next : null);
     }
 
     // A chat request names a model by its id alone, the other calls by its path.

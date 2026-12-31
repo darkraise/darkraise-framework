@@ -81,34 +81,20 @@ public sealed class AnthropicClient : IChatClient, ITokenCounter, IModelCatalog
         ModelPages.ReadAsync(
             _transport,
             after => after is null ? ModelsPath : $"{ModelsPath}&after_id={Uri.EscapeDataString(after)}",
-            ReadModels,
+            page => ModelPages.ReadData(page, ReadModel),
             cancellationToken
         );
 
     /// <inheritdoc/>
     public void Dispose() => _transport.Dispose();
 
-    private static (IEnumerable<ModelInfo> Models, string? Next) ReadModels(JsonElement page)
-    {
-        var models = new List<ModelInfo>();
-        if (JsonText.Member(page, "data", JsonValueKind.Array) is { } data)
+    private static ModelInfo ReadModel(string id, JsonElement entry) =>
+        new(id, entry)
         {
-            foreach (var entry in data.EnumerateArray())
-            {
-                if (JsonText.String(entry, "id") is { Length: > 0 } id)
-                    models.Add(
-                        new ModelInfo(id, entry)
-                        {
-                            DisplayName = JsonText.String(entry, "display_name"),
-                            ContextLength = LimitOf(entry, "max_input_tokens"),
-                            MaxOutputTokens = LimitOf(entry, "max_tokens"),
-                        }
-                    );
-            }
-        }
-        var hasMore = JsonText.Member(page, "has_more", JsonValueKind.True) is not null;
-        return (models, hasMore ? JsonText.String(page, "last_id") : null);
-    }
+            DisplayName = JsonText.String(entry, "display_name"),
+            ContextLength = LimitOf(entry, "max_input_tokens"),
+            MaxOutputTokens = LimitOf(entry, "max_tokens"),
+        };
 
     // A limit of 0 says that there is no number, not that nothing fits.
     private static long? LimitOf(JsonElement entry, string name) =>

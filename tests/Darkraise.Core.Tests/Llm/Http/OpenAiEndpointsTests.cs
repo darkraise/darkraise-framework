@@ -89,6 +89,23 @@ public sealed class OpenAiEndpointsTests
         );
     }
 
+    [Theory]
+    [InlineData("""[{"id":"a"},{"id":"b"}]""", 2)]
+    [InlineData("""{"data":[]}""", 0)]
+    [InlineData("{}", null)]
+    [InlineData("""{"data":{"id":"a"}}""", null)]
+    [InlineData("""{"data":null}""", null)]
+    [InlineData("7", null)]
+    [InlineData("""{"data":[{"id":"a"}],"has_more":true}""", null)]
+    public async Task A_list_of_models_is_whole_or_an_error(string answer, int? count)
+    {
+        using var client = new TestClient(new ScriptedProvider().Answer(200, answer));
+
+        var models = await OpenAiEndpoints.ListModelsAsync(client.Transport, default);
+
+        Assert.Equal((count, count is null ? LlmErrorKind.InvalidResponse : null), (models.Value?.Count, models.Error?.Kind));
+    }
+
     [Fact]
     public async Task Pages_are_followed_until_the_last_and_never_round_in_a_circle()
     {

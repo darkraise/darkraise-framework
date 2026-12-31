@@ -47,7 +47,7 @@ internal static class OpenAiEndpoints
         ModelPages.ReadAsync(
             transport,
             after => after is null ? "models" : $"models?after={Uri.EscapeDataString(after)}",
-            ReadModels,
+            page => ModelPages.ReadData(page, ReadModel),
             cancellationToken
         );
 
@@ -76,28 +76,14 @@ internal static class OpenAiEndpoints
         return EmbeddingJson.Read([.. vectors.Values], count, usage);
     }
 
-    private static (IEnumerable<ModelInfo> Models, string? Next) ReadModels(JsonElement page)
-    {
-        var models = new List<ModelInfo>();
-        if (JsonText.Member(page, "data", JsonValueKind.Array) is { } data)
+    private static ModelInfo ReadModel(string id, JsonElement entry) =>
+        new(id, entry)
         {
-            foreach (var entry in data.EnumerateArray())
-            {
-                if (JsonText.String(entry, "id") is { Length: > 0 } id)
-                    models.Add(
-                        new ModelInfo(id, entry)
-                        {
-                            DisplayName = JsonText.String(entry, "name"),
-                            ContextLength = JsonText.Long(entry, "context_length")
-                                ?? JsonText.Long(entry, "context_window")
-                                ?? JsonText.Long(entry, "max_model_len")
-                                ?? JsonText.Long(entry, "max_context_length"),
-                            MaxOutputTokens = JsonText.Long(entry, "max_completion_tokens"),
-                        }
-                    );
-            }
-        }
-        var hasMore = JsonText.Member(page, "has_more", JsonValueKind.True) is not null;
-        return (models, hasMore ? JsonText.String(page, "last_id") : null);
-    }
+            DisplayName = JsonText.String(entry, "name"),
+            ContextLength = JsonText.Long(entry, "context_length")
+                ?? JsonText.Long(entry, "context_window")
+                ?? JsonText.Long(entry, "max_model_len")
+                ?? JsonText.Long(entry, "max_context_length"),
+            MaxOutputTokens = JsonText.Long(entry, "max_completion_tokens"),
+        };
 }
