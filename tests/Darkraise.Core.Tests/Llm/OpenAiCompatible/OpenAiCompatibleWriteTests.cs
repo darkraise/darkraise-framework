@@ -399,6 +399,16 @@ public sealed class OpenAiCompatibleWriteTests
         );
     }
 
+    [Fact]
+    public void The_name_of_a_picture_is_not_dropped_in_silence()
+    {
+        var picture = new FilePart(new byte[] { 1 }, "image/png") { FileName = "a.png" };
+
+        var written = Write(CompatibleServer.OpenAi, null, false, "m", ChatMessage.User(picture, picture));
+
+        Assert.StartsWith("The name of a picture was not sent", Assert.Single(written.Warnings));
+    }
+
     public static TheoryData<ChatMessage> WhatNoServerTakes =>
         [
             ChatMessage.User(new FilePart(new Uri("https://example.org/a.pdf"), "application/pdf")),

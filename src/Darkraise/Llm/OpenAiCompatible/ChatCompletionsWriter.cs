@@ -151,9 +151,18 @@ internal sealed class ChatCompletionsWriter(CompatibleServer server, string form
             _ => Refuse($"{server.Name} does not take a {part.GetType().Name} here."),
         };
 
+    private void WarnOfPictureName()
+    {
+        var warning = $"The name of a picture was not sent, because {server.Name} has no place for it.";
+        if (!_warnings.Contains(warning))
+            _warnings.Add(warning);
+    }
+
     private JsonObject? FileChunk(FilePart file)
     {
         var isImage = file.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase);
+        if (isImage && file.FileName is not null)
+            WarnOfPictureName();
         if (file.Address is { } address)
         {
             if (!isImage)
