@@ -312,6 +312,34 @@ public sealed class WebPageFrameLimitTests
     }
 
     [Fact]
+    public void Requests_that_outlive_the_page_end_soon_after_its_scripts_while_it_is_shown()
+    {
+        _network.Hold("https://other.test/log");
+        using NetworkPage page = Open(
+            "<p id=p>Shown</p>",
+            new WebLimits
+            {
+                LastRequestTimeout = TimeSpan.FromMilliseconds(20),
+                Scripts = new ScriptLimits { MaxLiveBytes = 8 * 1024 * 1024 },
+            }
+        );
+        page.Run(
+            "navigator.sendBeacon('https://other.test/log');"
+                + " onmessage = () => { held = []; for (;;) held.push('x'.repeat(15000) + held.length) }"
+        );
+        page.Rest();
+        CancellationToken ended = _network.Tokens[^1];
+        Assert.Equal("https://other.test/log", _network.Asked.Last());
+        Assert.False(ended.IsCancellationRequested);
+
+        page.Run("postMessage(1, '*')");
+        page.Rest();
+
+        Assert.NotNull(page.View.Dom!.Engine.StoppedBy);
+        Assert.True(ended.WaitHandle.WaitOne(TimeSpan.FromSeconds(30)));
+    }
+
+    [Fact]
     public void Requests_that_outlive_the_page_have_a_number()
     {
         _network.Hold("https://other.test/log");
