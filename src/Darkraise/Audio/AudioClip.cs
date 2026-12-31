@@ -50,32 +50,38 @@ public sealed class AudioClip
 
     /// <summary>Reads <paramref name="stream"/> from its position to its end.</summary>
     /// <param name="stream">The stream, read by this call alone until it returns.</param>
-    /// <param name="maxFrames">The most frames kept; a longer stream throws.</param>
+    /// <param name="maxFrames">The most frames kept; a longer stream throws, and so does one with more samples than an array holds.</param>
     /// <param name="cancellationToken">Stops the read.</param>
     /// <returns>The clip.</returns>
-    /// <exception cref="AudioLimitExceededException">The stream holds more than <paramref name="maxFrames"/>.</exception>
+    /// <exception cref="AudioLimitExceededException">The stream holds more than <paramref name="maxFrames"/>, or than an array.</exception>
     /// <exception cref="Darkraise.Imaging.FileFormatException">The data is malformed.</exception>
-    public static AudioClip Read(AudioStream stream, long maxFrames = 1L << 28, CancellationToken cancellationToken = default)
+    public static AudioClip Read(AudioStream stream, long maxFrames = 1L << 28, CancellationToken cancellationToken = default) =>
+        Read(stream, maxFrames, Array.MaxLength, cancellationToken);
+
+    internal static AudioClip Read(AudioStream stream, long maxFrames, int maxSamples, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(stream);
         int channels = stream.Info.Channels;
-        long expected = stream.Info.FrameCount is long count ? Math.Max(0, count - stream.Position) : 48_000;
-        if (expected > maxFrames)
-            throw new AudioLimitExceededException($"the stream holds {expected} frames, over the cap of {maxFrames}.");
+        long most = Math.Min(maxFrames, maxSamples / channels);
+        long? told = stream.Info.FrameCount is long count ? Math.Max(0, count - stream.Position) : null;
+        if (told > most)
+            throw new AudioLimitExceededException($"the stream holds {told} frames, over the cap of {most}.");
         // A file may tell of more than it has.
         const int MostAtFirst = 1 << 24;
-        var samples = new float[Math.Clamp(expected, 1, Math.Max(MostAtFirst / channels, 1)) * channels];
+        var samples = new float[Math.Min(Math.Clamp(told ?? 48_000, 1, Math.Max(MostAtFirst / channels, 1)), most) * channels];
         long frames = 0;
         while (true)
         {
             if (frames * channels >= samples.Length)
             {
-                if (frames >= maxFrames)
-                    throw new AudioLimitExceededException($"the stream holds more than the cap of {maxFrames} frames.");
-                Array.Resize(
-                    ref samples,
-                    (int)Math.Min((long)samples.Length * 2, Math.Min(maxFrames * channels, Array.MaxLength / channels * channels))
-                );
+                if (frames >= most)
+                {
+                    if (stream.Read(new float[channels], cancellationToken) > 0)
+                        throw new AudioLimitExceededException($"the stream holds more than the cap of {most} frames.");
+                    break;
+                }
+
+                Array.Resize(ref samples, (int)Math.Min(samples.Length * 2L, most * channels));
             }
 
             int read = stream.Read(samples.AsSpan((int)(frames * channels)), cancellationToken);
