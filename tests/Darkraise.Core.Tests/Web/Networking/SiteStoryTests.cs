@@ -306,6 +306,11 @@ public sealed class SiteStoryTests
                         200,
                         """
                         <!doctype html><meta charset=utf-8><title>Blog</title>
+                        <script>
+                        var log = [];
+                        onload = () => log.push('load ' + document.images[0].naturalWidth);
+                        document.addEventListener('DOMContentLoaded', () => log.push('content'));
+                        </script>
                         <link rel=stylesheet href=quick.css>
                         <h1>A walk</h1><img src=wide.png><p id=text>The text of the walk.</p>
                         <link rel=stylesheet href=slow.css>
@@ -319,12 +324,7 @@ public sealed class SiteStoryTests
                     "/slow.css" => PageSites.Reply(200, "#text { color: rgb(1, 2, 3) }", Css),
                     "/slow.js" => PageSites.Reply(200, "log.push('slow ' + getComputedStyle(text).color)", Script),
                     "/deferred.js" => PageSites.Reply(200, "log.push('deferred ' + document.readyState)", Script),
-                    "/async.js" => PageSites.Reply(
-                        200,
-                        "var log = ['async']; onload = () => log.push('load ' + document.images[0].naturalWidth);"
-                            + "document.addEventListener('DOMContentLoaded', () => log.push('content'))",
-                        Script
-                    ),
+                    "/async.js" => PageSites.Reply(200, "log.push('async')", Script),
                     _ => PageSites.Reply(200, WebImageStoreTests.Png(200, 100), Png),
                 }
         );
@@ -344,10 +344,10 @@ public sealed class SiteStoryTests
         page.RunUntil(() => WebInteraction.Box(page.View, "#text").Y > before + 50);
         sites.LetGo("blog.example/slow.js");
         page.RunUntil(() => sites.Asked.Any(ask => ask.Target == "/deferred.js"));
-        Assert.Equal("async", page.Eval("log.join()"));
+        Assert.Equal("", page.Eval("log.join()"));
         sites.LetGo("blog.example/slow.css");
         page.RunUntil(() => page.Eval("log.length") == "5");
-        Assert.Equal("async,slow rgb(1, 2, 3),inline,deferred interactive,content", page.Eval("log.join()"));
+        Assert.Equal("slow rgb(1, 2, 3),inline,async,deferred interactive,content", page.Eval("log.join()"));
         Assert.False(page.View.IsComplete);
 
         sites.LetGo("blog.example/late.png");
