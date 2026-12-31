@@ -85,6 +85,10 @@ public sealed partial class WebPage
 
     private sealed partial class Load
     {
+        private long _arrivals;
+
+        internal long NextArrival() => ++_arrivals;
+
         internal Queue<(Func<ScriptCode?> Read, Action<ScriptCode?> Done)> ToCompile { get; } = new();
 
         internal int Compiling { get; set; }
@@ -124,7 +128,7 @@ public sealed partial class WebPage
         // One that the parser would not have met yet does not run, however soon its file is there.
         private PageScript? NextAsync =>
             _async.Count > 0 && ReachedOrder is var reached
-                ? _async.Find(script => script.IsReady && script.Order <= reached)
+                ? _async.Where(script => script.IsReady && script.Order <= reached).MinBy(script => script.Arrived)
                 : null;
 
         // The place of the script that the parser waits for while it runs; null while it is another's turn.

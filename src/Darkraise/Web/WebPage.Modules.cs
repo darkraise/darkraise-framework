@@ -360,6 +360,7 @@ public sealed partial class WebPage
                 script.Module = module;
                 script.Failure = failure;
                 script.IsRead = true;
+                script.Arrived = _load.NextArrival();
             }
         }
 

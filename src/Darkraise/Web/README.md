@@ -718,7 +718,9 @@ Timers and animation frames run in `Update()`, against `IWebHost.Now`: the event
 order of due time and of scheduling, then what a frame brings: `resize`, `scroll`, media queries that turned, and the
 animation frames asked for so far, then what observers measure. Each is a task with its microtask checkpoint. What they schedule waits for the next
 update, so a callback that reschedules itself with no delay cannot hold the page, and once an update's tasks have taken
-8 ms the rest wait too, so that the host paints and passes on input in between; nested timers and intervals are held to
+8 ms the rest wait too, so that the host paints and passes on input in between. The next update begins with the kind of task
+that had no time, so tasks without end of one kind never hold up another. Answers of requests, `async` scripts and those a
+script put in run in the order in which they were read. Nested timers and intervals are held to
 4 ms after five levels, as browsers do. `NextWake` says when the host should update next (now while an event, an
 animation frame or an idle callback waits), or null, as it does once the page stopped updating.
 

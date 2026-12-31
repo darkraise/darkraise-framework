@@ -1016,7 +1016,10 @@ internal interface IScriptPage
     // Runs a javascript: link's code.
     void RunLink(string code, HtmlElement? link);
 
-    bool HasReadScript { get; }
+    // When the script arrived that would run next, among what NextArrival numbers; null without one.
+    long? ReadScriptArrival { get; }
+
+    long NextArrival();
 
     void RunReadScript();
 
