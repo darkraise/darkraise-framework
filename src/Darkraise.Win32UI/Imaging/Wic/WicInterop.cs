@@ -610,19 +610,42 @@ internal partial interface IWICBitmapFrameEncode
     int GetMetadataQueryWriter(out nint writer); // slot 13
 }
 
-// IStream — the output is a growable in-memory IStream (SHCreateMemStream). Read (slot 3) and Seek (slot 5)
-// are used to read the committed bytes back; Write (slot 4) is a holder. Only the members up to Seek are
-// declared. LARGE_INTEGER is a by-value long; the new position is returned as a ulong.
+// IStream: the output of an encoder is one of SHCreateMemStream, and BoundedStream is one that WIC writes into. Every
+// pointer a caller may leave null is an nint.
 [GeneratedComInterface]
 [Guid("0000000c-0000-0000-c000-000000000046")]
 internal partial interface IStream
 {
     [PreserveSig]
-    int Read(nint buffer, uint count, out uint read); // slot 3
+    int Read(nint buffer, uint count, nint read); // slot 3
 
     [PreserveSig]
-    int Write(); // slot 4
+    int Write(nint buffer, uint count, nint written); // slot 4
 
     [PreserveSig]
-    int Seek(long move, int origin, out ulong newPosition); // slot 5
+    int Seek(long move, uint origin, nint newPosition); // slot 5
+
+    [PreserveSig]
+    int SetSize(ulong size); // slot 6
+
+    [PreserveSig]
+    int CopyTo(nint stream, ulong count, nint read, nint written); // slot 7
+
+    [PreserveSig]
+    int Commit(uint flags); // slot 8
+
+    [PreserveSig]
+    int Revert(); // slot 9
+
+    [PreserveSig]
+    int LockRegion(ulong offset, ulong count, uint type); // slot 10
+
+    [PreserveSig]
+    int UnlockRegion(ulong offset, ulong count, uint type); // slot 11
+
+    [PreserveSig]
+    int Stat(nint stat, uint flags); // slot 12
+
+    [PreserveSig]
+    int Clone(nint stream); // slot 13
 }

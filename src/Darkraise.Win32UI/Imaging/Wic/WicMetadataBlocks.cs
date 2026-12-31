@@ -310,7 +310,7 @@ internal static class WicMetadataBlocks
         nint stream = 0;
         try
         {
-            if (Marshal.QueryInterface(unknown, typeof(IWritableStream).GUID, out stream) < 0)
+            if (Marshal.QueryInterface(unknown, typeof(IStream).GUID, out stream) < 0)
             {
                 return null;
             }
