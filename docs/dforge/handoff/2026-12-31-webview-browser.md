@@ -161,3 +161,6 @@ network? Now it may, as in browsers without private network access. The other wa
     clock, and each start tag looks through up to 256 open names three times. One very long text of short tags holds the window past the time
     of scripts. The loop calls `Heap.Pace`, a tag counts its steps, open `svg` and `math` elements are counted, and nothing is
     looked at once it is too deep. The check of 65 is still outside the task in `EndWriting` of this commit.
+86. `ScopeResolver.cs`, `MapArguments` (since 8b31d211ed): for a function in sloppy code that uses `arguments`, each function declared in
+    it is compared with each parameter, without a step, and nothing limits either number. A script with tens of thousands of both
+    holds the window past the time of scripts. `Scope.Find` gives the binding of a name at once, and each look counts a step.
