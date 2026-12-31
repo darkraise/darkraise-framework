@@ -311,6 +311,8 @@ internal sealed partial class DomBindings
     private JsValue NewSheet(JsValue options, JsObject newTarget)
     {
         var sheet = new ScriptedSheet([]) { MediaText = "" };
+        if (options is { ObjectOrNull: null, IsUndefined: false, IsNull: false })
+            throw JsException.Type("Failed to construct 'CSSStyleSheet': The provided value is not of type 'CSSStyleSheetInit'.");
         if (options.ObjectOrNull is { } init)
         {
             JsValue media = init.Get("media");
@@ -888,6 +890,11 @@ internal sealed partial class DomBindings
 
     private void Adopt(HtmlNode tree, List<ScriptedSheet> sheets)
     {
+        if (sheets.Count > 0 && (tree as HtmlDocument ?? tree.OwnerDocument) is { Inert: not null })
+            throw Realm.DomException(
+                "NotAllowedError",
+                "Failed to set the 'adoptedStyleSheets' property on 'Document': Sharing constructed stylesheets in multiple documents is not allowed"
+            );
         WrapperFor(tree).AdoptedSheets = null;
         if (tree is HtmlDocument { Inert: not null })
             return;

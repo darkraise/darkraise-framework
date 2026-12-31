@@ -74,6 +74,14 @@ public class StyleSheetTests
         "sheet.replaceSync('')",
         "NotAllowedError: Failed to execute 'replaceSync' on 'CSSStyleSheet': Can't call replaceSync on non-constructed CSSStyleSheets."
     )]
+    [InlineData(
+        "new CSSStyleSheet(4)",
+        "TypeError: Failed to construct 'CSSStyleSheet': The provided value is not of type 'CSSStyleSheetInit'."
+    )]
+    [InlineData(
+        "document.implementation.createHTMLDocument('').adoptedStyleSheets = [new CSSStyleSheet()]",
+        "NotAllowedError: Failed to set the 'adoptedStyleSheets' property on 'Document': Sharing constructed stylesheets in multiple documents is not allowed"
+    )]
     public void What_a_sheet_does_not_take(string source, string expected) =>
         Assert.Equal(expected, Eval($"failure(() => {source})"));
 
