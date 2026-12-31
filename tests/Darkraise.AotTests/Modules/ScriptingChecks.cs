@@ -36,6 +36,74 @@ internal static class ScriptingChecks
                 RunHot
             )
         );
+        checks.Add(
+            new(
+                "Scripting/Runtime/Modules",
+                "Modules load, link and run: cycles, live bindings, namespaces, JSON, import() and top-level await",
+                RunModules
+            )
+        );
+    }
+
+    private static void RunModules(CheckContext context)
+    {
+        var lines = new List<string>();
+        var engine = new ScriptEngine(
+            new ScriptEngineOptions { Console = (_, text) => lines.Add(text), ModuleHost = new ModuleTexts() }
+        );
+        ModuleFailure? failure = null;
+        ScriptError? error = null;
+        engine.LoadModule(
+            "https://site.test/main.js",
+            null,
+            (module, why) =>
+            {
+                failure = why;
+                if (module is not null)
+                    error = engine.RunModule(module, late => error = late).Error;
+            }
+        );
+        error ??= engine.RunMicrotasks();
+        context.Require(failure is null && error is null, $"the module failed: {failure?.Error ?? error}");
+        string printed = string.Join('|', lines);
+        context.Require(printed == "1 2 count,raise shop 42 late https://site.test/main.js", $"it printed {printed}");
+    }
+
+    private sealed class ModuleTexts : IModuleHost
+    {
+        private readonly Dictionary<string, string> _texts = new()
+        {
+            ["https://site.test/main.js"] = """
+                import * as counter from './counter.js';
+                import data from './data.json' with { type: 'json' };
+                const before = counter.count;
+                counter.raise();
+                const late = await import('./late.js');
+                console.log(before, counter.count, Object.keys(counter).join(), data.name, late.default, late.name, import.meta.url);
+                """,
+            ["https://site.test/counter.js"] = """
+                import { step } from './step.js';
+                export let count = 1;
+                export function raise() { count += step(); }
+                """,
+            ["https://site.test/step.js"] = """
+                import { count } from './counter.js';
+                export const step = () => count;
+                """,
+            ["https://site.test/late.js"] = "export default 42; export const name = 'late';",
+            ["https://site.test/data.json"] = """{ "name": "shop" }""",
+        };
+
+        public ModuleAddress Resolve(string specifier, ModuleReferrer referrer) =>
+            ModuleAddress.At("https://site.test/" + specifier[2..]);
+
+        public void Fetch(ModuleRequest request)
+        {
+            if (_texts.TryGetValue(request.Address, out string? text))
+                request.Complete(text, origin: null);
+            else
+                request.Fail($"{request.Address} is not there");
+        }
     }
 
     private static void RunHot(CheckContext context)
