@@ -72,6 +72,23 @@ what they store with scripts (`localStorage`).
   Files on other computers (`\\server\share`) are not opened at all.
 - A site whose certificate is not trusted is not opened, and there is no way around it.
 
+- A frame of another site cannot read the page around it, shows no message, and leads the tab elsewhere, opens a tab or saves a
+  file only after you clicked or pressed a key in it. It gets only those of its cookies that its server marked for that
+  (`SameSite=None`), and stores apart from what it stores as a page of its own.
+
+## What sites need
+
+There is: HTML, CSS, scripts and modules, `fetch` and `XMLHttpRequest` with the rules for other origins, frames with messages between
+them, cookies, `localStorage`, `history` and forms. `src/Darkraise/Web/README.md` has the whole list, and under "Left out" what a
+script finds undefined. Sites miss most:
+
+- `WebSocket`, `EventSource`, workers, `indexedDB` and notifications: a chat or a live list asks again with `fetch`, or shows nothing new.
+- Custom elements and shadow trees, `contentEditable`, and drawing on a `canvas`.
+- Files picked in a form.
+- Of a Content-Security-Policy all but who may frame a page and `sandbox`: the site's rules for scripts are not kept.
+- A frame of the page's own origin is as far from it as one of another site: `contentDocument` is null.
+- Fonts that a page brings are not shown.
+
 ## Limits
 
 It does not print, play video or sound, or sync.

@@ -120,7 +120,8 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
 - `Map` and `Set` keep insertion order; an iterator goes on past deletions and rebuilds, as V8's do. `structuredClone`
   copies plain data (objects as plain objects, arrays, buffers and their views, `Map`, `Set`, errors, primitive wrappers, `Date`,
   `RegExp`) and keeps shared
-  values shared and cycles closed; anything else is a `DataCloneError`.
+  values shared and cycles closed; anything else is a `DataCloneError`. What `transfer` names is copied too, and stays with its owner. The
+  objects that a host gives `ToData` stand in the copy for those it gives `FromData` in their places: the ports of a message.
 - `call`, `apply` and bound functions called from script push the frame of the function behind them, so recursion
   through them reaches `MaxCallDepth`; any other built-in that calls back nests the loop.
 - `Object.freeze` and `Object.seal` keep an array dense. `ArraySorter` is a stable merge sort that asks up to 63 elements

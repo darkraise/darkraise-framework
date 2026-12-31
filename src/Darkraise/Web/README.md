@@ -73,7 +73,10 @@ named again and a part that failed are asked for again. A style sheet asks for i
 address, by its own `Referrer-Policy`. Style sheets must be `text/css` (in quirks mode any type
 from the page's own origin), scripts must not be an image, a sound, a video or CSV, and under `nosniff` must say that they are
 scripts. The page's `onerror` hears of an error in a script of another origin, also one that an own address led to, as `Script error.`
-alone, while the report has it whole. Neither counts with a status that is an error, while an image does. The text of a sheet or script is in the encoding
+alone, while the report has it whole. An element with `crossorigin` has its file asked for with the other server's leave (`CorsFetch`): a sheet,
+a script or an image that the server does not let the page read fails, and one that it does is as the page's own to `onerror` and to
+`integrity`. That holds for scripts and style sheets: the file has to have the hash, and without `crossorigin` one of another
+origin fails, since the page may not learn what it holds. Neither counts with a status that is an error, while an image does. The text of a sheet or script is in the encoding
 its server names, else in the document's. References in a sheet start from the address that answered.
 
 ## Navigation
@@ -205,9 +208,10 @@ deep; the others are an empty box and an item of the report.
   hold together at most `ScriptLimits.MaxLiveBytes`, one of them half of that; a layout has half the time, and pictures a sixteenth of the memory.
 - **Input** - The pointer is a frame's when it is over its content box, and until the button is up when that went down there. Wheel and scroll keys that a
   frame does not use scroll the page around it. Tab goes through a frame. `FocusedField`, `SelectedText`, `Cursor`, `HoveredLink` and `HoveredTitle` are the frame's where
-  it has the focus or the pointer. The host's field editor lies over a frame's field only where the whole field is seen. Find does not look into frames.
+  it has the focus or the pointer. The host's field editor lies over a frame's field only where the whole field is seen. `Find` looks into every frame that has a box, after
+  the page around it, and shows a match in all pages around it.
 - **Windows** - Pages know each other's windows by `contentWindow`, `parent`, `top` and `window[name]`, whatever their origins: `postMessage` with the origin checked,
-  `closed`, `length`, `location` to be set, and nothing else (a `SecurityError`). `contentDocument` is null also for a page of the same origin. 1,000 messages or 64 MiB
+  `closed`, `length`, `location` to be set, and nothing else (a `SecurityError`). A message takes the ports of a `MessageChannel` along (below). `contentDocument` is null also for a page of the same origin. 1,000 messages or 64 MiB
   of them wait for a page at most.
 - **History** - What a frame shows next takes the place of what it showed: the window's Back leaves the page and never goes through a frame, unlike in
   Chrome. A page that the user comes back to has its frames as its markup names them. `pushState` in a frame makes entries of the frame alone.
@@ -230,7 +234,8 @@ What a frame may do beyond its box is decided in `WebPage.FrameRights.cs`:
 | Its server's say | `X-Frame-Options`, or `frame-ancestors` of a Content-Security-Policy, for every page around it |
 
 `sandbox` takes away what it does not allow, also from frames inside and from windows that are opened, but for `allow-popups-to-escape-sandbox`: scripts, the
-origin, forms, popups, the window, programs, message boxes and downloads (`SandboxAllows`). The `sandbox` directive of a Content-Security-Policy is not read.
+origin, forms, popups, the window, programs, message boxes and downloads (`SandboxAllows`). A server puts its own page in one with the `sandbox`
+directive of a Content-Security-Policy, in a frame or in the window; of its other directives only `frame-ancestors` is read.
 
 ## Images
 
@@ -526,7 +531,7 @@ Members for fields and lists:
 Left out, so undefined for a script, which can only test for them (a call or `new` throws):
 
 - of the window: `PerformanceObserver`, `customElements`, `CSSStyleSheet`, `Path2D`, `DOMMatrix`, `Audio`, `AudioContext`,
-  `speechSynthesis`, `Notification`, `indexedDB`, `postMessage`, `MessageChannel`, `BroadcastChannel`, `Worker`, `screen`,
+  `speechSynthesis`, `Notification`, `indexedDB`, `BroadcastChannel`, `Worker`, `screen`,
   `visualViewport`, `crypto.subtle`, `close`, `WebSocket`, `EventSource`, and without a network `fetch`,
   `Request`, `Response`, `Headers`, `XMLHttpRequest` and `navigator.sendBeacon`;
 - of the document: `styleSheets`, `fonts`,
@@ -549,6 +554,11 @@ past 200 in ten seconds do nothing. A fragment of the page makes an entry too, e
 what a script sets `location` to before the page has loaded. `back`, `forward` and `go` show an entry
 in a task of its own: `popstate`, where it was scrolled to unless `scrollRestoration` is `manual`, `hashchange`. An
 entry of another document asks the host for it. Going past either end does nothing, and `go(0)` asks the host for a reload.
+
+`MessageChannel` makes two `MessagePort`s (`DomBindings.Messages.cs`): what is posted to one comes to the other as a copy, each message in a
+task of its own, once that has an `onmessage` or was started. A port that is named to go along with a message belongs to the window that gets
+it, with the messages that wait for it. Of an `ArrayBuffer` named so a copy goes, and the sender keeps its own; no other object can be named.
+What waits counts to the page's heap; from another page at most 1,000 messages or 64 MiB wait at a port.
 
 `URL` and `URLSearchParams` read addresses as links do (`WebAddress`). `AbortSignal` has
 `abort`, `any` and `timeout`, and a listener takes a `signal`.
@@ -753,7 +763,7 @@ bytes that came (`NetworkContent.Bytes`).
 **Other origins** (`HttpPageNetwork.CrossOrigin.cs`, `CrossOriginRules`) are asked as the Fetch standard says, by the
 request's `Mode`, `Credentials`, `Redirect` and `ReferrerPolicy`, at each step again. A request with `Cors` that a form could
 not send is preceded by a question (`OPTIONS`), whose answer is kept for the page's site for as long as it says, two hours at
-most (`AgreementCache`). The network decides, whoever asks: a request of a script (`NetworkDestination.Fetch`) gets no more of
+most, and holds for all the methods and headers that it names (`AgreementCache`). The network decides, whoever asks: a request of a script (`NetworkDestination.Fetch`) gets no more of
 an answer than the script may read, so an `Opaque` one has neither status nor headers nor body. Any other destination gets the
 whole answer with its `Type`, for the page to use and never to show a script.
 
@@ -763,7 +773,8 @@ redirect gets depends on the page that asks and the server it leads to, as in Ch
 is not among an answer's headers. A cookie that says no `SameSite` also goes with another site's form in its first two minutes.
 When there are too many in all, those that pages of other sites have set go first, and then those of the site with the most.
 Cookies are in memory alone; the host saves those with an expiry, which sign the user in and so need the care of passwords.
-`GetScriptCookies` does not know of frames and treats each script as one of the window's page.
+`GetScriptCookies` and `SetScriptCookie` take the page of the script with that of the window: in a frame of another site only cookies with
+`SameSite=None` are there.
 
 **The cache** (`AnswerCache`) keeps answers to GET in memory (RFC 9111, as a private cache): for the site in the window alone, so
 that no site learns what another has loaded, and apart for requests without cookies. An answer is kept once its body was read
