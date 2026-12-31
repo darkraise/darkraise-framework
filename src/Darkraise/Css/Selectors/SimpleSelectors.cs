@@ -89,10 +89,24 @@ internal sealed class ClassSelector(string name) : SimpleSelector
     {
         if (word.Length == 0)
             return false;
+        // In a long list a search could compare much of the word at each place.
+        if (comparison == StringComparison.Ordinal && list.Length <= 1024)
+            return HasWord(list, word);
         ReadOnlySpan<char> rest = list;
         while (TryNextWord(ref rest, out ReadOnlySpan<char> next))
             if (next.Equals(word, comparison))
                 return true;
+        return false;
+    }
+
+    private static bool HasWord(string list, string word)
+    {
+        for (int at = 0; (at = list.IndexOf(word, at, StringComparison.Ordinal)) >= 0; at += word.Length)
+        {
+            int end = at + word.Length;
+            if ((at == 0 || IsAsciiWhitespace(list[at - 1])) && (end == list.Length || IsAsciiWhitespace(list[end])))
+                return !word.AsSpan().ContainsAny(" \t\n\f\r");
+        }
         return false;
     }
 

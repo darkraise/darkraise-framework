@@ -475,7 +475,7 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement 
 internal sealed class DomComputedStyle(JsObject prototype, DomBindings dom, HtmlElement element, string? pseudo)
     : DomStyleObject(prototype, dom)
 {
-    public override int Length => Style() is null ? 0 : CssProperties.Longhands.Count;
+    public override int Length => Style() is null ? 0 : CssProperties.Longhands.Length;
 
     public override string ItemAt(int index) => index < Length ? CssProperties.Longhands[index].Name : "";
 

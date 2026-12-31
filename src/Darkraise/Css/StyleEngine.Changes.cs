@@ -366,11 +366,13 @@ public sealed partial class StyleEngine
             || !SameCustom(before, after)
         )
             return true;
-        Context.Meter?.Step(CssProperties.Longhands.Count / 32);
-        foreach (CssProperty property in CssProperties.Longhands)
+        Context.Meter?.Step(CssProperties.Longhands.Length / 32);
+        ReadOnlySpan<CssValue> values = after.Values;
+        for (int id = 0; id < values.Length; id++)
             if (
-                (property.Inherited || property == Display || _inheritedByRule[property.Id])
-                && !StyleDifference.Same(before.Get(property), after.Get(property), Context.Meter)
+                !ReferenceEquals(before.Values[id], values[id])
+                && (CssProperties.Longhands[id].Inherited || id == Display.Id || _inheritedByRule[id])
+                && !StyleDifference.Same(before.Values[id], values[id], Context.Meter)
             )
                 return true;
         return false;
@@ -387,9 +389,10 @@ public sealed partial class StyleEngine
             || after.FileButton is not null
         )
             return false;
-        Context.Meter?.Step(CssProperties.Longhands.Count / 32);
-        foreach (CssProperty property in CssProperties.Longhands)
-            if (!StyleDifference.Same(before.Get(property), after.Get(property), Context.Meter))
+        Context.Meter?.Step(CssProperties.Longhands.Length / 32);
+        ReadOnlySpan<CssValue> values = after.Values;
+        for (int id = 0; id < values.Length; id++)
+            if (!StyleDifference.Same(before.Values[id], values[id], Context.Meter))
                 return false;
         return true;
     }

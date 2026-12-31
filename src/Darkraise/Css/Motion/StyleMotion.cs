@@ -412,7 +412,7 @@ internal sealed partial class StyleMotion
         IReadOnlyList<CssValue> names = Items(after.Get(MotionProperties.TransitionProperty));
         List<RunningTransition> transitions = moving.Transitions;
         var between = new ValueInterpolation(meter);
-        meter?.Step(CssProperties.Longhands.Count / 16);
+        meter?.Step(CssProperties.Longhands.Length / 16);
         HashSet<CssProperty>? ended = null;
         for (int i = transitions.Count - 1; i >= 0; i--)
         {

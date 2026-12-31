@@ -212,7 +212,7 @@ public sealed partial class StyleEngine : IDisposable
     private readonly HashSet<HtmlElement> _moved = new(ReferenceEqualityComparer.Instance);
 
     // The properties a rule makes an element inherit that it would not by itself.
-    private readonly bool[] _inheritedByRule = new bool[CssProperties.Longhands.Count];
+    private readonly bool[] _inheritedByRule = new bool[CssProperties.Longhands.Length];
 
     // The animations and transitions while they run on a clock; null shows the end of each at once.
     internal StyleMotion? Motion

@@ -57,7 +57,7 @@ internal static class StyleDifference
     {
         if (ReferenceEquals(before, after))
             return StyleImpact.None;
-        meter?.Step(CssProperties.Longhands.Count / PropertiesPerStep);
+        meter?.Step(CssProperties.Longhands.Length / PropertiesPerStep);
         // What percentages and lengths left in the values resolve against, and what no property says.
         if (
             before.Lengths != after.Lengths

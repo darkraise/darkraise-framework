@@ -88,7 +88,7 @@ internal static class CssProperties
     /// <summary>Whether a property is read and has no effect, as itself or as one of Chrome's aliases of it.</summary>
     internal static bool IsIgnored(string name) => Ignored.Contains(name);
 
-    internal static IReadOnlyList<CssProperty> Longhands => LonghandList;
+    internal static CssProperty[] Longhands { get; }
 
     internal static IEnumerable<string> Names => ByName.Keys;
 
@@ -551,6 +551,7 @@ internal static class CssProperties
 
         foreach (string name in WebkitAliases)
             A("-webkit-" + name, name);
+        Longhands = [.. LonghandList];
     }
 
     // The subset's properties Chrome 150 also takes with a -webkit- prefix; Logical adds the old logical names. Chrome

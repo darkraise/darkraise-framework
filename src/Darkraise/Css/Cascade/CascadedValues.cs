@@ -23,8 +23,8 @@ internal struct CascadeSlot
 }
 
 /// <summary>
-/// What the cascade chose for one element out of the rules it matches, lowest first: a slot per longhand, the user agent's
-/// slots (for <c>revert</c>) and the custom properties.
+/// What the cascade chose for one element out of the rules it matches, lowest first: a slot per longhand and
+/// the custom properties.
 /// </summary>
 internal sealed class CascadedValues(
     CascadeRule[] matched,
@@ -44,15 +44,18 @@ internal sealed class CascadedValues(
     // The cascades below a level that are kept at once: a sheet can have as many layers as it has rules.
     private const int MaxKeptLevels = 64;
 
+    private static readonly CssProperty Appearance = CssProperties.Find("appearance")!;
+
     private long _limit = long.MaxValue;
     private Dictionary<int, CascadedValues>? _below;
 
     // The level of each custom property that says revert-layer.
     private Dictionary<string, int>? _customToRevert;
 
-    internal CascadeSlot[] Slots { get; } = new CascadeSlot[CssProperties.Longhands.Count];
+    internal CascadeSlot[] Slots { get; } = new CascadeSlot[CssProperties.Longhands.Length];
 
-    internal CascadeSlot[]? UserAgent { get; private set; }
+    // What the user agent's rules say of `appearance`.
+    internal CssValue? UserAgentAppearance { get; private set; }
 
     internal Dictionary<string, CascadeDeclaration>? Custom { get; private set; }
 
@@ -63,8 +66,7 @@ internal sealed class CascadedValues(
         foreach (CascadeRule rule in matched)
             if (rule.Origin == CssOrigin.UserAgent)
                 Apply(rule.Block, important: false, UserAgentLevel);
-        if (_limit == long.MaxValue)
-            UserAgent = (CascadeSlot[])Slots.Clone();
+        UserAgentAppearance = Slots[Appearance.Id].Value;
         if (hints is not null)
             Apply(hints, important: false, HintLevel, isAttribute: true);
         foreach (CascadeRule rule in matched)
@@ -124,8 +126,8 @@ internal sealed class CascadedValues(
             slot = Below(slot.Level).Slots[id];
             value = StyleComputer.Resolve(slot, id, variables, ref substituted, issues);
         }
-        if (value is CssKeyword { Name: "revert" } && UserAgent is { } ua)
-            value = StyleComputer.Resolve(ua[id], id, variables, ref substituted, issues);
+        if (value is CssKeyword { Name: "revert" })
+            value = StyleComputer.Resolve(Below(HintLevel).Slots[id], id, variables, ref substituted, issues);
         return value is CssKeyword { Name: "revert" } ? null : value;
     }
 

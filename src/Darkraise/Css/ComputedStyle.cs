@@ -95,6 +95,9 @@ public sealed class ComputedStyle
 
     internal CssValue Get(CssProperty property) => _values[property.Id];
 
+    // Of the longhands, by their ids.
+    internal ReadOnlySpan<CssValue> Values => _values;
+
     internal CssColor ResolveColor(CssValue? value)
     {
         if (value is not CssColorValue color)

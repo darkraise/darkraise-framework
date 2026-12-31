@@ -106,6 +106,18 @@ internal static class StyleComputer
     ];
 
     private static readonly CssValue[] InitialValues = [.. CssProperties.Longhands.Select(p => p.Initial)];
+    private static readonly CssKeyword InheritKeyword = CssKeyword.Of("inherit");
+    private static readonly CssKeyword UnsetKeyword = CssKeyword.Of("unset");
+
+    // The widths of lines, and the properties whose keywords stand as they are, by their ids.
+    private static readonly bool[] IsLineWidth =
+    [
+        .. CssProperties.Longhands.Select(p => p == OutlineWidth || Array.Exists(Borders, b => b.Width == p)),
+    ];
+    private static readonly bool[] KeepsKeywords =
+    [
+        .. CssProperties.Longhands.Select(p => p != FontWeight && p != LineHeight && !IsLineWidth[p.Id]),
+    ];
 
     internal static ComputedStyle Compute(
         CascadedValues cascaded,
@@ -285,7 +297,7 @@ internal static class StyleComputer
         CssValue? value = cascaded.Resolve(id, variables, ref substituted, issues);
         CssProperty property = CssProperties.Longhands[id];
         if (value is null or CssKeyword { Name: "unset" })
-            return property.Inherited ? CssKeyword.Of("inherit") : InitialValues[id];
+            return property.Inherited ? InheritKeyword : InitialValues[id];
         if (value is CssKeyword { Name: "initial" })
             return InitialValues[id];
         return value;
@@ -320,13 +332,13 @@ internal static class StyleComputer
             substituted[pending] = parsed;
         }
         if (parsed is null)
-            return CssKeyword.Of("unset");
+            return UnsetKeyword;
         if (id < parsed.Values.Count && parsed.Values[id].Property.Id == id)
             return parsed.Values[id].Value;
         foreach (CssPropertyValue value in parsed.Values)
             if (value.Property.Id == id)
                 return value.Value;
-        return CssKeyword.Of("unset");
+        return UnsetKeyword;
     }
 
     // The parent's computed value for an inherit keyword, else null; at the root inherit is the initial value, which
@@ -428,6 +440,8 @@ internal static class StyleComputer
         bool dark
     )
     {
+        if (specified is CssKeyword && KeepsKeywords[property.Id])
+            return specified;
         if (property == FontWeight)
             return CssNumeric.Number(Weight(specified, parent?.Get(FontWeight)));
         if (property == LineHeight)
@@ -444,7 +458,7 @@ internal static class StyleComputer
             return CssNumeric.Number(
                 Math.Clamp(opacity.HasPercent ? opacity.Resolve(lengths, 1) : opacity.Resolve(lengths, 0), 0, 1)
             );
-        if (property == OutlineWidth || Array.Exists(Borders, b => b.Width == property))
+        if (IsLineWidth[property.Id])
             return CssNumeric.Px(LineWidth(specified, lengths));
         return Absolutize(specified, lengths, dark);
     }
@@ -487,7 +501,7 @@ internal static class StyleComputer
         string used = (values[Appearance.Id] as CssKeyword)?.Name ?? "none";
         if (used.StartsWith("-internal-", StringComparison.Ordinal))
             values[Appearance.Id] = CssKeyword.Of("auto");
-        if (used == "none" || cascaded.UserAgent?[Appearance.Id].Value is not CssKeyword { Name: not "none" } control)
+        if (used == "none" || cascaded.UserAgentAppearance is not CssKeyword { Name: not "none" } control)
             return;
         if (values[Display.Id] is CssKeyword { Name: var display })
             values[Display.Id] = display switch
@@ -505,7 +519,7 @@ internal static class StyleComputer
     }
 
     private static bool KeepsControlFrame(CssValue[] values, CascadedValues cascaded) =>
-        cascaded.UserAgent?[Appearance.Id].Value is CssKeyword { Name: not "none" }
+        cascaded.UserAgentAppearance is CssKeyword { Name: not "none" }
         && values[Appearance.Id] is not CssKeyword { Name: "none" }
         && Array.TrueForAll(ControlFrame, property => !cascaded.IsAuthorSet(property.Id));
 
@@ -588,8 +602,14 @@ internal static class StyleComputer
             }
             case CssFunctionValue function:
             {
-                CssValue[] arguments = [.. function.Arguments.Select(a => Absolutize(a, lengths, dark))];
-                return arguments.SequenceEqual(function.Arguments) ? function : new CssFunctionValue(function.Name, arguments);
+                CssValue[]? arguments = null;
+                for (int i = 0; i < function.Arguments.Count; i++)
+                {
+                    CssValue argument = Absolutize(function.Arguments[i], lengths, dark);
+                    if (!ReferenceEquals(argument, function.Arguments[i]))
+                        (arguments ??= [.. function.Arguments])[i] = argument;
+                }
+                return arguments is null ? function : new CssFunctionValue(function.Name, arguments);
             }
             case CssShadow shadow:
                 lengths.Meter?.Step(shadow.Color.Size);
@@ -629,12 +649,12 @@ internal static class StyleComputer
                 return CssNumeric.Number(numeric.Resolve(lengths, 0));
             case CssNumericSum sum:
                 lengths.Meter?.Step(sum.Terms.Count);
-                return new CssNumericSum([.. sum.Terms.Select(t => Absolutize(t, lengths))], sum.Kind);
+                return new CssNumericSum(Absolutize(sum.Terms, lengths), sum.Kind);
             case CssNumericProduct product:
                 return new CssNumericProduct(Absolutize(product.Term, lengths), product.Factor);
             case CssNumericMinMax minMax:
                 lengths.Meter?.Step(minMax.Arguments.Count);
-                return new CssNumericMinMax(minMax.IsMax, [.. minMax.Arguments.Select(a => Absolutize(a, lengths))], minMax.Kind);
+                return new CssNumericMinMax(minMax.IsMax, Absolutize(minMax.Arguments, lengths), minMax.Kind);
             case CssNumericClamp clamp:
                 return new CssNumericClamp(
                     Absolutize(clamp.Minimum, lengths),
@@ -645,6 +665,14 @@ internal static class StyleComputer
             default:
                 return numeric;
         }
+    }
+
+    private static CssNumeric[] Absolutize(IReadOnlyList<CssNumeric> values, CssLengthContext lengths)
+    {
+        var absolute = new CssNumeric[values.Count];
+        for (int i = 0; i < absolute.Length; i++)
+            absolute[i] = Absolutize(values[i], lengths);
+        return absolute;
     }
 
     private static CssNumericLiteral Canonical(CssNumericLiteral literal)

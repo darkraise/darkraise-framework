@@ -242,6 +242,15 @@ internal sealed class VarResolver(
             Fail(CssIssueKind.InvalidVariable, "custom properties over the document's total");
             return inherited;
         }
+        budget.Spend(declared.Count);
+        // Sheets that set the same properties on every element give most elements what they inherit anyway.
+        if (declared.All(property => inherited.GetValueOrDefault(property.Key)?.Values == property.Value.Raw))
+            return inherited;
+        bool isInherited = true;
+        foreach (string name in declared.Keys)
+            isInherited &= Get(name, 0)?.Values == inherited.GetValueOrDefault(name)?.Values;
+        if (isInherited)
+            return inherited;
         var result = new Dictionary<string, CustomValue>(inherited, StringComparer.Ordinal);
         foreach (string name in declared.Keys)
         {
