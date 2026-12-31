@@ -809,14 +809,21 @@ internal static class TableLayout
 
     // Lays out a table whose border box is laid out at its used width: its captions and its grid, which takes the least
     // height, or what captions leave of a given one. Returns the content height (the captions' and the grid's).
-    internal static float Layout(LayoutBox table, float contentWidth, float? given, float least, LayoutContext context)
+    internal static float Layout(
+        LayoutBox table,
+        float contentWidth,
+        float? given,
+        bool asksForHeight,
+        float least,
+        LayoutContext context
+    )
     {
         TableGrid grid = table.Table!;
         float captionsAbove = PlaceCaptions(table, grid, bottom: false, context);
         float captionsBelow = PlaceCaptions(table, grid, bottom: true, context);
         float gridTop = captionsAbove + table.ContentTop;
         float room = given - captionsAbove - captionsBelow ?? least;
-        float gridHeight = LayoutGrid(table, grid, contentWidth, room, gridTop, context);
+        float gridHeight = LayoutGrid(table, grid, contentWidth, room, asksForHeight, gridTop, context);
         float below = gridTop + gridHeight + table.Border.Bottom + table.Padding.Bottom;
         foreach (LayoutBox caption in grid.Captions)
             if (IsBelow(caption))
@@ -864,6 +871,7 @@ internal static class TableLayout
         TableGrid grid,
         float contentWidth,
         float room,
+        bool asksForHeight,
         float gridTop,
         LayoutContext context
     )
@@ -880,7 +888,7 @@ internal static class TableLayout
             left[c + 1] = left[c] + columns[c].Width + sx;
 
         foreach (TableCell cell in grid.Cells)
-            LayoutCell(cell, left[cell.Column + cell.ColumnSpan] - sx - left[cell.Column], context);
+            LayoutCell(cell, left[cell.Column + cell.ColumnSpan] - sx - left[cell.Column], asksForHeight, context);
 
         float[] heights = RowHeights(grid, out float?[] baselines, out float[] own, context);
         float[] groups = GrowGroups(grid, heights, own, room, context);
@@ -929,6 +937,8 @@ internal static class TableLayout
             float height = top[lastRow] + heights[lastRow] - top[cell.Row];
             box.X = left[cell.Column] - sectionX;
             box.Y = 0;
+            if (AsksForHeight(box, asksForHeight) && BlockLayout.HoldsPercentHeight(box))
+                Fill(cell, height, context);
             float content = box.ContentExtent + box.Border.Vertical + box.Padding.Vertical;
             float offset =
                 cell.Baseline is { } baseline && baselines[cell.Row] is { } rowBaseline
@@ -971,13 +981,66 @@ internal static class TableLayout
 
     // A cell at its width, laid out as a formatting context root; its baseline is its first line's, or its content
     // box's bottom without one (CSS 2.1 §17.5.3).
-    private static void LayoutCell(TableCell cell, float width, LayoutContext context)
+    private static void LayoutCell(TableCell cell, float width, bool asksForHeight, LayoutContext context)
     {
         LayoutBox box = cell.Box;
         float bp = BorderOf(box).Horizontal + PaddingOf(box, width).Horizontal;
         BlockLayout.Layout(box, width, null, context, formattingRoot: true, contentWidth: Math.Max(0, width - bp));
-        cell.Baseline =
-            Align(box) == "baseline" ? BlockLayout.FirstBaseline(box, context) ?? box.ContentTop + box.ContentExtent : null;
+        if (AsksForHeight(box, asksForHeight))
+            LeaveOutScrollers(box);
+        cell.Baseline = BaselineOf(box, context);
+    }
+
+    // As in Chrome a cell without content has none, and stays at the top.
+    private static float? BaselineOf(LayoutBox box, LayoutContext context) =>
+        Align(box) != "baseline" ? null
+        : BlockLayout.FirstBaseline(box, context) is { } baseline ? baseline
+        : box.Children.Exists(child => !child.IsOutOfFlow) ? box.ContentTop + box.ContentExtent
+        : null;
+
+    // Whether a percentage of the cell's height means something: Chrome asks for a height of the cell or of its table, and not
+    // of its row.
+    private static bool AsksForHeight(LayoutBox cell, bool asksForHeight) =>
+        asksForHeight || !cell.IsAnonymous && cell.Style.Get(BoxStyles.Height) is CssNumeric;
+
+    // What scrolls in a percentage of the cell's height does not make the cell higher.
+    private static void LeaveOutScrollers(LayoutBox cell)
+    {
+        if (cell.ChildrenInline)
+            return;
+        float left = 0;
+        foreach (LayoutBox child in cell.Children)
+            if (
+                child is { IsScrollContainer: true, IsAnonymous: false, IsOutOfFlow: false, IsFloat: false }
+                && child.Style.Get(BoxStyles.Height) is CssNumeric { HasPercent: true }
+                && child.Style.Keyword(BoxStyles.OverflowY) is "auto" or "scroll"
+            )
+                left += child.Height;
+        if (left == 0)
+            return;
+        cell.ContentExtent = Math.Max(0, cell.ContentExtent - left);
+        float edges = cell.Border.Vertical + cell.Padding.Vertical;
+        float own = cell.IsAnonymous ? 0 : cell.Style.LengthOrNull(BoxStyles.Height, null) ?? 0;
+        cell.Height = Math.Max(cell.ContentExtent + edges, cell.IsAnonymous || cell.Style.IsBorderBox() ? own : own + edges);
+    }
+
+    // Lays a cell's content out again at the height the rows have given it.
+    private static void Fill(TableCell cell, float height, LayoutContext context)
+    {
+        LayoutBox box = cell.Box;
+        (float x, float y, float width) = (box.X, box.Y, box.Width);
+        BlockLayout.Layout(
+            box,
+            width,
+            null,
+            context,
+            formattingRoot: true,
+            contentWidth: box.ContentWidth,
+            contentHeight: Math.Max(0, height - box.Border.Vertical - box.Padding.Vertical)
+        );
+        (box.X, box.Y) = (x, y);
+        if (cell.Baseline is not null)
+            cell.Baseline = BaselineOf(box, context);
     }
 
     // Row heights: a row's specified height, its cells' heights, and its baseline-aligned cells' ascent and descent

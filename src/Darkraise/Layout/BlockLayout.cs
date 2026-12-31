@@ -94,6 +94,9 @@ internal static class BlockLayout
         // What the box is as high as at least, with its margins (FillsViewport).
         internal float FilledHeight;
         internal float? SpecifiedHeight;
+
+        // Whether the box has a height, also a table, whose height is only the least it has.
+        internal bool AsksForHeight;
         internal float? RatioHeight;
         internal float MinHeight;
         internal float MaxHeight;
@@ -179,6 +182,7 @@ internal static class BlockLayout
                 box,
                 sizing.Used,
                 sizing.SpecifiedHeight,
+                sizing.AsksForHeight,
                 Math.Max(sizing.MinHeight, sizing.RatioHeight ?? 0),
                 context
             );
@@ -393,6 +397,7 @@ internal static class BlockLayout
             else if (HoldsContent(box))
                 ratioHeight = Math.Max(ratioHeight.Value, empty);
         }
+        bool asksForHeight = specifiedHeight is not null;
         // A table's and a cell's height is a minimum (CSS 2.1 §17.5.3).
         if (box.Part is TablePart.Table or TablePart.Cell && contentHeight is null && specifiedHeight is { } least)
         {
@@ -425,6 +430,7 @@ internal static class BlockLayout
                     ? FilledBy(box, cbHeight, context) - bpHeight
                     : 0,
             SpecifiedHeight = specifiedHeight,
+            AsksForHeight = asksForHeight,
             RatioHeight = ratioHeight,
             MinHeight = minHeight,
             MaxHeight = maxHeight,
