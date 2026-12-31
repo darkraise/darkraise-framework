@@ -119,18 +119,26 @@ internal sealed class FictionBookPages
         byte[] bytes = new byte[(text.Length / 4 * 3) + 3];
         if (Convert.TryFromBase64String(text, bytes, out int count))
             return bytes[..count];
-        char[] clean = [.. text.Where(letter => char.IsAsciiLetterOrDigit(letter) || letter is '+' or '/')];
-        return Convert.FromBase64CharArray(clean, 0, clean.Length / 4 * 4);
+        return DecodeLetters(text.Where(IsBase64));
     }
+
+    private static byte[] DecodeLetters(IEnumerable<char> letters)
+    {
+        string text = string.Concat(letters);
+        // One letter alone holds no byte.
+        if (text.Length % 4 == 1)
+            text = text[..^1];
+        return Convert.FromBase64String(text.PadRight((text.Length + 3) / 4 * 4, '='));
+    }
+
+    private static bool IsBase64(char letter) => char.IsAsciiLetterOrDigit(letter) || letter is '+' or '/';
 
     private static string TypeOf(XElement data)
     {
         // The first bytes are more to be trusted than what a file says.
         IEnumerable<char> letters = data.DescendantNodes().OfType<XText>().SelectMany(text => text.Value).Take(200);
-        string start = new([.. letters.Where(letter => !char.IsWhiteSpace(letter)).Take(24)]);
-        byte[] bytes = new byte[24];
-        Convert.TryFromBase64String(start[..(start.Length / 4 * 4)], bytes, out int count);
-        if (MediaTypes.ImageOf(bytes.AsSpan(0, count)) is { } type)
+        byte[] bytes = DecodeLetters(letters.Where(IsBase64).Take(24));
+        if (MediaTypes.ImageOf(bytes) is { } type)
             return type;
         string told = MediaTypes.Clean((string?)data.Attribute("content-type"));
         // It says to be of a kind whose first bytes are not there, or nothing that could be a type.

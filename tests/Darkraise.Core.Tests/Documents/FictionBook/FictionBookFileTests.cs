@@ -230,6 +230,40 @@ public class FictionBookFileTests
         Assert.NotNull(info.Element(s_book + "annotation")!.Element(s_book + "p")!.Element(s_book + "strong"));
     }
 
+    [Fact]
+    public void A_replaced_cover_leaves_no_picture_that_nothing_shows()
+    {
+        byte[] jpeg = [0xFF, 0xD8, 0xFF, 0xE0];
+        using FictionBookFile book = FictionBookFile.Read(FictionBookFixture.Bytes);
+        int before = book.Resources.Count;
+
+        for (byte i = 0; i < 3; i++)
+            book.SetCover([.. jpeg, i], "image/jpeg");
+
+        // The first cover is a picture of the text too.
+        Assert.Equal(before + 1, book.Resources.Count);
+        Assert.Contains(book.Resources, one => one.Path == "images/picture.png");
+        Assert.Equal([.. jpeg, 2], book.ReadResource(book.CoverPath!));
+    }
+
+    [Theory]
+    [InlineData(24, false)]
+    [InlineData(25, false)]
+    [InlineData(26, false)]
+    [InlineData(25, true)]
+    [InlineData(26, true)]
+    public void A_picture_is_read_to_its_last_byte(int length, bool hasStraySign)
+    {
+        byte[] picture = [0xFF, 0xD8, 0xFF, 0xE0, .. Enumerable.Range(1, length - 4).Select(one => (byte)one)];
+        string data = Convert.ToBase64String(picture);
+        data = hasStraySign ? data.Insert(10, "*") : data.TrimEnd('=');
+        string text = FictionBookFixture.Whole.Replace(FictionBookFixture.Picture, data, StringComparison.Ordinal);
+
+        using FictionBookFile book = FictionBookFile.Read(Encoding.UTF8.GetBytes(text));
+
+        Assert.Equal(picture, book.ReadResource(book.CoverPath!));
+    }
+
     private static string Read(FictionBookFile book, int section) =>
         Encoding.UTF8.GetString(book.ReadResource(book.Sections[section].Path));
 }
