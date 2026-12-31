@@ -323,7 +323,9 @@ internal sealed class JpegContainer : IMetadataContainer
             replacements[MetadataKinds.Iptc] = IptcSegments(source, photoshop, edit.Iptc, options, warnings, cancellationToken);
         }
 
-        var pieces = Assemble(walk, kinds, replacements, start, out long tail, out int mpfPiece, out long mpfAt);
+        var located = scan.ReadOffsets();
+        var dropped = kinds.Where(k => edit.DropsUnread(k.Value, k.Key, located)).Select(k => k.Key).ToHashSet();
+        var pieces = Assemble(walk, kinds, replacements, dropped, start, out long tail, out int mpfPiece, out long mpfAt);
         return new Picture(start, tail, pieces, mpfPiece, mpfAt, outcome);
     }
 
@@ -460,6 +462,7 @@ internal sealed class JpegContainer : IMetadataContainer
         JpegScan walk,
         Dictionary<long, MetadataKinds> kinds,
         Dictionary<MetadataKinds, List<byte[]>> replacements,
+        HashSet<long> dropped,
         long start,
         out long tail,
         out int mpfPiece,
@@ -525,7 +528,7 @@ internal sealed class JpegContainer : IMetadataContainer
             {
                 Place(kind);
             }
-            else
+            else if (!dropped.Contains(segment.Offset))
             {
                 if (walk.Mpf is { } mpf && mpf.Offset == segment.Offset)
                 {

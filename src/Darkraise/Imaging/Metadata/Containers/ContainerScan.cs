@@ -18,7 +18,11 @@ internal sealed record ContainerScan(
     IReadOnlyList<BlockLocation> Blocks,
     bool HasContainerWarning,
     object? State
-);
+)
+{
+    // Where the blocks start that the set was read from.
+    public HashSet<long> ReadOffsets() => [.. Blocks.Select(block => block.Offset)];
+}
 
 // Turns the blocks an adapter (or MetadataReader.Parse) finds into a MetadataSet under the read's limits: a block over
 // MaxBlockBytes or failing to parse becomes one warning (or throws in strict mode), MaxTotalBytes counts every block

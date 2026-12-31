@@ -201,6 +201,45 @@ public sealed class MwgWriteTests
         Assert.Equal(0, output.Length);
     }
 
+    [Theory]
+    [InlineData("jpeg", "jpeg-full")]
+    [InlineData("png", "png-full")]
+    [InlineData("webp", "webp-full")]
+    [InlineData("jxl", "jxl-box-xyb")]
+    public void RemoveGps_reaches_a_block_that_is_not_read(string container, string caseId)
+    {
+        byte[] without = Rewrite(
+            MetadataWriterTests.CaseBytes(caseId),
+            new MetadataEdit().RemoveGps().SetDescription("no position")
+        ).Output;
+        byte[] with = Rewrite(without, new MetadataEdit().SetGps(Gps.Latitude, Gps.Longitude, Gps.Altitude)).Output;
+        byte[] coordinate = Stored(Read(with).Exif!.Gps!.Find(ExifTags.GpsLatitude)!);
+        (int at, int length) = ExifBlock(container, without);
+        (int hiddenAt, int hiddenLength) = ExifBlock(container, with);
+        // The first block is read, save in a JPEG XL file, where the last one is.
+        int place = container == "jxl" ? at : at + length;
+        byte[] source = [.. without[..place], .. with[hiddenAt..(hiddenAt + hiddenLength)], .. without[place..]];
+        if (container == "webp")
+            BinaryPrimitives.WriteUInt32LittleEndian(source.AsSpan(4), (uint)(source.Length - 8));
+        Assert.Null(Read(source).Properties.Gps);
+        Assert.True(source.AsSpan().IndexOf(coordinate) >= 0);
+
+        byte[] output = Rewrite(source, new MetadataEdit().RemoveGps()).Output;
+
+        Assert.Equal(without, output);
+    }
+
+    // Where the file's EXIF block is, with the header of its container.
+    private static (int Offset, int Length) ExifBlock(string container, byte[] file)
+    {
+        using IByteSource source = ByteSource.FromMemory(file);
+        BlockLocation block = MetadataReader
+            .Container(container)
+            .Read(source, new MetadataReadOptions(), TestContext.Current.CancellationToken)
+            .Blocks.Single(b => b.Kind == MetadataKinds.Exif);
+        return ((int)block.Offset, (int)(block.Length + (container == "webp" ? block.Length & 1 : 0)));
+    }
+
     public static TheoryData<string> RemoveGpsRows => new() { "tiff-full", "dng-trimmed", "heic-full", "jpeg-full" };
 
     [Theory]

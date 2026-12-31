@@ -31,6 +31,11 @@ internal sealed record ResolvedEdit(
     bool RemovesPosition = false
 )
 {
+    // Whether a block goes although its kind is kept: of several EXIF or XMP blocks a file's reader takes one, and a
+    // position in another would stay unseen.
+    public bool DropsUnread(MetadataKinds kind, long offset, IReadOnlySet<long> read) =>
+        RemovesPosition && kind is (MetadataKinds.Exif or MetadataKinds.Xmp) && !read.Contains(offset);
+
     // The part of the edit that the file's other pictures take too, or null.
     public MetadataEdit? ForOtherPictures()
     {
