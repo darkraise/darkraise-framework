@@ -157,3 +157,7 @@ network? Now it may, as in browsers without private network access. The other wa
     script that keeps many passes its limit. A size from the text's length is allocated and traced, and the resolver visited.
 84. `DomBindings.Attributes.cs`, `Named`: goes through all attributes of the element without a step; `HtmlElement` has a lookup by name. The
     same way through all of them is in `DomNavigator.Attribute` (`DomXPath.cs`), once for each property that XPath reads.
+85. `WrittenMarkup.cs`, `Add` (since 357d6e317e): a text for `document.write` is gone through character by character without reading the
+    clock, and each start tag looks through up to 256 open names three times. One very long text of short tags holds the window past the time
+    of scripts. The loop calls `Heap.Pace`, a tag counts its steps, open `svg` and `math` elements are counted, and nothing is
+    looked at once it is too deep. The check of 65 is still outside the task in `EndWriting` of this commit.
