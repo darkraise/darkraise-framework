@@ -46,7 +46,7 @@ public sealed partial class WebPage
         && ModeOf(element) == mode
         && !_openPopovers.ContainsKey(element)
         && !(element.LocalName == "dialog" && element.HasAttribute("open"))
-        && DomBindings.RootOf(element) is HtmlDocument;
+        && DomBindings.IsInPage(element);
 
     private void ShowPopover(Load page, HtmlElement element, HtmlElement? source)
     {
@@ -309,7 +309,7 @@ public sealed partial class WebPage
             case "hide-popover" or "toggle-popover" when isOpen:
                 HidePopover(page, target, focusBack: true, button);
                 break;
-            case "show-modal" when !isOpen && !target.HasAttribute("open") && DomBindings.RootOf(target) is HtmlDocument:
+            case "show-modal" when !isOpen && !target.HasAttribute("open") && DomBindings.IsInPage(target):
                 ShowDialog(page, target, modal: true);
                 break;
             case "close":

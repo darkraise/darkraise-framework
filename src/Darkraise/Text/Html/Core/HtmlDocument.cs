@@ -127,6 +127,9 @@ public class HtmlDocument : HtmlNode
     /// <summary>Told of every change to this document's nodes; null for none.</summary>
     internal IHtmlMutationObserver? MutationObserver { get; set; }
 
+    /// <summary>What a document that a script made says of itself; null for one that a page shows.</summary>
+    internal InertDocument? Inert { get; set; }
+
     /// <summary>The caps of <see cref="HtmlParserOptions"/> the parse that made this document reached.</summary>
     internal HtmlParseLimits LimitsHit { get; set; }
 

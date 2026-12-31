@@ -298,7 +298,7 @@ public sealed partial class WebPage
             _dialogs.RemoveAll(dialog => IsGone(dialog.Element));
         if (_popovers.Count > 0)
             DropPopovers(IsGone);
-        static bool IsGone(HtmlElement? element) => element is not null && DomBindings.RootOf(element) is not HtmlDocument;
+        static bool IsGone(HtmlElement? element) => element is not null && !DomBindings.IsInPage(element);
         if (IsGone(_focused))
         {
             if (_fields.TryGetValue(_focused!, out FormFieldState? field))

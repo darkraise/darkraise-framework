@@ -48,7 +48,7 @@ internal sealed partial class DomBindings
         Getter(p, "responseText", static (_, self, _) => Receiver<DomXhr>(self).ResponseText());
         Getter(p, "response", static (_, self, _) => Receiver<DomXhr>(self).Response());
         // A page has one document, and an answer cannot become another.
-        Getter(p, "responseXML", static (_, self, _) => Receiver<DomXhr>(self) is null ? JsValue.Undefined : JsValue.Null);
+        Getter(p, "responseXML", static (_, self, _) => Receiver<DomXhr>(self).ResponseXml());
         Getter(p, "upload", static (_, self, _) => Receiver<DomXhr>(self).Upload.AsValue());
         Getter(
             p,
@@ -77,9 +77,8 @@ internal sealed partial class DomBindings
             static (realm, self, arguments) =>
             {
                 DomXhr xhr = Receiver<DomXhr>(self);
-                // Any other name leaves it as it is, "document" too: a script sees that there is none.
                 string type = Text(realm, Argument(arguments, 0));
-                if (type is "" or "text" or "json" or "blob" or "arraybuffer")
+                if (type is "" or "text" or "json" or "blob" or "arraybuffer" or "document")
                     xhr.SetResponseType(type);
                 return JsValue.Undefined;
             }

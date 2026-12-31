@@ -556,7 +556,7 @@ public sealed partial class WebPage
         {
             if (_layout.ScrollerOf(element) is null)
             {
-                if (DomBindings.RootOf(element) is not HtmlDocument)
+                if (!DomBindings.IsInPage(element))
                     _scrolled.Remove(element);
                 continue;
             }
@@ -1119,7 +1119,7 @@ public sealed partial class WebPage
                     FireFocus(page, from, "focusout", element);
                 if (!IsLive(page) || _focused is not null)
                     return;
-                if (element is not null && DomBindings.RootOf(element) is not HtmlDocument)
+                if (element is not null && !DomBindings.IsInPage(element))
                     element = null;
             }
         }
@@ -1263,7 +1263,7 @@ public sealed partial class WebPage
     private readonly record struct FocusStart(HtmlNode? Node, HtmlNode? Parent = null, HtmlNode? Previous = null)
     {
         public FocusStart AfterRemoval(HtmlNode parent, HtmlNode? previous) =>
-            DomBindings.RootOf(Node ?? Parent!) is not HtmlDocument ? new FocusStart(null, parent, previous)
+            !DomBindings.IsInPage(Node ?? Parent!) ? new FocusStart(null, parent, previous)
             : Previous is not null && !ReferenceEquals(Previous.ParentNode, Parent) ? this with { Previous = previous }
             : this;
     }
@@ -1273,7 +1273,7 @@ public sealed partial class WebPage
         DropRemoved(parent as HtmlElement);
         _selection?.NodeRemoved(parent, previous);
         _start = _start?.AfterRemoval(parent, previous);
-        if (_pressedLast is not null && DomBindings.RootOf(_pressedLast) is not HtmlDocument)
+        if (_pressedLast is not null && !DomBindings.IsInPage(_pressedLast))
             _pressedLast = parent as HtmlElement;
     }
 
@@ -1973,7 +1973,7 @@ public sealed partial class WebPage
         _layout is { } layout
         && (hit ?? page.Document.DocumentElement) is { } element
         && TextPlaces.At(layout, element, x, y) is { } place
-        && DomBindings.RootOf(place.At.Node) is HtmlDocument
+        && DomBindings.IsInPage(place.At.Node)
             ? place
             : null;
 

@@ -104,12 +104,26 @@ public sealed class XhrTests
     [InlineData("arraybuffer", "x.response.byteLength + String(x.response === x.response)", "10true")]
     [InlineData("blob", "x.response.size + x.response.type", "10application/json")]
     [InlineData("text", "x.response.length", "9")]
-    [InlineData("document", "x.responseType", "")]
+    [InlineData("document", "x.responseType + x.response", "documentnull")]
     public void The_answer_has_the_type_asked_for(string type, string source, string expected) =>
         Assert.Equal(
             expected,
             LogOf(
                 $"const x = new XMLHttpRequest(); x.open('GET', 'api'); x.responseType = '{type}'; x.onload = () => console.log({source}); x.send();"
+            )
+        );
+
+    [Theory]
+    [InlineData("application/rss+xml", "", "x.responseXML.querySelector('pubDate').textContent", "now")]
+    [InlineData("text/xml", "document", "x.response === x.responseXML && x.response.URL", "https://site.test/dir/api")]
+    [InlineData("text/html", "document", "x.response.body.firstChild.nodeName", "RSS")]
+    [InlineData("text/html", "", "x.responseXML", "null")]
+    public void Markup_is_read_as_a_document(string type, string asked, string source, string expected) =>
+        Assert.Equal(
+            expected,
+            LogOf(
+                $"const x = new XMLHttpRequest(); x.open('GET', 'api'); x.responseType = '{asked}'; x.onload = () => console.log(String({source})); x.send();",
+                new FakeNetwork().Give(Api, type, "<rss><pubDate>now</pubDate></rss>"u8.ToArray())
             )
         );
 

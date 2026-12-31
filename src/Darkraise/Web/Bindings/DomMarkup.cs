@@ -95,7 +95,7 @@ internal static class DomMarkup
     internal static string NameOf(HtmlElement element, HtmlAttribute attribute) =>
         element.IsSvg ? InlineSvg.AttributeName(attribute.Name) : attribute.Name;
 
-    private static bool IsVoid(HtmlElement element) =>
+    internal static bool IsVoid(HtmlElement element) =>
         element is { IsSvg: false, IsMathMl: false, Foreign: null }
         && element.LocalName
             is "area"
@@ -143,7 +143,7 @@ internal static class DomMarkup
     }
 
     // Counts what it appends before it does.
-    private sealed class Builder
+    internal sealed class Builder
     {
         private readonly StringBuilder _text = new();
 

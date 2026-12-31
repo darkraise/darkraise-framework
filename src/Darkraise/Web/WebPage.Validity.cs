@@ -115,7 +115,7 @@ public sealed partial class WebPage
     private List<HtmlElement> ControlsIn(HtmlElement container)
     {
         if (container.LocalName == "form")
-            return DomBindings.RootOf(container) is HtmlDocument document
+            return DomBindings.RootOf(container) is HtmlDocument { Inert: null } document
                 ? ControlsOf(document).Of(container)
                 : [.. DomBindings.Controls(container).Cast<HtmlElement>()];
         var controls = new List<HtmlElement>();
@@ -168,7 +168,7 @@ public sealed partial class WebPage
             return element.HasAttribute("checked");
         if (!FormControls.Submits(element) || DomBindings.FormOf(element) is not { } form)
             return false;
-        return DomBindings.RootOf(form) is HtmlDocument document
+        return DomBindings.RootOf(form) is HtmlDocument { Inert: null } document
             ? ControlsOf(document).DefaultOf(form) == element
             : ControlsIn(form).Find(FormControls.Submits) == element;
     }

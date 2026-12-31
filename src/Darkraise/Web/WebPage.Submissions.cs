@@ -55,7 +55,7 @@ public sealed partial class WebPage
                 page.Add(at, PageIssueSeverity.NotShown, PageIssueKind.Html, ReportClassification.FormNotSent);
             return;
         }
-        if (isDialog || DomBindings.RootOf(form) is not HtmlDocument)
+        if (isDialog || !DomBindings.IsInPage(form))
             return;
         PageIdentity identity = page.Identity;
         bool hasAddress = identity.IsWeb || identity.FilePath is not null;

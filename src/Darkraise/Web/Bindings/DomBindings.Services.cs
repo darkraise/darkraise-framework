@@ -17,6 +17,7 @@ internal sealed partial class DomBindings
 
     private void AddServices()
     {
+        AddInertDocuments();
         AddStyle();
         AddStorage();
         AddClipboard();

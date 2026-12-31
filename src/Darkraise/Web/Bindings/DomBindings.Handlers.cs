@@ -165,6 +165,9 @@ internal sealed partial class DomBindings
         }
         if (handler.Source is not { } source)
             return handler.Callback;
+        // What a document without a page says of its handlers waits until the element is put into the page's.
+        if (handler.Element!.OwnerDocument?.Inert is not null)
+            return null;
         handler.Source = null;
         handler.Callback = Compile(source, type, handler.Element!, ReferenceEquals(listeners, _windowListeners));
         return handler.Callback;

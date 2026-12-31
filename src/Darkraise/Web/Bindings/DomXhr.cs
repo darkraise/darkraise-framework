@@ -291,11 +291,36 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
         JsValue response = _responseType switch
         {
             "json" => Json(),
+            "document" => DocumentOf(_answer),
             "blob" => dom.NewBlob(_body, _mimeType ?? _answer.Header("Content-Type") ?? _answer.MediaType ?? "text/xml"),
             _ => Realm.NewBuffer(DomBindings.Copy(_body)).AsValue(),
         };
         _object = response;
         return response;
+    }
+
+    public JsValue ResponseXml()
+    {
+        if (_responseType is not ("" or "document"))
+            throw Realm.DomException(
+                "InvalidStateError",
+                $"Failed to read the 'responseXML' property from 'XMLHttpRequest': The value is only accessible if the object's 'responseType' is '' or 'document' (was '{_responseType}')."
+            );
+        if (State != XhrState.Done || _answer is null)
+            return JsValue.Null;
+        if (_object is not { } made)
+            _object = made = DocumentOf(_answer);
+        return made;
+    }
+
+    // XHR §3.7.5: markup of another type makes no document, and HTML only when the script asked for a document.
+    private JsValue DocumentOf(NetworkResponse answer)
+    {
+        string type = DomBindings.EssenceOf(_mimeType ?? answer.Header("Content-Type") ?? answer.MediaType ?? "text/xml");
+        bool isXml = type is "text/xml" or "application/xml" || type.EndsWith("+xml", StringComparison.Ordinal);
+        if (_body.Length == 0 || !isXml && (type != "text/html" || _responseType.Length == 0))
+            return JsValue.Null;
+        return dom.Wrap(dom.ParseDocument(TextNow(), new InertDocument(type, Address)));
     }
 
     // What the network tells.
@@ -418,10 +443,12 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
         string? type;
         ReadOnlyMemory<byte> bytes;
         if ((given.ObjectOrNull as DomNode)?.Node is HtmlDocument document)
-            (bytes, type) = (
-                DomBindings.Utf8(document.DocumentElement is { } root ? DomMarkup.Outer(root) : ""),
-                "text/html;charset=UTF-8"
-            );
+            (bytes, type) = document.Inert is { IsHtml: false }
+                ? (DomBindings.Utf8(XmlMarkup.Outer(document)), "application/xml;charset=UTF-8")
+                : (
+                    DomBindings.Utf8(document.DocumentElement is { } root ? DomMarkup.Outer(root) : ""),
+                    "text/html;charset=UTF-8"
+                );
         else
         {
             isText = given.ObjectOrNull is not (DomBlob or DomFormData or DomSearchParams or JsArrayBuffer or JsBufferView);

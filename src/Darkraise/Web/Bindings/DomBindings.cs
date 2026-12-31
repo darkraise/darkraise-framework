@@ -204,6 +204,7 @@ internal sealed partial class DomBindings
             HtmlElement element => _elementPrototypes.GetValueOrDefault(element.LocalName, HtmlElementPrototype),
             HtmlTextNode => TextPrototype,
             HtmlComment => CommentPrototype,
+            HtmlDocument { Inert: { IsHtml: false } } => _xmlDocumentPrototype,
             HtmlDocument => HtmlDocumentPrototype,
             HtmlDocumentFragment => FragmentPrototype,
             HtmlDocumentType => DocumentTypePrototype,
@@ -399,7 +400,7 @@ internal sealed partial class DomBindings
         foreach (HtmlElement script in scripts)
         {
             Heap.Step();
-            if (WrapperOf(script) is not { IsUnstarted: true } wrapper || RootOf(script) is not HtmlDocument)
+            if (WrapperOf(script) is not { IsUnstarted: true } wrapper || !IsInPage(script))
                 continue;
             // A script without text, or of a type that is no script's, may still become one that runs.
             if (!script.HasAttribute("src") && TextOf(script).Length == 0)
@@ -513,7 +514,7 @@ internal sealed partial class DomBindings
             Changed(parent, null);
             if (dom.SelectOfOptions(parent, child) is { } field)
                 OptionsChanged(field, field.OptionsCame((HtmlElement)child));
-            bool attached = RootOf(parent) is HtmlDocument;
+            bool attached = IsInPage(parent);
             List<HtmlElement>? details = null;
             foreach (HtmlNode node in Walk(child).Prepend(child))
             {
@@ -587,7 +588,7 @@ internal sealed partial class DomBindings
             Changed(parent, null);
             if (dom.SelectOfOptions(parent, child) is { } field)
                 OptionsChanged(field, field.OptionsLeft((HtmlElement)child));
-            if (RootOf(parent) is not HtmlDocument)
+            if (!IsInPage(parent))
                 ids = null;
             foreach (HtmlNode node in Walk(child).Prepend(child))
             {
@@ -628,7 +629,7 @@ internal sealed partial class DomBindings
                 && name.Equals("selected", StringComparison.OrdinalIgnoreCase)
             )
                 OptionMarked(element, value is not null);
-            bool attached = RootOf(element) is HtmlDocument;
+            bool attached = IsInPage(element);
             if (attached && ids is not null && name.Equals("id", StringComparison.OrdinalIgnoreCase))
             {
                 RemoveId(ids, oldValue);
@@ -692,6 +693,9 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
 
     public DomTokens? ClassList { get; set; }
 
+    // A document's implementation.
+    public DomImplementation? Implementation { get; set; }
+
     // An output's for attribute.
     public DomTokens? HtmlFor { get; set; }
 
@@ -746,6 +750,7 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
     {
         base.Trace(tracer);
         tracer.Visit(ChildNodes);
+        tracer.Visit(Implementation);
         tracer.Visit(Children);
         if (Lists is not null)
             foreach ((string name, DomList list) in Lists)

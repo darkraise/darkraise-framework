@@ -219,7 +219,7 @@ public sealed partial class WebPage
         if (_captured is { } lost)
         {
             _captured = null;
-            bool isGone = DomBindings.RootOf(lost) is not HtmlDocument;
+            bool isGone = !DomBindings.IsInPage(lost);
             FirePointer(page, isGone ? page.Document : lost, "lostpointercapture", pointer);
         }
         if (!IsLive(page) || _capture is not { } got)

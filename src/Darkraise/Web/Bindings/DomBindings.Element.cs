@@ -354,7 +354,8 @@ internal sealed partial class DomBindings
         Getter(
             p,
             "innerHTML",
-            static (_, self, _) => DomMarkup.Inner(ElementThis(self)),
+            static (_, self, _) =>
+                IsXml(ElementThis(self)) ? XmlMarkup.Inner(ElementThis(self)) : DomMarkup.Inner(ElementThis(self)),
             static (realm, self, arguments) =>
             {
                 HtmlElement element = ElementThis(self);
@@ -369,7 +370,8 @@ internal sealed partial class DomBindings
         Getter(
             p,
             "outerHTML",
-            static (_, self, _) => DomMarkup.Outer(ElementThis(self)),
+            static (_, self, _) =>
+                IsXml(ElementThis(self)) ? XmlMarkup.Outer(ElementThis(self)) : DomMarkup.Outer(ElementThis(self)),
             static (realm, self, arguments) =>
             {
                 HtmlElement element = ElementThis(self);
@@ -432,6 +434,24 @@ internal sealed partial class DomBindings
     // the memory left can hold, since misnested formatting can make far more nodes than the text has tags.
     private HtmlDocumentFragment Parse(string markup, HtmlElement context)
     {
+        HtmlDocumentFragment fragment = Parsed(
+            markup,
+            runsScripts: true,
+            (options, token) => HtmlParser.ParseFragmentInto(markup, context, options, token),
+            static made => made.LimitsHit
+        );
+        Heap.Allocate(SubtreeSize(fragment));
+        DetailsMade(fragment);
+        return fragment;
+    }
+
+    private T Parsed<T>(
+        string markup,
+        bool runsScripts,
+        Func<HtmlParserOptions, CancellationToken, T> parse,
+        Func<T, HtmlParseLimits> limitsOf
+    )
+    {
         Heap.Allocate(2L * markup.Length);
         Heap.Step(markup.Length / 16);
         TimeSpan left = Realm.Interpreter.TimeLeft;
@@ -439,17 +459,15 @@ internal sealed partial class DomBindings
             throw Realm.Interpreter.TimedOut();
         long nodes = Math.Clamp(Realm.Heap.TaskBytesLeft / ParsedNodeBytes, 1, HtmlParser.DefaultOptions.MaxNodes);
         using var deadline = left == TimeSpan.MaxValue ? null : new CancellationTokenSource(left);
-        HtmlDocumentFragment fragment;
+        T made;
         try
         {
-            fragment = HtmlParser.ParseFragmentInto(
-                markup,
-                context,
+            made = parse(
                 new HtmlParserOptions
                 {
                     MaxNodes = (int)nodes,
                     BrowserLineBreaks = true,
-                    RunsScripts = true,
+                    RunsScripts = runsScripts,
                 },
                 deadline?.Token ?? CancellationToken.None
             );
@@ -459,13 +477,11 @@ internal sealed partial class DomBindings
             throw Realm.Interpreter.TimedOut();
         }
         // A parse that used the nodes left to it reached the task's memory; the parser's own caps are reported.
-        if (fragment.LimitsHit.HasFlag(HtmlParseLimits.Nodes) && nodes < HtmlParser.DefaultOptions.MaxNodes)
+        if (limitsOf(made).HasFlag(HtmlParseLimits.Nodes) && nodes < HtmlParser.DefaultOptions.MaxNodes)
             Heap.Allocate(Realm.Heap.TaskBytesLeft + 1);
-        foreach (string message in ReportClassification.Of(fragment.LimitsHit))
+        foreach (string message in ReportClassification.Of(limitsOf(made)))
             Page.Report(PageIssueKind.Limit, message);
-        Heap.Allocate(SubtreeSize(fragment));
-        DetailsMade(fragment);
-        return fragment;
+        return made;
     }
 
     // DOMTokenList: classList, and an output's htmlFor.
@@ -684,7 +700,7 @@ internal sealed partial class DomBindings
         bool opacity = Asks("checkOpacity") | Asks("opacityProperty");
         bool visibility = Asks("checkVisibilityCSS") | Asks("visibilityProperty");
         if (
-            RootOf(element) is not HtmlDocument
+            !IsInPage(element)
             || Page.StyleOf(element, null) is not { } own
             || own.Keyword(BoxStyles.Display) == "contents"
             || visibility && !own.IsVisible()

@@ -264,7 +264,7 @@ internal sealed partial class DomBindings
     {
         if (!IsListed(element) && element.LocalName is not ("img" or "option"))
             return null;
-        if (element.GetAttributeValue("form") is { } id && RootOf(element) is HtmlDocument document)
+        if (element.GetAttributeValue("form") is { } id && RootOf(element) is HtmlDocument { Inert: null } document)
             return ById(document, id) is { LocalName: "form" } named ? named : null;
         for (HtmlElement? e = element.ParentElement; e is not null; e = e.ParentElement)
         {
@@ -549,7 +549,7 @@ internal sealed partial class DomBindings
             {
                 DomBindings dom = Of(realm);
                 HtmlElement element = ElementThis(self);
-                if (RootOf(element) is HtmlDocument)
+                if (IsInPage(element))
                     dom.Page.Focus(element, scroll: false);
                 // A focus listener may have changed the field.
                 if (dom.FieldOf(self) is { IsText: true } field)
@@ -1554,7 +1554,7 @@ internal sealed partial class DomBindings
                 "HTMLDialogElement",
                 "The dialog is already open as a Popover, and therefore cannot be opened as a modal dialog."
             );
-        if (modal && RootOf(dialog) is not HtmlDocument)
+        if (modal && !IsInPage(dialog))
             throw Error("InvalidStateError", method, "HTMLDialogElement", "The element is not in a Document.");
         Page.ShowDialog(dialog, modal);
         return JsValue.Undefined;
