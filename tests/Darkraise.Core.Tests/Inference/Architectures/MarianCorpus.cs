@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using Darkraise.Inference;
 using Darkraise.Inference.Architectures;
+using Darkraise.Inference.Running;
 
 namespace Darkraise.Tests.Inference.Architectures;
 
@@ -58,5 +59,25 @@ internal static class MarianCorpus
         int unknown = model.GetProperty("unknown").GetInt32(),
             pad = model.GetProperty("pad").GetInt32();
         return [.. Enumerable.Range(0, model.GetProperty("outputSize").GetInt32()).Where(i => i != unknown && i != pad)];
+    }
+
+    internal static SequenceModel Load(
+        string id,
+        string form,
+        IReadOnlyList<int> outputTokens,
+        int beams = 4,
+        bool? quantizes = null,
+        bool expandsRows = false
+    )
+    {
+        using StoredModel stored = Open(Folder(id, form));
+        return SequenceModel.Load(
+            stored,
+            outputTokens,
+            beams,
+            new ModelLoadOptions { Threads = 3, QuantizeWeights = quantizes },
+            TestContext.Current.CancellationToken,
+            expandsRows
+        );
     }
 }

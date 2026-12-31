@@ -38,7 +38,8 @@ public sealed class InferenceLayeringTests
     {
         [""] = Everything,
         ["Translation"] = Everything,
-        ["Running"] = ["Compute", "Architectures", "Tokenization", "Constraints"],
+        // The host chooses tokens with the kernels of the processor, whatever the model runs on.
+        ["Running"] = ["Compute", "Architectures", "Tokenization", "Constraints", "Cpu"],
         ["Architectures"] = ["Compute", "Files", "Quantization"],
         ["Constraints"] = ["Tokenization"],
         ["Tokenization"] = ["Files"],
