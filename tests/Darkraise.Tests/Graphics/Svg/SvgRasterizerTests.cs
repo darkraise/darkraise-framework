@@ -5,6 +5,7 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Svg;
+using Darkraise.Tests.FontCollections;
 using Darkraise.Text.FontCollections;
 using Xunit;
 
@@ -220,6 +221,40 @@ public sealed class SvgRasterizerTests
 
         Assert.True(drawing.Join(TimeSpan.FromSeconds(60)), what);
         Assert.IsType<ImageLimitExceededException>(refusal);
+    }
+
+    /// <summary>The font has a and one ideograph.</summary>
+    public static TheoryData<string, string> LongTexts =>
+        new()
+        {
+            { "upright and turned characters", $"<text writing-mode=\"tb\">{Repeat("\u4E00a", 40_000)}</text>" },
+            { "spans", $"<text>{Repeat("<tspan>a</tspan>", 150_000)}</text>" },
+        };
+
+    [Theory]
+    [MemberData(nameof(LongTexts))]
+    public void A_long_text_takes_time_in_proportion_to_its_length(string what, string content)
+    {
+        FontCollection fonts = new FontCollectionBuilder()
+            .Add(NamedFonts.Build("Text", characters: [(0x61, 0x61), (0x4E00, 0x4E00)]))
+            .Build(TestContext.Current.CancellationToken);
+        using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        using PixelBuffer drawn = SvgPictures.Draw(
+            Encoding.UTF8.GetBytes(Open + content + "</svg>"),
+            20,
+            20,
+            new SvgRasterizer(
+                new SvgOptions
+                {
+                    Fonts = fonts,
+                    Limits = new SvgLimits { MaxElements = 1_000_000 },
+                }
+            ),
+            patience.Token
+        );
+
+        Assert.False(patience.IsCancellationRequested, what);
     }
 
     [Fact]

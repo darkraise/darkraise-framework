@@ -72,9 +72,10 @@ internal sealed class SvgTextLayout(
             end = new PointD(-end.Y, end.X);
         }
 
+        ILookup<SvgTextSpan, Cluster> bySpan = clusters.ToLookup(cluster => cluster.Span);
         foreach (SvgTextSpan span in chunk.Spans)
         {
-            List<Cluster> own = clusters.FindAll(cluster => cluster.Span == span);
+            List<Cluster> own = [.. bySpan[span]];
             if (own.Count > 0)
                 AddSpan(span, own, chunk.Line is null ? place * Matrix3x2D.Translation(0, GetShift(own[0])) : place);
         }
