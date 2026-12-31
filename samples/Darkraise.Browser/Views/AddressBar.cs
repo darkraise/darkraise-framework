@@ -141,9 +141,9 @@ internal sealed class AddressBar : LPC.DockPanel
             SecurityMark.NotSecure => (
                 IconKind.TriangleAlert,
                 "Not secure",
-                "The connection to this site is not encrypted. Others on the way can read and change what is sent."
+                "The connection to this site is not encrypted. Others on the network can read and change what is sent."
             ),
-            SecurityMark.File => (IconKind.File, "File", "This page is a file of this computer."),
+            SecurityMark.File => (IconKind.File, "File", "This page is a file on this computer."),
             SecurityMark.NotTrusted => (
                 IconKind.ShieldAlert,
                 "Not secure",

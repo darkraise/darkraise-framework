@@ -154,7 +154,7 @@ internal sealed class BrowserSession : IDisposable
     {
         if (target.Kind != AddressKind.OtherComputer)
             return true;
-        Host.Notify("Files of another computer are not opened", isError: true);
+        Host.Notify("Files on other computers cannot be opened", isError: true);
         return false;
     }
 

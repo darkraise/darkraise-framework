@@ -430,7 +430,7 @@ internal sealed class TabPage : IDisposable
             return;
         Ask(
             new PageQuestion(
-                $"{SiteOf(view)} wants to open a program for \"{program.Scheme}\" with {DisplayText.Address(program.Address)}",
+                $"{SiteOf(view)} wants to open a \"{program.Scheme}\" link in another program: {DisplayText.Address(program.Address)}",
                 "Open program",
                 () =>
                 {
@@ -463,7 +463,7 @@ internal sealed class TabPage : IDisposable
             string name = e.SuggestedName;
             asked.Ask(
                 new PageQuestion(
-                    $"{SiteOf(view, answer.Address)} wants to save the file \"{DisplayText.Line(name)}\" on this computer",
+                    $"{SiteOf(view, answer.Address)} wants to save the file \"{DisplayText.Line(name)}\"",
                     "Save",
                     () => _ = _session.SaveAsync(answer, name),
                     answer.Dispose

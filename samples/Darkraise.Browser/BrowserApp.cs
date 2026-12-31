@@ -56,7 +56,7 @@ internal sealed class BrowserApp : DarkraiseApplication
         );
         _profile.Writer.Failed = (name, _) =>
             MessageLoop.BeginInvoke(() =>
-                _host.Notify($"{name} could not be written. What changed is kept until the browser ends.", isError: true)
+                _host.Notify($"Changes to {name} could not be saved. They are kept until you close the browser.", isError: true)
             );
         SettingsValues settings = _profile.Settings.Values;
         ShowTheme(settings.Theme);

@@ -874,8 +874,8 @@ internal sealed class BrowserView : LPC.DockPanel
         if (
             !await _session.Host.ConfirmAsync(
                 "Clear browsing data?",
-                "This removes the history, the recent files, the zoom of sites, the cookies, the closed tabs and what is kept of "
-                    + "pages. You are signed out of sites. Bookmarks, downloads and settings stay.",
+                "This removes the history, recent files, zoom levels, cookies, closed tabs, stored page files and the sites allowed "
+                    + "on your local network. You will be signed out of sites. Bookmarks, downloads and settings stay.",
                 "Clear"
             )
         )
@@ -884,7 +884,7 @@ internal sealed class BrowserView : LPC.DockPanel
             _session.Host.Notify("Browsing data was cleared", isError: false);
         else
             _session.Host.Notify(
-                "The browsing data could not be removed from the disk: another program uses its files, or they are protected",
+                "Some browsing data could not be deleted from the disk, because its files are in use or protected",
                 isError: true
             );
     }
@@ -892,7 +892,7 @@ internal sealed class BrowserView : LPC.DockPanel
     private Task ShowAboutAsync() =>
         _session.Host.TellAsync(
             $"Darkraise Browser {SettingsPage.Version}",
-            "A small web browser on Darkraise's own engine. It shows many pages, but not all that Chrome and Firefox do: a page "
-                + "says in its address bar what it could not show."
+            "A small web browser on Darkraise's own engine. It does not show everything that Chrome and Firefox do: the address bar "
+                + "says when part of a page could not be shown."
         );
 }

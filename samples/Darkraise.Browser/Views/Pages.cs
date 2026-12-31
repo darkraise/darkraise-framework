@@ -10,7 +10,7 @@ internal sealed class BookmarksPage(BrowserSession session, Action<Bookmark, Con
     : ListPage<Bookmark>("Bookmarks", IconKind.Bookmark, more)
 {
     protected override (string Text, string Hint) Nothing =>
-        ("No bookmarks yet", "The star in the address bar keeps the page you are on.");
+        ("No bookmarks yet", "Click the star in the address bar to bookmark a page.");
 
     protected override IReadOnlyList<Bookmark> Find(string text) =>
         [.. session.Profile.Bookmarks.Items.Where(item => Has(text, item.Title, item.Address))];
@@ -71,7 +71,7 @@ internal sealed class BookmarksPage(BrowserSession session, Action<Bookmark, Con
                 int added = session.Profile.Bookmarks.Import(read);
                 session.Host.Notify(
                     read.Count == 0 ? "This file has no bookmarks"
-                        : added == 0 ? "All bookmarks of this file are here already"
+                        : added == 0 ? "All bookmarks in this file are already here"
                         : added == 1 ? "1 bookmark was added"
                         : $"{added} bookmarks were added",
                     isError: read.Count == 0
@@ -98,7 +98,7 @@ internal sealed class BookmarksPage(BrowserSession session, Action<Bookmark, Con
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            (note, isError) = ("The bookmarks could not be written there.", true);
+            (note, isError) = ("The bookmarks could not be saved there.", true);
         }
         session.Host.Post(() => session.Host.Notify(note, isError));
     }

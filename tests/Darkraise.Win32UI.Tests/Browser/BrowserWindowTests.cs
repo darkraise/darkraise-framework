@@ -219,8 +219,8 @@ public sealed class BrowserWindowTests : IDisposable
         Assert.Empty(_browser.Network.Asked);
         Assert.Equal(
             [
-                "Files of another computer are not opened",
-                "Files of another computer are not opened",
+                "Files on other computers cannot be opened",
+                "Files on other computers cannot be opened",
                 "\"two words\" is neither a file nor an address",
             ],
             _browser.Host.Notes
