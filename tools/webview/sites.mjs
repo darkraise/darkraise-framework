@@ -36,8 +36,10 @@ const MAX_NAMED = 10;
 const PICTURE_TIMEOUT_MS = 180_000;
 
 // Frames of other sites stay in the page's process, so that one session sees their requests; bodies arrive decoded.
+// Without the switch for subpixel positioning, whatever its name says, Chrome on Linux rounds each character's width to whole
+// pixels, which it does not on Windows and we do nowhere: 10 characters of 15.44 px were 150 px wide and are 154.4.
 const FLAGS = [
-  "--disable-site-isolation-trials", "--font-render-hinting=none",
+  "--disable-site-isolation-trials", "--font-render-hinting=none", "--disable-font-subpixel-positioning",
   "--disable-features=Translate,MediaRouter,OptimizationHints,IsolateOrigins,site-per-process,RendererSideContentDecoding",
 ];
 
@@ -538,7 +540,7 @@ function scriptErrors(folder) {
 }
 
 function compare(args) {
-  console.log(["page".padEnd(18), "result".padEnd(10), "secs", "text", "extra", "elements", "differ", "first", "errors", "not recorded"].join("  "));
+  console.log(["page".padEnd(18), "result".padEnd(10), "secs", "text", "extra", "elements", "differ", "first", "errors", "limits", "not recorded"].join("  "));
   for (const { name, folder } of recordings(args)) {
     const at = (file) => join(folder, file);
     if (["chrome.boxes", "chrome.text", "chrome.missing", "ours.run.json"].some((file) => !existsSync(at(file)))) {
@@ -559,11 +561,13 @@ function compare(args) {
     const asked = readFileSync(at("chrome.missing"), "utf8").split("\n");
     const missing = report.filter(([severity]) => severity === "not recorded").map((line) => line[3]);
     const own = missing.filter((request) => !asked.includes(request));
+    // Those of time depend on what else the machine does, and so may what the page shows after them.
+    const limits = report.filter(([, kind]) => kind === "Limit").map((line) => line[3]);
     const said = readFileSync(at("chrome.console"), "utf8");
     const complaints = report.filter(([severity, kind]) => severity === "console" && kind === "Error").map((line) => line[3])
       .filter((message) => !said.includes(message.slice(0, 80)));
     console.log([name.padEnd(18), result.padEnd(10), String(seconds).padStart(4), `${Math.floor(words.share * 100)}%`.padStart(4), String(words.extra).padStart(5),
-      String(theirs.size).padStart(8), String(differing).padStart(6), String(causes.length).padStart(5), String(errors.length).padStart(6), String(missing.length).padStart(12)].join("  "));
+      String(theirs.size).padStart(8), String(differing).padStart(6), String(causes.length).padStart(5), String(errors.length).padStart(6), String(limits.length).padStart(6), String(missing.length).padStart(12)].join("  "));
     const box = (b) => (b === undefined ? "no element" : b === null ? "no box" : b.join(" "));
     const lines = [
       `${name}: ${result} in ${seconds} s; ${theirs.size} elements in Chrome, ${our.size} in ours, ${differing} differ by more than ${TOLERANCE} px from ${causes.length} first differences`,
@@ -572,6 +576,7 @@ function compare(args) {
       "", `Words: ${words.count} in Chrome, ${words.missing.length} of them not in ours, ${words.extra} only in ours`,
       `  missing: ${words.missing.slice(0, 60).join(" ")}`,
       "", `Script errors that Chrome does not have: ${errors.length}`, ...errors.slice(0, 40).map((e) => `  ${e.place}\t${e.message.slice(0, 300)}`),
+      "", `Limits of ours that the page met: ${limits.length}`, ...limits.map((message) => `  ${message.slice(0, 300)}`),
       "", `Console errors that Chrome does not have: ${complaints.length}`, ...complaints.slice(0, 20).map((message) => `  ${message.slice(0, 400)}`),
       "", `Requests without a recorded answer that Chrome did not make: ${own.length}`, ...own.slice(0, 20).map((request) => `  ${request.slice(0, 200)}`),
     ];
