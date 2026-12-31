@@ -18,6 +18,7 @@ internal sealed partial class PageRenderer
 {
     private const int MaxDepth = 64;
     private const int ObjectCost = 64;
+    private const int GlyphCost = 16;
 
     private readonly PdfPage _page;
     private readonly PdfFile _file;
@@ -296,7 +297,7 @@ internal sealed partial class PageRenderer
         }
 
         float[] values = new float[space.Components];
-        DrawingState.GetNumbers(written).AsSpan(0, Math.Min(written.Count, values.Length)).CopyTo(values);
+        DrawingState.GetNumbers(written, values.Length).CopyTo(values);
         Vector3 rgb = Vector3.Clamp(space.GetRgb(values), Vector3.Zero, Vector3.One) * 255;
         return new ColorRgba((byte)rgb.X, (byte)rgb.Y, (byte)rgb.Z, 255);
     }

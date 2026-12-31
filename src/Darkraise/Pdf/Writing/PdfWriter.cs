@@ -776,11 +776,11 @@ public sealed class PdfWriter : IDisposable
         );
     }
 
-    // Metadata that cannot be read is left out, since it may say what is no longer so.
+    // Metadata that cannot be read, or is too long, is left out, since it may say what is no longer so.
     private PdfReference? ChangeMetadata(PdfObject written, PdfStream metadata)
     {
         ReadOnlyMemory<byte> before = metadata.DecodeKnown(_source!.Structure, _source.Limits.MaxStreamBytes, CancellationToken);
-        if (MetadataEditor.Change(before, Options) is not { } after)
+        if (MetadataEditor.Change(before, Options, CancellationToken) is not { } after)
             return null;
         PdfReference reference = GetPlace(written);
         // Programs that know nothing of PDF look for it, so it is not packed.

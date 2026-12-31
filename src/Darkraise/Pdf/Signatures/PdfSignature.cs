@@ -75,6 +75,7 @@ public sealed class PdfSignature
 
     internal static IReadOnlyList<PdfSignature> Read(PdfDocument document, CancellationToken cancellationToken)
     {
+        using PdfFile.Stop stop = PdfFile.StopWith(cancellationToken);
         var all = new List<PdfSignature>();
         foreach (PdfField field in document.GetForm(cancellationToken)?.Fields ?? [])
         {

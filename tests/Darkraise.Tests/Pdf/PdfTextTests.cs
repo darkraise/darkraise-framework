@@ -201,6 +201,23 @@ public sealed class PdfTextTests
     }
 
     [Fact]
+    public void Replacement_text_that_is_not_seen_is_looked_through_once()
+    {
+        string pairs = string.Concat(Enumerable.Repeat("/Span/E BDC 3 0 Td (a) Tj EMC 3 0 Td (b) Tj ", 8000));
+        using PdfDocument document = PdfDocument.Open(
+            PdfFiles.Show(
+                $"/Span/M BDC BT /F 1 Tf {pairs}ET EMC",
+                "/Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>"
+                    + $"/Properties<</M<</ActualText({new string('\u0001', 10_000_000)})>>/E<</ActualText()>>>>"
+            )
+        );
+
+        // To look through it for each pair takes most of a minute.
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        Assert.DoesNotContain("b", document.Pages[0].GetText(stop.Token).Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Blocks_that_take_too_long_to_find_are_refused()
     {
         // Each text has a line and a column of its own, so that there is a gap for each of them.

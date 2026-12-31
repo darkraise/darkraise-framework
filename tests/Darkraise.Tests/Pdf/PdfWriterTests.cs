@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
@@ -670,6 +671,91 @@ public sealed class PdfWriterTests
             var metadata = Assert.IsType<PdfStream>(document.File.Root["Metadata"]);
             return Encoding.UTF8.GetString(metadata.Decode(document.File.Structure, 1 << 20).Bytes.Span);
         }
+    }
+
+    [Theory]
+    [InlineData(0, 1_200_000, false)]
+    [InlineData(40_000, 200_000, true)]
+    public void Metadata_that_is_long_takes_little(int names, int elements, bool isKept)
+    {
+        // Elements of a space whose name comes before all others are the slowest to find in a tree.
+        string metadata =
+            "<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#' xmlns:p='p' xmlns:q='q'"
+            + string.Concat(Enumerable.Range(0, names).Select(i => $" xmlns:a{i}='{i}'"))
+            + ">"
+            + string.Concat(Enumerable.Repeat(names == 0 ? "<a/><a/>" : "<p:a/><q:a/>", elements / 2))
+            + "</rdf:RDF>";
+        byte[] file = PdfFiles.Write(
+            "<</Type/Catalog/Pages 2 0 R/Metadata 4 0 R>>",
+            PdfFiles.Pages,
+            PdfFiles.Page,
+            PdfFiles.Stream("/Type/Metadata/Subtype/XML", metadata)
+        );
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        var watch = Stopwatch.StartNew();
+
+        byte[] changed = PdfWritten.Append("metadata-long", file, (_, _) => { }, new PdfWriterOptions { Title = "new" });
+
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(15));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 128 << 20);
+        using PdfDocument document = PdfDocument.Open(changed);
+        Assert.Equal(isKept, document.File.Root["Metadata"] is PdfStream);
+    }
+
+    [Theory]
+    [InlineData("", null)]
+    [InlineData("<a><b/></a>", null)]
+    [InlineData("<rdf:RDF/>", null)]
+    [InlineData("<rdf:RDF {0}/>", "<rdf:RDF {0}>{1}</rdf:RDF>")]
+    [InlineData(
+        "<!--a-->\n<x xmlns=\"u\">\n <rdf:RDF {0}><rdf:Description rdf:about=\"me\"><y></y><d:title xmlns:d=\"{2}\"><y /></d:title>"
+            + " <z d:title=\"b\" xmlns:d=\"{2}\"><d:title /></z><![CDATA[<]]>&amp;</rdf:Description>"
+            + "<rdf:Description d:title=\"c\" e=\"f\" xmlns:d=\"{2}\" /></rdf:RDF>"
+            + "<rdf:RDF {0}><rdf:Description><d:title xmlns:d=\"{2}\" /></rdf:Description></rdf:RDF>"
+            + "<w><d:title xmlns:d=\"{2}\" /></w></x>\n<?p q?>",
+        "<!--a-->\n<x xmlns=\"u\">\n <rdf:RDF {0}><rdf:Description rdf:about=\"me\"><y></y>"
+            + " <z d:title=\"b\" xmlns:d=\"{2}\"><d:title /></z><![CDATA[<]]>&amp;</rdf:Description>"
+            + "<rdf:Description e=\"f\" xmlns:d=\"{2}\" />{1}</rdf:RDF>"
+            + "<rdf:RDF {0}><rdf:Description><d:title xmlns:d=\"{2}\" /></rdf:Description></rdf:RDF>"
+            + "<w><d:title xmlns:d=\"{2}\" /></w></x>\n<?p q?>"
+    )]
+    public void The_rest_of_the_metadata_stays_as_it_is(string metadata, string? expected)
+    {
+        const string Rdf = "xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"",
+            Dc = "http://purl.org/dc/elements/1.1/";
+        byte[] file = PdfFiles.Write(
+            "<</Type/Catalog/Pages 2 0 R/Metadata 4 0 R>>",
+            PdfFiles.Pages,
+            PdfFiles.Page,
+            PdfFiles.Stream("/Type/Metadata/Subtype/XML", Fill(metadata, ""))
+        );
+
+        using PdfDocument document = PdfDocument.Open(
+            PdfWritten.Append("metadata-rest", file, (_, _) => { }, new PdfWriterOptions { Title = "new" })
+        );
+
+        if (expected is null)
+        {
+            Assert.IsType<PdfNull>(document.File.Root["Metadata"]);
+            return;
+        }
+
+        string about = metadata.Contains("\"me\"", StringComparison.Ordinal) ? "me" : "";
+        var written = Assert.IsType<PdfStream>(document.File.Root["Metadata"]);
+        Assert.Equal(
+            Fill(
+                expected,
+                $"<rdf:Description {Rdf} xmlns:dc=\"{Dc}\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\""
+                    + $" xmlns:pdf=\"http://ns.adobe.com/pdf/1.3/\" rdf:about=\"{about}\"><dc:title><rdf:Alt>"
+                    + "<rdf:li xml:lang=\"x-default\">new</rdf:li></rdf:Alt></dc:title></rdf:Description>"
+            ),
+            Encoding.UTF8.GetString(written.Decode(document.File.Structure, 1 << 20).Bytes.Span)
+        );
+
+        static string Fill(string text, string added) =>
+            text.Replace("{0}", Rdf, StringComparison.Ordinal)
+                .Replace("{1}", added, StringComparison.Ordinal)
+                .Replace("{2}", Dc, StringComparison.Ordinal);
     }
 
     [Fact]
