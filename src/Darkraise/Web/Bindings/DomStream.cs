@@ -158,8 +158,10 @@ internal sealed class DomStream : JsObject
         reader.FailAll(error);
     }
 
+    // One stream may be made from another without end, and each asks the one before.
     public void Read(ReadRequest request)
     {
+        Interpreter.EnsureStack();
         IsDisturbed = true;
         switch (State)
         {
@@ -187,6 +189,7 @@ internal sealed class DomStream : JsObject
 
     public JsValue Cancel(JsValue reason)
     {
+        Interpreter.EnsureStack();
         Realm realm = _dom.Realm;
         IsDisturbed = true;
         var promise = new JsPromise(realm.PromisePrototype);
@@ -232,6 +235,7 @@ internal sealed class DomStream : JsObject
 
     private void End()
     {
+        Interpreter.EnsureStack();
         State = StreamState.Closed;
         Forget();
         if (Reader is not { } reader)
