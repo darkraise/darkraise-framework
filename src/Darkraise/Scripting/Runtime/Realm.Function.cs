@@ -26,9 +26,10 @@ internal sealed partial class Realm
         RefusedAccess.Restrict(freeze: true);
         FunctionPrototype.AddAccessor("arguments", RefusedAccess, RefusedAccess, PropertyFlags.Configurable);
         FunctionPrototype.AddAccessor("caller", RefusedAccess, RefusedAccess, PropertyFlags.Configurable);
-        NativeCall refuse = static (_, _, _) => throw Refusal();
-        NativeConstruct refuseNew = static (_, _, _) => throw Refusal();
-        NativeFunction function = Constructor("Function", 1, FunctionPrototype, refuse, refuseNew);
+        NativeFunction function = FunctionConstructor("Function", isAsync: false, isGenerator: false);
+        function.Add("prototype", FunctionPrototype.AsValue(), PropertyFlags.None);
+        FunctionPrototype.Add("constructor", function.AsValue(), PropertyFlags.Hidden);
+        GlobalObject.Add("Function", function.AsValue(), PropertyFlags.Hidden);
         FunctionPrototype.Add("length", 0, PropertyFlags.Configurable);
         FunctionPrototype.Add("name", "", PropertyFlags.Configurable);
         AddForwarder("apply", 2, Forwarding.Apply);
@@ -45,14 +46,12 @@ internal sealed partial class Realm
         FunctionPrototype.Add(SymbolHasInstance, FunctionHasInstance.AsValue(), PropertyFlags.None);
 
         // Reached only from an async function, as in browsers: the global object has no AsyncFunction.
-        var asyncFunction = new NativeFunction(this, "AsyncFunction", 1, refuse, refuseNew);
+        NativeFunction asyncFunction = FunctionConstructor("AsyncFunction", isAsync: true, isGenerator: false);
         asyncFunction.SetPrototype(function);
         asyncFunction.Add("prototype", AsyncFunctionPrototype.AsValue(), PropertyFlags.None);
         AsyncFunctionPrototype.Add("constructor", asyncFunction.AsValue(), PropertyFlags.Configurable);
         AsyncFunctionPrototype.Add(SymbolToStringTag, "AsyncFunction", PropertyFlags.Configurable);
     }
-
-    private static JsException Refusal() => JsException.Type("Code generation from strings disallowed for this context");
 
     private void AddForwarder(string name, int length, Forwarding forwarding)
     {

@@ -17,8 +17,9 @@ public sealed class ScriptCodeTests
     {
         var engine = new ScriptEngine();
         Assert.Null(engine.Evaluate("var before = 2").Error);
-        ScriptCode code = await ReadAsync("var made = before * 21; function f(a) { return a + 1 } f(made)");
-        Assert.Equal(43.0, engine.Run(code).Value.AsNumber());
+        ScriptCode code = await ReadAsync("var made = before * 21; function f(a) { return a + 1 } var after = f(made)");
+        Assert.Null(engine.Run(code).Error);
+        Assert.Equal(43.0, engine.Evaluate("after").Value.AsNumber());
         Assert.Equal(42.0, engine.Evaluate("made").Value.AsNumber());
     }
 

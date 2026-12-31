@@ -66,6 +66,12 @@ internal sealed class FunctionNode(Identifier? name, FunctionKind kind, bool isA
     // A module's top level: it has no `arguments` and no return, and its call waits once its functions are made.
     public bool IsModule { get; init; }
 
+    // The code of an eval, compiled as an arrow function that returns its completion value.
+    public bool IsEval { get; init; }
+
+    // The variables and functions that an eval of sloppy code declares, which are of the code around it.
+    public List<Binding>? EvalVariables { get; set; }
+
     // Identifiers, patterns, or AssignmentPatterns for those with a default.
     public List<Expression> Parameters { get; } = [];
 
@@ -308,6 +314,18 @@ internal sealed class DebuggerStatement : Statement
     public override IEnumerable<Node?> Children() => [];
 }
 
+internal sealed class WithStatement(Expression obj, Statement body, Scope scope) : Statement
+{
+    public Expression Object { get; } = obj;
+
+    public Statement Body { get; } = body;
+
+    // Holds the object, for the names in the body.
+    public Scope Scope { get; } = scope;
+
+    public override IEnumerable<Node?> Children() => [Object, Body];
+}
+
 internal sealed class IfStatement(Expression test, Statement consequent, Statement? alternate) : Statement
 {
     public Expression Test { get; } = test;
@@ -472,6 +490,10 @@ internal sealed class Identifier(string name) : Expression
 
     // What the name resolves to; null for a global looked up when the code runs.
     public Binding? Binding { get; set; }
+
+    // The objects asked for the name before the binding, the innermost first: of the `with` statements around it, and of the
+    // variables that direct evals made. Null for a name of any other code.
+    public Binding[]? Objects { get; set; }
 
     public override IEnumerable<Node?> Children() => [];
 }
@@ -742,6 +764,12 @@ internal sealed class CallExpression(Expression callee, List<Expression> argumen
 
     // f?.(): short-circuits the enclosing ChainExpression when the callee is null or undefined.
     public bool Optional { get; } = optional;
+
+    // What the code may contain that the call evaluates when it is one of the real `eval`; null for a call of another name.
+    public EvalSyntax? Eval { get; init; }
+
+    // The innermost scope around such a call.
+    public Scope? EvalScope { get; set; }
 
     public override IEnumerable<Node?> Children()
     {

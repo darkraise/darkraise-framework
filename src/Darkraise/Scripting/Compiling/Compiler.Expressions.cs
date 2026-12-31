@@ -160,14 +160,8 @@ internal sealed partial class Compiler
 
     private void CompileIdentifier(Identifier identifier)
     {
-        if (identifier.Binding is null && identifier.Name == "undefined")
-        {
-            // The global property is read-only and not configurable: always undefined.
-            Code.Emit(OpCode.PushUndefined, 1);
-            return;
-        }
         Code.At(identifier.Start);
-        EmitLoad(LocationOf(identifier.Binding, identifier.Name), identifier.Binding, identifier.Name);
+        EmitIdentifierLoad(identifier);
     }
 
     private void CompileTemplate(TemplateLiteral template)
@@ -251,12 +245,15 @@ internal sealed partial class Compiler
         switch (unary.Operator)
         {
             case UnaryOperator.Typeof when unary.Argument is Identifier identifier && IsGlobal(identifier):
-                if (identifier.Binding is null && identifier.Name == "undefined")
-                {
-                    EmitString("undefined");
-                    return;
-                }
-                Code.Emit(OpCode.TypeofGlobal, 1, KeyIndex(identifier.Name));
+                if (identifier.Objects is not null)
+                    Code.At(identifier.Start);
+                EmitWithObjects(
+                    identifier,
+                    OpCode.LoadName,
+                    0,
+                    () => EmitTypeofGlobal(identifier),
+                    () => Code.Emit(OpCode.Typeof, 0)
+                );
                 return;
             case UnaryOperator.Delete:
                 CompileDelete(unary.Argument);
@@ -318,11 +315,19 @@ internal sealed partial class Compiler
                 Code.Emit(OpCode.PushTrue, 1);
                 Code.Mark(done);
                 return;
-            case Identifier { Binding: null } identifier:
-                Code.Emit(OpCode.DeleteGlobal, 1, KeyIndex(identifier.Name));
-                return;
-            case Identifier:
-                Code.Emit(OpCode.PushFalse, 1);
+            case Identifier identifier:
+                EmitWithObjects(
+                    identifier,
+                    OpCode.DeleteName,
+                    0,
+                    () =>
+                    {
+                        if (identifier.Binding is null)
+                            Code.Emit(OpCode.DeleteGlobal, 1, KeyIndex(identifier.Name));
+                        else
+                            Code.Emit(OpCode.PushFalse, 1);
+                    }
+                );
                 return;
             default:
                 CompileEffect(argument);
@@ -392,14 +397,13 @@ internal sealed partial class Compiler
         var end = new Emitter.Label();
         if (assignment.Target is Identifier identifier)
         {
-            Location location = LocationOf(identifier.Binding, identifier.Name);
             Code.At(identifier.Start);
-            EmitLoad(location, identifier.Binding, identifier.Name);
+            EmitIdentifierLoad(identifier);
             Code.Jump(ShortCircuit(op), -1, end);
             CompileExpression(assignment.Value, assignment.IsParenthesized ? null : identifier.Name);
             Code.Emit(OpCode.Dup, 1);
             Code.At(identifier.Start);
-            EmitStore(location, initialize: false, identifier.Binding);
+            EmitIdentifierStore(identifier, initialize: false);
             Code.Mark(end);
             return;
         }
@@ -438,11 +442,10 @@ internal sealed partial class Compiler
         {
             case Identifier identifier:
             {
-                Location location = LocationOf(identifier.Binding, identifier.Name);
                 if (assignment.Operator is { } op)
                 {
                     Code.At(identifier.Start);
-                    EmitLoad(location, identifier.Binding, identifier.Name);
+                    EmitIdentifierLoad(identifier);
                     CompileExpression(assignment.Value);
                     Code.At(assignment.Start);
                     Code.Emit(BinaryOpCode(op), -1);
@@ -452,7 +455,7 @@ internal sealed partial class Compiler
                 if (valueNeeded)
                     Code.Emit(OpCode.Dup, 1);
                 Code.At(identifier.Start);
-                EmitStore(location, initialize: false, identifier.Binding);
+                EmitIdentifierStore(identifier, initialize: false);
                 return;
             }
             case MemberExpression member:
@@ -494,6 +497,7 @@ internal sealed partial class Compiler
                 Code.At(identifier.Start);
                 if (
                     !valueNeeded
+                    && identifier.Objects is null
                     && location.Kind == LocationKind.Register
                     && identifier.Binding is { } binding
                     && binding.Kind is not (BindingKind.Const or BindingKind.ClassName or BindingKind.FunctionName)
@@ -504,14 +508,14 @@ internal sealed partial class Compiler
                     Code.Emit(OpCode.StepLocal, 0, register, check ? KeyIndex(identifier.Name) : -1, update.Increment ? 1 : -1);
                     return;
                 }
-                EmitLoad(location, identifier.Binding, identifier.Name);
+                EmitIdentifierLoad(identifier);
                 Code.Emit(OpCode.ToNumeric, 0);
                 if (keepOld)
                     Code.Emit(OpCode.Dup, 1);
                 Code.Emit(step, 0);
                 if (valueNeeded && update.Prefix)
                     Code.Emit(OpCode.Dup, 1);
-                EmitStore(location, initialize: false, identifier.Binding);
+                EmitIdentifierStore(identifier, initialize: false);
                 return;
             }
             case MemberExpression member:
@@ -639,7 +643,9 @@ internal sealed partial class Compiler
         bool spread = CompileArguments(call.Arguments);
         Code.At(call.Callee is MemberExpression callee ? NameOffset(callee) : call.Start);
         int text = SourceText(call.Callee);
-        if (spread)
+        if (call.Eval is not null)
+            EmitEvalCall(call, spread, text);
+        else if (spread)
             Code.Emit(OpCode.CallSpread, -2, text);
         else
             Code.Emit(OpCode.Call, -call.Arguments.Count - 1, call.Arguments.Count, text);
@@ -682,10 +688,13 @@ internal sealed partial class Compiler
                 // (a?.b)() calls b on a, as a.b() does.
                 CompileChain(() => CompileCallee(chain.Expression), values: 2);
                 break;
-            // A handler attribute's `submit()` calls the form's method on the form.
-            case Identifier { Binding: null } name when _source.Scope is not null:
-                CompileExpression(name);
-                Code.Emit(OpCode.LoadScopeThis, 1, KeyIndex(name.Name));
+            case Identifier { Objects: not null } name:
+                Code.At(name.Start);
+                EmitWithObjects(name, OpCode.LoadNameMethod, 1, () => EmitBindingCallee(name));
+                break;
+            case Identifier name:
+                Code.At(name.Start);
+                EmitBindingCallee(name);
                 break;
             default:
                 CompileExpression(callee);
