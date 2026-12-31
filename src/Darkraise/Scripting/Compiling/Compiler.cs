@@ -153,12 +153,15 @@ internal sealed partial class Compiler
     {
         _f = new FunctionBuilder(null, null, program.Strict);
         _f.CompletionRegister = _f.NewRegister();
+        var blockNames = new List<string>();
         var varNames = new List<string>();
         var lexicalNames = new List<(string, bool)>();
         foreach (Binding binding in program.Scope.Bindings)
         {
             if (binding.IsLexical)
                 lexicalNames.Add((binding.Name, binding.Kind == BindingKind.Const));
+            else if (binding.IsFromBlock)
+                blockNames.Add(binding.Name);
             else if (binding.Kind != BindingKind.Function)
                 varNames.Add(binding.Name);
         }
@@ -183,6 +186,7 @@ internal sealed partial class Compiler
         {
             Code = code,
             VarNames = varNames,
+            BlockNames = blockNames,
             Functions = functions,
             LexicalNames = lexicalNames,
         };
@@ -385,6 +389,8 @@ internal sealed partial class Compiler
             Code.Emit(OpCode.CreateRest, 1, parameterCount);
             CompileBinding(node.Rest, initialize: true);
         }
+        if (node.MapsArguments)
+            MapArguments(node);
         EmitScopeEntry(node.Scope);
         if (node.BodyScope is { } body)
         {
@@ -433,6 +439,23 @@ internal sealed partial class Compiler
             && node.Kind is FunctionKind.Normal or FunctionKind.ClassConstructor or FunctionKind.DerivedConstructor;
         Node text = @class is null ? node : @class;
         return Finish(f, name, text.Start, text.End, length, parameterCount, node.Kind, isConstructor, node);
+    }
+
+    // The last parameter of a name is the variable; those before it are only values.
+    private void MapArguments(FunctionNode node)
+    {
+        Binding arguments = node.ArgumentsBinding!;
+        var seen = new HashSet<Binding>(ReferenceEqualityComparer.Instance);
+        for (int i = node.Parameters.Count - 1; i >= 0; i--)
+        {
+            if (node.Parameters[i] is not Identifier { Binding: { } parameter } || !seen.Add(parameter))
+                continue;
+            Location place = _f.Locations[parameter];
+            if (place.Kind != LocationKind.Environment || ReferenceEquals(parameter, arguments))
+                continue;
+            EmitLoad(_f.Locations[arguments], arguments, arguments.Name);
+            Code.Emit(OpCode.MapArgument, -1, i, _environments.Count - 1 - place.Environment, place.Index);
+        }
     }
 
     // Whether an arrow function inside this one (through other arrows only) reads `this` or new.target.

@@ -199,6 +199,9 @@ internal sealed class ProgramCode
     // var names and top-level function declarations become properties of the global object.
     public required List<string> VarNames { get; init; }
 
+    // Functions declared in blocks are such properties too, where no let or const of an earlier script has the name.
+    public required List<string> BlockNames { get; init; }
+
     public required List<(string Name, FunctionTemplate Function)> Functions { get; init; }
 
     // let, const and class names go into the shared global lexical environment.

@@ -184,7 +184,7 @@ internal sealed partial class Realm
             else
                 GlobalObject.Set(name, function.AsValue(), GlobalObject.AsValue());
         }
-        foreach (string name in program.VarNames)
+        foreach (string name in program.VarNames.Concat(program.BlockNames.Where(name => !_lexicals.ContainsKey(name))))
         {
             if (!GlobalObject.HasOwnProperty(name))
             {
@@ -275,6 +275,12 @@ internal sealed partial class Realm
             throw JsException.Reference($"{name} is not defined");
         if (!GlobalObject.Set(name, value, GlobalObject.AsValue()) && strict)
             throw JsException.Type($"Cannot assign to read only property '{name}' of object '#<Object>'");
+    }
+
+    public void SetGlobalVar(string name, JsValue value)
+    {
+        if (!_lexicals.ContainsKey(name))
+            GlobalObject.Set(name, value, GlobalObject.AsValue());
     }
 
     public void InitializeGlobalLexical(string name, JsValue value) => _lexicals[name].Value = value;

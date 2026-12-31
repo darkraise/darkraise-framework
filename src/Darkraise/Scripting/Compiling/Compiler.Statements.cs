@@ -27,6 +27,13 @@ internal sealed partial class Compiler
             case VariableDeclaration declaration:
                 CompileDeclaration(declaration);
                 break;
+            case FunctionDeclaration { Outer: { } outer, Function.Name: { } name }:
+                EmitLoad(LocationOf(name.Binding, name.Name), name.Binding, name.Name);
+                if (outer.Scope.Kind == ScopeKind.Program)
+                    Code.Emit(OpCode.StoreGlobalVar, -1, KeyIndex(name.Name));
+                else
+                    EmitStore(LocationOf(outer, name.Name));
+                break;
             case FunctionDeclaration:
                 break;
             case ClassDeclaration declaration:

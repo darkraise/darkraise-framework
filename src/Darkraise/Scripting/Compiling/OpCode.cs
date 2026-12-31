@@ -40,6 +40,7 @@ internal enum OpCode
     LoadGlobal, // [key] → value
     TypeofGlobal, // [key] → type name
     StoreGlobal, // [key] value →
+    StoreGlobalVar, // [key] value → (nothing is stored when a global let or const has the name)
     InitGlobalLexical, // [key] value →
     DeleteGlobal, // [key] → boolean
     LoadScopeThis, // [key] → the scope object a handler attribute's free name is found on, or undefined
@@ -58,6 +59,7 @@ internal enum OpCode
     BindThisEnv, // [hops, slot] object → object, the same for a `this` that arrow functions capture
     DerivedResult, // value this → what a derived constructor returns
     CreateArguments, // → arguments
+    MapArgument, // [index, hops, slot] arguments → (its element is the parameter kept there)
     CreateRest, // [first] → array
 
     // Objects.

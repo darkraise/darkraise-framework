@@ -1410,6 +1410,9 @@ internal sealed partial class Interpreter(Realm realm)
             case OpCode.TypeofGlobal:
                 s[sp++] = realm.TypeofGlobal(t.Keys[code[pc++]].Name, t.Source.Scope);
                 break;
+            case OpCode.StoreGlobalVar:
+                realm.SetGlobalVar(t.Keys[code[pc++]].Name, s[--sp]);
+                break;
             case OpCode.InitGlobalLexical:
                 realm.InitializeGlobalLexical(t.Keys[code[pc++]].Name, s[--sp]);
                 break;
@@ -1455,6 +1458,15 @@ internal sealed partial class Interpreter(Realm realm)
             case OpCode.CreateArguments:
                 s[sp++] = CreateArguments(f).AsValue();
                 break;
+            case OpCode.MapArgument:
+            {
+                (int index, int hops, int slot) = (code[pc++], code[pc++], code[pc++]);
+                Environment around = f.Environment!;
+                for (; hops > 0; hops--)
+                    around = around.Parent!;
+                ((JsArguments)s[--sp].AsObject).Map(index, around, slot);
+                break;
+            }
             case OpCode.CreateRest:
             {
                 int first = code[pc++];

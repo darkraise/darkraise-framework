@@ -67,10 +67,14 @@ internal sealed class ScopeResolver
                 VisitChildren(loop);
                 Pop();
                 return;
-            case ForInOfStatement { Scope: { } scope } loop:
-                Push(scope);
+            case ForInOfStatement loop:
+                if (loop.Scope is not null)
+                    Push(loop.Scope);
                 VisitChildren(loop);
-                Pop();
+                if (loop.Left is Expression target)
+                    NoteAssigned(target);
+                if (loop.Scope is not null)
+                    Pop();
                 return;
             case CatchClause clause:
                 Push(clause.Scope);
@@ -87,6 +91,14 @@ internal sealed class ScopeResolver
                 return;
             case Identifier identifier:
                 Bind(identifier);
+                return;
+            case AssignmentExpression assignment:
+                VisitChildren(assignment);
+                NoteAssigned(assignment.Target);
+                return;
+            case UpdateExpression update:
+                VisitChildren(update);
+                NoteAssigned(update.Argument);
                 return;
             case ThisExpression or SuperExpression or NewTargetExpression:
                 MarkThis();
@@ -141,10 +153,57 @@ internal sealed class ScopeResolver
         Visit(function.ExpressionBody);
         if (function.BodyScope is not null)
             Pop();
+        MapArguments(function);
         Pop();
         _functions.RemoveAt(_functions.Count - 1);
         if (function.NameScope is not null)
             Pop();
+    }
+
+    // Where no script could tell the difference, `arguments` holds values of its own.
+    private static void MapArguments(FunctionNode function)
+    {
+        if (function.Strict || !function.HasSimpleParameters || function.ArgumentsBinding is null)
+            return;
+        List<Binding> parameters =
+        [
+            .. function
+                .Parameters.OfType<Identifier>()
+                .Select(static parameter => parameter.Binding!)
+                .Where(binding => ReferenceEquals(binding.Scope, function.Scope)),
+        ];
+        bool isReplaced = function.Scope.HoistedFunctions.Exists(own => parameters.Exists(p => p.Name == own.Name!.Name));
+        if (!function.AssignsArguments && !isReplaced && !parameters.Exists(static binding => binding.IsAssigned))
+            return;
+        function.MapsArguments = true;
+        foreach (Binding parameter in parameters)
+            parameter.Captured = true;
+    }
+
+    private static void NoteAssigned(Node? target)
+    {
+        switch (target)
+        {
+            case Identifier { Binding: { } binding }:
+                binding.IsAssigned = true;
+                break;
+            case MemberExpression { Object: Identifier { Binding: { Name: "arguments", Scope: { Function: { } function } } } }:
+                function.AssignsArguments = true;
+                break;
+            case AssignmentPattern assignment:
+                NoteAssigned(assignment.Target);
+                break;
+            case ArrayPattern array:
+                foreach (Expression? element in array.Elements)
+                    NoteAssigned(element);
+                NoteAssigned(array.Rest);
+                break;
+            case ObjectPattern obj:
+                foreach (PatternProperty property in obj.Properties)
+                    NoteAssigned(property.Value);
+                NoteAssigned(obj.Rest);
+                break;
+        }
     }
 
     // A class expression's name is its inner binding; a declaration's was bound in the outer scope.

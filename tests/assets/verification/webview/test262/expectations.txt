@@ -120,13 +120,9 @@ fails language/statements/class/subclass-builtins 1
 fails language/statements/class/subclass/builtin-objects/Function 4
 fails language/statements/class/subclass/builtin-objects/GeneratorFunction 5
 
-# The arguments object is never mapped to the parameters (the Scripting README).
+# An arguments object that only another function assigns to is not mapped to the parameters (the Scripting README).
 fails built-ins/Object/defineProperty 6
-fails language/arguments-object 2
-fails language/arguments-object/mapped 21
-fails language/expressions/yield 1
-fails language/statements/async-function 1
-fails language/statements/for-of 1
+fails language/arguments-object/mapped 5
 
 # An array is no longer than its limit, far below 2^32 - 1; attributes of an array's own length.
 fails built-ins/Array/length 4

@@ -1,3 +1,5 @@
+using Darkraise.Scripting.Runtime;
+
 namespace Darkraise.Scripting.Parsing;
 
 internal sealed partial class Parser
@@ -7,7 +9,36 @@ internal sealed partial class Parser
     {
         Next();
         FunctionNode function = ParseFunction(start, isAsync, isExpression: false);
-        return Finish(new FunctionDeclaration(function), start);
+        FunctionDeclaration declaration = Finish(new FunctionDeclaration(function), start);
+        if (!_function.Strict && !_scope.IsVarScope && !function.IsAsync && !function.IsGenerator)
+            (_function.InBlocks ??= []).Add((declaration, _scope));
+        return declaration;
+    }
+
+    // Annex B.3.2: a function declared in a block is a variable of the function around it too, unless a `let` there or on the
+    // way, or a parameter, has its name.
+    private void HoistFromBlocks()
+    {
+        foreach ((FunctionDeclaration declaration, Scope block) in _function.InBlocks ?? [])
+        {
+            string name = declaration.Function.Name!.Name;
+            Scope scope = block.Parent!;
+            bool isFree = name != "arguments";
+            for (; isFree && !scope.IsVarScope; scope = scope.Parent!)
+            {
+                Heap.Step();
+                isFree =
+                    scope.Find(name) is not { } between
+                    || between.Kind == BindingKind.CatchParameter && scope.SimpleCatchParameter;
+            }
+            if (!isFree || scope.Kind == ScopeKind.FunctionBody && scope.Parent!.Find(name) is not null)
+                continue;
+            if (scope.Find(name) is not { } existing)
+                declaration.Outer = scope.Add(name, BindingKind.Var, fromBlock: true);
+            else if (existing.Kind is BindingKind.Var or BindingKind.Function)
+                declaration.Outer = existing;
+        }
+        _function.InBlocks = null;
     }
 
     // After the `function` keyword: the name, the parameters and the body.

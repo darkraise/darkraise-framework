@@ -51,6 +51,9 @@ internal sealed partial class Parser
     // What the code being read may contain; saved and replaced at each function.
     private struct FunctionState
     {
+        // The functions declared in blocks of it, which may become variables of its own; null for none.
+        public List<(FunctionDeclaration Declaration, Scope Block)>? InBlocks;
+
         public FunctionNode? Function;
         public bool Strict;
         public bool InAsync;
@@ -181,6 +184,7 @@ internal sealed partial class Parser
             else
                 prologue = false;
         }
+        HoistFromBlocks();
     }
 
     // Tokens.

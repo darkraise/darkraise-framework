@@ -24,7 +24,8 @@ string where = $"{error!.Message} at {error.Line}:{error.Column}";
 - A first line that starts with `#!` is a comment. A keyword spelled with an escape is a property name and nothing else.
 - Declarations are entered into scopes as they are read, with the early errors of redeclaration, strict mode and
   Annex B's allowances (`catch (e) { var e }`, duplicate sloppy parameters, legacy octal). A function declared in a
-  block is block-scoped in sloppy code too: Annex B's extra var binding is not made.
+  block of sloppy code is a `var` of the function around it too (`Parser.HoistFromBlocks`), which takes the function when the
+  declaration is run.
 - When a parameter has a default or a computed key, the body's declarations have a scope of their own inside the
   parameters', so a default never sees them; a body `var` of a parameter's name starts with the parameter's value. Such
   parameters are in their dead zone until they are bound, left to right.
@@ -178,7 +179,8 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   `RelativeTimeFormat`, `ListFormat` and their parts are whole, and `Collator` compares as `localeCompare` does. A
   range of a weekday with an hour alone, and components ICU has no pattern for (a year with a day, an hour with
   fractional seconds alone), can read differently.
-- `arguments` is never mapped to the parameters. A function's `caller` and `arguments` are null for a sloppy function, also
+- `arguments` and the parameters are one variable in sloppy code (`JsArguments`) where the function itself assigns to a parameter or
+  to an element of `arguments`; one that another function assigns to changes no parameter. A function's `caller` and `arguments` are null for a sloppy function, also
   while it runs, when V8 gives them, and refused for any other.
 - Identifiers take the Unicode version of .NET (16 in .NET 10), and so do the names of capture groups.
 

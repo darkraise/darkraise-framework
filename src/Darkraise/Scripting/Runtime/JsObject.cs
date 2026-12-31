@@ -738,12 +738,6 @@ internal class JsObject : HeapItem
     }
 }
 
-/// <summary>An <c>arguments</c> object: ordinary, with its own tag. It is unmapped: assigning to it changes no parameter.</summary>
-internal sealed class JsArguments(JsObject prototype) : JsObject(prototype)
-{
-    public override string Class => "Arguments";
-}
-
 /// <summary>An error object, with the place in the source where it was made, for the report of an uncaught error.</summary>
 internal sealed class JsError(JsObject prototype) : JsObject(prototype)
 {

@@ -98,6 +98,12 @@ internal sealed class FunctionNode(Identifier? name, FunctionKind kind, bool isA
     // The implicit `arguments` binding, made when a reference to it reaches this function.
     public Binding? ArgumentsBinding { get; set; }
 
+    // An element of `arguments` and the parameter of its place are to be one variable (sloppy code).
+    public bool MapsArguments { get; set; }
+
+    // Something is assigned to an element of `arguments`.
+    public bool AssignsArguments { get; set; }
+
     public bool UsesThis { get; set; }
 
     // An arrow function whose body (or a nested arrow's) uses its outer function's `this`.
@@ -250,6 +256,9 @@ internal sealed class VariableDeclarator(Expression target, Expression? init) : 
 internal sealed class FunctionDeclaration(FunctionNode function) : Statement
 {
     public FunctionNode Function { get; } = function;
+
+    // The variable of the function around its block that takes the function when the declaration is run.
+    public Binding? Outer { get; set; }
 
     public override IEnumerable<Node?> Children() => [Function];
 }
