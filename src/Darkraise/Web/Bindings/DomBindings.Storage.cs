@@ -35,18 +35,28 @@ internal sealed partial class DomBindings
 
     public bool HearsStorage => Hears(null, "storage");
 
-    public void QueueStorageEvent(WebStorageChange change, string address, bool isSession) =>
-        Queue(
-            null,
+    // Told when it is dispatched.
+    public void QueueStorageEvent(WebStorageChange change, string address, bool isSession, Action dispatched)
+    {
+        DomEvent told = Make(
             EventInterface.Storage,
             "storage",
             bubbles: false,
+            cancelable: false,
+            trusted: true,
             ("key", OrNull(change.Key)),
             ("oldValue", OrNull(change.OldValue)),
             ("newValue", OrNull(change.NewValue)),
             ("url", address),
             ("storageArea", (isSession ? _sessionStorage! : _localStorage!).AsValue())
         );
+        bool Stands()
+        {
+            dispatched();
+            return true;
+        }
+        _events.Enqueue(new QueuedEvent(null, told, Stands));
+    }
 
     private static JsValue OrNull(string? text) => text is null ? JsValue.Null : text;
 }
