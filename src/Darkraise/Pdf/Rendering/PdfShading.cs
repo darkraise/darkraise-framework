@@ -75,8 +75,8 @@ internal sealed record PdfShading(Paint? Paint, long Cost, Vector4? Background, 
         Vector4? background = null;
         if (dictionary.GetArray("Background") is { } under && under.Count >= space.Components)
         {
-            float[] values = DrawingState.GetNumbers(under);
-            background = new Vector4(PdfImage.Round(space.GetRgb(values.AsSpan(0, space.Components))) / 255, 1);
+            float[] values = DrawingState.GetNumbers(under, space.Components);
+            background = new Vector4(PdfImage.Round(space.GetRgb(values)) / 255, 1);
         }
 
         ContentBox? box = dictionary.GetArray("BBox") is { } around ? ContentReader.ReadBox(around) : null;

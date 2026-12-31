@@ -285,7 +285,7 @@ internal sealed partial class ContentReader
         if (settings["LW"] is PdfNumber width)
             _state.Style = _state.Style with { LineWidth = ToNumber(width) };
         _page.Work.Charge(BytesPerState);
-        _state.Drawing = _state.Drawing?.With(settings, _state.Transform);
+        _state.Drawing = _state.Drawing?.With(settings, _state.Transform, _page.Work);
     }
 
     private void SetFont(PdfDictionary? dictionary, float size)

@@ -118,6 +118,7 @@ internal sealed partial class PageRenderer
     private IEnumerable<(GraphicsPath Outline, Matrix3x2 Matrix)> GetGlyphs(TextObject text)
     {
         PdfFont font = text.Font;
+        _work.Charge((long)text.Codes.Length * GlyphCost);
         for (int i = 0; i < text.Codes.Length; i++)
         {
             _cancellationToken.ThrowIfCancellationRequested();
@@ -173,6 +174,7 @@ internal sealed partial class PageRenderer
     {
         if (!_openFonts.Add(font))
             return;
+        _work.Charge((long)text.Codes.Length * GlyphCost);
         ContentColor? ink = _ink;
         PdfObject? transfer = _transfer;
         _transfer = state.Transfer ?? transfer;
