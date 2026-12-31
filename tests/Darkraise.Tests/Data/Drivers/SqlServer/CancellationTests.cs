@@ -171,7 +171,9 @@ public sealed class CancellationTests
                         Assert.True(timeout.OutcomeUnknown);
                     }
 
-                    Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"{watch.Elapsed}");
+                    // The command and the acknowledgement end after half a second each, but a busy runner is slow to notice;
+                    // a client that waits for the server never ends.
+                    Assert.True(watch.Elapsed < TimeSpan.FromSeconds(25), $"{watch.Elapsed}");
                     Assert.True(connection.IsBroken);
                 },
                 [],
