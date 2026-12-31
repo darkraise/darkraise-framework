@@ -66,6 +66,61 @@ SETS = {
             },
         ),
     ],
+    "templates": [
+        Model(
+            "Qwen2.5-0.5B-Instruct",
+            "Qwen/Qwen2.5-0.5B-Instruct",
+            "7ae557604adf67be50417f59c2c2f167def9a775",
+            "",
+            "Apache-2.0",
+            {
+                "tokenizer_config.json": (7305, "5b5d4f65d0acd3b2d56a35b56d374a36cbc1c8fa5cf3b3febbbfabf22f359583"),
+            },
+        ),
+        Model(
+            "Qwen3-0.6B",
+            "Qwen/Qwen3-0.6B",
+            "c1899de289a04d12100db370d81485cdf75e47ca",
+            "",
+            "Apache-2.0",
+            {
+                "tokenizer_config.json": (9732, "d5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101"),
+            },
+        ),
+        Model(
+            "SmolLM2-135M-Instruct",
+            "HuggingFaceTB/SmolLM2-135M-Instruct",
+            "12fd25f77366fa6b3b4b768ec3050bf629380bac",
+            "",
+            "Apache-2.0",
+            {
+                "tokenizer_config.json": (3764, "4ec77d44f62efeb38d7e044a1db318f6a939438425312dfa333b8382dbad98df"),
+            },
+        ),
+        Model(
+            "Hy-MT3-1.8B",
+            "tencent/Hy-MT3-1.8B",
+            "3e6f986e50bc409f31168973183bf653b236174d",
+            "",
+            "Apache-2.0",
+            {
+                "chat_template.jinja": (654, "b7491ec0e9c869dfce20f2176758099bf248d979dd05530ede99deb21698acee"),
+                "tokenizer_config.json": (165815, "53bd8581b601a8ee9caefeb988207de50b3fc0b733295bdf5ad68dec4cc0b07c"),
+            },
+        ),
+        # A copy, because the publisher's own repository asks for a login.
+        Model(
+            "Llama-3.2-1B-Instruct",
+            "unsloth/Llama-3.2-1B-Instruct",
+            "5a8abab4a5d6f164389b1079fb721cfab8d7126c",
+            "",
+            "Llama 3.2",
+            {
+                "chat_template.jinja": (3827, "5816fce10444e03c2e9ee1ef8a4a1ea61ae7e69e438613f3b17b69d0426223a4"),
+                "tokenizer_config.json": (54669, "9ddd255c19fe319c8d4e891163540382e9fbda99f394674f2a929efc47d57458"),
+            },
+        ),
+    ],
 }
 
 
