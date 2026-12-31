@@ -975,6 +975,9 @@ internal interface IScriptPage
     // The texts it keeps of those, as they were when they were inserted.
     IEnumerable<string> InsertedTexts { get; }
 
+    // The bytes of the code that was read ahead of the scripts' turns.
+    long CodeAhead { get; }
+
     // Runs a javascript: link's code.
     void RunLink(string code, HtmlElement? link);
 

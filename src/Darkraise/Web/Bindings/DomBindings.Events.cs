@@ -679,6 +679,7 @@ internal sealed partial class DomBindings
             if (link is not null)
                 TraceTree(tracer, link);
         }
+        tracer.Add(Page.CodeAhead);
         foreach (string text in Page.InsertedTexts)
             tracer.Add(Heap.ObjectBytes + Heap.StringBytes(text.Length));
         foreach (HtmlElement waiting in Page.Images.Waiting.Concat(Page.InsertedScripts))

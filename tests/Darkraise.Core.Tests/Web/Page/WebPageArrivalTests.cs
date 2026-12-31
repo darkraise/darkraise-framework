@@ -1,3 +1,4 @@
+using Darkraise.Scripting;
 using Darkraise.Tests.Web.Images;
 using Darkraise.Web;
 using Darkraise.Web.Networking;
@@ -451,5 +452,110 @@ public sealed class WebPageArrivalTests
         Assert.Equal(logged is null ? ["after"] : new[] { logged, "after" }, page.Log);
         Assert.Equal(failed, page.View.Report.Items.SingleOrDefault()?.Location);
         Assert.True(page.View.IsComplete);
+    }
+
+    // One that is slow to come holds a dozen long ones behind it.
+    [Theory]
+    [InlineData("console.log('slow')", 13)]
+    [InlineData("held = []; for (;;) held.push('x'.repeat(15000) + held.length)", 0)]
+    public void Code_that_waits_for_its_turn_has_a_limit_and_is_let_go(string slow, int ran)
+    {
+        const int Limit = 32 * 1024 * 1024;
+        FakeNetwork network = Held(
+                "<script src=slow.js></script>"
+                    + string.Concat(Enumerable.Range(0, 12).Select(i => $"<script src=long.js?{i}></script>")),
+                "slow.js"
+            )
+            .Give(Site + "slow.js", "text/javascript", slow);
+        string code = string.Concat(Enumerable.Range(0, 1000).Select(i => $"function f{i}(a, b) {{ return a * b + {i} }}\n"));
+        for (int i = 0; i < 12; i++)
+            network.Give(Site + "long.js?" + i, "text/javascript", $"console.log('{i}');{code}");
+        using NetworkPage page = network.Page(limits: new WebLimits { Scripts = new ScriptLimits { MaxLiveBytes = Limit } });
+        Begin(page);
+
+        (int scripts, long bytes) = page.View.Ahead;
+        Assert.Equal(13, scripts);
+        // The two that are read at once when the limit is passed come on top.
+        Assert.InRange(bytes, Limit / 8, Limit / 8 * 3);
+        Assert.Empty(page.Log);
+
+        Arrive(network, page, "slow.js");
+        page.Settle();
+
+        Assert.Equal((0, 0L), page.View.Ahead);
+        Assert.Equal(new[] { "slow" }.Concat(Enumerable.Range(0, 12).Select(i => $"{i}")).Take(ran), page.Log);
+    }
+
+    [Fact]
+    public void A_script_that_was_written_and_has_run_is_let_go()
+    {
+        using NetworkPage page = Held(
+                "<script>n = 0; function next() { n++; if (n < 300) document.write('<script>next()</scr' + 'ipt>');"
+                    + "document.currentScript.remove() }</script><script>next()</script><script src=late.js></script>",
+                "late.js"
+            )
+            .Page();
+        Begin(page);
+        for (int i = 0; i < 100 && page.Eval("n") != "300"; i++)
+            page.Settle();
+
+        Assert.Equal("300", page.Eval("n"));
+        Assert.Equal(1, page.View.Ahead.Scripts);
+        Assert.True(page.View.Dom!.Engine.Realm.Heap.LiveBytes() < 4 * 1024 * 1024);
+    }
+
+    [Fact]
+    public void A_sheet_that_a_script_made_up_holds_no_script_however_many_there_were()
+    {
+        FakeNetwork network = Held(
+                "<body><script>s = document.head.appendChild(document.createElement('style'));"
+                    + "function name(round) { s.textContent = Array.from({ length: 300 }, (_, i) => `@import '${round}-${i}.css';`).join('');"
+                    + "getComputedStyle(document.body).color; if (round < 5) setTimeout(name, 0, round + 1);"
+                    + "else { s.textContent = '@import \"held.css\";'; getComputedStyle(document.body).color; console.log('named') } }"
+                    + "name(0)</script><script src=late.js></script>",
+                "late.js",
+                "held.css"
+            )
+            .Give(Site + "late.js", "text/javascript", "console.log('late')");
+        using NetworkPage page = network.Page();
+        Begin(page);
+        for (int i = 0; i < 100 && page.Log.Count == 0; i++)
+            page.Advance(10);
+        Assert.Equal(["named"], page.Log);
+        Assert.Contains(Site + "held.css", network.Asked);
+
+        Arrive(network, page, "late.js");
+
+        Assert.Equal(["named", "late"], page.Log);
+    }
+
+    // Each layout takes a good part of the time, on a clock that goes on whenever it is read.
+    [Theory]
+    [InlineData("setInterval(turn, 10)", "", true)]
+    [InlineData("setInterval(turn, 10)", "<script src=never.js></script>", true)]
+    [InlineData("function next() { turn(); document.write('<script>next()</scr' + 'ipt>') } next()", "", true)]
+    [InlineData("turn()", "<script>turn()</script><script>turn()</script><script src=never.js></script>", false)]
+    public void The_layouts_that_scripts_bring_are_their_time_but_for_the_first_ones(string script, string rest, bool isTooMuch)
+    {
+        FakeNetwork network = Held(
+            "<body>"
+                + string.Concat(Enumerable.Repeat("<p>Text</p>", 2000))
+                + $"<script>n = 0; function turn() {{ document.body.style.width = 200 + ++n % 50 + 'px' }}</script><script>{script}</script>{rest}",
+            "never.js"
+        );
+        using NetworkPage page = network.Page();
+        page.View.LoadAsync(new WebNavigation { Address = Address });
+        page.Host.AdvancePerCheck = TimeSpan.FromMilliseconds(4);
+        TimeSpan end = page.Host.Now + TimeSpan.FromSeconds(60);
+        while (page.Host.Now < end)
+        {
+            page.Host.RunUntilIdle();
+            page.Advance(10);
+        }
+
+        Assert.Equal(
+            isTooMuch,
+            page.Issues.Any(issue => issue.Message.Contains("more than half of the time", StringComparison.Ordinal))
+        );
     }
 }
