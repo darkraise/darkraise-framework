@@ -72,10 +72,11 @@ public sealed class HistoryLog : IHistoryRecorder, IEvictionHandler
     private readonly IDisposable _registration;
 
     // Bytes charged to the undo log: _residentBytes are the buffer-backed Before pre-images still in
-    // RAM, _spilledBytes those pushed to scratch. Their sum is reported as MemoryStatus.UndoBytes; both
+    // RAM, _spilledBytes those pushed to scratch. Their sum is a part of MemoryStatus.UndoBytes; both
     // are surfaced through HistorySnapshot. Guarded by _gate (mutated only under it).
     private long _residentBytes;
     private long _spilledBytes;
+    private long _publishedBytes;
 
     // doc 11 policy knobs. UndoResidentShare is the target ceiling on resident undo bytes (reserved for
     // proactive spill; the landed MemoryManager eviction is target-driven, so it is not consulted on the
@@ -256,7 +257,8 @@ public sealed class HistoryLog : IHistoryRecorder, IEvictionHandler
                 return; // inner scope: keep collecting under the outer one
             // More than one record landed since the scope opened: fold them into one. Exactly one
             // record (or zero — an abandoned scope) needs no coalescing; it is already the final shape.
-            if (_entries.Count > scope.StartIndex + 1)
+            // Counted by the cursor: the list can hold a redo tail that was there before the scope.
+            if (_cursor > scope.StartIndex)
                 CoalesceFromUnlocked(scope.StartIndex, name);
             _openGroup = null;
             // Trimming was deferred (see TrimToCapacityUnlocked) for every Record() while this scope
@@ -513,7 +515,13 @@ public sealed class HistoryLog : IHistoryRecorder, IEvictionHandler
             _residentBytes -= e.CostBytes;
     }
 
-    private void PublishUndoBytes() => _memory.SetUndoBytes(_residentBytes + _spilledBytes);
+    // The engine's figure is the sum over its documents, so each log adds only its own change.
+    private void PublishUndoBytes()
+    {
+        long total = _residentBytes + _spilledBytes;
+        _memory.AddUndoBytes(total - _publishedBytes);
+        _publishedBytes = total;
+    }
 
     // doc 11 §Budget participation, tier UndoLog first pass: push the oldest entries' uniquely-retained
     // Before pre-images to scratch (cold by definition), freeing their resident bytes while the anchor
