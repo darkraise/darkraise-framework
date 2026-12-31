@@ -182,13 +182,18 @@ internal sealed class CssLoadedSheet(string text, string location)
 /// <summary>Rules by the id, class or type of their rightmost compound, the first of those it names.</summary>
 internal sealed class RuleIndex
 {
-    private readonly Dictionary<string, List<CascadeRule>> _byId = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, List<CascadeRule>> _byClass = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<CascadeRule>> _byId;
+    private readonly Dictionary<string, List<CascadeRule>> _byClass;
     private readonly Dictionary<string, List<CascadeRule>>.AlternateLookup<ReadOnlySpan<char>> _byClassLookup;
     private readonly Dictionary<string, List<CascadeRule>> _byType = new(StringComparer.Ordinal);
     private readonly List<CascadeRule> _universal = [];
 
-    internal RuleIndex() => _byClassLookup = _byClass.GetAlternateLookup<ReadOnlySpan<char>>();
+    internal RuleIndex(StringComparer names)
+    {
+        _byId = new(names);
+        _byClass = new(names);
+        _byClassLookup = _byClass.GetAlternateLookup<ReadOnlySpan<char>>();
+    }
 
     internal void Add(CascadeRule rule)
     {
@@ -264,7 +269,8 @@ internal sealed class CascadeRuleSet
     // per selector of the parent, so one sheet within the parser's caps could still ask for billions.
     internal const int MaxRules = 1_000_000;
 
-    private readonly RuleIndex _elements = new();
+    private readonly bool _isQuirky;
+    private readonly RuleIndex _elements;
     private readonly Dictionary<CssPseudoElement, RuleIndex> _pseudo = [];
     private readonly Dictionary<CssPseudoElement, RuleIndex> _pseudoContent = [];
     private readonly Dictionary<string, CssKeyframes> _keyframes = new(StringComparer.Ordinal);
@@ -276,7 +282,14 @@ internal sealed class CascadeRuleSet
     private int _order;
     private bool _full;
 
-    private CascadeRuleSet() { }
+    // In quirks mode ids and classes are the same whatever the case of their letters.
+    private CascadeRuleSet(bool isQuirky)
+    {
+        _isQuirky = isQuirky;
+        StringComparer names = isQuirky ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        _elements = new RuleIndex(names);
+        Subjects = new SelectorSubjects(names);
+    }
 
     internal int RuleCount { get; private set; }
 
@@ -290,7 +303,7 @@ internal sealed class CascadeRuleSet
     internal HashSet<string> AttributeNames { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     // The ids, classes and pointer states the selectors read.
-    internal SelectorSubjects Subjects { get; } = new();
+    internal SelectorSubjects Subjects { get; }
 
     // The conditions of the @container rules.
     internal List<ContainerCondition> ContainerConditions { get; } = [];
@@ -311,10 +324,11 @@ internal sealed class CascadeRuleSet
         Func<string, string?, CssLoadedSheet?>? loadSheet,
         CssIssueLog issues,
         CssBudget? parsing = null,
-        CssBudget? reading = null
+        CssBudget? reading = null,
+        bool isQuirky = false
     )
     {
-        var set = new CascadeRuleSet();
+        var set = new CascadeRuleSet(isQuirky);
         var imports = new Imports(parsing ?? new CssBudget(long.MaxValue, meter: null));
         reading ??= new CssBudget(long.MaxValue, meter: null);
         foreach (CssSheetInput input in sheets)
@@ -381,10 +395,10 @@ internal sealed class CascadeRuleSet
         _elements.Add(rule);
     }
 
-    private static RuleIndex IndexOf(Dictionary<CssPseudoElement, RuleIndex> indexes, CssPseudoElement pseudo)
+    private RuleIndex IndexOf(Dictionary<CssPseudoElement, RuleIndex> indexes, CssPseudoElement pseudo)
     {
         if (!indexes.TryGetValue(pseudo, out RuleIndex? index))
-            indexes[pseudo] = index = new RuleIndex();
+            indexes[pseudo] = index = new RuleIndex(_isQuirky ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         return index;
     }
 
@@ -829,7 +843,14 @@ internal sealed class CascadeRuleSet
 
         private DeclarationBlock Block(IReadOnlyList<CssDeclaration> declarations, bool keyframe)
         {
-            DeclarationBlock block = DeclarationReader.Read(declarations, keyframe, Author ? Report : null, Location, budget);
+            DeclarationBlock block = DeclarationReader.Read(
+                declarations,
+                keyframe,
+                Author ? Report : null,
+                Location,
+                budget,
+                set._isQuirky && Author
+            );
             Take(CssMemory.Object);
             return block;
         }
@@ -857,7 +878,8 @@ internal static class DeclarationReader
         bool keyframe,
         Action<CssIssueKind, string, CssSourcePosition>? report,
         Func<CssSourcePosition, CssIssueLocation> locate,
-        CssBudget? budget = null
+        CssBudget? budget = null,
+        bool isQuirky = false
     )
     {
         if (declarations.Count == 0)
@@ -872,6 +894,12 @@ internal static class DeclarationReader
             budget?.Step(4 + declaration.Value.Count);
             CssIssueLocation location = locate(declaration.Position);
             CssParsedDeclaration parsed = CssDeclarationParser.Parse(declaration.Name, declaration.Value, location.Source);
+            if (
+                isQuirky
+                && parsed.Status == CssDeclarationStatus.Invalid
+                && QuirkyValues.Read(declaration.Name, declaration.Value) is { } quirky
+            )
+                parsed = CssDeclarationParser.Parse(declaration.Name, quirky, location.Source);
             switch (parsed.Status)
             {
                 case CssDeclarationStatus.Unknown:
@@ -921,7 +949,7 @@ internal static class DeclarationReader
                 property.Name is "font-variant-caps" or "font-stretch"
                 && value
                     is not (
-                        CssKeyword { Name: "normal" or "small-caps" or "all-small-caps" }
+                        CssKeyword { Name: "normal" or "small-caps" or "all-small-caps" or "petite-caps" or "all-petite-caps" }
                         or CssKeyword { IsCssWide: true }
                         or CssNumericLiteral { Value: 100, Unit: CssUnit.Percent }
                     )

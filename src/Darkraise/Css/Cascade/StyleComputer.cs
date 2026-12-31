@@ -46,6 +46,8 @@ internal static class StyleComputer
     private static readonly CssProperty Float = CssProperties.Find("float")!;
     private static readonly CssProperty ListStylePosition = CssProperties.Find("list-style-position")!;
     private static readonly CssProperty Opacity = CssProperties.Find("opacity")!;
+    private static readonly CssProperty MarginTop = CssProperties.Find("margin-top")!;
+    private static readonly CssProperty MarginBottom = CssProperties.Find("margin-bottom")!;
     private static readonly CssProperty TextAlign = CssProperties.Find("text-align")!;
     private static readonly CssProperty OutlineWidth = CssProperties.Find("outline-width")!;
     private static readonly CssProperty OutlineOffset = CssProperties.Find("outline-offset")!;
@@ -230,6 +232,8 @@ internal static class StyleComputer
         {
             DeclaredPlacing = declared,
             KeepsControlFrame = KeepsControlFrame(values, cascaded),
+            HasOwnMarginTop = cascaded.Slots[MarginTop.Id].IsAuthor,
+            HasOwnMarginBottom = cascaded.Slots[MarginBottom.Id].IsAuthor,
             PassedCustomProperties = variables.Passed,
             CustomBytes = variables.TableBytes,
             ValueBytes = OwnBytes(values, cascaded, parent, out List<CssValue>? large),

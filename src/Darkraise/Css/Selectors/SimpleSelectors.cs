@@ -13,6 +13,10 @@ internal abstract class SimpleSelector
     internal abstract bool Matches(HtmlElement element, SelectorContext context, HtmlElement? anchor);
 
     internal abstract void Write(StringBuilder builder);
+
+    // Ids and classes are compared without case in quirks mode.
+    private protected static StringComparison NameComparison(HtmlElement element) =>
+        element.OwnerDocument is { IsQuirksMode: true } ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 }
 
 internal enum NamespacePrefix
@@ -70,7 +74,7 @@ internal sealed class IdSelector(string id) : SimpleSelector
     internal override CssSpecificity Specificity => new(1, 0, 0);
 
     internal override bool Matches(HtmlElement element, SelectorContext context, HtmlElement? anchor) =>
-        element.GetAttributeValue("id") is { } id && context.Read(id) == Id;
+        element.GetAttributeValue("id") is { } id && string.Equals(context.Read(id), Id, NameComparison(element));
 
     internal override void Write(StringBuilder builder) => CssSerializer.WriteIdentifier(builder.Append('#'), Id);
 }
@@ -80,7 +84,7 @@ internal sealed class ClassSelector(string name) : SimpleSelector
     internal string Name { get; } = name;
 
     internal override bool Matches(HtmlElement element, SelectorContext context, HtmlElement? anchor) =>
-        element.GetAttributeValue("class") is { } classes && ContainsWord(context.Read(classes), Name);
+        element.GetAttributeValue("class") is { } classes && ContainsWord(context.Read(classes), Name, NameComparison(element));
 
     internal override void Write(StringBuilder builder) => CssSerializer.WriteIdentifier(builder.Append('.'), Name);
 

@@ -160,7 +160,7 @@ public sealed class CssGrammarTests
     [InlineData("break-inside", "page", "Invalid")]
     [InlineData("orphans", "0", "Invalid")]
     [InlineData("widows", "3", "Valid")]
-    [InlineData("will-change", "anything at all", "Ignored")]
+    [InlineData("touch-action", "anything at all", "Ignored")]
     [InlineData("float", "left", "Valid")]
     [InlineData("float", "block-start", "Invalid")]
     [InlineData("shape-outside", "circle(50%)", "Unknown")]

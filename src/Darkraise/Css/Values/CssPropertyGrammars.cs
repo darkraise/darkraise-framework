@@ -150,6 +150,76 @@ internal static class CssPropertyGrammars
 
     internal static readonly Func<CssValueReader, CssValue?> ContainerType = Keywords("normal size inline-size");
 
+    // CSS Containment 3 §3: the words in the order of the standard, whatever the page's is.
+    internal static CssValue? Contain(CssValueReader reader)
+    {
+        if (CssGrammar.Keyword(reader, "none", "strict", "content") is { } alone)
+            return alone;
+        string? size = null;
+        bool hasLayout = false;
+        bool hasStyle = false;
+        bool hasPaint = false;
+        while (CssGrammar.Keyword(reader, "size", "inline-size", "layout", "style", "paint") is { Name: var name })
+        {
+            ref bool seen = ref hasLayout;
+            if (name is "size" or "inline-size")
+            {
+                if (size is not null)
+                    return null;
+                size = name;
+                continue;
+            }
+            if (name == "style")
+                seen = ref hasStyle;
+            else if (name == "paint")
+                seen = ref hasPaint;
+            if (seen)
+                return null;
+            seen = true;
+        }
+        var words = new List<CssValue>(4);
+        if (size is not null)
+            words.Add(CssKeyword.Of(size));
+        if (hasLayout)
+            words.Add(CssKeyword.Of("layout"));
+        if (hasStyle)
+            words.Add(CssKeyword.Of("style"));
+        if (hasPaint)
+            words.Add(CssKeyword.Of("paint"));
+        return words.Count == 0 ? null : new CssValueList(words, CssSeparator.Space);
+    }
+
+    // CSS Overflow 4 §3.2: auto, or stable, with both-edges before or after it.
+    internal static CssValue? ScrollbarGutter(CssValueReader reader)
+    {
+        if (reader.TryKeyword("auto"))
+            return CssKeyword.Auto;
+        bool isBoth = reader.TryKeyword("both-edges");
+        if (!reader.TryKeyword("stable"))
+            return null;
+        isBoth = isBoth || reader.TryKeyword("both-edges");
+        return isBoth
+            ? new CssValueList([CssKeyword.Of("stable"), CssKeyword.Of("both-edges")], CssSeparator.Space)
+            : CssKeyword.Of("stable");
+    }
+
+    // CSS Will Change 1 §2: any property name, known or not.
+    internal static CssValue? WillChange(CssValueReader reader)
+    {
+        if (reader.TryKeyword("auto"))
+            return CssKeyword.Auto;
+        var names = new List<CssValue>();
+        do
+        {
+            if (CssGrammar.CustomIdent(reader, NotChanging) is not { } name)
+                return null;
+            names.Add(new CssCustomIdent(name.ToLowerInvariant()));
+        } while (reader.TryComma());
+        return new CssValueList(names, CssSeparator.Comma);
+    }
+
+    private static readonly string[] NotChanging = ["will-change", "none", "all", "auto"];
+
     // CSS Conditional 5 §5.2: none, or the names a query may ask for.
     internal static CssValue? ContainerName(CssValueReader reader)
     {
@@ -484,7 +554,7 @@ internal static class CssPropertyGrammars
     }
 
     internal static readonly Func<CssValueReader, CssValue?> VerticalAlign = Or(
-        Keywords("baseline sub super text-top text-bottom middle top bottom"),
+        Keywords("baseline sub super text-top text-bottom middle top bottom -webkit-baseline-middle"),
         LengthPercentage
     );
 

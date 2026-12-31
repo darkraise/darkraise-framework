@@ -65,6 +65,11 @@ public sealed class ComputedStyle
     // A form control the user agent draws, whose border and background no rule of the page sets.
     internal bool KeepsControlFrame { get; init; }
 
+    // Whether the page sets the margin rather than the user agent, whose margins quirks mode drops at the edges of a cell.
+    internal bool HasOwnMarginTop { get; init; }
+
+    internal bool HasOwnMarginBottom { get; init; }
+
     // The style of a file input's button (::file-selector-button), for layout and painting; null for any other element.
     internal ComputedStyle? FileButton { get; set; }
 

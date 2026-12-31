@@ -72,8 +72,6 @@ internal static class CssProperties
     /// </summary>
     internal static readonly IReadOnlySet<string> Ignored = new HashSet<string>(StringComparer.Ordinal)
     {
-        "will-change",
-        "contain",
         "-webkit-font-smoothing",
         "-moz-osx-font-smoothing",
         "-ms-interpolation-mode",
@@ -316,9 +314,13 @@ internal static class CssProperties
         L("rotate", false, "none", G.Rotate);
         L("clip-path", false, "none", G.ClipPath);
         L("clip", false, "auto", G.Clip);
+        L("box-decoration-break", false, "slice", G.Keywords("slice clone"));
+        A("-webkit-box-decoration-break", "box-decoration-break");
         L("filter", false, "none", G.Filter);
         L("backdrop-filter", false, "none", G.Filter);
         L("mix-blend-mode", false, "normal", G.Keywords(CssPropertyGrammars.BlendModes));
+        L("contain", false, "none", G.Contain);
+        L("will-change", false, "auto", G.WillChange);
         L("isolation", false, "auto", G.Keywords("auto isolate"));
         L("mask-image", false, "none", G.CommaList(G.ImageOrNone));
         L("-webkit-mask-position-x", false, "0%", G.CommaList(G.PositionAxis(horizontal: true)));
@@ -497,6 +499,8 @@ internal static class CssProperties
                     + "-internal-button"
             )
         );
+        // Without effect: the scroll bars lie over the content and take no room from it.
+        L("scrollbar-gutter", false, "auto", G.ScrollbarGutter);
         L("scroll-behavior", false, "auto", G.Keywords("auto smooth"));
         L("scroll-margin-top", false, "0", G.Length);
         L("color-scheme", true, "normal", G.ColorScheme);
@@ -619,7 +623,7 @@ internal static class CssProperties
     private static StyleImpact ImpactOf(string name) =>
         name switch
         {
-            "scroll-behavior" => StyleImpact.Paint,
+            "scroll-behavior" or "scrollbar-gutter" => StyleImpact.Paint,
             "color" or "opacity" or "visibility" or "cursor" or "z-index" => StyleImpact.Paint,
             "box-shadow" or "text-shadow" or "clip-path" or "clip" => StyleImpact.Paint,
             "text-decoration-line" or "text-decoration-style" => StyleImpact.Paint,

@@ -55,11 +55,11 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
 
 - The properties are D3's and the blind pages' additions (`CssProperties`; each longhand with its id, inheritance and
   initial value). Logical properties are aliases of the physical ones, since pages are horizontal and left to right.
-  `will-change`, `contain` and the other D4 `Ignored` properties take any value and have no effect; a
-  value holding `var()` or `env()` waits for the cascade (`NeedsSubstitution`). The `-webkit-` names Chrome aliases
+  The D4 `Ignored` properties take any value and have no effect, and `scrollbar-gutter` has none because scroll bars lie over
+  the content; a value holding `var()` or `env()` waits for the cascade (`NeedsSubstitution`). The `-webkit-` names Chrome aliases
   (`-webkit-user-select`, `-webkit-background-clip`, `-webkit-margin-start`, …) are the unprefixed properties; every
-  other prefixed name is unknown. `font-variant-caps` draws `small-caps` and `all-small-caps`; its
-  other values and `font-stretch` are reported, and text looks the same whatever they, `font-variant-numeric`,
+  other prefixed name is unknown. `font-variant-caps` draws `small-caps` and `all-small-caps`, and
+  petite capitals as those; its other values and `font-stretch` are reported, and text looks the same whatever they, `font-variant-numeric`,
   `font-variant-ligatures` and `font-feature-settings` say.
 - `all` takes the CSS-wide keywords and sets every property of the subset; custom properties keep their values.
 - Units: px, pt, pc, in, cm, mm, Q, em, rem, ex, ch, lh, rlh, %, vw, vh, vmin, vmax (the dynamic, small and large viewport
@@ -116,8 +116,8 @@ CssSelector open = CssSelector.Parse("li:not(.done)");
   match nothing in a document's own sheet. `HostSelector` and `ComplexSelector.Tail` (`PseudoTail`: the slotted selector, the part
   names and their states) hold what a match across trees needs, and `CascadeRules` leaves out rules with `IsAcrossTrees`.
 - Chrome 150 gives the same verdict and the same matches for every case of
-  `tests/Darkraise.Core.Tests/Css/Selectors/CssSelectorChromeCases.cs`. Class and id compare with case, as in a
-  document in no-quirks mode (`HtmlDocument.IsQuirksMode` is not looked at); the values of the HTML standard's listed
+  `tests/Darkraise.Core.Tests/Css/Selectors/CssSelectorChromeCases.cs`. Class and id compare with case, but not in a
+  document in quirks mode (`HtmlDocument.IsQuirksMode`), the values of the HTML standard's listed
   attributes (`type`, `lang`, `rel`, …) compare without ASCII case.
 - Outside a page no element is hovered, active, focused or targeted, and `:checked` reads the markup (`checked`,
   and an option's selectedness); the page runtime supplies them through the internal `SelectorContext`.
@@ -151,6 +151,11 @@ string color = style.GetPropertyValue("color");
 string size = style.GetPropertyValue("font-size");
 ```
 
+- The attributes of old HTML (`LegacyHints`: `bgcolor`, `background`, `text`, `link`, `cellpadding`, `border`, `rules`, `align`,
+  `valign`, `nowrap`, the attributes of `font`, `hr` and `body`, …) are declarations below every rule of the author, as the
+  rendering part of the HTML standard has them, with the values Chrome reads. A page in quirks mode also has the user agent rules of
+  `UserAgentStyles.Quirks`, lengths without a unit and colours without `#` in the properties that take them (`QuirkyValues`). Not
+  there: the `:hover` quirk and the line-breaking quirk of images in cells.
 - Order: user agent normal, author normal (width and height attributes of images, tables and cells first, then the layers,
   then the rules in none, the `style` attribute last), the end state of animations, author `!important` (the layers the
   other way round), user agent `!important`. `inherit`, `initial`, `unset`, `revert` (to the user agent's value) and

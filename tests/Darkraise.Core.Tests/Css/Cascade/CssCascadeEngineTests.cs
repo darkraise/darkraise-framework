@@ -650,7 +650,7 @@ public sealed class CssCascadeEngineTests
         (HtmlDocument document, StyleEngine engine) = Load(
             """
             <style>
-            a { color: red; flot: left; offset-path: none; will-change: auto; -moz-transform: none; transform: none; width: -5px }
+            a { color: red; flot: left; offset-path: none; touch-action: auto; -moz-transform: none; transform: none; width: -5px }
             @position-try --a { a { color: blue } }
             @media print { a { color: green } }
             @page { margin: 0 }
@@ -668,7 +668,7 @@ public sealed class CssCascadeEngineTests
                 "NotShown SheetNotLoaded x.css",
                 "NotShown UnknownProperty flot",
                 "NotShown UnknownProperty offset-path",
-                "Ignored IgnoredProperty will-change",
+                "Ignored IgnoredProperty touch-action",
                 "Ignored VendorPrefixed -moz-transform",
                 "NotShown UnsupportedValue width: -5px",
                 "NotShown UnsupportedAtRule @position-try",
