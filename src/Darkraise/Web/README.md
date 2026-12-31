@@ -835,7 +835,12 @@ page's own origin only. A `blob:` address answers a `Range` header with a 206 (`
 **Streams** (`DomStream`, `DomByteStream`, `DomWritable`, `DomTransform`, `DomPipe`) are the Streams standard's, with byte
 streams, `pipeTo`, `pipeThrough`, `TextDecoderStream`, `TextEncoderStream`, `CompressionStream` and `DecompressionStream` (gzip,
 deflate and deflate-raw). A body and `Blob.stream()` are byte streams. A buffer that is handed over is not detached, because the
-engine has no detaching.
+engine has no detaching. A script can lead one stream or signal into the next without end, so what goes from one to the next takes
+the way of `DomBindings.Chain`: a few steps call each other, the rest wait for their turn, and no chain is too long for the stack.
+
+**What waits** for a promise (`DomBindings.After`) or for a task (`DomBindings.QueueTask`) is a closure, which the heap walk does not
+see into: what it holds of a script is named beside it and counts for the scripts' memory. What a script can start without end
+asks `HasRoomForTask` first, which has the number of the requests that may wait. A list of headers has at most 4,096.
 
 Not there: HTTP sign-in of a page (a 401 is shown, and a name and password in an address are dropped).
 

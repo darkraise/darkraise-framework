@@ -170,7 +170,7 @@ internal sealed partial class DomBindings
     internal void QueueFor(PortEnd end)
     {
         if (IsRunnable)
-            _requestTasks.Enqueue(() => Give(end));
+            QueueTask(() => Give(end), end.Owner);
     }
 
     private void Give(PortEnd end)

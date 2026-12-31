@@ -166,7 +166,7 @@ internal sealed partial class DomBindings
             return true;
         if (!_windowMessages.Take(message, this))
             return false;
-        _requestTasks.Enqueue(() =>
+        QueueTask(() =>
         {
             if (!_windowMessages.TryTake(out PortMessage? message))
                 return;

@@ -181,7 +181,7 @@ internal sealed class DomAbortSignal(JsObject prototype) : ListenerTarget(protot
     private List<(EventListeners Of, EventListener Listener)> _removed = [];
 
     // What the page itself does when it is aborted (its abort algorithms), in order.
-    private readonly LinkedList<Action> _steps = new();
+    private readonly LinkedList<(Action Run, HeapItem Held)> _steps = new();
 
     public bool IsAborted { get; private set; }
 
@@ -195,13 +195,13 @@ internal sealed class DomAbortSignal(JsObject prototype) : ListenerTarget(protot
     public void Abort(JsValue reason) => (IsAborted, Reason) = (true, reason);
 
     /// <summary>Takes a step when it is aborted, before its listeners hear of it, unless <see cref="Leave"/> comes first.</summary>
-    public LinkedListNode<Action> Follow(Action step)
+    public LinkedListNode<(Action Run, HeapItem Held)> Follow(Action step, HeapItem held)
     {
         Heap.Allocate(Heap.ObjectBytes);
-        return _steps.AddLast(step);
+        return _steps.AddLast((step, held));
     }
 
-    public void Leave(LinkedListNode<Action> step)
+    public void Leave(LinkedListNode<(Action Run, HeapItem Held)> step)
     {
         if (step.List == _steps)
             _steps.Remove(step);
@@ -212,7 +212,7 @@ internal sealed class DomAbortSignal(JsObject prototype) : ListenerTarget(protot
         while (_steps.First is { } step)
         {
             _steps.Remove(step);
-            step.Value();
+            step.Value.Run();
         }
     }
 
@@ -245,6 +245,8 @@ internal sealed class DomAbortSignal(JsObject prototype) : ListenerTarget(protot
         base.Trace(tracer);
         tracer.Visit(Reason);
         tracer.Add((long)_steps.Count * Heap.ObjectBytes);
+        foreach ((_, HeapItem held) in _steps)
+            tracer.Visit(held);
         // What the listeners are on may be held by nothing else, and one that is gone keeps its callback until it is let go.
         foreach ((EventListeners listeners, EventListener listener) in _removed)
         {

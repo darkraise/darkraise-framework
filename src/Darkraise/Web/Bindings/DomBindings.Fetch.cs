@@ -61,7 +61,8 @@ internal sealed partial class DomBindings
             // Read whole also where a script streams it: servers take no request without a length from a page.
             body.ReadAll(
                 bytes => call.Start(bytes),
-                error => call.Refuse(request.Address, "the script's stream for its body failed.", error)
+                error => call.Refuse(request.Address, "the script's stream for its body failed.", error),
+                call
             );
         else
             call.Start(null);
@@ -252,16 +253,20 @@ internal sealed partial class DomBindings
     }
 
     /// <summary>One call of fetch: its promise, then the body of its answer.</summary>
-    private sealed class FetchCall(DomBindings dom, JsPromise promise, DomRequest request) : IScriptExchangeClient, IBodySource
+    private sealed class FetchCall(DomBindings dom, JsPromise promise, DomRequest request)
+        : HeapItem(2 * Heap.ObjectBytes),
+            IScriptExchangeClient,
+            IBodySource
     {
         private ScriptExchange? _exchange;
-        private LinkedListNode<Action>? _step;
+        private LinkedListNode<(Action Run, HeapItem Held)>? _step;
         private NetworkResponse? _head;
         private bool _isSettled;
 
         // The body: what waits for all of it, the stream that waits for some, and what came before either asked.
         private Action<ReadOnlyMemory<byte>>? _done;
         private Action<JsValue>? _failed;
+        private HeapItem? _reader;
         private DomStream? _stream;
         private byte[]? _rest;
         private JsValue? _error;
@@ -271,7 +276,7 @@ internal sealed partial class DomBindings
         public void Follow(DomAbortSignal? signal)
         {
             if (signal is not null)
-                _step = signal.Follow(() => Abort(signal.Reason));
+                _step = signal.Follow(() => Abort(signal.Reason), this);
         }
 
         public void Start(ReadOnlyMemory<byte>? body)
@@ -361,7 +366,7 @@ internal sealed partial class DomBindings
 
         // The body.
 
-        public void ReadAll(Action<ReadOnlyMemory<byte>> done, Action<JsValue> failed)
+        public void ReadAll(Action<ReadOnlyMemory<byte>> done, Action<JsValue> failed, HeapItem held)
         {
             if (_error is { } error)
                 failed(error);
@@ -369,7 +374,7 @@ internal sealed partial class DomBindings
                 done(rest);
             else
             {
-                (_done, _failed) = (done, failed);
+                (_done, _failed, _reader) = (done, failed, held);
                 _exchange!.ReadWhole();
             }
         }
@@ -391,11 +396,17 @@ internal sealed partial class DomBindings
             End();
         }
 
-        public void Trace(HeapTracer tracer)
+        void IBodySource.Trace(HeapTracer tracer) => tracer.Visit(this);
+
+        internal override void Trace(HeapTracer tracer)
         {
-            tracer.Add(Heap.ObjectBytes + (_rest?.Length ?? 0));
+            tracer.Add(2 * Heap.ObjectBytes + (_rest?.Length ?? 0));
             tracer.Visit(_stream);
+            tracer.Visit(_reader);
             tracer.Visit(promise);
+            tracer.Visit(request);
+            if (_error is { } error)
+                tracer.Visit(error);
         }
 
         private void Give(byte[] part, bool isEnd)
