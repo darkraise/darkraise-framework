@@ -93,6 +93,18 @@ internal sealed partial class DomBindings
         foreach (string name in new[] { "pause", "load" })
             Method(media, name, 0, static (_, _, _) => JsValue.Undefined);
 
+        Constructor(
+            _elementPrototypes["audio"],
+            "Audio",
+            "audio",
+            static (realm, arguments, element) =>
+            {
+                SetAttribute(element, "preload", "auto");
+                if (Argument(arguments, 0) is { IsUndefined: false } source)
+                    SetAttribute(element, "src", WellFormed(realm, source));
+            }
+        );
+
         Address(video, "poster");
         ReflectBoolean(video, "playsInline", "playsinline");
         ReflectNumber(video, "width", "width", static _ => 0);
@@ -110,6 +122,32 @@ internal sealed partial class DomBindings
             {
                 RequireArguments(arguments, 1, "getContext", "HTMLCanvasElement");
                 return JsValue.Null;
+            }
+        );
+        // As of a canvas without any pixels.
+        Method(canvas, "toDataURL", 0, static (_, _, _) => "data:,");
+        Method(
+            canvas,
+            "toBlob",
+            1,
+            static (realm, _, arguments) =>
+            {
+                RequireArguments(arguments, 1, "toBlob", "HTMLCanvasElement");
+                if (arguments[0].ObjectOrNull is not JsFunction told)
+                    throw JsException.Type(
+                        "Failed to execute 'toBlob' on 'HTMLCanvasElement': parameter 1 is not of type 'Function'."
+                    );
+                DomBindings dom = Of(realm);
+                if (dom.HasRoomForTask)
+                    dom.QueueTask(
+                        () =>
+                        {
+                            if (dom.IsRunnable)
+                                dom.Call(told, [JsValue.Null]);
+                        },
+                        told
+                    );
+                return JsValue.Undefined;
             }
         );
     }
@@ -148,8 +186,13 @@ internal sealed partial class DomBindings
         Getter(media, "textTracks", (_, _, _) => noTracks);
     }
 
-    private static Dictionary<string, double> SettingsOf(JsValue self) =>
-        ((DomNode)self.ObjectOrNull!).Settings ??= new Dictionary<string, double>(StringComparer.Ordinal);
+    private static Dictionary<string, double> SettingsOf(JsValue self)
+    {
+        var node = (DomNode)self.ObjectOrNull!;
+        if (node.Settings is null)
+            Heap.Allocate(2 * Heap.ObjectBytes);
+        return node.Settings ??= new Dictionary<string, double>(StringComparer.Ordinal);
+    }
 
     // A number that a script sets, which stays with the element.
     private void Setting(JsObject p, string name, double first) =>
@@ -172,8 +215,7 @@ internal sealed partial class DomBindings
                         "IndexSizeError",
                         $"Failed to set the 'volume' property on 'HTMLMediaElement': The volume provided ({value.ToString(CultureInfo.InvariantCulture)}) is outside the range [0, 1]."
                     );
-                if (name != "currentTime")
-                    SettingsOf(self)[name] = value;
+                SettingsOf(self)[name] = value;
                 return JsValue.Undefined;
             }
         );

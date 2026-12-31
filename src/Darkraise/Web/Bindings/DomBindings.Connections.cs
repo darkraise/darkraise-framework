@@ -116,7 +116,8 @@ internal sealed partial class DomBindings
                 DomSocket socket = Receiver<DomSocket>(self);
                 if (Argument(arguments, 0) is { IsUndefined: false } given)
                 {
-                    int code = Operations.ToInt32(Operations.ToNumber(realm, given)) & 0xFFFF;
+                    double number = Operations.ToNumber(realm, given);
+                    int code = double.IsNaN(number) ? 0 : (int)Math.Clamp(number, 0, 0xFFFF);
                     if (code != 1000 && code is < 3000 or > 4999)
                         throw Of(realm)
                             .Error(

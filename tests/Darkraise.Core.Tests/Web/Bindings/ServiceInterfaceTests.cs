@@ -7,6 +7,16 @@ public sealed class ServiceInterfaceTests
 {
     [Theory]
     [InlineData(
+        "var a=new Audio('x.mp3');[a.tagName,a.getAttribute('src'),a.preload,a instanceof HTMLAudioElement,new Audio().hasAttribute('src'),Audio.name,Audio===HTMLAudioElement].join()",
+        "AUDIO,x.mp3,auto,true,false,Audio,false"
+    )]
+    [InlineData("var v=document.createElement('video');v.currentTime=5;v.currentTime", "5")]
+    [InlineData("var c=document.createElement('canvas');c.width=0;[c.toDataURL(),c.toBlob(()=>1)].join()", "data:,,")]
+    [InlineData(
+        "document.createElement('canvas').toBlob(5)",
+        "! TypeError: Failed to execute 'toBlob' on 'HTMLCanvasElement': parameter 1 is not of type 'Function'."
+    )]
+    [InlineData(
         "var i=document.createElement('input');[i.files,(i.type='file',i.files.length),i.files.item(0),i.files===i.files,i.files[0],i.files instanceof FileList,[...i.files].length].join()",
         ",0,,true,,true,0"
     )]

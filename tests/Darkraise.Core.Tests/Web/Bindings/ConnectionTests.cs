@@ -43,6 +43,10 @@ public sealed class ConnectionTests
         "var w=new WebSocket('wss://a.test');w.close(4,'x')",
         "! InvalidAccessError: Failed to execute 'close' on 'WebSocket': The close code must be either 1000, or between 3000 and 4999. 4 is neither."
     )]
+    [InlineData(
+        "var w=new WebSocket('wss://a.test');w.close(66536)",
+        "! InvalidAccessError: Failed to execute 'close' on 'WebSocket': The close code must be either 1000, or between 3000 and 4999. 65535 is neither."
+    )]
     [InlineData("var w=new WebSocket('wss://a.test');w.close(3000,'x');w.readyState", "2")]
     [InlineData("var w=new WebSocket('wss://a.test');w.binaryType='arraybuffer';w.binaryType='x';w.binaryType", "arraybuffer")]
     [InlineData(
