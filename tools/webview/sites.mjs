@@ -38,6 +38,8 @@ const PICTURE_TIMEOUT_MS = 180_000;
 // Frames of other sites stay in the page's process, so that one session sees their requests; bodies arrive decoded.
 // Without the switch for subpixel positioning, whatever its name says, Chrome on Linux rounds each character's width to whole
 // pixels, which it does not on Windows and we do nowhere: 10 characters of 15.44 px were 150 px wide and are 154.4.
+// With it, Chrome on Linux alone moves a baseline up by a pixel where the font's descent is rounded down (16 px, not 14.4),
+// so that what stands in the middle of a line is a pixel higher there, and some lines are a little higher.
 const FLAGS = [
   "--disable-site-isolation-trials", "--font-render-hinting=none", "--disable-font-subpixel-positioning",
   "--disable-features=Translate,MediaRouter,OptimizationHints,IsolateOrigins,site-per-process,RendererSideContentDecoding",
@@ -99,7 +101,9 @@ async function withTab(args, options, work) {
     await tab.send("Page.enable");
     await tab.send("Network.enable");
     await tab.send("Network.setBypassServiceWorker", { bypass: true });
-    await tab.send("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+    await tab.send("Emulation.setDeviceMetricsOverride", {
+      width: WIDTH, height: HEIGHT, screenWidth: WIDTH, screenHeight: HEIGHT, deviceScaleFactor: 1, mobile: false,
+    });
     await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "light" }] });
     on(cdp, sessionId, "Page.javascriptDialogOpening", () => tab.send("Page.handleJavaScriptDialog", { accept: false }).catch(() => {}));
     return await work(tab, (method, act) => on(cdp, sessionId, method, act));
