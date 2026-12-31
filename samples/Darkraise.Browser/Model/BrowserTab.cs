@@ -15,6 +15,9 @@ public sealed class BrowserTab
         public ReadOnlyMemory<byte>? Icon { get; init; }
 
         public bool HasStopped { get; init; }
+
+        // Where to go when the address, asked for again, does not answer either.
+        public string? Fallback { get; init; }
     }
 
     private static readonly Place Start = new(TabState.Empty, "");
@@ -71,8 +74,16 @@ public sealed class BrowserTab
     /// </summary>
     public string AddressToKeep => _place.Failure?.Failure == NetworkFailure.RefusedLocalNetwork ? "" : Address;
 
-    /// <summary>Gets what the address bar shows: the <see cref="Draft"/>, or else <see cref="Address"/> made safe to show.</summary>
-    public string BarText => _draft ?? DisplayText.Address(Address);
+    /// <summary>
+    /// Gets what the address bar shows: the <see cref="Draft"/>, or else <see cref="Address"/> made safe to show, whole.
+    /// </summary>
+    public string BarText => _draft ?? DisplayText.Editable(Address);
+
+    /// <summary>
+    /// Gets whether the start page covers a page, to which Back leads. That page runs on, but nobody sees it: where it leads and what
+    /// it asks for is not followed.
+    /// </summary>
+    public bool CoversPage => _place.State == TabState.Empty && _left is not null;
 
     /// <summary>
     /// Gets or sets what the user has typed into the address bar and not sent, which stays with the tab while another one is
@@ -182,6 +193,17 @@ public sealed class BrowserTab
         Go(address, byPage, fallback: null);
     }
 
+    /// <summary>
+    /// The tab goes to its address again: by Reload, or by itself when the computer is online. One that was typed without a scheme
+    /// still has its http address to go to when nothing answers.
+    /// </summary>
+    /// <param name="byItself">Whether the user did not ask for it, so that what they are typing stays.</param>
+    public void GoAgain(bool byItself = false)
+    {
+        if (CanReload)
+            Go(Address, byPage: false, _place.Fallback, keepsDraft: byItself);
+    }
+
     /// <summary>The load is under way (<c>WebView.ProgressChanged</c>).</summary>
     /// <param name="progress">How far it is.</param>
     public void ShowProgress(WebLoadProgress progress)
@@ -226,15 +248,14 @@ public sealed class BrowserTab
         ArgumentNullException.ThrowIfNull(failure);
         if (IsClosed)
             return null;
+        // Not when https answered and led on to a server that does not.
+        string? fallback = _asked is { } asked && WebOrigin.Of(failure.Address).Equals(WebOrigin.Of(asked)) ? _fallback : null;
         if (
-            _asked is { } asked
-            && _fallback is { } fallback
+            fallback is not null
             && failure.Failure is NetworkFailure.ConnectionFailed or NetworkFailure.TimedOut or NetworkFailure.NoEncryption
-            // Not when https answered and led on to a server that does not.
-            && WebOrigin.Of(failure.Address).Equals(WebOrigin.Of(asked))
         )
         {
-            Go(fallback);
+            Go(fallback, byPage: false, fallback: null, keepsDraft: true);
             return fallback;
         }
         TabState state = failure.Failure switch
@@ -243,7 +264,13 @@ public sealed class BrowserTab
             NetworkFailure.Certificate => TabState.CertificateError,
             _ => TabState.Failed,
         };
-        Arrive(new Place(state, failure.Address, Failure: failure));
+        // A bad certificate leads to no address without one.
+        Arrive(
+            new Place(state, failure.Address, Failure: failure)
+            {
+                Fallback = state == TabState.CertificateError ? null : fallback,
+            }
+        );
         return null;
     }
 
@@ -257,7 +284,7 @@ public sealed class BrowserTab
             return;
         EndLoad();
         if (_place.State == TabState.Empty)
-            _draft = DisplayText.Address(asked);
+            _draft = DisplayText.Editable(asked);
         RaiseChanged();
     }
 
@@ -356,13 +383,13 @@ public sealed class BrowserTab
     /// <summary>The tab has left its window (<see cref="BrowserWindowModel.Close"/>).</summary>
     internal void Close() => IsClosed = true;
 
-    private void Go(string address, bool byPage, string? fallback)
+    private void Go(string address, bool byPage, string? fallback, bool keepsDraft = false)
     {
         if (IsClosed)
             return;
         (_asked, _isAskedByPage, _fallback, Waiting) = (address, byPage, fallback, null);
         // What the user is typing is not taken away by a page.
-        if (!byPage)
+        if (!byPage && !keepsDraft)
             _draft = null;
         Progress = 0;
         RaiseChanged();

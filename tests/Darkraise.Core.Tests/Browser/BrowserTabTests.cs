@@ -127,6 +127,28 @@ public sealed class BrowserTabTests
     }
 
     [Fact]
+    public void A_name_typed_offline_still_has_its_http_address_when_it_is_tried_again()
+    {
+        _tab.Go(new AddressTarget(AddressKind.Web, "https://old.example/", "http://old.example/"));
+        Assert.Null(_tab.Fail(new TabFailure("https://old.example/", NetworkFailure.Offline)));
+        _tab.Draft = "my long search";
+
+        _tab.GoAgain(byItself: true);
+        Assert.Equal((TabState.Loading, "https://old.example/", "my long search"), (_tab.State, _tab.Address, _tab.BarText));
+        Assert.Equal("http://old.example/", _tab.Fail(new TabFailure("https://old.example/", NetworkFailure.ConnectionFailed)));
+        Assert.Equal("my long search", _tab.BarText);
+        Assert.Null(_tab.Fail(new TabFailure("http://old.example/", NetworkFailure.ConnectionFailed)));
+        _tab.GoAgain();
+        Assert.Equal("http://old.example/", _tab.BarText);
+
+        // A bad certificate leads to no address without one, however often it is asked for.
+        _tab.Go(new AddressTarget(AddressKind.Web, "https://old.example/", "http://old.example/"));
+        Assert.Null(_tab.Fail(new TabFailure("https://old.example/", NetworkFailure.Certificate)));
+        _tab.GoAgain();
+        Assert.Null(_tab.Fail(new TabFailure("https://old.example/", NetworkFailure.ConnectionFailed)));
+    }
+
+    [Fact]
     public void A_file_to_save_leaves_the_tab_as_it_was_and_closes_one_opened_for_it()
     {
         BrowserTab tab = Loaded("https://a.example/");
@@ -183,6 +205,7 @@ public sealed class BrowserTabTests
         tab.ShowTitle("A, later");
         Assert.Equal((TabState.Empty, "", "New tab"), (tab.State, tab.BarText, tab.Title));
         Assert.Equal((true, false, false, false), Buttons(tab));
+        Assert.Equal((true, false), (tab.CoversPage, _tab.CoversPage));
 
         Assert.True(tab.ReturnToPage());
         Assert.Equal((TabState.Loaded, "A, later"), (tab.State, tab.Title));
@@ -218,6 +241,7 @@ public sealed class BrowserTabTests
         );
 
         Assert.Equal("A " + new string('b', 510) + "…", tab.Title);
-        Assert.Equal(("http://a.example/" + new string('x', 495) + "…", SecurityMark.NotSecure), (tab.BarText, tab.Security));
+        // The address bar has all of it, to go to and to copy, up to the longest that any server takes.
+        Assert.Equal(("http://a.example/" + new string('x', 65_519) + "…", SecurityMark.NotSecure), (tab.BarText, tab.Security));
     }
 }
