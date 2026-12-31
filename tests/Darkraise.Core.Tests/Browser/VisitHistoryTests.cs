@@ -150,26 +150,21 @@ public sealed class VisitHistoryTests
         Assert.Equal(Math.Min(1, titles.Length), history.Search(text, 1).Count);
     }
 
-    // Nine hours before UTC.
-    private sealed class TokyoClock(TimeProvider clock) : TimeProvider
-    {
-        public override TimeZoneInfo LocalTimeZone { get; } =
-            TimeZoneInfo.CreateCustomTimeZone("Tokyo", TimeSpan.FromHours(9), "Tokyo", "Tokyo");
-
-        public override DateTimeOffset GetUtcNow() => clock.GetUtcNow();
-    }
-
     [Fact]
     public void Visits_stand_below_the_days_of_the_user()
     {
         // 2026-10-16, 09:00 in Tokyo.
-        VisitHistory history = Open(new TokyoClock(_clock));
+        var clock = new ManualClock
+        {
+            Zone = TimeZoneInfo.CreateCustomTimeZone("Tokyo", TimeSpan.FromHours(9), "Tokyo", "Tokyo"),
+        };
+        VisitHistory history = Open(clock);
         history.Add("https://a.example/", "A");
-        _clock.Advance(TimeSpan.FromDays(2));
+        clock.Advance(TimeSpan.FromDays(2));
         history.Add("https://b.example/", "B");
-        _clock.Advance(TimeSpan.FromHours(14.9));
+        clock.Advance(TimeSpan.FromHours(14.9));
         history.Add("https://c.example/", "C");
-        _clock.Advance(TimeSpan.FromHours(0.1));
+        clock.Advance(TimeSpan.FromHours(0.1));
         history.Add("https://d.example/", "D");
 
         IReadOnlyList<VisitDay> days = history.SearchByDay("", 10);

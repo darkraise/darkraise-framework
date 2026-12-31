@@ -269,10 +269,19 @@
       "pinvoke": 1,
       "type": 1
     },
+    "Controls/Web/WebViewHost.cs": {
+      "constant": 6,
+      "pinvoke": 1
+    },
     "Controls/Window.Driven.cs": {
       "constant": 3,
       "pinvoke": 16,
       "type": 1
+    },
+    "Controls/Window.FullScreen.cs": {
+      "constant": 8,
+      "pinvoke": 8,
+      "type": 5
     },
     "Controls/Window.NativeInput.cs": {
       "pinvoke": 3,
@@ -286,7 +295,7 @@
       "constant": 185,
       "direct2d": 32,
       "pinvoke": 80,
-      "type": 27
+      "type": 29
     },
     "Controls/WindowDialog.cs": {
       "constant": 9,
@@ -301,6 +310,11 @@
     },
     "Core/DropTargetStateMachine.cs": {
       "constant": 3
+    },
+    "Core/DropTextReader.cs": {
+      "constant": 1,
+      "pinvoke": 5,
+      "type": 3
     },
     "Core/DwmSafe.cs": {
       "constant": 2,

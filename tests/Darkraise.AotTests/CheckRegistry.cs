@@ -57,6 +57,7 @@ internal static class CheckRegistry
         SvgDrawingChecks.Register(checks);
         PdfChecks.Register(checks);
         WebChecks.Register(checks);
+        WebNetworkChecks.Register(checks);
         ScriptingChecks.Register(checks);
         RemoteChecks.Register(checks);
         CryptographyChecks.Register(checks);

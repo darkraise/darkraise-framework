@@ -61,6 +61,11 @@ public sealed class CheckIsolationTests
     [InlineData("IoChecks", typeof(HttpClient), true)]
     [InlineData("NetChecks", typeof(System.Net.Sockets.Socket), true)]
     [InlineData("NetChecks", typeof(File), true)]
+    [InlineData("WebNetworkChecks", typeof(System.Net.IPAddress), false)]
+    [InlineData("WebNetworkChecks", typeof(System.Net.Dns), true)]
+    [InlineData("WebNetworkChecks", typeof(System.Net.Sockets.Socket), true)]
+    [InlineData("WebNetworkChecks", typeof(HttpClient), true)]
+    [InlineData("NetChecks", typeof(System.Net.IPAddress), true)]
     public void Net_types_are_allowed_only_in_the_http_checks(string ownerType, Type type, bool expected)
     {
         Assert.Equal(expected, Reaches(ownerType, type));
@@ -105,6 +110,9 @@ public sealed class CheckIsolationTests
             return true;
         if (!(type.Namespace ?? "").StartsWith("System.Net", StringComparison.Ordinal))
             return false;
+        // An address opens nothing: the check gives the network its connections in memory.
+        if (ownerType == nameof(WebNetworkChecks))
+            return type != typeof(System.Net.IPAddress);
         if (ownerType is not (nameof(NetChecks) or nameof(ExtensionsChecks)))
             return true;
         if (type == typeof(HttpClientHandler) || type == typeof(SocketsHttpHandler))

@@ -28,6 +28,11 @@ internal sealed class ManualClock : TimeProvider
 
     public override DateTimeOffset GetUtcNow() => Epoch + Elapsed;
 
+    // Where the clock stands; as with TimeProvider.System the machine's own zone unless a test names one.
+    public TimeZoneInfo Zone { get; init; } = TimeZoneInfo.Local;
+
+    public override TimeZoneInfo LocalTimeZone => Zone;
+
     public TimeSpan Elapsed => TimeSpan.FromTicks(GetTimestamp());
 
     // On a real clock a callback already queued when its timer is disposed still runs; this lets a test fire one.
