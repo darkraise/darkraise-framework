@@ -254,7 +254,8 @@ opened from a file, or given as markup, and the frames whose markup it gives nev
 a `TypeError`, and a timer's string is reported.
 
 `CodePolicy` of the page's identity says whether a policy forbids it: each `Content-Security-Policy` header, and each `meta` element of the
-head with one, from that element on. Every policy has to allow it.
+head with one, from that element on: while a script after it loads, for the timers, events and `async` scripts too. Every policy has
+to allow it.
 
 | A policy with | Text |
 |---|---|

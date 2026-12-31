@@ -1111,8 +1111,7 @@ public sealed partial class WebPage
         {
             get
             {
-                if (_phase != Phase.Classic)
-                    Reach(int.MaxValue);
+                Reach(_running ?? ReachedOrder);
                 if (_load.Identity.CodePolicy?.Refusal is not { } refusal)
                     return null;
                 if (_toldRefusal != refusal)

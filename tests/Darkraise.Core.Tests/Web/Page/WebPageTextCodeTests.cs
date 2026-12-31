@@ -291,4 +291,69 @@ public sealed class WebPageTextCodeTests
             page.Advance(10);
         Assert.Null(page.View.Dom!.Engine.StoppedBy);
     }
+
+    [Fact]
+    public void A_meta_element_holds_for_all_code_while_a_script_after_it_loads()
+    {
+        const string slow = "https://site.test/slow.js";
+        const string async = "https://site.test/async.js";
+        const string mine = "https://site.test/mine.js";
+        _network
+            .Give(async, "text/javascript", Told("async"))
+            .Give(slow, "text/javascript", Told("slow"))
+            .Give(mine, "text/javascript", Told("mine"))
+            .Hold(async)
+            .Hold(slow)
+            .Hold(mine);
+        _network.Html(
+            FrameSites.Top,
+            $"""
+            <!doctype html><head><script>function told(name) {Braced(Told(null))}
+            {Told("first")}
+            setTimeout(() => told('early timer'), 5); setTimeout(() => told('timer'), 200);
+            setTimeout('console.log("text timer")', 200);
+            addEventListener('resize', () => told('event'))</script>
+            <script async src={async}></script>
+            <script src={mine}></script>
+            <meta http-equiv=Content-Security-Policy content="script-src 'self' 'unsafe-inline'">
+            <script src={slow}></script>
+            """
+        );
+        using NetworkPage page = _network.Page();
+        _ = page.View.LoadAsync(new WebNavigation { Address = FrameSites.Top });
+        page.Settle();
+        for (int i = 0; i < 10; i++)
+            page.Advance(10);
+        Assert.Equal(["first made", "early timer made"], page.Log);
+        _network.LetGo(mine);
+        page.Settle();
+        for (int i = 0; i < 12; i++)
+            page.Advance(10);
+        _network.LetGo(async);
+        page.Settle();
+        page.Advance(10);
+        page.View.SetViewport(500, 500);
+        page.Advance(20);
+        _network.LetGo(slow);
+        page.Settle();
+        page.Advance(10);
+
+        Assert.Equal(
+            [
+                "first made",
+                "early timer made",
+                "mine made",
+                "timer refused",
+                "text timer",
+                "async refused",
+                "event refused",
+                "slow refused",
+            ],
+            page.Log
+        );
+
+        static string Told(string? name) =>
+            $"try {{ eval('1'); console.log({(name is null ? "name" : $"'{name}'")} + ' made') }} catch {{ console.log({(name is null ? "name" : $"'{name}'")} + ' refused') }}";
+        static string Braced(string code) => $"{{ {code} }}";
+    }
 }
