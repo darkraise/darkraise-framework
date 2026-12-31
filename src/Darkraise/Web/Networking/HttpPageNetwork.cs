@@ -144,7 +144,8 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
                 PageStep next = step.Redirected(
                     answer.Status,
                     Secured(request, location),
-                    NetworkReferrerPolicies.OfHeaders(ValuesOf(answer.Headers, "Referrer-Policy"))
+                    NetworkReferrerPolicies.OfHeaders(ValuesOf(answer.Headers, "Referrer-Policy")),
+                    (answer.IsLocalNetwork, answer.MayBeLocal)
                 );
                 // A name and a password in an address would reach a server that nobody asked for its word about them.
                 if (
@@ -218,6 +219,7 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
             Length = isRedirect ? 0 : answer.Length,
             Method = step.Method,
             IsLocalNetwork = answer.IsLocalNetwork,
+            MayBeLocal = answer.MayBeLocal,
             HasLeftOrigin = step.HasLeftOrigin,
         };
     }

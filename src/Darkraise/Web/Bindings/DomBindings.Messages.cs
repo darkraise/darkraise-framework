@@ -96,7 +96,7 @@ internal sealed partial class DomBindings
         if (port.End?.Peer is { } peer && !peer.TakeFrom(message, this))
             Page.TellLimit("A message was left out: too many wait there.");
         if (message.Place is null)
-            message.Drop();
+            message.Drop(isTold: port.End is null or { Peer: null, IsLeftAlone: false });
     }
 
     // A list of what goes along, or an object that has one as `transfer`.
@@ -188,7 +188,7 @@ internal sealed partial class DomBindings
         (JsValue Data, JsValue Ports)? made = null;
         RunTask(() => made = Unpack(message));
         if (made is null)
-            message.Drop();
+            message.Drop(isTold: false);
         if (made is { } given && IsRunnable)
             Dispatch(
                 Make(

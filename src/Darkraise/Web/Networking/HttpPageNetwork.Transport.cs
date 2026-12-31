@@ -69,9 +69,14 @@ public sealed partial class HttpPageNetwork
             PageDialer.NamedPlace place = await _dialer
                 .PlaceAsync(address.IdnHost, exchange.Site, exchange.Token)
                 .ConfigureAwait(false);
-            return place.MayBeLocal && !mayReachLocal
-                ? throw PageFault.RefusedLocal(step.Host)
-                : await SendAsync(proxy, place.IsLocal, address, step, headers, exchange).ConfigureAwait(false);
+            // The proxy does not say which side a server is on: one that may be local and that the user opened may lead on to
+            // itself, as most do from http to https.
+            bool isItself = step is { Request.Initiator: null, LocalStart: not null, HasLeftHost: false };
+            if (place.MayBeLocal && !mayReachLocal && !isItself)
+                throw PageFault.RefusedLocal(step.Host);
+            StepAnswer answer = await SendAsync(proxy, place.IsLocal, address, step, headers, exchange).ConfigureAwait(false);
+            answer.MayBeLocal = place.MayBeLocal;
+            return answer;
         }
         if (!mayReachLocal)
             return await SendAsync(_internet, false, address, step, headers, exchange).ConfigureAwait(false);
@@ -87,8 +92,12 @@ public sealed partial class HttpPageNetwork
         }
     }
 
+    // What the user opens may be there, but not where a server of the internet sends it on to: the user has not seen that
+    // address. The way back to the local server that the user opened is free, for one that signs in on the internet.
     private bool MayReachLocalNetwork(PageStep step) =>
-        step.Request.Initiator is not { } page || page.IsLocalNetwork || _allowed.ContainsKey(page.Origin);
+        step.Request.Initiator is { } page
+            ? page.IsLocalNetwork || _allowed.ContainsKey(page.Origin)
+            : !step.IsSentByInternet || step.Origin.Equals(step.LocalStart);
 
     private HttpMessageInvoker ClientOf(bool isLocal) => isLocal ? _localNetwork : _internet;
 
@@ -184,6 +193,7 @@ public sealed partial class HttpPageNetwork
                 : layers.Count > 0 ? null
                 : response.Content.Headers.ContentLength,
             IsLocalNetwork = isLocal,
+            MayBeLocal = isLocal,
         };
     }
 

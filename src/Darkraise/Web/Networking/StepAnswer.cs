@@ -18,6 +18,8 @@ internal sealed class StepAnswer(Stream content, IDisposable owner) : IDisposabl
 
     public bool IsLocalNetwork { get; init; }
 
+    public bool MayBeLocal { get; set; }
+
     /// <summary>Gets or sets the place among the open requests, which is free again when the answer is disposed.</summary>
     public IDisposable? Place { get; set; }
 

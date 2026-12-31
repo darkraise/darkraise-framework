@@ -62,6 +62,18 @@ internal sealed record PageStep
     // What the page gave for its own server is not passed on to another.
     public bool HasLeftOrigin { get; private init; }
 
+    /// <summary>
+    /// Gets the server that the request began at when that one is local, or may be behind a proxy; null when it began on the
+    /// internet.
+    /// </summary>
+    public WebOrigin? LocalStart { get; private init; }
+
+    /// <summary>Gets whether a server of the internet sent the request on to this step or to one before it.</summary>
+    public bool IsSentByInternet { get; private init; }
+
+    /// <summary>Gets whether any server sent the request on to another one.</summary>
+    public bool HasLeftHost { get; private init; }
+
     // The Fetch standard's tainted origin: another server sent the request on to a third one, which is not told who asks.
     public bool HasNullOrigin { get; private init; }
 
@@ -98,7 +110,16 @@ internal sealed record PageStep
     public static PageStep First(NetworkRequest request, WebAddress address) => new(request, address);
 
     /// <summary>The step a redirect leads to (Fetch, HTTP-redirect fetch).</summary>
-    public PageStep Redirected(int status, WebAddress location, NetworkReferrerPolicy? policy)
+    /// <param name="status">The status of the answer that leads there.</param>
+    /// <param name="location">Where to.</param>
+    /// <param name="policy">The referrer policy that the answer sets; null for none.</param>
+    /// <param name="side">Whether the answer is known to come from this computer or the local network, and whether it may.</param>
+    public PageStep Redirected(
+        int status,
+        WebAddress location,
+        NetworkReferrerPolicy? policy,
+        (bool IsLocal, bool MayBeLocal) side
+    )
     {
         bool becomesGet = status is 301 or 302 && Method == "POST" || status == 303 && Method is not ("GET" or "HEAD");
         var next = this with
@@ -107,6 +128,8 @@ internal sealed record PageStep
             Body = becomesGet ? null : Body,
             HasLostBody = HasLostBody || becomesGet,
             Redirects = Redirects + 1,
+            LocalStart = Redirects == 0 && side.MayBeLocal ? Origin : LocalStart,
+            IsSentByInternet = IsSentByInternet || !side.IsLocal,
         };
         next.SetAddress(location.Fragment is null ? location with { Fragment = Address.Fragment } : location);
         bool leaves = !next.Origin.Equals(Origin);
@@ -114,6 +137,7 @@ internal sealed record PageStep
         return next with
         {
             HasLeftOrigin = HasLeftOrigin || leaves,
+            HasLeftHost = HasLeftHost || next.Host != Host,
             HasNullOrigin = HasNullOrigin || leaves && Request.Initiator is { } asks && !asks.Origin.Equals(Origin),
             Relation = relation > Relation ? relation : Relation,
             ReferrerPolicy = policy ?? ReferrerPolicy,

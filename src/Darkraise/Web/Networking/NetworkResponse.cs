@@ -165,6 +165,9 @@ public sealed class NetworkResponse : IDisposable
     /// <summary>Gets whether this computer or the local network answered.</summary>
     public bool IsLocalNetwork { get; init; }
 
+    /// <summary>Gets whether that may be so: behind a proxy the name of a server is all that tells.</summary>
+    internal bool MayBeLocal { get; init; }
+
     /// <summary>Gets the body, to read once and from its start.</summary>
     public Stream Body { get; }
 

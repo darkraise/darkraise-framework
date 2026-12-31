@@ -91,7 +91,7 @@ public sealed class HeldMemoryTests
     [InlineData("const closed = new MessageChannel(); closed.port2.close();", "closed.port1.postMessage(data(), [c.port2]);", 40)]
     [InlineData("", "postMessage(data(), '*', [c.port2]);", 0)]
     [InlineData("", "postMessage(data(), 'https://other.test', [c.port2]);", 0)]
-    [InlineData("", "{ const own = new MessageChannel(); own.port1.postMessage(data(), [c.port2, own.port2]); }", 40)]
+    [InlineData("", "{ const own = new MessageChannel(); own.port1.postMessage(data(), [c.port2, own.port2]); }", 0)]
     public void A_message_that_is_dropped_leaves_nothing_with_the_ports_it_had(string setup, string post, int closed)
     {
         using NetworkPage page = Open(new ScriptLimits { MaxTaskAllocation = long.MaxValue, MaxLiveBytes = 16 * 1024 * 1024 });

@@ -69,6 +69,7 @@ what they store with scripts (`localStorage`).
   as coming from the web, also when the page made it itself. No file opens by itself, and all but pictures, texts and other
   plain documents ask first.
 - A page of the web reaches no server of the local network until you allow it for that site, and never a file of this computer.
+  An address of the internet that sends the browser on to there stops too, until you choose "Open anyway".
   Files on other computers (`\\server\share`) are not opened at all.
 - A site whose certificate is not trusted is not opened, and there is no way around it.
 

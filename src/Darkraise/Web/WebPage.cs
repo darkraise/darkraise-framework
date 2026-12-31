@@ -196,7 +196,11 @@ public sealed partial class WebPage : IDisposable
         if (!load.IsDownload && IsPlace(result))
         {
             if (!load.GoesTo)
-                Locate(load.Entry, load.Identity, result.Address);
+            {
+                // From its start: that the user asked for the address where the way was stopped would not be true.
+                bool isStopped = result.NetworkFailure == NetworkFailure.RefusedLocalNetwork;
+                Locate(load.Entry, load.Identity, isStopped ? load.Asked : result.Address);
+            }
             Enter(load, _current);
         }
         load.Finish(result);
@@ -539,6 +543,7 @@ public sealed partial class WebPage : IDisposable
             IsUsers = navigation.IsUsers || navigation.Initiator is null,
             Act = navigation.Act,
             BegunAt = _host.Now,
+            Asked = address,
         };
         load.Allows = load.Entry.Document.Allows = AllowsOf(navigation);
         _loading = load;
@@ -1031,6 +1036,9 @@ public sealed partial class WebPage : IDisposable
         private long _sheetText;
         private bool _leavesSheetsOut;
         private int _releasedAt;
+
+        // The address that the load began with.
+        internal string Asked { get; init; } = "";
 
         // Where the document is from, known once it is there, and what its files are read through.
         internal PageIdentity Identity { get; set; } = null!;

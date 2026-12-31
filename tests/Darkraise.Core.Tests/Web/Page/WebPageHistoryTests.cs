@@ -635,6 +635,32 @@ public sealed class WebPageHistoryTests
         Assert.Single(next.Host.Resends);
     }
 
+    // Asked for by itself the last address would be the user's own wish, which it is not until the user says so.
+    [Fact]
+    public void An_address_that_led_into_the_local_network_is_asked_for_again_from_its_start()
+    {
+        const string Short = "https://site.test/short#x";
+        FakeNetwork network = Site()
+            .Give(
+                "https://site.test/short",
+                _ => NetworkResponse.Failed("http://router.test/reboot", NetworkFailure.RefusedLocalNetwork, "No.")
+            );
+        using NetworkPage page = network.Open("https://site.test/a");
+
+        WebLoadResult refused = page.Load(new WebNavigation { Address = Short });
+        Assert.Equal("http://router.test/reboot", refused.Address);
+        Assert.Equal(Short, page.View.History[^1].Address);
+        WebNavigation elsewhere = page.View.NavigationTo(0)!;
+        page.Go(0);
+        page.Go(-1);
+        page.Go(1);
+        using NetworkPage other = network.Page();
+        other.Load(elsewhere);
+
+        Assert.Equal(4, network.Asked.Count(asked => asked.StartsWith("https://site.test/short", StringComparison.Ordinal)));
+        Assert.DoesNotContain(network.Asked, asked => asked.Contains("router", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Another_origins_page_is_told_nothing_in_another_page_either()
     {
