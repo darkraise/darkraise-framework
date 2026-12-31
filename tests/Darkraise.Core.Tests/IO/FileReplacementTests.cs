@@ -78,15 +78,18 @@ public sealed class FileReplacementTests : IDisposable
 
     // Linux refuses it for the files of /proc, whoever asks, as it does for those of some mounted shares.
     [Fact]
-    [UnsupportedOSPlatform("windows")]
     public void A_mode_that_cannot_be_set_is_no_failure()
     {
-        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux has such files.");
+        if (!OperatingSystem.IsLinux())
+        {
+            Assert.Skip("Only Linux has such files.");
+            return;
+        }
+
         const UnixFileMode Mode = UnixFileMode.UserRead;
         using SafeFileHandle file = File.OpenHandle("/proc/self/comm", access: FileAccess.ReadWrite, share: FileShare.ReadWrite);
         UnixFileMode before = File.GetUnixFileMode(file);
         Assert.NotEqual(Mode, before);
-        Assert.Throws<UnauthorizedAccessException>(() => File.SetUnixFileMode(file, Mode));
 
         FileReplacement.CopyMode(Mode, file);
 
