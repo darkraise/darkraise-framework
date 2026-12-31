@@ -132,3 +132,14 @@ network? Now it may, as in browsers without private network access. The other wa
     live lists, `MutationObserver` and ranges in it stay as they were, and the text of its `style` attributes is not counted.
     It takes the way of `ParseDocument`, which tells whether the markup was whole. A test changes a `responseXML` document and
     looks at a live list and an observer.
+76. `DomBindings.Rejections.cs` (since 9a9f16db45): a promise that a script of another origin rejected is kept from `unhandledrejection`,
+    but marked as told, so a later `catch` fires `rejectionhandled` with its reason. A muted rejection fires neither.
+77. The same file: whether a rejection is muted is read from where its error object was made. A reason that is no error object
+    (`Promise.reject("text")`) has no such place and counts as the page's own, so the page reads it. The promise keeps the
+    script that ran when it was rejected (`Realm.RejectPromise`), and that one decides.
+78. The same file, `QueueRejection`: the promises that wait for their event are held by closures in `_requestTasks`, which the heap
+    tracer does not see (as 59), and their number has no limit. They wait where they are traced, up to a limit; past it
+    they go to the report at once.
+79. `WebPage.Leaving.cs`, `MayLeave`: the answer is kept only after the box closes, and without an act not at all. Whether a page
+    can ask again while the box is open (it runs the window's messages) is not shown yet. Nobody is asked while a box is open: a
+    second way out is refused. A test asks again from within `ManualWebHost.ConfirmLeave`.
