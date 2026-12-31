@@ -296,7 +296,15 @@ internal sealed class BoxTreeBuilder(
         LayoutBox? last = _last?.GetValueOrDefault(element);
         if (last is not null && TakeOver(last, element, style, into, decorations, depth))
             return;
-        var mark = new Mark(_budget.ContentTaken, _spanArea, _reports, Generated.Activity, _top.Count, _countedIn);
+        var mark = new Mark(
+            _budget.ContentTaken,
+            _spanArea,
+            (_reports, Generated.Quotes, _top.Count),
+            Generated.Activity,
+            Generated.Now(),
+            _counters[^1].State,
+            _countedIn
+        );
         _countedIn = int.MaxValue;
         ReportBackgrounds(style);
         ReplacedKind replaced = ReplacedLayout.KindOf(element, scripting);
@@ -362,7 +370,15 @@ internal sealed class BoxTreeBuilder(
     }
 
     // Where the building of a box began: what it took, reported and counted since then tells what it depends on.
-    private readonly record struct Mark(long Content, long SpanArea, int Reports, int Activity, int Top, int CountedIn);
+    private readonly record struct Mark(
+        long Content,
+        long SpanArea,
+        (int Reports, int Quotes, int Top) Outside,
+        int Activity,
+        GeneratedContent.State? Counters,
+        (int, int) Number,
+        int CountedIn
+    );
 
     // Lets the next layout take a finished box over, unless more than its element goes into it. The body gives its overflow away
     // by the style of the root, and the parts of a table are the table's.
@@ -370,13 +386,22 @@ internal sealed class BoxTreeBuilder(
     {
         // A list's own numbers are its boxes' alone.
         int own = box.Element is { LocalName: "ol" or "ul" or "menu" or "dir" } ? 1 : 0;
-        bool isAlone =
-            _countedIn >= _counters.Count - own
-            && (_reports, Generated.Activity, _top.Count) == (mark.Reports, mark.Activity, mark.Top)
-            && !_budget.IsContentCut;
+        bool isNumbered = _countedIn < _counters.Count - own;
         _countedIn = Math.Min(_countedIn, mark.CountedIn);
+        bool counts = Generated.Activity != mark.Activity;
+        (GeneratedContent.State, GeneratedContent.State)? counters = null;
         if (
-            isAlone
+            counts
+            && mark.Counters is { } before
+            && Generated.Now() is { } after
+            && before.Counters.Length == after.Counters.Length
+            && _budget.TakeContent(before.Bytes + after.Bytes)
+        )
+            counters = (before, after);
+        if (
+            (_reports, Generated.Quotes, _top.Count) == mark.Outside
+            && !_budget.IsContentCut
+            && counts == counters is not null
             && box.Kind is BoxKind.Block or BoxKind.Atomic
             && box.Part is TablePart.None or TablePart.Table
             && box.Element is not { LocalName: "body" }
@@ -388,7 +413,11 @@ internal sealed class BoxTreeBuilder(
                 decorations,
                 _budget.ContentTaken - mark.Content,
                 _spanArea - mark.SpanArea
-            );
+            )
+            {
+                Counters = counters,
+                Number = isNumbered ? (mark.Number, _counters[^1].State.Value) : null,
+            };
     }
 
     // Puts the box an element had in the last layout into this one, with all that is in it, where it would be built the same.
@@ -411,8 +440,17 @@ internal sealed class BoxTreeBuilder(
             || box.IsInItem != _around.OfItem(box, into)
             || box.IsFloat != IsFloat(style, into)
             || !built.HasDecorations(decorations)
+            || built.Number is { } number && number.Before != _counters[^1].State
+            || built.Counters is { } counters && !Generated.IsAt(counters.Before)
         )
             return false;
+        if (built.Counters is { After: var after })
+            Generated.GoTo(after);
+        if (built.Number is { After: var last })
+        {
+            _counters[^1].GoTo(last);
+            _countedIn = Math.Min(_countedIn, _counters.Count - 1);
+        }
         _budget.Step(built.Decorations.Count);
         _spanArea += built.SpanArea;
         IsMisled |= !_budget.TakeContent(built.ContentBytes) || _spanArea > LayoutLimits.MaxTableSpanArea;

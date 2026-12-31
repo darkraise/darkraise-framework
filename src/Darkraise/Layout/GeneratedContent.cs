@@ -15,9 +15,66 @@ internal sealed class GeneratedContent(StyleEngine styles, LayoutBudget budget, 
     private const string ListItem = "list-item";
     private const int BytesPerCounter = 128;
 
-    // How often a counter or the depth of the quotes was asked for or changed. The counter of list items counts only once
-    // something reads it: the markers have numbers of their own (ListCounter).
+    // How many counters in scope a state holds at most.
+    private const int MaxKept = 32;
+
+    // How often a counter was asked for or changed. The counter of list items counts only once something reads it: the markers
+    // have numbers of their own (ListCounter).
     internal int Activity { get; private set; }
+
+    // How often a quote was written, whose marks follow the language around it.
+    internal int Quotes { get; private set; }
+
+    /// <summary>The counters in scope as they were at one place, those of list items only once something reads them.</summary>
+    internal sealed class State(State.Kept[] counters)
+    {
+        // Outer is the place of the counter it is nested in, or -1.
+        internal readonly record struct Kept(string Name, int Value, int Outer, bool IsInnermost, bool IsContained);
+
+        internal Kept[] Counters { get; } = counters;
+
+        internal long Bytes => 64 + 32L * Counters.Length;
+    }
+
+    // Grows with each counter that comes, goes or changes.
+    private int _version;
+    private State? _state;
+    private (int Version, int Contained, bool ReadsListItems) _stateAt;
+
+    // The counters in scope; null when they are too many to be kept.
+    internal State? Now()
+    {
+        if (_state is not null && _stateAt == (_version, _contained, ReadsListItems))
+            return _state;
+        if (_open.Count > MaxKept)
+            return null;
+        budget.Step(_open.Count);
+        List<Counter> counters = ReadsListItems ? _open : _open.FindAll(counter => counter.Name != ListItem);
+        var kept = new State.Kept[counters.Count];
+        for (int i = 0; i < kept.Length; i++)
+        {
+            Counter counter = counters[i];
+            bool isInnermost = ReferenceEquals(_innermost.GetValueOrDefault(counter.Name), counter);
+            int outer = counter.Outer is null ? -1 : counters.IndexOf(counter.Outer);
+            kept[i] = new State.Kept(counter.Name, counter.Value, outer, isInnermost, counter.Index >= _contained);
+        }
+        _stateAt = (_version, _contained, ReadsListItems);
+        return _state = new State(kept);
+    }
+
+    internal bool IsAt(State state) => Now() is { } now && now.Counters.AsSpan().SequenceEqual(state.Counters);
+
+    // Goes on as after a box that found the counters as they are now and left them so.
+    internal void GoTo(State after)
+    {
+        budget.Step(1 + _open.Count);
+        Activity++;
+        _version++;
+        int i = 0;
+        foreach (Counter counter in _open)
+            if (ReadsListItems || counter.Name != ListItem)
+                counter.Value = after.Counters[i++].Value;
+    }
 
     internal bool ReadsListItems { get; set; }
 
@@ -66,6 +123,7 @@ internal sealed class GeneratedContent(StyleEngine styles, LayoutBudget budget, 
         for (int i = _open.Count - 1; i >= _siblings; i--)
         {
             Counter counter = _open[i];
+            Note(counter.Name);
             if (counter.Outer is { } next)
                 _innermost[counter.Name] = next;
             else
@@ -84,6 +142,7 @@ internal sealed class GeneratedContent(StyleEngine styles, LayoutBudget budget, 
         for (int i = own; i < _open.Count; i++)
         {
             Counter counter = _open[i];
+            Note(counter.Name);
             if (counter.Outer is { } outer && outer.Index >= _contained)
                 _innermost[counter.Name] = outer;
             else
@@ -146,9 +205,16 @@ internal sealed class GeneratedContent(StyleEngine styles, LayoutBudget budget, 
     private static bool Names(CssValueList? counters, string name) =>
         counters?.Items.Any(item => item is CssCustomIdent ident && ident.Name == name) ?? false;
 
+    private void Note(string name)
+    {
+        if (ReadsListItems || name != ListItem)
+            _version++;
+    }
+
     private void Reset(string name, int value)
     {
         budget.Step(1);
+        Note(name);
         if (ReadsListItems || name != ListItem)
             Activity++;
         if (_innermost.TryGetValue(name, out Counter? outer) && outer.Index >= _siblings)
@@ -166,6 +232,7 @@ internal sealed class GeneratedContent(StyleEngine styles, LayoutBudget budget, 
     // A counter that is not in scope, or not in the container, is made at 0 first.
     private void Change(string name, Func<int, int> change)
     {
+        Note(name);
         if (ReadsListItems || name != ListItem)
             Activity++;
         if (!_innermost.TryGetValue(name, out Counter? known) || known.Index < _contained)
@@ -273,7 +340,7 @@ internal sealed class GeneratedContent(StyleEngine styles, LayoutBudget budget, 
     // A quote's depth is that of the quotes open before it in the document, shown or not.
     private string Quote(string keyword, HtmlElement element, ComputedStyle style)
     {
-        Activity++;
+        Quotes++;
         bool opens = keyword is "open-quote" or "no-open-quote";
         if (!opens && _quoteDepth == 0)
             return "";

@@ -182,6 +182,10 @@ public sealed class LayoutReuseTests
         "counter-increment: list-item",
         "counter-reset: c",
         "counter-increment: c",
+        "counter-increment: c 2 d",
+        "counter-reset: d 3",
+        "counter-set: c 7",
+        "contain: style",
         "contain: size; width: 30px",
         "container-type: inline-size",
         "column-gap: 6px",
@@ -220,6 +224,8 @@ public sealed class LayoutReuseTests
         "content: 'x'",
         "content: counter(c)",
         "content: counters(list-item, '.')",
+        "content: counters(c, '-') counter(d)",
+        "content: 'x'; counter-increment: c",
         "content: open-quote",
         "content: ''; position: absolute; inset: 0",
         "content: ''; display: block; height: 6px",
@@ -438,6 +444,33 @@ public sealed class LayoutReuseTests
         }
         Assert.True(failures.Count == 0, $"{failures.Count} of {seeds}: {string.Join('\n', failures.Take(4))}");
         Assert.True(taken < all * 2 / 3, $"{taken} of {all} boxes were laid out again");
+    }
+
+    // Items have numbers and notes count on: those before a change stand, and so do those after it while their numbers do. The
+    // root, the body and the list are laid out again, the item that changed or came with its marker and paragraph, and of each
+    // item after it the item, its marker and, for another note, its paragraph.
+    [Theory]
+    [InlineData("text", 6)]
+    [InlineData("more", 306)]
+    [InlineData("item", 207)]
+    public void What_counts_is_laid_out_again_where_its_number_is_another(string change, int laidOut)
+    {
+        string items = string.Concat(Enumerable.Range(0, 100).Select(i => $"<li><p>word <a>note</a></p></li>"));
+        using var page = new Page(
+            "<!DOCTYPE html><style>ol { counter-reset: n } p { margin: 0 } a { counter-increment: n } a::before { content: counter(n) }</style>"
+                + $"<ol>{items}<li id=x><p id=y>text</p></li>{items}</ol>"
+        );
+        Assert.True(page.Layout.Context!.BoxLayouts > 600);
+        HtmlElement item = page["x"];
+        if (change == "text")
+            ((HtmlTextNode)page["y"].FirstChild!).Text = "other";
+        else if (change == "more")
+            page["y"].AppendChild(page.Document.CreateElement("a"));
+        else
+            item.ParentElement!.InsertBefore(page.Document.CreateElement("li"), item);
+        DocumentLayout layout = page.Again();
+        Assert.Null(Difference(layout, page.Whole()));
+        Assert.Equal(laidOut, layout.Context!.BoxLayouts);
     }
 
     // A table row that is a closed details holds no cell that is laid out: its text stands nowhere, and is moved from there.

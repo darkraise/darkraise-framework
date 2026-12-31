@@ -331,7 +331,9 @@ document gives, which `LayoutReuseTests` checks over random pages and changes (`
 
 - The style engine notes each element that got another style object, content or attribute that layout reads, and those around it
   (`StyleEngine.Touch`). `BoxTreeBuilder` takes over the box of any other element with all that is in it, where its place asks for
-  the same: the same decorations, no greater depth, and no counter, quote, issue or list number from outside.
+  the same: the same decorations, no greater depth, the same counters in scope where it asks for one or changes it, the same
+  number to follow in the list around where an item in it takes one, and no quote or issue. The next box then finds the counters as
+  this one left them.
 - A box taken over keeps its layout while it is asked for the same one (`KeptLayout` for blocks, `ItemLayout` for flex and grid
   items) and stood by itself: nothing in it was placed by a box around it, and no float from outside reaches into it. Its
   intrinsic widths, its lines' content and a table's columns stand in any case.

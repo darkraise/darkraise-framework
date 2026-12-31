@@ -14,6 +14,11 @@ internal sealed class ListCounter(int start, int step)
 {
     private int _value = start - step;
 
+    // What the next number follows from.
+    internal (int Value, int Step) State => (_value, step);
+
+    internal void GoTo(int value) => _value = value;
+
     // By: what the item's own counter-increment and counter-set say of its number.
     internal int Next(HtmlElement item, (int? Increment, int? Set) by)
     {

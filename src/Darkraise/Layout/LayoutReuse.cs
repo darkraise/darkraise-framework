@@ -39,8 +39,8 @@ internal sealed class LayoutReuse(LayoutBox root, HashSet<HtmlElement> touched)
 }
 
 /// <summary>
-/// What a box was built from besides its element and the styles inside it, and what building it took. A box that depends on more,
-/// as on a counter from outside it, has none and is built each time.
+/// What a box was built from besides its element and the styles inside it, and what building it took. A box that depends on more
+/// has none and is built each time.
 /// </summary>
 internal sealed record BuiltBox(
     int Depth,
@@ -51,6 +51,12 @@ internal sealed record BuiltBox(
     long SpanArea
 )
 {
+    // The counters in scope before the box and after it, where it reads or changes one.
+    internal (GeneratedContent.State Before, GeneratedContent.State After)? Counters { get; init; }
+
+    // The number of the list around before the box and after it, where an item in it takes one.
+    internal ((int Value, int Step) Before, int After)? Number { get; init; }
+
     // From when a layout takes the box over until it has looked at the heights in it.
     internal bool IsTaken { get; set; }
 
