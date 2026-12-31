@@ -7,7 +7,8 @@ namespace Darkraise.Browser.Model;
 /// </summary>
 public sealed class BrowserWindowModel
 {
-    internal const int MaxClosed = 25;
+    // As many as are offered after a crash, so that none is lost when the user does not want them now.
+    internal const int MaxClosed = LastSession.MaxTabs;
 
     private readonly List<BrowserTab> _tabs = [];
     private readonly List<(string Address, int Index)> _closed = [];
@@ -126,7 +127,7 @@ public sealed class BrowserWindowModel
             Remember(address, int.MaxValue);
         if (!opensTabs)
         {
-            for (int i = Math.Min(session.Tabs.Count, MaxClosed) - 1; i >= 0; i--)
+            for (int i = session.Tabs.Count - 1; i >= 0; i--)
                 Remember(session.Tabs[i], i);
             return [];
         }

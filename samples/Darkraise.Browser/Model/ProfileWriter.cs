@@ -12,6 +12,7 @@ public sealed class ProfileWriter
     private readonly TimeProvider _clock;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Action> _waiting = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _failed = new(StringComparer.Ordinal);
     private ITimer? _timer;
     private Task _last = Task.CompletedTask;
 
@@ -58,6 +59,13 @@ public sealed class ProfileWriter
             _timer = null;
             return _last = AfterAsync(_last, WriteWaiting);
         }
+    }
+
+    /// <summary>Gets whether the last that was done to a file has failed.</summary>
+    internal bool HasFailed(string name)
+    {
+        lock (_gate)
+            return _failed.Contains(name);
     }
 
     /// <summary>Has a file written soon by an act of the store's own, which runs again with the next write when it fails.</summary>
@@ -107,10 +115,14 @@ public sealed class ProfileWriter
         try
         {
             act();
+            lock (_gate)
+                _failed.Remove(name);
             return true;
         }
         catch (Exception e)
         {
+            lock (_gate)
+                _failed.Add(name);
             // Whatever it was, the files after it are still to be written.
             try
             {

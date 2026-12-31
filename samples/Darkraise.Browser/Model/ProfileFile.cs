@@ -77,7 +77,7 @@ internal sealed class ProfileFile<T>(
                 }
                 catch
                 {
-                    writer.Save(name, Write);
+                    writer.Save(name, WriteEmptied);
                     throw;
                 }
                 lock (_gate)
@@ -87,6 +87,15 @@ internal sealed class ProfileFile<T>(
                 }
             }
         );
+    }
+
+    // What was set aside holds as much as the file.
+    private void WriteEmptied()
+    {
+        Write();
+        string bad = name + ".bad";
+        if (folder.Read(bad) is not null)
+            folder.Delete(bad);
     }
 
     private void Write()

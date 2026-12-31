@@ -23,6 +23,9 @@ public enum BrowsingData
 /// <summary>All that the browser keeps for its user, read when it starts. It belongs to the window's thread.</summary>
 public sealed class BrowserProfile
 {
+    // How long the end waits for downloads that do not stop.
+    private static readonly TimeSpan StopTime = TimeSpan.FromSeconds(5);
+
     private readonly IDisposable? _hold;
 
     /// <summary>Reads the profile.</summary>
@@ -44,7 +47,7 @@ public sealed class BrowserProfile
         try
         {
             _hold = folder.TryLock("browser");
-            IsShared = _hold is null;
+            IsShared = Session.IsOfOther = _hold is null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         // The browser broke off before it could do so.
@@ -84,21 +87,34 @@ public sealed class BrowserProfile
 
     /// <summary>Clears what the user chose, from the memory now and from the disk at once.</summary>
     /// <param name="data">What to clear.</param>
-    /// <returns>A task that ends when it is gone from the disk, or when <see cref="ProfileWriter.Failed"/> was told that it is not.</returns>
-    public Task ClearAsync(BrowsingData data)
+    /// <returns>
+    /// Whether it is gone from the disk, once that has been tried; if not, <see cref="ProfileWriter.Failed"/> was told, and it is tried
+    /// again with the next change.
+    /// </returns>
+    public async Task<bool> ClearAsync(BrowsingData data)
     {
         var tasks = new List<Task>();
+        var files = new List<string>();
         if (data.HasFlag(BrowsingData.History))
         {
             Settings.ClearZooms();
             tasks.AddRange([History.ClearAsync(), Recent.ClearAsync(), Session.ClearAsync()]);
+            files.AddRange([Settings.FileName, History.FileName, Recent.FileName, Session.FileName]);
         }
         if (data.HasFlag(BrowsingData.Cookies))
+        {
             tasks.Add(Cookies.ClearAsync());
+            files.Add(CookieFile.FileName);
+        }
         if (data.HasFlag(BrowsingData.Downloads))
+        {
             Downloads.RemoveEnded();
-        tasks.Add(Writer.FlushAsync());
-        return Task.WhenAll(tasks);
+            files.Add(Downloads.FileName);
+        }
+        await Task.WhenAll(tasks).ConfigureAwait(true);
+        // One that could not be deleted is emptied with this.
+        await Writer.FlushAsync().ConfigureAwait(true);
+        return !files.Exists(Writer.HasFailed);
     }
 
     /// <summary>
@@ -108,12 +124,24 @@ public sealed class BrowserProfile
     /// <returns>A task that ends when the program may end.</returns>
     public async Task CloseAsync()
     {
-        await Downloads.StopAsync().ConfigureAwait(true);
+        await Downloads.StopAsync(StopTime).ConfigureAwait(true);
         if (Settings.Values.ClearsOnExit)
             await ClearAsync(BrowsingData.All).ConfigureAwait(true);
         else
             Session.End();
         await Writer.FlushAsync().ConfigureAwait(false);
         _hold?.Dispose();
+    }
+
+    /// <summary>
+    /// Writes what is not written yet, and waits for it: Windows is shutting down and ends the program soon, perhaps in the middle of
+    /// <see cref="CloseAsync"/>. The window saves the cookies and the tabs before.
+    /// </summary>
+    /// <param name="limit">The longest to wait.</param>
+    /// <returns>Whether all was tried in time.</returns>
+    public bool WriteLast(TimeSpan limit)
+    {
+        Session.End();
+        return Task.Run(Writer.FlushAsync).Wait(limit);
     }
 }

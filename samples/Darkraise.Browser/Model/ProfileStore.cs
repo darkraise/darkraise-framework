@@ -18,7 +18,7 @@ public abstract class ProfileStore
     /// <summary>Raised after what the store holds has changed.</summary>
     public event EventHandler? Changed;
 
-    private protected string FileName { get; }
+    internal string FileName { get; }
 
     private protected IProfileFolder Folder { get; }
 

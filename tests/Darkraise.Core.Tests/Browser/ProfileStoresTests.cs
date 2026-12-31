@@ -306,7 +306,7 @@ public sealed class ProfileStoresTests
         await profile.Writer.FlushAsync();
         Assert.Contains("history.json", _disk.Files.Keys);
 
-        await profile.ClearAsync(BrowsingData.History);
+        Assert.True(await profile.ClearAsync(BrowsingData.History));
         Assert.Equal(["bookmarks.json", "cookies.bin", "settings.json"], _disk.Files.Keys.Order(StringComparer.Ordinal));
         Assert.DoesNotContain("b.example", TextOf("settings.json"));
         await profile.ClearAsync(BrowsingData.All);
@@ -329,6 +329,94 @@ public sealed class ProfileStoresTests
 
         Assert.Equal(["history.json"], told);
         Assert.Equal("[]", TextOf("history.json"));
+    }
+
+    [Fact]
+    public async Task What_could_not_be_cleared_is_told()
+    {
+        BrowserProfile profile = Open();
+        Fill(profile);
+        await profile.Writer.FlushAsync();
+        _disk.DeleteFailure = new IOException("held");
+        // Emptied is as good as gone.
+        Assert.True(await profile.ClearAsync(BrowsingData.History));
+
+        _disk.Files["history.json.bad"] = [1];
+        Assert.False(await profile.ClearAsync(BrowsingData.History));
+        _disk.WriteFailure = new UnauthorizedAccessException();
+        Assert.False(await profile.ClearAsync(BrowsingData.Cookies));
+        (_disk.DeleteFailure, _disk.WriteFailure) = (null, null);
+        Assert.True(await profile.ClearAsync(BrowsingData.All));
+        Assert.Equal(["bookmarks.json", "settings.json"], _disk.Files.Keys.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Tabs_that_the_user_has_not_answered_for_are_offered_again()
+    {
+        BrowserProfile profile = Open();
+        string[] tabs = [.. Enumerable.Range(0, 40).Select(i => $"https://{i}.example/")];
+        profile.Session.Save(new Session(tabs, 0, []));
+        await profile.Writer.FlushAsync();
+        _disk.Locks.Clear();
+
+        profile = Open();
+        Assert.True(profile.Session.HasBrokenOff);
+        profile.Session.KeepOffered(profile.Session.Before with { Closed = ["https://later.example/"] });
+        await profile.CloseAsync();
+        profile = Open();
+        Assert.True(profile.Session.HasBrokenOff);
+        Assert.Equal(tabs, profile.Session.Before.Tabs);
+
+        // "Not now" keeps every one of them, also for the day after.
+        var window = new BrowserWindowModel();
+        window.Open();
+        window.Restore(profile.Session.Before, opensTabs: false);
+        profile.Session.Save(window.TakeSession());
+        await profile.CloseAsync();
+        profile = Open();
+        Assert.False(profile.Session.HasBrokenOff);
+        window = new BrowserWindowModel();
+        window.Restore(profile.Session.Before, opensTabs: false);
+        foreach (string tab in tabs)
+        {
+            Assert.True(window.TryReopen(out _, out string? address));
+            Assert.Equal(tab, address);
+        }
+        Assert.True(window.TryReopen(out _, out string? later));
+        Assert.Equal("https://later.example/", later);
+    }
+
+    [Fact]
+    public async Task A_second_browser_leaves_the_tabs_of_the_first_alone()
+    {
+        BrowserProfile first = Open();
+        first.Session.Save(new Session(["https://a.example/", "https://b.example/"], 1, []));
+        await first.Writer.FlushAsync();
+        BrowserProfile second = Open();
+        Assert.True(second.IsShared);
+        second.Session.Save(new Session(["https://other.example/"], 0, []));
+        await second.CloseAsync();
+
+        _disk.Locks.Clear();
+        LastSession next = Open().Session;
+        Assert.True(next.HasBrokenOff);
+        Assert.Equal(["https://a.example/", "https://b.example/"], next.Before.Tabs);
+    }
+
+    [Fact]
+    public async Task Windows_that_shuts_down_during_the_end_loses_nothing()
+    {
+        BrowserProfile profile = Open();
+        Fill(profile);
+        using var hold = new ManualResetEventSlim();
+        profile.Writer.Save("slow.json", () => hold.Wait());
+        Task end = profile.CloseAsync();
+        Assert.False(end.IsCompleted);
+        Task.Run(hold.Set).Wait();
+        Assert.True(profile.WriteLast(TimeSpan.FromSeconds(20)));
+
+        Assert.Equal((true, false), (_disk.Files.ContainsKey("cookies.bin"), Open().Session.HasBrokenOff));
+        await end;
     }
 
     [Fact]

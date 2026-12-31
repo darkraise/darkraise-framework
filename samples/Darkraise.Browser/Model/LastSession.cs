@@ -27,6 +27,7 @@ public sealed class LastSession : ProfileStore
 
     private readonly ProfileFile<Session> _file;
     private Session _now;
+    private bool _isOffered;
 
     /// <summary>Reads the tabs.</summary>
     /// <param name="folder">The profile.</param>
@@ -55,13 +56,34 @@ public sealed class LastSession : ProfileStore
     /// </summary>
     public bool HasBrokenOff => Before is { HasEnded: false, Tabs.Count: > 0 };
 
+    /// <summary>
+    /// Gets or sets whether the file belongs to another browser that runs: its tabs are there then, which this one must not replace.
+    /// </summary>
+    internal bool IsOfOther { get; set; }
+
     /// <summary>Has the tabs written soon. The window calls it when a tab came, went, moved or went to another address.</summary>
     /// <param name="session">The tabs; the same ones as last time are not written again.</param>
     public void Save(Session session)
     {
         ArgumentNullException.ThrowIfNull(session);
-        session = Sound(session) with { HasEnded = false };
-        if (session.IsSame(_now))
+        _isOffered = false;
+        Change(Sound(session) with { HasEnded = false });
+    }
+
+    /// <summary>
+    /// Has the tabs written of a browser that ends while the user has not said whether <see cref="Before"/> is to be opened: the next
+    /// start asks again.
+    /// </summary>
+    /// <param name="session">The tabs to offer again, and what was closed since.</param>
+    public void KeepOffered(Session session)
+    {
+        Save(session);
+        _isOffered = true;
+    }
+
+    private void Change(Session session)
+    {
+        if (IsOfOther || session.IsSame(_now))
             return;
         _now = session;
         _file.Change(_ => session);
@@ -70,10 +92,8 @@ public sealed class LastSession : ProfileStore
     /// <summary>Notes that the browser ends as the user wants. The next <see cref="Save"/> takes that back.</summary>
     internal void End()
     {
-        if (_now.HasEnded)
-            return;
-        Session session = _now = _now with { HasEnded = true };
-        _file.Change(_ => session);
+        if (!_isOffered)
+            Change(_now with { HasEnded = true });
     }
 
     /// <summary>Forgets the tabs of the last time, and deletes their file at once.</summary>

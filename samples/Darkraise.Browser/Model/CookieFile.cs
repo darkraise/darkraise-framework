@@ -24,6 +24,8 @@ public interface ISecretBox
 /// </summary>
 public sealed class CookieFile
 {
+    internal const string FileName = "cookies.bin";
+
     private readonly ProfileFile<IReadOnlyList<WebCookie>> _file;
 
     // What the file has of this browser, as far as it knows. Another browser may keep other cookies there.
@@ -41,7 +43,7 @@ public sealed class CookieFile
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(box);
         _file = new(
-            "cookies.bin",
+            FileName,
             folder,
             writer,
             [],
