@@ -216,6 +216,9 @@ internal sealed class InlineContent
         private readonly List<CharFlags> _flags = [];
         private readonly List<float> _advance = [];
         private readonly List<int> _source = [];
+
+        // The text items that hold characters, with the element whose language each one has.
+        private readonly List<(int Item, HtmlElement? Element)> _texts = [];
         private int _at = -1;
         private bool _afterCollapsibleSpace = true;
         private bool _hasFloats;
@@ -367,7 +370,8 @@ internal sealed class InlineContent
             _at = -1;
             _lastItem = _items.Count;
             _items.Add(new(InlineItemKind.Text, box, style, start, _text.Length));
-            Measure(style, element, start, _text.Length);
+            if (_text.Length > start)
+                _texts.Add((_lastItem, element));
         }
 
         private void Append(char c, CharFlags flags)
@@ -392,35 +396,38 @@ internal sealed class InlineContent
             : _text.Length > 1 && _text[^1] == '\u200B' ? _text[^2]
             : _text[^1];
 
-        private void Measure(ComputedStyle style, HtmlElement? element, int start, int end)
+        // Behind the walk, since what is around a text can change how it is set.
+        private void MeasureTexts(string text)
         {
-            if (end == start)
-                return;
-            FontInfo font = context.FontOf(style);
-            for (int from = start; from < end; )
+            foreach ((int index, HtmlElement? element) in _texts)
             {
-                int to = PieceEnd(from, end);
-                Measure(style, element, font, from, to);
-                from = to;
+                InlineItem item = _items[index];
+                FontInfo font = context.FontOf(item.Style);
+                for (int from = item.Start; from < item.End; )
+                {
+                    int to = PieceEnd(text, from, item.End);
+                    Measure(text, item.Style, element, font, from, to);
+                    from = to;
+                }
             }
         }
 
         // The end of the text measured at once: all of it, or in a longer one the last space of a piece, so that the clock is
         // read between two pieces.
-        private int PieceEnd(int from, int end)
+        private static int PieceEnd(string text, int from, int end)
         {
             if (end - from <= MaxRun)
                 return end;
             for (int i = from + MaxRun; i > from + MaxRun / 2; i--)
-                if (_text[i - 1] == ' ')
+                if (text[i - 1] == ' ')
                     return i;
-            return char.IsHighSurrogate(_text[from + MaxRun - 1]) ? from + MaxRun - 1 : from + MaxRun;
+            return char.IsHighSurrogate(text[from + MaxRun - 1]) ? from + MaxRun - 1 : from + MaxRun;
         }
 
-        private void Measure(ComputedStyle style, HtmlElement? element, FontInfo font, int start, int end)
+        private void Measure(string text, ComputedStyle style, HtmlElement? element, FontInfo font, int start, int end)
         {
             context.Step(end - start);
-            string run = _text.ToString(start, end - start);
+            string run = text[start..end];
             float[] carets = new float[run.Length + 1];
             if (SmallCaps.Has(style, out bool all))
                 SmallCaps.Measure(run, all, font.Handle, context.SmallFontOf(style), element, carets, context);
@@ -451,6 +458,7 @@ internal sealed class InlineContent
         internal InlineContent Finish()
         {
             string text = _text.ToString();
+            MeasureTexts(text);
             context.Step(text.Length);
             var breaks = new LineBreakKind[text.Length];
             context.Breaker.FindBreaks(text, breaks);
