@@ -56,10 +56,10 @@
     />
     <EmbeddedResource Include="@(RawPart->'../assets/verification/conformance/raw-vendor-%(Identity)/cases.json')" />
   </ItemGroup>
-  <!-- The tokenizer of InferenceChecks.Tokenization, built in for the same reason. -->
+  <!-- The tokenizer and the model of InferenceChecks, built in for the same reason. -->
   <ItemGroup>
     <EmbeddedResource
-      Include="../assets/verification/conformance/inference/cases/marian/tokenizer/*;../assets/verification/conformance/inference/cases/marian/markers/added_tokens.json"
+      Include="../assets/verification/conformance/inference/cases/marian/tokenizer/*;../assets/verification/conformance/inference/cases/marian/markers/added_tokens.json;../assets/verification/conformance/inference/cases/marian/markers/int8/model.bin"
       LogicalName="marian.%(Filename)%(Extension)"
     />
   </ItemGroup>

@@ -12,9 +12,9 @@ internal static partial class InferenceChecks
 
     private static void Tokenize(CheckContext context)
     {
-        MarianTokenizer tokenizer = MarianTokenizer.Open(ReadTokenizerFile, InferenceLimits.Default);
+        MarianTokenizer tokenizer = MarianTokenizer.Open(ReadMarianFile, InferenceLimits.Default);
         MarianTokenizer english = MarianTokenizer.Open(
-            name => ReadTokenizerFile(name == "source.spm" ? "target.spm" : name),
+            name => ReadMarianFile(name == "source.spm" ? "target.spm" : name),
             InferenceLimits.Default
         );
 
@@ -49,7 +49,7 @@ internal static partial class InferenceChecks
         context.Require(split == "Он видел др. Иванова.|⦃V0⦄ ждёт…|Уже?", $"the sentences are {split}");
     }
 
-    private static byte[]? ReadTokenizerFile(string name)
+    private static byte[]? ReadMarianFile(string name)
     {
         using Stream? stream = typeof(InferenceChecks).Assembly.GetManifestResourceStream("marian." + name);
         if (stream is null)
