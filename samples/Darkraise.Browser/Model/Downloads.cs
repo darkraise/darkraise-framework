@@ -218,8 +218,12 @@ public sealed class Downloads : ProfileStore
             // One that was as good as whole has ended by itself, and the window may not run what was posted any more.
             if (run.Ended.IsCompleted)
                 End(item, run);
-            else if (run.Part is not null)
+            else if (run.Part is { } part)
+            {
+                // The start may not have been told yet, and by the path's name the next start deletes the file.
+                item.Path = WithoutSuffix(part);
                 Keep(item, DownloadState.Running);
+            }
     }
 
     /// <summary>Gets one sentence for the user that says why a file was not saved.</summary>

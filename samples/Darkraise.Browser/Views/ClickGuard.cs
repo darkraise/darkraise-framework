@@ -5,7 +5,7 @@ namespace Darkraise.Browser.Views;
 /// <summary>
 /// Whether a click may agree to something that a page can bring up at any moment. One that comes just as it appears was meant for
 /// what stood there before, and so was a key that is held down: it counts once the thing has stood there unchanged for half a
-/// second and no button and no key that answers has been down since.
+/// second, no button and no key that answers is down, and no click has come for it in that time.
 /// </summary>
 internal sealed class ClickGuard(TimeProvider clock, IBrowserHost host) : IDisposable
 {
@@ -16,8 +16,15 @@ internal sealed class ClickGuard(TimeProvider clock, IBrowserHost host) : IDispo
     private ITimer? _timer;
     private int _round;
 
-    /// <summary>Gets whether a click counts.</summary>
-    public bool IsOpen { get; private set; }
+    private bool _isOpen;
+
+    /// <summary>Gets whether a click that has come counts. One that does not starts the time again: more may follow it.</summary>
+    public bool Takes()
+    {
+        if (!_isOpen && _shown is not null)
+            LookIn(Settled);
+        return _isOpen;
+    }
 
     /// <summary>Says what stands there now; null for nothing. Another thing starts the time again.</summary>
     public void Show(object? shown)
@@ -25,7 +32,7 @@ internal sealed class ClickGuard(TimeProvider clock, IBrowserHost host) : IDispo
         if (Equals(shown, _shown))
             return;
         _shown = shown;
-        IsOpen = false;
+        _isOpen = false;
         _round++;
         if (shown is null)
             Stop();
@@ -57,7 +64,7 @@ internal sealed class ClickGuard(TimeProvider clock, IBrowserHost host) : IDispo
             LookIn(NextLook);
             return;
         }
-        IsOpen = true;
+        _isOpen = true;
         Stop();
     }
 }

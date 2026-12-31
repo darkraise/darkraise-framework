@@ -77,6 +77,8 @@ public sealed class BrowserWindowModelTests
     {
         BrowserTab tab = _window.Open();
         tab.Go("http://router.example/reboot", byPage: true);
+        // Closed before anybody knows where it is.
+        Assert.Equal("", tab.AddressToKeep);
         tab.Fail(new TabFailure("http://router.example/reboot", NetworkFailure.RefusedLocalNetwork));
         _window.Open();
 

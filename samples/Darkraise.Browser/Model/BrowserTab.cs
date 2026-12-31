@@ -70,9 +70,13 @@ public sealed class BrowserTab
 
     /// <summary>
     /// Gets the address to open the tab with again, now or at the next start; empty for none. One that a page led to and that is
-    /// in the local network is none, for opening it would be the user's own wish.
+    /// in the local network is none, for opening it would be the user's own wish; nor is one that a page leads to now, before it
+    /// is known where that is.
     /// </summary>
-    public string AddressToKeep => _place.Failure?.Failure == NetworkFailure.RefusedLocalNetwork ? "" : Address;
+    public string AddressToKeep =>
+        _place.Failure?.Failure == NetworkFailure.RefusedLocalNetwork || _isAskedByPage && _place.State == TabState.Empty
+            ? ""
+            : Address;
 
     /// <summary>
     /// Gets what the address bar shows: the <see cref="Draft"/>, or else <see cref="Address"/> made safe to show, whole.

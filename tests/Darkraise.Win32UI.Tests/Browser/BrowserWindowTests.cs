@@ -437,6 +437,18 @@ public sealed class BrowserWindowTests : IDisposable
     }
 
     [Fact]
+    public void A_page_below_the_start_page_says_nothing_while_the_next_one_loads()
+    {
+        _browser.Go(A);
+        TabPage page = _browser.Active;
+        page.ShowStart();
+        Assert.Null(page.View!.MessageCaption!());
+        page.Go("https://elsewhere.test/");
+        Assert.Equal((TabState.Loading, true), (page.Tab.State, page.Tab.CoversPage));
+        Assert.Null(page.View!.MessageCaption!());
+    }
+
+    [Fact]
     public void A_screen_reader_hears_the_suggestion_chosen_and_the_page_that_speaks()
     {
         _browser.Go(A);

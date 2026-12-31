@@ -34,7 +34,7 @@ internal sealed class MemoryProfile : IProfileFolder, ISecretBox, IWebMark
 
     public void Delete(string name)
     {
-        if (DeleteFailure is { } failure)
+        if (DeleteFailure is { } failure && (Files.ContainsKey(name) || Files.ContainsKey(name + ".bad")))
             throw failure;
         Files.TryRemove(name, out _);
         Files.TryRemove(name + ".bad", out _);

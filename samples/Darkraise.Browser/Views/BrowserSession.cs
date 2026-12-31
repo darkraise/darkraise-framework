@@ -55,6 +55,9 @@ internal sealed class BrowserSession : IDisposable
     /// <summary>Whether the browser ends: its pages are gone, and nothing more is shown.</summary>
     public bool IsDisposed { get; private set; }
 
+    /// <summary>Gets the time by which a click counts (<see cref="ClickGuard"/>).</summary>
+    public TimeProvider Clock { get; init; } = TimeProvider.System;
+
     /// <summary>Makes a web view; a test makes one without Direct2D.</summary>
     public Func<WebView> MakeView { get; init; } = () => new WebView();
 

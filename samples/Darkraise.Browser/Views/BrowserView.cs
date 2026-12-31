@@ -91,7 +91,7 @@ internal sealed class BrowserView : LPC.DockPanel
             _question,
             agrees =>
             {
-                if (!agrees || _questionGuard.IsOpen)
+                if (!agrees || _questionGuard.Takes())
                     session.Active?.Answer(agrees);
             }
         );
@@ -112,7 +112,7 @@ internal sealed class BrowserView : LPC.DockPanel
         Start = new StartPage(session);
         Error = new ErrorView(action =>
         {
-            if (action != ErrorAction.OpenAnyway || _errorGuard.IsOpen)
+            if (action != ErrorAction.OpenAnyway || _errorGuard.Takes())
                 session.Active?.Act(action);
         });
         var files = new ToolButton(IconKind.EllipsisVertical, "Import and export");

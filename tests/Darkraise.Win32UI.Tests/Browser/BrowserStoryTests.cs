@@ -270,16 +270,20 @@ public sealed class BrowserStoryTests : IDisposable
         var anyway = (Button)browser.View.Error.Buttons[1];
 
         // A click that was meant for what stood there before, and one while a key is held, open nothing.
-        anyway.PerformClick();
-        browser.Wait(499);
-        anyway.PerformClick();
+        // Each click starts the time again.
+        for (int i = 0; i < 3; i++)
+        {
+            anyway.PerformClick();
+            browser.Wait(499);
+        }
         browser.Host.IsInputDown = true;
         browser.Wait(1);
-        anyway.PerformClick();
         browser.Settle();
         Assert.DoesNotContain(sites.Asked, ask => ask.Host == "router.example");
+        browser.Wait(1000);
+        anyway.PerformClick();
         browser.Host.IsInputDown = false;
-        browser.Wait(100);
+        browser.Wait();
         anyway.PerformClick();
         browser.Until(() => browser.Active.Title == "Router");
     }
@@ -306,12 +310,18 @@ public sealed class BrowserStoryTests : IDisposable
 
         // It is for that site alone, and not for the one that has taken its place.
         Visit(browser, "http://other.example/", "Other");
+        browser.Wait();
         allow.PerformClick();
         browser.Settle();
         Visit(browser, "http://wiki.example/", "Wiki");
         browser.Until(() => browser.View.Address.Issues.Visible);
         Assert.DoesNotContain(sites.Asked, ask => ask.Host == "camera.example");
         allow = Assert.Single(All(browser.Active.Issues!).OfType<Button>(), button => button.Text == "Allow for wiki.example");
+        // Its row can have come below the pointer just now.
+        allow.PerformClick();
+        browser.Settle();
+        Assert.DoesNotContain(sites.Asked, ask => ask.Host == "camera.example");
+        browser.Wait();
         allow.PerformClick();
         browser.Until(() => sites.Asked.Any(ask => ask.Host == "camera.example"));
     }

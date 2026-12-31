@@ -114,6 +114,12 @@ public sealed class BrowserProfile
         await Task.WhenAll(tasks).ConfigureAwait(true);
         // One that could not be deleted is emptied with this.
         await Writer.FlushAsync().ConfigureAwait(true);
+        // What was emptied and not deleted may have a copy beside it that tells the same.
+        foreach (string copy in (string[])[.. files.SelectMany(name => (string[])[name + ".bad", name + ".tmp"])])
+        {
+            await Writer.DeleteAsync(copy).ConfigureAwait(true);
+            files.Add(copy);
+        }
         return !files.Exists(Writer.HasFailed);
     }
 

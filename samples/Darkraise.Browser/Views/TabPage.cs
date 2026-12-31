@@ -25,6 +25,7 @@ internal sealed class TabPage : IDisposable
 
     private readonly BrowserSession _session;
     private readonly Queue<PageQuestion> _questions = [];
+    private WebOrigin? _covered;
     private InnerPage _inner;
     private Visit? _visit;
     private bool _isLoadingByItself;
@@ -184,6 +185,7 @@ internal sealed class TabPage : IDisposable
         View?.StopLoading();
         LeaveInner();
         RefuseQuestions();
+        _covered = View?.Address is { } address ? WebOrigin.Of(address) : null;
         Tab.ShowStart();
     }
 
@@ -296,9 +298,12 @@ internal sealed class TabPage : IDisposable
         if (view.Address is not { } address || WebOrigin.Of(address) is not { IsOpaque: false } origin)
             return null;
         var button = new Button { Text = $"Allow for {DisplayText.Site(address)}", Variant = ButtonVariant.Outline };
+        // The page brings the rows, and each new one makes them all anew, perhaps below the pointer.
+        var guard = new ClickGuard(_session.Clock, _session.Host);
+        guard.Show(button);
         button.Click += () =>
         {
-            if (Tab.State != TabState.Loaded || !WebOrigin.Of(view.Address ?? "").Equals(origin))
+            if (!guard.Takes() || Tab.State != TabState.Loaded || !WebOrigin.Of(view.Address ?? "").Equals(origin))
                 return;
             _session.AllowLocalNetwork(origin);
             Reload();
@@ -306,8 +311,15 @@ internal sealed class TabPage : IDisposable
         return button;
     }
 
-    // A page may speak before it is shown, while it loads.
-    private bool IsSeen => _session.Active == this && Inner == InnerPage.None && !IsOfPageBelow;
+    // A page may speak before it is shown, while it loads. The one below the start page is still there then, and says nothing.
+    private bool IsSeen =>
+        _session.Active == this
+        && Inner == InnerPage.None
+        && !IsOfPageBelow
+        && !(Tab.CoversPage && View?.Address is { } address && _covered is { } covered && IsOf(address, covered));
+
+    private static bool IsOf(string address, WebOrigin origin) =>
+        WebOrigin.Of(address) is var its && (its.IsOpaque ? origin.IsOpaque : its.Equals(origin));
 
     // The page below the start page runs on. Whatever it does, the tab stays with the user.
     private bool IsOfPageBelow => Tab.CoversPage && Tab.State != TabState.Loading;

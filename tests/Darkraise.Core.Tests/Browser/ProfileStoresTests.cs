@@ -351,6 +351,19 @@ public sealed class ProfileStoresTests
     }
 
     [Fact]
+    public async Task Clearing_leaves_no_copy_of_a_file_that_is_only_emptied()
+    {
+        BrowserProfile profile = Open();
+        foreach (string copy in (string[])["settings.json.bad", "downloads.json.bad", "downloads.json.tmp"])
+            _disk.Files[copy] = [1];
+
+        Assert.True(await profile.ClearAsync(BrowsingData.Downloads));
+        Assert.Equal(["settings.json.bad"], _disk.Files.Keys);
+        Assert.True(await profile.ClearAsync(BrowsingData.History));
+        Assert.DoesNotContain("settings.json.bad", _disk.Files.Keys);
+    }
+
+    [Fact]
     public async Task Tabs_that_the_user_has_not_answered_for_are_offered_again()
     {
         BrowserProfile profile = Open();

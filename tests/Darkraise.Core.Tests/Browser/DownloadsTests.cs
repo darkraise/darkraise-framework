@@ -405,11 +405,38 @@ public sealed class DownloadsTests : IDisposable
         Assert.Equal("", _folder.Names);
     }
 
+    [Fact]
+    public async Task What_the_end_left_is_known_by_the_name_that_it_has()
+    {
+        File.WriteAllText(_folder["a.txt.part"], "another program's");
+        Downloads downloads = Open();
+        using var gone = new ManualResetEventSlim();
+        using var body = new Stuck(gone);
+        downloads.Start(new NetworkResponse("https://a.example/", 200, body), _folder.Path, "a.txt");
+        Assert.True(SpinWait.SpinUntil(() => File.Exists(_folder["a (1).txt.part"]) && body.IsRead, 30_000));
+        // What the download posts is never run.
+        Task end = downloads.StopAsync(TimeSpan.FromSeconds(5));
+        _clock.Advance(TimeSpan.FromSeconds(5));
+        await end.WaitAsync(TimeSpan.FromSeconds(20));
+        await _writer.FlushAsync();
+        byte[] left = _disk.Files["downloads.json"];
+        gone.Set();
+        Assert.True(SpinWait.SpinUntil(() => _folder.Names == "a.txt.part", 30_000));
+
+        _disk.Files["downloads.json"] = left;
+        File.WriteAllText(_folder["a (1).txt.part"], "half");
+        Open();
+        Assert.Equal("a.txt.part", _folder.Names);
+    }
+
     // It looks at no token and does not mind to be disposed, as a write to a server that is away.
     private sealed class Stuck(ManualResetEventSlim until) : MemoryStream
     {
+        public volatile bool IsRead;
+
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
+            IsRead = true;
             await Task.Run(until.Wait, CancellationToken.None);
             return 0;
         }
