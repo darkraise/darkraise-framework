@@ -53,7 +53,7 @@ public sealed partial class WebPage
     private bool IsOutOfReach(HtmlElement element)
     {
         HtmlElement? modal = Modal;
-        for (HtmlElement? e = element; e is not null; e = e.ParentElement)
+        for (HtmlElement? e = element; e is not null; e = FlatTree.Parent(e))
         {
             if (e.HasAttribute("inert"))
                 return true;
@@ -67,7 +67,7 @@ public sealed partial class WebPage
     {
         if (_popovers.Count > 0)
         {
-            HidePopoversOver(page, NearestPopover(dialog.ParentElement), onlyHints: false, focusBack: false);
+            HidePopoversOver(page, NearestPopover(FlatTree.Parent(dialog)), onlyHints: false, focusBack: false);
             if (!IsLive(page) || dialog.HasAttribute("open"))
                 return;
         }
@@ -81,8 +81,8 @@ public sealed partial class WebPage
     private void FocusInto(HtmlElement dialog)
     {
         HtmlElement? first =
-            dialog.DescendantElements().FirstOrDefault(e => e.HasAttribute("autofocus") && IsFocusable(e))
-            ?? dialog.DescendantElements().FirstOrDefault(IsFocusable);
+            FlatTree.Descendants(dialog).OfType<HtmlElement>().FirstOrDefault(e => e.HasAttribute("autofocus") && IsFocusable(e))
+            ?? FlatTree.Descendants(dialog).OfType<HtmlElement>().FirstOrDefault(IsFocusable);
         Focus(first ?? dialog, ShowsFocus, byKey: false);
     }
 
@@ -130,7 +130,7 @@ public sealed partial class WebPage
 
     private static HtmlElement? DialogAround(HtmlElement element)
     {
-        for (HtmlElement? e = element; e is not null; e = e.ParentElement)
+        for (HtmlElement? e = element; e is not null; e = FlatTree.Parent(e))
             if (e.LocalName == "dialog" && e.HasAttribute("open"))
                 return e;
         return null;

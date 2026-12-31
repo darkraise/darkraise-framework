@@ -184,11 +184,7 @@ internal sealed partial class DomBindings
                 return entries;
             var data = new DomFormData(_formDataPrototype);
             Offer(form, data, entries);
-            return data.Entries.ConvertAll(static entry =>
-                entry.Value.ObjectOrNull is DomFile file
-                    ? new FormEntry(entry.Name, file.Name, new FormFile(file.Type, file.Bytes))
-                    : new FormEntry(entry.Name, entry.Value.AsString())
-            );
+            return EntriesOf(data);
         }
         finally
         {

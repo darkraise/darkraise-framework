@@ -29,6 +29,7 @@ internal sealed class FrameDocuments
             {
                 BrowserLineBreaks = options.BrowserLineBreaks,
                 RunsScripts = options.RunsScripts,
+                AllowsShadowTrees = options.AllowsShadowTrees,
                 MaxNodes = (int)nodes,
                 MaxInputLength = (int)characters,
             };

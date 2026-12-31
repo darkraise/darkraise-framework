@@ -110,9 +110,17 @@ internal sealed partial class DomBindings
             static (realm, self, _) =>
                 This(self).Node is HtmlDocument ? JsValue.Null : Of(realm).Wrap(This(self).Node.OwnerDocument)
         );
-        Getter(p, "isConnected", static (_, self, _) => RootOf(This(self).Node) is HtmlDocument);
+        Getter(p, "isConnected", static (_, self, _) => ComposedRootOf(This(self).Node) is HtmlDocument);
         Method(p, "hasChildNodes", 0, static (_, self, _) => This(self).Node.FirstChild is not null);
-        Method(p, "getRootNode", 0, static (realm, self, _) => Of(realm).Wrap(RootOf(This(self).Node)));
+        Method(
+            p,
+            "getRootNode",
+            0,
+            static (realm, self, arguments) =>
+                Argument(arguments, 0).ObjectOrNull is { } options && Operations.ToBoolean(options.Get("composed"))
+                    ? Of(realm).Wrap(ComposedRootOf(This(self).Node))
+                    : Of(realm).Wrap(RootOf(This(self).Node))
+        );
         Method(
             p,
             "contains",
@@ -199,6 +207,8 @@ internal sealed partial class DomBindings
                 HtmlNode node = This(self).Node;
                 if (node is HtmlDocument)
                     throw Of(realm).Error("NotSupportedError", "cloneNode", "Node", "Documents cannot be cloned.");
+                if (node is HtmlShadowRoot)
+                    throw Of(realm).Error("NotSupportedError", "cloneNode", "Node", "ShadowRoot nodes are not clonable.");
                 return Of(realm)
                     .Copy(node, Operations.ToBoolean(Argument(arguments, 0)), node.OwnerDocument ?? Of(realm).Document);
             }
@@ -240,6 +250,8 @@ internal sealed partial class DomBindings
         clone.SetOwnerDocument(owner);
         CopyFields(node, clone);
         CopyUnstarted(node, clone);
+        if (owner.Inert is null)
+            UpgradeIn(clone);
         DetailsMade(clone);
         if (clone is HtmlElement { LocalName: "details" } details)
             DetailsChanged(details, wasOpen: false);
@@ -632,7 +644,7 @@ internal sealed partial class DomBindings
     {
         if (parent is not (HtmlDocument or HtmlDocumentFragment or HtmlElement))
             throw Error("HierarchyRequestError", method, type, "This node type does not support this method.");
-        for (HtmlNode? n = parent; n is not null; n = n.ParentNode)
+        for (HtmlNode? n = parent; n is not null; n = FlatTree.ComposedParent(n))
         {
             Heap.Step();
             if (ReferenceEquals(n, node))
@@ -885,6 +897,7 @@ internal sealed partial class DomBindings
         return new SelectorContext
         {
             Scope = root as HtmlElement,
+            ShadowHost = (RootOf(root) as HtmlShadowRoot)?.Host,
             Hovered = page.Hovered,
             Active = page.Active,
             HoveredControls = page.HoveredControls,

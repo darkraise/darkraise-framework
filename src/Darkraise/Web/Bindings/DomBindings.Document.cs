@@ -73,16 +73,12 @@ internal sealed partial class DomBindings
             {
                 HtmlDocument document = DocumentThis(self);
                 DomBindings dom = Of(realm);
-                return dom.Wrap(
-                    (document.Inert is null ? dom.Page.FocusedElement : null) ?? BodyOf(document) ?? document.DocumentElement
-                );
+                return document.Inert is null && dom.Page.FocusedElement is { } focused
+                    ? dom.Wrap(Retarget(focused, document))
+                    : dom.Wrap(BodyOf(document) ?? document.DocumentElement);
             }
         );
-        Getter(
-            p,
-            "currentScript",
-            static (realm, self, _) => IsInert(self) ? JsValue.Null : Of(realm).Wrap(Of(realm).CurrentScript)
-        );
+        Getter(p, "currentScript", static (realm, self, _) => IsInert(self) ? JsValue.Null : CurrentIn(Of(realm)));
         Getter(p, "defaultView", static (realm, self, _) => IsInert(self) ? JsValue.Null : realm.GlobalObject.AsValue());
         Getter(p, "URL", static (realm, self, _) => DocumentThis(self).Inert?.Address ?? Of(realm).Href());
         Getter(p, "documentURI", static (realm, self, _) => DocumentThis(self).Inert?.Address ?? Of(realm).Href());
@@ -150,6 +146,21 @@ internal sealed partial class DomBindings
             }
         );
         Method(
+            FragmentPrototype,
+            "getElementById",
+            1,
+            static (realm, self, arguments) =>
+            {
+                if ((self.ObjectOrNull as DomNode)?.Node is not HtmlDocumentFragment fragment)
+                    throw JsException.Type("Illegal invocation");
+                RequireArguments(arguments, 1, "getElementById", "DocumentFragment");
+                string id = Text(realm, arguments[0]);
+                return id.Length == 0
+                    ? JsValue.Null
+                    : Of(realm).Wrap(Elements(fragment).FirstOrDefault(element => element.GetAttributeValue("id") == id));
+            }
+        );
+        Method(
             p,
             "createElement",
             1,
@@ -166,12 +177,9 @@ internal sealed partial class DomBindings
                             "Document",
                             $"The tag name provided ('{name}') is not a valid name."
                         );
-                return Of(realm)
-                    .Made(
-                        document.Inert is { IsHtml: false } kind
-                            ? NamedElement(document, isHtml: kind.ContentType == "application/xhtml+xml", name)
-                            : document.CreateElement(AsciiLower(name))
-                    );
+                return document.Inert is { IsHtml: false } kind
+                    ? Of(realm).Made(NamedElement(document, isHtml: kind.ContentType == "application/xhtml+xml", name))
+                    : Of(realm).NewElement(document, AsciiLower(name), Argument(arguments, 1));
             }
         );
         Method(
@@ -185,7 +193,9 @@ internal sealed partial class DomBindings
                 string? space = NamespaceArgument(realm, arguments[0]);
                 string name = Text(realm, arguments[1]);
                 Of(realm).QualifiedName(space, name, "createElementNS", "Document");
-                return Of(realm).Made(ElementIn(document, space, name));
+                return space == HtmlNamespace
+                    ? Of(realm).NewElement(document, name[(name.IndexOf(':') + 1)..], Argument(arguments, 2))
+                    : Of(realm).Made(ElementIn(document, space, name));
             }
         );
         Method(
@@ -296,13 +306,17 @@ internal sealed partial class DomBindings
                             "The node provided is of type '#document', which may not be adopted."
                         );
                 node.ParentNode?.RemoveChild(node);
-                Adopt(node, document);
+                Of(realm).Adopt(node, document);
                 return arguments[0];
             }
         );
         // The host does not say whether its window is in front: the page is taken to be, as visibilityState has it.
         Method(p, "hasFocus", 0, static (_, self, _) => !IsInert(self));
     }
+
+    // A script in a shadow tree is not told: its tree may be closed.
+    private static JsValue CurrentIn(DomBindings dom) =>
+        dom.CurrentScript is { } script && IsInDocument(script) ? dom.Wrap(script) : JsValue.Null;
 
     // A live list of the document, the same object each time.
     private void DocumentList(string name, Func<HtmlElement, bool> belongs, Func<DomBindings, long> version) =>

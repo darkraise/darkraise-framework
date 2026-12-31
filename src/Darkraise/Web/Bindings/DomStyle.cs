@@ -23,6 +23,9 @@ internal abstract class DomStyleObject(JsObject prototype, DomBindings dom) : Js
 
     protected DomBindings Dom => dom;
 
+    // The rule whose declarations these are, for a script.
+    public virtual JsValue ParentRule => JsValue.Null;
+
     public abstract int Length { get; }
 
     public abstract string ItemAt(int index);
@@ -134,8 +137,8 @@ internal abstract class DomStyleObject(JsObject prototype, DomBindings dom) : Js
     public override bool Delete(in PropertyKey key) => !key.IsSymbol && Names.ContainsKey(key.Name) ? false : base.Delete(key);
 }
 
-/// <summary>An element's inline style: its <c>style</c> attribute's declarations, which every change writes back.</summary>
-internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement element) : DomStyleObject(prototype, dom)
+/// <summary>The declarations of an element's <c>style</c> attribute or of a rule, which every change writes back.</summary>
+internal sealed class DomStyle(JsObject prototype, DomBindings dom, StyleHome home) : DomStyleObject(prototype, dom)
 {
     // One declaration: a longhand, a custom property or one read without effect. Shared is the text, with var(), of the
     // shorthand that set a longhand whose own value is not known.
@@ -193,7 +196,7 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement 
     {
         get
         {
-            string text = element.GetAttributeValue("style") ?? "";
+            string text = home.Text;
             if (ReferenceEquals(text, _text))
                 return _entries;
             DomBindings.ChargeCss(text);
@@ -204,17 +207,25 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement 
     }
 
     // A later declaration of a property takes the place at the end; an important one is only replaced by another.
-    private static List<Entry> Parse(string text)
+    private static List<Entry> Parse(string text) => Parse(CssParser.ParseDeclarationList(text, CssLimits.Default, default));
+
+    private static List<Entry> Parse(IReadOnlyList<CssDeclaration> declarations)
     {
         var last = new Dictionary<string, (Entry Entry, int Order)>(StringComparer.Ordinal);
         int order = 0;
-        foreach (CssDeclaration declaration in CssParser.ParseDeclarationList(text, CssLimits.Default, default))
+        foreach (CssDeclaration declaration in declarations)
         foreach (Entry entry in Read(declaration.Name, declaration.Value, declaration.Important))
             if (entry.Important || !last.TryGetValue(entry.Name, out var earlier) || !earlier.Entry.Important)
                 last[entry.Name] = (entry, order++);
         Heap.Step(order);
-        return [.. last.Values.OrderBy(item => item.Order).Select(item => item.Entry)];
+        // The important ones stand behind the others.
+        return [.. last.Values.OrderBy(item => item.Entry.Important).ThenBy(item => item.Order).Select(item => item.Entry)];
     }
+
+    // Declarations as Chrome writes them.
+    internal static string TextOf(IReadOnlyList<CssDeclaration> declarations) => CssTextOf(Parse(declarations));
+
+    public override JsValue ParentRule => home.Rule;
 
     public override int Length => Entries.Count;
 
@@ -333,7 +344,7 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement 
     {
         _entries = entries;
         _text = CssTextOf(entries);
-        DomBindings.SetAttribute(element, "style", _text);
+        home.Write(_text);
     }
 
     // CSSOM §6.6.1: longhands are written as a shorthand that holds them all.
@@ -467,7 +478,7 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement 
         base.Trace(tracer);
         foreach (Entry entry in _entries)
             tracer.Add(2 * Heap.ObjectBytes + Heap.StringBytes(entry.Length + (entry.Shared?.Text.Length ?? 0)));
-        DomBindings.TraceTree(tracer, element);
+        home.Trace(tracer);
     }
 }
 

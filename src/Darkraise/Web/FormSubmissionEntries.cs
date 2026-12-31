@@ -55,6 +55,18 @@ internal static class FormSubmissionEntries
         {
             bool submits = ReferenceEquals(control, submitter);
             string name = control.GetAttributeValue("name") ?? "";
+            if (control.IsFormAssociated)
+            {
+                foreach (FormEntry entry in DomBindings.FormValueOf(control))
+                {
+                    Heap.Step();
+                    if (entry.Name.Length > 0)
+                        entries.Add(entry);
+                    else if (name.Length > 0)
+                        entries.Add(entry with { Name = name });
+                }
+                return;
+            }
             if (submits && FormControls.IsImageButton(control))
             {
                 string prefix = name.Length == 0 ? "" : name + ".";

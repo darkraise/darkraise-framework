@@ -233,6 +233,28 @@ internal sealed class EventInterface
     }
 }
 
+/// <summary>
+/// A node an event passes, with the target and the related element that its tree may know of: a shadow tree's own are its host's to
+/// what is outside (DOM §2.9).
+/// </summary>
+/// <param name="Node">The node.</param>
+/// <param name="Target">The target as the node's tree sees it.</param>
+/// <param name="Related">The related element as the node's tree sees it.</param>
+/// <param name="InShadowTree">Whether the node is in a shadow tree.</param>
+/// <param name="IsSlotOfClosed">Whether it is a slot of a closed tree that shows the node before it.</param>
+internal readonly record struct EventStep(
+    HtmlNode Node,
+    HtmlNode Target,
+    HtmlNode? Related,
+    bool InShadowTree,
+    bool IsSlotOfClosed
+)
+{
+    public bool IsAtTarget => ReferenceEquals(Node, Target);
+
+    public bool IsClosedRoot => Node is HtmlShadowRoot { IsOpen: false };
+}
+
 /// <summary>An event as scripts see it, and where its dispatch stands (DOM §2.2).</summary>
 internal sealed class DomEvent : JsObject
 {
@@ -276,8 +298,16 @@ internal sealed class DomEvent : JsObject
     // 0 for none, 1 capturing, 2 at the target, 3 bubbling.
     public int Phase { get; set; }
 
-    // The nodes from the target up to the root while it is dispatched, and whether the window follows them.
-    public IReadOnlyList<HtmlNode> Path { get; set; } = [];
+    // The nodes it passes from the target up to the root while it is dispatched, and whether the window follows them.
+    public IReadOnlyList<EventStep> Path { get; set; } = [];
+
+    // The member that names a second element, which each tree learns of as the target: where it stands among the values, or -1.
+    public int RelatedAt =>
+        Kind.Is(EventInterface.Mouse) ? EventInterface.Mouse.IndexOf("relatedTarget")
+        : Kind.Is(EventInterface.Focus) ? EventInterface.Focus.IndexOf("relatedTarget")
+        : Kind.Is(EventInterface.Toggle) ? EventInterface.Toggle.IndexOf("source")
+        : Kind.Is(EventInterface.Command) ? EventInterface.Command.IndexOf("source")
+        : -1;
 
     public bool ReachesWindow { get; set; }
 
@@ -316,7 +346,7 @@ internal sealed class DomEvent : JsObject
         tracer.Visit(CurrentTarget);
         foreach (ref readonly JsValue value in Values.AsSpan())
             tracer.Visit(value);
-        foreach (HtmlNode node in Path)
-            DomBindings.TraceTree(tracer, node);
+        foreach (EventStep step in Path)
+            DomBindings.TraceTree(tracer, step.Node);
     }
 }

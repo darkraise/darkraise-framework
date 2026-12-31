@@ -96,13 +96,6 @@ internal sealed partial class DomBindings
             static (_, self, _) => TextContent(ElementThis(self)),
             static (realm, self, arguments) => SetTextContent(realm, self, arguments)
         );
-        // No element here has a shadow tree; libraries ask whether a node is the root of one.
-        Interface(
-            "ShadowRoot",
-            new JsObject(FragmentPrototype),
-            (JsObject)FragmentPrototype.Get("constructor").ObjectOrNull!,
-            null
-        );
     }
 
     private void AddShapeInterfaces()

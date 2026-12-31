@@ -173,7 +173,12 @@ internal static class WebDocumentReader
         HtmlDocument Around(string page) =>
             HtmlDocument.Parse(
                 page,
-                new HtmlParserOptions { BrowserLineBreaks = options.BrowserLineBreaks, RunsScripts = options.RunsScripts }
+                new HtmlParserOptions
+                {
+                    BrowserLineBreaks = options.BrowserLineBreaks,
+                    RunsScripts = options.RunsScripts,
+                    AllowsShadowTrees = true,
+                }
             );
         switch (kind)
         {

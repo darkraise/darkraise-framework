@@ -179,6 +179,7 @@ internal sealed partial class DomBindings
         );
         p.Add(Realm.SymbolIterator, Realm.ArrayValues, PropertyFlags.Hidden);
         Getter(p, "length", static (_, self, _) => StyleThis(self).Length);
+        Getter(p, "parentRule", static (_, self, _) => StyleThis(self).ParentRule);
         Method(p, "item", 1, static (realm, self, arguments) => StyleThis(self).ItemAt(Position(realm, arguments, 0)));
         Method(
             p,
@@ -241,7 +242,8 @@ internal sealed partial class DomBindings
     private static string CssName(string name) =>
         name.StartsWith("--", StringComparison.Ordinal) ? name : name.ToLowerInvariant();
 
-    private DomStyle StyleOf(DomNode wrapper) => wrapper.Style ??= new DomStyle(_stylePrototype, this, (HtmlElement)wrapper.Node);
+    private DomStyle StyleOf(DomNode wrapper) =>
+        wrapper.Style ??= new DomStyle(_stylePrototype, this, new AttributeHome((HtmlElement)wrapper.Node));
 
     private static DomStyleObject StyleThis(JsValue self) =>
         self.ObjectOrNull as DomStyleObject ?? throw JsException.Type("Illegal invocation");
@@ -393,7 +395,7 @@ internal sealed partial class DomBindings
                 DomBindings dom = Of(realm);
                 if (!Text(realm, arguments[0]).Equals("copy", StringComparison.OrdinalIgnoreCase) || !dom.Page.HasActivation)
                     return false;
-                string text = dom.Page.SelectedText;
+                string text = dom.Page.SelectedText();
                 Heap.Allocate(Heap.StringBytes(text.Length));
                 return text.Length > 0 && dom.Page.CopyText(text);
             }

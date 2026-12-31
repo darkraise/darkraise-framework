@@ -9,11 +9,12 @@ namespace Darkraise.Web.Bindings;
 // is a step of the task, and the text counts against its memory as it grows.
 internal static class DomMarkup
 {
-    internal static string Inner(HtmlNode node) => Write(node, own: false);
+    // With the shadow trees that are asked for, each as the template that makes it again.
+    internal static string Inner(HtmlNode node, Predicate<HtmlShadowRoot>? withTree = null) => Write(node, own: false, withTree);
 
     internal static string Outer(HtmlNode node) => Write(node, own: true);
 
-    private static string Write(HtmlNode root, bool own)
+    private static string Write(HtmlNode root, bool own, Predicate<HtmlShadowRoot>? withTree = null)
     {
         var text = new Builder();
         if (own)
@@ -24,13 +25,19 @@ internal static class DomMarkup
         }
         // Walked by hand, not by recursion: a script can nest nodes to any depth.
         var parents = new Stack<HtmlNode>();
-        HtmlNode? next = FirstChild(root);
+        HtmlNode? next = OpenTree(root) ?? FirstChild(root);
         while (true)
         {
             if (next is null)
             {
                 if (!parents.TryPop(out HtmlNode? parent))
                     break;
+                if (parent is HtmlShadowRoot tree)
+                {
+                    text.Append("</template>");
+                    next = FirstChild(tree.Host);
+                    continue;
+                }
                 Close(text, parent);
                 next = parent.NextSibling;
                 continue;
@@ -40,7 +47,7 @@ internal static class DomMarkup
             if (next is HtmlElement element && !IsVoid(element))
             {
                 parents.Push(next);
-                next = FirstChild(next);
+                next = OpenTree(next) ?? FirstChild(next);
             }
             else
                 next = next.NextSibling;
@@ -48,6 +55,31 @@ internal static class DomMarkup
         if (own)
             Close(text, root);
         return text.ToString();
+
+        HtmlNode? OpenTree(HtmlNode node)
+        {
+            if (withTree is null || node is not HtmlElement { ShadowRoot: { } tree } || !withTree(tree))
+                return null;
+            text.Append("<template shadowrootmode=\"").Append(tree.IsOpen ? "open" : "closed").Append("\"");
+            foreach (
+                (bool has, string name) in new[]
+                {
+                    (tree.DelegatesFocus, "delegatesfocus"),
+                    (tree.IsSerializable, "serializable"),
+                    (tree.IsClonable, "clonable"),
+                }
+            )
+                if (has)
+                    text.Append(" shadowroot").Append(name).Append("=\"\"");
+            text.Append(">");
+            if (tree.FirstChild is null)
+            {
+                text.Append("</template>");
+                return null;
+            }
+            parents.Push(tree);
+            return tree.FirstChild;
+        }
     }
 
     private static HtmlNode? FirstChild(HtmlNode node) =>
@@ -59,6 +91,12 @@ internal static class DomMarkup
         {
             case HtmlElement element:
                 text.Append("<").Append(NameOf(element));
+                if (element.RuntimeData is DomNode { Is: { } made } && !element.HasAttribute("is"))
+                {
+                    text.Append(" is=\"");
+                    Escape(text, made, quotes: true);
+                    text.Append("\"");
+                }
                 foreach (HtmlAttribute attribute in element.Attributes)
                 {
                     text.Append(" ").Append(NameOf(element, attribute)).Append("=\"");

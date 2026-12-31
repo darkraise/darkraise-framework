@@ -548,23 +548,39 @@ Members for fields and lists:
 - A live list is collected again only after a change it can see (`DomBindings.Lookup.cs`: nodes, elements, names, the
   classes asked for), so a loop that writes styles or text to its elements costs a step each; ids have an index.
 
+Custom elements, shadow trees and sheets:
+
+- `customElements` defines elements of their own name and, with `is`, built-in ones (`DomBindings.CustomElements.cs`). What
+  happens to such an element waits in a queue, which the call that caused it empties before it returns, else a microtask.
+  A constructor that throws leaves an undefined element. `attachInternals` gives the shadow root, states and the form's
+  part: value, validity, labels.
+- `attachShadow` and, in a document's own markup or `setHTMLUnsafe`, `<template shadowrootmode>` give an element a shadow
+  tree (`HtmlShadowRoot`), whose slots show the host's children (`DomBindings.Shadow.cs`). `FlatTree` is the tree as it is
+  styled, laid out, hit, focused and selected; `IsInPage` counts shadow trees, `IsInDocument` does not. An event goes
+  through slots and hosts, and each listener sees the target its own tree knows. Nothing tells a closed tree: not
+  `shadowRoot`, `composedPath`, `elementFromPoint`, `activeElement`, `getHTML`, nor the text and the ends of the selection.
+- `sheet`, `document.styleSheets`, the `CSSStyleSheet` constructor and `adoptedStyleSheets` give the cascade's own rules
+  (`DomBindings.Sheets.cs`). A rule is never changed: another one takes its place, up to the sheet. `insertRule` behind the
+  last rule adds that one to the cascade; every other change reads the rules of its tree again. A sheet of another
+  origin that was not asked for with CORS keeps its rules to itself (`SecurityError`). An imported sheet has no object.
+
 Left out, so undefined for a script, which can only test for them (a call or `new` throws):
 
-- of the window: `PerformanceObserver`, `customElements`, `CSSStyleSheet`, `Path2D`, `DOMMatrix`, `Audio`, `AudioContext`,
+- of the window: `PerformanceObserver`, `Path2D`, `DOMMatrix`, `Audio`, `AudioContext`,
   `speechSynthesis`, `Notification`, `indexedDB`, `BroadcastChannel`, `Worker`,
   `visualViewport`, `crypto.subtle`, `close`, `WebSocket`, `EventSource`, and without a network `fetch`,
   `Request`, `Response`, `Headers`, `XMLHttpRequest` and `navigator.sendBeacon`;
-- of the document: `styleSheets`, `fonts`, `caretPositionFromPoint`,
+- of the document: `fonts`, `caretPositionFromPoint`,
   `fullscreenElement`, `startViewTransition`, `lastModified`, `dir`, `designMode`;
-- of elements: `getElementsByTagNameNS`, `attachShadow`, `animate`,
+- of elements: `getElementsByTagNameNS`, `animate`,
   `getAnimations`, `requestFullscreen`, `contentEditable`, `draggable`, `role` and the `aria` properties
   (their attributes can be set), `setRangeText`, `valueAsDate`, `files`, `list`, `getContext` of a `canvas`, `play` of a video, `currentSrc`, `srcset` and `sizes` without a network and
-  `decode` of an image, `sheet` of a `style`;
+  `decode` of an image;
 - of the selection and of ranges: `modify`, `containsNode`, `deleteFromDocument`, `getClientRects`, `comparePoint`,
   `compareBoundaryPoints`, `isPointInRange`, `intersectsNode` and everything that changes the document (`deleteContents`,
   `extractContents`, `cloneContents`, `insertNode`, `surroundContents`, `createContextualFragment`);
 - of an SVG element the objects of its geometry (`createSVGPoint`, `getTotalLength`, `width.baseVal`); its `className` is a text.
-  `HTMLUnknownElement` is left out, and `ShadowRoot` is there only to be asked for with `instanceof`.
+  `HTMLUnknownElement` is left out.
 
 `history` is the page's (Navigation, History) and, without a network, shows a script the entries of its document alone:
 `pushState` and `replaceState` give the address another

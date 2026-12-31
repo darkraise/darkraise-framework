@@ -46,7 +46,7 @@ internal static class TextPlaces
     internal static Matrix3x2 MatrixOf(DocumentLayout layout, HtmlElement element)
     {
         Matrix3x2 matrix = Matrix3x2.Identity;
-        for (HtmlElement? e = element; e is not null; e = e.ParentElement)
+        for (HtmlElement? e = element; e is not null; e = FlatTree.Parent(e))
         {
             if (layout.BoxOf(e) is { IsTransformed: true } box)
                 matrix *= MatrixOf(box);
@@ -77,7 +77,7 @@ internal static class TextPlaces
     // The box to look in: an inline box's lines are those of the block that holds it.
     private static (LayoutBox Box, Vector2 Point)? Start(DocumentLayout layout, HtmlElement hit, float x, float y)
     {
-        for (HtmlElement? e = hit; e is not null; e = e.ParentElement)
+        for (HtmlElement? e = hit; e is not null; e = FlatTree.Parent(e))
             if (layout.BoxOf(e) is { Kind: BoxKind.Block or BoxKind.Atomic } box)
                 return (box, ToLocal(layout, e, x, y));
         return null;
@@ -102,7 +102,7 @@ internal static class TextPlaces
                 foreach (LineFragment fragment in lines[i].Fragments)
                     if (
                         fragment is { Kind: LineFragmentKind.Text, Box.Node: HtmlTextNode node }
-                        && ReferenceEquals(node.ParentNode, hit)
+                        && ReferenceEquals(FlatTree.Parent(node), hit)
                         && DisplayRect
                             .Of(fragment.Rect.Offset(fragment.Box.PaintX, fragment.Box.PaintY))
                             .Contains(point.X, point.Y)

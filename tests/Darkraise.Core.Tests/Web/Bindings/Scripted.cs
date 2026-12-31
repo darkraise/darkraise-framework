@@ -74,6 +74,14 @@ internal static class Scripted
             return result.Value.ToString();
         }
 
+        // The value of a script's last statement, which must not throw.
+        public string Do(string source)
+        {
+            ScriptResult result = View.Dom!.Engine.Evaluate(source);
+            Assert.Null(result.Error);
+            return result.Value.ToString();
+        }
+
         // The error a script throws, as "Name: message".
         public string Throws(string source)
         {

@@ -48,8 +48,13 @@ internal sealed partial class DomBindings
             }
         );
         Method(global, "open", 0, static (realm, _, arguments) => Of(realm).OpenWindow(realm, arguments));
+    }
+
+    // Of a document and of a shadow root.
+    private void AddElementsAt(JsObject p)
+    {
         Method(
-            DocumentPrototype,
+            p,
             "elementFromPoint",
             2,
             static (realm, self, arguments) =>
@@ -59,7 +64,7 @@ internal sealed partial class DomBindings
             }
         );
         Method(
-            DocumentPrototype,
+            p,
             "elementsFromPoint",
             2,
             static (realm, self, arguments) =>
@@ -103,13 +108,20 @@ internal sealed partial class DomBindings
         string method
     )
     {
-        HtmlDocument document = DocumentThis(self);
-        RequireArguments(arguments, 2, method, "Document");
+        HtmlNode tree = TreeThis(self);
+        string type = tree is HtmlDocument ? "Document" : "ShadowRoot";
+        RequireArguments(arguments, 2, method, type);
         double x = Operations.ToNumber(realm, arguments[0]);
         double y = Operations.ToNumber(realm, arguments[1]);
         if (!double.IsFinite(x) || !double.IsFinite(y))
-            throw JsException.Type($"Failed to execute '{method}' on 'Document': The provided double value is non-finite.");
+            throw JsException.Type($"Failed to execute '{method}' on '{type}': The provided double value is non-finite.");
         DomBindings dom = Of(realm);
-        return ReferenceEquals(document, dom.Document) ? dom.Page.ElementsAt((float)x, (float)y) : [];
+        if (!(tree is HtmlDocument ? ReferenceEquals(tree, dom.Document) : IsInPage(tree)))
+            return [];
+        // What stands in a shadow tree that this one does not hold is its host here.
+        IReadOnlyList<HtmlElement> found = dom.Page.ElementsAt((float)x, (float)y);
+        return dom.Document.HasShadowTrees
+            ? [.. found.Select(element => (HtmlElement)Retarget(element, tree)).Distinct()]
+            : found;
     }
 }

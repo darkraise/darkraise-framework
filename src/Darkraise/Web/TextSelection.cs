@@ -201,8 +201,10 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
             return order.ContainsKey(own) ? new TextPoint(own, Math.Min(end.Offset, own.Text.Length)) : null;
         if (!DomBindings.IsInPage(end.Node))
             return null;
-        HtmlNode? node = end.Previous is { } previous ? Past(previous, null) : end.Node.FirstChild ?? Past(end.Node, null);
-        for (; node is not null; node = node.FirstChild ?? Past(node, null))
+        HtmlNode? node = end.Previous is { } previous
+            ? Past(previous, null)
+            : FlatTree.FirstChild(end.Node) ?? Past(end.Node, null);
+        for (; node is not null; node = FlatTree.FirstChild(node) ?? Past(node, null))
             if (node is HtmlTextNode next && order.ContainsKey(next))
                 return new TextPoint(next, 0);
         return _lastText is { } last ? new TextPoint(last, last.Text.Length) : null;
@@ -281,7 +283,7 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
     private (TextPoint Start, TextPoint End)? Whole(TextPoint at)
     {
         HtmlElement? whole = null;
-        for (HtmlElement? e = at.Node.ParentNode as HtmlElement; e is not null; e = e.ParentElement)
+        for (HtmlElement? e = FlatTree.Parent(at.Node); e is not null; e = FlatTree.Parent(e))
         {
             string? value = styles.StyleOf(e)?.GetPropertyValue("user-select");
             if (value == "all")
@@ -450,10 +452,10 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
         HtmlNode at = node;
         while (true)
         {
-            HtmlNode? next = back ? at.PreviousSibling : at.NextSibling;
+            HtmlNode? next = back ? FlatTree.PreviousSibling(at) : FlatTree.NextSibling(at);
             if (next is null)
             {
-                if (at.ParentNode is not HtmlElement holder || !IsInLine(holder))
+                if (FlatTree.Parent(at) is not { } holder || !IsInLine(holder))
                     return null;
                 at = holder;
                 continue;
@@ -469,7 +471,7 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
                     return null;
                 if (IsReplaced(element))
                     return element;
-                next = back ? element.LastChild : element.FirstChild;
+                next = back ? FlatTree.LastChild(element) : FlatTree.FirstChild(element);
                 if (next is null)
                     break;
             }
@@ -481,7 +483,7 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
         styles.StyleOf(element) is { } style && style.GetPropertyValue("display") != "none" && IsInline(style);
 
     private bool KeepsLines(HtmlTextNode node) =>
-        node.ParentNode is HtmlElement parent && styles.StyleOf(parent)?.KeepsNewlines() == true;
+        FlatTree.Parent(node) is { } parent && styles.StyleOf(parent)?.KeepsNewlines() == true;
 
     // The first and last selectable text positions inside an element.
     private (TextPoint Start, TextPoint End)? Within(HtmlElement element) =>
@@ -506,7 +508,7 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
                     return text;
             }
             else if (node is HtmlElement element && IsLaidOut(element) && !IsReplaced(element))
-                inner = back ? element.LastChild : element.FirstChild;
+                inner = back ? FlatTree.LastChild(element) : FlatTree.FirstChild(element);
             node = inner ?? Past(node, root, back);
         }
         return null;
@@ -515,8 +517,8 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
     // The next node in document order, or back, that is not inside a node.
     private static HtmlNode? Past(HtmlNode node, HtmlNode? root, bool back = false)
     {
-        for (HtmlNode? at = node; at is not null && !ReferenceEquals(at, root); at = at.ParentNode)
-            if ((back ? at.PreviousSibling : at.NextSibling) is { } beside)
+        for (HtmlNode? at = node; at is not null && !ReferenceEquals(at, root); at = FlatTree.Parent(at))
+            if ((back ? FlatTree.PreviousSibling(at) : FlatTree.NextSibling(at)) is { } beside)
                 return beside;
         return null;
     }
@@ -527,12 +529,13 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
     private bool IsReplaced(HtmlElement element) => ReplacedLayout.KindOf(element, scripting) != ReplacedKind.None;
 
     // The selection as plain text: rendered white space, a line break between blocks and at br.
-    internal string Text()
+    // For a script without what stands in shadow trees, which may be closed to it.
+    internal string Text(bool forScript = false)
     {
         if (Range() is not ({ } start, { } end) || start == end)
             return "";
         var text = new StringBuilder();
-        Walk(document, start, end, new Collector(text, FollowsText(start)), depth: 0);
+        Walk(document, start, end, new Collector(text, FollowsText(start)) { IsForScript = forScript }, depth: 0);
         return text.ToString().TrimEnd('\n');
     }
 
@@ -559,7 +562,7 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
         if (depth > WebLimits.MaxTreeDepth)
             return;
         Dictionary<HtmlTextNode, int> order = Order();
-        for (HtmlNode? node = parent.FirstChild; node is not null; node = node.NextSibling)
+        for (HtmlNode? node = FlatTree.FirstChild(parent); node is not null; node = FlatTree.NextSibling(node))
         {
             switch (node)
             {
@@ -573,7 +576,14 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
                     }
                     int from = ReferenceEquals(text, start.Node) ? start.Offset : 0;
                     int to = ReferenceEquals(text, end.Node) ? end.Offset : text.Text.Length;
-                    if (at >= order[start.Node] && to > from && IsSelectable(text) && IsVisible(text) && !Hidden(text))
+                    if (
+                        at >= order[start.Node]
+                        && to > from
+                        && !(state.IsForScript && IsInShadowTree(text))
+                        && IsSelectable(text)
+                        && IsVisible(text)
+                        && !Hidden(text)
+                    )
                         state.Add(text.Text.AsSpan(from, to - from), Collapses(text));
                     if (ReferenceEquals(text, end.Node))
                     {
@@ -597,6 +607,9 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
         }
     }
 
+    internal static bool IsInShadowTree(HtmlNode node) =>
+        node.OwnerDocument is { HasShadowTrees: true } && DomBindings.RootOf(node) is HtmlShadowRoot;
+
     // A closed details element shows its first summary alone.
     private static bool Hidden(HtmlNode node) =>
         node.ParentNode is HtmlElement { LocalName: "details" } details
@@ -606,10 +619,10 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
         );
 
     private bool IsVisible(HtmlTextNode text) =>
-        text.ParentNode is not HtmlElement parent || styles.StyleOf(parent)?.IsVisible() == true;
+        FlatTree.Parent(text) is not { } parent || styles.StyleOf(parent)?.IsVisible() == true;
 
     private bool Collapses(HtmlTextNode node) =>
-        node.ParentNode is not HtmlElement parent || styles.StyleOf(parent)?.CollapsesSpaces() != false;
+        FlatTree.Parent(node) is not { } parent || styles.StyleOf(parent)?.CollapsesSpaces() != false;
 
     private static bool IsInline(ComputedStyle style) =>
         style.GetPropertyValue("display") is var display
@@ -620,9 +633,9 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
     internal bool IsSelectable(HtmlNode node)
     {
         for (
-            HtmlElement? element = node as HtmlElement ?? node.ParentNode as HtmlElement;
+            HtmlElement? element = node as HtmlElement ?? FlatTree.Parent(node);
             element is not null;
-            element = element.ParentNode as HtmlElement
+            element = FlatTree.Parent(element)
         )
         {
             switch (styles.StyleOf(element)?.GetPropertyValue("user-select"))
@@ -659,19 +672,8 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
         return _order;
     }
 
-    private static IEnumerable<HtmlTextNode> TextNodes(HtmlNode root)
-    {
-        var pending = new Stack<HtmlNode>();
-        for (HtmlNode? child = root.LastChild; child is not null; child = child.PreviousSibling)
-            pending.Push(child);
-        while (pending.TryPop(out HtmlNode? node))
-        {
-            if (node is HtmlTextNode text)
-                yield return text;
-            for (HtmlNode? child = node.LastChild; child is not null; child = child.PreviousSibling)
-                pending.Push(child);
-        }
-    }
+    private static IEnumerable<HtmlTextNode> TextNodes(HtmlDocument document) =>
+        document.DocumentElement is { } root ? FlatTree.Descendants(root).OfType<HtmlTextNode>() : [];
 
     // The frame with the selection drawn: a highlight under each selected part of a run, and that part in the
     // ::selection colour when it sets one.
@@ -715,6 +717,8 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
     private sealed class Collector(StringBuilder text, bool followsText)
     {
         internal bool Done { get; set; }
+
+        internal bool IsForScript { get; init; }
 
         internal void Add(ReadOnlySpan<char> part, bool collapse)
         {

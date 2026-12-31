@@ -35,7 +35,7 @@ public sealed class AbortSignalTests
                 "[AbortSignal.abort(5).reason, AbortSignal.abort().aborted, String(AbortSignal.abort(null).reason)].join(' ')"
             )
         );
-        Assert.Equal("TypeError: Illegal constructor", page.Throws("new AbortSignal()"));
+        Assert.Equal("TypeError: Failed to construct 'AbortSignal': Illegal constructor", page.Throws("new AbortSignal()"));
     }
 
     [Fact]

@@ -160,8 +160,9 @@ public sealed partial class WebPage
             Focus(null, visible: false, byKey: false);
             return;
         }
-        if (!IsFocusable(element))
+        if (FocusTarget(element) is not { } target)
             return;
+        element = target;
         TakeFocus(page);
         if (!IsLive(page) || !IsFocusable(element))
             return;
@@ -184,7 +185,7 @@ public sealed partial class WebPage
             return;
         List<HtmlElement> asking = page.IsAutofocused
             ? [.. _autofocusing]
-            : [.. page.Document.DescendantElements().Where(e => e.HasAttribute("autofocus"))];
+            : [.. FlatTree.ComposedDescendants(page.Document).OfType<HtmlElement>().Where(e => e.HasAttribute("autofocus"))];
         page.IsAutofocused = true;
         _autofocusing.Clear();
         if (_autofocusSpent || asking.Count == 0 || page.Styles.Context.Target is not null)
@@ -356,7 +357,7 @@ public sealed partial class WebPage
             _current?.Styles.StyleOf(element) is { } style && style.Get(ScrollMarginTop) is CssNumeric numeric
                 ? (float)numeric.Resolve(style.Lengths, 0)
                 : 0;
-        ScrollIntoView(layout, element.ParentElement, () => layout.BorderBox(element), block, inline, margin, behavior);
+        ScrollIntoView(layout, FlatTree.Parent(element), () => layout.BorderBox(element), block, inline, margin, behavior);
     }
 
     // The same for what stands in an element, by its box in the viewport.
@@ -372,7 +373,7 @@ public sealed partial class WebPage
     {
         // What is to glide is scrolled first, so that the boxes around it know where it ends.
         List<(HtmlElement? Element, (float X, float Y) From)>? glides = null;
-        for (HtmlElement? e = holder; e is not null; e = e.ParentElement)
+        for (HtmlElement? e = holder; e is not null; e = FlatTree.Parent(e))
         {
             if (
                 layout.ScrollerOf(e) is not { } scroller

@@ -151,7 +151,7 @@ internal sealed partial class DomBindings
         EventMember(p, "eventPhase", static e => e.Phase);
         EventMember(p, "bubbles", static e => e.Bubbles);
         EventMember(p, "cancelable", static e => e.Cancelable);
-        EventMember(p, "composed", static e => e.IsTrusted || e.Composed);
+        EventMember(p, "composed", static e => e.Composed);
         EventMember(p, "defaultPrevented", static e => e.IsCanceled);
         EventMember(p, "isTrusted", static e => e.IsTrusted);
         EventMember(p, "timeStamp", static e => e.TimeStamp);
@@ -189,7 +189,7 @@ internal sealed partial class DomBindings
                 DomEvent e = EventThis(self, EventInterface.Event);
                 Heap.Step(e.Path.Count);
                 var path = new JsArray(realm.ArrayPrototype);
-                foreach (HtmlNode node in e.Path)
+                foreach (HtmlNode node in ShownPath(e))
                     path.Append(Of(realm).Wrap(node));
                 if (e.CurrentTarget.ObjectOrNull is ListenerTarget)
                     path.Append(e.CurrentTarget);
@@ -299,6 +299,7 @@ internal sealed partial class DomBindings
             IsTrusted = trusted,
             TimeStamp = Milliseconds(Page.Now),
             Scroll = Page.Scroll,
+            Composed = kind.Is(EventInterface.Ui) || type is "input" or "command" or "copy" or "cut" or "paste",
         };
         if (kind.Is(EventInterface.Ui))
             e.Set("view", Realm.GlobalObject.AsValue());
@@ -313,7 +314,7 @@ internal sealed partial class DomBindings
     {
         if (Engine.StoppedBy is not null)
             return false;
-        for (HtmlNode? node = target; node is not null; node = node.ParentNode)
+        for (HtmlNode? node = target; node is not null; node = FlatTree.EventParent(node))
         {
             if (WrapperOf(node)?.Listeners?.Of(type) is not null)
                 return true;
@@ -466,46 +467,187 @@ internal sealed partial class DomBindings
             Invoke(e, other.Listeners, null, other.AsValue(), capturing: false);
             return;
         }
-        var path = new List<HtmlNode>();
-        for (HtmlNode? node = target; node is not null; node = node.ParentNode)
-        {
-            Heap.Step();
-            Heap.Allocate(IntPtr.Size);
-            path.Add(node);
-        }
         // The window's load event has the document for its target and does not pass through it.
         bool isLoad = e.Type == "load";
+        List<EventStep> path = target is null ? [] : PathOf(e, target);
         e.Target = target is null ? (isLoad && e.IsTrusted ? DocumentValue : window) : Wrap(target);
+        if (target is not null && path.Count == 0)
+            return;
         e.Path = path;
-        e.ReachesWindow = target is null || path[^1] is HtmlDocument && !isLoad;
+        e.ReachesWindow = target is null || path[^1].Node is HtmlDocument && !isLoad;
         // The window's handlers that the body's attributes set; its other handlers are its own.
         HtmlElement? owner = BodyWindowEvents.Contains(e.Type) ? BodyOf(Document) : null;
         if (e.ReachesWindow)
         {
             e.Phase = target is null ? 2 : 1;
+            if (target is not null)
+                Show(e, path[^1]);
             Invoke(e, _windowListeners, owner, window, capturing: true);
         }
         for (int i = path.Count - 1; i >= 0; i--)
         {
-            e.Phase = i == 0 ? 2 : 1;
+            e.Phase = path[i].IsAtTarget ? 2 : 1;
             Invoke(e, path[i], capturing: true);
         }
-        for (int i = 0; i < path.Count; i++)
+        foreach (EventStep step in path)
         {
-            if (i > 0 && !e.Bubbles)
-                break;
-            e.Phase = i == 0 ? 2 : 3;
-            Invoke(e, path[i], capturing: false);
+            if (!step.IsAtTarget && !e.Bubbles)
+                continue;
+            e.Phase = step.IsAtTarget ? 2 : 3;
+            Invoke(e, step, capturing: false);
         }
+        if (target is not null)
+            Show(e, path[^1]);
         if (e.ReachesWindow && (target is null || e.Bubbles))
         {
             e.Phase = target is null ? 2 : 3;
             Invoke(e, _windowListeners, owner, window, capturing: false);
         }
+        // What is in a shadow tree is not left behind for those outside.
+        if (path.Count > 0 && path.FindLast(static step => step.IsAtTarget) is var last)
+            if (RootOf(last.Target) is HtmlShadowRoot || last.Related is { } beside && RootOf(beside) is HtmlShadowRoot)
+            {
+                e.Target = JsValue.Null;
+                if (e.RelatedAt >= 0)
+                    e.Values[e.RelatedAt] = JsValue.Null;
+            }
     }
 
-    private void Invoke(DomEvent e, HtmlNode node, bool capturing)
+    // What an event at a node passes: up the tree, through the slot that shows a node and, for one that is composed, from a
+    // shadow tree to its host (DOM §2.9, step 5). Empty for one that would go from an element to itself, as its tree sees it.
+    private static List<EventStep> PathOf(DomEvent e, HtmlNode target)
     {
+        var path = new List<EventStep>();
+        bool hasShadowTrees = target.OwnerDocument is { HasShadowTrees: true };
+        HtmlNode? related = e.RelatedAt >= 0 ? (e.Values[e.RelatedAt].ObjectOrNull as DomNode)?.Node : null;
+        HtmlNode? shownRelated = related is null ? null : Retarget(related, target);
+        if (related is not null && ReferenceEquals(shownRelated, target) && !ReferenceEquals(related, target))
+            return path;
+        HtmlNode shown = target;
+        HtmlNode? ownRoot = hasShadowTrees ? RootOf(target) : null;
+        HtmlNode? shownRoot = ownRoot;
+        bool inShadowTree = ownRoot is HtmlShadowRoot;
+        bool isSlotOfClosed = false;
+        for (HtmlNode? node = target; node is not null; )
+        {
+            Heap.Step();
+            Heap.Allocate(EventStepBytes);
+            path.Add(new EventStep(node, shown, shownRelated, inShadowTree, isSlotOfClosed));
+            isSlotOfClosed = false;
+            if (!hasShadowTrees)
+            {
+                node = node.ParentNode;
+                continue;
+            }
+            if (node is HtmlShadowRoot root)
+            {
+                if (!e.Composed && ReferenceEquals(root, ownRoot))
+                    break;
+                node = root.Host;
+                HtmlNode around = RootOf(node);
+                inShadowTree = around is HtmlShadowRoot;
+                if (related is not null)
+                    shownRelated = Retarget(related, node);
+                if (!ReferenceEquals(root, shownRoot))
+                    continue;
+                if (ReferenceEquals(node, shownRelated))
+                    break;
+                (shown, shownRoot) = (node, around);
+            }
+            else if (node.ParentNode is HtmlElement { ShadowRoot: { } inner } && inner.SlotOf(node) is { } slot)
+            {
+                (node, inShadowTree, isSlotOfClosed) = (slot, true, !inner.IsOpen);
+                if (related is not null)
+                    shownRelated = Retarget(related, slot);
+            }
+            else
+                node = node.ParentNode;
+        }
+        return path;
+    }
+
+    private const int EventStepBytes = 5 * 8;
+
+    // A node as another's tree may know of it: itself, or the host of the shadow tree it is in, and so on out.
+    internal static HtmlNode Retarget(HtmlNode node, HtmlNode? seenFrom)
+    {
+        if (node.OwnerDocument is not { HasShadowTrees: true })
+            return node;
+        while (RootOf(node) is HtmlShadowRoot root && !IsInOrBelow(seenFrom, root))
+            node = root.Host;
+        return node;
+    }
+
+    // Whether a node is in a shadow tree or in one of a host in it.
+    private static bool IsInOrBelow(HtmlNode? node, HtmlShadowRoot root)
+    {
+        while (node is not null)
+        {
+            HtmlNode top = RootOf(node);
+            if (ReferenceEquals(top, root))
+                return true;
+            node = (top as HtmlShadowRoot)?.Host;
+        }
+        return false;
+    }
+
+    // The nodes of an event's path that the target it is at may know of: those of closed trees it is not in are left out (DOM
+    // §2.2, composedPath).
+    private static List<HtmlNode> ShownPath(DomEvent e)
+    {
+        IReadOnlyList<EventStep> path = e.Path;
+        HtmlNode? at = (e.CurrentTarget.ObjectOrNull as DomNode)?.Node;
+        int current = path.Count - 1;
+        int hidden = 0;
+        for (int i = path.Count - 1; at is not null && i >= 0; i--)
+        {
+            hidden += path[i].IsClosedRoot ? 1 : 0;
+            if (ReferenceEquals(path[i].Node, at))
+            {
+                current = i;
+                break;
+            }
+            hidden -= path[i].IsSlotOfClosed ? 1 : 0;
+        }
+        if (path.Count == 0)
+            return [];
+        var shown = new List<HtmlNode> { path[current].Node };
+        for (int i = current - 1, level = hidden, least = hidden; i >= 0; i--)
+        {
+            level += path[i].IsClosedRoot ? 1 : 0;
+            if (level <= least)
+                shown.Add(path[i].Node);
+            level -= path[i].IsSlotOfClosed ? 1 : 0;
+            least = Math.Min(least, level);
+        }
+        shown.Reverse();
+        for (int i = current + 1, level = hidden, least = hidden; i < path.Count; i++)
+        {
+            level += path[i].IsSlotOfClosed ? 1 : 0;
+            if (level <= least)
+                shown.Add(path[i].Node);
+            level -= path[i].IsClosedRoot ? 1 : 0;
+            least = Math.Min(least, level);
+        }
+        return shown;
+    }
+
+    // Says of an event what the tree of a node may know.
+    private void Show(DomEvent e, in EventStep step)
+    {
+        if (!ReferenceEquals((e.Target.ObjectOrNull as DomNode)?.Node, step.Target))
+            e.Target = Wrap(step.Target);
+        if (
+            step.Related is { } related
+            && e.RelatedAt is >= 0 and var at
+            && !ReferenceEquals((e.Values[at].ObjectOrNull as DomNode)?.Node, related)
+        )
+            e.Values[at] = Wrap(related);
+    }
+
+    private void Invoke(DomEvent e, in EventStep step, bool capturing)
+    {
+        HtmlNode node = step.Node;
         var element = node as HtmlElement;
         // A body's handlers of the window's events are the window's.
         if (element is not null && (IsWindows(element, e.Type) || !element.HasAttribute("on" + e.Type)))
@@ -513,12 +655,21 @@ internal sealed partial class DomBindings
         EventListeners? listeners = WrapperOf(node)?.Listeners;
         if (listeners is null && element is not null)
             listeners = ListenersOf(Wrap(node), create: true);
-        if (listeners is not null)
-            Invoke(e, listeners, element, Wrap(node), capturing);
+        if (listeners is null)
+            return;
+        Show(e, step);
+        Invoke(e, listeners, element, Wrap(node), capturing, step.InShadowTree);
     }
 
     // Calls a target's listeners of the event's type and phase, those there when it reaches the target.
-    private void Invoke(DomEvent e, EventListeners listeners, HtmlElement? owner, JsValue current, bool capturing)
+    private void Invoke(
+        DomEvent e,
+        EventListeners listeners,
+        HtmlElement? owner,
+        JsValue current,
+        bool capturing,
+        bool isHidden = false
+    )
     {
         if (e.PropagationStopped)
             return;
@@ -541,7 +692,7 @@ internal sealed partial class DomBindings
                 continue;
             e.InPassiveListener = listener.Passive;
             JsValue outer = _currentEvent;
-            _currentEvent = e.AsValue();
+            _currentEvent = isHidden ? JsValue.Undefined : e.AsValue();
             try
             {
                 Call(callback, e, current, listener.IsHandler);

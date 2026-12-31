@@ -65,7 +65,12 @@ public sealed partial class WebPage : IDisposable
         options.Storage?.Add(this);
         Root._ownStorage.Add(this);
         _history = new PageHistory(options.Limits.MaxResourceBytes);
-        _parserOptions = new HtmlParserOptions { BrowserLineBreaks = true, RunsScripts = options.RunsScripts };
+        _parserOptions = new HtmlParserOptions
+        {
+            BrowserLineBreaks = true,
+            RunsScripts = options.RunsScripts,
+            AllowsShadowTrees = true,
+        };
         _meter = new PassMeter(host);
         _ownerThread = Environment.CurrentManagedThreadId;
         _viewWidth = options.Media.ViewportWidth;
@@ -691,7 +696,7 @@ public sealed partial class WebPage : IDisposable
                     string? reason = isSheet ? file.RefusalAsSheet(identity, isQuirky) : file.Reason ?? file.StatusRefusal;
                     reason ??= file.RefusalByIntegrity(key.Integrity);
                     CssLoadedSheet? sheet = reason is null
-                        ? new CssLoadedSheet(isSheet ? file.Text(encoding) : "", file.Location)
+                        ? new CssLoadedSheet(isSheet ? file.Text(encoding) : "", file.Location) { IsReadable = !file.IsOpaque }
                         : null;
                     return new SheetResult(sheet, resolved, reason, file.Failure) { Policy = file.ReferrerPolicy };
                 },
@@ -802,7 +807,7 @@ public sealed partial class WebPage : IDisposable
     {
         if (load.Document.DocumentElement is not { } root)
             return;
-        foreach (HtmlElement element in root.DescendantElements().Prepend(root))
+        foreach (HtmlElement element in FlatTree.ComposedDescendants(root).OfType<HtmlElement>())
         {
             HtmlSourcePosition location = element.SourcePosition;
             if (load.IsEarly)

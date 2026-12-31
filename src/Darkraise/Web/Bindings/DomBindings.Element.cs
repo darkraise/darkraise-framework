@@ -437,16 +437,24 @@ internal sealed partial class DomBindings
 
     // Parses markup as an element's children, held to the task's time and memory: the parser stops at as many nodes as
     // the memory left can hold, since misnested formatting can make far more nodes than the text has tags.
-    private HtmlDocumentFragment Parse(string markup, HtmlElement context, bool runsScripts = true)
+    private HtmlDocumentFragment Parse(
+        string markup,
+        HtmlElement context,
+        bool runsScripts = true,
+        bool allowsShadowTrees = false
+    )
     {
         HtmlDocumentFragment fragment = Parsed(
             markup,
             runsScripts,
             (options, token) => HtmlParser.ParseFragmentInto(markup, context, options, token),
-            static made => made.LimitsHit
+            static made => made.LimitsHit,
+            allowsShadowTrees
         );
         Heap.Allocate(SubtreeSize(fragment));
         DetailsMade(fragment);
+        if (runsScripts)
+            UpgradeIn(fragment);
         return fragment;
     }
 
@@ -454,7 +462,8 @@ internal sealed partial class DomBindings
         string markup,
         bool runsScripts,
         Func<HtmlParserOptions, CancellationToken, T> parse,
-        Func<T, HtmlParseLimits> limitsOf
+        Func<T, HtmlParseLimits> limitsOf,
+        bool allowsShadowTrees = false
     )
     {
         Heap.Allocate(2L * markup.Length);
@@ -473,6 +482,7 @@ internal sealed partial class DomBindings
                     MaxNodes = (int)nodes,
                     BrowserLineBreaks = true,
                     RunsScripts = runsScripts,
+                    AllowsShadowTrees = allowsShadowTrees,
                 },
                 deadline?.Token ?? CancellationToken.None
             );
