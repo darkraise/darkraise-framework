@@ -16,7 +16,7 @@ internal enum OutputKind
 internal sealed record CommandOptions
 {
     internal const string Usage =
-        "usage: darkraise-webpage [--size WxH] [--scheme light|dark] [--wait MS] [--fonts DIR] [--max-chars N]\n"
+        "usage: darkraise-webpage [--size WxH] [--scheme light|dark] [--wait MS] [--fonts DIR] [--shaped] [--max-chars N]\n"
         + "                         boxes|text|markdown|report|--eval SCRIPT  PAGE.html|--batch";
 
     private const int MaxSide = 32_767;
@@ -35,6 +35,8 @@ internal sealed record CommandOptions
     internal bool IsBatch { get; private set; }
 
     internal string? Fonts { get; private set; }
+
+    internal bool IsShaped { get; private set; }
 
     internal int Width { get; private set; } = 1280;
 
@@ -63,6 +65,8 @@ internal sealed record CommandOptions
             }
             else if (name == "--batch")
                 options.IsBatch = true;
+            else if (name == "--shaped")
+                options.IsShaped = true;
             else if (name.StartsWith('-'))
                 options.Problem = $"unknown option {name}";
             else if (options.Kind is null && KindOf(name) is { } kind)

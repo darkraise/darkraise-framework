@@ -1,3 +1,4 @@
+using System.Globalization;
 using Darkraise.Tests.Web.Page;
 using Darkraise.Web.Command;
 
@@ -270,6 +271,30 @@ public sealed class PageCommandTests
         (int code, string output, _) = Run("", "--max-chars", "3", "text", page);
 
         Assert.Equal((Cli.Cut, "abc"), (code, output));
+    }
+
+    [Fact]
+    public void Shaped_text_is_kerned_as_in_a_book()
+    {
+        using var folder = new TempFolder();
+        string font = RepositoryFiles.Path("tests/Darkraise.Imaging.Testing/Fuzzing/svg-draw.ttf");
+        File.Copy(font, Path.Combine(folder.Path, "font.ttf"));
+        string page = folder.Write("page.html", "<!DOCTYPE html><body style='font-size:100px'><b>A</b><b>V</b><b>AV</b>");
+        const string Widths = "Array.from(document.querySelectorAll('b')).map(b => b.getBoundingClientRect().width).join()";
+
+        double[] plain = Measured(),
+            shaped = Measured("--shaped");
+
+        Assert.Equal(plain[..2], shaped[..2]);
+        Assert.Equal(plain[0] + plain[1], plain[2], 0.05);
+        Assert.InRange(shaped[2], 0, plain[2] - 1);
+
+        double[] Measured(params string[] options)
+        {
+            (int code, string output, string errors) = Run("", ["--fonts", folder.Path, .. options, "--eval", Widths, page]);
+            Assert.Equal((Cli.Done, ""), (code, errors));
+            return [.. output.Split(',').Select(width => double.Parse(width, CultureInfo.InvariantCulture))];
+        }
     }
 
     [Fact]
