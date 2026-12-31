@@ -66,6 +66,9 @@ internal sealed partial class DomBindings
                 )
                     PasswordMark.Set(element);
                 break;
+            case "href":
+                _changes++;
+                break;
             case "class":
                 ClassesChanged(oldValue ?? "", value ?? "");
                 break;

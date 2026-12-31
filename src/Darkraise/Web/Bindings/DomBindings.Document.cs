@@ -109,24 +109,13 @@ internal sealed partial class DomBindings
         Getter(p, "contentType", static (realm, self, _) => DocumentThis(self).Inert?.ContentType ?? Of(realm).Page.ContentType);
         Getter(p, "compatMode", static (_, self, _) => DocumentThis(self).DocumentType is null ? "BackCompat" : "CSS1Compat");
         Getter(p, "scrollingElement", static (realm, self, _) => Of(realm).Wrap(DocumentThis(self).DocumentElement));
-        Getter(
-            p,
-            "forms",
-            static (realm, self, _) =>
-            {
-                DocumentThis(self);
-                return This(self)
-                    .List(
-                        "forms",
-                        static node =>
-                            node.Dom.Collection(
-                                node.Node,
-                                static root => Collect(root, e => e.LocalName == "form"),
-                                () => node.Dom.ElementVersion
-                            )
-                    )
-                    .AsValue();
-            }
+        DocumentList("forms", static e => e.LocalName == "form", static dom => dom.ElementVersion);
+        DocumentList("images", static e => e.LocalName == "img", static dom => dom.ElementVersion);
+        DocumentList("scripts", static e => e is { LocalName: "script", IsSvg: false }, static dom => dom.ElementVersion);
+        DocumentList(
+            "links",
+            static e => e is { LocalName: "a" or "area", IsSvg: false } && e.HasAttribute("href"),
+            static dom => dom._changes
         );
         Getter(
             p,
@@ -300,6 +289,20 @@ internal sealed partial class DomBindings
         // The host does not say whether its window is in front: the page is taken to be, as visibilityState has it.
         Method(p, "hasFocus", 0, static (_, self, _) => !IsInert(self));
     }
+
+    // A live list of the document, the same object each time.
+    private void DocumentList(string name, Func<HtmlElement, bool> belongs, Func<DomBindings, long> version) =>
+        Getter(
+            DocumentPrototype,
+            name,
+            (_, self, _) =>
+            {
+                DocumentThis(self);
+                return This(self)
+                    .List(name, node => node.Dom.Collection(node.Node, root => Collect(root, belongs), () => version(node.Dom)))
+                    .AsValue();
+            }
+        );
 
     private void AddDocumentType()
     {

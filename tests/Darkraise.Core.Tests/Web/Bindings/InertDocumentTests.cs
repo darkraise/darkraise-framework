@@ -50,6 +50,11 @@ public sealed class InertDocumentTests
         "html,about:blank,"
     )]
     [InlineData("document.implementation === document.implementation", "true")]
+    [InlineData(
+        "const d = parse('<img><a href=x></a><a></a><script></' + 'script>'); [d.images, d.links, d.scripts, d.forms].map((l) => l.length).join()",
+        "1,1,1,0"
+    )]
+    [InlineData("const d = parse('<a></a>'), l = d.links, n = l.length; d.body.firstChild.href = 'x'; n + l.length * 2", "2")]
     public void A_script_reads_the_document_of_markup(string script, string expected) => Assert.Equal(expected, Run(script));
 
     [Theory]
@@ -111,6 +116,16 @@ public sealed class InertDocumentTests
     [InlineData("document.implementation.createDocument(null, '<', null)", "InvalidCharacterError")]
     public void What_makes_no_document_throws(string script, string expected) =>
         Assert.Equal(expected, Run($"let n = ''; try {{ {script} }} catch (e) {{ n = e.name }} n"));
+
+    [Fact]
+    public void A_page_without_a_network_takes_what_a_script_writes_too()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "",
+            "window.n = 1; document.write('<b>x</b><script>n += document.querySelectorAll(\"b\").length<\\/script>')"
+        );
+        Assert.Equal("2", page.Eval("n"));
+    }
 
     [Fact]
     public void Nothing_in_it_is_loaded_or_runs()
