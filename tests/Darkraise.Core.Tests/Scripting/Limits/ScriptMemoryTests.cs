@@ -53,6 +53,24 @@ public sealed class ScriptMemoryTests
         Assert.Equal(error, new ScriptEngine(options).Evaluate(source).Error?.Message);
     }
 
+    // The tree of a text that is read is found by no walk: it counts whole, in a direct eval as in an indirect one.
+    [Theory]
+    [InlineData("eval(text)")]
+    [InlineData("(0, eval)(text)")]
+    [InlineData("new Function(text)")]
+    public void Reading_the_text_of_an_eval_is_not_given_back(string call)
+    {
+        ScriptEngine engine = TextCode.Engine(
+            limits: new ScriptLimits { MaxTaskAllocation = 16 * MiB },
+            clock: () => TimeSpan.Zero
+        );
+        Assert.Equal(
+            "The script allocated more than 16 MiB in one task",
+            engine.Evaluate($"var text = 'a;'.repeat(100000); {call}").Error?.Message
+        );
+        Assert.Null(engine.Evaluate($"text = 'a;'.repeat(1000); var a; {call}").Error);
+    }
+
     // A page can keep the function alone, which must not hide what hangs on its object.
     [Theory]
     [InlineData("new Intl.NumberFormat()", "format")]
@@ -322,8 +340,9 @@ public sealed class ScriptMemoryTests
 
         Assert.Same(error, engine.StoppedBy);
         Assert.Same(error, engine.Evaluate("1").Error);
-        // What the task was making when it stopped is no longer held, but a table that grew to twice its size is.
-        Assert.InRange(engine.Realm.Heap.LiveBytes(), 4 * MiB - 1024, 8 * MiB);
+        // What the task was making when it stopped, a list of 2,000 values at most, is no longer held, but a table that grew to
+        // twice its size is.
+        Assert.InRange(engine.Realm.Heap.LiveBytes(), 4 * MiB - 2 * 2_001 * Heap.ValueBytes, 8 * MiB);
     }
 
     // What a pattern was translated and built into is held by its RegExp and by the realm's cache of programs.

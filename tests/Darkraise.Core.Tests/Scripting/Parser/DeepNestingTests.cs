@@ -1,5 +1,6 @@
 using Darkraise.Scripting;
 using Darkraise.Scripting.Parsing;
+using Darkraise.Tests.Scripting.Vm;
 
 namespace Darkraise.Tests.Scripting.Parser;
 
@@ -125,6 +126,19 @@ public sealed class DeepNestingTests
         );
         Assert.Null(code!.Error);
         Assert.Null(OnSmallStack(() => new ScriptEngine().Run(code)).Error);
+    }
+
+    [Theory]
+    [InlineData("eval(text)")]
+    [InlineData("(0, eval)(text)")]
+    [InlineData("Function(text)()")]
+    [InlineData("(function () { let own = 2; return eval(text + ' + own') })()")]
+    public void A_deep_text_that_a_script_runs_is_read_from_a_512_KiB_stack(string call)
+    {
+        string text = ScriptLimitsTests.Nest("(", ")", 900);
+        ScriptResult result = OnSmallStack(() => TextCode.Engine().Evaluate($"var x = 1, text = '{text}'; {call}; 'ran'"));
+        Assert.Null(result.Error);
+        Assert.Equal("ran", result.Value.ToString());
     }
 
     [Fact]

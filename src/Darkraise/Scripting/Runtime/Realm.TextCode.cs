@@ -110,12 +110,17 @@ internal sealed partial class Realm
             Imports = directIn?.Imports,
             Made = made,
         };
-        long before = Heap.TaskBytes;
         try
         {
-            T code = compile(written, source);
-            made.Bytes += Heap.TaskBytes - before;
-            return code;
+            return Interpreter.Hiding(() =>
+                DeepCode.Read(() =>
+                {
+                    long before = Heap.TaskBytes;
+                    T code = compile(written, source);
+                    made.Bytes += Heap.TaskBytes - before;
+                    return code;
+                })
+            );
         }
         catch (ScriptSyntaxException e)
         {

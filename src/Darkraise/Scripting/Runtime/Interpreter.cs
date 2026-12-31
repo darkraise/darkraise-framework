@@ -367,6 +367,24 @@ internal sealed partial class Interpreter(Realm realm)
         finally
         {
             _nativeCalls--;
+            if (_realm.Heap.ForgetDue)
+                RequestCheck();
+        }
+    }
+
+    // For work of an instruction that holds what the heap walk does not find, as a built-in does.
+    public T Hiding<T>(Func<T> work)
+    {
+        _nativeCalls++;
+        try
+        {
+            return work();
+        }
+        finally
+        {
+            _nativeCalls--;
+            if (_realm.Heap.ForgetDue)
+                RequestCheck();
         }
     }
 
