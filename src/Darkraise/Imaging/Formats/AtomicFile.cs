@@ -77,9 +77,8 @@ internal static class AtomicFile
 
         try
         {
-            using (FileStream file = FileReplacement.CreateBeside(fullPath))
+            using (FileStream file = FileReplacement.CreateBeside(fullPath, out tmp))
             {
-                tmp = file.Name;
                 WriteTemp(file, content, write, ref neededBytes, channel, faultScope);
             }
 

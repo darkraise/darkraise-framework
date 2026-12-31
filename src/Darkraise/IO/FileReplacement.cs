@@ -38,9 +38,8 @@ internal static class FileReplacement
         string? temporary = null;
         try
         {
-            using (FileStream stream = CreateBeside(target))
+            using (FileStream stream = CreateBeside(target, out temporary))
             {
-                temporary = stream.Name;
                 write(stream);
                 stream.Flush(flushToDisk: true);
             }
@@ -60,15 +59,20 @@ internal static class FileReplacement
     /// never too long, and who may use the other file may use it.
     /// </summary>
     /// <param name="target">The full path of the file to be replaced, which need not be there.</param>
-    /// <returns>The new file, whose path is <see cref="FileStream.Name"/>.</returns>
-    internal static FileStream CreateBeside(string target)
+    /// <param name="temporary">
+    /// The full path of the new file. <see cref="FileStream.Name"/> does not have it on Windows for a file made with an access list.
+    /// </param>
+    /// <returns>The new file.</returns>
+    internal static FileStream CreateBeside(string target, out string temporary)
     {
         string name = Path.GetFileName(target);
-        string temporary = Path.Combine(
+        string path = Path.Combine(
             Path.GetDirectoryName(target) ?? target,
             $"{(name.Length > MaxPrefix ? name[..MaxPrefix] : name)}.tmp-{Guid.NewGuid():N}"
         );
-        return Create(temporary, File.Exists(target) ? target : null);
+        FileStream file = Create(path, File.Exists(target) ? target : null);
+        temporary = path;
+        return file;
     }
 
     // Gives what cannot be replaced, and null for a file that can. Throws for a file that may not be written.
