@@ -203,8 +203,8 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
     }
 
     /// <summary>
-    /// The glyphs of a run from left to right, each cluster as wide as the layout made its characters. What that adds follows
-    /// the cluster in the order it is read: to its right, or to its left in a run whose context is from right to left.
+    /// The glyphs of a run from left to right, each cluster as wide as the layout made its characters. What that adds is to
+    /// the right of the cluster, as in Chrome, in a run from right to left too.
     /// </summary>
     internal IReadOnlyList<PlacedRun> Place(FontHandle font, string text, TextRunContext? context, IReadOnlyList<float> advances)
     {
@@ -231,16 +231,10 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
                 for (int unit = cluster; unit < starts[Array.BinarySearch(starts, cluster) + 1]; unit++)
                     wanted += advances[unit];
                 x += wanted;
-                if (context is { IsRightToLeft: true })
+                glyphs[next - 1] = glyphs[next - 1] with
                 {
-                    float added = (float)(wanted / scale - shaped);
-                    glyphs[i] = glyphs[i] with { XAdvance = glyphs[i].XAdvance + added, XOffset = glyphs[i].XOffset + added };
-                }
-                else
-                    glyphs[next - 1] = glyphs[next - 1] with
-                    {
-                        XAdvance = (float)(glyphs[next - 1].XAdvance + wanted / scale - shaped),
-                    };
+                    XAdvance = (float)(glyphs[next - 1].XAdvance + wanted / scale - shaped),
+                };
                 i = next;
             }
 

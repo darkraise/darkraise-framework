@@ -102,13 +102,13 @@ public sealed class ShapedRunTests
     }
 
     [Fact]
-    public void Letter_spacing_is_left_of_a_letter_read_leftwards()
+    public void Letter_spacing_is_right_of_a_letter_read_leftwards()
     {
         List<Glyph> close = Set(Mixed, "ab", Backwards);
         List<Glyph> spaced = Set(Mixed, "ab", Backwards, spacing: 5);
 
-        Assert.Equal(close[0].X + 5, spaced[0].X, 0.02f);
-        Assert.Equal(close[1].X + 10, spaced[1].X, 0.02f);
+        Assert.Equal(close[0].X, spaced[0].X, 0.02f);
+        Assert.Equal(close[1].X + 5, spaced[1].X, 0.02f);
         Assert.Equal(close[1].Advance + 5, spaced[1].Advance, 0.02f);
     }
 
@@ -143,6 +143,64 @@ public sealed class ShapedRunTests
             whole.Select(glyph => glyph.Id),
             [.. Set(Joining, text[cut..], Backwards).Concat(Set(Joining, text[..cut], Backwards)).Select(glyph => glyph.Id)]
         );
+    }
+
+    [Fact]
+    public void Runs_in_other_fonts_lie_in_the_order_of_the_text_from_the_right()
+    {
+        FontCollection fonts = new FontCollectionBuilder()
+            .AddFile(RepositoryFiles.Path(Joining))
+            .AddFile(RepositoryFiles.Path("tests/assets/verification/webview/WebBox.ttf"))
+            .Build();
+        var measurer = new ShapedTextMeasurer(fonts);
+        FontHandle font = measurer.ResolveFont(new FontQuery([fonts.Fonts[0].Family], 100, 400, FontSlant.Normal));
+        const string Text = "\u0634\u4E00\u0634";
+        float[] carets = new float[Text.Length + 1];
+        measurer.MeasureRun(font, Text, Backwards, carets, out _);
+
+        IReadOnlyList<ShapedTextMeasurer.PlacedRun> placed = measurer.Place(
+            font,
+            Text,
+            Backwards,
+            [.. carets.Zip(carets.Skip(1), (from, to) => to - from)]
+        );
+
+        Assert.Equal([2, 1, 0], placed.Select(run => run.Run.Start));
+        Assert.NotSame(placed[0].Font, placed[1].Font);
+        Assert.Equal(carets[3] - carets[2], placed[1].X, 0.01);
+        Assert.Equal(carets[3] - carets[1], placed[2].X, 0.01);
+    }
+
+    // Halves of pairs, line ends, marks without a letter and characters that direct text, cut anywhere.
+    [Theory]
+    [InlineData(Mixed)]
+    [InlineData(Joining)]
+    public void Any_piece_of_any_text_keeps_its_offsets_in_order(string path)
+    {
+        const string Characters =
+            "a1( \t\n\r\0\u0085\u2028\u2029\u200B\u200C\u200D\u202E\u2067\u0301\u05D0\u05B0\u0634\u0634\u0652\uD83A\uDD00\uDC00\uD800";
+        var random = new Random(7);
+        (ShapedTextMeasurer measurer, FontHandle font) = Load(path);
+        for (int round = 0; round < 3000; round++)
+        {
+            string text = new([.. random.GetItems(Characters.ToCharArray(), random.Next(1, 24))]);
+            int start = random.Next(text.Length);
+            string run = text.Substring(start, random.Next(1, text.Length - start + 1));
+            bool isRightToLeft = random.Next(2) == 0;
+            TextRunContext? context = TextRunContext.Of(text, start, run.Length, isRightToLeft);
+            var carets = new float[run.Length + 1];
+
+            measurer.MeasureRun(font, run, context, carets, out _);
+            float[] advances = [.. carets.Zip(carets.Skip(1), (from, to) => to - from)];
+            IReadOnlyList<ShapedTextMeasurer.PlacedRun> placed = measurer.Place(font, run, context, advances);
+
+            Assert.Equal(0, carets[0]);
+            Assert.All(advances, advance => Assert.InRange(advance, 0, 10_000));
+            Assert.All(placed, one => Assert.InRange(one.X, 0, carets[^1] + 0.01));
+            foreach (ShapedTextMeasurer.PlacedRun one in placed)
+            foreach (var glyph in one.Run.Glyphs.Span)
+                Assert.InRange(glyph.Cluster, 0, run.Length - 1);
+        }
     }
 
     [Theory]
