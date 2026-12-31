@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Text;
+using Darkraise.Scripting.Runtime;
 using Darkraise.Text.Html.Core;
 
 namespace Darkraise.Web.Bindings;
@@ -49,6 +50,9 @@ internal sealed class WrittenMarkup(HtmlElement script)
     private int _match;
     private bool _isTooDeep;
 
+    // How many of the open elements are an svg or a math.
+    private int _foreign;
+
     public HtmlElement Script => script;
 
     /// <summary>What was written and is not in the document yet.</summary>
@@ -67,8 +71,11 @@ internal sealed class WrittenMarkup(HtmlElement script)
     public void Add(string text)
     {
         Text.Append(text);
-        foreach (char c in text)
-            Read(c);
+        for (int i = 0; i < text.Length && !_isTooDeep; i++)
+        {
+            Heap.Pace(i);
+            Read(text[i]);
+        }
     }
 
     public string Take()
@@ -196,14 +203,18 @@ internal sealed class WrittenMarkup(HtmlElement script)
     {
         _place = Place.Text;
         string name = _name.ToString().ToLowerInvariant();
+        Heap.Step(1 + (_isEnd ? _open.Count / 16 : 0));
         if (_isEnd)
         {
             int at = _open.LastIndexOf(name);
-            if (at >= 0)
-                _open.RemoveRange(at, _open.Count - at);
+            if (at < 0)
+                return;
+            for (int i = at; i < _open.Count; i++)
+                _foreign -= IsForeign(_open[i]) ? 1 : 0;
+            _open.RemoveRange(at, _open.Count - at);
             return;
         }
-        bool isForeign = name is "svg" or "math" || _open.Contains("svg") || _open.Contains("math");
+        bool isForeign = _foreign > 0 || IsForeign(name);
         if (Voids.Contains(name) || isForeign && _last == '/')
             return;
         if (_open.Count == MaxDepth)
@@ -212,7 +223,10 @@ internal sealed class WrittenMarkup(HtmlElement script)
             return;
         }
         _open.Add(name);
+        _foreign += IsForeign(name) ? 1 : 0;
         if (!isForeign && Texts.Contains(name))
             (_place, _match) = (Place.RawText, 0);
     }
+
+    private static bool IsForeign(string name) => name is "svg" or "math";
 }
