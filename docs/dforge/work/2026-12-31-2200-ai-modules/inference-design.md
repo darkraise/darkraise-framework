@@ -823,7 +823,7 @@ Any other keyword is an `ArgumentException` with its path, because an ignored ru
 7. If a part still fails, the result is an **error** and the caller keeps the original. A success therefore always has exactly the tokens of its source.
 8. Markers become their tokens again. The model does not see the spaces beside a marker, so they are put back by rule: a space where the source has one on that side, corrected by what now stands there (none before a comma, one between a value and a word). The rule rebuilds 98.8 % of the sides of the reference translations (measured).
 
-Of the four texts in 300 that failed the check, step 6 without its ban repaired two (measured). What the ban adds is not measured; INF-08 does that.
+Of the four texts in 300 that failed the check, step 6 without its ban repaired two (measured). With the ban it repairs all four at every vector width; used from the start on whole texts, the ban leaves at most one of the 300 broken ([S] 8.2).
 
 A model without marker tokens, such as the base model, cannot do steps 2 and 5: its text is cut at the tokens and the pieces are translated alone, which gives worse sentences. `Info` says whether a model knows markers.
 
@@ -1113,7 +1113,7 @@ Each acceptance includes: focused build without warnings, the task's tests green
 |---|---|---|
 | Rules of the modder around the old worker (`rules_version` 1): what it protects, which category it sends, how it checks | Unknown; the worker does none of it, and the modder's sources are not on this host | the owner, or a look at the modder; the options of 5.2 cover what could differ |
 | Quality of the owner's model on unseen text | Unknown; every score here is on text it was trained with | the third set of section 18 |
-| The ban on repetition as a repair | not measured | INF-08 |
+| The ban on repetition as a repair | measured: it repairs the 4 texts of 300 that failed ([S] 8.2); its effect on the wording of the 4 to 6 good ones that it changes was not judged | INF-11 |
 | 99 % successes in INF-10 | inference: 296 of 300 without the repair, two more with a part of it | INF-10; a lower number is reported, never hidden as a success |
 | Gate A on an idle machine | the runs were on a loaded host | INF-11 |
 | Speed and read-back on the GPU | only a single float product was measured, 388 GMAC/s | INF-13; reserves are a top-k node and an integer-dot product |

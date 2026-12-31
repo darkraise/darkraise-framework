@@ -170,7 +170,17 @@ The four rows that are still not intact are exactly the four that never end: the
 
 - No other row of 565 is longer than `2 * source + 32` tokens, so that limit finds an endless one early.
 - Translated sentence by sentence, two of the four rows are repaired, and 26 of 29 sentences are good. Cut at the markers instead, only 25 of 33 pieces are good, so short fragments loop more often.
-- A ban on repetition was not tried.
+- A ban on repetition repairs all four: a group of 1 to 16 tokens may not follow itself a third time. Measured on 2027-01-01 with the engine: 8-bit rows, 4 beams, the constraint, the limit of `2 * source + 32`. The vector widths round differently, so each gives slightly other translations:
+
+| | 512 bits | 256 bits | 128 bits |
+|---|---|---|---|
+| The 300 rows, whole: good without the ban | 295 | 295 | 296 |
+| The same with it | 299 | **300** | **300** |
+| Translations that the ban changed | 9 | 11 | 8 |
+| The 29 sentences of the four rows: good without it | 25 | 25 | 26 |
+| The same with it | **29** | **29** | **29** |
+
+*Good* means: ended before the limit, every marker once, format tags in order. What the ban does to the wording of translations that were good before was not judged.
 - No output of any engine had Cyrillic letters.
 
 chrF++ was computed with sacreBLEU 2.6.0 against the glossary's translation with the same markers.
