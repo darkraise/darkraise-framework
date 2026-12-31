@@ -167,13 +167,7 @@ public sealed partial class WebPage
             Leave(to, HasActivation);
     }
 
-    private static void PostFrom(
-        WebPage source,
-        Load page,
-        WebPage window,
-        Scripting.Runtime.ClonedData data,
-        WebOrigin? required
-    )
+    private static void PostFrom(WebPage source, Load page, WebPage window, PortMessage message, WebOrigin? required)
     {
         if (window.IsGone || window._current is not { Scripting.Dom: { } dom } there)
             return;
@@ -183,7 +177,7 @@ public sealed partial class WebPage
                 $"A message was not given: it is for {required}, and the page there is of {there.Identity.Origin}.",
                 page.FileName
             );
-        else if (!dom.QueueMessage(data, page.Identity.Origin.ToString(), source))
+        else if (!dom.QueueMessage(message, page.Identity.Origin.ToString(), source))
             page.Runtime.Add(PageIssueKind.Limit, "A message was left out: too many wait there.", page.FileName);
     }
 
@@ -216,11 +210,13 @@ public sealed partial class WebPage
 
         public bool IsOfOrigin(WebPage window) => window._current?.Identity.Origin.Equals(Identity.Origin) == true;
 
-        public void Post(WebPage window, Scripting.Runtime.ClonedData data, WebOrigin? required)
+        public void Post(WebPage window, PortMessage message, WebOrigin? required)
         {
             if (IsShown)
-                PostFrom(_page, _load, window, data, required);
+                PostFrom(_page, _load, window, message, required);
         }
+
+        public void TellLimit(string message) => Report(PageIssueKind.Limit, message);
 
         public void Lead(WebPage window, string href)
         {

@@ -133,6 +133,8 @@ internal sealed partial class DomBindings
                 listeners.SetHandler(type, Argument(arguments, 0).ObjectOrNull, source: null, element: null);
                 if (self.ObjectOrNull is MediaList list)
                     Of(realm).Watch(list);
+                else if (type == "message" && self.ObjectOrNull is DomMessagePort port)
+                    port.End?.Start();
                 return JsValue.Undefined;
             }
         );

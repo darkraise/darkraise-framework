@@ -42,6 +42,9 @@ internal sealed class ClonedData
         Error,
         Buffer,
         View,
+
+        // An object that goes along with the data and is not copied: the value is its place among those.
+        Given,
     }
 
     internal Slot Root { get; init; }
@@ -60,18 +63,22 @@ internal sealed partial class Realm
     // `refusal` stands before the message of a value that cannot be cloned.
     public JsValue StructuredClone(JsValue value, string refusal) => FromData(ToData(value, refusal));
 
-    /// <summary>Copies a value out of the realm; one that cannot be cloned is a DataCloneError.</summary>
-    public ClonedData ToData(JsValue value, string refusal)
+    /// <summary>
+    /// Copies a value out of the realm; one that cannot be cloned is a DataCloneError. The objects given stand in the copy
+    /// for those that <see cref="FromData"/> has in their places.
+    /// </summary>
+    public ClonedData ToData(JsValue value, string refusal, IReadOnlyList<JsObject>? given = null)
     {
-        var writer = new CloneWriter(this, refusal);
+        var writer = new CloneWriter(this, refusal, given ?? []);
         ClonedData.Slot root = writer.Write(value);
         return new ClonedData { Root = root, Bytes = writer.Bytes };
     }
 
     /// <summary>Makes this realm's own values of a copy.</summary>
-    public JsValue FromData(ClonedData data) => new CloneReader(this).Read(data.Root);
+    public JsValue FromData(ClonedData data, IReadOnlyList<JsObject>? given = null) =>
+        new CloneReader(this, given ?? []).Read(data.Root);
 
-    private sealed class CloneWriter(Realm realm, string refusal)
+    private sealed class CloneWriter(Realm realm, string refusal, IReadOnlyList<JsObject> given)
     {
         private readonly Dictionary<JsObject, ClonedData.Node> _nodes = new(ReferenceEqualityComparer.Instance);
         private int _depth;
@@ -181,6 +188,9 @@ internal sealed partial class Realm
                 case JsFunction:
                     throw realm.DataCloneError($"{refusal}{FunctionText(source.AsValue())} could not be cloned.");
             }
+            for (int i = 0; i < given.Count; i++)
+                if (ReferenceEquals(given[i], source))
+                    return Known(source, new ClonedData.Node { Kind = ClonedData.NodeKind.Given, Value = i });
             if (source.GetType() != typeof(JsObject))
                 throw realm.DataCloneError($"{refusal}{Operations.Describe(source.AsValue())} could not be cloned.");
             ClonedData.Node plain = Known(source, new ClonedData.Node { Kind = ClonedData.NodeKind.Plain });
@@ -238,7 +248,7 @@ internal sealed partial class Realm
         }
     }
 
-    private sealed class CloneReader(Realm realm)
+    private sealed class CloneReader(Realm realm, IReadOnlyList<JsObject> given)
     {
         private readonly Dictionary<ClonedData.Node, JsObject> _made = new(ReferenceEqualityComparer.Instance);
 
@@ -305,6 +315,8 @@ internal sealed partial class Realm
                             node.Part.Length
                         );
                 }
+                case ClonedData.NodeKind.Given:
+                    return given[(int)node.Value.Number];
                 default:
                     return new JsObject(realm.ObjectPrototype);
             }

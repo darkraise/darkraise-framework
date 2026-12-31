@@ -1013,7 +1013,10 @@ internal interface IScriptPage
     bool IsOfOrigin(WebPage window);
 
     // Gives a message to another page, or this one, when that is of the origin.
-    void Post(WebPage window, ClonedData data, WebOrigin? required);
+    void Post(WebPage window, PortMessage message, WebOrigin? required);
+
+    // The page did not do something for a script since it was too much.
+    void TellLimit(string message);
 
     // Leads another page of the window to an address, where the page may.
     void Lead(WebPage window, string href);

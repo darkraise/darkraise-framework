@@ -128,13 +128,15 @@ internal sealed partial class DomBindings
             $"Failed to read a named property '{name}' from 'Window': Blocked a frame with origin \"{Page.Identity.Origin}\" from accessing a cross-origin frame."
         );
 
-    // postMessage(message, targetOrigin) and postMessage(message, { targetOrigin }).
+    // postMessage(message, targetOrigin, transfer) and postMessage(message, { targetOrigin, transfer }).
     private JsValue Post(WebPage window, ReadOnlySpan<JsValue> arguments)
     {
         RequireArguments(arguments, 1, "postMessage", "Window");
+        const string Refusal = "Failed to execute 'postMessage' on 'Window': ";
         JsValue target = Argument(arguments, 1);
+        JsValue transfer = Argument(arguments, 2);
         if (target.ObjectOrNull is { } options)
-            target = options.Get("targetOrigin");
+            (target, transfer) = (options.Get("targetOrigin"), options.Get("transfer"));
         string wanted = target.IsUndefined || target.IsNull ? "/" : Text(Realm, target);
         WebOrigin? required = null;
         if (wanted == "/")
@@ -150,40 +152,43 @@ internal sealed partial class DomBindings
                 );
             required = WebOrigin.Of(address.ToString());
         }
-        ClonedData data = Realm.ToData(arguments[0], "Failed to execute 'postMessage' on 'Window': ");
-        Page.Post(window, data, required);
+        Page.Post(window, Pack(arguments[0], PortsIn(transfer, Refusal), Refusal), required);
         return JsValue.Undefined;
     }
 
     // Leaves a message for a task of its own; false when too many wait. What waits counts for the page that gets it only once
     // it is there, so its size has a cap.
-    internal bool QueueMessage(ClonedData data, string origin, WebPage source)
+    internal bool QueueMessage(PortMessage message, string origin, WebPage source)
     {
         if (!IsRunnable)
             return true;
-        if (_messages >= MaxMessages || _messageBytes + data.Bytes > MaxMessageBytes)
+        if (_messages >= MaxMessages || _messageBytes + message.Bytes > MaxMessageBytes)
             return false;
         _messages++;
-        _messageBytes += data.Bytes;
+        _messageBytes += message.Bytes;
         _requestTasks.Enqueue(() =>
         {
             _messages--;
-            _messageBytes -= data.Bytes;
+            _messageBytes -= message.Bytes;
             if (!Hears(null, "message"))
                 return;
             (JsValue Value, JsValue Source, JsValue Ports)? made = null;
-            RunTask(() => made = (Realm.FromData(data), WindowOf(source), new JsArray(Realm.ArrayPrototype, []).AsValue()));
-            if (made is { } message && IsRunnable)
+            RunTask(() =>
+            {
+                (JsValue data, JsValue ports) = Unpack(message);
+                made = (data, WindowOf(source), ports);
+            });
+            if (made is { } given && IsRunnable)
                 Fire(
                     null,
                     EventInterface.Message,
                     "message",
                     bubbles: false,
                     cancelable: false,
-                    ("data", message.Value),
+                    ("data", given.Value),
                     ("origin", origin),
-                    ("source", message.Source),
-                    ("ports", message.Ports)
+                    ("source", given.Source),
+                    ("ports", given.Ports)
                 );
         });
         return true;
