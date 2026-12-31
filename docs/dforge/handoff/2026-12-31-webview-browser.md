@@ -149,3 +149,11 @@ network? Now it may, as in browsers without private network access. The other wa
     a revoked proxy, and one with traps, and reject promises with both.
 81. `Realm.Json.cs`: the names that `JSON.stringify` takes from a replacer list are kept without being counted. A proxy with a huge
     `length` gives new ones without end, until the time of the task is over. Each kept name is counted, as in `for…in`.
+82. **High** for what the plan promises (nothing freezes the window). `DomBindings.XPath.cs`, `Evaluate`: .NET's own string functions run
+    on texts of any length without a step. `translate()` looks up each character of one text in the whole other, so two long texts
+    hold the window far past the time of scripts. `translate` and the searches (`contains`, `substring-before`, `substring-after`) get a limit for
+    the length of their texts, or are our own and count steps. A test evaluates two long texts with a short time.
+83. `DomXPath.cs`: a compiled expression, many times larger than its text, and the resolver it holds are not counted (`Trace`), so a
+    script that keeps many passes its limit. A size from the text's length is allocated and traced, and the resolver visited.
+84. `DomBindings.Attributes.cs`, `Named`: goes through all attributes of the element without a step; `HtmlElement` has a lookup by name. The
+    same way through all of them is in `DomNavigator.Attribute` (`DomXPath.cs`), once for each property that XPath reads.
