@@ -83,6 +83,18 @@ file static class ModifyTestDoc
     }
 }
 
+// Cancels its token once the wrapped command has begun, so only the command's own checks can stop it.
+file sealed class CancelledOnceStartedCommand(DocumentCommand inner, CancellationTokenSource stop) : DocumentCommand
+{
+    public override string DisplayName => inner.DisplayName;
+
+    protected internal override DocumentRevision Apply(CommandContext ctx)
+    {
+        stop.Cancel();
+        return inner.Apply(ctx);
+    }
+}
+
 public sealed class ModifyOpsTests
 {
     private static TileStore Store() => TileStore.CreateForTests(64L * 1024 * 1024);
@@ -498,6 +510,181 @@ public sealed class ModifyOpsTests
         {
             await doc.CloseAsync();
             Assert.InRange(engine.Store.Pool.ResidentBytes, 0, baseline);
+            await engine.DisposeAsync();
+        }
+    }
+
+    private static MaskSurface Blobs(TileStore store, SizeI size) =>
+        Paint(
+            store,
+            size,
+            (x, y) =>
+                ((x * x) + (3 * y * y)) % 4099 < 700 ? (byte)((x * 7) + (y * 13))
+                : Math.Abs(x - (size.Width / 2)) < 20 ? (byte)255
+                : (byte)0
+        );
+
+    // The definition of the feather: a Gaussian cut at three sigma, first along the rows, then along the columns,
+    // rounded after each.
+    private static byte[] BlurByDefinition(byte[] source, SizeI size, double sigma)
+    {
+        int radius = (int)Math.Ceiling(3 * sigma);
+        var taps = Enumerable.Range(-radius, (2 * radius) + 1).Select(i => Math.Exp(-(i * i) / (2 * sigma * sigma))).ToArray();
+        double sum = taps.Sum();
+        byte[] Pass(byte[] from, int dx, int dy)
+        {
+            var to = new byte[from.Length];
+            for (int y = 0; y < size.Height; y++)
+            for (int x = 0; x < size.Width; x++)
+            {
+                double acc = 0;
+                for (int t = -radius; t <= radius; t++)
+                {
+                    int sx = Math.Clamp(x + (t * dx), 0, size.Width - 1),
+                        sy = Math.Clamp(y + (t * dy), 0, size.Height - 1);
+                    acc += taps[t + radius] * from[(sy * size.Width) + sx];
+                }
+                to[(y * size.Width) + x] = (byte)Math.Round(acc / sum);
+            }
+            return to;
+        }
+        return Pass(Pass(source, 1, 0), 0, 1);
+    }
+
+    private static byte[] Flat(MaskSurface m)
+    {
+        var flat = new byte[m.Size.Width * m.Size.Height];
+        for (int y = 0; y < m.Size.Height; y++)
+        for (int x = 0; x < m.Size.Width; x++)
+            flat[(y * m.Size.Width) + x] = (byte)Sample(m, x, y);
+        return flat;
+    }
+
+    [Theory]
+    [InlineData(0.7)]
+    [InlineData(3)]
+    [InlineData(9.5)]
+    [InlineData(40)]
+    [InlineData(400)]
+    public void Feather_IsTheGaussianWithinRounding(double radius)
+    {
+        var store = Store();
+        var size = new SizeI(290, 270);
+        var mask = Blobs(store, size);
+
+        var actual = Flat(Feather(mask, radius, store));
+
+        var expected = BlurByDefinition(Flat(mask), size, radius / 2);
+        for (int i = 0; i < actual.Length; i++)
+            Assert.True(
+                Math.Abs(actual[i] - expected[i]) <= 1,
+                $"({i % size.Width}, {i / size.Width}): {actual[i]}, by the definition {expected[i]}"
+            );
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5)]
+    [InlineData(33)]
+    public void Smooth_IsTheMedianOfTheSquare(int radius)
+    {
+        var store = Store();
+        var size = new SizeI(275, 60);
+        var mask = Blobs(store, size);
+        var source = Flat(mask);
+
+        var actual = Flat(Smooth(mask, radius, store));
+
+        var window = new int[256];
+        for (int y = 0; y < size.Height; y++)
+        for (int x = y % 7; x < size.Width; x += 7)
+        {
+            Array.Clear(window);
+            for (int wy = y - radius; wy <= y + radius; wy++)
+            for (int wx = x - radius; wx <= x + radius; wx++)
+                window[source[(Math.Clamp(wy, 0, size.Height - 1) * size.Width) + Math.Clamp(wx, 0, size.Width - 1)]]++;
+            int half = (((2 * radius) + 1) * ((2 * radius) + 1) / 2) + 1,
+                median = 0;
+            for (int seen = window[0]; seen < half; seen += window[++median]) { }
+            Assert.Equal(median, actual[(y * size.Width) + x]);
+        }
+    }
+
+    [Fact]
+    public void AWideFeather_CostsNoMoreThanANarrowOne()
+    {
+        var store = Store();
+        var mask = HardDisc(store, new SizeI(600, 600), 300, 300, 200);
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Feather(mask, 1000, store);
+
+        // By taps this is two thousand million mask reads, over half a minute on a fast machine.
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"took {clock.Elapsed}");
+    }
+
+    public static TheoryData<string> EveryModification => ["feather", "smooth", "expand", "contract", "border", "shape"];
+
+    [Theory]
+    [MemberData(nameof(EveryModification))]
+    public async Task AModification_StopsWhenCancelled(string kind)
+    {
+        var (engine, doc) = ModifyTestDoc.CreateWithSelection(300, 300, s => HardDisc(s, new SizeI(300, 300), 150, 150, 80));
+        try
+        {
+            using var stop = new CancellationTokenSource();
+            DocumentCommand command = kind switch
+            {
+                "feather" => new ModifySelectionCommand(new FeatherModification(10)),
+                "smooth" => new ModifySelectionCommand(new SmoothModification(3)),
+                "expand" => new ModifySelectionCommand(new ExpandModification(5)),
+                "contract" => new ModifySelectionCommand(new ContractModification(5)),
+                "border" => new ModifySelectionCommand(new BorderModification(5)),
+                _ => new SetSelectionShapeCommand(
+                    new RectangleShape(new RectD(50, 50, 100, 100)),
+                    SelectionCombineMode.Replace,
+                    featherRadius: 10
+                ),
+            };
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                doc.ExecuteAsync(new CancelledOnceStartedCommand(command, stop), null, stop.Token)
+            );
+        }
+        finally
+        {
+            await doc.CloseAsync();
+            await engine.DisposeAsync();
+        }
+    }
+
+    [Theory]
+    [InlineData(1000.5)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NaN)]
+    public async Task AFeatherBeyondTheLimit_FailsTyped(double radius)
+    {
+        var (engine, doc) = ModifyTestDoc.CreateWithSelection(64, 64, _ => MaskSurface.CreateUniform(new SizeI(64, 64), 255));
+        try
+        {
+            DocumentCommand[] commands =
+            [
+                new ModifySelectionCommand(new FeatherModification(radius)),
+                new SetSelectionShapeCommand(
+                    new RectangleShape(new RectD(5, 5, 20, 20)),
+                    SelectionCombineMode.Replace,
+                    featherRadius: radius
+                ),
+            ];
+            foreach (var command in commands)
+            {
+                var result = await doc.ExecuteAsync(command, null, TestContext.Current.CancellationToken);
+                Assert.Equal(nameof(InvalidSelectionOperationException), result.Failure?.Code);
+            }
+        }
+        finally
+        {
+            await doc.CloseAsync();
             await engine.DisposeAsync();
         }
     }

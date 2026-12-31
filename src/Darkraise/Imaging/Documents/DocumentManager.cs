@@ -228,7 +228,7 @@ public sealed partial class DocumentManager
     /// <summary>
     /// Closes a document. Work that was not saved is given up with it: the document's autosaved recovery data is
     /// deleted, and a later start does not offer it. A document still open when the engine is disposed keeps its
-    /// recovery data.
+    /// recovery data. A document opened by <see cref="RecoveryManager.RecoverAsync"/> gives up the data it came from too.
     /// </summary>
     /// <param name="id">The document; one that is not open is ignored.</param>
     public Task CloseAsync(DocumentId id) => CloseAsync(id, discardRecovery: true);
@@ -247,7 +247,8 @@ public sealed partial class DocumentManager
 
     internal async Task CloseAllAsync()
     {
-        foreach (var id in _docs.Keys)
-            await CloseAsync(id, discardRecovery: false).ConfigureAwait(false);
+        // A document without unsaved work leaves nothing to offer, also when the save's own mark is still queued.
+        foreach (var (id, doc) in _docs)
+            await CloseAsync(id, discardRecovery: !doc.History.IsDirty).ConfigureAwait(false);
     }
 }

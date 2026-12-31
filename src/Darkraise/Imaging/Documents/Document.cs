@@ -480,7 +480,7 @@ public sealed partial class Document : IDisposable
 
     // D114: a base layer whose shape Develop did not record was reshaped by something it cannot follow
     // -- Image Size, a depth change, a free transform -- and the old source no longer describes it.
-    private static bool NeedsRecapture(DocumentRevision revision, DevelopState state) =>
+    internal static bool NeedsRecapture(DocumentRevision revision, DevelopState state) =>
         revision.FindLayer(state.BaseLayerId) is not RasterLayer baseLayer
         || state.BaseShape is not { } shape
         || DevelopBaseShape.Of(baseLayer) != shape

@@ -324,4 +324,40 @@ public sealed class ProfileCommandTests
         Assert.False(result.Succeeded);
         Assert.Equal(ColorProfile.SRgb.Id, doc.CurrentRevision.Profile);
     }
+
+    [Theory]
+    [InlineData("placed")]
+    [InlineData("empty placed")]
+    [InlineData("linked")]
+    [InlineData("group")]
+    [InlineData("live filter")]
+    public async Task Convert_CarriesTheEffectColoursOfEveryLayerKind(string kind)
+    {
+        await using var engine = NewEngine();
+        var doc = await RedDoc(engine);
+        var common = Common(kind) with
+        {
+            Effects = new LayerEffectStack([
+                new DropShadowEffect(new ColorRgba(255, 0, 0, 255), 1f, 4, 45, 4, 0f, BlendMode.Normal, true),
+            ]),
+        };
+        var pixels = TileSurface.CreateUniform(new SizeI(8, 8), TileFormat.Bgra8, OpaqueRedBgra, engine.Store);
+        var content = new PlacedContent { Source = kind == "empty placed" ? null : pixels };
+        LayerNode layer = kind switch
+        {
+            "group" => new GroupLayer(common, []),
+            "live filter" => new LiveFilterLayer(common, LiveFilterContent.Empty),
+            "linked" => new LinkedLayer(common, content, "elsewhere.png"),
+            _ => new PlacedLayer(common, content),
+        };
+        var id = Add(doc, layer);
+        ulong version = doc.CurrentRevision.FindLayer(id)!.ContentVersion;
+
+        await doc.ExecuteAsync(new ConvertToProfileCommand(ColorProfile.AdobeRgbCompatible), null, Ct);
+
+        var converted = doc.CurrentRevision.FindLayer(id)!;
+        var shadow = Assert.IsType<DropShadowEffect>(converted.Effects.Effects[0]);
+        Assert.Equal(new ColorRgba(219, 0, 0, 255), shadow.Color);
+        Assert.NotEqual(version, converted.ContentVersion);
+    }
 }
