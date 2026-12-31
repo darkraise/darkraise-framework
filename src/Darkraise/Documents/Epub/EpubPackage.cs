@@ -114,6 +114,8 @@ public sealed class EpubPackage : IDisposable, IBook
             ? Manifest.FirstOrDefault(item => item.Href == href && IsThere(item))?.AbsolutePath
             : null;
     public IReadOnlyList<EpubChapter> TableOfContents { get; }
+
+    /// <summary>How many bytes were read of the files of the book; what is read again counts again.</summary>
     public long ExpandedBytesRead => Interlocked.Read(ref _expandedBytesRead);
 
     internal EpubFormat Format { get; }
@@ -159,6 +161,14 @@ public sealed class EpubPackage : IDisposable, IBook
         return new EpubPackage(stream, leaveOpen, entryNameEncoding, options);
     }
 
+    /// <summary>Opens a file of the book, one at a time.</summary>
+    /// <param name="absolutePath">The path of the file from the root of the archive, as it is written in a URL.</param>
+    /// <returns>The file, to be disposed before another one is read.</returns>
+    /// <exception cref="EpubParseException">
+    /// The book has no such file, or it cannot be unpacked. Damage inside the file is an <see cref="InvalidDataException"/> of the
+    /// stream.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">Another file is still open.</exception>
     public Stream OpenItem(string absolutePath)
     {
         ThrowIfDisposed();
@@ -184,37 +194,46 @@ public sealed class EpubPackage : IDisposable, IBook
             return new CountingReadStream(
                 _encryption?.Open(normalizedPath, entry.Open()) ?? entry.Open(),
                 entry.Length,
-                LimitReadCount,
                 AddExpandedBytes,
                 () => _readLease.Release()
             );
         }
-        catch
+        catch (Exception exception)
         {
             _readLease.Release();
+            if (IsDamagedFile(exception))
+                throw DamagedFile(normalizedPath, exception);
             throw;
         }
     }
 
+    /// <summary>Reads a file of the book.</summary>
+    /// <param name="absolutePath">The path of the file from the root of the archive, as it is written in a URL.</param>
+    /// <exception cref="EpubParseException">The book has no such file, or it is damaged or cannot be unpacked.</exception>
+    /// <exception cref="InvalidOperationException">Another file is still open.</exception>
     public byte[] ReadItem(string absolutePath)
     {
         using var stream = OpenItem(absolutePath);
         using var output = new MemoryStream();
-        stream.CopyTo(output);
+        try
+        {
+            stream.CopyTo(output);
+        }
+        catch (Exception exception) when (IsDamagedFile(exception))
+        {
+            throw DamagedFile(absolutePath, exception);
+        }
+
         return output.ToArray();
     }
 
-    byte[] IBook.ReadResource(string path)
-    {
-        try
-        {
-            return ReadItem(Uri.EscapeDataString(path).Replace("%2F", "/", StringComparison.Ordinal));
-        }
-        catch (Exception error) when (error is InvalidDataException or EndOfStreamException or NotSupportedException)
-        {
-            throw new EpubParseException($"The file '{path}' cannot be read: {error.Message}", error);
-        }
-    }
+    byte[] IBook.ReadResource(string path) => ReadItem(PathExt.Escape(path));
+
+    private static bool IsDamagedFile(Exception exception) =>
+        exception is InvalidDataException or EndOfStreamException or NotSupportedException;
+
+    private static EpubParseException DamagedFile(string path, Exception exception) =>
+        new($"the file '{path}' cannot be read: {exception.Message}", exception);
 
     /// <summary>The recording that goes with a document; null when there is none, or it is missing.</summary>
     /// <param name="item">A document of <see cref="Spine"/> or <see cref="Manifest"/>.</param>
@@ -274,11 +293,11 @@ public sealed class EpubPackage : IDisposable, IBook
         }
     }
 
-    public string ReadText(string absolutePath)
-    {
-        var content = ReadItem(absolutePath).TrimEncodingPreamble();
-        return global::Darkraise.Documents.Epub.Format.Constants.DefaultEncoding.GetString(content);
-    }
+    /// <summary>Reads the text of a file of the book, in the encoding it has.</summary>
+    /// <param name="absolutePath">The path of the file from the root of the archive, as it is written in a URL.</param>
+    /// <exception cref="EpubParseException">The book has no such file, or it is damaged or cannot be unpacked.</exception>
+    /// <exception cref="InvalidOperationException">Another file is still open.</exception>
+    public string ReadText(string absolutePath) => XmlText.Decode(ReadItem(absolutePath));
 
     internal EpubBook Materialize()
     {
@@ -509,7 +528,7 @@ public sealed class EpubPackage : IDisposable, IBook
 
     private static bool IsThere(EpubPackageItem item) => !item.IsRemote && !item.IsMissing;
 
-    private static bool IsRemote(string href)
+    internal static bool IsRemote(string href)
     {
         int colon = href.IndexOf(':', StringComparison.Ordinal);
         return colon > 1 && href[..colon].All(one => char.IsAsciiLetterOrDigit(one) || one is '+' or '-' or '.');
@@ -659,7 +678,7 @@ public sealed class EpubPackage : IDisposable, IBook
         return NormalizeSegments(decoded, path);
     }
 
-    private static string NormalizeLookupPath(string path)
+    internal static string NormalizeLookupPath(string path)
     {
         if (string.IsNullOrWhiteSpace(path) || path.Contains('\0'))
         {
@@ -700,30 +719,15 @@ public sealed class EpubPackage : IDisposable, IBook
     private static bool IsWindowsRooted(string path) =>
         path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] == '/';
 
-    private int LimitReadCount(int requestedCount)
-    {
-        var remaining = Options.MaxExpandedBytes - ExpandedBytesRead;
-        if (remaining <= 0)
-        {
-            throw new EpubParseException("package exceeded the aggregate expanded byte limit.");
-        }
-        return (int)Math.Min(requestedCount, remaining);
-    }
-
     private void AddExpandedBytes(int count) => Interlocked.Add(ref _expandedBytesRead, count);
 
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
 
-    private sealed class CountingReadStream(
-        Stream inner,
-        long entryLength,
-        Func<int, int> limitReadCount,
-        Action<int> countBytes,
-        Action release
-    ) : Stream
+    // Gives no more of a file than the archive declares, which is what the limits were checked against.
+    private sealed class CountingReadStream(Stream inner, long entryLength, Action<int> countBytes, Action release) : Stream
     {
         private bool _disposed;
-        private long _entryBytesRead;
+        private long _position;
 
         public override bool CanRead => inner.CanRead;
         public override bool CanSeek => inner.CanSeek;
@@ -732,7 +736,7 @@ public sealed class EpubPackage : IDisposable, IBook
         public override long Position
         {
             get => inner.Position;
-            set => inner.Position = value;
+            set => Seek(value, SeekOrigin.Begin);
         }
 
         public override void Flush() => inner.Flush();
@@ -754,18 +758,17 @@ public sealed class EpubPackage : IDisposable, IBook
 
         public override int ReadByte()
         {
-            if (_entryBytesRead >= entryLength)
+            if (_position >= entryLength)
             {
                 return -1;
             }
-            limitReadCount(1);
             var value = inner.ReadByte();
             if (value >= 0)
                 Count(1);
             return value;
         }
 
-        public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+        public override long Seek(long offset, SeekOrigin origin) => _position = inner.Seek(offset, origin);
 
         public override void SetLength(long value) => throw new NotSupportedException();
 
@@ -791,18 +794,11 @@ public sealed class EpubPackage : IDisposable, IBook
             base.Dispose(disposing);
         }
 
-        private int Limit(int requestedCount)
-        {
-            if (requestedCount == 0 || _entryBytesRead >= entryLength)
-            {
-                return 0;
-            }
-            return limitReadCount(requestedCount);
-        }
+        private int Limit(int requestedCount) => (int)Math.Clamp(entryLength - _position, 0, requestedCount);
 
         private int Count(int count)
         {
-            _entryBytesRead += count;
+            _position += count;
             countBytes(count);
             return count;
         }
