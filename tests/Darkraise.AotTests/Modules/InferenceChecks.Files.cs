@@ -13,6 +13,10 @@ internal static partial class InferenceChecks
     {
         checks.Add(new("Inference/Files", "a CTranslate2 model gives its weights and attributes", Ct2Model));
         checks.Add(new("Inference/Files", "a PyTorch model gives its weights, and nothing in it is run", TorchModel));
+        checks.Add(new("Inference/Files", "a GGUF model in two parts gives its weights and metadata", GgufModel));
+        checks.Add(
+            new("Inference/Files", "safetensors files are read by their index, and only from the folder", SafetensorsModel)
+        );
     }
 
     private static void Ct2Model(CheckContext context)
@@ -145,6 +149,147 @@ internal static partial class InferenceChecks
         context.Require(
             message?.Contains("'os.system'", StringComparison.Ordinal) == true,
             $"a pickle that names os.system gave: {message ?? "nothing"}"
+        );
+    }
+
+    private static void GgufModel(CheckContext context)
+    {
+        byte[] Part(byte number, params byte[][] weights)
+        {
+            byte[] header =
+            [
+                .. "GGUF"u8,
+                .. BitConverter.GetBytes(3),
+                .. BitConverter.GetBytes((long)weights.Length),
+                .. BitConverter.GetBytes(5L),
+                .. Item("split.no", 2),
+                number,
+                0,
+                .. Item("split.count", 2),
+                2,
+                0,
+                .. Item("split.tensors.count", 5),
+                .. BitConverter.GetBytes(2),
+                .. Item("general.architecture", 8),
+                .. Text("qwen3"),
+                .. Item("tokenizer.ggml.tokens", 9),
+                .. BitConverter.GetBytes(8),
+                .. BitConverter.GetBytes(2L),
+                .. Text("a"),
+                .. Text("\u0120b"),
+                .. weights.SelectMany(weight => weight),
+            ];
+            return [.. header, .. new byte[(32 - (header.Length % 32)) % 32]];
+        }
+
+        string directory = context.CreateTempDirectory();
+        // Three columns and two rows of F32; a block of 32 columns of Q8_0.
+        context.WriteFile(
+            directory,
+            "m-00001-of-00002.gguf",
+            [
+                .. Part(0, [.. Text("w"), .. BitConverter.GetBytes(2), .. Longs(3, 2), .. BitConverter.GetBytes(0), .. Longs(0)]),
+                .. new[] { 1f, 2, 3, 4, 5, 6 }.SelectMany(BitConverter.GetBytes),
+            ]
+        );
+        string second = context.WriteFile(
+            directory,
+            "m-00002-of-00002.gguf",
+            [
+                .. Part(1, [.. Text("q"), .. BitConverter.GetBytes(1), .. Longs(32), .. BitConverter.GetBytes(8), .. Longs(0)]),
+                .. Enumerable.Range(0, 34).Select(i => (byte)i),
+            ]
+        );
+        using (ModelFolder folder = ModelFolder.Open(second, InferenceLimits.Default, CancellationToken.None))
+        {
+            GgufContainer container = (GgufContainer)folder.Weights;
+            WeightEntry w = container.Weights["w"],
+                q = container.Weights["q"];
+            context.Require(
+                w is { Type: TensorType.F32, Shape: [2, 3], Length: 24 }
+                    && q is { Type: TensorType.Q8_0, Shape: [32], Length: 34 },
+                $"the weights are {w} and {q}, expected F32 of 2 rows and 3 columns, and one block of Q8_0"
+            );
+            context.Require(
+                BinaryPrimitives.ReadSingleLittleEndian(container.Slice(w, 20, 4)) == 6 && container.Slice(q, 33, 1)[0] == 33,
+                "the last number of a weight is wrong"
+            );
+            string[]? tokens = container.Metadata.Texts("tokenizer.ggml.tokens", 2, CancellationToken.None);
+            context.Require(
+                container.Metadata.Text("general.architecture") == "qwen3" && tokens is ["a", "\u0120b"],
+                $"the metadata has the tokens {string.Join(' ', tokens ?? [])}"
+            );
+        }
+
+        context.WriteFile(directory, "m-00001-of-00002.gguf", Part(0));
+        RequireRefused<MalformedFileException>(context, directory, "weights together");
+
+        static byte[] Text(string text) =>
+            [.. BitConverter.GetBytes((long)Encoding.UTF8.GetByteCount(text)), .. Encoding.UTF8.GetBytes(text)];
+        static byte[] Item(string key, int type) => [.. Text(key), .. BitConverter.GetBytes(type)];
+        static byte[] Longs(params long[] values) => [.. values.SelectMany(BitConverter.GetBytes)];
+    }
+
+    private static void SafetensorsModel(CheckContext context)
+    {
+        string directory = context.CreateTempDirectory();
+        context.WriteFile(
+            directory,
+            "a.safetensors",
+            File(
+                """{"__metadata__":{"format":"pt"},"ids":{"dtype":"I64","shape":[1],"data_offsets":[8,16]},"w":{"dtype":"F32","shape":[2,1],"data_offsets":[0,8]}}""",
+                [0, 0, 128, 63, 0, 0, 0, 64, 1, 0, 0, 0, 0, 0, 0, 0]
+            )
+        );
+        context.WriteFile(
+            directory,
+            "b.safetensors",
+            File("""{"b":{"dtype":"BF16","shape":[1],"data_offsets":[0,2]}}""", [128, 63])
+        );
+        context.WriteFile(
+            directory,
+            "model.safetensors.index.json",
+            """{"metadata":{},"weight_map":{"ids":"a.safetensors","w":"a.safetensors","b":"b.safetensors"}}"""u8
+        );
+        using (ModelFolder folder = ModelFolder.Open(directory, InferenceLimits.Default, CancellationToken.None))
+        {
+            IReadOnlyDictionary<string, WeightEntry> weights = folder.Weights.Weights;
+            context.Require(
+                weights.Count == 2
+                    && weights["w"] is { Type: TensorType.F32, Shape: [2, 1] }
+                    && weights["b"] is { Type: TensorType.BF16, Shape: [1] },
+                $"the weights are {string.Join(", ", weights)}"
+            );
+            context.Require(
+                BinaryPrimitives.ReadSingleLittleEndian(folder.Weights.Slice(weights["w"], 4, 4)) == 2
+                    && folder.Weights.Slice(weights["b"], 0, 2).SequenceEqual((ReadOnlySpan<byte>)[128, 63]),
+                "the numbers of a weight are wrong"
+            );
+        }
+
+        context.WriteFile(directory, "model.safetensors.index.json", """{"weight_map":{"w":"../a.safetensors"}}"""u8);
+        RequireRefused<MalformedFileException>(context, directory, "no plain name");
+
+        static byte[] File(string header, byte[] data) =>
+            [.. BitConverter.GetBytes((long)header.Length), .. Encoding.ASCII.GetBytes(header), .. data];
+    }
+
+    private static void RequireRefused<T>(CheckContext context, string path, string reason)
+        where T : FileFormatException
+    {
+        string? message = null;
+        try
+        {
+            ModelFolder.Open(path, InferenceLimits.Default, CancellationToken.None).Dispose();
+        }
+        catch (T e)
+        {
+            message = e.Message;
+        }
+
+        context.Require(
+            message?.Contains(reason, StringComparison.Ordinal) == true,
+            $"expected a failure with '{reason}', and it is: {message ?? "none"}"
         );
     }
 }
