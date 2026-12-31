@@ -392,7 +392,8 @@ internal static class WebPChunkWalker
             _metadata[kind] = item;
         }
 
-        // Row (j): an EXIF payload starting "Exif\0\0" is reported from its TIFF byte-order mark.
+        // Row (j): an EXIF payload starting "Exif\0\0" is reported from its TIFF byte-order mark, and an
+        // empty chunk as none.
         private byte[]? ReadMetadata(int kind)
         {
             if (_metadata[kind] is not { } item)
@@ -406,7 +407,7 @@ internal static class WebPChunkWalker
                     skip = 6;
             }
 
-            return _reader.ReadData(new RiffChunk(item.Id, item.Data + skip, item.Size - skip));
+            return item.Size == skip ? null : _reader.ReadData(new RiffChunk(item.Id, item.Data + skip, item.Size - skip));
         }
 
         private int ReadLoopCount(Item anim)

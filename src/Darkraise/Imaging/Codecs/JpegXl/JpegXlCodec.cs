@@ -118,6 +118,7 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         var file = Read(source, request.Limits, cancellationToken);
         var info = file.ToImageInfo();
         CheckFrame(request, info);
@@ -143,6 +144,7 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
     )
     {
         ArgumentNullException.ThrowIfNull(request);
+        request.RefuseRegionWithTargetSize();
         var file = Read(source, request.Limits, cancellationToken);
         var info = file.ToImageInfo();
         CheckFrame(request, info);
@@ -200,6 +202,7 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         var file = Read(source, request.Limits, cancellationToken);
         var info = file.ToImageInfo();
         CheckFrame(request, info);
@@ -688,7 +691,7 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
                     Keep(box, box.PayloadSize, limits, ref kept);
                     exif = ExifBlock(Payload(source, box.PayloadOffset, box.PayloadSize, limits), box.Offset);
                     break;
-                case JxlBoxes.Xml when xmp is null:
+                case JxlBoxes.Xml when xmp is null && box.PayloadSize > 0:
                     Keep(box, box.PayloadSize, limits, ref kept);
                     xmp = Payload(source, box.PayloadOffset, box.PayloadSize, limits);
                     break;
@@ -881,9 +884,12 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
                 FrameNames = [.. Scan.Displayed.Select(frame => frame.Header.Name)],
             };
 
+        // The header can state a delay of thousands of years more than a TimeSpan holds; the longest one stands for it.
         private static TimeSpan Delay(uint duration, JxlAnimationHeader header) =>
             TimeSpan.FromTicks(
-                (long)((Int128)duration * header.TpsDenominator * TimeSpan.TicksPerSecond / Math.Max(header.TpsNumerator, 1u))
+                long.CreateSaturating(
+                    (Int128)duration * header.TpsDenominator * TimeSpan.TicksPerSecond / Math.Max(header.TpsNumerator, 1u)
+                )
             );
 
         private static JpegXlColorEncoding Public(JxlColorEncoding encoding)

@@ -105,6 +105,7 @@ public sealed class Jbig2Codec : IImageCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         return Deliver(source, request, new OneFrameSink(sink), all: false, cancellationToken);
     }
 
@@ -140,6 +141,7 @@ public sealed class Jbig2Codec : IImageCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         return Deliver(source, request, sink, all: true, cancellationToken);
     }
 

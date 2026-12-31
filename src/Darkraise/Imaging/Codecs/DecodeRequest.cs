@@ -23,7 +23,8 @@ public sealed record DecodeRequest
     /// <see cref="ImageHeader.Size"/> and <see cref="ImageHeader.Extent"/> then describe the scaled image, while the
     /// returned <see cref="ImageInfo"/> still reports the stored size. A codec that cannot scale ignores it, and so does a
     /// lossless JPEG file. A caller working in display space swaps the axes for EXIF orientations 5-8. A request cannot
-    /// carry both this and <see cref="Region"/>.
+    /// carry both this and <see cref="Region"/>: every codec here, and <see cref="CodecRegistry"/> for any codec, refuses one
+    /// that does with an <see cref="ArgumentException"/>, also a codec that cannot scale.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The width or the height is below 1.</exception>
     public SizeI? TargetSize
@@ -47,4 +48,10 @@ public sealed record DecodeRequest
 
     /// <summary>The limits the decode enforces.</summary>
     public DecodeLimits Limits { get; init; } = DecodeLimits.Default;
+
+    internal void RefuseRegionWithTargetSize()
+    {
+        if (Region is not null && TargetSize is not null)
+            throw new ArgumentException($"A request cannot carry both {nameof(Region)} and {nameof(TargetSize)}.", "request");
+    }
 }

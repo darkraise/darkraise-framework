@@ -84,10 +84,44 @@ internal static class HeifImageReader
             );
         }
 
+        (byte[]? exif, byte[]? xmp) = ExifAndXmp(model, primary, budget.Limits, metadataBytes);
+        return new HeifImageDescription(model, image, alpha, auxiliaries, transforms, nclx, icc, exif, xmp, []);
+    }
+
+    // The EXIF block and XMP packet that describe the file's primary item, for a decode of its tracks; none without a
+    // meta box. The bytes of the profile the decode keeps count against MaxMetadataBytes with them.
+    public static (byte[]? Exif, byte[]? Xmp) ReadExifAndXmp(
+        IByteSource source,
+        HeifDecodeBudget budget,
+        long profileBytes,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(budget);
+        var reader = IsoBmffReader.Open(source, budget.ContainerLimits, cancellationToken);
+        IsoBox meta = reader.TopLevel().FirstOrDefault(b => b.TypeName == "meta");
+        if (meta.TypeName != "meta")
+        {
+            return default;
+        }
+
+        HeifMeta model = HeifMeta.Read(reader, meta);
+        return model.Find(model.PrimaryItemId) is { } primary ? ExifAndXmp(model, primary, budget.Limits, profileBytes) : default;
+    }
+
+    // An item that holds no bytes counts as none.
+    private static (byte[]? Exif, byte[]? Xmp) ExifAndXmp(
+        HeifMeta model,
+        HeifItem primary,
+        DecodeLimits limits,
+        long metadataBytes
+    )
+    {
         byte[]? exif = null;
         if (Describing(model, primary, "Exif", null) is { } exifItem)
         {
-            byte[] data = ReadMetadata(model, exifItem, budget.Limits, ref metadataBytes);
+            byte[] data = ReadMetadata(model, exifItem, limits, ref metadataBytes);
             uint offset = data.Length < 4 ? uint.MaxValue : BinaryPrimitives.ReadUInt32BigEndian(data);
             if (offset > data.Length - 4L)
             {
@@ -100,9 +134,9 @@ internal static class HeifImageReader
         }
 
         byte[]? xmp = Describing(model, primary, "mime", XmpContentType) is { } xmpItem
-            ? ReadMetadata(model, xmpItem, budget.Limits, ref metadataBytes)
+            ? ReadMetadata(model, xmpItem, limits, ref metadataBytes)
             : null;
-        return new HeifImageDescription(model, image, alpha, auxiliaries, transforms, nclx, icc, exif, xmp, []);
+        return (exif is { Length: > 0 } ? exif : null, xmp is { Length: > 0 } ? xmp : null);
     }
 
     internal static string PropertyType(HeifProperty property) =>

@@ -1258,6 +1258,7 @@ internal sealed class Vp8LHistogram
         var histoQueue = new HistoQueue(imageHistoSize * imageHistoSize);
         for (int i = 0; i < imageHistoSize; ++i)
         {
+            CheckIteration(i, cancellationToken);
             for (int j = i + 1; j < imageHistoSize; ++j)
             {
                 HistoQueuePush(histoQueue, histograms, i, j, 0);
@@ -1466,13 +1467,10 @@ internal sealed class Vp8LHistogram
         return combineCostFactor;
     }
 
-    private static void CheckIteration(long iteration, CancellationToken cancellationToken)
-    {
-        if ((iteration & 0xFFFF) == 0)
-        {
-            WebPCheckpoints.Check(WebPCheckpoint.EncodePixels, iteration, cancellationToken);
-        }
-    }
+    // Every iteration, not a few of many: one goes through whole histograms, and one of HistogramRemap's through all the
+    // clusters, which can take a millisecond.
+    private static void CheckIteration(long iteration, CancellationToken cancellationToken) =>
+        WebPCheckpoints.Check(WebPCheckpoint.EncodePixels, iteration, cancellationToken);
 
     // VP8LGetHistoImageSymbols. On return every slot of imageHisto is its own histogram again (HistogramRemap clears the
     // set, which re-points each slot at its own storage), so no slot aliases another or tmpHisto.

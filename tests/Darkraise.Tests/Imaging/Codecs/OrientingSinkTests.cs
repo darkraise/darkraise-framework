@@ -2,6 +2,7 @@ using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Xunit;
+using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 
 namespace Darkraise.Imaging.Tests.Codecs;
 
@@ -131,5 +132,22 @@ public sealed class OrientingSinkTests
         }
 
         return values.ToArray();
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(6)]
+    public void Upright_keeps_the_colour_profile(int orientation)
+    {
+        byte[] profile = [1, 2, 3];
+        PixelBuffer picture = PixelBuffer.Allocate(3, 2, PixelFormat.Rgba8);
+        picture.Orientation = orientation;
+        picture.IccProfile = profile;
+
+        using PixelBuffer upright = OrientingSink.Upright(picture);
+
+        Assert.Equal(1, upright.Orientation);
+        Assert.Equal(profile, upright.IccProfile);
     }
 }
