@@ -31,7 +31,10 @@ public sealed class HttpPageNetworkCookieTests
             sites.Asked.Select(ask => ask.Header("Cookie"))
         );
         Assert.Equal(["Content-Length", "X-A"], answer.Headers.Select(header => header.Name).Order());
-        Assert.Equal("a=\u00e9; b=2", sites.Network.GetScriptCookies("http://one.example/page"));
+        Assert.Equal(
+            "a=\u00e9; b=2",
+            sites.Network.GetScriptCookies("http://one.example/page", PageSites.Page("http://one.example/page"))
+        );
     }
 
     [Theory]
@@ -113,7 +116,7 @@ public sealed class HttpPageNetworkCookieTests
 
         using NetworkResponse answer = await sites.GetAsync(Wiki, PageSites.Page(Other));
 
-        Assert.Equal("none=1", sites.Network.GetScriptCookies(Wiki));
+        Assert.Equal("none=1", sites.Network.GetScriptCookies(Wiki, PageSites.Page(Wiki)));
     }
 
     [Fact]
@@ -128,7 +131,10 @@ public sealed class HttpPageNetworkCookieTests
 
         using NetworkResponse answer = await sites.GetAsync("http://wiki.example/");
 
-        Assert.Equal("c0=1; c1=1; c2=1", sites.Network.GetScriptCookies("http://wiki.example/"));
+        Assert.Equal(
+            "c0=1; c1=1; c2=1",
+            sites.Network.GetScriptCookies("http://wiki.example/", PageSites.Page("http://wiki.example/"))
+        );
     }
 
     [Fact]
@@ -147,15 +153,15 @@ public sealed class HttpPageNetworkCookieTests
 
         Assert.Null(sites.Asked.Single().Header("Cookie"));
         Assert.Null(answer.Header("Set-Cookie"));
-        Assert.DoesNotContain("new", sites.Network.GetScriptCookies(Wiki));
+        Assert.DoesNotContain("new", sites.Network.GetScriptCookies(Wiki, PageSites.Page(Wiki)));
     }
 
     [Fact]
     public async Task Saved_cookies_are_sent_by_the_next_network()
     {
         await using var before = new PageSites { Time = new ManualClock() };
-        before.Network.SetScriptCookie(Wiki, "kept=1; Max-Age=60");
-        before.Network.SetScriptCookie(Wiki, "session=1");
+        before.Network.SetScriptCookie(Wiki, PageSites.Page(Wiki), "kept=1; Max-Age=60");
+        before.Network.SetScriptCookie(Wiki, PageSites.Page(Wiki), "session=1");
         await using var after = new PageSites { Time = new ManualClock() };
         after.Serve("wiki.example", _ => PageSites.Reply(200), tls: true);
 
@@ -177,25 +183,27 @@ public sealed class HttpPageNetworkCookieTests
         foreach (string page in pages)
         foreach (string cookie in (string[])["a=1", "b=1", "c=1"])
         {
-            few.Network.SetScriptCookie(page, cookie);
-            none.Network.SetScriptCookie(page, cookie);
+            few.Network.SetScriptCookie(page, PageSites.Page(page), cookie);
+            none.Network.SetScriptCookie(page, PageSites.Page(page), cookie);
         }
 
         Assert.Equal(
             3,
-            pages.Sum(page => few.Network.GetScriptCookies(page).Split("; ", StringSplitOptions.RemoveEmptyEntries).Length)
+            pages.Sum(page =>
+                few.Network.GetScriptCookies(page, PageSites.Page(page)).Split("; ", StringSplitOptions.RemoveEmptyEntries).Length
+            )
         );
-        Assert.Equal("c=1", few.Network.GetScriptCookies(pages[2]));
-        Assert.All(pages, page => Assert.Equal("", none.Network.GetScriptCookies(page)));
+        Assert.Equal("c=1", few.Network.GetScriptCookies(pages[2], PageSites.Page(pages[2])));
+        Assert.All(pages, page => Assert.Equal("", none.Network.GetScriptCookies(page, PageSites.Page(page))));
     }
 
     private static PageSites SignedIn(Func<PageAsk, byte[]>? answer = null)
     {
         var sites = new PageSites();
         sites.Serve("wiki.example", answer ?? (_ => PageSites.Reply(200)), tls: true);
-        sites.Network.SetScriptCookie(Wiki, "lax=1");
-        sites.Network.SetScriptCookie(Wiki, "strict=1; SameSite=Strict");
-        sites.Network.SetScriptCookie(Wiki, "none=1; SameSite=None; Secure");
+        sites.Network.SetScriptCookie(Wiki, PageSites.Page(Wiki), "lax=1");
+        sites.Network.SetScriptCookie(Wiki, PageSites.Page(Wiki), "strict=1; SameSite=Strict");
+        sites.Network.SetScriptCookie(Wiki, PageSites.Page(Wiki), "none=1; SameSite=None; Secure");
         return sites;
     }
 }

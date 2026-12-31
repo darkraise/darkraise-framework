@@ -89,9 +89,9 @@ internal sealed class FakeNetwork : IPageNetwork
             : Answer(request.Address, null, [], 404);
     }
 
-    public string GetScriptCookies(string address) => Cookies;
+    public string GetScriptCookies(string address, NetworkInitiator page) => Cookies;
 
-    public void SetScriptCookie(string address, string cookie) => CookiesSet.Add((address, cookie));
+    public void SetScriptCookie(string address, NetworkInitiator page, string cookie) => CookiesSet.Add((address, cookie));
 
     // A page with this network, with nothing loaded.
     internal NetworkPage Page(

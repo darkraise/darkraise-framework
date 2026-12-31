@@ -136,9 +136,13 @@ public sealed partial class WebPage
         get
         {
             CheckAccess();
-            return _selection?.Text() ?? "";
+            string text = FocusedFrame?.Page.SelectedText ?? "";
+            return text.Length > 0 ? text : OwnSelectedText;
         }
     }
+
+    // Without the frames', which the scripts of the page may not read.
+    private string OwnSelectedText => _selection?.Text() ?? "";
 
     /// <summary>
     /// Gets or sets the selection highlight where the page's <c>::selection</c> sets no background, as after a theme
@@ -187,6 +191,8 @@ public sealed partial class WebPage
         get
         {
             CheckAccess();
+            if (_pointerFrame is { } frame)
+                return frame.Shown.HoveredTitle;
             for (HtmlElement? at = _pointer is null || _overIsGone ? null : _over; at is not null; at = at.ParentElement)
                 if (TitleOf(at) is { } title)
                     return string.IsNullOrWhiteSpace(title) ? null : title;
@@ -222,9 +228,11 @@ public sealed partial class WebPage
         get
         {
             CheckAccess();
-            return _focused is null ? null : FieldOf(_focused);
+            return FocusedFrame is { } frame ? frame.Page.FocusedField : OwnField;
         }
     }
+
+    private FormFieldState? OwnField => _focused is null ? null : FieldOf(_focused);
 
     /// <summary>
     /// Gets the text field that the last press of the primary button acts on, or null when a script cancelled that press, the
@@ -237,7 +245,7 @@ public sealed partial class WebPage
         get
         {
             CheckAccess();
-            return _pressedField;
+            return _pressFrame is { } frame ? frame.Shown.PressedField : _pressedField;
         }
     }
 
@@ -435,7 +443,7 @@ public sealed partial class WebPage
     {
         bool again = element == _focused;
         Focus(element, visible: true, byKey: true, caretAtEnd: true);
-        if (!again || FocusedField is not { IsText: true } field)
+        if (!again || OwnField is not { IsText: true } field)
             return;
         SetFieldSelection(field, field.Value.Length, field.Value.Length);
         RevealCaret(field);
@@ -568,7 +576,7 @@ public sealed partial class WebPage
     {
         ClearInteraction();
         _find?.Forget();
-        _selection = new TextSelection(load.Document, load.Styles, _options.RunsScripts) { Moved = SelectionMoved };
+        _selection = new TextSelection(load.Document, load.Styles, RunsScriptsOf(load)) { Moved = SelectionMoved };
         load.Styles.Context.IsChecked = IsCheckedNow;
         load.Styles.Context.IsIndeterminate = IsIndeterminateNow;
         load.Styles.Context.IsModal = IsModalNow;
@@ -734,6 +742,11 @@ public sealed partial class WebPage
         CheckAccess();
         ArgumentNullException.ThrowIfNull(field);
         ArgumentNullException.ThrowIfNull(value);
+        if (PageOf(field) is var owner && !ReferenceEquals(owner, this))
+        {
+            owner.SetFieldValue(field, value, caret);
+            return;
+        }
         if (!Hold(() => EditField(field, value, caret)))
             EditField(field, value, caret);
     }
@@ -794,6 +807,11 @@ public sealed partial class WebPage
     {
         CheckAccess();
         ArgumentNullException.ThrowIfNull(field);
+        if (PageOf(field) is var owner && !ReferenceEquals(owner, this))
+        {
+            owner.SetFieldSelection(field, start, end);
+            return;
+        }
         int length = field.Value.Length;
         start = Math.Clamp(start, 0, length);
         end = Math.Clamp(end, 0, length);
@@ -817,6 +835,8 @@ public sealed partial class WebPage
     {
         CheckAccess();
         ArgumentNullException.ThrowIfNull(field);
+        if (PageOf(field) is var owner && !ReferenceEquals(owner, this))
+            return owner.SetFieldScroll(field, y);
         if (field.Kind != FormFieldKind.TextArea || !IsCurrent(field) || _layout is not { } layout)
             return 0;
         if (float.IsFinite(y))
@@ -846,6 +866,11 @@ public sealed partial class WebPage
     {
         CheckAccess();
         ArgumentNullException.ThrowIfNull(field);
+        if (PageOf(field) is var owner && !ReferenceEquals(owner, this))
+        {
+            owner.SetSelectedIndex(field, index);
+            return;
+        }
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, field.Options.Count);
         if (!Hold(() => Choose(field, index)))
@@ -872,16 +897,18 @@ public sealed partial class WebPage
     {
         CheckAccess();
         ArgumentNullException.ThrowIfNull(text);
-        if (Hold(() => Type(text)))
+        if (Hold(() => TypeAnywhere(text)))
             return true;
-        return Type(text);
+        return TypeAnywhere(text);
     }
+
+    private bool TypeAnywhere(string text) => FocusedFrame is { } frame ? frame.Page.DispatchTextInput(text) : Type(text);
 
     private bool Type(string text)
     {
         if (_current is not { } page || !FixFocus(page))
             return false;
-        if (_textBlocked || text.Length == 0 || FocusedField is not { IsText: true, IsDisabled: false, IsReadOnly: false } field)
+        if (_textBlocked || text.Length == 0 || OwnField is not { IsText: true, IsDisabled: false, IsReadOnly: false } field)
             return false;
         AskEditor(field);
         Insert(field, field.Kind == FormFieldKind.TextArea ? FormFieldState.LineFeeds(text) : FormFieldState.StripNewlines(text));
@@ -1110,6 +1137,7 @@ public sealed partial class WebPage
         {
             _focused = null;
             _editorWanted = false;
+            page.FrameOf(from)?.Page.LoseFocus();
             if (page.Scripting is not null)
             {
                 page.Styles.SetFocused(null, visible: false);
@@ -1213,6 +1241,7 @@ public sealed partial class WebPage
             "input" => element.GetAttributeValue("type")?.Equals("hidden", StringComparison.OrdinalIgnoreCase) != true,
             "summary" => IsSummary(element),
             "dialog" => element.HasAttribute("open"),
+            "iframe" => _current.FrameOf(element) is { Notice: null },
             _ => false,
         };
     }
@@ -1301,6 +1330,7 @@ public sealed partial class WebPage
             return false;
         }
         Focus(order[next], visible: true, byKey: true);
+        EnterFrame(backwards);
         return true;
     }
 
@@ -1370,6 +1400,8 @@ public sealed partial class WebPage
 
     private bool ReleaseKey(WebKeyEvent key)
     {
+        if (FocusedFrame is { } frame)
+            return frame.Page.DispatchKeyUp(key);
         _textBlocked = _editorUndoes = false;
         return _current is { } page && (!FixFocus(page) || !FireKey(page, "keyup", key));
     }
@@ -1378,6 +1410,8 @@ public sealed partial class WebPage
     {
         if (_current is not { } page)
             return false;
+        if (KeyInFrame(key) is { } used)
+            return used;
         Activated(page, key);
         if (!FixFocus(page))
             return true;
@@ -1402,7 +1436,7 @@ public sealed partial class WebPage
         }
         if (key.Key == "Tab" && !control)
             return MoveFocus(shift);
-        FormFieldState? field = FocusedField;
+        FormFieldState? field = OwnField;
         if (field is not null && Edits(field, key) && OpenEditorForKey(page, field))
             return EditorKey(page, field, key.Key, shift, control);
         if (control && key.Key is "a" or "A")
@@ -1762,6 +1796,8 @@ public sealed partial class WebPage
     {
         if (_current is not { } page || _frame is not { } frame)
             return false;
+        if (PointInFrame(page, frame, pointer) is { } used)
+            return used;
         Activated(pointer);
         if (pointer.Action is WebPointerAction.Move or WebPointerAction.Down or WebPointerAction.Up)
             SettleCapture(page, pointer);

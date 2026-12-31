@@ -43,8 +43,9 @@ public sealed partial class WebPage
     private bool MaySave(Load page, bool byScript)
     {
         string? reason =
-            byScript && !HasActivation ? "no click or key press led to it"
-            : _act.HasSavedFile ? "a click or a key press saves one file"
+            !page.Allows.HasFlag(SandboxAllows.Downloads) ? Sandboxed
+            : byScript && !HasActivation ? "no click or key press led to it"
+            : Act.HasSavedFile ? "a click or a key press saves one file"
             : _isDownloading ? "another file is being saved"
             : null;
         if (reason is not null)
@@ -57,8 +58,8 @@ public sealed partial class WebPage
     {
         if (!MaySave(page, byScript: false))
             return false;
-        _act.HasSavedFile = true;
-        _activatedAt = null;
+        Act.HasSavedFile = true;
+        SpendActivation();
         return true;
     }
 
@@ -68,8 +69,8 @@ public sealed partial class WebPage
     // The host is called when the script and the input have ended: its dialog may run a message loop.
     private void Download(Load page, string name, bool byScript, Func<ResourceLoadResult> read)
     {
-        _act.HasSavedFile = true;
-        _activatedAt = null;
+        Act.HasSavedFile = true;
+        SpendActivation();
         _isDownloading = true;
         _host.RunBackground(() =>
         {

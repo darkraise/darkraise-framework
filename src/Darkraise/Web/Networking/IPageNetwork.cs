@@ -19,14 +19,16 @@ public interface IPageNetwork
 
     /// <summary>Gets the cookies a script of a page may read, as <c>document.cookie</c> gives them.</summary>
     /// <param name="address">The page's address.</param>
+    /// <param name="page">Who the page is: a frame of another site reads the cookies with <c>SameSite=None</c> alone.</param>
     /// <returns>The pairs with <c>"; "</c> between them, without those that are <c>HttpOnly</c>; empty when there are none.</returns>
-    string GetScriptCookies(string address);
+    string GetScriptCookies(string address, NetworkInitiator page);
 
     /// <summary>
     /// Sets a cookie as an assignment to <c>document.cookie</c> does; one the page may not set is dropped without a word, as
     /// in a browser.
     /// </summary>
     /// <param name="address">The page's address.</param>
+    /// <param name="page">Who the page is: a frame of another site sets cookies with <c>SameSite=None</c> alone.</param>
     /// <param name="cookie">The cookie and its attributes, in the form of a <c>Set-Cookie</c> header.</param>
-    void SetScriptCookie(string address, string cookie);
+    void SetScriptCookie(string address, NetworkInitiator page, string cookie);
 }

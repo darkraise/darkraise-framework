@@ -12,6 +12,9 @@ internal readonly record struct ReferenceBase(string? Folder, WebAddress Address
 /// Where a document is from: a web server, a local file, or markup given with a folder. Every address and reference of the
 /// page is resolved here, and what it asks of the network it asks in this name.
 /// </summary>
+// Where a page stands: the page around its frame, null in the window itself, and whether a sandbox takes its origin from it.
+internal readonly record struct IdentityPlace(NetworkInitiator? Around, bool IsSandboxed);
+
 internal sealed class PageIdentity
 {
     private const string Blank = "about:blank";
@@ -20,19 +23,34 @@ internal sealed class PageIdentity
     private ReferenceBase? _base;
     private string? _baseSource;
 
-    private PageIdentity(string? folder, string address, WebOrigin origin, bool isLocalNetwork, bool hasNetwork)
+    // What a page without an address of its own has from the page around it: where its references start, and in whose name it
+    // asks.
+    private (ReferenceBase Base, WebAddress Sender)? _inherited;
+
+    private PageIdentity(
+        string? folder,
+        string address,
+        WebOrigin origin,
+        bool isLocalNetwork,
+        bool hasNetwork,
+        IdentityPlace place
+    )
     {
         _folder = folder;
         HasNetwork = hasNetwork;
         Own = WebAddress.Parse(address, null) ?? WebAddress.Parse(Blank, null)!;
         Location = address;
-        Origin = origin;
-        Initiator = new NetworkInitiator(origin, origin, isLocalNetwork);
+        Origin = origin = place.IsSandboxed ? WebOrigin.CreateOpaque() : origin;
+        Initiator = new NetworkInitiator(origin, place.Around?.TopLevel ?? origin, isLocalNetwork)
+        {
+            IsBelowOtherSite =
+                place.Around is { } around && (around.IsBelowOtherSite || !WebSite.AreSame(around.Origin, around.TopLevel)),
+        };
     }
 
     /// <summary>A local file, by its full path.</summary>
-    public static PageIdentity OfFile(string path, string fragment, bool hasNetwork) =>
-        new(Path.GetDirectoryName(path) ?? path, WebAddress.OfFile(path), WebOrigin.CreateOpaque(), true, hasNetwork)
+    public static PageIdentity OfFile(string path, string fragment, bool hasNetwork, IdentityPlace place = default) =>
+        new(Path.GetDirectoryName(path) ?? path, WebAddress.OfFile(path), WebOrigin.CreateOpaque(), true, hasNetwork, place)
         {
             FilePath = path,
             Name = Path.GetFileName(path),
@@ -40,18 +58,49 @@ internal sealed class PageIdentity
         };
 
     /// <summary>Markup whose relative references start from a folder.</summary>
-    public static PageIdentity OfMarkup(string folder, bool hasNetwork) =>
-        new(folder, Blank, WebOrigin.CreateOpaque(), true, hasNetwork);
+    public static PageIdentity OfMarkup(string folder, bool hasNetwork, IdentityPlace place = default) =>
+        new(folder, Blank, WebOrigin.CreateOpaque(), true, hasNetwork, place);
+
+    /// <summary>Makes the identity of the markup that a page gives its frame, <c>srcdoc</c>: its origin is the page's (HTML §7.4.1).</summary>
+    /// <param name="page">The page around the frame.</param>
+    /// <param name="address">The address it is known by.</param>
+    /// <param name="place">Where it stands.</param>
+    /// <returns>The identity.</returns>
+    public static PageIdentity OfInherited(PageIdentity page, string address, IdentityPlace place) =>
+        new(page._folder, address, page.Origin, page.Initiator.IsLocalNetwork, page.HasNetwork, place)
+        {
+            _inherited = (page.Base, page.Sender),
+            ReferrerPolicy = page.ReferrerPolicy,
+            Referrer = page.IsWeb ? WithoutUser(page.Sender).ToString() : "",
+        };
+
+    /// <summary>Makes the identity of a page that a <c>data:</c> address holds: it is of no site, and names nothing beside it.</summary>
+    /// <param name="address">The address.</param>
+    /// <param name="page">The page around the frame.</param>
+    /// <param name="place">Where it stands.</param>
+    /// <returns>The identity.</returns>
+    public static PageIdentity OfData(string address, PageIdentity page, IdentityPlace place) =>
+        new(null, address, WebOrigin.CreateOpaque(), page.Initiator.IsLocalNetwork, page.HasNetwork, place);
+
+    /// <summary>Gets whether the page has its address and its base from the page around it.</summary>
+    public bool IsInherited => _inherited is not null;
+
+    // In whose name it asks for what it names.
+    private WebAddress Sender => _inherited?.Sender ?? Own;
+
+    /// <summary>Gets the address that the page's cookies are of: its own, or that of the page whose markup it is.</summary>
+    public string SenderAddress => (Sender with { Fragment = null }).ToString();
 
     /// <summary>A page of a web server, by the address that answered.</summary>
     /// <param name="address">The address, perhaps with a fragment.</param>
     /// <param name="isLocalNetwork">Whether this computer or the local network answered.</param>
     /// <param name="referrer">The address of the page that led here, or null.</param>
-    public static PageIdentity OfAnswer(WebAddress address, bool isLocalNetwork, string? referrer)
+    /// <param name="place">Where the page stands.</param>
+    public static PageIdentity OfAnswer(WebAddress address, bool isLocalNetwork, string? referrer, IdentityPlace place = default)
     {
         WebAddress own = address with { Fragment = null };
         string whole = own.ToString();
-        return new PageIdentity(null, whole, WebOrigin.Of(whole), isLocalNetwork, hasNetwork: true)
+        return new PageIdentity(null, whole, WebOrigin.Of(whole), isLocalNetwork, hasNetwork: true, place)
         {
             Location = own.WithQuery(null).ToString(),
             Search = own.Query is { } query ? "?" + query : "",
@@ -104,7 +153,7 @@ internal sealed class PageIdentity
     /// <param name="sheet">The style sheet that names it, by where that was read from; null for the document.</param>
     public string? ReferrerTo(string address, ReferrerPolicy? policy = null, string? sheet = null)
     {
-        WebAddress own = Own;
+        WebAddress own = Sender;
         // A sheet of the web asks in its own name, and the page has no say in it.
         if (sheet is not null && WebReference.IsWebAddress(sheet) && WebAddress.Parse(sheet, null) is { } asking)
             (own, policy) = (asking, SheetPolicies.GetValueOrDefault(sheet));
@@ -246,17 +295,20 @@ internal sealed class PageIdentity
     // nothing can be relative to, such as data: and mailto: ones. A browser takes the latter, and no link leads anywhere.
     private ReferenceBase FindBase()
     {
-        var own = new ReferenceBase(_folder, Own);
+        ReferenceBase own = _inherited?.Base ?? new ReferenceBase(_folder, Own);
         if (Document?.DescendantElements().FirstOrDefault(IsBase)?.GetAttributeValue("href") is not { } href)
             return own;
         WebReference to = WebReference.Resolve(href, own, IsWeb, HasNetwork);
         if (to.Kind == WebReferenceKind.Local)
-            return new ReferenceBase(Path.GetDirectoryName(to.Location) ?? to.Location, WebAddress.Parse(href, Own) ?? Own);
+            return new ReferenceBase(
+                Path.GetDirectoryName(to.Location) ?? to.Location,
+                WebAddress.Parse(href, own.Address) ?? own.Address
+            );
         // A page saved from the web may name its base there, while its files are here: without a network they are read as if
         // it did not.
         if (!HasNetwork)
             return own;
-        return WebAddress.Parse(href, Own) is { IsOpaque: false, Scheme: not ("data" or "javascript" or "file") } address
+        return WebAddress.Parse(href, own.Address) is { IsOpaque: false, Scheme: not ("data" or "javascript" or "file") } address
             ? new ReferenceBase(null, address)
             : own;
     }

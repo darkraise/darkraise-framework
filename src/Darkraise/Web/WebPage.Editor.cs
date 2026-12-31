@@ -77,7 +77,7 @@ public sealed partial class WebPage
     {
         if (_options.FieldEditor is not { } editor || _frame is not { } frame)
             return;
-        FormFieldState? field = _editorWanted && FocusedField is { IsText: true } focused ? focused : null;
+        FormFieldState? field = _editorWanted && HasFocusPath && OwnField is { IsText: true } focused ? focused : null;
         if (_editorOpen is { } open && open != field)
             CloseEditor();
         if (field is null || _current is not { } page || page.Styles.StyleOf(field.Element) is not { } style)

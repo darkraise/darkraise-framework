@@ -121,6 +121,15 @@ internal sealed class EventInterface
         ("url", ""),
         ("storageArea", JsValue.Null)
     );
+    public static readonly EventInterface Message = new(
+        "MessageEvent",
+        Event,
+        ("data", JsValue.Null),
+        ("origin", ""),
+        ("lastEventId", ""),
+        ("source", JsValue.Null),
+        ("ports", JsValue.Null)
+    );
     public static readonly EventInterface PopState = new(
         "PopStateEvent",
         Event,
@@ -161,6 +170,7 @@ internal sealed class EventInterface
         HashChange,
         PageTransition,
         PopState,
+        Message,
         Storage,
         MediaChange,
         Error,

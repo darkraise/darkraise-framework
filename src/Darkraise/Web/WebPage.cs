@@ -57,8 +57,9 @@ public sealed partial class WebPage : IDisposable
     private float _scrollY;
     private bool _disposed;
 
-    private WebPage(WebPageOptions options, IWebHost host)
+    private WebPage(WebPageOptions options, IWebHost host, PageFrame? place)
     {
+        _place = place;
         _options = options;
         _host = host;
         options.Storage?.Add(this);
@@ -102,7 +103,7 @@ public sealed partial class WebPage : IDisposable
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(host);
-        return new WebPage(options, host);
+        return new WebPage(options, host, place: null);
     }
 
     /// <summary>
@@ -148,7 +149,7 @@ public sealed partial class WebPage : IDisposable
         CancellationToken cancellationToken
     )
     {
-        PageIdentity identity = PageIdentity.OfFile(path, fragment, HasNetwork);
+        PageIdentity identity = PageIdentity.OfFile(path, fragment, HasNetwork, PlaceOf(navigation.Allows));
         var document = new HistoryDocument
         {
             FilePath = path,
@@ -174,7 +175,10 @@ public sealed partial class WebPage : IDisposable
                 else
                     Start(
                         load,
-                        HtmlDocument.Parse(new MemoryStream(file.Content.ToArray(), writable: false), options: _parserOptions)
+                        HtmlDocument.Parse(
+                            new MemoryStream(file.Content.ToArray(), writable: false),
+                            options: ParserOptionsOf(load)
+                        )
                     );
             }
         );
@@ -193,6 +197,7 @@ public sealed partial class WebPage : IDisposable
             Enter(load, _current);
         }
         load.Finish(result);
+        _place?.Owner.FrameLoaded(_place, result);
         TellHistory();
     }
 
@@ -229,8 +234,8 @@ public sealed partial class WebPage : IDisposable
         var document = new HistoryDocument { Markup = (html, folder) };
         bool isShown = _history.Current is { } shown && shown.Document.IsSameSource(document);
         Load load = Begin(navigation, document, isShown, navigation.Address, token);
-        Identify(load, PageIdentity.OfMarkup(folder, HasNetwork));
-        Start(load, HtmlDocument.Parse(html, _parserOptions));
+        Identify(load, PageIdentity.OfMarkup(folder, HasNetwork, PlaceOf(navigation.Allows)));
+        Start(load, HtmlDocument.Parse(html, ParserOptionsOf(load)));
         return load.Task;
     }
 
@@ -246,11 +251,12 @@ public sealed partial class WebPage : IDisposable
     public DisplayList? Update()
     {
         CheckAccess();
-        if (IsBusy)
+        if (IsTreeBusy)
             return null;
+        CloseGone();
         RunHeld();
         ShowLate();
-        DisplayList? frame = MakeFrame();
+        DisplayList? frame = WithFrames(MakeFrame());
         if (!_disposed && _current is { HasEnded: false } page)
             TryEnd(page);
         return frame;
@@ -423,6 +429,7 @@ public sealed partial class WebPage : IDisposable
                     + page.Styles.IssueCount
                     + (_layout?.Issues.Count ?? 0)
                     + (_layoutStopped is null ? 0 : 1)
+                    + page.Frames.Sum(frame => frame.Page.IssueCount)
                 : 0;
         }
     }
@@ -470,6 +477,7 @@ public sealed partial class WebPage : IDisposable
         CancelLoading();
         if (_current is { } page)
         {
+            EndFrames(page);
             if (!_disposed)
             {
                 LeaveEntry(page);
@@ -512,8 +520,8 @@ public sealed partial class WebPage : IDisposable
     )
     {
         _loading?.Cancel();
-        if (navigation.Act is null)
-            _act = new UserAct();
+        if (navigation.Act is null && _place is null)
+            Act = new UserAct();
         HistoryEntry? known = EntryOf(navigation);
         var load = new Load(CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token), cancellationToken)
         {
@@ -526,6 +534,7 @@ public sealed partial class WebPage : IDisposable
             Act = navigation.Act,
             BegunAt = _host.Now,
         };
+        load.Allows = load.Entry.Document.Allows = known?.Document.Allows ?? navigation.Allows;
         _loading = load;
         SetProgress(load, new WebLoadProgress(WebLoadStage.Waiting, address, 0, null, 0, 0));
         return load;
@@ -602,7 +611,7 @@ public sealed partial class WebPage : IDisposable
             },
             load.Token
         );
-        Scan(load, _options.RunsScripts);
+        Scan(load, RunsScriptsOf(load));
         LoadScripts(load);
         load.Images.ReadHeaders(document, () => ImagesRead(load));
         LoadSheets(load);
@@ -709,6 +718,7 @@ public sealed partial class WebPage : IDisposable
         Load? before = _current;
         if (before is not null)
         {
+            EndFrames(before);
             LeaveEntry(before);
             KeepFields(before);
             before.Close();
@@ -757,10 +767,12 @@ public sealed partial class WebPage : IDisposable
             RestoreScroll(entry);
         }
         bool isThere = isRestored || ShowFirstFragment(load);
+        AttachFrames(load);
         RunScripts(load);
         if (!isThere && IsLive(load))
             ShowFirstFragment(load);
         load.Finish(load.Result);
+        _place?.Owner.FrameLoaded(_place, load.Result);
         if (load.HasEnded)
             TellCompleted(load);
         TryEnd(load);
@@ -768,7 +780,7 @@ public sealed partial class WebPage : IDisposable
     }
 
     // The document's scripts, handler attributes and unsupported elements, found once after parsing.
-    private static void Scan(Load load, bool runsScripts)
+    private void Scan(Load load, bool runsScripts)
     {
         if (load.Document.DocumentElement is not { } root)
             return;
@@ -807,7 +819,9 @@ public sealed partial class WebPage : IDisposable
                 ScanScript(load, element, location, runsScripts);
             }
             else if (
-                ReportClassification.UnsupportedElements.Contains(name) && (name != "audio" || element.HasAttribute("controls"))
+                ReportClassification.UnsupportedElements.Contains(name)
+                && (name != "audio" || element.HasAttribute("controls"))
+                && !(HasNetwork && IsFrame(element))
             )
             {
                 load.Add(location, PageIssueSeverity.NotShown, PageIssueKind.Html, ReportClassification.UnsupportedElement(name));
@@ -890,6 +904,16 @@ public sealed partial class WebPage : IDisposable
                     + (_isPart ? "only a part of the page is shown, and it stopped updating." : "the page stopped updating."),
                 page.FileName
             );
+        foreach (PageFrame frame in page.Frames)
+            if (frame.Page.Address is { } address)
+                foreach (PageReportItem item in frame.Page.Report.Items)
+                    log.Add(
+                        item.Severity,
+                        item.Kind,
+                        $"In the frame {WebReference.Shown(address)}: {item.Message}",
+                        item.Location,
+                        item.Count
+                    );
         return new PageReport(log.Items);
     }
 
@@ -1229,6 +1253,7 @@ public sealed partial class WebPage : IDisposable
             cancellation.Dispose();
             Files.Close();
             Images.Close();
+            Scripting?.Engine.Realm.Heap.LeaveShare();
             Styles.Dispose();
         }
     }

@@ -5,6 +5,7 @@ using Darkraise.Layout;
 using Darkraise.Scripting;
 using Darkraise.Scripting.Runtime;
 using Darkraise.Text.Html.Core;
+using Darkraise.Web.Networking;
 
 namespace Darkraise.Web.Bindings;
 
@@ -534,6 +535,8 @@ internal sealed partial class DomBindings
                     AddId(ids, element, element.GetAttributeValue("id"));
                 if (element.LocalName == "base")
                     dom.Page.Identity.BaseChanged();
+                if (attached && element.LocalName == "iframe")
+                    dom.Page.FrameCame(element);
                 if (attached && element.LocalName == "meta")
                     dom.Page.MetaCame(element);
                 if (attached && element.HasAttribute("autofocus"))
@@ -698,6 +701,8 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
 
     // An output's for attribute.
     public DomTokens? HtmlFor { get; set; }
+
+    public DomTokens? Sandbox { get; set; }
 
     // The controls and images a form was asked for by name, which it keeps under that name once they have another (HTML
     // §4.10.3, the past names map).
@@ -986,6 +991,34 @@ internal interface IScriptPage
 
     // Asks for the page of an entry of another document.
     void Go(HistoryEntry entry);
+
+    // The page itself, as a window that other pages know.
+    WebPage Window { get; }
+
+    // The name of a frame's window; "" for the page of the window itself.
+    string WindowName { get; set; }
+
+    IReadOnlyList<WebPage> Frames { get; }
+
+    WebPage? FrameOf(HtmlElement element);
+
+    WebPage? FrameNamed(string name);
+
+    // The page of this window that a target names; null when it is another window's name.
+    WebPage? WindowFor(string target);
+
+    bool IsOfOrigin(WebPage window);
+
+    // Gives a message to another page, or this one, when that is of the origin.
+    void Post(WebPage window, ClonedData data, WebOrigin? required);
+
+    // Leads another page of the window to an address, where the page may.
+    void Lead(WebPage window, string href);
+
+    void FocusWindow(WebPage window);
+
+    // An iframe came into the document.
+    void FrameCame(HtmlElement element);
 
     // Refused, and reported, when it leaves the page without activation and the page has no network.
     void Navigate(string href, NavigationMode mode = NavigationMode.Push);

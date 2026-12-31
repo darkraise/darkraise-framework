@@ -66,6 +66,8 @@ internal sealed partial class DomBindings
     [
         "beforeunload",
         "hashchange",
+        "message",
+        "messageerror",
         "pagehide",
         "pageshow",
         "popstate",

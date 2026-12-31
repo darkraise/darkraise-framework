@@ -108,11 +108,11 @@ internal sealed partial class DomBindings
 
         global.Add("window", global.AsValue(), PropertyFlags.Enumerable);
         global.Add("document", DocumentValue, PropertyFlags.Enumerable);
-        foreach (string name in new[] { "self", "frames", "parent", "top" })
+        foreach (string name in new[] { "self", "frames" })
             global.Add(name, global.AsValue(), PropertyFlags.Default);
         global.Add("isSecureContext", true, PropertyFlags.Default);
-        global.Add("origin", "null", PropertyFlags.Default);
-        global.Add("name", "", PropertyFlags.Default);
+        Replaceable(global, "origin", static (realm, _, _) => Of(realm).Page.Identity.Origin.ToString());
+        AddFrames(global);
 
         Replaceable(global, "innerWidth", static (realm, _, _) => (int)Of(realm).Page.Media.ViewportWidth);
         Replaceable(global, "innerHeight", static (realm, _, _) => (int)Of(realm).Page.Media.ViewportHeight);

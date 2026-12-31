@@ -21,6 +21,9 @@ internal sealed class HistoryDocument
     /// <summary>Gets or sets what its form fields were left with.</summary>
     public Dictionary<KeptFieldKey, KeptField> Fields { get; set; } = [];
 
+    /// <summary>Gets or sets what a sandbox leaves the document, which holds when it is loaded again too.</summary>
+    public SandboxAllows Allows { get; set; } = SandboxAllows.All;
+
     public long Bytes =>
         2L * (Markup?.Html.Length ?? 0)
         + Fields.Sum(kept => kept.Key.Bytes + 2L * (kept.Value.Value?.Length ?? 0) + 4L * (kept.Value.Chosen?.Length ?? 0));

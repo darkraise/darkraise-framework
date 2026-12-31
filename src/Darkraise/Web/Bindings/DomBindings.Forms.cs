@@ -95,6 +95,7 @@ internal sealed partial class DomBindings
         AddForm(ElementType("HTMLFormElement", "form"));
         AddAnchor(ElementType("HTMLAnchorElement", "a"));
         AddImage(ElementType("HTMLImageElement", "img"));
+        AddFrame(ElementType("HTMLIFrameElement", "iframe"));
         AddLink(ElementType("HTMLLinkElement", "link"));
         AddBase(ElementType("HTMLBaseElement", "base"));
         AddStyle(ElementType("HTMLStyleElement", "style"));

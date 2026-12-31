@@ -44,7 +44,7 @@ public sealed class HttpPageNetworkCacheTests
         using NetworkResponse checkedAgain = await sites.GetAsync(Address);
         Assert.Equal((200, "new", "text"), (checkedAgain.Status, checkedAgain.Header("X-A"), await TextOf(checkedAgain)));
         Assert.Equal("\"1\"", sites.Asked.Last().Header("If-None-Match"));
-        Assert.Equal("a=1; b=1", sites.Network.GetScriptCookies(Address));
+        Assert.Equal("a=1; b=1", sites.Network.GetScriptCookies(Address, PageSites.Page(Address)));
 
         // The 304 has begun a new lifetime.
         _clock.Advance(TimeSpan.FromSeconds(59));
@@ -129,7 +129,7 @@ public sealed class HttpPageNetworkCacheTests
         await using var sites = Serving(ask => PageSites.Reply(200, ask.Header("Cookie") ?? "none", Fresh, "Vary: Cookie"));
 
         Assert.Equal("none", await ReadAsync(sites, Address));
-        sites.Network.SetScriptCookie(Address, "a=1");
+        sites.Network.SetScriptCookie(Address, PageSites.Page(Address), "a=1");
         Assert.Equal("a=1", await ReadAsync(sites, Address));
         Assert.Equal("a=1", await ReadAsync(sites, Address));
         Assert.Equal(2, sites.Asked.Count);
@@ -139,7 +139,7 @@ public sealed class HttpPageNetworkCacheTests
     public async Task A_request_without_cookies_does_not_see_what_was_kept_with_them()
     {
         await using var sites = Serving(ask => PageSites.Reply(200, ask.Header("Cookie") ?? "none", Fresh));
-        sites.Network.SetScriptCookie(Address, "a=1");
+        sites.Network.SetScriptCookie(Address, PageSites.Page(Address), "a=1");
         await ReadAsync(sites, Address);
 
         using NetworkResponse answer = await sites.Network.SendAsync(

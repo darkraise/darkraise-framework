@@ -28,7 +28,7 @@ public sealed partial class WebPage
         get
         {
             CheckAccess();
-            TimeSpan? next = _refresh?.At;
+            TimeSpan? next = WakeOfFrames(_refresh?.At);
             if (_loading?.ShowBy is { } shownBy && !(next <= shownBy))
                 next = shownBy;
             if (_current is { HasEnded: false } arriving && IsAllThere(arriving))
@@ -205,7 +205,7 @@ public sealed partial class WebPage
     // microtask checkpoint.
     private void RunScripts(Load load)
     {
-        if (!_options.RunsScripts || load.Scripts.Count == 0 && !load.HasHandlers && !_options.KeepsScriptEngine)
+        if (!RunsScriptsOf(load) || load.Scripts.Count == 0 && !load.HasHandlers && !_options.KeepsScriptEngine)
             return;
         var scripting = new PageScripting(this, load);
         load.Scripting = scripting;
@@ -298,7 +298,7 @@ public sealed partial class WebPage
             [.. TopLayer],
             page.Images.BackgroundSize,
             budget,
-            _options.RunsScripts
+            RunsScriptsOf(page)
         );
     }
 
@@ -409,7 +409,7 @@ public sealed partial class WebPage
                 gone.Close();
             }
             _page.Leave();
-            _page.PostHeld();
+            _page.Root.PostHeld();
         }
 
         // A layout: its time is the scripts' when they made it necessary, and one a script forced is in its task's. Those between
@@ -627,7 +627,12 @@ public sealed partial class WebPage
         }
 
         public bool IsReading =>
-            Images.IsReadingRequested || _load.IsReadingSheets || Styles.HasNewLinks || _inserted.Count > 0 || _async.Count > 0;
+            Images.IsReadingRequested
+            || _load.Frames.Exists(HoldsLoad)
+            || _load.IsReadingSheets
+            || Styles.HasNewLinks
+            || _inserted.Count > 0
+            || _async.Count > 0;
 
         public TimeSpan Now => _page._host.Now;
 
@@ -829,7 +834,7 @@ public sealed partial class WebPage
                 // What the script has just made counts, and has no style yet.
                 if (_load.Document.DocumentElement is { } root)
                     StyleOf(root, null);
-                return _page.SelectedText;
+                return _page.OwnSelectedText;
             }
         }
 
@@ -923,6 +928,12 @@ public sealed partial class WebPage
                 _page.MetaCame(_load, element);
         }
 
+        public void FrameCame(HtmlElement element)
+        {
+            if (IsShown && IsFrame(element))
+                _page.FrameCame(_load, element);
+        }
+
         public void AutofocusCame(HtmlElement element)
         {
             if (IsShown)
@@ -938,7 +949,7 @@ public sealed partial class WebPage
             Engine.Realm.Interpreter.RequestCheck();
         }
 
-        public bool CopyText(string text) => IsShown && _page._host.SetClipboardText(text);
+        public bool CopyText(string text) => IsShown && _page.MayWriteClipboard(_load) && _page._host.SetClipboardText(text);
 
         public bool IsLaidOutSince(DocumentLayout layout, StyleVersions styles) =>
             IsShown && _page._layout is { } last && (!ReferenceEquals(last, layout) || _page._laidOutStyles != styles);
@@ -961,12 +972,14 @@ public sealed partial class WebPage
         public string Charset => PageText.NameOf(_load.Document.Encoding);
 
         public string Cookies =>
-            Identity.IsWeb && _page._options.Network is { } network ? network.GetScriptCookies(Identity.Address) : "";
+            Identity is { IsWeb: true, Origin.IsOpaque: false } && _page._options.Network is { } network
+                ? network.GetScriptCookies(Identity.SenderAddress, Identity.Initiator)
+                : "";
 
         public void SetCookie(string cookie)
         {
-            if (Identity.IsWeb && _page._options.Network is { } network)
-                network.SetScriptCookie(Identity.Address, cookie);
+            if (Identity is { IsWeb: true, Origin.IsOpaque: false } && _page._options.Network is { } network)
+                network.SetScriptCookie(Identity.SenderAddress, Identity.Initiator, cookie);
         }
 
         public void Report(PageIssueKind kind, string message) =>

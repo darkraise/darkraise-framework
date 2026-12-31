@@ -34,6 +34,8 @@ internal sealed class WindowNames(JsObject prototype, DomBindings dom) : JsObjec
     {
         if (name.Length == 0)
             return null;
+        if (dom.FrameWindow(name) is { } window)
+            return window;
         if (_version != dom.NameVersion)
         {
             _found.Clear();

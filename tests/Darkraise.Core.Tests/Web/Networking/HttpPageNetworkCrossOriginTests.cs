@@ -380,6 +380,7 @@ public sealed class HttpPageNetworkCrossOriginTests
             );
             sites.Network.SetScriptCookie(
                 $"https://{host}/",
+                PageSites.Page($"https://{host}/"),
                 $"{(host == "api.example" ? "api" : "own")}=1; SameSite=None; Secure"
             );
         }
@@ -388,7 +389,7 @@ public sealed class HttpPageNetworkCrossOriginTests
             using (await sites.Network.SendAsync(Request(address, credentials: credentials))) { }
 
         Assert.Equal([own, other], sites.Asked.Select(ask => ask.Header("Cookie")));
-        Assert.Equal(other is null ? "api=1" : "api=1; new=1", sites.Network.GetScriptCookies(Api));
+        Assert.Equal(other is null ? "api=1" : "api=1; new=1", sites.Network.GetScriptCookies(Api, PageSites.Page(Api)));
     }
 
     [Fact]

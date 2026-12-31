@@ -74,22 +74,26 @@ internal sealed partial class DomBindings
     private static string OptionalText(Realm realm, ReadOnlySpan<JsValue> arguments, int index) =>
         Argument(arguments, index) is { IsUndefined: false } given ? Text(realm, given) : "";
 
-    // The page itself for a target of its own window, else null: a page never holds another window.
+    // The page that the target names in this window, else null: a page never holds another window.
     private JsValue OpenWindow(Realm realm, ReadOnlySpan<JsValue> arguments)
     {
         string href = OptionalText(realm, arguments, 0);
         string target = OptionalText(realm, arguments, 1);
         if (href.Length > 0 && WebAddress.Parse(href, AnyFile) is null)
             throw Error("SyntaxError", "open", "Window", $"Unable to open a window with invalid URL '{href}'.");
-        if (AsciiLower(target) is not ("_self" or "_parent" or "_top"))
+        if (target.Length == 0)
+            target = "_blank";
+        if (Page.WindowFor(target) is not { } window)
         {
             string features = OptionalText(realm, arguments, 2);
             Page.Open(href, AsciiLower(features).Split(',', ' ', '=').Contains("noreferrer"));
             return JsValue.Null;
         }
-        if (href.Length > 0)
+        if (href.Length > 0 && ReferenceEquals(window, Page.Window))
             Page.Navigate(href);
-        return Realm.GlobalObject.AsValue();
+        else if (href.Length > 0)
+            Page.Lead(window, href);
+        return WindowOf(window);
     }
 
     private static IReadOnlyList<HtmlElement> ElementsAt(

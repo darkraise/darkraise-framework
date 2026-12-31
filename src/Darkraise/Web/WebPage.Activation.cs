@@ -40,7 +40,12 @@ public sealed partial class WebPage
     {
         if (_isLeaving)
             return cancelled;
-        if (_alertsShown >= MaxAlerts)
+        if (RefusalOfMessage(page) is { } reason)
+        {
+            page.Runtime.Add(PageIssueKind.Script, $"A message of the page was not shown: {reason}.", page.FileName);
+            return cancelled;
+        }
+        if (Root._alertsShown >= MaxAlerts)
         {
             page.Runtime.Add(
                 PageIssueKind.Limit,
@@ -49,15 +54,12 @@ public sealed partial class WebPage
             );
             return cancelled;
         }
-        _alertsShown++;
+        Root._alertsShown++;
         TimeSpan start = _host.Now;
         T answer = message();
         _engine?.Exclude(_host.Now - start);
         return answer;
     }
-
-    // What the user did last, and what the page has had for it.
-    private UserAct _act = new();
 
     private bool HasActivation => _activatedAt is { } at && _host.Now - at <= ActivationLifetime;
 
@@ -65,7 +67,7 @@ public sealed partial class WebPage
     private void Activated(Load page, WebKeyEvent key)
     {
         if (!key.IsRepeat)
-            _act = new UserAct();
+            Act = new UserAct();
         if (key.Key is not ("Escape" or "Shift" or "Control" or "Alt" or "Meta" or "AltGraph" or "CapsLock" or "Fn"))
             Activate();
         // The keys of a shortcut do not count.
@@ -79,7 +81,7 @@ public sealed partial class WebPage
     private void Activated(WebPointerEvent pointer)
     {
         if (pointer.Action is WebPointerAction.Down)
-            _act = new UserAct();
+            Act = new UserAct();
         if (pointer.Action is WebPointerAction.Down or WebPointerAction.Up)
             Activate();
     }
@@ -100,6 +102,7 @@ public sealed partial class WebPage
         _alertsShown = 0;
         _printAsked = false;
         _cancelSpent = false;
+        _place?.Owner.Activate();
         if (_current is not { } page)
             return;
         page.WasActivated = true;
@@ -136,7 +139,7 @@ public sealed partial class WebPage
         if (!IsLive(leaving.Page) || !leaving.IsUsers && IsUserLeaving)
             return;
         bool isUsers = leaving.IsUsers || HasActivation;
-        _activatedAt = null;
+        SpendActivation();
         Leave(leaving.To, isUsers);
     }
 
@@ -158,6 +161,9 @@ public sealed partial class WebPage
             return;
         }
         if (!IsFocusable(element))
+            return;
+        TakeFocus(page);
+        if (!IsLive(page) || !IsFocusable(element))
             return;
         bool moved = element != _focused;
         Focus(element, ShowsFocus, byKey: false);
@@ -234,6 +240,8 @@ public sealed partial class WebPage
             ImageChoiceChanged(page, element);
         if (attribute == "popover")
             PopoverModeChanged(page, element);
+        if (IsFrame(element))
+            FrameChanged(page, element, attribute);
         HtmlElement? owner = element.LocalName is "option" or "optgroup" ? SelectOptions.SelectOf(element) : element;
         if (owner is null || !_fields.TryGetValue(owner, out FormFieldState? field))
             return;
@@ -298,6 +306,7 @@ public sealed partial class WebPage
             _dialogs.RemoveAll(dialog => IsGone(dialog.Element));
         if (_popovers.Count > 0)
             DropPopovers(IsGone);
+        DropFrames();
         static bool IsGone(HtmlElement? element) => element is not null && !DomBindings.IsInPage(element);
         if (IsGone(_focused))
         {
