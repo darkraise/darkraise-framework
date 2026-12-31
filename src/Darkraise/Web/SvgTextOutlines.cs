@@ -35,12 +35,13 @@ internal sealed class SvgTextOutlines(ITextMeasurer measurer)
         float[] carets = new float[text.Length + 1];
         Measurer.MeasureRun(font, text, carets, out _);
         float[] advances = new float[text.Length];
+        bool[]? kept = spacing.KeptTogether(text);
         int next = 0;
         for (int i = 0; i < text.Length; i++)
         {
             if (i == next)
                 next += Characters.LengthAt(text, i);
-            advances[i] = carets[i + 1] - carets[i] + spacing.After(text[i], endsCharacter: i + 1 == next);
+            advances[i] = carets[i + 1] - carets[i] + spacing.After(text[i], takesLetter: i + 1 == next && kept?[i] is not true);
         }
         Hold(3 * text.Length);
         return _advances[(font, text, spacing)] = advances;

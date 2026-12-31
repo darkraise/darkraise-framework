@@ -320,6 +320,8 @@ document in eight of every kind and one in twenty-five without tables:
   rounding with `text-top` and `text-bottom`.
 - The narrowest width of an inline box with a trailing edge whose last word is short, inside an element with
   `unicode-bidi: isolate`, such as a `div` made `inline`.
+- `letter-spacing` in Mongolian and Phags-pa, whose letters join: Chrome adds none there. In Arabic, Syriac, N'Ko, Mandaic and
+  Hanifi Rohingya there is none here either, but for the spaces.
 - A percentage margin on an inline box around a block in a width that fits its content.
 - In tables: the `border-spacing` of one without cells, the width of a collapsed one whose rows have borders of several widths,
   how a cell that spans rows or columns shares its size among those without one, and percentage heights in a cell.

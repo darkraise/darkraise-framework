@@ -427,6 +427,7 @@ internal sealed class InlineContent
             else
                 context.Measurer.MeasureRun(font.Handle, run, carets, out _);
             TextSpacing spacing = TextSpacing.Of(style);
+            bool[]? kept = spacing.KeptTogether(run);
             int character = 0;
             int next = 0;
             for (int i = 0; i < run.Length; i++)
@@ -443,7 +444,7 @@ internal sealed class InlineContent
                 _advance[start + i] =
                     (flags & (CharFlags.ForcedBreak | CharFlags.SoftHyphen)) != 0 || c == '\u200B'
                         ? 0
-                        : carets[i + 1] - carets[i] + spacing.After(c, endsCharacter: i + 1 == next);
+                        : carets[i + 1] - carets[i] + spacing.After(c, takesLetter: i + 1 == next && kept?[i] is not true);
             }
         }
 

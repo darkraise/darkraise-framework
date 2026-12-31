@@ -333,7 +333,7 @@ internal static partial class InlineLayout
         float distance = text.Get(BoxStyles.TabSize) switch
         {
             CssNumericLiteral { Unit: CssUnit.None } count => (float)count.Value
-                * (space + TextSpacing.Of(block).After(' ', endsCharacter: true)),
+                * (space + TextSpacing.Of(block).After(' ', takesLetter: true)),
             CssNumeric length => text.Snap(length.Resolve(text.Lengths, 0)),
             _ => 8 * space,
         };
