@@ -219,11 +219,44 @@ public sealed class ErrorReaderTests
     [InlineData("deadline_exceeded", LlmErrorKind.ServerError)]
     [InlineData("malformed_function_call", LlmErrorKind.InvalidOutput)]
     [InlineData("unimplemented", LlmErrorKind.InvalidRequest)]
-    public void A_known_code_wins_over_the_status(string code, LlmErrorKind expected)
+    [InlineData("failed_precondition", LlmErrorKind.InvalidRequest)]
+    [InlineData("parameter_unknown", LlmErrorKind.InvalidRequest)]
+    [InlineData("out_of_range", LlmErrorKind.InvalidRequest)]
+    [InlineData("missing_thought_signature", LlmErrorKind.InvalidRequest)]
+    [InlineData("no_image", LlmErrorKind.InvalidOutput)]
+    [InlineData("cancelled", LlmErrorKind.Interrupted)]
+    [InlineData("data_residency_mismatch", LlmErrorKind.InvalidRequest)]
+    [InlineData("invalid_image_url", LlmErrorKind.InvalidRequest)]
+    [InlineData("image_too_large", LlmErrorKind.InvalidRequest)]
+    [InlineData("image_too_small", LlmErrorKind.InvalidRequest)]
+    [InlineData("image_parse_error", LlmErrorKind.InvalidRequest)]
+    [InlineData("image_file_too_large", LlmErrorKind.InvalidRequest)]
+    [InlineData("image_file_not_found", LlmErrorKind.InvalidRequest)]
+    [InlineData("unsupported_image_media_type", LlmErrorKind.InvalidRequest)]
+    [InlineData("empty_image_file", LlmErrorKind.InvalidRequest)]
+    [InlineData("failed_to_download_image", LlmErrorKind.InvalidRequest)]
+    [InlineData("image_content_policy_violation", LlmErrorKind.Refused)]
+    [InlineData("vector_store_timeout", LlmErrorKind.ServerError)]
+    public void A_known_code_needs_no_status_and_wins_over_one(string code, LlmErrorKind expected)
     {
-        var body = Encoding.UTF8.GetBytes($$$"""{"error":{"code":"{{{code}}}","message":"m"}}""");
+        var body = $$$"""{"error":{"code":"{{{code}}}","message":"m"}}""";
 
-        Assert.Equal(expected, new ErrorReader("").Read(400, body).Kind);
+        Assert.Equal(expected, new ErrorReader("").Read(400, Encoding.UTF8.GetBytes(body)).Kind);
+        Assert.Equal(expected, new ErrorReader("").Read(JsonText.Parse(body)).Kind);
+    }
+
+    [Theory]
+    [InlineData("34s", 34.0)]
+    [InlineData("0.250s", 0.25)]
+    [InlineData("34", null)]
+    [InlineData("-3s", null)]
+    [InlineData("s", null)]
+    public void The_details_of_google_tell_how_long_to_wait(string delay, double? seconds)
+    {
+        var body =
+            $$$"""{"error":{"code":429,"message":"m","details":[{"@type":"type.googleapis.com/google.rpc.Help"},{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"{{{delay}}}"}]}}""";
+
+        Assert.Equal(seconds, new ErrorReader("").Read(429, Encoding.UTF8.GetBytes(body)).RetryAfter?.TotalSeconds);
     }
 
     // The flat event of the Responses API, the number that OpenRouter gives under HTTP 200, and F-OLL-S4 from the middle of a stream.
@@ -250,10 +283,14 @@ public sealed class ErrorReaderTests
         Assert.NotEqual("", error.Message);
     }
 
-    [Fact]
-    public void Ollama_says_in_words_that_the_prompt_is_too_long()
+    [Theory]
+    [InlineData("input length is longer than the context length")]
+    [InlineData("the input length exceeds the context length")]
+    [InlineData("input after truncation exceeds maximum context length")]
+    [InlineData("input exceeds maximum context length and cannot be truncated further")]
+    public void Ollama_says_in_words_that_the_prompt_is_too_long(string message)
     {
-        var body = """{"error":"input length is longer than the context length"}"""u8;
+        var body = Encoding.UTF8.GetBytes($$"""{"error":"{{message}}"}""");
 
         Assert.Equal(LlmErrorKind.ContextTooLong, new ErrorReader("").Read(400, body).Kind);
     }

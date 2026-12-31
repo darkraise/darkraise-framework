@@ -417,7 +417,20 @@ internal sealed class LlmTransport : IDisposable
             return milliseconds < TimeSpan.MaxValue.Ticks / TimeSpan.TicksPerMillisecond
                 ? TimeSpan.FromTicks((long)(milliseconds * TimeSpan.TicksPerMillisecond))
                 : TimeSpan.MaxValue;
-        return RetryAfterHeader.Parse(Header(response, "Retry-After"), _clock.GetUtcNow());
+        var wished = Header(response, "Retry-After");
+        // The clock of the provider can differ from that of this machine.
+        var now = DateTimeOffset.TryParseExact(
+            Header(response, "Date"),
+            "r",
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal,
+            out var sent
+        )
+            ? sent
+            : _clock.GetUtcNow();
+        var wait = RetryAfterHeader.Parse(wished, now);
+        // Only the number 0 says to come back at once. A date that has passed says nothing any more.
+        return wait == TimeSpan.Zero && !char.IsAsciiDigit(wished!.Trim()[0]) ? null : wait;
     }
 
     private static string? Header(RestStreamResponse response, string name) =>

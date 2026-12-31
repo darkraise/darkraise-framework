@@ -69,6 +69,7 @@ internal sealed class ErrorReader(string apiKey)
         ["image_other"] = LlmErrorKind.Refused,
         ["misalignment_policy_violation"] = LlmErrorKind.Refused,
         ["bio_policy"] = LlmErrorKind.Refused,
+        ["image_content_policy_violation"] = LlmErrorKind.Refused,
 
         ["authentication_error"] = LlmErrorKind.Authentication,
         ["authentication"] = LlmErrorKind.Authentication,
@@ -87,6 +88,7 @@ internal sealed class ErrorReader(string apiKey)
         ["conflict_error"] = LlmErrorKind.ServerError,
         ["server_error"] = LlmErrorKind.ServerError,
         ["server"] = LlmErrorKind.ServerError,
+        ["vector_store_timeout"] = LlmErrorKind.ServerError,
         ["deadline_exceeded"] = LlmErrorKind.ServerError,
         ["gateway_timeout"] = LlmErrorKind.ServerError,
 
@@ -94,11 +96,28 @@ internal sealed class ErrorReader(string apiKey)
         ["malformed_tool_call"] = LlmErrorKind.InvalidOutput,
         ["unexpected_tool_call"] = LlmErrorKind.InvalidOutput,
         ["too_many_tool_calls"] = LlmErrorKind.InvalidOutput,
+        ["no_image"] = LlmErrorKind.InvalidOutput,
+
+        ["cancelled"] = LlmErrorKind.Interrupted,
 
         ["already_exists"] = LlmErrorKind.InvalidRequest,
         ["aborted"] = LlmErrorKind.InvalidRequest,
         ["unimplemented"] = LlmErrorKind.InvalidRequest,
         ["not_supported_error"] = LlmErrorKind.InvalidRequest,
+        ["failed_precondition"] = LlmErrorKind.InvalidRequest,
+        ["parameter_unknown"] = LlmErrorKind.InvalidRequest,
+        ["out_of_range"] = LlmErrorKind.InvalidRequest,
+        ["missing_thought_signature"] = LlmErrorKind.InvalidRequest,
+        ["data_residency_mismatch"] = LlmErrorKind.InvalidRequest,
+        ["image_too_large"] = LlmErrorKind.InvalidRequest,
+        ["image_dimensions_too_large"] = LlmErrorKind.InvalidRequest,
+        ["image_too_small"] = LlmErrorKind.InvalidRequest,
+        ["image_parse_error"] = LlmErrorKind.InvalidRequest,
+        ["image_file_too_large"] = LlmErrorKind.InvalidRequest,
+        ["image_file_not_found"] = LlmErrorKind.InvalidRequest,
+        ["unsupported_image_media_type"] = LlmErrorKind.InvalidRequest,
+        ["empty_image_file"] = LlmErrorKind.InvalidRequest,
+        ["failed_to_download_image"] = LlmErrorKind.InvalidRequest,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private readonly Lazy<Regex?> _key = new(() => apiKey.Length == 0 ? null : KeyPattern(apiKey));
@@ -147,6 +166,7 @@ internal sealed class ErrorReader(string apiKey)
                 StatusCode = status,
                 Code = codes.FirstOrDefault(),
                 RequestId = JsonText.String(answer, "request_id"),
+                RetryAfter = WaitOf(source),
                 Body = answer.ValueKind == JsonValueKind.Undefined ? null : answer.GetRawText(),
             }
         );
@@ -232,6 +252,29 @@ internal sealed class ErrorReader(string apiKey)
         return text[..(char.IsHighSurrogate(text[length - 1]) ? length - 1 : length)];
     }
 
+    // Google's form: a number of seconds with an s behind it.
+    private static TimeSpan? WaitOf(JsonElement source)
+    {
+        if (JsonText.Member(source, "details", JsonValueKind.Array) is not { } details)
+            return null;
+        foreach (var detail in details.EnumerateArray())
+        {
+            if (
+                JsonText.String(detail, "retryDelay") is { } delay
+                && delay.EndsWith('s')
+                && decimal.TryParse(
+                    delay.AsSpan(..^1),
+                    NumberStyles.AllowDecimalPoint,
+                    CultureInfo.InvariantCulture,
+                    out var seconds
+                )
+                && seconds < TimeSpan.MaxValue.Ticks / TimeSpan.TicksPerSecond
+            )
+                return TimeSpan.FromTicks((long)(seconds * TimeSpan.TicksPerSecond));
+        }
+        return null;
+    }
+
     // From the finest to the coarsest.
     private static IEnumerable<string> CodesOf(JsonElement source)
     {
@@ -264,8 +307,7 @@ internal sealed class ErrorReader(string apiKey)
     {
         if (JsonText.Member(source, "failed_generation") is not null)
             return LlmErrorKind.InvalidOutput;
-        // Ollama gives no code: its errors are nothing but a text.
-        if (text?.Contains("longer than the context length", StringComparison.Ordinal) == true)
+        if (text is not null && ContextTexts.Any(known => text.Contains(known, StringComparison.Ordinal)))
             return LlmErrorKind.ContextTooLong;
 
         foreach (var code in codes)

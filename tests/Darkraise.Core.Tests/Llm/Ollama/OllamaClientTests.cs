@@ -102,6 +102,7 @@ public sealed class OllamaClientTests
     [InlineData(200, """{"embeddings":[[1],[2]]}""", LlmErrorKind.InvalidResponse)]
     [InlineData(200, """{"embeddings":["AAAA"]}""", LlmErrorKind.InvalidResponse)]
     [InlineData(413, """{"error":"the input length exceeds the context length"}""", LlmErrorKind.ContextTooLong)]
+    [InlineData(400, """{"error":"the input length exceeds the context length"}""", LlmErrorKind.ContextTooLong)]
     public async Task Vectors_that_do_not_fit_the_texts_are_an_error(int status, string body, LlmErrorKind kind)
     {
         using var client = Client(new ScriptedProvider().Answer(status, body), options => options.EmbeddingModel = "bge-m3");

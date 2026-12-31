@@ -104,6 +104,7 @@ public sealed class LlmTransportTests
     [InlineData("retry-after-ms: soon", "Retry-After: 3", 3)]
     [InlineData("Retry-After: 60", null, 60)]
     [InlineData("Retry-After: Fri, 16 Oct 2026 00:00:20 GMT", null, 20)]
+    [InlineData("Retry-After: Fri, 16 Oct 2026 05:00:20 GMT", "Date: Fri, 16 Oct 2026 05:00:00 GMT", 20)]
     [InlineData("Retry-After: 0", null, 0)]
     public async Task The_wait_is_the_one_the_provider_asks_for(string first, string? second, double seconds)
     {
@@ -112,6 +113,36 @@ public sealed class LlmTransportTests
         using var client = new TestClient(provider);
 
         Assert.True((await provider.RunAsync(SendAsync(client))).IsSuccessful);
+
+        Assert.Equal([TimeSpan.Zero, TimeSpan.FromSeconds(seconds)], provider.Times);
+    }
+
+    // The clock of the provider can be behind that of this machine, so a date that has passed does not ask to come back at once.
+    [Theory]
+    [InlineData("Retry-After: Thu, 15 Oct 2026 23:59:50 GMT", null)]
+    [InlineData("Retry-After: Fri, 16 Oct 2026 05:00:00 GMT", "Date: Fri, 16 Oct 2026 05:00:00 GMT")]
+    public async Task A_date_that_has_passed_is_no_wish(string first, string? second)
+    {
+        string[] headers = second is null ? [first] : [first, second];
+        var provider = new ScriptedProvider().Answer(429, Overloaded, headers).Answer(200, Good);
+        using var client = new TestClient(provider, options => options.Retry.BaseDelay = TimeSpan.FromSeconds(10));
+
+        await provider.RunAsync(SendAsync(client));
+
+        Assert.InRange(provider.Times[1], TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15.1));
+    }
+
+    [Theory]
+    [InlineData(null, 7)]
+    [InlineData("Retry-After: 3", 3)]
+    public async Task The_wait_in_the_body_counts_when_no_header_tells_one(string? header, double seconds)
+    {
+        const string Body =
+            """{"error":{"code":429,"details":[{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"7s"}]}}""";
+        var provider = new ScriptedProvider().Answer(429, Body, header is null ? [] : [header]).Answer(200, Good);
+        using var client = new TestClient(provider);
+
+        await provider.RunAsync(SendAsync(client));
 
         Assert.Equal([TimeSpan.Zero, TimeSpan.FromSeconds(seconds)], provider.Times);
     }
