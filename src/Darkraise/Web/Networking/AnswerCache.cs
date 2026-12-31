@@ -67,9 +67,10 @@ internal sealed class AnswerCache(
     {
         NetworkInitiator? page = request.Destination == NetworkDestination.Document ? null : request.Initiator;
         string site = WebSite.Of(page?.TopLevel ?? WebOrigin.Of(address));
-        // A frame of another site has a part of its own: that site could else find out what the page in the window has kept.
+        // A frame of another site has a part of its own for each site: one could else find out what the page in the window or
+        // the frame beside it has kept.
         if (page is not null && (page.IsBelowOtherSite || !WebSite.AreSame(page.Origin, page.TopLevel)))
-            site += " in a frame of another site";
+            site += " in a frame of " + WebSite.Of(page.Origin);
         return usesCookies ? site : $"{site} without cookies";
     }
 

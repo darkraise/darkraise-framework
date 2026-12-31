@@ -465,10 +465,10 @@ public sealed class AnswerCacheTests
     [Theory]
     [InlineData(null, NetworkDestination.Document, "https://cdn.com")]
     [InlineData("https://www.page.com/", NetworkDestination.Document, "https://cdn.com")]
-    [InlineData("https://www.page.com/", NetworkDestination.Image, "https://page.com in a frame of another site")]
-    [InlineData("https://www.page.com/", NetworkDestination.Frame, "https://page.com in a frame of another site")]
+    [InlineData("https://www.page.com/", NetworkDestination.Image, "https://page.com in a frame of https://frame.com")]
+    [InlineData("https://www.page.com/", NetworkDestination.Frame, "https://page.com in a frame of https://frame.com")]
     [InlineData("https://www.frame.com/", NetworkDestination.Image, "https://frame.com")]
-    [InlineData("file:///x.html", NetworkDestination.Image, "null in a frame of another site")]
+    [InlineData("file:///x.html", NetworkDestination.Image, "null in a frame of https://frame.com")]
     public void A_partition_is_the_site_in_the_window(string? page, NetworkDestination destination, string expected)
     {
         var request = new NetworkRequest
