@@ -525,6 +525,8 @@ An attribute is an `Attr` for a script that asks for one (`attributes`, `getAttr
 the parser's own keeps no wrapper. `TreeWalker` and `NodeIterator` (`DomBindings.Traversal.cs`) follow the standard, also when a node is
 taken out while it is walked past, as sanitizers do. `document.evaluate` and `XPathEvaluator` run .NET's XPath 1.0 over a navigator of
 the document (`DomXPath.cs`), whose every step counts as one of the script's; names are compared as HTML writes them, in lower case.
+The functions over texts (`contains`, `translate`, `normalize-space` and the like) are our own (`XPathTexts.cs`), because .NET's work on a
+text of any length without a step.
 
 Members for fields and lists:
 

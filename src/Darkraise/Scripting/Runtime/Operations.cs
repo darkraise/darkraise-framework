@@ -504,14 +504,14 @@ internal static class Operations
 
     public static JsException RefusedAssignment(JsObject obj, in PropertyKey key)
     {
-        if (obj.IsProxy)
-            return JsException.Type($"'set' on proxy: trap returned falsish for property '{KeyText(key)}'");
         string name = DescribeOwner(obj);
         if (obj is ModuleNamespace module && module.Has(key))
             return JsException.Type($"Cannot assign to read only property '{KeyText(key)}' of object '{name}'");
         int hops = 0;
         for (JsObject? o = obj; o is not null; o = o.Next(ref hops))
         {
+            if (o.IsProxy)
+                return JsException.Type($"'set' on proxy: trap returned falsish for property '{KeyText(key)}'");
             if (!o.TryGetOwnProperty(key, out PropertyDescriptor descriptor))
                 continue;
             if (descriptor.Writable)
@@ -589,14 +589,14 @@ internal static class Operations
         int hops = 0;
         for (JsObject? o = obj; o is not null; o = o.Next(ref hops))
         {
-            // A message calls no traps.
+            // A message calls no traps, nor a class that may refuse a name.
             if (o.IsProxy)
                 return "Object";
-            if (!o.TryGetOwnProperty("constructor", out PropertyDescriptor constructor))
+            if (!o.TryGetStored("constructor", out PropertyDescriptor constructor))
                 continue;
             return
                 constructor.Value.ObjectOrNull is JsFunction function
-                && function.TryGetOwnProperty("name", out PropertyDescriptor name)
+                && function.TryGetStored("name", out PropertyDescriptor name)
                 && name.Value.IsString
                 && name.Value.StringLength is > 0 and <= 80
                 ? name.Value.AsStringUnchecked

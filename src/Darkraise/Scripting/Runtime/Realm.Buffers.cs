@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Darkraise.Scripting.Runtime;
@@ -521,29 +522,75 @@ internal sealed partial class Realm
             return array;
         }
         Heap.Allocate((long)array.Length * sizeof(double));
-        Heap.Step(array.Length);
         if (JsTypedArray.IsOfBigInts(array.Kind))
         {
             if (array.Kind == ElementKind.BigInt64)
-                MemoryMarshal.Cast<byte, long>(array.Bytes).Sort();
+                SortInParts(MemoryMarshal.Cast<byte, long>(array.Bytes), null);
             else
-                MemoryMarshal.Cast<byte, ulong>(array.Bytes).Sort();
+                SortInParts(MemoryMarshal.Cast<byte, ulong>(array.Bytes), null);
             return array;
         }
         var values = new double[array.Length];
         for (int i = 0; i < values.Length; i++)
+        {
+            Heap.Pace(i);
             values[i] = array[i];
+        }
         // NaN after all others, and -0 before 0.
-        Array.Sort(
+        SortInParts(
             values,
-            static (a, b) =>
-                double.IsNaN(a) || double.IsNaN(b) ? double.IsNaN(a).CompareTo(double.IsNaN(b))
-                : a == 0 && b == 0 ? double.IsNegative(b).CompareTo(double.IsNegative(a))
-                : a.CompareTo(b)
+            Comparer<double>.Create(
+                static (a, b) =>
+                    double.IsNaN(a) || double.IsNaN(b) ? double.IsNaN(a).CompareTo(double.IsNaN(b))
+                    : a == 0 && b == 0 ? double.IsNegative(b).CompareTo(double.IsNegative(a))
+                    : a.CompareTo(b)
+            )
         );
         for (int i = 0; i < values.Length; i++)
+        {
+            Heap.Pace(i);
             array[i] = values[i];
+        }
         return array;
+    }
+
+    // .NET sorts without a look at the clock, so it is given parts, which are merged here.
+    private static void SortInParts<T>(Span<T> values, Comparer<T>? comparer)
+        where T : unmanaged
+    {
+        const int Part = 1 << 14;
+        for (int at = 0; at < values.Length; at += Part)
+        {
+            Heap.Step(Math.Min(Part, values.Length - at));
+            values.Slice(at, Math.Min(Part, values.Length - at)).Sort(comparer);
+        }
+        if (values.Length <= Part)
+            return;
+        comparer ??= Comparer<T>.Default;
+        Heap.Allocate((long)values.Length * Unsafe.SizeOf<T>());
+        Span<T> from = values;
+        Span<T> to = new T[values.Length];
+        for (long width = Part; width < values.Length; width *= 2)
+        {
+            for (long start = 0; start < values.Length; start += 2 * width)
+            {
+                int left = (int)start;
+                int middle = (int)Math.Min(start + width, values.Length);
+                int end = (int)Math.Min(start + 2 * width, values.Length);
+                int right = middle;
+                for (int i = left; i < end; i++)
+                {
+                    Heap.Pace(i);
+                    bool takesLeft = left < middle && (right == end || comparer.Compare(from[left], from[right]) <= 0);
+                    to[i] = takesLeft ? from[left++] : from[right++];
+                }
+            }
+            Span<T> sorted = to;
+            to = from;
+            from = sorted;
+        }
+        if (from != values)
+            from.CopyTo(values);
     }
 
     // DataView.

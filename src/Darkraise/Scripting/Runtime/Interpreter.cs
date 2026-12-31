@@ -225,6 +225,8 @@ internal sealed partial class Interpreter(Realm realm)
     // Where the running code is: the instruction the innermost frame executes.
     public SourcePosition CurrentPosition => _current is { } f ? f.Template.PositionAt(f.Pc) : default;
 
+    public object? CurrentOrigin => _current?.Template.Source.Origin;
+
     public bool IsRunning => _reentry > 0;
 
     // Measures the heap when enough was allocated since the last time, then reads the clock.
@@ -627,7 +629,7 @@ internal sealed partial class Interpreter(Realm realm)
             }
             if (f.AsyncPromise is { } promise)
             {
-                _realm.RejectPromise(promise, exception.Value);
+                _realm.RejectPromise(promise, exception.Value, f.Template.Source.Origin);
                 result = f.Resumed ? JsValue.Undefined : promise.AsValue();
                 if (f == entry)
                     return Unwound.Returned;

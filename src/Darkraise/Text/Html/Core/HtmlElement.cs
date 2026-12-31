@@ -97,6 +97,8 @@ public class HtmlElement : HtmlNode
     /// <summary>Gets the number of attributes on this element.</summary>
     public int AttributeCount => _attributes.Count;
 
+    internal HtmlAttribute AttributeAt(int index) => _attributes.GetAt(index).Value;
+
     // The names and values, in any order. The parser asks this of up to MaxDepth elements for one tag: no allocation.
     internal bool HasSameAttributes(HtmlElement other)
     {

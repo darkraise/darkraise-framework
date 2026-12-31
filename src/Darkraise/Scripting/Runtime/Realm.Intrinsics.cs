@@ -145,16 +145,30 @@ internal sealed partial class Realm
                     {
                         if (i > 0)
                             text = Operations.Concat(text, " ");
-                        JsValue argument = arguments[i];
-                        text = Operations.Concat(
-                            text,
-                            argument.Tag == JsTag.Symbol ? argument.ToString() : Operations.ToStringValue(realm, argument)
-                        );
+                        text = Operations.Concat(text, ConsoleText(realm, arguments[i]));
                     }
                     realm.Console(captured, text.AsStringUnchecked);
                     return JsValue.Undefined;
                 }
             );
+        }
+    }
+
+    // What the console shows of a value. No value fails in there: a proxy is not asked, and an object without a text of its own
+    // is described.
+    private static JsValue ConsoleText(Realm realm, JsValue value)
+    {
+        if (value.Tag == JsTag.Symbol)
+            return value.ToString();
+        if (value.ObjectOrNull is { IsProxy: true })
+            return Operations.Describe(value);
+        try
+        {
+            return Operations.ToStringValue(realm, value);
+        }
+        catch (JsException)
+        {
+            return Operations.Describe(value);
         }
     }
 }

@@ -512,9 +512,18 @@ internal sealed partial class DomBindings
         {
             case HtmlDocument or HtmlDocumentType:
                 return JsValue.Null;
-            case HtmlTextNode or HtmlComment:
-                return node.NodeValue!;
+            default:
+                return ContentText(node);
         }
+    }
+
+    // The texts in a node, joined; those of a text or a comment are its own.
+    internal static string ContentText(HtmlNode node)
+    {
+        if (node is HtmlTextNode or HtmlComment)
+            return node.NodeValue!;
+        if (node.FirstChild is HtmlTextNode { NextSibling: null } only)
+            return only.Text;
         var text = new System.Text.StringBuilder();
         foreach (HtmlNode descendant in Walk(node))
         {

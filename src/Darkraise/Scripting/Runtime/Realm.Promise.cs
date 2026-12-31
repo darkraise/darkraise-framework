@@ -28,9 +28,9 @@ internal sealed partial class Realm
     }
 
     // HostPromiseRejectionTracker's list: the promises rejected while they had no reaction and still have none.
-    public List<JsPromise> TakeUnhandledRejections()
+    public List<JsPromise> TakeUnhandledRejections(int most)
     {
-        List<JsPromise> unhandled = [.. _rejected.Where(static promise => !promise.IsHandled)];
+        List<JsPromise> unhandled = [.. _rejected.Where(static promise => !promise.IsHandled).Take(most)];
         _rejected.Clear();
         return unhandled;
     }
@@ -235,12 +235,14 @@ internal sealed partial class Realm
     private void FulfillPromise(JsPromise promise, JsValue value) =>
         Trigger(promise.Settle(PromiseState.Fulfilled, value), rejected: false, value);
 
-    public void RejectPromise(JsPromise promise, JsValue reason)
+    // `by` is the origin of the script that rejects it, when that is not the one that runs.
+    public void RejectPromise(JsPromise promise, JsValue reason, object? by = null)
     {
         List<PromiseReaction>? reactions = promise.Settle(PromiseState.Rejected, reason);
         if (!promise.IsHandled)
         {
             Heap.Allocate(IntPtr.Size);
+            promise.RejectedBy = by ?? Interpreter.CurrentOrigin;
             _rejected.Add(promise);
         }
         Trigger(reactions, rejected: true, reason);
@@ -261,7 +263,8 @@ internal sealed partial class Realm
             new PromiseReaction(
                 capability,
                 onFulfilled.ObjectOrNull is JsFunction ? onFulfilled : JsValue.Undefined,
-                onRejected.ObjectOrNull is JsFunction ? onRejected : JsValue.Undefined
+                onRejected.ObjectOrNull is JsFunction ? onRejected : JsValue.Undefined,
+                Interpreter.CurrentOrigin
             )
         );
 

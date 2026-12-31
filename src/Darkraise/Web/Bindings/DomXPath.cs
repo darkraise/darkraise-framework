@@ -9,9 +9,29 @@ using Darkraise.Text.Html.Core;
 namespace Darkraise.Web.Bindings;
 
 /// <summary>An XPath expression a script made.</summary>
-internal sealed class DomXPath(JsObject prototype, XPathExpression expression) : JsObject(prototype)
+internal sealed class DomXPath : JsObject
 {
-    public XPathExpression Expression => expression;
+    public DomXPath(JsObject prototype, int length, JsObject? resolver)
+        : base(prototype)
+    {
+        Bytes = 2048 + 64L * length;
+        Resolver = resolver;
+        Heap.Allocate(Bytes);
+    }
+
+    // About what the tree of an expression takes, that of an evaluation too.
+    public long Bytes { get; }
+
+    public JsObject? Resolver { get; }
+
+    public XPathExpression Expression { get; set; } = null!;
+
+    internal override void Trace(HeapTracer tracer)
+    {
+        base.Trace(tracer);
+        tracer.Add(Bytes);
+        tracer.Visit(Resolver);
+    }
 }
 
 /// <summary>What an expression found: a value, or nodes in the document's order.</summary>
@@ -83,7 +103,9 @@ internal sealed class XPathNames(Realm realm, JsObject? resolver) : XsltContext(
     public override bool PreserveWhitespace(XPathNavigator node) => true;
 
     public override IXsltContextFunction ResolveFunction(string prefix, string name, XPathResultType[] ArgTypes) =>
-        throw new XPathException("An expression calls XPath's own functions only.");
+        prefix == XPathTexts.Prefix
+            ? XPathTexts.Of(name, ArgTypes.Length)
+            : throw new XPathException("An expression calls XPath's own functions only.");
 
     public override IXsltContextVariable ResolveVariable(string prefix, string name) =>
         throw new XPathException("An expression has no variables.");
@@ -97,8 +119,7 @@ internal sealed class DomNavigator(HtmlNode node) : XPathNavigator
     private HtmlNode _node = node;
     private int _attribute = -1;
 
-    private HtmlAttribute? Attribute =>
-        _attribute >= 0 && _node is HtmlElement element ? element.Attributes.ElementAtOrDefault(_attribute) : null;
+    private HtmlAttribute? Attribute => _attribute >= 0 && _node is HtmlElement element ? element.AttributeAt(_attribute) : null;
 
     /// <summary>The node it is at, as scripts have it.</summary>
     public JsValue NodeOf(DomBindings dom) =>
@@ -148,8 +169,9 @@ internal sealed class DomNavigator(HtmlNode node) : XPathNavigator
     {
         get
         {
-            string text = Attribute is { } attribute ? attribute.Value : _node.InnerText;
-            Heap.Allocate(Heap.StringBytes(text.Length));
+            // Two sets of nodes are compared value by value.
+            Heap.Step();
+            string text = Attribute is { } attribute ? attribute.Value : DomBindings.ContentText(_node);
             Heap.StepText(text.Length);
             return text;
         }
@@ -158,6 +180,8 @@ internal sealed class DomNavigator(HtmlNode node) : XPathNavigator
     public override XPathNavigator Clone()
     {
         Heap.Step();
+        // An evaluation keeps lists of them.
+        Heap.Allocate(56);
         return new DomNavigator(_node) { _attribute = _attribute };
     }
 
