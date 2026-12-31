@@ -683,11 +683,7 @@ internal static class SurfaceResample
         double minY = Math.Min(Math.Min(p0.Y, p1.Y), Math.Min(p2.Y, p3.Y));
         double maxX = Math.Max(Math.Max(p0.X, p1.X), Math.Max(p2.X, p3.X));
         double maxY = Math.Max(Math.Max(p0.Y, p1.Y), Math.Max(p2.Y, p3.Y));
-        int ox = (int)Math.Floor(minX),
-            oy = (int)Math.Floor(minY);
-        int width = Math.Max(1, (int)Math.Ceiling(maxX) - ox),
-            height = Math.Max(1, (int)Math.Ceiling(maxY) - oy);
-        return new RectI(ox, oy, width, height);
+        return TransformGeometry.CoveringPixels(new RectD(minX, minY, maxX - minX, maxY - minY));
     }
 
     // Projective twin of Rotate (doc 08 §Distort & Perspective, X9). The surface offset is folded into the
@@ -747,11 +743,7 @@ internal static class SurfaceResample
         double minY = Math.Min(Math.Min(p0.Y, p1.Y), Math.Min(p2.Y, p3.Y));
         double maxX = Math.Max(Math.Max(p0.X, p1.X), Math.Max(p2.X, p3.X));
         double maxY = Math.Max(Math.Max(p0.Y, p1.Y), Math.Max(p2.Y, p3.Y));
-        int ox = (int)Math.Floor(minX),
-            oy = (int)Math.Floor(minY);
-        int width = Math.Max(1, (int)Math.Ceiling(maxX) - ox),
-            height = Math.Max(1, (int)Math.Ceiling(maxY) - oy);
-        return new RectI(ox, oy, width, height);
+        return TransformGeometry.CoveringPixels(new RectD(minX, minY, maxX - minX, maxY - minY));
     }
 
     private static PointD ProjectCorner(in Homography h, double x, double y)

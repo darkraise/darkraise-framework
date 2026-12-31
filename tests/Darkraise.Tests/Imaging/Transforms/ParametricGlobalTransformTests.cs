@@ -241,6 +241,35 @@ public sealed class ParametricGlobalTransformTests
         Assert.Equal(new EngineRectI(130, 130, 40, 20), RedBox(doc));
     }
 
+    // 100 * (245 / 100.0) and 100 * (440 / 100.0) are a rounding error above the whole number.
+    [Theory]
+    [InlineData(245)]
+    [InlineData(440)]
+    public async Task RevealAll_LeavesTheCanvas_WhenAScaledShapeEndsAtItsEdge(int side)
+    {
+        await using var engine = NewEngine();
+        var doc = DocWith(engine, new SizeI(100, 100), RedShape(2, new RectD(0, 0, 100, 100)));
+        await doc.ExecuteAsync(new ResizeImageCommand(new SizeI(side, side), ResampleFilter.Bilinear), null, Ct);
+        Assert.Equal(new SizeI(side, side), doc.CurrentRevision.CanvasSize);
+
+        await doc.ExecuteAsync(new RevealAllCommand(), null, Ct);
+
+        Assert.Equal(new SizeI(side, side), doc.CurrentRevision.CanvasSize);
+    }
+
+    [Fact]
+    public async Task RevealAll_LeavesOutAShapeThatPaintsNothing()
+    {
+        await using var engine = NewEngine();
+        var shape = RedShape(2, new RectD(500, 0, 100, 100));
+        var unpainted = new ShapeLayer(shape.Common, shape.Content with { Fill = null });
+        var doc = DocWith(engine, new SizeI(300, 300), unpainted);
+
+        await doc.ExecuteAsync(new RevealAllCommand(), null, Ct);
+
+        Assert.Equal(new SizeI(300, 300), doc.CurrentRevision.CanvasSize);
+    }
+
     // The box around the pixels that are more red than not.
     private static EngineRectI RedBox(Document doc)
     {
