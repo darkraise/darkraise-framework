@@ -186,7 +186,7 @@ internal sealed class ChatPipeline(IChatCodec codec, LlmTransport transport, str
             var whole = assembler.Finish();
             return whole.ValueKind == JsonValueKind.Undefined
                 ? Compose(null, error, call, answer, null)
-                : Compose(codec.Read(whole), error, call, answer, whole);
+                : Compose(codec.Read(whole), error, call, answer, whole, assembler.HasOpenToolCall);
         }
         catch (JsonException exception)
         {
@@ -200,7 +200,8 @@ internal sealed class ChatPipeline(IChatCodec codec, LlmTransport transport, str
         LlmError? callError,
         WriteResult call,
         RestStreamResponse? answer,
-        JsonElement? raw
+        JsonElement? raw,
+        bool hasOpenToolCall = false
     )
     {
         var error = callError ?? read?.Error;
@@ -229,6 +230,7 @@ internal sealed class ChatPipeline(IChatCodec codec, LlmTransport transport, str
             Warnings = [.. call.Warnings, .. read?.Warnings ?? []],
             Headers = HeadersOf(answer),
             Raw = raw,
+            HasOpenToolCall = hasOpenToolCall,
         };
     }
 

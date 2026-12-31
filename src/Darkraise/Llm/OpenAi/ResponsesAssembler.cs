@@ -26,6 +26,9 @@ internal sealed class ResponsesAssembler(ErrorReader errors) : IStreamAssembler
     public LlmError? Error { get; private set; }
 
     /// <inheritdoc/>
+    public bool HasOpenToolCall => _items.Values.Any(item => item is { IsCall: true, IsClosed: false });
+
+    /// <inheritdoc/>
     public void Add(string data, List<ChatUpdate> updates)
     {
         if (IsComplete)
@@ -104,7 +107,7 @@ internal sealed class ResponsesAssembler(ErrorReader errors) : IStreamAssembler
                 index++;
             }
         }
-        if (status == "completed" && _items.Values.Any(item => item is { IsCall: true, IsClosed: false }))
+        if (status == "completed" && HasOpenToolCall)
             throw new JsonException("A tool call of the answer has no end.");
 
         foreach (var (index, item) in _items)
@@ -174,13 +177,13 @@ internal sealed class ResponsesAssembler(ErrorReader errors) : IStreamAssembler
             if (IsClosed)
                 return null;
             if (!_parts.TryGetValue(index, out var part))
-                _parts[index] = part = new Part();
-            return part;
-        }
             {
                 counter.Add();
-
+                _parts[index] = part = new Part();
             }
+            return part;
+        }
+
         // The first form that is whole stays, so an item that comes again in the last event changes nothing.
         public void Close(JsonElement item)
         {

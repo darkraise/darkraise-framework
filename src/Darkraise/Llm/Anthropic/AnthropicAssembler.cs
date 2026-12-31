@@ -20,6 +20,8 @@ internal sealed class AnthropicAssembler(ErrorReader errors) : IStreamAssembler
 
     public LlmError? Error { get; private set; }
 
+    public bool HasOpenToolCall => _blocks.Values.Any(block => block is { Type: ToolUse, CanGoBack: false });
+
     public void Add(string data, List<ChatUpdate> updates)
     {
         if (IsComplete)
@@ -64,9 +66,9 @@ internal sealed class AnthropicAssembler(ErrorReader errors) : IStreamAssembler
     {
         if (_message is null)
             throw new JsonException("A block begins before its message.");
+        _parts.Add();
         var start = Required(item, "content_block");
         var block = new Block(start);
-        _parts.Add();
         if (!_blocks.TryAdd(IndexOf(item), block))
             throw new JsonException("Two blocks have one index.");
         AddText(block, JsonText.String(start, "text"), updates);
@@ -138,7 +140,7 @@ internal sealed class AnthropicAssembler(ErrorReader errors) : IStreamAssembler
     {
         IsComplete = true;
         // The model waits for a result, but there is a call that can be neither run nor sent back.
-        if (_stopReason == ToolUse && _blocks.Values.Any(block => block is { Type: ToolUse, CanGoBack: false }))
+        if (_stopReason == ToolUse && HasOpenToolCall)
             Error = new LlmError(LlmErrorKind.InvalidOutput, "The model called a tool with arguments that are no JSON object.");
     }
 

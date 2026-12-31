@@ -25,6 +25,9 @@ internal sealed class InteractionsAssembler(ErrorReader errors) : IStreamAssembl
     public LlmError? Error { get; private set; }
 
     /// <inheritdoc/>
+    public bool HasOpenToolCall => _steps.Values.Any(step => step is { IsCall: true, CanGoBack: false });
+
+    /// <inheritdoc/>
     public void Add(string data, List<ChatUpdate> updates)
     {
         if (IsComplete)
@@ -40,10 +43,10 @@ internal sealed class InteractionsAssembler(ErrorReader errors) : IStreamAssembl
                 CopyMembers(item, "status", "usage", "continuation_token");
                 break;
             case "step.start":
+                _parts.Add();
                 if (!_steps.TryAdd(IndexOf(item), new Step(Required(item, "step"))))
                     throw new JsonException("Two steps have one index.");
                 Show(updates);
-                _parts.Add();
                 break;
             case "step.delta":
                 StepOf(item).Extend(Required(item, "delta"));
@@ -84,10 +87,7 @@ internal sealed class InteractionsAssembler(ErrorReader errors) : IStreamAssembl
             step.Show(updates);
         IsComplete = true;
         // The model is done or waits for a result, but there is a call that can be neither run nor sent back.
-        if (
-            JsonText.String(interaction, "status") is "completed" or "requires_action"
-            && _steps.Values.Any(step => step is { IsCall: true, CanGoBack: false })
-        )
+        if (JsonText.String(interaction, "status") is "completed" or "requires_action" && HasOpenToolCall)
             Error = new LlmError(LlmErrorKind.InvalidOutput, "The model called a tool with arguments that are no JSON object.");
     }
 

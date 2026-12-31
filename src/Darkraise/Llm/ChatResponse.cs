@@ -22,6 +22,7 @@ public class ChatResponse
         Warnings = other.Warnings;
         Headers = other.Headers;
         Raw = other.Raw;
+        HasOpenToolCall = other.HasOpenToolCall;
     }
 
     /// <summary>Whether there is an answer. One that was cut off is an answer too: see <see cref="FinishReason"/>.</summary>
@@ -64,6 +65,9 @@ public class ChatResponse
 
     /// <summary>The provider's whole response object, also when it was put together from a stream; null when there is none.</summary>
     public JsonElement? Raw { get; init; }
+
+    /// <summary>Whether a tool call was cut off, which is then not in <see cref="ToolCalls"/>.</summary>
+    internal bool HasOpenToolCall { get; init; }
 }
 
 /// <summary>An answer read as a <typeparamref name="T"/>.</summary>

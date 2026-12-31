@@ -153,7 +153,7 @@ public sealed class ChatSession
                     Usage += response.Usage;
 
                 var wanted = response.ToolCalls;
-                if (!response.IsSuccessful || wanted.Count == 0)
+                if (!response.IsSuccessful || (wanted.Count == 0 && !response.HasOpenToolCall))
                 {
                     if (response.IsSuccessful)
                         Messages = [.. turn, response.Message];
@@ -193,7 +193,10 @@ public sealed class ChatSession
     {
         var (kind, message) = response.FinishReason switch
         {
-            ChatFinishReason.Length => (LlmErrorKind.Truncated, "The answer was cut off, so its tool calls are not complete."),
+            _ when response.HasOpenToolCall || response.FinishReason == ChatFinishReason.Length => (
+                LlmErrorKind.Truncated,
+                "The answer was cut off, so its tool calls are not complete."
+            ),
             not ChatFinishReason.ToolCalls => (
                 LlmErrorKind.InvalidResponse,
                 $"The answer calls tools, but it ended with '{response.RawFinishReason ?? response.FinishReason.ToString()}'."
