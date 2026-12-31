@@ -144,7 +144,7 @@ public sealed partial class WebPage
                 ? origin?.Credentials ?? NetworkCredentials.SameOrigin
                 : CredentialsOf(element);
             ReferrerPolicy? policy = element is null ? origin?.Policy : ReferrerPolicies.OfElement(element);
-            string? integrity = element?.GetAttributeValue("integrity");
+            string? integrity = element?.GetAttributeValue("integrity") ?? _importMaps.IntegrityOf(request.Address);
             bool isJson = request.Type == ModuleType.Json;
             WebReference file = Identity.Resolve(request.Address);
 

@@ -153,8 +153,12 @@ internal sealed partial class DomBindings
     }
 
     /// <summary>Makes the document of markup a script holds or was sent.</summary>
-    internal HtmlDocument ParseDocument(string markup, InertDocument kind)
+    internal HtmlDocument ParseDocument(string markup, InertDocument kind) => ParseDocument(markup, kind, out _);
+
+    /// <summary>The same, which tells whether the markup was that of one whole document.</summary>
+    internal HtmlDocument ParseDocument(string markup, InertDocument kind, out bool isWhole)
     {
+        isWhole = true;
         HtmlDocument document = kind.IsHtml
             ? Parsed(
                 markup,
@@ -162,7 +166,7 @@ internal sealed partial class DomBindings
                 (options, token) => HtmlParser.Parse(markup, options, token),
                 static made => made.LimitsHit
             )
-            : XmlDocumentReader.Read(markup, kind);
+            : XmlDocumentReader.Read(markup, kind, out isWhole);
         document.Inert = kind;
         return Inert(document, isCounted: !kind.IsHtml);
     }
@@ -185,6 +189,21 @@ internal sealed partial class DomBindings
         return Wrap(Inert(document));
     }
 
+    // What the page's templates hold belongs to a document of its own (HTML §4.12.3): the changes in it are the page's, yet
+    // nothing there is loaded or runs until it is put into the page.
+    private void TakeTemplates(HtmlDocument document)
+    {
+        var contents = new HtmlDocument
+        {
+            Inert = new InertDocument("text/html", "about:blank"),
+            MutationObserver = new Mutations(this, null),
+        };
+        Heap.Allocate(SizeOf(contents));
+        document.ContentsDocument = contents;
+        foreach (HtmlElement element in Elements(document))
+            element.CreatedTemplateContent?.SetOwnerDocument(contents);
+    }
+
     // Counts a new document, whose changes scripts hear of from now on.
     private HtmlDocument Inert(HtmlDocument document, bool isCounted = false)
     {
@@ -205,10 +224,20 @@ internal sealed partial class DomBindings
         return element;
     }
 
+    // Of an XML document's createElement, for which the whole text is the name: it has no prefix.
+    private static HtmlElement NamedElement(HtmlDocument document, bool isHtml, string name)
+    {
+        if (isHtml)
+            return document.CreateElement(name);
+        HtmlElement element = HtmlElement.InNamespace(new ForeignName(null, name) { HasNoPrefix = true });
+        element.SetOwnerDocument(document);
+        return element;
+    }
+
     // Moves a node without a parent to another document.
     private static void Adopt(HtmlNode node, HtmlDocument document)
     {
-        if (ReferenceEquals(node.OwnerDocument, document))
+        if (ReferenceEquals(node.OwnerDocument, document) || node is HtmlDocumentFragment { IsTemplateContent: true })
             return;
         foreach (HtmlNode _ in Walk(node)) { }
         node.SetOwnerDocument(document);

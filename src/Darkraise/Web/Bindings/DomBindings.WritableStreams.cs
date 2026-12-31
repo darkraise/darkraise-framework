@@ -356,7 +356,7 @@ internal sealed partial class DomBindings
             Realm realm = dom.Realm;
             JsValue next = CallOf("next") ?? throw JsException.Type("The iterator has no next method");
             var pulled = new JsPromise(realm.PromisePrototype);
-            dom.After(realm.PromiseForAwait(next), Take, Fail, stream);
+            dom.After(realm.PromiseForAwait(next), Take, Fail, stream, pulled, iterator);
             return pulled;
 
             void Take(JsValue result)
@@ -373,7 +373,7 @@ internal sealed partial class DomBindings
                     else if (isAsync)
                         Give(step.Get("value"));
                     else
-                        dom.After(realm.PromiseForAwait(step.Get("value")), Give, Fail, stream);
+                        dom.After(realm.PromiseForAwait(step.Get("value")), Give, Fail, stream, pulled, iterator);
                 }
                 catch (JsException e)
                 {

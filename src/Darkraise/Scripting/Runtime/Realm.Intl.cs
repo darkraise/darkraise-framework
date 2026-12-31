@@ -216,6 +216,7 @@ internal sealed partial class Realm
                 JsValue item = list.Get(NumberFormatter.ToString((uint)i));
                 if (!item.IsString && !item.IsObject)
                     throw JsException.Type("Language ID should be string or object.");
+                Heap.Allocate(Heap.ValueBytes);
                 locales.Add(CheckLocale(Operations.ToString(realm, item)));
             }
         }

@@ -65,6 +65,8 @@ internal sealed partial class Realm
 
     private sealed class ReviveFrame
     {
+        private const int FrameBytes = 80;
+
         public required JsObject Holder;
         public required string Name;
         public JsValue Value;
@@ -74,6 +76,8 @@ internal sealed partial class Realm
 
         public static ReviveFrame For(Realm realm, JsObject holder, string name)
         {
+            // A proxy can hold another in it without end.
+            Heap.Allocate(FrameBytes + Heap.StringBytes(name.Length));
             var frame = new ReviveFrame
             {
                 Holder = holder,
@@ -95,6 +99,7 @@ internal sealed partial class Realm
     {
         var keys = new List<PropertyKey>();
         obj.CollectOwnKeys(keys);
+        Heap.Allocate((long)keys.Count * (IntPtr.Size + Heap.ValueBytes));
         var names = new List<string>(keys.Count);
         foreach (PropertyKey key in keys)
         {
@@ -126,7 +131,11 @@ internal sealed partial class Realm
                     _ => null,
                 };
                 if (key is not null && seen.Add(key))
+                {
+                    // A number's text is made here, and a proxy gives other names without end.
+                    Heap.Allocate(3 * Heap.HeaderBytes + Heap.StringBytes(key.Length));
                     keys.Add(key);
+                }
             }
         }
         JsValue space = Argument(arguments, 2);

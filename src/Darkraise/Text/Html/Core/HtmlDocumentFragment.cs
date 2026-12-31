@@ -18,6 +18,9 @@ internal sealed class HtmlDocumentFragment : HtmlNode
     // The caps the parse that made this fragment reached.
     internal HtmlParseLimits LimitsHit { get; init; }
 
+    /// <summary>Whether it is what a <c>template</c> element holds, which goes to another document with it alone.</summary>
+    internal bool IsTemplateContent { get; init; }
+
     public override HtmlNodeType NodeType => HtmlNodeType.DocumentFragment;
 
     public override string NodeName => "#document-fragment";

@@ -1,4 +1,5 @@
 using Darkraise.Web;
+using Darkraise.Web.Networking;
 
 namespace Darkraise.Tests.Web.Page;
 
@@ -92,6 +93,42 @@ public sealed class WebStorageTests
         writes.Run("localStorage.a = 1");
         left.Settle();
         Assert.Equal("|", left.Eval("p.textContent + '|'"));
+    }
+
+    [Theory]
+    [InlineData(400, 10, 1000, 1000)]
+    [InlineData(4, 1024 * 1024, 8, 7)]
+    public void A_page_that_is_slow_to_hear_holds_no_more_than_so_many_changes(int writesEach, int length, int most, int then)
+    {
+        _network.Html(Sites[1], "<script>n = 0; addEventListener('storage', () => n++)</script>");
+        using NetworkPage hears = _network.Open(Sites[1], _storage);
+        using NetworkPage writes = _network.Open(Sites[0], _storage);
+        void Write()
+        {
+            for (int round = 0; round < 5; round++)
+            {
+                writes.Run($"for (let i = 0; i < {writesEach}; i++) localStorage.a = ('{round}' + i).padEnd({length})");
+                // The page is told, and does not come to its events.
+                hears.Host.RunUntilIdle();
+            }
+        }
+
+        Write();
+        Assert.Equal("0", hears.Eval("n"));
+        hears.Settle();
+        Assert.Equal($"{most}", hears.Eval("n"));
+
+        // What was heard counts no more.
+        writes.Run("localStorage.a = 1");
+        hears.Settle();
+        Assert.Equal($"{most + 1}", hears.Eval("n"));
+
+        // Nor what a page did not hear that is gone.
+        Write();
+        hears.Load(new WebNavigation { Address = Sites[1], CacheMode = NetworkCacheMode.Reload });
+        Write();
+        hears.Settle();
+        Assert.Equal($"{then}", hears.Eval("n"));
     }
 
     [Fact]

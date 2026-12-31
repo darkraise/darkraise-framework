@@ -130,6 +130,12 @@ public class HtmlDocument : HtmlNode
     /// <summary>What a document that a script made says of itself; null for one that a page shows.</summary>
     internal InertDocument? Inert { get; set; }
 
+    /// <summary>
+    /// The document that the contents of this one's <c>template</c> elements belong to (HTML's template contents owner
+    /// document); null for this one itself.
+    /// </summary>
+    internal HtmlDocument? ContentsDocument { get; set; }
+
     /// <summary>The caps of <see cref="HtmlParserOptions"/> the parse that made this document reached.</summary>
     internal HtmlParseLimits LimitsHit { get; set; }
 

@@ -74,6 +74,11 @@ public sealed partial class WebPage
             Refuse(page, "window.print() was refused: a click or a key press prints the page once.");
             return;
         }
+        if (Root._isAsked)
+        {
+            Refuse(page, "window.print() was refused: a question to the user is open.");
+            return;
+        }
         _printAsked = true;
         _printing = page;
         if (!IsBusy)
@@ -86,7 +91,14 @@ public sealed partial class WebPage
         {
             _printing = null;
             if (IsLive(printed))
-                PrintRequested?.Invoke(this, EventArgs.Empty);
+                Ask(
+                    () =>
+                    {
+                        PrintRequested?.Invoke(this, EventArgs.Empty);
+                        return true;
+                    },
+                    refused: false
+                );
         }
         if (_opening is { } opening)
         {

@@ -27,7 +27,7 @@ internal sealed partial class DomBindings
             {
                 DomXPath expression = self.ObjectOrNull as DomXPath ?? throw JsException.Type("Illegal invocation");
                 HtmlNode node = NodeArgument(arguments, 0, "evaluate", "XPathExpression");
-                return Of(realm).Evaluate(expression.Expression, node, Argument(arguments, 1), "XPathExpression");
+                return Of(realm).Evaluate(expression, node, Argument(arguments, 1), "XPathExpression");
             }
         );
         var evaluator = new JsObject(Realm.ObjectPrototype);
@@ -46,14 +46,9 @@ internal sealed partial class DomBindings
                 (realm, _, arguments) =>
                 {
                     RequireArguments(arguments, 1, "createExpression", type);
-                    DomBindings dom = Of(realm);
-                    XPathExpression made = dom.Compiled(
-                        Text(realm, arguments[0]),
-                        Argument(arguments, 1),
-                        "createExpression",
-                        type
-                    );
-                    return new DomXPath(dom._expressionPrototype, made).AsValue();
+                    return Of(realm)
+                        .Compiled(Text(realm, arguments[0]), Argument(arguments, 1), "createExpression", type)
+                        .AsValue();
                 }
             );
             Method(
@@ -121,37 +116,59 @@ internal sealed partial class DomBindings
     private static DomXPathResult ResultThis(JsValue self) =>
         self.ObjectOrNull as DomXPathResult ?? throw JsException.Type("Illegal invocation");
 
-    private XPathExpression Compiled(string text, JsValue resolver, string method, string type)
+    private DomXPath Compiled(string text, JsValue resolver, string method, string type)
     {
-        Heap.StepText(text.Length);
-        try
+        Interpreter.EnsureStack();
+        XPathExpression? expression = null;
+        if (text.Length <= MaxXPathLength)
         {
-            if (text.Length <= MaxXPathLength)
+            // The tree .NET makes of it has an object for each name and each operator.
+            Heap.Step(1 + text.Length / 4);
+            // Of the same length one can take a hundred times what another does, so what it took is measured.
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            try
             {
-                XPathExpression expression = XPathExpression.Compile(text);
-                expression.SetContext(new XPathNames(Realm, resolver.ObjectOrNull));
-                return expression;
+                expression = XPathExpression.Compile(XPathTexts.Rewritten(text));
             }
+            catch (Exception e) when (IsWrongExpression(e)) { }
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            Heap.Allocate(bytes);
+            try
+            {
+                if (expression is not null)
+                {
+                    expression.SetContext(new XPathNames(Realm, resolver.ObjectOrNull));
+                    return new DomXPath(_expressionPrototype, expression, bytes, resolver.ObjectOrNull);
+                }
+            }
+            catch (Exception e) when (IsWrongExpression(e)) { }
         }
-        // .NET tells of a wrong expression by several exceptions.
-        catch (Exception e) when (e is XPathException or ArgumentException or FormatException or OverflowException) { }
         throw Error("SyntaxError", method, type, $"The string '{Operations.Shortened(text)}' is not a valid XPath expression.");
     }
 
-    private JsValue Evaluate(XPathExpression expression, HtmlNode node, JsValue wanted, string type)
+    // .NET tells of a wrong expression by several exceptions.
+    private static bool IsWrongExpression(Exception e) =>
+        e is XPathException or ArgumentException or FormatException or OverflowException;
+
+    private JsValue Evaluate(DomXPath expression, HtmlNode node, JsValue wanted, string type)
     {
         double asked = wanted.IsUndefined ? 0 : Operations.ToNumber(Realm, wanted);
         int kind = asked is >= 0 and <= 9 ? (int)asked : 0;
-        object found;
         try
         {
             Interpreter.EnsureStack();
+            Heap.Step(1 + (int)(expression.Bytes / 1024));
             // The value of an expression is found with its state, so each evaluation has its own.
-            found = new DomNavigator(node).Evaluate(expression.Clone());
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            XPathExpression own = expression.Expression.Clone();
+            Heap.Allocate(GC.GetAllocatedBytesForCurrentThread() - before);
+            object found = new DomNavigator(node).Evaluate(own);
             return Result(found, kind, type);
         }
         catch (Exception e) when (e is XPathException or ArgumentException or InvalidOperationException or FormatException)
         {
+            if (e is XPathException ended)
+                XPathTexts.ThrowCause(ended);
             throw Error("SyntaxError", "evaluate", type, "The expression cannot be evaluated.");
         }
     }
@@ -183,7 +200,7 @@ internal sealed partial class DomBindings
             if (kind == 3)
                 return Plain(3, isAny);
             string text = isAny ? set.Current!.Value : "";
-            return kind == 2 ? Plain(2, text) : Plain(1, XPathNumber(text));
+            return kind == 2 ? Plain(2, text) : Plain(1, XPathTexts.Number(text));
         }
         if (kind > 3)
             throw Realm.DomException(
@@ -198,7 +215,7 @@ internal sealed partial class DomBindings
         {
             (1, double number) => Plain(1, number),
             (1, bool truth) => Plain(1, truth ? 1 : 0),
-            (1, _) => Plain(1, XPathNumber((string)found)),
+            (1, _) => Plain(1, XPathTexts.Number((string)found)),
             (2, double number) => Plain(2, NumberFormatter.ToString(number)),
             (2, bool truth) => Plain(2, truth ? "true" : "false"),
             (2, _) => Plain(2, (string)found),
@@ -209,16 +226,6 @@ internal sealed partial class DomBindings
 
         JsValue Plain(int of, JsValue value) => new DomXPathResult(_resultPrototype, of, value, [], 0).AsValue();
     }
-
-    private static double XPathNumber(string text) =>
-        double.TryParse(
-            text.Trim(' ', '\t', '\r', '\n'),
-            System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint,
-            System.Globalization.CultureInfo.InvariantCulture,
-            out double number
-        )
-            ? number
-            : double.NaN;
 
     /// <summary>The number that every change of the document's tree and attributes raises.</summary>
     internal long Changes => _changes;

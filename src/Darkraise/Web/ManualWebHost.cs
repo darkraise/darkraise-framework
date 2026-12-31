@@ -137,11 +137,15 @@ public sealed class ManualWebHost : IWebHost
     public bool ConfirmResend(string address)
     {
         _resends.Add(address);
+        QuestionShown?.Invoke();
         return AllowsResend;
     }
 
     /// <summary>Gets or sets whether a page that wants to keep the user is left. Defaults to true.</summary>
     public bool AllowsLeaving { get; set; } = true;
+
+    /// <summary>Gets or sets what runs while a question of <see cref="ConfirmLeave"/> or <see cref="ConfirmResend"/> is open.</summary>
+    public Action? QuestionShown { get; set; }
 
     /// <summary>Gets how often the user was asked whether to leave a page.</summary>
     public int LeavingQuestions { get; private set; }
@@ -150,6 +154,7 @@ public sealed class ManualWebHost : IWebHost
     public bool ConfirmLeave(string address)
     {
         LeavingQuestions++;
+        QuestionShown?.Invoke();
         return AllowsLeaving;
     }
 

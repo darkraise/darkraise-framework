@@ -1,3 +1,7 @@
+using Darkraise.Text.Html.Core;
+using Darkraise.Web;
+using Darkraise.Web.Bindings;
+
 namespace Darkraise.Tests.Web.Bindings;
 
 [Trait("Category", "Webview")]
@@ -67,5 +71,63 @@ public sealed class DocumentWriteTests
             "<!doctype html><body><script>document.write('<table>'); for (let i = 0; i < 20000; i++) document.write('<tr><td>' + i + '</td></tr>'); document.write('</table>'); console.log(document.querySelectorAll('td').length)</script>"
         );
         Assert.Equal(["20000"], page.Log);
+    }
+
+    // The clock moves by a millisecond at each reading.
+    [Theory]
+    [InlineData("<div>", "<b></b>")]
+    [InlineData("<div title='", "abcdefg")]
+    [InlineData("<svg>", "<b></b>")]
+    public void A_long_text_is_looked_through_by_the_clock(string open, string part)
+    {
+        var host = new ManualWebHost();
+        using Scripted.Page page = Scripted.OpenHtml("<!doctype html><p></p><script></script>", host: host);
+        DomBindings dom = page.View.Dom!;
+        dom.BeginWriting(dom.Document.Descendants().OfType<HtmlElement>().First(e => e.LocalName == "script"));
+        Assert.Null(dom.Engine.Evaluate($"text = `{open}` + '{part}'.repeat(100000); text[0]").Error);
+        TimeSpan start = host.Now;
+        host.AdvancePerCheck = TimeSpan.FromMilliseconds(1);
+        Assert.Null(dom.Engine.Evaluate("document.write(text)").Error);
+        host.AdvancePerCheck = TimeSpan.Zero;
+        Assert.InRange((host.Now - start).TotalMilliseconds, 30, 900);
+    }
+
+    [Fact]
+    public void Text_that_is_too_deep_waits_for_the_end_without_being_looked_at()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "",
+            "document.write('<div>'.repeat(300) + 'a' + '</div>'.repeat(300)); console.log(document.querySelectorAll('div').length);"
+                + "document.write('<svg><g/></svg><i>b</i>')"
+        );
+        Assert.Equal(["0"], page.Log);
+        Assert.Equal(
+            "300,1,1,b",
+            page.Eval(
+                "['div', 'svg', 'g', 'i'].map((n, i) => i < 3 ? document.querySelectorAll(n).length : document.querySelector(n).textContent)"
+            )
+        );
+    }
+
+    // Whether the written scripts are in the document is looked up in a task, once for each node above them.
+    [Theory]
+    [InlineData(5000)]
+    [InlineData(0)]
+    public void The_written_scripts_are_looked_up_in_the_time_of_a_task(int millisecondsPerReading)
+    {
+        var host = new ManualWebHost();
+        using Scripted.Page page = Scripted.OpenHtml("<!doctype html><script></script>", host: host);
+        DomBindings dom = page.View.Dom!;
+        dom.BeginWriting(dom.Document.Descendants().OfType<HtmlElement>().First(e => e.LocalName == "script"));
+        Assert.Null(
+            dom.Engine.Evaluate(
+                "document.write('<div>'.repeat(200) + '<script></scr' .concat('ipt>').repeat(9000) + '</div>'.repeat(200)); document.querySelector('div script').remove()"
+            ).Error
+        );
+        host.AdvancePerCheck = TimeSpan.FromMilliseconds(millisecondsPerReading);
+        IReadOnlyList<HtmlElement> scripts = dom.EndWriting();
+        host.AdvancePerCheck = TimeSpan.Zero;
+        Assert.Equal(millisecondsPerReading == 0 ? 8999 : 0, scripts.Count);
+        Assert.Equal(millisecondsPerReading > 0, page.ScriptIssues.Any());
     }
 }

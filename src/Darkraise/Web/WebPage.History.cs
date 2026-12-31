@@ -230,6 +230,7 @@ public sealed partial class WebPage
                 FilePath = load.Identity.FilePath,
                 Initiator = left.Document.Initiator,
                 Referrer = left.Document.Referrer,
+                Allows = left.Document.Allows,
             }
         )
         {

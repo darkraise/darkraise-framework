@@ -93,9 +93,38 @@ internal sealed partial class DomBindings
             if (result.Error is { } error)
                 Failed(error);
         }
-        // What the task's end left out of the document does not run.
-        written.Scripts.RemoveAll(element => !ReferenceEquals(RootOf(element), Document));
-        return written.Scripts;
+        if (written.Scripts.Count == 0)
+            return [];
+        // What the task's end left out of the document does not run, nor what there was no time to look for.
+        ScriptResult looked = Engine.RunTask(() =>
+        {
+            var known = new HashSet<HtmlNode>(ReferenceEqualityComparer.Instance) { Document };
+            written.Scripts.RemoveAll(element => !IsUnder(known, element));
+            return JsValue.Undefined;
+        });
+        if (looked.Error is not { } late)
+            return written.Scripts;
+        Failed(late);
+        return [];
+    }
+
+    // Whether a node is one of the known or under one. The way up to it is known from then on, so the scripts of one tree take
+    // no more steps than it has nodes.
+    private static bool IsUnder(HashSet<HtmlNode> known, HtmlNode node)
+    {
+        var way = new List<HtmlNode>();
+        for (HtmlNode? at = node; at is not null; at = at.ParentNode)
+        {
+            if (known.Contains(at))
+            {
+                known.UnionWith(way);
+                return true;
+            }
+            Heap.Step();
+            Heap.Allocate(2 * Heap.ValueBytes);
+            way.Add(at);
+        }
+        return false;
     }
 
     private void PutIn(WrittenMarkup written)

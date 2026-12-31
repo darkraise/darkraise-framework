@@ -19,14 +19,14 @@ internal sealed class ScriptRequests(
 {
     internal const int MaxWaiting = 4096;
 
-    // What one that outlives its page has left when the page is gone.
-    internal static readonly TimeSpan LastTime = TimeSpan.FromSeconds(30);
-
     private readonly List<ScriptExchange> _running = [];
     private readonly LinkedList<ScriptExchange> _waiting = new();
     private long _heldBytes;
 
     public TimeSpan TimeLimit => limits.ScriptRequestTimeout;
+
+    /// <summary>What one that outlives its page has left when the page is gone or its scripts were stopped.</summary>
+    public TimeSpan LastTime => limits.LastRequestTimeout;
 
     public int MaxBodyBytes => limits.MaxResourceBytes;
 
@@ -47,6 +47,10 @@ internal sealed class ScriptRequests(
             return due;
         }
     }
+
+    /// <summary>Gets who still waits for something of a request: the heap walk goes through them.</summary>
+    public IEnumerable<IScriptExchangeClient> Waiting =>
+        _running.Concat(_waiting).Select(static exchange => exchange.Waiting).OfType<IScriptExchangeClient>();
 
     /// <summary>Whether a body of so many bytes may be sent by a request that outlives the page.</summary>
     public bool MayOutlive(long bytes) => outliving.HasRoomFor(bytes);
@@ -107,8 +111,11 @@ internal sealed class ScriptRequests(
     /// <summary>The page's scripts were stopped: nobody hears of the requests any more.</summary>
     public void CancelAll()
     {
-        foreach (ScriptExchange exchange in _waiting.Concat(_running).Where(static exchange => !exchange.OutlivesPage).ToArray())
-            exchange.Cancel();
+        foreach (ScriptExchange exchange in _waiting.Concat(_running).ToArray())
+            if (exchange.OutlivesPage)
+                exchange.EndSoon();
+            else
+                exchange.Cancel();
     }
 
     internal void Forget(ScriptExchange exchange)

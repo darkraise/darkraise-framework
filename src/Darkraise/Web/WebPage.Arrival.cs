@@ -114,6 +114,7 @@ public sealed partial class WebPage
         if (load.HasEnded || !IsLive(load) || IsBusy || !IsAllThere(load))
             return;
         load.HasEnded = true;
+        load.ForgetPlaces();
         load.Files.Loaded();
         if (_refresh is null && !load.IsStopped)
             SetRefresh(load);
@@ -197,18 +198,23 @@ public sealed partial class WebPage
         // A sheet has the place of the one that imports it.
         private SheetPlace PlaceOfImport(string href, string? source)
         {
-            if (source is not null && _importers.TryGetValue(source, out SheetPlace importer))
-                return importer;
-            if (source is not null || href.Length == 0)
+            // Nothing waits for a sheet any more, or a script makes up one address after the other.
+            if (HasEnded || href.Length is 0 or > MaxImportAddress)
                 return SheetPlace.None;
-            if (!_placesOfImports.TryGetValue(href, out SheetPlace place) && _placesOfImports.Count < MaxSheets)
-                _placesOfImports[href] = place = ImportingStyles()
-                    .Where(style => style.Text.Contains(href, StringComparison.Ordinal))
-                    .Select(style => style.Place)
-                    .DefaultIfEmpty(SheetPlace.None)
-                    .First();
-            return place;
+            if (source is not null)
+                return _importers.TryGetValue(source, out SheetPlace importer) ? importer : SheetPlace.None;
+            if (_placesOfImports.TryGetValue(href, out SheetPlace place))
+                return place;
+            if (_placesOfImports.Count >= MaxSheets)
+                return SheetPlace.None;
+            return _placesOfImports[href] = ImportingStyles()
+                .Where(style => style.Text.Contains(href, StringComparison.Ordinal))
+                .Select(style => style.Place)
+                .DefaultIfEmpty(SheetPlace.None)
+                .First();
         }
+
+        private const int MaxImportAddress = 2048;
 
         // Imports stand at the start of a style element.
         private const int MaxImportText = 64 * 1024;
@@ -238,8 +244,19 @@ public sealed partial class WebPage
 
         private void CanImport(string location, SheetPlace place)
         {
-            if (place != SheetPlace.None)
-                _importers[location] = _importers.TryGetValue(location, out SheetPlace known) ? known.Before(place) : place;
+            if (place == SheetPlace.None || HasEnded)
+                return;
+            if (_importers.TryGetValue(location, out SheetPlace known))
+                _importers[location] = known.Before(place);
+            else if (_importers.Count < MaxSheets && location.Length <= MaxImportAddress)
+                _importers[location] = place;
+        }
+
+        internal void ForgetPlaces()
+        {
+            _importers.Clear();
+            _placesOfImports.Clear();
+            _importingStyles = [];
         }
     }
 }

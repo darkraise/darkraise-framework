@@ -135,7 +135,11 @@ public sealed partial class WebPage
         if (!resolved.IsLoadable)
         {
             (PageIssueKind kind, string message) = ReportClassification.Unloaded("script", src, resolved, null);
-            load.Add(location, PageIssueSeverity.NotShown, kind, message);
+            // There is no end to those that scripts write.
+            if (order is null)
+                load.Add(location, PageIssueSeverity.NotShown, kind, message);
+            else
+                load.Runtime.Add(kind, RuntimeIssues.Cut(message), load.FileName);
             // Its element hears of it in its turn.
             if (load.IsEarly)
                 load.Scripts.Add(
@@ -238,16 +242,18 @@ public sealed partial class WebPage
             return;
         }
         scripting.PreloadNamed();
-        foreach (PageScript script in load.Scripts.Where(script => !script.Deferred || script.IsModule))
+        PageScript[] scripts = [.. load.Scripts];
+        load.Scripts.Clear();
+        foreach (PageScript script in scripts.Where(script => !script.Deferred || script.IsModule))
             if (!scripting.Prepare(script))
                 scripting.RunWriting(script);
         scripting.Dom.SetReady("interactive");
-        if (load.Scripts.Exists(script => !script.IsReady && script.IsModule))
+        if (Array.Exists(scripts, script => !script.IsReady && script.IsModule))
         {
-            scripting.RunWhenReady([.. load.Scripts.Where(script => script.Deferred)]);
+            scripting.RunWhenReady([.. scripts.Where(script => script.Deferred)]);
             return;
         }
-        foreach (PageScript script in load.Scripts.Where(script => script.Deferred))
+        foreach (PageScript script in scripts.Where(script => script.Deferred))
             if (script.IsModule)
                 scripting.RunAndTell(script);
             else
@@ -481,14 +487,24 @@ public sealed partial class WebPage
         }
 
         // A layout: its time is the scripts' when they made it necessary, and one a script forced is in its task's. Those between
-        // the scripts of the document are there so that the page is seen, and not the scripts' doing.
+        // the scripts of the document are there so that the page is seen, and not the scripts' doing, as long as they last.
         public void LaidOut(TimeSpan now, TimeSpan length)
         {
             _lastLayout = length;
-            if (_changedByScript && !Engine.IsBusy && _phase == Phase.Done)
+            if (_ranDocument)
+                _documentLayouts += length;
+            bool isFree = _ranDocument && _documentLayouts <= MostDocumentLayouts * _page._options.Limits.LayoutTimeout;
+            if (_changedByScript && !Engine.IsBusy && !isFree)
                 Count(now, length, timedOut: false);
-            _changedByScript = false;
+            _changedByScript = _ranDocument = false;
         }
+
+        // How many times as long as one may take the layouts last that the document's own scripts bring.
+        private const int MostDocumentLayouts = 5;
+
+        // One of them has run since the last layout.
+        private bool _ranDocument;
+        private TimeSpan _documentLayouts;
 
         // Holds or stops scripts that take too much of the time.
         private void Count(TimeSpan now, TimeSpan length, bool timedOut)
@@ -521,6 +537,8 @@ public sealed partial class WebPage
         {
             if (script.Code is { } code)
             {
+                script.Code = null;
+                _load.CodeAhead -= code.Bytes;
                 Run(script.Element, () => Engine.Run(code));
                 return;
             }
@@ -1001,7 +1019,7 @@ public sealed partial class WebPage
                 _page.NodeRemoved(parent, previous);
         }
 
-        public bool IsMuted(ScriptError error) => error.Origin is ScriptOrigin { IsMuted: true };
+        public bool IsMuted(object? origin) => origin is ScriptOrigin { IsMuted: true };
 
         public void MetaCame(HtmlElement element)
         {

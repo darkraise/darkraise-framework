@@ -9,9 +9,18 @@ public sealed partial class WebPage
 {
     // A page that changes items without end does not fill the memory of another one that is slow to hear of it.
     private const int MaxStorageEvents = 1000;
+    private const long MaxStorageText = 16L * 1024 * 1024;
 
     private readonly WebStorage _ownStorage = new();
-    private int _storageEvents;
+
+    // The changes on their way to the page, and the characters that they hold.
+    private (int Count, long Text) _storagePosted;
+
+    // Those of them that wait for their event, for tests with those on their way.
+    internal (int Count, long Text) StorageHeld =>
+        _current?.Scripting?.StorageQueued is var (count, text)
+            ? (_storagePosted.Count + count, _storagePosted.Text + text)
+            : _storagePosted;
 
     // Of the page shown, when it is one of the web that keeps items.
     private WebStorageKey? StorageKey =>
@@ -50,16 +59,36 @@ public sealed partial class WebPage
     {
         if (!Uses(key) || _current!.Scripting is not { } scripting || ReferenceEquals(scripting, source))
             return;
-        if (!scripting.Dom.HearsStorage || _storageEvents >= MaxStorageEvents)
+        if (!scripting.Dom.IsRunnable || !scripting.Dom.HearsStorage)
+            return;
+        long length = (long)(change.Key?.Length ?? 0) + (change.OldValue?.Length ?? 0) + (change.NewValue?.Length ?? 0);
+        if (StorageHeld is var (count, text) && (count >= MaxStorageEvents || text + length > MaxStorageText))
             return;
         bool isSession = StorageKey != key;
         string address = (source as PageScripting)?.Identity is { } identity ? identity.Address + identity.Hash : "";
-        _storageEvents++;
+        _storagePosted = (_storagePosted.Count + 1, _storagePosted.Text + length);
         _host.Post(() =>
         {
-            _storageEvents--;
-            if (!_disposed && _current?.Scripting == scripting)
-                scripting.Dom.QueueStorageEvent(change, address, isSession);
+            _storagePosted = (_storagePosted.Count - 1, _storagePosted.Text - length);
+            if (!_disposed && _current?.Scripting == scripting && scripting.Dom.IsRunnable)
+                scripting.QueueStorageEvent(change, length, address, isSession);
         });
+    }
+
+    private sealed partial class PageScripting
+    {
+        /// <summary>Gets the changes whose events have not been dispatched yet; they go with the page.</summary>
+        public (int Count, long Text) StorageQueued { get; private set; }
+
+        public void QueueStorageEvent(WebStorageChange change, long length, string address, bool isSession)
+        {
+            StorageQueued = (StorageQueued.Count + 1, StorageQueued.Text + length);
+            Dom.QueueStorageEvent(
+                change,
+                address,
+                isSession,
+                () => StorageQueued = (StorageQueued.Count - 1, StorageQueued.Text - length)
+            );
+        }
     }
 }

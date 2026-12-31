@@ -99,11 +99,14 @@ public sealed partial class WebPage
     private void Lead(Load page, WebNavigationEventArgs to)
     {
         WebPage window = to.Window ?? this;
-        if (to.NewWindow && to.Navigation is { } opened && page.Allows != SandboxAllows.All)
+        if (to is { NewWindow: true, Navigation: { } opened })
             to.Navigation = opened with
             {
                 Allows = page.Allows.HasFlag(SandboxAllows.FreePopups) ? SandboxAllows.All : page.Allows,
             };
+        // A step in the history has what its entry was left with.
+        else if (to.Navigation is { Entry: null } next && window is { _place: null, _current.Entry.Document: { } shown })
+            to.Navigation = next with { Allows = shown.Allows };
         if (
             to.NewWindow
             || to.Program is not null
@@ -120,18 +123,38 @@ public sealed partial class WebPage
             ShowBlank(place);
     }
 
+    // What the sandbox around the page leaves it, now and when its entry in the history was made.
+    private static SandboxAllows AllowsOf(WebNavigation navigation) =>
+        navigation.Allows & ((navigation.Entry ?? navigation.EntryElsewhere)?.Document.Allows ?? SandboxAllows.All);
+
     // Why a page that the host does not see as its own shows no message box.
     private string? RefusalOfMessage(Load page) =>
         !page.Allows.HasFlag(SandboxAllows.Modals) ? Sandboxed
         : !IsOfRootOrigin(page) ? "it is a frame of another site"
         : null;
 
-    // A frame of another site writes the clipboard only when the page around it lets it, as in a browser.
-    private bool MayWriteClipboard(Load page) =>
-        _place is not { } place
-        || IsOfRootOrigin(page)
-        || place.Element.GetAttributeValue("allow")?.Contains("clipboard-write", StringComparison.OrdinalIgnoreCase) == true
-            && (place.Owner._current is not { } around || place.Owner.MayWriteClipboard(around));
+    // A frame of another site writes the clipboard only when the page around it lets it, and may itself (Permissions Policy,
+    // §9.7: the inherited policy).
+    private bool MayWriteClipboard(Load page)
+    {
+        if (_place is not { } place)
+            return true;
+        if (place.Owner._current is not { } around || !place.Owner.MayWriteClipboard(around))
+            return false;
+        WebOrigin origin = page.Identity.Origin;
+        WebOrigin own = around.Identity.Origin;
+        return FramePolicy.Allows(
+                place.Element.GetAttributeValue("allow"),
+                "clipboard-write",
+                origin,
+                own,
+                () =>
+                    !place.Element.HasAttribute("srcdoc")
+                    && WebAddress.Parse(place.Element.GetAttributeValue("src") ?? "", around.Identity.BaseAddress) is { } source
+                        ? WebOrigin.Of(source.ToString())
+                        : own
+            ) ?? origin.Equals(own);
+    }
 
     // Why a file that a server gives in a frame or a sandbox is not saved.
     private string? RefusalOfFile(Load load) =>

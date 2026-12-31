@@ -24,11 +24,9 @@ internal sealed partial class DomBindings
         : element.IsMathMl ? MathMlNamespace
         : HtmlNamespace;
 
-    internal static string LocalNameOf(HtmlElement element) =>
-        element.Foreign is { QualifiedName: var name } ? name[(name.IndexOf(':') + 1)..] : DomMarkup.NameOf(element);
+    internal static string LocalNameOf(HtmlElement element) => element.Foreign?.LocalName ?? DomMarkup.NameOf(element);
 
-    private static string? PrefixOf(HtmlElement element) =>
-        element.Foreign is { QualifiedName: var name } && name.IndexOf(':') is > 0 and var colon ? name[..colon] : null;
+    private static string? PrefixOf(HtmlElement element) => element.Foreign?.Prefix;
 
     private static string? NamespaceArgument(Realm realm, JsValue value) =>
         value.IsNull || value.IsUndefined || Text(realm, value) is not { Length: > 0 } space ? null : space;

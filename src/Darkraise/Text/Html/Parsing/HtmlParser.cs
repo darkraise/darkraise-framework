@@ -167,7 +167,7 @@ public sealed class HtmlParser
 
     /// <summary>
     /// Parses <paramref name="html"/> as the new children of <paramref name="context"/> (an <c>innerHTML</c>
-    /// assignment, or a <c>template</c>'s content), into a fragment owned by the context's document.
+    /// assignment, or a <c>template</c>'s content), into a fragment owned by the document they are for.
     /// </summary>
     /// <exception cref="OperationCanceledException">When <paramref name="cancellationToken"/> is cancelled.</exception>
     internal static HtmlDocumentFragment ParseFragmentInto(
@@ -181,7 +181,10 @@ public sealed class HtmlParser
         ArgumentNullException.ThrowIfNull(context);
 
         var parsed = ParseFragmentCore(html, context, options ?? DefaultOptions, cancellationToken);
-        var fragment = new HtmlDocumentFragment(context.OwnerDocument) { LimitsHit = parsed.LimitsHit };
+        var fragment = new HtmlDocumentFragment((context.TemplateContent ?? (HtmlNode)context).OwnerDocument)
+        {
+            LimitsHit = parsed.LimitsHit,
+        };
         if (parsed.Body?.FirstElementChild is { } contextCopy)
         {
             var source = contextCopy.TemplateContent ?? (HtmlNode)contextCopy;

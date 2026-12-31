@@ -150,7 +150,7 @@ public sealed partial class WebPage : IDisposable
         CancellationToken cancellationToken
     )
     {
-        PageIdentity identity = PageIdentity.OfFile(path, fragment, HasNetwork, PlaceOf(navigation.Allows));
+        PageIdentity identity = PageIdentity.OfFile(path, fragment, HasNetwork, PlaceOf(AllowsOf(navigation)));
         var document = new HistoryDocument
         {
             FilePath = path,
@@ -239,7 +239,7 @@ public sealed partial class WebPage : IDisposable
         if (!MayLeave(navigation))
             return Task.FromCanceled<WebLoadResult>(new CancellationToken(canceled: true));
         Load load = Begin(navigation, document, isShown, navigation.Address, token);
-        Identify(load, PageIdentity.OfMarkup(folder, HasNetwork, PlaceOf(navigation.Allows)));
+        Identify(load, PageIdentity.OfMarkup(folder, HasNetwork, PlaceOf(load.Allows)));
         ParseAndStart(load, options => HtmlDocument.Parse(html, options));
         return load.Task;
     }
@@ -540,7 +540,7 @@ public sealed partial class WebPage : IDisposable
             Act = navigation.Act,
             BegunAt = _host.Now,
         };
-        load.Allows = load.Entry.Document.Allows = known?.Document.Allows ?? navigation.Allows;
+        load.Allows = load.Entry.Document.Allows = AllowsOf(navigation);
         _loading = load;
         SetProgress(load, new WebLoadProgress(WebLoadStage.Waiting, address, 0, null, 0, 0));
         return load;
@@ -1093,7 +1093,7 @@ public sealed partial class WebPage : IDisposable
 
         internal bool ScriptsRead { get; set; }
 
-        // The document's classic scripts, in document order, and once they run, their engine and DOM.
+        // The document's scripts, in document order, until they are given to their engine and DOM.
         internal List<PageScript> Scripts { get; } = [];
 
         internal PageScripting? Scripting { get; set; }
@@ -1122,10 +1122,10 @@ public sealed partial class WebPage : IDisposable
 
         // The style engine asks for a linked or an imported sheet while it builds its rules.
         internal CssLoadedSheet? LoadSheet(string href, string? source) =>
-            Ask(new SheetKey(href, source, IsImported: true), IsEarly ? PlaceOfImport(href, source) : SheetPlace.None);
+            Ask(new SheetKey(href, source, IsImported: true), () => PlaceOfImport(href, source));
 
         internal CssLoadedSheet? LoadLink(HtmlElement link, string href, string? from) =>
-            Ask(SheetKey.Of(link, href, from, NetworkDestination.Style), PlaceOf(link));
+            Ask(SheetKey.Of(link, href, from, NetworkDestination.Style), () => PlaceOf(link));
 
         // Whether the file a link preloads can be read, or null while that is not known.
         internal bool? IsReadable(HtmlElement link, string href, string? from, string kind)
@@ -1139,23 +1139,24 @@ public sealed partial class WebPage : IDisposable
                 "image" => NetworkDestination.Image,
                 _ => NetworkDestination.Other,
             };
-            CssLoadedSheet? answer = Ask(SheetKey.Of(link, href, from, destination), SheetPlace.None);
+            CssLoadedSheet? answer = Ask(SheetKey.Of(link, href, from, destination), static () => SheetPlace.None);
             return ReferenceEquals(answer, CssLoadedSheet.Pending) ? null : answer is { HasText: true };
         }
 
-        private CssLoadedSheet? Ask(SheetKey key, SheetPlace place)
+        // The place is looked for only where the page still waits for sheets.
+        private CssLoadedSheet? Ask(SheetKey key, Func<SheetPlace> place)
         {
             string href = key.Href;
             if (Sheets.TryGetValue(key, out SheetResult? known))
             {
                 known.LastBuild = Styles.Builds;
                 if (IsEarly && known.Sheet is { } sheet)
-                    CanImport(sheet.Location, place);
+                    CanImport(sheet.Location, place());
                 return known.Sheet;
             }
             if (_unread.TryGetValue(key, out SheetPlace asked))
             {
-                _unread[key] = asked.Before(place);
+                _unread[key] = IsEarly ? asked.Before(place()) : asked;
                 return CssLoadedSheet.Pending;
             }
             if (IsFull(href))
@@ -1178,7 +1179,7 @@ public sealed partial class WebPage : IDisposable
                 Sheets[key] = new SheetResult(null, resolved, null) { LastBuild = Styles.Builds };
                 return null;
             }
-            _unread.Add(key, place);
+            _unread.Add(key, IsEarly ? place() : SheetPlace.None);
             _missing.Add(key);
             return CssLoadedSheet.Pending;
         }

@@ -246,7 +246,7 @@ internal sealed class DomWritable : JsObject
         Do(sink => sink.Write(next.Chunk), Written, WriteFailed);
     }
 
-    private void Do(Func<StreamSink, JsPromise?> act, Action done, Action<JsValue> failed)
+    private void Do(Func<StreamSink, JsPromise?> act, Action done, Action<JsValue> failed, JsPromise? held = null)
     {
         JsPromise? promise;
         try
@@ -258,7 +258,7 @@ internal sealed class DomWritable : JsObject
             promise = NewPromise();
             Realm.RejectPromise(promise, Realm.Materialize(e));
         }
-        _dom.After(promise, _ => done(), failed, this);
+        _dom.After(promise, _ => done(), failed, this, held);
     }
 
     private void Written()
@@ -351,7 +351,8 @@ internal sealed class DomWritable : JsObject
             {
                 Realm.RejectPromise(abort.Promise, error);
                 FailClosed();
-            }
+            },
+            abort.Promise
         );
         Forget();
     }

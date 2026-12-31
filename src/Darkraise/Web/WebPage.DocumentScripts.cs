@@ -13,6 +13,12 @@ public sealed partial class WebPage
 
     private const int MaxCompiling = 2;
 
+    // The part of what the scripts may hold that code may take before its turn.
+    private const int CodeAheadShare = 8;
+
+    // The scripts that wait for their turn, and the bytes of the code that was read ahead, for tests.
+    internal (int Scripts, long Code) Ahead => _current is { } page ? (page.Scripting?.Waiting ?? 0, page.CodeAhead) : default;
+
     // Reads a long script into code as background work, a few of a page at a time. One that is not read there is by the
     // engine, in its turn.
     private void Compile(Load load, PageScript script, string text)
@@ -29,6 +35,10 @@ public sealed partial class WebPage
             {
                 script.Code = code;
                 script.IsCompiling = false;
+                if (code is null)
+                    return;
+                load.CodeAhead += code.Bytes;
+                load.Scripting?.Engine.Realm.Heap.Grow(code.Bytes);
             }
         );
     }
@@ -44,6 +54,12 @@ public sealed partial class WebPage
         while (load.Compiling < MaxCompiling && load.ToCompile.TryDequeue(out var next))
         {
             (Func<ScriptCode?> read, Action<ScriptCode?> done) = next;
+            // The engine reads it in its turn.
+            if (load.CodeAhead >= _options.Limits.Scripts.MaxLiveBytes / CodeAheadShare)
+            {
+                done(null);
+                continue;
+            }
             load.Compiling++;
             _host.RunBackground(() =>
             {
@@ -72,6 +88,9 @@ public sealed partial class WebPage
         internal Queue<(Func<ScriptCode?> Read, Action<ScriptCode?> Done)> ToCompile { get; } = new();
 
         internal int Compiling { get; set; }
+
+        // What the code takes that waits for its script's turn.
+        internal long CodeAhead { get; set; }
     }
 
     private sealed partial class PageScripting
@@ -79,7 +98,8 @@ public sealed partial class WebPage
         private static readonly TimeSpan FirstTurn = TimeSpan.FromMilliseconds(8);
         private static readonly TimeSpan LongestTurn = TimeSpan.FromSeconds(1);
 
-        private readonly Queue<PageScript> _classic = new();
+        // The next one on top: what it writes comes before those behind it.
+        private readonly Stack<PageScript> _classic = new();
         private readonly Queue<PageScript> _deferred = new();
         private readonly List<PageScript> _async = [];
         private Phase _phase = Phase.Done;
@@ -112,28 +132,39 @@ public sealed partial class WebPage
             _early.RemoveAll(told => told.Order <= reached);
         }
 
+        public int Waiting => _classic.Count + _deferred.Count + _async.Count + _load.Scripts.Count;
+
+        public long CodeAhead => _load.CodeAhead;
+
         private IEnumerable<PageScript> WaitingOfDocument => _classic.Concat(_deferred).Concat(_async);
 
         /// <summary>Runs those that are there already, before the page is painted, and tells of the files that are.</summary>
         public void Begin()
         {
             PreloadNamed();
-            foreach (PageScript script in _load.Scripts)
-            {
-                if (script.IsAsync)
-                    _async.Add(script);
-                else if (script.Deferred)
-                    _deferred.Enqueue(script);
-                // The parser meets a module among the classic scripts, and what it needs is asked for from then on.
-                if (script is { IsAsync: false, Deferred: false } or { IsModule: true })
-                    _classic.Enqueue(script);
-            }
+            TakeScripts();
             _phase = Phase.Classic;
             RunDocument(Now + FirstTurn);
             if (!IsShown)
                 return;
             TellLinks();
             Images.SettleNamed();
+        }
+
+        // What has run is let go: the queues alone hold a script, until its turn.
+        private void TakeScripts()
+        {
+            List<PageScript> scripts = _load.Scripts;
+            foreach (PageScript script in scripts)
+                if (script.IsAsync)
+                    _async.Add(script);
+                else if (script.Deferred)
+                    _deferred.Enqueue(script);
+            // The parser meets a module among the classic scripts, and what it needs is asked for from then on.
+            for (int i = scripts.Count - 1; i >= 0; i--)
+                if (scripts[i] is { IsAsync: false, Deferred: false } or { IsModule: true })
+                    _classic.Push(scripts[i]);
+            scripts.Clear();
         }
 
         /// <summary>Goes on with the deferred scripts of a page that has its other files, as their modules come.</summary>
@@ -151,6 +182,9 @@ public sealed partial class WebPage
             _deferred.Clear();
             _async.Clear();
             _early.Clear();
+            _load.Scripts.Clear();
+            _load.ToCompile.Clear();
+            _load.CodeAhead = 0;
             _phase = Phase.Done;
         }
 
@@ -177,6 +211,7 @@ public sealed partial class WebPage
             while (Dom.IsRunnable && !(worked && Now >= until) && HasDocumentTask)
             {
                 RunNext();
+                _ranDocument = true;
                 TellReached();
                 worked = true;
             }
@@ -190,7 +225,7 @@ public sealed partial class WebPage
                 _async.Remove(read);
                 RunAndTell(read);
             }
-            else if (_phase == Phase.Classic && _classic.TryDequeue(out PageScript? next))
+            else if (_phase == Phase.Classic && _classic.TryPop(out PageScript? next))
             {
                 if (!Prepare(next))
                     RunAndTakeWritten(next);
@@ -217,23 +252,10 @@ public sealed partial class WebPage
             IReadOnlyList<HtmlElement> written = Dom.EndWriting();
             if (written.Count == 0 || !IsShown)
                 return;
-            int known = _load.Scripts.Count;
             foreach (HtmlElement element in written)
                 ScanScript(_load, element, script.Element.SourcePosition, runs: true, script.Order);
-            PageScript[] added = [.. _load.Scripts.Skip(known)];
-            PageScript[] waiting = [.. _classic];
-            _classic.Clear();
-            foreach (
-                PageScript next in added
-                    .Where(next => next is { IsAsync: false, Deferred: false } or { IsModule: true })
-                    .Concat(waiting)
-            )
-                _classic.Enqueue(next);
-            foreach (PageScript next in added.Where(next => next.IsAsync || next.Deferred))
-                if (next.IsAsync)
-                    _async.Add(next);
-                else
-                    _deferred.Enqueue(next);
+            PageScript[] added = [.. _load.Scripts];
+            TakeScripts();
             foreach (PageScript next in added.Where(next => next is { File: not null, IsRead: false }))
                 ReadReported(next);
         }

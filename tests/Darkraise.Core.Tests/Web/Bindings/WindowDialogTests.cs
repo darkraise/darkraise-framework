@@ -188,6 +188,17 @@ public class WindowDialogTests
     }
 
     [Fact]
+    public void A_page_shows_no_message_while_it_is_printed()
+    {
+        using Scripted.Page page = Scripted.Open("", Click + "var run = () => print();");
+        page.View.PrintRequested += (_, _) => page.Eval("alert('a')");
+        ClickAt(page.View);
+        Assert.Empty(page.Host.Alerts);
+        page.Eval("alert('b')");
+        Assert.Equal(["b"], page.Host.Alerts);
+    }
+
+    [Fact]
     public void Print_without_a_listener_is_reported()
     {
         using Scripted.Page page = Scripted.Open("", Click + "var run = () => print();");

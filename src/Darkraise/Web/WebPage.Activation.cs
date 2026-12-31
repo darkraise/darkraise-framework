@@ -38,7 +38,7 @@ public sealed partial class WebPage
     // page from there waits for the script to end (Hold), and the time counts against nobody.
     private T Show<T>(Load page, Func<T> message, T cancelled)
     {
-        if (_isLeaving)
+        if (_isLeaving || Root._isAsked)
             return cancelled;
         if (RefusalOfMessage(page) is { } reason)
         {
@@ -56,7 +56,7 @@ public sealed partial class WebPage
         }
         Root._alertsShown++;
         TimeSpan start = _host.Now;
-        T answer = message();
+        T answer = Ask(message, cancelled);
         _engine?.Exclude(_host.Now - start);
         return answer;
     }

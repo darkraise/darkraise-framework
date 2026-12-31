@@ -136,6 +136,7 @@ internal sealed partial class DomBindings
         AddTraversal();
         AddXPath();
         RememberNames(document);
+        TakeTemplates(document);
     }
 
     public ScriptEngine Engine { get; }
@@ -233,7 +234,11 @@ internal sealed partial class DomBindings
         TraceLookups(tracer);
         TraceFiles(tracer);
         if (Page.Requests is { } requests)
+        {
             tracer.Add(requests.HeldBytes);
+            foreach (IScriptExchangeClient client in requests.Waiting)
+                tracer.Visit(client as HeapItem);
+        }
         tracer.Visit(_selectionObject);
         tracer.Visit(_localStorage);
         tracer.Visit(_sessionStorage);
@@ -254,11 +259,16 @@ internal sealed partial class DomBindings
                 tracer.Visit(wrapper);
             if (node.ParentNode is { } parent && tracer.FirstVisit(parent))
                 pending.Push(parent);
+            // A node keeps the document it was made in, also once it was taken out.
+            if (node.OwnerDocument is { Inert: not null } document && tracer.FirstVisit(document))
+                pending.Push(document);
             for (HtmlNode? child = node.FirstChild; child is not null; child = child.NextSibling)
                 if (tracer.FirstVisit(child))
                     pending.Push(child);
             if (node is HtmlElement { CreatedTemplateContent: { } content } && tracer.FirstVisit(content))
                 pending.Push(content);
+            if (node is HtmlDocument { ContentsDocument: { } contents } && tracer.FirstVisit(contents))
+                pending.Push(contents);
         }
     }
 
@@ -975,6 +985,9 @@ internal interface IScriptPage
     // The texts it keeps of those, as they were when they were inserted.
     IEnumerable<string> InsertedTexts { get; }
 
+    // The bytes of the code that was read ahead of the scripts' turns.
+    long CodeAhead { get; }
+
     // Runs a javascript: link's code.
     void RunLink(string code, HtmlElement? link);
 
@@ -1107,7 +1120,7 @@ internal interface IScriptPage
     (string File, int Line, int Column) PlaceOf(ScriptError error);
 
     // Whether an error is of a script of another origin, whose words the page's scripts are not told.
-    bool IsMuted(ScriptError error);
+    bool IsMuted(object? origin);
 
     void Report(PageIssueKind kind, string message);
 

@@ -257,14 +257,10 @@ internal sealed class DomAttributeMap(JsObject prototype, JsObject attributeProt
     {
         if (index >= Element.AttributeCount)
             return null;
-        Heap.Step((int)index);
-        return Node(Element.Attributes.ElementAt((int)index));
+        return Node(Element.AttributeAt((int)index));
     }
 
-    public DomAttribute? Named(string name) =>
-        Element.HasAttribute(name)
-            ? Node(Element.Attributes.First(attribute => attribute.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
-            : null;
+    public DomAttribute? Named(string name) => Element.GetAttributeNode(name) is { } attribute ? Node(attribute) : null;
 
     public DomAttribute Node(HtmlAttribute attribute)
     {

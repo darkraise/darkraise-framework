@@ -8,19 +8,42 @@ public sealed partial class WebPage
 {
     private bool _isLeaving;
 
+    // The host's box is open, which runs the window's messages; of the page of the window.
+    private bool _isAsked;
+
+    // Nobody is asked while a box is open: what a page or the host wants meanwhile is refused.
+    private T Ask<T>(Func<T> question, T refused)
+    {
+        WebPage root = Root;
+        if (root._isAsked)
+            return refused;
+        root._isAsked = true;
+        try
+        {
+            return question();
+        }
+        finally
+        {
+            root._isAsked = false;
+        }
+    }
+
     // The scripts are asked before another page is loaded in the place of this one (beforeunload, HTML §7.5.1), and those of
     // its frames. One that wants to keep the user has the host ask once for each act, and only where the user ever acted.
     private bool MayLeave(WebNavigation navigation)
     {
         if (_isLeaving || IsTreeBusy || navigation.DownloadName is not null || _current is not { } page)
             return true;
+        if (Root._isAsked)
+            return false;
         if (!AsksToStay(page) || !IsLive(page))
             return !_disposed;
         if (!page.WasActivated)
             return true;
         if (navigation.Act?.MayLeave is { } said)
             return said;
-        bool mayLeave = _host.ConfirmLeave(Root._current?.Identity.Address ?? "");
+        string address = Root._current?.Identity.Address ?? "";
+        bool mayLeave = Ask(() => _host.ConfirmLeave(address), refused: false);
         if (navigation.Act is { } act)
             act.MayLeave = mayLeave;
         return mayLeave && !_disposed;

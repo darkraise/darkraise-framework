@@ -176,4 +176,7 @@ public sealed class WebLimits
             _scriptRequestTimeout = value;
         }
     }
+
+    // How long a request of a script goes on that is to outlive its page, once the page is gone or its scripts were stopped.
+    internal TimeSpan LastRequestTimeout { get; init; } = TimeSpan.FromSeconds(30);
 }

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Darkraise.Scripting;
 using Darkraise.Scripting.Runtime;
 
@@ -16,9 +17,13 @@ internal sealed partial class DomBindings
     internal DomStream NewStream(double highWaterMark, JsFunction? size = null) =>
         new(this, _streamPrototype, highWaterMark) { SizeOf = size };
 
-    /// <summary>Takes a step once a promise is settled; at the next microtask without one.</summary>
-    internal void After(JsPromise? promise, Action<JsValue> done, Action<JsValue> failed, JsObject? held)
+    /// <summary>
+    /// Takes a step once a promise is settled; at the next microtask without one. What the step holds that no script reaches
+    /// otherwise is <paramref name="held"/>, for the heap walk does not see into it.
+    /// </summary>
+    internal void After(JsPromise? promise, Action<JsValue> done, Action<JsValue> failed, params ReadOnlySpan<object?> held)
     {
+        object?[] kept = HeldList.Of(held);
         if (promise is null)
         {
             promise = new JsPromise(Realm.PromisePrototype);
@@ -26,10 +31,53 @@ internal sealed partial class DomBindings
         }
         Realm.PerformThen(
             promise,
-            new PromiseStep(Realm, done, held).AsValue(),
-            new PromiseStep(Realm, failed, held).AsValue(),
+            new PromiseStep(Realm, done, kept).AsValue(),
+            new PromiseStep(Realm, failed, kept).AsValue(),
             null
         );
+    }
+
+    // How often one stream or signal calls the next before the rest waits for its turn.
+    private const int MaxChained = 16;
+
+    private readonly Queue<(Action Step, HeapItem Held)> _chained = new();
+    private int _chainDepth;
+
+    /// <summary>
+    /// Takes the step from one stream or signal to the next: at once, or, when many such steps are inside each other, before
+    /// the first of them returns, so that a chain of any length needs no more of the native stack. The step throws nothing.
+    /// </summary>
+    internal void Chain(Action step, HeapItem held)
+    {
+        if (_chainDepth == MaxChained || _chainDepth > 0 && !RuntimeHelpers.TryEnsureSufficientExecutionStack())
+        {
+            Heap.Allocate(Heap.ObjectBytes);
+            _chained.Enqueue((step, held));
+            return;
+        }
+        _chainDepth++;
+        try
+        {
+            step();
+            while (_chainDepth == 1 && _chained.TryDequeue(out (Action Step, HeapItem Held) next))
+            {
+                Heap.Step();
+                next.Step();
+            }
+        }
+        finally
+        {
+            // Those left when the task was stopped are gone with it.
+            if (--_chainDepth == 0)
+                _chained.Clear();
+        }
+    }
+
+    private void TraceChained(HeapTracer tracer)
+    {
+        tracer.Add((long)_chained.Count * Heap.ObjectBytes);
+        foreach ((_, HeapItem held) in _chained)
+            tracer.Visit(held);
     }
 
     /// <summary>Locks a stream to a new reader.</summary>
@@ -423,7 +471,11 @@ internal sealed partial class DomBindings
 
         public override void Fail(JsValue error) => realm.RejectPromise(promise, error);
 
-        public override void Trace(HeapTracer tracer) => tracer.Visit(promise);
+        internal override void Trace(HeapTracer tracer)
+        {
+            base.Trace(tracer);
+            tracer.Visit(promise);
+        }
     }
 
     // What `for await` steps through a stream with.
@@ -439,29 +491,50 @@ internal sealed partial class DomBindings
                 if (_isDone || reader.Stream is not { } stream)
                     dom.Realm.ResolvePromise(promise, ResultOf(dom.Realm, JsValue.Undefined, isDone: true));
                 else
-                    stream.Read(new Request(this, promise));
+                {
+                    var request = new Request(this, promise);
+                    dom.Chain(
+                        () =>
+                        {
+                            if (reader.Stream == stream)
+                                stream.Read(request);
+                            else
+                                request.Close();
+                        },
+                        request
+                    );
+                }
             });
 
         public JsValue Return(JsValue value) =>
-            InTurn(promise =>
-            {
-                Realm realm = dom.Realm;
-                JsValue result = ResultOf(realm, value, isDone: true);
-                if (_isDone || reader.Stream is not { } stream)
+            InTurn(
+                promise =>
                 {
-                    realm.ResolvePromise(promise, result);
-                    return;
-                }
-                _isDone = true;
-                JsPromise? canceled = keeps ? null : (JsPromise)stream.Cancel(value).AsObject;
-                dom.Release(reader);
-                dom.After(
-                    canceled,
-                    _ => realm.ResolvePromise(promise, result),
-                    error => realm.RejectPromise(promise, error),
-                    promise
-                );
-            });
+                    Realm realm = dom.Realm;
+                    if (_isDone || reader.Stream is not { } stream)
+                    {
+                        realm.ResolvePromise(promise, ResultOf(realm, value, isDone: true));
+                        return;
+                    }
+                    _isDone = true;
+                    dom.Chain(() => End(stream, value, promise), promise);
+                },
+                value
+            );
+
+        private void End(DomStream stream, JsValue value, JsPromise promise)
+        {
+            Realm realm = dom.Realm;
+            JsPromise? canceled = keeps ? null : (JsPromise)stream.Cancel(value).AsObject;
+            dom.Release(reader);
+            dom.After(
+                canceled,
+                _ => realm.ResolvePromise(promise, ResultOf(realm, value, isDone: true)),
+                error => realm.RejectPromise(promise, error),
+                promise,
+                value.Ref
+            );
+        }
 
         internal override void Trace(HeapTracer tracer)
         {
@@ -471,7 +544,7 @@ internal sealed partial class DomBindings
         }
 
         // Each call waits for the end of the one before.
-        private JsValue InTurn(Action<JsPromise> run)
+        private JsValue InTurn(Action<JsPromise> run, JsValue value = default)
         {
             var promise = new JsPromise(dom.Realm.PromisePrototype);
             JsPromise? before = _last;
@@ -479,7 +552,7 @@ internal sealed partial class DomBindings
             if (before is null || before.State != PromiseState.Pending)
                 run(promise);
             else
-                dom.After(before, _ => run(promise), _ => run(promise), promise);
+                dom.After(before, _ => run(promise), _ => run(promise), this, promise, value.Ref);
             return promise.AsValue();
         }
 
@@ -507,8 +580,9 @@ internal sealed partial class DomBindings
                 Realm.RejectPromise(promise, error);
             }
 
-            public override void Trace(HeapTracer tracer)
+            internal override void Trace(HeapTracer tracer)
             {
+                base.Trace(tracer);
                 tracer.Visit(iterator);
                 tracer.Visit(promise);
             }

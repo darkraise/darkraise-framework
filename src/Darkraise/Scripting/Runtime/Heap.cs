@@ -135,6 +135,9 @@ internal sealed class Heap(Realm realm)
             Interpreter.RequestCheck();
     }
 
+    // The engine was stopped for what it holds.
+    public bool IsFull { get; private set; }
+
     // Walks what the scripts reach from their globals and running frames, and stops the engine past the live cap. It
     // ends as soon as the cap is passed, so it takes no longer than walking the cap, and it is not cut short by the
     // task's deadline: a script whose every task timed out in here would never be measured.
@@ -147,7 +150,8 @@ internal sealed class Heap(Realm realm)
             _shared = live;
         if (live <= realm.Limits.MaxLiveBytes && fits)
             return;
-        LeaveShare();
+        // It holds all of it until its page is closed, which gives its part back (LeaveShare).
+        IsFull = true;
         throw new ScriptStoppedException(
             ScriptErrorKind.Limit,
             fits
@@ -160,7 +164,7 @@ internal sealed class Heap(Realm realm)
         };
     }
 
-    // The engine is stopped or its page is gone: others may have what it held.
+    // The page of the engine is gone: others may have what it held.
     public void LeaveShare()
     {
         realm.Limits.Share?.Change(_shared, 0);

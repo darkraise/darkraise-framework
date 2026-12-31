@@ -48,7 +48,8 @@ internal sealed partial class DomBindings
                             );
                         body.ReadAll(
                             bytes => Settle(promise, () => make(contentType, bytes)),
-                            error => Realm.RejectPromise(promise, error)
+                            error => Realm.RejectPromise(promise, error),
+                            promise
                         );
                     })
             );

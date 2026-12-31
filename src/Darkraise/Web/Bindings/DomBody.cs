@@ -7,8 +7,8 @@ namespace Darkraise.Web.Bindings;
 /// <summary>Where the bytes of an answer come from while the network still sends them.</summary>
 internal interface IBodySource
 {
-    /// <summary>Reads what is left of the body, for one reader.</summary>
-    void ReadAll(Action<ReadOnlyMemory<byte>> done, Action<JsValue> failed);
+    /// <summary>Reads what is left of the body, for one reader; <paramref name="held"/> is what the two calls hold.</summary>
+    void ReadAll(Action<ReadOnlyMemory<byte>> done, Action<JsValue> failed, HeapItem held);
 
     /// <summary>Gives the stream a chunk or its end, now or later.</summary>
     void Pull(DomStream stream);
@@ -83,11 +83,12 @@ internal sealed class DomBody
         return new DomBody(_dom, second);
     }
 
-    public void ReadAll(Action<ReadOnlyMemory<byte>> done, Action<JsValue> failed)
+    /// <summary>Reads all of it, for one of two calls, which hold <paramref name="held"/>.</summary>
+    public void ReadAll(Action<ReadOnlyMemory<byte>> done, Action<JsValue> failed, HeapItem held)
     {
         if (_stream is { } stream)
         {
-            var reading = new ReadingAll(_dom, stream, done, failed);
+            var reading = new ReadingAll(_dom, stream, done, failed, held);
             _dom.ReaderOf(stream);
             stream.Read(reading);
             return;
@@ -98,7 +99,7 @@ internal sealed class DomBody
         if (source is null)
             done(bytes);
         else
-            source.ReadAll(done, failed);
+            source.ReadAll(done, failed, held);
     }
 
     public void Trace(HeapTracer tracer)
@@ -127,8 +128,13 @@ internal sealed class DomBody
     }
 
     // Reads a stream to its end (Fetch's fully reading a body).
-    private sealed class ReadingAll(DomBindings dom, DomStream stream, Action<ReadOnlyMemory<byte>> done, Action<JsValue> failed)
-        : ReadRequest
+    private sealed class ReadingAll(
+        DomBindings dom,
+        DomStream stream,
+        Action<ReadOnlyMemory<byte>> done,
+        Action<JsValue> failed,
+        HeapItem held
+    ) : ReadRequest
     {
         private readonly ArrayBufferWriter<byte> _all = new();
 
@@ -149,14 +155,20 @@ internal sealed class DomBody
             Heap.Allocate(2L * bytes.ByteLength);
             _all.Write(bytes.Bytes);
             // Not from here, where a stream with many chunks would call without end.
-            dom.After(null, _ => stream.Read(this), static _ => { }, stream);
+            dom.After(null, _ => stream.Read(this), static _ => { }, this);
         }
 
         public override void Close() => done(_all.WrittenMemory);
 
         public override void Fail(JsValue error) => failed(error);
 
-        public override void Trace(HeapTracer tracer) => tracer.Add(_all.Capacity);
+        internal override void Trace(HeapTracer tracer)
+        {
+            base.Trace(tracer);
+            tracer.Add(_all.Capacity);
+            tracer.Visit(stream);
+            tracer.Visit(held);
+        }
     }
 }
 
@@ -208,6 +220,7 @@ internal sealed class DomRequest(JsObject prototype, DomHeaders headers, WebAddr
     internal override void Trace(HeapTracer tracer)
     {
         base.Trace(tracer);
+        DomBindings.TraceAddress(tracer, Address);
         tracer.Visit(Followed);
         tracer.Visit(Signal);
         tracer.VisitReference(Referrer);

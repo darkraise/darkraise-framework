@@ -442,6 +442,45 @@ public sealed class WebPageModuleTests
     }
 
     [Fact]
+    public void An_import_map_says_what_hash_a_module_has()
+    {
+        const string Wrong = "sha256-1BVnvPfzqXAOoWxJn5WzD6L3S5gmUpqVXMwDdJ6cZrg=";
+        const string Empty = "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=";
+        FakeNetwork network = Network(
+            $$"""
+            <script type=importmap>{ "imports": { "c": "./c.js" }, "integrity": { "./a.js": "{{Wrong}}", "./b.js": "{{Empty}}", "/app/c.js": "{{Wrong}}",
+              "./d.js": "{{Wrong}}", "./e.js": "{{Wrong}}", "bare": "{{Empty}}", "./f.js": 1 } }</script>
+            <script type=importmap>{ "integrity": { "./a.js": "{{Empty}}", "./g.js": "{{Wrong}}" } }</script>
+            <script type=module src=a.js onerror="tell('a refused')"></script>
+            <script type=module src=b.js onload="tell('b')"></script>
+            <script type=module src=d.js integrity="{{Empty}}" onload="tell('d, whose element says more')"></script>
+            <script type=module src=e.js integrity="" onload="tell('e, whose element asks for none')"></script>
+            <script type=module>import('c').catch(() => tell('c refused')); import('./g.js').catch(() => tell('g refused'))</script>
+            <script type=module>import './g.js'; tell('never')</script>
+            """,
+            ("app/a.js", ""),
+            ("app/b.js", ""),
+            ("app/c.js", "tell('never')"),
+            ("app/d.js", ""),
+            ("app/e.js", ""),
+            ("app/f.js", ""),
+            ("app/g.js", "tell('never')")
+        );
+        using NetworkPage page = Run(network);
+
+        Assert.Equal(
+            ["a refused", "b", "c refused", "d, whose element says more", "e, whose element asks for none", "g refused"],
+            page.Log.Where(line =>
+                    !line.StartsWith("content ", StringComparison.Ordinal) && !line.StartsWith("load ", StringComparison.Ordinal)
+                )
+                .Select(line => line[..line.LastIndexOf(' ')])
+                .Order(StringComparer.Ordinal)
+        );
+        Assert.Equal(3, page.Issues.Count(issue => issue.Message.Contains("its integrity value differs")));
+        Assert.Equal(3, page.Issues.Count(issue => issue.Message.StartsWith("Import map: ", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public void A_stop_and_another_page_end_what_modules_wait_for()
     {
         FakeNetwork network = Network(

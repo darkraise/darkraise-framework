@@ -248,7 +248,7 @@ public sealed class WebImageStore
     // load event, whether it is drawn or not. One that only moves in the document is not asked for again.
     internal void Ask(HtmlElement element, bool again)
     {
-        if (_closed || !IsImage(element))
+        if (_closed || !IsImage(element) || element.OwnerDocument is { Inert: not null })
             return;
         _next.Remove(element);
         ChooseAgain(element, again);
