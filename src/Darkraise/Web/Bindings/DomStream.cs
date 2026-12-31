@@ -35,13 +35,11 @@ internal abstract class ReadRequest
 }
 
 /// <summary>A readable stream with its default controller (Streams §4).</summary>
-internal sealed class DomStream : JsObject
+internal class DomStream : JsObject
 {
     // Chunks and the sizes the strategy gave them.
     private readonly Queue<(JsValue Chunk, double Size)> _chunks = new();
-    private readonly DomBindings _dom;
     private StreamSource? _source;
-    private double _size;
     private bool _isStarted;
     private bool _isPulling;
     private bool _pullsAgain;
@@ -49,10 +47,15 @@ internal sealed class DomStream : JsObject
     public DomStream(DomBindings dom, JsObject prototype, double highWaterMark)
         : base(prototype)
     {
-        _dom = dom;
+        Dom = dom;
         HighWaterMark = highWaterMark;
         Heap.Allocate(Heap.ObjectBytes);
     }
+
+    protected DomBindings Dom { get; }
+
+    /// <summary>What the chunks that wait take of the high water mark.</summary>
+    protected double Size { get; set; }
 
     public StreamState State { get; private set; }
 
@@ -63,9 +66,9 @@ internal sealed class DomStream : JsObject
     public bool IsLocked => Reader is not null;
 
     /// <summary>Whether something was read from it, or it was canceled.</summary>
-    public bool IsDisturbed { get; private set; }
+    public bool IsDisturbed { get; set; }
 
-    public bool IsClosing { get; private set; }
+    public bool IsClosing { get; protected set; }
 
     public double HighWaterMark { get; }
 
@@ -77,7 +80,7 @@ internal sealed class DomStream : JsObject
         {
             StreamState.Errored => null,
             StreamState.Closed => 0,
-            _ => HighWaterMark - _size,
+            _ => HighWaterMark - Size,
         };
 
     public bool CanTake => State == StreamState.Readable && !IsClosing;
@@ -98,7 +101,7 @@ internal sealed class DomStream : JsObject
         PullIfNeeded();
     }
 
-    public void Enqueue(JsValue chunk)
+    public virtual void Enqueue(JsValue chunk)
     {
         if (!CanTake)
             return;
@@ -112,7 +115,7 @@ internal sealed class DomStream : JsObject
                 JsException? failure = null;
                 try
                 {
-                    size = Operations.ToNumber(_dom.Realm, SizeOf.Call(JsValue.Undefined, [chunk]));
+                    size = Operations.ToNumber(Dom.Realm, SizeOf.Call(JsValue.Undefined, [chunk]));
                     if (!(size >= 0) || double.IsInfinity(size))
                         throw JsException.Range(
                             "The return value of a queuing strategy's size function must be a finite, non-NaN, non-negative number"
@@ -124,19 +127,19 @@ internal sealed class DomStream : JsObject
                 }
                 if (failure is not null)
                 {
-                    Fail(_dom.Realm.Materialize(failure));
+                    Fail(Dom.Realm.Materialize(failure));
                     throw failure;
                 }
             }
             Heap.Allocate(Heap.ValueBytes + sizeof(double));
             _chunks.Enqueue((chunk, size));
-            _size += size;
+            Size += size;
         }
         PullIfNeeded();
     }
 
     /// <summary>No more chunks come; those that wait are still read.</summary>
-    public void Close()
+    public virtual void Close()
     {
         if (!CanTake)
             return;
@@ -154,7 +157,7 @@ internal sealed class DomStream : JsObject
         Forget();
         if (Reader is not { } reader)
             return;
-        _dom.Realm.RejectPromise(reader.Closed, error);
+        Dom.Realm.RejectPromise(reader.Closed, error);
         reader.FailAll(error);
     }
 
@@ -172,9 +175,15 @@ internal sealed class DomStream : JsObject
                 request.Fail(Error);
                 return;
         }
+        Take(request);
+    }
+
+    /// <summary>Gives a request the next chunk of a stream that has or gets some, or lets it wait.</summary>
+    protected virtual void Take(ReadRequest request)
+    {
         if (_chunks.TryDequeue(out (JsValue Chunk, double Size) next))
         {
-            _size = _chunks.Count == 0 ? 0 : Math.Max(0, _size - next.Size);
+            Size = _chunks.Count == 0 ? 0 : Math.Max(0, Size - next.Size);
             if (IsClosing && _chunks.Count == 0)
                 End();
             else
@@ -182,15 +191,23 @@ internal sealed class DomStream : JsObject
             request.Chunk(next.Chunk);
             return;
         }
+        Wait(request);
+    }
+
+    protected void Wait(ReadRequest request)
+    {
         Heap.Allocate(Heap.ObjectBytes);
         Reader!.Requests.Enqueue(request);
         PullIfNeeded();
     }
 
+    /// <summary>Its reader has left it.</summary>
+    public virtual void Released() { }
+
     public JsValue Cancel(JsValue reason)
     {
         Interpreter.EnsureStack();
-        Realm realm = _dom.Realm;
+        Realm realm = Dom.Realm;
         IsDisturbed = true;
         var promise = new JsPromise(realm.PromisePrototype);
         if (State == StreamState.Closed)
@@ -201,6 +218,7 @@ internal sealed class DomStream : JsObject
         {
             StreamSource? source = _source;
             End();
+            Reader?.EndAll();
             JsPromise? done;
             try
             {
@@ -211,7 +229,7 @@ internal sealed class DomStream : JsObject
                 realm.RejectPromise(promise, realm.Materialize(e));
                 return promise.AsValue();
             }
-            _dom.After(
+            Dom.After(
                 done,
                 _ => realm.ResolvePromise(promise, JsValue.Undefined),
                 error => realm.RejectPromise(promise, error),
@@ -233,28 +251,29 @@ internal sealed class DomStream : JsObject
         _source?.Trace(tracer);
     }
 
-    private void End()
+    protected void End()
     {
         Interpreter.EnsureStack();
         State = StreamState.Closed;
         Forget();
         if (Reader is not { } reader)
             return;
-        _dom.Realm.ResolvePromise(reader.Closed, JsValue.Undefined);
+        Dom.Realm.ResolvePromise(reader.Closed, JsValue.Undefined);
         while (reader.Requests.TryDequeue(out ReadRequest? request))
             request.Close();
     }
 
-    private void Forget()
+    protected virtual void Forget()
     {
         _chunks.Clear();
-        _size = 0;
+        Size = 0;
         _source = null;
     }
 
-    private bool WantsMore => _isStarted && CanTake && (Reader is { Requests.Count: > 0 } || HighWaterMark > _size);
+    /// <summary>Whether its source is asked for more now.</summary>
+    public bool WantsMore => _isStarted && CanTake && (Reader is { IsWaiting: true } || HighWaterMark > Size);
 
-    private void PullIfNeeded()
+    protected void PullIfNeeded()
     {
         if (_isPulling)
         {
@@ -273,12 +292,12 @@ internal sealed class DomStream : JsObject
             catch (JsException e)
             {
                 _isPulling = false;
-                Fail(_dom.Realm.Materialize(e));
+                Fail(Dom.Realm.Materialize(e));
                 return;
             }
             if (done is not null)
             {
-                _dom.After(
+                Dom.After(
                     done,
                     _ =>
                     {
@@ -299,7 +318,7 @@ internal sealed class DomStream : JsObject
 }
 
 /// <summary>A stream's reader: the reads that wait, and the promise of its end.</summary>
-internal sealed class DomStreamReader(JsObject prototype, DomStream stream, JsPromise closed) : JsObject(prototype)
+internal class DomStreamReader(JsObject prototype, DomStream stream, JsPromise closed) : JsObject(prototype)
 {
     /// <summary>The stream; null once it was released.</summary>
     public DomStream? Stream { get; set; } = stream;
@@ -308,7 +327,13 @@ internal sealed class DomStreamReader(JsObject prototype, DomStream stream, JsPr
 
     public Queue<ReadRequest> Requests { get; } = new();
 
-    public void FailAll(JsValue error)
+    /// <summary>Whether something was asked for that has not come.</summary>
+    public virtual bool IsWaiting => Requests.Count > 0;
+
+    /// <summary>Ends what the end of the stream alone does not end: its reader canceled it.</summary>
+    public virtual void EndAll() { }
+
+    public virtual void FailAll(JsValue error)
     {
         while (Requests.TryDequeue(out ReadRequest? request))
             request.Fail(error);
@@ -409,7 +434,7 @@ internal sealed class StreamTee
         _reader = dom.ReaderOf(stream);
         _canceled = new JsPromise(dom.Realm.PromisePrototype);
         for (int i = 0; i < 2; i++)
-            _branches[i] = dom.NewStream(1);
+            _branches[i] = stream is DomByteStream ? dom.NewByteStream(0) : dom.NewStream(1);
         for (int i = 0; i < 2; i++)
             _branches[i].Start(new Branch(this, i));
         dom.After(

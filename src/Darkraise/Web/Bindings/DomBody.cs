@@ -51,7 +51,7 @@ internal sealed class DomBody
         {
             if (_stream is not null)
                 return _stream;
-            DomStream stream = _stream = _dom.NewStream(0);
+            DomStream stream = _stream = _dom.NewByteStream(0);
             StreamSource source = _source is { } network ? new SourceOfBody(network) : new BytesSource(_dom, _bytes);
             if (_isUsed)
             {

@@ -60,7 +60,8 @@ internal sealed partial class DomBindings
             "TextDecoder",
             decoders,
             null,
-            (realm, arguments, newTarget) => NewDecoder(realm, arguments, newTarget, decoders)
+            (realm, arguments, newTarget) =>
+                NewDecoder(realm, arguments, Realm.PrototypeFor(newTarget, decoders), "TextDecoder").AsValue()
         );
         Getter(decoders, "encoding", static (_, self, _) => Receiver<DomTextDecoder>(self).Name);
         Getter(decoders, "fatal", static (_, self, _) => Receiver<DomTextDecoder>(self).IsFatal);
@@ -145,24 +146,24 @@ internal sealed partial class DomBindings
 
     internal static JsTypedArray NewBytes(Realm realm, byte[] bytes) => realm.NewBytes(realm.NewBuffer(bytes));
 
-    private static JsValue NewDecoder(Realm realm, ReadOnlySpan<JsValue> arguments, JsObject newTarget, JsObject fallback)
+    private static DomTextDecoder NewDecoder(Realm realm, ReadOnlySpan<JsValue> arguments, JsObject prototype, string name)
     {
         string label = Argument(arguments, 0) is { IsUndefined: false } given ? Text(realm, given) : "utf-8";
         JsObject? options = Options(
             Argument(arguments, 1),
-            "Failed to construct 'TextDecoder': The provided value is not of type 'TextDecoderOptions'."
+            $"Failed to construct '{name}': The provided value is not of type 'TextDecoderOptions'."
         );
         // One that the standard refuses gives U+FFFD for whole pages, and no decoder.
         if (WebTextDecoder.Find(label) is not { } encoding || encoding.WebName == "replacement")
             throw JsException.Range(
-                $"Failed to construct 'TextDecoder': The encoding label provided ('{RuntimeIssues.Cut(label)}') is invalid."
+                $"Failed to construct '{name}': The encoding label provided ('{RuntimeIssues.Cut(label)}') is invalid."
             );
         return new DomTextDecoder(
-            Realm.PrototypeFor(newTarget, fallback),
+            prototype,
             encoding,
             isFatal: Operations.ToBoolean(options?.Get("fatal") ?? JsValue.Undefined),
             ignoresMark: Operations.ToBoolean(options?.Get("ignoreBOM") ?? JsValue.Undefined)
-        ).AsValue();
+        );
     }
 }
 

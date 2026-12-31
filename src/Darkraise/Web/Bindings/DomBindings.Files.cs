@@ -77,7 +77,7 @@ internal sealed partial class DomBindings
             static (realm, self, _) =>
             {
                 DomBindings dom = Of(realm);
-                DomStream stream = dom.NewStream(0);
+                DomStream stream = dom.NewByteStream(0);
                 stream.Start(new BytesSource(dom, BlobThis(self).Bytes));
                 return stream.AsValue();
             }

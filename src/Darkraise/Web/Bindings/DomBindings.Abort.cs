@@ -77,7 +77,7 @@ internal sealed partial class DomBindings
             : Realm.NewDomException(Realm.DomExceptionPrototype, "AbortError", "signal is aborted without reason");
 
     // The signal and those made from it are aborted before any listener of theirs runs.
-    private void Abort(DomAbortSignal signal, JsValue reason)
+    internal void Abort(DomAbortSignal signal, JsValue reason)
     {
         if (signal.IsAborted)
             return;

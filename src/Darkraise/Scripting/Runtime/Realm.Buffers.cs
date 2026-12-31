@@ -21,6 +21,12 @@ internal sealed partial class Realm
     public JsTypedArray NewBytes(JsArrayBuffer buffer) =>
         new(this, _typedPrototypes[(int)ElementKind.Uint8], ElementKind.Uint8, buffer, 0, buffer.Data.Length);
 
+    /// <summary>Makes a view of a part of a buffer: a typed array, or a <c>DataView</c> without a kind.</summary>
+    public JsBufferView NewView(ElementKind? kind, JsArrayBuffer buffer, int offset, int byteLength) =>
+        kind is { } of
+            ? new JsTypedArray(this, _typedPrototypes[(int)of], of, buffer, offset, byteLength / JsTypedArray.SizeOf(of))
+            : new JsDataView(_dataViewPrototype!, buffer, offset, byteLength);
+
     /// <summary>Gets the bytes of a buffer or of a view of one.</summary>
     public static bool TryGetBytes(JsValue value, out ReadOnlySpan<byte> bytes)
     {

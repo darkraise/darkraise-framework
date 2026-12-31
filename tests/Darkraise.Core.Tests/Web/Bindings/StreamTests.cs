@@ -105,6 +105,13 @@ public sealed class StreamTests
     [Theory]
     [InlineData("for (;;) await null, c.enqueue(new Uint8Array(1e6));")]
     [InlineData("c.enqueue(1); const [a] = s.tee(); let b = a; for (;;) [b] = b.tee();")]
+    [InlineData(
+        "const w = new WritableStream({ write: () => new Promise(() => {}) }).getWriter(); for (;;) { w.write(new Uint8Array(1e6)); await null; }"
+    )]
+    [InlineData("let t = s; for (;;) { t = t.pipeThrough(new TransformStream()); await null; }")]
+    [InlineData(
+        "const d = new DecompressionStream('gzip'); const p = new Blob([new Uint8Array(4e7)]).stream().pipeThrough(new CompressionStream('gzip')); const l = []; for await (const x of p.pipeThrough(d)) l.push(x); for (;;) l.push(new Uint8Array(1e6));"
+    )]
     public void A_stream_without_end_ends_the_script_that_fills_it(string script)
     {
         using Scripted.Page page = Scripted.Open(

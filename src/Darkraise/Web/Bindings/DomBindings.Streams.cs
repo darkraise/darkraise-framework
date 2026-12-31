@@ -3,8 +3,7 @@ using Darkraise.Scripting.Runtime;
 
 namespace Darkraise.Web.Bindings;
 
-// ReadableStream as scripts see it (Streams §4), without the readers that bring their own buffers and without the streams
-// that are written to.
+// ReadableStream as scripts see it (Streams §4); what only streams of bytes have is in DomBindings.ByteStreams.cs.
 internal sealed partial class DomBindings
 {
     private JsObject _streamPrototype = null!;
@@ -14,7 +13,8 @@ internal sealed partial class DomBindings
     private delegate JsValue StreamCall(DomBindings dom, DomStream stream, ReadOnlySpan<JsValue> arguments);
 
     /// <summary>Makes a stream of the page's own, which <see cref="DomStream.Start"/> starts.</summary>
-    internal DomStream NewStream(double highWaterMark) => new(this, _streamPrototype, highWaterMark);
+    internal DomStream NewStream(double highWaterMark, JsFunction? size = null) =>
+        new(this, _streamPrototype, highWaterMark) { SizeOf = size };
 
     /// <summary>Takes a step once a promise is settled; at the next microtask without one.</summary>
     internal void After(JsPromise? promise, Action<JsValue> done, Action<JsValue> failed, JsObject? held)
@@ -37,25 +37,22 @@ internal sealed partial class DomBindings
     {
         var closed = new JsPromise(Realm.PromisePrototype) { IsHandled = true };
         var reader = new DomStreamReader(_streamReaderPrototype, stream, closed);
-        stream.Reader = reader;
-        if (stream.State == StreamState.Closed)
-            Realm.ResolvePromise(closed, JsValue.Undefined);
-        else if (stream.State == StreamState.Errored)
-            Realm.RejectPromise(closed, stream.Error);
+        Lock(stream, reader);
         return reader;
     }
 
-    private void Release(DomStreamReader reader)
+    internal void Release(DomStreamReader reader)
     {
         if (reader.Stream is not { } stream)
             return;
-        JsValue error = Realm.Materialize(JsException.Type("Releasing Default reader"));
+        JsValue error = Realm.Materialize(JsException.Type($"Releasing {(reader is DomByobReader ? "BYOB" : "Default")} reader"));
         if (stream.State != StreamState.Readable)
             reader.Closed = new JsPromise(Realm.PromisePrototype) { IsHandled = true };
         Realm.RejectPromise(reader.Closed, error);
         stream.Reader = null;
         reader.Stream = null;
         reader.FailAll(error);
+        stream.Released();
     }
 
     private JsValue Promised(Action<JsPromise> run)
@@ -75,7 +72,13 @@ internal sealed partial class DomBindings
     private void AddStreams()
     {
         JsObject p = _streamPrototype = new JsObject(Realm.ObjectPrototype);
-        Interface("ReadableStream", p, null, (_, arguments, newTarget) => NewStream(arguments, newTarget));
+        NativeFunction streams = Interface(
+            "ReadableStream",
+            p,
+            null,
+            (_, arguments, newTarget) => NewStream(arguments, newTarget)
+        );
+        Method(streams, "from", 1, static (realm, _, arguments) => Of(realm).StreamFrom(Argument(arguments, 0)));
         Getter(p, "locked", static (_, self, _) => Receiver<DomStream>(self).IsLocked);
         // Those that give a promise give one also for a receiver that is none.
         Method(
@@ -110,12 +113,11 @@ internal sealed partial class DomBindings
                     Method + "The provided value is not of type 'ReadableStreamGetReaderOptions'."
                 );
                 if (options?.Get("mode") is { IsUndefined: false } mode)
-                    throw JsException.Type(
-                        Text(realm, mode) == "byob"
-                            ? Method + "Cannot use a BYOB reader with a non-byte stream"
-                            : Method
-                                + $"The provided value '{RuntimeIssues.Cut(Text(realm, mode))}' is not a valid enum value of type ReadableStreamReaderMode."
-                    );
+                    return Text(realm, mode) is var name && name == "byob"
+                        ? Of(realm).ByobReaderOf(stream, Method).AsValue()
+                        : throw JsException.Type(
+                            $"{Method}The provided value '{RuntimeIssues.Cut(name)}' is not a valid enum value of type ReadableStreamReaderMode."
+                        );
                 if (stream.IsLocked)
                     throw JsException.Type(
                         Method
@@ -155,6 +157,10 @@ internal sealed partial class DomBindings
         AddStreamReader();
         AddStreamController();
         AddStreamIterator();
+        AddByteStreams();
+        AddPipes();
+        AddWritableStreams();
+        AddTransformStreams();
         AddStrategy("CountQueuingStrategy", static (_, _, _) => 1);
         AddStrategy(
             "ByteLengthQueuingStrategy",
@@ -181,7 +187,6 @@ internal sealed partial class DomBindings
                 : Of(realm).ReaderOf(stream).AsValue(),
             length: 1
         );
-        Getter(readers, "closed", static (_, self, _) => Receiver<DomStreamReader>(self).Closed.AsValue());
         Method(
             readers,
             "read",
@@ -190,7 +195,7 @@ internal sealed partial class DomBindings
                 Of(realm)
                     .Promised(promise =>
                     {
-                        DomStreamReader reader = Receiver<DomStreamReader>(self);
+                        DomStreamReader reader = DefaultReader(self);
                         if (reader.Stream is not { } stream)
                             throw JsException.Type(
                                 "Failed to execute 'read' on 'ReadableStreamDefaultReader': This readable stream reader has been released and cannot be used to read from its previous owner stream"
@@ -198,20 +203,34 @@ internal sealed partial class DomBindings
                         stream.Read(new PromisedRead(realm, promise));
                     })
         );
+        AddReaderMembers<DomStreamReader>(readers, "ReadableStreamDefaultReader");
+    }
+
+    // A reader that brings buffers is no default one.
+    private static DomStreamReader DefaultReader(JsValue self) =>
+        Receiver<DomStreamReader>(self) is var reader and not DomByobReader
+            ? reader
+            : throw JsException.Type("Illegal invocation");
+
+    // What both kinds of readers have.
+    private void AddReaderMembers<T>(JsObject readers, string name)
+        where T : DomStreamReader
+    {
+        Getter(readers, "closed", static (_, self, _) => Receiver<T>(self).Closed.AsValue());
         Method(
             readers,
             "cancel",
             0,
-            static (realm, self, arguments) =>
+            (realm, self, arguments) =>
             {
                 JsValue reason = Argument(arguments, 0);
                 return Of(realm)
                     .Promised(promise =>
                     {
-                        DomStreamReader reader = Receiver<DomStreamReader>(self);
+                        T reader = Receiver<T>(self);
                         if (reader.Stream is not { } stream)
                             throw JsException.Type(
-                                "Failed to execute 'cancel' on 'ReadableStreamDefaultReader': This readable stream reader has been released and cannot be used to cancel its previous owner stream"
+                                $"Failed to execute 'cancel' on '{name}': This readable stream reader has been released and cannot be used to cancel its previous owner stream"
                             );
                         realm.ResolvePromise(promise, stream.Cancel(reason));
                     });
@@ -223,7 +242,7 @@ internal sealed partial class DomBindings
             0,
             static (realm, self, _) =>
             {
-                Of(realm).Release(Receiver<DomStreamReader>(self));
+                Of(realm).Release(Receiver<T>(self));
                 return JsValue.Undefined;
             }
         );
@@ -235,20 +254,16 @@ internal sealed partial class DomBindings
     {
         JsObject controllers = _streamControllerPrototype = new JsObject(Realm.ObjectPrototype);
         Interface("ReadableStreamDefaultController", controllers, null, null);
-        Getter(
-            controllers,
-            "desiredSize",
-            static (_, self, _) => Receiver<DomStreamController>(self).Stream.DesiredSize ?? JsValue.Null
-        );
+        Getter(controllers, "desiredSize", static (_, self, _) => FilledBy(self).DesiredSize ?? JsValue.Null);
         Method(
             controllers,
             "enqueue",
             0,
             static (_, self, arguments) =>
             {
-                DomStream stream = Receiver<DomStreamController>(self).Stream;
+                DomStream stream = FilledBy(self);
                 if (!stream.CanTake)
-                    throw Refused("enqueue", "enqueue a chunk into", stream);
+                    throw RefusedByController("enqueue", "enqueue a chunk into", stream);
                 stream.Enqueue(Argument(arguments, 0));
                 return JsValue.Undefined;
             }
@@ -259,9 +274,9 @@ internal sealed partial class DomBindings
             0,
             static (_, self, _) =>
             {
-                DomStream stream = Receiver<DomStreamController>(self).Stream;
+                DomStream stream = FilledBy(self);
                 if (!stream.CanTake)
-                    throw Refused("close", "close", stream);
+                    throw RefusedByController("close", "close", stream);
                 stream.Close();
                 return JsValue.Undefined;
             }
@@ -272,21 +287,26 @@ internal sealed partial class DomBindings
             0,
             static (_, self, arguments) =>
             {
-                Receiver<DomStreamController>(self).Stream.Fail(Argument(arguments, 0));
+                FilledBy(self).Fail(Argument(arguments, 0));
                 return JsValue.Undefined;
             }
         );
 
-        static JsException Refused(string method, string what, DomStream stream) =>
-            JsException.Type(
-                $"Failed to execute '{method}' on 'ReadableStreamDefaultController': Cannot {what} "
-                    + (
-                        stream.State == StreamState.Errored
-                            ? "an errored readable stream"
-                            : "a readable stream that is closed or has been requested to be closed"
-                    )
-            );
+        static DomStream FilledBy(JsValue self) =>
+            Receiver<DomStreamController>(self).Stream is var stream and not DomByteStream
+                ? stream
+                : throw JsException.Type("Illegal invocation");
     }
+
+    private static JsException RefusedByController(string method, string what, DomStream stream) =>
+        JsException.Type(
+            $"Failed to execute '{method}' on 'Readable{(stream is DomByteStream ? "Byte" : "")}Stream{(stream is DomByteStream ? "" : "Default")}Controller': Cannot {what} "
+                + (
+                    stream.State == StreamState.Errored
+                        ? "an errored readable stream"
+                        : "a readable stream that is closed or has been requested to be closed"
+                )
+        );
 
     private void AddStreamIterator()
     {
@@ -333,47 +353,61 @@ internal sealed partial class DomBindings
     private JsValue NewStream(ReadOnlySpan<JsValue> arguments, JsObject newTarget)
     {
         const string Constructor = "Failed to construct 'ReadableStream': ";
-        JsValue given = Argument(arguments, 0);
-        JsObject? source = given.IsUndefined
+        JsValue underlying = Argument(arguments, 0);
+        JsObject? source = underlying.IsUndefined
             ? null
-            : given.ObjectOrNull ?? throw JsException.Type(Constructor + "The provided value is not of type 'object'.");
+            : underlying.ObjectOrNull ?? throw JsException.Type(Constructor + "The provided value is not of type 'object'.");
         JsObject? strategy = Options(
             Argument(arguments, 1),
             Constructor + "The provided value is not of type 'QueuingStrategy'."
         );
-        JsFunction? size = FunctionOf(strategy, "size");
-        JsValue mark = strategy?.Get("highWaterMark") ?? JsValue.Undefined;
-        double highWaterMark = mark.IsUndefined ? 1 : Operations.ToNumber(Realm, mark);
-        if (!(highWaterMark >= 0))
-            throw JsException.Range(
-                Constructor + "A queuing strategy's highWaterMark property must be a nonnegative, non-NaN number"
-            );
-        JsFunction? cancel = FunctionOf(source, "cancel");
-        JsFunction? pull = FunctionOf(source, "pull");
-        JsFunction? start = FunctionOf(source, "start");
+        JsFunction? size = FunctionOf(strategy, "size", Constructor);
+        double? given = HighWaterMark(strategy, Constructor);
+        JsValue bufferBytes = source?.Get("autoAllocateChunkSize") ?? JsValue.Undefined;
+        JsFunction? cancel = FunctionOf(source, "cancel", Constructor);
+        JsFunction? pull = FunctionOf(source, "pull", Constructor);
+        JsFunction? start = FunctionOf(source, "start", Constructor);
+        bool isOfBytes = false;
         if (source?.Get("type") is { IsUndefined: false } type)
-            throw JsException.Type(
-                Constructor
-                    + (
-                        Text(Realm, type) == "bytes"
-                            ? "Byte streams are not supported"
-                            : $"The provided value '{RuntimeIssues.Cut(Text(Realm, type))}' is not a valid enum value of type ReadableStreamType."
-                    )
-            );
-        var stream = new DomStream(this, Realm.PrototypeFor(newTarget, _streamPrototype), highWaterMark) { SizeOf = size };
-        var controller = new DomStreamController(_streamControllerPrototype, stream);
-        stream.Prepare(new ScriptSource(this, given, controller, pull, cancel));
-        JsValue started = start?.Call(given, [controller.AsValue()]) ?? JsValue.Undefined;
+            isOfBytes =
+                Text(Realm, type) is var name && name == "bytes"
+                    ? true
+                    : throw JsException.Type(
+                        $"{Constructor}The provided value '{RuntimeIssues.Cut(name)}' is not a valid enum value of type ReadableStreamType."
+                    );
+        if (isOfBytes && size is not null)
+            throw JsException.Range(Constructor + "Cannot create byte stream with size() defined on the strategy");
+        JsObject prototype = Realm.PrototypeFor(newTarget, _streamPrototype);
+        DomStream stream = isOfBytes
+            ? new DomByteStream(this, prototype, given ?? 0, OwnBufferBytes(bufferBytes, Constructor))
+            : new DomStream(this, prototype, given ?? 1) { SizeOf = size };
+        var controller = new DomStreamController(isOfBytes ? _byteControllerPrototype : _streamControllerPrototype, stream);
+        stream.Prepare(new ScriptSource(this, underlying, controller, pull, cancel));
+        JsValue started = start?.Call(underlying, [controller.AsValue()]) ?? JsValue.Undefined;
         After(Realm.PromiseForAwait(started), _ => stream.Started(), stream.Fail, stream);
         return stream.AsValue();
-
-        static JsFunction? FunctionOf(JsObject? of, string name) =>
-            of?.Get(name) is not { IsUndefined: false } value
-                ? null
-                : value.ObjectOrNull as JsFunction ?? throw JsException.Type(Constructor + $"{name} is not a function");
     }
 
-    private static JsValue ResultOf(Realm realm, JsValue value, bool isDone)
+    private static JsFunction? FunctionOf(JsObject? of, string name, string doing) =>
+        of?.Get(name) is not { IsUndefined: false } value
+            ? null
+            : value.ObjectOrNull as JsFunction ?? throw JsException.Type($"{doing}{name} is not a function");
+
+    // Of a queuing strategy; null when it says nothing.
+    private double? HighWaterMark(JsObject? strategy, string doing)
+    {
+        JsValue mark = strategy?.Get("highWaterMark") ?? JsValue.Undefined;
+        if (mark.IsUndefined)
+            return null;
+        double highWaterMark = Operations.ToNumber(Realm, mark);
+        return highWaterMark >= 0
+            ? highWaterMark
+            : throw JsException.Range(
+                doing + "A queuing strategy's highWaterMark property must be a nonnegative, non-NaN number"
+            );
+    }
+
+    internal static JsValue ResultOf(Realm realm, JsValue value, bool isDone)
     {
         var result = new JsObject(realm.ObjectPrototype);
         result.Add("value", value);
