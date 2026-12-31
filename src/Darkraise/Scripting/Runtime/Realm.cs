@@ -14,9 +14,15 @@ internal sealed partial class Realm
     private readonly Dictionary<string, GlobalLexical> _lexicals = new(StringComparer.Ordinal);
     private readonly JsObject[] _errorPrototypes = new JsObject[Enum.GetValues<ErrorType>().Length];
 
-    public Realm(ScriptLimits limits, Func<TimeSpan> clock, Action<ScriptConsoleLevel, string>? console)
+    public Realm(
+        ScriptLimits limits,
+        Func<TimeSpan> clock,
+        Action<ScriptConsoleLevel, string>? console,
+        Func<JsException?>? codeFromText = null
+    )
     {
         Limits = limits;
+        CodeFromText = codeFromText;
         Clock = clock;
         Console = console;
         ObjectPrototype = new JsObject(null) { HasFixedPrototype = true };
@@ -118,6 +124,7 @@ internal sealed partial class Realm
         tracer.Visit(_objectConstructor);
         tracer.Visit(_arrayConstructor);
         tracer.Visit(FunctionHasInstance);
+        tracer.Visit(Eval);
         tracer.Visit(ArrayValues);
         tracer.Visit(_stackGetter);
         tracer.Visit(_stackSetter);
@@ -147,10 +154,9 @@ internal sealed partial class Realm
     {
         if (exception.IsPending)
         {
-            SourcePosition position = Interpreter.CurrentPosition;
-            exception.Materialize(CreateError(exception.PendingType, exception.Message, position).AsValue());
             if (!exception.Position.IsKnown)
-                exception.Position = position;
+                exception.Position = Interpreter.CurrentPosition;
+            exception.Materialize(CreateError(exception.PendingType, exception.Message, exception.Position).AsValue());
         }
         return exception.Value;
     }
@@ -177,16 +183,7 @@ internal sealed partial class Realm
             _lexicals[name] = new GlobalLexical(isConst);
         foreach ((string name, FunctionTemplate template) in program.Functions)
         {
-            var function = new ScriptFunction(this, template, null);
-            if (!GlobalObject.TryGetOwnProperty(name, out PropertyDescriptor existing) || existing.Configurable)
-            {
-                GlobalObject.DefineOwnProperty(
-                    name,
-                    PropertyDescriptor.Data(function.AsValue(), PropertyFlags.Writable | PropertyFlags.Enumerable)
-                );
-            }
-            else
-                GlobalObject.Set(name, function.AsValue(), GlobalObject.AsValue());
+            DeclareGlobalFunction(name, new ScriptFunction(this, template, null).AsValue(), isDeletable: false);
         }
         foreach (string name in program.VarNames.Concat(program.BlockNames.Where(name => !_lexicals.ContainsKey(name))))
         {

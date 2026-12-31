@@ -59,6 +59,9 @@ internal sealed class Heap(Realm realm)
 
     private bool CanForget => Interpreter.HidesNothing && _forgotten / MaxTaskRounds < _maxTaskBytes;
 
+    // What the running task allocated so far.
+    public long TaskBytes => _taskBytes;
+
     // What the running task may still allocate.
     public long TaskBytesLeft => Math.Max(0, realm.Limits.MaxTaskAllocation - _taskBytes);
 

@@ -131,7 +131,7 @@ internal sealed partial class Parser
                 return ParseBreak();
             case TokenKind.Return:
             {
-                if (_function.Function is null or { IsModule: true } || _function.InStaticBlock)
+                if (_function.Function is null or { IsModule: true } or { IsEval: true } || _function.InStaticBlock)
                     throw Error("Illegal return statement", _token.Start);
                 Next();
                 Expression? argument = CanInsertSemicolon() ? null : ParseExpression();
@@ -156,10 +156,7 @@ internal sealed partial class Parser
                 ConsumeSemicolon();
                 return Finish(new DebuggerStatement(), start);
             case TokenKind.With:
-                throw Error(
-                    _function.Strict ? "Strict mode code may not include a with statement" : "with statements are not supported",
-                    _token.Start
-                );
+                return ParseWith();
             case TokenKind.Import when PeekToken().Kind is not (TokenKind.LeftParen or TokenKind.Dot):
                 throw Error("Cannot use import statement outside a module", _token.Start);
             case TokenKind.Export:
@@ -264,6 +261,20 @@ internal sealed partial class Parser
         if (scope is not null)
             PopScope(scope);
         return Finish(new BlockStatement(body, scope is { Bindings.Count: > 0 } ? scope : null), start);
+    }
+
+    private WithStatement ParseWith()
+    {
+        Token start = _token;
+        if (_function.Strict)
+            throw Error("Strict mode code may not include a with statement", _token.Start);
+        Next();
+        Expression obj = ParseParenthesizedCondition();
+        Scope scope = PushScope(ScopeKind.With);
+        scope.AddObject();
+        Statement body = ParseStatement(FunctionBodies.None);
+        PopScope(scope);
+        return Finish(new WithStatement(obj, body, scope), start);
     }
 
     private Expression ParseParenthesizedCondition()

@@ -827,6 +827,12 @@ internal sealed class JsError(JsObject prototype) : JsObject(prototype)
     public override string Class => "Error";
 
     public SourcePosition Position { get; set; }
+
+    internal override void Trace(HeapTracer tracer)
+    {
+        base.Trace(tracer);
+        tracer.Visit(Position.Source?.Made);
+    }
 }
 
 /// <summary>A Boolean, Number, String or Symbol wrapper object.</summary>

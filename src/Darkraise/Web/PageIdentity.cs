@@ -72,6 +72,7 @@ internal sealed class PageIdentity
         {
             _inherited = (page.Base, page.Sender),
             ReferrerPolicy = page.ReferrerPolicy,
+            CodePolicy = page.CodePolicy?.Copy(),
             Referrer = page.IsWeb ? WithoutUser(page.Sender).ToString() : "",
         };
 
@@ -81,7 +82,10 @@ internal sealed class PageIdentity
     /// <param name="place">Where it stands.</param>
     /// <returns>The identity.</returns>
     public static PageIdentity OfData(string address, PageIdentity page, IdentityPlace place) =>
-        new(null, address, WebOrigin.CreateOpaque(), page.Initiator.IsLocalNetwork, page.HasNetwork, place);
+        new(null, address, WebOrigin.CreateOpaque(), page.Initiator.IsLocalNetwork, page.HasNetwork, place)
+        {
+            CodePolicy = page.CodePolicy?.Copy(),
+        };
 
     /// <summary>Gets whether the page has its address and its base from the page around it.</summary>
     public bool IsInherited => _inherited is not null;
@@ -108,6 +112,7 @@ internal sealed class PageIdentity
             Name = WebReference.Shown(own.Path[(own.Path.LastIndexOf('/') + 1)..] is { Length: > 0 } name ? name : own.Host),
             Hash = address.Fragment is { } fragment ? "#" + fragment : "",
             Referrer = ReferrerFor(referrer, own),
+            CodePolicy = new CodePolicy(),
         };
     }
 
@@ -122,6 +127,12 @@ internal sealed class PageIdentity
 
     [MemberNotNullWhen(false, nameof(_folder))]
     public bool IsWeb => _folder is null;
+
+    /// <summary>
+    /// Gets whether the page's scripts may make code from text; null for one that is not of the web, and that none of the web
+    /// gave its markup, whose scripts never do.
+    /// </summary>
+    public CodePolicy? CodePolicy { get; private init; }
 
     /// <summary>
     /// Gets whether nobody on the way could change the page: it came with https, from this computer or from the page around it.

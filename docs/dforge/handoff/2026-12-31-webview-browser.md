@@ -35,13 +35,20 @@ Decided by the owner on 2026-12-31:
 - An address of the internet that redirects into the local network stops at "Open anyway" (done; the way back to a local server
   that the user opened is free).
 - Pages of the web may run code made from text (`eval`, `new Function`, timers with a string), within the limits of all scripts,
-  unless the site's `Content-Security-Policy` forbids it. Local pages may not, as decision D9 has it. It needs the `with`
-  statement too, which the templates of Alpine, Knockout, Vue and Underscore use.
+  unless the site's `Content-Security-Policy` forbids it. Local pages may not (D9). Done, with the `with` statement.
+
+## Phase 4
+
+- `tools/webview/sites.mjs` records a page once and replays it in Chrome and in our engine. 29 pages are recorded, outside the
+  repository; the thirtieth refused the visit and needs a substitute. First look: 9 good, 10 usable, 8 poor, 2 broken.
+- Round 1 runs in four lanes, `feat/webview-browser-css`, `-dom`, `-script` and `-speed`.
+- To do: the code of ordinary scripts is not in the live memory count. 60 scripts that each keep a function with a string of 4M
+  characters held 496 MB and counted 0.3 MB; code made from text is counted (`MadeCode`).
 
 ## Known gaps of phase 3
 
-- A page cannot reach into the documents of its own frames (by design), and the script rules of `Content-Security-Policy` are not
-  enforced.
+- A page cannot reach into the documents of its own frames (by design), and of the script rules of `Content-Security-Policy`
+  only the one about code made from text is enforced.
 - Missing: `customElements`, `attachShadow`, `WebSocket`, `EventSource`, `Worker`, `indexedDB`, `canvas`, `crypto.subtle`,
   `contentEditable`, web fonts, the `src` property of `input type=image`.
 - `console.log` calls an object's own `toString`. Without a list in `allow`, a frame that moved to another origin loses the

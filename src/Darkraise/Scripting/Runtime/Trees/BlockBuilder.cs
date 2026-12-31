@@ -13,7 +13,7 @@ internal sealed class BlockBuilder(FunctionTree tree, FunctionTemplate t, int st
     private const int MaxHeight = 24;
 
     // About what an instruction's node takes.
-    private const int NodeBytes = 96;
+    public const int NodeBytes = 96;
 
     private readonly List<Step> _steps = [];
 

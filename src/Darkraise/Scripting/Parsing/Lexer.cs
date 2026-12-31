@@ -112,6 +112,7 @@ internal sealed class Lexer
     {
         _cancellationToken.ThrowIfCancellationRequested();
         Heap.Step();
+        int before = _position;
         bool newline = SkipTrivia();
         var token = new Token
         {
@@ -124,6 +125,7 @@ internal sealed class Lexer
         {
             token.Kind = TokenKind.EndOfInput;
             token.End = _position;
+            Heap.StepText(_position - before);
             return token;
         }
 
@@ -149,6 +151,7 @@ internal sealed class Lexer
         else
             ReadPunctuator(ref token, c);
         token.End = _position;
+        Heap.StepText(_position - before);
         return token;
     }
 
@@ -176,6 +179,8 @@ internal sealed class Lexer
             else if (c == '/' && !inClass)
                 break;
         }
+        Heap.StepText(_position - start);
+        Heap.Allocate(Heap.StringBytes(_position - start));
         string pattern = _source[start..(_position - 1)];
         int flagsStart = _position;
         while (_position < _source.Length && (IsIdentifierPart(_source[_position]) || _source[_position] == '\\'))
@@ -200,6 +205,7 @@ internal sealed class Lexer
         Token token = rightBrace;
         ReadTemplatePart(ref token);
         token.End = _position;
+        Heap.StepText(token.End - token.Start);
         return token;
     }
 
@@ -460,6 +466,7 @@ internal sealed class Lexer
     {
         if (_nameLookup.TryGetValue(name, out string? interned))
             return interned;
+        Heap.Allocate(Heap.StringBytes(name.Length));
         string value = name.ToString();
         _names.Add(value, value);
         return value;
@@ -521,6 +528,7 @@ internal sealed class Lexer
             char after = _source[_position];
             if (after == 'n' && !token.LegacyOctal && !hasTail)
             {
+                Heap.Allocate(Heap.StringBytes(_position - start));
                 token.BigInt = _source.Substring(start, _position - start).Replace("_", "", StringComparison.Ordinal);
                 _position++;
                 after = Peek(0);
@@ -653,7 +661,7 @@ internal sealed class Lexer
         _buffer.Append(_source, runStart, _position - runStart);
         _position++;
         token.Kind = TokenKind.String;
-        token.Value = _buffer.ToString();
+        token.Value = Taken();
     }
 
     // From the backtick or the closing brace of a substitution, to the backtick or "${".
@@ -704,7 +712,13 @@ internal sealed class Lexer
             _position++;
         }
         token.Kind = TokenKind.Template;
-        token.Value = token.TemplateError is null ? _buffer.ToString() : null;
+        token.Value = token.TemplateError is null ? Taken() : null;
+    }
+
+    private string Taken()
+    {
+        Heap.Allocate(Heap.StringBytes(_buffer.Length));
+        return _buffer.ToString();
     }
 
     // Keeps the first malformed escape for the parser, which knows whether the template is tagged, and reads on.

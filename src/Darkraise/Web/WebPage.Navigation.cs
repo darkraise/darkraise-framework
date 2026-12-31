@@ -255,6 +255,7 @@ public sealed partial class WebPage
         load.Allows &= Sandbox.Of(document.Headers);
         Identify(load, PageIdentity.OfAnswer(address, document.IsLocalNetwork, request.Referrer, PlaceOf(load.Allows)));
         load.Identity.ReferrerPolicy = document.ReferrerPolicy;
+        load.Identity.CodePolicy?.Add(document.Headers);
         load.Result = document.Result;
         load.Refresh = document.Refresh;
         load.IsUnkept = document.IsUnkept;
@@ -353,6 +354,7 @@ public sealed partial class WebPage
     {
         if (page.Identity.IsWeb && ReferrerPolicies.OfMeta(meta) is { } policy)
             page.Identity.ReferrerPolicy = policy;
+        page.Identity.CodePolicy?.Add(meta);
         if (HasNetwork && _refresh is null && RefreshIn(meta) is { } text)
             StartRefresh(text);
     }

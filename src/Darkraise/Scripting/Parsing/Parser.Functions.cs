@@ -140,6 +140,8 @@ internal sealed partial class Parser
         bool allowIn = _allowIn;
         _labelChain = null;
         _allowIn = true;
+        int parametersEnd = _parametersEnd;
+        _parametersEnd = -1;
         FunctionState outer = EnterFunction(function, allowSuperProperty, allowSuperCall, allowNewTarget: true);
 
         Expect(TokenKind.LeftParen);
@@ -148,6 +150,7 @@ internal sealed partial class Parser
             if (Eat(TokenKind.Ellipsis))
             {
                 function.Rest = ParseBindingTarget(lexical: false);
+                CheckParametersEnd(parametersEnd);
                 if (_token.Kind == TokenKind.Assign)
                     throw Error("Rest parameter may not have a default initializer", _token.Start);
                 if (_token.Kind != TokenKind.RightParen)
@@ -155,9 +158,12 @@ internal sealed partial class Parser
                 break;
             }
             function.Parameters.Add(ParseBindingElement(lexical: false));
+            if (_token.Kind != TokenKind.Comma)
+                CheckParametersEnd(parametersEnd);
             if (_token.Kind != TokenKind.RightParen)
                 Expect(TokenKind.Comma);
         }
+        CheckParametersEnd(parametersEnd);
         if (function.IsAsync && _function.Await is { } awaited)
             throw Error(AwaitInParameters, awaited);
         if (function.IsGenerator && _function.Yield is { } yielded)
@@ -207,7 +213,7 @@ internal sealed partial class Parser
         Scope? scope = function.HasParameterExpressions ? PushScope(ScopeKind.FunctionBody) : null;
         List<Statement> body = [];
         ParseDirectivesAndBody(body, TokenKind.RightBrace, onStrict: directive => OnFunctionStrict(function, directive));
-        if (scope is { Bindings.Count: > 0 })
+        if (scope is { Bindings.Count: > 0 } || _function.CallsEval)
             function.BodyScope = scope;
         Next();
         function.Body = Finish(new BlockStatement(body, null), start);

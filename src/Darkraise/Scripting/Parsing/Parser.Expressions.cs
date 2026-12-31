@@ -430,7 +430,8 @@ internal sealed partial class Parser
                     RefuseCover();
                     _coverError = outerCover;
                     RestoreSuspensions(outerSuspensions, keep: true);
-                    expression = Finish(new CallExpression(expression, arguments, optional: false), start);
+                    EvalSyntax? eval = expression is Identifier { Name: "eval" } ? EvalHere() : null;
+                    expression = Finish(new CallExpression(expression, arguments, optional: false) { Eval = eval }, start);
                     break;
                 }
                 case TokenKind.Template:
@@ -998,6 +999,7 @@ internal sealed partial class Parser
         FinishLike(reference, key);
         if (_token.Kind == TokenKind.Assign)
         {
+            CheckAssignableIdentifier(reference);
             _coverError ??= new CoverError(_token.Start, "Invalid shorthand property initializer");
             Next();
             Expression defaultValue = ParseAssignment();
