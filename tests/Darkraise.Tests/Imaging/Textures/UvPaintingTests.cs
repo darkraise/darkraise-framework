@@ -212,4 +212,62 @@ public sealed class UvPaintingTests
         for (int x = 0; x < 16; x++)
             Assert.InRange(TextureImages.At(texture, x, 8).R, 127, 128);
     }
+
+    // Two thousand million pixels lie under the brush; one period of the texture is what there is to paint.
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(1f)]
+    public void A_wrapped_brush_far_larger_than_the_texture_costs_no_more_than_the_texture(float hardness)
+    {
+        using PixelBuffer texture = TextureImages.Solid(256, 256, 0, 0, 0);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        RectI dirty = UvPainting.Dab(texture, new Vector2(0.5f, 0.5f), 50_000f, Red, hardness, wrap: true);
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"one dab took {watch.Elapsed}");
+        Assert.Equal(new RectI(0, 0, 256, 256), dirty);
+        for (int i = 0; i < 256; i++)
+            Assert.Equal((255, 0, 0, 255), TextureImages.At(texture, i, i));
+    }
+
+    // The reference is the same mark on a texture that holds every period at once, where nothing wraps: each pixel
+    // takes the strongest of its copies.
+    [Theory]
+    [InlineData(0.5f, 0.5f, 0.5f, 0.5f, 5f, 0f)]
+    [InlineData(0.125f, 0.75f, 0.125f, 0.75f, 13f, 0.5f)]
+    [InlineData(0.25f, 0.5f, 0.25f, 0.5f, 40f, 0f)]
+    [InlineData(-0.5f, 0.25f, 1.75f, 0.875f, 3f, 0.25f)]
+    [InlineData(1.5f, -1f, 0.25f, 1.5f, 9f, 0f)]
+    [InlineData(-0.75f, 0.5f, 1.5f, 0.5f, 21f, 0.5f)]
+    [InlineData(0.5f, -1.25f, 0.5f, 1f, 30f, 0f)]
+    public void A_wrapped_stroke_takes_the_strongest_of_a_pixels_copies(
+        float fromU,
+        float fromV,
+        float toU,
+        float toV,
+        float radius,
+        float hardness
+    )
+    {
+        const int width = 16,
+            height = 8,
+            periods = 16;
+        var from = new Vector2(fromU, fromV);
+        var to = new Vector2(toU, toV);
+        using PixelBuffer wrapped = TextureImages.Solid(width, height, 0, 0, 0);
+        UvPainting.Stroke(wrapped, from, to, radius, Red, hardness, wrap: true);
+        using PixelBuffer whole = TextureImages.Solid(width * periods, height * periods, 0, 0, 0);
+        var shift = new Vector2(periods / 2);
+        UvPainting.Stroke(whole, (from + shift) / periods, (to + shift) / periods, radius, Red, hardness);
+
+        for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++)
+        {
+            int strongest = 0;
+            for (int j = 0; j < periods; j++)
+            for (int i = 0; i < periods; i++)
+                strongest = Math.Max(strongest, TextureImages.At(whole, x + (i * width), y + (j * height)).R);
+            Assert.Equal(strongest, TextureImages.At(wrapped, x, y).R);
+        }
+    }
 }
