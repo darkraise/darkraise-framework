@@ -92,7 +92,7 @@ internal sealed partial class RegExpTranslator
         _pattern = pattern;
         _sets = flags.Contains('v');
         _unicode = _sets || flags.Contains('u');
-        _ignoreCase = flags.Contains('i');
+        _ignoreCase = _anyFold = flags.Contains('i');
         _dotAll = flags.Contains('s');
         _multiline = flags.Contains('m');
         CountGroups();
