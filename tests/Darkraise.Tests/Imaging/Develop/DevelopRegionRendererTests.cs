@@ -146,7 +146,7 @@ public sealed class DevelopRegionRendererTests
             h.Store,
             out var delta,
             null,
-            Ct
+            ct: Ct
         );
         var flattened = Flatten(expected);
         delta.ReleaseAfters();
@@ -176,7 +176,7 @@ public sealed class DevelopRegionRendererTests
             h.Store,
             out var delta,
             null,
-            Ct
+            ct: Ct
         );
         var flattened = Flatten(expected);
         delta.ReleaseAfters();

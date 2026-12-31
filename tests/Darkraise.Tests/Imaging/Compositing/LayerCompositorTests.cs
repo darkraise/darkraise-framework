@@ -4,6 +4,7 @@ using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
 using Xunit;
 using TextContent = Darkraise.Imaging.Text.TextContent;
@@ -358,5 +359,84 @@ public sealed class LayerCompositorTests
         Assert.Equal(g, dst[o + 1]);
         Assert.Equal(r, dst[o + 2]);
         Assert.Equal(a, dst[o + 3]);
+    }
+
+    private static GroupLayer Group(uint id, BlendMode mode, float opacity, LayerMask? mask, LayerNode child) =>
+        new(
+            new LayerCommon(
+                new LayerId(id),
+                "G",
+                true,
+                opacity,
+                1f,
+                mode,
+                LayerLocks.None,
+                false,
+                mask,
+                LayerEffectStack.Empty,
+                id
+            ),
+            ImmutableArray.Create(child)
+        );
+
+    private static byte[] FirstTile(DocumentRevision revision, TileFormat format)
+    {
+        var tile = new byte[format.BytesPerTile];
+        new LayerCompositor(format, global::Darkraise.Imaging.Testing.TestEngines.Text).CompositeRootTile(
+            revision,
+            new TileIndex(0, 0),
+            tile
+        );
+        return tile;
+    }
+
+    // Over nothing a pass-through group has no backdrop to see, so it is the same picture as an isolated one.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void ReducedPassThroughGroup_OverTransparency_KeepsTheColourOfItsLayers(bool wide, bool masked)
+    {
+        var store = TileStore.CreateForTests(1L << 30);
+        var format = wide ? TileFormat.Bgra16 : TileFormat.Bgra8;
+        var depth = wide ? ColorDepth.Bpc16 : ColorDepth.Bpc8;
+        var red = Fill(1, store, 0, 0, 255, 255, format: format);
+        var mask = masked
+            ? new LayerMask(
+                MaskSurface.FromSurface(TileSurface.CreateUniform(new SizeI(256, 256), TileFormat.Alpha8, 128ul, store)),
+                255,
+                default,
+                enabled: true,
+                linkedToLayer: true
+            )
+            : null;
+        float opacity = masked ? 1f : 0.5f;
+
+        var passThrough = FirstTile(
+            Rev(store, new SizeI(256, 256), depth, Group(2, BlendMode.PassThrough, opacity, mask, red)),
+            format
+        );
+        var isolated = FirstTile(Rev(store, new SizeI(256, 256), depth, Group(2, BlendMode.Normal, opacity, mask, red)), format);
+
+        if (!wide)
+            Assert.Equal(new byte[] { 0, 0, 255, 128 }, passThrough[..4]);
+        Assert.Equal(isolated, passThrough);
+    }
+
+    // 1/4 blue at half strength under an opaque red at half strength: the shares are those of premultiplied colour.
+    [Fact]
+    public void ReducedPassThroughGroup_OverASeeThroughBackdrop_MixesByAlpha()
+    {
+        var store = TileStore.CreateForTests(1L << 30);
+        var blue = Fill(1, store, 255, 0, 0, 51); // alpha 0.2
+        var red = Fill(2, store, 0, 0, 255, 255);
+
+        var tile = FirstTile(Rev(store, blue, Group(3, BlendMode.PassThrough, 0.5f, null, red)), TileFormat.Bgra8);
+
+        // Alpha 0.5 * 0.2 + 0.5 * 1 = 0.6; blue 0.1 / 0.6, red 0.5 / 0.6.
+        Assert.InRange(tile[0], 42, 43);
+        Assert.InRange(tile[2], 212, 213);
+        Assert.Equal(153, tile[3]);
     }
 }

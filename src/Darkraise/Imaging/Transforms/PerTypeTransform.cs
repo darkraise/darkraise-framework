@@ -88,7 +88,7 @@ internal static class PerTypeTransform
     {
         if (c.Mask is not { LinkedToLayer: true } mask)
             return c;
-        var (surface, offset) = SurfaceResample.RotateMask(ctx, mask.Surface, mask.Offset, matrix, filter);
+        var (surface, offset) = SurfaceResample.RotateMask(ctx, mask, matrix, filter);
         return c with { Mask = mask.With(surface: surface, offset: offset) };
     }
 
@@ -171,7 +171,7 @@ internal static class PerTypeTransform
     {
         if (c.Mask is not { LinkedToLayer: true } mask)
             return c;
-        var (surface, offset) = SurfaceResample.RotatePerspectiveMask(ctx, mask.Surface, mask.Offset, homography, filter);
+        var (surface, offset) = SurfaceResample.RotatePerspectiveMask(ctx, mask, homography, filter);
         return c with { Mask = mask.With(surface: surface, offset: offset) };
     }
 }

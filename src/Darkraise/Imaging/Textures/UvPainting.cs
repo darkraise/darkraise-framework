@@ -100,7 +100,16 @@ public static class UvPainting
         int right = (int)MathF.Ceiling(MathF.Max(ax, bx) + reach);
         int top = (int)MathF.Floor(MathF.Min(ay, by) - reach);
         int bottom = (int)MathF.Ceiling(MathF.Max(ay, by) + reach);
-        if (!wrap)
+        if (wrap)
+        {
+            // Of a pixel's copies beyond an end of the stroke only the nearest counts, and a period further out holds
+            // every pixel's nearest copy: a brush larger than the texture costs no more than one of its size.
+            left = Math.Max(left, (int)MathF.Floor(MathF.Min(ax, bx)) - width - 1);
+            right = Math.Min(right, (int)MathF.Ceiling(MathF.Max(ax, bx)) + width + 1);
+            top = Math.Max(top, (int)MathF.Floor(MathF.Min(ay, by)) - height - 1);
+            bottom = Math.Min(bottom, (int)MathF.Ceiling(MathF.Max(ay, by)) + height + 1);
+        }
+        else
         {
             left = Math.Max(left, 0);
             top = Math.Max(top, 0);
@@ -125,14 +134,26 @@ public static class UvPainting
             for (int line = 0; line < spanY; line++)
             {
                 Array.Clear(amounts);
-                for (int y = top + line; y < bottom; y += height)
+                int full = 0;
+                for (int y = top + line; y < bottom && full < spanX; y += height)
                 {
                     var (from, to) = brush.Across(y + 0.5f, reach);
+                    if (wrap)
+                    {
+                        // Coverage only falls to both sides of the line's nearest point, so the same holds along it.
+                        float nearest = brush.NearestOn(y + 0.5f);
+                        from = MathF.Max(from, nearest - width - 1f);
+                        to = MathF.Min(to, nearest + width + 1f);
+                    }
                     int end = Math.Min(right, (int)MathF.Ceiling(to));
                     for (int x = Math.Max(left, (int)MathF.Floor(from)); x < end; x++)
                     {
                         ref float amount = ref amounts[(x - left) % width];
+                        if (amount >= strength)
+                            continue;
                         amount = MathF.Max(amount, brush.Coverage(x + 0.5f, y + 0.5f));
+                        if (amount >= strength)
+                            full++;
                     }
                 }
                 Span<byte> row = texture.GetRow(0, TexturePixels.Wrap(top + line, height));
@@ -370,6 +391,9 @@ public static class UvPainting
             float x1 = ax + (end * _dx);
             return (MathF.Min(x0, x1) - reach, MathF.Max(x0, x1) + reach);
         }
+
+        // The place on the line at y that lies nearest to the stroke.
+        public float NearestOn(float y) => _dy == 0f ? ax : ax + (Math.Clamp((y - ay) / _dy, 0f, 1f) * _dx);
 
         public float Coverage(float x, float y)
         {
