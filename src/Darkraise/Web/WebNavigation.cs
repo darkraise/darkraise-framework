@@ -48,7 +48,7 @@ public sealed record WebNavigation
     internal HistoryEntry? EntryElsewhere { get; init; }
 
     /// <summary>Gets whether a click or a key press of the user led there, and not a script or a refresh alone.</summary>
-    internal bool IsUsers { get; init; }
+    public bool IsUsers { get; internal init; }
 
     /// <summary>
     /// Gets the user's last act on the page that leads there; null for a navigation of the host, which is an act itself.

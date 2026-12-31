@@ -78,6 +78,33 @@ public sealed class WebUserNavigationTests
     }
 
     [Fact]
+    public void A_menu_opens_the_link_as_it_was_when_the_user_saw_it()
+    {
+        using NetworkPage page = new FakeNetwork()
+            .Html(Site + "/page", "<a href=/shown>go</a><script>0</script>")
+            .Html(Site + "/other", "<title>Other</title>")
+            .Page();
+        page.Load(To("/page"));
+        WebContextMenuEventArgs? asked = null;
+        page.View.ContextMenuRequested += (_, e) => asked = e;
+        (float X, float Y) at = WebInteraction.At(page.View, "go", 0);
+        WebInteraction.Move(page.View, at);
+        WebInteraction.Down(page.View, at, button: WebPointerButton.Secondary);
+        WebInteraction.Up(page.View, at, button: WebPointerButton.Secondary);
+
+        page.Run("document.querySelector('a').href = 'https://other.test/'; document.querySelector('a').rel = 'noreferrer'");
+        asked!.OpenLink();
+
+        WebNavigationEventArgs to = Assert.Single(page.Asked);
+        Assert.Equal((Site + "/shown", Site + "/shown", true), (asked.Link, to.Location, to.InBackground));
+        Assert.Equal((Site + "/page", true), (to.Navigation!.Referrer, to.Navigation.IsUsers));
+
+        page.Load(To("/other"));
+        asked.OpenLink();
+        Assert.Single(page.Asked);
+    }
+
+    [Fact]
     public void A_later_click_or_a_load_of_the_page_itself_does_give_way()
     {
         FakeNetwork network = new FakeNetwork()

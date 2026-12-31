@@ -658,13 +658,8 @@ public sealed partial class WebPage
     {
         LinkTerms terms = TermsOf(page, link);
         terms = terms with { NewWindow = terms.NewWindow || newWindow, InBackground = newWindow };
-        if (terms.DownloadName is not null)
-        {
-            if (!MaySave(page, byScript: false))
-                return;
-            _act.HasSavedFile = true;
-            _activatedAt = null;
-        }
+        if (terms.DownloadName is not null && !TakesSave(page))
+            return;
         Navigate(link.GetAttributeValue("href") ?? "", terms, isUsers: true);
     }
 }

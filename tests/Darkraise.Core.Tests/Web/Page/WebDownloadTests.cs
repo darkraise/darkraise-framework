@@ -47,6 +47,7 @@ public sealed class WebDownloadTests
         Assert.Empty(page.Host.Downloads);
         page.Settle();
         Assert.Equal(expected, Saved(page));
+        Assert.True(Assert.Single(page.Host.Downloads).IsOfUser);
         Assert.Empty(page.ScriptIssues);
         Assert.DoesNotContain(left, line => line.Contains("Navigation", StringComparison.OrdinalIgnoreCase));
     }

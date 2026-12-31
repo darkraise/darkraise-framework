@@ -1,5 +1,6 @@
 using Darkraise.Css;
 using Darkraise.Text.Html.Core;
+using Darkraise.Web.Bindings;
 
 namespace Darkraise.Web;
 
@@ -42,6 +43,11 @@ public sealed partial class WebPage
             return;
         HtmlElement? link = LinkOver(clicked);
         string? location = LocationOf(page, link);
+        // A script may change the link while the menu is open: it leads where it led when the user saw it.
+        LinkTerms terms = link is null ? default : TermsOf(page, link) with { NewWindow = true, InBackground = true };
+        WebNavigationEventArgs? to = location is null
+            ? null
+            : WayTo(page, link!.GetAttributeValue("href")!, terms, NavigationMode.Push, isUsers: true);
         asked(
             this,
             new WebContextMenuEventArgs(
@@ -49,14 +55,15 @@ public sealed partial class WebPage
                 () =>
                 {
                     CheckAccess();
-                    if (location is null || !IsLive(page))
+                    if (to is null || !IsLive(page))
                         return;
                     // Choosing it is an act of the user, as a middle click is.
                     _act = new UserAct();
                     Activate();
                     Handle(() =>
                     {
-                        FollowLink(page, link!, newWindow: true);
+                        if (terms.DownloadName is null || TakesSave(page))
+                            Leave(to, isUsers: true);
                         return true;
                     });
                 }
@@ -76,8 +83,8 @@ public sealed class WebContextMenuEventArgs : EventArgs
     public string? Link { get; }
 
     /// <summary>
-    /// Follows the link in another window, as a middle click does: <see cref="WebPage.NavigationRequested"/> is raised. It does
-    /// nothing when the page is gone by then.
+    /// Follows the link in another window, as a middle click does: <see cref="WebPage.NavigationRequested"/> is raised with where
+    /// <see cref="Link"/> leads, whatever a script has made of the link since. It does nothing when the page is gone by then.
     /// </summary>
     public void OpenLink() => _openLink();
 }
