@@ -45,7 +45,8 @@ public sealed partial class WebPage
     /// Goes to an address: of a web server, with <see cref="WebPageOptions.Network"/>, or of a local file. The page shown so
     /// far stays until the new one is loaded, and after an answer that is no page: one without content, or a file to save. A
     /// later load replaces this one, whose task is then cancelled. An address that differs from that of the web page shown in
-    /// nothing but its fragment scrolls there and loads nothing.
+    /// nothing but its fragment scrolls there and loads nothing. A page of the web is loaded once it is shown, while the rest of
+    /// its files arrive (<see cref="IsComplete"/>).
     /// </summary>
     /// <param name="navigation">Where, and with what: typed by the user, or <see cref="WebNavigationEventArgs.Navigation"/>.</param>
     /// <param name="cancellationToken">Cancels the load.</param>

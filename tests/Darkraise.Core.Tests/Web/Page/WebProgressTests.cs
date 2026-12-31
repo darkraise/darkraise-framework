@@ -31,6 +31,10 @@ public sealed class WebProgressTests
         network.LetGo("https://site.test/dir/a.css");
         page.Host.RunUntilIdle();
         Assert.True(load.Result.IsLoaded);
+        // The page is shown; it is done once its scripts have had their load event.
+        Assert.Equal(WebLoadStage.LoadingFiles, page.View.Progress.Stage);
+        page.View.Update();
+        page.Host.RunUntilIdle();
         Assert.Equal(WebLoadProgress.None, page.View.Progress);
         // At most once a frame: the last word comes when the next one is due.
         TimeSpan due = Assert.NotNull(page.View.NextWake);

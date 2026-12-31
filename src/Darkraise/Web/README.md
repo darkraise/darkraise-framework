@@ -13,7 +13,7 @@ that thread (`InvalidOperationException` elsewhere). `LoadAsync(path)` reads the
 (`IWebHost.RunBackground`) and continues through `IWebHost.Post`, so parsing, style and layout run on the owner thread
 whatever context the caller awaits on; `LoadHtml(html, baseDirectory)` parses markup at once. Either then reads the
 local sheets the document links and imports in the background, building the rules again until none is missing, and
-completes its task with a `WebLoadResult` (loaded, or why the page file was not: "The file does not exist."). A later
+completes its task, for a page of the web sooner (§A page appears early), with a `WebLoadResult` (loaded, or why the page file was not: "The file does not exist."). A later
 load cancels an earlier one; until it completes, the page shown so far stays. Markup is parsed with
 `HtmlParserOptions.BrowserLineBreaks`: a CR LF or a lone CR is a line feed, and the one after `<pre>` is dropped. Where scripts run, what a `noscript`
 holds is its text and no element of it is made. A byte order mark is not part of the page. `Update()` restyles, lays out and paints what changed and returns the new
@@ -156,6 +156,29 @@ that is not kept any more (`WebHistoryEntry.CanLoad`).
 `Progress` says how far a load is (`Waiting`, `Receiving` with the bytes, `LoadingFiles` with the files asked for and read), and
 `ProgressChanged` tells of it at most once in 16 ms, through a post or `NextWake`. `StopLoading()` ends it: before the document
 has arrived the page shown stays and the task is cancelled; after that the page is shown with the files it has.
+
+### A page appears early
+
+A page of the web is shown, and `LoadAsync` ends, once its document has arrived and the style sheets that its head names are read
+with their imports, or `WebLimits.SheetTimeout` (3 s) after the document, which `NextWake` asks for. A page of a local file, one
+without a network and an image that is the whole page are shown once, when all their files are there. The rest of an early page
+arrives in the page shown (`WebPage.Arrival.cs`): `Progress` goes on, `StopLoading()` ends it and keeps the page, and
+`IsComplete` with `Completed` tells when nothing is on its way and the `load` event was sent, which a host that captures the page
+waits for. A refresh counts from then. While another load is under way the page's own files go on, and `Progress` is the load's.
+
+- **Sheets** that come later restyle the page, each as it comes. One that a script put there, a preload or a sheet for another
+  medium holds up nothing.
+- **Scripts** (`WebPage.DocumentScripts.cs`) run in the turns of `Update`, those that are there already before the first frame: a
+  classic one once it is read, those before it have run and the sheets that the markup names before it are read with their
+  imports; `async` as soon as it is read; deferred ones and inline modules in order after the classic ones and once all sheets of
+  the markup are read; then `DOMContentLoaded`. A turn takes 8 ms, or as much more as the last layout took, 100 ms at most. The
+  element of a file hears `load` or `error`. A slow script holds only those behind it: timers, events and what the user does go
+  on. A text of 16 Ki characters or more is read into code as background work, two at a time (`ScriptCode`), with the time and
+  the memory of one task.
+- **Images** tell of themselves as they come, the first ones after the scripts of the first turn. On a page that is slow to lay
+  out several share a layout. What gets its size above the view does not move what the user reads (`WebPage.Anchor.cs`): the
+  first element that begins in the view keeps its place, when images and sheets arrive and not when a script changes the page.
+- What the user typed, scrolled, selected or focused stays, for the document stays the same.
 
 ## Images
 
@@ -359,6 +382,7 @@ ones, each followed by its microtask checkpoint, in one `Darkraise.Scripting` en
 yet. A script that a script makes with `createElement` runs once it is in the document with a text or a `src`: an inline
 one before the call that put it there returns, a local file once it is read, one after the other in the order they were
 put in (`async` is not told apart), with its `load` or `error` event. One that `innerHTML` writes never runs, as in Chrome.
+A page of the web runs its scripts while its files arrive (§A page appears early); what follows here holds for both.
 An inline `type=module` script runs after the document's other scripts, strict, in a scope of its own with `import.meta.url`
 and top-level `await`; one that imports or exports from another module is reported and gets an `error` event, and does not
 run. `nomodule` scripts are left out, as in Chrome.

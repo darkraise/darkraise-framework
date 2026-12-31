@@ -932,6 +932,12 @@ internal interface IScriptPage
 
     void RunReadScript();
 
+    // Whether a script of the document that appeared early may run now, or the document is done with them; and what does as
+    // much of that as there is time for until then. False when it did nothing.
+    bool HasDocumentTask { get; }
+
+    bool RunDocument(TimeSpan until);
+
     // Whether something the window's load event waits for is still being read.
     bool IsReading { get; }
 

@@ -308,7 +308,11 @@ public sealed partial class WebPage
         }
         ScrollBox(layout, null, to.X, to.Y, ScrollBehavior.Instant);
         bool isThere = Math.Abs(_scrollX - to.X) < 1 && Math.Abs(_scrollY - to.Y) < 1;
-        bool isRead = page.Scripting is not { Dom.HasLoaded: false } && !page.Images.IsReadingRequested && !page.IsReadingSheets;
+        bool isRead =
+            page.HasEnded
+            && page.Scripting is not { Dom.HasLoaded: false }
+            && !page.Images.IsReadingRequested
+            && !page.IsReadingSheets;
         _restoring = isThere || isRead ? null : to with { AtX = _scrollX, AtY = _scrollY };
     }
 

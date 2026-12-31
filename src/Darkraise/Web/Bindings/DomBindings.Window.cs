@@ -66,6 +66,7 @@ internal sealed partial class DomBindings
                 _events.Count > 0
                 || _linkTasks.Count > 0
                 || Page.HasReadScript
+                || Page.HasDocumentTask
                 || _awaitsLoad && !Page.IsReading
                 || Page.HasScrolled
                 // What the pointer hovers is laid out after the scripts ran.
@@ -378,6 +379,8 @@ internal sealed partial class DomBindings
             Page.RunLink(code, link);
             worked = true;
         }
+        if (Page.HasDocumentTask && IsRunnable && !(worked && Page.Now >= until))
+            worked |= Page.RunDocument(until);
         if (Page.HasReadScript && IsRunnable && !(worked && Page.Now >= until))
         {
             Page.RunReadScript();
@@ -386,7 +389,7 @@ internal sealed partial class DomBindings
         if (_awaitsLoad && _events.Count == 0 && IsRunnable && !Page.IsReading)
         {
             _awaitsLoad = false;
-            ReadyState = "complete";
+            SetReady("complete");
             Fire(null, EventInterface.Event, "load", bubbles: false, cancelable: false);
             _hasLoaded = true;
         }

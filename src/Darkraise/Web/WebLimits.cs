@@ -20,6 +20,7 @@ public sealed class WebLimits
 
     private int _maxBoxLayouts = LayoutLimits.MaxBoxLayouts;
     private TimeSpan _layoutTimeout = TimeSpan.FromSeconds(2);
+    private TimeSpan _sheetTimeout = TimeSpan.FromSeconds(3);
     private int _maxResourceBytes = 256 * 1024 * 1024;
     private long _maxImagePixels = 64 * 1024 * 1024;
     private long _imageMemoryBudget = 512L * 1024 * 1024;
@@ -69,6 +70,21 @@ public sealed class WebLimits
         {
             ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, TimeSpan.Zero);
             _layoutTimeout = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets how long a page of the web waits, from when its document has arrived, for the style sheets that its head names: it
+    /// is shown then without those that are missing, and restyled when they come. Defaults to 3 seconds.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">When set below zero.</exception>
+    public TimeSpan SheetTimeout
+    {
+        get => _sheetTimeout;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, TimeSpan.Zero);
+            _sheetTimeout = value;
         }
     }
 

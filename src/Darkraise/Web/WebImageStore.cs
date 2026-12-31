@@ -322,11 +322,16 @@ public sealed class WebImageStore
         }
     }
 
-    // Tells of the images the document came with, whose headers were read before its scripts ran.
+    // Tells of the images the document came with: at once of those whose headers were read before its scripts ran, and of the
+    // others when they are.
     internal void SettleNamed()
     {
         foreach (HtmlElement element in _named)
-            if (_requested.TryGetValue(element, out Request? request) && request.Entry.Status != Status.Reading)
+            if (!_requested.TryGetValue(element, out Request? request))
+                continue;
+            else if (request.Entry.Status == Status.Reading)
+                request.Entry.Waiting.Add(element);
+            else
                 Settle(element, request);
         _named.Clear();
     }

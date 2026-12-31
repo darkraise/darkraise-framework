@@ -15,8 +15,9 @@ namespace Darkraise.Web;
 /// A page: it loads a local HTML file or markup with its local style sheets, styles and lays it out, and gives the
 /// display list to paint. It belongs to the thread that created it (the owner thread): every member must be called
 /// there, and parsing, style and layout run there whatever context a caller awaits on; file reads run as the host's
-/// background work and come back through <see cref="IWebHost.Post"/>. Classic scripts run when the load completes, their
-/// event listeners when input is dispatched, and the timers and animation frames they leave in <see cref="Update"/>.
+/// background work and come back through <see cref="IWebHost.Post"/>. Classic scripts run when the load completes, and those
+/// of a page of the web, which is shown before its files are there (<see cref="IsComplete"/>), as they come; their event
+/// listeners when input is dispatched, and the timers and animation frames they leave in <see cref="Update"/>.
 /// While a script waits in the host's message box, input and a finished load wait too, and an update gives null.
 /// </summary>
 /// <example>
@@ -183,7 +184,7 @@ public sealed partial class WebPage : IDisposable
     {
         if (ReferenceEquals(_loading, load))
             _loading = null;
-        SetProgress(WebLoadProgress.None);
+        ProgressMoved();
         if (!load.IsDownload && IsPlace(result))
         {
             if (!load.GoesTo)
@@ -247,6 +248,15 @@ public sealed partial class WebPage : IDisposable
         if (IsBusy)
             return null;
         RunHeld();
+        ShowLate();
+        DisplayList? frame = MakeFrame();
+        if (!_disposed && _current is { HasEnded: false } page)
+            TryEnd(page);
+        return frame;
+    }
+
+    private DisplayList? MakeFrame()
+    {
         if (_progressDue <= _host.Now)
             TellProgress();
         TellHistory();
@@ -460,6 +470,8 @@ public sealed partial class WebPage : IDisposable
                 KeepFields(page);
             }
             _current = null;
+            if (!_disposed)
+                ProgressMoved();
             // A script that is running finds the page gone; what it still holds of it is closed once it ends.
             if (IsBusy)
                 _closing = page;
@@ -508,7 +520,7 @@ public sealed partial class WebPage : IDisposable
             BegunAt = _host.Now,
         };
         _loading = load;
-        SetProgress(new WebLoadProgress(WebLoadStage.Waiting, address, 0, null, 0, 0));
+        SetProgress(load, new WebLoadProgress(WebLoadStage.Waiting, address, 0, null, 0, 0));
         return load;
     }
 
@@ -536,7 +548,7 @@ public sealed partial class WebPage : IDisposable
         {
             load.Fail(new InvalidOperationException("The host ran a post off the owner thread."));
             _loading = null;
-            SetProgress(WebLoadProgress.None);
+            ProgressMoved();
             return false;
         }
         return true;
@@ -545,11 +557,15 @@ public sealed partial class WebPage : IDisposable
     private void Start(Load load, HtmlDocument document)
     {
         load.Document = load.Identity.Document = document;
+        load.IsEarly = AppearsEarly(load);
+        if (load.IsEarly)
+            load.ShowBy = _host.Now + _options.Limits.SheetTimeout;
         SetProgress(
-            _progress with
+            load,
+            load.Progress with
             {
                 Stage = WebLoadStage.LoadingFiles,
-                Address = load.Identity.IsWeb ? load.Identity.Address + load.Identity.Hash : _progress.Address,
+                Address = load.Identity.IsWeb ? load.Identity.Address + load.Identity.Hash : load.Progress.Address,
             }
         );
         SetReferrerPolicy(load);
@@ -573,7 +589,7 @@ public sealed partial class WebPage : IDisposable
                 if (!ReferenceEquals(_current, load))
                     return;
                 if (layout)
-                    _layoutDirty = true;
+                    ImagesMoved();
                 else
                     _paintDirty = true;
             },
@@ -581,14 +597,7 @@ public sealed partial class WebPage : IDisposable
         );
         Scan(load, _options.RunsScripts);
         LoadScripts(load);
-        load.Images.ReadHeaders(
-            document,
-            () =>
-            {
-                load.HeadersRead = true;
-                TryComplete(load);
-            }
-        );
+        load.Images.ReadHeaders(document, () => ImagesRead(load));
         LoadSheets(load);
     }
 
@@ -599,7 +608,8 @@ public sealed partial class WebPage : IDisposable
         && !load.Token.IsCancellationRequested
         && Environment.CurrentManagedThreadId == _ownerThread;
 
-    // A load completes once its sheets are read and its images' headers, and no script of the page before is running.
+    // The page of a load is shown once its sheets are read and, unless it appears early, its scripts and its images' headers,
+    // and no script of the page before is running.
     private void TryComplete(Load load)
     {
         void Now()
@@ -607,7 +617,12 @@ public sealed partial class WebPage : IDisposable
             if (ReferenceEquals(_loading, load))
                 Complete(load);
         }
-        if (load.SheetsRead && load.HeadersRead && load.ScriptsRead && !HoldLoad(Now))
+        if (
+            ReferenceEquals(_loading, load)
+            && load.SheetsRead
+            && (load.IsEarly || load is { HeadersRead: true, ScriptsRead: true })
+            && !HoldLoad(Now)
+        )
             Now();
     }
 
@@ -615,17 +630,19 @@ public sealed partial class WebPage : IDisposable
     // build misses nothing (imports nest at most CascadeRuleSet.MaxImportDepth deep).
     private void LoadSheets(Load load)
     {
+        load.HasNewSheets = false;
         _meter.Begin(_host.Now + _options.Limits.LayoutTimeout);
         load.Styles.ReloadSheets();
         _meter.End();
         ReadSheets(load);
-        if (load.IsReadingSheets)
+        if (load.IsEarly ? load.IsReadingHeadSheets : load.IsReadingSheets)
             return;
         load.SheetsRead = true;
         TryComplete(load);
     }
 
-    // Reads the sheets the rules were built without. The page shown keeps its rules until all of them are read.
+    // Reads the sheets the rules were built without. A page that waited for its files keeps its rules, once shown, until all
+    // of them are read; one that appears early takes each as it comes.
     private void ReadSheets(Load load)
     {
         foreach (SheetKey key in load.TakeMissing())
@@ -653,7 +670,9 @@ public sealed partial class WebPage : IDisposable
                     if (result is { Sheet: { } read, Policy: not ReferrerPolicy.Default })
                         identity.SheetPolicies[read.Location] = result.Policy;
                     load.Add(key, result);
-                    if (load.IsReadingSheets)
+                    if (load.IsEarly)
+                        SheetArrived(load);
+                    if (load.IsEarly || load.IsReadingSheets)
                         return;
                     if (IsLive(load))
                         load.Styles.SheetsRead();
@@ -674,8 +693,9 @@ public sealed partial class WebPage : IDisposable
             return;
         }
         _loading = null;
-        load.Files.Loaded();
-        SetProgress(WebLoadProgress.None);
+        if (!load.IsEarly)
+            load.Files.Loaded();
+        load.HasEnded = !load.IsEarly;
         CloseEditor();
         Load? before = _current;
         if (before is not null)
@@ -698,12 +718,17 @@ public sealed partial class WebPage : IDisposable
         else
             Locate(entry, load.Identity, null);
         _current = load;
+        ProgressMoved();
         Enter(load, before);
         _restoring = null;
+        _refresh = null;
         _layout = null;
         _frame = null;
         _layoutStopped = null;
         _stoppedUnpainted = _isPart = false;
+        _imagesDue = null;
+        _lastLayout = default;
+        _movesContent = false;
         _scrollX = _scrollY = 0;
         ResetInteraction(load);
         if (isBack)
@@ -711,7 +736,10 @@ public sealed partial class WebPage : IDisposable
         _layoutDirty = true;
         if (load.IsImage)
             NameImage(load);
-        SetRefresh(load);
+        if (load.IsEarly)
+            TakeSheets(load);
+        else
+            SetRefresh(load);
         bool isRestored = isBack && entry.RestoresScroll;
         if (isRestored)
         {
@@ -723,6 +751,9 @@ public sealed partial class WebPage : IDisposable
         if (!isThere && IsLive(load))
             ShowFirstFragment(load);
         load.Finish(load.Result);
+        if (load.HasEnded)
+            TellCompleted(load);
+        TryEnd(load);
         TellHistory();
     }
 
@@ -734,6 +765,8 @@ public sealed partial class WebPage : IDisposable
         foreach (HtmlElement element in root.DescendantElements().Prepend(root))
         {
             HtmlSourcePosition location = element.SourcePosition;
+            if (load.IsEarly)
+                load.Place(element);
             foreach (HtmlAttribute attribute in element.Attributes)
                 if (attribute.Name.StartsWith("on", StringComparison.OrdinalIgnoreCase) && attribute.Name.Length > 2)
                 {
@@ -917,7 +950,7 @@ public sealed partial class WebPage : IDisposable
     }
 
     // One load: its document and styles while its sheets arrive, then the page's current one.
-    private sealed class Load(CancellationTokenSource cancellation, CancellationToken callers)
+    private sealed partial class Load(CancellationTokenSource cancellation, CancellationToken callers)
     {
         private readonly CancellationTokenRegistration _callers = callers.UnsafeRegister(
             static source => ((CancellationTokenSource)source!).Cancel(),
@@ -934,7 +967,7 @@ public sealed partial class WebPage : IDisposable
 
         // The sheets not read yet: the ones to ask for, in order, and those with the ones being read.
         private readonly List<SheetKey> _missing = [];
-        private readonly HashSet<SheetKey> _unread = [];
+        private readonly Dictionary<SheetKey, SheetPlace> _unread = [];
         private long _sheetText;
         private bool _leavesSheetsOut;
         private int _releasedAt;
@@ -1025,10 +1058,11 @@ public sealed partial class WebPage : IDisposable
         internal List<Located> Items { get; } = [];
 
         // The style engine asks for a linked or an imported sheet while it builds its rules.
-        internal CssLoadedSheet? LoadSheet(string href, string? source) => Ask(new SheetKey(href, source, IsImported: true));
+        internal CssLoadedSheet? LoadSheet(string href, string? source) =>
+            Ask(new SheetKey(href, source, IsImported: true), IsEarly ? PlaceOfImport(href, source) : SheetPlace.None);
 
         internal CssLoadedSheet? LoadLink(HtmlElement link, string href, string? from) =>
-            Ask(new SheetKey(href, from, IsImported: false, Policy: ReferrerPolicies.OfElement(link)));
+            Ask(new SheetKey(href, from, IsImported: false, Policy: ReferrerPolicies.OfElement(link)), PlaceOf(link));
 
         // Whether the file a link preloads can be read, or null while that is not known.
         internal bool? IsReadable(HtmlElement link, string href, string? from, string kind)
@@ -1043,21 +1077,27 @@ public sealed partial class WebPage : IDisposable
                 _ => NetworkDestination.Fetch,
             };
             CssLoadedSheet? answer = Ask(
-                new SheetKey(href, from, IsImported: false, destination, ReferrerPolicies.OfElement(link))
+                new SheetKey(href, from, IsImported: false, destination, ReferrerPolicies.OfElement(link)),
+                SheetPlace.None
             );
             return ReferenceEquals(answer, CssLoadedSheet.Pending) ? null : answer is { HasText: true };
         }
 
-        private CssLoadedSheet? Ask(SheetKey key)
+        private CssLoadedSheet? Ask(SheetKey key, SheetPlace place)
         {
             string href = key.Href;
             if (Sheets.TryGetValue(key, out SheetResult? known))
             {
                 known.LastBuild = Styles.Builds;
+                if (IsEarly && known.Sheet is { } sheet)
+                    CanImport(sheet.Location, place);
                 return known.Sheet;
             }
-            if (_unread.Contains(key))
+            if (_unread.TryGetValue(key, out SheetPlace asked))
+            {
+                _unread[key] = asked.Before(place);
                 return CssLoadedSheet.Pending;
+            }
             if (IsFull(href))
                 Release();
             if (IsFull(href))
@@ -1078,14 +1118,15 @@ public sealed partial class WebPage : IDisposable
                 Sheets[key] = new SheetResult(null, resolved, null) { LastBuild = Styles.Builds };
                 return null;
             }
-            _unread.Add(key);
+            _unread.Add(key, place);
             _missing.Add(key);
             return CssLoadedSheet.Pending;
         }
 
         internal void Add(SheetKey key, SheetResult result)
         {
-            _unread.Remove(key);
+            if (_unread.Remove(key, out SheetPlace place) && IsEarly && result.Sheet is { } sheet)
+                CanImport(sheet.Location, place);
             result.LastBuild = Styles.Builds;
             Sheets[key] = result;
             _sheetText += result.Sheet?.Text.Length ?? 0;

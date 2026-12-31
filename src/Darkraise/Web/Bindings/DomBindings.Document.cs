@@ -9,7 +9,14 @@ namespace Darkraise.Web.Bindings;
 internal sealed partial class DomBindings
 {
     // "loading" while the classic scripts run, "interactive" while the deferred ones do, then "complete".
-    public string ReadyState { get; set; } = "loading";
+    public string ReadyState { get; private set; } = "loading";
+
+    public void SetReady(string state)
+    {
+        ReadyState = state;
+        if (IsRunnable)
+            Fire(Document, EventInterface.Event, "readystatechange", bubbles: false, cancelable: false);
+    }
 
     // The script element whose script runs, or null.
     public HtmlElement? CurrentScript { get; set; }

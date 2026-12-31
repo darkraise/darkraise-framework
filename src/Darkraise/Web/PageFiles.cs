@@ -24,6 +24,9 @@ internal sealed class PageFiles(
     private const int MaxKept = 4096;
     private const int KeptBytes = 512;
 
+    // Of a page that is shown and names files without end while it loads.
+    private const int MaxCounted = 16_384;
+
     // Of the files that nobody waits for, and of all with those whose pixels are to be read yet.
     private readonly long _maxKeptBytes = options.Limits.ImageMemoryBudget / 4;
     private readonly long _maxHeldBytes = options.Limits.ImageMemoryBudget;
@@ -98,7 +101,11 @@ internal sealed class PageFiles(
         bool isLast = false
     )
     {
-        bool isCounted = _isLoading && file.Kind != WebReferenceKind.Data && destination != NetworkDestination.Document;
+        bool isCounted =
+            _isLoading
+            && file.Kind != WebReferenceKind.Data
+            && destination != NetworkDestination.Document
+            && (_named.Count < MaxCounted || _named.Contains(file.Location));
         if (isCounted && _named.Add(file.Location))
             counted(_named.Count, _settled.Count);
         if (_isStopped)
@@ -131,7 +138,7 @@ internal sealed class PageFiles(
             Keep(new Kept(address, file, IsImage: true) { IsNeeded = true });
     }
 
-    /// <summary>The page has loaded: a file that is no image, or that failed, is asked for again when it is named again.</summary>
+    /// <summary>The page has all its files: a file that is no image, or that failed, is asked for again when it is named again.</summary>
     public void Loaded()
     {
         _isLoading = _isStopped = false;

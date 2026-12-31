@@ -5,7 +5,6 @@ public sealed partial class WebPage
 {
     private static readonly TimeSpan ProgressInterval = TimeSpan.FromMilliseconds(16);
 
-    private WebLoadProgress _progress = WebLoadProgress.None;
     private WebLoadProgress _progressTold = WebLoadProgress.None;
     private TimeSpan? _progressToldAt;
     private bool _progressPosted;
@@ -19,7 +18,14 @@ public sealed partial class WebPage
     /// </summary>
     public event EventHandler? ProgressChanged;
 
-    /// <summary>Gets how far the load under way is; <see cref="WebLoadProgress.None"/> while nothing loads.</summary>
+    // Of the load under way, or else of the page shown while its files arrive.
+    private WebLoadProgress Shown =>
+        (_loading ?? (_current is { HasEnded: false } page ? page : null))?.Progress ?? WebLoadProgress.None;
+
+    /// <summary>
+    /// Gets how far the load under way is, or the page shown while its files still arrive;
+    /// <see cref="WebLoadProgress.None"/> while nothing loads.
+    /// </summary>
     /// <exception cref="InvalidOperationException">Read off the owner thread.</exception>
     /// <exception cref="ObjectDisposedException">The page was disposed.</exception>
     public WebLoadProgress Progress
@@ -27,25 +33,35 @@ public sealed partial class WebPage
         get
         {
             CheckAccess();
-            return _progress;
+            return Shown;
         }
     }
 
     /// <summary>
     /// Ends the loading, as a browser's Stop button does. Until the document has arrived the page shown stays, and the
     /// load's task is cancelled. After that the new page is shown with the files it has by then; what else it was reading
-    /// fails. A refresh that waits is dropped. Without a load it ends what the scripts of the page shown have asked for.
+    /// fails, as it does for a page that is shown and still reads its files. A refresh that waits is dropped. Without a load it
+    /// ends what the scripts of the page shown have asked for.
     /// </summary>
     /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
     /// <exception cref="ObjectDisposedException">The page was disposed.</exception>
     public void StopLoading()
     {
         CheckAccess();
+        bool isLoading = _loading is not null;
         if (_loading is { Document: null })
             CancelLoading();
-        else
-            (_loading ?? _current)?.Files.Stop();
+        else if (_loading is { } arrived)
+            Stop(arrived);
+        if (_current is { } page && (!isLoading || !page.HasEnded))
+            Stop(page);
         _refresh = null;
+
+        static void Stop(Load load)
+        {
+            load.IsStopped = true;
+            load.Files.Stop();
+        }
     }
 
     private void CancelLoading()
@@ -54,13 +70,19 @@ public sealed partial class WebPage
             return;
         _loading = null;
         load.Cancel();
-        SetProgress(WebLoadProgress.None);
+        ProgressMoved();
     }
 
-    private void SetProgress(WebLoadProgress progress)
+    private void SetProgress(Load load, WebLoadProgress progress)
     {
-        _progress = progress;
-        if (ProgressChanged is null || _progressPosted || _progressDue is not null || progress == _progressTold)
+        load.Progress = progress;
+        ProgressMoved();
+    }
+
+    // Another load, or another state of the one that is shown.
+    private void ProgressMoved()
+    {
+        if (ProgressChanged is null || _progressPosted || _progressDue is not null || Shown == _progressTold)
             return;
         _progressPosted = true;
         _host.Post(() =>
@@ -72,7 +94,7 @@ public sealed partial class WebPage
 
     private void TellProgress()
     {
-        if (_disposed || _progress == _progressTold)
+        if (_disposed || Shown is var progress && progress == _progressTold)
         {
             _progressDue = null;
             return;
@@ -84,24 +106,15 @@ public sealed partial class WebPage
             return;
         }
         _progressDue = null;
-        (_progressTold, _progressToldAt) = (_progress, now);
+        (_progressTold, _progressToldAt) = (progress, now);
         ProgressChanged?.Invoke(this, EventArgs.Empty);
     }
 
     // The files a load asked for so far, and those of them that are read or failed.
     private void FilesCounted(Load load, int asked, int read)
     {
-        if (ReferenceEquals(_loading, load) && load.Document is not null)
-            SetProgress(
-                new WebLoadProgress(
-                    WebLoadStage.LoadingFiles,
-                    _progress.Address,
-                    _progress.BytesReceived,
-                    _progress.BytesExpected,
-                    read,
-                    asked
-                )
-            );
+        if (load is { Document: not null, HasEnded: false })
+            SetProgress(load, load.Progress with { FilesRead = read, FilesAsked = asked });
     }
 
     // Tells of a document that arrives on whatever thread reads it: one post at a time takes the last count there is.
@@ -136,6 +149,7 @@ public sealed partial class WebPage
             Interlocked.Exchange(ref _isPosted, 0);
             if (_answer is { } answer && ReferenceEquals(page._loading, load) && load.Document is null)
                 page.SetProgress(
+                    load,
                     new WebLoadProgress(
                         WebLoadStage.Receiving,
                         answer.Address,
