@@ -1,3 +1,5 @@
+using Darkraise.Inference.Cpu;
+
 namespace Darkraise.Inference.Compute;
 
 /// <summary>What a model puts into a device's memory.</summary>
@@ -13,6 +15,16 @@ internal readonly record struct BackendChoice(IComputeBackend Backend, bool Quan
 /// <summary>Chooses what a model runs on, before anything of it is loaded.</summary>
 internal static class BackendSelector
 {
+    /// <summary>Opens what <see cref="ModelLoadOptions.Device"/> asks for.</summary>
+    /// <inheritdoc cref="Select"/>
+    internal static BackendChoice Open(ModelLoadOptions options, Func<bool, ModelMemory> memory) =>
+        Select(
+            options,
+            memory,
+            reason => new CpuBackend(options.Threads, fallbackReason: reason),
+            () => OperationResult.Fail<IComputeBackend>("The engine cannot use graphics cards yet.")
+        );
+
     /// <summary>Makes the choice that <see cref="ModelLoadOptions.Device"/> asks for.</summary>
     /// <param name="options">The caller's options.</param>
     /// <param name="memory">What the model needs, with its weights as 8-bit rows or as they are.</param>

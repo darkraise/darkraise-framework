@@ -46,7 +46,7 @@ internal sealed class FakePlan(ComputeGraph graph) : IComputePlan
 
     public void Run(ReadOnlySpan<AxisCount> rows, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-    public ReadOnlySpan<float> Read(GraphValue output) => throw new NotSupportedException();
+    public Span<float> Read(GraphValue output) => throw new NotSupportedException();
 
     public void Dispose() { }
 }

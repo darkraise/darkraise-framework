@@ -81,6 +81,16 @@ internal interface IComputeBackend : IDisposable
         IReadOnlyDictionary<string, IComputeWeight> weights,
         IReadOnlyDictionary<string, IComputeState> states
     );
+
+    /// <summary>
+    /// Runs work of the host in chunks, such as the choice of the next tokens, on the threads that the backend has while no plan
+    /// runs. Without any the caller does it alone. The first exception is thrown here again.
+    /// </summary>
+    void RunOnHost(int chunks, Action<int> body)
+    {
+        for (int i = 0; i < chunks; i++)
+            body(i);
+    }
 }
 
 /// <summary>A graph that is ready to run on its backend.</summary>
@@ -103,6 +113,6 @@ internal interface IComputePlan : IDisposable
     /// <exception cref="ComputeDeviceException">The device was lost or ran out of memory; the backend cannot be used again.</exception>
     void Run(ReadOnlySpan<AxisCount> rows, CancellationToken cancellationToken);
 
-    /// <summary>The rows of an output of the last run; valid until the next one.</summary>
-    ReadOnlySpan<float> Read(GraphValue output);
+    /// <summary>The rows of an output of the last run; valid until the next one. The host may change them.</summary>
+    Span<float> Read(GraphValue output);
 }

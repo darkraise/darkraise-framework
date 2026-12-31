@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Darkraise.Inference.Compute;
 
 namespace Darkraise.Inference.Cpu;
@@ -127,6 +128,15 @@ internal sealed unsafe class CpuBackend : IComputeBackend
         }
     }
 
+    public void RunOnHost(int chunks, Action<int> body)
+    {
+        lock (Gate)
+        {
+            ObjectDisposedException.ThrowIf(_isDisposed, this);
+            _team.Run(chunks, _team.Threads, &RunChunk, Unsafe.AsPointer(ref body));
+        }
+    }
+
     public void Dispose()
     {
         lock (Gate)
@@ -188,6 +198,8 @@ internal sealed unsafe class CpuBackend : IComputeBackend
         if (rows <= 0 || columns <= 0)
             throw new ArgumentException($"'{name}' has the size {rows} x {columns}.");
     }
+
+    private static void RunChunk(void* body, int chunk, int thread) => Unsafe.AsRef<Action<int>>(body)(chunk);
 
     private static bool IsInside(int first, int count, int rows) => first >= 0 && first <= rows - count;
 

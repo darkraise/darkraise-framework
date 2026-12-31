@@ -97,14 +97,14 @@ internal sealed unsafe class CpuPlan : IComputePlan
         }
     }
 
-    public ReadOnlySpan<float> Read(GraphValue output)
+    public Span<float> Read(GraphValue output)
     {
         ObjectDisposedException.ThrowIf(_isDisposed, this);
         if (!_graph.Outputs.Contains(output))
             throw new ArgumentException($"{output} is not an output of this graph.", nameof(output));
         if (_backend.LastRun != this)
             throw new InvalidOperationException("The results are gone: this plan was not the last one to run to its end.");
-        return new ReadOnlySpan<float>(At(_places[output.Index]), Count(output) * output.Columns);
+        return new Span<float>(At(_places[output.Index]), Count(output) * output.Columns);
     }
 
     public void Dispose()
