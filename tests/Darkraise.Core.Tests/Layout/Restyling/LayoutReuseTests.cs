@@ -10,7 +10,7 @@ namespace Darkraise.Tests.Layout.Restyling;
 
 // A layout that takes over what a change left alone is the one that a layout of the whole document makes.
 [Trait("Category", "Webview")]
-public sealed class LayoutReuseTests
+public sealed partial class LayoutReuseTests
 {
     private sealed class Page : IDisposable
     {
@@ -376,8 +376,13 @@ public sealed class LayoutReuseTests
     private static string Change(Page page, Random random)
     {
         HtmlElement body = page.Document.Body!;
-        HtmlElement[] all = [.. body.DescendantElements()];
+        HtmlElement[] all =
+        [
+            .. FlatTree.ComposedDescendants(body).Skip(1).OfType<HtmlElement>().Where(e => e.LocalName != "style"),
+        ];
         HtmlElement one = all.Length == 0 ? body : Pick(random, all);
+        if (page.Document.HasShadowTrees && random.Next(3) == 0)
+            return ChangeTree(page, one, random);
         switch (random.Next(12))
         {
             case 0 or 1:
@@ -403,7 +408,7 @@ public sealed class LayoutReuseTests
                 return $"{one.LocalName} goes";
             case 7:
                 HtmlElement to = Pick(random, all.Length == 0 ? [body] : all);
-                if (one == body || one == to || to.Ancestors().Contains(one))
+                if (one == body || one == to || IsIn(to, one))
                     return "";
                 one.ParentNode!.RemoveChild(one);
                 if (random.Next(2) == 0 && one.FirstChild is HtmlTextNode text)
@@ -460,7 +465,12 @@ public sealed class LayoutReuseTests
     }
 
     [Fact]
-    public void A_layout_over_the_boxes_of_the_last_one_equals_one_of_the_document()
+    public void A_layout_over_the_boxes_of_the_last_one_equals_one_of_the_document() => Compare(hasTrees: false);
+
+    [Fact]
+    public void It_does_with_shadow_trees_and_what_their_slots_show() => Compare(hasTrees: true);
+
+    private static void Compare(bool hasTrees)
     {
         int seeds = int.TryParse(Environment.GetEnvironmentVariable("DARKRAISE_LAYOUT_SEEDS"), out int asked) ? asked : 60;
         int first = int.TryParse(Environment.GetEnvironmentVariable("DARKRAISE_LAYOUT_FIRST"), out int from) ? from : 0;
@@ -474,11 +484,15 @@ public sealed class LayoutReuseTests
             using var page = new Page($"{(seed % 4 == 3 ? "" : "<!DOCTYPE html>")}<style>{sheet}</style><body>");
             for (int i = random.Next(3, 9); i > 0; i--)
                 page.Document.Body!.AppendChild(Make(page.Document, random, 0));
+            if (hasTrees)
+                foreach (HtmlElement host in page.Document.Body!.DescendantElements().ToList())
+                    if (HtmlShadowRoot.CanHost(host) && random.Next(3) == 0)
+                        Attach(page, host, random);
             page.Again();
             var log = new List<string>();
             for (int step = 0; step < 12; step++)
             {
-                string before = page.Document.Body!.OuterHtml;
+                string before = Written(page.Document.Body!);
                 for (int i = random.Next(1, 3); i > 0; i--)
                     log.Add(Change(page, random));
                 DocumentLayout layout = page.Again();
@@ -497,7 +511,7 @@ public sealed class LayoutReuseTests
                                         + "\n"
                                         + before
                                         + "\n"
-                                        + page.Document.Body!.OuterHtml
+                                        + Written(page.Document.Body!)
                                     : ""
                             )
                     );

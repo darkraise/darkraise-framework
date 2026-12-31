@@ -190,8 +190,8 @@ public sealed partial class StyleEngine
 
     private void FollowOutside(CascadeRuleSet rules)
     {
-        foreach ((SimpleSelector[] compound, HasList? has) in rules.Features.Outside)
-            (has is null && SelectorFeatures.IsNear(compound) ? _nearOutside : _farOutside).AddOutside(compound, has);
+        foreach ((SimpleSelector[] compound, HasList? has, bool isWide) in rules.Features.Outside)
+            (isWide ? _farOutside : _nearOutside).AddOutside(compound, has);
     }
 
     // Whether the sheets of another tree may ask about an element by itself.
@@ -299,6 +299,9 @@ public sealed partial class StyleEngine
                 ? element.GetAttributeValue("type") is not { Length: > 0 } type || IsCss(type)
                 : _links.TryGetValue(element, out LinkState? link) && link is { Preloads: false, Sheet: not null }
         );
+
+    // The sheets of elements that a script was given.
+    internal IReadOnlyCollection<ScriptedSheet> ScriptedSheets => _scripted.Values;
 
     // The sheet a script has of an element, if one asked for it.
     internal ScriptedSheet? KnownSheetOf(HtmlElement element) => _scripted.GetValueOrDefault(element);
@@ -555,15 +558,39 @@ public sealed partial class StyleEngine
     // Lets go of the styles of nodes that no slot shows: the children of a host, or a slot's own content beside what it was given.
     private void ForgetHidden(HtmlElement element, Dictionary<HtmlElement, ElementStyle> styles)
     {
+        var hidden = new Stack<HtmlNode>();
+        (HtmlElement? Slot, bool IsShown) last = default;
         for (HtmlElement? child = element.FirstElementChild; child is not null; child = child.NextElementSibling)
-            if (styles.ContainsKey(child) && FlatTree.Parent(child) is null)
-                foreach (HtmlNode node in FlatTree.ComposedDescendants(child))
-                    if (node is HtmlElement hidden)
-                    {
-                        Context.Meter?.Step(1);
-                        _motion?.Cancel(hidden);
-                        styles.Remove(hidden);
-                        ForgetContainer(hidden);
-                    }
+            if (_styles.ContainsKey(child) && !IsShownIn(child))
+                hidden.Push(child);
+        while (hidden.TryPop(out HtmlNode? top))
+            foreach (HtmlNode node in FlatTree.ComposedDescendants(top))
+            {
+                if (node is not HtmlElement gone)
+                    continue;
+                Context.Meter?.Step(1);
+                _motion?.Cancel(gone);
+                styles.Remove(gone);
+                ForgetContainer(gone);
+                // A slot that is not shown shows nothing of the host either.
+                if (HtmlShadowRoot.IsSlot(gone) && TreeOf(gone) is { } root)
+                    foreach (HtmlNode shown in root.AssignedTo(gone))
+                        hidden.Push(shown);
+            }
+
+        // The slot of a child may itself stand in one that shows others.
+        bool IsShownIn(HtmlElement child)
+        {
+            if (FlatTree.Parent(child) is not { } slot)
+                return false;
+            if (slot != last.Slot)
+            {
+                HtmlElement? at = slot;
+                for (; at is not null && at != element; at = FlatTree.Parent(at))
+                    Context.Meter?.Step(1);
+                last = (slot, at is not null);
+            }
+            return last.IsShown;
+        }
     }
 }

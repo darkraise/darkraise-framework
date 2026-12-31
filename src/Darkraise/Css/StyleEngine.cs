@@ -730,7 +730,11 @@ public sealed partial class StyleEngine : IDisposable
         }
         if (_formsChanged)
             MarkForms();
-        TouchSlots();
+        if (HasShadowTrees)
+        {
+            TouchSlots();
+            FollowStates();
+        }
         if (_allDirty || HasChanges || _moved.Count > 0)
             Restyle();
         Versions = Versions.After(_pending);
@@ -1864,9 +1868,6 @@ public sealed partial class StyleEngine : IDisposable
     {
         if (!IsConnected(host))
             return;
-        foreach (HtmlNode child in host.Descendants())
-            if (child is HtmlElement element)
-                Forget(element);
         Raise(StyleImpact.Layout);
         Touch(host);
         MarkDirty(host);
@@ -2035,7 +2036,7 @@ public sealed partial class StyleEngine : IDisposable
         else
             MarkText(parent);
         Raise(StyleImpact.Layout);
-        Touch(parent.ShadowRoot is { } root ? root.SlotOf(node) : parent);
+        Touch(parent.ShadowRoot?.SlotOf(node) ?? parent);
     }
 
     private static bool TouchesSheets(HtmlNode parent, HtmlNode child) =>

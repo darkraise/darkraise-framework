@@ -87,6 +87,37 @@ public sealed partial class StyleEngine
                 Ask(list, element);
     }
 
+    // The elements that were hovered, active or around the focus at the last update.
+    private readonly HashSet<HtmlElement>[] _inState =
+    [
+        [],
+        [],
+        [],
+    ];
+
+    // Slots that show others put what is hovered elsewhere, without another element being it.
+    private void FollowStates()
+    {
+        Follow(0, Context.Hovered, PointerStates.Hover);
+        Follow(1, Context.Active, PointerStates.Active);
+        Follow(2, Context.Focused, PointerStates.FocusWithin);
+
+        void Follow(int index, HtmlElement? element, PointerStates state)
+        {
+            var now = new HashSet<HtmlElement>(ReferenceEqualityComparer.Instance);
+            for (HtmlElement? at = element; at is not null; at = Around(at))
+                now.Add(at);
+            HashSet<HtmlElement> before = _inState[index];
+            _inState[index] = now;
+            foreach (HtmlElement gone in before)
+                if (!now.Contains(gone))
+                    MarkIfRead(gone, state);
+            foreach (HtmlElement come in now)
+                if (!before.Contains(come))
+                    MarkIfRead(come, state);
+        }
+    }
+
     // Where the siblings of an element are, itself among them.
     private static HtmlNode GroupOf(HtmlNode node) => node.ParentNode is HtmlElement or HtmlShadowRoot ? node.ParentNode : node;
 
@@ -450,12 +481,12 @@ public sealed partial class StyleEngine
     }
 
     // An element's box, or one in it, is not what it was. What is around an element that is known already is known as well: one
-    // that was put elsewhere since touched its new parent.
+    // that was put elsewhere since touched its new parent. What no slot shows can still be read: an option takes all its text.
     internal void Touch(HtmlElement? element)
     {
         if (_touched is null)
             return;
-        for (; element is not null && _touched.Add(element); element = Around(element))
+        for (; element is not null && _touched.Add(element); element = Around(element) ?? element.ParentElement)
             Context.Meter?.Step(1);
     }
 
@@ -533,16 +564,25 @@ public sealed partial class StyleEngine
         return true;
     }
 
-    private bool SameCustom(ComputedStyle before, ComputedStyle after)
+    // What the children have of them is another once the property is registered otherwise.
+    private bool SameCustom(ComputedStyle before, ComputedStyle after) =>
+        SameCustom(before.CustomProperties, after.CustomProperties)
+        && (
+            ReferenceEquals(before.PassedCustomProperties, before.CustomProperties)
+                && ReferenceEquals(after.PassedCustomProperties, after.CustomProperties)
+            || SameCustom(before.PassedCustomProperties, after.PassedCustomProperties)
+        );
+
+    private bool SameCustom(IReadOnlyDictionary<string, CustomValue> before, IReadOnlyDictionary<string, CustomValue> after)
     {
-        if (ReferenceEquals(before.CustomProperties, after.CustomProperties))
+        if (ReferenceEquals(before, after))
             return true;
-        if (before.CustomProperties.Count != after.CustomProperties.Count)
+        if (before.Count != after.Count)
             return false;
-        Context.Meter?.Step(before.CustomProperties.Count);
-        foreach ((string name, CustomValue value) in before.CustomProperties)
+        Context.Meter?.Step(before.Count);
+        foreach ((string name, CustomValue value) in before)
             if (
-                !after.CustomProperties.TryGetValue(name, out CustomValue? now)
+                !after.TryGetValue(name, out CustomValue? now)
                 || value.Length != now.Length
                 || !SameTokens(value.Values, now.Values)
             )

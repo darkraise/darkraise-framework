@@ -8,7 +8,7 @@ namespace Darkraise.Tests.Css.Cascade;
 
 // After any change an engine that restyles what the change can reach has the styles of one that styles all of the document.
 [Trait("Category", "Webview")]
-public sealed class StyleChangeTests
+public sealed partial class StyleChangeTests
 {
     private static readonly string[] Names = ["a", "b", "c", "d"];
     private static readonly string[] Types =
@@ -265,8 +265,9 @@ public sealed class StyleChangeTests
 
     private static List<string> Snapshot(HtmlDocument document, StyleEngine engine) =>
         [
-            .. document
-                .DescendantElements()
+            .. FlatTree
+                .ComposedDescendants(document)
+                .OfType<HtmlElement>()
                 .SelectMany(
                     (element, i) =>
                     {
@@ -315,10 +316,12 @@ public sealed class StyleChangeTests
     [Fact]
     public void A_restyle_of_what_a_change_reaches_equals_one_of_the_document()
     {
-        int seeds = int.TryParse(Environment.GetEnvironmentVariable("DARKRAISE_STYLE_SEEDS"), out int asked) ? asked : 150;
-        for (int seed = 0; seed < seeds; seed++)
+        for (int seed = 0; seed < Seeds; seed++)
             Assert.Null(Compare(seed));
     }
+
+    private static int Seeds =>
+        int.TryParse(Environment.GetEnvironmentVariable("DARKRAISE_STYLE_SEEDS"), out int asked) ? asked : 150;
 
     // Where the columns of a box break is where its content lies.
     [Theory]

@@ -926,14 +926,15 @@ internal sealed partial class DomBindings
     private void TraceSheets(HeapTracer tracer)
     {
         tracer.Visit(_documentSheets);
-        TraceAdopted(tracer, Page.Styles.Adopted);
+        TraceWrappers(tracer, Page.Styles.Adopted);
+        TraceWrappers(tracer, Page.Styles.ScriptedSheets);
         foreach (HtmlNode tree in _adopting)
             TraceTree(tracer, tree);
     }
 
-    internal void TraceAdopted(HeapTracer tracer, IReadOnlyList<ScriptedSheet> adopted)
+    internal void TraceWrappers(HeapTracer tracer, IEnumerable<ScriptedSheet> sheets)
     {
-        foreach (ScriptedSheet sheet in adopted)
+        foreach (ScriptedSheet sheet in sheets)
             if (_sheets.TryGetValue(sheet, out DomStyleSheet? wrapper))
                 tracer.Visit(wrapper);
     }

@@ -79,8 +79,15 @@ public sealed class HeldMemoryTests
         using NetworkPage page = Open(new ScriptLimits { TaskTimeout = TimeSpan.FromMinutes(1) });
         page.Run(
             """
+            customElements.define('x-own', class extends HTMLElement { static formAssociated = true; inside = this.attachInternals(); });
+            document.head.innerHTML = '<style>@media all { p { left: 0 } }</style>';
             var roots = { video: document.createElement('video'), form: document.createElement('form'),
-                input: document.createElement('input'), canvas: document.createElement('canvas'), window };
+                input: document.createElement('input'), canvas: document.createElement('canvas'),
+                own: document.createElement('x-own'), host: document.body.appendChild(document.createElement('div')),
+                made: new CSSStyleSheet(), window };
+            roots.host.attachShadow({ mode: 'open' }).innerHTML = '<style>p { top: 0 }</style><slot part=a></slot>';
+            roots.made.insertRule('p { color: red }');
+            roots.host.shadowRoot.adoptedStyleSheets = [roots.made];
             var found = [], known = new Set([window, roots]);
             (function walk(from, path, depth) {
                 for (let owner = from; owner; owner = Object.getPrototypeOf(owner))

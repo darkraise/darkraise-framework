@@ -75,8 +75,8 @@ internal sealed class SelectorFeatures
     internal HashSet<HasList> HasOfStates { get; } = new(ReferenceEqualityComparer.Instance);
 
     // What the selectors ask of elements outside of their tree, a compound each: of its host and what is around that, of what its
-    // slots show and of parts. Those outside have features of their own (AddOutside).
-    internal HashSet<(SimpleSelector[] Compound, HasList? Has)> Outside { get; } = [];
+    // slots show and of parts, or where it is wide of any element there. Those outside have features of their own (AddOutside).
+    internal HashSet<(SimpleSelector[] Compound, HasList? Has, bool IsWide)> Outside { get; } = [];
 
     internal bool HasLists => _has.Count > 0;
 
@@ -90,7 +90,7 @@ internal sealed class SelectorFeatures
     }
 
     // Whether a compound asks nothing of what is around the host, the slotted element or the part itself.
-    internal static bool IsNear(SimpleSelector[] compound) => Array.TrueForAll(compound, IsNear);
+    private static bool IsNear(SimpleSelector[] compound) => Array.TrueForAll(compound, IsNear);
 
     private static bool IsNear(SimpleSelector simple) =>
         simple switch
@@ -173,8 +173,7 @@ internal sealed class SelectorFeatures
                 continue;
             if (i > 0 && selector.Combinators[i - 1] >= Combinator.Slotted)
             {
-                if (compound.Length > 0)
-                    Outside.Add((compound, has));
+                AddOut(compound, has, isContext: false);
                 continue;
             }
             bool followsSibling = i > 0 && IsSibling(selector.Combinators[i - 1]);
@@ -260,11 +259,11 @@ internal sealed class SelectorFeatures
                 // The nearest attribute may be outside of the tree.
                 case LanguageSelector:
                     AddState("lang", has);
-                    Outside.Add(([simple], has));
+                    AddOut([simple], has, isContext: false);
                     break;
                 case DirectionSelector:
                     AddState("dir", has);
-                    Outside.Add(([simple], has));
+                    AddOut([simple], has, isContext: false);
                     break;
                 case StateSelector:
                     if (has is not null)
@@ -272,7 +271,7 @@ internal sealed class SelectorFeatures
                     break;
                 case HostSelector host:
                     foreach (ComplexSelector asked in host.Argument ?? [])
-                        Outside.Add((asked.Compounds[^1], has));
+                        AddOut(asked.Compounds[^1], has, host.IsContext);
                     break;
                 // One this does not know may ask for anything.
                 default:
@@ -296,6 +295,12 @@ internal sealed class SelectorFeatures
                 OfEmpty.Add(filter, reach);
         }
         AddStates(states, filter, reach, has);
+    }
+
+    private void AddOut(SimpleSelector[] compound, HasList? has, bool isContext)
+    {
+        if (compound.Length > 0)
+            Outside.Add((compound, has, isContext || has is not null || !IsNear(compound)));
     }
 
     private void WalkList(ComplexSelector[] selectors, Reach reach, HasList? has, SimpleSelector[]? holder)

@@ -907,7 +907,7 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
         tracer.Visit(Sheets);
         tracer.Visit(AdoptedSheets);
         if (Node is HtmlShadowRoot { Adopted: IReadOnlyList<ScriptedSheet> adopted })
-            Dom.TraceAdopted(tracer, adopted);
+            Dom.TraceWrappers(tracer, adopted);
         tracer.VisitReference(Is);
         tracer.Visit(Internals);
         tracer.Visit(FormValue);

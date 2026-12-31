@@ -352,10 +352,11 @@ document in eight of every kind and one in twenty-five without tables:
 ## Layouts after a change
 
 `DocumentLayout.Run` with `last` and `keeps` lays a page out over the boxes of its last layout. It gives what a layout of the whole
-document gives, which `LayoutReuseTests` checks over random pages and changes (`DARKRAISE_LAYOUT_SEEDS` asks for more of them).
+document gives, which `LayoutReuseTests` checks over random pages and changes, with shadow trees and without (`DARKRAISE_LAYOUT_SEEDS` asks for
+more of them).
 
 - The style engine notes each element that got another style object, content or attribute that layout reads, and those around it
-  (`StyleEngine.Touch`). `BoxTreeBuilder` takes over the box of any other element with all that is in it, where its place asks for
+  in the flat tree (`StyleEngine.Touch`). `BoxTreeBuilder` takes over the box of any other element with all that is in it, where its place asks for
   the same: the same decorations, no greater depth, the same counters in scope where it asks for one or changes it, the same
   number to follow in the list around where an item in it takes one, and no quote or issue. The next box then finds the counters as
   this one left them.

@@ -232,6 +232,10 @@ string size = style.GetPropertyValue("font-size");
   hints at those of the cells or links inside it (`LegacyHints`) all that is in it. What no selector can tell apart restyles nothing: an id, a class or another
   attribute none names, and `:hover`, `:active`, a focus state or `:target` on an element whose type, id, classes and
   attributes no selector with that state fits.
+- With shadow trees a change is asked for by the selectors of its own tree and the user agent's, and by what those of any tree ask
+  of a host, of what slots show and of parts (`SelectorFeatures.Outside`), which restyle what is inside the element, or around it
+  for `:host-context()` and the like. A slot that shows others styles those again, and what is assigned to a slot that is not shown
+  itself keeps no style. The random comparison has shadow trees too (`StyleChangeTests.Trees`).
 - A restyle compares each element's new style with its old one, the styles of its pseudo-elements too, and counts in
   `Versions` what the difference asks for: a new layout, the scrollable areas measured again (a transform that moves), or
   painting alone (colours, backgrounds, shadows, outlines, `opacity`, `visibility`, `z-index`, masks, blend modes, decorations). A property

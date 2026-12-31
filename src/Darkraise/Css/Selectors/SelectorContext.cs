@@ -81,6 +81,9 @@ internal sealed class SelectorContext
 
     internal HtmlElement? PreviousOf(HtmlElement element)
     {
+        // Its shadow tree knows a host without what is around it, as ParentOf does.
+        if (element == ShadowHost)
+            return null;
         if (Meter is not { } meter)
             return element.PreviousElementSibling;
         for (HtmlNode? node = element.PreviousSibling; node is not null; node = node.PreviousSibling)
@@ -94,6 +97,8 @@ internal sealed class SelectorContext
 
     internal HtmlElement? NextOf(HtmlElement element)
     {
+        if (element == ShadowHost)
+            return null;
         if (Meter is not { } meter)
             return element.NextElementSibling;
         for (HtmlNode? node = element.NextSibling; node is not null; node = node.NextSibling)
