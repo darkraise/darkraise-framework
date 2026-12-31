@@ -65,7 +65,10 @@ public sealed class DownloadItem
 
     /// <summary>
     /// Gets whether Windows can run the file or do what it says when it is opened: a program, a script, an installer, a shortcut, a
-    /// disk image. The window asks before it opens one.
+    /// disk image. The window asks before it runs one.
     /// </summary>
     public bool IsProgram => FileNames.IsProgram(Name);
+
+    /// <summary>Gets whether the file's program only shows it. The window asks before it opens any other.</summary>
+    public bool IsDocument => FileNames.IsDocument(Name);
 }

@@ -253,13 +253,25 @@ internal sealed class DownloadsPage(BrowserSession session, Button clear, TimePr
     {
         if (item.State != DownloadState.Finished)
             return;
+        string file = $"\"{DisplayText.Line(item.Name)}\"";
+        if (DisplayText.Site(item.Address) is { Length: > 0 } site)
+            file += $" from {site}";
         if (
-            item.IsProgram
-            && !await session.Host.ConfirmAsync(
-                "Run this file?",
-                $"\"{DisplayText.Line(item.Name)}\" from {DisplayText.Host(item.Address)} is a program or can start one. "
-                    + "It can change this computer and read your files. Run it only if you trust where it comes from.",
-                "Run"
+            !item.IsDocument
+            && !await (
+                item.IsProgram
+                    ? session.Host.ConfirmAsync(
+                        "Run this file?",
+                        $"{file} is a program or can start one. It can change this computer and read your files. Run it only if you "
+                            + "trust where it comes from.",
+                        "Run"
+                    )
+                    : session.Host.ConfirmAsync(
+                        "Open this file?",
+                        $"This browser does not know what kind of file {file} is. Another program opens it, and may do what it says. "
+                            + "Open it only if you trust where it comes from.",
+                        "Open"
+                    )
             )
         )
             return;

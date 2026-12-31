@@ -28,6 +28,9 @@ public sealed class FileNamesTests
     [InlineData("lpt².log", "_lpt².log")]
     [InlineData("COM10.log", "COM10.log")]
     [InlineData("Desktop.ini", "_Desktop.ini")]
+    [InlineData("a.txt.{3050F4D8-98B5-11CF-BB82-00AA00BDCE0B}", "a.txt.3050F4D8-98B5-11CF-BB82-00AA00BDCE0B")]
+    [InlineData("a.txt.{3050f4d8-98b5-11cf-bb82-00aa00bdce0b} . ", "a.txt.3050f4d8-98b5-11cf-bb82-00aa00bdce0b")]
+    [InlineData("a {b}.txt", "a {b}.txt")]
     public void A_name_is_that_of_a_common_file(string name, string safe) => Assert.Equal(safe, FileNames.Safe(name));
 
     [Fact]
@@ -59,6 +62,11 @@ public sealed class FileNamesTests
     [InlineData("a.zip", false)]
     [InlineData("exe", false)]
     [InlineData("a.exe.txt", false)]
+    [InlineData("a.txt.{3050F4D8-98B5-11CF-BB82-00AA00BDCE0B}", true)]
+    [InlineData("a.onepkg", true)]
+    [InlineData("a.wsb", true)]
+    [InlineData("a.MHTML", true)]
+    [InlineData("a.exe. ", true)]
     public void What_runs_is_known_by_its_extension(string name, bool isProgram) =>
         Assert.Equal(
             isProgram,
@@ -68,5 +76,22 @@ public sealed class FileNamesTests
                 Path = "/x/" + name,
                 Started = default,
             }.IsProgram
+        );
+
+    [Theory]
+    [InlineData("a.pdf", true)]
+    [InlineData("a.TAR.GZ", true)]
+    [InlineData("readme", true)]
+    [InlineData("a.exe", false)]
+    [InlineData("a.somethingnew", false)]
+    [InlineData("a.txt.{3050F4D8-98B5-11CF-BB82-00AA00BDCE0B}", false)]
+    public void Only_what_is_known_to_be_harmless_opens_without_a_question(string name, bool isDocument) =>
+        Assert.Equal(isDocument, FileNames.IsDocument(name));
+
+    [Fact]
+    public void No_extension_is_a_program_and_a_document_at_once() =>
+        Assert.All(
+            "mht one js svg html xml docx docm zip iso".Split(' '),
+            kind => Assert.False(FileNames.IsProgram("a." + kind) && FileNames.IsDocument("a." + kind))
         );
 }
