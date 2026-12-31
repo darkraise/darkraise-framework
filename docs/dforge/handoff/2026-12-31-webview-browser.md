@@ -39,3 +39,13 @@ over Web, Layout and Scripting, CI over the rest. Fonts of the book tests and `d
 
 For the owner: may an address of the internet that the user opened lead the browser on, by a redirect, into the local
 network? Now it may, as in browsers without private network access. The other way is to stop with "Open anyway".
+
+## Open findings of phase 3 (automated reviews of the lanes' commits; check them once the lanes are joined)
+
+46. **High.** `PageStep.Redirected`, `PageRequestHeaders.ReferrerFor`: each redirect works out the referrer anew from the whole
+    address, so a server that answers with `Referrer-Policy: unsafe-url` hands the next one the path and query. What was sent
+    in one step is what the next begins with; a redirect only takes away.
+47. `CrossOriginRules`: whether a `Content-Type` needs a preflight is decided with the parser of answers, which splits at commas:
+    `application/json, text/plain` passes as `text/plain`. The value is one type, and one with a comma is never safe.
+48. `HttpPageNetwork.CrossOrigin.cs`: an opaque answer tells its last address and that it was redirected. A script is told
+    neither; what the host needs stays internal.
