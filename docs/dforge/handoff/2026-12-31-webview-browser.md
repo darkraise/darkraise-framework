@@ -11,8 +11,10 @@ Plan: `docs/dforge/plans/2026-12-31-webview-browser.md`. Contracts and window st
 - 2026-12-31: phase 2 done: the window, `samples/Darkraise.Browser`, by the design in the spec, reviewed twice; the findings
   30 to 45 are fixed with tests. 7,869 web tests and 69 tests of the window pass, and the architecture checks of
   `Darkraise.Tests` (`*Layering*`, `*Portability*`, `*Aot.*`, `*Guard*`), which every phase runs at its end.
-- Phase 3 runs as a workflow by the design in the spec, in checkouts of `feat/webview-browser-load`, `-fetch` and `-modules`
-  (`git worktree list`); all ends in `-load`.
+- 2026-12-31: phase 3 is built and merged here (b2f10af411): requests of scripts, early pages, modules, frames, storage, and what two
+  reviews found, among it `Proxy`, `BigInt`, the DOM members that libraries call and Annex B. 8,845 web tests and 73 tests of the
+  window passed. The findings 46 to 86 below are being fixed by a second workflow in the checkouts of
+  `feat/webview-browser-load`, `-fetch` and `-modules` (`git worktree list`); all ends in `-load`.
 
 Limits here: heavy jobs one at a time, 3 GB and 6 processors together. The disk had 9.5 GB free on 2026-12-31: remove
 finished checkouts. A strict build of the whole core needs more than 3 GB: run it alone with up to 6 GB.
@@ -39,6 +41,9 @@ over Web, Layout and Scripting, CI over the rest. Fonts of the book tests and `d
 
 For the owner: may an address of the internet that the user opened lead the browser on, by a redirect, into the local
 network? Now it may, as in browsers without private network access. The other way is to stop with "Open anyway".
+
+For the owner: may pages of the web run code made from text (`eval`, `new Function`, `setTimeout` with a string)? Decision D9 refuses
+it since local pages alone were shown. Underscore templates, Knockout and Alpine need it.
 
 ## Open findings of phase 3 (automated reviews of the lanes' commits; check them once the lanes are joined)
 
