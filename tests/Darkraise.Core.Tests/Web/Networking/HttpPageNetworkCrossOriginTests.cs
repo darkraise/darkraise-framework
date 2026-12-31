@@ -278,7 +278,7 @@ public sealed class HttpPageNetworkCrossOriginTests
         clock.Advance(TimeSpan.FromSeconds(61));
         await SendAsync("PUT");
 
-        Assert.Equal("OPTIONS PUT PUT OPTIONS DELETE OPTIONS PUT", string.Join(' ', sites.Asked.Select(ask => ask.Method)));
+        Assert.Equal("OPTIONS PUT PUT DELETE OPTIONS PUT", string.Join(' ', sites.Asked.Select(ask => ask.Method)));
 
         async Task SendAsync(string method)
         {

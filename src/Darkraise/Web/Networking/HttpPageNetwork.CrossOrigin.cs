@@ -45,9 +45,17 @@ public sealed partial class HttpPageNetwork
                 headers.Contains(name, StringComparer.OrdinalIgnoreCase)
                 || !withCredentials && name != "authorization" && headers.Contains("*")
             );
-        if (!isAgreed)
+        if (!isAgreed || methods is null || headers is null)
             throw Unread(step, "does not take this request of another site");
-        _agreements.Keep(key, step.Method, names, AgeOf(answer.Headers));
+        _agreements.Keep(
+            key,
+            methods.Prepend(step.Method).Where(IsMeant),
+            names.Concat(headers).Where(IsMeant),
+            AgeOf(answer.Headers)
+        );
+
+        // With cookies it is a name like any other, and no request has it.
+        bool IsMeant(string word) => !withCredentials || word != "*";
     }
 
     private static TimeSpan AgeOf(IEnumerable<NetworkHeader> headers) =>
