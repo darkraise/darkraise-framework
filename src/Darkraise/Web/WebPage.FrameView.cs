@@ -163,7 +163,12 @@ public sealed partial class WebPage
             Open(page, frame);
         if (IsLive(page) && frame is { OwesLoad: true, IsGone: false })
             TellLoaded(page, frame);
-        if (!IsLive(page) || _layoutStopped is not null)
+        if (!IsLive(page))
+            return false;
+        // Also of a page that shows nothing new: the frame would ask for a turn without end.
+        if (RefuseFull(frame))
+            return true;
+        if (_layoutStopped is not null)
             return false;
         WebPage shown = frame.Shown;
         DisplayList? list = shown.Update();
@@ -172,15 +177,20 @@ public sealed partial class WebPage
             Refuse(frame, "It stopped: it took too long to lay out.");
             return true;
         }
-        // What its scripts hold is free for the other frames once it is gone.
-        if (frame is { IsGone: false, Page.FullEngine.StoppedBy.Message: var full })
-        {
-            Refuse(frame, $"It stopped: {full}.");
+        if (RefuseFull(frame))
             return true;
-        }
         if (list is null && (shown._current is not null || frame.View.List is null))
             return false;
         frame.View.List = list;
+        return true;
+    }
+
+    // What a frame's scripts hold is free for the other frames once it is gone.
+    private bool RefuseFull(PageFrame frame)
+    {
+        if (frame is not { IsGone: false, Page.FullEngine.StoppedBy.Message: var full })
+            return false;
+        Refuse(frame, $"It stopped: {full}.");
         return true;
     }
 

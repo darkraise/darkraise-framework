@@ -115,6 +115,31 @@ public sealed class WebPageFrameLimitTests
         Assert.Equal("Full", page.Frame().Eval("document.querySelector('p').innerText"));
     }
 
+    // It fills up while it is read, and the page around it takes too long to lay out next.
+    [Fact]
+    public void A_frame_that_fills_up_goes_also_from_a_page_whose_layout_has_stopped()
+    {
+        _network.Html(FrameSites.Own, "<script>held = []; for (;;) held.push('x'.repeat(15000) + held.length)</script>");
+        using NetworkPage page = Open(
+            "<div id=d></div>",
+            new WebLimits
+            {
+                LayoutTimeout = TimeSpan.FromMilliseconds(200),
+                Scripts = new ScriptLimits { MaxLiveBytes = 8 * 1024 * 1024 },
+            }
+        );
+
+        page.Run("d.innerHTML = '<iframe src=frame.html></iframe>' + '<p>text</p>'.repeat(3000)");
+        page.Host.AdvancePerCheck = TimeSpan.FromMilliseconds(5);
+        page.View.Update();
+        page.Host.AdvancePerCheck = TimeSpan.Zero;
+        Assert.True(page.View.HasStopped);
+        page.Rest();
+
+        Assert.All(page.View.FramePages, frame => Assert.Null(frame.Dom));
+        Assert.Contains(page.Issues, issue => issue.Message.Contains("It stopped: The scripts hold more than 4 MiB."));
+    }
+
     [Fact]
     public void What_a_frame_held_is_free_once_it_is_gone()
     {
