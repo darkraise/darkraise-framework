@@ -40,9 +40,10 @@ internal sealed class PortMessage
 
     /// <summary>
     /// The message arrives nowhere, and neither do its ports: their other ends, which a script may hold, hear that they are
-    /// closed and keep nothing of it. Not when the message was for a window: whether a page there took it is not told.
+    /// closed and keep nothing of it. That is told only when a script closed the port that the message went to: anything else
+    /// would tell what a page of another site did with a message, or whether it is there.
     /// </summary>
-    public void Drop(bool isTold = true)
+    public void Drop(bool isTold)
     {
         GiveUpPorts();
         // As deep as messages of ports may lie in each other.
@@ -131,7 +132,7 @@ internal class MessageQueue(int maxMessages, long maxBytes)
     }
 
     /// <summary>Drops all that waits here.</summary>
-    public void Clear(bool isTold = true)
+    public void Clear(bool isTold)
     {
         while (TryTake(out PortMessage? message))
             message.Drop(isTold);
@@ -153,6 +154,9 @@ internal sealed class PortEnd() : MessageQueue(MaxMessages, MaxBytes)
     /// <summary>Gets or sets the other end; null once one of the two was closed.</summary>
     public PortEnd? Peer { get; set; }
 
+    /// <summary>Gets whether the other end went away without a word: this one goes on as if it were there.</summary>
+    public bool IsLeftAlone { get; private set; }
+
     public DomMessagePort? Owner { get; set; }
 
     public DomBindings? Dom { get; set; }
@@ -166,7 +170,7 @@ internal sealed class PortEnd() : MessageQueue(MaxMessages, MaxBytes)
     {
         if (Dom is { IsRunnable: false })
         {
-            Clear();
+            Clear(isTold: false);
             return true;
         }
         // Before the message is here: a script that ends for its memory leaves none without a task.
@@ -209,7 +213,9 @@ internal sealed class PortEnd() : MessageQueue(MaxMessages, MaxBytes)
         if (Peer is not { } peer)
             return;
         (Peer, peer.Peer) = (null, null);
-        if (isTold && peer is { Owner: { } port, Dom: { } dom })
+        if (!isTold)
+            peer.IsLeftAlone = true;
+        else if (peer is { Owner: { } port, Dom: { } dom })
             dom.QueueClosed(port);
     }
 }

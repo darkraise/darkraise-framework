@@ -87,6 +87,32 @@ public sealed class WebPageFrameMessageTests
         Assert.Empty(page.Log);
     }
 
+    // Nor by what it sends through the port that is left to it, also once the page there is gone.
+    [Theory]
+    [InlineData("https://other.test", "")]
+    [InlineData("https://third.test", "")]
+    [InlineData("https://other.test", "var port; onmessage = e => { port = e.ports[0] }")]
+    [InlineData("https://other.test", "var port; onmessage = e => { port = e.ports[0]; port.start() }")]
+    public void The_port_that_is_left_does_not_tell_either(string target, string script)
+    {
+        using NetworkPage page = _network.OpenFrame($"<script>{script}</script>");
+        page.Run(
+            "function chain(port, n) { const c = new MessageChannel(); c.port1.onclose = () => console.log('closed ' + n);"
+                + " port.postMessage(n, [c.port2]); return c.port1 }"
+                + $"var c = new MessageChannel(); f.contentWindow.postMessage(1, '{target}', [c.port2])"
+        );
+        page.Rest();
+        page.Run("var d = chain(c.port1, 1); chain(d, 2)");
+        page.Rest();
+        page.Run("chain(d, 3); for (let i = 0; i < 1100; i++) c.port1.postMessage(i); chain(c.port1, 4)");
+        page.Rest();
+        page.Run("f.src = 'https://site.test/none'");
+        page.Rest();
+        page.Run("chain(c.port1, 5); chain(d, 6)");
+        page.Rest();
+        Assert.Empty(page.Log);
+    }
+
     [Fact]
     public void Wrong_calls_throw()
     {
