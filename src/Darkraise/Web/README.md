@@ -772,7 +772,9 @@ bytes that came (`NetworkContent.Bytes`).
 - this computer and the local network, for a page of the internet (`RefusedLocalNetwork`). The address that the socket
   connects to decides, not the name, and connections there are never shared with such pages. This computer's own addresses of the
   internet count, and with IPv6 those beside them. Behind a proxy the name decides, and a lookup can only add to the refusals.
-  The user's own requests and local pages reach it, and so does an origin that the host has passed to `AllowLocalNetwork` at the
+  The user's own requests and local pages reach it, but a request of the user that a server of the internet redirects there ends
+  (the host can load the address it failed with, once the user has said so); the way back to the local server that the user opened is
+  free, for one that signs in on the internet. So does an origin that the host has passed to `AllowLocalNetwork` at the
   user's word, until `Clear`;
 - a certificate that the system does not trust (`Certificate`), and TLS before 1.2 (`NoEncryption`, as a server that speaks no
   TLS). Nothing gets past it. Nothing is fetched to

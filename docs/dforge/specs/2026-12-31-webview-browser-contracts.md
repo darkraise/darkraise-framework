@@ -21,7 +21,7 @@ Browser window -> WebView -> WebPage -> IPageNetwork   http and https (null by d
 | Redirects, cookies, cache, compression, time limits | network |
 | Certificates: a bad one fails, with no way past it | network |
 | http parts of an https page fail, at each redirect too; `Document` is exempt, and an `Image` is asked for over https instead | network, `RefusedInsecure` |
-| The local network: decided from the address the socket connects to, not from the name | network, `RefusedLocalNetwork` |
+| The local network: decided from the address the socket connects to, not from the name; refused too where a server of the internet redirects a request of the user, but for the way back to the local server the user opened | network, `RefusedLocalNetwork` |
 | Schemes and ports it does not open, at each redirect too | network, `RefusedAddress` |
 | Cutting the referrer for its receiver | network |
 | A web page's reference to `file:` or a local path is refused | page, when it resolves the reference |

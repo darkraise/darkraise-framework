@@ -88,6 +88,17 @@ public sealed class BrowserWindowModelTests
     }
 
     [Fact]
+    public void Open_anyway_goes_to_the_address_that_the_user_was_led_to()
+    {
+        BrowserTab tab = _window.Open();
+        tab.Go("https://short.example/a");
+        tab.Fail(new TabFailure("http://router.example/reboot", NetworkFailure.RefusedLocalNetwork));
+
+        Assert.Equal((TabState.Failed, "http://router.example/reboot"), (tab.State, tab.Address));
+        Assert.Equal([ErrorAction.GoBack, ErrorAction.OpenAnyway], tab.Error!.Actions);
+    }
+
+    [Fact]
     public void Keys_and_dragging_reach_every_tab()
     {
         BrowserTab[] tabs = [_window.Open(), _window.Open(activate: false), _window.Open(activate: false)];

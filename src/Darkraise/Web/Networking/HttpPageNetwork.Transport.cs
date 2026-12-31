@@ -69,7 +69,9 @@ public sealed partial class HttpPageNetwork
             PageDialer.NamedPlace place = await _dialer
                 .PlaceAsync(address.IdnHost, exchange.Site, exchange.Token)
                 .ConfigureAwait(false);
-            return place.MayBeLocal && !mayReachLocal
+            // The proxy does not say which side a server is on; the one that the user opened may lead on to itself.
+            bool isAskedByUser = step.Request.Initiator is null && step.Host == step.FirstHost;
+            return place.MayBeLocal && !mayReachLocal && !isAskedByUser
                 ? throw PageFault.RefusedLocal(step.Host)
                 : await SendAsync(proxy, place.IsLocal, address, step, headers, exchange).ConfigureAwait(false);
         }
@@ -87,8 +89,12 @@ public sealed partial class HttpPageNetwork
         }
     }
 
+    // What the user opens may be there, but not where a server of the internet sends it on to: the user has not seen that
+    // address. The way back to the local server that the user opened is free, for one that signs in on the internet.
     private bool MayReachLocalNetwork(PageStep step) =>
-        step.Request.Initiator is not { } page || page.IsLocalNetwork || _allowed.ContainsKey(page.Origin);
+        step.Request.Initiator is { } page
+            ? page.IsLocalNetwork || _allowed.ContainsKey(page.Origin)
+            : !step.IsSentByInternet || step.Origin.Equals(step.LocalStart);
 
     private HttpMessageInvoker ClientOf(bool isLocal) => isLocal ? _localNetwork : _internet;
 

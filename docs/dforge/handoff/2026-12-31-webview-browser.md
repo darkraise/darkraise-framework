@@ -26,17 +26,17 @@ over Web, Layout and Scripting, CI over the rest. Fonts of the book tests and `d
 5. Accepted: pages from local files share the cache partition `null`. No page of a web server is ever in it.
 - A body that keeps sending a few bytes within each idle limit has no limit on its whole time.
 - `WebPage.GoAsync` to an entry that is not kept any more loses the page shown (`WebHistoryEntry.CanLoad` tells).
-- "Reopen closed tab" and the tabs of the last time keep an address and not who led there, so they load as the user's own. What
-  is left of that is a redirect into the local network, which the owner's answer below decides.
 - `PaintDeepNestingTests` overflowed its 512 KiB stack once under load, which ends the whole test program.
 - Never run so far: Windows (175 `WebView` tests need it), NativeAOT, the message boxes, a strict build of all of core and
   of the control.
 
-For the owner: may an address of the internet that the user opened lead the browser on, by a redirect, into the local
-network? Now it may, as in browsers without private network access. The other way is to stop with "Open anyway".
+Decided by the owner on 2026-12-31:
 
-For the owner: may pages of the web run code made from text (`eval`, `new Function`, `setTimeout` with a string)? Decision D9 refuses
-it since local pages alone were shown. Underscore templates, Knockout and Alpine need it.
+- An address of the internet that redirects into the local network stops at "Open anyway" (done; the way back to a local server
+  that the user opened is free).
+- Pages of the web may run code made from text (`eval`, `new Function`, timers with a string), within the limits of all scripts,
+  unless the site's `Content-Security-Policy` forbids it. Local pages may not, as decision D9 has it. It needs the `with`
+  statement too, which the templates of Alpine, Knockout, Vue and Underscore use.
 
 ## Known gaps of phase 3
 

@@ -52,16 +52,74 @@ public sealed class HttpPageNetworkPlaceTests
     }
 
     [Fact]
-    public async Task A_redirect_does_not_lead_a_page_into_the_local_network()
+    public async Task A_redirect_of_the_internet_leads_nobody_into_the_local_network()
     {
         await using var sites = Router();
         sites.Serve("wiki.example", _ => PageSites.Reply(302, "", "Location: http://router.example/admin"));
 
         using NetworkResponse refused = await sites.GetAsync(Page, PageSites.Page(Page));
-        using NetworkResponse followed = await sites.GetAsync(Page);
+        using NetworkResponse ofUser = await sites.GetAsync(Page);
+        using NetworkResponse ofLocalPage = await sites.GetAsync(Page, PageSites.Page("file:///a.html", isLocal: true));
 
         Assert.Equal((NetworkFailure.RefusedLocalNetwork, "http://router.example/admin"), (refused.Failure, refused.Address));
-        Assert.Equal((200, true), (followed.Status, followed.IsLocalNetwork));
+        Assert.Equal((NetworkFailure.RefusedLocalNetwork, "http://router.example/admin"), (ofUser.Failure, ofUser.Address));
+        Assert.Equal((200, true), (ofLocalPage.Status, ofLocalPage.IsLocalNetwork));
+
+        // "Open anyway" asks for that address itself.
+        using NetworkResponse opened = await sites.GetAsync(ofUser.Address);
+        Assert.Equal((200, true), (opened.Status, opened.IsLocalNetwork));
+    }
+
+    [Fact]
+    public async Task A_local_address_that_the_user_opened_may_sign_in_on_the_internet_and_come_back()
+    {
+        await using var sites = new PageSites();
+        sites.Serve(
+            "router.example",
+            asked =>
+                asked.Target.StartsWith("/start", StringComparison.Ordinal)
+                    ? PageSites.Reply(302, "", "Location: http://wiki.example/" + asked.Target[6..])
+                : asked.Target == "/near" ? PageSites.Reply(302, "", "Location: http://nas.example/")
+                : PageSites.Reply(200),
+            address: "192.168.0.1"
+        );
+        sites.Serve("nas.example", _ => PageSites.Reply(200), address: "192.168.0.2");
+        sites.Serve(
+            "wiki.example",
+            asked =>
+                PageSites.Reply(
+                    302,
+                    "",
+                    asked.Target == "/?back" ? "Location: http://router.example/in" : "Location: http://nas.example/"
+                )
+        );
+
+        using NetworkResponse back = await sites.GetAsync("http://router.example/start?back");
+        using NetworkResponse near = await sites.GetAsync("http://router.example/near");
+        using NetworkResponse other = await sites.GetAsync("http://router.example/start?other");
+
+        Assert.Equal((200, "http://router.example/in"), (back.Status, back.Address));
+        Assert.Equal((200, "http://nas.example/"), (near.Status, near.Address));
+        Assert.Equal(NetworkFailure.RefusedLocalNetwork, other.Failure);
+    }
+
+    [Fact]
+    public async Task A_name_that_moves_into_the_local_network_between_two_steps_is_not_followed()
+    {
+        await using var sites = Router();
+        IPAddress[] atHome = sites.Names["router.example"];
+        sites.Serve(
+            "wiki.example",
+            _ =>
+            {
+                sites.Names["wiki.example"] = atHome;
+                return PageSites.Reply(302, "", "Location: http://wiki.example:8080/admin", "Connection: close");
+            }
+        );
+
+        using NetworkResponse refused = await sites.GetAsync(Page);
+        Assert.NotEqual(200, refused.Status);
+        Assert.NotEqual(NetworkFailure.None, refused.Failure);
     }
 
     [Fact]
@@ -248,6 +306,30 @@ public sealed class HttpPageNetworkPlaceTests
 
         Assert.Equal(isLocal ? NetworkFailure.RefusedLocalNetwork : NetworkFailure.None, ofPage.Failure);
         Assert.Equal((200, isLocal), (ofUser.Status, ofUser.IsLocalNetwork));
+    }
+
+    // Which side it is on is not known then: it may lead to itself, as most do from http to https, and to no other local name.
+    [Fact]
+    public async Task Behind_a_proxy_a_server_that_may_be_local_leads_on_to_itself_alone()
+    {
+        await using var sites = new PageSites { Proxy = new WebProxy("http://proxy.example:3128") };
+        sites.Serve(
+            "proxy.example",
+            asked =>
+                asked.Target.EndsWith("/itself", StringComparison.Ordinal) ? PageSites.Reply(302, "", "Location: /done")
+                : asked.Target.EndsWith("/other", StringComparison.Ordinal)
+                    ? PageSites.Reply(302, "", "Location: http://nas.example/done")
+                : PageSites.Reply(200),
+            address: "10.1.1.1"
+        );
+        sites.Names["wiki.corp.example"] = [IPAddress.Parse("10.0.0.5")];
+        sites.Names["nas.example"] = [IPAddress.Parse("10.0.0.6")];
+
+        using NetworkResponse itself = await sites.GetAsync("http://wiki.corp.example/itself");
+        using NetworkResponse other = await sites.GetAsync("http://wiki.corp.example/other");
+
+        Assert.Equal((200, "http://wiki.corp.example/done"), (itself.Status, itself.Address));
+        Assert.Equal(NetworkFailure.RefusedLocalNetwork, other.Failure);
     }
 
     [Fact]
