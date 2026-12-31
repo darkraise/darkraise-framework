@@ -289,4 +289,66 @@ public sealed class AtomicSaveTests
             File.Delete(path);
         }
     }
+
+    private static Task<Document> NewDocument(EngineRuntime engine) =>
+        engine.Documents.CreateAsync(
+            new SizeI(512, 512),
+            72,
+            ColorDepth.Bpc8,
+            ColorProfileId.SRgb,
+            BackgroundFill.Transparent,
+            Ct
+        );
+
+    [Fact]
+    public async Task SaveAsync_WritesThroughTheTemporaryFile()
+    {
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
+        var doc = await NewDocument(engine);
+        await doc.ExecuteAsync(new FillTileCommand(new TileIndex(0, 0), 0x55), ct: Ct);
+        string dir = Directory.CreateTempSubdirectory("darkraise-imaging-save-").FullName;
+        string path = Path.Combine(dir, "a.dfp");
+        int temporaries = 0;
+        var progress = new InlineProgress(report =>
+        {
+            if (report.Phase == "Writing tiles")
+                temporaries = Directory.GetFiles(dir, "a.dfp.tmp-*").Length;
+        });
+
+        var result = await engine.Documents.SaveAsync(doc, path, progress: progress, ct: Ct);
+
+        Assert.Equal(1, temporaries);
+        Assert.Equal([path], Directory.GetFiles(dir));
+        Assert.Equal(new FileInfo(path).Length, result.BytesWritten);
+    }
+
+    [Fact]
+    public async Task SaveAsync_CancelledWhileItWrites_LeavesTheFileSavedBefore()
+    {
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
+        var doc = await NewDocument(engine);
+        string dir = Directory.CreateTempSubdirectory("darkraise-imaging-save-").FullName;
+        string path = Path.Combine(dir, "a.dfp");
+        await engine.Documents.SaveAsync(doc, path, ct: Ct);
+        byte[] before = await File.ReadAllBytesAsync(path, Ct);
+        await doc.ExecuteAsync(new FillTileCommand(new TileIndex(0, 0), 0x55), ct: Ct);
+        using var stop = new CancellationTokenSource();
+        var progress = new InlineProgress(report =>
+        {
+            if (report.Phase == "Rendering preview")
+                stop.Cancel();
+        });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            engine.Documents.SaveAsync(doc, path, progress: progress, ct: stop.Token)
+        );
+
+        Assert.Equal(before, await File.ReadAllBytesAsync(path, Ct));
+        Assert.Equal([path], Directory.GetFiles(dir));
+        Assert.True(doc.History.IsDirty);
+    }
 }

@@ -106,9 +106,8 @@ internal sealed class DfpWriter
         }
 
         // Phase 3 — place: entries in the mandated order; the manifest offsets are already final.
-        try
+        using (var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
         {
-            using var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
             WriteStored(zip, "mimetype", "application/x-darkfoto"u8);
             using (var entry = zip.CreateEntry("manifest.json", CompressionLevel.Optimal).Open())
                 JsonSerializer.Serialize(entry, manifest, DfpJsonContext.Default.DfpManifest);
@@ -124,10 +123,6 @@ internal sealed class DfpWriter
                 e.Write(chunk);
                 n++;
             }
-        }
-        catch (IOException ex)
-        {
-            throw new FileFormatException("Failed to write the .dfp container.", ex);
         }
 
         progress?.Report(new OperationProgress(1.0, "Done"));
