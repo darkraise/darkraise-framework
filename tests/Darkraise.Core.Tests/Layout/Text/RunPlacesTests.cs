@@ -60,6 +60,16 @@ public sealed class RunPlacesTests
         Assert.Equal(expected, RunPlaces.Of(fragment, 100, Advances).StartOf(Advances, 1, 1));
     }
 
+    // What adds up to no round number, far from the page's left edge.
+    [Fact]
+    public void The_end_of_a_long_run_is_exactly_its_left_edge()
+    {
+        float[] advances = [.. Enumerable.Range(0, 1000).Select(i => 7.1f + i % 13 / 3f)];
+        var run = new TextRunItem(null, new string('a', 1000), default, 12345.678f, 0, advances, default) { Context = Backwards };
+
+        Assert.Equal(run.X, RunPlaces.Of(run).StartOf(advances, 0, 1000));
+    }
+
     [Fact]
     public void A_run_from_left_to_right_gives_back_the_same_number()
     {

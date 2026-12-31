@@ -13,15 +13,15 @@ namespace Darkraise.Layout.Text;
 /// </remarks>
 internal readonly record struct RunPlaces
 {
-    // The left and the right edge added up; 0 for a run from left to right.
-    private readonly float _edges;
+    // Where the walk ends; the left edge for a run from left to right.
+    private readonly float _right;
 
     // The advances are read only for a run from right to left.
     private RunPlaces(float left, IReadOnlyList<float> advances, int from, int to, bool isRightToLeft)
     {
         Left = left;
         IsRightToLeft = isRightToLeft;
-        _edges = isRightToLeft ? left + left + Sum(advances, from, to) : 0;
+        _right = isRightToLeft ? Walk(left, advances, from, to) : left;
     }
 
     internal float Left { get; }
@@ -36,8 +36,8 @@ internal readonly record struct RunPlaces
     internal static RunPlaces Of(in LineFragment fragment, float left, IReadOnlyList<float> advances) =>
         new(left, advances, fragment.Start, fragment.End, fragment.IsRightToLeft);
 
-    /// <summary>The x of the page for an x of the walk, or the other way round.</summary>
-    internal float Across(float x) => IsRightToLeft ? _edges - x : x;
+    /// <summary>The x of the page for an x of the walk, or the other way round: the walk's end gives exactly the left edge.</summary>
+    internal float Across(float x) => IsRightToLeft ? Left + (_right - x) : x;
 
     /// <summary>The left and the right edge of a part of the run that the walk met between two x.</summary>
     internal (float Left, float Right) Across(float from, float to) => IsRightToLeft ? (Across(to), Across(from)) : (from, to);
@@ -46,19 +46,12 @@ internal readonly record struct RunPlaces
     /// The x where a unit of the run begins, its right edge in a run from right to left, or for the run's length where it ends.
     /// The run's advances start at an index of the list.
     /// </summary>
-    internal float StartOf(IReadOnlyList<float> advances, int from, int unit)
-    {
-        float x = Left;
-        for (int i = from; i < from + unit; i++)
-            x += advances[i];
-        return Across(x);
-    }
+    internal float StartOf(IReadOnlyList<float> advances, int from, int unit) => Across(Walk(Left, advances, from, from + unit));
 
-    private static float Sum(IReadOnlyList<float> advances, int from, int to)
+    private static float Walk(float x, IReadOnlyList<float> advances, int from, int to)
     {
-        float sum = 0;
         for (int i = from; i < to; i++)
-            sum += advances[i];
-        return sum;
+            x += advances[i];
+        return x;
     }
 }

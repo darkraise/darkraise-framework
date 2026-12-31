@@ -44,8 +44,8 @@ public sealed record TextRunContext
         before = before[^Units(before, fromEnd: true)..];
         ReadOnlySpan<char> after = text[end..];
         after = after[..Units(after, fromEnd: false)];
-        bool joinsBefore = Joins(before, fromEnd: true) && Joins(run, fromEnd: false);
-        bool joinsAfter = Joins(after, fromEnd: false) && Joins(run, fromEnd: true);
+        bool joinsBefore = Meet(Joins(before, fromEnd: true), Joins(run, fromEnd: false));
+        bool joinsAfter = Meet(Joins(after, fromEnd: false), Joins(run, fromEnd: true));
         return isRightToLeft || joinsBefore || joinsAfter
             ? new TextRunContext
             {
@@ -65,9 +65,12 @@ public sealed record TextRunContext
         return units;
     }
 
-    // Whether the letter nearest to an end, past the marks that joining goes through, is one that joins. A run of nothing but
-    // marks takes part, since it may stand on a letter that does.
-    private static bool Joins(ReadOnlySpan<char> text, bool fromEnd)
+    // A side of nothing but marks takes part, since they may stand on a letter that joins; two such sides do not.
+    private static bool Meet(bool? one, bool? other) => (one ?? other ?? false) && (other ?? true);
+
+    // Whether the letter nearest to an end, past the marks that joining goes through, is one that joins; null where there are
+    // only marks.
+    private static bool? Joins(ReadOnlySpan<char> text, bool fromEnd)
     {
         for (int i = 0, at = 0; i < MostCharacters && at < text.Length; i++)
         {
@@ -76,7 +79,7 @@ public sealed record TextRunContext
                 return UnicodeProperties.MayJoin(codePoint);
             at += width;
         }
-        return text.Length > 0;
+        return text.IsEmpty ? false : null;
     }
 
     // The character so many units from an end of the text.

@@ -24,6 +24,8 @@ public sealed class TextRunContextTests
     [InlineData("\u05D0|\u05D1|\u05D2")]
     [InlineData("\u0628 |x| \u0628")]
     [InlineData("|x|")]
+    [InlineData("\u0301|\u0301|\u0301")]
+    [InlineData("a\u0301|\u0301|b")]
     public void A_run_from_left_to_right_that_joins_nothing_has_none(string text) => Assert.Null(Of(text, isRightToLeft: false));
 
     [Fact]
@@ -44,6 +46,14 @@ public sealed class TextRunContextTests
             (true, "", ""),
             (Of($"{Beh}\u200C|{Beh}|")!.IsRightToLeft, Of($"{Beh}\u200C|{Beh}|")!.Before, context.After)
         );
+    }
+
+    [Fact]
+    public void Marks_alone_go_with_the_letter_they_stand_on()
+    {
+        TextRunContext context = Of($"{Beh}|{Fatha}|{Beh}", isRightToLeft: false)!;
+
+        Assert.Equal((Beh.ToString(), Beh.ToString()), (context.Before, context.After));
     }
 
     [Fact]
