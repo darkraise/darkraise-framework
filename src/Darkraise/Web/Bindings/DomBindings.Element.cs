@@ -928,6 +928,20 @@ internal sealed partial class DomBindings
                 return JsValue.Undefined;
             }
         );
+        // In no standard, but in Chrome and Safari: nothing moves for an element that is in view.
+        Method(
+            p,
+            "scrollIntoViewIfNeeded",
+            0,
+            static (realm, self, arguments) =>
+            {
+                HtmlElement element = ElementThis(self);
+                JsValue centred = Argument(arguments, 0);
+                string align = centred.IsUndefined || Operations.ToBoolean(centred) ? "shown" : "nearest";
+                Of(realm).Page.ScrollIntoView(element, align, align, ScrollBehavior.Auto);
+                return JsValue.Undefined;
+            }
+        );
     }
 
     private static string Alignment(Realm realm, JsValue value, string fallback)

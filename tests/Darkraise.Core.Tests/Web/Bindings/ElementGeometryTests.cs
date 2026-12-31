@@ -51,6 +51,9 @@ public sealed partial class ElementGeometryTests
     [InlineData("(deep.scrollIntoView(), [sc.scrollTop, scrollY, deep.getBoundingClientRect().top].join())", "206,130,0")]
     [InlineData("(deep.scrollIntoView(false), [sc.scrollTop, scrollY].join())", "144,0")]
     [InlineData("(deep.scrollIntoView({block: 'center'}), [sc.scrollTop, scrollY].join())", "175,0")]
+    [InlineData("(deep.scrollIntoViewIfNeeded(), [sc.scrollTop, scrollY].join())", "175,0")]
+    [InlineData("(deep.scrollIntoViewIfNeeded(false), [sc.scrollTop, scrollY].join())", "144,0")]
+    [InlineData("(sc.scrollTop = 150, deep.scrollIntoViewIfNeeded(), [sc.scrollTop, scrollY].join())", "150,0")]
     [InlineData(
         "(deep.scrollIntoView({block: 'nearest'}), deep.scrollIntoView({block: 'nearest'}), [sc.scrollTop, scrollY].join())",
         "144,0"
