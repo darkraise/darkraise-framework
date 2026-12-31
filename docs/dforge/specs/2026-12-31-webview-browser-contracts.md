@@ -192,3 +192,78 @@ The viewer keeps its behaviour; what both use moves to `samples/Shared/WebViewer
 - **Names a page chooses** (titles, file names, addresses) are shown as text of one line without control or direction marks;
   a host with letters of other scripts is shown in its `xn--` form when it mixes them or has a sign that looks like a slash, a dot
   or another mark of an address. A host too long for its place is cut at its front, so that the site's own name stays.
+
+## Phase 3: what sites need from the engine
+
+`showPopover`, `AbortController` and one area of storage for each origin were there before. Without `WebPageOptions.Network` a
+page behaves as it did, and so does every page of a local file: it is shown once, when all its files are there.
+
+### A web page appears early
+
+- It is shown when its document has arrived and the style sheets named in its head are read, or 3 seconds after the document
+  came (`WebLimits`), whichever is first. A sheet that comes later restyles the page. Images, frames and scripts do not hold it.
+- `LoadAsync` ends when the page is shown. The progress goes on until its files are there, `StopLoading()` ends the rest and
+  keeps the page, and `WebPage` tells when all is there, which a capture waits for.
+- Scripts run in the order of HTML: a classic one once it is read, those before it have run and the sheets before it are
+  read; `async` as soon as it is read; deferred ones and modules in order after the classic ones, then `DOMContentLoaded`; `load` when
+  images and frames are there or have failed. Until a script has run, the page shown is the whole parsed document.
+- Between two scripts the host gets its turn, so that input is taken and frames are painted. A long script is read into code off the owner
+  thread. One that is slow to arrive holds only those behind it.
+- Fields, scroll position, selection and focus that the user changed on the early page stay as they are.
+- Accepted: a document is parsed once it is whole.
+
+### Requests of scripts
+
+- `fetch`, `Headers`, `Request`, `Response` with `body` as a stream to read, `XMLHttpRequest` (asynchronous alone: a synchronous
+  one fails with `NetworkError`, since it would hold the window) and `navigator.sendBeacon`. `EventSource`, `WebSocket` and
+  workers stay undefined, so that sites see that they are missing.
+- The network enforces, not the page: `NetworkRequest` gets the mode (`NoCors` by default, `Cors`, `SameOrigin`), whose cookies
+  go along, what a redirect does and the referrer policy. `HttpPageNetwork` sends the preflight, keeps its answer as long as
+  the server says, checks each redirect, and gives a page only what the server lets it read: an answer has a type (basic, cors,
+  opaque, opaque redirect), its headers filtered by `Access-Control-Expose-Headers`. `Set-Cookie` is never shown to a script.
+- Every rule of the local network, of http in https, of schemes and ports holds for them too, and for the preflight.
+- A script learns that a request failed and never why; the report tells the user, without the parts of an address that are secret.
+- Limits: `MaxResourceBytes` for a body kept whole, a number of requests at once and waiting for each page, and all that a
+  script holds counts to its heap. The requests of a page end with it, but for a beacon and `keepalive`, 64 KiB together.
+
+### Modules
+
+- The engine links modules by the standard: cycles, live bindings, `export * from`, namespaces, `import()`, `import.meta.url`
+  and `resolve`, `await` at the top level. It knows no address: a host resolves a name and gives the text.
+- The page: import maps, one instance for each address, requests with mode `Cors`, a JavaScript type required, `modulepreload`,
+  JSON modules, `import()` from classic scripts and handlers. A module that fails is told with the file that failed. A number and a size
+  of modules for each page. A page of a local file runs inline modules alone, as in Chrome.
+
+### Frames
+
+- An `iframe` shows a page of its own: a child `WebPage` with its own document, script engine and history entry, owned by the page that
+  holds it, painted into its box, clipped, scrolled and given input by it. At most 3 deep and 30 in a page; others are an
+  empty box and an entry in the report. `loading=lazy` waits until the box is near the view.
+- `src`, `srcdoc` and `about:blank`, `name` and `target`, `sandbox`, `X-Frame-Options` and `frame-ancestors`, which show a sentence
+  in the box in place of the page.
+- Frames of any origin are apart: `contentDocument` is null, and `contentWindow`, `parent` and `top` have `postMessage` (with
+  the origin checked), `closed`, `length` and `location` to be set where HTML allows it. Same-origin pages that reach into their frame are a known gap.
+- A frame's initiator has its own origin and the top page's: cookies of another site go only with `SameSite=None`, storage and
+  cache are kept apart by the top page's site, and `GetScriptCookies` and `SetScriptCookie` take the `NetworkInitiator`.
+- A frame leads the tab elsewhere, opens a tab, saves a file or asks for another program only after a click or key press in it, and
+  one of another origin shows no message box. The address bar shows the top page alone. A web page frames no local file, nor,
+  from the internet, the local network. The report of the page names what failed in a frame.
+- Keys, Tab, focus, wheel, context menu, selection and copy work inside a frame; find covers frames if that is little work.
+
+### Storage
+
+- `WebPageOptions.Storage` takes a `WebStorage`; null keeps an area for each `WebPage`, as before. It holds `localStorage` by the top page's site
+  and the origin, 5 MiB for each and 50 MiB in all, the longest unused first to go. `sessionStorage` is of the tab.
+- Another page of the same origin and site hears `storage`.
+- The browser has one for all tabs and keeps it in the profile, encrypted as the cookies are, since sites keep sign-ins there.
+  "Cookies" in the settings clears both, and says so.
+
+### Who writes where
+
+| Lane | Files |
+|---|---|
+| Requests | `Networking/**`, `Bindings/DomBindings.Fetch*.cs`, `DomBindings.Xhr.cs` and their helpers |
+| Early page | `WebPage.cs`, `WebPage.Scripts.cs`, `WebImageStore.cs`, `PageFiles.cs`, `WebView` where it shows progress |
+| Module engine and storage | `Scripting/**`, `StorageArea.cs`, `WebStorage*.cs`, the browser's `Model/` and settings page |
+| Modules of a page, after these | `WebPage.Modules.cs`, `WebPage.Scripts.cs` |
+| Frames, after these | `WebPage.Frames.cs`, `Bindings/DomBindings.Frames.cs`, the box of an `iframe` in `Layout`, the painter of `WebView` |
