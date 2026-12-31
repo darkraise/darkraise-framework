@@ -71,3 +71,10 @@ network? Now it may, as in browsers without private network access. The other wa
 54. `WebPage.Storage.cs`: the 1,000 `storage` events that may wait are counted only until each is posted, not until the page has
     heard it, and not by size (a value has up to 5 MiB). One tab that writes without end fills the memory of another of the
     same site that is slow or held. An event counts, with its text, until it is dispatched or dropped, also when the page goes.
+55. **High.** `ScriptRequests.Send`: requests that outlive their page (`sendBeacon`, `keepalive`) are limited by the bytes of
+    their bodies alone and pass the queue, so without a body a page starts any number at once and they go on when it is gone.
+    Their number has a small limit too, and each a short time to end once the page has gone or its scripts were stopped.
+56. `DomBindings.Requests.cs`: `clone()` of a `Request` or `Response` copies its list of headers without counting it to the heap;
+    a list of headers has no limit of its own either. The copy is counted before it is made, and a list has a largest number.
+57. `DomHeaders.Add` searches the whole list and counts no step, so building a long list runs past the script's time. It
+    counts as `Get` and `Set` do.
