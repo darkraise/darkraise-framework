@@ -1274,11 +1274,12 @@ public sealed class AotMatrixAcceptanceTests
 
     // ---------------------------------------------------------------- A11
 
-    // SimdSupport, and the probe of the Remote module's kernels, whose layer table does not let them name SimdSupport
-    // (Remote module design, section 4.5).
+    // SimdSupport, the probe of the Remote module's kernels, whose layer table does not let them name SimdSupport
+    // (Remote module design, section 4.5), and that of the Inference module, whose kernels have a width of 512 bits.
     private static readonly string[] FlagProbes =
     [
         "Darkraise.Imaging.Pixels.SimdSupport",
+        "Darkraise.Inference.Cpu.CpuFeatures",
         "Darkraise.Remote.Cryptography.KernelAcceleration",
     ];
 
@@ -1303,9 +1304,9 @@ public sealed class AotMatrixAcceptanceTests
     }
 
     [Fact(
-        DisplayName = "A11: no core method outside the two probes reads Vector128.IsHardwareAccelerated or Vector256.IsHardwareAccelerated"
+        DisplayName = "A11: no core method outside the three probes reads Vector128.IsHardwareAccelerated or Vector256.IsHardwareAccelerated"
     )]
-    public void a11_only_the_two_probes_read_the_flags()
+    public void a11_only_the_three_probes_read_the_flags()
     {
         string[] readers = FlagReaders(typeof(IImageCodec).Assembly);
         string[] unread = [.. FlagProbes.Except(readers)];

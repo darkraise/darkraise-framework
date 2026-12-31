@@ -96,10 +96,11 @@ internal sealed class ComputeGraph
             counts[axis.Index] = row.Count;
         }
 
-        foreach (GraphAxis axis in Axes)
+        // An enumerator of the interface would be allocated in every run.
+        for (int i = 0; i < Axes.Count; i++)
         {
-            if (counts[axis.Index] < 0)
-                throw new ArgumentException($"The rows of the axis '{axis.Name}' are missing.", nameof(rows));
+            if (counts[i] < 0)
+                throw new ArgumentException($"The rows of the axis '{Axes[i].Name}' are missing.", nameof(rows));
         }
     }
 

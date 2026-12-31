@@ -1,0 +1,284 @@
+using Darkraise.Inference.Compute;
+
+namespace Darkraise.Tests.Inference.Cpu;
+
+/// <summary>A weight of a test: its bytes as a file has them, and what they mean.</summary>
+internal sealed class TestWeight : IWeightSource
+{
+    private readonly byte[] _rows;
+
+    private TestWeight(WeightRequest request, byte[] rows, float[] scales, float[] numbers)
+    {
+        Request = request;
+        _rows = rows;
+        Scales = scales;
+        Numbers = numbers;
+    }
+
+    internal WeightRequest Request { get; }
+
+    internal float[] Scales { get; }
+
+    /// <summary>The numbers; for 8-bit rows the bytes, not divided by the scales.</summary>
+    internal float[] Numbers { get; }
+
+    internal static TestWeight Random(string name, TensorType type, int rows, int columns, Random random)
+    {
+        int count = rows * columns;
+        float[] numbers = new float[count];
+        float[] scales = [];
+        using MemoryStream bytes = new();
+        using BinaryWriter writer = new(bytes);
+        if (type == TensorType.I8Row)
+            scales = [.. Enumerable.Range(0, rows).Select(_ => 20 + 200 * random.NextSingle())];
+        for (int i = 0; i < count; i++)
+        {
+            float number = random.NextSingle() * 2 - 1;
+            switch (type)
+            {
+                case TensorType.F32:
+                    writer.Write(number);
+                    break;
+                case TensorType.F16:
+                    writer.Write((Half)number);
+                    number = (float)(Half)number;
+                    break;
+                case TensorType.BF16:
+                    ushort upper = (ushort)(BitConverter.SingleToUInt32Bits(number) >> 16);
+                    writer.Write(upper);
+                    number = BitConverter.UInt32BitsToSingle((uint)upper << 16);
+                    break;
+                case TensorType.I8Row:
+                    sbyte value = (sbyte)random.Next(-127, 128);
+                    writer.Write(value);
+                    number = value;
+                    break;
+                default:
+                    throw new NotSupportedException();
+            }
+
+            numbers[i] = number;
+        }
+
+        writer.Flush();
+        return new TestWeight(new(name, type, rows, columns), bytes.ToArray(), scales, numbers);
+    }
+
+    internal static TestWeight Bytes(string name, int columns, sbyte[] rows, float[] scales) =>
+        new(new(name, TensorType.I8Row, scales.Length, columns), [.. rows.Select(b => (byte)b)], scales, []);
+
+    public void ReadRows(int firstRow, Span<byte> rows)
+    {
+        int rowBytes = (int)Request.Type.RowBytes(Request.Columns);
+        _rows.AsSpan(firstRow * rowBytes, rows.Length).CopyTo(rows);
+    }
+
+    public void ReadScales(int firstRow, Span<float> scales) => Scales.AsSpan(firstRow, scales.Length).CopyTo(scales);
+}
+
+/// <summary>Does what a graph says with plain loops, one number at a time and mostly in F64.</summary>
+internal sealed class PlainMachine
+{
+    private readonly Dictionary<GraphValue, float[]> _values = [];
+    private readonly Dictionary<GraphValue, int[]> _numbers = [];
+
+    internal Dictionary<string, TestWeight> Weights { get; } = [];
+
+    internal Dictionary<string, float[]> States { get; } = [];
+
+    internal void Set(GraphValue input, float[] numbers) => _values[input] = numbers;
+
+    internal void Set(GraphValue input, int[] numbers) => _numbers[input] = numbers;
+
+    internal int[] Integers(GraphValue input) => _numbers[input];
+
+    internal float[] Read(GraphValue value) =>
+        value.Kind switch
+        {
+            GraphValueKind.Constant => value.Data.ToArray(),
+            GraphValueKind.Weight => Weights[value.Name].Numbers,
+            GraphValueKind.State => States[value.Name],
+            _ => _values[value],
+        };
+
+    internal void Run(ComputeGraph graph)
+    {
+        foreach (GraphNode node in graph.Nodes)
+        {
+            float[] result = Make(node);
+            if (node.Result is not null)
+                _values[node.Result] = result;
+        }
+    }
+
+    private float[] Make(GraphNode node) =>
+        node switch
+        {
+            GetRows get => Make(get),
+            Product product => Make(product),
+            AddNormalize normalize => Make(normalize),
+            Add add => [.. Read(add.A).Zip(Read(add.B), (a, b) => a + b)],
+            Slice slice =>
+            [
+                .. Read(slice.X)
+                    .Where((_, i) => i % slice.X.Columns >= slice.Start && i % slice.X.Columns < slice.Start + slice.Columns),
+            ],
+            SelectRows select => [.. _numbers[select.Indexes].SelectMany(row => Row(select.X, row))],
+            StoreRows store => Make(store),
+            Attention attention => Make(attention),
+            _ => throw new NotSupportedException(),
+        };
+
+    private float[] Row(GraphValue value, int row) => Read(value)[(row * value.Columns)..((row + 1) * value.Columns)];
+
+    private float[] Make(GetRows node)
+    {
+        float[] scales = node.Weight.Kind == GraphValueKind.Weight ? Weights[node.Weight.Name].Scales : [];
+        return
+        [
+            .. _numbers[node.Ids]
+                .SelectMany(id =>
+                    id < 0
+                        ? new float[node.Weight.Columns]
+                        : Row(node.Weight, id).Select(w => (scales.Length > 0 ? w / scales[id] : w) * node.Scale)
+                ),
+        ];
+    }
+
+    private float[] Make(Product node)
+    {
+        float[] x = Read(node.X),
+            w = Read(node.Weight);
+        float[]? bias = node.Bias is null ? null : Read(node.Bias);
+        float[] scales = Weights[node.Weight.Name].Scales;
+        int inputs = node.Weight.Columns,
+            outputs = node.Weight.Rows,
+            rows = x.Length / inputs;
+        float[] result = new float[rows * outputs];
+        for (int r = 0; r < rows; r++)
+        {
+            float largest = 0;
+            for (int i = 0; i < inputs; i++)
+                largest = Math.Max(largest, Math.Abs(x[r * inputs + i]));
+            float scale = largest == 0 ? 1 : 127 / largest;
+            for (int o = 0; o < outputs; o++)
+            {
+                double y;
+                if (scales.Length > 0)
+                {
+                    int sum = 0;
+                    for (int i = 0; i < inputs; i++)
+                    {
+                        float shifted = x[r * inputs + i] * scale + 128;
+                        sum += ((int)Math.Round(shifted, MidpointRounding.ToEven) - 128) * (int)w[o * inputs + i];
+                    }
+
+                    y = (double)sum / scale / scales[o];
+                }
+                else
+                {
+                    y = 0;
+                    for (int i = 0; i < inputs; i++)
+                        y += (double)x[r * inputs + i] * w[o * inputs + i];
+                }
+
+                y += bias is null ? 0 : bias[o];
+                result[r * outputs + o] = (float)(
+                    node.Activation switch
+                    {
+                        Activation.Relu => Math.Max(y, 0),
+                        Activation.Swish => y / (1 + Math.Exp(-y)),
+                        Activation.Gelu => y * (1 + Erf(y / Math.Sqrt(2))) / 2,
+                        _ => y,
+                    }
+                );
+            }
+        }
+
+        return result;
+    }
+
+    // The power series, which is exact enough where the rest is not 1 anyway.
+    private static double Erf(double x)
+    {
+        if (Math.Abs(x) > 5)
+            return Math.Sign(x);
+        double term = x,
+            sum = x;
+        for (int n = 1; n < 120; n++)
+        {
+            term *= -x * x / n;
+            sum += term / (2 * n + 1);
+        }
+
+        return sum * 2 / Math.Sqrt(Math.PI);
+    }
+
+    private float[] Make(AddNormalize node)
+    {
+        int columns = node.X.Columns;
+        float[] gamma = Read(node.Gamma),
+            beta = Read(node.Beta);
+        double[] sums = [.. Read(node.X).Zip(Read(node.Y), (a, b) => (double)a + b)];
+        return
+        [
+            .. sums.Chunk(columns)
+                .SelectMany(row =>
+                {
+                    double mean = row.Average();
+                    double deviation = Math.Sqrt(row.Average(v => (v - mean) * (v - mean)) + node.Epsilon);
+                    return row.Select((v, i) => (float)((v - mean) / deviation * gamma[i] + beta[i]));
+                }),
+        ];
+    }
+
+    private float[] Make(StoreRows node)
+    {
+        float[] state = States[node.State.Name];
+        int[] targets = _numbers[node.Targets];
+        for (int i = 0; i < targets.Length; i++)
+        {
+            float[] row = Row(node.X, i);
+            for (int c = 0; c < row.Length; c++)
+                state[targets[i] * row.Length + c] = node.State.Type == TensorType.F16 ? (float)(Half)row[c] : row[c];
+        }
+
+        return [];
+    }
+
+    private float[] Make(Attention node)
+    {
+        float[] queries = Read(node.Q),
+            keys = Read(node.Keys),
+            values = Read(node.Values);
+        int[] ranges = _numbers[node.Ranges];
+        int[]? table = node.Table is null ? null : _numbers[node.Table];
+        int width = node.HeadWidth,
+            keyColumns = node.Keys.Columns;
+        float[] result = new float[queries.Length];
+        for (int r = 0; r < ranges.Length / 2; r++)
+        {
+            int[] rows = [.. Enumerable.Range(ranges[2 * r], ranges[2 * r + 1]).Select(j => table is null ? j : table[j])];
+            for (int h = 0; h < node.Heads; h++)
+            {
+                int query = r * node.Q.Columns + h * width,
+                    column = h * node.KeyValueHeads / node.Heads * width;
+                double[] scores =
+                [
+                    .. rows.Select(k =>
+                        Enumerable.Range(0, width).Sum(i => (double)queries[query + i] * keys[k * keyColumns + column + i])
+                        * node.Scale
+                    ),
+                ];
+                double largest = scores.Max();
+                double[] weights = [.. scores.Select(s => Math.Exp(s - largest))];
+                for (int i = 0; i < width; i++)
+                    result[query + i] = (float)(
+                        rows.Select((k, j) => weights[j] * values[k * keyColumns + column + i]).Sum() / weights.Sum()
+                    );
+            }
+        }
+
+        return result;
+    }
+}

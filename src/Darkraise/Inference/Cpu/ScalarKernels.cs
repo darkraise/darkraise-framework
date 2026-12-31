@@ -1,0 +1,309 @@
+using System.Runtime.CompilerServices;
+using Darkraise.Inference.Compute;
+
+namespace Darkraise.Inference.Cpu;
+
+/// <summary>
+/// The kernels without vectors, which define what those with vectors have to give. <see cref="CpuKernels"/> describes the
+/// parameters.
+/// </summary>
+internal static unsafe class ScalarKernels
+{
+    // Without it the runtime begins with unoptimized code and leaves these long loops in it.
+    private const MethodImplOptions Hot = MethodImplOptions.AggressiveOptimization;
+
+    private const int PanelRows = CpuWeight.PanelRows;
+
+    // The signs are the quantized values themselves.
+    [MethodImpl(Hot)]
+    internal static float Quantize(float* x, int columns, byte* magnitudes, sbyte* signs)
+    {
+        float largest = 0;
+        for (int i = 0; i < columns; i++)
+            largest = MathF.Max(largest, MathF.Abs(x[i]));
+        if (!float.IsFinite(largest))
+            return float.NaN;
+
+        float scale = 127 / largest;
+        // Also when the row is so near to zero that no scale reaches 127.
+        if (!float.IsFinite(scale))
+            scale = 1;
+        for (int i = 0; i < columns; i++)
+        {
+            float shifted = x[i] * scale + 128;
+            int q = (int)MathF.Round(shifted, MidpointRounding.ToEven) - 128;
+            magnitudes[i] = (byte)Math.Abs(q);
+            signs[i] = (sbyte)q;
+        }
+
+        int padding = -columns & 63;
+        new Span<byte>(magnitudes + columns, padding).Clear();
+        new Span<sbyte>(signs + columns, padding).Clear();
+        return 1 / scale;
+    }
+
+    internal static void MultiplyFourRows(
+        byte* magnitudes,
+        sbyte* signs,
+        int stride,
+        sbyte* panels,
+        int lines,
+        int count,
+        int* sums,
+        int sumStride
+    )
+    {
+        for (int row = 0; row < 4; row++)
+            MultiplyRow(
+                magnitudes + (long)row * stride,
+                signs + (long)row * stride,
+                panels,
+                lines,
+                count,
+                sums + row * sumStride
+            );
+    }
+
+    [MethodImpl(Hot)]
+    internal static void MultiplyRow(byte* magnitudes, sbyte* signs, sbyte* panels, int lines, int count, int* sums)
+    {
+        for (int panel = 0; panel < count; panel++, sums += PanelRows)
+        {
+            new Span<int>(sums, PanelRows).Clear();
+            for (int line = 0; line < lines; line++, panels += BytePanels.LineBytes)
+            {
+                sbyte* q = signs + (long)line * BytePanels.LineColumns;
+                for (int row = 0; row < PanelRows; row++)
+                {
+                    sbyte* w = panels + row * BytePanels.LineColumns;
+                    sums[row] += q[0] * w[0] + q[1] * w[1] + q[2] * w[2] + q[3] * w[3];
+                }
+            }
+        }
+    }
+
+    [MethodImpl(Hot)]
+    internal static void FinishSums(
+        int* sums,
+        float inverse,
+        float* scales,
+        float* bias,
+        Activation activation,
+        float* result,
+        int columns
+    )
+    {
+        for (int i = 0; i < columns; i++)
+        {
+            float y = sums[i] * inverse / scales[i];
+            result[i] = Activate(bias is null ? y : y + bias[i], activation);
+        }
+    }
+
+    internal static void MultiplyFourFloatRows(
+        float* rows,
+        int stride,
+        float* panels,
+        int columns,
+        int count,
+        float* sums,
+        int sumStride
+    )
+    {
+        for (int row = 0; row < 4; row++)
+            MultiplyFloatRow(rows + (long)row * stride, panels, columns, count, sums + row * sumStride);
+    }
+
+    [MethodImpl(Hot)]
+    internal static void MultiplyFloatRow(float* row, float* panels, int columns, int count, float* sums)
+    {
+        for (int panel = 0; panel < count; panel++, sums += PanelRows)
+        {
+            new Span<float>(sums, PanelRows).Clear();
+            for (int c = 0; c < columns; c++, panels += PanelRows)
+            {
+                float x = row[c];
+                for (int i = 0; i < PanelRows; i++)
+                    sums[i] += x * panels[i];
+            }
+        }
+    }
+
+    [MethodImpl(Hot)]
+    internal static void FinishFloatSums(float* sums, float* bias, Activation activation, float* result, int columns)
+    {
+        for (int i = 0; i < columns; i++)
+            result[i] = Activate(bias is null ? sums[i] : sums[i] + bias[i], activation);
+    }
+
+    [MethodImpl(Hot)]
+    internal static bool AreFinite(float* x, int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            if (!float.IsFinite(x[i]))
+                return false;
+        }
+
+        return true;
+    }
+
+    [MethodImpl(Hot)]
+    internal static void AddNormalize(float* x, float* y, float* gamma, float* beta, float epsilon, float* result, int columns)
+    {
+        double sum = 0;
+        for (int i = 0; i < columns; i++)
+        {
+            result[i] = x[i] + y[i];
+            sum += result[i];
+        }
+
+        double mean = sum / columns,
+            squares = 0;
+        for (int i = 0; i < columns; i++)
+        {
+            double off = result[i] - mean;
+            squares += off * off;
+        }
+
+        double factor = 1 / Math.Sqrt(squares / columns + epsilon);
+        for (int i = 0; i < columns; i++)
+            result[i] = (float)((result[i] - mean) * factor * gamma[i] + beta[i]);
+    }
+
+    [MethodImpl(Hot)]
+    internal static void Add(float* a, float* b, float* result, int columns)
+    {
+        for (int i = 0; i < columns; i++)
+            result[i] = a[i] + b[i];
+    }
+
+    [MethodImpl(Hot)]
+    internal static void ReadByteRow(sbyte* first, int columns, float scale, float factor, float* result)
+    {
+        for (int i = 0; i < columns; i++)
+        {
+            int line = i / BytePanels.LineColumns;
+            result[i] = first[(long)line * BytePanels.LineBytes + i % BytePanels.LineColumns] / scale * factor;
+        }
+    }
+
+    [MethodImpl(Hot)]
+    internal static void ReadFloatRow(float* first, int columns, float factor, float* result)
+    {
+        for (int i = 0; i < columns; i++)
+            result[i] = first[(long)i * PanelRows] * factor;
+    }
+
+    [MethodImpl(Hot)]
+    internal static void Attend(
+        float* query,
+        void* keys,
+        void* values,
+        int keyStride,
+        int valueStride,
+        int* table,
+        int count,
+        int width,
+        float scale,
+        float* scores,
+        float* result
+    )
+    {
+        for (int k = 0; k < count; k++)
+        {
+            float* key = (float*)keys + (long)(table is null ? k : table[k]) * keyStride;
+            float sum = 0;
+            for (int i = 0; i < width; i++)
+                sum += query[i] * key[i];
+            scores[k] = sum * scale;
+        }
+
+        Softmax(scores, count);
+        new Span<float>(result, width).Clear();
+        for (int k = 0; k < count; k++)
+        {
+            float* value = (float*)values + (long)(table is null ? k : table[k]) * valueStride;
+            for (int i = 0; i < width; i++)
+                result[i] += scores[k] * value[i];
+        }
+    }
+
+    [MethodImpl(Hot)]
+    internal static void AttendHalves(
+        float* query,
+        void* keys,
+        void* values,
+        int keyStride,
+        int valueStride,
+        int* table,
+        int count,
+        int width,
+        float scale,
+        float* scores,
+        float* result
+    )
+    {
+        for (int k = 0; k < count; k++)
+        {
+            Half* key = (Half*)keys + (long)(table is null ? k : table[k]) * keyStride;
+            float sum = 0;
+            for (int i = 0; i < width; i++)
+                sum += query[i] * (float)key[i];
+            scores[k] = sum * scale;
+        }
+
+        Softmax(scores, count);
+        new Span<float>(result, width).Clear();
+        for (int k = 0; k < count; k++)
+        {
+            Half* value = (Half*)values + (long)(table is null ? k : table[k]) * valueStride;
+            for (int i = 0; i < width; i++)
+                result[i] += scores[k] * (float)value[i];
+        }
+    }
+
+    [MethodImpl(Hot)]
+    internal static void ToHalves(float* x, Half* result, int count)
+    {
+        for (int i = 0; i < count; i++)
+            result[i] = (Half)x[i];
+    }
+
+    [MethodImpl(Hot)]
+    private static void Softmax(float* scores, int count)
+    {
+        float largest = scores[0];
+        for (int i = 1; i < count; i++)
+            largest = MathF.Max(largest, scores[i]);
+        float sum = 0;
+        for (int i = 0; i < count; i++)
+        {
+            scores[i] = MathF.Exp(scores[i] - largest);
+            sum += scores[i];
+        }
+
+        for (int i = 0; i < count; i++)
+            scores[i] /= sum;
+    }
+
+    private static float Activate(float x, Activation activation) =>
+        activation switch
+        {
+            Activation.Relu => MathF.Max(x, 0),
+            Activation.Swish => x / (1 + MathF.Exp(-x)),
+            Activation.Gelu => Gelu(x),
+            _ => x,
+        };
+
+    // The normal distribution by formula 7.1.26 of Abramowitz and Stegun, with an error of 1.5e-7 at most. The small tail is
+    // what is calculated, so that nothing cancels out far below zero.
+    private static float Gelu(float x)
+    {
+        float z = MathF.Abs(x) * 0.70710678f;
+        float t = 1 / (1 + 0.3275911f * z);
+        float polynomial = ((((1.061405429f * t - 1.453152027f) * t + 1.421413741f) * t - 0.284496736f) * t + 0.254829592f) * t;
+        float tail = 0.5f * polynomial * MathF.Exp(-z * z) * MathF.Abs(x);
+        return x < 0 ? -tail : x - tail;
+    }
+}

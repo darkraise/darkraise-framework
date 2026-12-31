@@ -1,0 +1,195 @@
+using Darkraise.Inference.Compute;
+
+namespace Darkraise.Inference.Cpu;
+
+/// <summary>Runs graphs on the processor, with its own threads. Everything it does happens under one lock.</summary>
+internal sealed unsafe class CpuBackend : IComputeBackend
+{
+    // More threads only wait for each other when there are few rows to share.
+    private const int MaxGenerationThreads = 4;
+    private const double UsableShareOfMemory = 0.6;
+
+    private readonly WorkerTeam _team;
+    private readonly HashSet<CpuWeight> _weights = [];
+    private readonly HashSet<CpuState> _states = [];
+    private readonly HashSet<CpuPlan> _plans = [];
+    private NativeBlock? _scratch;
+    private bool _isDisposed;
+
+    /// <param name="threads">The threads; 0 for two thirds of the logical processors.</param>
+    /// <param name="generationThreads">The threads of plans with a few rows; 0 for four at most.</param>
+    /// <param name="fallbackReason">The value of <see cref="ComputeDevice.FallbackReason"/>.</param>
+    /// <param name="kernels">Null for the widest ones.</param>
+    internal CpuBackend(int threads = 0, int generationThreads = 0, string? fallbackReason = null, CpuKernels? kernels = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(threads);
+        ArgumentOutOfRangeException.ThrowIfNegative(generationThreads);
+        if (threads == 0)
+            threads = (int)Math.Max(1, Environment.ProcessorCount * 2L / 3);
+        GenerationThreads = Math.Min(threads, generationThreads == 0 ? MaxGenerationThreads : generationThreads);
+        Kernels = kernels ?? CpuKernels.Best;
+        Device = new ComputeDevice(CpuFeatures.Name, "CPU", CpuFeatures.Describe(Kernels.Tier, threads), fallbackReason);
+        _team = new WorkerTeam(threads);
+    }
+
+    public ComputeDevice Device { get; }
+
+    internal CpuKernels Kernels { get; }
+
+    internal int GenerationThreads { get; }
+
+    /// <summary>The threads. Whoever uses them holds <see cref="Gate"/>.</summary>
+    internal WorkerTeam Team => _team;
+
+    internal Lock Gate { get; } = new();
+
+    /// <summary>The plan whose results the scratch memory holds.</summary>
+    internal CpuPlan? LastRun { get; set; }
+
+    public string? WhyTooLarge(IReadOnlyList<WeightRequest> weights, IReadOnlyList<StateRequest> states)
+    {
+        Int128 needed = 0;
+        foreach (WeightRequest weight in weights)
+            needed += CpuWeight.BytesOf(weight);
+        foreach (StateRequest state in states)
+            needed += CpuState.BytesOf(state);
+        long all = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
+        long usable = (long)(all * UsableShareOfMemory);
+        return needed <= usable
+            ? null
+            : string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"The model needs {Gibibytes((double)needed):F1} GiB of memory, but may use {Gibibytes(usable):F1} of the {Gibibytes(all):F1} GiB that this program can have."
+            );
+    }
+
+    public IComputeWeight LoadWeight(WeightRequest request, IWeightSource source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        RequireSize(request.Name, request.Rows, request.Columns);
+        lock (Gate)
+        {
+            ObjectDisposedException.ThrowIf(_isDisposed, this);
+            CpuWeight weight = CpuWeight.Load(request, source, _team);
+            _weights.Add(weight);
+            return weight;
+        }
+    }
+
+    public IComputeState CreateState(StateRequest request)
+    {
+        RequireSize(request.Name, request.Rows, request.Columns);
+        if (request.Type is not (TensorType.F32 or TensorType.F16))
+            throw new ArgumentException($"The state '{request.Name}' is {request.Type}; a state is F32 or F16.");
+        lock (Gate)
+        {
+            ObjectDisposedException.ThrowIf(_isDisposed, this);
+            var state = new CpuState(request);
+            _states.Add(state);
+            return state;
+        }
+    }
+
+    public void CopyRows(IComputeState state, ReadOnlySpan<RowCopy> copies)
+    {
+        lock (Gate)
+        {
+            ObjectDisposedException.ThrowIf(_isDisposed, this);
+            CpuState own = Own(state);
+            int rows = own.Request.Rows;
+            foreach (RowCopy copy in copies)
+            {
+                if (copy.Count < 0 || !IsInside(copy.Source, copy.Count, rows) || !IsInside(copy.Target, copy.Count, rows))
+                    throw new ArgumentException($"{copy} is not inside the {rows} rows of the state '{own.Request.Name}'.");
+            }
+
+            foreach (RowCopy copy in copies)
+            {
+                long bytes = copy.Count * own.RowBytes;
+                Buffer.MemoryCopy(own.Rows + copy.Source * own.RowBytes, own.Rows + copy.Target * own.RowBytes, bytes, bytes);
+            }
+        }
+    }
+
+    public IComputePlan Compile(
+        ComputeGraph graph,
+        IReadOnlyDictionary<string, IComputeWeight> weights,
+        IReadOnlyDictionary<string, IComputeState> states
+    )
+    {
+        graph.RequireBound(weights, states);
+        lock (Gate)
+        {
+            ObjectDisposedException.ThrowIf(_isDisposed, this);
+            CpuPlan plan = new CpuPlanBuilder(this, graph, weights, states).Build();
+            _plans.Add(plan);
+            return plan;
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (Gate)
+        {
+            if (_isDisposed)
+                return;
+            _isDisposed = true;
+            foreach (CpuPlan plan in _plans)
+                plan.Release();
+            foreach (CpuWeight weight in _weights)
+                weight.Dispose();
+            foreach (CpuState state in _states)
+                state.Dispose();
+            _scratch?.Dispose();
+            _team.Dispose();
+        }
+    }
+
+    internal CpuWeight Own(IComputeWeight weight)
+    {
+        if (weight is not CpuWeight own || !_weights.Contains(own))
+            throw new ArgumentException($"The weight '{weight.Request.Name}' was loaded by another backend.");
+        ObjectDisposedException.ThrowIf(own.IsDisposed, own);
+        return own;
+    }
+
+    internal CpuState Own(IComputeState state)
+    {
+        if (state is not CpuState own || !_states.Contains(own))
+            throw new ArgumentException($"The state '{state.Request.Name}' was made by another backend.");
+        ObjectDisposedException.ThrowIf(own.IsDisposed, own);
+        return own;
+    }
+
+    /// <summary>
+    /// The memory for what lives within one run, which all plans share. It grows when a larger plan runs for the first time.
+    /// </summary>
+    internal byte* RequireScratch(long bytes)
+    {
+        if (_scratch is null || _scratch.Length < bytes)
+        {
+            _scratch?.Dispose();
+            _scratch = null;
+            _scratch = NativeBlock.Allocate(bytes, "the results of the nodes");
+        }
+
+        return _scratch.Pointer;
+    }
+
+    internal void Forget(CpuPlan plan)
+    {
+        _plans.Remove(plan);
+        if (LastRun == plan)
+            LastRun = null;
+    }
+
+    private static void RequireSize(string name, int rows, int columns)
+    {
+        if (rows <= 0 || columns <= 0)
+            throw new ArgumentException($"'{name}' has the size {rows} x {columns}.");
+    }
+
+    private static bool IsInside(int first, int count, int rows) => first >= 0 && first <= rows - count;
+
+    private static double Gibibytes(double bytes) => bytes / (1L << 30);
+}
