@@ -34,6 +34,15 @@ public static class MipChain
         PixelBuffer source,
         MipOptions? options = null,
         CancellationToken cancellationToken = default
+    ) => GenerateLevels(source, options, premultiplied: false, cancellationToken);
+
+    // Premultiplied says that the source's colour is multiplied by its alpha, whatever its format says: a level whose
+    // alpha is scaled to keep its coverage then has its colour scaled with it.
+    internal static IReadOnlyList<PixelBuffer> GenerateLevels(
+        PixelBuffer source,
+        MipOptions? options,
+        bool premultiplied,
+        CancellationToken cancellationToken
     )
     {
         TexturePixels.CheckReadable(source, nameof(source));
@@ -73,6 +82,8 @@ public static class MipChain
                 if (options.PreserveAlphaCoverage)
                     ScaleAlpha(stored, AlphaScale(stored, options.AlphaCutoff, coverage));
                 Encode(stored, linear, options.NormalMap);
+                if (premultiplied && options.PreserveAlphaCoverage)
+                    ScaleColour(stored, current);
                 levels.Add(TexturePixels.WriteAll(stored, width, height, format, source, cancellationToken));
             }
             return levels;
@@ -138,6 +149,17 @@ public static class MipChain
                 high = middle;
         }
         return (low + high) * 0.5f;
+    }
+
+    // Scales each pixel's colour by what its alpha was scaled by.
+    private static void ScaleColour(float[] scaled, float[] unscaled)
+    {
+        for (int i = 0; i < scaled.Length; i += C)
+        {
+            float scale = unscaled[i + 3] > 0f ? scaled[i + 3] / unscaled[i + 3] : 0f;
+            for (int c = 0; c < 3; c++)
+                scaled[i + c] *= scale;
+        }
     }
 
     private static void ScaleAlpha(float[] pixels, float scale)

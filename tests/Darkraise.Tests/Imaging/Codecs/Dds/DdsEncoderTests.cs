@@ -303,6 +303,52 @@ public sealed class DdsEncoderTests
         Assert.Equal((150, 40, 40, 255), TextureImages.At(half, 1, 0));
     }
 
+    [Theory]
+    [InlineData(false, 128)]
+    [InlineData(true, 188)]
+    public void A_premultiplied_level_is_the_average_of_the_level_above_as_stored(bool srgb, int red)
+    {
+        // Opaque red beside transparent black: half the light, so 188 where the average is taken in linear light.
+        using PixelBuffer image = TextureImages.Make(2, 2, (x, _) => x == 0 ? (255, 0, 0, 255) : (0, 0, 0, 0));
+        var options = new DdsEncoderOptions
+        {
+            Format = DdsTextureFormat.Rgba8,
+            Mipmaps = DdsMipmaps.Full,
+            Alpha = DdsAlphaHandling.Premultiplied,
+            Srgb = srgb,
+        };
+
+        using PixelBuffer level = Decode(Encode(image, options), 1);
+
+        Assert.Equal((red, 0, 0, 128), TextureImages.At(level, 0, 0));
+    }
+
+    [Fact]
+    public void An_image_too_large_for_the_working_pixels_is_refused_as_an_argument()
+    {
+        // 23,200 pixels a side are a 269 MB surface in BC4, but more than 2 GiB of RGBA.
+        using var pixels = new UnreadableMemory(23_200 * 23_200);
+        using PixelBuffer image = PixelBuffer.Wrap(pixels.Memory, 23_200, 23_200, PixelFormat.Gray8, 23_200);
+        var options = new DdsEncoderOptions { Format = DdsTextureFormat.Bc4 };
+
+        Assert.Throws<ArgumentException>(() => DdsEncoder.EncodeSurface(image, options, Ct));
+        Assert.Throws<ArgumentException>(() => Encode(image, options));
+    }
+
+    // Memory of any length that holds nothing: a refusal must come before it is read.
+    private sealed class UnreadableMemory(int length) : System.Buffers.MemoryManager<byte>
+    {
+        public override Memory<byte> Memory => CreateMemory(length);
+
+        public override Span<byte> GetSpan() => throw new NotSupportedException();
+
+        public override System.Buffers.MemoryHandle Pin(int elementIndex = 0) => throw new NotSupportedException();
+
+        public override void Unpin() { }
+
+        protected override void Dispose(bool disposing) { }
+    }
+
     [Fact]
     public void Supplied_mip_levels_are_stored_as_given()
     {
