@@ -196,3 +196,7 @@ it since local pages alone were shown. Underscore templates, Knockout and Alpine
 93. `DomBindings.Element.cs`, `RunsScriptsIn`: for a `template`, `outerHTML` and `insertAdjacentHTML` with `beforebegin` or `afterend` put the markup
     beside it, into the page, but read it as in the template's content, without scripts: what stands in a `noscript` becomes elements,
     whose handlers run. The node that the markup goes into decides. A test for each place, in a page and in an inert document.
+94. `WebPage.Storage.cs`, `HearStorage` (since 9fbbff37ed, the fix of 54): the address that each waiting `storage` event holds, made anew for each, is
+    not counted. No limit for the address of `pushState` and a fragment was found, so a page with a very long one fills the memory of
+    another of its site by 1,000 small changes. The address counts with the event, is made after the check, and an address
+    that a script sets has the limit of `FormSubmission.MaxAddressLength`.
