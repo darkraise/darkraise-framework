@@ -147,7 +147,7 @@ public sealed class TgaCodec : IImageCodec
     /// <see cref="TgaEncoderOptions.BottomUp"/> is set, in run-length packets when <see cref="TgaEncoderOptions.Rle"/>
     /// is set, and ending with a version 2 footer. A file whose pixels store alpha (<see cref="TgaKind.TrueColor32"/>
     /// and <see cref="TgaKind.GrayAlpha16"/>) also holds an extension area that states the alpha is straight. Metadata
-    /// is not written.
+    /// and <see cref="PixelBuffer.Orientation"/> are not written: the pixels are stored as they are held.
     /// </summary>
     /// <remarks>
     /// Options that are not <see cref="TgaEncoderOptions"/> encode with its defaults. The frame is read before a second

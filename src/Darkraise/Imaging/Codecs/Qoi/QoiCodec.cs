@@ -147,7 +147,7 @@ public sealed class QoiCodec : IImageCodec
     /// Writes one frame: the header, the chunks <c>qoi.h</c> chooses for the same pixels, and the end marker. An
     /// <see cref="PixelFormat.Rgb8"/> frame is written with 3 channels and an <see cref="PixelFormat.Rgba8"/> or
     /// <see cref="PixelFormat.Bgra8"/> frame with 4, red first, so the file decodes back to the frame's colours.
-    /// Metadata is not written.
+    /// Metadata and <see cref="PixelBuffer.Orientation"/> are not written: the pixels are stored as they are held.
     /// </summary>
     /// <remarks>
     /// Options that are not <see cref="QoiEncoderOptions"/> encode with its defaults. The frame is read before a

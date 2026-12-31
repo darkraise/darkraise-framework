@@ -112,7 +112,8 @@ public sealed class BmpCodec : IImageCodec
     /// <inheritdoc />
     /// <remarks>
     /// Options that are not <see cref="BmpEncoderOptions"/> encode with its defaults and their own metadata. The
-    /// frame is read before a second one is asked for, and nothing is written when the encode is refused.
+    /// frame is read before a second one is asked for, and nothing is written when the encode is refused. BMP has no place
+    /// for <see cref="PixelBuffer.Orientation"/>: the pixels are stored as they are held.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// There is no frame or more than one, the frame is outside <see cref="EncodeFormats"/>,

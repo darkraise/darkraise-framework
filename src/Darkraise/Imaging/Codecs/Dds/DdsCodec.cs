@@ -175,7 +175,8 @@ public sealed class DdsCodec : IImageCodec
     /// <see cref="DdsEncoderOptions"/>; any other options encode with its defaults (BC7, linear, no mip levels). One
     /// frame is a 2D texture; several are the items of a texture array, the faces of a cube map or a supplied mip
     /// chain, as <see cref="DdsEncoderOptions.Layout"/> says. Each frame is encoded before the next one is asked for,
-    /// and nothing is written when the encode is refused or cancelled.
+    /// and nothing is written when the encode is refused or cancelled. DDS has no place for
+    /// <see cref="PixelBuffer.Orientation"/>: the pixels are stored as they are held.
     /// </summary>
     /// <inheritdoc />
     /// <exception cref="ArgumentException">

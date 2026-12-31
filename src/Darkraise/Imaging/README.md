@@ -88,7 +88,14 @@ registry.Encode("png", [new EncodeFrame(buffer)], stream, new PngEncoderOptions(
 using PixelBuffer decoded = registry.DecodeToBuffer(ByteSource.FromMemory(stream.ToArray()), target: PixelFormat.Rgba8);
 ```
 
-A decode can also stream rows into an `IPixelSink` (`registry.Decode`), or decode one rectangle (`DecodeRegion`).
+A decode can also stream rows into an `IPixelSink` (`registry.Decode`), or decode one rectangle (`DecodeRegion`). A request
+names a `Region` or a `TargetSize`, never both. `DecodeFrames` crops each frame to the region; `Decode` may deliver more of
+the frame, and `ImageHeader.Extent` says how much. `DecodeLimits.MaxInputBytes` is the registry's check of the source's
+length: whoever calls a codec directly compares `IByteSource.Length` with it first.
+
+`PixelBuffer.Orientation` is written by PNG, JPEG, JPEG XL, WebP, AVIF, HEIC, TIFF and JP2. GIF, BMP, ICO, CUR, TGA, PNM, QOI
+and DDS have no place for it and store the pixels as they are held, so turn the picture before you encode it to one of them,
+or it comes back on its side. A bare JPEG 2000 codestream is refused rather than lose it.
 
 ## JPEG
 
@@ -951,8 +958,9 @@ ServeResult result = ImageServer.Serve(source, request);
 RGB and RGBA frames, alpha as an auxiliary image, with EXIF, XMP and ICC items; decoding is described under
 [AVIF decoding](#avif-decoding). Its AV1 encoder is an intra-only port
 of libaom 3.14.1's all-intra mode at `cpu-used` 6 and 9 with `tune=psnr`: CDEF on, loop restoration, delta-q,
-palette, intra block copy and screen-content tools off, one tile, on the calling thread. A sequence is a run of key
-frames.
+palette, intra block copy and screen-content tools off, on the calling thread, in the fewest tiles AV1 allows (one up
+to 4,096 pixels wide and 4,096x2,304 pixels in area). A sequence is a run of key frames, each at most 65,535 pixels a
+side; its delays are whole milliseconds, and one whose delays are all 0 is written with 1 ms for each.
 
 - **Options** (`AvifEncoderOptions`): `Quality` 0-100 (60; mapped to the quantiser as libavif maps it), `AlphaQuality`,
   `Lossless` (quantiser 0, 4:4:4 and, for RGB, the identity matrix), `Speed` 6 (default) or 9, `BitDepth` 8, 10 or

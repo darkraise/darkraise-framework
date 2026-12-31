@@ -160,7 +160,7 @@ public sealed class PnmCodec : IImageCodec
     /// <see cref="PnmEncoderOptions.Plain"/> is set. The samples are stored as the frame holds them, at a maxval of 255
     /// for 8-bit samples and 65,535 for 16-bit ones, so the file decodes back to the frame; a
     /// <see cref="PixelFormat.Bgra8"/> frame is stored red first and decodes as <see cref="PixelFormat.Rgba8"/>.
-    /// Metadata is not written.
+    /// Metadata and <see cref="PixelBuffer.Orientation"/> are not written: the pixels are stored as they are held.
     /// </summary>
     /// <remarks>
     /// Options that are not <see cref="PnmEncoderOptions"/> encode with its defaults. No format converts the frame:
