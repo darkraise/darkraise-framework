@@ -71,6 +71,9 @@ internal sealed partial class Parser
         // A static block, and the parameters of the arrow functions in it.
         public bool InStaticBlock;
 
+        // A call that may be a direct eval was read in it.
+        public bool CallsEval;
+
         // Where `await` was read in what may turn out to be an arrow function's parameters, or is an async function's.
         public int? Await;
 

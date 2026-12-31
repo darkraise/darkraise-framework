@@ -14,9 +14,26 @@ internal sealed class ScopeResolver
     private readonly List<Scope> _scopes = [];
     private readonly List<FunctionNode> _functions = [];
 
-    private ScopeResolver(ScriptProgram program) => _program = program;
+    // The names around an eval's text, and the bindings that stand for those it used.
+    private readonly EvalScope? _outside;
+    private readonly Dictionary<EvalScope, Scope> _outsideScopes = [];
 
-    public static void Resolve(ScriptProgram program) => new ScopeResolver(program).Visit(program);
+    private bool _hasDirectEval;
+
+    private ScopeResolver(ScriptProgram program, EvalScope? outside)
+    {
+        _program = program;
+        _outside = outside;
+    }
+
+    public static void Resolve(ScriptProgram program, EvalScope? outside = null)
+    {
+        var resolver = new ScopeResolver(program, outside);
+        resolver.Visit(program);
+        // What a direct eval may declare or read is known only now, and names before it are read otherwise for it.
+        if (resolver._hasDirectEval)
+            new ScopeResolver(program, outside).Visit(program);
+    }
 
     private FunctionNode? Current => _functions.Count > 0 ? _functions[^1] : null;
 
@@ -76,6 +93,16 @@ internal sealed class ScopeResolver
                 if (loop.Scope is not null)
                     Pop();
                 return;
+            case WithStatement with:
+                Visit(with.Object);
+                Push(with.Scope);
+                Visit(with.Body);
+                Pop();
+                return;
+            case CallExpression { Eval: not null } call:
+                VisitChildren(call);
+                NoteDirectEval(call);
+                return;
             case CatchClause clause:
                 Push(clause.Scope);
                 Visit(clause.Parameter);
@@ -131,6 +158,8 @@ internal sealed class ScopeResolver
                 Visit(function.Name);
         }
         _functions.Add(function);
+        if (function is { IsEval: true, Strict: false })
+            function.EvalVariables ??= function.Scope.TakeVariables();
         function.Scope.Function = function;
         Push(function.Scope);
         foreach (Expression parameter in function.Parameters)
@@ -175,7 +204,12 @@ internal sealed class ScopeResolver
         ];
         var names = parameters.Select(static parameter => parameter.Name).ToHashSet(StringComparer.Ordinal);
         bool isReplaced = function.Scope.HoistedFunctions.Exists(own => names.Contains(own.Name!.Name));
-        if (!function.AssignsArguments && !isReplaced && !parameters.Exists(static binding => binding.IsAssigned))
+        if (
+            !function.Scope.IsFindable
+            && !function.AssignsArguments
+            && !isReplaced
+            && !parameters.Exists(static binding => binding.IsAssigned)
+        )
             return;
         function.MapsArguments = true;
         foreach (Binding parameter in parameters)
@@ -236,9 +270,37 @@ internal sealed class ScopeResolver
         Pop();
     }
 
+    // The eval's text may read every name around the call, `this` and `arguments`, and in sloppy code declare variables of the
+    // function.
+    private void NoteDirectEval(CallExpression call)
+    {
+        _hasDirectEval = true;
+        call.EvalScope = _scopes[^1];
+        MarkThis();
+        for (int i = _scopes.Count - 1; i >= 0 && !_scopes[i].IsFindable; i--)
+        {
+            Scope scope = _scopes[i];
+            if (scope.Kind == ScopeKind.Program)
+                break;
+            if (scope is { Kind: ScopeKind.Function, Function: { IsArrow: false, IsModule: false } function })
+                function.ArgumentsBinding ??= scope.Find("arguments") is null
+                    ? scope.Add("arguments", BindingKind.Arguments)
+                    : null;
+            Heap.Step(scope.Bindings.Count);
+            scope.KeepFindable();
+        }
+        if (
+            !call.Eval!.Strict
+            && _scopes.FindLast(static scope => scope.HoldsVariables) is { Kind: not ScopeKind.Program } variables
+        )
+            variables.AddObject();
+    }
+
     private void Bind(Identifier identifier)
     {
         string name = identifier.Name;
+        List<Binding>? objects = null;
+        identifier.Objects = null;
         for (int i = _scopes.Count - 1; i >= 0; i--)
         {
             Scope scope = _scopes[i];
@@ -254,12 +316,23 @@ internal sealed class ScopeResolver
                 binding = function.ArgumentsBinding ??= scope.Add("arguments", BindingKind.Arguments);
             }
             if (binding is null)
+            {
+                if (scope.Object is { } names && name[0] != '#')
+                {
+                    if (scope.Function != Current)
+                        names.Captured = true;
+                    (objects ??= []).Add(names);
+                }
                 continue;
+            }
             identifier.Binding = binding;
             if (binding.Scope.Kind != ScopeKind.Program && binding.Scope.Function != Current)
                 binding.Captured = true;
+            identifier.Objects = objects?.ToArray();
             return;
         }
+        if (BindOutside(identifier, ref objects))
+            return;
         if (name[0] == '#')
         {
             throw new ScriptSyntaxException(
@@ -270,6 +343,35 @@ internal sealed class ScopeResolver
             );
         }
         identifier.Binding = null;
+        identifier.Objects = objects?.ToArray();
+    }
+
+    // Looks for the name around the eval whose text this is; false for a global's.
+    private bool BindOutside(Identifier identifier, ref List<Binding>? objects)
+    {
+        string name = identifier.Name;
+        for (EvalScope? scope = _outside; scope is not null; scope = scope.Parent)
+        {
+            Heap.Step();
+            if (scope.Names.TryGetValue(name, out EvalName found))
+            {
+                Scope own = ScopeOf(scope);
+                identifier.Binding =
+                    own.Find(name) ?? own.Add(name, found.Kind, startsUnbound: found.StartsUnbound, place: found.Place);
+                identifier.Objects = objects?.ToArray();
+                return true;
+            }
+            if (scope.Object is { } place && name[0] != '#')
+                (objects ??= []).Add(ScopeOf(scope).AddObject(place));
+        }
+        return false;
+    }
+
+    private Scope ScopeOf(EvalScope outside)
+    {
+        if (!_outsideScopes.TryGetValue(outside, out Scope? scope))
+            _outsideScopes[outside] = scope = new Scope(outside.Kind, null, null);
+        return scope;
     }
 
     // `this` (and super and new.target, which go with it) belongs to the nearest function that is not an arrow; the

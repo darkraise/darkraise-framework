@@ -40,7 +40,7 @@ public sealed partial class ScriptEngine
         options ??= new ScriptEngineOptions();
         Limits = options.Limits;
         Func<TimeSpan> clock = options.Clock ?? StopwatchClock();
-        _realm = new Realm(Limits, clock, options.Console);
+        _realm = new Realm(Limits, clock, options.Console, options.CodeFromText);
         _unhandledRejection = options.UnhandledRejection;
         _containsFaults = options.ContainsFaults ?? ContainsFaultsByDefault;
         _realm.TimeZone = options.TimeZone ?? TimeZoneInfo.Local;
@@ -101,14 +101,40 @@ public sealed partial class ScriptEngine
         ArgumentNullException.ThrowIfNull(source);
         if (StoppedBy is not null)
             return new ScriptResult(JsValue.Undefined, StoppedBy);
-        var script = new ScriptSource(source) { Origin = origin };
+        return EvaluateScript(new ScriptSource(source) { Origin = origin }, cancellationToken);
+    }
+
+    // Runs a text of a script as a script of its own, in the name of the one that gave it.
+    internal ScriptResult EvaluateText(JsValue text, object? origin)
+    {
+        if (StoppedBy is not null)
+            return new ScriptResult(JsValue.Undefined, StoppedBy);
+        string source = text.AsStringUnchecked;
+        ScriptResult result = EvaluateScript(
+            new ScriptSource(source) { Origin = origin, Made = new MadeCode(source, default) },
+            CancellationToken.None
+        );
+        return result.Error is { Kind: ScriptErrorKind.Syntax } error
+            ? new ScriptResult(
+                JsValue.Undefined,
+                new ScriptError(error.Kind, error.Name, error.Message, error.Line, error.Column)
+                {
+                    Origin = origin,
+                    IsInMadeCode = true,
+                }
+            )
+            : result;
+    }
+
+    private ScriptResult EvaluateScript(ScriptSource script, CancellationToken cancellationToken)
+    {
         (ProgramCode? program, ScriptError? error) = Read<ProgramCode>(
             () =>
             {
-                ParseResult parsed = ScriptParser.Parse(source, Limits, cancellationToken);
+                ParseResult parsed = ScriptParser.Parse(script.Text, Limits, cancellationToken);
                 return parsed.Error is { } syntaxError ? (null, syntaxError) : (Compiler.Compile(parsed.Program!, script), null);
             },
-            origin
+            script.Origin
         );
         return program is null ? new ScriptResult(JsValue.Undefined, error) : RunScript(program, script);
     }
@@ -265,7 +291,11 @@ public sealed partial class ScriptEngine
     private static ScriptError Stopped(ScriptErrorKind kind, string name, string message, SourcePosition position)
     {
         (int line, int column) = Locate(position);
-        return new ScriptError(kind, name, message, line, column) { Origin = position.Source?.Origin };
+        return new ScriptError(kind, name, message, line, column)
+        {
+            Origin = position.Source?.Origin,
+            IsInMadeCode = position.Source?.Made is not null,
+        };
     }
 
     // Apart from RunTask's own handler, because making the error's object can itself pass the memory cap.
@@ -280,6 +310,10 @@ public sealed partial class ScriptEngine
             return new ScriptResult(JsValue.Undefined, ErrorOf(e));
         }
     }
+
+    // The error a host reports of what the running script asks for, placed there.
+    internal ScriptError ErrorHere(JsException exception) =>
+        ErrorOf(_realm.Materialize(exception), _realm.Interpreter.CurrentPosition);
 
     // The error a host reports for an exception it caught itself (a job of its own that threw).
     internal ScriptError ErrorOf(JsException exception) => ErrorOf(_realm.Materialize(exception), exception.Position);
@@ -302,6 +336,7 @@ public sealed partial class ScriptEngine
         return new ScriptError(ScriptErrorKind.Exception, name, message, line, column)
         {
             Origin = position.Source?.Origin,
+            IsInMadeCode = position.Source?.Made is not null,
             Thrown = value,
         };
     }
@@ -377,6 +412,9 @@ public sealed class ScriptEngineOptions
 
     // What modules are loaded through; null refuses every import.
     internal IModuleHost? ModuleHost { get; init; }
+
+    // Asked each time a script makes code from a text (eval, new Function), for what refuses it; null refuses every text.
+    internal Func<JsException?>? CodeFromText { get; init; }
 
     // Null for the process's default.
     internal bool? ContainsFaults { get; init; }

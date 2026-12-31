@@ -49,6 +49,8 @@ internal sealed class JsException : Exception
 
     public static JsException Syntax(string message) => new(ErrorType.SyntaxError, message);
 
+    public static JsException Eval(string message) => new(ErrorType.EvalError, message);
+
     public static JsException Uri(string message) => new(ErrorType.UriError, message);
 
     public void Materialize(JsValue value)
@@ -93,6 +95,9 @@ internal sealed class ScriptSource(string text)
     public ModuleImports? Imports { get; set; }
 
     public TemplateTexts? TemplateTexts { get; set; }
+
+    // Of code that a script made from text; null for a script of the host.
+    public MadeCode? Made { get; init; }
 
     public (int Line, int Column) Locate(int offset)
     {

@@ -346,7 +346,6 @@ public sealed class ParserErrorTests
     }
 
     [Theory]
-    [InlineData("with (a) {}", "with statements are not supported", 1, 1)]
     [InlineData("a?.b`x`", "Invalid tagged template on optional chain", 1, 5)]
     [InlineData("`\\01`", "Octal escape sequences are not allowed in template strings", 1, 2)]
     [InlineData("tag`a${`\\xg`}`", "Invalid hexadecimal escape sequence", 1, 9)]

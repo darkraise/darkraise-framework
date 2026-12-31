@@ -63,6 +63,7 @@ internal sealed partial class Compiler
         public readonly Dictionary<string, int> KeyIndex = new(StringComparer.Ordinal);
         public readonly List<FunctionTemplate> Functions = [];
         public readonly List<TemplateSite> TemplateSites = [];
+        public readonly List<EvalSite> EvalSites = [];
         public readonly List<JsValue[]> Environments = [];
         public readonly Dictionary<Binding, Location> Locations = [];
         public readonly List<Control> Controls = [];
@@ -249,6 +250,7 @@ internal sealed partial class Compiler
             Keys = [.. f.Keys],
             Functions = [.. f.Functions],
             TemplateSites = [.. f.TemplateSites],
+            EvalSites = [.. f.EvalSites],
             Environments = [.. f.Environments],
             PositionPcs = f.Code.PositionPcs,
             PositionOffsets = f.Code.PositionOffsets,
@@ -272,6 +274,8 @@ internal sealed partial class Compiler
 
         int parameterCount = node.Parameters.Count;
         f.RegisterCount = parameterCount;
+        if (node.IsEval)
+            f.CompletionRegister = f.NewRegister();
         int length = 0;
         while (length < parameterCount && node.Parameters[length] is not AssignmentPattern)
             length++;
@@ -391,6 +395,8 @@ internal sealed partial class Compiler
         }
         if (node.MapsArguments)
             MapArguments(node);
+        if (node.EvalVariables is not null)
+            EmitEvalVariables(node);
         EmitScopeEntry(node.Scope);
         if (node.BodyScope is { } body)
         {
@@ -424,6 +430,11 @@ internal sealed partial class Compiler
             {
                 Code.Emit(OpCode.PushUndefined, 1);
                 EmitReturn(_environments.Count);
+            }
+            else if (node.IsEval)
+            {
+                Code.Emit(OpCode.LoadLocal, 1, f.CompletionRegister);
+                Code.Emit(OpCode.Return, -1);
             }
             else
                 Code.Emit(OpCode.ReturnUndefined, 0);
@@ -471,6 +482,8 @@ internal sealed partial class Compiler
                     return true;
                 case FunctionNode:
                     continue;
+                case CallExpression { Eval: not null }:
+                    return true;
                 default:
                     if (ArrowCapturesThis(child))
                         return true;
@@ -568,6 +581,8 @@ internal sealed partial class Compiler
                 Code.Emit(OpCode.StoreLocal, -1, _f.Locations[binding].Index);
             }
         }
+        if (scope.Function is { EvalVariables: not null } && scope.Function.Scope == scope)
+            return;
         foreach (FunctionNode function in scope.HoistedFunctions)
         {
             Code.At(function.Start);
@@ -578,6 +593,8 @@ internal sealed partial class Compiler
 
     private Location LocationOf(Binding? binding, string name)
     {
+        if (binding is { Place: { } place })
+            return LocationAt(place);
         if (binding is null || binding.Scope.Kind == ScopeKind.Program)
             return new Location(LocationKind.Global, KeyIndex(name), 0);
         for (FunctionBuilder? f = _f; f is not null; f = f.Parent)
