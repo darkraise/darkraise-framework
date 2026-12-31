@@ -80,3 +80,8 @@ network? Now it may, as in browsers without private network access. The other wa
     another document refuses the open questions, and `Answer` takes the question that was shown.
 41. A question is answered at once, so a page that knows when the user will click or press Enter gets a yes. Yes counts only
     after the question was shown unchanged for half a second and the keys are up, and a page has one question waiting.
+43. `ClickGuard`: it looks now and then whether a key or button is down, so a user who clicks quickly over and over is taken
+    for one who lets go. Each press that the window hears starts the half second anew, also one that the guard refused.
+44. "Allow for this site" (38) has no such guard, though a page can make its row appear or move under the pointer.
+45. `TabPage.IsSeen`: a page under the start page counts as seen again as soon as anything loads in the tab, so its script's
+    message box shows over a load the user began. A covered page stays unseen until the user goes back to it.
