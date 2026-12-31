@@ -14,7 +14,7 @@ internal abstract class ArchiveReader : IDisposable
     internal virtual string? Comment => null;
 
     /// <summary>Opens the content of an entry; the one that was opened before is not read any more.</summary>
-    internal abstract OpenedEntry Open(ArchiveEntry entry);
+    internal abstract OpenedEntry Open(ArchiveEntry entry, CancellationToken cancellationToken);
 
     public virtual void Dispose() { }
 
@@ -22,13 +22,15 @@ internal abstract class ArchiveReader : IDisposable
     /// <param name="stream">The stream; null for none.</param>
     /// <param name="count">How many bytes.</param>
     /// <param name="left">How many bytes may still be decoded for the entry that is opened.</param>
-    private protected static void Skip(Stream? stream, long count, ref long left)
+    /// <param name="cancellationToken">Ends the work.</param>
+    private protected static void Skip(Stream? stream, long count, ref long left, CancellationToken cancellationToken)
     {
         if (stream is null)
             return;
         byte[] buffer = new byte[1 << 15];
         for (int read; count > 0; count -= read)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             read = stream.Read(buffer, 0, (int)Math.Min(count, buffer.Length));
             if (read == 0)
                 return;

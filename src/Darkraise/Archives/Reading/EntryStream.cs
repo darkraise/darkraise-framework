@@ -4,7 +4,7 @@ using Darkraise.Imaging;
 namespace Darkraise.Archives.Reading;
 
 /// <summary>The content of an entry as its reader sees it: no longer than told, and tested at its end.</summary>
-internal sealed class EntryStream(OpenedEntry entry, ArchiveOptions options) : DecodingStream
+internal sealed class EntryStream(OpenedEntry entry, ArchiveOptions options, CancellationToken cancellationToken) : DecodingStream
 {
     private long _length;
     private bool _isEnded;
@@ -15,6 +15,7 @@ internal sealed class EntryStream(OpenedEntry entry, ArchiveOptions options) : D
         ObjectDisposedException.ThrowIf(_isClosed, this);
         if (_isEnded || buffer.IsEmpty)
             return 0;
+        cancellationToken.ThrowIfCancellationRequested();
         int read;
         try
         {

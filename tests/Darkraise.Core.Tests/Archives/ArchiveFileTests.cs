@@ -7,6 +7,7 @@ using Darkraise.Archives.SevenZip;
 using Darkraise.Archives.Zip;
 using Darkraise.Imaging;
 using Darkraise.IO;
+using Darkraise.Tests.IO;
 
 namespace Darkraise.Tests.Archives;
 
@@ -23,6 +24,12 @@ public sealed class ArchiveFileTests
     // Written by a script: "a" with 300,000 zeros, "b" with as many letters b and "c" with "three", packed together by Deflate.
     private const string Solid =
         "N3q8ryccAASk/UvtXgIAAAAAAABEAAAAAAAAADfAWA7twUEKAAAEADBvVcpZ/p9/aFsEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD8kQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8Mj2VB0BBAYAAQmCXgAHCwEAAQMEAQgMycUnAAgNAwnE4JPE4JMKAfvisvbEIcO29djFRgAABQMRDQBhAAAAYgAAAGMAAAAAAA==";
+
+    // Written by RAR 6.24 with -m3 -s.
+    private const string SolidRar =
+        "UmFyIRoHAQAJ78hvCwEFBwQGAQGAgIAAGYyU/ycCAwv5AgSAIKSDAsayE36AHQEJdGVzdDEuYmluCgMTZ1+sWxpanhDJ53UBGGVUZSb0gFf18+fPkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkv885nDWtl1e+1F08qTnVyzt8e57rfRrMzrw8/HdNt72b6d/xjNZ55rDOrM6c/B3AAIAIAbDDfz8e/u7ezr6uno5+bl5OPi4eDf3t3c29rZ2NfW1dTT0tHQz87NzMvKycjHxsXEw8LBwL++vby7urm4t7a1tLOysbCvrq2sq6qpqKempaSjoqGgn56dnJuamZiXlpWUk5KRkI+OjYyLiomIh4aFhIOCgYB/fn18e3p5eP//v7/P372Y9gpnCmWvV8oojX8kIW1wFtxYDE0aLZQlkTKA5tgxgxNmyIiWkIW1wF+YsBiaNFsoSyJlAc/IMYMTbyRES0hC2uAvxFgMTRotlCWRMoDn4BjBibeCIiWkIW1wF94sBiaNFsoSyJlAaYdeFfmOuV99xavpt6r5i+pz15Tl7inI2visX+ADtz4pEnAgMLmQAEgCCkgwLLr2bxwB0BCXRlc3QyLmJpbgoDE3pfrFstVHMXQQ0WcAAgAgBqX8f3ueDF6n8w68O/j+X+AJaUzIcnAgMLqgAEgCCkgwLZI7GfwB0BCXRlc3QzLmJpbgoDE35frFvQPQADQD0ncAAgAgBt1/H98w/vTQ8rKB9IY7gh9IY7gh9IY7gh7mHXh38fy/wAjXhTbCcCAwuZAASAIKSDAtQ+xBDAHQEJdGVzdDQuYmluCgMTgV+sW6EmHRJCDhZwACACAG2X8f3s8GL2P5h14d/H8v8AHXdWUQMFBAA=";
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
     public void Entries_of_a_zip_are_listed_and_read()
@@ -233,12 +240,16 @@ public sealed class ArchiveFileTests
     [Fact]
     public void The_decoder_of_an_entry_ends_with_its_stream()
     {
-        using var reader = new ZipReader(ByteSource.FromMemory(Zip(("a.txt", "one"), ("b.txt", "two"))), new ArchiveOptions());
-        OpenedEntry closed = reader.Open(reader.Entries[0]),
-            ended = reader.Open(reader.Entries[1]);
+        using var reader = new ZipReader(
+            ByteSource.FromMemory(Zip(("a.txt", "one"), ("b.txt", "two"))),
+            new ArchiveOptions(),
+            Token
+        );
+        OpenedEntry closed = reader.Open(reader.Entries[0], Token),
+            ended = reader.Open(reader.Entries[1], Token);
 
-        new EntryStream(closed, new ArchiveOptions()).Dispose();
-        new EntryStream(ended, new ArchiveOptions()).End();
+        new EntryStream(closed, new ArchiveOptions(), Token).Dispose();
+        new EntryStream(ended, new ArchiveOptions(), Token).End();
 
         Assert.IsType<DeflateStream>(closed.Content);
         Assert.False(closed.Content.CanRead);
@@ -266,7 +277,86 @@ public sealed class ArchiveFileTests
         archive.OpenEntry(archive.Entries[0]);
 
         Assert.Throws<ImageLimitExceededException>(() => archive.OpenEntry(archive.Entries[2]));
-        Assert.Equal(new string('b', 300_000), Read(archive, archive.Entries[1]));
+        // It is out of reach too, and not damaged.
+        Assert.Throws<ImageLimitExceededException>(() => archive.OpenEntry(archive.Entries[1]));
+        Assert.Equal(300_000, archive.ReadEntry(archive.Entries[0]).Length);
+    }
+
+    [Theory]
+    [InlineData("zip")]
+    [InlineData("tar")]
+    [InlineData("rar")]
+    [InlineData("encrypted 7z")]
+    public void The_opening_of_an_archive_can_be_stopped(string kind)
+    {
+        byte[] file = kind switch
+        {
+            "zip" => Zip(("a.txt", "one"), ("b.txt", "two")),
+            "tar" => Tar(("a.txt", "one"), ("b.txt", "two")),
+            "rar" => Convert.FromBase64String(SolidRar),
+            _ => Convert.FromBase64String(Encrypted),
+        };
+        var options = new ArchiveOptions { Password = "secret" };
+
+        Assert.True(StoppingByteSource.CountStops(file, (source, token) => ArchiveFile.Open(source, options, token)) > 1);
+    }
+
+    [Theory]
+    [InlineData(Solid)]
+    [InlineData(SolidRar)]
+    public void The_search_for_an_entry_can_be_stopped(string file)
+    {
+        byte[] bytes = Convert.FromBase64String(file);
+        using ArchiveFile whole = Open(bytes);
+        byte[][] contents = [.. whole.Entries.Select(entry => whole.ReadEntry(entry))];
+        var source = new StoppingByteSource(bytes);
+        using ArchiveFile archive = ArchiveFile.Open(source);
+
+        Assert.ThrowsAny<OperationCanceledException>(() => archive.OpenEntry(archive.Entries[^1], source.StopAfter(1)));
+
+        Assert.Equal(contents[^1], archive.ReadEntry(archive.Entries[^1]));
+        Assert.Equal(contents, archive.Entries.Select(entry => archive.ReadEntry(entry)));
+    }
+
+    [Theory]
+    [InlineData(Solid)]
+    [InlineData(SolidRar)]
+    public void The_token_of_an_entry_does_not_end_the_next_one(string file)
+    {
+        using var stop = new CancellationTokenSource();
+        using ArchiveFile archive = Open(Convert.FromBase64String(file));
+        Stream first = archive.OpenEntry(archive.Entries[0], stop.Token);
+        first.ReadByte();
+        stop.Cancel();
+
+        Assert.ThrowsAny<OperationCanceledException>(() => first.ReadByte());
+        Assert.NotEmpty(archive.ReadEntry(archive.Entries[1]));
+    }
+
+    [Theory]
+    [InlineData("zip")]
+    [InlineData("tar")]
+    [InlineData("rar")]
+    [InlineData("7z")]
+    public void The_reading_of_an_entry_can_be_stopped(string kind)
+    {
+        using var stop = new CancellationTokenSource();
+        using ArchiveFile archive = Open(
+            kind switch
+            {
+                "zip" => Zip(("a.txt", "one")),
+                "tar" => Tar(("a.txt", "one")),
+                "rar" => Convert.FromBase64String(SolidRar),
+                _ => Convert.FromBase64String(Solid),
+            }
+        );
+        using Stream content = archive.OpenEntry(archive.Entries[0], stop.Token);
+        Assert.NotEqual(-1, content.ReadByte());
+        stop.Cancel();
+
+        Assert.ThrowsAny<OperationCanceledException>(() => content.ReadByte());
+        Assert.ThrowsAny<OperationCanceledException>(() => archive.ReadEntry(archive.Entries[0], cancellationToken: stop.Token));
+        Assert.NotEmpty(archive.ReadEntry(archive.Entries[0]));
     }
 
     private static ArchiveFile Open(byte[] file, ArchiveOptions? options = null) =>
@@ -283,6 +373,21 @@ public sealed class ArchiveFileTests
             {
                 using Stream entry = archive.CreateEntry(name).Open();
                 entry.Write(Encoding.UTF8.GetBytes(text));
+            }
+        }
+
+        return file.ToArray();
+    }
+
+    private static byte[] Tar(params (string Name, string Text)[] files)
+    {
+        using var file = new MemoryStream();
+        using (var writer = new TarWriter(file, TarEntryFormat.Ustar, leaveOpen: true))
+        {
+            foreach ((string name, string text) in files)
+            {
+                var content = new MemoryStream(Encoding.UTF8.GetBytes(text));
+                writer.WriteEntry(new UstarTarEntry(TarEntryType.RegularFile, name) { DataStream = content });
             }
         }
 
