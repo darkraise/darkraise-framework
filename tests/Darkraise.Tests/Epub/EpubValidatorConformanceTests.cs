@@ -14,8 +14,8 @@ namespace Darkraise.Tests.Epub;
 [Trait("Category", "Conformance")]
 public sealed class EpubValidatorConformanceTests
 {
-    private const string Asset = "conformance.epub";
-    private const string Archive = "cases/epubcheck.zip";
+    internal const string Asset = "conformance.epub";
+    internal const string Archive = "cases/epubcheck.zip";
 
     private static readonly JsonElement s_cases = JsonElement.Parse(File.ReadAllText(PathOf("cases.json")));
     private static readonly Dictionary<string, string> s_differences = s_cases
@@ -65,7 +65,7 @@ public sealed class EpubValidatorConformanceTests
             }
         );
 
-    private static EpubValidationReport Validate(string name, JsonElement scenario, Dictionary<string, byte[]> files)
+    internal static EpubValidationReport Validate(string name, JsonElement scenario, Dictionary<string, byte[]> files)
     {
         if (!files.TryGetValue("", out byte[]? alone))
             return EpubValidator.ValidateFiles(files);
@@ -120,9 +120,9 @@ public sealed class EpubValidatorConformanceTests
         name[..name.IndexOf("/files/", StringComparison.Ordinal)]
         + (name.Contains("/files/epub/", StringComparison.Ordinal) ? "/epub" : "");
 
-    private static string PathOf(string name) => VerificationAssets.Path("conformance/epub/" + name);
+    internal static string PathOf(string name) => VerificationAssets.Path("conformance/epub/" + name);
 
-    private static byte[] Read(ZipArchive archive, string name)
+    internal static byte[] Read(ZipArchive archive, string name)
     {
         ZipArchiveEntry entry = archive.GetEntry(name)!;
         byte[] bytes = new byte[entry.Length];

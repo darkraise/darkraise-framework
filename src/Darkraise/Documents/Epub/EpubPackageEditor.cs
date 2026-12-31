@@ -3,12 +3,13 @@ using System.Xml;
 using System.Xml.Linq;
 using Darkraise.Documents.Epub.Format;
 using Darkraise.Documents.Epub.Format.Readers;
+using Darkraise.Documents.Epub.Protection;
 using EpubConstants = Darkraise.Documents.Epub.Format.Constants;
 
 namespace Darkraise.Documents.Epub;
 
 /// <summary>
-/// Applies a metadata-only patch to an EPUB package without modifying the source archive.
+/// Writes a copy of an EPUB package with other metadata or other documents, without modifying the source archive.
 /// </summary>
 public sealed class EpubPackageEditor
 {
@@ -52,7 +53,61 @@ public sealed class EpubPackageEditor
         ArgumentNullException.ThrowIfNull(patch);
         cancellationToken.ThrowIfCancellationRequested();
         ValidatePatch(patch);
+        return await StageAsync(
+            sourcePath,
+            stagePath,
+            archive => EditMetadata(archive, patch, modifiedUtc, cancellationToken),
+            cancellationToken
+        );
+    }
 
+    /// <summary>
+    /// Writes a copy of the package with other content for some of its documents to <paramref name="stagePath"/>, which must
+    /// not exist; it is deleted again if the edit fails. Every other file, the package document included, keeps its bytes.
+    /// </summary>
+    /// <param name="sourcePath">The book, which stays as it is.</param>
+    /// <param name="stagePath">The file to write.</param>
+    /// <param name="documents">The new content of each document by its <see cref="EpubPackageItem.AbsolutePath"/>.</param>
+    /// <param name="cancellationToken">Ends the work.</param>
+    /// <returns>A failure, without a file, when the book has encrypted documents or not all of <paramref name="documents"/>.</returns>
+    /// <exception cref="InvalidDataException">The book is damaged or over a limit of the options.</exception>
+    /// <exception cref="EpubParseException">The archive has a path that leads out of the book.</exception>
+    public async Task<OperationResult<EpubPackageEditResult>> ReplaceDocumentsAsync(
+        string sourcePath,
+        string stagePath,
+        IReadOnlyDictionary<string, byte[]> documents,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(stagePath);
+        ArgumentNullException.ThrowIfNull(documents);
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            return OperationResult.Ok(
+                await StageAsync(
+                    sourcePath,
+                    stagePath,
+                    archive => FindDocuments(archive, documents, cancellationToken),
+                    cancellationToken
+                )
+            );
+        }
+        catch (RefusedEditException exception)
+        {
+            return OperationResult.Fail<EpubPackageEditResult>(exception.Message);
+        }
+    }
+
+    // The edit gives the new content of files of a package by the names of their entries.
+    private async Task<EpubPackageEditResult> StageAsync(
+        string sourcePath,
+        string stagePath,
+        Func<ZipArchive, Dictionary<string, byte[]>> edit,
+        CancellationToken cancellationToken
+    )
+    {
         if (Path.GetFullPath(sourcePath).Equals(Path.GetFullPath(stagePath), StringComparison.OrdinalIgnoreCase))
         {
             throw new ArgumentException("The stage path must differ from the source path.", nameof(stagePath));
@@ -79,12 +134,12 @@ public sealed class EpubPackageEditor
                 if (wrapper != null)
                 {
                     packageKind = EpubPackageKind.WrappedEpub;
-                    WriteWrappedArchive(archive, output, wrapper, patch, modifiedUtc, cancellationToken);
+                    WriteWrappedArchive(archive, output, wrapper, edit, cancellationToken);
                 }
                 else
                 {
                     packageKind = EpubPackageKind.Epub;
-                    WritePackageArchive(archive, output, patch, modifiedUtc, cancellationToken);
+                    WritePackageArchive(archive, output, edit, cancellationToken);
                 }
             }
 
@@ -150,8 +205,7 @@ public sealed class EpubPackageEditor
         ZipArchive source,
         ZipArchive destination,
         ZipArchiveEntry wrappedEntry,
-        EpubPackageMetadataPatch patch,
-        DateTimeOffset modifiedUtc,
+        Func<ZipArchive, Dictionary<string, byte[]>> edit,
         CancellationToken cancellationToken
     )
     {
@@ -172,7 +226,7 @@ public sealed class EpubPackageEditor
             )
         )
         {
-            WritePackageArchive(wrappedSource, wrappedDestination, patch, modifiedUtc, cancellationToken);
+            WritePackageArchive(wrappedSource, wrappedDestination, edit, cancellationToken);
         }
 
         if (transformedBytes.Length > _options.MaximumWrapperUncompressedBytes)
@@ -199,12 +253,35 @@ public sealed class EpubPackageEditor
     private void WritePackageArchive(
         ZipArchive source,
         ZipArchive destination,
+        Func<ZipArchive, Dictionary<string, byte[]>> edit,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var changed = edit(source);
+        var outputBudget = new ArchiveOutputBudget(_options);
+        foreach (var entry in source.Entries)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (changed.TryGetValue(entry.FullName, out var bytes))
+            {
+                using var content = new MemoryStream(bytes, writable: false);
+                WriteEntry(destination, entry, content, outputBudget, cancellationToken);
+            }
+            else
+            {
+                CopyEntry(destination, entry, outputBudget, cancellationToken);
+            }
+        }
+    }
+
+    private Dictionary<string, byte[]> EditMetadata(
+        ZipArchive source,
         EpubPackageMetadataPatch patch,
         DateTimeOffset modifiedUtc,
         CancellationToken cancellationToken
     )
     {
-        cancellationToken.ThrowIfCancellationRequested();
         var containerEntry =
             source.TryGetEntryImproved(EpubConstants.OcfPath)
             ?? throw new InvalidDataException("The EPUB container file META-INF/container.xml is missing.");
@@ -221,31 +298,89 @@ public sealed class EpubPackageEditor
         var updatedOpf = ReadXml(opfEntry, cancellationToken);
         ApplyToOpf(updatedOpf, patch, modifiedUtc);
 
-        var outputBudget = new ArchiveOutputBudget(_options);
+        using var content = new MemoryStream();
+        using (
+            var writer = XmlWriter.Create(
+                content,
+                new XmlWriterSettings { Encoding = EpubConstants.DefaultEncoding, Indent = false }
+            )
+        )
+        {
+            updatedOpf.Save(writer);
+        }
+
+        return new(StringComparer.Ordinal) { [opfEntry.FullName] = content.ToArray() };
+    }
+
+    private Dictionary<string, byte[]> FindDocuments(
+        ZipArchive source,
+        IReadOnlyDictionary<string, byte[]> documents,
+        CancellationToken cancellationToken
+    )
+    {
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in source.Entries)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (entry.FullName == opfEntry.FullName)
+            if (
+                !string.IsNullOrEmpty(entry.Name) && !names.TryAdd(EpubPackage.NormalizeEntryPath(entry.FullName), entry.FullName)
+            )
             {
-                using var content = new MemoryStream();
-                using (
-                    var writer = XmlWriter.Create(
-                        content,
-                        new XmlWriterSettings { Encoding = EpubConstants.DefaultEncoding, Indent = false }
-                    )
-                )
-                {
-                    updatedOpf.Save(writer);
-                }
-
-                content.Position = 0;
-                WriteEntry(destination, entry, content, outputBudget, cancellationToken);
-            }
-            else
-            {
-                CopyEntry(destination, entry, outputBudget, cancellationToken);
+                throw new InvalidDataException($"The EPUB archive contains the path '{entry.FullName}' twice.");
             }
         }
+
+        var encrypted = ReadEncryptedPaths(source, names, cancellationToken);
+        var changed = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        foreach (var (path, content) in documents)
+        {
+            ArgumentNullException.ThrowIfNull(content, nameof(documents));
+            var normalized = EpubPackage.NormalizeLookupPath(path);
+            if (!names.TryGetValue(normalized, out var name))
+            {
+                throw new RefusedEditException($"The book has no file '{path}'.");
+            }
+
+            if (encrypted.Contains(normalized))
+            {
+                throw new RefusedEditException($"The file '{path}' is encrypted.");
+            }
+
+            if (!changed.TryAdd(name, content))
+            {
+                throw new ArgumentException($"The file '{path}' is given twice.", nameof(documents));
+            }
+        }
+
+        return changed;
+    }
+
+    private HashSet<string> ReadEncryptedPaths(
+        ZipArchive source,
+        Dictionary<string, string> names,
+        CancellationToken cancellationToken
+    )
+    {
+        if (source.TryGetEntryImproved(EpubEncryption.DocumentPath) is not { } entry)
+        {
+            return [];
+        }
+
+        var document = ReadXml(entry, cancellationToken);
+        try
+        {
+            EpubEncryption.Read(document, names.ContainsKey, EpubPackage.NormalizeLookupPath, []);
+        }
+        catch (EpubProtectedException exception)
+        {
+            throw new RefusedEditException($"The book is protected by {exception.Scheme}.");
+        }
+
+        return EpubEncryption
+            .List(document)
+            .Where(file => !string.IsNullOrWhiteSpace(file.Path))
+            .Select(file => EpubPackage.NormalizeLookupPath(file.Path!))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
     private XDocument ReadXml(ZipArchiveEntry entry, CancellationToken cancellationToken)
@@ -545,6 +680,8 @@ public sealed class EpubPackageEditor
             destination.Write(buffer, 0, read);
         }
     }
+
+    private sealed class RefusedEditException(string message) : Exception(message);
 
     private sealed class ArchiveOutputBudget
     {

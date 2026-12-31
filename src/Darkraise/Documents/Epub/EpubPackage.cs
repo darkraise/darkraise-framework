@@ -644,7 +644,7 @@ public sealed class EpubPackage : IDisposable, IBook
         }
     }
 
-    private static string NormalizeEntryPath(string path)
+    internal static string NormalizeEntryPath(string path)
     {
         if (string.IsNullOrWhiteSpace(path) || path.Contains('\0'))
         {
@@ -659,7 +659,7 @@ public sealed class EpubPackage : IDisposable, IBook
         return NormalizeSegments(decoded, path);
     }
 
-    private static string NormalizeLookupPath(string path)
+    internal static string NormalizeLookupPath(string path)
     {
         if (string.IsNullOrWhiteSpace(path) || path.Contains('\0'))
         {

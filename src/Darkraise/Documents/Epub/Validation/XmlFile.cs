@@ -104,15 +104,7 @@ internal sealed partial class XmlFile
 
     private static bool CheckEncoding(ValidationContext context, string path, byte[] bytes, bool isXhtml)
     {
-        string name = "utf-8";
-        if (bytes is [0, 0, 0xFE, 0xFF, ..] or [0xFF, 0xFE, 0, 0, ..] or [0, 0, 0, (byte)'<', ..] or [(byte)'<', 0, 0, 0, ..])
-            name = "utf-32";
-        else if (bytes is [0xFE, 0xFF, ..] or [0xFF, 0xFE, ..] or [0, (byte)'<', ..] or [(byte)'<', 0, ..])
-            name = "utf-16";
-        else if (
-            EncodingPattern().Match(Encoding.Latin1.GetString(bytes, 0, Math.Min(bytes.Length, 200))) is { Success: true } match
-        )
-            name = match.Groups[1].Value.ToLowerInvariant();
+        string name = GetEncodingName(bytes);
         if (name == "utf-8")
             return true;
         if (isXhtml)
@@ -129,6 +121,18 @@ internal sealed partial class XmlFile
 
         context.Error("RSC-028", path, null, $"The file is written in {name} and not in UTF-8.");
         return name is not "utf-32";
+    }
+
+    /// <summary>The encoding that the first bytes of a file show or that it declares, in small letters.</summary>
+    internal static string GetEncodingName(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes is [0, 0, 0xFE, 0xFF, ..] or [0xFF, 0xFE, 0, 0, ..] or [0, 0, 0, (byte)'<', ..] or [(byte)'<', 0, 0, 0, ..])
+            return "utf-32";
+        if (bytes is [0xFE, 0xFF, ..] or [0xFF, 0xFE, ..] or [0, (byte)'<', ..] or [(byte)'<', 0, ..])
+            return "utf-16";
+        return EncodingPattern().Match(Encoding.Latin1.GetString(bytes[..Math.Min(bytes.Length, 200)])) is { Success: true } match
+            ? match.Groups[1].Value.ToLowerInvariant()
+            : "utf-8";
     }
 
     [GeneratedRegex("""^\W{0,3}<\?xml[^>]*?encoding\s*=\s*["']([^"']+)["']""")]
