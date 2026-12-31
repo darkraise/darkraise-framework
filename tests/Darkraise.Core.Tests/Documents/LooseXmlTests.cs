@@ -26,4 +26,14 @@ public sealed class LooseXmlTests
             Assert.Equal("a", again.Name.LocalName);
         }
     }
+
+    [Theory]
+    [InlineData("<a><b/><c xmlns='d'><e/></c><f:g xmlns:f='h'/></a>")]
+    [InlineData("<a><b><c xmlns='d'><e/></c></b><f:g xmlns:f='h'/>")]
+    public void An_element_that_names_no_namespace_gets_the_one_that_is_given(string text)
+    {
+        XElement root = LooseXml.Read(text, "x", isHtml: false, out _, TestContext.Current.CancellationToken)!;
+
+        Assert.Equal(["{x}a", "{x}b", "{d}c", "{d}e", "{h}g"], root.DescendantsAndSelf().Select(one => one.Name.ToString()));
+    }
 }
