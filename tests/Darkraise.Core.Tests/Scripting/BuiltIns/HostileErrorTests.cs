@@ -36,7 +36,7 @@ public sealed class HostileErrorTests
             { "Symbol()", ": Symbol()" },
             { "12n", ": 12" },
             { "2n ** 20000n", ": (a BigInt)" },
-            { "'ab'.repeat(20000) + 'c'.repeat(300)", ": (a string of 40300 characters)" },
+            { "'ab'.repeat(100000) + 'c'.repeat(300)", ": (a string of 200300 characters)" },
             { "let o = {}; for (let i = 0; i < 5000; i++) o = { __proto__: o }; o", ": #<Object>" },
         };
 

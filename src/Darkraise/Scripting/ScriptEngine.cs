@@ -21,7 +21,8 @@ namespace Darkraise.Scripting;
 public sealed partial class ScriptEngine
 {
     // What the text of an error shows of a value, and how far up its prototypes a name is looked for.
-    private const int MaxDescribedText = 10_000;
+    private const int MaxDescribedText = 100_000;
+    private const int MaxDescribedBits = 10_000;
     private const int MaxDescribedLevels = 1000;
 
     // What a script rejects beyond this in one checkpoint is told to nobody: each is told outside any task.
@@ -328,7 +329,7 @@ public sealed partial class ScriptEngine
                 return Cut(value.AsStringUnchecked);
             case JsTag.Symbol when value.Ref is JsSymbol { Description: { Length: > MaxDescribedText } description }:
                 return $"Symbol({Cut(description)})";
-            case JsTag.BigInt when value.AsBigInt.GetBitLength() > MaxDescribedText:
+            case JsTag.BigInt when value.AsBigInt.GetBitLength() > MaxDescribedBits:
                 return "(a BigInt)";
             default:
                 return value.ToString();
