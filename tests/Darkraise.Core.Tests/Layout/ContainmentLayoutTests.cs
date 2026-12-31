@@ -42,4 +42,24 @@ public sealed class ContainmentLayoutTests
         "0 0 800 44, 0 0 800 16, 0 16 800 28"
     )]
     public void Text_boxes_are_trimmed_as_in_Chrome(string html, string boxes) => FuzzedLayoutTests.MatchesChrome(html, boxes);
+
+    [Theory]
+    [InlineData(
+        "<!doctype html><div style=\"height:30px\"></div><div style=\"display:inline-block;contain:layout\">xxxx<p>y</p></div>y",
+        "8 8 784 97, 8 8 784 30, 8 38 64.02 64, 8 70 64.02 16"
+    )]
+    [InlineData(
+        "<!doctype html><div style=\"display:flex;align-items:baseline\"><div style=\"contain:layout;height:20px\">x</div><div style=\"font-size:30px\">y</div></div>",
+        "8 8 784 30, 8 8 784 30, 8 12 16.02 20, 24.02 8 30 30"
+    )]
+    [InlineData(
+        "<!doctype html><p>q</p><div style=\"contain:size\"><p>x</p></div><p>q</p><div style=\"container-type:size\"><p>x</p></div><p>q</p>",
+        "8 16 784 112, 8 16 784 16, 8 48 784 0, 8 48 784 16, 8 64 784 16, 8 96 784 0, 8 112 784 16, 8 112 784 16"
+    )]
+    [InlineData(
+        "<!doctype html><div style=\"will-change:-webkit-transform;width:200px;height:50px;margin:10px\"><div style=\"position:fixed;right:0;bottom:0;width:5px;height:5px\"></div></div>",
+        "8 10 784 50, 18 10 200 50, 213 55 5 5"
+    )]
+    public void Contained_boxes_have_no_baseline_and_share_their_margins(string html, string boxes) =>
+        FuzzedLayoutTests.MatchDocument(html, boxes);
 }

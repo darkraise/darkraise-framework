@@ -58,6 +58,10 @@ internal static class Containment
         (box.Style.Get(ContainerType) is CssKeyword { Name: "size" } || (KindsOf(box.Style) & Kinds.Height) != 0)
         && IsEligible(box);
 
+    // One whose size its content may ask for has its margins to itself, as Chrome does it; contain alone does not ask for that.
+    internal static bool IsQueryContainer(this LayoutBox box) =>
+        box.Style.Get(ContainerType) is not CssKeyword { Name: "normal" } && IsEligible(box);
+
     // Unlike a size, whatever its box is, but not where it has none.
     internal static bool ContainsStyle(ComputedStyle style) =>
         (style.Get(ContainerType) is not CssKeyword { Name: "normal" } || (KindsOf(style) & Kinds.Style) != 0)
@@ -70,6 +74,9 @@ internal static class Containment
         && box.Part is not (TablePart.Row or TablePart.RowGroup);
 
     internal static bool ContainsLayoutOrPaint(this LayoutBox box) => ContainsAny(box, Kinds.Layout | Kinds.Paint);
+
+    // Layout containment leaves a box without a baseline of its content.
+    internal static bool HidesBaseline(this LayoutBox box) => ContainsAny(box, Kinds.Layout);
 
     // Nothing in the box is seen outside of its padding box.
     internal static bool ContainsPaint(this LayoutBox box) => ContainsAny(box, Kinds.Paint);
@@ -103,13 +110,17 @@ internal static class Containment
                         or "clip-path"
                         or "mask"
                         or "mask-image"
-                        or "-webkit-mask-image"
                         or "mix-blend-mode"
                         or "isolation"
+                        or "offset-path"
+                        or "view-transition-name"
         ) || MayTransform(style);
 
     private static bool WillChangeOne(ComputedStyle style, Func<string, bool> isAsked) =>
-        style.Get(WillChange) is CssValueList names && names.Items.Any(name => isAsked(((CssCustomIdent)name).Name));
+        style.Get(WillChange) is CssValueList names && names.Items.Any(name => isAsked(Unprefixed(((CssCustomIdent)name).Name)));
+
+    private static string Unprefixed(string name) =>
+        name.StartsWith("-webkit-", StringComparison.Ordinal) ? name["-webkit-".Length..] : name;
 
     // An inline box, a table and its parts, but for a caption, are of the size their content gives them.
     private static bool IsEligible(LayoutBox box) =>

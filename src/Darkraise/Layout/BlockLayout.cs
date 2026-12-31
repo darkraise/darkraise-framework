@@ -135,7 +135,11 @@ internal static class BlockLayout
     {
         if (box.IsColumnFlow && contentWidth is null)
             return ColumnLayout.Layout(box, cbWidth, cbHeight, context);
-        box.Slices = null;
+        if (box.Slices is { } slices)
+        {
+            context.Budget.TakeLines(-ColumnLayout.BytesOf(slices.Count));
+            box.Slices = null;
+        }
         context.BoxLayouts++;
         context.Step(StepsPerLayout);
         Sizing sizing = Size(
@@ -374,18 +378,20 @@ internal static class BlockLayout
             anonymous ? (box.HidesContent ? 0 : null)
             : ofContent ? null
             : style.LengthOrNull(BoxStyles.Height, cbHeight);
-        if (specifiedHeight is { } h && borderBox)
+        // A cell's height in quirks mode is that of its border box.
+        if (specifiedHeight is { } h && (borderBox || context.IsQuirky && box.Part == TablePart.Cell))
             specifiedHeight = Math.Max(0, h - bpHeight);
         specifiedHeight = contentHeight ?? replacedHeight ?? specifiedHeight;
         float? ratioHeight =
             specifiedHeight is null && !ofContent && ratio is { } r ? style.Transfer(used, 1 / r, bpHeight, bpWidth) : null;
-        // The auto rows of a grid stretch into its min-height, which makes that part of its content's height.
+        // The auto rows of a grid stretch into its min-height, which makes that part of its content's height. A cell has no
+        // least or most height in Chrome.
         float minHeight =
-            anonymous || ofContent && !box.IsGridContainer
+            anonymous || box.Part == TablePart.Cell || ofContent && !box.IsGridContainer
                 ? 0
                 : Math.Max(0, Adjust(style.LengthOrNull(BoxStyles.MinHeight, cbHeight), borderBox, bpHeight) ?? 0);
         float maxHeight =
-            anonymous || ofContent
+            anonymous || box.Part == TablePart.Cell || ofContent
                 ? float.PositiveInfinity
                 : Adjust(style.LengthOrNull(BoxStyles.MaxHeight, cbHeight), borderBox, bpHeight) ?? float.PositiveInfinity;
         if (specifiedHeight is null && box.ContainsHeight())
@@ -819,7 +825,7 @@ internal static class BlockLayout
             || box.FitsContent
             || IsFieldset(box)
             || style.BlockAlignment() is not null
-            || box.ContainsWidth()
+            || box.IsQueryContainer()
             || box.ContainsLayoutOrPaint()
             || style.Keyword(BoxStyles.Display)
                 is "flow-root"
@@ -927,6 +933,8 @@ internal static class BlockLayout
             return box.Item!.MeasuredBaseline;
         if (box.Replaced != ReplacedKind.None)
             return ReplacedLayout.BlockBaseline(box, first: true, context);
+        if (box.HidesBaseline())
+            return null;
         float? baseline = box.HasContainerBaseline ? box.ContainerBaseline : FirstLineBaseline(box, context);
         return box.IsScrollContainer && baseline is { } inside ? Math.Max(0, Math.Min(inside, box.Height)) : baseline;
     }
@@ -958,6 +966,8 @@ internal static class BlockLayout
     {
         if (box.Replaced != ReplacedKind.None)
             return ReplacedLayout.BlockBaseline(box, first: false, context);
+        if (box.HidesBaseline())
+            return null;
         if (box.HasContainerBaseline)
             return FirstBaseline(box, context);
         if (box.ChildrenInline)

@@ -20,6 +20,9 @@ internal sealed class TableCell(LayoutBox box, int row, int column, int rowSpan,
     // Whether the cell spans columns of which only one has a cell of its own.
     internal bool SpansEmptyColumns { get; set; }
 
+    // Whether its content is laid out again once its height is known, since some of it is a percentage of that.
+    internal bool IsFilled { get; set; }
+
     // The baseline from the cell's border-box top; null when the cell is not baseline-aligned.
     internal float? Baseline { get; set; }
 }
@@ -945,7 +948,7 @@ internal static class TableLayout
             float height = top[lastRow] + heights[lastRow] - top[cell.Row];
             box.X = left[cell.Column] - sectionX;
             box.Y = 0;
-            if (AsksForHeight(box, asksForHeight) && BlockLayout.HoldsPercentHeight(box))
+            if (cell.IsFilled)
                 Fill(cell, height, context);
             float content = box.ContentExtent + box.Border.Vertical + box.Padding.Vertical;
             float offset =
@@ -987,15 +990,22 @@ internal static class TableLayout
         return keyword is "top" or "middle" or "bottom" ? keyword : "baseline";
     }
 
+    // Cells inside each other that are laid out twice: with every one of them the work doubles.
+    private const int MaxFilledCells = 8;
+
     // A cell at its width, laid out as a formatting context root; its baseline is its first line's, or its content
     // box's bottom without one (CSS 2.1 §17.5.3).
     private static void LayoutCell(TableCell cell, float width, bool asksForHeight, LayoutContext context)
     {
         LayoutBox box = cell.Box;
         float bp = BorderOf(box).Horizontal + PaddingOf(box, width).Horizontal;
+        bool asks = AsksForHeight(box, asksForHeight);
+        cell.IsFilled = asks && context.FilledCells < MaxFilledCells && BlockLayout.HoldsPercentHeight(box);
+        context.FilledCells += cell.IsFilled ? 1 : 0;
         BlockLayout.Layout(box, width, null, context, formattingRoot: true, contentWidth: Math.Max(0, width - bp));
-        if (AsksForHeight(box, asksForHeight))
-            LeaveOutScrollers(box);
+        context.FilledCells -= cell.IsFilled ? 1 : 0;
+        if (asks)
+            LeaveOutScrollers(box, context);
         cell.Baseline = BaselineOf(box, context);
     }
 
@@ -1012,7 +1022,7 @@ internal static class TableLayout
         asksForHeight || !cell.IsAnonymous && cell.Style.Get(BoxStyles.Height) is CssNumeric;
 
     // What scrolls in a percentage of the cell's height does not make the cell higher.
-    private static void LeaveOutScrollers(LayoutBox cell)
+    private static void LeaveOutScrollers(LayoutBox cell, LayoutContext context)
     {
         if (cell.ChildrenInline)
             return;
@@ -1029,7 +1039,8 @@ internal static class TableLayout
         cell.ContentExtent = Math.Max(0, cell.ContentExtent - left);
         float edges = cell.Border.Vertical + cell.Padding.Vertical;
         float own = cell.IsAnonymous ? 0 : cell.Style.LengthOrNull(BoxStyles.Height, null) ?? 0;
-        cell.Height = Math.Max(cell.ContentExtent + edges, cell.IsAnonymous || cell.Style.IsBorderBox() ? own : own + edges);
+        bool isWhole = cell.IsAnonymous || context.IsQuirky || cell.Style.IsBorderBox();
+        cell.Height = Math.Max(cell.ContentExtent + edges, isWhole ? own : own + edges);
     }
 
     // Lays a cell's content out again at the height the rows have given it.
@@ -1037,6 +1048,12 @@ internal static class TableLayout
     {
         LayoutBox box = cell.Box;
         (float x, float y, float width) = (box.X, box.Y, box.Width);
+        if (context.OverBudget)
+        {
+            context.BudgetSpent = true;
+            return;
+        }
+        context.FilledCells++;
         BlockLayout.Layout(
             box,
             width,
@@ -1046,6 +1063,7 @@ internal static class TableLayout
             contentWidth: box.ContentWidth,
             contentHeight: Math.Max(0, height - box.Border.Vertical - box.Padding.Vertical)
         );
+        context.FilledCells--;
         (box.X, box.Y) = (x, y);
         if (cell.Baseline is not null)
             cell.Baseline = BaselineOf(box, context);

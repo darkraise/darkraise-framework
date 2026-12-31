@@ -207,4 +207,28 @@ public sealed class TableCellTests
     )]
     public void Spanning_cells_share_their_size_as_in_Chrome(string html, string boxes) =>
         FuzzedLayoutTests.MatchesChrome(html, boxes);
+
+    [Theory]
+    [InlineData(
+        "<!doctype html><table><tr><td style=\"min-height:50px;height:30px\">x<td style=\"max-height:10px;height:40px\">y<tr><td style=\"min-height:60px\">z</table>",
+        "8 8 784 66, 8 8 42.03 66, 10 10 38.03 62, 10 10 38.03 42, 10 10 18.02 42, 30.02 10 18.02 42, 10 54 38.03 18, 10 54 18.02 18"
+    )]
+    public void A_cell_has_no_least_or_most_height(string html, string boxes) => FuzzedLayoutTests.MatchDocument(html, boxes);
+
+    // Each of these cells is laid out a second time at its height, and with it all that it holds.
+    [Fact]
+    public void Cells_that_are_filled_inside_each_other_take_no_time_without_end()
+    {
+        long few = Steps(10);
+
+        Assert.InRange(Steps(40), few, few * 20);
+
+        static long Steps(int depth)
+        {
+            string open = string.Concat(Enumerable.Repeat("<table><tr><td style='height:9px'><div style='height:100%'>x", depth));
+            var meter = new LayoutBudgetTests.Meter { Most = 100_000_000 };
+            LayoutBudgetTests.Lay(open, meter);
+            return meter.Steps;
+        }
+    }
 }
