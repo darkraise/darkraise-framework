@@ -320,7 +320,11 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
         bool isXml = type is "text/xml" or "application/xml" || type.EndsWith("+xml", StringComparison.Ordinal);
         if (_body.Length == 0 || !isXml && (type != "text/html" || _responseType.Length == 0))
             return JsValue.Null;
-        return dom.Wrap(dom.ParseDocument(TextNow(), new InertDocument(type, Address)));
+        var kind = new InertDocument(type, Address);
+        if (!isXml)
+            return dom.Wrap(dom.ParseDocument(TextNow(), kind));
+        Darkraise.Text.Html.Core.HtmlDocument document = XmlDocumentReader.Read(TextNow(), kind, out bool isWhole);
+        return isWhole ? dom.Wrap(document) : JsValue.Null;
     }
 
     // What the network tells.

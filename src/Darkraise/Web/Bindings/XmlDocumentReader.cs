@@ -18,8 +18,12 @@ internal static class XmlDocumentReader
         "display: block; white-space: pre; border: 2px solid #c77; padding: 0 1em 0 1em; margin: 1em; background-color: #fdd; color: black";
 
     /// <summary>Reads markup, whose nodes count to the task.</summary>
-    public static HtmlDocument Read(string markup, InertDocument kind)
+    public static HtmlDocument Read(string markup, InertDocument kind) => Read(markup, kind, out _);
+
+    /// <summary>The same, telling whether it was read to its end and is not the document of an error.</summary>
+    public static HtmlDocument Read(string markup, InertDocument kind, out bool isWhole)
     {
+        isWhole = false;
         var document = new HtmlDocument { Inert = kind };
         HtmlNode parent = document;
         int depth = 0;
@@ -48,9 +52,10 @@ internal static class XmlDocumentReader
                 if (++depth > MaxDepth)
                 {
                     TellError(document, "Excessive node nesting.\n");
-                    break;
+                    return document;
                 }
             }
+            isWhole = true;
         }
         catch (XmlException e)
         {

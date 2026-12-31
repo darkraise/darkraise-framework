@@ -347,4 +347,13 @@ public sealed class XhrTests
                 "const x = new XMLHttpRequest(); x.open('GET', 'data:text/x,a%20b'); x.onload = () => { console.log(x.status, x.responseText, x.getResponseHeader('content-type')); const y = new XMLHttpRequest(); y.open('GET', 'file:///etc/passwd'); y.onerror = () => console.log('error'); y.send(); }; x.send();"
             )
         );
+
+    [Fact]
+    public void An_answer_that_is_no_well_formed_XML_has_no_document() =>
+        Assert.Equal(
+            "null",
+            LogOf(
+                "const x = new XMLHttpRequest(); x.onload = () => console.log(String(x.responseXML)); x.open('GET', 'api'); x.overrideMimeType('text/xml'); x.send()"
+            )
+        );
 }
