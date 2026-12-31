@@ -46,7 +46,9 @@ that the file gives it, and its packets as they stand in the file.
 - `Time` is when a packet is shown or heard, `DecodeTime` when it is decoded, both in `MediaTrack.TimeBase`. Packets come in the order
   of decoding. Matroska does not tell decode times; they are found from the order of the pictures and what the codec says of it.
 - Sound can begin before 0: what an encoder adds at the start (`OpusHead` tells how much, MP4 has an edit list) is not heard. A last
-  packet of which only a part is heard has a shorter `Duration` than its samples.
+  packet of which only a part is heard has a shorter `Duration` than its samples. The writers keep it so. A packet at the end of which
+  nothing is heard, as an Ogg file or a Matroska file can tell, has a `Duration` of 0 and is left out of MP4 files and, unless it is
+  Opus, of transport streams, which cannot tell that.
 - `Duration` is 0 for video in transport streams, which do not tell it.
 - Times begin at 0. `MediaReader.StartTime` is what a transport stream or an Ogg file itself calls its start. So it alone tells that
   the sound of an Ogg file begins late, also in one that `MediaWriter` wrote: add it to the times where that delay counts. Several
@@ -68,7 +70,8 @@ found. MP4 has a table of all packets, Matroska mostly one of its key pictures; 
 
 - `MediaWriter.CanHold` tells which container holds which codec.
 - An MP4 file needs a stream that can seek, and its table stands at the end. `MediaWriteOptions.IsFragmented` writes it in pieces that
-  can be played or sent while the rest is written, into any stream. Uncompressed sound is not written in fragments.
+  can be played or sent while the rest is written, into any stream. Uncompressed sound is not written in fragments. The newest picture
+  waits for the next one, because the samples of a fragment add up to the start of the next fragment.
 - A `.webm` file takes only the codecs that WebM allows; `CopyFrom` leaves out the others.
 - Add all tracks first, and write packets of all tracks in the order of their times, or the file cannot be played without jumping.
 - The writer checks times and what it has to understand, not that the pictures can be decoded.

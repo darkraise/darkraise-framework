@@ -14,8 +14,9 @@ internal sealed class OggStream(uint serial, string codec, int headerCount)
     /// <summary>A packet of sound.</summary>
     /// <param name="Data">Its bytes.</param>
     /// <param name="Start">When it is heard, in samples from the start of the stream.</param>
-    /// <param name="Samples">How many samples it has.</param>
-    internal readonly record struct Packet(ReadOnlyMemory<byte> Data, long Start, long Samples);
+    /// <param name="Samples">How many samples of it are heard.</param>
+    /// <param name="Cut">How many it has behind them.</param>
+    internal readonly record struct Packet(ReadOnlyMemory<byte> Data, long Start, long Samples, long Cut);
 
     private readonly List<ReadOnlyMemory<byte>> _headers = [];
     private ArrayBufferWriter<byte>? _partial;
@@ -185,7 +186,7 @@ internal sealed class OggStream(uint serial, string codec, int headerCount)
             long length = samples[i];
             if (page.IsLast && granule >= 0)
                 length = Math.Clamp(granule - position, 0, length);
-            packets.Add(new Packet(whole[i], position - _zero, length));
+            packets.Add(new Packet(whole[i], position - _zero, length, samples[i] - length));
             position += samples[i];
         }
 

@@ -453,6 +453,64 @@ public class MediaOddFilesTests
             );
     }
 
+    [Fact]
+    public void Tags_of_Ogg_files_behind_each_other_cost_no_more_than_their_limit()
+    {
+        const int Most = 1 << 20,
+            // The end of a file and some places in it are looked at whatever the limit is.
+            Fixed = 1 << 22;
+        SampleTrack sound = SampleTracks.Create(MediaCodecs.Opus, 60);
+        byte[] file = SampleTracks.Write(
+            MediaFormat.Ogg,
+            null,
+            sound with
+            {
+                Packets = [.. sound.Packets.Select(packet => packet with { Data = (byte[])[0xFC, .. new byte[1200]] })],
+            }
+        );
+        byte[] three = [.. file, .. file, .. file],
+            noise = [.. file, .. Enumerable.Repeat("OggS"u8.ToArray(), Most / 8).SelectMany(one => one), .. file];
+        var small = new AudioTagOptions { MaxTagBytes = Most };
+        using MediaReader plain = Open(file);
+        double one = plain.Duration!.Value.TotalSeconds;
+
+        Assert.True(three.Length > 2 * (Most + Fixed));
+        AssertCost(one, file, small);
+        AssertCost(null, three, small);
+        AssertCost(null, noise, small);
+        AssertCost(3 * one, three, AudioTagOptions.Default);
+
+        static void AssertCost(double? expected, byte[] file, AudioTagOptions options)
+        {
+            var source = new CountingSource(file);
+            AudioTagInfo info = AudioTagFile.Read(source, options);
+            Assert.Equal(AudioFormat.OggOpus, info.Format);
+            Assert.Equal(expected is null, info.Duration is null);
+            if (expected is { } seconds)
+                Assert.InRange(info.Duration!.Value.TotalSeconds, seconds - 0.001, seconds + 0.001);
+            if (options.MaxTagBytes == Most)
+                Assert.InRange(source.Bytes, 1, Most + Fixed);
+        }
+    }
+
+    private sealed class CountingSource(byte[] file) : IByteSource
+    {
+        private readonly IByteSource _file = ByteSource.FromMemory(file);
+
+        internal long Bytes { get; private set; }
+
+        public long Length => _file.Length;
+
+        public int ReadAt(long offset, Span<byte> destination)
+        {
+            int read = _file.ReadAt(offset, destination);
+            Bytes += read;
+            return read;
+        }
+
+        public void Dispose() => _file.Dispose();
+    }
+
     [Theory]
     [InlineData(48_000, 3)]
     [InlineData(32_000, 3)]

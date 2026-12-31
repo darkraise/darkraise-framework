@@ -26,8 +26,8 @@ public readonly record struct MediaPacket(
     public ReadOnlyMemory<byte> CodecData { get; init; }
 
     /// <summary>
-    /// How many nanoseconds at its end are not heard, where the file tells that more exactly than <see cref="Duration"/>, which has it
-    /// too; otherwise 0.
+    /// How many nanoseconds at its end are not heard, where the file tells it; otherwise 0. <see cref="Duration"/> has it too, but
+    /// less exactly, and with it a <see cref="Duration"/> of 0 is that of a packet of which nothing is heard.
     /// </summary>
     internal long Cut { get; init; }
 }
