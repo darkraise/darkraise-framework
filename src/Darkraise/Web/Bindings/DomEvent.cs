@@ -111,6 +111,15 @@ internal sealed class EventInterface
     );
     public static readonly EventInterface FormData = new("FormDataEvent", Event, ("formData", JsValue.Null));
     public static readonly EventInterface HashChange = new("HashChangeEvent", Event, ("oldURL", ""), ("newURL", ""));
+    public static readonly EventInterface Storage = new(
+        "StorageEvent",
+        Event,
+        ("key", JsValue.Null),
+        ("oldValue", JsValue.Null),
+        ("newValue", JsValue.Null),
+        ("url", ""),
+        ("storageArea", JsValue.Null)
+    );
     public static readonly EventInterface PopState = new(
         "PopStateEvent",
         Event,
@@ -150,6 +159,7 @@ internal sealed class EventInterface
         FormData,
         HashChange,
         PopState,
+        Storage,
         MediaChange,
         Error,
     ];

@@ -29,6 +29,12 @@ public sealed class WebPageOptions
     public IPageNetwork? Network { get; init; }
 
     /// <summary>
+    /// Gets where web pages keep what their scripts give <c>localStorage</c>: one object for all pages of a program. Defaults to
+    /// null: it lasts as long as the <see cref="WebPage"/>, as that of local files always does.
+    /// </summary>
+    public WebStorage? Storage { get; init; }
+
+    /// <summary>
     /// Gets the environment: the viewport in CSS pixels and its device scale, both until <see cref="WebPage.SetViewport"/>
     /// gives others, the colour scheme, reduced motion and whether the pointer can hover. Defaults to
     /// <see cref="CssMedia.Default"/>.
