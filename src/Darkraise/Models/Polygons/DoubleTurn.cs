@@ -54,6 +54,20 @@ internal readonly record struct DoubleTurn(double X, double Y, double Z, double 
 
     public DoubleTurn Back => new(-X, -Y, -Z, W);
 
+    /// <summary>How far it turns, in degrees from 0 to 180: the shorter of its two ways.</summary>
+    public double Angle => double.RadiansToDegrees(2 * Math.Atan2(new Double3(X, Y, Z).Length(), Math.Abs(W)));
+
+    /// <summary>A share of it about its own axis, by the shorter of its two ways: 0 is none of it, 1 all.</summary>
+    public DoubleTurn Part(double share)
+    {
+        double sine = new Double3(X, Y, Z).Length();
+        if (sine < 1e-15)
+            return new(0, 0, 0, 1);
+        double half = Math.Atan2(sine, Math.Abs(W)) * share;
+        double by = Math.Sin(half) / sine * (W < 0 ? -1 : 1);
+        return new(X * by, Y * by, Z * by, Math.Cos(half));
+    }
+
     /// <summary>First <paramref name="b"/>, then <paramref name="a"/>.</summary>
     public static DoubleTurn operator *(DoubleTurn a, DoubleTurn b) =>
         new(
@@ -78,6 +92,33 @@ internal readonly record struct DoubleTurn(double X, double Y, double Z, double 
     }
 
     public Quaternion ToSingle() => new((float)X, (float)Y, (float)Z, (float)W);
+
+    /// <summary>
+    /// The same angles, chosen so that none jumps against those of the moment before: every turn has two ways to be told, and each
+    /// angle any number of whole turns more.
+    /// </summary>
+    /// <param name="before">The angles of the moment before, or null for the first.</param>
+    public double[] Degrees(double[]? before)
+    {
+        double[] one = Degrees();
+        if (before is null)
+            return one;
+        // Within a thousandth of a millimetre at a metre of the quarter about Y, X and Z are one turn, which is shared out anew: Z stays.
+        if (Math.Abs(Math.Abs(one[1]) - 90) < 5e-5)
+        {
+            double z = before[2];
+            double x = one[1] > 0 ? one[0] - one[2] + z : one[0] + one[2] - z;
+            one = [x, one[1], z];
+        }
+
+        double[] first = Beside(one);
+        double[] other = Beside([one[0] + 180, 180 - one[1], one[2] + 180]);
+        return Way(first) <= Way(other) ? first : other;
+
+        double[] Beside(double[] angles) =>
+            [.. angles.Select((angle, i) => angle - (360 * Math.Round((angle - before[i]) / 360)))];
+        double Way(double[] angles) => angles.Select((angle, i) => Math.Abs(angle - before[i])).Max();
+    }
 
     /// <summary>Angles about X, then Y, then Z, in degrees.</summary>
     public double[] Degrees()

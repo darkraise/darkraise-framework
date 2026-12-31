@@ -14,13 +14,25 @@ internal sealed class ModelBones
 {
     private readonly int[] _numberOf;
     private readonly int[] _nearest;
+    private readonly int[] _nodeOf;
+    private readonly int[] _order;
+    private readonly int[] _parents;
 
-    private ModelBones(IReadOnlyList<PolygonBone> bones, string armature, int[] numberOf, int[] nearest)
+    private ModelBones(
+        IReadOnlyList<PolygonBone> bones,
+        string armature,
+        int[] numberOf,
+        int[] nearest,
+        int[] order,
+        int[] parents
+    )
     {
         Bones = bones;
         Armature = armature;
         _numberOf = numberOf;
         _nearest = nearest;
+        (_order, _parents) = (order, parents);
+        _nodeOf = [.. Enumerable.Range(0, numberOf.Length).Where(node => numberOf[node] >= 0)];
     }
 
     public IReadOnlyList<PolygonBone> Bones { get; }
@@ -30,6 +42,19 @@ internal sealed class ModelBones
 
     /// <summary>The number of the bone that a node of the model is, or hangs on, or -1.</summary>
     public int Of(int node) => _numberOf[node] >= 0 ? _numberOf[node] : _nearest[node];
+
+    /// <summary>The node of the model that a bone is.</summary>
+    public int Node(int bone) => _nodeOf[bone];
+
+    /// <summary>The node that a node of the model hangs on, or -1.</summary>
+    public int ParentOf(int node) => _parents[node];
+
+    /// <summary>Where all nodes are, each by its own transform on the node it hangs on.</summary>
+    public void World(ReadOnlySpan<Matrix4x4> local, Span<Matrix4x4> world)
+    {
+        foreach (int node in _order)
+            world[node] = _parents[node] < 0 ? local[node] : local[node] * world[_parents[node]];
+    }
 
     /// <summary>Whether a joint is the very mesh its skin bends: the FBX reader gives points without a bone to it.</summary>
     public static bool IsItsMesh(Model model, int joint, int skin) =>
@@ -42,14 +67,35 @@ internal sealed class ModelBones
     /// <param name="limits">The limits to hold.</param>
     public static ModelBones Find(Model model, IEnumerable<int> skins, Matrix4x4[] world, PolygonLimits limits)
     {
-        int count = model.Nodes.Count;
-        bool[] isJoint = new bool[count];
+        bool[] isJoint = new bool[model.Nodes.Count];
         foreach (int skin in skins)
         {
             foreach (int joint in model.Skins[skin].Joints)
                 isJoint[joint] |= !IsItsMesh(model, joint, skin);
         }
 
+        return Of(model, isJoint, world, limits);
+    }
+
+    /// <summary>Finds those of a model that is a skeleton alone: the nodes without a mesh that its clips move.</summary>
+    /// <param name="model">The model.</param>
+    /// <param name="world">Where each node is at rest.</param>
+    /// <param name="limits">The limits to hold.</param>
+    public static ModelBones Moved(Model model, Matrix4x4[] world, PolygonLimits limits)
+    {
+        bool[] isJoint = new bool[model.Nodes.Count];
+        foreach (AnimationChannel channel in model.Animations.SelectMany(clip => clip.Channels))
+        {
+            if ((uint)channel.Node < (uint)isJoint.Length)
+                isJoint[channel.Node] = model.Nodes[channel.Node].Mesh is null;
+        }
+
+        return Of(model, isJoint, world, limits);
+    }
+
+    private static ModelBones Of(Model model, bool[] isJoint, Matrix4x4[] world, PolygonLimits limits)
+    {
+        int count = model.Nodes.Count;
         bool[] carries = Carriers(model, isJoint);
         int[] order = ParentsFirst(model, out int[] parents);
         bool[] isUnder = new bool[count];
@@ -105,7 +151,7 @@ internal sealed class ModelBones
                 .Distinct(),
         ];
         string armature = PolygonModel.CleanName(above is [>= 0] ? model.Nodes[above[0]].Name : null, PolygonSkin.UsualArmature);
-        return new ModelBones(made, armature, numberOf, nearest);
+        return new ModelBones(made, armature, numberOf, nearest, order, parents);
     }
 
     /// <summary>The nodes that have a joint somewhere under them.</summary>
@@ -156,7 +202,7 @@ internal sealed class ModelBones
     /// The turn that takes a node's own axes to where they point in the mesh's space. Its own Y, along which most programs lay a bone, goes just where the matrix
     /// takes it, Z as near as a turn can, and X where they leave it: so a mirrored node has a turn too.
     /// </summary>
-    private static Quaternion TurnOf(Matrix4x4 world)
+    public static Quaternion TurnOf(Matrix4x4 world)
     {
         Vector3 y = Unit(PolygonMesh.ZUp(new Vector3(world.M21, world.M22, world.M23)), Vector3.UnitY);
         Vector3 z = PolygonMesh.ZUp(new Vector3(world.M31, world.M32, world.M33));

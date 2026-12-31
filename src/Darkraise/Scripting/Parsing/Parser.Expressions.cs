@@ -261,6 +261,24 @@ internal sealed partial class Parser
 
     private Expression ParseUnary()
     {
+        if (ParsePrefix() is { } prefix)
+            return prefix;
+        Token start = _token;
+        Expression expression = ParseLeftHandSide();
+        if (_token.Kind is TokenKind.PlusPlus or TokenKind.MinusMinus && !_token.NewlineBefore && !IsBareArrow(expression))
+        {
+            bool increment = _token.Kind == TokenKind.PlusPlus;
+            CheckUpdateTarget(expression, "Invalid left-hand side expression in postfix operation");
+            Next();
+            return Finish(new UpdateExpression(increment, prefix: false, expression), start);
+        }
+        return expression;
+    }
+
+    // The expression of a prefix operator, or null before any other token. Apart from ParseUnary, which is on the stack for
+    // every level of brackets: unoptimized code keeps a place in the frame for each local of each branch.
+    private Expression? ParsePrefix()
+    {
         Token start = _token;
         UnaryOperator? op = _token.Kind switch
         {
@@ -300,15 +318,7 @@ internal sealed partial class Parser
             return Finish(new AwaitExpression(argument), start);
         }
 
-        Expression expression = ParseLeftHandSide();
-        if (_token.Kind is TokenKind.PlusPlus or TokenKind.MinusMinus && !_token.NewlineBefore && !IsBareArrow(expression))
-        {
-            bool increment = _token.Kind == TokenKind.PlusPlus;
-            CheckUpdateTarget(expression, "Invalid left-hand side expression in postfix operation");
-            Next();
-            return Finish(new UpdateExpression(increment, prefix: false, expression), start);
-        }
-        return expression;
+        return null;
     }
 
     private const string MalformedArrow = "Malformed arrow function parameter list";
@@ -563,11 +573,39 @@ internal sealed partial class Parser
         Token start = _token;
         switch (_token.Kind)
         {
+            case TokenKind.Identifier:
+                return ParseIdentifierExpression();
+            case TokenKind.Template:
+                return ParseTemplate();
+            case TokenKind.LeftParen:
+                return ParseParenthesized();
+            case TokenKind.LeftBracket:
+                return ParseArrayLiteral();
+            case TokenKind.LeftBrace:
+                return ParseObjectLiteral();
+            case TokenKind.Function:
+            {
+                Next();
+                return Finish(new FunctionExpression(ParseFunction(start, isAsync: false, isExpression: true)), start);
+            }
+            case TokenKind.Class:
+                return Finish(new ClassExpression(ParseClass(isExpression: true)), start);
+            case TokenKind.Import:
+                return ParseImport();
+            default:
+                return ParseLeaf();
+        }
+    }
+
+    // An expression of one token. Apart from ParsePrimary for the reason ParsePrefix is apart from ParseUnary.
+    private Expression ParseLeaf()
+    {
+        Token start = _token;
+        switch (_token.Kind)
+        {
             case TokenKind.This:
                 Next();
                 return Finish(new ThisExpression(), start);
-            case TokenKind.Identifier:
-                return ParseIdentifierExpression();
             case TokenKind.Number:
                 if (_token.LegacyOctal && _function.Strict)
                     throw Error(
@@ -584,8 +622,6 @@ internal sealed partial class Parser
                     throw Error("Octal escape sequences are not allowed in strict mode.", _token.Start);
                 Next();
                 return Finish(new StringLiteral(_previous.Value!), start);
-            case TokenKind.Template:
-                return ParseTemplate();
             case TokenKind.Slash or TokenKind.SlashAssign:
                 _token = _lexer.RescanRegExp(_token);
                 Next();
@@ -596,21 +632,6 @@ internal sealed partial class Parser
             case TokenKind.Null:
                 Next();
                 return Finish(new NullLiteral(), start);
-            case TokenKind.LeftParen:
-                return ParseParenthesized();
-            case TokenKind.LeftBracket:
-                return ParseArrayLiteral();
-            case TokenKind.LeftBrace:
-                return ParseObjectLiteral();
-            case TokenKind.Function:
-            {
-                Next();
-                return Finish(new FunctionExpression(ParseFunction(start, isAsync: false, isExpression: true)), start);
-            }
-            case TokenKind.Class:
-                return Finish(new ClassExpression(ParseClass(isExpression: true)), start);
-            case TokenKind.Import:
-                return ParseImport();
             default:
                 throw Unexpected(_token);
         }

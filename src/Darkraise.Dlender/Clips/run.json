@@ -1,0 +1,45 @@
+{
+  "seconds": 0.667,
+  "loop": true,
+  "mirror": true,
+  "keys": [
+    {
+      "at": 0,
+      "hips": [0, 0, -0.13],
+      "turn": { "Hips": [14, 0, -5], "spine": [14, 0, 25], "Head": [-22, 0, -20], "LeftFoot": [0, 0, -10], "RightFoot": [0, 0, 10] },
+      "aim": { "LeftArm": [0.4, 0.85, -0.42], "LeftForeArm": [0.1, -0.4, -0.9], "RightArm": [-0.32, -0.18, -0.93], "RightForeArm": [0.35, -0.9, 0.22] },
+      "feet": { "Left": { "at": [0, -0.45, 0], "pitch": -5, "under": 1 }, "Right": { "at": [0, 0.6, 0.4], "pitch": 70, "under": 1 } },
+      "grip": { "Left": 0.8, "Right": 0.8 }
+    },
+    {
+      "at": 0.1,
+      "hips": [0.02, 0, -0.15],
+      "feet": { "Left": { "at": [0, 0.083, 0], "pitch": 0, "under": 1 }, "Right": { "at": [0, 0.12, 0.34], "pitch": 46, "under": 1 } }
+    },
+    {
+      "at": 0.17,
+      "hips": [0.02, 0, -0.05],
+      "feet": { "Left": { "at": [0, 0.456, 0], "pitch": 30, "under": 1 }, "Right": { "at": [0, -0.33, 0.31], "pitch": 18, "under": 1 } }
+    },
+    {
+      "at": 0.24,
+      "hips": [0.01, 0, 0.04],
+      "feet": { "Left": { "at": [0, 0.86, 0.12], "pitch": 56, "under": 1 }, "Right": { "at": [0, -0.56, 0.28], "pitch": 0, "under": 1 } }
+    },
+    {
+      "at": 0.25,
+      "turn": { "Hips": [14, 0, 0], "spine": [14, 0, 0], "Head": [-22, 0, 0], "LeftFoot": [0, 0, -10], "RightFoot": [0, 0, 10] },
+      "aim": { "LeftArm": [0.4, 0.32, -0.87], "LeftForeArm": [0.05, -0.8, -0.6], "RightArm": [-0.4, 0.32, -0.87], "RightForeArm": [-0.05, -0.8, -0.6] }
+    },
+    {
+      "at": 0.36,
+      "hips": [0, 0, 0.02],
+      "feet": { "Left": { "at": [0, 0.93, 0.35], "pitch": 66, "under": 1 }, "Right": { "at": [0, -0.6, 0.16], "pitch": -8, "under": 1 } }
+    },
+    {
+      "at": 0.47,
+      "hips": [0, 0, -0.1],
+      "feet": { "Right": { "at": [0, -0.5, 0.05], "pitch": -6, "under": 1 } }
+    }
+  ]
+}

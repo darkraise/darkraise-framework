@@ -79,6 +79,23 @@ public sealed class PolygonSkin
         return four;
     }
 
+    /// <summary>
+    /// The side of the figure that a bone is on by its name, or by that of the nearest bone above it that tells one: 1 for the left,
+    /// -1 for the right, 0 for neither.
+    /// </summary>
+    /// <param name="bone">The number of the bone.</param>
+    public int SideOf(int bone)
+    {
+        // A bone may stand before the one it hangs on, but a chain is never longer than there are bones.
+        for (int left = Bones.Count; bone >= 0 && left > 0; left--, bone = Bones[bone].Parent)
+        {
+            if (FigureBones.SideOf(Bones[bone].Name) is not 0 and int side)
+                return side;
+        }
+
+        return 0;
+    }
+
     /// <summary>The number of the bone of a name.</summary>
     internal int Number(string name)
     {

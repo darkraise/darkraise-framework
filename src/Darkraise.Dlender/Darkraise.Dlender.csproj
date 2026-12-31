@@ -21,6 +21,10 @@
     <InternalsVisibleTo Include="Darkraise.Tests" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The clips every two-legged figure can use, each typed as key poses. -->
+    <EmbeddedResource Include="Clips/*.json" LogicalName="Clips/%(Filename)" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Darkraise/Darkraise.csproj" />
   </ItemGroup>
 </Project>
