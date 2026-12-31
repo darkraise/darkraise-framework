@@ -39,11 +39,10 @@ internal enum OrthoOp : byte
 // canvas rotation is the one resampling path: every layer rotates about the canvas center through the
 // X1 sampler and the canvas expands to the rotated bounds (DocumentLimits validated first).
 //
-// Text/shape carriers (post-T6) rotate/flip WITH the canvas by composing the whole-canvas ortho matrix
-// (CanvasContentMatrix) into their content transform through the ITransformableContent adapter, staying
-// parametric; their masks transform alongside. A placed/fill/live-filter/adjustment carrier still has no
-// adapter, so its opaque payload passes through unchanged while its mask transforms — deferred until the
-// doc-07 placed-matrix-composition seam lands.
+// Text, shape and placed carriers rotate/flip WITH the canvas, by any angle, by composing the canvas's
+// matrix into their content transform through the ITransformableContent adapter, staying parametric; their
+// masks transform alongside. A fill/live-filter/adjustment carrier has no adapter, so its opaque payload
+// passes through unchanged while its mask transforms.
 internal static class OrthoTransform
 {
     internal static OrthoOp From(RotationKind kind) =>
@@ -911,7 +910,8 @@ internal static class ArbitraryRotate
                         b[i] = Node(b[i]);
                     return new GroupLayer(maskChanged ? Bump(common) : common, b.ToImmutable());
                 default:
-                    return node.WithCommon(maskChanged ? Bump(common) : common);
+                    return ContentTransforms.TryApply(node.WithCommon(common), docToNew, ctx)
+                        ?? node.WithCommon(maskChanged ? Bump(common) : common);
             }
         }
 

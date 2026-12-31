@@ -127,10 +127,11 @@ public sealed class CommitDevelopCommand(DevelopSessionValue value) : DocumentCo
         var channels = ctx.Revision.AlphaChannels;
         var selection = ctx.Revision.Selection;
         var guides = ctx.Revision.Guides;
+        var slices = ctx.Revision.Slices;
         if (moved)
         {
             var d = geometry.ToDocument(source.Size) * state.Geometry.ToDocument(source.Size).Invert();
-            (root, channels, selection, guides) = MoveDocument(ctx, d, canvas, state.BaseLayerId);
+            (root, channels, selection, guides, slices) = MoveDocument(ctx, d, canvas, state.BaseLayerId);
             baseLayer = (RasterLayer)TreeOps.Find(root, state.BaseLayerId)!;
         }
 
@@ -185,6 +186,7 @@ public sealed class CommitDevelopCommand(DevelopSessionValue value) : DocumentCo
             channels: channels,
             selection: selection,
             guides: guides,
+            slices: slices,
             canvasSize: canvas,
             develop: state with
             {
@@ -206,12 +208,14 @@ public sealed class CommitDevelopCommand(DevelopSessionValue value) : DocumentCo
         GroupLayer Root,
         ImmutableArray<AlphaChannel> Channels,
         DocumentSelection Selection,
-        ImmutableArray<Guide> Guides
+        ImmutableArray<Guide> Guides,
+        ImmutableArray<Slice> Slices
     ) MoveDocument(CommandContext ctx, Matrix3x2D d, SizeI newCanvas, LayerId baseLayerId)
     {
         var rev = ctx.Revision;
         if (IsWholeTranslation(d, out int dx, out int dy))
-            return CanvasReanchor.Remap(
+        {
+            var moved = CanvasReanchor.Remap(
                 ctx,
                 rev.Root,
                 rev.AlphaChannels,
@@ -223,6 +227,9 @@ public sealed class CommitDevelopCommand(DevelopSessionValue value) : DocumentCo
                 dy,
                 extensionColor: null
             );
+            var shifted = SliceTransforms.Crop(rev.Slices, dx, dy, newCanvas);
+            return (moved.Root, moved.Channels, moved.Selection, moved.Guides, shifted);
+        }
         var dest = new RectI(0, 0, newCanvas.Width, newCanvas.Height);
         var root = new ArbitraryRotate.Walker(ctx, d, ResampleFilter.Bicubic, baseLayerId).Rewrite(rev.Root);
         var channels = ArbitraryRotate.TransformChannels(ctx, d, dest, ResampleFilter.Bicubic, rev.AlphaChannels);
@@ -235,12 +242,20 @@ public sealed class CommitDevelopCommand(DevelopSessionValue value) : DocumentCo
                     "Guides were removed because straightening does not keep them axis-aligned."
                 )
             );
+        if (turns && rev.Slices.Length > 0)
+            ctx.AddWarning(
+                new OperationWarning(
+                    "SlicesDroppedOnRotate",
+                    "Slices were removed because straightening does not keep them axis-aligned."
+                )
+            );
         var guides = turns
             ? ImmutableArray<Guide>.Empty
             : rev
                 .Guides.Select(g => g with { Position = g.Position + (g.Orientation == GuideOrientation.Vertical ? d.Tx : d.Ty) })
                 .ToImmutableArray();
-        return (root, channels, selection, guides);
+        var slices = turns ? ImmutableArray<Slice>.Empty : SliceTransforms.Crop(rev.Slices, dx, dy, newCanvas);
+        return (root, channels, selection, guides, slices);
     }
 
     private static bool IsWholeTranslation(Matrix3x2D d, out int dx, out int dy)
