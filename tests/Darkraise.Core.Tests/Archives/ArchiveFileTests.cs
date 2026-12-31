@@ -282,6 +282,20 @@ public sealed class ArchiveFileTests
         Assert.Equal(300_000, archive.ReadEntry(archive.Entries[0]).Length);
     }
 
+    // Written by a script: a block that makes "A" the escape character and ends at once, then one that names none and holds the byte 2,
+    // which is the escape character where nothing has named one.
+    [Fact]
+    public void The_escape_character_of_a_rar_stays_until_a_block_names_another()
+    {
+        using ArchiveFile archive = Open(
+            Convert.FromBase64String(
+                "UmFyIRoHAAAAcwAADQAAAAAAAADiJnQAgCEAFQAAAAIAAAADn0BUpwAAAAAdMwEAAACkgWHhAEFAv4aCQIAGMoYGvK8kWmKtwYDEPXsAQAcA"
+            )
+        );
+
+        Assert.Equal([2, (byte)'c'], archive.ReadEntry(Assert.Single(archive.Entries)));
+    }
+
     [Theory]
     [InlineData("zip")]
     [InlineData("tar")]

@@ -237,6 +237,7 @@ internal sealed partial class Kf8Pages : IKindlePages
         XElement root = LooseXml.Read(text, Html, isHtml: true, out _, CancellationToken.None) ?? new XElement(Html + "html");
         if (root.Name.LocalName != "html")
             root = new XElement(Html + "html", new XElement(Html + "body", root));
+        var gone = new Dictionary<XElement, XNode[]>();
         foreach (XElement element in root.DescendantsAndSelf().ToArray())
         {
             foreach (XAttribute attribute in element.Attributes().ToArray())
@@ -245,15 +246,15 @@ internal sealed partial class Kf8Pages : IKindlePages
                 if (name is "aid" or "cid" || name.StartsWith("data-Amzn", StringComparison.OrdinalIgnoreCase))
                     attribute.Remove();
                 else if (attribute.Value.Contains("kindle:", StringComparison.OrdinalIgnoreCase))
-                    Replace(element, attribute);
+                    Replace(element, attribute, gone);
             }
 
-            if (element.Parent is null && element != root)
+            if (gone.ContainsKey(element))
                 continue;
             // The other files of the book as it once was are not there.
             if (element.Name == Html + "link" && (string?)element.Attribute("href") is not (['.', '.', '/', ..] or null))
             {
-                element.Remove();
+                gone.Add(element, []);
                 continue;
             }
 
@@ -276,12 +277,16 @@ internal sealed partial class Kf8Pages : IKindlePages
         if (string.IsNullOrWhiteSpace(title.Value))
             title.Value = _title;
         // The text has the encoding of the book no more.
-        head.Elements(Html + "meta")
-            .Where(meta =>
+        foreach (XElement meta in head.Elements(Html + "meta"))
+        {
+            if (
                 meta.Attribute("charset") is not null
                 || string.Equals((string?)meta.Attribute("http-equiv"), "content-type", StringComparison.OrdinalIgnoreCase)
             )
-            .Remove();
+                gone.TryAdd(meta, []);
+        }
+
+        TreeChanges.Apply(gone);
         head.AddFirst(new XElement(Html + "meta", new XAttribute("charset", "utf-8")));
         if (_size is { } size && !head.Elements(Html + "meta").Any(meta => (string?)meta.Attribute("name") == "viewport"))
         {
@@ -300,7 +305,7 @@ internal sealed partial class Kf8Pages : IKindlePages
         return $"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!DOCTYPE html>\n{root.ToString(SaveOptions.DisableFormatting)}\n";
     }
 
-    private void Replace(XElement element, XAttribute attribute)
+    private void Replace(XElement element, XAttribute attribute, Dictionary<XElement, XNode[]> gone)
     {
         string value = attribute.Value;
         if (value.StartsWith("kindle:", StringComparison.OrdinalIgnoreCase))
@@ -308,10 +313,7 @@ internal sealed partial class Kf8Pages : IKindlePages
             if (PathOf(value) is { } path)
                 attribute.Value = path;
             else if (element.Name.LocalName is "img" or "image" or "link")
-            {
-                if (element.Parent is not null)
-                    element.Remove();
-            }
+                gone.TryAdd(element, []);
             else
                 attribute.Remove();
             return;

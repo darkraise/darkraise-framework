@@ -189,7 +189,7 @@ public sealed class WordDocument : IDisposable
     /// <summary>Writes the document as a new DOCX file. The same document gives the same bytes.</summary>
     /// <param name="path">
     /// The file. It is replaced when all is written, so it may be the one that the pictures are read from, and stays as it was when
-    /// this method throws.
+    /// this method throws. Other names of it (hard links) keep the old file.
     /// </param>
     /// <param name="cancellationToken">Ends the writing.</param>
     /// <inheritdoc cref="Save(Stream, CancellationToken)" path="/exception"/>

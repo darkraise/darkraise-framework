@@ -108,21 +108,14 @@ public static class ZipArchiveExt
 
     public static XDocument LoadXml(this ZipArchive archive, string entryName)
     {
-        var entry = archive.GetEntryImproved(entryName);
-
-        using var stream = entry.Open();
-        var xml = LoadXDocumentWithoutDtd(stream, entryName);
-        return xml;
+        // The reader of a text goes by its characters, whatever encoding its declaration names.
+        using var xml = new StringReader(archive.LoadText(entryName));
+        return LoadXDocumentWithoutDtd(settings => XmlReader.Create(xml, settings), entryName);
     }
 
     public static XDocument LoadXml(Stream stream, string entryName) => LoadXDocumentWithoutDtd(stream, entryName);
 
-    public static XDocument LoadHtml(this ZipArchive archive, string entryName)
-    {
-        // The reader of a text goes by its characters, whatever encoding its declaration names.
-        using var html = new StringReader(archive.LoadText(entryName));
-        return LoadXDocumentWithoutDtd(settings => XmlReader.Create(html, settings), entryName);
-    }
+    public static XDocument LoadHtml(this ZipArchive archive, string entryName) => archive.LoadXml(entryName);
 
     private static XDocument LoadXDocumentWithoutDtd(Stream stream, string entryPath) =>
         LoadXDocumentWithoutDtd(settings => XmlReader.Create(stream, settings), entryPath);

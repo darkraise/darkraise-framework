@@ -3,24 +3,41 @@ using System.Security.AccessControl;
 namespace Darkraise.IO;
 
 /// <summary>Writes a file so that one of the same name stays as it was until the new one is whole.</summary>
+/// <remarks>
+/// The file is replaced by a new one, so its other names (hard links) keep the old content, and its folder must take new files.
+/// A file that may not be written is refused, though its folder would let it be replaced. A device or a pipe cannot be replaced: it
+/// is written to directly.
+/// </remarks>
 internal static class FileReplacement
 {
+    // A name may have 255 bytes on most systems, and a letter up to three. The end of a temporary name has 37.
+    private const int MaxPrefix = 72;
+
     /// <summary>
     /// Writes a file, or replaces it. A link stays one, and leads to the new file. Who may use a file that is replaced stays:
     /// its access list on Windows, its mode elsewhere, where the group and any access list are those of a new file.
     /// </summary>
     /// <param name="path">The path of the file.</param>
-    /// <param name="write">Writes what is in it. When it throws, nothing has changed.</param>
+    /// <param name="write">Writes what is in it. When it throws, a file has not changed.</param>
     internal static void Write(string path, Action<Stream> write)
     {
-        var file = new FileInfo(path);
-        string target = file.LinkTarget is null ? file.FullName : file.ResolveLinkTarget(returnFinalTarget: true)!.FullName;
-        string temporary = $"{target}.{Guid.NewGuid():N}.tmp";
-        bool isNew = !File.Exists(target);
+        path = Path.GetFullPath(path);
+        using (FileStream? direct = OpenDirectly(path))
+        {
+            if (direct is not null)
+            {
+                write(direct);
+                return;
+            }
+        }
+
+        string target = TargetOf(path);
+        string? temporary = null;
         try
         {
-            using (FileStream stream = Create(temporary, isNew ? null : target))
+            using (FileStream stream = CreateBeside(target))
             {
+                temporary = stream.Name;
                 write(stream);
                 stream.Flush(flushToDisk: true);
             }
@@ -29,9 +46,71 @@ internal static class FileReplacement
         }
         catch
         {
-            File.Delete(temporary);
+            if (temporary is not null)
+                File.Delete(temporary);
             throw;
         }
+    }
+
+    /// <summary>
+    /// Creates the file that is to take the place of another one, in the same folder. Its name begins as that one's, but is
+    /// never too long, and who may use the other file may use it.
+    /// </summary>
+    /// <param name="target">The full path of the file to be replaced, which need not be there.</param>
+    /// <returns>The new file, whose path is <see cref="FileStream.Name"/>.</returns>
+    internal static FileStream CreateBeside(string target)
+    {
+        string name = Path.GetFileName(target);
+        string temporary = Path.Combine(
+            Path.GetDirectoryName(target) ?? target,
+            $"{(name.Length > MaxPrefix ? name[..MaxPrefix] : name)}.tmp-{Guid.NewGuid():N}"
+        );
+        return Create(temporary, File.Exists(target) ? target : null);
+    }
+
+    // Gives what cannot be replaced, and null for a file that can. Throws for a file that may not be written.
+    private static FileStream? OpenDirectly(string path)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            // Such as NUL, whose full path has no folder. Replacing a file refuses one that is read-only by itself there.
+            bool isDevice =
+                Path.GetDirectoryName(path) is null || path.StartsWith(@"\\.\pipe\", StringComparison.OrdinalIgnoreCase);
+            return isDevice ? Open() : null;
+        }
+
+        if (!File.Exists(path))
+            return null;
+        FileStream stream;
+        try
+        {
+            stream = Open();
+        }
+        catch (FileNotFoundException)
+        {
+            // A link that leads to no file yet.
+            return null;
+        }
+
+        if (stream.SafeFileHandle.Type != FileHandleType.RegularFile)
+            return stream;
+        // What a process has open can be reached by a link of the system to a name that is no longer there.
+        if (!File.Exists(TargetOf(path)))
+        {
+            stream.SetLength(0);
+            return stream;
+        }
+
+        stream.Dispose();
+        return null;
+
+        FileStream Open() => new(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+    }
+
+    private static string TargetOf(string path)
+    {
+        var file = new FileInfo(path);
+        return file.LinkTarget is null ? path : file.ResolveLinkTarget(returnFinalTarget: true)!.FullName;
     }
 
     private static void Replace(string temporary, string target)
@@ -80,6 +159,7 @@ internal static class FileReplacement
         catch
         {
             stream.Dispose();
+            File.Delete(temporary);
             throw;
         }
     }

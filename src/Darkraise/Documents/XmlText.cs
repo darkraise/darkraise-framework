@@ -37,14 +37,20 @@ internal static partial class XmlText
         }
     }
 
-    // Null for UTF-8, which is checked, for a name nobody knows, and for an encoding that is not the file's: in one that does
-    // not have the letters of ASCII, such as UTF-16, the declaration would not have been found.
+    // Null for UTF-8, which is checked, and for ASCII, which is UTF-8 where the file is right about it; for a name nobody knows;
+    // and for an encoding that is not the file's: in one that does not have the letters of ASCII, such as UTF-16, the declaration
+    // would not have been found.
     private static Encoding? Find(string name)
     {
         try
         {
             Encoding? found = CodePagesEncodingProvider.Instance.GetEncoding(name) ?? Encoding.GetEncoding(name);
-            return found.CodePage != Encoding.UTF8.CodePage && found.GetString("<?xml"u8) == "<?xml" ? found : null;
+            return
+                found.CodePage != Encoding.UTF8.CodePage
+                && found.CodePage != Encoding.ASCII.CodePage
+                && found.GetString("<?xml"u8) == "<?xml"
+                ? found
+                : null;
         }
         catch (Exception error) when (error is ArgumentException or NotSupportedException)
         {

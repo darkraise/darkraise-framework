@@ -22,6 +22,7 @@ public sealed class XmlTextTests
 
     // No file whose declaration is readable is in one of these, or .NET does not know them.
     [Theory]
+    [InlineData("us-ascii")]
     [InlineData("utf-16")]
     [InlineData("utf-16be")]
     [InlineData("utf-32")]

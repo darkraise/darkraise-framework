@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -88,6 +89,91 @@ public sealed class FileReplacementTests : IDisposable
         Assert.Equal("old"u8.ToArray(), read);
         Assert.Equal("new", File.ReadAllText(path));
         Assert.Single(Directory.GetFiles(_folder));
+    }
+
+    // Linux allows 255 bytes, Windows and macOS as many letters.
+    [Theory]
+    [InlineData('a', 255)]
+    [InlineData('\u044F', 127)]
+    public void A_name_may_be_as_long_as_the_system_allows(char letter, int count)
+    {
+        string path = Path.Combine(_folder, new string(letter, count));
+
+        FileReplacement.Write(path, stream => stream.Write("old"u8));
+        FileReplacement.Write(path, stream => stream.Write("new"u8));
+
+        Assert.Equal("new", File.ReadAllText(path));
+        Assert.Single(Directory.GetFiles(_folder));
+    }
+
+    [Fact]
+    public void A_file_that_may_not_be_written_is_refused()
+    {
+        string path = Path.Combine(_folder, "file");
+        File.WriteAllText(path, "old");
+        new FileInfo(path).IsReadOnly = true;
+        try
+        {
+            Assert.SkipWhen(MayWrite(path), "Nothing is refused to a privileged process.");
+
+            Assert.Throws<UnauthorizedAccessException>(() => FileReplacement.Write(path, stream => stream.Write("new"u8)));
+
+            Assert.Equal("old", File.ReadAllText(path));
+            Assert.Single(Directory.GetFiles(_folder));
+        }
+        finally
+        {
+            new FileInfo(path).IsReadOnly = false;
+        }
+    }
+
+    [Fact]
+    public async Task A_pipe_is_written_to_and_stays()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Pipes have no place in a folder there.");
+        string path = Path.Combine(_folder, "pipe");
+        using (Process made = Process.Start("mkfifo", [path]))
+            await made.WaitForExitAsync(TestContext.Current.CancellationToken);
+        Task<byte[]> reading = Task.Run(() => File.ReadAllBytes(path), TestContext.Current.CancellationToken);
+
+        Task writing = Task.Run(
+            () => FileReplacement.Write(path, stream => stream.Write("new"u8)),
+            TestContext.Current.CancellationToken
+        );
+
+        await writing.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        Assert.Equal("new"u8.ToArray(), await reading.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+        Assert.Equal([path], Directory.GetFiles(_folder));
+    }
+
+    // As /dev/stdout is, where the output goes to a file.
+    [Fact]
+    public void A_file_that_has_no_name_any_more_is_written_to()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Open files are in a folder of the system there.");
+        string path = Path.Combine(_folder, "file");
+        File.WriteAllText(path, "longer than the new one");
+        using var open = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        File.Delete(path);
+
+        FileReplacement.Write($"/proc/self/fd/{open.SafeFileHandle.DangerousGetHandle()}", stream => stream.Write("new"u8));
+
+        using var reader = new StreamReader(open);
+        Assert.Equal("new", reader.ReadToEnd());
+        Assert.Empty(Directory.GetFiles(_folder));
+    }
+
+    private static bool MayWrite(string path)
+    {
+        try
+        {
+            File.OpenWrite(path).Dispose();
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     [Fact]
