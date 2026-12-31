@@ -291,7 +291,8 @@ one past its memory is ended, with a `ScriptError` of kind `Limit` (`RangeError`
   (objects, environments, ropes, iterators) counts itself when it is made, and element and property storage as it
   grows, on the heap of the task the thread runs. `Trace` visits what an item refers to; a new kind of item, and a new
   root in `Realm.Trace`, must report everything it holds, or it is held uncounted.
-- When the live memory is measured and only script runs (`Interpreter.HidesNothing`: no built-in, no nested loop), all that
+- When the live memory is measured and only script runs (`Interpreter.HidesNothing`: no built-in, no nested loop, no text of
+  an `eval` being read), all that
   the task holds was counted and the rest is garbage, so its allocation counts from nothing again, up to eight times the
   cap in all: a clock that stands still ends no loop. Past half of the cap the measurement is made for that alone.
 - What a built-in holds only while it runs, such as the array `map` is filling, is counted against the task but not seen by
