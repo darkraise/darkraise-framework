@@ -45,7 +45,7 @@ internal sealed partial class DomBindings
 
     /// <summary>
     /// Takes the step from one stream or signal to the next: at once, or, when many such steps are inside each other, before
-    /// the first of them returns, so that a chain of any length needs no more of the native stack. It throws nothing.
+    /// the first of them returns, so that a chain of any length needs no more of the native stack. The step throws nothing.
     /// </summary>
     internal void Chain(Action step, HeapItem held)
     {
