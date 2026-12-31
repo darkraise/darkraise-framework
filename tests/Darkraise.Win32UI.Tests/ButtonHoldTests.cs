@@ -5,7 +5,7 @@ using Darkraise.Win32UI.Theming;
 namespace Darkraise.Win32UI.Tests;
 
 [Collection("ThemeManager")]
-public class ButtonHoldTests
+public sealed class ButtonHoldTests : IDisposable
 {
     private readonly Button _button;
     private int _held;
@@ -18,6 +18,8 @@ public class ButtonHoldTests
         _button.Held += () => _held++;
         _button.Click += () => _clicks++;
     }
+
+    public void Dispose() => _button.Dispose();
 
     private void Tick(float ms) => ((IFrameTickable)_button).OnFrameTick(ms);
 
