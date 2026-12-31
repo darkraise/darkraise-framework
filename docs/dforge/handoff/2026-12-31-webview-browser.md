@@ -128,3 +128,7 @@ network? Now it may, as in browsers without private network access. The other wa
 74. `PortEnd.cs`: a message that is dropped (its port is closed, its page has ended, there is no room, nobody listens) stays the
     `Carrier` of the ports sent along, so the other end of such a port, which a script may hold, keeps the data, and nothing
     counts it. Every way that drops a message gives up its ports; a test sends large data with a port to a closed port, again and again.
+75. `DomXhr.cs`, `DocumentOf` (since 34d592a11f): the XML document of a request skips `DomBindings.Inert`, so nobody hears of its changes:
+    live lists, `MutationObserver` and ranges in it stay as they were, and the text of its `style` attributes is not counted.
+    It takes the way of `ParseDocument`, which tells whether the markup was whole. A test changes a `responseXML` document and
+    looks at a live list and an observer.
