@@ -202,6 +202,9 @@ internal static class Positioning
     {
         context.Step(1 + (box.Fragments?.Count ?? 0));
         (float dx, float dy) = offset;
+        // What no layout ever placed, as in a row that holds no cell, may have been moved for the last one.
+        if (box is { LaidOutPass: < 0, Kind: BoxKind.Block or BoxKind.Atomic, Part: TablePart.None or TablePart.Table })
+            (box.X, box.Y) = (0, 0);
         box.ShiftY = (moved is null || !moved.ContainsKey(box) ? 0 : box.ShiftY) + dy;
         if (dx == 0 && dy == 0)
             return;

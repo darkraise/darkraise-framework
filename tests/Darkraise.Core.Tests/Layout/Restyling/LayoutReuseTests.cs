@@ -187,6 +187,32 @@ public sealed class LayoutReuseTests
         "column-gap: 6px",
         "box-sizing: border-box; width: 100%",
         "background: linear-gradient(red, blue)",
+        "direction: rtl",
+        "white-space: pre-wrap",
+        "text-transform: uppercase",
+        "list-style: upper-roman inside",
+        "list-style: none",
+        "display: inline-grid; grid-auto-flow: column dense",
+        "display: grid; grid-template-rows: 50% 1fr; height: 80px",
+        "display: grid; place-items: center; gap: 10%",
+        "display: table-row",
+        "display: table-caption",
+        "border-collapse: collapse; border: 3px solid",
+        "text-indent: 2em",
+        "letter-spacing: 3px",
+        "word-break: break-all",
+        "min-width: min-content",
+        "height: fit-content; max-height: 100%",
+        "overflow: clip",
+        "visibility: hidden",
+        "margin: 0 -10px -5px",
+        "position: absolute; left: 50%; width: 50%; height: 100%",
+        "position: sticky; bottom: 0; height: 10px",
+        "flex-basis: 40%; flex-shrink: 2",
+        "table-layout: fixed; width: 200px",
+        "vertical-align: 5px",
+        "will-change: transform",
+        "contain: layout",
     ];
 
     private static readonly string[] Pseudos =
@@ -223,9 +249,30 @@ public sealed class LayoutReuseTests
         "table",
         "tr",
         "td",
+        "caption",
+        "tbody",
+        "col",
+        "select",
+        "option",
+        "label",
+        "pre",
+        "h2",
+        "dd",
     ];
 
-    private static readonly string[] Leaves = ["img", "br", "input", "textarea", "wbr", "svg"];
+    private static readonly string[] Leaves =
+    [
+        "img",
+        "br",
+        "input",
+        "textarea",
+        "wbr",
+        "svg",
+        "canvas",
+        "hr",
+        "progress",
+        "meter",
+    ];
 
     private static readonly string[] Words = ["a", "some", "words that go on for a while", "longerword", "x y", " "];
 
@@ -324,7 +371,15 @@ public sealed class LayoutReuseTests
                         page.Images[image] = new ImageSize(random.Next(5, 200), random.Next(5, 200));
                 return "images";
             case 9:
-                string name = Pick(random, ["open", "value", "start", "width", "title", "colspan", "type"]);
+                string name = Pick(
+                    random,
+                    ["open", "value", "start", "width", "title", "colspan", "rowspan", "type", "selected"]
+                );
+                if (random.Next(3) == 0)
+                {
+                    one.RemoveAttribute(name);
+                    return $"{one.LocalName} has no {name}";
+                }
                 one.SetAttribute(name, random.Next(1, 60).ToString(CultureInfo.InvariantCulture));
                 return $"{name} of {one.LocalName}";
             case 10:
@@ -347,7 +402,8 @@ public sealed class LayoutReuseTests
         for (int seed = first; seed < first + seeds; seed++)
         {
             var random = new Random(seed);
-            using var page = new Page($"<!DOCTYPE html><style>{Sheet(random)}</style><body>");
+            string sheet = Sheet(random);
+            using var page = new Page($"<!DOCTYPE html><style>{sheet}</style><body>");
             for (int i = random.Next(3, 9); i > 0; i--)
                 page.Document.Body!.AppendChild(Make(page.Document, random, 0));
             page.Again();
@@ -363,7 +419,16 @@ public sealed class LayoutReuseTests
                 {
                     failures.Add(
                         $"seed {seed}, step {step}: {string.Join("; ", log.TakeLast(3))}\n{difference}"
-                            + (seeds == 1 ? "\n" + before + "\n" + page.Document.Body!.OuterHtml : "")
+                            + (
+                                seeds == 1
+                                    ? "\n"
+                                        + sheet.Replace("}.", "}\n.", StringComparison.Ordinal)
+                                        + "\n"
+                                        + before
+                                        + "\n"
+                                        + page.Document.Body!.OuterHtml
+                                    : ""
+                            )
                     );
                     break;
                 }
@@ -373,6 +438,22 @@ public sealed class LayoutReuseTests
         }
         Assert.True(failures.Count == 0, $"{failures.Count} of {seeds}: {string.Join('\n', failures.Take(4))}");
         Assert.True(taken < all * 2 / 3, $"{taken} of {all} boxes were laid out again");
+    }
+
+    // A table row that is a closed details holds no cell that is laid out: its text stands nowhere, and is moved from there.
+    [Fact]
+    public void A_box_that_no_layout_places_does_not_wander()
+    {
+        using var page = new Page(
+            "<!DOCTYPE html><details style='display: table-row'><p style='position: relative; left: 3px; top: 7px'>x</p></details>"
+                + "<p id=a>some</p>"
+        );
+        for (int i = 0; i < 3; i++)
+        {
+            page["a"].SetAttribute("style", $"width: {100 + i}px");
+            page.Again();
+            Assert.Null(Difference(page.Layout, page.Whole()));
+        }
     }
 
     [Theory]
