@@ -185,6 +185,7 @@ public class HtmlDocument : HtmlNode
     public HtmlElement CreateElement(string tagName)
     {
         var element = new HtmlElement(tagName);
+        element.IsReadWithoutScripts = Inert is not null && element.LocalName == "noscript";
         element.SetOwnerDocument(this);
         return element;
     }

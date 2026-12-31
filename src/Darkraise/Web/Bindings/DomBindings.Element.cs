@@ -363,8 +363,9 @@ internal sealed partial class DomBindings
                 JsValue value = Argument(arguments, 0);
                 string markup = value.IsNull ? "" : Text(realm, value);
                 DomBindings dom = Of(realm);
-                HtmlDocumentFragment parsed = dom.Parse(markup, element, RunsScriptsIn(element));
-                dom.ReplaceAll(element.TemplateContent ?? (HtmlNode)element, parsed.FirstChild is null ? null : parsed);
+                HtmlNode target = element.TemplateContent ?? (HtmlNode)element;
+                HtmlDocumentFragment parsed = dom.Parse(markup, element, RunsScriptsIn(target));
+                dom.ReplaceAll(target, parsed.FirstChild is null ? null : parsed);
                 return JsValue.Undefined;
             }
         );
@@ -386,7 +387,7 @@ internal sealed partial class DomBindings
                         "Failed to set the 'outerHTML' property on 'Element': This element's parent is a Document, which may not be modified."
                     );
                 HtmlElement context = parent as HtmlElement ?? (parent.OwnerDocument ?? dom.Document).CreateElement("body");
-                dom.Replace(parent, element, dom.Parse(markup, context, RunsScriptsIn(element)), "outerHTML", "Element");
+                dom.Replace(parent, element, dom.Parse(markup, context, RunsScriptsIn(parent)), "outerHTML", "Element");
                 return JsValue.Undefined;
             }
         );
@@ -420,7 +421,7 @@ internal sealed partial class DomBindings
         HtmlNode target = outside ? element.ParentNode! : element.TemplateContent ?? (HtmlNode)element;
         if (target is null or HtmlDocument)
             throw Error("NoModificationAllowedError", Method, "Element", "The element has no parent.");
-        HtmlDocumentFragment parsed = Parse(markup, target as HtmlElement ?? element, RunsScriptsIn(element));
+        HtmlDocumentFragment parsed = Parse(markup, target as HtmlElement ?? element, RunsScriptsIn(target));
         HtmlNode? before = where switch
         {
             "beforebegin" => element,
@@ -431,9 +432,8 @@ internal sealed partial class DomBindings
         Insert(target, parsed, before, Method, "Element");
     }
 
-    // Not in a document that only scripts see, nor in the content of a template.
-    private static bool RunsScriptsIn(HtmlElement element) =>
-        element.OwnerDocument is not { Inert: not null } && element.TemplateContent is null;
+    // Not in a document that only scripts see, which the content of a template is in too.
+    private static bool RunsScriptsIn(HtmlNode place) => place.OwnerDocument is not { Inert: not null };
 
     // Parses markup as an element's children, held to the task's time and memory: the parser stops at as many nodes as
     // the memory left can hold, since misnested formatting can make far more nodes than the text has tags.

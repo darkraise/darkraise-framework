@@ -60,6 +60,53 @@ public sealed class InertMarkupTests
         );
     }
 
+    // Text that looks like a tag stays text in the page, whatever made the noscript.
+    [Theory]
+    [InlineData("const d = parse(''); const n = d.createElement('noscript'); n.textContent = T; div.append(n);")]
+    [InlineData(
+        "const d = parse(''); const n = d.createElement('noscript'); n.textContent = T; div.append(document.importNode(n, true));"
+    )]
+    [InlineData(
+        "const d = parse('<html xmlns=\"http://www.w3.org/1999/xhtml\"><noscript/></html>', 'application/xhtml+xml');"
+            + " const n = d.documentElement.firstChild; n.textContent = T; div.append(n);"
+    )]
+    [InlineData(
+        "const d = document.implementation.createHTMLDocument(''); const n = d.createElement('noscript'); n.textContent = T;"
+            + " const b = d.createElement('b'); b.append(n); div.append(b);"
+    )]
+    public void A_noscript_of_another_document_is_written_as_text(string moves)
+    {
+        Assert.Equal(
+            "0 0",
+            Eval(
+                "const T = '</noscript><img onerror=1>'; "
+                    + moves
+                    + " const before = images(div); div.innerHTML = div.innerHTML; return before + ' ' + images(div);"
+            )
+        );
+    }
+
+    // What is put beside a template is in the page, where scripts run and a noscript holds text.
+    [Theory]
+    [InlineData("t.insertAdjacentHTML('beforebegin', m)", 0, 0)]
+    [InlineData("t.insertAdjacentHTML('afterend', m)", 0, 0)]
+    [InlineData("t.outerHTML = m", 0, 0)]
+    [InlineData("t.insertAdjacentHTML('beforeend', m)", 0, 1)]
+    [InlineData("t.innerHTML = m", 0, 1)]
+    [InlineData("t.innerHTML = '<b></b>'; t.content.firstChild.outerHTML = m", 0, 1)]
+    [InlineData("t.innerHTML = '<b></b>'; t.content.firstChild.insertAdjacentHTML('afterend', m)", 0, 1)]
+    public void Markup_is_read_for_the_place_it_goes_to(string puts, int inPage, int inTemplate)
+    {
+        Assert.Equal(
+            $"{inPage} {inTemplate}",
+            Eval(
+                "const m = '<noscript><img></noscript>'; const t = document.createElement('template'); div.append(t); "
+                    + puts
+                    + "; return images(div) + ' ' + images(t.content);"
+            )
+        );
+    }
+
     private const string Hidden = "const m = '<noscript>&lt;/noscript&gt;&lt;img onerror=1&gt;</noscript>';";
 
     [Theory]

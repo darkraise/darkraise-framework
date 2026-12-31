@@ -45,7 +45,7 @@ public class HtmlElement : HtmlNode
     internal ForeignName? Foreign { get; private init; }
 
     /// <summary>
-    /// Whether it is a <c>noscript</c> that was read where no scripts run, so that its content is markup like any other's. A
+    /// Whether it is a <c>noscript</c> that was read or made where no scripts run, so that its content is markup like any other's. A
     /// clone is one too.
     /// </summary>
     internal bool IsReadWithoutScripts { get; set; }
