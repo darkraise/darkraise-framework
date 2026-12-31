@@ -288,6 +288,12 @@ public sealed class SimdGuardTests
             SimdGuard.Problems(SimdGuard.Inventory([typeof(LaneOnly)]), Checked(), Allowlist)
         );
 
+        Assert.Equal(
+            ["X86Alone.AddV512: calls an x86 intrinsic and no Arm intrinsic"],
+            SimdGuard.Problems(SimdGuard.Inventory([typeof(X86Alone)]), Checked("simd X86Alone.Add"), Allowlist)
+        );
+        Assert.Empty(SimdGuard.Problems(SimdGuard.Inventory([typeof(ThreeWidths)]), Checked("simd ThreeWidths.Add"), Allowlist));
+
         IReadOnlySet<string> wide = Checked("simd Wide.Run");
         Assert.Contains("Wide.RunV128", wide);
         Assert.Contains("Wide.RunScalar", wide);
@@ -303,11 +309,13 @@ public sealed class SimdGuardTests
     }
 
     [Fact]
-    public void Only_the_two_probes_read_the_acceleration_flags()
+    public void Only_the_probes_read_the_acceleration_flags()
     {
-        // The Remote module's kernels have a probe of their own, because its layer table keeps SimdSupport out of their reach.
-        Assert.Equal(["KernelAcceleration", "SimdSupport"], SimdGuard.FlagReaders(Core));
-        Assert.Equal(["FlagReader"], SimdGuard.FlagReaders([typeof(FlagReader)]));
+        // The Remote module's kernels have a probe of their own, because its layer table keeps SimdSupport out of their reach,
+        // and those of the Inference module, because only they have a width of 512 bits.
+        string[] probes = ["CpuFeatures", "KernelAcceleration", "SimdSupport"];
+        Assert.Empty(SimdGuard.FlagReaders(Core).Except(probes));
+        Assert.Equal(["FlagReader", "WideFlagReader"], SimdGuard.FlagReaders([typeof(FlagReader), typeof(WideFlagReader)]));
     }
 
     [Fact]
@@ -323,6 +331,11 @@ public sealed class SimdGuardTests
             SimdGuard.MissingNarrowTwins(SimdGuard.Inventory([typeof(WideAlone)]), TwinAllowlist)
         );
         Assert.Empty(SimdGuard.MissingNarrowTwins(SimdGuard.Inventory([typeof(Wide)]), TwinAllowlist));
+        Assert.Equal(
+            ["X86Alone.AddV512: references a vector above 128 bits but has no Vector128<T> twin"],
+            SimdGuard.MissingNarrowTwins(SimdGuard.Inventory([typeof(X86Alone)]), TwinAllowlist)
+        );
+        Assert.Empty(SimdGuard.MissingNarrowTwins(SimdGuard.Inventory([typeof(ThreeWidths)]), TwinAllowlist));
     }
 
     private static IReadOnlySet<string> Checked(params string[] checks) => SimdGuard.Checked(checks, NoHelpers);
@@ -384,7 +397,29 @@ internal static class WideAlone
     internal static Vector256<float> Run(Vector256<float> v) => v;
 }
 
+// A kernel of 512 bits without the narrower form that Arm would run.
+internal static class X86Alone
+{
+    internal static Vector512<int> AddV512(Vector512<int> a, Vector512<int> b) => Avx512F.Add(a, b);
+
+    internal static Vector128<int> Add(Vector128<int> a, Vector128<int> b) => a + b;
+}
+
+internal static class ThreeWidths
+{
+    internal static Vector512<int> AddV512(Vector512<int> a, Vector512<int> b) => Avx512F.Add(a, b);
+
+    internal static Vector256<int> AddV256(Vector256<int> a, Vector256<int> b) => Avx2.Add(a, b);
+
+    internal static Vector128<int> AddV128(Vector128<int> a, Vector128<int> b) => a + b;
+}
+
 internal static class FlagReader
 {
     internal static bool Fast() => Vector256.IsHardwareAccelerated;
+}
+
+internal static class WideFlagReader
+{
+    internal static bool Fast() => Vector512.IsHardwareAccelerated;
 }

@@ -19,7 +19,7 @@ internal static class SimdGuard
     private const string X86 = "System.Runtime.Intrinsics.X86";
     private const string Arm = "System.Runtime.Intrinsics.Arm";
 
-    private static readonly string[] Forms = ["", "Scalar", "V128", "V256"];
+    private static readonly string[] Forms = ["", "Scalar", "V128", "V256", "V512"];
 
     internal static IReadOnlyList<SimdUse> Inventory(IEnumerable<Type> types)
     {
@@ -73,7 +73,7 @@ internal static class SimdGuard
         return [.. merged.Values.OrderBy(u => u.Key, StringComparer.Ordinal)];
     }
 
-    // Every SIMD check's <Type>.<Method>, with its Scalar, V128 and V256 forms, and every helper listed under one.
+    // Every SIMD check's <Type>.<Method>, with its Scalar, V128, V256 and V512 forms, and every helper listed under one.
     internal static IReadOnlySet<string> Checked(
         IEnumerable<string> checkNames,
         IReadOnlyDictionary<string, IReadOnlyList<string>> helpers
@@ -100,9 +100,10 @@ internal static class SimdGuard
             if (type.Any(u => u.Above128) && !type.Any(u => u.Has128))
                 problems.Add($"{type.Key}: references a vector above 128 bits but no Vector128<T>");
         }
+        Dictionary<string, SimdUse> byKey = uses.ToDictionary(u => u.Key, StringComparer.Ordinal);
         foreach (SimdUse use in counted)
         {
-            if (use.CallsX86 && !use.CallsArm)
+            if (use.CallsX86 && !use.CallsArm && !RunsNarrowOnArm(use, byKey))
                 problems.Add($"{use.Key}: calls an x86 intrinsic and no Arm intrinsic");
             if (!@checked.Contains(use.Key))
                 problems.Add($"{use.Key}: no SIMD check names this method");
@@ -115,18 +116,23 @@ internal static class SimdGuard
         IReadOnlyDictionary<string, string> allowlist
     )
     {
-        var keys = uses.Select(u => u.Key).ToHashSet(StringComparer.Ordinal);
+        Dictionary<string, SimdUse> byKey = uses.ToDictionary(u => u.Key, StringComparer.Ordinal);
         return
         [
-            .. uses.Where(u =>
-                    u.Above128
-                    && !u.Has128
-                    && !allowlist.ContainsKey(u.Key)
-                    && !(u.Method.EndsWith("V256", StringComparison.Ordinal) && keys.Contains(u.Key[..^4] + "V128"))
-                )
+            .. uses.Where(u => u.Above128 && !u.Has128 && !allowlist.ContainsKey(u.Key) && NarrowTwin(u, byKey) is null)
                 .Select(u => $"{u.Key}: references a vector above 128 bits but has no Vector128<T> twin"),
         ];
     }
+
+    // The V128 form beside a V256 or V512 one.
+    private static SimdUse? NarrowTwin(SimdUse use, Dictionary<string, SimdUse> byKey) =>
+        use.Method.EndsWith("V256", StringComparison.Ordinal) || use.Method.EndsWith("V512", StringComparison.Ordinal)
+            ? byKey.GetValueOrDefault(use.Key[..^4] + "V128")
+            : null;
+
+    // Arm has no vector above 128 bits, so a wide form that calls x86 needs no Arm call where its V128 form runs on Arm.
+    private static bool RunsNarrowOnArm(SimdUse use, Dictionary<string, SimdUse> byKey) =>
+        use.Above128 && !use.Has128 && NarrowTwin(use, byKey) is { } twin && (twin.CallsArm || !twin.CallsX86);
 
     internal static IReadOnlyList<string> UnreachedHelpers(
         IReadOnlyDictionary<string, IReadOnlyList<string>> helpers,
@@ -182,7 +188,7 @@ internal static class SimdGuard
         return name => graph.TryGetValue(name, out HashSet<string>? calls) ? calls : new HashSet<string>();
     }
 
-    // The outermost declared types whose methods read Vector128.IsHardwareAccelerated or Vector256.IsHardwareAccelerated.
+    // The outermost declared types whose methods read IsHardwareAccelerated of Vector128, Vector256 or Vector512.
     internal static IReadOnlyList<string> FlagReaders(IEnumerable<Type> types)
     {
         var readers = new SortedSet<string>(StringComparer.Ordinal);
@@ -195,7 +201,11 @@ internal static class SimdGuard
                     .OfType<MethodInfo>()
                     .Any(m =>
                         m.Name == "get_IsHardwareAccelerated"
-                        && (m.DeclaringType == typeof(Vector128) || m.DeclaringType == typeof(Vector256))
+                        && (
+                            m.DeclaringType == typeof(Vector128)
+                            || m.DeclaringType == typeof(Vector256)
+                            || m.DeclaringType == typeof(Vector512)
+                        )
                     );
                 if (reads)
                     readers.Add(Outermost(type).Name);
