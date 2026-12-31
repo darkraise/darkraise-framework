@@ -263,6 +263,15 @@ public sealed class LayerEffectTests
                 ct: Ct
             )
         );
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            doc.ExecuteAsync(
+                new SetLayerEffectsCommand(
+                    id,
+                    new LayerEffectStack([new OuterGlowEffect(Yellow, 1f, 1_000_000, 0, BlendMode.Normal, true)])
+                ),
+                ct: Ct
+            )
+        );
         var gradient = new GradientPaint(
             new Darkraise.Imaging.Ops.Paint.GradientSpec(
                 ImmutableArray<Darkraise.Imaging.Ops.Paint.ColorStop>.Empty,
