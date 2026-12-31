@@ -70,7 +70,8 @@ CORPUS_JOB_IF = "${{ inputs.corpus }}"
 CORPUS_STEP_IF = "${{ !cancelled() && steps.build.outcome == 'success' }}"
 LFS_INCLUDE ="$(python3 tools/lfs-include.py ${{ inputs.corpus && '--all' || '--gate commit' }})"
 COMMIT_LFS_INCLUDE = '$(python3 tools/lfs-include.py --gate commit)'
-FRAMEWORK_LFS_INCLUDE = "$(python3 tools/lfs-include.py --asset conformance.vorbis)"
+FRAMEWORK_LFS_ASSETS = ("conformance.vorbis", "conformance.fonts", "conformance.djvu")
+FRAMEWORK_LFS_INCLUDE = f"$(python3 tools/lfs-include.py {' '.join(f'--asset {name}' for name in FRAMEWORK_LFS_ASSETS)})"
 SHARD_TEST = "Test (${{ matrix.shard }}/6)"
 
 
@@ -459,7 +460,7 @@ class WorkflowTests(unittest.TestCase):
                     self.assertIn(fragment, lfs)
                 if includes.get(job) == FRAMEWORK_LFS_INCLUDE:
                     # Without the corpus its tests would read pointers, so a name that finds nothing fails the step.
-                    self.assertIn('[ -n "$include" ] || { echo "::error::conformance.vorbis names no LFS files"; exit 1; }', lfs)
+                    self.assertIn('[ -n "$include" ] || { echo "::error::the assets of the framework tests name no LFS files"; exit 1; }', lfs)
                 if job != "macos":
                     names = [re.sub(r"^\s*- (name|uses): ", "", step[0]) for step in job_steps]
                     lfs_index = texts.index(lfs)
@@ -1988,6 +1989,20 @@ class FrameworkTestsStepsTests(unittest.TestCase):
             self.text(macos, "Summary"),
         )
 
+    def test_the_framework_jobs_fetch_every_corpus_the_framework_tests_read(self):
+        with open(os.path.join(ROOT, "tests", "assets", "verification", "register.json"), encoding="utf-8") as f:
+            stored = {asset["id"] for asset in json.load(f)["assets"] if asset["storage"] == "lfs"}
+        read_by_tests = set()
+        for folder, _, files in os.walk(os.path.join(ROOT, "tests", "Darkraise.Core.Tests")):
+            if {"bin", "obj"} & set(os.path.relpath(folder, ROOT).split(os.sep)):
+                continue
+            for name in files:
+                if name.endswith(".cs"):
+                    with open(os.path.join(folder, name), encoding="utf-8") as f:
+                        found = re.findall(r'verification(?:/|", ")conformance(?:/|", ")([\w-]+)', f.read())
+                    read_by_tests |= {f"conformance.{corpus}" for corpus in found}
+        self.assertEqual(set(FRAMEWORK_LFS_ASSETS), read_by_tests & stored)
+
     def test_aot_dispatch_legs_publish_and_run_the_framework_tests(self):
         """One native build of them all took over 15 minutes on each of the three systems: nine jobs hold a part of one each."""
         all_jobs = jobs(read("ci.yml"))
@@ -2018,7 +2033,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         lfs = self.text(named, "LFS objects")
         self.assertNotIn("\n        if:", lfs)
         self.assertIn("git lfs install --local --skip-smudge", lfs)
-        self.assertIn("tools/lfs-include.py --asset conformance.vorbis | tr -d '\\r'", lfs)
+        self.assertIn(FRAMEWORK_LFS_INCLUDE.removeprefix("$(python3 ").removesuffix(")") + " | tr -d '\\r'", lfs)
         order = [
             "LFS objects",
             "Publish the framework tests",
