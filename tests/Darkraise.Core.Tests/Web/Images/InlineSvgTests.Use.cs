@@ -154,6 +154,25 @@ public sealed partial class InlineSvgTests
         );
     }
 
+    // The ids of a shadow tree are its own.
+    [Theory]
+    [InlineData("<use href='#p' />", "width=\"7\"")]
+    [InlineData("<use href='#page' />", null)]
+    [InlineData("<rect width=9 height=9 fill='url(#p2)' />", "<linearGradient")]
+    public void A_drawing_in_a_shadow_tree_names_what_is_in_the_tree(string drawing, string? expected)
+    {
+        string document = Document(
+            "<svg width=0 height=0><rect id=p width=5 height=5 /><rect id=page width=5 height=5 /></svg>"
+                + "<div><template shadowrootmode=closed><svg width=0 height=0><rect id=p width=7 height=7 />"
+                + "<linearGradient id=p2><stop stop-color=red /></linearGradient></svg>",
+            drawing,
+            "</template></div>"
+        );
+        Assert.DoesNotContain("width=\"5\"", document, StringComparison.Ordinal);
+        if (expected is not null)
+            Assert.Contains(expected, document, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Copies_of_copies_end_at_a_number_of_elements()
     {
@@ -198,10 +217,10 @@ public sealed partial class InlineSvgTests
     }
 
     // The document drawn for an svg of 40 by 40 pixels after what a page starts with.
-    private static string Document(string before, string drawing)
+    private static string Document(string before, string drawing, string after = "")
     {
         var rasterizer = new RecordingRasterizer();
-        (WebPage page, ManualWebHost host) = Load($"{before}<svg width=40 height=40>{drawing}</svg>", rasterizer);
+        (WebPage page, ManualWebHost host) = Load($"{before}<svg width=40 height=40>{drawing}</svg>{after}", rasterizer);
         using (page)
         {
             page.Update();

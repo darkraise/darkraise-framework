@@ -163,7 +163,7 @@ internal sealed partial class InlineSvg
         float width,
         float height,
         List<string> issues
-    ) => new InlineSvg(svg, styles, text, targets, width, height, issues).Write();
+    ) => new InlineSvg(svg, styles, text, targets.In(svg), width, height, issues).Write();
 
     private string Write()
     {
@@ -485,7 +485,7 @@ internal sealed partial class InlineSvg
     private bool IsVisibleAround(HtmlElement element) =>
         _around is { } around
             ? IsVisible(around)
-            : element.ParentElement is not { } parent || IsVisible(_styles.GetComputedStyle(parent));
+            : FlatTree.Parent(element) is not { } parent || IsVisible(_styles.GetComputedStyle(parent));
 
     // The host's rasterizer is given a paint server's address unquoted.
     private string PaintText(ComputedStyle style, CssProperty property)
