@@ -25,6 +25,12 @@ public sealed class AudioClipTests
         Assert.Equal(0, AudioClip.Read(new Ramp(0, null), 0).FrameCount);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(1000L)]
+    public void A_negative_cap_of_frames_is_refused(long? told) =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => AudioClip.Read(new Ramp(1000, told), -1));
+
     [Fact]
     public void No_cap_of_frames_is_too_great()
     {

@@ -53,6 +53,7 @@ public sealed class AudioClip
     /// <param name="maxFrames">The most frames kept; a longer stream throws, and so does one with more samples than an array holds.</param>
     /// <param name="cancellationToken">Stops the read.</param>
     /// <returns>The clip.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxFrames"/> is negative.</exception>
     /// <exception cref="AudioLimitExceededException">The stream holds more than <paramref name="maxFrames"/>, or than an array.</exception>
     /// <exception cref="Darkraise.Imaging.FileFormatException">The data is malformed.</exception>
     public static AudioClip Read(AudioStream stream, long maxFrames = 1L << 28, CancellationToken cancellationToken = default) =>
@@ -61,6 +62,7 @@ public sealed class AudioClip
     internal static AudioClip Read(AudioStream stream, long maxFrames, int maxSamples, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(stream);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxFrames);
         int channels = stream.Info.Channels;
         long most = Math.Min(maxFrames, maxSamples / channels);
         long? told = stream.Info.FrameCount is long count ? Math.Max(0, count - stream.Position) : null;
