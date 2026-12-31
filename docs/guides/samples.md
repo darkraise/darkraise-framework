@@ -80,6 +80,23 @@ With a `BaseUrl`, the client's `Authenticator` goes to that origin alone; for an
 bounds one attempt, so with a retry policy a call lasts up to `MaxRetries` + 1 of them and the waits between. A client
 keeps the cookies servers set; one shared by several users sets `RestClientOptions.UseCookies` to false.
 
+### Language models
+
+```csharp
+container.AddAnthropic(options =>
+{
+    options.ApiKey = apiKey;
+    options.Model = "claude-haiku-5-5";
+});
+var chat = container.GetRequiredService<IChatClient>();
+ChatResponse answer = await chat.CompleteAsync("Translate to English: Привет, рейнджер!");
+Console.WriteLine(answer.IsSuccessful ? answer.Text : answer.Error.Message);
+```
+
+A failure of the provider is in `Error` and is not thrown. The other clients (`AddOpenAi`, `AddOpenAiCompatible`, `AddGemini`,
+`AddOllama`), several at once by key, streaming, typed answers, tools and translation:
+[the README of the module](../../src/Darkraise/Llm/README.md).
+
 ### Mailing
 
 ```csharp
