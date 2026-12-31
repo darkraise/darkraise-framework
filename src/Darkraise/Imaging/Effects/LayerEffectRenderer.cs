@@ -23,9 +23,9 @@ public static class LayerEffectRenderer
     private const int Half = 32768; // Q16 0.5 threshold
     private const double Inf = 1e18; // finite "infinity" seed for the reused EDT (matches ModifyOps)
 
-    // Maximum pixel inflation any enabled effect reaches beyond the content (doc 01 dirty-rect inflation and
-    // the compositor's work-region inflation). Distance + dilation + blur radius for shadow/glow; the aligned
-    // half-width (+1 px AA) for stroke.
+    // How far a change of the content's alpha reaches through any enabled effect (doc 01 dirty-rect inflation
+    // and the compositor's work-region inflation), so a stroke counts on both sides of the contour: distance +
+    // dilation + blur radius for shadow/glow, the widest side of the band (+1 px AA) for stroke.
     public static int MeasureOutset(LayerEffectStack effects, double scale)
     {
         ArgumentNullException.ThrowIfNull(effects);
@@ -62,13 +62,14 @@ public static class LayerEffectRenderer
     private static double StrokeReach(StrokeEffect s, double scale)
     {
         double w = s.WidthPx * scale;
-        double half = s.Alignment switch
+        double band = s.Alignment switch
         {
-            StrokeAlignment.Outside => w,
             StrokeAlignment.Center => w / 2,
-            _ => 0,
+            // An inside band lies within the content: a work region that ends nearer than its width would take its own
+            // border for the content's contour and stroke along it.
+            _ => w,
         };
-        return half + 1; // 1 px anti-aliased band edge
+        return band + 1; // 1 px anti-aliased band edge
     }
 
     private static double ShadowDilate(double size, float spread) => size * spread;
@@ -313,8 +314,8 @@ public static class LayerEffectRenderer
     // strictly outside, d < 0 inside, d ≈ 0 on the contour (doc 04 sign convention). Reuses the exact F–H
     // squared EDT (Selections.ModifyOps.Edt2D); only the seed construction is local because ModifyOps'
     // SignedDistanceField is MaskSurface-coupled and this operates on a buffer. Off-field neighbors read as
-    // outside — the content contour stays well inside the work region for every supported parameter, so this
-    // affects only the discarded apron, never the tile window.
+    // outside, so content that fills the work region gets a false contour along its border; MeasureOutset keeps
+    // that border further from the tile window than any band reaches, so only the discarded apron sees it.
     private static double[] SignedDistanceField(int[] cover, int w, int h)
     {
         int n = w * h;

@@ -130,6 +130,28 @@ public sealed class LayerEffectTests
         Assert.False(IsBlue(buf, offBandX, 120), $"{align}: no stroke at x={offBandX}");
     }
 
+    [Theory]
+    [InlineData(StrokeAlignment.Inside, 10)]
+    [InlineData(StrokeAlignment.Center, 20)]
+    public void Stroke_DrawsNothingAlongTheTileBordersInsideALargeLayer(StrokeAlignment align, float width)
+    {
+        var store = TileStore.CreateForTests(1L << 30);
+        var canvas = new SizeI(3 * T, 3 * T);
+        var stroke = new StrokeEffect(new SolidPaint(Blue), width, align, BlendMode.Normal, 1f, true);
+        var stack = new LayerEffectStack([stroke]);
+        var layer = Uniform(1, Red, canvas);
+        LayerNode[] layers = [layer.WithCommon(Common(1, stack))];
+
+        var middle = CompositeTile(store, canvas, new TileIndex(1, 1), layers);
+        for (int i = 0; i < T * T; i++)
+            Assert.Equal((Red.R, Red.G, Red.B), (middle[(i * 4) + 2], middle[(i * 4) + 1], middle[i * 4]));
+
+        var corner = CompositeTile(store, canvas, new TileIndex(0, 0), layers);
+        Assert.True(IsBlue(corner, 5, 100) && IsBlue(corner, 100, 5), "the layer's own edge keeps its stroke");
+        Assert.False(IsBlue(corner, 14, 100));
+        Assert.False(IsBlue(corner, T - 1, 100));
+    }
+
     // ── Effects follow the content when it moves (FR-DOC-14 AC): re-rendered from the current alpha ──
 
     [Fact]
