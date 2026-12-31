@@ -41,7 +41,7 @@ public sealed partial class WebPage
     /// Ends the loading, as a browser's Stop button does. Until the document has arrived the page shown stays, and the
     /// load's task is cancelled. After that the new page is shown with the files it has by then; what else it was reading
     /// fails, as it does for a page that is shown and still reads its files. A refresh that waits is dropped. Without a load it
-    /// ends what the scripts of the page shown have asked for.
+    /// ends what the scripts of the page shown have asked for, whose requests fail.
     /// </summary>
     /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
     /// <exception cref="ObjectDisposedException">The page was disposed.</exception>
@@ -56,12 +56,14 @@ public sealed partial class WebPage
         if (_current is { } page && (!isLoading || !page.HasEnded))
             Stop(page);
         _refresh = null;
+    }
 
-        static void Stop(Load load)
-        {
-            load.IsStopped = true;
-            load.Files.Stop();
-        }
+    // Nothing is on its way to the page any more; its scripts may ask again.
+    private static void Stop(Load load)
+    {
+        load.IsStopped = true;
+        load.Files.Stop();
+        load.Scripting?.Requests?.StopAll();
     }
 
     private void CancelLoading()

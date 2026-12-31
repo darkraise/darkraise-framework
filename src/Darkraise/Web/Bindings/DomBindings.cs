@@ -1001,6 +1001,9 @@ internal interface IScriptPage
     // Asks the host for another window with an address; refused, and reported, without activation, which it uses up.
     void Open(string href, bool hidesReferrer);
 
+    // Ends what is on its way to the page.
+    void StopLoading();
+
     // Asks the host to print the page.
     void Print();
 

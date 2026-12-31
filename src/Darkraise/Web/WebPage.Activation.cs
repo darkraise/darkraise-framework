@@ -38,6 +38,8 @@ public sealed partial class WebPage
     // page from there waits for the script to end (Hold), and the time counts against nobody.
     private T Show<T>(Load page, Func<T> message, T cancelled)
     {
+        if (_isLeaving)
+            return cancelled;
         if (_alertsShown >= MaxAlerts)
         {
             page.Runtime.Add(
@@ -124,7 +126,7 @@ public sealed partial class WebPage
 
     private void Leave()
     {
-        if (_inputs > 0)
+        if (_inputs > 0 || _isLeaving)
             return;
         AskHost();
         TellHistory();

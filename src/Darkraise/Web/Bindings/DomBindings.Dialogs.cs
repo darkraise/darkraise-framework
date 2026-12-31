@@ -37,6 +37,16 @@ internal sealed partial class DomBindings
                 return JsValue.Undefined;
             }
         );
+        Method(
+            global,
+            "stop",
+            0,
+            static (realm, _, _) =>
+            {
+                Of(realm).Page.StopLoading();
+                return JsValue.Undefined;
+            }
+        );
         Method(global, "open", 0, static (realm, _, arguments) => Of(realm).OpenWindow(realm, arguments));
         Method(
             DocumentPrototype,

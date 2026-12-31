@@ -99,6 +99,14 @@ internal sealed class ScriptRequests(
             exchange.CheckTime(now);
     }
 
+    /// <summary>The loading was stopped: the requests fail, but for those that outlive the page.</summary>
+    public void StopAll()
+    {
+        // Those that wait come first, so that none of them begins in the place of another.
+        foreach (ScriptExchange exchange in _waiting.Concat(_running).Where(static exchange => !exchange.OutlivesPage).ToArray())
+            exchange.Stop();
+    }
+
     /// <summary>The page's scripts were stopped: nobody hears of the requests any more.</summary>
     public void CancelAll()
     {

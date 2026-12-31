@@ -436,6 +436,8 @@ public sealed partial class WebPage : IDisposable
     public void Unload()
     {
         CheckAccess();
+        if (_current is { } page)
+            TellLeaving(page);
         Release();
     }
 
@@ -450,6 +452,8 @@ public sealed partial class WebPage : IDisposable
             throw new InvalidOperationException(OffThread);
         if (_disposed)
             return;
+        if (_current is { } page)
+            TellLeaving(page);
         // The host may tell what its editor holds as it closes it.
         CloseEditor();
         _disposed = true;
@@ -695,6 +699,8 @@ public sealed partial class WebPage : IDisposable
             CancelLoading();
             return;
         }
+        if (_current is { } leaving)
+            TellLeaving(leaving);
         _loading = null;
         if (!load.IsEarly)
             load.Files.Loaded();

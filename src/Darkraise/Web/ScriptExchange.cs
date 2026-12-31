@@ -172,6 +172,16 @@ internal sealed class ScriptExchange
         _end.Cancel();
     }
 
+    /// <summary>The user or a script stopped the loading: the client hears that it failed.</summary>
+    public void Stop()
+    {
+        if (_isDone)
+            return;
+        lock (_lock)
+            Fail(NetworkFailure.ConnectionLost, "the loading was stopped.");
+        _end.Cancel();
+    }
+
     /// <summary>The client was collected: nobody can ask for the rest. Any thread.</summary>
     public void Abandon()
     {

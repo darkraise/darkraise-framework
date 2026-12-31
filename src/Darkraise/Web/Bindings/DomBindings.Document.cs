@@ -18,6 +18,23 @@ internal sealed partial class DomBindings
             Fire(Document, EventInterface.Event, "readystatechange", bubbles: false, cancelable: false);
     }
 
+    // How long the scripts of a page that goes may hold up the next one before the rest of them is not asked any more.
+    private static readonly TimeSpan LeavingTime = TimeSpan.FromMilliseconds(250);
+
+    private bool _isHidden;
+
+    /// <summary>Tells the scripts that the page goes, in HTML's order (§7.5.10). One that takes too long ends the telling.</summary>
+    public void PageHides()
+    {
+        TimeSpan until = Page.Now + LeavingTime;
+        Fire(null, EventInterface.PageTransition, "pagehide", bubbles: false, cancelable: false);
+        _isHidden = true;
+        if (Page.Now < until)
+            Fire(Document, EventInterface.Event, "visibilitychange", bubbles: true, cancelable: false);
+        if (Page.Now < until)
+            Fire(null, EventInterface.Event, "unload", bubbles: false, cancelable: false);
+    }
+
     // The script element whose script runs, or null.
     public HtmlElement? CurrentScript { get; set; }
 
@@ -33,8 +50,8 @@ internal sealed partial class DomBindings
         Getter(p, "doctype", static (realm, self, _) => Of(realm).Wrap(DocumentThis(self).DocumentType));
         Getter(p, "title", static (_, self, _) => Title(DocumentThis(self)), SetTitle);
         Getter(p, "readyState", static (realm, self, _) => Of(realm).ReadyState);
-        Getter(p, "visibilityState", static (_, _, _) => "visible");
-        Getter(p, "hidden", static (_, _, _) => false);
+        Getter(p, "visibilityState", static (realm, _, _) => Of(realm)._isHidden ? "hidden" : "visible");
+        Getter(p, "hidden", static (realm, _, _) => Of(realm)._isHidden);
         Getter(
             p,
             "activeElement",

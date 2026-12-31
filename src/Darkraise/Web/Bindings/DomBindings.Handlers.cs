@@ -61,7 +61,7 @@ internal sealed partial class DomBindings
         "wheel",
     ];
 
-    // The window's own; of these only hashchange, popstate and storage fire.
+    // The window's own; of these only beforeunload does not fire.
     private static readonly string[] WindowEvents =
     [
         "beforeunload",
