@@ -152,4 +152,68 @@ public sealed class MessageChannelTests
         Assert.Equal("1000", top.Eval("n"));
         Assert.Contains(top.Issues, issue => issue.Message.Contains("too many wait there", StringComparison.Ordinal));
     }
+
+    // Each round leaves 4 MiB with a port and that port with another one, which nobody reads.
+    private const string Nested = """
+        const outer = new MessageChannel();
+        function round() { const c = new MessageChannel(); c.port1.postMessage(new Uint8Array(4 << 20)); outer.port1.postMessage(null, [c.port2]); }
+        function later() { const c = new MessageChannel(); outer.port1.postMessage(null, [c.port2]); c.port1.postMessage(new Uint8Array(4 << 20)); }
+        """;
+
+    [Theory]
+    [InlineData("round()")]
+    [InlineData("later()")]
+    public void What_waits_in_a_port_that_waits_counts_for_the_memory_of_the_page(string round)
+    {
+        var limits = new WebLimits { Scripts = new ScriptLimits { MaxLiveBytes = 16 * 1024 * 1024 } };
+        using Scripted.Page page = Scripted.Open("", Nested, limits: limits);
+
+        int rounds = 0;
+        while (rounds < 20 && page.View.Dom!.Engine.Evaluate(round).Error is null)
+            rounds++;
+
+        Assert.InRange(rounds, 1, 5);
+        Assert.NotNull(page.View.Dom!.Engine.StoppedBy);
+    }
+
+    [Fact]
+    public void A_frame_takes_no_more_than_64_MiB_in_the_ports_of_messages()
+    {
+        using NetworkPage top = new FakeNetwork().OpenFrame("<script>n = 0; onmessage = e => n++</script>");
+        top.Run(
+            """
+            onclick = () => { for (let i = 0; i < 20; i++) {
+                const c = new MessageChannel();
+                c.port1.postMessage(new Uint8Array(4 << 20));
+                f.contentWindow.postMessage(0, '*', [c.port2]);
+            } }; dispatchEvent(new Event('click'))
+            """
+        );
+        top.Rest();
+        Assert.Equal("15", top.Frame().Eval("n"));
+        Assert.Contains(top.Issues, issue => issue.Message.Contains("too many wait there", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_port_never_lies_in_itself_nor_deeper_than_16_ports()
+    {
+        using Scripted.Page page = Scripted.Open("");
+        page.Eval(
+            """
+            (() => {
+                const a = new MessageChannel(), b = new MessageChannel();
+                b.port2.postMessage(0, [a.port1]);
+                a.port2.postMessage(0, [b.port1]);
+                a.port2.postMessage(1); b.port2.postMessage(1);
+                last = new MessageChannel(); first = last.port2;
+                for (let i = 0; i < 40; i++) { const c = new MessageChannel(); c.port1.postMessage(i, [first]); first = c.port2; }
+                depth = 0;
+                (function open(port) { port.onmessage = e => { depth++; e.ports[0] && open(e.ports[0]); }; })(first);
+            })()
+            """
+        );
+        page.Settle();
+        Assert.InRange(int.Parse(page.Eval("depth"), System.Globalization.CultureInfo.InvariantCulture), 1, 17);
+        Assert.Contains(page.ScriptIssues, issue => issue.Message.Contains("too many wait there", StringComparison.Ordinal));
+    }
 }

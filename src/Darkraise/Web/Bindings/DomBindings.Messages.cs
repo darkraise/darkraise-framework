@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Scripting;
 using Darkraise.Scripting.Runtime;
 
@@ -94,7 +93,7 @@ internal sealed partial class DomBindings
         if (given.Contains(port))
             throw Realm.DomException("DataCloneError", Refusal + "Port at index 0 contains the source port.");
         PortMessage message = Pack(value, given, Refusal);
-        if (port.End?.Peer is { } peer && !peer.Take(message, this))
+        if (port.End?.Peer is { } peer && !peer.TakeFrom(message, this))
             Page.TellLimit("A message was left out: too many wait there.");
     }
 
@@ -160,6 +159,7 @@ internal sealed partial class DomBindings
     private (JsValue Data, JsValue Ports) Unpack(PortMessage message)
     {
         JsObject[] ports = [.. message.Ports.Select(PortOf)];
+        message.GiveUpPorts();
         JsValue data = Realm.FromData(message.Data, ports);
         return (data, new JsArray(Realm.ArrayPrototype, [.. ports.Select(port => port.AsValue())]).AsValue());
     }
@@ -209,88 +209,6 @@ internal sealed partial class DomBindings
     }
 }
 
-/// <summary>What was posted: a copy of the data and the ports that go along.</summary>
-internal sealed record PortMessage(ClonedData Data, PortEnd[] Ports)
-{
-    public static PortMessage Of(ClonedData data) => new(data, []);
-
-    public long Bytes => Data.Bytes + (2 + Ports.Length) * Heap.ObjectBytes;
-}
-
-/// <summary>
-/// One end of a channel, which belongs to no page while it is under way to one: the messages that wait for the page's port are
-/// here. All pages of a window have one thread.
-/// </summary>
-internal sealed class PortEnd
-{
-    // Of those that another page may leave here; a page's own count for its memory alone.
-    private const int MaxMessages = 1000;
-    private const long MaxBytes = 64L * 1024 * 1024;
-
-    private readonly Queue<PortMessage> _waiting = new();
-    private bool _isStarted;
-
-    /// <summary>Gets or sets the other end; null once one of the two was closed.</summary>
-    public PortEnd? Peer { get; set; }
-
-    public DomMessagePort? Owner { get; set; }
-
-    public DomBindings? Dom { get; set; }
-
-    /// <summary>Gets how much memory the messages take that wait here.</summary>
-    public long Bytes { get; private set; }
-
-    /// <summary>Leaves a message here; false when there is no room for it.</summary>
-    public bool Take(PortMessage message, DomBindings sender)
-    {
-        if (Dom != sender && (_waiting.Count >= MaxMessages || Bytes + message.Bytes > MaxBytes))
-            return false;
-        if (Dom is { IsRunnable: false })
-            return true;
-        Bytes += message.Bytes;
-        _waiting.Enqueue(message);
-        if (_isStarted)
-            Dom?.QueueFor(this);
-        return true;
-    }
-
-    public void Start()
-    {
-        if (_isStarted)
-            return;
-        _isStarted = true;
-        for (int i = 0; i < _waiting.Count; i++)
-            Dom?.QueueFor(this);
-    }
-
-    public bool TryNext([NotNullWhen(true)] out PortMessage? message)
-    {
-        message = null;
-        if (!_isStarted || !_waiting.TryDequeue(out message))
-            return false;
-        Bytes -= message.Bytes;
-        return true;
-    }
-
-    /// <summary>Takes the end from the page's port, which is one no more, with what waits; it starts anew where it arrives.</summary>
-    public void Leave()
-    {
-        if (Owner is { } port)
-            port.End = null;
-        (Owner, Dom, _isStarted) = (null, null, false);
-    }
-
-    /// <summary>What was posted before still arrives, on both sides.</summary>
-    public void Close()
-    {
-        if (Peer is not { } peer)
-            return;
-        (Peer, peer.Peer) = (null, null);
-        if (peer is { Owner: { } port, Dom: { } dom })
-            dom.QueueClosed(port);
-    }
-}
-
 internal sealed class DomMessagePort(JsObject prototype, PortEnd end) : ListenerTarget(prototype)
 {
     /// <summary>Gets or sets the port's end of the channel; null once it was given to another window.</summary>
@@ -304,7 +222,7 @@ internal sealed class DomMessagePort(JsObject prototype, PortEnd end) : Listener
         tracer.Add(Heap.ObjectBytes + own.Bytes);
         // Of the other port what waits there counts where that is, and here while it is nowhere.
         if (own.Peer is { } peer)
-            if (peer.Owner is { } other && peer.Dom == own.Dom)
+            if (peer.Outermost is PortEnd { Owner: { } other } holder && holder.Dom == own.Dom)
                 tracer.Visit(other);
             else
                 tracer.Add(peer.Bytes);

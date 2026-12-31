@@ -16,8 +16,7 @@ internal sealed partial class DomBindings
     // By the page, so that a message's source is the same object as the frame's contentWindow.
     private readonly Dictionary<WebPage, DomWindow> _windows = [];
 
-    private int _messages;
-    private long _messageBytes;
+    private readonly MessageQueue _windowMessages = new(MaxMessages, MaxMessageBytes);
 
     internal JsValue WindowOf(WebPage? page)
     {
@@ -162,15 +161,11 @@ internal sealed partial class DomBindings
     {
         if (!IsRunnable)
             return true;
-        if (_messages >= MaxMessages || _messageBytes + message.Bytes > MaxMessageBytes)
+        if (!_windowMessages.Take(message, this))
             return false;
-        _messages++;
-        _messageBytes += message.Bytes;
         _requestTasks.Enqueue(() =>
         {
-            _messages--;
-            _messageBytes -= message.Bytes;
-            if (!Hears(null, "message"))
+            if (!_windowMessages.TryTake(out PortMessage? message) || !Hears(null, "message"))
                 return;
             (JsValue Value, JsValue Source, JsValue Ports)? made = null;
             RunTask(() =>
