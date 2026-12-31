@@ -54,12 +54,19 @@ public sealed class VisitHistory : ProfileStore
     /// <param name="address">The address; one that is not http or https or is longer than <see cref="MaxAddress"/> is left out,
     /// and so are a user name and a password in it.</param>
     /// <param name="title">The title.</param>
-    public void Add(string address, string title)
+    /// <param name="inPlaceOf">
+    /// The visit that this one takes the place of: that of a page that went on by itself, without which a page that never stops doing so
+    /// would push out all others. Null for none.
+    /// </param>
+    /// <returns>The visit; null when the address is not kept.</returns>
+    public Visit? Add(string address, string title, Visit? inPlaceOf = null)
     {
         ArgumentNullException.ThrowIfNull(address);
         ArgumentNullException.ThrowIfNull(title);
-        if (Create(address, title, Clock.GetUtcNow()) is { } visit)
-            Change(visits => Added(visits, visit));
+        if (Create(address, title, Clock.GetUtcNow()) is not { } visit)
+            return null;
+        Change(visits => Added(inPlaceOf is null ? visits : [.. visits.Where(other => !IsSame(other, inPlaceOf))], visit));
+        return visit;
     }
 
     /// <summary>
@@ -118,10 +125,8 @@ public sealed class VisitHistory : ProfileStore
     public void Remove(Visit visit)
     {
         ArgumentNullException.ThrowIfNull(visit);
-        // Another browser may have given it a title since.
-        bool IsIt(Visit other) => other.At == visit.At && other.Address == visit.Address;
-        if (Items.Any(IsIt))
-            Change(visits => [.. visits.Where(other => !IsIt(other))]);
+        if (Items.Any(other => IsSame(other, visit)))
+            Change(visits => [.. visits.Where(other => !IsSame(other, visit))]);
     }
 
     /// <summary>Removes all visits, and their file at once.</summary>
@@ -138,6 +143,9 @@ public sealed class VisitHistory : ProfileStore
         address is { Length: <= MaxAddress } && KeptText.WebAddress(address) is { } kept && KeptText.Address(kept) is not null
             ? new Visit(kept, KeptText.Title(title), at)
             : null;
+
+    // Another browser, or the page, may have given it a title since.
+    private static bool IsSame(Visit one, Visit other) => one.At == other.At && one.Address == other.Address;
 
     private static List<Visit> Added(IReadOnlyList<Visit> visits, Visit visit) =>
         [visit, .. visits.Skip(visits.Count > 0 && visits[0].Address == visit.Address ? 1 : 0)];

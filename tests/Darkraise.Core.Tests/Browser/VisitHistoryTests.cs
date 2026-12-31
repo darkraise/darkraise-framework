@@ -38,6 +38,17 @@ public sealed class VisitHistoryTests
         Assert.Equal("A, A again", Titles(history.Items));
     }
 
+    [Theory]
+    [InlineData("https://me:pw@a.example/x@y", "https://a.example/x@y")]
+    [InlineData("https:///me:pw@a.example/", "https://a.example/")]
+    [InlineData("https:/\\me:pw@a.example/", "https://a.example/")]
+    [InlineData("https:me:pw@a.example/", "https://a.example/")]
+    [InlineData("https:/\t/me:pw@a.example/", "https://a.example/")]
+    [InlineData("HTTP://a.example/?x=me@b", "HTTP://a.example/?x=me@b")]
+    [InlineData("ftp://me:pw@a.example/", null)]
+    public void No_address_is_kept_with_a_password(string address, string? kept) =>
+        Assert.Equal(kept, KeptText.WebAddress(address));
+
     [Fact]
     public async Task Ninety_days_and_ten_thousand_visits_are_kept()
     {
@@ -58,6 +69,29 @@ public sealed class VisitHistoryTests
         Assert.Equal(10_000, history.Items.Count);
         history.Add("https://new.example/", "New");
         Assert.Equal((10_000, "New", "9998"), (history.Items.Count, history.Items[0].Title, history.Items[^1].Title));
+    }
+
+    [Fact]
+    public async Task A_page_that_goes_on_by_itself_pushes_no_other_out()
+    {
+        VisitHistory history = Open();
+        Visit? mine = history.Add("https://mine.example/", "Mine");
+        Visit? last = history.Add("https://evil.example/", "Evil");
+        history.SetTitle("https://evil.example/", "Evil, later");
+        for (int i = 0; i < 200; i++)
+        {
+            _clock.Advance(TimeSpan.FromMilliseconds(1));
+            last = history.Add($"https://evil.example/?{i}", $"{i}", last);
+        }
+
+        Assert.Equal("199, Mine", Titles(history.Items));
+        await _writer.FlushAsync();
+        Assert.Equal("199, Mine", Titles(Open().Items));
+        // One that the user removed meanwhile is in nobody's way.
+        history.Remove(mine!);
+        history.Add("https://b.example/", "B", mine);
+        Assert.Equal("B, 199", Titles(history.Items));
+        Assert.Null(history.Add("about:blank", "Blank"));
     }
 
     [Fact]
