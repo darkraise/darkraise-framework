@@ -47,8 +47,8 @@ pictures.
 - Pictures are made smaller with the Lanczos filter, never larger, keep their shape, and get even sizes. Those that the file wants turned are
   turned, and the new file wants nothing.
 - The colours mean what they did. A file whose colours are not told gets those of the size of the source, so that a small copy of an HD video
-  keeps its colours. All colours have half the rows and columns afterwards.
-- `MaxFrameRate` leaves pictures out. A video whose size changes gets the size of its first picture.
+  keeps its colours. `VideoEncoderOptions.Color` asks for others, to which they are converted. All colours have half the rows and columns afterwards.
+- `MaxFrameRate` leaves pictures out, and the video lasts as long as before. A video whose size changes gets the size of its first picture.
 - Sound is resampled only where the codec needs it. When channels are mixed to fewer, everything becomes softer, so that nothing is cut off.
 - Tracks stay in time: silence stands where the sound has gaps or begins late, as long as that is within an hour. A file that begins at
   another time than 0, as pieces of something longer do, begins at 0 afterwards, with all its tracks.
