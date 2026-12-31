@@ -102,10 +102,41 @@ internal sealed class InlineContent
     // Each character's index in its text box's text (its DOM text node's data); -1 for an atomic inline, a block or a br.
     internal int[] Source { get; }
 
+    // Each character's embedding level (UAX #9); null where the text runs from left to right throughout.
+    internal byte[]? Levels { get; set; }
+
+    // With levels, those of the floats and the out-of-flow boxes, by item.
+    internal byte[] ItemLevels { get; private init; } = [];
+
+    // With levels: whether the paragraphs run from right to left, and where each one ends and its level if each has its own.
+    private bool IsRightToLeft { get; init; }
+
+    private List<(int End, byte Level)>? OwnLevels { get; init; }
+
     internal bool HasFloats { get; private init; }
 
     // The items in order, a text item once per character: what line breaking walks.
     internal (int Item, int Char)[] Events { get; }
+
+    // Whether the lines of the paragraph that a character is in, or an event without one stands in front of, begin at the right.
+    internal bool IsRightToLeftAt(int ev)
+    {
+        if (OwnLevels is not { Count: > 0 } own)
+            return IsRightToLeft;
+        (int item, int c) = Events[ev];
+        if (c < 0)
+            c = Items[item].Start;
+        (int low, int high) = (0, own.Count - 1);
+        while (low < high)
+        {
+            int middle = (low + high) / 2;
+            if (own[middle].End > c)
+                high = middle;
+            else
+                low = middle + 1;
+        }
+        return (own[low].Level & 1) != 0;
+    }
 
     // A collapsible space that takes no room on any line: at the content's end, or in front of a forced break or a block.
     internal bool IsGone(int c)
@@ -201,15 +232,20 @@ internal sealed class InlineContent
 
     internal static InlineContent Build(LayoutBox container, LayoutContext context)
     {
-        var builder = new Builder(context);
+        var builder = new Builder(container, context);
         builder.Walk(container, container.Style, container.Element);
         return builder.Finish();
     }
 
-    private sealed class Builder(LayoutContext context)
+    private sealed class Builder(LayoutBox container, LayoutContext context)
     {
         // The characters a measurer is given at once.
         private const int MaxRun = 32 * 1024;
+
+        // How many runs of one level a piece of a text may be measured in; one with more is measured as a whole, in which only the
+        // brackets of a font that mirrors them to another width and the letters that join are not as they are drawn.
+        private const int MostRuns = 64;
+        private const int CharactersPerRun = 16;
 
         private readonly StringBuilder _text = new();
         private readonly List<InlineItem> _items = [];
@@ -222,6 +258,14 @@ internal sealed class InlineContent
         private int _at = -1;
         private bool _afterCollapsibleSpace = true;
         private bool _hasFloats;
+        private bool _hasRightToLeftBox;
+
+        // Whether the text gets levels.
+        private bool _isOrdered;
+
+        // With levels, what of the text takes no letter spacing, once that is asked for.
+        private bool[]? _kept;
+        private bool _hasKept;
 
         // The last item that is not the end of a box.
         private int _lastItem = -1;
@@ -258,6 +302,7 @@ internal sealed class InlineContent
                         AddObject(InlineItemKind.ForcedBreak, child, child.Style, '\n', CharFlags.ForcedBreak);
                         break;
                     case BoxKind.Inline:
+                        _hasRightToLeftBox |= child.Flow.IsRightToLeft;
                         AddMark(InlineItemKind.Open, child);
                         Walk(child, child.Style, child.Element ?? element);
                         AddClose(child, parentStyle);
@@ -397,7 +442,7 @@ internal sealed class InlineContent
             : _text[^1];
 
         // Behind the walk, since what is around a text can change how it is set.
-        private void MeasureTexts(string text)
+        private void MeasureTexts(string text, byte[]? levels)
         {
             foreach ((int index, HtmlElement? element) in _texts)
             {
@@ -406,10 +451,41 @@ internal sealed class InlineContent
                 for (int from = item.Start; from < item.End; )
                 {
                     int to = PieceEnd(text, from, item.End);
-                    Measure(text, item.Style, element, font, from, to);
+                    if (levels is null || RunsIn(levels, from, to) > Math.Max(MostRuns, (to - from) / CharactersPerRun))
+                        Measure(text, item.Style, element, font, from, to, null);
+                    else
+                        for (int start = from; start < to; )
+                        {
+                            int end = RunEnd(levels, start, to);
+                            var around = TextRunContext.Of(text, start, end - start, (levels[start] & 1) != 0);
+                            Measure(text, item.Style, element, font, start, end, around);
+                            start = end;
+                        }
                     from = to;
                 }
             }
+            return;
+
+            int RunsIn(byte[] levels, int start, int end)
+            {
+                int runs = 0;
+                for (; start < end; start = RunEnd(levels, start, end))
+                    runs++;
+                return runs;
+            }
+        }
+
+        // The end of the characters of one level from a place on. A tab or a line end is a run of its own, since letters would join
+        // across it.
+        private int RunEnd(byte[] levels, int start, int end)
+        {
+            int at = start + 1;
+            if (!IsControl(start))
+                while (at < end && levels[at] == levels[start] && !IsControl(at))
+                    at++;
+            return at;
+
+            bool IsControl(int c) => _flags[c] is CharFlags.Tab or CharFlags.ForcedBreak;
         }
 
         // The end of the text measured at once: all of it, or in a longer one the last space of a piece, so that the clock is
@@ -424,17 +500,29 @@ internal sealed class InlineContent
             return char.IsHighSurrogate(text[from + MaxRun - 1]) ? from + MaxRun - 1 : from + MaxRun;
         }
 
-        private void Measure(string text, ComputedStyle style, HtmlElement? element, FontInfo font, int start, int end)
+        private void Measure(
+            string text,
+            ComputedStyle style,
+            HtmlElement? element,
+            FontInfo font,
+            int start,
+            int end,
+            TextRunContext? around
+        )
         {
             context.Step(end - start);
             string run = text[start..end];
             float[] carets = new float[run.Length + 1];
             if (SmallCaps.Has(style, out bool all))
                 SmallCaps.Measure(run, all, font.Handle, context.SmallFontOf(style), element, carets, context);
-            else
+            else if (around is null)
                 context.Measurer.MeasureRun(font.Handle, run, carets, out _);
+            else
+                context.Measurer.MeasureRun(font.Handle, run, around, carets, out _);
             TextSpacing spacing = TextSpacing.Of(style);
-            bool[]? kept = spacing.KeptTogether(run);
+            // Digits and signs go with the letters around them, which may stand in another run.
+            bool[]? kept = _isOrdered ? KeptIn(text, spacing) : spacing.KeptTogether(run);
+            int keptAt = _isOrdered ? start : 0;
             int character = 0;
             int next = 0;
             for (int i = 0; i < run.Length; i++)
@@ -451,14 +539,33 @@ internal sealed class InlineContent
                 _advance[start + i] =
                     (flags & (CharFlags.ForcedBreak | CharFlags.SoftHyphen)) != 0 || c == '\u200B'
                         ? 0
-                        : carets[i + 1] - carets[i] + spacing.After(c, takesLetter: i + 1 == next && kept?[i] is not true);
+                        : carets[i + 1]
+                            - carets[i]
+                            + spacing.After(c, takesLetter: i + 1 == next && kept?[keptAt + i] is not true);
             }
+        }
+
+        private bool[]? KeptIn(string text, TextSpacing spacing)
+        {
+            if (spacing.Letter == 0)
+                return null;
+            if (!_hasKept)
+                (_kept, _hasKept) = (Characters.KeptTogether(text), true);
+            return _kept;
         }
 
         internal InlineContent Finish()
         {
             string text = _text.ToString();
-            MeasureTexts(text);
+            if (Characters.MayJoin(text))
+                JoinCharacters(text);
+            _isOrdered = InlineLevels.AreNeeded(container, _hasRightToLeftBox, text);
+            List<(int End, byte Level)>? own = null;
+            byte[] itemLevels = [];
+            byte[]? levels = _isOrdered
+                ? InlineLevels.Resolve(container, text, _items, _flags, context, out itemLevels, out own)
+                : null;
+            MeasureTexts(text, levels);
             context.Step(text.Length);
             var breaks = new LineBreakKind[text.Length];
             context.Breaker.FindBreaks(text, breaks);
@@ -466,12 +573,14 @@ internal sealed class InlineContent
             for (int i = 0; i < _items.Count; i++)
             for (int c = _items[i].Start; c < _items[i].End; c++)
                 itemOf[c] = i;
-            if (Characters.MayJoin(text))
-                JoinCharacters(text);
             ApplyCss(text, breaks, itemOf);
             return new InlineContent(text, _items, [.. _advance], [.. _flags], breaks, itemOf, [.. _source], _behind)
             {
                 HasFloats = _hasFloats,
+                Levels = levels,
+                ItemLevels = itemLevels,
+                IsRightToLeft = container.Flow.IsRightToLeft,
+                OwnLevels = own,
             };
         }
 
