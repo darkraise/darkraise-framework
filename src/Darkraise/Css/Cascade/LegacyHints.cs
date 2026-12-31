@@ -39,6 +39,8 @@ internal static class LegacyHints
         "wrap",
     ];
 
+    private const int MaxNodesBeforeBody = 100;
+
     // The table a cell belongs to is this near, through its row and row group.
     private const int MaxTableDistance = 3;
 
@@ -95,7 +97,17 @@ internal static class LegacyHints
     private static string? Lower(string? value) => value?.ToLowerInvariant();
 
     private static string Link(HtmlElement element, Func<HtmlElement, string, string?> read) =>
-        element.HasAttribute("href") && element.OwnerDocument?.Body is { } body ? Colour("color", read(body, "link")) : "";
+        element.HasAttribute("href") && BodyOf(element.OwnerDocument) is { } body ? Colour("color", read(body, "link")) : "";
+
+    // The body element (HTML §3.1.5), looked for near the start of the root, since every link asks for it.
+    private static HtmlElement? BodyOf(HtmlDocument? document)
+    {
+        HtmlNode? at = document?.DocumentElement?.FirstChild;
+        for (int i = 0; i < MaxNodesBeforeBody && at is not null; i++, at = at.NextSibling)
+            if (at is HtmlElement { LocalName: "body" } body)
+                return body;
+        return null;
+    }
 
     private static string TextAlign(string align) =>
         Lower(align) switch
@@ -231,7 +243,7 @@ internal static class LegacyHints
     private static string Table(HtmlElement element, Func<HtmlElement, string, string?> read)
     {
         string css = Backdrop(element, read);
-        if (element.OwnerDocument is { IsQuirksMode: true, Body: { } body })
+        if (element.OwnerDocument is { IsQuirksMode: true } document && BodyOf(document) is { } body)
             css += Colour("color", read(body, "text"));
         if (Lower(read(element, "align")) is "center" or "middle")
             css += "margin-inline: auto;";
