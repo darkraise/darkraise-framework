@@ -261,7 +261,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
 
     /// <summary>
     /// Gets whether nothing of the page shown is on its way any more: its files are read or have failed, and its scripts have had
-    /// their <c>load</c> event. True without a page, and for a page that is still shown while another one loads.
+    /// their <c>load</c> event. True without a page. Another load under way does not change it.
     /// </summary>
     public bool IsComplete => _page?.IsComplete ?? true;
 
