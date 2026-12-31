@@ -5,6 +5,7 @@
 // and public NuGet distribution.
 
 using Darkraise.Imaging.Codecs.Heic.Hevc.Bitstream;
+using Darkraise.Imaging.Codecs.Heic.Hevc.Inter;
 using Darkraise.Imaging.Codecs.Heic.Hevc.Syntax;
 
 namespace Darkraise.Imaging.Codecs.Heic.Hevc.Filters;
@@ -14,8 +15,8 @@ namespace Darkraise.Imaging.Codecs.Heic.Hevc.Filters;
 internal readonly record struct HevcLumaEdge(int Decision, bool FilterP, bool FilterQ);
 
 // The deblocking filter of 8.7.2, as HM's TComLoopFilter runs it: every vertical edge of the picture, then every
-// horizontal edge, on the 8x8 luma grid (chroma 4:2:0 on its own 8x8 grid). The picture is intra, so an edge that is
-// filtered has boundary strength 2.
+// horizontal edge, on the 8x8 luma grid (chroma 4:2:0 on its own 8x8 grid). Every edge of an intra picture has boundary
+// strength 2; that of other pictures comes from their motion.
 internal static class HevcDeblocking
 {
     private const int IntraBs = 2;
@@ -217,18 +218,29 @@ internal static class HevcDeblocking
     }
 
     // The whole picture, after its last slice segment is decoded (HM's loopFilterPic).
-    internal static void Deblock(HevcPicture picture, HevcPictureDecoder maps, CancellationToken cancellationToken)
+    internal static void Deblock(HevcPicture picture, HevcPictureMaps maps, CancellationToken cancellationToken) =>
+        Deblock(picture, maps, 1, cancellationToken);
+
+    // The edges of one direction do not touch each other's samples, so rows of CTBs can be filtered at the same time.
+    internal static void Deblock(HevcPicture picture, HevcPictureMaps maps, int threads, CancellationToken cancellationToken)
     {
-        Filter(picture, maps, vertical: true, cancellationToken);
-        Filter(picture, maps, vertical: false, cancellationToken);
+        int rows = maps.Sps.PicHeightInCtbs;
+        HevcRows.ForEach(rows, threads, row => FilterRow(picture, maps, vertical: true, row, cancellationToken));
+        HevcRows.ForEach(rows, threads, row => FilterRow(picture, maps, vertical: false, row, cancellationToken));
     }
 
-    // Every edge of one direction: an edge lies along the left (vertical) or top (horizontal) side of a 4x4 unit on
+    // Every edge of one direction in a row of CTBs: an edge lies along the left (vertical) or top (horizontal) side of a 4x4 unit on
     // the 8x8 grid that a coding or transform block starts at, and is filtered unless it is the picture's boundary,
     // the slice of q0 turns deblocking off, it is a slice boundary that slice does not filter across, or a tile
     // boundary the PPS does not filter across (HM's xSetLoopfilterParam and getPULeft/getPUAbove). Each 4x4 unit's side is one segment, with the QpY of its two units
     // and the offsets of q0's slice.
-    private static void Filter(HevcPicture picture, HevcPictureDecoder maps, bool vertical, CancellationToken cancellationToken)
+    private static void FilterRow(
+        HevcPicture picture,
+        HevcPictureMaps maps,
+        bool vertical,
+        int ctbY,
+        CancellationToken cancellationToken
+    )
     {
         HevcSps sps = maps.Sps;
         HevcPps pps = maps.Pps;
@@ -240,7 +252,9 @@ internal static class HevcDeblocking
         int unitsWide = maps.UnitsWide;
         int log2Ctb = sps.Log2CtbSize;
         bool pcmExempt = sps.PcmEnabled && sps.PcmLoopFilterDisabled;
-        byte edge = vertical ? HevcPictureDecoder.LeftEdgeFlag : HevcPictureDecoder.TopEdgeFlag;
+        byte transformEdge = vertical ? HevcPictureMaps.LeftEdgeFlag : HevcPictureMaps.TopEdgeFlag;
+        byte edge = (byte)(transformEdge | (vertical ? HevcPictureMaps.LeftPartFlag : HevcPictureMaps.TopPartFlag));
+        HevcMotionField? motion = picture.Motion;
         bool chroma = picture.ChromaFormatIdc != 0;
         int width = picture.Width;
         int chromaWidth = picture.ChromaWidth;
@@ -249,62 +263,112 @@ internal static class HevcDeblocking
         int chromaAcross = vertical ? 1 : chromaWidth;
         int chromaAlong = vertical ? chromaWidth : 1;
 
-        for (int ctbY = 0; ctbY < sps.PicHeightInCtbs; ctbY++)
+        HeicCheckpoints.Check(HeicCheckpoint.FilterRow, ctbY, cancellationToken);
+        int yEnd = Math.Min((ctbY + 1) << log2Ctb, picture.Height);
+        for (int y = ctbY << log2Ctb; y < yEnd; y += 4)
         {
-            HeicCheckpoints.Check(HeicCheckpoint.FilterRow, ctbY, cancellationToken);
-            int yEnd = Math.Min((ctbY + 1) << log2Ctb, picture.Height);
-            for (int y = ctbY << log2Ctb; y < yEnd; y += 4)
+            if (!vertical && (y == 0 || (y & 7) != 0))
+                continue;
+            for (int x = vertical ? 8 : 0; x < width; x += vertical ? 8 : 4)
             {
-                if (!vertical && (y == 0 || (y & 7) != 0))
+                int q = ((y >> 2) * unitsWide) + (x >> 2);
+                if ((flags[q] & edge) == 0)
                     continue;
-                for (int x = vertical ? 8 : 0; x < width; x += vertical ? 8 : 4)
+                int ctbQ = ((y >> log2Ctb) * sps.PicWidthInCtbs) + (x >> log2Ctb);
+                HevcSliceHeader header = ctbHeader[ctbQ];
+                if (header.DeblockingFilterDisabled)
+                    continue;
+                int xP = vertical ? x - 1 : x;
+                int yP = vertical ? y : y - 1;
+                int p = vertical ? q - 1 : q - unitsWide;
+                int ctbP = ((yP >> log2Ctb) * sps.PicWidthInCtbs) + (xP >> log2Ctb);
+                if (ctbSlice[ctbP] != ctbSlice[ctbQ] && !header.LoopFilterAcrossSlicesEnabled)
+                    continue;
+                if (ctbTile[ctbP] != ctbTile[ctbQ] && !pps.LoopFilterAcrossTilesEnabled)
+                    continue;
+
+                int strength = IntraBs;
+                if (motion is not null)
                 {
-                    int q = ((y >> 2) * unitsWide) + (x >> 2);
-                    if ((flags[q] & edge) == 0)
+                    bool isTransform = (flags[q] & transformEdge) != 0;
+                    bool isCoded = isTransform && ((flags[p] | flags[q]) & HevcPictureMaps.CodedFlag) != 0;
+                    strength = Strength(motion, p, q, ctbP, ctbQ, isCoded);
+                    if (strength == 0)
                         continue;
-                    int ctbQ = ((y >> log2Ctb) * sps.PicWidthInCtbs) + (x >> log2Ctb);
-                    HevcSliceHeader header = ctbHeader[ctbQ];
-                    if (header.DeblockingFilterDisabled)
-                        continue;
-                    int xP = vertical ? x - 1 : x;
-                    int yP = vertical ? y : y - 1;
-                    int p = vertical ? q - 1 : q - unitsWide;
-                    int ctbP = ((yP >> log2Ctb) * sps.PicWidthInCtbs) + (xP >> log2Ctb);
-                    if (ctbSlice[ctbP] != ctbSlice[ctbQ] && !header.LoopFilterAcrossSlicesEnabled)
-                        continue;
-                    if (ctbTile[ctbP] != ctbTile[ctbQ] && !pps.LoopFilterAcrossTilesEnabled)
-                        continue;
-
-                    bool noP = Exempt(flags[p], pcmExempt);
-                    bool noQ = Exempt(flags[q], pcmExempt);
-                    int qp = (qpY[p] + qpY[q] + 1) >> 1;
-                    FilterLuma(
-                        picture.Y,
-                        (y * width) + x,
-                        lumaAcross,
-                        lumaAlong,
-                        Beta(qp, header.BetaOffsetDiv2, sps.BitDepthLuma),
-                        Tc(qp, IntraBs, header.TcOffsetDiv2, sps.BitDepthLuma),
-                        noP,
-                        noQ,
-                        sps.BitDepthLuma
-                    );
-
-                    // 4:2:0 chroma edges lie on the chroma 8x8 grid, every 16 luma samples.
-                    if (!chroma || ((vertical ? x : y) & 15) != 0)
-                        continue;
-                    int q0 = ((y >> 1) * chromaWidth) + (x >> 1);
-                    int tcCb = Tc(ChromaQp(qp + pps.CbQpOffset), IntraBs, header.TcOffsetDiv2, sps.BitDepthChroma);
-                    int tcCr = Tc(ChromaQp(qp + pps.CrQpOffset), IntraBs, header.TcOffsetDiv2, sps.BitDepthChroma);
-                    FilterChroma(picture.Cb, q0, chromaAcross, chromaAlong, 2, tcCb, noP, noQ, sps.BitDepthChroma);
-                    FilterChroma(picture.Cr, q0, chromaAcross, chromaAlong, 2, tcCr, noP, noQ, sps.BitDepthChroma);
                 }
+
+                bool noP = Exempt(flags[p], pcmExempt);
+                bool noQ = Exempt(flags[q], pcmExempt);
+                int qp = (qpY[p] + qpY[q] + 1) >> 1;
+                FilterLuma(
+                    picture.Y,
+                    (y * width) + x,
+                    lumaAcross,
+                    lumaAlong,
+                    Beta(qp, header.BetaOffsetDiv2, sps.BitDepthLuma),
+                    Tc(qp, strength, header.TcOffsetDiv2, sps.BitDepthLuma),
+                    noP,
+                    noQ,
+                    sps.BitDepthLuma
+                );
+
+                // 4:2:0 chroma edges lie on the chroma 8x8 grid, every 16 luma samples.
+                if (!chroma || strength != IntraBs || ((vertical ? x : y) & 15) != 0)
+                    continue;
+                int q0 = ((y >> 1) * chromaWidth) + (x >> 1);
+                int tcCb = Tc(ChromaQp(qp + pps.CbQpOffset), IntraBs, header.TcOffsetDiv2, sps.BitDepthChroma);
+                int tcCr = Tc(ChromaQp(qp + pps.CrQpOffset), IntraBs, header.TcOffsetDiv2, sps.BitDepthChroma);
+                FilterChroma(picture.Cb, q0, chromaAcross, chromaAlong, 2, tcCb, noP, noQ, sps.BitDepthChroma);
+                FilterChroma(picture.Cr, q0, chromaAcross, chromaAlong, 2, tcCr, noP, noQ, sps.BitDepthChroma);
             }
         }
     }
 
+    // bS of 8.7.2.4, from the motion of the units on both sides: 2 beside an intra block, 1 where a transform block has
+    // coefficients or the motion differs by a whole luma sample or in its pictures, else 0.
+    private static int Strength(HevcMotionField field, int unitP, int unitQ, int ctbP, int ctbQ, bool isCoded)
+    {
+        HevcMotion p = field.Units[unitP];
+        HevcMotion q = field.Units[unitQ];
+        if (!p.IsInter || !q.IsInter)
+            return IntraBs;
+        if (isCoded)
+            return 1;
+        if (p == q && field.CtbOrders[ctbP] == field.CtbOrders[ctbQ])
+            return 0;
+        if (p.IsBi != q.IsBi)
+            return 1;
+
+        // A picture is known by its place in the order.
+        int[][] ordersP = field.CtbOrders[ctbP]!.Orders;
+        int[][] ordersQ = field.CtbOrders[ctbQ]!.Orders;
+        if (!p.IsBi)
+        {
+            int listP = p.Index0 >= 0 ? 0 : 1;
+            int listQ = q.Index0 >= 0 ? 0 : 1;
+            return ordersP[listP][p.Index(listP)] != ordersQ[listQ][q.Index(listQ)] || IsFar(p.Vector(listP), q.Vector(listQ))
+                ? 1
+                : 0;
+        }
+
+        int p0 = ordersP[0][p.Index0];
+        int p1 = ordersP[1][p.Index1];
+        int q0 = ordersQ[0][q.Index0];
+        int q1 = ordersQ[1][q.Index1];
+        bool isStraight = p0 == q0 && p1 == q1;
+        bool isCrossed = p0 == q1 && p1 == q0;
+        if (!isStraight && !isCrossed)
+            return 1;
+        bool isStraightFar = IsFar(p.Vector0, q.Vector0) || IsFar(p.Vector1, q.Vector1);
+        bool isCrossedFar = IsFar(p.Vector0, q.Vector1) || IsFar(p.Vector1, q.Vector0);
+        bool isFar = (!isStraight || isStraightFar) && (!isCrossed || isCrossedFar);
+        return isFar ? 1 : 0;
+
+        static bool IsFar(HevcVector a, HevcVector b) => Math.Abs(a.X - b.X) >= 4 || Math.Abs(a.Y - b.Y) >= 4;
+    }
+
     internal static bool Exempt(byte flags, bool pcmExempt) =>
-        (flags & HevcPictureDecoder.BypassFlag) != 0 || (pcmExempt && (flags & HevcPictureDecoder.PcmFlag) != 0);
+        (flags & HevcPictureMaps.BypassFlag) != 0 || (pcmExempt && (flags & HevcPictureMaps.PcmFlag) != 0);
 
     private static int DeltaP(ReadOnlySpan<ushort> samples, int q0, int across) =>
         Math.Abs(samples[q0 - (3 * across)] - (2 * samples[q0 - (2 * across)]) + samples[q0 - across]);

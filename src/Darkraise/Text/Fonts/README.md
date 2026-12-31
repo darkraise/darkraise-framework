@@ -32,8 +32,11 @@ if (face.CharacterMap is { } map && map.TryGetGlyph('A', out ushort glyph))
   naming the missing table: its advances and left side bearings are 0 (shaping gives such a font HarfBuzz's default
   advance of half an em).
 - `cmap`, `head`, `maxp`, `hhea`, `hmtx`, `loca`, `glyf`, `OS/2`, `post`, `name`, `vhea`, `vmtx` and `VORG`, and of a
-  variable font `fvar`, `avar`, `gvar`, `HVAR`, `VVAR` and `MVAR`. Every other table is handed out as bytes by
-  `FontFace.TryGetTable`.
+  variable font `fvar`, `avar`, `gvar`, `HVAR`, `VVAR` and `MVAR`; for hinting `cvt `,
+  `cvar`, `fpgm`, `prep` and `gasp`. Every other table is handed out as bytes by `FontFace.TryGetTable`.
+- Colour glyphs (`COLR`, `CPAL`) and bitmap strikes (`sbix`, `CBLC` with `CBDT`, `EBLC` with `EBDT`), which
+  `Darkraise.Graphics.Text.GlyphPainter` draws; they are not in the public API. A damaged one of these tables is left out with
+  a warning.
 - CFF fonts that stand alone, as PDF embeds them in a `FontFile3` stream, when asked for:
   `new FontLoadOptions { Format = FontFormat.Cff }`. Nothing in their first bytes tells them apart safely. Their names,
   style and metrics come from the CFF dictionaries, and what those do not say, such as the cap height, is null.
@@ -90,9 +93,28 @@ internal sealed class SvgPath : IGlyphOutlineSink
   and returns the box around the points it sent. TrueType outlines stay quadratic and PostScript ones cubic. A glyph with
   nothing to draw, such as a space, sends nothing and gives null.
 - The outline is not hinted, and the glyph's origin is at x = 0: in a TrueType font, a glyph whose declared side bearing
-  differs from its left edge is moved to match it. The TrueType hinting programs are in the `fpgm`, `prep` and `glyf`
-  tables; PostScript hints are read past.
+  differs from its left edge is moved to match it.
 - `GetVerticalOrigin` answers from `VORG`, and for a font without one from `vmtx` and the glyph's top edge.
+
+## Hinting
+
+```csharp
+HintedFont? hinted = font.Hint(13);
+FontBounds? box = hinted?.GetOutline(glyphId, sink);
+```
+
+- `FontInstance.Hint` runs a TrueType font's own programs (`fpgm`, `prep` and those of its glyphs) for one size in pixels.
+  `HintedFont.GetOutline` then sends outlines in pixels, whose bars lie on whole rows. Draw them on a whole-pixel baseline.
+- The points are those of FreeType 2.15.0 for smooth text (`FT_LOAD_TARGET_NORMAL`, interpreter 40): glyphs move up and down
+  only, so their widths stay, but for fonts that ask to be moved across too. At a location of a variable font a point may
+  differ by a 64th of a pixel. Reference: `graphics/hinting`, `tools/graphics/hinting_reference.py`.
+- It gives null when there is nothing to hint by: PostScript outlines, whose hints are read past, damaged programs, or programs
+  that switch themselves off at that size. A wrong program of one glyph ends there and the glyph is still drawn.
+- `HintedFont.Size` is the size really used: many fonts ask for whole pixels. `GlyphPainter` keeps the text as wide as asked for.
+- A component whose offset is scaled with it is placed by its matrix, as in the plain outline; FreeType takes the lengths of the
+  matrix's rows, which differs for a mirrored part.
+- A program's steps count as glyph work, so `FontLimits` bounds what a hostile font may take.
+- A `HintedFont` serves one thread at a time. Glyphs without programs of their own are not hinted automatically.
 
 ## Variable fonts
 
@@ -118,6 +140,29 @@ FontInstance named = face.CreateInstance([.. face.NamedInstances[0].Variations])
 - `MVAR` changes the values of `OS/2` and `post`. Line heights taken from `hhea` stay, because OpenType gives them no tag.
 - An `avar` table of version 2 is applied as far as version 1 goes, with a warning: the part in which axes move each other is
   left out.
+
+## Subsets
+
+`FontSubsetter.Create(font, glyphs)` (`Darkraise.Text.Fonts.Subsetting`) makes a font of the glyphs a document uses, to be
+embedded in a PDF file:
+
+```csharp
+FontSubset subset = FontSubsetter.Create(instance, [36, 37, 38]);
+subset.TryGetGlyph(37, out ushort id);          // 2: glyph 0 comes first, then the glyphs in the order asked
+byte[] file = subset.Data.ToArray();            // subset.Format says how PDF embeds it
+```
+
+- A TrueType font stays one: its glyphs, their parts and its instructions are copied, and of its strings those of the makers
+  and the licence. A variable one away from its default is written from its outlines, at whole units and without instructions.
+- Every other font becomes a CFF font without a font file around it, whose CIDs are its new glyph ids. The programs of a CFF
+  font are copied with their hints and with the subroutines put in. CFF2 and Type1 fonts, and a CFF font whose programs
+  calculate, are written from their outlines, exactly but without hints.
+- A subset has no characters, so it is not a font to install or to serve to a browser. A PDF file needs its own map from
+  glyphs to text, and the widths, which `GetAdvanceWidth` gives.
+- The font's licence decides whether it may be embedded; nothing here checks it.
+
+The port follows typst's `subsetter`. That turns CFF2 into TrueType, whose curves only come close, wraps CFF fonts in a font
+file, and refuses programs that calculate or build an accented letter from two others.
 
 ## Loading
 
@@ -153,4 +198,4 @@ FontInstance named = face.CreateInstance([.. face.NamedInstances[0].Variations])
 
 Every value and outline is compared with fontTools' reading of the same font, and PostScript outlines with FreeType's too
 (`tests/assets/verification/conformance/README.md`, section Fonts corpus). Damaged input is fuzzed as `font-sfnt`,
-`font-woff2` and `font-charstrings` (`tests/assets/verification/fuzz/README.md`).
+`font-woff2`, `font-charstrings` and `font-subset` (`tests/assets/verification/fuzz/README.md`).

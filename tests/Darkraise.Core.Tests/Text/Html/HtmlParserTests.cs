@@ -793,25 +793,11 @@ public sealed class HtmlParserTests
     }
 
     [Fact]
-    public void Parse_MisnestedTags_WithFixNestedTagsEnabled_ContentRecovered()
-    {
-        // b opens, then i opens, then b closes while i is still open.
-        const string html = "<html><body><b><i>text</b></i></body></html>";
-        var options = new HtmlParserOptions { FixNestedTags = true };
-
-        var doc = HtmlParser.Parse(html, options);
-
-        Assert.NotNull(doc.Body);
-        // Must not throw; content should be accessible.
-        Assert.Contains("text", doc.Body!.InnerText);
-    }
-
-    [Fact]
     public void Parse_ExtraClosingTags_ExtraTagsIgnoredAndDocumentValid()
     {
         const string html = "<html><body><p>Hello</p></div></span></body></html>";
 
-        var doc = HtmlParser.Parse(html, new HtmlParserOptions { FixNestedTags = true });
+        var doc = HtmlParser.Parse(html);
 
         Assert.NotNull(doc);
         var p = (doc.GetElementsByTagName("p").Count > 0 ? doc.GetElementsByTagName("p")[0] : null);
@@ -878,43 +864,6 @@ public sealed class HtmlParserTests
     // =========================================================================
 
     [Fact]
-    public void Parse_WithFixNestedTagsEnabled_MisnestedFormattingElementRecovered()
-    {
-        const string html = "<html><body><b>bold <i>italic</b> end</body></html>";
-        var options = new HtmlParserOptions { FixNestedTags = true };
-
-        var doc = HtmlParser.Parse(html, options);
-
-        Assert.NotNull(doc.Body);
-        Assert.Contains("italic", doc.Body!.InnerText);
-    }
-
-    [Fact]
-    public void Parse_WithFixNestedTagsDisabled_ParserStillDoesNotThrow()
-    {
-        const string html = "<html><body><table><tr><td>cell</td></tr></table></body></html>";
-        var options = new HtmlParserOptions { FixNestedTags = false };
-
-        var doc = HtmlParser.Parse(html, options);
-
-        Assert.NotNull(doc);
-    }
-
-    [Fact]
-    public void Parse_WithAutoCloseVoidElementsEnabled_VoidElementHasNoChildren()
-    {
-        const string html = "<html><body><br>following text</body></html>";
-        var options = new HtmlParserOptions { AutoCloseVoidElements = true };
-
-        var doc = HtmlParser.Parse(html, options);
-        var br = doc.Body!.FirstElementChild;
-
-        Assert.NotNull(br);
-        Assert.Equal("br", br!.LocalName);
-        Assert.False(br.HasChildNodes);
-    }
-
-    [Fact]
     public void Parse_WithTrimWhitespaceEnabled_PureWhitespaceTextNodesDropped()
     {
         const string html = "<html><body>  <div>  text  </div>  </body></html>";
@@ -963,18 +912,6 @@ public sealed class HtmlParserTests
 
         var text = Assert.IsType<HtmlTextNode>(Assert.Single(p.ChildNodes));
         Assert.Equal("&", text.Text);
-    }
-
-    [Fact]
-    public void Parse_DefaultOptions_FixNestedTagsIsTrue()
-    {
-        Assert.True(HtmlParser.DefaultOptions.FixNestedTags);
-    }
-
-    [Fact]
-    public void Parse_DefaultOptions_AutoCloseVoidElementsIsTrue()
-    {
-        Assert.True(HtmlParser.DefaultOptions.AutoCloseVoidElements);
     }
 
     [Fact]

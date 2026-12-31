@@ -164,7 +164,7 @@ internal sealed class JxlSplines
                 continue;
             }
 
-            SegmentsFromPoints(spline, toDraw, arcLength, ysize, budget, cancellationToken);
+            SegmentsFromPoints(spline, toDraw, arcLength, xsize, ysize, budget, cancellationToken);
         }
 
         IndexSegmentsByRow(ysize, budget, cancellationToken);
@@ -253,6 +253,7 @@ internal sealed class JxlSplines
         Spline spline,
         List<((float X, float Y) Point, float Multiplier)> toDraw,
         float arcLength,
+        long xsize,
         long ysize,
         JxlDecodeBudget budget,
         CancellationToken cancellationToken
@@ -276,7 +277,7 @@ internal sealed class JxlSplines
             }
 
             float sigma = ContinuousIdct(spline.SigmaDct, (32 - 1) * progress);
-            ComputeSegments(point, multiplier, color, sigma, ysize, budget);
+            ComputeSegments(point, multiplier, color, sigma, xsize, ysize, budget);
         }
     }
 
@@ -285,6 +286,7 @@ internal sealed class JxlSplines
         float intensity,
         ReadOnlySpan<float> color,
         float sigma,
+        long xsize,
         long ysize,
         JxlDecodeBudget budget
     )
@@ -307,6 +309,10 @@ internal sealed class JxlSplines
         long y0 = Math.Max(LRound(center.Y - maximumDistance), 0);
         long y1 = Math.Max(y0, Math.Min(LRound(center.Y + maximumDistance), ysize - 1) + 1);
         budget.Charge(SegmentBytes + ((y1 - y0) * sizeof(int)), "spline segments");
+        // DrawSegment's columns; 16 more stand for what a row costs however few it draws.
+        long x0 = Math.Max(0, LRound(center.X - maximumDistance));
+        long x1 = Math.Max(x0, Math.Min(xsize, LRound(center.X + maximumDistance) + 1));
+        budget.ChargeWork(long.CreateSaturating((Int128)(y1 - y0) * (x1 - x0 + 16)), "splines");
         _segmentRows += y1 - y0;
         _segments.Add(
             new Segment(

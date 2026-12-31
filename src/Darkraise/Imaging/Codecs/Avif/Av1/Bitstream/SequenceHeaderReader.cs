@@ -250,11 +250,12 @@ internal static class SequenceHeaderReader
         }
     }
 
-    // read_bitstream_level with is_valid_seq_level_idx (CONFIG_CWG_C013 off): levels 2.0-6.3 that are defined, and 31.
+    // read_bitstream_level with is_valid_seq_level_idx (CONFIG_CWG_C013 on, as encoders write levels 7.0 to 7.3): levels
+    // 2.0 to 7.3 that are defined, and 31.
     private static int ReadLevel(ref BitReader r, int index)
     {
         int level = r.ReadLiteral(5);
-        bool valid = level == 31 || (level < 16 && level is not (2 or 3 or 6 or 7 or 10 or 11)) || level is 16 or 17 or 18 or 19;
+        bool valid = level == 31 || (level < 16 && level is not (2 or 3 or 6 or 7 or 10 or 11)) || level is >= 16 and <= 23;
         if (!valid)
             throw new UnsupportedFormatException($"Value {level} of AV1 seq_level_idx[{index}] is not yet defined.");
         return level;

@@ -8671,40 +8671,7 @@
       "expected": "references/cmyk-lut16-to-srgb-lcms-absolute-bpc1-f32.f32"
     }
   ],
-  "excluded": [
-    {
-      "id": "compact-srgb-v4-to-builtin-adobe-rgb-perceptual-bpc0",
-      "reason": "The matrix path multiplies by the built-in's own matrix while LittleCMS read the written file, whose colourants are rounded to s15Fixed16, and Adobe RGB's power curve turns the 1e-5 difference in linear light into more than 257 at the two darkest samples."
-    },
-    {
-      "id": "compact-srgb-v4-to-builtin-adobe-rgb-perceptual-bpc1",
-      "reason": "The matrix path multiplies by the built-in's own matrix while LittleCMS read the written file, whose colourants are rounded to s15Fixed16, and Adobe RGB's power curve turns the 1e-5 difference in linear light into more than 257 at the two darkest samples."
-    },
-    {
-      "id": "compact-srgb-v4-to-builtin-adobe-rgb-relative-bpc0",
-      "reason": "The matrix path multiplies by the built-in's own matrix while LittleCMS read the written file, whose colourants are rounded to s15Fixed16, and Adobe RGB's power curve turns the 1e-5 difference in linear light into more than 257 at the two darkest samples."
-    },
-    {
-      "id": "compact-srgb-v4-to-builtin-adobe-rgb-relative-bpc1",
-      "reason": "The matrix path multiplies by the built-in's own matrix while LittleCMS read the written file, whose colourants are rounded to s15Fixed16, and Adobe RGB's power curve turns the 1e-5 difference in linear light into more than 257 at the two darkest samples."
-    },
-    {
-      "id": "compact-srgb-v4-to-builtin-adobe-rgb-saturation-bpc0",
-      "reason": "The matrix path multiplies by the built-in's own matrix while LittleCMS read the written file, whose colourants are rounded to s15Fixed16, and Adobe RGB's power curve turns the 1e-5 difference in linear light into more than 257 at the two darkest samples."
-    },
-    {
-      "id": "compact-srgb-v4-to-builtin-adobe-rgb-saturation-bpc1",
-      "reason": "The matrix path multiplies by the built-in's own matrix while LittleCMS read the written file, whose colourants are rounded to s15Fixed16, and Adobe RGB's power curve turns the 1e-5 difference in linear light into more than 257 at the two darkest samples."
-    },
-    {
-      "id": "compact-srgb-v4-to-builtin-adobe-rgb-absolute-bpc0",
-      "reason": "The matrix path multiplies by the built-in's own matrix while LittleCMS read the written file, whose colourants are rounded to s15Fixed16, and Adobe RGB's power curve turns the 1e-5 difference in linear light into more than 257 at the two darkest samples."
-    },
-    {
-      "id": "compact-srgb-v4-to-builtin-adobe-rgb-absolute-bpc1",
-      "reason": "The matrix path multiplies by the built-in's own matrix while LittleCMS read the written file, whose colourants are rounded to s15Fixed16, and Adobe RGB's power curve turns the 1e-5 difference in linear light into more than 257 at the two darkest samples."
-    }
-  ],
+  "excluded": [],
   "malformed": [
     {
       "file": "cases/malformed/truncated-header.icc",

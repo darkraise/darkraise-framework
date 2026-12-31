@@ -83,11 +83,19 @@ public sealed class ShapingWorkTests
         var limits = new ShapingLimits { MaxOperationFactor = int.MaxValue };
         ShapingFont font = LineFonts.Create([(first[0], first[0], 500), (low, high, 200)], limits);
         string text = first + string.Concat(Enumerable.Repeat(repeated, 100_000));
-        using var source = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        using var source = new CancellationTokenSource();
+        // A thread of its own: the pool runs a timer late while other tests keep it busy.
+        var canceller = new Thread(() =>
+        {
+            Thread.Sleep(100);
+            source.Cancel();
+        });
+        canceller.Start();
 
         Assert.ThrowsAny<OperationCanceledException>(() =>
             TextShaper.Shape(font, text, 0, text.Length, new ShapingOptions { ClusterLevel = level }, source.Token)
         );
+        canceller.Join();
     }
 
     // A ContextSubst format 1 rule set of `rules` rules, each a then c, tried at every a of a text of a's.

@@ -83,26 +83,56 @@ public sealed class Av1StreamConformanceTests
     // D3: OBUs outside the chosen operating point are dropped, and one the sequence lacks selects operating point 0, as
     // libaom's read_sequence_header_obu does. quebec's three operating points hold three, two and one spatial layers.
     [Theory]
-    [InlineData(0, false)]
-    [InlineData(1, false)]
-    [InlineData(2, true)]
-    [InlineData(3, false)]
-    [InlineData(31, false)]
-    public void The_operating_point_selects_the_layers(int operatingPoint, bool decodes)
+    [InlineData(0, 1436, 730)]
+    [InlineData(1, 718, 366)]
+    [InlineData(2, 360, 182)]
+    [InlineData(3, 1436, 730)]
+    [InlineData(31, 1436, 730)]
+    public void The_operating_point_selects_the_layers(int operatingPoint, int width, int height)
+    {
+        byte[] file = Layered();
+        var decoder = new Av1Decoder(operatingPoint);
+
+        Av1Picture picture = Assert.Single(decoder.Decode(file, 0, file.Length, CancellationToken.None)).Picture;
+        Assert.Equal((width, height), (picture.Y.Width, picture.Y.Height));
+        Assert.Equal((width, height), First(new Av1Decoder(operatingPoint), file));
+    }
+
+    [Theory]
+    [InlineData(0, 360, 182)]
+    [InlineData(1, 718, 366)]
+    [InlineData(2, 1436, 730)]
+    public void A_layer_can_be_chosen(int layer, int width, int height)
+    {
+        byte[] file = Layered();
+        var decoder = new Av1Decoder { Layer = layer };
+
+        Av1Picture picture = Assert.Single(decoder.Decode(file, 0, file.Length, CancellationToken.None)).Picture;
+        Assert.Equal((width, height), (picture.Y.Width, picture.Y.Height));
+        Assert.Equal((width, height), First(new Av1Decoder { Layer = layer }, file));
+    }
+
+    [Fact]
+    public void A_layer_that_is_missing_is_refused()
+    {
+        byte[] file = Layered();
+        var decoder = new Av1Decoder { Layer = 3 };
+
+        Assert.Throws<MalformedFileException>(() => decoder.Decode(file, 0, file.Length, CancellationToken.None));
+        Assert.Null(new Av1Decoder { Layer = 3 }.ReadFirstShown(file));
+    }
+
+    private static (int Width, int Height) First(Av1Decoder decoder, byte[] file)
+    {
+        (_, int width, int height) = decoder.ReadFirstShown(file)!.Value;
+        return (width, height);
+    }
+
+    private static byte[] Layered()
     {
         using var corpus = AvifCorpus.Load(Corpus);
         JsonElement row = corpus.Cases.Single(c => c.GetProperty("id").GetString() == "av1avif-Xiph-quebec_3layer_op2--item-1");
-        byte[] file = File.ReadAllBytes(Path.Combine(corpus.Directory, row.GetProperty("file").GetString()!));
-        var decoder = new Av1Decoder(operatingPoint);
-
-        if (!decodes)
-        {
-            Assert.Throws<UnsupportedFormatException>(() => decoder.Decode(file, 0, file.Length, CancellationToken.None));
-            return;
-        }
-
-        Av1Picture picture = Assert.Single(decoder.Decode(file, 0, file.Length, CancellationToken.None)).Picture;
-        Assert.Equal((360, 182), (picture.Y.Width, picture.Y.Height));
+        return File.ReadAllBytes(Path.Combine(corpus.Directory, row.GetProperty("file").GetString()!));
     }
 
     private static string Layout(Av1ChromaLayout layout) =>

@@ -106,6 +106,10 @@ public sealed class DocumentFormatSnifferTests
         Assert.Equal(DocumentKind.CameraRaw, Sniff(MinimalTiff(0xC612), ".tif"));
         Assert.Equal(DocumentKind.Dfp, Sniff([0x50, 0x4B, 0x03, 0x04, 0x14, 0x00], ".dfp"));
         Assert.Equal(DocumentKind.Psd, Sniff([.. "8BPS"u8, 0x00, 0x01], ".psd"));
+        // The containers that are no TIFF, whatever the file is called.
+        Assert.Equal(DocumentKind.CameraRaw, Sniff([.. "FUJIFILMCCD-RAW 0201"u8], ".jpg"));
+        Assert.Equal(DocumentKind.CameraRaw, Sniff([0, 0, 0, 24, .. "ftypcrx "u8, 0, 0, 0, 1, .. "crx isom"u8], ".heic"));
+        Assert.Equal(DocumentKind.Other, Sniff([0, 0, 0, 24, .. "ftypavif"u8, 0, 0, 0, 0, .. "avifmif1"u8], ".cr3"));
         var size = new SizeI(4, 4);
         Assert.Equal(
             DocumentKind.Other,

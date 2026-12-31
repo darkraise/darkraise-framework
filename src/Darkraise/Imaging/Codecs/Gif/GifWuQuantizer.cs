@@ -124,10 +124,10 @@ internal static class GifWuQuantizer
             }
         }
 
-        var assignment = new Dictionary<uint, byte>(colours.Length);
-        foreach (GifColorCount colour in colours)
-            assignment[colour.Rgb] = tag[CellOf(colour.Rgb)];
-        return new GifReduction(palette, count, assignment);
+        var assigned = new byte[colours.Length];
+        for (int c = 0; c < assigned.Length; c++)
+            assigned[c] = tag[CellOf(colours[c].Rgb)];
+        return new GifReduction(palette, count, assigned);
     }
 
     private static int CellOf(uint rgb) =>

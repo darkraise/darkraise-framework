@@ -13,6 +13,7 @@ internal class NcxWriter
 
         var root = new XElement(NcxElements.Ncx);
         root.Add(new XAttribute("xmlns", Constants.NcxNamespace));
+        root.Add(new XAttribute("version", "2005-1"));
 
         var head = new XElement(NcxElements.Head);
         foreach (var meta in ncx.Meta)

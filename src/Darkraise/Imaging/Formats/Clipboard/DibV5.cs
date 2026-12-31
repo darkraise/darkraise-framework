@@ -18,6 +18,7 @@ namespace Darkraise.Imaging.Formats.Clipboard;
 // corresponding allocation, and declared dimensions are validated against DocumentLimits before any pixel
 // buffer is created (NFR-10) — the declared biSizeImage/bV5SizeImage field is never trusted for sizing;
 // the required pixel-array length is always computed independently from width/height/stride.
+/// <summary>Pictures as Windows' clipboard holds them: a header and pixels, without the head of a file.</summary>
 public static class DibV5
 {
     private const uint V5HeaderSize = 124;
@@ -36,6 +37,9 @@ public static class DibV5
     private const uint DefaultAlphaMask = 0xFF000000;
     private const uint LcsSRgb = 0x73524742; // 'sRGB' — bV5Endpoints/Gamma are ignored under this CSType
 
+    /// <summary>Writes a <c>CF_DIBV5</c> picture with its transparency.</summary>
+    /// <param name="pixelsBgra8">The pixels with straight alpha, top row first.</param>
+    /// <param name="size">The size of the picture.</param>
     public static byte[] Encode(ReadOnlySpan<byte> pixelsBgra8, SizeI size)
     {
         ValidateEncodeSize(pixelsBgra8, size);
@@ -56,6 +60,9 @@ public static class DibV5
     }
 
     // Legacy CF_DIB fallback: 24bpp BI_RGB, alpha intentionally dropped (doc 10: legacy DIB is opaque).
+    /// <summary>Writes a <c>CF_DIB</c> picture of 24 bits, which has no transparency.</summary>
+    /// <param name="pixelsBgra8">The pixels, top row first.</param>
+    /// <param name="size">The size of the picture.</param>
     public static byte[] EncodeLegacyDib(ReadOnlySpan<byte> pixelsBgra8, SizeI size)
     {
         ValidateEncodeSize(pixelsBgra8, size);

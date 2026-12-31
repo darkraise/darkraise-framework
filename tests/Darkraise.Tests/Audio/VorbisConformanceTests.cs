@@ -63,11 +63,22 @@ public sealed class VorbisConformanceTests
         Assert.Equal(frames, decoded.Length / channels);
         Assert.Equal(frames, stream.Info.FrameCount);
 
+        // The references have the order of Vorbis, and what is decoded that of WAVE files.
+        int[] order = channels switch
+        {
+            1 => [0],
+            2 => [0, 1],
+            3 => [0, 2, 1],
+            6 => [0, 2, 1, 5, 3, 4],
+            _ => throw new InvalidOperationException($"No order for {channels} channels."),
+        };
         float worst = 0;
         int worstAt = 0;
         for (int i = 0; i < decoded.Length; i++)
         {
-            float want = BinaryPrimitives.ReadSingleLittleEndian(referenceBytes.AsSpan(i * sizeof(float)));
+            float want = BinaryPrimitives.ReadSingleLittleEndian(
+                referenceBytes.AsSpan((i - i % channels + order[i % channels]) * sizeof(float))
+            );
             float error = MathF.Abs(decoded[i] - want);
             if (error > worst)
             {

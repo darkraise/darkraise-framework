@@ -34,7 +34,7 @@ on:
         type: boolean
         default: false
       only:
-        description: "Run only this part's jobs: corpus (the corpus job), aot (aot-app), remote (a Remote branch's push run) or rest (what remote leaves out); empty runs every job."
+        description: "Run only this part's jobs: corpus (corpus, serving-memory), aot (aot-app), macos (macos), remote (a Remote branch's push run) or rest (what remote leaves out); empty runs every job."
         type: string
         default: ''
 
@@ -44,9 +44,9 @@ env:
 
 jobs:
   # The push run is these parallel jobs, on Linux but for the two whose names end in windows, each bounded at 15 minutes except
-  # framework-coverage, webview, sqlite-reference and data-sample (12), the two agree jobs (5), remote (20) and serving-memory (60); remote,
+  # framework-coverage, webview, sqlite-reference and data-sample (12), the two agree jobs (5), remote (20) and serving-memory (140); remote,
   # remote-sample, remote-windows and remote-sample-windows run only on the Remote programme's refs, test-remote only in their push run, and the
-  # corpus job only from a corpus dispatch. Tool tests run with .NET installed: several of them skip without it.
+  # corpus job only from a corpus dispatch, serving-memory never in a push run. Tool tests run with .NET installed: several of them skip without it.
   tools:
     runs-on: ubuntu-24.04
     if: ${{ inputs.only == '' || inputs.only == 'remote' || inputs.only == 'rest' }}
@@ -123,7 +123,7 @@ jobs:
           - shard: 1
             option: filter-namespace
             namespaces: Darkraise.Imaging.Tests.Fuzzing
-            core-minimum: 35000
+            core-minimum: 42000
             acceptance-minimum: 60
           - shard: 2
             option: filter-namespace
@@ -133,8 +133,8 @@ jobs:
           - shard: 3
             option: filter-namespace
             namespaces: Darkraise.Imaging.Tests.Codecs Darkraise.Imaging.Tests.Develop Darkraise.Imaging.Tests.Formats Darkraise.Imaging.Tests.Metadata Darkraise.Imaging.Tests.Documents Darkraise.Imaging.Tests.Paint Darkraise.Imaging.Tests.Transforms
-            core-minimum: 28000
-            acceptance-minimum: 200
+            core-minimum: 34000
+            acceptance-minimum: 330
           - shard: 4
             option: filter-namespace
             namespaces: Darkraise.Tests.Data Darkraise.Tests.Games Darkraise.Tests.Testing Darkraise.Tests.Acceptance
@@ -142,14 +142,14 @@ jobs:
             acceptance-minimum: 750
           - shard: 5
             option: filter-namespace
-            namespaces: Darkraise.Tests.Fonts Darkraise.Tests.Shaping Darkraise.Tests.Unicode Darkraise.Tests.Portability Darkraise.Tests.Web Darkraise.Tests.Benchmarks
-            core-minimum: 3000
+            namespaces: Darkraise.Tests.Fonts Darkraise.Tests.Shaping Darkraise.Tests.Unicode Darkraise.Tests.Portability Darkraise.Tests.Web Darkraise.Tests.Benchmarks Darkraise.Tests.Graphics Darkraise.Tests.Pdf Darkraise.Tests.Dlender Darkraise.Tests.Ocr Darkraise.Tests.Audio Darkraise.Tests.Video Darkraise.Tests.Imaging
+            core-minimum: 10500
             acceptance-minimum: 15
           - shard: 6
             option: filter-not-namespace
-            namespaces: Darkraise.Imaging.Tests.Fuzzing Darkraise.Imaging.Tests.Conformance Darkraise.Tests.Aot Darkraise.Imaging.Tests.Codecs Darkraise.Imaging.Tests.Develop Darkraise.Imaging.Tests.Formats Darkraise.Imaging.Tests.Metadata Darkraise.Imaging.Tests.Documents Darkraise.Imaging.Tests.Paint Darkraise.Imaging.Tests.Transforms Darkraise.Tests.Data Darkraise.Tests.Games Darkraise.Tests.Testing Darkraise.Tests.Acceptance Darkraise.Tests.Fonts Darkraise.Tests.Shaping Darkraise.Tests.Unicode Darkraise.Tests.Portability Darkraise.Tests.Web Darkraise.Tests.Benchmarks
+            namespaces: Darkraise.Imaging.Tests.Fuzzing Darkraise.Imaging.Tests.Conformance Darkraise.Tests.Aot Darkraise.Imaging.Tests.Codecs Darkraise.Imaging.Tests.Develop Darkraise.Imaging.Tests.Formats Darkraise.Imaging.Tests.Metadata Darkraise.Imaging.Tests.Documents Darkraise.Imaging.Tests.Paint Darkraise.Imaging.Tests.Transforms Darkraise.Tests.Data Darkraise.Tests.Games Darkraise.Tests.Testing Darkraise.Tests.Acceptance Darkraise.Tests.Fonts Darkraise.Tests.Shaping Darkraise.Tests.Unicode Darkraise.Tests.Portability Darkraise.Tests.Web Darkraise.Tests.Benchmarks Darkraise.Tests.Graphics Darkraise.Tests.Pdf Darkraise.Tests.Dlender Darkraise.Tests.Ocr Darkraise.Tests.Audio Darkraise.Tests.Video Darkraise.Tests.Imaging
             core-minimum: 2000
-            acceptance-minimum: 3900
+            acceptance-minimum: 3770
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -364,14 +364,15 @@ jobs:
 
 
   # The serving memory measures (Category=ServingMemory) run one at a time, each over a process-wide meter or in
-  # probe child processes, for longer than a shard's 15 minutes allow: this job runs them alone, with its own bound.
+  # probe child processes, for longer than a shard's 15 minutes allow: this job runs them alone, with its own bound, in
+  # the nightly sweep and in a dispatch, never in a push run, which they would double in length.
   serving-memory:
     runs-on: ubuntu-24.04
-    if: ${{ inputs.only == '' }}
+    if: ${{ github.event_name != 'push' && (inputs.only == '' || inputs.only == 'corpus') }}
     permissions:
       contents: read
       actions: read
-    timeout-minutes: 60
+    timeout-minutes: 140
     steps:
       - uses: actions/checkout@v4
         with:
@@ -408,18 +409,18 @@ jobs:
         run: dotnet build tests/Darkraise.Acceptance.Tests/Darkraise.Acceptance.Tests.csproj -c Release -m:2
 
       - name: Serving memory tests
-        timeout-minutes: 52
+        timeout-minutes: 130
         env:
           DARKRAISE_CONFORMANCE_GATES: commit
         run: |
           rc=0
           dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll \
             --no-ansi --filter-trait "Category=ServingMemory" --filter-not-trait "Category=Timing" \
-            --minimum-expected-tests 100 --timeout 2400s --report-trx --report-trx-filename serving-memory.trx \
+            --minimum-expected-tests 100 --timeout 6000s --report-trx --report-trx-filename serving-memory.trx \
             --results-directory "$GITHUB_WORKSPACE/test-results/serving-memory" || rc=1
           dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net10.0/Darkraise.Acceptance.Tests.dll \
             --no-ansi --filter-trait "Category=ServingMemory" --filter-not-trait "Category=Timing" \
-            --minimum-expected-tests 1 --timeout 600s --report-trx --report-trx-filename serving-memory-acceptance.trx \
+            --minimum-expected-tests 1 --timeout 1500s --report-trx --report-trx-filename serving-memory-acceptance.trx \
             --results-directory "$GITHUB_WORKSPACE/test-results/serving-memory" || rc=1
           exit $rc
 
@@ -561,7 +562,7 @@ jobs:
         if: ${{ !cancelled() && steps.aot.outcome == 'success' }}
         timeout-minutes: 10
         run: >-
-          "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 284
+          "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 450
           --results "$GITHUB_WORKSPACE/test-results/aot/aot.trx"
 
       # Not gated on the default publish, so one red leg does not hide the other.
@@ -582,7 +583,7 @@ jobs:
         if: ${{ !cancelled() && steps.aot-v3.outcome == 'success' }}
         timeout-minutes: 10
         run: >-
-          "$RUNNER_TEMP/aot-v3/darkraise-aot" --expect v128,v256 --minimum-expected-checks 284
+          "$RUNNER_TEMP/aot-v3/darkraise-aot" --expect v128,v256 --minimum-expected-checks 450
           --results "$GITHUB_WORKSPACE/test-results/aot-v3/aot.trx"
 
       - name: Test the assertion code fix
@@ -651,7 +652,7 @@ jobs:
       - name: Host check
         run: tools/ci-host-check.sh --min-free-gb 10
 
-      # The Vorbis corpus is the only LFS asset the framework tests read. --skip-smudge leaves the others as pointers.
+      # The Vorbis, font and DjVu corpora are the only LFS assets the framework tests read. --skip-smudge leaves the others as pointers.
       - name: LFS objects
         run: |
           tools/ci-tool-check.sh git-lfs
@@ -660,8 +661,8 @@ jobs:
           mkdir -p "$cache"
           git config lfs.storage "$cache"
           before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
-          include="$(python3 tools/lfs-include.py --asset conformance.vorbis)"
-          [ -n "$include" ] || { echo "::error::conformance.vorbis names no LFS files"; exit 1; }
+          include="$(python3 tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu)"
+          [ -n "$include" ] || { echo "::error::the assets of the framework tests name no LFS files"; exit 1; }
           git lfs pull --include "$include"
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           downloaded=$((after - before))
@@ -767,7 +768,7 @@ jobs:
       - name: Host check
         run: tools/ci-host-check.sh --min-free-gb 10
 
-      # The Vorbis corpus is the only LFS asset the framework tests read. --skip-smudge leaves the others as pointers.
+      # The Vorbis, font and DjVu corpora are the only LFS assets the framework tests read. --skip-smudge leaves the others as pointers.
       - name: LFS objects
         run: |
           tools/ci-tool-check.sh git-lfs
@@ -776,8 +777,8 @@ jobs:
           mkdir -p "$cache"
           git config lfs.storage "$cache"
           before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
-          include="$(python3 tools/lfs-include.py --asset conformance.vorbis)"
-          [ -n "$include" ] || { echo "::error::conformance.vorbis names no LFS files"; exit 1; }
+          include="$(python3 tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu)"
+          [ -n "$include" ] || { echo "::error::the assets of the framework tests name no LFS files"; exit 1; }
           git lfs pull --include "$include"
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           downloaded=$((after - before))
@@ -920,7 +921,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -937,8 +938,7 @@ jobs:
       - name: Host check
         run: tools/ci-host-check.sh --min-free-gb 10
 
-      # --skip-smudge fetches only the selected gates' objects; an empty include skips the pull, which would otherwise
-      # fetch everything.
+      # The Vorbis, font and DjVu corpora are the only LFS assets the framework tests read. --skip-smudge leaves the others as pointers.
       - name: LFS objects
         run: |
           tools/ci-tool-check.sh git-lfs
@@ -947,8 +947,9 @@ jobs:
           mkdir -p "$cache"
           git config lfs.storage "$cache"
           before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
-          include="$(python3 tools/lfs-include.py --gate commit)"
-          if [ -n "$include" ]; then git lfs pull --include "$include"; fi
+          include="$(python3 tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu)"
+          [ -n "$include" ] || { echo "::error::the assets of the framework tests name no LFS files"; exit 1; }
+          git lfs pull --include "$include"
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           downloaded=$((after - before))
           echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
@@ -2013,15 +2014,24 @@ jobs:
           path: ~/.cache/darkraise-conformance/libwebp-test-data-06ddd96e276c2c638a72d39d3c0f340afd61978c
           key: libwebp-test-data-06ddd96e276c2c638a72d39d3c0f340afd61978c
 
+      # Its only host is a personal web site, which was out of reach for a whole nightly.
+      - name: Cache the BMP suite
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/darkraise-conformance/f1b1f18c4f310b76bf317378e64f25b84f875a3d0976fab33ff10befdb35d13f.zip
+          key: bmpsuite-f1b1f18c4f310b76bf317378e64f25b84f875a3d0976fab33ff10befdb35d13f
+
       # A generated corpus (register storage "generated") is not in LFS: it is rebuilt from its pinned sources into a
       # host cache keyed by its manifest's hash, checked against that manifest, and copied beside it.
       - name: Generate the nightly corpora
         timeout-minutes: 30
         run: |
           names="$(python3 -c 'import json; print("\n".join(a["pathGlob"].removeprefix("conformance/").removesuffix("/**") for a in json.load(open("tests/assets/verification/register.json"))["assets"] if a.get("storage") == "generated" and a["pathGlob"].startswith("conformance/")))')"
+          rc=0
           for name in $names; do
-            python3 tools/conformance/generate.py "$name" --materialize "tests/assets/verification/conformance/$name"
+            python3 tools/conformance/generate.py "$name" --materialize "tests/assets/verification/conformance/$name" || rc=1
           done
+          exit $rc
 
       # Runs after a red corpus run too, so one corpus dispatch reports every corpus class.
       - name: Corpus tests

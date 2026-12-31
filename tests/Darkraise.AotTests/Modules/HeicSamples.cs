@@ -1,7 +1,10 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
+
 namespace Darkraise.AotTests.Modules;
 
-// Three cases of the heic conformance corpus, byte for byte (HeicSampleTests compares them), as the checks read no
-// repository file.
+// Three cases of the heic conformance corpus and the planes of four heic-encode cases, byte for byte (HeicSampleTests
+// compares them), as the checks read no repository file.
 internal static class HeicSamples
 {
     // cases/alpha-grid.heic: a 2x2 grid of 64x64 4:2:0 tiles cropped to 120x100, with a grid of 4:0:0 alpha tiles.
@@ -136,4 +139,116 @@ internal static class HeicSamples
             w+WpSOom7Axv+cxhQ7SsqqQVFJoYAAAANlABhDEAbhrVX09gB3zZo7ASBAcJy5oL6emB4lsj2GemWa1ovC14V9qUjn5eTjn7EQ56aoWmgA==
             """
         );
+
+    // The planes three heic-encode cases are coded from, references/graphic-8-420.yuv (128x96), graphic-10-420.yuv and
+    // odd-8-400.yuv (68x46): Y, then Cb and Cr, a byte a sample at 8 bits and two little-endian ones at 10.
+    public static byte[] Graphic8 { get; } =
+        Inflate(
+            """
+            eNrt2zlPFVEcBfAPYkFhAXwDIx0JhdFIBMMiahTFQIIbS2Q3roC4ESlYjBo1MbGwIDERSMAEWqWgpaDhG9A/7mSGcyhOM5mQKe751fN/h7z77tz/nTtU
+            KuXqERqFfaFJ+Cb8Fe5mnO985zs/1vxBYVL4IbwTLgk7wo2M853vfOc7v5z8ktv/yilhXHgitAttQofQknG+853v/FjzrwovhC9Cr/BJuC1UZZzvfOc7
+            3/nl5Jfd/w8JzcJ5YUP4LrwSjvZLzne+850fa/4f4b0wIpwVVoTTwnTG+c53vvOdX05+2f3/SZ1rH6eekx2tg853vvOdH2v+SZ0rHzcvtGac73znO9/5
+            5eT3wyN4Dg+Bbyd1wlhwB+7BNNwCvt3aAMNB7PU8uXkAfOuL5zUfoRWS34Xri9XziehNYOf0EkZhGH4Fc1APV2AGOLv6YDeIvZ5PvX/COdgCjjM/Mxlh
+            1xer/wpvgafOnEmXgTNmMdiEJeAVb6AGPsDvIPZ6vqU1AFz19+AicJzXAtcXq8/T66QeQ3JtnrU+xfrk2tjr86zVKfaws4Hri9Vz1rDDmYJV4Kjdh89B
+            N3CFZ9YBTMB1WA9ir38GHAmuFdvAU3/Orv+B64vV8740C9yJs7tiDmdcMtbcP7OT+gfck7Cn4q8jmUOx1/N75X2Fd50LwDsZ15nXgeuL1fOu9RTYE7Hr
+            vwbcSSSjzlT+JVw/qqEO2LF1BbHX8xvm+1r8r48uOAPccdcGri9Wn6fXSXEnsBDkWetTXFOWg9jr86zVKX5SMhquL1Z/CK5AxmM=
+            """
+        );
+
+    public static byte[] Graphic10 { get; } =
+        Inflate(
+            """
+            eNrt3V1ojnEYx/H7uv4lJWLCAZN24CWvJyyZcTClZNsxNYqVHExWlPKWlCSavKQQQnJCycmQA0WJ8pJSiibLvKQkZUUe6b5X9/Ncv9V1cne3/r99zvfr
+            W1vP8/8/e/ZUQiVqV8Wn2el08FktPkfVJzi/bks19rOf/exnP/vZz372x9X/2mm6+px3anJaJT5rg89+qcZ+9rOf/exnP/vZz372x9Rfifz+vyvx+Sk+
+            o9Rns/hscNrmtK4G+9nPfvazn/3sZz/74+rvdpqsPgecbonPLvU5Lj57kmrsZz/72c9+9rOf/exnf0z9sd//vxefNU7znSrqc8JpjtOKGuxnP/vZz372
+            s5/97I+s32ml02fxGUh8+tXnWOIzU6uxn/3sZz/72c9+9rOf/TH1x37/P9Lerz2cTqfa8yD72c9+9rOf/exnP/vj6h9p71cezib16ZBq7Gc/+9nPfvaz
+            n/3sZ39M/U+Bt8AEtR6J9RI4DPzInAF6gQa1joh1BagD+jPcj3v/BnAfmKZWj1jb1Vov1jJNcZ/7Ze7PBg6Khe6cpqj1TawPQK+m2oHRYm0BFqj1Riz0
+            ONUdUtyPe79PrOtqNYhVF6ybYs1Vqz7Dfe6XuX8IaAQmAlOBdrFmqbU1My5YXWqh77EEuJhYrWq9ynA/7v2NYj0DmtXaF6xGsa6p9TXDfe6XuV/UvU7e
+            X+Bhpqhzfd5vYOj7cj/u/aLO1XkdQEuG+9wvc/+5WOgOB33WwSfgj1h3gd2auiAWOsMvV+tFsAbF2gn80hT3494fC6DnOpcSqylY88RCnye4NKS4z/0y
+            9z+K1aLWWQD9n4wxatUDQ68rPwHQndTiYD0Qa5Ja6DHxjqS4H/c++nlFz1cG1FooFnpOhs4zizTFfe6Xuf9OLPR5BeOBVrF2AOg1iaHf9XsAekycAZxL
+            rC9A7d88/Xcqw/2499uAHrXQveZJoC+x2tS6nKS4z/0y94u618n7Llanpoo61+ehc8pjTXE/7v2iztV5g2rtzXCf+2Xu/wOfzl3o
+            """
+        );
+
+    public static byte[] OddGray { get; } =
+        Inflate(
+            """
+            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
+            11//jzv+CyyWAT0=
+            """
+        );
+
+    // The 10-bit 4:2:0 planes of the corpus's picture "smooth", as tools/conformance/heic_encode_generate.py makes them: a
+    // flat area, a ramp and a textured CTU, which take the 64x64 coding units no other sample has.
+    public static byte[] Smooth10 { get; } = Smooth();
+
+    private static byte[] Smooth()
+    {
+        const int Width = 192;
+        const int Height = 128;
+        var planes = new byte[Width * Height * 3];
+        Span<byte> free = planes;
+        for (int plane = 0; plane < 3; plane++)
+        {
+            int step = plane == 0 ? 1 : 2;
+            for (int y = 0; y < Height; y += step)
+            {
+                for (int x = 0; x < Width; x += step)
+                {
+                    int luma = x < 64 ? 240 : 240 + x - 64 + (2 * y);
+                    if (x >= 128 && y >= 64)
+                        luma += 4 * ((((x * x) + (7 * x * y)) % 64) - 32);
+                    int value =
+                        plane == 0 ? luma
+                        : plane == 1 ? 400 + y
+                        : 600 - (4 * x / 6);
+                    BinaryPrimitives.WriteUInt16LittleEndian(free, (ushort)value);
+                    free = free[2..];
+                }
+            }
+        }
+
+        return planes;
+    }
+
+    private static byte[] Inflate(string base64)
+    {
+        using var packed = new ZLibStream(new MemoryStream(Convert.FromBase64String(base64)), CompressionMode.Decompress);
+        using var planes = new MemoryStream();
+        packed.CopyTo(planes);
+        return planes.ToArray();
+    }
 }

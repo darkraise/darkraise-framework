@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Darkraise.IO.Bits;
 
 namespace Darkraise.IO.Compression;
@@ -8,14 +9,13 @@ internal sealed class LzwDecoder
 {
     private const int MaxCodeSize = 12;
     private const int TableSize = 1 << MaxCodeSize;
+    private const int BlockBytes = 8;
 
     private readonly LzwOptions _options;
     private readonly int _clear;
     private readonly int _end;
-    private readonly short[] _prefix = new short[TableSize];
-    private readonly byte[] _suffix = new byte[TableSize];
-    private readonly short[] _length = new short[TableSize];
-    private readonly byte[] _pending = new byte[TableSize];
+    private readonly Entry[] _table = new Entry[TableSize];
+    private readonly byte[] _pending = new byte[TableSize + BlockBytes];
     private int _pendingStart;
     private int _pendingEnd;
     private ulong _accumulator;
@@ -36,53 +36,70 @@ internal sealed class LzwDecoder
         _end = _clear + 1;
         for (int code = 0; code < _clear; code++)
         {
-            _prefix[code] = -1;
-            _suffix[code] = (byte)code;
-            _length[code] = 1;
+            _table[code] = new Entry((ulong)code, 0, 1, (byte)code);
         }
         Reset();
     }
 
+    // The bytes of output past the ones written may be zeroed.
     public LzwResult Decode(ReadOnlySpan<byte> input, Span<byte> output)
     {
         int written = 0;
+        if (!Drain(output, ref written))
+            return new LzwResult(written, LzwStatus.OutputFull);
+
+        bool lsb = _options.BitOrder == BitOrder.Lsb;
         int position = 0;
+        ulong accumulator = _accumulator;
+        int bits = _bits;
+        LzwStatus status;
         while (true)
         {
-            if (_pendingStart < _pendingEnd)
-            {
-                int count = Math.Min(_pendingEnd - _pendingStart, output.Length - written);
-                _pending.AsSpan(_pendingStart, count).CopyTo(output[written..]);
-                _pendingStart += count;
-                written += count;
-                if (_pendingStart < _pendingEnd)
-                    return new LzwResult(written, LzwStatus.OutputFull);
-            }
             if (_final is { } final)
-                return new LzwResult(written, final);
-
-            while (_bits < _width)
             {
-                if (position == input.Length)
-                    return new LzwResult(written, LzwStatus.InputExhausted);
-                if (_options.BitOrder == BitOrder.Lsb)
-                    _accumulator |= (ulong)input[position++] << _bits;
-                else
-                    _accumulator = (_accumulator << 8) | input[position++];
-                _bits += 8;
+                status = final;
+                break;
             }
-            int code;
-            if (_options.BitOrder == BitOrder.Lsb)
+
+            int width = _width;
+            if (bits < width)
             {
-                code = (int)(_accumulator & ((1UL << _width) - 1));
-                _accumulator >>= _width;
-                _bits -= _width;
+                if (input.Length - position >= sizeof(uint))
+                {
+                    ReadOnlySpan<byte> four = input.Slice(position, sizeof(uint));
+                    accumulator = lsb
+                        ? accumulator | ((ulong)BinaryPrimitives.ReadUInt32LittleEndian(four) << bits)
+                        : (accumulator << 32) | BinaryPrimitives.ReadUInt32BigEndian(four);
+                    position += sizeof(uint);
+                    bits += 32;
+                }
+                else
+                {
+                    while (bits < width && position < input.Length)
+                    {
+                        accumulator = lsb ? accumulator | ((ulong)input[position] << bits) : (accumulator << 8) | input[position];
+                        position++;
+                        bits += 8;
+                    }
+
+                    if (bits < width)
+                    {
+                        status = LzwStatus.InputExhausted;
+                        break;
+                    }
+                }
+            }
+
+            bits -= width;
+            int code;
+            if (lsb)
+            {
+                code = (int)accumulator & ((1 << width) - 1);
+                accumulator >>= width;
             }
             else
             {
-                _bits -= _width;
-                code = (int)((_accumulator >> _bits) & ((1UL << _width) - 1));
-                _accumulator &= (1UL << _bits) - 1;
+                code = (int)(accumulator >> bits) & ((1 << width) - 1);
             }
 
             if (code == _clear)
@@ -90,57 +107,86 @@ internal sealed class LzwDecoder
                 Reset();
                 continue;
             }
+
             if (code == _end)
             {
                 _final = LzwStatus.End;
                 continue;
             }
 
-            int first;
-            if (code < _next)
-            {
-                Expand(code);
-                first = _pending[0];
-            }
-            else if (code == _next && _previous >= 0)
-            {
-                // KwKwK: the code being defined is the previous string plus its own first byte.
-                int length = Expand(_previous);
-                _pending[length] = _pending[0];
-                _pendingEnd = length + 1;
-                first = _pending[0];
-            }
-            else
+            // A code equal to the next free one is the previous string plus its own first byte, which is the entry Add
+            // makes, so the entry comes before the string is written.
+            int next = _next;
+            int previous = _previous;
+            if (code > next || (code == next && previous < 0))
             {
                 _final = LzwStatus.Corrupt;
-                return new LzwResult(written, LzwStatus.Corrupt);
+                continue;
             }
 
-            if (_previous >= 0 && _next < TableSize)
+            if (previous >= 0 && next < TableSize)
             {
-                _prefix[_next] = (short)_previous;
-                _suffix[_next] = (byte)first;
-                _length[_next] = (short)(_length[_previous] + 1);
-                _next++;
-                if (_next + _options.EarlyChange >= 1 << _width && _width < MaxCodeSize)
-                    _width++;
+                Add(next, previous, _table[code < next ? code : previous].First);
             }
+
             _previous = code;
+            Entry entry = _table[code];
+            if (output.Length - written >= entry.Length + BlockBytes)
+            {
+                Expand(entry, output[written..]);
+                written += entry.Length;
+                continue;
+            }
+
+            Expand(entry, _pending);
+            _pendingStart = 0;
+            _pendingEnd = entry.Length;
+            if (!Drain(output, ref written))
+            {
+                status = LzwStatus.OutputFull;
+                break;
+            }
         }
+
+        _accumulator = accumulator;
+        _bits = bits;
+        return new LzwResult(written, status);
     }
 
-    // Writes code's string to the start of the pending buffer and returns its length.
-    private int Expand(int code)
+    // Copies what fits of the string that waits, and says whether all of it did.
+    private bool Drain(Span<byte> output, ref int written)
     {
-        int length = _length[code];
-        for (int i = length - 1; i >= 0; i--)
+        int count = Math.Min(_pendingEnd - _pendingStart, output.Length - written);
+        _pending.AsSpan(_pendingStart, count).CopyTo(output[written..]);
+        _pendingStart += count;
+        written += count;
+        return _pendingStart == _pendingEnd;
+    }
+
+    private void Add(int code, int previous, byte last)
+    {
+        Entry prefix = _table[previous];
+        int filled = prefix.Length % BlockBytes;
+        _table[code] =
+            filled == 0
+                ? new Entry(last, (short)previous, (short)(prefix.Length + 1), prefix.First)
+                : new Entry(prefix.Block | ((ulong)last << (filled * 8)), prefix.Link, (short)(prefix.Length + 1), prefix.First);
+        _next = code + 1;
+        if (_next + _options.EarlyChange >= 1 << _width && _width < MaxCodeSize)
+            _width++;
+    }
+
+    // Writes entry's string from its last block to its first; target holds up to seven bytes more than the string.
+    private void Expand(Entry entry, Span<byte> target)
+    {
+        int at = (entry.Length - 1) & -BlockBytes;
+        BinaryPrimitives.WriteUInt64LittleEndian(target[at..], entry.Block);
+        while (at > 0)
         {
-            _pending[i] = _suffix[code];
-            code = _prefix[code];
+            at -= BlockBytes;
+            entry = _table[entry.Link];
+            BinaryPrimitives.WriteUInt64LittleEndian(target[at..], entry.Block);
         }
-        _pendingStart = 0;
-        _pendingEnd = length;
-        return length;
     }
 
     private void Reset()
@@ -149,4 +195,8 @@ internal sealed class LzwDecoder
         _next = _clear + 2;
         _previous = -1;
     }
+
+    // A string as its last one to eight bytes, the first of them lowest and the rest of the block zero, and the entry
+    // whose string is everything before that block.
+    private readonly record struct Entry(ulong Block, short Link, short Length, byte First);
 }

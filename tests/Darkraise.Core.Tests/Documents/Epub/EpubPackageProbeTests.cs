@@ -212,9 +212,7 @@ public sealed class EpubPackageProbeTests : IDisposable
 
         public override long Seek(long offset, SeekOrigin origin) => _inner.Seek(offset, origin);
 
-        public override void Flush()
-        {
-        }
+        public override void Flush() { }
 
         public override void SetLength(long value) => throw new NotSupportedException();
 

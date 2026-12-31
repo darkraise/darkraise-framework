@@ -62,7 +62,14 @@ internal sealed class NavigationRule : IEpubCheckRule
         if (nav is not null)
         {
             // A navigation document that does not parse is the content rule's finding.
-            CheckTargets(context, lookup, nav, XhtmlEntities.CreateReaderSettings(context.Options), document => NavTargets(document, ct), ct);
+            CheckTargets(
+                context,
+                lookup,
+                nav,
+                XhtmlEntities.CreateReaderSettings(context.Options),
+                document => NavTargets(document, ct),
+                ct
+            );
         }
 
         if (ncx is not null)
@@ -95,7 +102,8 @@ internal sealed class NavigationRule : IEpubCheckRule
                 .Document.Root?.Elements(PackageNames.Opf + "manifest")
                 .Elements(PackageNames.Opf + "item")
                 .FirstOrDefault(item =>
-                    ((string?)item.Attribute("properties"))?.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains("nav") == true
+                    ((string?)item.Attribute("properties"))?.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains("nav")
+                    == true
                 )
         );
 

@@ -41,6 +41,10 @@ public sealed class ColorTransform
     private readonly PixelCodec? _target;
     private readonly IccPipeline? _pipeline;
 
+    // The same arithmetic as tables, where Create could build them; the loops over the curves stay for the rest.
+    private readonly MatrixTable8? _matrixTable;
+    private readonly GridTable16? _gridTable;
+
     private ColorTransform(Matrix3 srcToDst, bool isIdentity, bool wide, ToneCurveSet from, ToneCurveSet to)
     {
         _srcToDst = srcToDst;
@@ -56,12 +60,14 @@ public sealed class ColorTransform
         ToneCurveSet from,
         ToneCurveSet to,
         PixelCodec source,
-        PixelCodec target
+        PixelCodec target,
+        MatrixTable8? table
     )
         : this(srcToDst, isIdentity, wide: false, from, to)
     {
         _source = source;
         _target = target;
+        _matrixTable = table;
     }
 
     private ColorTransform(IccPipeline pipeline, FastTable8? table, PixelCodec source, PixelCodec target)
@@ -72,6 +78,8 @@ public sealed class ColorTransform
         _source = source;
         _target = target;
         Path = table is null ? ColorTransformPath.Precise : ColorTransformPath.Fast8;
+        if (table is null && !target.IsFloat)
+            _gridTable = GridTable16.Build(pipeline);
     }
 
     /// <summary>
@@ -82,6 +90,9 @@ public sealed class ColorTransform
 
     /// <summary>The path <see cref="Create"/> chose.</summary>
     internal ColorTransformPath Path { get; }
+
+    /// <summary>True when the matrix or the precise path runs from tables.</summary>
+    internal bool IsCompiled => _matrixTable is not null || _gridTable is not null;
 
     /// <summary>The table of the fast 8-bit path; null on the other two.</summary>
     internal FastTable8? Table { get; }
@@ -131,11 +142,15 @@ public sealed class ColorTransform
             bool same = source.Id == target.Id;
             Matrix3 srcToDst = same ? Matrix3.Identity : target.RgbToXyz.Inverse().Multiply(source.RgbToXyz);
             bool identity = same && sourceFormat == targetFormat;
-            if (sourceFormat == targetFormat && sourceFormat == PixelFormat.Bgra8)
+            // A premultiplied sample is no level of the curve once it is divided by its alpha.
+            bool levels =
+                from.Sample == SampleType.UInt8 && to.Sample == SampleType.UInt8 && !from.Premultiplied && !to.Premultiplied;
+            MatrixTable8? table = levels && !identity ? MatrixTable8.Build(source.Trc, srcToDst, target.Trc) : null;
+            if (table is null && sourceFormat == targetFormat && sourceFormat == PixelFormat.Bgra8)
                 return new ColorTransform(srcToDst, identity, wide: false, source.Trc, target.Trc);
             if (sourceFormat == targetFormat && sourceFormat == PixelFormat.Bgra16)
                 return new ColorTransform(srcToDst, identity, wide: true, source.Trc, target.Trc);
-            return new ColorTransform(srcToDst, identity, source.Trc, target.Trc, from, to);
+            return new ColorTransform(srcToDst, identity, source.Trc, target.Trc, from, to, table);
         }
 
         IccPipeline pipeline = IccLink.Build(source, target, options.Intent, options.BlackPointCompensation);
@@ -166,8 +181,12 @@ public sealed class ColorTransform
                 throw new ArgumentException("The destination holds fewer than pixelCount pixels.", nameof(destination));
             if (Table is not null)
                 TransformFast(Table, from, to, source, destination, pixelCount);
+            else if (_gridTable is not null && IsPlain16(from) && IsPlain16(to))
+                TransformGrid(_gridTable, from, to, source, destination, pixelCount);
             else if (_pipeline is not null)
                 TransformPrecise(_pipeline, from, to, source, destination, pixelCount);
+            else if (_matrixTable is not null)
+                TransformMatrixTable(_matrixTable, from, to, source, destination, pixelCount);
             else
                 TransformMatrix(from, to, source, destination, pixelCount);
             return;
@@ -299,15 +318,61 @@ public sealed class ColorTransform
             table.Transform(source, from.Stride, from.Order, destination, to.Stride, to.Order, pixelCount);
         }
 
-        if (to.Alpha < 0)
-            return;
-        for (int i = 0; i < pixelCount; i++)
-            destination[(i * to.Stride) + to.Alpha] = from.Alpha >= 0 ? source[(i * from.Stride) + from.Alpha] : (byte)255;
+        CarryAlpha8(from, to, source, destination, pixelCount);
         if (to.Premultiplied)
             to.Premultiply(destination, pixelCount);
     }
 
-    private static void TransformPrecise(
+    private static void TransformMatrixTable(
+        MatrixTable8 table,
+        PixelCodec from,
+        PixelCodec to,
+        ReadOnlySpan<byte> source,
+        Span<byte> destination,
+        int pixelCount
+    )
+    {
+        table.Transform(source, from.Stride, from.Order, destination, to.Stride, to.Order, pixelCount);
+        CarryAlpha8(from, to, source, destination, pixelCount);
+    }
+
+    private static void CarryAlpha8(
+        PixelCodec from,
+        PixelCodec to,
+        ReadOnlySpan<byte> source,
+        Span<byte> destination,
+        int pixelCount
+    )
+    {
+        if (to.Alpha < 0)
+            return;
+        for (int i = 0; i < pixelCount; i++)
+            destination[(i * to.Stride) + to.Alpha] = from.Alpha >= 0 ? source[(i * from.Stride) + from.Alpha] : (byte)255;
+    }
+
+    private static bool IsPlain16(PixelCodec codec) => codec.Sample == SampleType.UInt16 && !codec.Premultiplied;
+
+    private static void TransformGrid(
+        GridTable16 table,
+        PixelCodec from,
+        PixelCodec to,
+        ReadOnlySpan<byte> source,
+        Span<byte> destination,
+        int pixelCount
+    )
+    {
+        ReadOnlySpan<ushort> samples = MemoryMarshal.Cast<byte, ushort>(source);
+        Span<ushort> results = MemoryMarshal.Cast<byte, ushort>(destination);
+        int sourceStride = from.Stride / 2;
+        int targetStride = to.Stride / 2;
+        table.Transform(samples, sourceStride, from.Order, results, targetStride, to.Order, pixelCount);
+        if (to.Alpha < 0)
+            return;
+        for (int i = 0; i < pixelCount; i++)
+            results[(i * targetStride) + to.Alpha] = from.Alpha >= 0 ? samples[(i * sourceStride) + from.Alpha] : ushort.MaxValue;
+    }
+
+    private void TransformPrecise(
         IccPipeline pipeline,
         PixelCodec from,
         PixelCodec to,
@@ -323,7 +388,10 @@ public sealed class ColorTransform
         {
             int count = Math.Min(BandPixels, pixelCount - start);
             from.Decode(source.Slice(start * from.Stride, count * from.Stride), device, alpha, count);
-            pipeline.Evaluate(device, result, count);
+            if (_gridTable is not null)
+                _gridTable.Transform(device, result, count);
+            else
+                pipeline.Evaluate(device, result, count);
             to.Encode(result, alpha, destination.Slice(start * to.Stride, count * to.Stride), count);
         }
     }

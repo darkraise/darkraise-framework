@@ -20,6 +20,10 @@ internal sealed class HevcSps
 
     internal HevcProfileTierLevel ProfileTierLevel { get; private init; } = null!;
 
+    // Decoders of version 1 ignore what the extension flags bring. Some streams of its profiles have other bits there, and the
+    // base layer of a video with several layers shares its PPS with them. Images are refused.
+    internal bool IgnoresExtensions { get; private init; }
+
     // 0 for 4:0:0, 1 for 4:2:0: the only two decoded (D2).
     internal int ChromaFormatIdc { get; private init; }
 
@@ -44,6 +48,11 @@ internal sealed class HevcSps
 
     // sps_max_dec_pic_buffering_minus1 of the highest sub-layer.
     internal int MaxDecPicBufferingMinus1 { get; private init; }
+
+    // sps_max_num_reorder_pics and sps_max_latency_increase_plus1 of the highest sub-layer.
+    internal int MaxNumReorderPics { get; private init; }
+
+    internal uint MaxLatencyIncreasePlus1 { get; private init; }
 
     internal int Log2MinCbSize { get; private init; }
 
@@ -82,7 +91,10 @@ internal sealed class HevcSps
 
     internal bool LongTermRefPicsPresent { get; private init; }
 
-    internal int NumLongTermRefPicsSps { get; private init; }
+    internal int NumLongTermRefPicsSps => LongTermPictures.Length;
+
+    // lt_ref_pic_poc_lsb_sps and used_by_curr_pic_lt_sps_flag.
+    internal (int OrderLsb, bool IsUsed)[] LongTermPictures { get; private init; } = [];
 
     internal bool TemporalMvpEnabled { get; private init; }
 
@@ -106,7 +118,7 @@ internal sealed class HevcSps
 
     internal int QpBdOffsetChroma => 6 * (BitDepthChroma - 8);
 
-    internal static HevcSps Read(HevcNalUnit unit, HevcSyntaxTrace? trace)
+    internal static HevcSps Read(HevcNalUnit unit, HevcSyntaxTrace? trace, bool isVideo = false)
     {
         var reader = new HevcBitReader(unit.Rbsp, trace);
         int vpsId = (int)reader.U(4, "sps_video_parameter_set_id");
@@ -153,15 +165,18 @@ internal sealed class HevcSps
             throw Malformed("log2_max_pic_order_cnt_lsb_minus4 is above 12");
 
         int maxDecPicBufferingMinus1 = 0;
+        uint reordered = 0;
+        uint latency = 0;
         bool orderingInfo = reader.Flag("sps_sub_layer_ordering_info_present_flag");
         for (int i = orderingInfo ? 0 : maxSubLayersMinus1; i <= maxSubLayersMinus1; i++)
         {
             uint buffering = reader.Ue("sps_max_dec_pic_buffering_minus1[i]");
             if (buffering > 15)
                 throw Malformed("sps_max_dec_pic_buffering_minus1 is above 15");
-            if (reader.Ue("sps_max_num_reorder_pics[i]") > buffering)
+            reordered = reader.Ue("sps_max_num_reorder_pics[i]");
+            if (reordered > buffering)
                 throw Malformed("sps_max_num_reorder_pics is above sps_max_dec_pic_buffering_minus1");
-            reader.Ue("sps_max_latency_increase_plus1[i]");
+            latency = reader.Ue("sps_max_latency_increase_plus1[i]");
             maxDecPicBufferingMinus1 = (int)buffering;
         }
 
@@ -239,17 +254,17 @@ internal sealed class HevcSps
             sets[i] = HevcShortTermRps.Read(ref reader, i, sets.Length, sets.AsSpan(0, i), maxDecPicBufferingMinus1);
 
         bool longTerm = reader.Flag("long_term_ref_pics_present_flag");
-        int longTermCount = 0;
+        (int, bool)[] longTermPictures = [];
         if (longTerm)
         {
             uint count = reader.Ue("num_long_term_ref_pics_sps");
             if (count > MaxLongTermSps)
                 throw Malformed("num_long_term_ref_pics_sps is above 32");
-            longTermCount = (int)count;
-            for (int i = 0; i < longTermCount; i++)
+            longTermPictures = new (int, bool)[count];
+            foreach (ref (int, bool) picture in longTermPictures.AsSpan())
             {
-                reader.U((int)pocLsbMinus4 + 4, "lt_ref_pic_poc_lsb_sps");
-                reader.Flag("used_by_curr_pic_lt_sps_flag[i]");
+                int lsb = (int)reader.U((int)pocLsbMinus4 + 4, "lt_ref_pic_poc_lsb_sps");
+                picture = (lsb, reader.Flag("used_by_curr_pic_lt_sps_flag[i]"));
             }
         }
 
@@ -257,6 +272,7 @@ internal sealed class HevcSps
         bool strongSmoothing = reader.Flag("strong_intra_smoothing_enable_flag");
         HevcVui? vui = reader.Flag("vui_parameters_present_flag") ? HevcVui.Read(ref reader, maxSubLayersMinus1) : null;
 
+        bool ignoresExtensions = isVideo && ptl.IsOfVersion1;
         bool extensionData = false;
         if (reader.Flag("sps_extension_present_flag"))
         {
@@ -264,9 +280,10 @@ internal sealed class HevcSps
             bool multilayer = reader.Flag("sps_multilayer_extension_flag");
             bool threeD = reader.Flag("sps_3d_extension_flag");
             bool scc = reader.Flag("sps_scc_extension_flag");
-            if (range || multilayer || threeD || scc)
+            bool isExtended = range || multilayer || threeD || scc;
+            if (isExtended && !ignoresExtensions)
                 throw new UnsupportedFormatException("HEVC range, multilayer, 3D and screen content extensions are not decoded.");
-            extensionData = reader.U(4, "sps_extension_4bits") != 0;
+            extensionData = reader.U(4, "sps_extension_4bits") != 0 || isExtended;
         }
 
         // sps_extension_data_flag bits, if any, are ignored (7.4.3.2.1).
@@ -279,6 +296,7 @@ internal sealed class HevcSps
             VpsId = vpsId,
             MaxSubLayersMinus1 = maxSubLayersMinus1,
             ProfileTierLevel = ptl,
+            IgnoresExtensions = ignoresExtensions,
             ChromaFormatIdc = (int)chromaFormatIdc,
             Width = (int)width,
             Height = (int)height,
@@ -290,6 +308,8 @@ internal sealed class HevcSps
             BitDepthChroma = bitDepthChroma,
             Log2MaxPicOrderCntLsb = (int)pocLsbMinus4 + 4,
             MaxDecPicBufferingMinus1 = maxDecPicBufferingMinus1,
+            MaxNumReorderPics = (int)reordered,
+            MaxLatencyIncreasePlus1 = latency,
             Log2MinCbSize = log2MinCb,
             Log2CtbSize = log2Ctb,
             Log2MinTbSize = log2MinTb,
@@ -308,7 +328,7 @@ internal sealed class HevcSps
             PcmLoopFilterDisabled = pcmLoopFilterDisabled,
             ShortTermSets = sets,
             LongTermRefPicsPresent = longTerm,
-            NumLongTermRefPicsSps = longTermCount,
+            LongTermPictures = longTermPictures,
             TemporalMvpEnabled = temporalMvp,
             StrongIntraSmoothingEnabled = strongSmoothing,
             Vui = vui,

@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "generator": "tools/benchmarks/raw_corpus.py",
+  "origin": "two camera files of raw.pixls.us, also in conformance/raw-dng-full; fetched, never committed",
+  "licence": "CC0-1.0",
+  "files": [
+    {
+      "name": "kandao-qoocam.dng",
+      "width": 4320,
+      "height": 2160,
+      "kind": "16-bit Bayer mosaic, lossless JPEG in tiles of 256x240",
+      "size": 11259334,
+      "sha256": "f6aab065b68822536866acab9d67207b8bf7ffb88ce09ec7a7b3bb2f4fb202fe",
+      "url": "https://raw.pixls.us/getfile.php/3023/nice/KanDao%20-%20QooCam%20-%2016bit%2016bit%20(2).dng",
+      "origin": "raw.pixls.us, KanDao QooCam, 16bit 16bit (2)",
+      "licence": "CC0-1.0"
+    },
+    {
+      "name": "ricoh-gr.dng",
+      "width": 4960,
+      "height": 3280,
+      "kind": "12-bit Bayer mosaic, one lossless JPEG strip",
+      "size": 12129815,
+      "sha256": "7ceec1ea31c56b6e0414202504581b915f17818ffe018b4c8bba1393332c405e",
+      "url": "https://raw.pixls.us/getfile.php/996/nice/Ricoh%20-%20GR%20-%2012bit%20(4:3).DNG",
+      "origin": "raw.pixls.us, Ricoh GR, 12bit (4:3)",
+      "licence": "CC0-1.0"
+    }
+  ]
+}

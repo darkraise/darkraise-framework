@@ -396,8 +396,9 @@ internal sealed class WicEncoder(WicFactory factory)
         var stream = (IStream)ComWrappers.GetOrCreateObjectForComInstance(streamPtr, CreateObjectFlags.UniqueInstance);
         try
         {
-            ThrowIfFailed(stream.Seek(0, Wic.StreamSeekEnd, out ulong size), "seek end");
-            ThrowIfFailed(stream.Seek(0, Wic.StreamSeekSet, out _), "seek start");
+            ulong size;
+            ThrowIfFailed(stream.Seek(0, Wic.StreamSeekEnd, (nint)(&size)), "seek end");
+            ThrowIfFailed(stream.Seek(0, Wic.StreamSeekSet, 0), "seek start");
             var result = new byte[size];
             if (size == 0)
             {
@@ -409,7 +410,8 @@ internal sealed class WicEncoder(WicFactory factory)
             {
                 while (total < length)
                 {
-                    ThrowIfFailed(stream.Read((nint)(p + total), (uint)(length - total), out uint read), "read stream");
+                    uint read;
+                    ThrowIfFailed(stream.Read((nint)(p + total), (uint)(length - total), (nint)(&read)), "read stream");
                     if (read == 0)
                     {
                         break;

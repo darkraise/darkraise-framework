@@ -1,9 +1,32 @@
+using Darkraise.Imaging.Codecs.Heic.Hevc.Inter;
+
 namespace Darkraise.Imaging.Codecs.Heic.Hevc.Bitstream;
 
 // The fields of slice_segment_header(), 7.3.6.1, that an independent slice segment sends and its dependent segments
-// share. Only intra slices are read: a P or B slice in an image is malformed (D2).
+// share. A P or B slice in an image is malformed (D2); only a reader for video reads them.
 internal sealed class HevcSliceHeader
 {
+    // slice_type.
+    internal const int TypeB = 0;
+    internal const int TypeP = 1;
+    internal const int TypeI = 2;
+
+    internal int Type { get; init; } = TypeI;
+
+    // The short-term reference picture set, null in an IDR picture.
+    internal HevcShortTermRps? ShortTerm { get; init; }
+
+    internal HevcLongTermEntry[] LongTerm { get; init; } = [];
+
+    // What a P or B slice sends besides, null in an I slice.
+    internal HevcInterHeader? Inter { get; init; }
+
+    // initType of 9.3.2.2.
+    internal int InitType =>
+        Inter is null ? 0
+        : (Type == TypeP) != Inter.CabacInit ? 1
+        : 2;
+
     internal int NalType { get; init; }
 
     internal bool PicOutput { get; init; } = true;
@@ -30,6 +53,33 @@ internal sealed class HevcSliceHeader
     internal bool LoopFilterAcrossSlicesEnabled { get; init; }
 }
 
+// A picture of the long-term set: PocLsbLt, UsedByCurrPicLt, and DeltaPocMsbCycleLt when delta_poc_msb_present_flag is set.
+internal readonly record struct HevcLongTermEntry(int OrderLsb, bool IsUsed, uint? MsbCycle);
+
+// The fields of a P or B slice's header.
+internal sealed class HevcInterHeader
+{
+    // num_ref_idx_l0_active_minus1 + 1 and num_ref_idx_l1_active_minus1 + 1, the latter 0 in a P slice.
+    internal required int[] ActiveReferences { get; init; }
+
+    // list_entry_l0 and list_entry_l1, null where the list keeps its initial order.
+    internal required int[]?[] ListEntries { get; init; }
+
+    internal bool MvdL1Zero { get; init; }
+
+    internal bool CabacInit { get; init; }
+
+    internal bool TemporalMvpEnabled { get; init; }
+
+    internal bool CollocatedFromL0 { get; init; }
+
+    internal int CollocatedRefIdx { get; init; }
+
+    internal HevcWeights? Weights { get; init; }
+
+    internal int MaxNumMergeCand { get; init; }
+}
+
 // One slice segment's header: its own fields and the independent header it shares.
 internal sealed class HevcSliceSegment
 {
@@ -43,6 +93,8 @@ internal sealed class HevcSliceSegment
 
     internal bool Dependent { get; private init; }
 
+    internal bool NoOutputOfPriorPics { get; private init; }
+
     // slice_segment_address, in raster scan, and its tile scan position.
     internal int Address { get; private init; }
 
@@ -54,18 +106,20 @@ internal sealed class HevcSliceSegment
     // Where slice_segment_data() starts in the RBSP.
     internal int DataOffset { get; private init; }
 
-    // previous: the picture's last slice segment so far, or null when no picture has started.
+    // previous: the picture's last slice segment so far, or null when no picture has started. isVideo: whether P and B
+    // slices are read.
     internal static HevcSliceSegment Read(
         HevcNalUnit unit,
         Func<int, HevcPps?> ppsById,
         HevcSliceSegment? previous,
-        HevcSyntaxTrace? trace
+        HevcSyntaxTrace? trace,
+        bool isVideo = false
     )
     {
         var reader = new HevcBitReader(unit.Rbsp, trace);
         bool first = reader.Flag("first_slice_segment_in_pic_flag");
-        if (unit.Type is >= HevcNalTypes.BlaWLp and <= HevcNalTypes.ReservedIrap23)
-            reader.Flag("no_output_of_prior_pics_flag");
+        bool noOutputOfPriorPics =
+            unit.Type is >= HevcNalTypes.BlaWLp and <= HevcNalTypes.ReservedIrap23 && reader.Flag("no_output_of_prior_pics_flag");
         uint ppsId = reader.Ue("slice_pic_parameter_set_id");
         if (ppsId > 63)
             throw Malformed("slice_pic_parameter_set_id is above 63");
@@ -78,7 +132,7 @@ internal sealed class HevcSliceSegment
         {
             if (previous is null)
                 throw Malformed("first slice segment does not set first_slice_segment_in_pic_flag");
-            if (previous.Pps.Id != pps.Id)
+            if (previous.Pps.Id != pps.Id || (isVideo && previous.Pps != pps))
                 throw Malformed("slice segments of one picture name different PPSs");
             if (pps.DependentSliceSegmentsEnabled)
                 dependent = reader.Flag("dependent_slice_segment_flag");
@@ -92,7 +146,7 @@ internal sealed class HevcSliceSegment
         if (!first && tileScanAddress <= previous!.TileScanAddress)
             throw Malformed("slice segments are not in increasing order of their addresses");
 
-        HevcSliceHeader header = dependent ? previous!.Header : ReadIndependent(ref reader, unit.Type, pps);
+        HevcSliceHeader header = dependent ? previous!.Header : ReadIndependent(ref reader, unit.Type, pps, isVideo);
 
         int[] entryPoints = [];
         if (pps.TilesEnabled || pps.EntropyCodingSyncEnabled)
@@ -124,6 +178,7 @@ internal sealed class HevcSliceSegment
             Header = header,
             FirstInPicture = first,
             Dependent = dependent,
+            NoOutputOfPriorPics = noOutputOfPriorPics,
             Address = address,
             TileScanAddress = tileScanAddress,
             EntryPointOffsets = entryPoints,
@@ -131,7 +186,7 @@ internal sealed class HevcSliceSegment
         };
     }
 
-    private static HevcSliceHeader ReadIndependent(ref HevcBitReader reader, int nalType, HevcPps pps)
+    private static HevcSliceHeader ReadIndependent(ref HevcBitReader reader, int nalType, HevcPps pps, bool isVideo)
     {
         HevcSps sps = pps.Sps;
         for (int i = 0; i < pps.NumExtraSliceHeaderBits; i++)
@@ -139,18 +194,26 @@ internal sealed class HevcSliceSegment
         uint sliceType = reader.Ue("slice_type");
         if (sliceType > 2)
             throw Malformed("slice_type is above 2");
-        if (sliceType != 2)
-            throw Malformed("slice is not intra, and an image is one intra picture");
+        if (sliceType != HevcSliceHeader.TypeI)
+        {
+            if (!isVideo)
+                throw Malformed("slice is not intra, and an image is one intra picture");
+            if (nalType >= HevcNalTypes.BlaWLp)
+                throw Malformed("slice is not intra in a picture that begins a sequence");
+        }
+
         bool picOutput = !pps.OutputFlagPresent || reader.Flag("pic_output_flag");
 
         int pocLsb = 0;
+        HevcShortTermRps? shortTerm = null;
+        HevcLongTermEntry[] longTerm = [];
+        bool temporalMvp = false;
         if (nalType is not (HevcNalTypes.IdrWRadl or HevcNalTypes.IdrNLp))
         {
             pocLsb = (int)reader.U(sps.Log2MaxPicOrderCntLsb, "slice_pic_order_cnt_lsb");
-            int pictures = ReadReferencePictures(ref reader, sps);
-            ReadLongTermPictures(ref reader, sps, pictures);
-            if (sps.TemporalMvpEnabled)
-                reader.Flag("slice_temporal_mvp_enabled_flag");
+            shortTerm = ReadReferencePictures(ref reader, sps);
+            longTerm = ReadLongTermPictures(ref reader, sps, shortTerm.NumDeltaPocs);
+            temporalMvp = sps.TemporalMvpEnabled && reader.Flag("slice_temporal_mvp_enabled_flag");
         }
 
         bool saoLuma = false;
@@ -161,6 +224,10 @@ internal sealed class HevcSliceSegment
             if (sps.ChromaFormatIdc != 0)
                 saoChroma = reader.Flag("slice_sao_chroma_flag");
         }
+
+        HevcInterHeader? inter = null;
+        if (sliceType != HevcSliceHeader.TypeI)
+            inter = ReadInter(ref reader, pps, sliceType == HevcSliceHeader.TypeB, Used(shortTerm, longTerm), temporalMvp);
 
         int qpY = pps.InitQp + reader.Se("slice_qp_delta");
         if (qpY < -sps.QpBdOffsetLuma || qpY > 51)
@@ -194,6 +261,10 @@ internal sealed class HevcSliceSegment
         return new HevcSliceHeader
         {
             NalType = nalType,
+            Type = (int)sliceType,
+            ShortTerm = shortTerm,
+            LongTerm = longTerm,
+            Inter = inter,
             PicOutput = picOutput,
             PicOrderCntLsb = pocLsb,
             SaoLuma = saoLuma,
@@ -208,12 +279,98 @@ internal sealed class HevcSliceSegment
         };
     }
 
-    // The short-term set (coded here or chosen from the SPS's); returns its picture count.
-    private static int ReadReferencePictures(ref HevcBitReader reader, HevcSps sps)
+    // NumPicTotalCurr, (7-55).
+    private static int Used(HevcShortTermRps? shortTerm, HevcLongTermEntry[] longTerm) =>
+        shortTerm!.UsedByCurrPicS0.Count(used => used)
+        + shortTerm.UsedByCurrPicS1.Count(used => used)
+        + longTerm.Count(entry => entry.IsUsed);
+
+    private static HevcInterHeader ReadInter(ref HevcBitReader reader, HevcPps pps, bool isB, int used, bool temporalMvp)
+    {
+        if (used == 0)
+            throw Malformed("P or B slice has no reference pictures");
+        int[] active = [pps.DefaultReferences0, isB ? pps.DefaultReferences1 : 0];
+        if (reader.Flag("num_ref_idx_active_override_flag"))
+        {
+            active[0] = ActiveReferences(ref reader, "num_ref_idx_l0_active_minus1");
+            if (isB)
+                active[1] = ActiveReferences(ref reader, "num_ref_idx_l1_active_minus1");
+        }
+
+        int[]?[] entries = [null, null];
+        if (pps.ListsModificationPresent && used > 1)
+        {
+            entries[0] = ReadListEntries(ref reader, active[0], used, "l0");
+            if (isB)
+                entries[1] = ReadListEntries(ref reader, active[1], used, "l1");
+        }
+
+        bool mvdL1Zero = isB && reader.Flag("mvd_l1_zero_flag");
+        bool cabacInit = pps.CabacInitPresent && reader.Flag("cabac_init_flag");
+        bool fromL0 = true;
+        int collocated = 0;
+        if (temporalMvp)
+        {
+            fromL0 = !isB || reader.Flag("collocated_from_l0_flag");
+            int most = active[fromL0 ? 0 : 1];
+            if (most > 1)
+            {
+                uint coded = reader.Ue("collocated_ref_idx");
+                if (coded >= (uint)most)
+                    throw Malformed("collocated_ref_idx is not below the list's length");
+                collocated = (int)coded;
+            }
+        }
+
+        HevcWeights? weights = null;
+        if (isB ? pps.WeightedBipred : pps.WeightedPred)
+            weights = HevcWeights.Read(ref reader, active, pps.Sps.ChromaFormatIdc != 0);
+        uint fiveMinus = reader.Ue("five_minus_max_num_merge_cand");
+        if (fiveMinus > 4)
+            throw Malformed("five_minus_max_num_merge_cand is above 4");
+        return new HevcInterHeader
+        {
+            ActiveReferences = active,
+            ListEntries = entries,
+            MvdL1Zero = mvdL1Zero,
+            CabacInit = cabacInit,
+            TemporalMvpEnabled = temporalMvp,
+            CollocatedFromL0 = fromL0,
+            CollocatedRefIdx = collocated,
+            Weights = weights,
+            MaxNumMergeCand = 5 - (int)fiveMinus,
+        };
+    }
+
+    private static int ActiveReferences(ref HevcBitReader reader, string name)
+    {
+        uint minus1 = reader.Ue(name);
+        return minus1 <= 14 ? (int)minus1 + 1 : throw Malformed($"{name} is above 14");
+    }
+
+    // One list of ref_pic_lists_modification(), 7.3.6.2.
+    private static int[]? ReadListEntries(ref HevcBitReader reader, int active, int used, string list)
+    {
+        if (!reader.Flag($"ref_pic_list_modification_flag_{list}"))
+            return null;
+        var entries = new int[active];
+        foreach (ref int entry in entries.AsSpan())
+        {
+            uint coded = reader.U(CeilLog2(used), $"list_entry_{list}[i]");
+            if (coded >= (uint)used)
+                throw Malformed("list entry is not below the number of reference pictures");
+            entry = (int)coded;
+        }
+
+        return entries;
+    }
+
+    // The short-term set (coded here or chosen from the SPS's).
+    private static HevcShortTermRps ReadReferencePictures(ref HevcBitReader reader, HevcSps sps)
     {
         HevcShortTermRps[] sets = sps.ShortTermSets;
         if (!reader.Flag("short_term_ref_pic_set_sps_flag"))
-            return HevcShortTermRps.Read(ref reader, sets.Length, sets.Length, sets, sps.MaxDecPicBufferingMinus1).NumDeltaPocs;
+            return HevcShortTermRps.Read(ref reader, sets.Length, sets.Length, sets, sps.MaxDecPicBufferingMinus1);
         if (sets.Length == 0)
             throw Malformed("short_term_ref_pic_set_sps_flag chooses from an SPS without sets");
         uint index = 0;
@@ -224,13 +381,13 @@ internal sealed class HevcSliceSegment
                 throw Malformed("short_term_ref_pic_set_idx is not below num_short_term_ref_pic_sets");
         }
 
-        return sets[index].NumDeltaPocs;
+        return sets[index];
     }
 
-    private static void ReadLongTermPictures(ref HevcBitReader reader, HevcSps sps, int shortTermPictures)
+    private static HevcLongTermEntry[] ReadLongTermPictures(ref HevcBitReader reader, HevcSps sps, int shortTermPictures)
     {
         if (!sps.LongTermRefPicsPresent)
-            return;
+            return [];
         uint fromSps = 0;
         if (sps.NumLongTermRefPicsSps > 0)
         {
@@ -242,25 +399,37 @@ internal sealed class HevcSliceSegment
         uint coded = reader.Ue("num_long_term_pics");
         if (shortTermPictures + (long)fromSps + coded > sps.MaxDecPicBufferingMinus1)
             throw Malformed("reference pictures outnumber the DPB");
-        for (uint i = 0; i < fromSps + coded; i++)
+        var entries = new HevcLongTermEntry[fromSps + coded];
+        uint cycle = 0;
+        for (uint i = 0; i < entries.Length; i++)
         {
+            int lsb;
+            bool isUsed;
             if (i < fromSps)
             {
-                if (
-                    sps.NumLongTermRefPicsSps > 1
-                    && reader.U(CeilLog2(sps.NumLongTermRefPicsSps), "lt_idx_sps[i]") >= (uint)sps.NumLongTermRefPicsSps
-                )
+                uint index = 0;
+                if (sps.NumLongTermRefPicsSps > 1)
+                    index = reader.U(CeilLog2(sps.NumLongTermRefPicsSps), "lt_idx_sps[i]");
+                if (index >= (uint)sps.NumLongTermRefPicsSps)
                     throw Malformed("lt_idx_sps is not below num_long_term_ref_pics_sps");
+                (lsb, isUsed) = sps.LongTermPictures[index];
             }
             else
             {
-                reader.U(sps.Log2MaxPicOrderCntLsb, "poc_lsb_lt");
-                reader.Flag("used_by_curr_pic_lt_flag");
+                lsb = (int)reader.U(sps.Log2MaxPicOrderCntLsb, "poc_lsb_lt");
+                isUsed = reader.Flag("used_by_curr_pic_lt_flag");
             }
 
-            if (reader.Flag("delta_poc_msb_present_flag"))
-                reader.Ue("delta_poc_msb_cycle_lt[i]");
+            // (7-52): the cycles are sent as differences within each of the two kinds.
+            if (i == 0 || i == fromSps)
+                cycle = 0;
+            bool hasCycle = reader.Flag("delta_poc_msb_present_flag");
+            if (hasCycle)
+                cycle += reader.Ue("delta_poc_msb_cycle_lt[i]");
+            entries[i] = new HevcLongTermEntry(lsb, isUsed, hasCycle ? cycle : null);
         }
+
+        return entries;
     }
 
     // 7.4.7.1: the count bounded by the substreams tiles and wavefront rows make, and every offset's bits present

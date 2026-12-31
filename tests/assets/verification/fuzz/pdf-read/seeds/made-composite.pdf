@@ -1,0 +1,50 @@
+%PDF-1.7
+1 0 obj
+<</Type/Catalog/Pages 2 0 R>>
+endobj
+2 0 obj
+<</Type/Pages/Kids[3 0 R]/Count 1/MediaBox[0 0 200 100]>>
+endobj
+3 0 obj
+<</Type/Page/Parent 2 0 R/Contents 4 0 R/Resources<</Font<</F 5 0 R/G 8 0 R>>>>>>
+endobj
+4 0 obj
+<</Length 132>>
+stream
+BT/F 12 Tf 20 90 Td[<004100420043>-300<00440045>]TJ 40 0 Td<005000510141>Tj ET BT/G 9 Tf 90 40 Td<8140889F>Tj 0 -14 TD(A)' 1 2(B)"ET
+endstream
+endobj
+5 0 obj
+<</Type/Font/Subtype/Type0/BaseFont/A/Encoding 6 0 R/ToUnicode 7 0 R/DescendantFonts[<</Subtype/CIDFontType2/BaseFont/A/CIDSystemInfo<</Registry(Adobe)/Ordering(Identity)/Supplement 0>>/DW 900/W[1[500 600]5 40 700]/DW2[800 -900]/W2[34 36 -700 300 850 40[-500 200 700]]/CIDToGIDMap/Identity>>]>>
+endobj
+6 0 obj
+<</Type/CMap/Length 154>>
+stream
+/CMapName/T def/WMode 1 def 1 begincodespacerange<0000><FFFF>endcodespacerange 1 begincidrange<0020><00FF>1 endcidrange 1 begincidchar<0141>300 endcidchar
+endstream
+endobj
+7 0 obj
+<</Length 215>>
+stream
+/CMapType 2 def 1 begincodespacerange<0000><FFFF>endcodespacerange 1 beginbfrange<0041><0043><0061>endbfrange 2 beginbfchar<0044><D83DDE00><0045><00660069>endbfchar 1 beginbfrange<0050><0051>[<0070><0071>]endbfrange
+endstream
+endobj
+8 0 obj
+<</Type/Font/Subtype/Type0/BaseFont/B/Encoding/90ms-RKSJ-H/DescendantFonts[<</Subtype/CIDFontType0/BaseFont/B/CIDSystemInfo<</Registry(Adobe)/Ordering(Japan1)/Supplement 2>>/FontDescriptor<</Flags 4/Ascent 880/Descent -120>>>>]>>
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000009 00000 n 
+0000000054 00000 n 
+0000000127 00000 n 
+0000000224 00000 n 
+0000000405 00000 n 
+0000000715 00000 n 
+0000000928 00000 n 
+0000001192 00000 n 
+trailer
+<</Root 1 0 R/Size 9>>
+startxref
+1437
+%%EOF

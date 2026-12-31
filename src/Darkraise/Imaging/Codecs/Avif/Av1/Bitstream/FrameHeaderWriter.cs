@@ -21,6 +21,8 @@ internal sealed record TileLayout(
     int[] MiRowStarts
 )
 {
+    internal int MinColsLog2 { get; init; }
+
     internal int Cols => MiColStarts.Length - 1;
     internal int Rows => MiRowStarts.Length - 1;
     internal int Count => Cols * Rows;
@@ -115,10 +117,14 @@ internal static class FrameHeaderWriter
         }
 
         w.WriteBit(false); // reduced_tx_set
+        return WriteFrameObu(w.ToArray(), tiles, tileSizeBytes);
+    }
 
+    // OBU_FRAME of a frame header and one tile group of every tile.
+    internal static byte[] WriteFrameObu(byte[] header, IReadOnlyList<byte[]> tiles, int tileSizeBytes)
+    {
         // byte_alignment, then the tile group: with more than one tile, tile_start_and_end_present_flag 0 and its
         // byte_alignment, and every tile but the last after its tile_size_minus_1 in TileSizeBytes little-endian bytes.
-        byte[] header = w.ToArray();
         long length = header.Length + (tiles.Count > 1 ? 1 : 0);
         for (int i = 0; i < tiles.Count; i++)
             length += tiles[i].Length + (i < tiles.Count - 1 ? tileSizeBytes : 0);
@@ -142,7 +148,7 @@ internal static class FrameHeaderWriter
     }
 
     // The fewest bytes that hold every tile's size minus 1 but the last's (1 where there is one tile).
-    private static int TileSizeBytes(IReadOnlyList<byte[]> tiles)
+    internal static int TileSizeBytes(IReadOnlyList<byte[]> tiles)
     {
         long largest = 0;
         for (int i = 0; i < tiles.Count - 1; i++)
@@ -154,7 +160,7 @@ internal static class FrameHeaderWriter
     }
 
     // encode_cdef: cdef_damping_minus_3, cdef_bits and each strength (primary * 4 + secondary) for luma and chroma.
-    private static void WriteCdef(BitWriter w, CdefParams cdef, bool chroma)
+    internal static void WriteCdef(BitWriter w, CdefParams cdef, bool chroma)
     {
         w.WriteLiteral(cdef.Damping - 3, 2);
         w.WriteLiteral(cdef.Bits, 2);
@@ -170,7 +176,7 @@ internal static class FrameHeaderWriter
     internal static int MiUnits(int pixels) => 2 * ((pixels + 7) >> 3);
 
     // tile_info's uniform branch: the column and row log2 at their minimums, each tile's start in 4x4 units.
-    internal static TileLayout Tiles(int miCols, int miRows)
+    internal static TileLayout Tiles(int miCols, int miRows, int leastColsLog2 = 0)
     {
         int sbCols = (miCols + 15) >> 4;
         int sbRows = (miRows + 15) >> 4;
@@ -181,7 +187,7 @@ internal static class FrameHeaderWriter
         int maxLog2TileCols = TileLog2(1, Math.Min(sbCols, MaxTileCols));
         int maxLog2TileRows = TileLog2(1, Math.Min(sbRows, MaxTileRows));
         int minLog2Tiles = Math.Max(minLog2TileCols, TileLog2(maxTileAreaSb, sbRows * sbCols));
-        int colsLog2 = minLog2TileCols;
+        int colsLog2 = Math.Clamp(leastColsLog2, minLog2TileCols, Math.Max(minLog2TileCols, maxLog2TileCols));
         int rowsLog2 = Math.Max(minLog2Tiles - colsLog2, 0);
         return new TileLayout(
             colsLog2,
@@ -190,7 +196,10 @@ internal static class FrameHeaderWriter
             maxLog2TileRows,
             Starts(sbCols, colsLog2, miCols),
             Starts(sbRows, rowsLog2, miRows)
-        );
+        )
+        {
+            MinColsLog2 = minLog2TileCols,
+        };
     }
 
     private static int[] Starts(int sbs, int log2, int miEnd)
@@ -203,9 +212,11 @@ internal static class FrameHeaderWriter
         return [.. starts];
     }
 
-    private static void WriteTileInfo(BitWriter w, TileLayout layout, int tileSizeBytes)
+    internal static void WriteTileInfo(BitWriter w, TileLayout layout, int tileSizeBytes)
     {
         w.WriteBit(true); // uniform_tile_spacing_flag
+        for (int i = layout.MinColsLog2; i < layout.ColsLog2; i++)
+            w.WriteBit(true); // increment_tile_cols_log2
         if (layout.ColsLog2 < layout.MaxColsLog2)
             w.WriteBit(false); // increment_tile_cols_log2
         if (layout.RowsLog2 < layout.MaxRowsLog2)

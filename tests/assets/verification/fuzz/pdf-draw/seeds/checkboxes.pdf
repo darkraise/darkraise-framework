@@ -1,0 +1,132 @@
+%PDF-1.7
+% ò¤ô
+1 0 obj <<
+  /Type /Catalog
+  /Pages 2 0 R
+  /AcroForm <<
+    /Fields [4 0 R 5 0 R 6 0 R 7 0 R 8 0 R 9 0 R]
+  >>
+>>
+endobj
+2 0 obj <<
+  /Type /Pages
+  /Count 1
+  /Kids [3 0 R]
+>>
+endobj
+3 0 obj <<
+  /Type /Page
+  /Parent 2 0 R
+  /MediaBox [0 0 200 200]
+  /Annots [4 0 R 5 0 R 6 0 R 7 0 R 8 0 R 9 0 R]
+>>
+endobj
+4 0 obj <<
+  /Type /Annot
+  /Subtype /Widget
+  /FT /Btn
+  /AS /Yes
+  /F 4
+  /MK <<
+    /CA (4)
+  >>
+  /P 3 0 R
+  /Rect [40 50 60 70]
+  /T (B0)
+  /V /Yes
+>>
+endobj
+5 0 obj <<
+  /Type /Annot
+  /Subtype /Widget
+  /FT /Btn
+  /AS /Yes
+  /F 4
+  /MK <<
+    /CA (8)
+  >>
+  /P 3 0 R
+  /Rect [90 50 110 70]
+  /T (B1)
+  /V /Yes
+>>
+endobj
+6 0 obj <<
+  /Type /Annot
+  /Subtype /Widget
+  /FT /Btn
+  /AS /Yes
+  /F 4
+  /MK <<
+    /CA (H)
+  >>
+  /P 3 0 R
+  /Rect [140 50 160 70]
+  /T (B2)
+  /V /Yes
+>>
+endobj
+7 0 obj <<
+  /Type /Annot
+  /Subtype /Widget
+  /FT /Btn
+  /AS /Yes
+  /F 4
+  /MK <<
+    /CA (l)
+  >>
+  /P 3 0 R
+  /Rect [40 130 60 150]
+  /T (B3)
+  /V /Yes
+>>
+endobj
+8 0 obj <<
+  /Type /Annot
+  /Subtype /Widget
+  /FT /Btn
+  /AS /Yes
+  /F 4
+  /MK <<
+    /CA (n)
+  >>
+  /P 3 0 R
+  /Rect [90 130 110 150]
+  /T (B4)
+  /V /Yes
+>>
+endobj
+9 0 obj <<
+  /Type /Annot
+  /Subtype /Widget
+  /FT /Btn
+  /AS /Yes
+  /F 4
+  /MK <<
+    /CA (u)
+  >>
+  /P 3 0 R
+  /Rect [140 130 160 150]
+  /T (B5)
+  /V /Yes
+>>
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000015 00000 n 
+0000000138 00000 n 
+0000000201 00000 n 
+0000000326 00000 n 
+0000000489 00000 n 
+0000000653 00000 n 
+0000000818 00000 n 
+0000000983 00000 n 
+0000001149 00000 n 
+trailer <<
+  /Root 1 0 R
+  /Size 10
+>>
+startxref
+1316
+%%EOF

@@ -81,11 +81,12 @@ internal ref struct CffDictReader(ReadOnlySpan<byte> data, string structure, boo
             {
                 if (nibble == EndOfNumber)
                 {
+                    // Some programs write numbers that are none; other readers take them for 0.
                     return
                         double.TryParse(text[..length], NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
                         && float.IsFinite((float)value)
                         ? value
-                        : throw new MalformedFileException($"The {_structure} holds the number '{text[..length]}'.");
+                        : 0;
                 }
 
                 if (nibble == 13 || length >= MaxDigits)

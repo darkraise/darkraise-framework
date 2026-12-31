@@ -14,6 +14,9 @@ internal sealed class HevcProfileTierLevel
 
     internal int GeneralProfileIdc { get; }
 
+    // Main, Main 10 and Main Still Picture.
+    internal bool IsOfVersion1 => GeneralProfileIdc is >= 1 and <= 3;
+
     internal int GeneralLevelIdc { get; }
 
     internal static HevcProfileTierLevel Read(ref HevcBitReader reader, bool profilePresent, int maxSubLayersMinus1)

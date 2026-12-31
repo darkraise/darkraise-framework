@@ -504,6 +504,9 @@ public sealed class WebImageStore
             && string.Equals(element.GetAttributeValue("type"), "image", StringComparison.OrdinalIgnoreCase)
         );
 
+    // Where an image's bytes are from; null for an inline svg.
+    internal string? LocationOf(ImageItem item) => Find(item) is { Location.Length: > 0 } entry ? entry.Location : null;
+
     private Entry? Find(ImageItem item)
     {
         if (item.Source.Length == 0)
@@ -767,7 +770,8 @@ public sealed class WebImageStore
         }
         entry.Size = header.Size;
         entry.Orientation = info.Orientation;
-        entry.Animated = info.FrameCount > 1 || info.Animation is not null;
+        // The frames of a TIFF, a JBIG2 or an icon are its pages or sizes, which no delay turns.
+        entry.Animated = info.Animation is not null;
         entry.LoopCount = info.Animation?.LoopCount ?? 0;
         long pixels = (long)info.Width * info.Height;
         if (pixels > _options.Limits.MaxImagePixels)
@@ -785,7 +789,7 @@ public sealed class WebImageStore
 
     private void AcceptSvg(Entry entry, SvgDocumentInfo info)
     {
-        if (info.ElementNames.Contains("text"))
+        if (info.ElementNames.Contains("text") && _options.SvgRasterizer?.SupportedElements.Contains("text") != true)
             entry.Rows.Add((PageIssueKind.Html, "SVG text is not shown."));
         if (_options.SvgRasterizer is null)
         {

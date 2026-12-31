@@ -8,6 +8,7 @@ using Darkraise.Imaging.Effects;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Selections.Commands;
+using Darkraise.Imaging.Tests.Scheduling;
 using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;
@@ -398,6 +399,59 @@ public sealed class MoveTests
         Assert.Same(before, doc.CurrentRevision);
         Assert.Equal(new PointI(0, 0), ((RasterLayer)doc.CurrentRevision.FindLayer(new LayerId(1))!).Offset);
         s.Dispose();
+    }
+
+    [Fact]
+    public async Task ACommitCancelledBeforeItsPreviewLands_RestoresTheBaselineAndFreesTheGestureSlot()
+    {
+        await using var engine = NewEngine();
+        var canvas = new SizeI(64, 64);
+        var doc = DocWith(engine, canvas, DocumentSelection.Empty, UniformRaster(1, Red, canvas, engine.Store));
+        var before = doc.CurrentRevision;
+        var descriptor = new MoveDescriptor { Targets = [new LayerId(1)] };
+        using var cancellation = new CancellationTokenSource();
+        var move = doc.BeginMove(descriptor);
+        Task commit;
+        using (new HeldWorkers(engine))
+        {
+            move.Update(InteractiveInput.MoveDelta(new PointI(10, 10)));
+            commit = move.CommitAsync(cancellation.Token);
+            await cancellation.CancelAsync();
+        }
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => commit.WaitAsync(HangGuard.Timeout, Ct));
+
+        Assert.Same(before, doc.CurrentRevision);
+        Assert.Empty(doc.History.Snapshot.Entries);
+        using var next = doc.BeginMove(descriptor);
+        next.Update(InteractiveInput.MoveDelta(new PointI(3, 4)));
+        Assert.True((await next.CommitAsync(Ct)).Succeeded);
+        Assert.Equal(new PointI(3, 4), ((RasterLayer)doc.CurrentRevision.FindLayer(new LayerId(1))!).Offset);
+    }
+
+    [Fact]
+    public async Task ACommitCancelledAfterItsPreviewLanded_AnnouncesTheBaseline()
+    {
+        await using var engine = NewEngine();
+        var canvas = new SizeI(64, 64);
+        var doc = DocWith(engine, canvas, DocumentSelection.Empty, UniformRaster(1, Red, canvas, engine.Store));
+        var before = doc.CurrentRevision;
+        using var landed = new ManualResetEventSlim();
+        DocumentChangedEventArgs? last = null;
+        doc.Changed += (_, e) =>
+        {
+            last = e;
+            landed.Set();
+        };
+        var move = doc.BeginMove(new MoveDescriptor { Targets = [new LayerId(1)] });
+        move.Update(InteractiveInput.MoveDelta(new PointI(10, 10)));
+        Assert.True(landed.Wait(HangGuard.Timeout, Ct));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => move.CommitAsync(new CancellationToken(canceled: true)));
+
+        Assert.Same(before, doc.CurrentRevision);
+        Assert.Same(before, last!.Revision);
+        Assert.Equal(new RectI(0, 0, 64, 64), last.DirtyRegion);
     }
 
     // ── Pool balance: a floating move plus close returns the pool to baseline ─────────────────────

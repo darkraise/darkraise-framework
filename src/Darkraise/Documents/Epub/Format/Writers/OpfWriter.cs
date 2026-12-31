@@ -1,306 +1,263 @@
-﻿using System;
-using System.Linq;
 using System.Xml.Linq;
 
 namespace Darkraise.Documents.Epub.Format.Writers;
 
-internal class OpfWriter
+/// <summary>
+/// Writes a package document. What was read is kept as it was, with what this module does not know, but for what was changed.
+/// </summary>
+internal static class OpfWriter
 {
     public static string Format(OpfDocument opf)
     {
         var root = new XElement(OpfElements.Package);
-        root.Add(new XAttribute("xmlns", Constants.OpfNamespace));
-        root.Add(new XAttribute(XNamespace.Xmlns + "dc", Constants.OpfMetadataNamespace));
+        if (opf.Dom is { } before)
+        {
+            root.Add(before.Attributes());
+        }
+        else
+        {
+            root.Add(new XAttribute("xmlns", Constants.OpfNamespace));
+            root.Add(new XAttribute(XNamespace.Xmlns + "dc", Constants.OpfMetadataNamespace));
+        }
 
         // This attribute is required, but some books don't have it. So we leave it as it is.
-        if (!string.IsNullOrWhiteSpace(opf.UniqueIdentifier))
+        Set(root, OpfDocument.Attributes.UniqueIdentifier, opf.UniqueIdentifier);
+        if (opf.Dom is null)
         {
-            root.Add(new XAttribute(OpfDocument.Attributes.UniqueIdentifier, opf.UniqueIdentifier));
+            string version = opf.EpubVersion switch
+            {
+                EpubVersion.Epub2 => "2.0",
+                EpubVersion.Epub3 => "3.0",
+                _ => throw new EpubWriteException($"Unknown version: {opf.EpubVersion}"),
+            };
+            root.Add(new XAttribute(OpfDocument.Attributes.Version, version));
         }
 
-        string versionString = opf.EpubVersion switch
+        root.Add(WriteMetadata(opf));
+        root.Add(
+            Rewrite(
+                opf.Dom?.Element(OpfElements.Manifest),
+                OpfElements.Manifest,
+                OpfElements.Item,
+                opf.Manifest.Items.Select(WriteItem)
+            )
+        );
+        XElement spine = Rewrite(
+            opf.Dom?.Element(OpfElements.Spine),
+            OpfElements.Spine,
+            OpfElements.ItemRef,
+            opf.Spine.ItemRefs.Select(WriteItemRef)
+        );
+        Set(spine, OpfSpine.Attributes.Toc, opf.Spine.Toc);
+        Set(spine, OpfSpine.Attributes.PageProgressionDirection, opf.Spine.PageProgressionDirection);
+        root.Add(spine);
+        // One without references is not allowed.
+        if (opf.Guide is { References.Count: > 0 } guide)
         {
-            EpubVersion.Epub2 => "2.0",
-            EpubVersion.Epub3 => "3.0",
-            _ => throw new EpubWriteException($"Unknown version: {opf.EpubVersion}"),
-        };
-        root.Add(new XAttribute(OpfDocument.Attributes.Version, versionString));
-
-        root.Add(WriteMetadata(opf.Metadata, opf.EpubVersion));
-        root.Add(WriteManifest(opf.Manifest));
-        root.Add(WriteSpine(opf.Spine));
-
-        if (opf.Guide != null)
-        {
-            root.Add(WriteGuide(opf.Guide));
+            root.Add(
+                Rewrite(
+                    opf.Dom?.Element(OpfElements.Guide),
+                    OpfElements.Guide,
+                    OpfElements.Reference,
+                    guide.References.Select(WriteReference)
+                )
+            );
         }
 
-        var xml = Constants.XmlDeclaration + "\n" + root;
-        return xml;
+        XName[] known = [OpfElements.Metadata, OpfElements.Manifest, OpfElements.Spine, OpfElements.Guide];
+        root.Add(opf.Dom?.Elements().Where(element => !known.Contains(element.Name)));
+        return Constants.XmlDeclaration + "\n" + root;
     }
 
-    private static XElement WriteMetadata(OpfMetadata metadata, EpubVersion version)
+    private static XElement WriteMetadata(OpfDocument opf)
     {
-        var root = new XElement(OpfElements.Metadata);
-
-        foreach (var contributor in metadata.Contributors)
+        OpfMetadata metadata = opf.Metadata;
+        bool isOld = opf.EpubVersion == EpubVersion.Epub2;
+        XElement? before = opf.Dom?.Element(OpfElements.Metadata);
+        var written = new List<(XElement? Before, XElement Element)>();
+        AddTexts(OpfElements.Title, metadata.Titles);
+        AddPeople(OpfElements.Creator, metadata.Creators);
+        AddPeople(OpfElements.Contributor, metadata.Contributors);
+        AddTexts(OpfElements.Language, metadata.Languages);
+        foreach (OpfMetadataIdentifier identifier in metadata.Identifiers)
         {
-            var element = new XElement(OpfElements.Contributor, contributor.Text);
-            if (!string.IsNullOrWhiteSpace(contributor.AlternateScript))
-            {
-                element.Add(new XAttribute(OpfMetadataCreator.Attributes.AlternateScript, contributor.AlternateScript));
-            }
-            if (!string.IsNullOrWhiteSpace(contributor.FileAs))
-            {
-                element.Add(new XAttribute(OpfMetadataCreator.Attributes.FileAs, contributor.FileAs));
-            }
-            if (!string.IsNullOrWhiteSpace(contributor.Role))
-            {
-                element.Add(new XAttribute(OpfMetadataCreator.Attributes.Role, contributor.Role));
-            }
-            root.Add(element);
-        }
-        foreach (var description in metadata.Descriptions)
-        {
-            root.Add(new XElement(OpfElements.Description, description));
-        }
-        foreach (var lang in metadata.Languages)
-        {
-            root.Add(new XElement(OpfElements.Language, lang));
-        }
-        foreach (var title in metadata.Titles)
-        {
-            root.Add(new XElement(OpfElements.Title, title));
-        }
-        foreach (var creator in metadata.Creators)
-        {
-            var element = new XElement(OpfElements.Creator, creator.Text);
-            if (!string.IsNullOrWhiteSpace(creator.AlternateScript))
-            {
-                element.Add(new XAttribute(OpfMetadataCreator.Attributes.AlternateScript, creator.AlternateScript));
-            }
-            if (!string.IsNullOrWhiteSpace(creator.FileAs))
-            {
-                element.Add(new XAttribute(OpfMetadataCreator.Attributes.FileAs, creator.FileAs));
-            }
-            if (!string.IsNullOrWhiteSpace(creator.Role))
-            {
-                element.Add(new XAttribute(OpfMetadataCreator.Attributes.Role, creator.Role));
-            }
-            root.Add(element);
-        }
-        foreach (var publisher in metadata.Publishers)
-        {
-            root.Add(new XElement(OpfElements.Publisher, publisher));
-        }
-        foreach (var subject in metadata.Subjects)
-        {
-            root.Add(new XElement(OpfElements.Subject, subject));
-        }
-        foreach (var meta in metadata.Metas)
-        {
-            var element = new XElement(OpfElements.Meta);
-
-            switch (version)
-            {
-                case EpubVersion.Epub2:
-                    if (meta.Text is not null)
-                    {
-                        element.Add(new XAttribute(OpfMetadataMeta.Attributes.Content, meta.Text));
-                    }
-                    break;
-                case EpubVersion.Epub3:
-                    if (!string.IsNullOrEmpty(meta.Name) && string.IsNullOrEmpty(meta.Property))
-                    {
-                        if (meta.Text is not null)
-                        {
-                            element.Add(new XAttribute(OpfMetadataMeta.Attributes.Content, meta.Text));
-                        }
-                    }
-                    else
-                    {
-                        element.Add(meta.Text);
-                    }
-                    break;
-                default:
-                    throw new NotImplementedException($"Epub version not support: {version} ({nameof(OpfWriter)})");
-            }
-
-            if (!string.IsNullOrWhiteSpace(meta.Id))
-            {
-                element.Add(new XAttribute(OpfMetadataMeta.Attributes.Id, meta.Id));
-            }
-            if (!string.IsNullOrWhiteSpace(meta.Name))
-            {
-                element.Add(new XAttribute(OpfMetadataMeta.Attributes.Name, meta.Name));
-            }
-            if (!string.IsNullOrWhiteSpace(meta.Property))
-            {
-                element.Add(new XAttribute(OpfMetadataMeta.Attributes.Property, meta.Property));
-            }
-            if (!string.IsNullOrWhiteSpace(meta.Refines))
-            {
-                element.Add(new XAttribute(OpfMetadataMeta.Attributes.Refines, meta.Refines));
-            }
-            if (!string.IsNullOrWhiteSpace(meta.Scheme))
-            {
-                element.Add(new XAttribute(OpfMetadataMeta.Attributes.Scheme, meta.Scheme));
-            }
-            root.Add(element);
-        }
-        foreach (var coverage in metadata.Coverages)
-        {
-            root.Add(new XElement(OpfElements.Coverages, coverage));
-        }
-        foreach (var date in metadata.Dates)
-        {
-            var element = new XElement(OpfElements.Date, date.Text);
-            if (!string.IsNullOrWhiteSpace(date.Event))
-            {
-                element.Add(new XAttribute(OpfMetadataDate.Attributes.Event, date.Event));
-            }
-            root.Add(element);
-        }
-        foreach (var format in metadata.Formats)
-        {
-            root.Add(new XElement(OpfElements.Format, format));
-        }
-        foreach (var identifier in metadata.Identifiers)
-        {
-            var element = new XElement(OpfElements.Identifier, identifier.Text);
-            if (!string.IsNullOrWhiteSpace(identifier.Id))
-            {
-                element.Add(new XAttribute(OpfMetadataIdentifier.Attributes.Id, identifier.Id));
-            }
-            if (!string.IsNullOrWhiteSpace(identifier.Scheme))
-            {
-                element.Add(new XAttribute(OpfMetadataIdentifier.Attributes.Scheme, identifier.Scheme));
-            }
-            root.Add(element);
-        }
-        foreach (var relation in metadata.Relations)
-        {
-            root.Add(new XElement(OpfElements.Relation, relation));
-        }
-        foreach (var right in metadata.Rights)
-        {
-            root.Add(new XElement(OpfElements.Rights, right));
-        }
-        foreach (var source in metadata.Sources)
-        {
-            root.Add(new XElement(OpfElements.Source, source));
-        }
-        foreach (var type in metadata.Types)
-        {
-            root.Add(new XElement(OpfElements.Type, type));
+            XElement element = Start(identifier.Dom, OpfElements.Identifier, identifier.Text);
+            Set(element, OpfMetadataIdentifier.Attributes.Id, identifier.Id);
+            // EPUB 3 has no place for it but in the identifier itself.
+            if (isOld && identifier.Dom is null)
+                Set(element, OpfMetadataIdentifier.Attributes.OpfScheme, identifier.Scheme);
+            written.Add((identifier.Dom, element));
         }
 
+        AddTexts(OpfElements.Description, metadata.Descriptions);
+        AddTexts(OpfElements.Publisher, metadata.Publishers);
+        AddTexts(OpfElements.Subject, metadata.Subjects);
+        AddTexts(OpfElements.Coverages, metadata.Coverages);
+        foreach (OpfMetadataDate date in metadata.Dates)
+        {
+            XElement element = Start(date.Dom, OpfElements.Date, date.Text);
+            Set(element, OpfMetadataDate.Attributes.Event, date.Event);
+            written.Add((date.Dom, element));
+        }
+
+        AddTexts(OpfElements.Format, metadata.Formats);
+        AddTexts(OpfElements.Relation, metadata.Relations);
+        AddTexts(OpfElements.Rights, metadata.Rights);
+        AddTexts(OpfElements.Source, metadata.Sources);
+        AddTexts(OpfElements.Type, metadata.Types);
+        foreach (OpfMetadataMeta meta in metadata.Metas)
+        {
+            bool hasContent = isOld || (!string.IsNullOrEmpty(meta.Name) && string.IsNullOrEmpty(meta.Property));
+            XElement element = Start(meta.Dom, OpfElements.Meta, hasContent ? null : meta.Text);
+            if (hasContent)
+                Set(element, OpfMetadataMeta.Attributes.Content, meta.Text ?? (meta.Name is null ? null : ""));
+            Set(element, OpfMetadataMeta.Attributes.Id, meta.Id);
+            Set(element, OpfMetadataMeta.Attributes.Name, meta.Name);
+            Set(element, OpfMetadataMeta.Attributes.Property, meta.Property);
+            Set(element, OpfMetadataMeta.Attributes.Refines, meta.Refines);
+            Set(element, OpfMetadataMeta.Attributes.Scheme, meta.Scheme);
+            written.Add((meta.Dom, element));
+        }
+
+        XName[] known =
+        [
+            OpfElements.Title,
+            OpfElements.Creator,
+            OpfElements.Contributor,
+            OpfElements.Language,
+            OpfElements.Identifier,
+            OpfElements.Description,
+            OpfElements.Publisher,
+            OpfElements.Subject,
+            OpfElements.Coverages,
+            OpfElements.Date,
+            OpfElements.Format,
+            OpfElements.Relation,
+            OpfElements.Rights,
+            OpfElements.Source,
+            OpfElements.Type,
+            OpfElements.Meta,
+        ];
+        var root = new XElement(OpfElements.Metadata, before?.Attributes());
+        foreach (XElement old in before?.Elements() ?? [])
+        {
+            if (!known.Contains(old.Name))
+                root.Add(old);
+            else if (written.Find(one => one.Before == old).Element is { } kept)
+                root.Add(kept);
+        }
+
+        root.Add(written.Where(one => one.Before is null).Select(one => one.Element));
+        DropLostRefinements(root, opf);
         return root;
+
+        void AddPeople(XName name, IEnumerable<OpfMetadataCreator> people)
+        {
+            foreach (OpfMetadataCreator person in people)
+            {
+                XElement element = Start(person.Dom, name, person.Text);
+                if (isOld)
+                {
+                    Set(element, OpfMetadataCreator.Attributes.AlternateScript, person.AlternateScript);
+                    Set(element, OpfMetadataCreator.Attributes.FileAs, person.FileAs);
+                    Set(element, OpfMetadataCreator.Attributes.Role, person.Role);
+                }
+
+                written.Add((person.Dom, element));
+            }
+        }
+
+        // Only the words are in the model, so that an element goes with the first equal ones.
+        void AddTexts(XName name, IEnumerable<string> texts)
+        {
+            List<XElement> olds = [.. before?.Elements(name) ?? []];
+            foreach (string text in texts)
+            {
+                XElement? old = olds.Find(element => element.Value == text);
+                if (old is not null)
+                    olds.Remove(old);
+                written.Add((old, Start(old, name, text)));
+            }
+        }
     }
 
-    private static XElement WriteManifest(OpfManifest manifest)
+    // What told more about an element that is gone.
+    private static void DropLostRefinements(XElement metadata, OpfDocument opf)
     {
-        var root = new XElement(OpfElements.Manifest);
-
-        foreach (var item in manifest.Items)
+        if (opf.Dom is null)
+            return;
+        HashSet<string> before = GetIds(opf.Dom);
+        HashSet<string> now = GetIds(metadata);
+        now.UnionWith(opf.Manifest.Items.Select(item => item.Id).OfType<string>());
+        now.UnionWith(opf.Spine.ItemRefs.Select(item => item.Id).OfType<string>());
+        foreach (XElement meta in metadata.Elements(OpfElements.Meta).ToArray())
         {
-            var element = new XElement(OpfElements.Item);
-
-            if (item.Fallback != null)
-            {
-                element.Add(new XAttribute(OpfManifestItem.Attributes.Fallback, item.Fallback));
-            }
-            if (item.FallbackStyle != null)
-            {
-                element.Add(new XAttribute(OpfManifestItem.Attributes.FallbackStyle, item.FallbackStyle));
-            }
-            if (item.Href != null)
-            {
-                element.Add(new XAttribute(OpfManifestItem.Attributes.Href, item.Href));
-            }
-            if (item.Id != null)
-            {
-                element.Add(new XAttribute(OpfManifestItem.Attributes.Id, item.Id));
-            }
-            if (item.MediaType != null)
-            {
-                element.Add(new XAttribute(OpfManifestItem.Attributes.MediaType, item.MediaType));
-            }
-            if (item.Properties.Count > 0)
-            {
-                element.Add(new XAttribute(OpfManifestItem.Attributes.Properties, string.Join(" ", item.Properties)));
-            }
-            if (item.RequiredModules != null)
-            {
-                element.Add(new XAttribute(OpfManifestItem.Attributes.RequiredModules, item.RequiredModules));
-            }
-            if (item.RequiredNamespace != null)
-            {
-                element.Add(new XAttribute(OpfManifestItem.Attributes.RequiredNamespace, item.RequiredNamespace));
-            }
-
-            root.Add(element);
+            if (((string?)meta.Attribute("refines"))?.Trim() is ['#', .. var id] && before.Contains(id) && !now.Contains(id))
+                meta.Remove();
         }
 
-        return root;
+        // Identifiers elsewhere, as of a collection, are not changed here.
+        static HashSet<string> GetIds(XElement root) =>
+            [
+                .. root.DescendantsAndSelf()
+                    .Where(element => element.Name.Namespace != Constants.OpfNamespace || element.Name.LocalName != "collection")
+                    .Select(element => ((string?)element.Attribute("id"))?.Trim())
+                    .OfType<string>(),
+            ];
     }
 
-    private static XElement WriteSpine(OpfSpine spine)
+    private static XElement Rewrite(XElement? before, XName name, XName child, IEnumerable<XElement> children) =>
+        new(name, before?.Attributes(), children, before?.Elements().Where(element => element.Name != child));
+
+    private static XElement WriteItem(OpfManifestItem item)
     {
-        var root = new XElement(OpfElements.Spine);
-
-        if (spine.Toc != null)
-        {
-            root.Add(new XAttribute(OpfSpine.Attributes.Toc, spine.Toc));
-        }
-
-        foreach (var itemref in spine.ItemRefs)
-        {
-            var element = new XElement(OpfElements.ItemRef);
-            if (itemref.Id != null)
-            {
-                element.Add(new XAttribute(OpfSpineItemRef.Attributes.Id, itemref.Id));
-            }
-            if (itemref.IdRef != null)
-            {
-                element.Add(new XAttribute(OpfSpineItemRef.Attributes.IdRef, itemref.IdRef));
-            }
-            if (itemref.Properties.Count > 0)
-            {
-                element.Add(new XAttribute(OpfSpineItemRef.Attributes.Properties, string.Join(" ", itemref.Properties)));
-            }
-            if (!itemref.Linear) // Defualt is true
-            {
-                element.Add(new XAttribute(OpfSpineItemRef.Attributes.Linear, "no"));
-            }
-            root.Add(element);
-        }
-
-        return root;
+        XElement element = Start(item.Dom, OpfElements.Item, null);
+        Set(element, OpfManifestItem.Attributes.Id, item.Id);
+        Set(element, OpfManifestItem.Attributes.Href, item.Href);
+        Set(element, OpfManifestItem.Attributes.MediaType, item.MediaType);
+        Set(element, OpfManifestItem.Attributes.Properties, string.Join(" ", item.Properties));
+        Set(element, OpfManifestItem.Attributes.MediaOverlay, item.MediaOverlay);
+        Set(element, OpfManifestItem.Attributes.Fallback, item.Fallback);
+        Set(element, OpfManifestItem.Attributes.FallbackStyle, item.FallbackStyle);
+        Set(element, OpfManifestItem.Attributes.RequiredModules, item.RequiredModules);
+        Set(element, OpfManifestItem.Attributes.RequiredNamespace, item.RequiredNamespace);
+        return element;
     }
 
-    private static XElement WriteGuide(OpfGuide guide)
+    private static XElement WriteItemRef(OpfSpineItemRef item)
     {
-        var root = new XElement(OpfElements.Guide);
-
-        foreach (var reference in guide.References)
-        {
-            var element = new XElement(OpfElements.Reference);
-            if (!string.IsNullOrWhiteSpace(reference.Href))
-            {
-                element.Add(new XAttribute(OpfGuideReference.Attributes.Href, reference.Href));
-            }
-            if (!string.IsNullOrWhiteSpace(reference.Title))
-            {
-                element.Add(new XAttribute(OpfGuideReference.Attributes.Title, reference.Title));
-            }
-            if (!string.IsNullOrWhiteSpace(reference.Type))
-            {
-                element.Add(new XAttribute(OpfGuideReference.Attributes.Type, reference.Type));
-            }
-            root.Add(element);
-        }
-
-        return root;
+        XElement element = Start(item.Dom, OpfElements.ItemRef, null);
+        Set(element, OpfSpineItemRef.Attributes.Id, item.Id);
+        Set(element, OpfSpineItemRef.Attributes.IdRef, item.IdRef);
+        Set(element, OpfSpineItemRef.Attributes.Properties, string.Join(" ", item.Properties));
+        if (!item.Linear || (string?)element.Attribute(OpfSpineItemRef.Attributes.Linear) == "no")
+            Set(element, OpfSpineItemRef.Attributes.Linear, item.Linear ? null : "no");
+        return element;
     }
+
+    private static XElement WriteReference(OpfGuideReference reference)
+    {
+        XElement element = Start(reference.Dom, OpfElements.Reference, null);
+        Set(element, OpfGuideReference.Attributes.Type, reference.Type);
+        Set(element, OpfGuideReference.Attributes.Title, reference.Title);
+        Set(element, OpfGuideReference.Attributes.Href, reference.Href);
+        return element;
+    }
+
+    private static XElement Start(XElement? before, XName name, string? text)
+    {
+        if (before is null)
+            return new XElement(name, text);
+        var element = new XElement(before);
+        if (text is not null && element.Value != text)
+            element.Value = text;
+        return element;
+    }
+
+    // Only the content of a meta element may be empty.
+    private static void Set(XElement element, XName name, string? value) =>
+        element.SetAttributeValue(
+            name,
+            string.IsNullOrWhiteSpace(value) && name != OpfMetadataMeta.Attributes.Content ? null : value
+        );
 }

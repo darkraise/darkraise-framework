@@ -69,12 +69,7 @@ class SliceTests(unittest.TestCase):
              "fast8:absoluteWhitePoint": {"u8": 4}},
             document["tolerances"],
         )
-        # The eight 16-bit matrix cases of ruling 19-2, each with the one reason.
-        self.assertEqual(
-            sorted(f"compact-srgb-v4-to-builtin-adobe-rgb-{intent}-{bpc}" for intent in INTENTS for bpc in ("bpc0", "bpc1")),
-            sorted(entry["id"] for entry in document["excluded"]),
-        )
-        self.assertEqual(1, len({entry["reason"] for entry in document["excluded"]}))
+        self.assertEqual([], document["excluded"])
 
         expected_ids = [f"slice-cmyk-lut16-{intent}-{bpc}" for intent in INTENTS for bpc in ("bpc0", "bpc1")]
         expected_ids += [f"slice-cmyk-lut16-{intent}-bpc1-fast8" for intent in INTENTS]

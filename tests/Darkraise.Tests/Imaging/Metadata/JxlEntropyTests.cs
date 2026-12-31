@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
+using Darkraise.Imaging.Codecs.JpegXl.Encoding.Bitstream;
 using Darkraise.Imaging.Metadata;
 using Xunit;
 
@@ -45,7 +46,7 @@ public sealed class JxlEntropyTests
     [InlineData(32_769, false)]
     public void Prefix_codes_are_charged_before_they_are_read(int symbols, bool accepted)
     {
-        var writer = new Darkraise.Imaging.Metadata.Jxl.JxlBitWriter();
+        var writer = new JxlBitWriter();
         writer.WriteBool(false);
         writer.WriteBool(true);
         writer.WriteBits(15, 4);
@@ -54,10 +55,11 @@ public sealed class JxlEntropyTests
         writer.WriteBool(true);
         writer.WriteBits((uint)bits, 4);
         writer.WriteBits((uint)(value - (1 << bits)), bits);
+        writer.ZeroPadToByte();
         long charged = 0;
 
         var error = Record.Exception(() =>
-            JxlEntropyCode.Read(new JxlBitReader(writer.ToArray()), 1, long.MaxValue, charge: bytes => charged += bytes)
+            JxlEntropyCode.Read(new JxlBitReader(writer.Written.ToArray()), 1, long.MaxValue, charge: bytes => charged += bytes)
         );
 
         Assert.IsAssignableFrom<MalformedFileException>(error);

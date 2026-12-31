@@ -19,7 +19,17 @@ internal static class PsdChannelData
     private const int ZipPredictedCompression = 3;
     private const byte PresetDictionaryFlag = 0x20;
 
-    internal static void Decode(ReadOnlySpan<byte> channel, int width, int height, int depth, Span<byte> destination)
+    private const int InflateBlockBytes = 1 << 20;
+    private const int RowsPerCheck = 64;
+
+    internal static void Decode(
+        ReadOnlySpan<byte> channel,
+        int width,
+        int height,
+        int depth,
+        Span<byte> destination,
+        CancellationToken ct = default
+    )
     {
         if (channel.Length < 2)
         {
@@ -43,14 +53,14 @@ internal static class PsdChannelData
                 payload[..destination.Length].CopyTo(destination);
                 return;
             case RleCompression:
-                DecodeRle(payload, height, rowBytes, destination);
+                DecodeRle(payload, height, rowBytes, destination, ct);
                 return;
             case ZipCompression:
             case ZipPredictedCompression:
-                Inflate(payload, destination);
+                Inflate(payload, destination, ct);
                 if (compression == ZipPredictedCompression)
                 {
-                    Unpredict(destination, width, height, sampleBytes);
+                    Unpredict(destination, width, height, sampleBytes, ct);
                 }
                 return;
             default:
@@ -63,7 +73,13 @@ internal static class PsdChannelData
     // Each row is length-prefixed in a table at the head of the channel, so a row is only ever expanded
     // from the bytes its own entry claims — a count that lies short fails inside PsdRle rather than
     // quietly borrowing the next row's bytes.
-    private static void DecodeRle(ReadOnlySpan<byte> payload, int height, int rowBytes, Span<byte> destination)
+    private static void DecodeRle(
+        ReadOnlySpan<byte> payload,
+        int height,
+        int rowBytes,
+        Span<byte> destination,
+        CancellationToken ct
+    )
     {
         int table = height * 2;
         if (payload.Length < table)
@@ -74,6 +90,7 @@ internal static class PsdChannelData
         int cursor = table;
         for (int row = 0; row < height; row++)
         {
+            ct.ThrowIfCancellationRequested();
             int count = (payload[row * 2] << 8) | payload[(row * 2) + 1];
             if (cursor + count > payload.Length)
             {
@@ -87,7 +104,7 @@ internal static class PsdChannelData
     // PSD's ZIP methods carry a zlib stream, not a bare deflate one. The plane's exact size is known from
     // the layer's own bounds, so the stream is read into that buffer and anything shorter is malformed —
     // there is no growth path a decompression bomb could exploit (NFR-10).
-    private static void Inflate(ReadOnlySpan<byte> payload, Span<byte> destination)
+    private static void Inflate(ReadOnlySpan<byte> payload, Span<byte> destination, CancellationToken ct)
     {
         // A zlib header with FDICT set asks for a preset dictionary, which zlib reports as an error ZLibStream
         // throws as neither InvalidDataException nor end of data.
@@ -103,7 +120,8 @@ internal static class PsdChannelData
             int filled = 0;
             while (filled < destination.Length)
             {
-                int read = zlib.Read(destination[filled..]);
+                ct.ThrowIfCancellationRequested();
+                int read = zlib.Read(destination.Slice(filled, Math.Min(InflateBlockBytes, destination.Length - filled)));
                 if (read == 0)
                 {
                     throw new MalformedFileException(
@@ -126,11 +144,13 @@ internal static class PsdChannelData
     // Method 3 stores each sample as its difference from the one to its left, restarting every row. The
     // 16-bit form differences whole big-endian samples rather than bytes, so undoing it per byte would
     // produce a plausible-looking wrong plane instead of a failure.
-    private static void Unpredict(Span<byte> plane, int width, int height, int sampleBytes)
+    private static void Unpredict(Span<byte> plane, int width, int height, int sampleBytes, CancellationToken ct)
     {
         int rowBytes = width * sampleBytes;
         for (int row = 0; row < height; row++)
         {
+            if (row % RowsPerCheck == 0)
+                ct.ThrowIfCancellationRequested();
             var line = plane.Slice(row * rowBytes, rowBytes);
             if (sampleBytes == 1)
             {

@@ -57,6 +57,11 @@ public sealed class CssMedia
     /// <summary>Gets the preferred colour scheme. Defaults to <see cref="CssColorScheme.Light"/>.</summary>
     public CssColorScheme ColorScheme { get; init; }
 
+    /// <summary>
+    /// Gets whether the document is laid out on pages: <c>@media print</c> and <c>@page</c> apply, and rules for screens do not.
+    /// </summary>
+    public bool IsPrint { get; init; }
+
     /// <summary>Gets whether the user asks for reduced motion (<c>prefers-reduced-motion: reduce</c>).</summary>
     public bool PrefersReducedMotion { get; init; }
 

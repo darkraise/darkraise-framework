@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Codecs.Heic.Hevc.Bitstream;
+using Darkraise.Imaging.Codecs.Heic.Hevc.Inter;
 using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs.Heic.Hevc;
@@ -8,6 +9,10 @@ namespace Darkraise.Imaging.Codecs.Heic.Hevc;
 internal sealed class HevcPicture
 {
     internal HevcPicture(HevcSps sps)
+        : this(sps, AllocationHook.Allocate<ushort>((long)sps.Width * sps.Height), AllocateChroma(sps), AllocateChroma(sps)) { }
+
+    // A picture in planes made elsewhere, which may be longer.
+    internal HevcPicture(HevcSps sps, ushort[] y, ushort[]? cb, ushort[]? cr)
     {
         Sps = sps;
         Width = sps.Width;
@@ -21,13 +26,19 @@ internal sealed class HevcPicture
         CropBottom = sps.CropBottom;
         ChromaWidth = sps.ChromaFormatIdc == 0 ? 0 : Width / sps.SubWidthC;
         ChromaHeight = sps.ChromaFormatIdc == 0 ? 0 : Height / sps.SubHeightC;
-        Y = AllocationHook.Allocate<ushort>((long)Width * Height);
-        if (ChromaFormatIdc != 0)
-        {
-            Cb = AllocationHook.Allocate<ushort>((long)ChromaWidth * ChromaHeight);
-            Cr = AllocationHook.Allocate<ushort>((long)ChromaWidth * ChromaHeight);
-        }
+        (Y, Cb, Cr) = (y, cb, cr);
     }
+
+    private static ushort[]? AllocateChroma(HevcSps sps) =>
+        sps.ChromaFormatIdc == 0
+            ? null
+            : AllocationHook.Allocate<ushort>((long)(sps.Width / sps.SubWidthC) * (sps.Height / sps.SubHeightC));
+
+    // What P and B slices keep of the picture's motion and read of their references'; null in an image, which has none.
+    internal HevcMotionField? Motion { get; init; }
+
+    // PicOrderCntVal.
+    internal int Order { get; init; }
 
     // The SPS the picture was decoded under: its VUI describes the picture's colour.
     internal HevcSps Sps { get; }

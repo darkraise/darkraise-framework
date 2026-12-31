@@ -14,6 +14,9 @@ yourself before you work on its module from another folder.
 - `src/Darkraise/Git/CLAUDE.md` - before you work on the Git engine or write a host of it
 - `src/Darkraise/Jobs/CLAUDE.md` - before you work on background jobs, a job store, or code that enqueues
 - `src/Darkraise/Text/CLAUDE.md` - before you work on INI, HTML, fonts, Unicode or shaping
+- `src/Darkraise/Documents/CLAUDE.md` - before you work on books, documents, archives or text recognition
+- `src/Darkraise/Media/CLAUDE.md` - before you work on media files, video, audio or transcoding
+- `src/Darkraise/Pdf/CLAUDE.md` - before you work on PDF files or the vector canvas
 - `src/Darkraise.Win32UI/CLAUDE.md` - before you change a control, the theme, rendering or Automation: contracts, architecture
 - `src/Darkraise.WpfEx/CLAUDE.md` - before you change WPF code: conventions, architecture, samples
 - `src/Darkraise.Testing/CLAUDE.md` - before you change the test framework, its generator or its platform adapter

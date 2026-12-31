@@ -20,25 +20,26 @@ internal static class Av1Levels
 
     private static readonly LevelSpec[] s_levels =
     [
-        new(0, 147456, 2048, 1152, 4423680L, 5529600L, 150),
-        new(1, 278784, 2816, 1584, 8363520L, 10454400L, 150),
-        new(4, 665856, 4352, 2448, 19975680L, 24969600L, 150),
-        new(5, 1065024, 5504, 3096, 31950720L, 39938400L, 150),
-        new(8, 2359296, 6144, 3456, 70778880L, 77856768L, 300),
-        new(9, 2359296, 6144, 3456, 141557760L, 155713536L, 300),
-        new(12, 8912896, 8192, 4352, 267386880L, 273715200L, 300),
-        new(13, 8912896, 8192, 4352, 534773760L, 547430400L, 300),
-        new(14, 8912896, 8192, 4352, 1069547520L, 1094860800L, 300),
-        new(15, 8912896, 8192, 4352, 1069547520L, 1176502272L, 300),
-        new(16, 35651584, 16384, 8704, 1069547520L, 1176502272L, 300),
-        new(17, 35651584, 16384, 8704, 2139095040L, 2189721600L, 300),
-        new(18, 35651584, 16384, 8704, 4278190080L, 4379443200L, 300),
-        new(19, 35651584, 16384, 8704, 4278190080L, 4706009088L, 300),
+        new(0, 147456, 2048, 1152, 4423680L, 5529600L, 150, 1.5),
+        new(1, 278784, 2816, 1584, 8363520L, 10454400L, 150, 3),
+        new(4, 665856, 4352, 2448, 19975680L, 24969600L, 150, 6),
+        new(5, 1065024, 5504, 3096, 31950720L, 39938400L, 150, 10),
+        new(8, 2359296, 6144, 3456, 70778880L, 77856768L, 300, 12),
+        new(9, 2359296, 6144, 3456, 141557760L, 155713536L, 300, 20),
+        new(12, 8912896, 8192, 4352, 267386880L, 273715200L, 300, 30),
+        new(13, 8912896, 8192, 4352, 534773760L, 547430400L, 300, 40),
+        new(14, 8912896, 8192, 4352, 1069547520L, 1094860800L, 300, 60),
+        new(15, 8912896, 8192, 4352, 1069547520L, 1176502272L, 300, 60),
+        new(16, 35651584, 16384, 8704, 1069547520L, 1176502272L, 300, 60),
+        new(17, 35651584, 16384, 8704, 2139095040L, 2189721600L, 300, 100),
+        new(18, 35651584, 16384, 8704, 4278190080L, 4379443200L, 300, 160),
+        new(19, 35651584, 16384, 8704, 4278190080L, 4706009088L, 300, 160),
     ];
 
     // A single frame has no rate; a sequence of shown key frames decodes and displays frameRate frames a second, each
     // with one frame header.
-    internal static int Select(SizeI size, int frames, double frameRate)
+    // bitRate, where it is known, is held to the Main tier's MainMbps.
+    internal static int Select(SizeI size, int frames, double frameRate, double bitRate = 0)
     {
         if (size.Width < 1 || size.Height < 1)
             throw new ArgumentOutOfRangeException(nameof(size));
@@ -51,6 +52,8 @@ internal static class Av1Levels
         foreach (LevelSpec level in s_levels)
         {
             if (pictureSize > level.MaxPictureSize || size.Width > level.MaxHSize || size.Height > level.MaxVSize)
+                continue;
+            if (bitRate > level.MaxMegabits * 1_000_000)
                 continue;
             if (
                 frames > 1
@@ -70,7 +73,8 @@ internal static class Av1Levels
         int MaxVSize,
         long MaxDisplayRate,
         long MaxDecodeRate,
-        int MaxHeaderRate
+        int MaxHeaderRate,
+        double MaxMegabits
     );
 }
 

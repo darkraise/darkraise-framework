@@ -68,7 +68,12 @@ public sealed class EpubPackageEditor
             {
                 using var destination = new FileStream(stagePath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
                 created = true;
-                using var output = new ZipArchive(destination, ZipArchiveMode.Create, leaveOpen: false, EpubConstants.DefaultEncoding);
+                using var output = new ZipArchive(
+                    destination,
+                    ZipArchiveMode.Create,
+                    leaveOpen: false,
+                    EpubConstants.DefaultEncoding
+                );
                 cancellationToken.ThrowIfCancellationRequested();
                 var wrapper = InspectWrapper(archive);
                 if (wrapper != null)

@@ -10,13 +10,10 @@ using Darkraise.Imaging.Primitives;
 namespace Darkraise.Win32UI.Imaging;
 
 // Decodes JPEG/PNG/TIFF/BMP/GIF through WIC (doc 10 §WIC codec layer): decoder -> frame 0 ->
-// IWICFormatConverter to canonical 32bpp BGRA (or 64bpp RGBA for >8bpc sources) -> 256-row band
-// CopyPixels into a pooled buffer -> IPixelSink in source order. The sink checks DocumentLimits in Begin
-// (NFR-10) before any pixel allocation and bakes the EXIF orientation it is handed (values 2-8), so
-// DecodedImage.ExifOrientation reports the original tag that was baked (bake-and-report, doc 10 §Metadata).
-// The returned TileDeltaSet carries the sink's fresh tile references; the caller owns it and must never
-// discard it. WIC HRESULT failures on corrupt input are translated to MalformedFileException so a raw
-// COMException never escapes the decode contract.
+// IWICFormatConverter to 32bpp BGRA (or 64bpp RGBA for >8bpc sources) -> 256-row band CopyPixels into a pooled
+// buffer -> IPixelSink in source order. The limits are checked before any pixel allocation, and the sink is handed
+// the EXIF orientation to bake. WIC HRESULT failures on corrupt input are translated to MalformedFileException so a
+// raw COMException never escapes the decode contract.
 internal sealed class WicDecoder(WicFactory factory)
 {
     // Opens frame 0 for metadata inspection only — no pixel decode, no tile allocation. Exists so a
@@ -46,73 +43,6 @@ internal sealed class WicDecoder(WicFactory factory)
         }
     }
 
-    // Frame 0 into the sink in source order: the sink checks DocumentLimits in Begin, before any band is
-    // rented, and bakes the EXIF orientation it is handed. Returns the container's frame count (FR-FILE-14).
-    internal int DecodeToSink(ReadOnlySpan<byte> bytes, IPixelSink sink, CancellationToken ct, out byte[]? iccProfile)
-    {
-        nint streamPtr = CreateStream(bytes);
-        IWICBitmapDecoder? decoder = null;
-        IWICBitmapFrameDecode? frame = null;
-        IWICFormatConverter? converter = null;
-        try
-        {
-            ThrowIfFailed(
-                factory.Factory.CreateDecoderFromStream(streamPtr, 0, Wic.WicDecodeMetadataCacheOnDemand, out decoder),
-                "create decoder"
-            );
-            ThrowIfFailed(decoder.GetFrameCount(out uint frames), "get frame count");
-            ThrowIfFailed(decoder.GetFrame(0, out frame), "get frame");
-            ThrowIfFailed(frame.GetSize(out uint width, out uint height), "get size");
-            if (width > int.MaxValue || height > int.MaxValue)
-            {
-                throw new MalformedFileException($"Declared dimensions {width}x{height} out of range.");
-            }
-
-            int orientation = WicMetadata.ReadOrientation(frame);
-            iccProfile = WicColorProfile.TryRead(frame, factory);
-
-            ThrowIfFailed(frame.GetPixelFormat(out Guid sourceFormat), "get pixel format");
-            bool deep = WicMetadata.IsDeep(sourceFormat);
-            TileFormat fmt = deep ? TileFormat.Bgra16 : TileFormat.Bgra8;
-            Guid dstFormat = deep ? Wic.PixelFormat64bppRGBA : Wic.PixelFormat32bppBGRA;
-
-            ThrowIfFailed(factory.Factory.CreateFormatConverter(out converter), "create converter");
-            ThrowIfFailed(converter.Initialize(frame, dstFormat, 0, 0, 0.0, 0), "initialize converter");
-
-            sink.Begin(
-                new ImageHeader(
-                    new SizeI((int)width, (int)height),
-                    deep ? PixelFormat.Bgra16 : PixelFormat.Bgra8,
-                    orientation,
-                    iccProfile,
-                    new RectI(0, 0, (int)width, (int)height)
-                )
-            );
-            WriteBands((int)width, (int)height, fmt, deep, converter, sink, ct);
-            return (int)frames;
-        }
-        catch (COMException ex)
-        {
-            throw new MalformedFileException($"WIC decode failed (HRESULT 0x{ex.HResult:X8}).", ex);
-        }
-        finally
-        {
-            if (converter is not null)
-            {
-                Release(converter);
-            }
-            if (frame is not null)
-            {
-                Release(frame);
-            }
-            if (decoder is not null)
-            {
-                Release(decoder);
-            }
-            Marshal.Release(streamPtr); // held alive for the whole decode; decoder kept its own reference
-        }
-    }
-
     // Frame 0's description without converting a pixel. The limits are checked before the orientation, profile and
     // metadata blocks are read.
     internal WicImage Identify(ReadOnlySpan<byte> bytes, DecodeLimits limits, CancellationToken ct) =>
@@ -120,7 +50,13 @@ internal sealed class WicDecoder(WicFactory factory)
 
     // Frame 0 into a codec sink: Bgra8, or Rgba16 for a deep source (no R/B swap), in 256-row bands of the whole
     // width, stopping after the region's last row when one is given.
-    internal WicImage Decode(ReadOnlySpan<byte> bytes, DecodeLimits limits, RectI? region, IPixelSink sink, CancellationToken ct) =>
+    internal WicImage Decode(
+        ReadOnlySpan<byte> bytes,
+        DecodeLimits limits,
+        RectI? region,
+        IPixelSink sink,
+        CancellationToken ct
+    ) =>
         WithFrame(
             bytes,
             limits,
@@ -159,17 +95,18 @@ internal sealed class WicDecoder(WicFactory factory)
             limits.CheckImage((int)Math.Min(width, int.MaxValue), (int)Math.Min(height, int.MaxValue));
             ThrowIfFailed(frame.GetPixelFormat(out Guid sourceFormat), "get pixel format");
 
-            MetadataBlocks blocks = WicMetadataBlocks.Read(frame);
+            var allowance = new WicMetadataAllowance(limits);
+            MetadataBlocks blocks = WicMetadataBlocks.Read(frame, allowance);
             var image = new WicImage(
                 (int)width,
                 (int)height,
                 WicMetadata.IsDeep(sourceFormat),
                 (int)frames,
                 WicMetadata.ReadOrientation(frame),
-                WicColorProfile.TryRead(frame, factory),
+                WicColorProfile.TryRead(frame, factory, allowance),
                 blocks.Exif,
                 blocks.Xmp,
-                WicMetadataBlocks.ReadIptc(frame)
+                WicMetadataBlocks.ReadIptc(frame, allowance)
             );
             return body(frame, image);
         }
@@ -229,40 +166,6 @@ internal sealed class WicDecoder(WicFactory factory)
             {
                 Release(converter);
             }
-        }
-    }
-
-    private static void WriteBands(
-        int width,
-        int height,
-        TileFormat fmt,
-        bool deep,
-        IWICFormatConverter converter,
-        IPixelSink sink,
-        CancellationToken ct
-    )
-    {
-        int stride = width * fmt.BytesPerPixel;
-        const int bandRows = TileFormat.TileSize; // 256; bands align with tile rows
-        byte[] band = ArrayPool<byte>.Shared.Rent(stride * bandRows);
-        try
-        {
-            for (int y = 0; y < height; y += bandRows)
-            {
-                ct.ThrowIfCancellationRequested();
-                int rows = Math.Min(bandRows, height - y);
-                int bandBytes = rows * stride;
-                CopyBand(converter, y, width, rows, stride, band, bandBytes);
-                if (deep)
-                {
-                    WicMetadata.SwapRedBlue16(band.AsSpan(0, bandBytes));
-                }
-                sink.WriteRows(0, y, rows, band.AsSpan(0, bandBytes), stride);
-            }
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(band);
         }
     }
 

@@ -47,13 +47,18 @@ internal sealed class ResampleWeights
         (long)targetLength * (2 + StrideOf(filter, sourceLength, targetLength)) * sizeof(float);
 
     // The table for output indices 0 to targetLength − 1 over the source pixels sourceStart to
-    // sourceStart + sourceLength − 1, written into storage, which the caller owns and keeps alive with the table.
+    // sourceStart + sourceLength − 1, written into storage, which the caller owns and keeps alive with the table. shift
+    // moves every centre by source pixels, for samples that do not lie in the middle of the area they stand for. pace is
+    // how many source pixels an output pixel covers when that is a little less than the lengths say, because the last
+    // source pixel stands for less than a whole one.
     internal static ResampleWeights Build(
         ResampleFilter filter,
         int sourceStart,
         int sourceLength,
         int targetLength,
-        byte[] storage
+        byte[] storage,
+        double shift = 0,
+        double? pace = null
     )
     {
         if (filter == ResampleFilter.Nearest)
@@ -77,13 +82,13 @@ internal sealed class ResampleWeights
             storage.AsSpan(targetLength * 2 * sizeof(int), targetLength * stride * sizeof(float))
         );
 
-        double scale = (double)sourceLength / targetLength;
+        double scale = pace ?? (double)sourceLength / targetLength;
         double stretch = Math.Max(scale, 1.0);
         double reach = ResampleKernel.Radius(filter) * stretch;
         int last = sourceLength - 1;
         for (int i = 0; i < targetLength; i++)
         {
-            double centre = ((i + 0.5) * scale) - 0.5;
+            double centre = ((i + 0.5) * scale) - 0.5 + shift;
             long low = (long)Math.Ceiling(centre - reach);
             long high = (long)Math.Floor(centre + reach);
             int from = (int)Math.Clamp(low, 0, last);

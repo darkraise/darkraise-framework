@@ -18,6 +18,7 @@ public sealed class MetadataFuzzTargetTests
         Assert.NotNull(target);
         Assert.Contains("src/Darkraise/Imaging/Metadata", target.SourcePaths);
         Assert.Contains("src/Darkraise/Imaging/Codecs/JpegXl/Bitstream", target.SourcePaths);
+        Assert.Contains("src/Darkraise/Imaging/Codecs/JpegXl/Encoding/Bitstream/JxlBitWriter.cs", target.SourcePaths);
         Assert.Contains("src/Darkraise/Imaging/Codecs/JpegXl/Container", target.SourcePaths);
         Assert.False(target.SelfTest);
         Assert.Equal($"{id}.dict", target.Dictionary);

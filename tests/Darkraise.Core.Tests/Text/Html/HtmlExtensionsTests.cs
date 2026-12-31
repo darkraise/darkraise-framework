@@ -881,10 +881,7 @@ public sealed class HtmlElementExtensionsHtmlTextTests
 
         div.Html("<span>new</span>");
 
-        // The inner content should now contain a span with the new text.
-        Assert.Contains("<span>", div.InnerHtml);
-        Assert.Contains("new", div.InnerText);
-        Assert.DoesNotContain("old", div.InnerText);
+        Assert.Equal("<span>new</span>", div.InnerHtml);
     }
 
     [Fact]

@@ -52,6 +52,18 @@ internal enum ResampleStrategy : byte
     SeparableTwoPass,
 }
 
+// The edges of a surface that are the picture's own, so that nothing, not transparency, lies beyond them.
+[Flags]
+internal enum PictureEdges : byte
+{
+    None = 0,
+    Left = 1,
+    Top = 2,
+    Right = 4,
+    Bottom = 8,
+    All = Left | Top | Right | Bottom,
+}
+
 // Inverse-mapping resampler: the shared CPU reference for every Stage 4 transform. Filters in
 // premultiplied space for straight-alpha correctness, widens support by the local Jacobian on
 // minification, and routes pure axis-aligned scale through a separable two-pass (doc 08).
@@ -70,6 +82,32 @@ internal static class TileResampler
         CancellationToken ct = default
     ) => Resample(source, model, filter, destBounds, store, ResampleStrategy.Auto, out delta, progress, ct);
 
+    // A pure scale of the whole surface onto the whole of destBounds; the given edges stay as opaque as the source's.
+    internal static TileSurface Scale(
+        TileSurface source,
+        Matrix3x2D scale,
+        ResampleFilter filter,
+        RectI destBounds,
+        TileStore store,
+        PictureEdges edges,
+        out TileDeltaSet delta,
+        IProgress<OperationProgress>? progress = null,
+        CancellationToken ct = default
+    ) =>
+        Resample(
+            source,
+            TransformModel.Affine(scale),
+            filter,
+            destBounds,
+            store,
+            ResampleStrategy.Auto,
+            edges,
+            wholeSurface: true,
+            out delta,
+            progress,
+            ct
+        );
+
     internal static TileSurface Resample(
         TileSurface source,
         TransformModel model,
@@ -80,6 +118,20 @@ internal static class TileResampler
         out TileDeltaSet delta,
         IProgress<OperationProgress>? progress = null,
         CancellationToken ct = default
+    ) => Resample(source, model, filter, destBounds, store, strategy, PictureEdges.None, false, out delta, progress, ct);
+
+    private static TileSurface Resample(
+        TileSurface source,
+        TransformModel model,
+        ResampleFilter filter,
+        RectI destBounds,
+        TileStore store,
+        ResampleStrategy strategy,
+        PictureEdges edges,
+        bool wholeSurface,
+        out TileDeltaSet delta,
+        IProgress<OperationProgress>? progress,
+        CancellationToken ct
     )
     {
         var destSize = new SizeI(Math.Max(0, destBounds.Width), Math.Max(0, destBounds.Height));
@@ -110,12 +162,38 @@ internal static class TileResampler
                     ct
                 );
             else if (separable)
-                ResampleSeparable(source, src, (AffineTransform)inv, filter, destBounds, dest, writer, maxVal, progress, ct);
+                ResampleSeparable(
+                    source,
+                    src,
+                    (AffineTransform)inv,
+                    filter,
+                    destBounds,
+                    dest,
+                    writer,
+                    maxVal,
+                    edges,
+                    progress,
+                    ct
+                );
             else
-                ResampleDirect(src, inv, filter, destBounds, dest, writer, maxVal, progress, ct);
+                ResampleDirect(
+                    src,
+                    inv,
+                    filter,
+                    destBounds,
+                    dest,
+                    writer,
+                    maxVal,
+                    wholeSurface ? source.Size : null,
+                    progress,
+                    ct
+                );
         }
         return writer.Complete(out delta);
     }
+
+    // An odd side at half size is rounded up, and the centre of its last pixel then falls exactly on the surface's edge.
+    private static bool OnFarEdge(double position, int length) => Math.Abs(position - length) < 1e-6;
 
     private static void ResampleDirect(
         SourceTileCache src,
@@ -125,6 +203,7 @@ internal static class TileResampler
         TileSurface dest,
         SurfaceWriter writer,
         int maxVal,
+        SizeI? scaled,
         IProgress<OperationProgress>? progress,
         CancellationToken ct
     )
@@ -143,6 +222,11 @@ internal static class TileResampler
             {
                 int nx = (int)Math.Floor(sp.X),
                     ny = (int)Math.Floor(sp.Y);
+                if (scaled is { } size)
+                {
+                    nx = OnFarEdge(sp.X, size.Width) ? size.Width - 1 : nx;
+                    ny = OnFarEdge(sp.Y, size.Height) ? size.Height - 1 : ny;
+                }
                 return src.TryRead(nx, ny, out int r, out int g, out int b, out int a) ? (r, g, b, a) : (0, 0, 0, 0);
             }
             var (sx0, cntX) = ResampleKernels.BuildWeights(filter, sp.X - 0.5, scaleX, wx);
@@ -181,6 +265,7 @@ internal static class TileResampler
         TileSurface dest,
         SurfaceWriter writer,
         int maxVal,
+        PictureEdges edges,
         IProgress<OperationProgress>? progress,
         CancellationToken ct
     )
@@ -203,6 +288,13 @@ internal static class TileResampler
         {
             double cx = m.M11 * (destBounds.X + dx + 0.5) + m.Tx - 0.5;
             var (s0, c) = ResampleKernels.BuildWeights(filter, cx, scaleX, wxTmp);
+            ResampleKernels.KeepInside(
+                wxTmp.AsSpan(0, c),
+                s0,
+                source.Size.Width,
+                edges.HasFlag(PictureEdges.Left),
+                edges.HasFlag(PictureEdges.Right)
+            );
             sxStart[dx] = s0;
             sxCount[dx] = c;
             for (int k = 0; k < c; k++)
@@ -250,6 +342,13 @@ internal static class TileResampler
         {
             double cy = m.M22 * (destBounds.Y + dy + 0.5) + m.Ty - 0.5;
             var (s0, c) = ResampleKernels.BuildWeights(filter, cy, scaleY, wyTmp);
+            ResampleKernels.KeepInside(
+                wyTmp.AsSpan(0, c),
+                s0,
+                srcH,
+                edges.HasFlag(PictureEdges.Top),
+                edges.HasFlag(PictureEdges.Bottom)
+            );
             syStart[dy] = s0;
             syCount[dy] = c;
             for (int k = 0; k < c; k++)

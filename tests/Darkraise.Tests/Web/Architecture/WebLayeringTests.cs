@@ -16,6 +16,7 @@ public sealed class WebLayeringTests
         Web,
         "Darkraise.Css",
         "Darkraise.Layout",
+        "Darkraise.Graphics.Svg",
         "Darkraise.Scripting",
         "Darkraise.Text.Html",
         "Darkraise.Imaging.Codecs",

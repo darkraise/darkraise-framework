@@ -19,26 +19,35 @@ internal interface IEngineJob
 {
     JobLane Lane { get; }
     bool RunSlice(in EngineJobContext ctx); // true = finished, false = requeue
+
+    // Called instead of any further slice when the pool is disposed with the job still queued.
+    void Abandon(Exception reason);
 }
 
 internal static class EngineJob
 {
-    public static IEngineJob FromAction(JobLane lane, Action<EngineJobContext> action) =>
+    // A job that something waits for, or that owns a pin, passes `abandoned`: without it a disposed pool drops the
+    // job silently and nothing completes the wait or releases the pin.
+    public static IEngineJob FromAction(JobLane lane, Action<EngineJobContext> action, Action<Exception>? abandoned = null) =>
         new DelegateJob(
             lane,
             ctx =>
             {
                 action(ctx);
                 return true;
-            }
+            },
+            abandoned
         );
 
-    public static IEngineJob Sliced(JobLane lane, Func<EngineJobContext, bool> slice) => new DelegateJob(lane, slice);
+    public static IEngineJob Sliced(JobLane lane, Func<EngineJobContext, bool> slice, Action<Exception>? abandoned = null) =>
+        new DelegateJob(lane, slice, abandoned);
 
-    private sealed class DelegateJob(JobLane lane, Func<EngineJobContext, bool> slice) : IEngineJob
+    private sealed class DelegateJob(JobLane lane, Func<EngineJobContext, bool> slice, Action<Exception>? abandoned) : IEngineJob
     {
         public JobLane Lane => lane;
 
         public bool RunSlice(in EngineJobContext ctx) => slice(ctx);
+
+        public void Abandon(Exception reason) => abandoned?.Invoke(reason);
     }
 }

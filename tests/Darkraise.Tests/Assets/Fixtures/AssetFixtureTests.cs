@@ -81,7 +81,7 @@ public sealed class AssetFixtureTests
     private static AssetKind KindOf(string? format) =>
         format switch
         {
-            "png" or "jpg" or "gif" or "bmp" or "dds" or "svg" => AssetKind.Image,
+            "png" or "jpg" or "gif" or "bmp" or "dds" or "jbig2" or "svg" => AssetKind.Image,
             "gltf" or "glb" or "obj" or "fbx" => AssetKind.Model,
             "wav" or "ogg" or "mp3" => AssetKind.Audio,
             null => AssetKind.Other,

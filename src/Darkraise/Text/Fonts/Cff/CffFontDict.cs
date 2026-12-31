@@ -11,6 +11,7 @@ namespace Darkraise.Text.Fonts.Cff;
 internal sealed class CffFontDict
 {
     private const int VersionOperator = 0;
+    private const int NoticeOperator = 1;
     private const int FullNameOperator = 2;
     private const int FamilyNameOperator = 3;
     private const int WeightOperator = 4;
@@ -20,6 +21,7 @@ internal sealed class CffFontDict
     private const int CharStringsOperator = 17;
     private const int PrivateOperator = 18;
     private const int VariationsOperator = 24;
+    private const int CopyrightOperator = 0x0C00;
     private const int IsFixedPitchOperator = 0x0C01;
     private const int ItalicAngleOperator = 0x0C02;
     private const int UnderlinePositionOperator = 0x0C03;
@@ -34,6 +36,10 @@ internal sealed class CffFontDict
     private CffFontDict() { }
 
     public int? Version { get; private set; }
+
+    public int? Notice { get; private set; }
+
+    public int? Copyright { get; private set; }
 
     public int? FullName { get; private set; }
 
@@ -102,6 +108,12 @@ internal sealed class CffFontDict
         {
             case VersionOperator:
                 Version = (int?)number;
+                break;
+            case NoticeOperator:
+                Notice = (int?)number;
+                break;
+            case CopyrightOperator:
+                Copyright = (int?)number;
                 break;
             case FullNameOperator:
                 FullName = (int?)number;

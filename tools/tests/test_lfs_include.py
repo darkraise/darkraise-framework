@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -112,6 +113,26 @@ class LfsIncludeTests(unittest.TestCase):
         result = self.run_script("--gate", "commit")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("benchmark/", result.stdout)
+
+    def test_the_framework_jobs_fetch_every_corpus_the_framework_tests_read(self):
+        root = os.path.dirname(os.path.dirname(SCRIPT))
+        with open(os.path.join(root, PREFIX, "register.json"), encoding="utf-8") as f:
+            stored = {item["id"] for item in json.load(f)["assets"] if item["storage"] == "lfs"}
+        read_by_tests = set()
+        for folder, _, files in os.walk(os.path.join(root, "tests", "Darkraise.Core.Tests")):
+            if {"bin", "obj"} & set(os.path.relpath(folder, root).split(os.sep)):
+                continue
+            for name in files:
+                if name.endswith(".cs"):
+                    with open(os.path.join(folder, name), encoding="utf-8") as f:
+                        found = re.findall(r'verification(?:/|", ")conformance(?:/|", ")([\w-]+)', f.read())
+                    read_by_tests |= {f"conformance.{corpus}" for corpus in found}
+        for workflow, jobs in (("portable-tests.yml", 3), ("ci.yml", 1)):
+            with open(os.path.join(root, ".github", "workflows", workflow), encoding="utf-8") as f:
+                fetched = re.findall(r"lfs-include\.py((?: --asset conformance\.[\w-]+){2,})", f.read())
+            self.assertEqual(jobs, len(fetched), workflow)
+            for assets in fetched:
+                self.assertEqual(read_by_tests & stored, set(assets.split()[1::2]), workflow)
 
 
 if __name__ == "__main__":

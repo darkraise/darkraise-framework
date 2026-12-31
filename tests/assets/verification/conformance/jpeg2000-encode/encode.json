@@ -1,0 +1,1079 @@
+{
+ "schemaVersion": 1,
+ "format": "jpeg2000-encode",
+ "reference": "opj_compress 2.5.4 -C darkraise",
+ "sources": [
+  {
+   "id": "gray8",
+   "file": "sources/gray8.raw",
+   "sha256": "23b5ed11e168edfa77dcb2305a089f6a2666bc54a730afff518bf653f1bc45cd",
+   "width": 131,
+   "height": 97,
+   "components": 1,
+   "bits": 8
+  },
+  {
+   "id": "rgb8",
+   "file": "sources/rgb8.raw",
+   "sha256": "9eec118f87537816ad7225f444cc0832823c6e3e094d01021e4b286c5b362950",
+   "width": 131,
+   "height": 97,
+   "components": 3,
+   "bits": 8
+  },
+  {
+   "id": "rgba8",
+   "file": "sources/rgba8.raw",
+   "sha256": "bdaf266a95b837a9f0fdabb2fadcf25f1eb0f62df7f30c89cda12e4ca957e8f3",
+   "width": 131,
+   "height": 97,
+   "components": 4,
+   "bits": 8
+  },
+  {
+   "id": "gray16",
+   "file": "sources/gray16.raw",
+   "sha256": "a478d427e894fe6645b2f03bf2c411a6260a28fe75dd34c761d0a9087afbac3a",
+   "width": 131,
+   "height": 97,
+   "components": 1,
+   "bits": 16
+  },
+  {
+   "id": "rgb16",
+   "file": "sources/rgb16.raw",
+   "sha256": "3c8f1abea16120cf57bb6d8f1648195c0b7802419418d56170a47e57f75ba653",
+   "width": 131,
+   "height": 97,
+   "components": 3,
+   "bits": 16
+  },
+  {
+   "id": "ga8",
+   "file": "sources/ga8.raw",
+   "sha256": "5b23c1d7d4f67584d1d4908998e81cb88a3d27c4694c27d26f444eef1b37dbc5",
+   "width": 131,
+   "height": 97,
+   "components": 2,
+   "bits": 8
+  },
+  {
+   "id": "dot",
+   "file": "sources/dot.raw",
+   "sha256": "f31b2b6ef48dff580eca633d0a0cfb15adb7c3bdbc2a1d966a1e10eaaefad3c4",
+   "width": 1,
+   "height": 1,
+   "components": 3,
+   "bits": 8
+  },
+  {
+   "id": "column",
+   "file": "sources/column.raw",
+   "sha256": "062f4dfc1db9fb6c1ea8cdbe0043880e3032861a37e5a31826ef8c62b99f2e37",
+   "width": 3,
+   "height": 90,
+   "components": 1,
+   "bits": 8
+  }
+ ],
+ "cases": [
+  {
+   "id": "gray8-lossless-j2k",
+   "source": "gray8",
+   "container": "j2k",
+   "arguments": [],
+   "sha256": "de2f073809d763159f8f798b0b9566e9cebc1f9038162b72f4cfd57134c57a07",
+   "size": 9085
+  },
+  {
+   "id": "gray8-lossless-jp2",
+   "source": "gray8",
+   "container": "jp2",
+   "arguments": [],
+   "sha256": "38436268c9651312c7263586ad461f9ffffdd7c474434957917f93cb39e7609f",
+   "size": 9170
+  },
+  {
+   "id": "gray8-lossy-r10-j2k",
+   "source": "gray8",
+   "container": "j2k",
+   "arguments": [
+    "-I",
+    "-r",
+    "10"
+   ],
+   "sha256": "4b48dd17337587f50194ed8c68cb343a792aa1528c0f2589eb579203f0eda16f",
+   "size": 1283
+  },
+  {
+   "id": "gray8-lossy-layers-j2k",
+   "source": "gray8",
+   "container": "j2k",
+   "arguments": [
+    "-I",
+    "-r",
+    "40,20,10"
+   ],
+   "sha256": "0838aa02784f549128d387654c32693e3d56e6432d62b9b2b739c8f02f7665ed",
+   "size": 1270
+  },
+  {
+   "id": "gray8-lossy-q-j2k",
+   "source": "gray8",
+   "container": "j2k",
+   "arguments": [
+    "-I",
+    "-q",
+    "30,38"
+   ],
+   "sha256": "357dfcc822fcb673928b27556f0e47774ee1053fd81f86b0e14216e5080c6603",
+   "size": 3370
+  },
+  {
+   "id": "gray8-reversible-r-j2k",
+   "source": "gray8",
+   "container": "j2k",
+   "arguments": [
+    "-r",
+    "20,5,1"
+   ],
+   "sha256": "606847bdb382b44e55298b113b33aaf613753a68de95b4c766983f04f0e54288",
+   "size": 9155
+  },
+  {
+   "id": "gray8-tiles-j2k",
+   "source": "gray8",
+   "container": "j2k",
+   "arguments": [
+    "-t",
+    "64,48"
+   ],
+   "sha256": "2e468d0bd6efd33d934d3d3d1f9766cdc388e1fa64f4d97ba6f06b2f1aeb7296",
+   "size": 9724
+  },
+  {
+   "id": "gray8-tiles-lossy-j2k",
+   "source": "gray8",
+   "container": "j2k",
+   "arguments": [
+    "-I",
+    "-r",
+    "15",
+    "-t",
+    "64,48"
+   ],
+   "sha256": "a2d47f358d1bc4a9f57ff2ec38b93fa6fabf60c093a9231f8ce8f2b1a4639716",
+   "size": 1143
+  },
+  {
+   "id": "gray8-blocks-32-j2k",
+   "source": "gray8",
+   "container": "j2k",
+   "arguments": [
+    "-b",
+    "32,32"
+   ],
+   "sha256": "99b0667a78e777c0b6724f1995dd5ff9c865942f621015b9b8e3a84ade59a4ed",
+   "size": 9229
+  },
+  {
+   "id": "gray8-levels-3-j2k",
+   "source": "gray8",
+   "container": "j2k",
+   "arguments": [
+    "-n",
+    "3"
+   ],
+   "sha256": "196acd49f1e4163890d4a68df8d9b738083c00f0a96978f418151a3da3209d17",
+   "size": 9070
+  },
+  {
+   "id": "gray8-no-mct-j2k",
+   "source": "gray8",
+   "container": "j2k",
+   "arguments": [
+    "-mct",
+    "0"
+   ],
+   "sha256": "de2f073809d763159f8f798b0b9566e9cebc1f9038162b72f4cfd57134c57a07",
+   "size": 9085
+  },
+  {
+   "id": "rgb8-lossless-j2k",
+   "source": "rgb8",
+   "container": "j2k",
+   "arguments": [],
+   "sha256": "9e69ab8608f52febf76d685f8e1e606a05408eed402eca2960806463022016fa",
+   "size": 29832
+  },
+  {
+   "id": "rgb8-lossless-jp2",
+   "source": "rgb8",
+   "container": "jp2",
+   "arguments": [],
+   "sha256": "d151d1287a9c24cb34f549757686b24f8ef2417244c5fdf7759c01bf5a9760a6",
+   "size": 29917
+  },
+  {
+   "id": "rgb8-lossy-r10-j2k",
+   "source": "rgb8",
+   "container": "j2k",
+   "arguments": [
+    "-I",
+    "-r",
+    "10"
+   ],
+   "sha256": "8c6b855e7bf1ef6326bdeecfc93e08c19603ee366cbb0ca2682812ed6bc13ee3",
+   "size": 3823
+  },
+  {
+   "id": "rgb8-lossy-r10-jp2",
+   "source": "rgb8",
+   "container": "jp2",
+   "arguments": [
+    "-I",
+    "-r",
+    "10"
+   ],
+   "sha256": "8a597c3034aa6e8ac83e56bab40f7dfbd5b273b4ac26b98ba5eaef731ed50d98",
+   "size": 3827
+  },
+  {
+   "id": "rgb8-lossy-layers-j2k",
+   "source": "rgb8",
+   "container": "j2k",
+   "arguments": [
+    "-I",
+    "-r",
+    "40,20,10"
+   ],
+   "sha256": "939862f74d7e89b112299db9c89cbb0644279f6d9eef79dc61c6f26a56b09db9",
+   "size": 3824
+  },
+  {
+   "id": "rgb8-lossy-layers-jp2",
+   "source": "rgb8",
+   "container": "jp2",
+   "arguments": [
+    "-I",
+    "-r",
+    "40,20,10"
+   ],
+   "sha256": "706826704af16dfcf4a14a34d5624e0ecd818b9a47574af6300d5614f4e54de1",
+   "size": 3772
+  },
+  {
+   "id": "rgb8-lossy-q-j2k",
+   "source": "rgb8",
+   "container": "j2k",
+   "arguments": [
+    "-I",
+    "-q",
+    "30,38"
+   ],
+   "sha256": "9f2abf12318ad45c42278a75e43c0844916b2fc8f20247a585e3204e9f53d4ab",
+   "size": 14048
+  },
+  {
+   "id": "rgb8-reversible-r-j2k",
+   "source": "rgb8",
+   "container": "j2k",
+   "arguments": [
+    "-r",
+    "20,5,1"
+   ],
+   "sha256": "3b9f737b309d4567f38ae0878d9da63386d47ad60931ef74053530aeed064adf",
+   "size": 30035
+  },
+  {
+   "id": "rgb8-tiles-j2k",
+   "source": "rgb8",
+   "container": "j2k",
+   "arguments": [
+    "-t",
+    "64,48"
+   ],
+   "sha256": "3ed3dec683884c9e51c93e579705bd8f1f2bd2b4f09ed18b1baaeae83833ae1f",
+   "size": 31429
+  },
+  {
+   "id": "rgb8-tiles-lossy-j2k",
+   "source": "rgb8",
+   "container": "j2k",
+   "arguments": [
+    "-I",
+    "-r",
+    "15",
+    "-t",
+    "64,48"
+   ],
+   "sha256": "650d9bc692f4a9d5d7aef916dfdbbb92b3231ff6ea6918e91713fd2bff17d28c",
+   "size": 2744
+  },
+  {
+   "id": "rgb8-tiles-lossy-jp2",
+   "source": "rgb8",
+   "container": "jp2",
+   "arguments": [
+    "-I",
+    "-r",
+    "15",
+    "-t",
+    "64,48"
+   ],
+   "sha256": "a8053c56777e2409be75b591bc389346c9aec0c535e8c3ab97a9013086e7c85f",
+   "size": 2785
+  },
+  {
+   "id": "rgb8-blocks-32-j2k",
+   "source": "rgb8",
+   "container": "j2k",
+   "arguments": [
+    "-b",
+    "32,32"
+   ],
+   "sha256": "160d0e56a670c5b595dc85b8f01f5e2cafc5a348d1459ac4189b5123406bdf33",
+   "size": 30256
+  },
+  {
+   "id": "rgb8-levels-3-j2k",
+   "source": "rgb8",
+   "container": "j2k",
+   "arguments": [
+    "-n",
+    "3"
+   ],
+   "sha256": "f1fffa19b888788ea2a0cdb0cbdebfdf2a6ef8fa3a73f51fe9341d84de53f39d",
+   "size": 29707
+  },
+  {
+   "id": "rgb8-no-mct-j2k",
+   "source": "rgb8",
+   "container": "j2k",
+   "arguments": [
+    "-mct",
+    "0"
+   ],
+   "sha256": "a8387d1e4a8da36b3be52b58b7bfcdc1543bc2cd754c916c8d68f09e98a7c6df",
+   "size": 27825
+  },
+  {
+   "id": "rgb8-rlcp-j2k",
+   "source": "rgb8",
+   "container": "j2k",
+   "arguments": [
+    "-p",
+    "RLCP",
+    "-r",
+    "12,1"
+   ],
+   "sha256": "b00e66f7607fcb076d932f326cd4daa6fc2a44d539ef34a1392d7c98d4215659",
+   "size": 29943
+  },
+  {
+   "id": "rgb8-rpcl-j2k",
+   "source": "rgb8",
+   "container": "j2k",
+   "arguments": [
+    "-p",
+    "RPCL",
+    "-r",
+    "12,1",
+    "-c",
+    "[64,64],[32,32]"
+   ],
+   "sha256": "3e57aa256f6094c327f05e06063999085ec8dd92244bc4fdb1259545c822594e",
+   "size": 31396
+  },
+  {
+   "id": "rgb8-pcrl-j2k",
+   "source": "rgb8",
+   "container": "j2k",
+   "arguments": [
+    "-p",
+    "PCRL",
+    "-c",
+    "[64,64],[32,32]"
+   ],
+   "sha256": "2445c776941025d891d6dfe0459f2f720ac6f35ecc7b615d4483ffd65b11e24a",
+   "size": 31023
+  },
+  {
+   "id": "rgb8-cprl-j2k",
+   "source": "rgb8",
+   "container": "j2k",
+   "arguments": [
+    "-p",
+    "CPRL",
+    "-c",
+    "[64,64],[32,32]"
+   ],
+   "sha256": "51794307396a9366f8ef0a3a237fed08ed89cf2ba7059bcb397027f990125cea",
+   "size": 31023
+  },
+  {
+   "id": "rgb8-style-1-j2k",
+   "source": "rgb8",
+   "container": "j2k",
+   "arguments": [
+    "-M",
+    "1"
+   ],
+   "sha256": "11a2e052fdf736e9308ec78ea30549b11bae138e37c6111a58e4a8300c5a7bb8",
+   "size": 30652
+  },
+  {
+   "id": "rgb8-style-4-j2k",
+   "source": "rgb8",
+   "container": "j2k",
+   "arguments": [
+    "-M",
+    "4"
+   ],
+   "sha256": "bf36d115910fa24900be947c7ea5f1da36cc2409585b5dc553338367f6c7ff99",
+   "size": 31481
+  },
+  {
+   "id": "rgb8-style-63-j2k",
+   "source": "rgb8",
+   "container": "j2k",
+   "arguments": [
+    "-M",
+    "63",
+    "-r",
+    "6,1"
+   ],
+   "sha256": "415fd095367b10a8fc2ed9ae2c387c4a19699b8244eebc80c4671c172f483b6e",
+   "size": 31655
+  },
+  {
+   "id": "rgb8-sop-eph-j2k",
+   "source": "rgb8",
+   "container": "j2k",
+   "arguments": [
+    "-SOP",
+    "-EPH"
+   ],
+   "sha256": "8e42b49b98a7e8d8c3396d8c47df3196a009b1f8e2740c2dcd5ff8a71b92197c",
+   "size": 29976
+  },
+  {
+   "id": "rgb8-plt-tlm-j2k",
+   "source": "rgb8",
+   "container": "j2k",
+   "arguments": [
+    "-PLT",
+    "-TLM",
+    "-t",
+    "64,48"
+   ],
+   "sha256": "16fb16abcce4d792dd3dbc1cba24f3a11b0b0dfa979ac6bca3495f6f5b23989d",
+   "size": 31723
+  },
+  {
+   "id": "rgb8-tile-parts-j2k",
+   "source": "rgb8",
+   "container": "j2k",
+   "arguments": [
+    "-TP",
+    "R",
+    "-p",
+    "RLCP",
+    "-t",
+    "64,48"
+   ],
+   "sha256": "58d8192eceb9ab0d10eba34bc0beb5f447aeec8b21406cb22a153db6c96e5653",
+   "size": 32059
+  },
+  {
+   "id": "rgb8-rate-tight-j2k",
+   "source": "rgb8",
+   "container": "j2k",
+   "arguments": [
+    "-I",
+    "-r",
+    "200"
+   ],
+   "sha256": "2b8b7c686937f055d68e888f568d6d5c2570c09251470bf6b356276b31d04df6",
+   "size": 199
+  },
+  {
+   "id": "rgb8-q-lossless-j2k",
+   "source": "rgb8",
+   "container": "j2k",
+   "arguments": [
+    "-q",
+    "30,0"
+   ],
+   "sha256": "e1aea84c73fdf52dd631161f5da37c55579a5d61cc897c2cd14d787fcced93fb",
+   "size": 29951
+  },
+  {
+   "id": "rgb8-levels-1-j2k",
+   "source": "rgb8",
+   "container": "j2k",
+   "arguments": [
+    "-n",
+    "1"
+   ],
+   "sha256": "7a041a2ea668781fbb3c1801a878efc5bb72ae17da0be330e167f3be3fc4934a",
+   "size": 31444
+  },
+  {
+   "id": "rgba8-lossless-j2k",
+   "source": "rgba8",
+   "container": "j2k",
+   "arguments": [],
+   "sha256": "5db0a9f460fc345ec30ab465f25d3b690d7ede143180b147ef7a4c70c8db062d",
+   "size": 38628
+  },
+  {
+   "id": "rgba8-lossless-jp2",
+   "source": "rgba8",
+   "container": "jp2",
+   "arguments": [],
+   "sha256": "ec927b2b19ea611854a50577febacfa66b4170b0273485a3c55c188fd53bb403",
+   "size": 38713
+  },
+  {
+   "id": "rgba8-lossy-r10-j2k",
+   "source": "rgba8",
+   "container": "j2k",
+   "arguments": [
+    "-I",
+    "-r",
+    "10"
+   ],
+   "sha256": "8306945a171b7982641aa53e3bf4059aa76598aa4ea4029df2b1f892cac3b2f5",
+   "size": 5048
+  },
+  {
+   "id": "rgba8-lossy-layers-j2k",
+   "source": "rgba8",
+   "container": "j2k",
+   "arguments": [
+    "-I",
+    "-r",
+    "40,20,10"
+   ],
+   "sha256": "d1967639ae989623816cb2b4ae4a0b8e4350a709f518a58a0f7f79e9abac5d23",
+   "size": 5040
+  },
+  {
+   "id": "rgba8-lossy-q-j2k",
+   "source": "rgba8",
+   "container": "j2k",
+   "arguments": [
+    "-I",
+    "-q",
+    "30,38"
+   ],
+   "sha256": "c4bf6432e36e0e8ec9870b8dcd93ce41bd87de02243cfb006a44bf4f095d77b3",
+   "size": 17143
+  },
+  {
+   "id": "rgba8-reversible-r-j2k",
+   "source": "rgba8",
+   "container": "j2k",
+   "arguments": [
+    "-r",
+    "20,5,1"
+   ],
+   "sha256": "c8603cf78c3dbbc7f181322150fa9a50f438f982b698691245465dc702bc4379",
+   "size": 38897
+  },
+  {
+   "id": "rgba8-tiles-j2k",
+   "source": "rgba8",
+   "container": "j2k",
+   "arguments": [
+    "-t",
+    "64,48"
+   ],
+   "sha256": "ed49d835935e7320378653bcc27d6ab8b8443f5d0ede81ae7b0687cd78a68351",
+   "size": 40844
+  },
+  {
+   "id": "rgba8-tiles-lossy-j2k",
+   "source": "rgba8",
+   "container": "j2k",
+   "arguments": [
+    "-I",
+    "-r",
+    "15",
+    "-t",
+    "64,48"
+   ],
+   "sha256": "b9ce9fdf2748f20d3b8e1e64586582c85617d3946b142a4cacb815c6ada555fd",
+   "size": 3593
+  },
+  {
+   "id": "rgba8-blocks-32-j2k",
+   "source": "rgba8",
+   "container": "j2k",
+   "arguments": [
+    "-b",
+    "32,32"
+   ],
+   "sha256": "1e4f2ac1e6caaf52e1d57c36519cadbcd06ad2c91ec944993d15a69fb765321c",
+   "size": 39210
+  },
+  {
+   "id": "rgba8-levels-3-j2k",
+   "source": "rgba8",
+   "container": "j2k",
+   "arguments": [
+    "-n",
+    "3"
+   ],
+   "sha256": "f241229f426907ba1d6ee0ce9356d4c69a6ec22972e2ff9d04fe5d9c28774fb9",
+   "size": 38535
+  },
+  {
+   "id": "rgba8-no-mct-j2k",
+   "source": "rgba8",
+   "container": "j2k",
+   "arguments": [
+    "-mct",
+    "0"
+   ],
+   "sha256": "0c5eea4c77419722f69a9d75949bdf7e19fa6a22199e0315f9bf71dfc045bf79",
+   "size": 36182
+  },
+  {
+   "id": "gray16-lossless-j2k",
+   "source": "gray16",
+   "container": "j2k",
+   "arguments": [],
+   "sha256": "94485a4e8e0b47685ae7df592b58731b37d90a9645e4a16c204fe3d910e072fc",
+   "size": 22753
+  },
+  {
+   "id": "gray16-lossless-jp2",
+   "source": "gray16",
+   "container": "jp2",
+   "arguments": [],
+   "sha256": "9f36d0cf3f77c977787fd704be1b8b70be46d3870e3c614217482a542c278f36",
+   "size": 22838
+  },
+  {
+   "id": "gray16-lossy-r10-j2k",
+   "source": "gray16",
+   "container": "j2k",
+   "arguments": [
+    "-I",
+    "-r",
+    "10"
+   ],
+   "sha256": "93528f4520f284b4d2af5095b38f4d3837cd619c7ffa7d1b6bef38f16d8f9c18",
+   "size": 2540
+  },
+  {
+   "id": "gray16-lossy-layers-j2k",
+   "source": "gray16",
+   "container": "j2k",
+   "arguments": [
+    "-I",
+    "-r",
+    "40,20,10"
+   ],
+   "sha256": "f2008d09a1731ad41a8dcd954c04625869aeb885f108d712535ec860fdb676ae",
+   "size": 2473
+  },
+  {
+   "id": "gray16-lossy-q-j2k",
+   "source": "gray16",
+   "container": "j2k",
+   "arguments": [
+    "-I",
+    "-q",
+    "30,38"
+   ],
+   "sha256": "72596330729aa5e2f4726e7c006897e7d1800c632357a1f301cc842389d68590",
+   "size": 3822
+  },
+  {
+   "id": "gray16-reversible-r-j2k",
+   "source": "gray16",
+   "container": "j2k",
+   "arguments": [
+    "-r",
+    "20,5,1"
+   ],
+   "sha256": "dc9aecb8da5263301b6511e4951f33247d763088e2d49f4f214f263ee62819e7",
+   "size": 22820
+  },
+  {
+   "id": "gray16-tiles-j2k",
+   "source": "gray16",
+   "container": "j2k",
+   "arguments": [
+    "-t",
+    "64,48"
+   ],
+   "sha256": "89735cd197df4080511f56b3541bc77969fa7f3f65d4dac3e810afe88f0f2fd9",
+   "size": 23524
+  },
+  {
+   "id": "gray16-tiles-lossy-j2k",
+   "source": "gray16",
+   "container": "j2k",
+   "arguments": [
+    "-I",
+    "-r",
+    "15",
+    "-t",
+    "64,48"
+   ],
+   "sha256": "87986ad8a6e490e2d3dcd3d2dff1ae0c346f0a5bfe3eab3cce53c986a9b50148",
+   "size": 1941
+  },
+  {
+   "id": "gray16-blocks-32-j2k",
+   "source": "gray16",
+   "container": "j2k",
+   "arguments": [
+    "-b",
+    "32,32"
+   ],
+   "sha256": "304d2f4f887741c82930d3d2c746acbe65bd9981c9f72621a6c0b2ca0ee3c431",
+   "size": 22922
+  },
+  {
+   "id": "gray16-levels-3-j2k",
+   "source": "gray16",
+   "container": "j2k",
+   "arguments": [
+    "-n",
+    "3"
+   ],
+   "sha256": "6671b60a66ec37952ac47b59ef375fea63305fe8828539c937cc95feb4bdc888",
+   "size": 22722
+  },
+  {
+   "id": "gray16-no-mct-j2k",
+   "source": "gray16",
+   "container": "j2k",
+   "arguments": [
+    "-mct",
+    "0"
+   ],
+   "sha256": "94485a4e8e0b47685ae7df592b58731b37d90a9645e4a16c204fe3d910e072fc",
+   "size": 22753
+  },
+  {
+   "id": "rgb16-lossless-j2k",
+   "source": "rgb16",
+   "container": "j2k",
+   "arguments": [],
+   "sha256": "efd21d964778fa9dbaca631166f90448535a2d405a3d94063a922b5fc5af3960",
+   "size": 68631
+  },
+  {
+   "id": "rgb16-lossless-jp2",
+   "source": "rgb16",
+   "container": "jp2",
+   "arguments": [],
+   "sha256": "c50dcff91cd08f5adcbe60b0c53754bcb901625f5797dbfb4de5f5bc959e3724",
+   "size": 68716
+  },
+  {
+   "id": "rgb16-lossy-r10-j2k",
+   "source": "rgb16",
+   "container": "j2k",
+   "arguments": [
+    "-I",
+    "-r",
+    "10"
+   ],
+   "sha256": "2288451a76fccd6fb690f5e0961cac6634a6ef97553650afc0428a2cb2b74d96",
+   "size": 7615
+  },
+  {
+   "id": "rgb16-lossy-layers-j2k",
+   "source": "rgb16",
+   "container": "j2k",
+   "arguments": [
+    "-I",
+    "-r",
+    "40,20,10"
+   ],
+   "sha256": "02078b196f988ae0776d3979c2e946248e2106799fc80f0d963288359a9083ff",
+   "size": 7633
+  },
+  {
+   "id": "rgb16-lossy-q-j2k",
+   "source": "rgb16",
+   "container": "j2k",
+   "arguments": [
+    "-I",
+    "-q",
+    "30,38"
+   ],
+   "sha256": "3341c81ef309bb5edbaa6929db7c2e6a3c530c1f120ec425cfe8f7a729c6af0d",
+   "size": 12737
+  },
+  {
+   "id": "rgb16-reversible-r-j2k",
+   "source": "rgb16",
+   "container": "j2k",
+   "arguments": [
+    "-r",
+    "20,5,1"
+   ],
+   "sha256": "2022c76b736613bccad71450d65671752da19a781c2d04db2f74bf1595b69b03",
+   "size": 68836
+  },
+  {
+   "id": "rgb16-tiles-j2k",
+   "source": "rgb16",
+   "container": "j2k",
+   "arguments": [
+    "-t",
+    "64,48"
+   ],
+   "sha256": "3c136f916d9ffe1091916f8fe787c987d2a03d4f67b7d972dee2bc79815afb35",
+   "size": 70445
+  },
+  {
+   "id": "rgb16-tiles-lossy-j2k",
+   "source": "rgb16",
+   "container": "j2k",
+   "arguments": [
+    "-I",
+    "-r",
+    "15",
+    "-t",
+    "64,48"
+   ],
+   "sha256": "14d335007c2c21ab49529f6d6daefd2fea385f8bbf619c56b51ecbf049c83eb4",
+   "size": 5270
+  },
+  {
+   "id": "rgb16-blocks-32-j2k",
+   "source": "rgb16",
+   "container": "j2k",
+   "arguments": [
+    "-b",
+    "32,32"
+   ],
+   "sha256": "aea76d4445d82fde59f76081b64412e7ceb1eb6f2c9ea720e2b0642a6e09880c",
+   "size": 69056
+  },
+  {
+   "id": "rgb16-levels-3-j2k",
+   "source": "rgb16",
+   "container": "j2k",
+   "arguments": [
+    "-n",
+    "3"
+   ],
+   "sha256": "05cd1dfa60a070c32735fdee65712d3320058faeb27e8c7ff401ddbb56a3d7b4",
+   "size": 68491
+  },
+  {
+   "id": "rgb16-no-mct-j2k",
+   "source": "rgb16",
+   "container": "j2k",
+   "arguments": [
+    "-mct",
+    "0"
+   ],
+   "sha256": "f242c1232a64877a34c599ff3a4c2288b06a9f7a66e922192eb4bd1790c2f1b6",
+   "size": 66889
+  },
+  {
+   "id": "ga8-lossless-j2k",
+   "source": "ga8",
+   "container": "j2k",
+   "arguments": [],
+   "sha256": "12bf71396d3e3bfe75b7f602d57478ba10b8170721edd8462c3450feb3f0ce34",
+   "size": 18041
+  },
+  {
+   "id": "ga8-lossless-jp2",
+   "source": "ga8",
+   "container": "jp2",
+   "arguments": [],
+   "sha256": "1ca0336a51bd86abb47534fefe4df78309227e494bb841f5b2352e0d2240ba91",
+   "size": 18126
+  },
+  {
+   "id": "ga8-lossy-r10-j2k",
+   "source": "ga8",
+   "container": "j2k",
+   "arguments": [
+    "-I",
+    "-r",
+    "10"
+   ],
+   "sha256": "1d1839a8f32714b0099fca5d5329c8f41f37cbde3a60a9ca7a1edb98bd4e4779",
+   "size": 2541
+  },
+  {
+   "id": "ga8-lossy-layers-j2k",
+   "source": "ga8",
+   "container": "j2k",
+   "arguments": [
+    "-I",
+    "-r",
+    "40,20,10"
+   ],
+   "sha256": "97cd8a28087e0b4fbe7f61c812090c91c35fc26a5f0314d4285618d1565e9673",
+   "size": 2541
+  },
+  {
+   "id": "ga8-lossy-q-j2k",
+   "source": "ga8",
+   "container": "j2k",
+   "arguments": [
+    "-I",
+    "-q",
+    "30,38"
+   ],
+   "sha256": "5f813bae7ba3ef054858c09ef74848324a9e579f8b04273ed8d8be35ef8094d9",
+   "size": 7045
+  },
+  {
+   "id": "ga8-reversible-r-j2k",
+   "source": "ga8",
+   "container": "j2k",
+   "arguments": [
+    "-r",
+    "20,5,1"
+   ],
+   "sha256": "447e458da6492d1c7b8ceb36c9bef101f83bd82ba0acb0c91fba4f360018b5b1",
+   "size": 18176
+  },
+  {
+   "id": "ga8-tiles-j2k",
+   "source": "ga8",
+   "container": "j2k",
+   "arguments": [
+    "-t",
+    "64,48"
+   ],
+   "sha256": "293ff0ceb729d4b26fffdccb3054debafe19878a32d28718c1479b3b858bec20",
+   "size": 19218
+  },
+  {
+   "id": "ga8-tiles-lossy-j2k",
+   "source": "ga8",
+   "container": "j2k",
+   "arguments": [
+    "-I",
+    "-r",
+    "15",
+    "-t",
+    "64,48"
+   ],
+   "sha256": "9a19008b8c7956567db6876568a8ce30e13b539d210a8aca69c413c5af5716b8",
+   "size": 1969
+  },
+  {
+   "id": "ga8-blocks-32-j2k",
+   "source": "ga8",
+   "container": "j2k",
+   "arguments": [
+    "-b",
+    "32,32"
+   ],
+   "sha256": "3c951a680dd545fd18958650f769711e3ec901c033a90e62f27f0447545dc1b2",
+   "size": 18316
+  },
+  {
+   "id": "ga8-levels-3-j2k",
+   "source": "ga8",
+   "container": "j2k",
+   "arguments": [
+    "-n",
+    "3"
+   ],
+   "sha256": "7e7822002e048644f3dc602724eb10d766e5a1db97cbd2f05eb507f67a5b17e1",
+   "size": 18031
+  },
+  {
+   "id": "ga8-no-mct-j2k",
+   "source": "ga8",
+   "container": "j2k",
+   "arguments": [
+    "-mct",
+    "0"
+   ],
+   "sha256": "12bf71396d3e3bfe75b7f602d57478ba10b8170721edd8462c3450feb3f0ce34",
+   "size": 18041
+  },
+  {
+   "id": "dot-lossless-j2k",
+   "source": "dot",
+   "container": "j2k",
+   "arguments": [
+    "-n",
+    "1"
+   ],
+   "sha256": "0744a86eec7e09ae23b5f5941fc6e12fd5d4c4731c2a063102985b950e2525de",
+   "size": 111
+  },
+  {
+   "id": "dot-lossless-jp2",
+   "source": "dot",
+   "container": "jp2",
+   "arguments": [
+    "-n",
+    "1"
+   ],
+   "sha256": "8185764b961c833c4599bb6039b38022064b7eaad911caa3352df58b7f49ae30",
+   "size": 196
+  },
+  {
+   "id": "dot-lossy-r10-j2k",
+   "source": "dot",
+   "container": "j2k",
+   "arguments": [
+    "-I",
+    "-r",
+    "10",
+    "-n",
+    "1"
+   ],
+   "sha256": "6f1dbd395685c2c187d62dd90a1378105b196187da87f4f686293d39c87b1f1d",
+   "size": 109
+  },
+  {
+   "id": "column-lossless-j2k",
+   "source": "column",
+   "container": "j2k",
+   "arguments": [
+    "-n",
+    "2"
+   ],
+   "sha256": "04fb8f007f7113564ee4cc2627f83b66e32222266967c212c706ac4c6da88961",
+   "size": 332
+  },
+  {
+   "id": "column-lossless-jp2",
+   "source": "column",
+   "container": "jp2",
+   "arguments": [
+    "-n",
+    "2"
+   ],
+   "sha256": "b82e057dabb9c5da2faa253ecfaab984465975b210ece77bab39ed4ba3c85314",
+   "size": 417
+  },
+  {
+   "id": "column-lossy-r10-j2k",
+   "source": "column",
+   "container": "j2k",
+   "arguments": [
+    "-I",
+    "-r",
+    "10",
+    "-n",
+    "2"
+   ],
+   "sha256": "c72acb9d577ac7da41ef5f94b37d6c99dbe6281328686e370ba5f5a35e18b9d1",
+   "size": 131
+  }
+ ]
+}

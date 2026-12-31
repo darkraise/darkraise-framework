@@ -194,14 +194,11 @@ public static class HtmlElementExtensions
 
         // Parse the fragment using this element as the context so that implicit auto-close
         // rules are applied correctly (e.g. a <td> fragment inside a <tr> context).
-        var fragment = HtmlParser.ParseFragment(html, element);
-
-        // Adopt every top-level child from the fragment into this element.
-        // We snapshot the children first because AppendChild mutates the fragment tree.
-        var children = fragment.ChildNodes.ToList();
-        foreach (var child in children)
+        var fragment = HtmlParser.ParseFragmentInto(html, element);
+        HtmlNode target = element.TemplateContent ?? (HtmlNode)element;
+        while (fragment.FirstChild is { } child)
         {
-            element.AppendChild(child);
+            target.AppendChild(child);
         }
     }
 

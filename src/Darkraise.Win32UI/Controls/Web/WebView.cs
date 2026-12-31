@@ -1,4 +1,5 @@
 using Darkraise.Css;
+using Darkraise.Graphics.Svg;
 using Darkraise.Imaging.Svg;
 using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
@@ -695,7 +696,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
                     ColorScheme = Scheme(),
                     PrefersReducedMotion = !MotionSettings.AnimationsEnabled,
                 },
-                SvgRasterizer = _svg,
+                SvgRasterizer = (ISvgRasterizer?)_svg ?? SvgRasterizer.Default,
                 FieldEditor = _usesLiveEditor ? _editorRelay : null,
                 SelectionColor = SelectionFill(),
                 RunsScripts = _runsScripts,

@@ -28,31 +28,110 @@ public static class XhtmlSerializer
 
     // HTML names are case-insensitive and the tokenizer lowers them, but XML readers know SVG and MathML names only in
     // their own case. The tables are the HTML standard's, with the attributes only SVG 1.1 has.
-    private static readonly Dictionary<string, string> SvgElementNames = ByLowerCase(
-        [
-            "altGlyph", "altGlyphDef", "altGlyphItem", "animateColor", "animateMotion", "animateTransform",
-            "clipPath", "feBlend", "feColorMatrix", "feComponentTransfer", "feComposite", "feConvolveMatrix",
-            "feDiffuseLighting", "feDisplacementMap", "feDistantLight", "feDropShadow", "feFlood", "feFuncA",
-            "feFuncB", "feFuncG", "feFuncR", "feGaussianBlur", "feImage", "feMerge", "feMergeNode", "feMorphology",
-            "feOffset", "fePointLight", "feSpecularLighting", "feSpotLight", "feTile", "feTurbulence",
-            "foreignObject", "glyphRef", "linearGradient", "radialGradient", "textPath",
-        ]
-    );
+    private static readonly Dictionary<string, string> SvgElementNames = ByLowerCase([
+        "altGlyph",
+        "altGlyphDef",
+        "altGlyphItem",
+        "animateColor",
+        "animateMotion",
+        "animateTransform",
+        "clipPath",
+        "feBlend",
+        "feColorMatrix",
+        "feComponentTransfer",
+        "feComposite",
+        "feConvolveMatrix",
+        "feDiffuseLighting",
+        "feDisplacementMap",
+        "feDistantLight",
+        "feDropShadow",
+        "feFlood",
+        "feFuncA",
+        "feFuncB",
+        "feFuncG",
+        "feFuncR",
+        "feGaussianBlur",
+        "feImage",
+        "feMerge",
+        "feMergeNode",
+        "feMorphology",
+        "feOffset",
+        "fePointLight",
+        "feSpecularLighting",
+        "feSpotLight",
+        "feTile",
+        "feTurbulence",
+        "foreignObject",
+        "glyphRef",
+        "linearGradient",
+        "radialGradient",
+        "textPath",
+    ]);
 
-    private static readonly Dictionary<string, string> SvgAttributeNames = ByLowerCase(
-        [
-            "attributeName", "attributeType", "baseFrequency", "baseProfile", "calcMode", "clipPathUnits",
-            "contentScriptType", "contentStyleType", "diffuseConstant", "edgeMode", "externalResourcesRequired",
-            "filterRes", "filterUnits", "glyphRef", "gradientTransform", "gradientUnits", "kernelMatrix",
-            "kernelUnitLength", "keyPoints", "keySplines", "keyTimes", "lengthAdjust", "limitingConeAngle",
-            "markerHeight", "markerUnits", "markerWidth", "maskContentUnits", "maskUnits", "numOctaves", "pathLength",
-            "patternContentUnits", "patternTransform", "patternUnits", "pointsAtX", "pointsAtY", "pointsAtZ",
-            "preserveAlpha", "preserveAspectRatio", "primitiveUnits", "refX", "refY", "repeatCount", "repeatDur",
-            "requiredExtensions", "requiredFeatures", "specularConstant", "specularExponent", "spreadMethod",
-            "startOffset", "stdDeviation", "stitchTiles", "surfaceScale", "systemLanguage", "tableValues", "targetX",
-            "targetY", "textLength", "viewBox", "viewTarget", "xChannelSelector", "yChannelSelector", "zoomAndPan",
-        ]
-    );
+    private static readonly Dictionary<string, string> SvgAttributeNames = ByLowerCase([
+        "attributeName",
+        "attributeType",
+        "baseFrequency",
+        "baseProfile",
+        "calcMode",
+        "clipPathUnits",
+        "contentScriptType",
+        "contentStyleType",
+        "diffuseConstant",
+        "edgeMode",
+        "externalResourcesRequired",
+        "filterRes",
+        "filterUnits",
+        "glyphRef",
+        "gradientTransform",
+        "gradientUnits",
+        "kernelMatrix",
+        "kernelUnitLength",
+        "keyPoints",
+        "keySplines",
+        "keyTimes",
+        "lengthAdjust",
+        "limitingConeAngle",
+        "markerHeight",
+        "markerUnits",
+        "markerWidth",
+        "maskContentUnits",
+        "maskUnits",
+        "numOctaves",
+        "pathLength",
+        "patternContentUnits",
+        "patternTransform",
+        "patternUnits",
+        "pointsAtX",
+        "pointsAtY",
+        "pointsAtZ",
+        "preserveAlpha",
+        "preserveAspectRatio",
+        "primitiveUnits",
+        "refX",
+        "refY",
+        "repeatCount",
+        "repeatDur",
+        "requiredExtensions",
+        "requiredFeatures",
+        "specularConstant",
+        "specularExponent",
+        "spreadMethod",
+        "startOffset",
+        "stdDeviation",
+        "stitchTiles",
+        "surfaceScale",
+        "systemLanguage",
+        "tableValues",
+        "targetX",
+        "targetY",
+        "textLength",
+        "viewBox",
+        "viewTarget",
+        "xChannelSelector",
+        "yChannelSelector",
+        "zoomAndPan",
+    ]);
 
     private static readonly HashSet<int> EntityNamedCharacters = BuildEntityNamedCharacters();
 
@@ -69,6 +148,7 @@ public static class XhtmlSerializer
         ["-//W3C//DTD XHTML 1.0 Frameset//EN"] = "http://www.w3.org/TR/xhtml1/DTD/xhtml1-frameset.dtd",
     };
 
+    /// <summary>Serialises <paramref name="document"/>, leaving out the characters XML 1.0 cannot hold.</summary>
     public static string Serialize(HtmlDocument document) => Serialize(document, out _);
 
     /// <summary>Serialises <paramref name="document"/>, reporting how many characters XML 1.0 could not hold.</summary>
@@ -114,9 +194,7 @@ public static class XhtmlSerializer
     private sealed class Utf8StringWriter : StringWriter
     {
         public Utf8StringWriter()
-            : base(System.Globalization.CultureInfo.InvariantCulture)
-        {
-        }
+            : base(System.Globalization.CultureInfo.InvariantCulture) { }
 
         public override Encoding Encoding => Encoding.UTF8;
     }
@@ -137,7 +215,8 @@ public static class XhtmlSerializer
                 WriteComment(writer, comment.NodeValue ?? string.Empty);
                 break;
             case HtmlDocumentType doctype when !state.RootWritten:
-                var known = KnownDoctypes.TryGetValue(doctype.PublicId ?? string.Empty, out var systemId)
+                var known =
+                    KnownDoctypes.TryGetValue(doctype.PublicId ?? string.Empty, out var systemId)
                     && string.Equals(systemId, doctype.SystemId, StringComparison.Ordinal);
                 // XmlWriter writes a bare DOCTYPE as "<!DOCTYPE html >"; the raw form is the one EPUB uses.
                 if (known)
@@ -185,7 +264,8 @@ public static class XhtmlSerializer
         string localName,
         string? namespaceUri,
         string inheritedNamespace,
-        WriteState state)
+        WriteState state
+    )
     {
         // A name XML cannot hold is left out and its content kept.
         if (!IsNcName(localName) || namespaceUri is null)
@@ -204,7 +284,11 @@ public static class XhtmlSerializer
             writer.WriteAttributeString("xmlns", namespaceUri);
 
         // Declarations first, so a prefixed attribute before its declaration does not declare the prefix twice.
-        foreach (var attribute in element.Attributes.OrderBy(attribute => attribute.Name.StartsWith("xmlns:", StringComparison.Ordinal) ? 0 : 1))
+        foreach (
+            var attribute in element.Attributes.OrderBy(attribute =>
+                attribute.Name.StartsWith("xmlns:", StringComparison.Ordinal) ? 0 : 1
+            )
+        )
             WriteAttribute(writer, element, attribute, namespaceUri, state);
 
         if (element.IsVoidElement && prefix is null && namespaceUri == XhtmlNamespace)
@@ -227,7 +311,13 @@ public static class XhtmlSerializer
         writer.WriteFullEndElement();
     }
 
-    private static void WriteAttribute(XmlWriter writer, HtmlElement owner, HtmlAttribute attribute, string ownerNamespace, WriteState state)
+    private static void WriteAttribute(
+        XmlWriter writer,
+        HtmlElement owner,
+        HtmlAttribute attribute,
+        string ownerNamespace,
+        WriteState state
+    )
     {
         var (prefix, localName) = SplitName(attribute.Name);
         if (!IsNcName(localName))
@@ -238,12 +328,14 @@ public static class XhtmlSerializer
             // The element's own namespace already writes the default declaration.
             if (localName == "xmlns")
                 return;
-            writer.WriteStartAttribute(ownerNamespace switch
-            {
-                SvgNamespace => SvgAttributeNames.GetValueOrDefault(localName, localName),
-                MathMlNamespace when localName == "definitionurl" => "definitionURL",
-                _ => localName,
-            });
+            writer.WriteStartAttribute(
+                ownerNamespace switch
+                {
+                    SvgNamespace => SvgAttributeNames.GetValueOrDefault(localName, localName),
+                    MathMlNamespace when localName == "definitionurl" => "definitionURL",
+                    _ => localName,
+                }
+            );
         }
         else if (prefix == "xmlns")
         {
@@ -342,9 +434,7 @@ public static class XhtmlSerializer
     private static (string? Prefix, string LocalName) SplitName(string name)
     {
         var colon = name.IndexOf(':', StringComparison.Ordinal);
-        return colon <= 0 || colon == name.Length - 1
-            ? (null, name)
-            : (name[..colon], name[(colon + 1)..]);
+        return colon <= 0 || colon == name.Length - 1 ? (null, name) : (name[..colon], name[(colon + 1)..]);
     }
 
     /// <summary>The nearest declaration in the source wins; a known EPUB prefix serves when none is declared.</summary>

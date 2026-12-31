@@ -280,7 +280,12 @@ public class StatTests
         Assert.False(plain.Focusable);
         Assert.False(plain.OnKeyDown(0x0D));
 
-        var stat = new Stat { Label = "Books", Value = "12", IsActivatable = true };
+        var stat = new Stat
+        {
+            Label = "Books",
+            Value = "12",
+            IsActivatable = true,
+        };
         int clicks = 0;
         stat.Click += () => clicks++;
         Assert.True(stat.Focusable);

@@ -7,6 +7,7 @@ internal sealed class RevisionChain
     private long _contentVersion;
     private int _nextLayerId; // 0 is the root; per-document, deterministic, no global static
     private ulong _selectionVersion;
+    private volatile bool _closed;
 
     // `takenIdFloor` covers ids that are TAKEN but absent from the live tree, so a scan of revision0
     // cannot see them: a .dfp's preserved unknown nodes are dropped from the editable tree yet keep their
@@ -74,16 +75,16 @@ internal sealed class RevisionChain
     // previous.Release() (barrier), so a reader that observes c's refcount hit zero will also
     // observe the advanced _current on reload — the retry never spins on the same dead revision.
     //
-    // That argument assumes a Publish is in flight to do the advancing, which is a CALLER's obligation
-    // and not something this loop can check. Once Document.CloseAsync has dropped _current's publishing
-    // reference there is no Publish left, the refcount stays at zero and this spins forever. So every
-    // caller that can race a close has to exclude it rather than rely on the loop noticing:
-    // Document.RearmInteractive takes the interactive-state gate, RecoveryManager drains its in-flight
-    // snapshot before the close tears the revision down.
+    // The one release with no Publish behind it is Close's, after which the refcount stays at zero: Close sets
+    // _closed before that release, so the reload that follows a failed retain sees it. A closed chain refuses even
+    // while something else still holds its last revision, so the answer does not depend on who that is.
+    /// <exception cref="ObjectDisposedException">The document is closed.</exception>
     public DocumentRevision Pin()
     {
         while (true)
         {
+            if (_closed)
+                throw new ObjectDisposedException(nameof(Document), "The document is closed.");
             var c = Current;
             if (!c.TryRetain())
                 continue; // c hit zero concurrently; reload Current — must not resurrect a freed revision
@@ -91,5 +92,12 @@ internal sealed class RevisionChain
                 return c; // won the race: c is still current
             c.Release(); // superseded mid-pin; retry
         }
+    }
+
+    // Drops the publishing reference, once. The caller holds the document's write gate, so no Publish runs beside it.
+    public void Close()
+    {
+        _closed = true;
+        Current.Release();
     }
 }

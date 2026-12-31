@@ -1,0 +1,11 @@
+--- a/src/yuv_io.c
++++ b/src/yuv_io.c
+@@ -47,7 +47,7 @@
+ 
+   while (p < end) {
+     // Fill the line by copying the line above.
+-    memcpy(p, p - array_width, array_width);
++    memcpy(p, p - array_width, array_width * sizeof(kvz_pixel));
+     p += array_width;
+   }
+ }

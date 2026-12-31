@@ -49,7 +49,7 @@ public sealed class WicDecodeTests
     {
         var store = NewStore();
         byte[] hostile = MalformedImages.PngWithDeclaredDims(40_000, 40_000); // header lies; > MaxAxisPixels
-        Assert.Throws<MalformedFileException>(() => new WicDecoder(new WicFactory()).Decode(hostile, store, out _, out _));
+        Assert.Throws<ImageLimitExceededException>(() => new WicDecoder(new WicFactory()).Decode(hostile, store, out _, out _));
         Assert.Equal(0, store.Pool.ResidentBytes); // nothing allocated before the size check
     }
 

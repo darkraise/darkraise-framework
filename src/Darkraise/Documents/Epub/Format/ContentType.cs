@@ -19,6 +19,14 @@ public enum EpubContentType
     FontTruetype,
     FontOpentype,
     Other,
+    FontWoff,
+    FontWoff2,
+    ImageWebp,
+    AudioMpeg,
+    AudioMp4,
+    AudioOpus,
+    Smil,
+    Script,
 }
 
 internal class ContentType
@@ -42,9 +50,37 @@ internal class ContentType
         { "font/truetype", EpubContentType.FontTruetype },
         { "font/opentype", EpubContentType.FontOpentype },
         { "application/vnd.ms-opentype", EpubContentType.FontOpentype },
+        { "font/ttf", EpubContentType.FontTruetype },
+        { "font/otf", EpubContentType.FontOpentype },
+        { "application/font-sfnt", EpubContentType.FontTruetype },
+        { "application/x-font-ttf", EpubContentType.FontTruetype },
+        { "application/x-font-truetype", EpubContentType.FontTruetype },
+        { "application/x-font-opentype", EpubContentType.FontOpentype },
+        { "font/woff", EpubContentType.FontWoff },
+        { "application/font-woff", EpubContentType.FontWoff },
+        { "font/woff2", EpubContentType.FontWoff2 },
+        { "image/webp", EpubContentType.ImageWebp },
+        { "audio/mpeg", EpubContentType.AudioMpeg },
+        { "audio/mp4", EpubContentType.AudioMp4 },
+        { "audio/ogg", EpubContentType.AudioOpus },
+        { "application/smil+xml", EpubContentType.Smil },
+        { "text/javascript", EpubContentType.Script },
+        { "application/javascript", EpubContentType.Script },
+        { "application/ecmascript", EpubContentType.Script },
     };
 
+    /// <summary>The media type each is written with: the one that EPUB 3 names first.</summary>
     public static readonly IReadOnlyDictionary<EpubContentType, string> ContentTypeToMimeType = MimeTypeToContentType
-        .Where(pair => pair.Key != "application/vnd.ms-opentype") // Because it's defined twice.
-        .ToDictionary(pair => pair.Value, pair => pair.Key);
+        .Where(pair => pair.Key is not ("font/truetype" or "font/opentype"))
+        .GroupBy(pair => pair.Value)
+        .ToDictionary(
+            group => group.Key,
+            group =>
+                group.Key switch
+                {
+                    EpubContentType.FontTruetype => "font/ttf",
+                    EpubContentType.FontOpentype => "font/otf",
+                    _ => group.First().Key,
+                }
+        );
 }

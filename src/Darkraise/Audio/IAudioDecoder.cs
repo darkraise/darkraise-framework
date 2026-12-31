@@ -10,7 +10,7 @@ public interface IAudioDecoder
     AudioFormatInfo Format { get; }
 
     /// <summary>Whether the decoder takes a file that starts with <paramref name="header"/> and has <paramref name="extension"/>.</summary>
-    /// <param name="header">The file's first bytes, up to 16.</param>
+    /// <param name="header">The file's first bytes, up to 64.</param>
     /// <param name="extension">The file's extension with its dot, such as <c>.wav</c>, or null.</param>
     /// <returns>True when the decoder recognises the file.</returns>
     bool CanDecode(ReadOnlySpan<byte> header, string? extension);

@@ -37,6 +37,25 @@ internal sealed class IccMatrixStage : IccStage
 
     public override int OutputChannels => 3;
 
+    /// <summary>Makes a matrix and an offset that run before this stage do this stage's work too.</summary>
+    public void JoinTo(ref double[] matrix, ref double[] offset)
+    {
+        var joined = new double[9];
+        var moved = new double[3];
+        for (int i = 0; i < 3; i++)
+        {
+            moved[i] = _offset?[i] ?? 0;
+            for (int k = 0; k < 3; k++)
+            {
+                moved[i] += _matrix[(i * 3) + k] * offset[k];
+                for (int j = 0; j < 3; j++)
+                    joined[(i * 3) + j] += _matrix[(i * 3) + k] * matrix[(k * 3) + j];
+            }
+        }
+        matrix = joined;
+        offset = moved;
+    }
+
     public static IccMatrixStage Scale(double factor) => new([factor, 0, 0, 0, factor, 0, 0, 0, factor]);
 
     public override void Evaluate(ReadOnlySpan<float> input, Span<float> output)
@@ -123,11 +142,35 @@ internal sealed class IccToneCurveStage : IccStage
         output[2] = Apply(2, _curves.Blue, input[2]);
     }
 
+    /// <summary>The 8-bit levels of the three curves; null when one of them has no table or decodes.</summary>
+    public CurveLevels8[]? TargetLevels() => Tables(CurveTables.Levels, CurveTables.Levels);
+
+    /// <summary>The values of the three curves; null when one of them has no table or decodes.</summary>
+    public CurveValues[]? TargetTables() => Tables(CurveTables.Values, CurveTables.Values);
+
+    private T[]? Tables<T>(Func<ToneCurve, T?> ofCurve, Func<IccCurve, T?> ofFunction)
+        where T : class
+    {
+        if (_toLinear)
+            return null;
+        ToneCurve[] curves = [_curves.Red, _curves.Green, _curves.Blue];
+        var tables = new T[3];
+        for (int i = 0; i < 3; i++)
+        {
+            if ((_functions?[i] is { } function ? ofFunction(function) : ofCurve(curves[i])) is not { } table)
+                return null;
+            tables[i] = table;
+        }
+        return tables;
+    }
+
     private float Apply(int channel, ToneCurve sampled, float value)
     {
         if (_functions?[channel] is { } function)
         {
-            double result = function.EvaluateFunction(value, inverse: !_toLinear);
+            if (!_toLinear)
+                return CurveTables.Inverse(function, value);
+            double result = function.EvaluateFunction(value, inverse: false);
             return double.IsNaN(result) ? 0f : (float)result;
         }
         return _toLinear ? sampled.ToLinear(value) : sampled.FromLinear(value);
@@ -253,6 +296,8 @@ internal sealed class IccPipeline
     /// intent, or black point compensation between two different black points.
     /// </summary>
     public bool ScalesConnectionSpace { get; init; }
+
+    public ReadOnlySpan<IccStage> Stages => _stages;
 
     public int SourceChannels => _stages[0].InputChannels;
 

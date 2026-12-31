@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Darkraise.Imaging.Codecs.Heic.Encoding;
 using Darkraise.Imaging.Codecs.Heic.Hevc.Bitstream;
 using Darkraise.Imaging.Codecs.Heif;
 using Darkraise.Imaging.Pixels;
@@ -9,7 +10,7 @@ namespace Darkraise.Imaging.Codecs.Heic;
 /// <summary>
 /// The HEIC codec: decodes HEIF images of HEVC intra pictures (Main, Main 10 and Main Still Picture, 4:2:0 and 4:0:0,
 /// 8 to 10 bits) with a decoder ported from the HEVC reference software HM, grids and identity items included, with
-/// their alpha and their auxiliary images such as depth maps.
+/// their alpha and their auxiliary images such as depth maps, and encodes stills with an encoder ported from Kvazaar.
 /// </summary>
 /// <remarks>
 /// Decoding delivers 8-bit images as <see cref="PixelFormat.Rgb8"/>, <see cref="PixelFormat.Rgba8"/>,
@@ -21,7 +22,7 @@ namespace Darkraise.Imaging.Codecs.Heic;
 /// frame; <see cref="DecodeRequest.TargetSize"/> is ignored. Range extensions (4:2:2, 4:4:4, depths above 10 bits),
 /// multilayer streams and inter pictures fail with <see cref="UnsupportedFormatException"/> or, for a non-intra slice,
 /// <see cref="MalformedFileException"/>. Failures are <see cref="MalformedFileException"/>,
-/// <see cref="UnsupportedFormatException"/> and <see cref="ImageLimitExceededException"/>. Encoding is not supported.
+/// <see cref="UnsupportedFormatException"/> and <see cref="ImageLimitExceededException"/>.
 /// </remarks>
 public sealed class HeicCodec : IImageCodec
 {
@@ -40,6 +41,9 @@ public sealed class HeicCodec : IImageCodec
         [".heic", ".heif", ".hif"]
     );
 
+    // What EncodeFormats hands out: a caller that casts the list back cannot rewrite the array Encode checks.
+    private static readonly IReadOnlyList<PixelFormat> EncodedList = Array.AsReadOnly(HeicStillEncoder.Formats);
+
     /// <summary>Creates the codec; it holds no state.</summary>
     public HeicCodec() { }
 
@@ -47,10 +51,10 @@ public sealed class HeicCodec : IImageCodec
     public ImageFormatInfo Format => Info;
 
     /// <inheritdoc />
-    public CodecCapabilities Capabilities => CodecCapabilities.Decode;
+    public CodecCapabilities Capabilities => CodecCapabilities.Decode | CodecCapabilities.Encode;
 
     /// <inheritdoc />
-    public IReadOnlyList<PixelFormat> EncodeFormats => [];
+    public IReadOnlyList<PixelFormat> EncodeFormats => EncodedList;
 
     /// <inheritdoc />
     public MetadataSupport MetadataSupport => MetadataSupport.IccProfile | MetadataSupport.Exif | MetadataSupport.Xmp;
@@ -237,18 +241,46 @@ public sealed class HeicCodec : IImageCodec
         };
     }
 
-    /// <summary>Not supported: the codec only decodes.</summary>
-    /// <param name="frames">Ignored.</param>
-    /// <param name="output">Ignored.</param>
-    /// <param name="options">Ignored.</param>
-    /// <param name="cancellationToken">Ignored.</param>
-    /// <exception cref="NotSupportedException">Always.</exception>
+    /// <summary>
+    /// Encodes one frame as a HEIC still. Gray input is coded 4:0:0; RGB input is converted to BT.601 full-range Y'CbCr and
+    /// coded 4:2:0, at 8 or 10 bits a sample (<see cref="HeicEncoderOptions.BitDepth"/>). Alpha is written as an auxiliary
+    /// 4:0:0 image at <see cref="HeicEncoderOptions.AlphaQuality"/>, unless it is entirely opaque. The ICC profile, EXIF
+    /// (with the frame's orientation) and XMP of <see cref="EncoderOptions.Metadata"/> are written beside the image; the
+    /// orientation is stored, not applied, and without a profile the file says sRGB. A picture past the size of HEVC's
+    /// highest level (35,651,584 samples or a side of 16,888) is written as a grid of tiles, and an odd side is cut by a
+    /// clean aperture.
+    /// </summary>
+    /// <remarks>
+    /// Options that are not <see cref="HeicEncoderOptions"/> encode with its defaults and their metadata. The frame is read
+    /// before a second one is asked for, and nothing is written when the encode is refused or cancelled.
+    /// </remarks>
+    /// <param name="frames">One frame, in one of <see cref="EncodeFormats"/>.</param>
+    /// <param name="output">Receives the file.</param>
+    /// <param name="options">A <see cref="HeicEncoderOptions"/>, or any other options.</param>
+    /// <param name="cancellationToken">Checked before each block of 64x64 samples and each pair of converted rows.</param>
+    /// <exception cref="ArgumentException">
+    /// There is no frame or more than one, or, before anything is coded: the frame is outside <see cref="EncodeFormats"/>,
+    /// a side is longer than the 1,048,576 samples a grid holds, the picture has more samples than the largest array, or the
+    /// EXIF block has no TIFF header. Also when the file would pass the largest array or, as a grid, 4 GiB.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">The encode was cancelled.</exception>
     public void Encode(
         IEnumerable<EncodeFrame> frames,
         Stream output,
         EncoderOptions options,
         CancellationToken cancellationToken
-    ) => throw new NotSupportedException("The HEIC codec decodes only.");
+    )
+    {
+        ArgumentNullException.ThrowIfNull(frames);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(options);
+        HeicStillEncoder.Encode(
+            frames,
+            output,
+            options as HeicEncoderOptions ?? new HeicEncoderOptions { Metadata = options.Metadata },
+            cancellationToken
+        );
+    }
 
     private sealed record HeicImage(HeifImageDescription Description, HeifImageComposer Composer);
 

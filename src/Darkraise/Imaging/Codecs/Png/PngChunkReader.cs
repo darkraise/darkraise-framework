@@ -111,7 +111,10 @@ internal static partial class PngChunkReader
     public static PngFile Read(IByteSource source, CancellationToken cancellationToken = default) =>
         Read(source, DecodeLimits.Default, cancellationToken);
 
-    public static PngFile Read(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken = default)
+    public static PngFile Read(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken = default) =>
+        Read(source, limits, skipMetadata: false, cancellationToken);
+
+    public static PngFile Read(IByteSource source, DecodeLimits limits, bool skipMetadata, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(limits);
@@ -195,7 +198,7 @@ internal static partial class PngChunkReader
                 idatSeen = true;
                 continue;
             }
-            if (!Keeps(tag))
+            if (!Keeps(tag) || (skipMetadata && tag is Iccp or Exif or Itxt))
             {
                 if (critical)
                 {

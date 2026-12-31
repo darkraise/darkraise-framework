@@ -31,6 +31,9 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
     // (Formats/Export/ExportService.cs:61-67), so above this it waits for an explicit request.
     public const long AutoEstimatePixelCeiling = 24_000_000;
 
+    // AVIF, HEIC and JPEG XL take some seconds for this many, several times what the other formats take.
+    public const long SlowEstimatePixelCeiling = 4_000_000;
+
     private readonly IExportPort _export;
     private readonly long _canvasPixels;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
@@ -229,8 +232,10 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
         int epoch = Interlocked.Increment(ref _epoch);
         if (FixedEstimateText is not null || !IsSelectedFormatSupported)
             return SkipEstimate();
-        if (_canvasPixels > AutoEstimatePixelCeiling)
+        Message = ""; // what it said was about the settings before
+        if (_canvasPixels > (Format is "avif" or "heic" or "jxl" ? SlowEstimatePixelCeiling : AutoEstimatePixelCeiling))
         {
+            EstimatedBytes = null;
             EstimateNeedsConfirmation = true;
             return Task.CompletedTask;
         }
@@ -242,6 +247,7 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
         int epoch = Interlocked.Increment(ref _epoch);
         if (FixedEstimateText is not null || !IsSelectedFormatSupported)
             return SkipEstimate();
+        Message = ""; // what it said was about the settings before
         return RunEstimateAsync(epoch, debounce: false);
     }
 
@@ -256,9 +262,9 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
             Message = result.Warnings.Length == 0 ? "" : result.Warnings[0].Message;
             return true;
         }
-        catch (CodecUnavailableException ex)
+        catch (Exception ex) when (IsRefusal(ex))
         {
-            Message = ex.Message;
+            Message = Explain(ex);
             return false;
         }
     }
@@ -291,6 +297,15 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
             "tiff" => new TiffOptionsViewModel(),
             "webp" => new WebPOptionsViewModel(),
             "gif" => new GifOptionsViewModel(),
+            "avif" => new AvifOptionsViewModel(),
+            "heic" => new HeicOptionsViewModel(),
+            "jxl" => new JpegXlOptionsViewModel(),
+            "jpeg2000" => new Jpeg2000OptionsViewModel(),
+            "bmp" => new BmpOptionsViewModel(),
+            "tga" => new TgaOptionsViewModel(),
+            "ico" => new IcoOptionsViewModel(),
+            "pnm" => new PnmOptionsViewModel(),
+            "qoi" => new QoiOptionsViewModel(),
             _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
         };
 
@@ -306,6 +321,30 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
             ("tiff", TiffOptions o) => new TiffOptionsViewModel { Compression = o.Compression, Depth = o.Depth },
             ("webp", WebPOptions o) => new WebPOptionsViewModel { Lossless = o.Lossless, Quality = o.Quality },
             ("gif", GifOptions o) => new GifOptionsViewModel { Dither = o.Dither },
+            ("avif", AvifOptions o) => new AvifOptionsViewModel
+            {
+                Lossless = o.Lossless,
+                Quality = o.Quality,
+                Depth = o.Depth,
+            },
+            ("heic", HeicOptions o) => new HeicOptionsViewModel { Quality = o.Quality, Depth = o.Depth },
+            ("jxl", JpegXlOptions o) => new JpegXlOptionsViewModel
+            {
+                Lossless = o.Lossless,
+                Distance = o.Distance,
+                Depth = o.Depth,
+            },
+            ("jpeg2000", Jpeg2000Options o) => new Jpeg2000OptionsViewModel
+            {
+                Lossless = o.Lossless,
+                Ratio = o.Ratio,
+                Depth = o.Depth,
+            },
+            ("bmp", BmpOptions o) => new BmpOptionsViewModel { Alpha = o.Alpha },
+            ("tga", TgaOptions o) => new TgaOptionsViewModel { Alpha = o.Alpha, Rle = o.Rle },
+            ("ico", IcoOptions o) => new IcoOptionsViewModel { Sizes = o.Sizes },
+            ("pnm", PnmOptions o) => new PnmOptionsViewModel { Depth = o.Depth, Alpha = o.Alpha },
+            ("qoi", QoiOptions o) => new QoiOptionsViewModel { Alpha = o.Alpha },
             _ => throw new ArgumentException(
                 $"Format {format} does not match options type {options.GetType().Name}.",
                 nameof(options)
@@ -321,6 +360,17 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
             ResizeAxis.Percent => ExportResizeMode.Percent,
             _ => throw new ArgumentOutOfRangeException(nameof(axis), axis, null),
         };
+
+    // What an encoder says when it does not take the picture or the settings: its size, its profile, an icon without a
+    // size. Anything else, such as a full disk, is the caller's to report.
+    private static bool IsRefusal(Exception ex) => ex is CodecUnavailableException or ArgumentException or FileFormatException;
+
+    // An ArgumentException's message ends in the name of a parameter, which says nothing to a reader of the dialog.
+    private static string Explain(Exception ex)
+    {
+        int parameter = ex is ArgumentException ? ex.Message.IndexOf(" (Parameter '", StringComparison.Ordinal) : -1;
+        return parameter < 0 ? ex.Message : ex.Message[..parameter];
+    }
 
     // Retracting the confirmation prompt is not cosmetic: ExportService.Encode composites and resizes the
     // whole canvas before it reaches the WebPOptions rejection arm, so a live "Estimate now" on an
@@ -371,9 +421,11 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
                 return;
             EstimatedBytes = bytes;
         }
-        catch (CodecUnavailableException ex)
+        catch (Exception ex) when (IsRefusal(ex))
         {
-            Message = ex.Message;
+            if (epoch != Volatile.Read(ref _epoch))
+                return;
+            Message = Explain(ex);
             EstimatedBytes = null;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }

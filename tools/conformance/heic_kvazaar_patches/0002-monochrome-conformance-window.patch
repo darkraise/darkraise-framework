@@ -1,0 +1,18 @@
+--- a/src/encoder_state-bitstream.c
++++ b/src/encoder_state-bitstream.c
+@@ -396,12 +396,13 @@
+     // hide one line or show an extra line of non-video. Neither seems like a
+     // very good option, so let's not even try.
+     assert(!(encoder->in.width % 2));
++    const int window_shift = encoder->chroma_format == KVZ_CSP_400 ? 0 : 1;
+     WRITE_U(stream, 1, 1, "conformance_window_flag");
+     WRITE_UE(stream, 0, "conf_win_left_offset");
+-    WRITE_UE(stream, (encoder->in.width - encoder->in.real_width) >> 1,
++    WRITE_UE(stream, (encoder->in.width - encoder->in.real_width) >> window_shift,
+              "conf_win_right_offset");
+     WRITE_UE(stream, 0, "conf_win_top_offset");
+-    WRITE_UE(stream, (encoder->in.height - encoder->in.real_height) >> 1,
++    WRITE_UE(stream, (encoder->in.height - encoder->in.real_height) >> window_shift,
+              "conf_win_bottom_offset");
+   } else {
+     WRITE_U(stream, 0, 1, "conformance_window_flag");

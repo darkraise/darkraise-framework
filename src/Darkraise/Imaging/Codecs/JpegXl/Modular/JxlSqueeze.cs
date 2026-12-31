@@ -16,14 +16,15 @@ internal static class JxlSqueeze
 {
     private const int MaxFirstPreviewSize = 8;
 
-    // MetaSqueeze.
-    public static void MetaSqueeze(JxlModularImage image, List<JxlSqueezeParams> parameters, JxlDecodeBudget budget)
+    // MetaSqueeze. Returns the samples undoing the steps writes.
+    public static long MetaSqueeze(JxlModularImage image, List<JxlSqueezeParams> parameters, JxlDecodeBudget budget)
     {
         if (parameters.Count == 0)
         {
             DefaultParameters(parameters, image);
         }
 
+        long samples = 0;
         var channels = image.Channels;
         foreach (var parameter in parameters)
         {
@@ -61,6 +62,8 @@ internal static class JxlSqueeze
                     throw new MalformedFileException("A JPEG XL squeeze names an empty channel.");
                 }
 
+                samples += (long)w * h;
+
                 if (parameter.Horizontal)
                 {
                     channel.Resize((w + 1) / 2, h, budget);
@@ -85,6 +88,8 @@ internal static class JxlSqueeze
                 channels.Insert(offset + (c - beginC), JxlChannel.Placeholder(w, h, channel.HShift, channel.VShift));
             }
         }
+
+        return samples;
     }
 
     // InvSqueeze: the steps undone last to first.

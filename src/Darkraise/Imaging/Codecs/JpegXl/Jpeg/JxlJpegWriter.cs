@@ -4,7 +4,9 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Buffers.Binary;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Darkraise.Imaging.Codecs.JpegXl.Frames;
 
 namespace Darkraise.Imaging.Codecs.JpegXl.Jpeg;
@@ -15,12 +17,15 @@ namespace Darkraise.Imaging.Codecs.JpegXl.Jpeg;
 // one buffer, charged to the budget as it grows, so the caller writes nothing until the file is complete.
 internal sealed class JxlJpegWriter
 {
+    private static readonly byte[] ScanPosition = InvertNaturalOrder();
+
     private readonly JxlJpegData _jpeg;
     private readonly JxlDecodeBudget _budget;
     private readonly CancellationToken _cancellationToken;
     private readonly HuffmanCodeTable[] _dcTables = [new(), new(), new(), new()];
     private readonly HuffmanCodeTable[] _acTables = [new(), new(), new(), new()];
     private readonly CodingState _coding = new();
+    private readonly ulong[]?[] _positions = new ulong[]?[4];
     private byte[] _output = [];
     private int _length;
     private long _nextBytesCheck = JxlCheckpoints.JpegBytesInterval;
@@ -54,6 +59,17 @@ internal sealed class JxlJpegWriter
         var writer = new JxlJpegWriter(jpeg, budget, cancellationToken);
         writer.WriteAll();
         return (writer._output, writer._length);
+    }
+
+    private static byte[] InvertNaturalOrder()
+    {
+        var positions = new byte[64];
+        for (int k = 0; k < positions.Length; k++)
+        {
+            positions[JxlJpegData.NaturalOrder[k]] = (byte)k;
+        }
+
+        return positions;
     }
 
     private static MalformedFileException Failure(string what) => new($"The JPEG XL jbrd box cannot be serialised: {what}.");
@@ -378,6 +394,7 @@ internal sealed class JxlJpegWriter
         var (mcusPerRow, mcuRows) = _jpeg.McuSize(scan);
         bool wantAc = ss != 0 || se != 0;
         bool wantDc = ss == 0;
+        ulong[]?[] positions = PositionsFor(scan);
         for (int mcuY = 0; mcuY < mcuRows; mcuY++)
         {
             JxlCheckpoints.Check(JxlCheckpoint.JpegMcuRow, mcuY, _cancellationToken);
@@ -435,10 +452,16 @@ internal sealed class JxlJpegWriter
 
                             var coefficients = component.Coefficients.AsSpan((int)blockIndex * 64, 64);
                             Reserve(512);
+                            ulong nonZero = positions[info.ComponentIndex] is { } known
+                                ? known[blockIndex] != 0
+                                    ? known[blockIndex]
+                                    : known[blockIndex] = NonZeroPositions(coefficients)
+                                : NonZeroPositions(coefficients);
                             bool ok = mode switch
                             {
                                 0 => EncodeBlockSequential(
                                     coefficients,
+                                    nonZero,
                                     dcTable,
                                     acTable,
                                     zeroRuns,
@@ -446,6 +469,7 @@ internal sealed class JxlJpegWriter
                                 ),
                                 1 => EncodeBlockProgressive(
                                     coefficients,
+                                    nonZero,
                                     dcTable,
                                     acTable,
                                     ss,
@@ -454,7 +478,7 @@ internal sealed class JxlJpegWriter
                                     zeroRuns,
                                     ref lastDc[(int)info.ComponentIndex]
                                 ),
-                                _ => EncodeRefinementBits(coefficients, acTable, ss, se, al),
+                                _ => EncodeRefinementBits(coefficients, nonZero, acTable, ss, se, al),
                             };
                             if (!ok)
                             {
@@ -485,8 +509,51 @@ internal sealed class JxlJpegWriter
     private static int NextResetPoint(JxlJpegScanInfo scan, ref int position) =>
         position < scan.ResetPoints.Length ? (int)scan.ResetPoints[position++] : -1;
 
+    // The non-zero positions of a progressive file's blocks, which its scans walk several times; 0 for one not looked at.
+    private ulong[]?[] PositionsFor(JxlJpegScanInfo scan)
+    {
+        if (_progressive)
+        {
+            foreach (JxlJpegComponentScanInfo info in scan.Components)
+            {
+                if (_positions[info.ComponentIndex] is null)
+                {
+                    int blocks = _jpeg.Components[info.ComponentIndex].Coefficients.Length / 64;
+                    _budget.Charge((long)blocks * sizeof(ulong), "rebuilt JPEG");
+                    _positions[info.ComponentIndex] = new ulong[blocks];
+                }
+            }
+        }
+
+        return _positions;
+    }
+
+    // Bit k for a coefficient other than 0 at position k of the scan order. Four are looked at together, as most are 0.
+    private static ulong NonZeroPositions(ReadOnlySpan<short> coeffs)
+    {
+        ulong positions = 0;
+        ReadOnlySpan<ulong> fours = MemoryMarshal.Cast<short, ulong>(coeffs);
+        for (int four = 0; four < fours.Length; four++)
+        {
+            if (fours[four] == 0)
+            {
+                continue;
+            }
+
+            for (int i = four * 4; i < (four + 1) * 4; i++)
+            {
+                positions |= coeffs[i] != 0 ? 1ul << ScanPosition[i] : 0;
+            }
+        }
+
+        return positions;
+    }
+
+    private static ulong Band(int first, int last) => (ulong.MaxValue >> (63 - last)) & (ulong.MaxValue << first);
+
     private bool EncodeBlockSequential(
         ReadOnlySpan<short> coeffs,
+        ulong nonZero,
         HuffmanCodeTable dcTable,
         HuffmanCodeTable acTable,
         int zeroRuns,
@@ -507,43 +574,30 @@ internal sealed class JxlJpegWriter
             WriteBits(dcBits, (ulong)(temp & ((1u << dcBits) - 1)));
         }
 
-        short r = 0;
-        for (int i = 1; i < 64; i++)
+        int last = 0;
+        int r;
+        for (ulong left = nonZero & ~1ul; left != 0; left &= left - 1)
         {
+            int i = BitOperations.TrailingZeroCount(left);
+            r = i - last - 1;
+            last = i;
             temp = coeffs[JxlJpegData.NaturalOrder[i]];
-            if (temp == 0)
+            temp2 = (short)(temp >> 15);
+            temp = (short)(temp + temp2);
+            temp2 ^= temp;
+            while (r > 15)
             {
-                r++;
+                WriteSymbol(0xF0, acTable);
+                r -= 16;
             }
-            else
-            {
-                temp2 = (short)(temp >> 15);
-                temp = (short)(temp + temp2);
-                temp2 ^= temp;
-                if (r > 15)
-                {
-                    WriteSymbol(0xF0, acTable);
-                    r -= 16;
-                    if (r > 15)
-                    {
-                        WriteSymbol(0xF0, acTable);
-                        r -= 16;
-                    }
 
-                    if (r > 15)
-                    {
-                        WriteSymbol(0xF0, acTable);
-                        r -= 16;
-                    }
-                }
-
-                litmus |= temp2;
-                int acBits = BitOperations.Log2((ushort)temp2) + 1;
-                int symbol = (r << 4) + acBits;
-                WriteSymbolBits(symbol, acTable, acBits, (ulong)(temp & ((1 << acBits) - 1)));
-                r = 0;
-            }
+            litmus |= temp2;
+            int acBits = BitOperations.Log2((ushort)temp2) + 1;
+            int symbol = (r << 4) + acBits;
+            WriteSymbolBits(symbol, acTable, acBits, (ulong)(temp & ((1 << acBits) - 1)));
         }
+
+        r = 63 - last;
 
         for (int i = 0; i < zeroRuns; i++)
         {
@@ -561,6 +615,7 @@ internal sealed class JxlJpegWriter
 
     private bool EncodeBlockProgressive(
         ReadOnlySpan<short> coeffs,
+        ulong nonZero,
         HuffmanCodeTable dcTable,
         HuffmanCodeTable acTable,
         int ss,
@@ -605,16 +660,12 @@ internal sealed class JxlJpegWriter
             return true;
         }
 
-        int r = 0;
-        for (int k = ss; k <= se; k++)
+        int r;
+        int last = ss - 1;
+        for (ulong left = nonZero & Band(ss, se); left != 0; left &= left - 1)
         {
+            int k = BitOperations.TrailingZeroCount(left);
             temp = coeffs[JxlJpegData.NaturalOrder[k]];
-            if (temp == 0)
-            {
-                r++;
-                continue;
-            }
-
             if (temp < 0)
             {
                 temp = (short)-temp;
@@ -634,10 +685,11 @@ internal sealed class JxlJpegWriter
 
             if (temp == 0)
             {
-                r++;
                 continue;
             }
 
+            r = k - last - 1;
+            last = k;
             Flush();
             while (r > 15)
             {
@@ -646,11 +698,10 @@ internal sealed class JxlJpegWriter
             }
 
             int bits = BitOperations.Log2((uint)temp) + 1;
-            WriteSymbol((r << 4) + bits, acTable);
-            WriteBits(bits, (ulong)(temp2 & ((1 << bits) - 1)));
-            r = 0;
+            WriteSymbolBits((r << 4) + bits, acTable, bits, (ulong)(temp2 & ((1 << bits) - 1)));
         }
 
+        r = se - last;
         if (zeroRuns > 0)
         {
             Flush();
@@ -663,7 +714,7 @@ internal sealed class JxlJpegWriter
 
         if (r > 0)
         {
-            BufferEndOfBand(acTable, []);
+            BufferEndOfBand(acTable, 0, 0);
             if (!eobRunAllowed)
             {
                 Flush();
@@ -673,7 +724,7 @@ internal sealed class JxlJpegWriter
         return true;
     }
 
-    private bool EncodeRefinementBits(ReadOnlySpan<short> coeffs, HuffmanCodeTable acTable, int ss, int se, int al)
+    private bool EncodeRefinementBits(ReadOnlySpan<short> coeffs, ulong nonZero, HuffmanCodeTable acTable, int ss, int se, int al)
     {
         bool eobRunAllowed = ss > 0;
         if (ss == 0)
@@ -688,65 +739,78 @@ internal sealed class JxlJpegWriter
             return true;
         }
 
-        Span<int> absValues = stackalloc int[64];
-        int eob = 0;
-        for (int k = ss; k <= se; k++)
+        // Bit k of each for the coefficient at k: one that becomes 1 in this scan, one that was coded before, and the next
+        // bit of the latter.
+        ulong ones = 0;
+        ulong coded = 0;
+        ulong nextBits = 0;
+        for (ulong left = nonZero & Band(ss, se); left != 0; left &= left - 1)
         {
+            int k = BitOperations.TrailingZeroCount(left);
             int abs = Math.Abs((int)coeffs[JxlJpegData.NaturalOrder[k]]);
-            absValues[k] = (short)abs >> al;
-            if (absValues[k] == 1)
+            if (abs > short.MaxValue)
             {
-                eob = k;
+                return false;
             }
+
+            int value = abs >> al;
+            ones |= (value == 1 ? 1ul : 0) << k;
+            coded |= (value > 1 ? 1ul : 0) << k;
+            nextBits |= (value > 1 ? (ulong)(value & 1) : 0) << k;
         }
 
-        int r = 0;
-        Span<int> refinementBits = stackalloc int[64];
-        int refinementCount = 0;
-        for (int k = ss; k <= se; k++)
+        int next = ss;
+        int count = 0;
+        ulong pending = 0;
+        for (; ones != 0; ones &= ones - 1)
         {
-            if (absValues[k] == 0)
+            int k = BitOperations.TrailingZeroCount(ones);
+            ulong before = coded & (1ul << k) - 1;
+            coded ^= before;
+            int r = k - next - BitOperations.PopCount(before);
+            if (r <= 15)
             {
-                r++;
-                continue;
+                Gather(before, nextBits, ref pending, ref count);
             }
-
-            while (r > 15 && k <= eob)
+            else
             {
-                Flush();
-                WriteSymbol(0xF0, acTable);
-                r -= 16;
-                for (int i = 0; i < refinementCount; i++)
+                // A run of 16 zeros is written at the first coefficient past it, with the bits of those it passed.
+                r = 0;
+                for (ulong stop = before | (1ul << k); stop != 0; stop &= stop - 1)
                 {
-                    WriteBits(1, (ulong)refinementBits[i]);
+                    int at = BitOperations.TrailingZeroCount(stop);
+                    r += at - next;
+                    next = at + 1;
+                    for (; r > 15; r -= 16)
+                    {
+                        Flush();
+                        WriteSymbol(0xF0, acTable);
+                        WriteBits(count, pending);
+                        count = 0;
+                        pending = 0;
+                    }
+
+                    if (at < k)
+                    {
+                        Gather(1ul << at, nextBits, ref pending, ref count);
+                    }
                 }
-
-                refinementCount = 0;
-            }
-
-            if (absValues[k] > 1)
-            {
-                refinementBits[refinementCount++] = absValues[k] & 1;
-                continue;
             }
 
             Flush();
-            int symbol = (r << 4) + 1;
             int newNonZeroBit = coeffs[JxlJpegData.NaturalOrder[k]] < 0 ? 0 : 1;
-            WriteSymbol(symbol, acTable);
-            WriteBits(1, (ulong)newNonZeroBit);
-            for (int i = 0; i < refinementCount; i++)
-            {
-                WriteBits(1, (ulong)refinementBits[i]);
-            }
-
-            refinementCount = 0;
-            r = 0;
+            WriteSymbolBits((r << 4) + 1, acTable, 1, (ulong)newNonZeroBit);
+            WriteBits(count, pending);
+            count = 0;
+            pending = 0;
+            next = k + 1;
         }
 
-        if (r > 0 || refinementCount != 0)
+        int zeros = se + 1 - next - BitOperations.PopCount(coded);
+        Gather(coded, nextBits, ref pending, ref count);
+        if (zeros > 0 || count != 0)
         {
-            BufferEndOfBand(acTable, refinementBits[..refinementCount]);
+            BufferEndOfBand(acTable, pending, count);
             if (!eobRunAllowed)
             {
                 Flush();
@@ -756,10 +820,25 @@ internal sealed class JxlJpegWriter
         return true;
     }
 
+    // The bits of values at positions, appended to pending in the scan's order.
+    private static void Gather(ulong positions, ulong values, ref ulong pending, ref int count)
+    {
+        count += BitOperations.PopCount(positions);
+        for (; positions != 0; positions &= positions - 1)
+        {
+            pending = (pending << 1) | ((values >> BitOperations.TrailingZeroCount(positions)) & 1);
+        }
+    }
+
     // Flush: the buffered end-of-band run, then the refinement bits buffered with it.
     private void Flush()
     {
         var s = _coding;
+        if (s.EobRun == 0 && s.RefinementBitCount == 0)
+        {
+            return;
+        }
+
         if (s.EobRun > 0)
         {
             int bits = BitOperations.Log2((uint)s.EobRun);
@@ -791,7 +870,7 @@ internal sealed class JxlJpegWriter
     }
 
     // BufferEndOfBand: one more block in the end-of-band run, with its refinement bits packed into 16-bit words.
-    private void BufferEndOfBand(HuffmanCodeTable acTable, ReadOnlySpan<int> newBits)
+    private void BufferEndOfBand(HuffmanCodeTable acTable, ulong bits, int count)
     {
         var s = _coding;
         if (s.EobRun == 0)
@@ -800,15 +879,8 @@ internal sealed class JxlJpegWriter
         }
 
         s.EobRun++;
-        int count = newBits.Length;
         if (count != 0)
         {
-            ulong bits = 0;
-            foreach (int bit in newBits)
-            {
-                bits = (bits << 1) | (uint)bit;
-            }
-
             int tail = s.RefinementBitCount & 0xF;
             if (tail != 0)
             {
@@ -839,10 +911,13 @@ internal sealed class JxlJpegWriter
         }
     }
 
-    private void WriteSymbol(int symbol, HuffmanCodeTable table) => WriteBits(table.Depth[symbol], table.Code[symbol]);
+    private void WriteSymbol(int symbol, HuffmanCodeTable table) => WriteSymbolBits(symbol, table, 0, 0);
 
-    private void WriteSymbolBits(int symbol, HuffmanCodeTable table, int bits, ulong value) =>
-        WriteBits(bits + table.Depth[symbol], value | ((ulong)table.Code[symbol] << bits));
+    private void WriteSymbolBits(int symbol, HuffmanCodeTable table, int bits, ulong value)
+    {
+        uint entry = table.Entries[symbol];
+        WriteBits(bits + (int)(entry & 0xFF), value | ((ulong)(entry >> 8) << bits));
+    }
 
     // WriteBits: a code longer than 64 bits (a symbol the table lacks) leaves the writer unhealthy.
     private void WriteBits(int count, ulong bits)
@@ -870,15 +945,26 @@ internal sealed class JxlJpegWriter
     private void DischargeBitBuffer(ulong bits)
     {
         _putBuffer |= bits >> -_putBits;
-        Reserve(16);
-        for (int shift = 56; shift >= 0; shift -= 8)
+        Span<byte> room = Reserve(16);
+        if (HasFullByte(_putBuffer))
         {
-            EmitStuffedByte((byte)(_putBuffer >> shift));
+            for (int shift = 56; shift >= 0; shift -= 8)
+            {
+                EmitStuffedByte((byte)(_putBuffer >> shift));
+            }
+        }
+        else
+        {
+            BinaryPrimitives.WriteUInt64BigEndian(room, _putBuffer);
+            _length += sizeof(ulong);
         }
 
         _putBits += 64;
         _putBuffer = bits << _putBits;
     }
+
+    // Whether one of the eight bytes is 0xFF, or may be: a borrow can also mark the byte 0xFE above one.
+    private static bool HasFullByte(ulong bytes) => ((~bytes - 0x0101010101010101) & bytes & 0x8080808080808080) != 0;
 
     private void EmitStuffedByte(byte value)
     {
@@ -980,19 +1066,21 @@ internal sealed class JxlJpegWriter
         return _output.AsSpan(_length, count);
     }
 
-    // HuffmanCodeTable: each symbol's code length (127 for a symbol the table lacks) and code.
+    // HuffmanCodeTable: each symbol's code length in the low 8 bits (127 for a symbol the table lacks), its code above.
     private sealed class HuffmanCodeTable
     {
-        public int[] Depth { get; } = new int[256];
-
-        public ushort[] Code { get; } = new ushort[256];
+        public uint[] Entries { get; } = new uint[256];
 
         public bool Initialized { get; private set; }
 
         // InitDepths(127) and BuildHuffmanCodeTable: canonical codes from the counts, the sentinel symbol left out.
         public void Build(JxlJpegHuffmanCode huff)
         {
-            Array.Fill(Depth, 127);
+            foreach (ref uint entry in Entries.AsSpan())
+            {
+                entry = (entry & ~0xFFu) | 127;
+            }
+
             Span<int> size = stackalloc int[JxlJpegData.HuffmanAlphabetSize + 1];
             Span<int> codes = stackalloc int[JxlJpegData.HuffmanAlphabetSize];
             int p = 0;
@@ -1032,8 +1120,7 @@ internal sealed class JxlJpegWriter
                 for (p = 0; p < lastP; p++)
                 {
                     int symbol = (int)huff.Values[p];
-                    Depth[symbol] = size[p];
-                    Code[symbol] = (ushort)codes[p];
+                    Entries[symbol] = ((uint)(ushort)codes[p] << 8) | (uint)size[p];
                 }
             }
 

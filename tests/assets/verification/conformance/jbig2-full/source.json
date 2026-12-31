@@ -1,0 +1,22 @@
+{
+ "set": "nightly",
+ "generator": "tools/conformance/jbig2_generate.py --full",
+ "build": "tools/conformance/jbig2_build.py",
+ "pins": "tools/conformance/jbig2_tools.json",
+ "oracle": "the suite's own source bitmaps for 042 and amb, PDFium, and jbig2dec where it agrees",
+ "tools": {
+  "pdfium": {"version": "pypdfium2 5.16.0, PDFium 161.0.8216.0", "commit": "5f9b5daac01fad24c0d6604d120922ce10a7b910", "url": "https://files.pythonhosted.org/packages/20/28/d021e6719da9ebceb75703cf14f7a497aca52e6540061cee6c3194108fd5/pypdfium2-5.16.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", "sha256": "0e3db86fab2a61f32fee081bad893fd7935bf2ff48f1dadd4d38d53d27058e75", "origin": "PyPI; libpdfium.so built from the commit; the codec's port is of the same commit's core/fxcodec/jbig2", "licence": "BSD-3-Clause and Apache-2.0 (PDFium), Apache-2.0 or BSD-3-Clause (pypdfium2)"},
+  "jbig2dec": {"version": "0.20", "url": "https://codeload.github.com/ArtifexSoftware/jbig2dec/tar.gz/refs/tags/0.20", "sha256": "a9705369a6633aba532693450ec802c562397e1b824662de809ede92f67aff21", "origin": "tag 0.20 (1d1347e38a55e657dcc4c8f1c77bb3a26bfc9ff3)", "licence": "AGPL-3.0: run as a test tool only, no code of it is copied or linked"},
+  "pdfbox": {"commit": "8fd4cc08c17a5202155688f9cbad34985fc44cdb", "url": "https://raw.githubusercontent.com/apache/pdfbox-jbig2/8fd4cc08c17a5202155688f9cbad34985fc44cdb/", "origin": "Apache PDFBox JBIG2 ImageIO plugin's test images, scanned pages from several encoders", "licence": "in an Apache-2.0 repository; the scanned pages' own origin is not stated, so fetched and never committed"},
+  "ubc": {"url": "https://github.com/apache/pdfbox-testfiles/raw/0361b5caec12043afd31c1eeaddf3b9aff1387a4/jbig2/build-files/build-testfiles.zip", "sha256": "66ce92d0c8c0d44affbb51d49996774acf0bd1d0657dbf05d8239e7bd95b569e", "origin": "the Power JBIG-2 test files of the University of British Columbia and Image Power Inc. (042_*, amb_*) with their source bitmaps, as Apache PDFBox's tests fetch them", "licence": "none stated, so fetched and never committed"}
+ },
+ "fetched": true,
+ "excluded": [
+  {"file": "042_13.jb2", "reason": "PDFium, jbig2dec and poppler all fail on it, and PDFBox's own tests leave it out"},
+  {"file": "042_14.jb2", "reason": "PDFium, jbig2dec and poppler all fail on it, and PDFBox's own tests leave it out"},
+  {"file": "001.jb2", "reason": "no JBIG2 file header: a stream cut out of another file"}
+ ],
+ "note": "only source.json and cases.json are committed; generate.py jbig2-full --materialize fetches the files by their pins and checks each row's sha256",
+ "cases": 45,
+ "bytes": 2910311
+}

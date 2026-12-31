@@ -552,7 +552,7 @@ public sealed class RecoveryStoreTests
             var loaded = rec.Load(engine, out _, out var carried);
             try
             {
-                Assert.Equal("future", carried.PreservedDevelop?.Source.Kind);
+                Assert.Equal("future", carried.PreservedDevelop?.Source?.Kind);
             }
             finally
             {

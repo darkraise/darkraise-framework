@@ -211,16 +211,17 @@ public sealed class ImageExportTests : IDisposable
     }
 
     [Fact]
-    public void AnSvgFile_WithoutARasterizer_FailsAsAnImage()
+    public void AnSvgFile_WithoutARasterizer_IsDrawnByTheFrameworksOwn()
     {
-        string source = _folder.WriteText("icon.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
-
-        var failure = Assert.Throws<FileFormatException>(() =>
-            ImageExport.WritePng(Codecs, source, 0, _folder.PathOf("icon.png"))
+        string source = _folder.WriteText(
+            "icon.svg",
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"><rect width=\"1\" height=\"1\" fill=\"red\"/></svg>"
         );
+        string target = _folder.PathOf("icon.png");
 
-        Assert.Equal(SvgPreviewProvider.NoRasterizerMessage, failure.Message);
-        Assert.True(ImageExport.IsImageFailure(failure));
+        ImageExport.WritePng(Codecs, source, 0, target);
+
+        Assert.Equal<byte>([255, 0, 0, 255], Pixels(target));
     }
 
     [Fact]

@@ -181,8 +181,9 @@ public static class ImageServer
         BudgetReservation reservation = ServeBudget.Reserve(plan, info, source.Length, request);
         cancellationToken.ThrowIfCancellationRequested();
 
-        long share = reservation.DecoderShare / ServingDecoderTable.For(info.FormatId).Divisor;
-        bool lowered = share < request.Limits.MaxDecompressedBytes;
+        IImageCodec decoder = codecs.ResolveDecoder(source, identifyLimits, frame: 0, request.ExtensionHint);
+        (long share, long limit) = ServingDecoderTable.For(info.FormatId, decoder).Share(reservation.DecoderShare);
+        bool lowered = limit < request.Limits.MaxDecompressedBytes;
         var profiles = new SourceProfile(ColorConversionOptions.Default.Limits, cancellationToken);
         var chains = new OutputChain[plan.Outputs.Count];
         for (int index = 0; index < chains.Length; index++)
@@ -195,7 +196,7 @@ public static class ImageServer
         var decode = new DecodeRequest
         {
             TargetSize = plan.TargetSize,
-            Limits = lowered ? request.Limits with { MaxDecompressedBytes = share } : request.Limits,
+            Limits = lowered ? request.Limits with { MaxDecompressedBytes = limit } : request.Limits,
         };
         try
         {
@@ -231,10 +232,11 @@ public static class ImageServer
                 fault.Throw();
                 throw;
             }
-            catch (ImageLimitExceededException refusal) when (lowered && NamesLimit(refusal.Message, share))
+            catch (ImageLimitExceededException refusal) when (lowered && NamesLimit(refusal.Message, limit))
             {
+                string work = limit == share ? "" : $" ({limit} units of decoding)";
                 throw new ImageLimitExceededException(
-                    $"The decoder needs more than its share of {share} bytes: the memory budget is {request.MemoryBudget} bytes and Serving reserved {reservation.Total}."
+                    $"The decoder needs more than its share of {share} bytes{work}: the memory budget is {request.MemoryBudget} bytes and Serving reserved {reservation.Total}."
                 );
             }
 
@@ -262,8 +264,8 @@ public static class ImageServer
         }
     }
 
-    // A codec names the limit it refused against ("…; the limit is N."), so a refusal that names the share is the
-    // lowered MaxDecompressedBytes; any other cap of the caller's keeps the codec's own message.
+    // A codec names the limit it refused against ("…; the limit is N."), so a refusal that names the one a serve
+    // set is the lowered MaxDecompressedBytes; any other cap of the caller's keeps the codec's own message.
     private static bool NamesLimit(string message, long limit)
     {
         string number = limit.ToString(CultureInfo.InvariantCulture);

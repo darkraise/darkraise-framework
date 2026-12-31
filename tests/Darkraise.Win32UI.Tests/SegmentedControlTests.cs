@@ -41,7 +41,10 @@ public class SegmentedControlTests
 
         var tokens = Darkraise.Win32UI.Theming.ThemeManager.Current;
         float bold = Darkraise.Win32UI.Graphics.ThemeRenderer.MeasureText(label, tokens.FontSizeMd, tokens.FontWeightBold).Width;
-        Assert.True(width >= bold + tokens.SpacingMd * 2, $"{width} px is less than the bold label and its padding ({bold} px + padding)");
+        Assert.True(
+            width >= bold + tokens.SpacingMd * 2,
+            $"{width} px is less than the bold label and its padding ({bold} px + padding)"
+        );
     }
 
     [Fact]

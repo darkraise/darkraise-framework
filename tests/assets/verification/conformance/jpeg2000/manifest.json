@@ -1,0 +1,2652 @@
+{
+  "schemaVersion": 1,
+  "format": "jpeg2000",
+  "toleranceId": "conformance/jpeg2000",
+  "reference": {
+    "library": "openjpeg",
+    "version": "2.5.4",
+    "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+    "os": "Debian GNU/Linux 13 (trixie)",
+    "canonical": "rgba16"
+  },
+  "cases": [
+    {
+      "id": "block-32x32",
+      "input": "cases/block-32x32.j2k",
+      "sha256": "39d3f7414d305af56b418c6dcf55e7dd53c5d4a746188b827115b68cf4c9a524",
+      "outcome": "decode",
+      "reference": "references/block-32x32.pam",
+      "referenceSha256": "2e8dbc6fbc0e85942eb67f34b47baa201d8113b0faeb4284d312d0edede66471",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "code-blocks"
+      ]
+    },
+    {
+      "id": "block-4x256",
+      "input": "cases/block-4x256.j2k",
+      "sha256": "7bd452c9ee4a0eda65d27baa0bf5f3ad153ab623774aaa54ab768752523bc8a0",
+      "outcome": "decode",
+      "reference": "references/block-4x256.pam",
+      "referenceSha256": "a87254ea936c9cff6353f972d3564db45e5a1ab86fb5c632a1eb068beb651fc8",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "code-blocks"
+      ]
+    },
+    {
+      "id": "block-4x4",
+      "input": "cases/block-4x4.j2k",
+      "sha256": "27d577e414edf426a473db6af1a02d41658e68149d0a16b32adf2032c9474d59",
+      "outcome": "decode",
+      "reference": "references/block-4x4.pam",
+      "referenceSha256": "a87254ea936c9cff6353f972d3564db45e5a1ab86fb5c632a1eb068beb651fc8",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "code-blocks"
+      ]
+    },
+    {
+      "id": "block-64x16",
+      "input": "cases/block-64x16.j2k",
+      "sha256": "41dffd02441a3815caac46f43d71c46c95345af9324a14bed59e4691297c4e8d",
+      "outcome": "decode",
+      "reference": "references/block-64x16.pam",
+      "referenceSha256": "b31312c7392c63842addd0f24fd3192cf1973736c2d809adc32f8db70550aa3f",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "code-blocks"
+      ]
+    },
+    {
+      "id": "components-2",
+      "input": "cases/components-2.j2k",
+      "sha256": "30928e5b51a0726c610b052a6c7b055fc7ab925855ea2889c0f903d321f06684",
+      "outcome": "decode",
+      "reference": "references/components-2.pam",
+      "referenceSha256": "9ec31c1cc61095ceebf5452c29bc463cf9d4fcddaccc97ff1f675364033075ff",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "components"
+      ]
+    },
+    {
+      "id": "components-4",
+      "input": "cases/components-4.j2k",
+      "sha256": "4aa9d7b8f9fc8223666280ff935cba25b608c4186a8aea8b86c33d0039776455",
+      "outcome": "decode",
+      "reference": "references/components-4.pam",
+      "referenceSha256": "06009f57f28705bdf2a949e08369bb2f24e76453d61c07d17c6dfff311dd0b5e",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "components"
+      ]
+    },
+    {
+      "id": "components-5-lossy",
+      "input": "cases/components-5-lossy.j2k",
+      "sha256": "c4b5cd91352453b3a5fbf7397d67b02e7b6f5ae45145ca8477dd86c2d9e52268",
+      "outcome": "decode",
+      "reference": "references/components-5-lossy.pam",
+      "referenceSha256": "92989d20aace80f603a54d060ac54bd6ad80f00df6e85e76aa2538cda45ac814",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "components",
+        "irreversible"
+      ]
+    },
+    {
+      "id": "damaged-block-0",
+      "input": "cases/damaged-block-0.j2k",
+      "sha256": "88a66610f9cfd91293d97dd55f698ab12ec5a832bf62746f03f87d2b54fcccbe",
+      "outcome": "decode",
+      "reference": "references/damaged-block-0.pam",
+      "referenceSha256": "f1a9e93e7c3df28d265056edaba0c181070b9e8eaf3d70e22b5a312afd96e370",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "damage"
+      ]
+    },
+    {
+      "id": "damaged-block-1",
+      "input": "cases/damaged-block-1.j2k",
+      "sha256": "9e0a7bfe0f16794d5902d109f27978917c3328338066d8782e13d0bfc6359dd4",
+      "outcome": "decode",
+      "reference": "references/damaged-block-1.pam",
+      "referenceSha256": "830343401c40f14a13d2858a40b79c8cff954104d826fde1a6b573f28822a68c",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "damage"
+      ]
+    },
+    {
+      "id": "damaged-block-2",
+      "input": "cases/damaged-block-2.j2k",
+      "sha256": "4c01abe65a1c839b5869262797ad5c0d05bf55c965187164698bd2e562749f75",
+      "outcome": "decode",
+      "reference": "references/damaged-block-2.pam",
+      "referenceSha256": "de24388446063e2e482d6965551c48995fd9cbf1f05a9ad7b1970a14cc588e00",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "damage"
+      ]
+    },
+    {
+      "id": "depth-mixed",
+      "input": "cases/depth-mixed.j2k",
+      "sha256": "7602117aec24e219e406d77c258579f3701a7d8e3dc4b2c72ae3452e97f8bd7c",
+      "outcome": "decode",
+      "reference": "references/depth-mixed.pam",
+      "referenceSha256": "9a8268f332b4853f1229a3f73dc18102e078fe83d56bdcffa5ae56b49b35ced6",
+      "pixelFormat": "Rgb16",
+      "warnings": [],
+      "groups": [
+        "depth",
+        "edited"
+      ]
+    },
+    {
+      "id": "depth-mixed-signed",
+      "input": "cases/depth-mixed-signed.j2k",
+      "sha256": "83e2babcf08cedc35e0e5e47ffae3d3c3341acb6e7bb4d2670413ac3fb35899c",
+      "outcome": "decode",
+      "reference": "references/depth-mixed-signed.pam",
+      "referenceSha256": "0d6d5044c338bc904456af3d8df5ce8c1f0b0ba4d00a52fe47138e21d451f260",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "depth",
+        "edited",
+        "signed"
+      ]
+    },
+    {
+      "id": "gray-1",
+      "input": "cases/gray-1.j2k",
+      "sha256": "cbecd7f789994a24c59cef27c72747c073fe3d6b4ff0182a1ec1a94c257bac32",
+      "outcome": "decode",
+      "reference": "references/gray-1.pam",
+      "referenceSha256": "cf15e4c88fff08fce2248de0aaab052c04ccd19e1631b0c32e09478e1e7ee539",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "depth",
+        "reversible"
+      ]
+    },
+    {
+      "id": "gray-10",
+      "input": "cases/gray-10.j2k",
+      "sha256": "0cfa609a3718f3e462e6b2875a943548a4a0119ba506f21c5d029fd1fb55f0b6",
+      "outcome": "decode",
+      "reference": "references/gray-10.pam",
+      "referenceSha256": "5efc52627c5e1d496b87e4973575de6a66d68e9612b4096d68d49db62ebb7b9c",
+      "pixelFormat": "Gray16",
+      "warnings": [],
+      "groups": [
+        "depth",
+        "reversible"
+      ]
+    },
+    {
+      "id": "gray-11",
+      "input": "cases/gray-11.j2k",
+      "sha256": "53a02de2fc9a159812a0836dcf47dacd39052da67fe9c7ef63a636c268459c15",
+      "outcome": "decode",
+      "reference": "references/gray-11.pam",
+      "referenceSha256": "fc179e95399098be4884e23930a3b890f858bad561b694938f4e2cdf0b2d01cf",
+      "pixelFormat": "Gray16",
+      "warnings": [],
+      "groups": [
+        "depth",
+        "reversible"
+      ]
+    },
+    {
+      "id": "gray-12",
+      "input": "cases/gray-12.j2k",
+      "sha256": "58fe8b051a22952dc0b5b10fd746cf974aff007cc343a173a7af111f4275d19a",
+      "outcome": "decode",
+      "reference": "references/gray-12.pam",
+      "referenceSha256": "c12d334e2da78d8175a28d6855e17c295f77c405944fdb25936ea989fb0186f4",
+      "pixelFormat": "Gray16",
+      "warnings": [],
+      "groups": [
+        "depth",
+        "reversible"
+      ]
+    },
+    {
+      "id": "gray-12-lossy",
+      "input": "cases/gray-12-lossy.j2k",
+      "sha256": "12b09f19f14a1db1bd9beab5c2c07ca148f996256ad6780ee3fb66b811511ca4",
+      "outcome": "decode",
+      "reference": "references/gray-12-lossy.pam",
+      "referenceSha256": "e993deb0d7d1dd93e39ca6f17d17332615b91e97e986d9d08ad4c44e880d00c2",
+      "pixelFormat": "Gray16",
+      "warnings": [],
+      "groups": [
+        "depth",
+        "irreversible"
+      ]
+    },
+    {
+      "id": "gray-12-signed",
+      "input": "cases/gray-12-signed.j2k",
+      "sha256": "01b0e4c857f0572c1c7c3f6dc59a96653d584293b0492000b72c0c1a7ab9c5e9",
+      "outcome": "decode",
+      "reference": "references/gray-12-signed.pam",
+      "referenceSha256": "10cd6c8f88593322f9f4cb497dd51305f4d23b43618fb8eb142626da52fea21b",
+      "pixelFormat": "Gray16",
+      "warnings": [],
+      "groups": [
+        "reversible",
+        "signed"
+      ]
+    },
+    {
+      "id": "gray-13",
+      "input": "cases/gray-13.j2k",
+      "sha256": "84020b5d93acbd3f3e106f8f4b7049854f06b87a249ff2ef2bf8bee5b5a46639",
+      "outcome": "decode",
+      "reference": "references/gray-13.pam",
+      "referenceSha256": "a98922dbec35867da4b47006c83623f7457d65c6a985d5a2514c0a50e543d921",
+      "pixelFormat": "Gray16",
+      "warnings": [],
+      "groups": [
+        "depth",
+        "reversible"
+      ]
+    },
+    {
+      "id": "gray-14",
+      "input": "cases/gray-14.j2k",
+      "sha256": "2fad1b603e3b6cb3548c197dcf7ef02df32df7a7a1cf3eca6079227b088c0239",
+      "outcome": "decode",
+      "reference": "references/gray-14.pam",
+      "referenceSha256": "71ddc0f28d1d4c8850ee61648e011e00f6bd78f913517c608ceb3af875743a73",
+      "pixelFormat": "Gray16",
+      "warnings": [],
+      "groups": [
+        "depth",
+        "reversible"
+      ]
+    },
+    {
+      "id": "gray-15",
+      "input": "cases/gray-15.j2k",
+      "sha256": "6b0c32f6dd79f7685209149b5eedf76992b36cc3139108296a410b6c024e09be",
+      "outcome": "decode",
+      "reference": "references/gray-15.pam",
+      "referenceSha256": "c80ce2ba89bd6010ee3f892c4e509336293fd9f5c4671bcdee89bb052f1e5536",
+      "pixelFormat": "Gray16",
+      "warnings": [],
+      "groups": [
+        "depth",
+        "reversible"
+      ]
+    },
+    {
+      "id": "gray-16",
+      "input": "cases/gray-16.j2k",
+      "sha256": "4099926f897768f55d9c8e6a7c94c4e1d6a43728ca849137eaa63e37bf9964d0",
+      "outcome": "decode",
+      "reference": "references/gray-16.pam",
+      "referenceSha256": "8441cc5617ab13101c5d123e9c27a655d677a6c137810fabc8ea3533f2e635d1",
+      "pixelFormat": "Gray16",
+      "warnings": [],
+      "groups": [
+        "depth",
+        "reversible"
+      ]
+    },
+    {
+      "id": "gray-16-lossy",
+      "input": "cases/gray-16-lossy.j2k",
+      "sha256": "06832f8dadb8d4aecad21aefdfc71296e322e490b10649b4ab821fc88556bbf8",
+      "outcome": "decode",
+      "reference": "references/gray-16-lossy.pam",
+      "referenceSha256": "a6ca989ee584a2428dfaf816accaf3132648431e88c4a1ea5371503c45b1c69f",
+      "pixelFormat": "Gray16",
+      "warnings": [],
+      "groups": [
+        "depth",
+        "irreversible"
+      ]
+    },
+    {
+      "id": "gray-16-signed",
+      "input": "cases/gray-16-signed.j2k",
+      "sha256": "2c2d92d31c34dd7967c48ce4c11ed505a7c6d580766555cc4b5264a07e02b572",
+      "outcome": "decode",
+      "reference": "references/gray-16-signed.pam",
+      "referenceSha256": "d0adbd3c0b3dd2ae5541ae6a5f90b75c9f42192396526d5fc0788998ccb41065",
+      "pixelFormat": "Gray16",
+      "warnings": [],
+      "groups": [
+        "reversible",
+        "signed"
+      ]
+    },
+    {
+      "id": "gray-2",
+      "input": "cases/gray-2.j2k",
+      "sha256": "bb1129af2f0142e6b1fe1995a11e5f5afefcde168570af845ea053a4322ab20b",
+      "outcome": "decode",
+      "reference": "references/gray-2.pam",
+      "referenceSha256": "8de48b6a442be5010eb4448b189f034c9696b95c58cd58ab0dcc77f4c25d289c",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "depth",
+        "reversible"
+      ]
+    },
+    {
+      "id": "gray-3",
+      "input": "cases/gray-3.j2k",
+      "sha256": "cd9f631e692f330f85df0358aa1b47282db9577b9363b299b5c88c9227f69297",
+      "outcome": "decode",
+      "reference": "references/gray-3.pam",
+      "referenceSha256": "cb0c90ee4944927f81fc16c95c6799ad7a834834cdcee66172d67517449e30ee",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "depth",
+        "reversible"
+      ]
+    },
+    {
+      "id": "gray-4",
+      "input": "cases/gray-4.j2k",
+      "sha256": "6b282528f5e1cff53966de230c5060c9e95d5618feb4e9b2da225e514de0dbe3",
+      "outcome": "decode",
+      "reference": "references/gray-4.pam",
+      "referenceSha256": "64fdc8e543bdad2d226a1d887d4087c28b64df1dc7ee29eb34653d9c541ab2be",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "depth",
+        "reversible"
+      ]
+    },
+    {
+      "id": "gray-5",
+      "input": "cases/gray-5.j2k",
+      "sha256": "2a412670ff79552c324047d8e98a40b8d0e06cf700f9035eeb423bf5d4a352e0",
+      "outcome": "decode",
+      "reference": "references/gray-5.pam",
+      "referenceSha256": "7fb30214a096beffc7df367143e96275cb0985ebe723bff6ae4a013ddc3d8cb9",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "depth",
+        "reversible"
+      ]
+    },
+    {
+      "id": "gray-6",
+      "input": "cases/gray-6.j2k",
+      "sha256": "1d042e20722c22ad94eca9b16ec1445b8b4e517d387ddbec9921be10d71a8646",
+      "outcome": "decode",
+      "reference": "references/gray-6.pam",
+      "referenceSha256": "37fc9c88f1517ac6629f1fb25af224b23cb3c457a43e6ac3fede04d4ff73ee72",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "depth",
+        "reversible"
+      ]
+    },
+    {
+      "id": "gray-7",
+      "input": "cases/gray-7.j2k",
+      "sha256": "954278e8b229f5e9489113c5ec3682ff98a6c78849cd574849af8d2836ff4085",
+      "outcome": "decode",
+      "reference": "references/gray-7.pam",
+      "referenceSha256": "179a9e3c22bcb847710cdc82518a29d35ca3d0b0d6622024dcab3e2df7c30601",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "depth",
+        "reversible"
+      ]
+    },
+    {
+      "id": "gray-8",
+      "input": "cases/gray-8.j2k",
+      "sha256": "90c3d5218af6fc7506c2b9bea70857e27d2757eff90c2124875c4aba28e4d7e1",
+      "outcome": "decode",
+      "reference": "references/gray-8.pam",
+      "referenceSha256": "b5929671b3beb38d4b36646bfe58c5c1faac0a4d23d98703fb2965ee472bcc00",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "depth",
+        "reversible"
+      ]
+    },
+    {
+      "id": "gray-8-lossy",
+      "input": "cases/gray-8-lossy.j2k",
+      "sha256": "eff4d3e699314d31a76e9fe8c823f48a8b26a3ca12f8efae06d29869c0dc7494",
+      "outcome": "decode",
+      "reference": "references/gray-8-lossy.pam",
+      "referenceSha256": "1149e691dfa740b443d4dbdb806ea7b5807cabd066d793ff988b68559d799b25",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "depth",
+        "irreversible"
+      ]
+    },
+    {
+      "id": "gray-8-signed",
+      "input": "cases/gray-8-signed.j2k",
+      "sha256": "f27168f3563c9bb1c2a6df0e6b317d8b97a72e9ce7dbfef5808920462e2c48d1",
+      "outcome": "decode",
+      "reference": "references/gray-8-signed.pam",
+      "referenceSha256": "e56c618815bc47e793b6435c1d377706550ff5ad9283084e9c820605e90aedb9",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "reversible",
+        "signed"
+      ]
+    },
+    {
+      "id": "gray-9",
+      "input": "cases/gray-9.j2k",
+      "sha256": "2555485fb8360ff91f576137704b01925c824f1b4c1252961d9350df42830c2d",
+      "outcome": "decode",
+      "reference": "references/gray-9.pam",
+      "referenceSha256": "1dac54c02aee19bb213c9a23c1bd402821c821955ee1074bfb067b6e427b0e30",
+      "pixelFormat": "Gray16",
+      "warnings": [],
+      "groups": [
+        "depth",
+        "reversible"
+      ]
+    },
+    {
+      "id": "grid-3x2",
+      "input": "cases/grid-3x2.j2k",
+      "sha256": "4da3f07934a1c6a28a46d51c74873ce60ed4d6c70a1f32823133b93e258f4878",
+      "outcome": "decode",
+      "reference": "references/grid-3x2.pam",
+      "referenceSha256": "7895b96bd2a6394c3aa464698792b0eb03916f4252b585d6cea0618ffa906132",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "subsampling"
+      ]
+    },
+    {
+      "id": "grid-mixed",
+      "input": "cases/grid-mixed.j2k",
+      "sha256": "abf8674d5517521c620a7d4bee6016710023e8a6dd81cd107930ea85071f432a",
+      "outcome": "decode",
+      "reference": "references/grid-mixed.pam",
+      "referenceSha256": "8b775c2c9c016ebf185380d0d10ca65fde7aa05bd80080008cf4e4fef17412dc",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "subsampling"
+      ]
+    },
+    {
+      "id": "guard-bits-0",
+      "input": "cases/guard-bits-0.j2k",
+      "sha256": "8b5163bda4bf2c13a712ba192362d2fee7cc67b8dab3408f477d061bdb1ae48a",
+      "outcome": "decode",
+      "reference": "references/guard-bits-0.pam",
+      "referenceSha256": "2246a132f57e8a8fb8c84448d1839188121c2de3a0a5e671f9c74cac0e33b462",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "quantization"
+      ]
+    },
+    {
+      "id": "ht-420",
+      "input": "cases/ht-420.j2c",
+      "sha256": "6098d22786d7e5f92bca94902c849669912ecdb437878a466c438e2afd56bc0d",
+      "outcome": "decode",
+      "reference": "references/ht-420.pam",
+      "referenceSha256": "484b7ea83e706d2bae49516870b41e2c5eb3ac0b1b6d2aaeddbf4d4c1b7601ad",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "htj2k"
+      ]
+    },
+    {
+      "id": "ht-block-256x16",
+      "input": "cases/ht-block-256x16.j2c",
+      "sha256": "2391a4e9e07d2d58d651d518b6d850949f72654e0e65e495fe346acf26536e00",
+      "outcome": "decode",
+      "reference": "references/ht-block-256x16.pam",
+      "referenceSha256": "6531b4bbc41d79a4a387ef4559afcefec9ab6d3d3cd0b92d105040e69c6de1ae",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "htj2k"
+      ]
+    },
+    {
+      "id": "ht-block-4x64",
+      "input": "cases/ht-block-4x64.j2c",
+      "sha256": "d3cb48dc259a3b2b5ec18b0ad54a2bd52b2cf7588d1f11b6a4b0ff2d82707168",
+      "outcome": "decode",
+      "reference": "references/ht-block-4x64.pam",
+      "referenceSha256": "ec1f9d99e30a178cabef3ca8f6e672c548a50ffaebebd0e1023e7f0865d45832",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "htj2k"
+      ]
+    },
+    {
+      "id": "ht-gray-1",
+      "input": "cases/ht-gray-1.j2c",
+      "sha256": "7edca86297d18ceb3f39e7875869cbf8070d09945c92586057ae4039302896a9",
+      "outcome": "decode",
+      "reference": "references/ht-gray-1.pam",
+      "referenceSha256": "ccbd50a10cea763ddbc473dec9f1c07fb7725fbdf44ef83b145f7a3d3d850d2d",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "htj2k"
+      ]
+    },
+    {
+      "id": "ht-gray-12",
+      "input": "cases/ht-gray-12.j2c",
+      "sha256": "61602ddfb16a51caebaa12d941e8cb4279ee852a6bd25567d0e52a8b972d2c86",
+      "outcome": "decode",
+      "reference": "references/ht-gray-12.pam",
+      "referenceSha256": "cf465bb08f6243e44c07819a2929629ef23fda7491447fb2b7970a14812f7b21",
+      "pixelFormat": "Gray16",
+      "warnings": [],
+      "groups": [
+        "htj2k"
+      ]
+    },
+    {
+      "id": "ht-gray-16",
+      "input": "cases/ht-gray-16.j2c",
+      "sha256": "2b8acc5258e46ebcfb2edb1b878d4d97b775ca4c4c5e18a3317f9dc82bdc13f8",
+      "outcome": "decode",
+      "reference": "references/ht-gray-16.pam",
+      "referenceSha256": "b92d4dc340ac0e351ac0326b5ab36063f3789cea0cc0097f6da01a836beee01b",
+      "pixelFormat": "Gray16",
+      "warnings": [],
+      "groups": [
+        "htj2k"
+      ]
+    },
+    {
+      "id": "ht-gray-8",
+      "input": "cases/ht-gray-8.j2c",
+      "sha256": "517e916f886385b4c801676c4c01ec0a11ab9827a1a5701a494ebcca2b8ad56a",
+      "outcome": "decode",
+      "reference": "references/ht-gray-8.pam",
+      "referenceSha256": "8d3cd4e1a3a88e6657b7b6b82085de588b34d0fd389a77e2849bab76d78f3287",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "htj2k"
+      ]
+    },
+    {
+      "id": "ht-gray-lossy",
+      "input": "cases/ht-gray-lossy.j2c",
+      "sha256": "d010f95292c759e92cf7f4ff1053f4dae5679c6e3fa63441ad448bb9d191dc95",
+      "outcome": "decode",
+      "reference": "references/ht-gray-lossy.pam",
+      "referenceSha256": "35ca52ef50819c51eb4a8b2ba419d97595be59b6bfa9c6e48e99b8d493b33c0c",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "htj2k"
+      ]
+    },
+    {
+      "id": "ht-refined-1",
+      "input": "cases/ht-refined-1.j2c",
+      "sha256": "d433d5d98ef13c284c4e86dba6ce6d9504370a93a277aa21f3e8250ac27a36c6",
+      "outcome": "decode",
+      "reference": "references/ht-refined-1.pam",
+      "referenceSha256": "6f86727686b61db2649adcb0fe98861c99b7d50e11347f2979bc4b0a39765acf",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "htj2k"
+      ]
+    },
+    {
+      "id": "ht-refined-2",
+      "input": "cases/ht-refined-2.j2c",
+      "sha256": "f0a0c4e7e270e6b8e0b1097c55a3958335f455373278ff0ffe35dd570b1c9f30",
+      "outcome": "decode",
+      "reference": "references/ht-refined-2.pam",
+      "referenceSha256": "c89f6c02d5fc752eddc08b330f58af1dc071d28f0eec215eca28ee8e0e3f3b19",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "htj2k"
+      ]
+    },
+    {
+      "id": "ht-refined-causal",
+      "input": "cases/ht-refined-causal.j2c",
+      "sha256": "52a7a93b112f5fac565369f7334725fadaa1c2d9c3996cb18670324dfa7d0119",
+      "outcome": "decode",
+      "reference": "references/ht-refined-causal.pam",
+      "referenceSha256": "ea62e94322e1125d019c2d786b57e63b80cbcf05c307068abad58bced1142c71",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "htj2k"
+      ]
+    },
+    {
+      "id": "ht-rgb-12-lossy",
+      "input": "cases/ht-rgb-12-lossy.j2c",
+      "sha256": "a062e2603cb82a4d01482d42361e559ba546b055ca8450c3939c06e116959288",
+      "outcome": "decode",
+      "reference": "references/ht-rgb-12-lossy.pam",
+      "referenceSha256": "a958abd3841f18d7228fa4b6e5bf5cd545648276f26d1d4fd6c190331f28caf1",
+      "pixelFormat": "Rgb16",
+      "warnings": [],
+      "groups": [
+        "htj2k"
+      ]
+    },
+    {
+      "id": "ht-rgb-8",
+      "input": "cases/ht-rgb-8.j2c",
+      "sha256": "90595337c9c31ea46d616140f6fca37a81bc596397d9d08d3c35a6436e8f18f6",
+      "outcome": "decode",
+      "reference": "references/ht-rgb-8.pam",
+      "referenceSha256": "6442fbe46e81ad89f0eb1524dd157961f18179cb460999d2cfaf4ba82aee7338",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "htj2k"
+      ]
+    },
+    {
+      "id": "ht-size-1x1",
+      "input": "cases/ht-size-1x1.j2c",
+      "sha256": "92cfdb19f20d37e3623067e531f583db09f0e7d0d0fd1ce8c633eb7dbf0a0278",
+      "outcome": "decode",
+      "reference": "references/ht-size-1x1.pam",
+      "referenceSha256": "ef1886dae8d0183b7f3089c39ee0f9c1504a4f1f323073b5e309e54860d01132",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "htj2k"
+      ]
+    },
+    {
+      "id": "ht-size-1x1-lossy",
+      "input": "cases/ht-size-1x1-lossy.j2c",
+      "sha256": "dc7920893d6172009f1741cdf360a8d0565f9678ae6e0da12042eec07022dc91",
+      "outcome": "decode",
+      "reference": "references/ht-size-1x1-lossy.pam",
+      "referenceSha256": "ef1886dae8d0183b7f3089c39ee0f9c1504a4f1f323073b5e309e54860d01132",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "htj2k"
+      ]
+    },
+    {
+      "id": "ht-size-1x9",
+      "input": "cases/ht-size-1x9.j2c",
+      "sha256": "bb303730cf3d5bf5077903497be6e2e4d20d49727b6238f28f271cc1e7fc7d0f",
+      "outcome": "decode",
+      "reference": "references/ht-size-1x9.pam",
+      "referenceSha256": "f8afcd5f3fdd5acf49325d3d2f02fd8a731f9c6406fd8e6caa7314f0bc23fdad",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "htj2k"
+      ]
+    },
+    {
+      "id": "ht-size-1x9-lossy",
+      "input": "cases/ht-size-1x9-lossy.j2c",
+      "sha256": "5467ef87b7874a76f7d6000a0a668621e525b33191fba0346f5e8061473a694f",
+      "outcome": "decode",
+      "reference": "references/ht-size-1x9-lossy.pam",
+      "referenceSha256": "f8afcd5f3fdd5acf49325d3d2f02fd8a731f9c6406fd8e6caa7314f0bc23fdad",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "htj2k"
+      ]
+    },
+    {
+      "id": "ht-size-3x5",
+      "input": "cases/ht-size-3x5.j2c",
+      "sha256": "5e92f30ab6d20769de6caaa6a306dec036985c2ef363d14bc8ee8248f1e29691",
+      "outcome": "decode",
+      "reference": "references/ht-size-3x5.pam",
+      "referenceSha256": "ced6f01bf7d3abb4a097545e0ac9dc0b47e2f64dd1417920dfc5d5533eba55e8",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "htj2k"
+      ]
+    },
+    {
+      "id": "ht-size-3x5-lossy",
+      "input": "cases/ht-size-3x5-lossy.j2c",
+      "sha256": "1ff5890a1e3c99d227c528359a49137b7ef2336092f945d0382c101dd793e672",
+      "outcome": "decode",
+      "reference": "references/ht-size-3x5-lossy.pam",
+      "referenceSha256": "f4d1b7964e105138dccbd9710f3276c0e65356f10a8190a7a5648a0a5c616fc3",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "htj2k"
+      ]
+    },
+    {
+      "id": "ht-size-9x1",
+      "input": "cases/ht-size-9x1.j2c",
+      "sha256": "825907ea223c918767c5fe66fd39a9fbd90cf56ad0ce8cbdf980e428da1b1b68",
+      "outcome": "decode",
+      "reference": "references/ht-size-9x1.pam",
+      "referenceSha256": "777175d8fb0f65a1c19d696c605ad86f3ae16a359d4d68d29f85bb2d6311ef19",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "htj2k"
+      ]
+    },
+    {
+      "id": "ht-size-9x1-lossy",
+      "input": "cases/ht-size-9x1-lossy.j2c",
+      "sha256": "20fc6d711b5fde85994185358c51a015ac68edf0d1a373a30d198497616b813b",
+      "outcome": "decode",
+      "reference": "references/ht-size-9x1-lossy.pam",
+      "referenceSha256": "777175d8fb0f65a1c19d696c605ad86f3ae16a359d4d68d29f85bb2d6311ef19",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "htj2k"
+      ]
+    },
+    {
+      "id": "ht-tiles",
+      "input": "cases/ht-tiles.j2c",
+      "sha256": "ec3b62db857203f1b441f700a016ba25476fdf5140f8264ab5ef70619b3c2ab9",
+      "outcome": "decode",
+      "reference": "references/ht-tiles.pam",
+      "referenceSha256": "919e409d1d5cc3a3eb3409528de4bc9759cf43c4693f6df6a83f32e0c4f54557",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "htj2k"
+      ]
+    },
+    {
+      "id": "ht-truncated",
+      "input": "cases/ht-truncated.j2c",
+      "sha256": "f8fff617403dad7c8469d2f216d0fa4a45bd8e432e2ed9a0b1ec08f63286e807",
+      "outcome": "decode",
+      "reference": "references/ht-truncated.pam",
+      "referenceSha256": "6f1faf329e7ba709028675a370c5a7db2e9c437793440e994f3c80868e1700f2",
+      "pixelFormat": "Gray8",
+      "warnings": [
+        "jpeg2000.truncated"
+      ],
+      "groups": [
+        "damage",
+        "htj2k"
+      ]
+    },
+    {
+      "id": "jp2-bgr-order",
+      "input": "cases/jp2-bgr-order.jp2",
+      "sha256": "a74354410fd73bc91cafdb54940b2d29f27097ff40afece2bc26d75658f23311",
+      "outcome": "decode",
+      "reference": "references/jp2-bgr-order.pam",
+      "referenceSha256": "54e0ce180eece67e4b5ad7d346e6d32290025180ade78355df8c546b73003568",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "channels",
+        "jp2"
+      ]
+    },
+    {
+      "id": "jp2-cmyk",
+      "input": "cases/jp2-cmyk.jp2",
+      "sha256": "d130ce700a21f5868572a965030b6190cee17b46a75c66c4fce81430943e169d",
+      "outcome": "decode",
+      "reference": "references/jp2-cmyk.pam",
+      "referenceSha256": "ed8e0553464a098e0b5d59bdb609d2f1f0d45d06d7eba8f464738b3fe66af1b4",
+      "pixelFormat": "Cmyk8",
+      "warnings": [],
+      "groups": [
+        "cmyk",
+        "jp2"
+      ]
+    },
+    {
+      "id": "jp2-cmyk-16",
+      "input": "cases/jp2-cmyk-16.jp2",
+      "sha256": "0e575bceefe6a2a409cc6028bcfc019c6aab604fcd3840fd9948b7551f410700",
+      "outcome": "decode",
+      "reference": "references/jp2-cmyk-16.pam",
+      "referenceSha256": "5a47c8fe6f789ae7da4e116bc48360c894c021e129c7b5df2d4ac4b56daeb250",
+      "pixelFormat": "Cmyk16",
+      "warnings": [],
+      "groups": [
+        "cmyk",
+        "jp2"
+      ]
+    },
+    {
+      "id": "jp2-codestream-extended",
+      "input": "cases/jp2-codestream-extended.jp2",
+      "sha256": "2a5d972fbcf56fdce169eaa6236b8ce2de862139202f3548810d027ee18c6a9c",
+      "outcome": "decode",
+      "reference": "references/jp2-codestream-extended.pam",
+      "referenceSha256": "cdfbd8ee51a136684d25a49b53d81d0dce214509d5e703ad413e039ee47fa826",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "boxes",
+        "jp2"
+      ]
+    },
+    {
+      "id": "jp2-codestream-to-end",
+      "input": "cases/jp2-codestream-to-end.jp2",
+      "sha256": "affd5d138e2cfcbe56db9d2a28cdb9d890751c38345a34ea76d919a50fda3d89",
+      "outcome": "decode",
+      "reference": "references/jp2-codestream-to-end.pam",
+      "referenceSha256": "d70a5604a135564b9ccd7c4bbd0db2986119b16a6cb10997012dd916156f214e",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "boxes",
+        "jp2"
+      ]
+    },
+    {
+      "id": "jp2-esycc",
+      "input": "cases/jp2-esycc.jp2",
+      "sha256": "c72886663df09b46aabb61118a3d37aaf830f74391411ca4d94f066677bf73d0",
+      "outcome": "decode",
+      "reference": "references/jp2-esycc.pam",
+      "referenceSha256": "3e8d56de7770da0dfa3b6bd65965cdda2280136c45347d1253a5a7c8cd40c2a8",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "esycc",
+        "jp2"
+      ]
+    },
+    {
+      "id": "jp2-gray",
+      "input": "cases/jp2-gray.jp2",
+      "sha256": "67308ab7939e5d3a49d05a57cbcf2df95b158e7e81cbcd67ec6ae316caa27e8e",
+      "outcome": "decode",
+      "reference": "references/jp2-gray.pam",
+      "referenceSha256": "99ba0e422267e127921eb4edb092162711fa82c2def7c5aafa8fbf05d29c1ad2",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "jp2"
+      ]
+    },
+    {
+      "id": "jp2-gray-alpha",
+      "input": "cases/jp2-gray-alpha.jp2",
+      "sha256": "286d564b9ee964edd00feaa7db772e633d3cfb15a3dee4d49769727364a0e5f6",
+      "outcome": "decode",
+      "reference": "references/jp2-gray-alpha.pam",
+      "referenceSha256": "7bb862fc7fa8b3c29f5c17af4a5d6419112180378ce6c0d5c48608c8afc5c883",
+      "pixelFormat": "GrayAlpha8",
+      "warnings": [],
+      "groups": [
+        "alpha",
+        "jp2"
+      ]
+    },
+    {
+      "id": "jp2-gray-alpha-16",
+      "input": "cases/jp2-gray-alpha-16.jp2",
+      "sha256": "308981e5a54a520a6f6cd38dd3e07cebdb585d6df29edb5d1023d147cdfffcc9",
+      "outcome": "decode",
+      "reference": "references/jp2-gray-alpha-16.pam",
+      "referenceSha256": "ceefee93ff87d6714ed781168582f9422fe2e696fa274a70b73ece64d4da13d4",
+      "pixelFormat": "GrayAlpha16",
+      "warnings": [],
+      "groups": [
+        "alpha",
+        "jp2"
+      ]
+    },
+    {
+      "id": "jp2-icc-cmyk",
+      "input": "cases/jp2-icc-cmyk.jp2",
+      "sha256": "b5d2cd3a9e1004cf5e5ad29f2c59290b3a195f80fa639a39459d9e19fcad4d3b",
+      "outcome": "decode",
+      "reference": "references/jp2-icc-cmyk.pam",
+      "referenceSha256": "5bca26d000dabf5c65dc18220bb91aa987f054f81c39295cc9bd58290bff8d66",
+      "pixelFormat": "Cmyk8",
+      "warnings": [],
+      "groups": [
+        "cmyk",
+        "icc",
+        "jp2"
+      ]
+    },
+    {
+      "id": "jp2-icc-gray",
+      "input": "cases/jp2-icc-gray.jp2",
+      "sha256": "8b79d356f2b12b1104807d571007613723cd042dc4fd48304bc394d7c35a2a97",
+      "outcome": "decode",
+      "reference": "references/jp2-icc-gray.pam",
+      "referenceSha256": "3ec38a1182767b452d9adc84db55930cf41f4e3a69d9d53ee068c17bc14417cf",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "icc",
+        "jp2"
+      ]
+    },
+    {
+      "id": "jp2-icc-rgb",
+      "input": "cases/jp2-icc-rgb.jp2",
+      "sha256": "2db587e244fbae93c305d02efde2996817f56cc4334abf83c13c15ff36a6cdc3",
+      "outcome": "decode",
+      "reference": "references/jp2-icc-rgb.pam",
+      "referenceSha256": "4af9d04e3cec93a333583619accca1fb116ebd11a4021c0c1b796554b068e724",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "icc",
+        "jp2"
+      ]
+    },
+    {
+      "id": "jp2-lab",
+      "input": "cases/jp2-lab.jp2",
+      "sha256": "8aca2a1dc972f1fc67c3d19e2d1c59385bc16e3690ea1e83f1a34321487fd728",
+      "outcome": "decode",
+      "reference": "references/jp2-lab.pam",
+      "referenceSha256": "e0fe299b40f2924231d91b5755715a792e4c996016e8c0c773650a0af6c2eebf",
+      "pixelFormat": "Lab16",
+      "warnings": [],
+      "groups": [
+        "jp2",
+        "lab"
+      ]
+    },
+    {
+      "id": "jp2-lab-12-ranges",
+      "input": "cases/jp2-lab-12-ranges.jp2",
+      "sha256": "066691fb3214ce5a0474e2f9ff6bf894d7a8cee38539172652f8526b7dff998c",
+      "outcome": "decode",
+      "reference": "references/jp2-lab-12-ranges.pam",
+      "referenceSha256": "90b91b6bb60765f2b7f1efdcba1586b6474b5433c0f452489cd20096f1812b14",
+      "pixelFormat": "Lab16",
+      "warnings": [],
+      "groups": [
+        "jp2",
+        "lab"
+      ]
+    },
+    {
+      "id": "jp2-palette-12",
+      "input": "cases/jp2-palette-12.jp2",
+      "sha256": "bb5ccdefc3940a6132ec29b6b30b46f6e40b19af520405ca4434a838181eb46b",
+      "outcome": "decode",
+      "reference": "references/jp2-palette-12.pam",
+      "referenceSha256": "27e17cf507998d5a95131b921a16ff3a446ac781d8bc58bb9c5a6b7f21490087",
+      "pixelFormat": "Rgb16",
+      "warnings": [],
+      "groups": [
+        "jp2",
+        "palette"
+      ]
+    },
+    {
+      "id": "jp2-palette-4",
+      "input": "cases/jp2-palette-4.jp2",
+      "sha256": "c929f1db02985d7ffde6898b036e1e0d9fddf192cd28a51c4a0a1da1cd8624d3",
+      "outcome": "decode",
+      "reference": "references/jp2-palette-4.pam",
+      "referenceSha256": "b901d3784c585d1c871c22395509dbb73a72bfbecd7f0596674b193870c0d341",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "jp2",
+        "palette"
+      ]
+    },
+    {
+      "id": "jp2-palette-8",
+      "input": "cases/jp2-palette-8.jp2",
+      "sha256": "c44d14c4f29f1941f8232fdd29c721185bb9ec3c918b264b0d7177a86bb420f4",
+      "outcome": "decode",
+      "reference": "references/jp2-palette-8.pam",
+      "referenceSha256": "ea5bfe7fdcca627c56e33fe25ff17be57f883d2766b70d439896f9b01bcef62c",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "jp2",
+        "palette"
+      ]
+    },
+    {
+      "id": "jp2-palette-rgba",
+      "input": "cases/jp2-palette-rgba.jp2",
+      "sha256": "8d82d367896db132d7fcd9efb6ef765725cdd3d550c12f5a4d009b071d8bb37a",
+      "outcome": "decode",
+      "reference": "references/jp2-palette-rgba.pam",
+      "referenceSha256": "b3e40e63a4d8b789700cd3cba4a3a23411665afd7a18e98a821186364070963f",
+      "pixelFormat": "Rgba8",
+      "warnings": [],
+      "groups": [
+        "alpha",
+        "jp2",
+        "palette"
+      ]
+    },
+    {
+      "id": "jp2-rgb",
+      "input": "cases/jp2-rgb.jp2",
+      "sha256": "2e053327bd0a9aef7260a883864c7864ade14b55481bd295e7193e494824b960",
+      "outcome": "decode",
+      "reference": "references/jp2-rgb.pam",
+      "referenceSha256": "444e20bda638485479ab494acfb4bb37216458ef3fb9573d64e81803572690b4",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "jp2"
+      ]
+    },
+    {
+      "id": "jp2-rgb-extra-unlabelled",
+      "input": "cases/jp2-rgb-extra-unlabelled.jp2",
+      "sha256": "a97f09dab90791f1e09f4a1b9e0c16c92a8b1bd686d66352026e1983f3ee2544",
+      "outcome": "decode",
+      "reference": "references/jp2-rgb-extra-unlabelled.pam",
+      "referenceSha256": "25be39409a2aec9c18f79e9945ffe401aff7f755d2365079e786b6c3db22dfcb",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "channels",
+        "jp2"
+      ]
+    },
+    {
+      "id": "jp2-rgba",
+      "input": "cases/jp2-rgba.jp2",
+      "sha256": "ec24f36c3187ca1b3a3c361b5aa6ac80da9be1371a0c8c2884dee2769009ed5e",
+      "outcome": "decode",
+      "reference": "references/jp2-rgba.pam",
+      "referenceSha256": "746de25f3964e4d713fcf64f92dd5a9f95114d94605ebad53b7a87abdb368377",
+      "pixelFormat": "Rgba8",
+      "warnings": [],
+      "groups": [
+        "alpha",
+        "jp2"
+      ]
+    },
+    {
+      "id": "jp2-rgba-alpha-first",
+      "input": "cases/jp2-rgba-alpha-first.jp2",
+      "sha256": "c30d62d4f1039bb85a5137156b7ef5ae3ffe476f25bc2057c4c651a9d46bf081",
+      "outcome": "decode",
+      "reference": "references/jp2-rgba-alpha-first.pam",
+      "referenceSha256": "6a99d026aec074f4b31ba9cb250250ece32a7b7359dec7402a4e5b2de6dc2bd8",
+      "pixelFormat": "Rgba8",
+      "warnings": [],
+      "groups": [
+        "alpha",
+        "channels",
+        "jp2"
+      ]
+    },
+    {
+      "id": "jp2-rgba-lossy",
+      "input": "cases/jp2-rgba-lossy.jp2",
+      "sha256": "626794ed8cbdf938bc106ee1f633fec9655a84b3b3da94c90175477b299ab7df",
+      "outcome": "decode",
+      "reference": "references/jp2-rgba-lossy.pam",
+      "referenceSha256": "0bfb8b64c440a44a49941123dea3a1c0387beb2ba1f1807669bdfb0d6bc66912",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "alpha",
+        "jp2"
+      ]
+    },
+    {
+      "id": "jp2-rgba-premultiplied",
+      "input": "cases/jp2-rgba-premultiplied.jp2",
+      "sha256": "be708c8f3193e8c50fd428a1c9f0efec376c8e43bf61b5a9c036ca13bbc171ff",
+      "outcome": "decode",
+      "reference": "references/jp2-rgba-premultiplied.pam",
+      "referenceSha256": "033dd88ba974a9c59bf77391b3e2a3fa963c04b9c7f1c5ef9128a6325698d313",
+      "pixelFormat": "Rgba8Premultiplied",
+      "warnings": [],
+      "groups": [
+        "alpha",
+        "jp2"
+      ]
+    },
+    {
+      "id": "jp2-sycc-420",
+      "input": "cases/jp2-sycc-420.jp2",
+      "sha256": "4892d4ca0caded492d87252236ded64984831677891246942d5537847777865f",
+      "outcome": "decode",
+      "reference": "references/jp2-sycc-420.pam",
+      "referenceSha256": "267b9c9aba98131f626ba0d270aa8ca01fc42e4da1785a29163dcc7809d8a74c",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "jp2",
+        "subsampling",
+        "sycc"
+      ]
+    },
+    {
+      "id": "jp2-sycc-444-12",
+      "input": "cases/jp2-sycc-444-12.jp2",
+      "sha256": "381bad1002009fb445afb29ca5f0b2d5960cb091ba924c8c94fa36c8104999d9",
+      "outcome": "decode",
+      "reference": "references/jp2-sycc-444-12.pam",
+      "referenceSha256": "9655d25ae1aa57727799954c888cd8e8395b07f87165e52beb5eb5e3a27e848f",
+      "pixelFormat": "Rgb16",
+      "warnings": [],
+      "groups": [
+        "jp2",
+        "sycc"
+      ]
+    },
+    {
+      "id": "jp2-trailing-bytes",
+      "input": "cases/jp2-trailing-bytes.jp2",
+      "sha256": "51ea199e23c55389ffcdc9d994971abf41058447e21bd4b53ccd56042de02ab8",
+      "outcome": "decode",
+      "reference": "references/jp2-trailing-bytes.pam",
+      "referenceSha256": "d01c9d980241e3fd7f2fccce06c4eade359538c6ab35035ed7957867b44218da",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "boxes",
+        "jp2"
+      ]
+    },
+    {
+      "id": "jp2-truncated-50",
+      "input": "cases/jp2-truncated-50.jp2",
+      "sha256": "06cbd391db2a3aeeed740b5481197708bcfbaed468816c838ff48bfd02181834",
+      "outcome": "decode",
+      "reference": "references/jp2-truncated-50.pam",
+      "referenceSha256": "e9bc367013bb90a788e31059d142f1d45d7dba68ea096acb96b40cc12215ebf5",
+      "pixelFormat": "Rgb8",
+      "warnings": [
+        "jpeg2000.truncated"
+      ],
+      "groups": [
+        "boxes",
+        "damage",
+        "jp2"
+      ]
+    },
+    {
+      "id": "layers-psnr",
+      "input": "cases/layers-psnr.j2k",
+      "sha256": "be860f58873cd459129953b9882d4b722ca0a7263d498697449dc5a05f6a2f7e",
+      "outcome": "decode",
+      "reference": "references/layers-psnr.pam",
+      "referenceSha256": "f4bcb5fd5fb667c917283bd7f7930c8ce08f39761b6ed56c54c4f3ecec3c2998",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "layers"
+      ]
+    },
+    {
+      "id": "markers-plt-tlm",
+      "input": "cases/markers-plt-tlm.j2k",
+      "sha256": "562fae4ae36d83f74313a2b817b5b2e918fcb28fb08d3317ff57ec533d7ddfa4",
+      "outcome": "decode",
+      "reference": "references/markers-plt-tlm.pam",
+      "referenceSha256": "9b7c058fd95885a860847c4a86161b1213379aa4c013b33a50d81637cd3ba63c",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "markers"
+      ]
+    },
+    {
+      "id": "markers-sop-eph",
+      "input": "cases/markers-sop-eph.j2k",
+      "sha256": "7a3534544e294f759c58facb4cf28e87a53acbb85f3e0a688cd4d8ef0540f1de",
+      "outcome": "decode",
+      "reference": "references/markers-sop-eph.pam",
+      "referenceSha256": "1ffb98d4acd5f91c1a1a25addb982b40ca5d808db455d02cedbd0d33df9c601e",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "markers"
+      ]
+    },
+    {
+      "id": "order-cprl",
+      "input": "cases/order-cprl.j2k",
+      "sha256": "d4fe6c3148a5188fdc714bf0c4f19e7aba011da26990b336d21689860e3a1d44",
+      "outcome": "decode",
+      "reference": "references/order-cprl.pam",
+      "referenceSha256": "a24ac3152688e35b6ed26059650d118755238f44689ca842b66b16780981b6da",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "layers",
+        "precincts",
+        "progression",
+        "tiles"
+      ]
+    },
+    {
+      "id": "order-cprl-subsampled",
+      "input": "cases/order-cprl-subsampled.j2k",
+      "sha256": "bf0d9c001e089deeb75be14e8a15a3cf7b439a0e3610d32857734b6dda02390a",
+      "outcome": "decode",
+      "reference": "references/order-cprl-subsampled.pam",
+      "referenceSha256": "017ab6dc795fe5e7f50311de32513deb4e204351f4eae5485f82f0398e82a842",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "progression",
+        "subsampling"
+      ]
+    },
+    {
+      "id": "order-lrcp",
+      "input": "cases/order-lrcp.j2k",
+      "sha256": "272106cf1baeb3e04cd4f725748b3a7b0317c770a7f31f43490f151fca752dc1",
+      "outcome": "decode",
+      "reference": "references/order-lrcp.pam",
+      "referenceSha256": "a24ac3152688e35b6ed26059650d118755238f44689ca842b66b16780981b6da",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "layers",
+        "precincts",
+        "progression",
+        "tiles"
+      ]
+    },
+    {
+      "id": "order-lrcp-subsampled",
+      "input": "cases/order-lrcp-subsampled.j2k",
+      "sha256": "ed8cb982c34a9aedbaae15e0ad9dd937cfb97953431aeaf49d288b286ea1a627",
+      "outcome": "decode",
+      "reference": "references/order-lrcp-subsampled.pam",
+      "referenceSha256": "017ab6dc795fe5e7f50311de32513deb4e204351f4eae5485f82f0398e82a842",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "progression",
+        "subsampling"
+      ]
+    },
+    {
+      "id": "order-pcrl",
+      "input": "cases/order-pcrl.j2k",
+      "sha256": "013881242d78ff25069f7ef686c2d99246ee83e80686dc6c79d251abc286dc8d",
+      "outcome": "decode",
+      "reference": "references/order-pcrl.pam",
+      "referenceSha256": "a24ac3152688e35b6ed26059650d118755238f44689ca842b66b16780981b6da",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "layers",
+        "precincts",
+        "progression",
+        "tiles"
+      ]
+    },
+    {
+      "id": "order-pcrl-subsampled",
+      "input": "cases/order-pcrl-subsampled.j2k",
+      "sha256": "16c5aa8bb18d5a06b3790a9d7968c79681ca3b5bc83252600bec61b09bc324c4",
+      "outcome": "decode",
+      "reference": "references/order-pcrl-subsampled.pam",
+      "referenceSha256": "017ab6dc795fe5e7f50311de32513deb4e204351f4eae5485f82f0398e82a842",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "progression",
+        "subsampling"
+      ]
+    },
+    {
+      "id": "order-rlcp",
+      "input": "cases/order-rlcp.j2k",
+      "sha256": "2af38fcebeca2074de0711622dfedd69333f2dbfd09a14e1ae245b37cb7f6142",
+      "outcome": "decode",
+      "reference": "references/order-rlcp.pam",
+      "referenceSha256": "a24ac3152688e35b6ed26059650d118755238f44689ca842b66b16780981b6da",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "layers",
+        "precincts",
+        "progression",
+        "tiles"
+      ]
+    },
+    {
+      "id": "order-rlcp-subsampled",
+      "input": "cases/order-rlcp-subsampled.j2k",
+      "sha256": "b13840be5c23633e42eb6085921ee6933e4d7da2898ba0320fb7f6efd894d79c",
+      "outcome": "decode",
+      "reference": "references/order-rlcp-subsampled.pam",
+      "referenceSha256": "017ab6dc795fe5e7f50311de32513deb4e204351f4eae5485f82f0398e82a842",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "progression",
+        "subsampling"
+      ]
+    },
+    {
+      "id": "order-rpcl",
+      "input": "cases/order-rpcl.j2k",
+      "sha256": "e02a242b30e46fee991583e55f1cbed7f37dd67511af6437cab2fc14f1655e8e",
+      "outcome": "decode",
+      "reference": "references/order-rpcl.pam",
+      "referenceSha256": "a24ac3152688e35b6ed26059650d118755238f44689ca842b66b16780981b6da",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "layers",
+        "precincts",
+        "progression",
+        "tiles"
+      ]
+    },
+    {
+      "id": "order-rpcl-subsampled",
+      "input": "cases/order-rpcl-subsampled.j2k",
+      "sha256": "37e59e80062d465a751ebc9430e5b91646485a28e7ee2dce72d2e29f34665ac4",
+      "outcome": "decode",
+      "reference": "references/order-rpcl-subsampled.pam",
+      "referenceSha256": "017ab6dc795fe5e7f50311de32513deb4e204351f4eae5485f82f0398e82a842",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "progression",
+        "subsampling"
+      ]
+    },
+    {
+      "id": "precincts-small",
+      "input": "cases/precincts-small.j2k",
+      "sha256": "91d3520174d4ed69fb43887241c463f34d7c9c9db66d1c3e4ece807e51c1b1a7",
+      "outcome": "decode",
+      "reference": "references/precincts-small.pam",
+      "referenceSha256": "0f0cc091375ebb92260fcd18b9c7aa1aeba3a3d741bd98ca4e5fe7eb804b10b0",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "precincts"
+      ]
+    },
+    {
+      "id": "progression-change",
+      "input": "cases/progression-change.j2k",
+      "sha256": "d9c01e4f7fe04338233916d9ded28c1ca2baa6bdaa5afcbf016a9d5aca467516",
+      "outcome": "decode",
+      "reference": "references/progression-change.pam",
+      "referenceSha256": "39394a0ac059e51bdb65b462bbe06fa1c165c58ec39cbebbf7f17f370ab280a7",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "poc",
+        "progression"
+      ]
+    },
+    {
+      "id": "rate-tiny",
+      "input": "cases/rate-tiny.j2k",
+      "sha256": "5696f0c60a2120bd147bb26bbbaf9d6ce87220dd5d4a88b21d811ee75f392463",
+      "outcome": "decode",
+      "reference": "references/rate-tiny.pam",
+      "referenceSha256": "359647fad1a7f0241391866799b556b0e232666578b6bd16ec6befd0e218190a",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "layers"
+      ]
+    },
+    {
+      "id": "refuse-cod-block",
+      "input": "cases/refuse-cod-block.j2k",
+      "sha256": "e288f8cf12918e0690dd16cd607b53c580ba3cd76fbdd4438a973987d0ee1409",
+      "outcome": "refuse",
+      "exception": "MalformedFileException",
+      "referenceMessage": "Marker handler function failed to read the marker segment",
+      "groups": [
+        "refusal"
+      ]
+    },
+    {
+      "id": "refuse-cod-levels",
+      "input": "cases/refuse-cod-levels.j2k",
+      "sha256": "9b27ae97ca8e24d74d4266aebfb22e3d1c0164eac2356c8b875f48d3bd4a207a",
+      "outcome": "refuse",
+      "exception": "MalformedFileException",
+      "referenceMessage": "Marker handler function failed to read the marker segment",
+      "groups": [
+        "refusal"
+      ]
+    },
+    {
+      "id": "refuse-cod-transform",
+      "input": "cases/refuse-cod-transform.j2k",
+      "sha256": "3676cc78bdb3d7ecafaa7710a0c2ba8ac8606e4dd37a43b9669748377a419df9",
+      "outcome": "refuse",
+      "exception": "MalformedFileException",
+      "referenceMessage": "Marker handler function failed to read the marker segment",
+      "groups": [
+        "refusal"
+      ]
+    },
+    {
+      "id": "refuse-custom-mct",
+      "input": "cases/refuse-custom-mct.j2k",
+      "sha256": "0f918bc37092470a09cf7d05810e9244b72e64eab2e1284ca7a4b8d10bf9acc2",
+      "outcome": "refuse",
+      "exception": "UnsupportedFormatException",
+      "referenceMessage": "Marker handler function failed to read the marker segment",
+      "groups": [
+        "refusal"
+      ]
+    },
+    {
+      "id": "refuse-header-only",
+      "input": "cases/refuse-header-only.j2k",
+      "sha256": "bd02ea5ce86980963c674aaddbcfdaff60cc2e7f6e8fb5b0bdb0c48e1e9bd92c",
+      "outcome": "refuse",
+      "exception": "MalformedFileException",
+      "referenceMessage": "Stream too short",
+      "groups": [
+        "refusal"
+      ]
+    },
+    {
+      "id": "refuse-jp2-no-codestream",
+      "input": "cases/refuse-jp2-no-codestream.jp2",
+      "sha256": "01bee8378dcc84e17e51e29a14b90c54bb6fceb5921e240a4bc8fb3c070b2d60",
+      "outcome": "refuse",
+      "exception": "MalformedFileException",
+      "referenceMessage": "Expected a SOC marker",
+      "groups": [
+        "jp2",
+        "refusal"
+      ]
+    },
+    {
+      "id": "refuse-jp2-no-header",
+      "input": "cases/refuse-jp2-no-header.jp2",
+      "sha256": "48abd2c9d31f80e75896ff0529839eb4af45b952048b42620a496f9963a60ce6",
+      "outcome": "refuse",
+      "exception": "MalformedFileException",
+      "referenceMessage": "bad placed jpeg codestream",
+      "groups": [
+        "jp2",
+        "refusal"
+      ]
+    },
+    {
+      "id": "refuse-no-tile-part",
+      "input": "cases/refuse-no-tile-part.j2k",
+      "sha256": "274024eb12845671b663aecb03ab791bc69839f8868321ab6d0c9341490935ef",
+      "outcome": "refuse",
+      "exception": "MalformedFileException",
+      "referenceMessage": "Stream too short",
+      "groups": [
+        "refusal"
+      ]
+    },
+    {
+      "id": "refuse-siz-dx-zero",
+      "input": "cases/refuse-siz-dx-zero.j2k",
+      "sha256": "c56ba998928a1b47a0feea2484a58acb80452ffaa06ec2be0994cd4b9d154520",
+      "outcome": "refuse",
+      "exception": "MalformedFileException",
+      "referenceMessage": "Marker handler function failed to read the marker segment",
+      "groups": [
+        "refusal"
+      ]
+    },
+    {
+      "id": "refuse-siz-no-components",
+      "input": "cases/refuse-siz-no-components.j2k",
+      "sha256": "b4ae80cf788d455a3cf6c9b1cf4d8d9fe04c83c00a35b496dea60cfb483b5072",
+      "outcome": "refuse",
+      "exception": "MalformedFileException",
+      "referenceMessage": "Marker handler function failed to read the marker segment",
+      "groups": [
+        "refusal"
+      ]
+    },
+    {
+      "id": "refuse-siz-short",
+      "input": "cases/refuse-siz-short.j2k",
+      "sha256": "481222ce0c820bf0b022f9ea6323721d999d693bc43b524c2043da00f1a397e6",
+      "outcome": "refuse",
+      "exception": "MalformedFileException",
+      "referenceMessage": "Marker handler function failed to read the marker segment",
+      "groups": [
+        "refusal"
+      ]
+    },
+    {
+      "id": "refuse-siz-zero-tile",
+      "input": "cases/refuse-siz-zero-tile.j2k",
+      "sha256": "f79a70fd55d9dbb31bdd8bd1e236e8fdde5c57c784099f1e5495d08455042bea",
+      "outcome": "refuse",
+      "exception": "MalformedFileException",
+      "referenceMessage": "Marker handler function failed to read the marker segment",
+      "groups": [
+        "refusal"
+      ]
+    },
+    {
+      "id": "resolutions-1",
+      "input": "cases/resolutions-1.j2k",
+      "sha256": "93d6da4c261365ee8919dc20e7fa6b1070bae4486bbb4b5aebc899a5f23d8a20",
+      "outcome": "decode",
+      "reference": "references/resolutions-1.pam",
+      "referenceSha256": "824a4b8e0ff6f55348b6da63ec3cde7600f2a5501905fa483a2061feefb3e655",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "levels"
+      ]
+    },
+    {
+      "id": "resolutions-1-lossy",
+      "input": "cases/resolutions-1-lossy.j2k",
+      "sha256": "55feac2e6d4422e47510f9ea1841d51da0f7499b5ebe180454aad25239ab9d5b",
+      "outcome": "decode",
+      "reference": "references/resolutions-1-lossy.pam",
+      "referenceSha256": "b659e964571dba71c1c6d6b6db2365c76e2b0b6617a3d4e3b33ab5cc011e55e7",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "irreversible",
+        "levels"
+      ]
+    },
+    {
+      "id": "resolutions-2",
+      "input": "cases/resolutions-2.j2k",
+      "sha256": "e0507db13150f97196b856d912932aa3aa1af4c2b382195d8be514c7d3c80af4",
+      "outcome": "decode",
+      "reference": "references/resolutions-2.pam",
+      "referenceSha256": "ab2dae12ea7e97c4a4fc2ac58f050e31e69e9114dde6419ffc32f36ef97abf61",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "levels"
+      ]
+    },
+    {
+      "id": "resolutions-2-lossy",
+      "input": "cases/resolutions-2-lossy.j2k",
+      "sha256": "901b469cbd8ac6aa3c4a0cc888fbf8c9fbedad3718aced34e27e536b4bfd9ec3",
+      "outcome": "decode",
+      "reference": "references/resolutions-2-lossy.pam",
+      "referenceSha256": "ffeaa3453e9a957d78f54d30fd869208f324faa08778a57a7ba231a77dd16bcc",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "irreversible",
+        "levels"
+      ]
+    },
+    {
+      "id": "resolutions-4",
+      "input": "cases/resolutions-4.j2k",
+      "sha256": "3a747595f2a08e388a037c666cc985e334009dd9dad6755db716c56e51e7a03e",
+      "outcome": "decode",
+      "reference": "references/resolutions-4.pam",
+      "referenceSha256": "6f729dddf9f4bdf70335e4b67fdffe50f9b74461dc980824db97bd0ba2c2c08e",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "levels"
+      ]
+    },
+    {
+      "id": "resolutions-4-lossy",
+      "input": "cases/resolutions-4-lossy.j2k",
+      "sha256": "0da8d180294f1d69fc5d91b45cae2c05066dca2a1053b6a3d89a736792372709",
+      "outcome": "decode",
+      "reference": "references/resolutions-4-lossy.pam",
+      "referenceSha256": "592b342e4b239ddb23be4d0afe52b40a6f0e9e69e3e77b92d40ee936f74ad07b",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "irreversible",
+        "levels"
+      ]
+    },
+    {
+      "id": "resolutions-6",
+      "input": "cases/resolutions-6.j2k",
+      "sha256": "dbc1dca0bc5696489efde8c5cc4771f4a685fc3bc6fbc8d3a23495792163a584",
+      "outcome": "decode",
+      "reference": "references/resolutions-6.pam",
+      "referenceSha256": "ac14b560255dad35a3c775fc462ac74bc58fe20b8f61acdf77e349b6732ac09f",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "levels"
+      ]
+    },
+    {
+      "id": "resolutions-6-lossy",
+      "input": "cases/resolutions-6-lossy.j2k",
+      "sha256": "28a3a654dfe17d1bda6ddfdeb5839bfb9626218e0dab755874e3e2dda5a76d64",
+      "outcome": "decode",
+      "reference": "references/resolutions-6-lossy.pam",
+      "referenceSha256": "58b9fb146d1d52d9c35e5aed9a463b5278242c1e045d4190608d4e665f535217",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "irreversible",
+        "levels"
+      ]
+    },
+    {
+      "id": "rgb-12",
+      "input": "cases/rgb-12.j2k",
+      "sha256": "a8c66d1f70d4aefde9d0100bc3e75d2ecdfa9bdf367ed29ee1e4d25ba788ccde",
+      "outcome": "decode",
+      "reference": "references/rgb-12.pam",
+      "referenceSha256": "5312d51ea1ddbb50a9bd57bbf09518bdd9c406769781a9c0e1cebf884f8f1081",
+      "pixelFormat": "Rgb16",
+      "warnings": [],
+      "groups": [
+        "depth",
+        "rct",
+        "reversible"
+      ]
+    },
+    {
+      "id": "rgb-12-lossy",
+      "input": "cases/rgb-12-lossy.j2k",
+      "sha256": "bb82e5b24e894565b8447b625d6ec8ce906262711aa1cbb05a3f9b412b15a222",
+      "outcome": "decode",
+      "reference": "references/rgb-12-lossy.pam",
+      "referenceSha256": "ab6f1605bb10dcbcc38b802b5a25945154585b3e1be749e2357ec2233efe5c78",
+      "pixelFormat": "Rgb16",
+      "warnings": [],
+      "groups": [
+        "depth",
+        "ict",
+        "irreversible"
+      ]
+    },
+    {
+      "id": "rgb-12-signed-lossy",
+      "input": "cases/rgb-12-signed-lossy.j2k",
+      "sha256": "87a74560cab89d02c78ae32387090f9f57171212ad74bca5fb220be3d2b0f256",
+      "outcome": "decode",
+      "reference": "references/rgb-12-signed-lossy.pam",
+      "referenceSha256": "c4b03c028be07e5a4b0b26827437e3fedbbb7c46d3f1353de9baa1d3148dee12",
+      "pixelFormat": "Rgb16",
+      "warnings": [],
+      "groups": [
+        "irreversible",
+        "signed"
+      ]
+    },
+    {
+      "id": "rgb-16",
+      "input": "cases/rgb-16.j2k",
+      "sha256": "39c765a7fceedb88f047aaab0752718167d12e20cff1f748cf4e049efdb5585d",
+      "outcome": "decode",
+      "reference": "references/rgb-16.pam",
+      "referenceSha256": "962604a243748deea17341cb4eff74dbfde68ced44744424294423965ca5f345",
+      "pixelFormat": "Rgb16",
+      "warnings": [],
+      "groups": [
+        "depth",
+        "rct",
+        "reversible"
+      ]
+    },
+    {
+      "id": "rgb-16-lossy",
+      "input": "cases/rgb-16-lossy.j2k",
+      "sha256": "584a29c87cb01e9830405ad7145dffc078c624bcdeb0dc0606d9c4de20b848a0",
+      "outcome": "decode",
+      "reference": "references/rgb-16-lossy.pam",
+      "referenceSha256": "0571d0dc5af1810d3ae5c257407422fd9388c9066077a38200f8cb13c9375291",
+      "pixelFormat": "Rgb16",
+      "warnings": [],
+      "groups": [
+        "depth",
+        "ict",
+        "irreversible"
+      ]
+    },
+    {
+      "id": "rgb-16-signed-lossy",
+      "input": "cases/rgb-16-signed-lossy.j2k",
+      "sha256": "34293582b07c3632a01c6f03306deca03605a113bc3007dc07425a3705407f9f",
+      "outcome": "decode",
+      "reference": "references/rgb-16-signed-lossy.pam",
+      "referenceSha256": "7d90237c87e2c5e2fa9548e828ed0450586a6d39b7c15a424e7c6487099bdca1",
+      "pixelFormat": "Rgb16",
+      "warnings": [],
+      "groups": [
+        "irreversible",
+        "signed"
+      ]
+    },
+    {
+      "id": "rgb-8",
+      "input": "cases/rgb-8.j2k",
+      "sha256": "b45042118922c066f9de670d17b81a112053ae16c8af6c744315bd863f6a17d1",
+      "outcome": "decode",
+      "reference": "references/rgb-8.pam",
+      "referenceSha256": "fcfd8dbaf68bcbdbb10d9663799f4a1fc40ffd5cd5a8c40766dd15982f925468",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "depth",
+        "rct",
+        "reversible"
+      ]
+    },
+    {
+      "id": "rgb-8-lossy",
+      "input": "cases/rgb-8-lossy.j2k",
+      "sha256": "4ba5c388ba65749a297698da0236194682aaa04f9c067807e6397163c5405443",
+      "outcome": "decode",
+      "reference": "references/rgb-8-lossy.pam",
+      "referenceSha256": "7ce149c5463deb5bd4bdcd67f16fac6743d3d48fae822867047cc391d54ac842",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "depth",
+        "ict",
+        "irreversible"
+      ]
+    },
+    {
+      "id": "rgb-8-lossy-no-mct",
+      "input": "cases/rgb-8-lossy-no-mct.j2k",
+      "sha256": "70745339ffa384c191f0a415b3727f997e64c99a48a26cc8e734f7deb04d2015",
+      "outcome": "decode",
+      "reference": "references/rgb-8-lossy-no-mct.pam",
+      "referenceSha256": "353185a3aab11185770870410a716774133dbbf8252f97b994802be1452f4e91",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "irreversible"
+      ]
+    },
+    {
+      "id": "rgb-8-no-mct",
+      "input": "cases/rgb-8-no-mct.j2k",
+      "sha256": "1933dcc6cd825d5789f5cb267bf2c8ce38531489285a2dacdc060bb5f6fd2817",
+      "outcome": "decode",
+      "reference": "references/rgb-8-no-mct.pam",
+      "referenceSha256": "fb24bfe8bfa78ac728951ab669813f781ed65a5934abf6f9fef9f86a0a108784",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "reversible"
+      ]
+    },
+    {
+      "id": "rgb-8-signed-lossy",
+      "input": "cases/rgb-8-signed-lossy.j2k",
+      "sha256": "1d8b535a44db73559d417a30ad97549d76624991bd62a28abc5b8a5be641ac07",
+      "outcome": "decode",
+      "reference": "references/rgb-8-signed-lossy.pam",
+      "referenceSha256": "53770dd04a2397fb5c47204b4fbd336eca826215ca1a2f81acd82128fe80c1b9",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "irreversible",
+        "signed"
+      ]
+    },
+    {
+      "id": "roi",
+      "input": "cases/roi.j2k",
+      "sha256": "7bb79a2c4f19205a8997ed73a15c71cfc5d356abaf207b6dda047c9eae92880d",
+      "outcome": "decode",
+      "reference": "references/roi.pam",
+      "referenceSha256": "f9e088299cf5b3a159f791f4b869e745b3d3dc68955b9dc2622d3aac9e9c43d4",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "roi"
+      ]
+    },
+    {
+      "id": "roi-lossy",
+      "input": "cases/roi-lossy.j2k",
+      "sha256": "a3e864c8dac114dd68d45e2d65397f205ca82b001768f92d059e594ef5f5c88c",
+      "outcome": "decode",
+      "reference": "references/roi-lossy.pam",
+      "referenceSha256": "f44087569a2ee28bc4248f7fa0a235d0ea7e71cf6d912e666acf618891a65636",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "irreversible",
+        "roi"
+      ]
+    },
+    {
+      "id": "size-17x16",
+      "input": "cases/size-17x16.j2k",
+      "sha256": "b7de7de1f010184d642fe599a5116a05274eb9b39947a0a5589f857f34e1870a",
+      "outcome": "decode",
+      "reference": "references/size-17x16.pam",
+      "referenceSha256": "b7e73a93db50f2fccd3960f0063266198b9c633b29f32af415f94fc37c261d25",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "small"
+      ]
+    },
+    {
+      "id": "size-17x16-lossy",
+      "input": "cases/size-17x16-lossy.j2k",
+      "sha256": "01f8222d975d833c65175f7843416d56b46b22144ffa4943cd729401a379bf0d",
+      "outcome": "decode",
+      "reference": "references/size-17x16-lossy.pam",
+      "referenceSha256": "ce476889f239a40fcf37044b1eefe61714dcb81717bc70d0af8529281ba0e373",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "small"
+      ]
+    },
+    {
+      "id": "size-1x1",
+      "input": "cases/size-1x1.j2k",
+      "sha256": "e9b2f91d0fe8b6ee321757f5e1f3c1531783cbe347f5cb3b9f4a23ffc63f248e",
+      "outcome": "decode",
+      "reference": "references/size-1x1.pam",
+      "referenceSha256": "bed538095b84a9346a17df47db8d50d4871a0bf4f6274f7052d656354f380a06",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "small"
+      ]
+    },
+    {
+      "id": "size-1x1-lossy",
+      "input": "cases/size-1x1-lossy.j2k",
+      "sha256": "4dddd487607f058089088755588e0798cfbc71bd5c37e604781ce69afe6a44f7",
+      "outcome": "decode",
+      "reference": "references/size-1x1-lossy.pam",
+      "referenceSha256": "bed538095b84a9346a17df47db8d50d4871a0bf4f6274f7052d656354f380a06",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "small"
+      ]
+    },
+    {
+      "id": "size-1x19",
+      "input": "cases/size-1x19.j2k",
+      "sha256": "ac9b12dfb13cc8eafa7b84c8db1847fe123a6c994b30dd17f1b97fa30cc14b61",
+      "outcome": "decode",
+      "reference": "references/size-1x19.pam",
+      "referenceSha256": "7899b3b1711e12c28716278cec9a63f11cffd5122b7dd93a8e0af8f228ffaca6",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "small"
+      ]
+    },
+    {
+      "id": "size-1x19-lossy",
+      "input": "cases/size-1x19-lossy.j2k",
+      "sha256": "fdf7c9876ddb8e4c0970b304a13b23ee300c90a39ed929847f71745a51ec1e7b",
+      "outcome": "decode",
+      "reference": "references/size-1x19-lossy.pam",
+      "referenceSha256": "2a656c9ef9b2cf97866fdd7555c6292bd0b42de5265424074faeecc71635f837",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "small"
+      ]
+    },
+    {
+      "id": "size-23x1",
+      "input": "cases/size-23x1.j2k",
+      "sha256": "4ac3d34d793f5aa1c85509ea0dde09770e40c1eaaee3a50ee2840dd810f95c85",
+      "outcome": "decode",
+      "reference": "references/size-23x1.pam",
+      "referenceSha256": "368f005cb67e620d0d4d1346e95171c5576104735808abef2a9a59d5e5f8b30d",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "small"
+      ]
+    },
+    {
+      "id": "size-23x1-lossy",
+      "input": "cases/size-23x1-lossy.j2k",
+      "sha256": "61d9b45911601724282cc4e66bea7c4e26118246b200daa378e172494f968b99",
+      "outcome": "decode",
+      "reference": "references/size-23x1-lossy.pam",
+      "referenceSha256": "10eb7791af3a34aa970a03c47053c9ddd1ba7118dc5a20ba43fd3a6351063ccf",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "small"
+      ]
+    },
+    {
+      "id": "size-2x2",
+      "input": "cases/size-2x2.j2k",
+      "sha256": "1eb4cc3d708ac11992095f84b112033d632ca104a2da7d074a1e88f4bef0ca5b",
+      "outcome": "decode",
+      "reference": "references/size-2x2.pam",
+      "referenceSha256": "05d57a46966cfbc1dcadeab7d5c959974a424119e5e8d0ef60ead02f39ae018a",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "small"
+      ]
+    },
+    {
+      "id": "size-2x2-lossy",
+      "input": "cases/size-2x2-lossy.j2k",
+      "sha256": "495c41c653b7071d32405ae7e5426e0f94c96e40bd91fde7ac2d14015803c8b7",
+      "outcome": "decode",
+      "reference": "references/size-2x2-lossy.pam",
+      "referenceSha256": "05d57a46966cfbc1dcadeab7d5c959974a424119e5e8d0ef60ead02f39ae018a",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "small"
+      ]
+    },
+    {
+      "id": "size-3x5",
+      "input": "cases/size-3x5.j2k",
+      "sha256": "f695a0b37f9534567d4878d132a16f59865b47ad51c1b3c244337a3df3ccd261",
+      "outcome": "decode",
+      "reference": "references/size-3x5.pam",
+      "referenceSha256": "31f7d14dfb69df9346f2a7c2b66dc73729316dbcad3f874f8e73f518efc2c551",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "small"
+      ]
+    },
+    {
+      "id": "size-3x5-lossy",
+      "input": "cases/size-3x5-lossy.j2k",
+      "sha256": "4555583ab34b1f419e20dd6f4f99b83f85e80c919219d91147d0a7eb3eeaf56d",
+      "outcome": "decode",
+      "reference": "references/size-3x5-lossy.pam",
+      "referenceSha256": "31f7d14dfb69df9346f2a7c2b66dc73729316dbcad3f874f8e73f518efc2c551",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "small"
+      ]
+    },
+    {
+      "id": "size-5x3",
+      "input": "cases/size-5x3.j2k",
+      "sha256": "164f58b8ec96550edfa7f8cf696c27c79fd2d92d4c50e327e7a6bb7e4b841032",
+      "outcome": "decode",
+      "reference": "references/size-5x3.pam",
+      "referenceSha256": "769a9a0743902549f1ecf7997349acafe44380f49cba44d71e036a49849f2172",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "small"
+      ]
+    },
+    {
+      "id": "size-5x3-lossy",
+      "input": "cases/size-5x3-lossy.j2k",
+      "sha256": "7cd8d070a0a706f36bf112c39d1660b782131422839da87482a56d22636fd1b3",
+      "outcome": "decode",
+      "reference": "references/size-5x3-lossy.pam",
+      "referenceSha256": "61babff4ee54bc2ce928d274a9bd0ee0007a8c230aef3d1df5e17a3095c493e2",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "small"
+      ]
+    },
+    {
+      "id": "style-1",
+      "input": "cases/style-1.j2k",
+      "sha256": "08307a3210ee085e6549098804b35f42101045422ae4ea202c5beef84215dc25",
+      "outcome": "decode",
+      "reference": "references/style-1.pam",
+      "referenceSha256": "6d893b3b98a54c13d1e0a15b08b3dbe10938e4c1fe55e785882aabe6a1700dd0",
+      "pixelFormat": "Gray16",
+      "warnings": [],
+      "groups": [
+        "code-block-style"
+      ]
+    },
+    {
+      "id": "style-1-lossy",
+      "input": "cases/style-1-lossy.j2k",
+      "sha256": "ab3106ef44278d91802cd353bbf4c5ae306d9e05261ec9081f38a719a775ea79",
+      "outcome": "decode",
+      "reference": "references/style-1-lossy.pam",
+      "referenceSha256": "dd4f54ad1f5499c68567191443478ae7c7277de12b481d0f852dcbaff99e806d",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "code-block-style",
+        "irreversible"
+      ]
+    },
+    {
+      "id": "style-12",
+      "input": "cases/style-12.j2k",
+      "sha256": "744bf4e9e9b6034de22a030e694d94be8d7c1ba5120e0a495cd7a2a08f35bed4",
+      "outcome": "decode",
+      "reference": "references/style-12.pam",
+      "referenceSha256": "6d893b3b98a54c13d1e0a15b08b3dbe10938e4c1fe55e785882aabe6a1700dd0",
+      "pixelFormat": "Gray16",
+      "warnings": [],
+      "groups": [
+        "code-block-style"
+      ]
+    },
+    {
+      "id": "style-12-lossy",
+      "input": "cases/style-12-lossy.j2k",
+      "sha256": "3523ce9747081e92606513b56bcccb4b9372ff6c421c724f5782aca1f3186648",
+      "outcome": "decode",
+      "reference": "references/style-12-lossy.pam",
+      "referenceSha256": "7e80f867a086ba45bfd6b2489b332163d97093b7fe9fd01b4d97a5005d2a97ed",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "code-block-style",
+        "irreversible"
+      ]
+    },
+    {
+      "id": "style-16",
+      "input": "cases/style-16.j2k",
+      "sha256": "1ba1b93baba6b66990e7a411868a8354861669087e0aed4abbb82bca25e7f688",
+      "outcome": "decode",
+      "reference": "references/style-16.pam",
+      "referenceSha256": "6d893b3b98a54c13d1e0a15b08b3dbe10938e4c1fe55e785882aabe6a1700dd0",
+      "pixelFormat": "Gray16",
+      "warnings": [],
+      "groups": [
+        "code-block-style"
+      ]
+    },
+    {
+      "id": "style-16-lossy",
+      "input": "cases/style-16-lossy.j2k",
+      "sha256": "4697ffc9af52462e5048b2766de3862e3498dbb262d252d4956de21536fcbb68",
+      "outcome": "decode",
+      "reference": "references/style-16-lossy.pam",
+      "referenceSha256": "0959a065854e5792065f296ce6ab35ce5ec75b1abc9e546d589a0a4b45e2fc2c",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "code-block-style",
+        "irreversible"
+      ]
+    },
+    {
+      "id": "style-2",
+      "input": "cases/style-2.j2k",
+      "sha256": "9c699823191629015287ef65a4bc5b21bbe0fe292ff949b7667d196aa7953b6b",
+      "outcome": "decode",
+      "reference": "references/style-2.pam",
+      "referenceSha256": "6d893b3b98a54c13d1e0a15b08b3dbe10938e4c1fe55e785882aabe6a1700dd0",
+      "pixelFormat": "Gray16",
+      "warnings": [],
+      "groups": [
+        "code-block-style"
+      ]
+    },
+    {
+      "id": "style-2-lossy",
+      "input": "cases/style-2-lossy.j2k",
+      "sha256": "36b8ec10864eaf8825d6f30090f449de7ba7cdaeb48823bf8530a129e3053920",
+      "outcome": "decode",
+      "reference": "references/style-2-lossy.pam",
+      "referenceSha256": "fb3d9a6d0978b9724db8db3a1dd5036c1d5dadde64fed0e935b02952a9c1ac9e",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "code-block-style",
+        "irreversible"
+      ]
+    },
+    {
+      "id": "style-32",
+      "input": "cases/style-32.j2k",
+      "sha256": "dcd7bc7d2de6ebf9cbeff95c434b045987a87168c0a37256dc3593c6fc7d7944",
+      "outcome": "decode",
+      "reference": "references/style-32.pam",
+      "referenceSha256": "6d893b3b98a54c13d1e0a15b08b3dbe10938e4c1fe55e785882aabe6a1700dd0",
+      "pixelFormat": "Gray16",
+      "warnings": [],
+      "groups": [
+        "code-block-style"
+      ]
+    },
+    {
+      "id": "style-32-lossy",
+      "input": "cases/style-32-lossy.j2k",
+      "sha256": "a325246895af980e70f1f348292638086f5b94678eb4391941b24c8359481522",
+      "outcome": "decode",
+      "reference": "references/style-32-lossy.pam",
+      "referenceSha256": "4c1ccf9f50dd2d2728b4d6eb84658f395007f9534a75d3df97b2c32a3e1d6324",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "code-block-style",
+        "irreversible"
+      ]
+    },
+    {
+      "id": "style-4",
+      "input": "cases/style-4.j2k",
+      "sha256": "0a3f34c1932be94fb0fb9c268c5b8978fe944a88c05935733f372b5efee19ac1",
+      "outcome": "decode",
+      "reference": "references/style-4.pam",
+      "referenceSha256": "6d893b3b98a54c13d1e0a15b08b3dbe10938e4c1fe55e785882aabe6a1700dd0",
+      "pixelFormat": "Gray16",
+      "warnings": [],
+      "groups": [
+        "code-block-style"
+      ]
+    },
+    {
+      "id": "style-4-lossy",
+      "input": "cases/style-4-lossy.j2k",
+      "sha256": "003406b46691c7a2667e520cbc35dd3feb0c50c9956f582a90884b036149ceb9",
+      "outcome": "decode",
+      "reference": "references/style-4-lossy.pam",
+      "referenceSha256": "7876d5ed1d895efb3bb34129e41afbaa048c90ebfe7a7c0fb45cfbf966c206e3",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "code-block-style",
+        "irreversible"
+      ]
+    },
+    {
+      "id": "style-5",
+      "input": "cases/style-5.j2k",
+      "sha256": "54c94fd22a846775678c8df4cc16475457fd7cc03d85bb4ed2f2399feab20a11",
+      "outcome": "decode",
+      "reference": "references/style-5.pam",
+      "referenceSha256": "6d893b3b98a54c13d1e0a15b08b3dbe10938e4c1fe55e785882aabe6a1700dd0",
+      "pixelFormat": "Gray16",
+      "warnings": [],
+      "groups": [
+        "code-block-style"
+      ]
+    },
+    {
+      "id": "style-5-lossy",
+      "input": "cases/style-5-lossy.j2k",
+      "sha256": "1659a9a8672b67ec789c4d94206a8e14d6d12d71b85e23b1d4e838e20fc43209",
+      "outcome": "decode",
+      "reference": "references/style-5-lossy.pam",
+      "referenceSha256": "384587a9d81fa49ba4ebc09932d1406c49b26886ee9a35ca5c3b7eef0a5d1e97",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "code-block-style",
+        "irreversible"
+      ]
+    },
+    {
+      "id": "style-63",
+      "input": "cases/style-63.j2k",
+      "sha256": "470665b69f60931071f82115bfbb267e4b3bf3c4eeaee08e401f7577eab954cd",
+      "outcome": "decode",
+      "reference": "references/style-63.pam",
+      "referenceSha256": "6d893b3b98a54c13d1e0a15b08b3dbe10938e4c1fe55e785882aabe6a1700dd0",
+      "pixelFormat": "Gray16",
+      "warnings": [],
+      "groups": [
+        "code-block-style"
+      ]
+    },
+    {
+      "id": "style-63-lossy",
+      "input": "cases/style-63-lossy.j2k",
+      "sha256": "026978f5f32d168c661394255a91413b6b83ef420fc231fb8d4dfe3937c28b32",
+      "outcome": "decode",
+      "reference": "references/style-63-lossy.pam",
+      "referenceSha256": "ba992233ef6824252900e61e2e85f0becdf0cba573838355036c11bd144fe7a4",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "code-block-style",
+        "irreversible"
+      ]
+    },
+    {
+      "id": "style-8",
+      "input": "cases/style-8.j2k",
+      "sha256": "f3d808ee967b2828204e08fa36aa7d3b8a74d885c392a90d99bbc87ea8aea682",
+      "outcome": "decode",
+      "reference": "references/style-8.pam",
+      "referenceSha256": "6d893b3b98a54c13d1e0a15b08b3dbe10938e4c1fe55e785882aabe6a1700dd0",
+      "pixelFormat": "Gray16",
+      "warnings": [],
+      "groups": [
+        "code-block-style"
+      ]
+    },
+    {
+      "id": "style-8-lossy",
+      "input": "cases/style-8-lossy.j2k",
+      "sha256": "75e6bae29627364281e708a974567c83672403ebd2b2523c152b05d104037e66",
+      "outcome": "decode",
+      "reference": "references/style-8-lossy.pam",
+      "referenceSha256": "7532c96f63de6f222939bf59253293c0453756c8ca18293b7d9b1cb275e868d6",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "code-block-style",
+        "irreversible"
+      ]
+    },
+    {
+      "id": "tile-parts-c",
+      "input": "cases/tile-parts-c.j2k",
+      "sha256": "bc1b89b2de93fc6a9a797f8a05d40b849a78e833a98d82ea3a38da2f89332368",
+      "outcome": "decode",
+      "reference": "references/tile-parts-c.pam",
+      "referenceSha256": "b77458305ef426ff1620e400a9edbfa812ada86defddef22d268342382004534",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "tile-parts"
+      ]
+    },
+    {
+      "id": "tile-parts-l",
+      "input": "cases/tile-parts-l.j2k",
+      "sha256": "8c95939baa95c44d59e56c5daa89dcf3163a8f5e217c34de9afdf69a11ebbf21",
+      "outcome": "decode",
+      "reference": "references/tile-parts-l.pam",
+      "referenceSha256": "b77458305ef426ff1620e400a9edbfa812ada86defddef22d268342382004534",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "tile-parts"
+      ]
+    },
+    {
+      "id": "tile-parts-r",
+      "input": "cases/tile-parts-r.j2k",
+      "sha256": "6911101f1548ca1eb966b9129bc7844fd9e2726e536e451db53d37b6e467c359",
+      "outcome": "decode",
+      "reference": "references/tile-parts-r.pam",
+      "referenceSha256": "b77458305ef426ff1620e400a9edbfa812ada86defddef22d268342382004534",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "tile-parts"
+      ]
+    },
+    {
+      "id": "tiles-lossy",
+      "input": "cases/tiles-lossy.j2k",
+      "sha256": "896629e3eb7decc47e62fce0200faa483d39112ddeca38550b6201ed1ff35098",
+      "outcome": "decode",
+      "reference": "references/tiles-lossy.pam",
+      "referenceSha256": "787a5d0ad3133e77243307deaa9977265a414cedd6c270af6235ffda4a8eca2c",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "irreversible",
+        "tiles"
+      ]
+    },
+    {
+      "id": "tiles-offset",
+      "input": "cases/tiles-offset.j2k",
+      "sha256": "1a12fd0fc66aa9561a636336ad36efb45575506c7fe462c0a5e468c0b78944c0",
+      "outcome": "decode",
+      "reference": "references/tiles-offset.pam",
+      "referenceSha256": "e1b9bcda9dc82055c3bfeb7855787e8ba4abbbc13100d9c3fd4c2693003350f2",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "origin",
+        "tiles"
+      ]
+    },
+    {
+      "id": "tiles-offset-lossy",
+      "input": "cases/tiles-offset-lossy.j2k",
+      "sha256": "4e08ef7fc23494ee72f737e45e7dc3b88b682d5813dc0de6dcfb798dd5670458",
+      "outcome": "decode",
+      "reference": "references/tiles-offset-lossy.pam",
+      "referenceSha256": "6afeb71c56bc1b3afabf8cde0c99de2f297dd9cd1c69128b3d207bb3cf1f33f8",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "irreversible",
+        "origin",
+        "tiles"
+      ]
+    },
+    {
+      "id": "tiles-offset-subsampled",
+      "input": "cases/tiles-offset-subsampled.j2k",
+      "sha256": "05dda12497fa15a9cd80bd75d9e414c4b620d419da5f522eb47e2c193eef939e",
+      "outcome": "decode",
+      "reference": "references/tiles-offset-subsampled.pam",
+      "referenceSha256": "73cff704e3b9534132942c6acb019fa7fabe93b92d1fb134670443a9193cf013",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "origin",
+        "subsampling",
+        "tiles"
+      ]
+    },
+    {
+      "id": "tiles-tiny",
+      "input": "cases/tiles-tiny.j2k",
+      "sha256": "20753f3aa5875f81c9f5504a6e0a54b2f8f6e7041df116bbeae61b7032296003",
+      "outcome": "decode",
+      "reference": "references/tiles-tiny.pam",
+      "referenceSha256": "0b670fe659c2ceda477f5a726a61b7d8e8b94a9c8699e7b99ffe5cf416bcb9ed",
+      "pixelFormat": "Gray8",
+      "warnings": [],
+      "groups": [
+        "tiles"
+      ]
+    },
+    {
+      "id": "truncated-15",
+      "input": "cases/truncated-15.j2k",
+      "sha256": "e03fd9218556f068eca013bd82de345c41b21e954c797ac44651268145b317bf",
+      "outcome": "decode",
+      "reference": "references/truncated-15.pam",
+      "referenceSha256": "0c6f21df93f791f4b3680f31d65cd9084cca7787061699886648ed52817eefc1",
+      "pixelFormat": "Rgb8",
+      "warnings": [
+        "jpeg2000.truncated"
+      ],
+      "groups": [
+        "damage"
+      ]
+    },
+    {
+      "id": "truncated-35",
+      "input": "cases/truncated-35.j2k",
+      "sha256": "7c2a4ce092a81c9de8f9da2e216e4892d119c9b19097871c765fb3156e8192be",
+      "outcome": "decode",
+      "reference": "references/truncated-35.pam",
+      "referenceSha256": "ccfad1fd007ec33f3a95d9a4914e0477876dc6a4dc956044b4d7b54467711df2",
+      "pixelFormat": "Rgb8",
+      "warnings": [
+        "jpeg2000.truncated"
+      ],
+      "groups": [
+        "damage"
+      ]
+    },
+    {
+      "id": "truncated-60",
+      "input": "cases/truncated-60.j2k",
+      "sha256": "76413b9ef5241053ca91c2c8843800b3633b5b5c9e3ac0cfa6313f02e1afe0fc",
+      "outcome": "decode",
+      "reference": "references/truncated-60.pam",
+      "referenceSha256": "22486337a6e429c10f1b659516b45e494c26c55a18b386b7ccd5c365c1db909e",
+      "pixelFormat": "Rgb8",
+      "warnings": [
+        "jpeg2000.truncated"
+      ],
+      "groups": [
+        "damage"
+      ]
+    },
+    {
+      "id": "truncated-85",
+      "input": "cases/truncated-85.j2k",
+      "sha256": "92747f3859e7202c900ccb8c8535f21e3346d7890c6d44a3552f222e15b8d254",
+      "outcome": "decode",
+      "reference": "references/truncated-85.pam",
+      "referenceSha256": "abadaf9552611cda14a66d3e671de2566ac452f318bf806111532d1b77698855",
+      "pixelFormat": "Rgb8",
+      "warnings": [
+        "jpeg2000.truncated"
+      ],
+      "groups": [
+        "damage"
+      ]
+    },
+    {
+      "id": "truncated-99",
+      "input": "cases/truncated-99.j2k",
+      "sha256": "54bbd55335f46dd193f889e0cf8edd96bddf4664e0fa8a0a57abbe36f73d970f",
+      "outcome": "decode",
+      "reference": "references/truncated-99.pam",
+      "referenceSha256": "4091b181f42e1b67bb4955c369004fcd714e9f075e73651b709f3258441ff559",
+      "pixelFormat": "Rgb8",
+      "warnings": [
+        "jpeg2000.truncated"
+      ],
+      "groups": [
+        "damage"
+      ]
+    },
+    {
+      "id": "truncated-tiles-15",
+      "input": "cases/truncated-tiles-15.j2k",
+      "sha256": "e026a0b6eab5e61a2c25ec2386f091d20c74041aeb3213db76624a633d997e25",
+      "outcome": "decode",
+      "reference": "references/truncated-tiles-15.pam",
+      "referenceSha256": "67abe3453e394214cd792318b07c23e1cfe76ecdcf3ff077a7506aa0534020dc",
+      "pixelFormat": "Rgb8",
+      "warnings": [
+        "jpeg2000.truncated"
+      ],
+      "groups": [
+        "damage",
+        "tiles"
+      ]
+    },
+    {
+      "id": "truncated-tiles-35",
+      "input": "cases/truncated-tiles-35.j2k",
+      "sha256": "85269cfd3466bd7dcdec05031d09960026a58db7aa754616ad9ea16c7564df26",
+      "outcome": "decode",
+      "reference": "references/truncated-tiles-35.pam",
+      "referenceSha256": "ab9b8fcdf0fa7cbcb769de8b85a0bcb2fc6900f28c16aa69fb8bc9888fe71200",
+      "pixelFormat": "Rgb8",
+      "warnings": [
+        "jpeg2000.truncated"
+      ],
+      "groups": [
+        "damage",
+        "tiles"
+      ]
+    },
+    {
+      "id": "truncated-tiles-60",
+      "input": "cases/truncated-tiles-60.j2k",
+      "sha256": "583c7ae894b7449774149e4c98e747f3f5501f50c0af558d2d4b39114f1ae2ec",
+      "outcome": "decode",
+      "reference": "references/truncated-tiles-60.pam",
+      "referenceSha256": "884597a7fe04914c9dc39a16bbbab11b6ab3561bac0190acbf4ac67f82420bb7",
+      "pixelFormat": "Rgb8",
+      "warnings": [
+        "jpeg2000.truncated"
+      ],
+      "groups": [
+        "damage",
+        "tiles"
+      ]
+    },
+    {
+      "id": "truncated-tiles-85",
+      "input": "cases/truncated-tiles-85.j2k",
+      "sha256": "c6e64e4bfbca7e7b7fb3f9094390c729d153916e7b07ccfbadba23c2749964bf",
+      "outcome": "decode",
+      "reference": "references/truncated-tiles-85.pam",
+      "referenceSha256": "706773ac6e972bbfd81f957ac8bed456d0e842920e4e3f9e2cc27a77c61a987e",
+      "pixelFormat": "Rgb8",
+      "warnings": [
+        "jpeg2000.truncated"
+      ],
+      "groups": [
+        "damage",
+        "tiles"
+      ]
+    },
+    {
+      "id": "truncated-tiles-99",
+      "input": "cases/truncated-tiles-99.j2k",
+      "sha256": "87878d6dab3978586fdbbd950e5847d6442cd1fc29364cb1a2968c2c96fe6c26",
+      "outcome": "decode",
+      "reference": "references/truncated-tiles-99.pam",
+      "referenceSha256": "bbc22db176bdfae3d41a0045a78d418987fcdef4e3d5036837354db3a2e0f65c",
+      "pixelFormat": "Rgb8",
+      "warnings": [
+        "jpeg2000.truncated"
+      ],
+      "groups": [
+        "damage",
+        "tiles"
+      ]
+    },
+    {
+      "id": "ycc-420",
+      "input": "cases/ycc-420.j2k",
+      "sha256": "34713966da14066b7ad6d287551c235f4803a44f76726949e7cefc8c746c0182",
+      "outcome": "decode",
+      "reference": "references/ycc-420.pam",
+      "referenceSha256": "0bbd9cc127a1f75e6be31cda40e758e05b731b029c4cbe8934dc43ee4ef794d3",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "subsampling",
+        "sycc"
+      ]
+    },
+    {
+      "id": "ycc-420-10",
+      "input": "cases/ycc-420-10.j2k",
+      "sha256": "1854108a0536b757dae17b9396b548db9e2a2f94f579ef1fa042ecb80aaacea8",
+      "outcome": "decode",
+      "reference": "references/ycc-420-10.pam",
+      "referenceSha256": "ee6c131628a057322319a71f5e54bf3bb16ebda7c0daaf706e455cb5150dc2d3",
+      "pixelFormat": "Rgb16",
+      "warnings": [],
+      "groups": [
+        "subsampling",
+        "sycc"
+      ]
+    },
+    {
+      "id": "ycc-420-tiles",
+      "input": "cases/ycc-420-tiles.j2k",
+      "sha256": "331c4e92ea4ee66b1ca53895dff15dd73611cd555e73695d79d20d396de064a6",
+      "outcome": "decode",
+      "reference": "references/ycc-420-tiles.pam",
+      "referenceSha256": "be18366f790786e1d6ca22cb597a03e93e44a20ab3ed21932c47ffc988ed39eb",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "subsampling",
+        "sycc",
+        "tiles"
+      ]
+    },
+    {
+      "id": "ycc-420-tiles-36",
+      "input": "cases/ycc-420-tiles-36.j2k",
+      "sha256": "a98127e664e897422ddc3fed95686941c35162455d473a60fe42d4e618a37708",
+      "outcome": "decode",
+      "reference": "references/ycc-420-tiles-36.pam",
+      "referenceSha256": "392cb2dcd41f9a935d451b2d5d1d33b353870a5f6732ca8c876b4f5dd28b77f3",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "subsampling",
+        "sycc",
+        "tiles"
+      ]
+    },
+    {
+      "id": "ycc-422",
+      "input": "cases/ycc-422.j2k",
+      "sha256": "59cd80d68476a3f603df2b0a4a729000f8993d3813eb2f35694a23c32cec2983",
+      "outcome": "decode",
+      "reference": "references/ycc-422.pam",
+      "referenceSha256": "fb8c9091a60f5e5d60f3ff8331f8e521ac8ac04fda85532f6eddac7f4c2abfc9",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "subsampling",
+        "sycc"
+      ]
+    },
+    {
+      "id": "ycc-440",
+      "input": "cases/ycc-440.j2k",
+      "sha256": "9417fe70f61b9eb954932f42436cca7dc8c38c7e817e48e22b8dbdecf4444693",
+      "outcome": "decode",
+      "reference": "references/ycc-440.pam",
+      "referenceSha256": "22bff30b86f9189163fea84f69460510bf033d92fc7c82e7ec76752818ce4fcb",
+      "pixelFormat": "Rgb8",
+      "warnings": [],
+      "groups": [
+        "subsampling",
+        "sycc"
+      ]
+    }
+  ]
+}

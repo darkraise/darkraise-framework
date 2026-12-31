@@ -4,6 +4,7 @@ using System.Diagnostics.Tracing;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Avif.Av1;
+using Darkraise.Imaging.Codecs.Heic;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.WebP;
@@ -45,6 +46,7 @@ public sealed class ServeRobustnessTests
     [InlineData(ServeStep.Encode, "webp")]
     [InlineData(ServeStep.Encode, "png")]
     [InlineData(ServeStep.Encode, "avif")]
+    [InlineData(ServeStep.Encode, "heic")]
     public void Cancel_within_one_row(ServeStep step, string format)
     {
         // The photo is encoded on first use: under the encoder's row hook its rows would count as the serve's.
@@ -71,8 +73,9 @@ public sealed class ServeRobustnessTests
         Action<int, int, int>? resized = step == ServeStep.Resize ? (output, _, rows) => Row(output == 0 ? rows : 0, 50) : null;
         using IDisposable seams = ServingTestSeams.Observe(buffers.Add, resized);
         // AVIF counts superblocks: the hook is told each one before its token check, so cancelling when superblock 4 is
-        // announced stops the encoder after superblock 3, before superblock 5 begins.
-        int encodeAt = format == "avif" ? 5 : 30;
+        // announced stops the encoder after superblock 3, before superblock 5 begins. HEIC counts coding tree units, and
+        // its hook follows the token check: a unit that cancels is coded to its end, and the next is never announced.
+        int encodeAt = format is "avif" or "heic" ? 5 : 30;
         using IDisposable encoderHook = step == ServeStep.Encode ? EncoderRows(format, () => Row(1, encodeAt)) : Nothing.Instance;
         using IByteSource source = ByteSource.FromMemory(photo);
         var destinations = new[] { new MemoryStream(), new MemoryStream() };
@@ -81,7 +84,7 @@ public sealed class ServeRobustnessTests
         Assert.ThrowsAny<OperationCanceledException>(() => ImageServer.Serve(source, request, codecs, cts.Token));
 
         Assert.True(cts.IsCancellationRequested, "The serve ended before the step reached its row.");
-        Assert.InRange(afterCancel, 0, format == "avif" ? 0 : 1);
+        Assert.InRange(afterCancel, 0, format is "avif" or "heic" ? 0 : 1);
         Assert.NotEmpty(buffers);
         foreach (PixelBuffer buffer in buffers)
             Assert.Throws<ObjectDisposedException>(() => buffer.GetStride(0));
@@ -357,6 +360,13 @@ public sealed class ServeRobustnessTests
             case "avif":
                 Av1FrameEncoder.SuperblockHook = _ => row();
                 return new Restore(() => Av1FrameEncoder.SuperblockHook = null);
+            case "heic":
+                HeicCheckpoints.Hook = (checkpoint, _) =>
+                {
+                    if (checkpoint == HeicCheckpoint.EncodeCtu)
+                        row();
+                };
+                return new Restore(() => HeicCheckpoints.Hook = null);
             default:
                 throw new ArgumentOutOfRangeException(nameof(format), format, null);
         }

@@ -1,9 +1,9 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.Container;
+using Darkraise.Imaging.Codecs.JpegXl.Encoding.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.Frames;
 using Darkraise.Imaging.Codecs.JpegXl.Modular;
-using Darkraise.Imaging.Metadata.Jxl;
 using Darkraise.Imaging.Testing;
 using Darkraise.IO;
 using Xunit;
@@ -69,12 +69,13 @@ public sealed class JxlBudgetReleaseTests
         JxlHandBuilt.WriteEntropyHeader(writer, [0, 0, 0, 0, 0, 0], binaryContext: 1);
         writer.WriteBits(0, 1);
         JxlHandBuilt.WriteEntropyHeader(writer, new uint[1]);
+        writer.ZeroPadToByte();
         var image = new JxlModularImage(64, 2, 8);
         image.Channels.Add(JxlChannel.Placeholder(64, 2, 0, 0));
         var budget = new JxlDecodeBudget(DecodeLimits.Default);
 
         var header = JxlModularDecoder.Decode(
-            new JxlBitReader(writer.ToArray()),
+            new JxlBitReader(writer.Written.ToArray()),
             image,
             0,
             64,
@@ -88,7 +89,7 @@ public sealed class JxlBudgetReleaseTests
         Assert.Equal(64 * 2 * sizeof(int), budget.Charged);
     }
 
-    // A tree read keeps charged its nodes (32 bytes each) and its leaves' histograms, not the code its nodes were read
+    // A tree read keeps charged its nodes and its leaves' histograms, not the code its nodes were read
     // with or the node array's spare capacity.
     [Fact]
     public void A_tree_keeps_charged_what_it_holds()
@@ -100,7 +101,7 @@ public sealed class JxlBudgetReleaseTests
         var tree = JxlMaTree.Read(new JxlBitReader(JxlHandBuilt.MaTree(1, 0, 0)), 1 << 20, budget, CancellationToken.None);
 
         Assert.Equal(3, tree.Nodes.Length);
-        Assert.Equal((3 * 32) + histograms, tree.ChargedBytes);
+        Assert.Equal((3 * JxlMaTree.NodeBytes) + histograms, tree.ChargedBytes);
         Assert.Equal(tree.ChargedBytes, budget.Charged);
     }
 

@@ -17,6 +17,7 @@ EXEMPT = {
     "tools/tests/test_conformance_pending.py": "unit tests of tools/gates/conformance_pending.py",
     "tools/tests/test_fuzz_run.py": "unit tests of tools/fuzz/run.py",
     "tools/tests/test_sweep_green.py": "unit tests of tools/gates/sweep_green.py",
+    "tools/tests/test_local_run.py": "runs local_run.py and push_green.py on fixture repositories",
     "tools/tests/test_lfs_pointers.py": "runs a copy of tools/test.sh with a stubbed dotnet",
     "tools/tests/test_build_reuse.py": "runs a copy of tools/test.sh with a stubbed dotnet",
     "tools/tests/test_acceptance_assembly.py": "runs a copy of tools/test.sh with a stubbed dotnet",

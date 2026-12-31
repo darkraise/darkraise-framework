@@ -2252,6 +2252,8 @@ public sealed class DataBulkTailAcceptance
                 }
             }
             catch (OperationCanceledException) { }
+            // A listener stopped between two accepts refuses the next one as not listening before it looks at the token.
+            catch (InvalidOperationException) when (stop.IsCancellationRequested) { }
         }
 
         private async Task PumpAsync(System.Net.Sockets.TcpClient client)

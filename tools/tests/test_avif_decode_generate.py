@@ -133,24 +133,24 @@ class RulingTests(unittest.TestCase):
             with self.subTest(why):
                 self.assertEqual(want, ruled(nclx, sequence))
 
-    def test_an_inter_frame_and_layers_are_unsupported(self):
+    def test_an_inter_frame_and_layers_decode(self):
         inter = {"record": {"sequence": {"operating_point_idc": 0}, "frames": [{"unit": 0, "inter": True}]},
                  "error": None}
         layers = {"record": {"sequence": {"operating_point_idc": 0x301}, "frames": [{"unit": 0}]}, "error": None}
-        self.assertEqual(g.UNSUPPORTED, g.rule_stream(inter)[0])
-        self.assertEqual(g.UNSUPPORTED, g.rule_stream(layers)[0])
+        self.assertIsNone(g.rule_stream(inter))
+        self.assertIsNone(g.rule_stream(layers))
         self.assertIsNone(g.rule_stream(DECODES))
 
-    def test_the_operating_point_selects_the_layers(self):
-        # Operating points of three, two and one spatial layers; the enhancement layers' frames are inter frames,
-        # dropped outside their operating point. One the sequence lacks selects 0, as libaom does.
-        frames = [{"unit": 0, "spatial_id": 0}, {"unit": 0, "spatial_id": 1, "inter": True},
-                  {"unit": 0, "spatial_id": 2, "inter": True}]
+    def test_only_the_frames_of_the_operating_point_count(self):
+        # Operating points of three, two and one spatial layers over nine frames, three a layer; one the sequence lacks
+        # selects 0, as libaom does.
+        frames = [{"unit": 0, "spatial_id": layer} for layer in range(3) for _ in range(3)]
         layered = {"record": {"sequence": {"operating_point_idc": [0x701, 0x301, 0x101]}, "frames": frames},
                    "error": None}
+        self.assertIsNone(g.rule_stream(layered, 1))
         self.assertIsNone(g.rule_stream(layered, 2))
-        for operating_point in (0, 1, 3):
-            self.assertEqual(g.UNSUPPORTED, g.rule_stream(layered, operating_point)[0])
+        for operating_point in (0, 3):
+            self.assertEqual(g.LIMIT, g.rule_stream(layered, operating_point)[0])
 
 
 class LicenceTests(unittest.TestCase):

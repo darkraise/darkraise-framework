@@ -290,6 +290,14 @@ content's margins inside it. A closed
 `details` element shows its first `summary`; the rest is laid out after it in an anonymous formatting context of no
 height, which keeps its boxes (`getBoundingClientRect()` finds them in Chrome too) but is neither painted nor hit.
 
+## Pages
+
+`DocumentLayout.Paginate` parts a laid-out document into the pages of a `PageStack` (`Layout/Paging`, internal; `Darkraise.Documents.Rendering`
+uses it). The boxes stay on one tall sheet whose strips are the pages: lines, pictures, table rows and boxes with `break-inside: avoid`
+that a page's end would cut move down with all after them, and boxes that go on are painted in slices. Pages differ in height
+only, so no text is broken into lines again. It honours `break-before`, `break-after`, `orphans` and `widows`; a table's head is
+not repeated.
+
 ## Compared with Chrome
 
 `tools/webview/layout_fuzz.mjs` makes random documents (nested blocks, inline content, positions, flex and grid

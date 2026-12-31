@@ -33,6 +33,7 @@ internal sealed class HevcDecoder
     internal HevcPicture DecodePicture(IEnumerable<ReadOnlyMemory<byte>> units, CancellationToken cancellationToken)
     {
         HevcPicture? picture = null;
+        HevcPictureMaps? maps = null;
         HevcPictureDecoder? decoder = null;
         foreach (ReadOnlyMemory<byte> bytes in units)
         {
@@ -46,25 +47,27 @@ internal sealed class HevcDecoder
                 HevcSps sps = segment.Pps.Sps;
                 Limits?.CheckImage(sps.Width, sps.Height);
                 Charge?.Invoke(
-                    HevcPicture.Bytes(sps) + HevcPictureDecoder.MapBytes(sps) + HevcSaoFilter.CopyBytes(sps),
+                    HevcPicture.Bytes(sps) + HevcPictureMaps.Bytes(sps) + HevcSaoFilter.CopyBytes(sps),
                     $"an HEVC {sps.Width}x{sps.Height} picture"
                 );
                 picture = new HevcPicture(sps);
-                decoder = new HevcPictureDecoder(sps, segment.Pps, picture, Trace);
+                maps = new HevcPictureMaps(sps);
+                maps.Begin(segment.Pps, picture);
+                decoder = new HevcPictureDecoder(maps, Trace);
             }
             else if (decoder is null)
             {
                 throw new MalformedFileException("An HEVC picture's first slice segment is missing.");
             }
 
-            decoder!.Decode(segment, unit, cancellationToken);
+            decoder!.Decode(segment, unit, null, cancellationToken);
         }
 
         if (picture is null)
             throw new MalformedFileException("An HEVC image holds no slice segment.");
-        decoder!.CheckComplete();
-        HevcDeblocking.Deblock(picture, decoder, cancellationToken);
-        HevcSaoFilter.Apply(picture, decoder, cancellationToken);
+        maps!.CheckComplete();
+        HevcDeblocking.Deblock(picture, maps, cancellationToken);
+        HevcSaoFilter.Apply(picture, maps, cancellationToken);
         picture.Hash = _headers.PictureHash;
         return picture;
     }

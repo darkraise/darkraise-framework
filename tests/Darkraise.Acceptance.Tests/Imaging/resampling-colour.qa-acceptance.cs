@@ -30,7 +30,7 @@ using PixelFormat = Darkraise.Imaging.Pixels.PixelFormat;
 using RectI = Darkraise.Imaging.Primitives.RectI;
 using SizeI = Darkraise.Imaging.Primitives.SizeI;
 
-namespace Darkraise.Imaging.Tests;
+namespace Darkraise.Imaging.Tests.Transforms;
 
 // Acceptance QA tests for the resampling and colour spec (docs/dforge/specs/2026-12-08-resampling-colour-design.md),
 // written from its Acceptance statements alone (A<n> -> a<n>_...). Expected values are literals computed by hand from
@@ -3917,14 +3917,14 @@ public sealed class ResamplingColourQaAcceptanceTests
     private static string PresetNamingFilter(string filter) =>
         $$$"""{"presets":[{"name":"resized","settings":{"format":"png","options":{"kind":"png","depth":"Bpc8","alpha":true},"resize":{"axis":"LongEdge","value":40,"filter":"{{{filter}}}"},"metadata":"StripAll","colorMode":"KeepWorkingProfile"}}]}""";
 
-    // The SHA-256 of the PNG each of those presets exported at the merge base (Lanczos3 uses the platform's sine and
-    // was recorded on Linux).
+    // The SHA-256 of the PNG each of those presets exports: the merge base's, but for the border of an opaque picture,
+    // which all filters but Nearest used to make see-through (Lanczos3 uses the platform's sine and was recorded on Linux).
     private static readonly (string Filter, string Sha256)[] OldPresetPins =
     [
         ("Nearest", "73b028f2d479cf143ab4c6ac54b151299c74e4c7554ca44200420219ee984c7f"),
-        ("Bilinear", "eeb580be4572fb38568343df87ed8b35bb10806c398d1a71083e4496e3285ca1"),
-        ("Bicubic", "852147c8d2e47ac45277285a5c09e3d4b34a72a528a96894423b6ad6f4f03076"),
-        ("Lanczos3", "1e8af205829fab2a33beab0dbf0d0bd9128174ad7d79722f1c64d909ba6bd446"),
+        ("Bilinear", "8784762dd82edbcdb888093eb138995219a033ec2d298b4bd1e77d305daa1d11"),
+        ("Bicubic", "43fe1cac5e81cb5c46b9651f06916dcf177090e7664131ecddda5f50a54d2509"),
+        ("Lanczos3", "e73b294f88e6ed25c7a84f6d8055879e932fbaccc32b78b08fe5ca36d214d92a"),
     ];
 
     [Fact]

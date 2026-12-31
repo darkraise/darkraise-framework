@@ -347,7 +347,15 @@ internal sealed class HtmlTreeBuilder
     // Nodes created by this parse, counted against HtmlParserOptions.MaxNodes.
     private int _nodeCount;
 
-    /// <summary>The caps of the options tree construction reached: nodes and depth.</summary>
+    // What the attributes of clones may hold, in characters, beside their number: written out, each clone has its own.
+    private const int MinCloned = 1 << 20;
+    private const int MaxClonedPerCharacter = 8;
+    private long _cloned;
+
+    /// <summary>The length of the markup, by which the attributes of cloned elements are bounded.</summary>
+    internal int MarkupLength { get; init; }
+
+    /// <summary>The caps of the options tree construction reached: nodes and depth, and the attributes of clones.</summary>
     internal HtmlParseLimits LimitsHit { get; private set; }
 
     // =========================================================================
@@ -488,7 +496,7 @@ internal sealed class HtmlTreeBuilder
             _context = NewElement(contextElement.LocalName);
             _context.IsSvg = contextElement.IsSvg;
             _context.IsMathMl = contextElement.IsMathMl;
-            _document.IsQuirks = contextElement.OwnerDocument?.IsQuirks == true;
+            _document.IsQuirksMode = contextElement.OwnerDocument?.IsQuirksMode == true;
             bodyEl.AppendChild(_context);
             _formElement = NearestForm(contextElement);
             root = _document.CreateElement("html");
@@ -567,6 +575,7 @@ internal sealed class HtmlTreeBuilder
         _dropsLineFeed = false;
         _fosterParentingEnabled = false;
         _nodeCount = 0;
+        _cloned = 0;
         _templateModes.Clear();
         _pendingText.Clear();
     }
@@ -831,7 +840,7 @@ internal sealed class HtmlTreeBuilder
             _nodeCount++;
             doctype.SourcePosition = new HtmlSourcePosition(doctypeToken.Line, doctypeToken.Column);
             _document.AppendChild(doctype);
-            _document.IsQuirks = AsksForQuirks(doctypeToken);
+            _document.IsQuirksMode = AsksForQuirks(doctypeToken);
             _mode = InsertionMode.BeforeHtml;
             return;
         }
@@ -842,7 +851,7 @@ internal sealed class HtmlTreeBuilder
         }
 
         // Anything else — switch to BeforeHtml and reprocess.
-        _document.IsQuirks = true;
+        _document.IsQuirksMode = true;
         _mode = InsertionMode.BeforeHtml;
         DispatchToken(token);
     }
@@ -1487,7 +1496,7 @@ internal sealed class HtmlTreeBuilder
 
             // --- <table> ---
             case "table":
-                if (!_document.IsQuirks)
+                if (!_document.IsQuirksMode)
                 {
                     ClosePElementInScope();
                 }
@@ -2910,8 +2919,16 @@ internal sealed class HtmlTreeBuilder
     {
         var clone = NewElement(element.LocalName);
         _nodeCount += element.AttributeCount;
+        var limit = Math.Max(MinCloned, MaxClonedPerCharacter * (long)MarkupLength);
         foreach (var attribute in element.Attributes)
         {
+            _cloned += attribute.Name.Length + attribute.Value.Length;
+            if (_cloned > limit)
+            {
+                LimitsHit |= HtmlParseLimits.Attributes;
+                break;
+            }
+
             clone.SetAttribute(attribute.Name, attribute.Value);
         }
 

@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "set": "commit",
+  "sources": [
+    {
+      "name": "calamine",
+      "url": "https://github.com/tafia/calamine",
+      "version": "9022e357094bf006bb6f66ea040ba362c52c95ce",
+      "licence": "MIT (licences/calamine.txt)"
+    },
+    {
+      "name": "docx",
+      "url": "https://github.com/python-openxml/python-docx",
+      "version": "e45454602b53e8e572b179ccf1c91093ec9f4ed7",
+      "licence": "MIT (licences/docx.txt)"
+    },
+    {
+      "name": "mammoth",
+      "url": "https://github.com/mwilliamson/python-mammoth",
+      "version": "99a5a90e1a27a4159e542e22104ebbf179439ef2",
+      "licence": "BSD-2-Clause (licences/mammoth.txt)"
+    },
+    {
+      "name": "pptx",
+      "url": "https://github.com/scanny/python-pptx",
+      "version": "278b47b1dedd5b46ee84c286e77cdfb0bf4594be",
+      "licence": "MIT (licences/pptx.txt)"
+    },
+    {
+      "name": "ssf",
+      "url": "https://github.com/SheetJS/ssf",
+      "version": "0df2ab980280401609eb6ea6b67c70d792ad73ca",
+      "licence": "Apache-2.0 (licences/ssf.txt)"
+    }
+  ],
+  "origin": "tools/conformance/office_generate.py",
+  "sha256": {
+    "cases/office.zip": "440d2870f6d06937f7104369bebce766be030c15ae8c810b08a2171e4bb8f912"
+  }
+}

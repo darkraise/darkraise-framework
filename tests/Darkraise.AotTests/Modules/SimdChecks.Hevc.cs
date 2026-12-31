@@ -19,6 +19,11 @@ internal static partial class SimdChecks
         checks.Add(new(HevcModule, "simd HevcIntraSimd.Angular", HevcAngular));
         checks.Add(new(HevcModule, "simd HevcSaoSimd.Band", HevcSaoBand));
         checks.Add(new(HevcModule, "simd HevcSaoSimd.Edge", HevcSaoEdge));
+        checks.Add(new(HevcModule, "simd HevcMotionSimd.Filter", HevcMotionFilter));
+        checks.Add(new(HevcModule, "simd HevcMotionSimd.Widen", HevcMotionWiden));
+        checks.Add(new(HevcModule, "simd HevcMotionSimd.Store", HevcMotionStore));
+        checks.Add(new(HevcModule, "simd HevcMotionSimd.Average", HevcMotionAverage));
+        checks.Add(new(HevcModule, "simd HevcMotionSimd.Weigh", HevcMotionWeigh));
     }
 
     private static void HevcAgree(CheckContext context, string label, Func<long[]> run)
@@ -207,6 +212,180 @@ internal static partial class SimdChecks
             }
         }
     }
+
+    // Both filters across and down over samples, and the second one over the numbers between them, some of them at the ends
+    // of their range.
+    private static void HevcMotionFilter(CheckContext context)
+    {
+        const int Stride = 80;
+        const int Height = 9;
+        short[][] tapSets =
+        [
+            [-1, 4, -11, 40, 40, -11, 4, -1],
+            [0, 1, -5, 17, 58, -10, 4, -1],
+            [-4, 36, 36, -4],
+            [-2, 10, 58, -2],
+        ];
+        Random random = context.Random(3606);
+        foreach (int depth in (int[])[8, 10])
+        {
+            foreach (int width in (int[])[2, 4, 6, 8, 12, 16, 24, 32, 48, 64])
+            {
+                foreach (short[] taps in tapSets)
+                {
+                    ushort[] samples = HevcSamples(random, Stride * (Height + 8), depth);
+                    for (int i = 0; i < samples.Length; i++)
+                    {
+                        if (random.Next(4) == 0)
+                            samples[i] = (ushort)(random.Next(2) * ((1 << depth) - 1));
+                    }
+
+                    short[] numbers = [.. samples.Select(sample => (short)((sample << (14 - depth)) - random.Next(4000)))];
+                    foreach (int step in (int[])[1, Stride])
+                    {
+                        HevcMotionAgree(
+                            context,
+                            $"{taps.Length} taps, step {step}, {width} samples at {depth} bits",
+                            width,
+                            Height,
+                            Stride,
+                            to => HevcMotionSimd.Filter(samples, Stride, step, to, Stride, width, Height, taps, depth - 8)
+                        );
+                    }
+
+                    HevcMotionAgree(
+                        context,
+                        $"{taps.Length} taps on numbers, {width} wide at {depth} bits",
+                        width,
+                        Height,
+                        Stride,
+                        to => HevcMotionSimd.Filter(numbers, Stride, to, Stride, width, Height, taps)
+                    );
+                }
+            }
+        }
+    }
+
+    private static void HevcMotionWiden(CheckContext context)
+    {
+        const int Stride = 80;
+        const int Height = 5;
+        Random random = context.Random(3607);
+        foreach (int depth in (int[])[8, 10])
+        {
+            foreach (int width in (int[])[2, 4, 6, 8, 12, 16, 24, 64])
+            {
+                ushort[] samples = HevcSamples(random, Stride * Height, depth);
+                HevcMotionAgree(
+                    context,
+                    $"{width} samples at {depth} bits",
+                    width,
+                    Height,
+                    Stride,
+                    to => HevcMotionSimd.Widen(samples, Stride, to, Stride, width, Height, 14 - depth)
+                );
+            }
+        }
+    }
+
+    private static void HevcMotionStore(CheckContext context) =>
+        HevcMotionPut(
+            context,
+            3608,
+            (first, _, to, stride, width, height, depth, _) =>
+                HevcMotionSimd.Store(first, stride, to, stride, width, height, depth)
+        );
+
+    private static void HevcMotionAverage(CheckContext context) =>
+        HevcMotionPut(
+            context,
+            3609,
+            (first, second, to, stride, width, height, depth, _) =>
+                HevcMotionSimd.Average(first, second, stride, to, stride, width, height, depth)
+        );
+
+    private static void HevcMotionWeigh(CheckContext context) =>
+        HevcMotionPut(
+            context,
+            3610,
+            (first, second, to, stride, width, height, depth, seed) =>
+            {
+                var random = new Random(seed);
+                int shift = random.Next(4, 14);
+                var weighting = new HevcWeighting(
+                    random.Next(-128, 256),
+                    random.Next(-128, 256),
+                    random.Next(-255, 256) << shift,
+                    shift,
+                    random.Next(-128, 128) << (depth - 8),
+                    depth
+                );
+                HevcMotionSimd.Weigh(first, second, stride, to, stride, width, height, weighting);
+            }
+        );
+
+    // Numbers of the whole range that the filters give, put into a picture whose other samples stay.
+    private static void HevcMotionPut(
+        CheckContext context,
+        int seed,
+        Action<short[], short[], ushort[], int, int, int, int, int> put
+    )
+    {
+        const int Stride = 80;
+        const int Height = 5;
+        Random random = context.Random(seed);
+        foreach (int depth in (int[])[8, 10])
+        {
+            foreach (int width in (int[])[2, 4, 6, 8, 12, 16, 24, 64])
+            {
+                for (int trial = 0; trial < 8; trial++)
+                {
+                    short[] first = Numbers();
+                    short[] second = Numbers();
+                    int own = random.Next();
+                    HevcAgree(
+                        context,
+                        $"{width} numbers to {depth} bits, trial {trial}",
+                        () =>
+                        {
+                            ushort[] result = new ushort[Stride * Height];
+                            result.AsSpan().Fill(0xA5A5);
+                            put(first, second, result, Stride, width, Height, depth, own);
+                            return Fingerprint(result);
+                        }
+                    );
+                }
+            }
+        }
+
+        short[] Numbers() => [.. Enumerable.Range(0, Stride * Height).Select(_ => (short)random.Next(-10_000, 31_000))];
+    }
+
+    // A kernel that writes numbers may write more than the block has.
+    private static void HevcMotionAgree(
+        CheckContext context,
+        string label,
+        int width,
+        int height,
+        int stride,
+        Action<short[]> filter
+    ) =>
+        HevcAgree(
+            context,
+            label,
+            () =>
+            {
+                short[] result = new short[stride * height];
+                filter(result);
+                return
+                [
+                    .. Enumerable
+                        .Range(0, height)
+                        .SelectMany(y => result.AsSpan(y * stride, width).ToArray())
+                        .Select(v => (long)v),
+                ];
+            }
+        );
 
     private static ushort[] HevcSamples(Random random, int length, int depth)
     {

@@ -110,6 +110,187 @@ public sealed class GifOptionsViewModel : ObservableObject, IExportOptionsPane
     public FormatOptions ToFormatOptions() => new GifOptions(Dither);
 }
 
+public sealed class BmpOptionsViewModel : ObservableObject, IExportOptionsPane
+{
+    private bool _alpha = true;
+
+    public bool Alpha
+    {
+        get => _alpha;
+        set => Set(ref _alpha, value);
+    }
+
+    public FormatOptions ToFormatOptions() => new BmpOptions(Alpha);
+}
+
+public sealed class TgaOptionsViewModel : ObservableObject, IExportOptionsPane
+{
+    private bool _alpha = true;
+    private bool _rle = true;
+
+    public bool Alpha
+    {
+        get => _alpha;
+        set => Set(ref _alpha, value);
+    }
+
+    public bool Rle
+    {
+        get => _rle;
+        set => Set(ref _rle, value);
+    }
+
+    public FormatOptions ToFormatOptions() => new TgaOptions(Alpha, Rle);
+}
+
+public sealed class PnmOptionsViewModel : ObservableObject, IExportOptionsPane
+{
+    private PixelDepthOption _depth = PixelDepthOption.Bpc8;
+    private bool _alpha = true;
+
+    public PixelDepthOption Depth
+    {
+        get => _depth;
+        set => Set(ref _depth, value);
+    }
+
+    public bool Alpha
+    {
+        get => _alpha;
+        set => Set(ref _alpha, value);
+    }
+
+    public FormatOptions ToFormatOptions() => new PnmOptions(Depth, Alpha);
+}
+
+public sealed class QoiOptionsViewModel : ObservableObject, IExportOptionsPane
+{
+    private bool _alpha = true;
+
+    public bool Alpha
+    {
+        get => _alpha;
+        set => Set(ref _alpha, value);
+    }
+
+    public FormatOptions ToFormatOptions() => new QoiOptions(Alpha);
+}
+
+public sealed class IcoOptionsViewModel : ObservableObject, IExportOptionsPane
+{
+    private IcoSizes _sizes = IcoSizes.S16 | IcoSizes.S24 | IcoSizes.S32 | IcoSizes.S48 | IcoSizes.S256;
+
+    public IcoSizes Sizes
+    {
+        get => _sizes;
+        set => Set(ref _sizes, value);
+    }
+
+    public FormatOptions ToFormatOptions() => new IcoOptions(Sizes);
+}
+
+// Bpc16 is written with 10 bits a channel, by AVIF as by HEIC.
+public sealed class AvifOptionsViewModel : ObservableObject, IExportOptionsPane
+{
+    private bool _lossless;
+    private int _quality = 60;
+    private PixelDepthOption _depth = PixelDepthOption.Bpc8;
+
+    public bool Lossless
+    {
+        get => _lossless;
+        set => Set(ref _lossless, value);
+    }
+
+    public int Quality
+    {
+        get => _quality;
+        set => Set(ref _quality, Math.Clamp(value, 0, 100));
+    }
+
+    public PixelDepthOption Depth
+    {
+        get => _depth;
+        set => Set(ref _depth, value);
+    }
+
+    public FormatOptions ToFormatOptions() => new AvifOptions(Lossless, Quality, Depth);
+}
+
+public sealed class HeicOptionsViewModel : ObservableObject, IExportOptionsPane
+{
+    private int _quality = 50;
+    private PixelDepthOption _depth = PixelDepthOption.Bpc8;
+
+    public int Quality
+    {
+        get => _quality;
+        set => Set(ref _quality, Math.Clamp(value, 0, 100));
+    }
+
+    public PixelDepthOption Depth
+    {
+        get => _depth;
+        set => Set(ref _depth, value);
+    }
+
+    public FormatOptions ToFormatOptions() => new HeicOptions(Quality, Depth);
+}
+
+public sealed class JpegXlOptionsViewModel : ObservableObject, IExportOptionsPane
+{
+    private bool _lossless;
+    private double _distance = 1;
+    private PixelDepthOption _depth = PixelDepthOption.Bpc8;
+
+    public bool Lossless
+    {
+        get => _lossless;
+        set => Set(ref _lossless, value);
+    }
+
+    public double Distance
+    {
+        get => _distance;
+        set => Set(ref _distance, double.IsNaN(value) ? 1 : Math.Clamp(value, 0.1, 19.9));
+    }
+
+    public PixelDepthOption Depth
+    {
+        get => _depth;
+        set => Set(ref _depth, value);
+    }
+
+    public FormatOptions ToFormatOptions() => new JpegXlOptions(Lossless, Distance, Depth);
+}
+
+public sealed class Jpeg2000OptionsViewModel : ObservableObject, IExportOptionsPane
+{
+    private bool _lossless;
+    private double _ratio = 10;
+    private PixelDepthOption _depth = PixelDepthOption.Bpc8;
+
+    public bool Lossless
+    {
+        get => _lossless;
+        set => Set(ref _lossless, value);
+    }
+
+    public double Ratio
+    {
+        get => _ratio;
+        set => Set(ref _ratio, double.IsNaN(value) ? 10 : Math.Clamp(value, 1, 1000));
+    }
+
+    public PixelDepthOption Depth
+    {
+        get => _depth;
+        set => Set(ref _depth, value);
+    }
+
+    public FormatOptions ToFormatOptions() => new Jpeg2000Options(Lossless, Ratio, Depth);
+}
+
 public sealed record ExportFormatOption(
     string FormatId,
     string Label,
@@ -127,6 +308,15 @@ public static class ExportFormats
         ("tiff", "TIFF", ".tif"),
         ("gif", "GIF", ".gif"),
         ("webp", "WebP", ".webp"),
+        ("avif", "AVIF", ".avif"),
+        ("heic", "HEIC", ".heic"),
+        ("jxl", "JPEG XL", ".jxl"),
+        ("jpeg2000", "JPEG 2000", ".jp2"),
+        ("bmp", "BMP", ".bmp"),
+        ("tga", "TGA", ".tga"),
+        ("ico", "ICO", ".ico"),
+        ("pnm", "PNM", ".pnm"),
+        ("qoi", "QOI", ".qoi"),
     ];
 
     // Every row is always listed; one no codec in the registry encodes is offered disabled with the note naming

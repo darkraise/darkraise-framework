@@ -27,8 +27,17 @@ internal static class JxlStageBorders
     // budget (the caller releases it).
     public static float[] Padded(float[] plane, int width, int height, int border, JxlDecodeBudget budget)
     {
+        float[] padded = budget.Allocate<float>(PaddedSize(width, height, border), "filter plane");
+        Pad(plane, width, height, border, padded);
+        return padded;
+    }
+
+    public static long PaddedSize(int width, int height, int border) => (width + (2L * border)) * (height + (2L * border));
+
+    // The same into a plane the caller keeps, of PaddedSize samples or more.
+    public static void Pad(float[] plane, int width, int height, int border, float[] padded)
+    {
         int stride = width + (2 * border);
-        float[] padded = budget.Allocate<float>((long)stride * (height + (2 * border)), "filter plane");
         for (int y = -border; y < height + border; y++)
         {
             int source = Mirror(y, height) * width;
@@ -40,7 +49,5 @@ internal static class JxlStageBorders
                 padded[target + width - 1 + x] = plane[source + Mirror(width - 1 + x, width)];
             }
         }
-
-        return padded;
     }
 }

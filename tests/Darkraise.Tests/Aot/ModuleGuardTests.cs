@@ -14,6 +14,8 @@ public sealed class ModuleGuardTests
     private const string HevcStage = "an HEVC stage: HeicChecks decodes through it end to end (HEIC D16)";
     private const string Av1Stage = "an AV1 stage: AvifChecks' pinned encodes and decodes run it end to end at every width";
     private const string JxlStage = "a JPEG XL decoder stage: JpegXlChecks' decodes run it end to end";
+    private const string RawStage = "a stage of the camera raw decoder: RawChecks' decodes run it end to end";
+    private const string JxlEncoderStage = "a JPEG XL encoder stage: JpegXlEncodeChecks' encodes run it end to end";
     private const string NativeTests = "its tests run natively in darkraise-core-tests";
 
     private static readonly Dictionary<string, string> Allowlist = new()
@@ -37,17 +39,25 @@ public sealed class ModuleGuardTests
         ["Imaging/Codecs/Heic/Hevc/Bitstream"] = HevcStage,
         ["Imaging/Codecs/Heic/Hevc/Entropy"] = HevcStage,
         ["Imaging/Codecs/Heic/Hevc/Filters"] = HevcStage,
+        ["Imaging/Codecs/Heic/Hevc/Inter"] = "the motion of HEVC as video: the native check Video/Hevc decodes through it",
         ["Imaging/Codecs/Heic/Hevc/Intra"] = HevcStage,
         ["Imaging/Codecs/Heic/Hevc/Syntax"] = HevcStage,
         ["Imaging/Codecs/Heic/Hevc/Transform"] = HevcStage,
         ["Imaging/Codecs/JpegXl/Bitstream"] = JxlStage,
         ["Imaging/Codecs/JpegXl/Color"] = JxlStage,
         ["Imaging/Codecs/JpegXl/Container"] = JxlStage,
+        ["Imaging/Codecs/JpegXl/Encoding/Bitstream"] = JxlEncoderStage,
+        ["Imaging/Codecs/JpegXl/Encoding/Simd"] = JxlEncoderStage,
         ["Imaging/Codecs/JpegXl/Frames"] = JxlStage,
         ["Imaging/Codecs/JpegXl/Jpeg"] = JxlStage,
         ["Imaging/Codecs/JpegXl/Modular"] = JxlStage,
         ["Imaging/Codecs/JpegXl/Render"] = JxlStage,
         ["Imaging/Codecs/JpegXl/VarDct"] = JxlStage,
+        ["Imaging/Formats/Raw/Cameras"] = RawStage,
+        ["Imaging/Formats/Raw/Compression"] = RawStage,
+        ["Imaging/Formats/Raw/Correction"] = RawStage,
+        ["Imaging/Formats/Raw/Demosaic"] = RawStage,
+        ["Imaging/Formats/Raw/Dng"] = RawStage,
     };
 
     [Fact]
@@ -66,6 +76,7 @@ public sealed class ModuleGuardTests
             "Imaging/Codecs",
             "Imaging/Codecs/Dct",
             "Imaging/Codecs/Png",
+            "Imaging/Formats/Raw",
             "Imaging/Pixels",
             "Imaging",
             "Remote",
@@ -132,6 +143,8 @@ public sealed class ModuleGuardTests
             "Darkraise.Imaging.Codecs.Heic.HeicCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Ico.CurCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Ico.IcoCodec: no codec check lists this codec",
+            "Darkraise.Imaging.Codecs.Jbig2.Jbig2Codec: no codec check lists this codec",
+            "Darkraise.Imaging.Codecs.Jpeg2000.Jpeg2000Codec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.JpegXl.JpegXlCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Pnm.PnmCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Qoi.QoiCodec: no codec check lists this codec",

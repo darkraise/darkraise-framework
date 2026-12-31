@@ -41,6 +41,11 @@ internal static class JxlModularDecoder
     private const int PropRangeFast = 512 << 4;
     private const int ExtraPropsPerChannel = 4;
 
+    // What a stream may ask for within its frame's charge; the rest is charged as work. No encoder is known to pass
+    // either: the conformance files use at most 6 transforms and 13 splits a sample.
+    private const int FreeTransforms = 4;
+    private const int FreeStepsPerSample = 16;
+
     // Applies the stream's transforms to the image's channel list (MetaApply, recorded in image.Transforms for the caller
     // to undo), decodes the channels in place, up to the first image channel wider or taller than maxChannelSize, and
     // returns its header; null when the image has no channel, as then no header is read.
@@ -62,9 +67,18 @@ internal static class JxlModularDecoder
 
         var header = JxlGroupHeader.Read(reader);
         image.Transforms.AddRange(header.Transforms);
-        foreach (var transform in header.Transforms)
+        for (int i = 0; i < header.Transforms.Count; i++)
         {
-            transform.MetaApply(image, budget);
+            var transform = header.Transforms[i];
+            long samples = transform.MetaApply(image, budget);
+            if (transform.PredictsWeighted)
+            {
+                budget.ChargeWork(long.CreateSaturating((Int128)samples * 4), "transforms");
+            }
+            else if (i >= FreeTransforms)
+            {
+                budget.ChargeWork(samples, "transforms");
+            }
         }
 
         ValidateChannelDimensions(image, groupDim);
@@ -194,7 +208,8 @@ internal static class JxlModularDecoder
         int width = channel.Width;
         int height = channel.Height;
         int[] pixels = channel.Pixels;
-        var flat = FlatTree.Filter(tree, index, streamId);
+        var flat = FlatTree.Filter(tree, index, streamId, out long visited);
+        budget.ChargeWork(4 * Math.Max(0, visited - ((long)width * height)), "tree nodes");
         if (flat.IsSingleLeaf)
         {
             var leaf = flat.Leaf(0);
@@ -348,6 +363,7 @@ internal static class JxlModularDecoder
             properties[9] = 0;
             int row = y * width;
             int top = row - width;
+            long steps = (long)referenceCount * width;
             for (int x = 0; x < width; x++)
             {
                 long left =
@@ -385,12 +401,14 @@ internal static class JxlModularDecoder
                     references.AsSpan(x * referenceCount, referenceCount).CopyTo(properties.AsSpan(NumNonrefProperties));
                 }
 
-                var leaf = flat.Lookup(properties);
+                var leaf = flat.Lookup(properties, ref steps);
                 long guess = leaf.Offset + PredictOne(leaf.Predictor, left, n, nn, nw, ne, ww, nee, wpPrediction);
                 int value = MakePixel(decoder.ReadHybridUintClustered(leaf.Cluster), leaf.Multiplier, guess);
                 p[row + x] = value;
                 wp?.UpdateErrors(value, x, y, width);
             }
+
+            budget.ChargeWork(Math.Max(0, steps - ((long)FreeStepsPerSample * width)) / 4, "tree steps");
         }
 
         budget.Release(references);
@@ -510,8 +528,9 @@ internal static class JxlModularDecoder
 
         public FlatLeaf Leaf(int node) => _leaves[_nodes[node].Left];
 
-        public static FlatTree Filter(JxlMaTree tree, int channel, int streamId)
+        public static FlatTree Filter(JxlMaTree tree, int channel, int streamId, out long visited)
         {
+            visited = 0;
             var nodes = tree.Nodes;
             var flat = new FlatTree();
             int numProperties = 0;
@@ -523,10 +542,12 @@ internal static class JxlModularDecoder
                 while (nodes[source].Property is >= 0 and < NumStaticProperties)
                 {
                     var node = nodes[source];
+                    visited++;
                     int value = node.Property == 0 ? channel : streamId;
                     source = value > node.SplitValue ? node.LeftChild : node.RightChild;
                 }
 
+                visited++;
                 var resolved = nodes[source];
                 if (resolved.IsLeaf)
                 {
@@ -600,7 +621,7 @@ internal static class JxlModularDecoder
             return true;
         }
 
-        public FlatLeaf Lookup(int[] properties)
+        public FlatLeaf Lookup(int[] properties, ref long steps)
         {
             int at = 0;
             while (true)
@@ -611,6 +632,7 @@ internal static class JxlModularDecoder
                     return _leaves[node.Left];
                 }
 
+                steps++;
                 at = properties[node.Property] > node.Split ? node.Left : node.Right;
             }
         }

@@ -357,7 +357,7 @@ def block_uses(totals):
 
 def analyse_stream(tools, path, work):
     """{frames, error, uses, record} of one AV1 stream (IVF, or one temporal unit of OBUs). A stream the decoder
-    refuses for its structure (spatial layers, inter frames, the frame-header cap) may decode differently in dav1d and
+    refuses for its structure (the frame-header cap) may decode differently in dav1d and
     libaom: its planes are then left out and "reference" says why."""
     uses = {}
     try:
@@ -733,18 +733,11 @@ def rule(data, payloads):
         for name, analysis in payloads.items():
             if name.startswith(f"track-{colour[0]}") and analysis["error"]:
                 return refuse(MALFORMED, f"{name}: {analysis['error']}")
-        if colour[3] or not has_items:
-            if not colour[3]:
-                warnings.append("avif.inter-sequence")
-            verdict = rule_colour(track_nclx(data, colour[0]), payloads.get(f"track-{colour[0]}-0.obu"), warnings)
-            if verdict:
-                return refuse(*verdict)
-            if colour[3]:
-                return {"outcome": "decode", "frames": colour[2], "warnings": warnings}, \
-                    "D9: the track, every sample a sync sample"
-            return {"outcome": "decode", "frames": 1, "warnings": warnings}, \
-                "decision 1: an inter-coded track without a primary item decodes its first sample as a still"
-        warnings.append("avif.inter-sequence")
+        verdict = rule_colour(track_nclx(data, colour[0]), payloads.get(f"track-{colour[0]}-0.obu"), warnings)
+        if verdict:
+            return refuse(*verdict)
+        return {"outcome": "decode", "frames": colour[2], "warnings": warnings}, \
+            "D9: the track, every sample a sync sample" if colour[3] else "D9: the track, some samples inter frames"
     if not has_items:
         return refuse(MALFORMED, "no primary item and no image track")
     if heif.primary not in heif.items:
@@ -756,12 +749,11 @@ def rule(data, payloads):
         verdict = rule_alpha(heif, heif.primary, alpha, payloads)
         if verdict:
             return verdict
-    why = "decision 1: an inter-coded track decodes as its primary item" if warnings else "the primary item decodes"
     verdict = rule_colour(item_nclx(heif, heif.primary), payloads.get(f"item-{first_coded(heif, heif.primary)}.obu"),
                           warnings)
     if verdict:
         return refuse(*verdict)
-    return {"outcome": "decode", "frames": 1, "warnings": warnings}, why
+    return {"outcome": "decode", "frames": 1, "warnings": warnings}, "the primary item decodes"
 
 
 def nclx_of(box):
@@ -967,12 +959,8 @@ def rule_stream(analysis, operating_point=0):
         idcs = record["sequence"].get("operating_point_idc")
         idcs = idcs if isinstance(idcs, list) else [idcs]
         idc = idcs[operating_point if operating_point < len(idcs) else 0] or 0
-        if idc and bin((idc >> 8) & 0xFF).count("1") > 1:
-            return UNSUPPORTED, "D3: an operating point with more than one spatial layer"
         frames = [f for f in record["frames"]
                   if not idc or ((idc >> f.get("temporal_id", 0)) & 1 and (idc >> (f.get("spatial_id", 0) + 8)) & 1)]
-        if any(f.get("inter") for f in frames):
-            return UNSUPPORTED, "D3: an inter frame"
         per_unit = {}
         for frame in frames:
             per_unit[frame.get("unit", 0)] = per_unit.get(frame.get("unit", 0), 0) + 1
@@ -1298,7 +1286,7 @@ def generated_cases():
     add("primary-hvc1", "unsupported", ["photo"], d8, post=("item_type", "hvc1"), expect=UNSUPPORTED)
     add("iovl", "unsupported", ["photo"], d8, post=("iovl",), expect=UNSUPPORTED)
     add("essential-unknown", "unsupported", ["photo"], d8, post=("essential_unknown",), expect=UNSUPPORTED)
-    add("inter-item", "unsupported", frames, d8 + SEQUENCE, post=("inter_item",), expect=UNSUPPORTED)
+    add("inter-item", "inter", frames, d8 + SEQUENCE, post=("inter_item",))
     add("item-frame-cap", "limit frame-cap", ["photo"], d8, post=("over_cap_item",), expect=LIMIT)
     return rows
 
@@ -1810,7 +1798,7 @@ def build_vectors(tools, pins, work):
             data = f.read()
         record = av1_headers.read_record(path)
         inter = [f["unit"] for f in record["frames"] if f.get("inter")]
-        # The spatial-layer vectors hold an inter frame in their first unit: that unit alone is a refusal case.
+        # The spatial-layer vectors hold an inter frame in their first unit, which is kept alone.
         keep = max(min(inter), 1) if inter else len(av1_headers.read_units(path))
         cut = ivf_prefix(data, keep)
         local = write_temp(work, name, cut)

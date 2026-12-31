@@ -36,7 +36,7 @@ internal static class JxlFrameDecoder
     // jpeg, the frame fills its components and quantisation tables instead and is not rendered (null).
     // Once the frame is decoded the budget holds what it held before besides the kept planes, plus the planes that
     // survive the frame (those returned and those kept for later frames). With jpeg nothing is settled: the components
-    // it filled stay charged for the rebuild.
+    // it filled stay charged for the rebuild. A caller that charged the frame's DecodedBytes itself says so (charged).
     public static JxlDecodedFrame? Decode(
         JxlCodestream codestream,
         JxlFrame frame,
@@ -44,11 +44,16 @@ internal static class JxlFrameDecoder
         JxlDecodeBudget budget,
         JxlDecoderState state,
         CancellationToken cancellationToken,
-        JxlJpegData? jpeg = null
+        JxlJpegData? jpeg = null,
+        bool charged = false
     )
     {
         RefuseWhatIsNotBuilt(frame.Header, codec.Image);
-        budget.ChargeFrame(DecodedBytes(frame, codec));
+        if (!charged)
+        {
+            budget.ChargeFrame(DecodedBytes(frame, codec));
+        }
+
         long carried = budget.Charged - state.KeptBytes(null);
         var decoded = DecodeFrame(codestream, frame, codec, budget, state, jpeg, cancellationToken);
         if (jpeg is null)
@@ -59,20 +64,25 @@ internal static class JxlFrameDecoder
         return decoded;
     }
 
-    // The frame's planes in whole bytes per sample of the file's bit depth: its colour (one plane for a gray image) and
-    // every extra channel, at its upsampled size or, when it is blended, at the image's if that is larger, since a
-    // blended frame comes out the image's size however small its crop; long.MaxValue when that passes a long, as limits
-    // raised far past their defaults allow.
+    // What decoding the frame costs, in bytes: the larger of two counts. The first is its planes in whole bytes per
+    // sample of the file's bit depth: its colour (one plane for a gray image) and every extra channel, at its upsampled
+    // size or, when it is blended, at the image's if that is larger, since a blended frame comes out the image's size
+    // however small its crop. The second is two bytes for each sample it works on, at the largest of those sizes and
+    // the padded one, three colour planes unless a gray image is coded modular, and one more for each pass past the
+    // third, each of which may code every coefficient again. long.MaxValue when that passes a long, as limits raised
+    // far past their defaults allow.
     public static long DecodedBytes(JxlFrame frame, JxlCodecMetadata codec)
     {
         static long SampleBytes(JxlBitDepth depth) => (depth.BitsPerSample + 7) / 8;
 
         var image = codec.Image;
         long pixels = frame.Dimensions.XSizeUpsampled * frame.Dimensions.YSizeUpsampled;
+        long worked = Math.Max(pixels, frame.Dimensions.XSizePadded * frame.Dimensions.YSizePadded);
         if (JxlBlendingStage.Needed(frame.Header))
         {
             var (width, height) = JxlFrameHeader.DefaultSize(codec, frame.Header.IsPreview);
             pixels = Math.Max(pixels, width * height);
+            worked = Math.Max(worked, pixels);
         }
 
         long colors = image.ColorEncoding.ColorSpace == JxlColorSpace.Gray ? 1 : 3;
@@ -82,7 +92,9 @@ internal static class JxlFrameDecoder
             sampleBytes += SampleBytes(extra.BitDepth);
         }
 
-        Int128 bytes = (Int128)pixels * sampleBytes;
+        long planes = (colors == 1 && frame.Header.Encoding == JxlFrameEncoding.Modular ? 1 : 3) + image.ExtraChannels.Count;
+        Int128 work = (Int128)worked * planes * (2 + Math.Max(0, (long)frame.Header.Passes.NumPasses - 3));
+        Int128 bytes = Int128.Max((Int128)pixels * sampleBytes, work);
         return bytes > long.MaxValue ? long.MaxValue : (long)bytes;
     }
 

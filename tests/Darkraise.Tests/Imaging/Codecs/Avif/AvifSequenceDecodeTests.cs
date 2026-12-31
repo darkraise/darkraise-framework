@@ -1,17 +1,15 @@
 using System.Text.Json;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Avif;
+using Darkraise.Imaging.Codecs.Heif;
 using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Codecs.Avif;
 
-// A4: Identify and DecodeFrames agree on every sequence case, frames from a later start included; an inter-coded
-// sequence is a still with warning avif.inter-sequence (decision 1), so both report one frame and no animation.
+// A4: Identify and DecodeFrames agree on every sequence case, frames from a later start included.
 public sealed class AvifSequenceDecodeTests
 {
-    private const string InterSequence = "avif.inter-sequence";
-
     public static TheoryData<string> Sequences()
     {
         using var corpus = AvifCorpus.Load("avif-decode");
@@ -56,14 +54,6 @@ public sealed class AvifSequenceDecodeTests
             frames.Sinks,
             sink => Assert.Equal((identified.Width, identified.Height), (sink.Size.Width, sink.Size.Height))
         );
-        if (identified.Warnings.Any(w => w.Code == InterSequence))
-        {
-            Assert.Equal(1, count);
-            Assert.Null(identified.Animation);
-            Assert.Equal([TimeSpan.Zero], frames.Delays);
-            return;
-        }
-
         Assert.Equal(libavifFrames, count);
         Assert.NotNull(identified.Animation);
         Assert.Equal(identified.Animation.FrameDelays, frames.Delays);
@@ -75,15 +65,28 @@ public sealed class AvifSequenceDecodeTests
     }
 
     [Fact]
-    public void An_inter_sequence_is_a_still_with_its_warning()
+    public void Frames_can_be_read_in_any_order()
     {
-        byte[] file = File("gen-sequence-inter", out _);
+        byte[] file = File("libavif-colors-animated-12bpc-keyframes-0-2-3", out int count);
+        AvifImage image = AvifImage.Open(
+            ByteSource.FromMemory(file),
+            new HeifDecodeBudget(DecodeLimits.Default),
+            applyFilmGrain: true,
+            CancellationToken.None
+        );
+        ushort[][] rows = [.. Enumerable.Range(0, count).Select(Row)];
 
-        ImageInfo info = new AvifCodec().Identify(ByteSource.FromMemory(file), DecodeLimits.Default, CancellationToken.None);
+        foreach (int index in (int[])[4, 1, 1, 3, 0, 2, 4])
+            Assert.Equal(rows[index], Row(index));
 
-        Assert.Equal(1, info.FrameCount);
-        Assert.Null(info.Animation);
-        Assert.Contains(info.Warnings, w => w.Code == InterSequence);
+        ushort[] Row(int index)
+        {
+            (YuvPlanes colour, YuvPlanes? alpha) = image.TrackPlanes(index, CancellationToken.None);
+            ushort[] samples = [.. colour.Y, .. alpha!.Y];
+            image.Release(colour);
+            image.Release(alpha);
+            return samples;
+        }
     }
 
     private static byte[] File(string id, out int libavifFrames)

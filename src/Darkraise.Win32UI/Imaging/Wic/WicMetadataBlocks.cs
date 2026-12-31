@@ -20,8 +20,8 @@ internal static class WicMetadataBlocks
     private static readonly Guid FormatApp13 = new("326556a2-f502-4354-9cc0-8e3f48eaf6b5");
 
     /// <summary>Pulls the EXIF and XMP blocks out of a decoded frame. Best-effort: anything unreadable
-    /// simply comes back null, because metadata must never fail an open.</summary>
-    public static MetadataBlocks Read(IWICBitmapFrameDecode frame)
+    /// simply comes back null, because metadata must never fail an open; only passing the allowance does.</summary>
+    public static MetadataBlocks Read(IWICBitmapFrameDecode frame, WicMetadataAllowance allowance)
     {
         if (frame is not IWICMetadataBlockReader blocks)
         {
@@ -50,11 +50,13 @@ internal static class WicMetadataBlocks
                     }
                     if (format == FormatXmp)
                     {
-                        xmp ??= Serialize(reader);
+                        xmp ??= Serialize(reader, allowance);
                     }
                     else if (format == FormatApp1 || format == FormatIfd || format == FormatExif)
                     {
-                        exif ??= Serialize(reader);
+                        // A TIFF directory comes whole, private tags and all: a layered file's may pass the limit, and
+                        // the picture opens without it.
+                        exif ??= Serialize(reader, allowance, optional: format == FormatIfd);
                     }
                 }
                 finally
@@ -75,7 +77,7 @@ internal static class WicMetadataBlocks
     }
 
     /// <summary>The frame's IPTC-IIM block as raw bytes, or null. Best-effort, like <see cref="Read"/>.</summary>
-    public static byte[]? ReadIptc(IWICBitmapFrameDecode frame)
+    public static byte[]? ReadIptc(IWICBitmapFrameDecode frame, WicMetadataAllowance allowance)
     {
         if (frame is not IWICMetadataBlockReader blocks)
         {
@@ -95,7 +97,7 @@ internal static class WicMetadataBlocks
                 }
                 try
                 {
-                    if (FindIptc(reader, 0) is { } iptc)
+                    if (FindIptc(reader, 0, allowance) is { } iptc)
                     {
                         return iptc;
                     }
@@ -121,11 +123,11 @@ internal static class WicMetadataBlocks
     // level an embedded reader held as a VT_UNKNOWN item value. Four levels reach both.
     private const int MaxIptcDepth = 4;
 
-    private static unsafe byte[]? FindIptc(IWICMetadataReader reader, int depth)
+    private static unsafe byte[]? FindIptc(IWICMetadataReader reader, int depth, WicMetadataAllowance allowance)
     {
         if (reader.GetMetadataFormat(out var format) >= 0 && format == FormatIptc)
         {
-            return Serialize(reader);
+            return Serialize(reader, allowance);
         }
         if (depth == MaxIptcDepth || reader.GetCount(out uint count) < 0)
         {
@@ -140,10 +142,13 @@ internal static class WicMetadataBlocks
                 {
                     continue;
                 }
-                object wrapped = ComWrappers.GetOrCreateObjectForComInstance((nint)value.ValueLow, CreateObjectFlags.UniqueInstance);
+                object wrapped = ComWrappers.GetOrCreateObjectForComInstance(
+                    (nint)value.ValueLow,
+                    CreateObjectFlags.UniqueInstance
+                );
                 try
                 {
-                    if (wrapped is IWICMetadataReader nested && FindIptc(nested, depth + 1) is { } iptc)
+                    if (wrapped is IWICMetadataReader nested && FindIptc(nested, depth + 1, allowance) is { } iptc)
                     {
                         return iptc;
                     }
@@ -219,9 +224,10 @@ internal static class WicMetadataBlocks
         {
             return;
         }
-        _ = container == Wic.ContainerFormatJpeg
-            ? TryAdd(components, store, FormatApp13, PhotoshopIptcResource(iim))
-            : TryAdd(components, store, FormatIptc, iim);
+        _ =
+            container == Wic.ContainerFormatJpeg
+                ? TryAdd(components, store, FormatApp13, PhotoshopIptcResource(iim))
+                : TryAdd(components, store, FormatIptc, iim);
     }
 
     // "Photoshop 3.0\0", then one 8BIM resource 0x0404 with an empty, even-padded name and the IIM bytes padded to
@@ -290,59 +296,38 @@ internal static class WicMetadataBlocks
         }
     }
 
-    // Writes one block into a fresh memory stream and reads the bytes back out. The handler implements
+    // Writes one block into memory no larger than what the allowance has left. The handler implements
     // IWICPersistStream, so the QI is the whole trick; SaveEx with no options writes the block exactly as
     // it would appear in a file.
-    private static byte[]? Serialize(IWICMetadataReader reader)
+    private static byte[]? Serialize(IWICMetadataReader reader, WicMetadataAllowance allowance, bool optional = false)
     {
         if (reader is not IWICPersistStream persist)
         {
             return null;
         }
-        nint stream = Core.NativeMethods.SHCreateMemStream(0, 0);
-        if (stream == 0)
-        {
-            return null;
-        }
+        var block = new BoundedStream(allowance.Left);
+        nint unknown = ComWrappers.GetOrCreateComInterfaceForObject(block, CreateComInterfaceFlags.None);
+        nint stream = 0;
         try
         {
-            if (persist.SaveEx(stream, 0, false) < 0)
+            if (Marshal.QueryInterface(unknown, typeof(IStream).GUID, out stream) < 0)
             {
                 return null;
             }
-            return ReadAll(stream);
+            int saved = persist.SaveEx(stream, 0, false);
+            if (block.Overflowed)
+            {
+                return optional ? null : throw allowance.Exceeded("metadata block");
+            }
+            return saved < 0 || block.Written.IsEmpty ? null : allowance.Take(block.Written);
         }
         finally
         {
-            Marshal.Release(stream);
-        }
-    }
-
-    private static unsafe byte[]? ReadAll(nint stream)
-    {
-        var s = (IStream)ComWrappers.GetOrCreateObjectForComInstance(stream, CreateObjectFlags.UniqueInstance);
-        try
-        {
-            if (s.Seek(0, Wic.StreamSeekEnd, out ulong length) < 0 || length == 0)
+            if (stream != 0)
             {
-                return null;
+                Marshal.Release(stream);
             }
-            if (s.Seek(0, Wic.StreamSeekSet, out _) < 0)
-            {
-                return null;
-            }
-            byte[] buffer = new byte[length];
-            unsafe
-            {
-                fixed (byte* p = buffer)
-                {
-                    return s.Read((nint)p, (uint)buffer.Length, out uint read) >= 0 && read == buffer.Length ? buffer : null;
-                }
-            }
-        }
-        finally
-        {
-            ((ComObject)(object)s).FinalRelease();
+            Marshal.Release(unknown);
         }
     }
 }

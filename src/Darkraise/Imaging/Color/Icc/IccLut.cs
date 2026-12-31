@@ -97,6 +97,12 @@ internal sealed class IccTableCurves : IccStage
         _tables = tables;
     }
 
+    /// <summary>The entries of one channel's curve.</summary>
+    public ReadOnlySpan<ushort> Table(int channel) => _tables[channel];
+
+    /// <summary>One channel's curve at a word.</summary>
+    public int Word(int channel, int word) => IccWords.Lerp(_tables[channel], word);
+
     public override int InputChannels => _tables.Length;
 
     public override int OutputChannels => _tables.Length;
@@ -148,34 +154,22 @@ internal sealed class IccCurveStage : IccStage
 
 /// <summary>
 /// A grid over three or four inputs. Three inputs interpolate in the tetrahedron LittleCMS picks (Sakamoto's
-/// algorithm), in its order of operations; four inputs interpolate linearly along the first between two tetrahedral
-/// results over the other three. A grid a profile stores holds words and interpolates in LittleCMS's fixed point; a
-/// grid of floats (the fast 8-bit table) interpolates in float.
+/// algorithm), in its order of operations and its fixed point; four inputs interpolate linearly along the first between
+/// two tetrahedral results over the other three.
 /// </summary>
 internal sealed class IccGrid : IccStage
 {
     private readonly int[] _points;
     private readonly int[] _strides;
     private readonly int _outputs;
-    private readonly float[] _table;
-    private readonly ushort[]? _words;
+    private readonly ushort[] _words;
     private readonly bool _trilinear;
-
-    /// <param name="points">Grid points per input, each at least 2.</param>
-    /// <param name="outputs">Values per grid node.</param>
-    /// <param name="table">The nodes in ICC order: the first input varies slowest.</param>
-    /// <param name="trilinear">Trilinear instead of tetrahedral interpolation for three inputs.</param>
-    public IccGrid(int[] points, int outputs, float[] table, bool trilinear)
-        : this(points, outputs, table, null, table.Length, trilinear) { }
 
     /// <param name="points">Grid points per input, each at least 2.</param>
     /// <param name="outputs">Values per grid node.</param>
     /// <param name="words">The nodes as 16-bit words in ICC order: the first input varies slowest.</param>
     /// <param name="trilinear">Trilinear instead of tetrahedral interpolation for three inputs.</param>
     public IccGrid(int[] points, int outputs, ushort[] words, bool trilinear)
-        : this(points, outputs, [], words, words.Length, trilinear) { }
-
-    private IccGrid(int[] points, int outputs, float[] table, ushort[]? words, int length, bool trilinear)
     {
         if (points.Length is not (3 or 4))
             throw new ArgumentException("A grid has three or four inputs.", nameof(points));
@@ -186,12 +180,11 @@ internal sealed class IccGrid : IccStage
                 throw new ArgumentException("A grid needs two points per input.", nameof(points));
             nodes *= count;
         }
-        if (length != nodes * outputs)
-            throw new ArgumentException("The table does not hold the grid's nodes.", nameof(table));
+        if (words.Length != nodes * outputs)
+            throw new ArgumentException("The table does not hold the grid's nodes.", nameof(words));
 
         _points = points;
         _outputs = outputs;
-        _table = table;
         _words = words;
         _trilinear = trilinear;
         _strides = new int[points.Length];
@@ -210,167 +203,15 @@ internal sealed class IccGrid : IccStage
     /// <summary>Grid points per input.</summary>
     public ReadOnlySpan<int> Points => _points;
 
-    public IccGrid Trilinear() =>
-        _trilinear ? this : new IccGrid(_points, _outputs, _table, _words, _words?.Length ?? _table.Length, trilinear: true);
+    /// <summary>The nodes a profile stores, the first input varying slowest.</summary>
+    public ushort[] Words => _words;
 
-    // LittleCMS's fclamp: a NaN and anything below 1e-9 read the first node.
-    internal static float Clamp(float value) =>
-        value < 1.0e-9f || float.IsNaN(value) ? 0f
-        : value > 1f ? 1f
-        : value;
+    public bool IsTrilinear => _trilinear;
 
-    public override void Evaluate(ReadOnlySpan<float> input, Span<float> output)
-    {
-        if (_words is not null)
-        {
-            EvaluateWords(input, output);
-            return;
-        }
-
-        if (_points.Length == 3)
-        {
-            if (_trilinear)
-                Trilinear(input, output);
-            else
-                Tetrahedral(input, output, 0, 0);
-            return;
-        }
-
-        float clamped = Clamp(input[0]);
-        float pk = clamped * (_points[0] - 1);
-        int k0 = (int)MathF.Floor(pk);
-        float rest = pk - k0;
-        int low = _strides[0] * k0;
-        int high = low + (clamped >= 1f ? 0 : _strides[0]);
-
-        Span<float> first = stackalloc float[_outputs];
-        Span<float> second = stackalloc float[_outputs];
-        Tetrahedral(input[1..], first, low, 1);
-        Tetrahedral(input[1..], second, high, 1);
-        for (int i = 0; i < _outputs; i++)
-            output[i] = first[i] + ((second[i] - first[i]) * rest);
-    }
-
-    private void Tetrahedral(ReadOnlySpan<float> input, Span<float> output, int origin, int axis)
-    {
-        float cx = Clamp(input[0]);
-        float cy = Clamp(input[1]);
-        float cz = Clamp(input[2]);
-        float px = cx * (_points[axis] - 1);
-        float py = cy * (_points[axis + 1] - 1);
-        float pz = cz * (_points[axis + 2] - 1);
-        int x0 = (int)MathF.Floor(px);
-        int y0 = (int)MathF.Floor(py);
-        int z0 = (int)MathF.Floor(pz);
-        float rx = px - x0;
-        float ry = py - y0;
-        float rz = pz - z0;
-
-        int xLow = origin + (_strides[axis] * x0);
-        int xHigh = xLow + (cx >= 1f ? 0 : _strides[axis]);
-        int yLow = _strides[axis + 1] * y0;
-        int yHigh = yLow + (cy >= 1f ? 0 : _strides[axis + 1]);
-        int zLow = _strides[axis + 2] * z0;
-        int zHigh = zLow + (cz >= 1f ? 0 : _strides[axis + 2]);
-
-        float[] t = _table;
-        for (int channel = 0; channel < _outputs; channel++)
-        {
-            float c0 = t[xLow + yLow + zLow + channel];
-            float c1,
-                c2,
-                c3;
-            if (rx >= ry && ry >= rz)
-            {
-                c1 = t[xHigh + yLow + zLow + channel] - c0;
-                c2 = t[xHigh + yHigh + zLow + channel] - t[xHigh + yLow + zLow + channel];
-                c3 = t[xHigh + yHigh + zHigh + channel] - t[xHigh + yHigh + zLow + channel];
-            }
-            else if (rx >= rz && rz >= ry)
-            {
-                c1 = t[xHigh + yLow + zLow + channel] - c0;
-                c2 = t[xHigh + yHigh + zHigh + channel] - t[xHigh + yLow + zHigh + channel];
-                c3 = t[xHigh + yLow + zHigh + channel] - t[xHigh + yLow + zLow + channel];
-            }
-            else if (rz >= rx && rx >= ry)
-            {
-                c1 = t[xHigh + yLow + zHigh + channel] - t[xLow + yLow + zHigh + channel];
-                c2 = t[xHigh + yHigh + zHigh + channel] - t[xHigh + yLow + zHigh + channel];
-                c3 = t[xLow + yLow + zHigh + channel] - c0;
-            }
-            else if (ry >= rx && rx >= rz)
-            {
-                c1 = t[xHigh + yHigh + zLow + channel] - t[xLow + yHigh + zLow + channel];
-                c2 = t[xLow + yHigh + zLow + channel] - c0;
-                c3 = t[xHigh + yHigh + zHigh + channel] - t[xHigh + yHigh + zLow + channel];
-            }
-            else if (ry >= rz && rz >= rx)
-            {
-                c1 = t[xHigh + yHigh + zHigh + channel] - t[xLow + yHigh + zHigh + channel];
-                c2 = t[xLow + yHigh + zLow + channel] - c0;
-                c3 = t[xLow + yHigh + zHigh + channel] - t[xLow + yHigh + zLow + channel];
-            }
-            else if (rz >= ry && ry >= rx)
-            {
-                c1 = t[xHigh + yHigh + zHigh + channel] - t[xLow + yHigh + zHigh + channel];
-                c2 = t[xLow + yHigh + zHigh + channel] - t[xLow + yLow + zHigh + channel];
-                c3 = t[xLow + yLow + zHigh + channel] - c0;
-            }
-            else
-            {
-                c1 = c2 = c3 = 0f;
-            }
-
-            output[channel] = c0 + (c1 * rx) + (c2 * ry) + (c3 * rz);
-        }
-    }
-
-    private void Trilinear(ReadOnlySpan<float> input, Span<float> output)
-    {
-        float cx = Clamp(input[0]);
-        float cy = Clamp(input[1]);
-        float cz = Clamp(input[2]);
-        float px = cx * (_points[0] - 1);
-        float py = cy * (_points[1] - 1);
-        float pz = cz * (_points[2] - 1);
-        int x0 = (int)MathF.Floor(px);
-        int y0 = (int)MathF.Floor(py);
-        int z0 = (int)MathF.Floor(pz);
-        float fx = px - x0;
-        float fy = py - y0;
-        float fz = pz - z0;
-
-        int xLow = _strides[0] * x0;
-        int xHigh = xLow + (cx >= 1f ? 0 : _strides[0]);
-        int yLow = _strides[1] * y0;
-        int yHigh = yLow + (cy >= 1f ? 0 : _strides[1]);
-        int zLow = _strides[2] * z0;
-        int zHigh = zLow + (cz >= 1f ? 0 : _strides[2]);
-
-        float[] t = _table;
-        for (int channel = 0; channel < _outputs; channel++)
-        {
-            float d000 = t[xLow + yLow + zLow + channel];
-            float d001 = t[xLow + yLow + zHigh + channel];
-            float d010 = t[xLow + yHigh + zLow + channel];
-            float d011 = t[xLow + yHigh + zHigh + channel];
-            float d100 = t[xHigh + yLow + zLow + channel];
-            float d101 = t[xHigh + yLow + zHigh + channel];
-            float d110 = t[xHigh + yHigh + zLow + channel];
-            float d111 = t[xHigh + yHigh + zHigh + channel];
-
-            float dx00 = d000 + ((d100 - d000) * fx);
-            float dx01 = d001 + ((d101 - d001) * fx);
-            float dx10 = d010 + ((d110 - d010) * fx);
-            float dx11 = d011 + ((d111 - d011) * fx);
-            float dxy0 = dx00 + ((dx10 - dx00) * fy);
-            float dxy1 = dx01 + ((dx11 - dx01) * fy);
-            output[channel] = dxy0 + ((dxy1 - dxy0) * fz);
-        }
-    }
+    public IccGrid Trilinear() => _trilinear ? this : new IccGrid(_points, _outputs, _words, trilinear: true);
 
     // EvaluateCLUTfloatIn16: the inputs as words, LittleCMS's 16-bit interpolation, the results as floats again.
-    private void EvaluateWords(ReadOnlySpan<float> input, Span<float> output)
+    public override void Evaluate(ReadOnlySpan<float> input, Span<float> output)
     {
         Span<int> words = stackalloc int[_points.Length];
         for (int i = 0; i < words.Length; i++)
@@ -416,7 +257,7 @@ internal sealed class IccGrid : IccStage
         int zLow = _strides[axis + 2] * (fz >> 16);
         int zHigh = zLow + (input[2] == 0xFFFF ? 0 : _strides[axis + 2]);
 
-        ushort[] t = _words!;
+        ushort[] t = _words;
         for (int channel = 0; channel < _outputs; channel++)
         {
             int c0 = t[xLow + yLow + zLow + channel];
@@ -482,7 +323,7 @@ internal sealed class IccGrid : IccStage
         int zLow = _strides[2] * (fz >> 16);
         int zHigh = zLow + (input[2] == 0xFFFF ? 0 : _strides[2]);
 
-        ushort[] t = _words!;
+        ushort[] t = _words;
         for (int channel = 0; channel < _outputs; channel++)
         {
             int d000 = t[xLow + yLow + zLow + channel];

@@ -12,11 +12,11 @@ internal static class WicColorProfile
 
     private const uint ContextProfile = 1; // WICColorContextProfile
 
-    public static byte[]? TryRead(IWICBitmapFrameDecode frame, WicFactory factory)
+    public static byte[]? TryRead(IWICBitmapFrameDecode frame, WicFactory factory, WicMetadataAllowance allowance)
     {
         try
         {
-            return ReadCore(frame, factory);
+            return ReadCore(frame, factory, allowance);
         }
         catch (COMException)
         {
@@ -24,7 +24,7 @@ internal static class WicColorProfile
         }
     }
 
-    private static unsafe byte[]? ReadCore(IWICBitmapFrameDecode frame, WicFactory factory)
+    private static unsafe byte[]? ReadCore(IWICBitmapFrameDecode frame, WicFactory factory, WicMetadataAllowance allowance)
     {
         if (frame.GetColorContexts(0, null, out uint available) < 0 || available == 0)
         {
@@ -60,7 +60,7 @@ internal static class WicColorProfile
                     return null;
                 }
 
-                byte[] profile = new byte[size];
+                byte[] profile = allowance.Allocate(size, "colour profile");
                 fixed (byte* buffer = profile)
                 {
                     if (context.GetProfileBytes(size, buffer, out uint written) < 0 || written == 0)

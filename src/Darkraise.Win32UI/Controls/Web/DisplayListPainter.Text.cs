@@ -1,6 +1,7 @@
 using System.Numerics;
 using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
+using Darkraise.Text.Fonts;
 using Darkraise.Win32UI.Graphics;
 using Color = Darkraise.Win32UI.Graphics.Color;
 
@@ -9,7 +10,7 @@ namespace Darkraise.Win32UI.Controls.Web;
 internal sealed partial class DisplayListPainter
 {
     private readonly Dictionary<RunKey, RunEntry> _runs = [];
-    private readonly Dictionary<RunKey, TextOutline> _outlines = [];
+    private readonly Dictionary<RunKey, (TextOutline Outline, long LastUsed)> _outlines = [];
 
     // The points of the kept outlines, which are all let go past the most.
     private const int MostOutlinePoints = 4_000_000;
@@ -194,9 +195,24 @@ internal sealed partial class DisplayListPainter
                     AddBox(path, new DisplayRect(from, Snap(line.Y), to - from, line.Height), default);
             }
             else if (shape is TextRunItem run && Visible(run, []) && OutlineOf(run) is { } outline)
-                outline.AddTo(path, run.X, SnapBaseline(run.Baseline, _measurer.FontOf(run.Font).Size));
+                outline.WriteTo(new PathSink(path), run.X, SnapBaseline(run.Baseline, _measurer.FontOf(run.Font).Size));
         }
         context.SetClipPath(path);
+    }
+
+    private sealed class PathSink(IPathBuilder path) : IGlyphOutlineSink
+    {
+        public void MoveTo(float x, float y) => path.MoveTo(x, y);
+
+        public void LineTo(float x, float y) => path.LineTo(x, y);
+
+        public void QuadraticTo(float controlX, float controlY, float x, float y) =>
+            throw new NotSupportedException("The outlines have cubic curves only.");
+
+        public void CubicTo(float control1X, float control1Y, float control2X, float control2Y, float x, float y) =>
+            path.BezierTo(control1X, control1Y, control2X, control2Y, x, y);
+
+        public void Close() => path.CloseFigure();
     }
 
     private void ForgetTextClip()
@@ -246,22 +262,23 @@ internal sealed partial class DisplayListPainter
         if (run.Text.Length == 0 || run.Advances.Count < run.Text.Length || !Draws(font.Size))
             return null;
         var key = new RunKey(run.Text, run.Font.Value, run.Advances);
-        if (!_outlines.TryGetValue(key, out TextOutline? outline))
+        if (_outlines.TryGetValue(key, out (TextOutline Outline, long LastUsed) known))
         {
-            outline = new TextOutline();
-            // A host's measurer may know no outlines; the letters drawn have some.
-            if (!_measurer.TryWriteOutline(run.Font, run.Text, run.Advances, outline) && _shaper is not null)
-                foreach (TextPiece piece in Shaped(run.Text, run.Font, font, run.Advances))
-                    piece.WriteOutline(outline);
-            _outlinePoints += outline.Points;
-            if (_outlinePoints > MostOutlinePoints)
-            {
-                _outlines.Clear();
-                _outlinePoints = outline.Points;
-            }
-            _outlines[key.Stored()] = outline;
+            _outlines[key] = known with { LastUsed = _frame };
+            return known.Outline;
         }
-        outline.LastUsed = _frame;
+        var outline = new TextOutline();
+        // A host's measurer may know no outlines; the letters drawn have some.
+        if (!_measurer.TryWriteOutline(run.Font, run.Text, run.Advances, outline) && _shaper is not null)
+            foreach (TextPiece piece in Shaped(run.Text, run.Font, font, run.Advances))
+                piece.WriteOutline(outline);
+        _outlinePoints += outline.Points;
+        if (_outlinePoints > MostOutlinePoints)
+        {
+            _outlines.Clear();
+            _outlinePoints = outline.Points;
+        }
+        _outlines[key.Stored()] = (outline, _frame);
         return outline;
     }
 
@@ -276,7 +293,7 @@ internal sealed partial class DisplayListPainter
         }
         foreach (RunKey key in _outlines.Where(pair => pair.Value.LastUsed < keep).Select(pair => pair.Key).ToArray())
         {
-            _outlinePoints -= _outlines[key].Points;
+            _outlinePoints -= _outlines[key].Outline.Points;
             _outlines.Remove(key);
         }
         foreach (long version in _pixels.Where(pair => pair.Value.LastUsed < keep).Select(pair => pair.Key).ToArray())

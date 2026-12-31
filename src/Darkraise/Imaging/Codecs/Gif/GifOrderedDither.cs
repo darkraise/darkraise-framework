@@ -49,7 +49,7 @@ internal static class GifOrderedDither
     )
     {
         int spacing = Spacing(count);
-        var nearest = new Dictionary<int, int>();
+        var nearest = new GifNearestCache(palette, count, pixels.Length);
         for (int y = 0; y < height; y++)
         {
             if (y % 256 == 0)
@@ -67,13 +67,7 @@ internal static class GifOrderedDither
                 int r = Math.Clamp((int)((pixel >> 16) & 0xFF) + offset, 0, 255),
                     g = Math.Clamp((int)((pixel >> 8) & 0xFF) + offset, 0, 255),
                     b = Math.Clamp((int)(pixel & 0xFF) + offset, 0, 255);
-                int key = (r << 16) | (g << 8) | b;
-                if (!nearest.TryGetValue(key, out int entry))
-                {
-                    entry = GifQuantizer.Nearest(palette, count, key);
-                    nearest.Add(key, entry);
-                }
-                indices[i] = (byte)entry;
+                indices[i] = nearest.Of((r << 16) | (g << 8) | b);
             }
         }
     }

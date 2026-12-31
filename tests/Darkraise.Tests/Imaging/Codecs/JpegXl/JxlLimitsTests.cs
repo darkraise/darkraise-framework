@@ -3,10 +3,10 @@ using Darkraise.Imaging.Codecs.JpegXl;
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.Color;
 using Darkraise.Imaging.Codecs.JpegXl.Container;
+using Darkraise.Imaging.Codecs.JpegXl.Encoding.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.Frames;
 using Darkraise.Imaging.Codecs.JpegXl.Modular;
 using Darkraise.Imaging.Codecs.JpegXl.VarDct;
-using Darkraise.Imaging.Metadata.Jxl;
 using Darkraise.Imaging.Testing;
 using Darkraise.IO;
 using Xunit;
@@ -138,52 +138,25 @@ public sealed class JxlLimitsTests
     }
 
     // The spline segments are charged for every frame row they reach, beside the row table's 8 bytes a row: one spline
-    // from (0, 0) to (16, 16) whose sigma coefficients of 1,000 make its segments reach most rows of both frames, so the
-    // smallest budget that prepares it grows by more than the row table's share (without the segments' rows, by exactly
+    // from (0, 0) to (16, 16) whose sigma coefficients of 1,000 make its segments reach most rows of both frames, so what
+    // it holds charged grows by more than the row table's share (without the segments' rows, by exactly
     // that share: the segment count does not depend on the frame).
     [Fact]
     public void Spline_segments_are_charged_for_every_row_they_reach()
     {
         byte[] section = JxlHandBuilt.Splines(numSplinesMinusOne: 0, controlPoints: 1, deltaToken: 2 * 16, dctToken: 2 * 1000);
         const long Rows = 1000;
-        long segmentShare = Smallest(100 + Rows) - Smallest(100) - (8 * Rows);
+        long segmentShare = Charged(100 + Rows) - Charged(100) - (8 * Rows);
         Assert.True(segmentShare >= 4 * Rows, $"the segments took {segmentShare} bytes for {Rows} more rows");
         Assert.Equal(0, segmentShare % 4);
 
-        long Smallest(long ysize)
+        long Charged(long ysize)
         {
-            long low = 0;
-            long high = 1 << 24;
-            while (low < high)
-            {
-                long middle = low + ((high - low) / 2);
-                if (Prepares(ysize, middle))
-                {
-                    high = middle;
-                }
-                else
-                {
-                    low = middle + 1;
-                }
-            }
-
-            return low;
-        }
-
-        bool Prepares(long ysize, long bytes)
-        {
-            var budget = new JxlDecodeBudget(DecodeLimits.Default with { MaxDecompressedBytes = bytes });
-            try
-            {
-                JxlSplines
-                    .Read(new JxlBitReader(section), 1 << 20, budget, CancellationToken.None)
-                    .Prepare(200_000, ysize, 0f, 0f, budget, CancellationToken.None);
-                return true;
-            }
-            catch (ImageLimitExceededException)
-            {
-                return false;
-            }
+            var budget = Budget(long.MaxValue);
+            JxlSplines
+                .Read(new JxlBitReader(section), 1 << 20, budget, CancellationToken.None)
+                .Prepare(200_000, ysize, 0f, 0f, budget, CancellationToken.None);
+            return budget.Charged;
         }
     }
 
@@ -229,13 +202,14 @@ public sealed class JxlLimitsTests
             writer.WriteBool(true);
             writer.WriteBool(true);
             writer.WriteBits(0, 2);
+            writer.ZeroPadToByte();
             var image = new JxlModularImage(Width, 2, 8);
             image.Channels.Add(JxlChannel.Placeholder(Width, 2, 0, 0));
             var budget = new JxlDecodeBudget(DecodeLimits.Default with { MaxDecompressedBytes = bytes });
             try
             {
                 JxlModularDecoder.Decode(
-                    new JxlBitReader(writer.ToArray()),
+                    new JxlBitReader(writer.Written.ToArray()),
                     image,
                     0,
                     Width,
@@ -287,7 +261,8 @@ public sealed class JxlLimitsTests
         JxlHandBuilt.WriteEntropyHeader(writer, new uint[JxlPermutation.Contexts]);
         for (int i = 0; i < 8; i++)
             writer.WriteBits(0, 32);
-        byte[] toc = writer.ToArray();
+        writer.ZeroPadToByte();
+        byte[] toc = writer.Written.ToArray();
         long histograms = Histograms(JxlPermutation.Contexts);
 
         Assert.Equal([0, 1, 2, 3], JxlToc.Read(new JxlBitReader(toc), 4, Budget(histograms)).Ids);
@@ -379,8 +354,9 @@ public sealed class JxlLimitsTests
     }
 
     // Each frame is charged for the planes it decodes, counted from them: those returned (colour, one for gray, and
-    // every extra channel), a blended frame at the image's size. An LF frame keeps colour planes alone, three even for gray, and is charged at their size as
-    // a frame of every channel.
+    // every extra channel), a blended frame at the image's size. An LF frame keeps colour planes alone, three even for
+    // gray, and is charged at their size as a frame of every channel. Two bytes for each sample it works on, blocks of
+    // eight included and three colour planes for a gray VarDCT frame, are charged where they come to more.
     [Theory]
     [InlineData("synth-mc-gray8")]
     [InlineData("synth-mc-rgb16")]
@@ -413,9 +389,11 @@ public sealed class JxlLimitsTests
         {
             var decoded = JxlFrameDecoder.Decode(codestream, frame, header.Codec, budget, state, CancellationToken.None);
             long expected;
+            long samples;
             if (decoded is not null)
             {
                 Assert.Equal(image.ExtraChannels.Count, decoded.Extra.Length);
+                samples = (long)decoded.Width * decoded.Height;
                 expected = (long)decoded.Width * decoded.Height * ((decoded.Color.Length * colorBytes) + extraBytes);
             }
             else
@@ -423,11 +401,209 @@ public sealed class JxlLimitsTests
                 Assert.True(frame.Header.DcLevel > 0, "a frame not returned that is no LF frame");
                 float[][] planes = state.DcFrames[frame.Header.DcLevel - 1]!;
                 long colors = image.ColorEncoding.ColorSpace == JxlColorSpace.Gray ? 1 : 3;
-                expected = planes[0].Length * ((colors * colorBytes) + extraBytes);
+                samples = planes[0].Length;
+                expected = samples * ((colors * colorBytes) + extraBytes);
             }
 
+            Assert.InRange(frame.Header.Passes.NumPasses, 1, 3);
+            bool gray = image.ColorEncoding.ColorSpace == JxlColorSpace.Gray && frame.Header.Encoding == JxlFrameEncoding.Modular;
+            samples = Math.Max(samples, frame.Dimensions.XSizePadded * frame.Dimensions.YSizePadded);
+            expected = Math.Max(expected, 2 * samples * ((gray ? 1 : 3) + image.ExtraChannels.Count));
             Assert.Equal(expected, JxlFrameDecoder.DecodedBytes(frame, codec));
         }
+    }
+
+    // Three passes are free; each one more is charged a byte a sample, since it may code every coefficient again.
+    [Fact]
+    public void Passes_past_the_third_are_charged()
+    {
+        var (scan, codec) = Scan(File("synth-vardct-groups"));
+        var frame = scan.Frames[0];
+        long samples = 3 * frame.Dimensions.XSizePadded * frame.Dimensions.YSizePadded;
+        Assert.Equal(2 * samples, Bytes(3));
+        Assert.Equal(3 * samples, Bytes(4));
+        Assert.Equal(10 * samples, Bytes(11));
+
+        long Bytes(int passes) =>
+            JxlFrameDecoder.DecodedBytes(
+                frame with
+                {
+                    Header = frame.Header with { Passes = frame.Header.Passes with { NumPasses = passes } },
+                },
+                codec
+            );
+    }
+
+    // One patch of 8x8 drawn at (0, 0) again and again: 24 columns by 8 rows of three planes a copy, never given back.
+    [Fact]
+    public void Patches_over_the_work_cap_are_refused_before_they_are_applied()
+    {
+        const int Copies = 100;
+        const long Work = Copies * (8 + 16) * 8;
+        byte[] section = JxlHandBuilt.Section(1, 0, 7, 0, 0, 0, 0, Copies - 1, 0, 0);
+        Assert.Equal(Work, Read(Work));
+        var error = Assert.Throws<ImageLimitExceededException>(() => Read(Work - 1));
+        Assert.Contains("patches take the decode's work", error.Message);
+
+        long Read(long bytes)
+        {
+            var references = new JxlReferenceFrame?[4];
+            references[0] = new JxlReferenceFrame(8, 8, [new float[64], new float[64], new float[64]], [], true);
+            var budget = Budget(bytes);
+            JxlPatches.Read(new JxlBitReader(section), 64, 64, 0, references, budget, CancellationToken.None);
+            return budget.Work;
+        }
+    }
+
+    // One spline from (0, 0) to (16, 16) whose sigma coefficients of 400 make most segments cover the whole frame.
+    [Fact]
+    public void Splines_over_the_work_cap_are_refused_before_they_are_drawn()
+    {
+        byte[] section = JxlHandBuilt.Splines(numSplinesMinusOne: 0, controlPoints: 1, deltaToken: 2 * 16, dctToken: 2 * 400);
+        long work = Prepare(200, long.MaxValue);
+        Assert.True(work > 10L * 200 * 216, $"{work} bytes for a segment or more over every pixel");
+        Assert.Equal(work, Prepare(200, work));
+        var error = Assert.Throws<ImageLimitExceededException>(() => Prepare(200, work - 1));
+        Assert.Contains("splines take the decode's work", error.Message);
+        Assert.True(Prepare(400, long.MaxValue) > work * 3 / 2, "a wider frame costs more");
+
+        long Prepare(long width, long bytes)
+        {
+            var budget = Budget(bytes);
+            JxlSplines
+                .Read(new JxlBitReader(section), 1 << 20, budget, CancellationToken.None)
+                .Prepare(width, 200, 0f, 0f, budget, CancellationToken.None);
+            return budget.Work;
+        }
+    }
+
+    // A chain of splits every pixel passes: 16 a sample are free, and a quarter of the rest is charged after each row, so
+    // a tree far over the cap ends the decode within a row of it.
+    [Fact]
+    public void A_deep_tree_over_the_work_cap_is_refused()
+    {
+        const int Side = 64;
+        const long Row = (40 - 16) * Side / 4;
+        Assert.Equal(0, Decode(16, long.MaxValue));
+        Assert.Equal(Row * Side, Decode(40, long.MaxValue));
+        var error = Assert.Throws<ImageLimitExceededException>(() => Decode(1000, 100_000));
+        Assert.Contains("tree steps take the decode's work", error.Message);
+
+        static long Decode(int splits, long bytes)
+        {
+            var budget = Budget(bytes);
+            DecodeStream(Chain(splits), [(Side, Side)], budget);
+            return budget.Work;
+        }
+    }
+
+    // The filter visits the whole tree for each channel of each stream: a chain of 40 splits is 81 nodes, and a channel of
+    // one pixel has one of them free.
+    [Fact]
+    public void Tree_nodes_filtered_for_a_small_channel_are_charged()
+    {
+        var budget = Budget(long.MaxValue);
+        DecodeStream(Chain(40), [(1, 1), (1, 1)], budget);
+        Assert.Equal(2 * ((4 * (81 - 1)) + ((40 - 16) / 4)), budget.Work);
+    }
+
+    // Four transforms are free, each one more is charged the samples it writes; a delta palette with the weighted
+    // predictor is charged four times its samples wherever it stands.
+    [Fact]
+    public void Repeated_transforms_over_the_work_cap_are_refused()
+    {
+        const int Side = 32;
+        (int, int)[] channels = [(Side, Side), (Side, Side), (Side, Side)];
+        Assert.Equal(0, Decode(4, false, long.MaxValue));
+        Assert.Equal(2L * 3 * Side * Side, Decode(6, false, long.MaxValue));
+        Assert.Equal(4L * Side * Side, Decode(1, true, long.MaxValue));
+        var error = Assert.Throws<ImageLimitExceededException>(() => Decode(17, false, (3L * 4 * 3 * Side * Side) + 1));
+        Assert.Contains("transforms take the decode's work", error.Message);
+
+        long Decode(int count, bool weightedPalette, long bytes)
+        {
+            var budget = Budget(bytes);
+            DecodeStream(Chain(0), channels, budget, count, weightedPalette);
+            return budget.Work;
+        }
+    }
+
+    [Fact]
+    public void Tree_nodes_are_charged_at_their_size() =>
+        Assert.Equal(System.Runtime.CompilerServices.Unsafe.SizeOf<JxlTreeNode>(), JxlMaTree.NodeBytes);
+
+    // A tree whose splits every pixel passes (its column is over -1), each with one leaf beside it.
+    private static JxlMaTree Chain(int splits)
+    {
+        var nodes = new List<JxlTreeNode>();
+        for (int i = 0; i < splits; i++)
+        {
+            nodes.Add(new JxlTreeNode(3, -1, nodes.Count + 2, nodes.Count + 1, JxlPredictor.Zero, 0, 1));
+            nodes.Add(new JxlTreeNode(-1, 0, i, 0, JxlPredictor.Zero, 0, 1));
+        }
+
+        nodes.Add(new JxlTreeNode(-1, 0, splits, 0, JxlPredictor.Zero, 0, 1));
+        var code = JxlEntropyCode.Read(
+            new JxlBitReader(JxlHandBuilt.Section(new uint[splits + 1])),
+            splits + 1,
+            long.MaxValue,
+            charge: _ => { }
+        );
+        return new JxlMaTree([.. nodes], code, 0);
+    }
+
+    // A stream of channels all zero, through the global tree given: RCTs of the first three channels, or delta palettes of
+    // the first with the weighted predictor.
+    private static void DecodeStream(
+        JxlMaTree tree,
+        (int Width, int Height)[] channels,
+        JxlDecodeBudget budget,
+        int transforms = 0,
+        bool weightedPalette = false
+    )
+    {
+        var writer = new JxlBitWriter();
+        writer.WriteBool(true);
+        writer.WriteBool(true);
+        if (transforms < 2)
+        {
+            writer.WriteBits((uint)transforms, 2);
+        }
+        else
+        {
+            writer.WriteBits(transforms < 18 ? 2u : 3, 2);
+            writer.WriteBits((uint)(transforms - (transforms < 18 ? 2 : 18)), transforms < 18 ? 4 : 8);
+        }
+
+        for (int i = 0; i < transforms; i++)
+        {
+            writer.WriteBits(weightedPalette ? 1u : 0, 2);
+            writer.WriteBits(0, 5);
+            writer.WriteBits(0, 2);
+            if (weightedPalette)
+            {
+                writer.WriteBits(0, 2);
+                writer.WriteBits(1, 8);
+                writer.WriteBits(1, 2);
+                writer.WriteBits(0, 8);
+                writer.WriteBits((uint)JxlPredictor.Weighted, 4);
+            }
+        }
+
+        writer.ZeroPadToByte();
+        var image = new JxlModularImage(channels[0].Width, channels[0].Height, 8);
+        foreach (var (width, height) in channels)
+            image.Channels.Add(JxlChannel.Placeholder(width, height, 0, 0));
+        JxlModularDecoder.Decode(
+            new JxlBitReader(writer.Written.ToArray()),
+            image,
+            0,
+            1 << 10,
+            1 << 10,
+            tree,
+            budget,
+            CancellationToken.None
+        );
     }
 
     private static (JxlFrameScan Scan, JxlCodecMetadata Codec) Scan(byte[] file)
