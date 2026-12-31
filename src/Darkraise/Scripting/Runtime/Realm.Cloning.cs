@@ -11,6 +11,11 @@ internal sealed class ClonedData
     {
         public required NodeKind Kind { get; init; }
 
+        // The bytes of a buffer; for a view its class's name is the text, and its buffer the one item.
+        public byte[] Data { get; init; } = [];
+
+        public (int Offset, int Length) Part { get; init; }
+
         // The value of a wrapper, a date's time, an array's length, a pattern's source or an error's message, if it has one.
         public JsValue Value { get; set; } = JsValue.Undefined;
 
@@ -35,6 +40,8 @@ internal sealed class ClonedData
         Date,
         Pattern,
         Error,
+        Buffer,
+        View,
     }
 
     internal Slot Root { get; init; }
@@ -154,6 +161,23 @@ internal sealed partial class Realm
                             Text = regExp.Flags,
                         }
                     );
+                case JsArrayBuffer buffer:
+                    Count(Heap.HeaderBytes + buffer.Data.Length);
+                    return Known(source, new ClonedData.Node { Kind = ClonedData.NodeKind.Buffer, Data = [.. buffer.Data] });
+                case JsBufferView view:
+                {
+                    ClonedData.Node node = Known(
+                        source,
+                        new ClonedData.Node
+                        {
+                            Kind = ClonedData.NodeKind.View,
+                            Text = view.Class,
+                            Part = (view.Offset, (view as JsTypedArray)?.Length ?? view.ByteLength),
+                        }
+                    );
+                    Add(node, default, Write(view.Buffer.AsValue()));
+                    return node;
+                }
                 case JsFunction:
                     throw realm.DataCloneError($"{refusal}{FunctionText(source.AsValue())} could not be cloned.");
             }
@@ -227,6 +251,8 @@ internal sealed partial class Realm
             Interpreter.EnsureStack();
             Heap.Step();
             JsObject made = _made[node] = Make(node);
+            if (node.Kind == ClonedData.NodeKind.View)
+                return made.AsValue();
             foreach ((ClonedData.Slot key, ClonedData.Slot value) in node.Items)
                 if (made is JsMap map)
                     map.Table.Set(Read(key), Read(value));
@@ -261,6 +287,24 @@ internal sealed partial class Realm
                     if (node.Value.IsString)
                         error.Add("message", node.Value, PropertyFlags.Hidden);
                     return error;
+                case ClonedData.NodeKind.Buffer:
+                    Heap.Allocate(Heap.HeaderBytes + node.Data.Length);
+                    return realm.NewBuffer([.. node.Data]);
+                case ClonedData.NodeKind.View:
+                {
+                    var buffer = (JsArrayBuffer)Read(node.Items[0].Value).AsObject;
+                    int kind = Array.FindIndex(Kinds, kind => JsTypedArray.NameOf(kind) == node.Text);
+                    return kind < 0
+                        ? new JsDataView(realm._dataViewPrototype!, buffer, node.Part.Offset, node.Part.Length)
+                        : new JsTypedArray(
+                            realm,
+                            realm._typedPrototypes[kind],
+                            Kinds[kind],
+                            buffer,
+                            node.Part.Offset,
+                            node.Part.Length
+                        );
+                }
                 default:
                     return new JsObject(realm.ObjectPrototype);
             }

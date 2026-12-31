@@ -222,8 +222,8 @@ internal sealed partial class Realm
     private static JsValue ElementAt(JsObject obj, long index)
     {
         Heap.Step();
-        return obj is JsArray array && index < uint.MaxValue && array.TryGetDense((uint)index, out JsValue value)
-            ? value
+        return obj is JsArray array && index < uint.MaxValue && array.TryGetDense((uint)index, out JsValue value) ? value
+            : obj is JsTypedArray typed ? typed.At(index)
             : obj.Get(IndexKey(index));
     }
 
@@ -233,6 +233,11 @@ internal sealed partial class Realm
         Heap.Step();
         if (obj is JsArray array && index < uint.MaxValue && array.TryGetDense((uint)index, out value))
             return true;
+        if (obj is JsTypedArray typed)
+        {
+            value = typed.At(index);
+            return index < typed.Length;
+        }
         PropertyKey key = IndexKey(index);
         bool found = obj.HasProperty(key);
         value = found ? obj.Get(key) : default;
@@ -244,6 +249,11 @@ internal sealed partial class Realm
     {
         if (obj is JsArray array && index < uint.MaxValue && array.TrySetElement((uint)index, value))
             return;
+        if (obj is JsTypedArray typed)
+        {
+            typed.SetAt(index, value);
+            return;
+        }
         SetOwn(obj, IndexKey(index), value);
     }
 
