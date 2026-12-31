@@ -110,3 +110,12 @@ network? Now it may, as in browsers without private network access. The other wa
     its page still holds all of it. Frames that fill up one after the other, or are put in again and again, hold many times the
     limit. The part is given back when the memory can go: when the page closes, or once the stopped engine has let go of
     everything. A test fills several frames and looks at what is held together.
+69. **High.** `WebPage.History.cs`, `GiveOwnEntry`: the entry it makes has no `Allows`, so it allows everything, and `Begin` takes the
+    entry's word over that of the navigation. A sandboxed frame that is loaded again leaves its sandbox and gets the origin of
+    its address, with that site's cookies and storage. The new entry has the limits of the old one, and what is stored only
+    narrows what the frame allows now. A test loads a sandboxed frame three times, by each way, and looks at its origin.
+70. **High.** `WebPage.FrameRights.cs`, `Lead`: a window that a sandboxed frame opens has the sandbox for its first page alone; when that
+    page goes on by itself, the next one is free. The sandbox belongs to the window until the user goes elsewhere in it.
+71. `WebPage.FrameRights.cs`, `MayWriteClipboard`: `allow` is searched for the text `clipboard-write`, so `clipboard-write 'none'` and
+    `x-clipboard-write` allow it, and so does a list with other origins. It is read as the policy it is: features between semicolons,
+    each with its list of origins, compared with the origin that the frame shows now; without a list that of its `src`.
