@@ -223,7 +223,7 @@ internal sealed partial class PageRenderer
         int across = isEnlarged ? Enlarged : width,
             down = isEnlarged ? Enlarged : height;
         _work.Charge(8L * across * down);
-        PixelBuffer buffer = PixelBuffer.Allocate(across, down, PixelFormat.Rgba8);
+        using PixelBuffer buffer = PixelBuffer.Allocate(across, down, PixelFormat.Rgba8);
         Matrix3x2 fit =
             Matrix3x2.CreateTranslation(-cell.Left, -cell.Bottom)
             * Matrix3x2.CreateScale(cell.Width > 0 ? across / cell.Width : 1, cell.Height > 0 ? down / cell.Height : 1);

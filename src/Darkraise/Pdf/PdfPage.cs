@@ -112,13 +112,21 @@ public sealed class PdfPage
                 $"The picture would have {width}x{height} pixels; the limit is {options.MaxPixels}."
             );
         PixelBuffer picture = PixelBuffer.Allocate(Math.Max(1, (int)width), Math.Max(1, (int)height), PixelFormat.Rgba8);
-        var canvas = new Canvas(picture, default, options.Graphics, cancellationToken);
-        if (options.Background is { } background)
-            canvas.FillClip(new SolidPaint(background));
-        // The page fills whole pixels, as far as it is stretched for that.
-        canvas.Matrix = Matrix3x2D.Scale(picture.Width / Width, picture.Height / Height);
-        Render(canvas, options, cancellationToken);
-        return picture;
+        try
+        {
+            var canvas = new Canvas(picture, default, options.Graphics, cancellationToken);
+            if (options.Background is { } background)
+                canvas.FillClip(new SolidPaint(background));
+            // The page fills whole pixels, as far as it is stretched for that.
+            canvas.Matrix = Matrix3x2D.Scale(picture.Width / Width, picture.Height / Height);
+            Render(canvas, options, cancellationToken);
+            return picture;
+        }
+        catch
+        {
+            picture.Dispose();
+            throw;
+        }
     }
 
     /// <summary>
@@ -134,6 +142,7 @@ public sealed class PdfPage
     {
         ArgumentNullException.ThrowIfNull(canvas);
         options ??= PdfRenderOptions.Default;
+        using PdfFile.Stop stop = PdfFile.StopWith(cancellationToken);
         Matrix3x2D m = canvas.Matrix * ToView;
         var toPixels = new Matrix3x2((float)m.M11, (float)m.M21, (float)m.M12, (float)m.M22, (float)m.Tx, (float)m.Ty);
         CanvasMark mark = canvas.Mark();
@@ -142,7 +151,6 @@ public sealed class PdfPage
         {
             // The parts of a page are drawn one by one, so what the canvas does to a whole is done to a group.
             bool isWhole = !canvas.IsPlain;
-        using PdfFile.Stop stop = PdfFile.StopWith(cancellationToken);
             canvas.Matrix = Matrix3x2D.Identity;
             if (isWhole)
                 canvas.BeginGroup();
