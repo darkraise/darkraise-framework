@@ -68,3 +68,6 @@ network? Now it may, as in browsers without private network access. The other wa
     nobody's time. A page whose last script never comes thus keeps timers and events that lay it out without end, past the
     half of the time that scripts may take. Only a layout after a script of the document itself is free, and all of
     them together have a limit for each load.
+54. `WebPage.Storage.cs`: the 1,000 `storage` events that may wait are counted only until each is posted, not until the page has
+    heard it, and not by size (a value has up to 5 MiB). One tab that writes without end fills the memory of another of the
+    same site that is slow or held. An event counts, with its text, until it is dispatched or dropped, also when the page goes.
