@@ -6,14 +6,14 @@ namespace Darkraise.Tests.Inference.Cpu;
 /// <summary>
 /// A graph of a test with random weights, run by the backend and by <see cref="PlainMachine"/> with the same inputs.
 /// </summary>
-internal sealed class CpuModel(int threads = 3) : IDisposable
+internal sealed class CpuModel(int threads = 3, CpuKernels? kernels = null) : IDisposable
 {
     private readonly Dictionary<string, IComputeWeight> _weights = [];
     private readonly Dictionary<string, IComputeState> _states = [];
 
     internal Random Random { get; } = new(7);
 
-    internal CpuBackend Backend { get; } = new(threads);
+    internal CpuBackend Backend { get; } = new(threads, kernels: kernels);
 
     internal GraphBuilder Builder { get; } = new();
 

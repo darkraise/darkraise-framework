@@ -12,6 +12,7 @@
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <!-- DRMODEL001: the experimental figure tools. -->
     <NoWarn>$(NoWarn);DRMODEL001</NoWarn>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsAotCompatible>true</IsAotCompatible>
     <PublishAot>true</PublishAot>
     <InvariantGlobalization>true</InvariantGlobalization>
