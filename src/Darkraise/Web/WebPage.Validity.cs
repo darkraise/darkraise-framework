@@ -31,7 +31,7 @@ public sealed partial class WebPage
             "input" => DomBindings.InputType(element) is not ("hidden" or "button" or "reset" or "image"),
             "button" => DomBindings.ButtonType(element) == "submit",
             "select" or "textarea" => true,
-            _ => false,
+            _ => element.IsFormAssociated,
         };
         if (!isCandidate || FormStates.IsDisabled(element, _current?.Styles.Context) || FieldOf(element)?.IsReadOnlyText == true)
             return false;
@@ -49,6 +49,8 @@ public sealed partial class WebPage
     private FieldFaults FaultsOf(HtmlElement element)
     {
         FieldFaults faults = CustomErrorOf(element) is null ? FieldFaults.None : FieldFaults.CustomError;
+        if (element.IsFormAssociated)
+            return _current?.Scripting?.Dom.OwnFaultsOf(element) ?? FieldFaults.None;
         if (FieldOf(element) is not { } field)
             return faults;
         faults |= FieldValidity.Of(field, _patterns, _meter.Step);
@@ -122,8 +124,12 @@ public sealed partial class WebPage
         foreach (HtmlNode node in container.Descendants())
         {
             _meter.Step(1);
-            if (node is HtmlElement { LocalName: "input" or "select" or "textarea" or "button" } control)
-                controls.Add(control);
+            if (
+                node
+                is HtmlElement { LocalName: "input" or "select" or "textarea" or "button" }
+                    or HtmlElement { IsFormAssociated: true }
+            )
+                controls.Add((HtmlElement)node);
         }
         return controls;
     }

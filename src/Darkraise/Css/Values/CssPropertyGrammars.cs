@@ -601,6 +601,8 @@ internal static class CssPropertyGrammars
 
     internal static readonly Func<CssValueReader, CssValue?> Gap = Or(Keywords("normal"), NonNegativeLengthPercentage);
 
+    internal static readonly Func<CssValueReader, CssValue?> Perspective = Or(Keywords("none"), NonNegativeLength);
+
     // Tables and lists.
 
     internal static CssValue? BorderSpacing(CssValueReader reader)

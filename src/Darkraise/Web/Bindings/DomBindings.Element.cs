@@ -93,7 +93,8 @@ internal sealed partial class DomBindings
             static (realm, self, _) =>
             {
                 DomBindings dom = Of(realm);
-                if (ReferenceEquals(dom.Page.FocusedElement, ElementThis(self)))
+                HtmlElement element = ElementThis(self);
+                if (dom.Page.FocusedElement is { } focused && ReferenceEquals(Retarget(focused, element), element))
                     dom.Page.Focus(null, scroll: false);
                 return JsValue.Undefined;
             }
@@ -435,16 +436,24 @@ internal sealed partial class DomBindings
 
     // Parses markup as an element's children, held to the task's time and memory: the parser stops at as many nodes as
     // the memory left can hold, since misnested formatting can make far more nodes than the text has tags.
-    private HtmlDocumentFragment Parse(string markup, HtmlElement context, bool runsScripts = true)
+    private HtmlDocumentFragment Parse(
+        string markup,
+        HtmlElement context,
+        bool runsScripts = true,
+        bool allowsShadowTrees = false
+    )
     {
         HtmlDocumentFragment fragment = Parsed(
             markup,
             runsScripts,
             (options, token) => HtmlParser.ParseFragmentInto(markup, context, options, token),
-            static made => made.LimitsHit
+            static made => made.LimitsHit,
+            allowsShadowTrees
         );
         Heap.Allocate(SubtreeSize(fragment));
         DetailsMade(fragment);
+        if (runsScripts)
+            UpgradeIn(fragment);
         return fragment;
     }
 
@@ -452,7 +461,8 @@ internal sealed partial class DomBindings
         string markup,
         bool runsScripts,
         Func<HtmlParserOptions, CancellationToken, T> parse,
-        Func<T, HtmlParseLimits> limitsOf
+        Func<T, HtmlParseLimits> limitsOf,
+        bool allowsShadowTrees = false
     )
     {
         Heap.Allocate(2L * markup.Length);
@@ -471,6 +481,7 @@ internal sealed partial class DomBindings
                     MaxNodes = (int)nodes,
                     BrowserLineBreaks = true,
                     RunsScripts = runsScripts,
+                    AllowsShadowTrees = allowsShadowTrees,
                 },
                 deadline?.Token ?? CancellationToken.None
             );
@@ -762,7 +773,7 @@ internal sealed partial class DomBindings
             || visibility && !own.IsVisible()
         )
             return false;
-        for (HtmlElement? e = element; e is not null; e = e.ParentElement)
+        for (HtmlElement? e = element; e is not null; e = FlatTree.Parent(e))
         {
             Heap.Step();
             if (
@@ -827,16 +838,18 @@ internal sealed partial class DomBindings
     }
 
     // The nearest positioned ancestor, or a table or cell above a static element, or the body; none for a fixed element,
-    // the body itself and an element without a box.
+    // the body itself and an element without a box. One in a shadow tree that the element is not in is left out.
     private static HtmlElement? OffsetParent(DocumentLayout layout, HtmlElement element)
     {
         if (layout.UntransformedBox(element) is null || element.LocalName is "body" or "html")
             return null;
         bool isFixed = layout.BoxOf(element)?.Position == "fixed";
         bool isStatic = layout.BoxOf(element)?.Position is null or "static";
-        for (HtmlElement? e = element.ParentElement; e is not null; e = e.ParentElement)
+        for (HtmlElement? e = FlatTree.Parent(element); e is not null; e = FlatTree.Parent(e))
         {
             Heap.Step();
+            if (!ReferenceEquals(Retarget(e, element), e))
+                continue;
             if (layout.BoxOf(e) is { } box && (box.HoldsFixed || !isFixed && box.Position != "static"))
                 return e;
             if (e.LocalName == "body")
@@ -856,7 +869,7 @@ internal sealed partial class DomBindings
         HtmlElement? parent = OffsetParent(layout, element);
         float x = box.X;
         float y = box.Y;
-        for (HtmlElement? e = element.ParentElement; e is not null; e = e.ParentElement)
+        for (HtmlElement? e = FlatTree.Parent(element); e is not null; e = FlatTree.Parent(e))
         {
             Heap.Step();
             if (!IsViewport(e) && layout.ScrollerOf(e) is { } scroller)
@@ -899,6 +912,20 @@ internal sealed partial class DomBindings
                     block = "end";
                 if (Of(realm).BehaviorOf(arguments) is { } behavior)
                     Of(realm).Page.ScrollIntoView(element, block, inline, behavior);
+                return JsValue.Undefined;
+            }
+        );
+        // In no standard, but in Chrome and Safari: nothing moves for an element that is in view.
+        Method(
+            p,
+            "scrollIntoViewIfNeeded",
+            0,
+            static (realm, self, arguments) =>
+            {
+                HtmlElement element = ElementThis(self);
+                JsValue centred = Argument(arguments, 0);
+                string align = centred.IsUndefined || Operations.ToBoolean(centred) ? "shown" : "nearest";
+                Of(realm).Page.ScrollIntoView(element, align, align, ScrollBehavior.Auto);
                 return JsValue.Undefined;
             }
         );

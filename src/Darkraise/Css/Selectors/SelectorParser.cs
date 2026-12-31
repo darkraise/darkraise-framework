@@ -89,7 +89,7 @@ internal sealed class SelectorParser
         if (start == end)
             return null;
         if (topLevel)
-            _sawNesting = false;
+            (_sawNesting, _reached) = (false, null);
 
         List<SimpleSelector[]> compounds = Scratch(_compounds, depth);
         List<Combinator> combinators = Scratch(_combinators, depth);
@@ -124,7 +124,15 @@ internal sealed class SelectorParser
             compounds.Add(compound);
             if ((size += compound.Sum(simple => simple.Size)) > MaxSize)
                 return null;
-            if (tail is not null)
+            if (_reached is { } reached)
+            {
+                // What ::slotted() or ::part() reaches is a compound of its own behind the one before it.
+                compounds.Add(reached.Compound);
+                combinators.Add(reached.By);
+                if ((size += reached.Compound.Sum(simple => simple.Size)) > MaxSize)
+                    return null;
+            }
+            if (tail is not null || _reached is not null)
             {
                 if (i != end)
                     return null;
@@ -159,7 +167,12 @@ internal sealed class SelectorParser
             combinators.InsertRange(0, single.Combinators);
         }
 
-        var selector = new ComplexSelector([.. compounds], combinators.Count == 0 ? [] : [.. combinators], tail);
+        var selector = new ComplexSelector(
+            [.. compounds],
+            combinators.Count == 0 ? [] : [.. combinators],
+            tail?.Element ?? CssPseudoElement.None,
+            tail?.Name
+        );
         return selector.Size <= MaxSize ? selector : null;
     }
 
@@ -238,7 +251,7 @@ internal sealed class SelectorParser
         SimpleSelector? selector = At(values, i + 1, end) switch
         {
             CssToken { Kind: CssTokenKind.Ident } name when name.Value.Equals("host", StringComparison.OrdinalIgnoreCase) =>
-                HostSelector.Bare,
+                HostSelector.Plain,
             CssToken { Kind: CssTokenKind.Ident } name => PseudoClassOf(name.Value) is { } kind
                 ? new PseudoClassSelector(kind, name.Value.ToLowerInvariant())
                 : null,
@@ -248,6 +261,11 @@ internal sealed class SelectorParser
         i += 2;
         return selector;
     }
+
+    private sealed record PseudoTail(CssPseudoElement Element, string? Name);
+
+    // What a ::slotted() or ::part() of the selector being read reaches, and how.
+    private (SimpleSelector[] Compound, Combinator By)? _reached;
 
     // A pseudo-element and what may stand behind it: a state of a part or of one no element here has, and another
     // pseudo-element of a slotted element, a part or a ::before.
@@ -271,25 +289,26 @@ internal sealed class SelectorParser
                 return false;
             if (name == "slotted")
             {
-                if (ParseOneCompound(function.Arguments, depth) is not { } slotted)
+                if (depth > 0 || ParseOneCompound(function.Arguments, depth) is not [{ Compounds: [var slotted] }])
                     return false;
                 PseudoTail? inner = null;
                 if (
                     IsPseudoElement(values, i, end) && !TryParsePseudoElement(values, ref i, end, depth, isInner: true, out inner)
                 )
                     return false;
-                tail = new PseudoTail(inner?.Element ?? CssPseudoElement.None, inner?.Name) { Slotted = slotted };
+                (tail, _reached) = (inner, (slotted, Combinator.Slotted));
                 return true;
             }
             if (name == "part")
             {
-                if (PartNames(function.Arguments) is not { } parts)
+                if (depth > 0 || PartNames(function.Arguments) is not { } parts)
                     return false;
-                var states = new List<SimpleSelector>();
+                var states = new List<SimpleSelector> { new PartSelector(parts) };
                 while (i < end && states.Count < MaxSize && !IsPseudoElement(values, i, end))
                     if (
                         values[i] is not CssToken { Kind: CssTokenKind.Colon }
                         || ParsePseudoClass(values, ref i, end, depth) is not { } state
+                        || !MayFollowPart(state)
                     )
                         return false;
                     else
@@ -297,11 +316,7 @@ internal sealed class SelectorParser
                 PseudoTail? inner = null;
                 if (i < end && !TryParsePseudoElement(values, ref i, end, depth, isInner: true, out inner))
                     return false;
-                tail = new PseudoTail(inner?.Element ?? CssPseudoElement.None, inner?.Name)
-                {
-                    Parts = parts,
-                    States = [.. states],
-                };
+                (tail, _reached) = (inner, ([.. states], Combinator.Part));
                 return true;
             }
             if (!UndrawnFunctions.Contains(name) || function.Arguments.Count == 0)
@@ -352,6 +367,22 @@ internal sealed class SelectorParser
         tail = new PseudoTail(CssPseudoElement.Unsupported, written.ToString());
         return true;
     }
+
+    // Nothing that tells where a part is in its tree, or what is in it.
+    private static bool MayFollowPart(SimpleSelector state) =>
+        state switch
+        {
+            PseudoClassSelector { Kind: var kind } => kind
+                is not (
+                    PseudoClass.Root
+                    or PseudoClass.Scope
+                    or PseudoClass.Empty
+                    or (>= PseudoClass.FirstChild and <= PseudoClass.OnlyOfType)
+                ),
+            LogicalSelector logical => logical.Kind != LogicalKind.Has,
+            NthSelector or HostSelector => false,
+            _ => true,
+        };
 
     private static string[]? PartNames(IReadOnlyList<CssComponentValue> arguments)
     {
@@ -556,13 +587,13 @@ internal sealed class SelectorParser
                 return ParseOneCompound(arguments, depth) is { } host ? new HostSelector(host, isContext: false) : null;
             case "host-context":
                 return ParseOneCompound(arguments, depth) is { } around ? new HostSelector(around, isContext: true) : null;
-            // Chrome 150 takes one language and one direction, each a name and not a string.
+            // Chrome 150 takes one language, one direction and one state, each a name and not a string.
             case "lang":
                 return OneName(arguments) is { } language ? new LanguageSelector(language) : null;
             case "dir":
                 return OneName(arguments) is { } direction ? new DirectionSelector(direction) : null;
             case "state":
-                return OneName(arguments) is { } state ? new PseudoClassSelector(PseudoClass.Never, $"state({state})") : null;
+                return OneName(arguments) is { } state ? new StateSelector(state) : null;
             case "nth-child":
                 return ParseNth(arguments, NthKind.Child, depth);
             case "nth-last-child":

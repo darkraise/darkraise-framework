@@ -15,9 +15,6 @@ internal sealed partial class DomBindings
 
     private static bool IsXml(HtmlNode node) => (node as HtmlDocument ?? node.OwnerDocument)?.Inert is { IsHtml: false };
 
-    /// <summary>Whether a node is in the document the page shows.</summary>
-    internal static bool IsInPage(HtmlNode node) => RootOf(node) is HtmlDocument { Inert: null };
-
     private void AddInertDocuments()
     {
         JsObject parser = new(Realm.ObjectPrototype);
@@ -200,8 +197,12 @@ internal sealed partial class DomBindings
         };
         Heap.Allocate(SizeOf(contents));
         document.ContentsDocument = contents;
-        foreach (HtmlElement element in Elements(document))
+        foreach (HtmlElement element in FlatTree.ComposedDescendants(document).OfType<HtmlElement>())
+        {
             element.CreatedTemplateContent?.SetOwnerDocument(contents);
+            if (element.MayBeCustom)
+                RememberUndefined(element);
+        }
     }
 
     // Counts a new document, whose changes scripts hear of from now on.
@@ -234,13 +235,37 @@ internal sealed partial class DomBindings
         return element;
     }
 
+    // What a node goes into may be of another document, which custom elements are told of between leaving and coming.
+    private void AdoptInto(HtmlNode parent, HtmlNode node)
+    {
+        if (
+            _definitions.Count == 0
+            || (parent as HtmlDocument ?? parent.OwnerDocument) is not { } document
+            || ReferenceEquals(node.OwnerDocument, document)
+        )
+            return;
+        node.ParentNode?.RemoveChild(node);
+        // A fragment gives its children away and stays where it is.
+        if (node is HtmlDocumentFragment)
+            foreach (HtmlNode child in node.ChildNodes)
+                Adopt(child, document);
+        else
+            Adopt(node, document);
+    }
+
     // Moves a node without a parent to another document.
-    private static void Adopt(HtmlNode node, HtmlDocument document)
+    private void Adopt(HtmlNode node, HtmlDocument document)
     {
         if (ReferenceEquals(node.OwnerDocument, document) || node is HtmlDocumentFragment { IsTemplateContent: true })
             return;
+        HtmlDocument? old = node.OwnerDocument;
         foreach (HtmlNode _ in Walk(node)) { }
         node.SetOwnerDocument(document);
+        if (old is null || _definitions.Count == 0)
+            return;
+        foreach (HtmlElement element in FlatTree.ComposedDescendants(node).OfType<HtmlElement>())
+            if (DefinitionOf(element) is { Adopted: { } adopted })
+                Enqueue(element, adopted, Wrap(old), Wrap(document));
     }
 
     // What changes in such a document concerns scripts alone: their live lists, observers and ranges.

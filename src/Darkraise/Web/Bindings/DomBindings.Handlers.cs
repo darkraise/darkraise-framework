@@ -114,6 +114,8 @@ internal sealed partial class DomBindings
         foreach (string type in WindowEvents)
             AddHandler(Realm.GlobalObject, type);
         AddHandler(DocumentPrototype, "readystatechange");
+        AddHandler(_shadowRootPrototype, "slotchange");
+        AddHandler(HtmlElementPrototype, "slotchange");
     }
 
     private void AddHandler(JsObject target, string type) =>

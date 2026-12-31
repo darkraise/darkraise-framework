@@ -61,7 +61,7 @@ public sealed partial class WebPage
             HtmlElement? before = null;
             if (mode != PopoverMode.Manual)
             {
-                parent = Upper(NearestPopover(element.ParentElement), NearestPopover(source));
+                parent = Upper(NearestPopover(FlatTree.Parent(element)), NearestPopover(source));
                 if (parent?.Mode == PopoverMode.Hint)
                     mode = PopoverMode.Hint;
                 HidePopoversOver(page, parent, mode == PopoverMode.Hint, focusBack: false);
@@ -97,7 +97,12 @@ public sealed partial class WebPage
         }
         // A layout for each of many popovers that a script opens at once is what makes it slow.
         else if (
-            element.DescendantElements().Prepend(element).Where(e => e.HasAttribute("autofocus")).ToList() is
+            FlatTree
+                .Descendants(element)
+                .OfType<HtmlElement>()
+                .Prepend(element)
+                .Where(e => e.HasAttribute("autofocus"))
+                .ToList() is
             { Count: > 0 } asking
         )
         {
@@ -219,7 +224,7 @@ public sealed partial class WebPage
     {
         if (_popovers.Count == 0)
             return null;
-        for (HtmlElement? e = element; e is not null; e = e.ParentElement)
+        for (HtmlElement? e = element; e is not null; e = FlatTree.Parent(e))
             if (_openPopovers.TryGetValue(e, out Popover? popover) && popover.Mode != PopoverMode.Manual)
                 return popover;
         return null;
@@ -234,7 +239,7 @@ public sealed partial class WebPage
         if (_popovers.Count == 0)
             return null;
         Popover? invoked = null;
-        for (HtmlElement? e = hit; e is not null && invoked is null; e = e.ParentElement)
+        for (HtmlElement? e = hit; e is not null && invoked is null; e = FlatTree.Parent(e))
             if (
                 IsButton(e)
                 && (TargetOf(page, e, "commandfor") ?? TargetOf(page, e, "popovertarget")) is { } target
@@ -258,7 +263,7 @@ public sealed partial class WebPage
     {
         if (page.Scripting?.Dom is { } dom)
             return dom.TargetOf(button, attribute);
-        return button.GetAttributeValue(attribute) is { Length: > 0 } id ? DomBindings.ById(page.Document, id) : null;
+        return button.GetAttributeValue(attribute) is { Length: > 0 } id ? DomBindings.NamedBeside(button, id) : null;
     }
 
     // What a button that sends no form does: its command, or else its popover (HTML §4.10.6).

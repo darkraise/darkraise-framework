@@ -124,6 +124,9 @@ CssSelector open = CssSelector.Parse("li:not(.done)");
   attributes (`type`, `lang`, `rel`, …) compare without ASCII case.
 - Outside a page no element is hovered, active, focused or targeted, and `:checked` reads the markup (`checked`,
   and an option's selectedness); the page runtime supplies them through the internal `SelectorContext`.
+- `:host`, `:host()`, `:host-context()` match the host of the tree a sheet is in, and nothing else matches it there;
+  `::slotted()` and `::part()` reach an element the tree's slots show or a tree around it names (`exportparts`), each with a
+  pseudo-element behind it, and `::part()` with pseudo-classes. `:state()` asks what an element's internals hold.
 - `:scope` is the queried element, or the document's root element for a document, a style sheet and
   `CssSelector.Matches`; `&` outside a nested rule is `:scope`.
 - Untrusted input is bounded: `:is()`, `:where()`, `:not()`, `:has()` and `of` lists nest 32 deep, and one complex
@@ -163,6 +166,13 @@ string size = style.GetPropertyValue("font-size");
   then the rules in none, the `style` attribute last), the end state of animations, author `!important` (the layers the
   other way round), user agent `!important`. `inherit`, `initial`, `unset`, `revert` (to the user agent's value) and
   `revert-layer` (to the value the layers below give) work on every property.
+- Each shadow tree has its own rules (`StyleEngine.Scopes.cs`): its `style` and `link` sheets, then the adopted ones. They are
+  built when an element there first needs its style, and trees of the same sheets share them. An element takes the rules
+  of its own tree, those of the trees whose slots show it, of the trees around it for a part and of its own shadow tree for
+  the host; the outer tree wins, for important declarations the inner one. Inheritance follows `FlatTree`: from the
+  slot, not from the parent. A document without shadow trees does none of this work.
+- `ScriptedSheet` is a sheet that a script asked for or made. A rule put behind its last one joins the rule sets that exist
+  (`RuleAppended`), and any other change builds those of its tree again (`SheetChanged`).
 - `@layer` blocks, statements, nested and anonymous layers, and `@import` with `layer`, `layer(name)` and `supports()`. A
   layer takes its place where it is first named in a sheet or a condition that applies; keyframes and font faces of one
   name follow the layers too.

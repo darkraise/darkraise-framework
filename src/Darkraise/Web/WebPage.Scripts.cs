@@ -806,8 +806,9 @@ public sealed partial class WebPage
             if (!IsShown)
                 return null;
             ComputedStyle? style = null;
-            if (pseudo is null && !Styles.IsDirty)
-                style = Styles.StyleOf(element);
+            // One that no slot shows has none, until it is asked for.
+            if (pseudo is null && !Styles.IsDirty && Styles.StyleOf(element) is { } known)
+                style = known;
             else
             {
                 _page.Bounded(_load, Now, () => style = Styles.GetComputedStyle(element, pseudo));
@@ -965,25 +966,22 @@ public sealed partial class WebPage
 
         public bool HasScrolled => IsShown && _page.HasScrolled;
 
-        public string SelectedText
+        public string SelectedText(bool forScript = false)
         {
-            get
+            if (!IsShown)
+                return "";
+            if (_page._focused is { } focused && _page.FieldOf(focused) is { IsText: true, IsPassword: false } text)
             {
-                if (!IsShown)
-                    return "";
-                if (_page._focused is { } focused && _page.FieldOf(focused) is { IsText: true, IsPassword: false } text)
-                {
-                    int end = Math.Min(text.SelectionEnd, text.Value.Length);
-                    int start = Math.Min(text.SelectionStart, end);
-                    // A script can select text of the page while a field keeps the focus.
-                    if (start < end || _page._selection is not { IsStarted: true })
-                        return text.Value[start..end];
-                }
-                // What the script has just made counts, and has no style yet.
-                if (_load.Document.DocumentElement is { } root)
-                    StyleOf(root, null);
-                return _page.OwnSelectedText;
+                int end = Math.Min(text.SelectionEnd, text.Value.Length);
+                int start = Math.Min(text.SelectionStart, end);
+                // A script can select text of the page while a field keeps the focus.
+                if (start < end || _page._selection is not { IsStarted: true })
+                    return forScript && TextSelection.IsInShadowTree(focused) ? "" : text.Value[start..end];
             }
+            // What the script has just made counts, and has no style yet.
+            if (_load.Document.DocumentElement is { } root)
+                StyleOf(root, null);
+            return _page._selection?.Text(forScript) ?? "";
         }
 
         // Reading a select's options, a radio button's group and what a click activates walk the document at worst: the

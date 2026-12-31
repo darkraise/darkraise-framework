@@ -16,6 +16,9 @@ public sealed class CssStyleRule : CssRule
         Rules = rules;
     }
 
+    // What the cascade read the rule into, kept where reading it had nothing to report.
+    internal Cascade.ReadStyleRule? Read { get; set; }
+
     /// <summary>Gets the component values before the block: the selector list, not yet parsed.</summary>
     public IReadOnlyList<CssComponentValue> Prelude { get; }
 

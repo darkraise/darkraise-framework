@@ -1035,7 +1035,11 @@ internal sealed class HtmlTreeBuilder
 
             if (name == "template")
             {
-                InsertElement(startInHead);
+                if (!OpenShadowTree(startInHead))
+                {
+                    InsertElement(startInHead);
+                }
+
                 PushActiveFormattingMarker();
                 _framesetAllowed = false;
                 _mode = InsertionMode.InTemplate;
@@ -2878,6 +2882,42 @@ internal sealed class HtmlTreeBuilder
         HtmlElement element = CreateElementFromTag(tag);
         _dropsLineFeed = _options.BrowserLineBreaks && element.LocalName is ("pre" or "listing" or "textarea");
         return InsertAndPush(element);
+    }
+
+    // A template that gives the element it is in a shadow tree (§13.2.6.4.4): it is open while its content is read, and goes
+    // into no tree itself.
+    private bool OpenShadowTree(StartTagToken tag)
+    {
+        if (
+            !_options.AllowsShadowTrees
+            || !tag.Attributes.TryGetValue("shadowrootmode", out string? mode)
+            || mode.ToLowerInvariant() is not ("open" or "closed")
+            || _openElements.Count < 2
+            || PlaceIn(CurrentNode!).Parent is not HtmlElement { ShadowRoot: null } host
+            || !HtmlShadowRoot.CanHost(host)
+        )
+        {
+            return false;
+        }
+
+        if (_openElements.Count >= _options.MaxDepth)
+        {
+            LimitsHit |= HtmlParseLimits.Depth;
+            CloseAtDepthCap();
+        }
+
+        var root = new HtmlShadowRoot(host, isOpen: mode.Equals("open", StringComparison.OrdinalIgnoreCase))
+        {
+            DelegatesFocus = tag.Attributes.ContainsKey("shadowrootdelegatesfocus"),
+            IsClonable = tag.Attributes.ContainsKey("shadowrootclonable"),
+            IsSerializable = tag.Attributes.ContainsKey("shadowrootserializable"),
+            IsDeclarative = true,
+        };
+        HtmlElement template = CreateElementFromTag(tag);
+        template.FillShadowTree(root);
+        host.AttachShadow(root);
+        _openElements.Add(template);
+        return true;
     }
 
     private HtmlElement InsertElementByTagName(string tagName) => InsertAndPush(NewElement(tagName));

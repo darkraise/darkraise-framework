@@ -66,7 +66,7 @@ public sealed class DocumentTreeTests
                 "[a, p1.firstChild, a.childNodes[1], document, a.childNodes, a.children].map(o => Object.prototype.toString.call(o)).join(' ')"
             )
         );
-        Assert.Equal("TypeError: Illegal constructor", page.Throws("new Node()"));
+        Assert.Equal("TypeError: Failed to construct 'Node': Illegal constructor", page.Throws("new Node()"));
         Assert.Equal(
             "1 3 8 9 10 11",
             page.Eval(

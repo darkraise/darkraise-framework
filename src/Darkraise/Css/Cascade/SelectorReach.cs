@@ -225,15 +225,22 @@ internal sealed class HasAnswers
         IsCut = false;
     }
 
-    internal Answer? Find(ComplexSelector[] list, HtmlElement element)
+    // Host is that of the tree whose sheet asks: trees with the same sheets share the list, and what each sees is another.
+    internal Answer? Find(ComplexSelector[] list, HtmlElement element, HtmlElement? host)
     {
-        for (Answer? answer = _answers.GetValueOrDefault(element); answer is not null; answer = answer.Next)
-            if (ReferenceEquals(answer.List, list))
-                return answer;
-        return null;
+        Answer? answer = First(list, element);
+        while (answer is not null && answer.Host != host)
+            answer = answer.After(list);
+        return answer;
     }
 
-    internal void Keep(ComplexSelector[] list, HtmlElement element, bool holds)
+    // The first answer about the element that the list gave, for any tree.
+    internal Answer? First(ComplexSelector[] list, HtmlElement element) =>
+        _answers.GetValueOrDefault(element) is not { } answer ? null
+        : ReferenceEquals(answer.List, list) ? answer
+        : answer.After(list);
+
+    internal void Keep(ComplexSelector[] list, HtmlElement element, HtmlElement? host, bool holds)
     {
         if (Count >= Max)
         {
@@ -241,7 +248,7 @@ internal sealed class HasAnswers
             return;
         }
         Count++;
-        _answers[element] = new Answer(list, _answers.GetValueOrDefault(element)) { Holds = holds };
+        _answers[element] = new Answer(list, host, _answers.GetValueOrDefault(element)) { Holds = holds };
     }
 
     internal void Forget(HtmlElement element)
@@ -252,12 +259,22 @@ internal sealed class HasAnswers
             Count--;
     }
 
-    internal sealed class Answer(ComplexSelector[] list, Answer? next)
+    internal sealed class Answer(ComplexSelector[] list, HtmlElement? host, Answer? next)
     {
         internal ComplexSelector[] List => list;
+
+        internal HtmlElement? Host => host;
 
         internal Answer? Next => next;
 
         internal bool Holds { get; set; }
+
+        internal Answer? After(ComplexSelector[] asked)
+        {
+            Answer? answer = next;
+            while (answer is not null && !ReferenceEquals(answer.List, asked))
+                answer = answer.Next;
+            return answer;
+        }
     }
 }

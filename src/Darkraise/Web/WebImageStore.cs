@@ -194,8 +194,9 @@ public sealed class WebImageStore
     // The images in the document that name a source, an empty one too.
     private IEnumerable<HtmlElement> ConnectedImages() =>
         _document?.DocumentElement is { } root
-            ? root.DescendantElements()
-                .Prepend(root)
+            ? FlatTree
+                .ComposedDescendants(root)
+                .OfType<HtmlElement>()
                 .Where(element => IsImage(element) && (element.HasAttribute("src") || SourceOf(element) is not null))
             : [];
 
@@ -615,7 +616,7 @@ public sealed class WebImageStore
     private bool IsConnected(HtmlElement element)
     {
         HtmlNode node = element;
-        while (node.ParentNode is { } parent)
+        while (FlatTree.ComposedParent(node) is { } parent)
             node = parent;
         return ReferenceEquals(node, _document);
     }

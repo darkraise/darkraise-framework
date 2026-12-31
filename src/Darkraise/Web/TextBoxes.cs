@@ -21,7 +21,7 @@ internal static class TextBoxes
         var seen = new HashSet<LayoutBox>(ReferenceEqualityComparer.Instance);
         foreach (HtmlTextNode text in parts.Keys)
         {
-            for (HtmlElement? e = text.ParentNode as HtmlElement; e is not null; e = e.ParentElement)
+            for (HtmlElement? e = FlatTree.Parent(text); e is not null; e = FlatTree.Parent(e))
             {
                 Heap.Step();
                 if (layout.BoxOf(e) is not { Kind: BoxKind.Block or BoxKind.Atomic } holder)
@@ -45,8 +45,8 @@ internal static class TextBoxes
             {
                 Heap.Step();
                 if (
-                    fragment
-                        is not { Kind: LineFragmentKind.Text, Box.Node: HtmlTextNode { ParentNode: HtmlElement parent } node }
+                    fragment is not { Kind: LineFragmentKind.Text, Box.Node: HtmlTextNode node }
+                    || FlatTree.Parent(node) is not { } parent
                     || !parts.TryGetValue(node, out (int From, int To) part)
                     || Within(content, advances, fragment, part) is not var (left, width)
                 )

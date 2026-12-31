@@ -7,7 +7,8 @@ namespace Darkraise.Css.Selectors;
 internal static class FormStates
 {
     internal static bool CanBeDisabled(HtmlElement element) =>
-        element.LocalName is "button" or "input" or "select" or "textarea" or "optgroup" or "option" or "fieldset";
+        element.LocalName is "button" or "input" or "select" or "textarea" or "optgroup" or "option" or "fieldset"
+        || element.IsFormAssociated;
 
     internal static bool IsDisabled(HtmlElement element, SelectorContext? context = null) =>
         element.LocalName switch
@@ -17,7 +18,7 @@ internal static class FormStates
             "optgroup" => element.HasAttribute("disabled"),
             "option" => element.HasAttribute("disabled")
                 || SelectOptions.GroupOf(element) is { } group && group.HasAttribute("disabled"),
-            _ => false,
+            _ => element.IsFormAssociated && (element.HasAttribute("disabled") || InDisabledFieldset(element, context)),
         };
 
     // A disabled fieldset disables what it holds, except what is inside its first legend child.

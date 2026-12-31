@@ -40,7 +40,9 @@ internal static class SelectorMatcher
         HtmlElement? anchor
     )
     {
-        if (TryRecall(selectors, element, out bool known))
+        // The host of a tree is another to the sheets in it than to those around it.
+        bool isHost = element == context.ShadowHost;
+        if (!isHost && TryRecall(selectors, element, out bool known))
             return known;
         bool result = false;
         t_listDepth++;
@@ -57,7 +59,8 @@ internal static class SelectorMatcher
         {
             Leave();
         }
-        Remember(selectors, element, context, result);
+        if (!isHost)
+            Remember(selectors, element, context, result);
         return result;
     }
 
@@ -99,8 +102,12 @@ internal static class SelectorMatcher
     )
     {
         context.Meter?.Step(1 + selector.Compounds[index].Length);
+        bool isHost = element == context.ShadowHost;
+        // A compound of a pseudo-element alone is any element's, which the host is not.
+        if (isHost && selector.Compounds[index].Length == 0)
+            return Result.FailsLocally;
         foreach (SimpleSelector simple in selector.Compounds[index])
-            if (!simple.Matches(element, context, anchor))
+            if (!(isHost ? simple.MatchesHost(element, context, anchor) : simple.Matches(element, context, anchor)))
                 return Result.FailsLocally;
         if (index == 0)
             return Result.Matches;
@@ -108,7 +115,11 @@ internal static class SelectorMatcher
         switch (selector.Combinators[index - 1])
         {
             case Combinator.Descendant:
-                for (HtmlElement? ancestor = element.ParentElement; ancestor is not null; ancestor = ancestor.ParentElement)
+                for (
+                    HtmlElement? ancestor = context.ParentOf(element);
+                    ancestor is not null;
+                    ancestor = context.ParentOf(ancestor)
+                )
                 {
                     Result result = Match(selector, index - 1, ancestor, context, anchor);
                     if (result is Result.Matches or Result.FailsCompletely)
@@ -116,8 +127,16 @@ internal static class SelectorMatcher
                 }
                 return Result.FailsCompletely;
             case Combinator.Child:
-                return element.ParentElement is { } parent
+                return context.ParentOf(element) is { } parent
                     ? Match(selector, index - 1, parent, context, anchor)
+                    : Result.FailsCompletely;
+            case Combinator.Slotted:
+                return SlotIn(element, context) is { } slot
+                    ? Match(selector, index - 1, slot, context, anchor)
+                    : Result.FailsCompletely;
+            case Combinator.Part:
+                return PartSelector.HostOf(element, context, out _) is { } host
+                    ? Match(selector, index - 1, host, context, anchor)
                     : Result.FailsCompletely;
             case Combinator.NextSibling:
                 return context.PreviousOf(element) is { } previous
@@ -138,22 +157,39 @@ internal static class SelectorMatcher
         }
     }
 
+    // The slot of the context's tree that shows the element, perhaps through slots of the trees around it.
+    private static HtmlElement? SlotIn(HtmlElement element, SelectorContext context)
+    {
+        HtmlNode? shown = element;
+        while (shown?.ParentNode is HtmlElement { ShadowRoot: { } root })
+        {
+            context.Meter?.Step(1);
+            HtmlElement? slot = root.SlotOf(shown);
+            if (root.Host == context.ShadowHost)
+                return slot;
+            shown = slot;
+        }
+        return null;
+    }
+
     // :has(): some element the relative selector reaches from the anchor matches it. An engine that follows its document keeps
     // the answers, and asks for those a change may have turned (Ask).
     internal static bool HasRelative(ComplexSelector[] selectors, HtmlElement anchor, SelectorContext context)
     {
         if (context.HasAnswers is { } answers)
         {
-            if (answers.Find(selectors, anchor) is { } answer)
+            if (answers.Find(selectors, anchor, context.ShadowHost) is { } answer)
                 return answer.Holds;
             bool holds = Ask(selectors, anchor, context);
-            answers.Keep(selectors, anchor, holds);
+            answers.Keep(selectors, anchor, context.ShadowHost, holds);
             return holds;
         }
-        if (TryRecall(selectors, anchor, out bool known))
+        bool isHost = anchor == context.ShadowHost;
+        if (!isHost && TryRecall(selectors, anchor, out bool known))
             return known;
         bool result = Ask(selectors, anchor, context);
-        Remember(selectors, anchor, context, result);
+        if (!isHost)
+            Remember(selectors, anchor, context, result);
         return result;
     }
 

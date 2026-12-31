@@ -23,11 +23,24 @@ internal struct CascadeSlot
 }
 
 /// <summary>
+/// The rules an element matches, lowest first. Those of several trees (its own, the one it is the host of, those whose slots show
+/// it and those outside that it is a part for) are in contexts, which stand over the layers: the outer trees win (CSS Cascade 5
+/// §6.1), but for important declarations.
+/// </summary>
+/// <param name="Rules">The rules, by origin, context, layer, specificity and order.</param>
+/// <param name="Contexts">The context of each rule, or null when all are of the element's own tree.</param>
+/// <param name="Own">The context of the element's own tree, where its attributes stand.</param>
+internal sealed record MatchedRules(CascadeRule[] Rules, int[]? Contexts = null, int Own = 0)
+{
+    internal static readonly MatchedRules None = new([]);
+}
+
+/// <summary>
 /// What the cascade chose for one element out of the rules it matches, lowest first: a slot per longhand and
 /// the custom properties.
 /// </summary>
 internal sealed class CascadedValues(
-    CascadeRule[] matched,
+    MatchedRules rules,
     DeclarationBlock? hints = null,
     DeclarationBlock? inline = null,
     ISelectorMeter? meter = null
@@ -38,8 +51,17 @@ internal sealed class CascadedValues(
     private const int UserAgentLevel = 0;
     private const int HintLevel = 1;
     private const int FirstLayerLevel = 2;
-    private const int InlineLevel = int.MaxValue - 1;
     private const int AnimationLevel = int.MaxValue;
+
+    // Between the lowest layers of two contexts: a sheet within its limits has no more layers, the style attribute being the
+    // highest of them.
+    private const int ContextLevels = 1 << 20;
+
+    private readonly CascadeRule[] matched = rules.Rules;
+
+    private int InlineLevel => FirstLayerLevel + (rules.Own + 1) * ContextLevels - 1;
+
+    private int ContextOf(int rule) => rules.Contexts is { } contexts ? contexts[rule] : 0;
 
     // The cascades below a level that are kept at once: a sheet can have as many layers as it has rules.
     private const int MaxKeptLevels = 64;
@@ -69,11 +91,20 @@ internal sealed class CascadedValues(
         UserAgentAppearance = Slots[Appearance.Id].Value;
         if (hints is not null)
             Apply(hints, important: false, HintLevel, isAttribute: true);
-        foreach (CascadeRule rule in matched)
-            if (rule.Origin == CssOrigin.Author)
-                Apply(rule.Block, important: false, LevelOf(rule));
-        if (inline is not null)
-            Apply(inline, important: false, InlineLevel, isAttribute: true);
+        bool isInlineDone = inline is null;
+        for (int i = 0; i < matched.Length; i++)
+        {
+            if (matched[i].Origin != CssOrigin.Author)
+                continue;
+            if (!isInlineDone && ContextOf(i) > rules.Own)
+            {
+                Apply(inline!, important: false, InlineLevel, isAttribute: true);
+                isInlineDone = true;
+            }
+            Apply(matched[i].Block, important: false, LevelOf(i));
+        }
+        if (!isInlineDone)
+            Apply(inline!, important: false, InlineLevel, isAttribute: true);
         RevertCustom();
     }
 
@@ -94,17 +125,28 @@ internal sealed class CascadedValues(
     internal void ApplyImportant()
     {
         int end = matched.Length;
+        bool isInlineDone = inline is null;
         while (end > 0 && matched[end - 1].Origin == CssOrigin.Author)
         {
             int start = end - 1;
-            while (start > 0 && matched[start - 1].Origin == CssOrigin.Author && matched[start - 1].Layer == matched[start].Layer)
+            if (!isInlineDone && ContextOf(start) < rules.Own)
+            {
+                Apply(inline!, important: true, InlineLevel, isAttribute: true);
+                isInlineDone = true;
+            }
+            while (
+                start > 0
+                && matched[start - 1].Origin == CssOrigin.Author
+                && matched[start - 1].Layer == matched[start].Layer
+                && ContextOf(start - 1) == ContextOf(start)
+            )
                 start--;
             for (int i = start; i < end; i++)
-                Apply(matched[i].Block, important: true, LevelOf(matched[i]));
+                Apply(matched[i].Block, important: true, LevelOf(i));
             end = start;
         }
-        if (inline is not null)
-            Apply(inline, important: true, InlineLevel, isAttribute: true);
+        if (!isInlineDone)
+            Apply(inline!, important: true, InlineLevel, isAttribute: true);
         for (int i = 0; i < end; i++)
             Apply(matched[i].Block, important: true, UserAgentLevel);
         RevertCustom();
@@ -140,7 +182,7 @@ internal sealed class CascadedValues(
         return slot.IsAuthor && slot.Value is not CssKeyword { Name: "revert" };
     }
 
-    private static int LevelOf(CascadeRule rule) => FirstLayerLevel + rule.Layer.Rank;
+    private int LevelOf(int rule) => FirstLayerLevel + ContextOf(rule) * ContextLevels + matched[rule].Layer.Rank;
 
     // The cascade of the levels below one, normal and important declarations alike.
     private CascadedValues Below(int level)
@@ -150,7 +192,7 @@ internal sealed class CascadedValues(
         {
             if (_below.Count == MaxKeptLevels)
                 _below.Clear();
-            _below[level] = values = new CascadedValues(matched, hints, inline, meter) { _limit = level };
+            _below[level] = values = new CascadedValues(rules, hints, inline, meter) { _limit = level };
             foreach (CascadeRule rule in matched)
                 meter?.Step(1 + rule.Block.ValueCount);
             values.ApplyNormal();

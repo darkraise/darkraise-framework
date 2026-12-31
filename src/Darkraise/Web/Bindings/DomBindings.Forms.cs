@@ -32,7 +32,12 @@ internal sealed partial class DomBindings
     private JsObject ElementType(string name, params string[] tags)
     {
         var prototype = new JsObject(HtmlElementPrototype);
-        Interface(name, prototype, (JsObject)HtmlElementPrototype.Get("constructor").ObjectOrNull!, null);
+        Interface(
+            name,
+            prototype,
+            (JsObject)HtmlElementPrototype.Get("constructor").ObjectOrNull!,
+            (realm, _, newTarget) => Of(realm).NewElement(name, tags, newTarget)
+        );
         foreach (string tag in tags)
             _elementPrototypes[tag] = prototype;
         _tagsOf[prototype] = tags;
@@ -265,8 +270,8 @@ internal sealed partial class DomBindings
     {
         if (!IsListed(element) && element.LocalName is not ("img" or "option"))
             return null;
-        if (element.GetAttributeValue("form") is { } id && RootOf(element) is HtmlDocument { Inert: null } document)
-            return ById(document, id) is { LocalName: "form" } named ? named : null;
+        if (element.GetAttributeValue("form") is { } id && IsInPage(element))
+            return NamedBeside(element, id) is { LocalName: "form" } named ? named : null;
         for (HtmlElement? e = element.ParentElement; e is not null; e = e.ParentElement)
         {
             Heap.Step();
@@ -278,7 +283,8 @@ internal sealed partial class DomBindings
 
     // HTML's listed elements: those a form counts among its own.
     internal static bool IsListed(HtmlElement element) =>
-        element.LocalName is "button" or "fieldset" or "input" or "object" or "output" or "select" or "textarea";
+        element.LocalName is "button" or "fieldset" or "input" or "object" or "output" or "select" or "textarea"
+        || element.IsFormAssociated;
 
     // What every form control has.
     private void AddFormMember(JsObject p)

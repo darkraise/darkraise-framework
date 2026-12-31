@@ -12,7 +12,14 @@ internal abstract class SimpleSelector
 
     internal abstract bool Matches(HtmlElement element, SelectorContext context, HtmlElement? anchor);
 
+    // The same for the host of the shadow tree whose sheet this is in, which only :host tells of (CSS Scoping §3.1.1).
+    internal virtual bool MatchesHost(HtmlElement host, SelectorContext context, HtmlElement? anchor) => false;
+
     internal abstract void Write(StringBuilder builder);
+
+    // The element that an element takes its language and direction from: the host for one at the top of a shadow tree.
+    protected static HtmlElement? Around(HtmlElement element) =>
+        element.ParentElement ?? (element.ParentNode as HtmlShadowRoot)?.Host;
 
     // Ids and classes are compared without case in quirks mode.
     internal static StringComparison NameComparison(HtmlElement element) =>
@@ -332,7 +339,7 @@ internal sealed class PseudoClassSelector(PseudoClass kind, string name) : Simpl
         {
             PseudoClass.Hover => IsInclusiveAncestor(element, context.Hovered) || IsAmong(element, context.HoveredControls),
             PseudoClass.Active => IsInclusiveAncestor(element, context.Active) || IsAmong(element, context.ActiveControls),
-            PseudoClass.Focus => element == context.Focused,
+            PseudoClass.Focus => element == context.Focused || TakesFocusFor(element, context.Focused),
             PseudoClass.FocusVisible => context.FocusVisible && element == context.Focused,
             PseudoClass.FocusWithin => IsInclusiveAncestor(element, context.Focused),
             PseudoClass.Checked => FormStates.IsChecked(element, context),
@@ -360,7 +367,7 @@ internal sealed class PseudoClassSelector(PseudoClass kind, string name) : Simpl
             PseudoClass.Root => element.ParentNode is HtmlDocument,
             PseudoClass.Scope => IsScope(element, context),
             PseudoClass.Empty => IsEmpty(element, context.Meter),
-            PseudoClass.Defined => !element.LocalName.Contains('-'),
+            PseudoClass.Defined => element.IsDefined,
             PseudoClass.FirstChild => context.PreviousOf(element) is null,
             PseudoClass.LastChild => context.NextOf(element) is null,
             PseudoClass.OnlyChild => context.PreviousOf(element) is null && context.NextOf(element) is null,
@@ -378,8 +385,19 @@ internal sealed class PseudoClassSelector(PseudoClass kind, string name) : Simpl
 
     private static bool IsInclusiveAncestor(HtmlElement element, HtmlElement? descendant)
     {
-        for (HtmlNode? node = descendant; node is not null; node = node.ParentNode)
-            if (node == element)
+        for (HtmlElement? at = descendant; at is not null; at = FlatTree.Parent(at))
+            if (at == element)
+                return true;
+        return false;
+    }
+
+    // The focus is in the shadow tree of a host that takes it for the tree.
+    private static bool TakesFocusFor(HtmlElement element, HtmlElement? focused)
+    {
+        if (element.ShadowRoot is not { DelegatesFocus: true } root)
+            return false;
+        for (HtmlNode? node = focused; node is not null; node = FlatTree.ComposedParent(node))
+            if (node == root)
                 return true;
         return false;
     }
@@ -408,41 +426,12 @@ internal sealed class PseudoClassSelector(PseudoClass kind, string name) : Simpl
     }
 }
 
-/// <summary>
-/// <c>:host</c>, <c>:host()</c> and <c>:host-context()</c>: the element whose shadow tree holds the sheet. A document's own
-/// sheet has none, so there they match nothing.
-/// </summary>
-internal sealed class HostSelector(ComplexSelector[]? argument, bool isContext) : SimpleSelector
-{
-    internal static readonly HostSelector Bare = new(null, isContext: false);
-
-    // What the host matches, or for :host-context() the host or an element around it.
-    internal ComplexSelector[]? Argument { get; } = argument;
-
-    internal bool IsContext { get; } = isContext;
-
-    internal override CssSpecificity Specificity => CssSpecificity.Class + CssSpecificity.Max(Argument ?? []);
-
-    internal override int Size => 1 + (Argument?.Sum(s => s.Size) ?? 0);
-
-    internal override bool Matches(HtmlElement element, SelectorContext context, HtmlElement? anchor) => false;
-
-    internal override void Write(StringBuilder builder)
-    {
-        builder.Append(IsContext ? ":host-context" : ":host");
-        if (Argument is null)
-            return;
-        CssSerializer.WriteList(builder.Append('('), Argument);
-        builder.Append(')');
-    }
-}
-
 /// <summary><c>:lang()</c>: the nearest <c>lang</c> attribute names the language or a kind of it.</summary>
 internal sealed class LanguageSelector(string language) : SimpleSelector
 {
     internal override bool Matches(HtmlElement element, SelectorContext context, HtmlElement? anchor)
     {
-        for (HtmlElement? e = element; e is not null; e = e.ParentElement)
+        for (HtmlElement? e = element; e is not null; e = Around(e))
         {
             context.Meter?.Step(1);
             if (e.GetAttributeValue("lang") is { } named)
@@ -465,7 +454,7 @@ internal sealed class DirectionSelector(string direction) : SimpleSelector
     internal override bool Matches(HtmlElement element, SelectorContext context, HtmlElement? anchor)
     {
         string found = "ltr";
-        for (HtmlElement? e = element; e is not null; e = e.ParentElement)
+        for (HtmlElement? e = element; e is not null; e = Around(e))
         {
             context.Meter?.Step(1);
             if (e.GetAttributeValue("dir")?.ToLowerInvariant() is ("ltr" or "rtl" or "auto") and var named)
@@ -583,6 +572,9 @@ internal sealed class LogicalSelector(LogicalKind kind, ComplexSelector[] select
             _ => SelectorMatcher.MatchesAny(Selectors, element, context, anchor),
         };
 
+    internal override bool MatchesHost(HtmlElement host, SelectorContext context, HtmlElement? anchor) =>
+        Kind != LogicalKind.Not && Matches(host, context, anchor);
+
     internal override void Write(StringBuilder builder)
     {
         builder.Append(
@@ -619,6 +611,9 @@ internal sealed class NestingSelector(ComplexSelector[]? parent) : SimpleSelecto
             ? PseudoClassSelector.IsScope(element, context)
             : SelectorMatcher.MatchesAny(parent, element, context, anchor);
 
+    internal override bool MatchesHost(HtmlElement host, SelectorContext context, HtmlElement? anchor) =>
+        parent is not null && SelectorMatcher.MatchesAny(parent, host, context, anchor);
+
     internal override void Write(StringBuilder builder) => builder.Append('&');
 }
 
@@ -632,6 +627,8 @@ internal sealed class AnchorSelector : SimpleSelector
     internal override int Size => 0;
 
     internal override bool Matches(HtmlElement element, SelectorContext context, HtmlElement? anchor) => element == anchor;
+
+    internal override bool MatchesHost(HtmlElement host, SelectorContext context, HtmlElement? anchor) => host == anchor;
 
     internal override void Write(StringBuilder builder) { }
 }

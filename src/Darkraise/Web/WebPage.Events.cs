@@ -273,7 +273,7 @@ public sealed partial class WebPage
     {
         List<HtmlElement>? controls = null;
         int labels = 0;
-        for (HtmlElement? e = element; e is not null && labels < MaxLabels; e = e.ParentElement)
+        for (HtmlElement? e = element; e is not null && labels < MaxLabels; e = FlatTree.Parent(e))
         {
             if (e.LocalName != "label")
                 continue;
@@ -288,10 +288,10 @@ public sealed partial class WebPage
     private static List<HtmlElement> Outside(HtmlElement element, HtmlElement? other)
     {
         var holders = new HashSet<HtmlElement>(ReferenceEqualityComparer.Instance);
-        for (HtmlElement? e = other; e is not null; e = e.ParentElement)
+        for (HtmlElement? e = other; e is not null; e = FlatTree.Parent(e))
             holders.Add(e);
         var outside = new List<HtmlElement>();
-        for (HtmlElement? e = element; e is not null && !holders.Contains(e); e = e.ParentElement)
+        for (HtmlElement? e = element; e is not null && !holders.Contains(e); e = FlatTree.Parent(e))
             outside.Add(e);
         return outside;
     }
@@ -388,8 +388,10 @@ public sealed partial class WebPage
     // user acts on in the label itself.
     private ClickActivation? BeforeClick(HtmlElement target, bool viaLabel)
     {
-        for (HtmlElement? e = target; e is not null; e = e.ParentElement)
+        for (HtmlNode? at = target; at is not null; at = FlatTree.EventParent(at))
         {
+            if (at is not HtmlElement e)
+                continue;
             viaLabel |=
                 e.LocalName is "details" or "iframe" or "embed" or "object"
                 || e.LocalName is "video" or "audio" && e.HasAttribute("controls");
@@ -449,7 +451,7 @@ public sealed partial class WebPage
     // only the controls are.
     private static bool InDisabledControl(HtmlElement? element)
     {
-        for (HtmlElement? e = element; e is not null; e = e.ParentElement)
+        for (HtmlElement? e = element; e is not null; e = FlatTree.Parent(e))
             if (e.LocalName != "fieldset" && IsDisabledControl(e))
                 return true;
         return false;
@@ -541,8 +543,13 @@ public sealed partial class WebPage
                 page.Styles.CheckedStateChanged(control);
                 FieldSetByScript(field, compares: false);
             }
-            else if (control.LocalName == "output" && page.Scripting is { Dom: { } dom })
-                dom.ResetOutput(control);
+            else if (page.Scripting is { Dom: { } dom })
+            {
+                if (control.LocalName == "output")
+                    dom.ResetOutput(control);
+                else if (control.IsFormAssociated)
+                    dom.ResetControl(control);
+            }
         CompareStates(page, controls);
     }
 

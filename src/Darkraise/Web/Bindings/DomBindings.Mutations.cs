@@ -365,6 +365,7 @@ internal sealed partial class DomBindings
                 Failed(Engine.ErrorOf(e));
             }
         }
+        TellSlots();
     }
 
     private void TraceMutations(HeapTracer tracer)

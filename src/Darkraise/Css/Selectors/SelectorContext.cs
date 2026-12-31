@@ -15,6 +15,9 @@ internal sealed class SelectorContext
     // The element :scope and a nesting selector outside a nested rule represent; null is the document's root element.
     internal HtmlElement? Scope { get; init; }
 
+    // The host of the shadow tree whose sheet is matched; null for a sheet of the document, and for a query.
+    internal HtmlElement? ShadowHost { get; set; }
+
     // :hover and :active match this element and its ancestors, and the controls of the labels among them alone (HTML §4.16.3).
     internal HtmlElement? Hovered { get; set; }
 
@@ -58,6 +61,7 @@ internal sealed class SelectorContext
         new()
         {
             Scope = scope,
+            ShadowHost = ShadowHost,
             Hovered = Hovered,
             Active = Active,
             HoveredControls = HoveredControls,
@@ -101,9 +105,9 @@ internal sealed class SelectorContext
         return null;
     }
 
-    internal IEnumerable<HtmlElement> ChildrenOf(HtmlElement element)
+    internal IEnumerable<HtmlElement> ChildrenOf(HtmlNode parent)
     {
-        for (HtmlNode? node = element.FirstChild; node is not null; node = node.NextSibling)
+        for (HtmlNode? node = TreeIn(parent).FirstChild; node is not null; node = node.NextSibling)
         {
             Meter?.Step(1);
             if (node is HtmlElement child)
@@ -111,10 +115,27 @@ internal sealed class SelectorContext
         }
     }
 
-    internal IEnumerable<HtmlElement> DescendantsOf(HtmlElement element) =>
-        Meter is null ? element.DescendantElements() : Counted(element, Meter);
+    // The host of the tree is around all of it, for the selectors of its sheets, and nothing is around the host.
+    internal HtmlElement? ParentOf(HtmlElement element) =>
+        element.ParentNode switch
+        {
+            _ when element == ShadowHost => null,
+            HtmlElement parent => parent,
+            HtmlShadowRoot root when root.Host == ShadowHost => ShadowHost,
+            _ => null,
+        };
 
-    private static IEnumerable<HtmlElement> Counted(HtmlElement root, ISelectorMeter meter)
+    internal IEnumerable<HtmlElement> DescendantsOf(HtmlNode around)
+    {
+        HtmlNode root = TreeIn(around);
+        return Meter is null ? root.DescendantElements() : Counted(root, Meter);
+    }
+
+    // What the sheets of a tree see in its host is the tree.
+    private HtmlNode TreeIn(HtmlNode node) =>
+        node is HtmlElement { ShadowRoot: { } shadow } element && element == ShadowHost ? shadow : node;
+
+    private static IEnumerable<HtmlElement> Counted(HtmlNode root, ISelectorMeter meter)
     {
         foreach (HtmlNode node in root.Descendants())
         {

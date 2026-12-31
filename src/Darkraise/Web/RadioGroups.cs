@@ -40,11 +40,14 @@ internal sealed class RadioGroups
     // The radio buttons of an element's group, itself included: one list for all of them. Empty for any other element.
     internal IReadOnlyList<HtmlElement> Of(HtmlElement element) => _groups.GetValueOrDefault(element) ?? None;
 
-    // The elements by their ids, for controls some of which name their form: a form attribute names one of the document only
-    // (HTML §4.10.17.3). Null where none does.
+    // The elements by their ids, for controls some of which name their form: a form attribute names one of the same tree in
+    // the page only (HTML §4.10.17.3). Null where none does.
     internal static Dictionary<string, HtmlElement>? NamedBy(HtmlNode root, List<HtmlElement> controls)
     {
-        if (root is not HtmlDocument || !controls.Exists(control => control.HasAttribute("form")))
+        if (
+            root is not HtmlDocument && !(root is HtmlShadowRoot && DomBindings.IsInPage(root))
+            || !controls.Exists(control => control.HasAttribute("form"))
+        )
             return null;
         var named = new Dictionary<string, HtmlElement>(StringComparer.Ordinal);
         foreach (HtmlElement element in DomBindings.Elements(root))

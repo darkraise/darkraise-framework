@@ -143,6 +143,16 @@ internal sealed partial class DomBindings
             ? dom.ById(id)
             : Elements(document).FirstOrDefault(element => element.GetAttributeValue("id") == id);
 
+    // The element that another one of the page names by its id: one of the same tree.
+    internal static HtmlElement? NamedBeside(HtmlElement element, string id) =>
+        RootOf(element) switch
+        {
+            HtmlDocument { Inert: null } document => ById(document, id),
+            HtmlShadowRoot tree when id.Length > 0 && IsInPage(tree) => Elements(tree)
+                .FirstOrDefault(other => other.GetAttributeValue("id") == id),
+            _ => null,
+        };
+
     private HtmlElement? ById(string id)
     {
         if (id.Length == 0 || !Ids.TryGetValue(id, out IdEntry entry))
@@ -204,7 +214,7 @@ internal sealed partial class DomBindings
         found = null;
         if (
             selector.Selectors is not [{ SelectsElements: true, Compounds: [[IdSelector { Id: var id }]] }]
-            || !IsInPage(root)
+            || !IsInDocument(root)
             || root.OwnerDocument is { IsQuirksMode: true }
             || root is HtmlDocument { IsQuirksMode: true }
         )
@@ -231,15 +241,14 @@ internal sealed partial class DomBindings
     internal static HtmlElement? ControlOf(HtmlElement label)
     {
         if (label.GetAttributeValue("for") is { } id)
-            return RootOf(label) is HtmlDocument { Inert: null } document && ById(document, id) is { } named && IsLabelable(named)
-                ? named
-                : null;
+            return NamedBeside(label, id) is { } named && IsLabelable(named) ? named : null;
         return Elements(label).FirstOrDefault(IsLabelable);
     }
 
     internal static bool IsLabelable(HtmlElement element) =>
         element.LocalName is "button" or "meter" or "output" or "progress" or "select" or "textarea"
-        || element.LocalName == "input" && InputType(element) != "hidden";
+        || element.LocalName == "input" && InputType(element) != "hidden"
+        || element.IsFormAssociated;
 
     // A control's labels in document order. The attached ones are found for all controls at once.
     private List<HtmlNode> LabelsOf(HtmlElement control)

@@ -33,9 +33,9 @@ public sealed partial class StyleEngine
     // Whether the style of an element, or that of a pseudo-element of it, does.
     internal bool FollowsContainer(HtmlElement element, bool isPseudo)
     {
-        if (_containers.Count == 0 || _rules is not { } rules || rules.ContainerConditions.Count == 0 && !_unitUse.IsUsed)
+        if (_containers.Count == 0 || _rules is null || !_unitUse.IsUsed && !ConditionsOfAll().Any())
             return false;
-        for (HtmlElement? e = isPseudo ? element : element.ParentElement; e is not null; e = e.ParentElement)
+        for (HtmlElement? e = isPseudo ? element : Around(element); e is not null; e = Around(e))
             if (_containers.ContainsKey(e))
                 return true;
         return false;
@@ -50,7 +50,7 @@ public sealed partial class StyleEngine
         if (ReferenceEquals(_nearest.Element, element))
             return _nearest.State;
         ContainerState? found = null;
-        for (HtmlElement? e = element; e is not null; e = e.ParentElement)
+        for (HtmlElement? e = element; e is not null; e = Around(e))
         {
             Context.Meter?.Step(1);
             if (_containers.TryGetValue(e, out found))
@@ -76,7 +76,7 @@ public sealed partial class StyleEngine
             return !isKnown;
         }
         _nearest = default;
-        ContainerState? outer = ContainerAt(element.ParentElement);
+        ContainerState? outer = ContainerAt(Around(element));
         _nearest = default;
         if (known?.Take(style, outer) == true)
             return true;
@@ -105,7 +105,7 @@ public sealed partial class StyleEngine
             if (size == container.Size)
                 continue;
             bool answers = _unitUse.IsUsed;
-            foreach (ContainerCondition condition in _rules!.ContainerConditions)
+            foreach (ContainerCondition condition in ConditionsOfAll())
             {
                 if (answers)
                     break;
@@ -122,6 +122,11 @@ public sealed partial class StyleEngine
         }
         return differ;
     }
+
+    private IEnumerable<ContainerCondition> ConditionsOfAll() =>
+        _treeRules.Count == 0
+            ? _rules!.ContainerConditions
+            : _rules!.ContainerConditions.Concat(_treeRules.SelectMany(rules => rules.ContainerConditions));
 
     // The styles are those the layout was made with: what they change from now on is a change to the reader.
     internal void Settled() => _shown.Clear();

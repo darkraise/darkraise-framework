@@ -445,14 +445,15 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // An inline box takes no transform.
     internal bool IsTransformed => Kind is BoxKind.Block or BoxKind.Atomic && !IsAnonymous && Style.HasTransform();
 
-    // A transformed or filtered box, one that says it will be, and one of contained layout or paint are the containing block of
-    // their absolute and fixed descendants (CSS Transforms 1 §3, Filter Effects 1 §5); the root's filter leaves them to the
-    // viewport.
+    // A transformed or filtered box, one with a perspective or that says it will have one of them, and one of contained layout or
+    // paint are the containing block of their absolute and fixed descendants (CSS Transforms 1 §3, Filter Effects 1 §5); the
+    // root's filter leaves them to the viewport.
     internal bool HoldsFixed =>
         IsTransformed
         || !IsAnonymous
             && (
-                Element?.LocalName != "html" && (Style.HasFilter() || Containment.MayTransform(Style))
+                Kind is BoxKind.Block or BoxKind.Atomic && Style.HasPerspective()
+                || Element?.LocalName != "html" && (Style.HasFilter() || Containment.MayTransform(Style))
                 || this.ContainsLayoutOrPaint()
             );
 

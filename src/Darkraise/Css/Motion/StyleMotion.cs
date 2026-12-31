@@ -18,7 +18,7 @@ internal readonly record struct MotionEvent(
 
 /// <summary>What the style of an element or pseudo-element was cascaded from.</summary>
 internal readonly record struct CascadeInput(
-    CascadeRule[] Matched,
+    MatchedRules Matched,
     DeclarationBlock? Hints,
     DeclarationBlock? Inline,
     ComputedStyle? Parent

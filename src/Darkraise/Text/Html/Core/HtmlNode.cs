@@ -189,6 +189,7 @@ public abstract class HtmlNode
 
         newChild._parentNode = this;
         _childCount++;
+        ChildMoved(newChild);
         Observer?.ChildInserted(this, newChild);
         return newChild;
     }
@@ -241,6 +242,7 @@ public abstract class HtmlNode
 
         newChild._parentNode = this;
         _childCount++;
+        ChildMoved(newChild);
         Observer?.ChildInserted(this, newChild);
         return newChild;
     }
@@ -286,6 +288,7 @@ public abstract class HtmlNode
         child._previousSibling = null;
         child._nextSibling = null;
         _childCount--;
+        ChildMoved(child);
         Observer?.ChildRemoved(this, child, prev);
         return child;
     }
@@ -460,6 +463,15 @@ public abstract class HtmlNode
                 stack.Push((content, contentsDocument));
             }
 
+            if (current is HtmlElement { ShadowRoot: { } shadow })
+            {
+                stack.Push((shadow, owner));
+                if (owner is not null)
+                {
+                    owner.HasShadowTrees = true;
+                }
+            }
+
             var child = current._firstChild;
             while (child is not null)
             {
@@ -467,6 +479,35 @@ public abstract class HtmlNode
                 child = child._nextSibling;
             }
         }
+    }
+
+    // Which nodes the slots of a shadow tree show changes with the children of its host, and with the slots in it.
+    private void ChildMoved(HtmlNode child)
+    {
+        if (_ownerDocument is not { HasShadowTrees: true })
+            return;
+        (this as HtmlElement)?.ShadowRoot?.ForgetAssigned();
+        if (child is not HtmlElement element)
+            return;
+        if (
+            HtmlShadowRoot.IsSlot(element)
+            || element._firstChild is not null && element.DescendantElements().Any(HtmlShadowRoot.IsSlot)
+        )
+            ForgetSlotsOfTree();
+    }
+
+    internal bool LocalNameIs(string name) => this is HtmlElement element && element.LocalName == name;
+
+    // Lets go of the slots known of the shadow tree this is in, if it is in one.
+    private protected void ForgetSlotsOfTree()
+    {
+        var root = this;
+        while (root._parentNode is { } parent)
+        {
+            root = parent;
+        }
+
+        (root as HtmlShadowRoot)?.ForgetSlots();
     }
 
     private void MoveChildrenOf(HtmlDocumentFragment fragment, HtmlNode? before)

@@ -49,6 +49,12 @@ public sealed class HtmlParserOptions
     internal bool RunsScripts { get; init; }
 
     /// <summary>
+    /// Gets a value indicating whether a <c>template</c> with a <c>shadowrootmode</c> attribute gives the element it is in a shadow
+    /// tree (WHATWG HTML §13.2.6.4.4): in a page, and not in markup that a script gave to <c>innerHTML</c>.
+    /// </summary>
+    internal bool AllowsShadowTrees { get; init; }
+
+    /// <summary>
     /// Gets the <see cref="StringComparison"/> used when comparing tag names.
     /// Defaults to <see cref="StringComparison.OrdinalIgnoreCase"/> to match HTML5 case-insensitivity rules.
     /// </summary>

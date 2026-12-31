@@ -326,7 +326,7 @@ internal sealed partial class DomBindings
                     return name switch
                     {
                         "queryCommandSupported" => true,
-                        "queryCommandEnabled" => page.HasActivation && page.SelectedText.Length > 0,
+                        "queryCommandEnabled" => page.HasActivation && page.SelectedText().Length > 0,
                         _ => false,
                     };
                 }

@@ -63,7 +63,7 @@ internal sealed partial class DomBindings
             static (realm, self, _) =>
             {
                 SelectionThis(self);
-                string text = Of(realm).Page.SelectedText;
+                string text = Of(realm).Page.SelectedText(forScript: true);
                 Heap.Allocate(Heap.StringBytes(text.Length));
                 realm.Interpreter.RequestCheck();
                 return text;
@@ -344,7 +344,20 @@ internal sealed partial class DomBindings
     private static (TextAnchor Anchor, TextAnchor Focus)? EndsThis(Realm realm, JsValue self)
     {
         SelectionThis(self);
-        return Of(realm).Page.Selection;
+        return Of(realm).Page.Selection is { } at ? (Shown(at.Anchor), Shown(at.Focus)) : null;
+
+        // An end in a shadow tree is told as the place of its host.
+        static TextAnchor Shown(TextAnchor end)
+        {
+            if (end.Node.OwnerDocument is { HasShadowTrees: true })
+                while (RootOf(end.Node) is HtmlShadowRoot tree)
+                {
+                    if (tree.Host.ParentNode is null)
+                        return new TextAnchor(tree.Host, -1);
+                    end = TextAnchor.Before(tree.Host);
+                }
+            return end;
+        }
     }
 
     private static DomRange RangeThis(JsValue self) =>

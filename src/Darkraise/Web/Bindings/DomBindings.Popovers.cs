@@ -192,7 +192,7 @@ internal sealed partial class DomBindings
         HtmlElement? given = attribute == "commandfor" ? wrapper?.CommandTarget : wrapper?.PopoverTarget;
         if (given is not null)
             return ReferenceEquals(RootOf(given), RootOf(element)) ? given : null;
-        return id.Length > 0 && RootOf(element) is HtmlDocument { Inert: null } document ? ById(document, id) : null;
+        return id.Length > 0 ? NamedBeside(element, id) : null;
     }
 
     // What a script gave holds until the attribute is written.

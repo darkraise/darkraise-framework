@@ -575,19 +575,36 @@ Members for fields and lists:
 - A live list is collected again only after a change it can see (`DomBindings.Lookup.cs`: nodes, elements, names, the
   classes asked for), so a loop that writes styles or text to its elements costs a step each; ids have an index.
 
+Custom elements, shadow trees and sheets:
+
+- `customElements` defines elements of their own name and, with `is`, built-in ones (`DomBindings.CustomElements.cs`). What
+  happens to such an element waits in a queue, which the call that caused it empties before it returns, else a microtask.
+  A constructor that throws leaves an undefined element. `attachInternals` gives the shadow root, states and the form's
+  part: value, validity, labels; `formDisabledCallback` also tells of a fieldset around it. A definition takes over its own
+  elements alone, for others may wait in the queue of the call around it.
+- `attachShadow` and, in a document's own markup or `setHTMLUnsafe`, `<template shadowrootmode>` give an element a shadow
+  tree (`HtmlShadowRoot`), whose slots show the host's children (`DomBindings.Shadow.cs`). `FlatTree` is the tree as it is
+  styled, laid out, hit, focused and selected; `IsInPage` counts shadow trees, `IsInDocument` does not. `slotchange` is told of the
+  slots that show others than before, a second slot of a name among them when the first goes. An event goes
+  through slots and hosts, and each listener sees the target its own tree knows. Nothing tells a closed tree: not
+  `shadowRoot`, `composedPath`, `elementFromPoint`, `activeElement`, `getHTML`, nor the text and the ends of the selection.
+- `sheet`, `document.styleSheets`, the `CSSStyleSheet` constructor and `adoptedStyleSheets` give the cascade's own rules
+  (`DomBindings.Sheets.cs`). A rule is never changed: another one takes its place, up to the sheet. `insertRule` behind the
+  last rule adds that one to the cascade; every other change reads the rules of its tree again. A sheet of another
+  origin that was not asked for with CORS keeps its rules to itself (`SecurityError`). An imported sheet has no object.
+
 Left out, so undefined for a script, which can only test for them (a call or `new` throws):
 
-- of the window: `customElements`, `CSSStyleSheet`, `Path2D`, `DOMMatrix`, `AudioContext`,
+- of the window: `Path2D`, `DOMMatrix`, `AudioContext`,
   `speechSynthesis`, `indexedDB`, `SharedWorker`, `navigator.serviceWorker` (as in a browser that keeps no storage),
   `visualViewport`, `close`, and without a network `WebSocket`, `EventSource`, `Worker`, `fetch`,
   `Request`, `Response`, `Headers`, `XMLHttpRequest` and `navigator.sendBeacon`;
-- of the document: `styleSheets`, `caretPositionFromPoint`, `startViewTransition`, `designMode`;
-- of elements: `attachShadow`, `animate`,
-  `getAnimations`, `requestFullscreen`, `outerText`, `setRangeText`, `valueAsDate`, `srcset` and `sizes` without a network,
-  `sheet` of a `style`;
+- of the document: `caretPositionFromPoint`, `startViewTransition`, `designMode`;
+- of elements: `animate`,
+  `getAnimations`, `requestFullscreen`, `outerText`, `setRangeText`, `valueAsDate`, `srcset` and `sizes` without a network;
 - of the selection: `modify`, `containsNode` and `deleteFromDocument`;
 - of an SVG element the objects of its geometry (`createSVGPoint`, `getTotalLength`, `width.baseVal`); its `className` is a text.
-  `HTMLUnknownElement` is left out, and `ShadowRoot` is there only to be asked for with `instanceof`.
+  `HTMLUnknownElement` is left out.
 
 There, and saying no, so that a script goes on as it does where they fail:
 

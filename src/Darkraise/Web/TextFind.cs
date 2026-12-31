@@ -189,7 +189,7 @@ internal sealed class TextFind(string text, bool matchCase)
     }
 
     // The element a match stands in, and its box in the viewport.
-    internal HtmlElement? HolderOf(int index) => _matches[index].Node.ParentNode as HtmlElement;
+    internal HtmlElement? HolderOf(int index) => FlatTree.Parent(_matches[index].Node);
 
     internal LayoutRect? BoxOf(int index)
     {

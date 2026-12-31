@@ -9,24 +9,25 @@ internal sealed partial class DomBindings
 {
     private JsObject _validityPrototype = null!;
 
+    private static readonly (string Name, FieldFaults Fault)[] ValidityMembers =
+    [
+        ("valueMissing", FieldFaults.ValueMissing),
+        ("typeMismatch", FieldFaults.TypeMismatch),
+        ("patternMismatch", FieldFaults.PatternMismatch),
+        ("tooLong", FieldFaults.TooLong),
+        ("tooShort", FieldFaults.TooShort),
+        ("rangeUnderflow", FieldFaults.RangeUnderflow),
+        ("rangeOverflow", FieldFaults.RangeOverflow),
+        ("stepMismatch", FieldFaults.StepMismatch),
+        ("badInput", FieldFaults.BadInput),
+        ("customError", FieldFaults.CustomError),
+    ];
+
     private void AddValidityState()
     {
         JsObject p = _validityPrototype = new JsObject(Realm.ObjectPrototype);
         Interface("ValidityState", p, null, null);
-        (string Name, FieldFaults Fault)[] members =
-        [
-            ("valueMissing", FieldFaults.ValueMissing),
-            ("typeMismatch", FieldFaults.TypeMismatch),
-            ("patternMismatch", FieldFaults.PatternMismatch),
-            ("tooLong", FieldFaults.TooLong),
-            ("tooShort", FieldFaults.TooShort),
-            ("rangeUnderflow", FieldFaults.RangeUnderflow),
-            ("rangeOverflow", FieldFaults.RangeOverflow),
-            ("stepMismatch", FieldFaults.StepMismatch),
-            ("badInput", FieldFaults.BadInput),
-            ("customError", FieldFaults.CustomError),
-        ];
-        foreach ((string name, FieldFaults fault) in members)
+        foreach ((string name, FieldFaults fault) in ValidityMembers)
             Getter(p, name, (realm, self, _) => (Of(realm).Page.FaultsOf(ValidityThis(self)) & fault) != 0);
         Getter(p, "valid", static (realm, self, _) => Of(realm).Page.FaultsOf(ValidityThis(self)) == FieldFaults.None);
     }

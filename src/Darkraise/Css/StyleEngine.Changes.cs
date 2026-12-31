@@ -17,16 +17,19 @@ public sealed partial class StyleEngine
     // Elements to style again with all that is inside them, whatever they inherit.
     private readonly HashSet<HtmlElement> _forced = new(ReferenceEqualityComparer.Instance);
 
-    // Elements inside which those that match one of the compounds are to be styled again.
-    private readonly Dictionary<HtmlElement, HashSet<SimpleSelector[]>> _searched = new(ReferenceEqualityComparer.Instance);
+    // Elements and shadow roots inside which those that match one of the compounds are to be styled again.
+    private readonly Dictionary<HtmlNode, HashSet<SimpleSelector[]>> _searched = new(ReferenceEqualityComparer.Instance);
 
-    // Elements some child of which came or went.
-    private readonly HashSet<HtmlElement> _regrouped = new(ReferenceEqualityComparer.Instance);
+    // Those some child of which came or went.
+    private readonly HashSet<HtmlNode> _regrouped = new(ReferenceEqualityComparer.Instance);
 
-    // For each :has() a change may have turned, the elements at which it was; null for anywhere.
-    private readonly Dictionary<HasList, HashSet<HtmlElement>?> _asked = new(ReferenceEqualityComparer.Instance);
+    // Shadow trees whose slots may show others than they did.
+    private readonly HashSet<HtmlShadowRoot> _reslotted = new(ReferenceEqualityComparer.Instance);
 
-    private readonly HashSet<HtmlElement> _askedAt = new(ReferenceEqualityComparer.Instance);
+    // For each :has() a change may have turned, the elements and shadow roots at which it was; null for anywhere.
+    private readonly Dictionary<HasList, HashSet<HtmlNode>?> _asked = new(ReferenceEqualityComparer.Instance);
+
+    private readonly HashSet<HtmlNode> _askedAt = new(ReferenceEqualityComparer.Instance);
 
     private readonly HasAnswers _hasAnswers = new();
     private readonly List<ReachSet> _reached = [];
@@ -45,6 +48,7 @@ public sealed partial class StyleEngine
         _forced.Clear();
         _searched.Clear();
         _regrouped.Clear();
+        _reslotted.Clear();
         _asked.Clear();
         _askedAt.Clear();
     }
@@ -54,22 +58,28 @@ public sealed partial class StyleEngine
     {
         if (IsAllDirty)
             return;
-        SelectorFeatures features = _rules!.Features;
-        _forced.Add(features.UsesSiblings && element.ParentElement is { } parent ? parent : element);
-        foreach (HasList list in features.HasOfStates)
-            Ask(list, element);
+        bool usesSiblings = false;
+        foreach (SelectorFeatures features in FeaturesFor(element))
+        {
+            usesSiblings |= features.UsesSiblings;
+            foreach (HasList list in features.HasOfStates)
+                Ask(list, element);
+        }
+        Force(usesSiblings ? GroupOf(element) : element);
     }
 
     private void MarkIfRead(HtmlElement element, PointerStates state)
     {
         if (IsAllDirty)
             return;
-        SelectorFeatures features = _rules!.Features;
-        if (features.ReadsAnywhere(state))
-        {
-            MarkDirty(element);
-            return;
-        }
+        ReaderSets sets = FeaturesFor(element);
+        foreach (SelectorFeatures features in sets)
+            if (features.ReadsAnywhere(state))
+            {
+                MarkDirty(element);
+                return;
+            }
+        foreach (SelectorFeatures features in sets)
         foreach ((Reach reach, HasList? list) in features.OfState(element, state, Context))
             if (list is null)
                 Mark(element, reach);
@@ -77,20 +87,30 @@ public sealed partial class StyleEngine
                 Ask(list, element);
     }
 
-    private void Mark(HtmlElement element, ReachSet reach)
+    // Where the siblings of an element are, itself among them.
+    private static HtmlNode GroupOf(HtmlNode node) => node.ParentNode is HtmlElement or HtmlShadowRoot ? node.ParentNode : node;
+
+    // What is in a shadow tree is styled again from its host.
+    private static HtmlElement Styled(HtmlNode node) => node as HtmlElement ?? ((HtmlShadowRoot)node).Host;
+
+    private void Force(HtmlNode node) => _forced.Add(Styled(node));
+
+    // The node is an element, or the shadow root of a host as the sheets of its tree see it.
+    private void Mark(HtmlNode node, ReachSet reach)
     {
         if (reach.Self)
-            _dirty.Add(element);
+            _dirty.Add(Styled(node));
         if (reach.AllBelow)
-            _forced.Add(element);
+            Force(node);
         else if (reach.Below.Count > 0)
-            Search(element, reach.Below);
+            Search(node, reach.Below);
         if (reach.AllAround)
-            _forced.Add(element.ParentElement ?? element);
+            Force(GroupOf(node));
         else if (reach.Around.Count > 0)
-            Search(element.ParentElement ?? element, reach.Around);
-        foreach (HasList list in reach.Has)
-            Ask(list, element);
+            Search(GroupOf(node), reach.Around);
+        if (node is HtmlElement element)
+            foreach (HasList list in reach.Has)
+                Ask(list, element);
     }
 
     private void Mark(HtmlElement element, Reach reach)
@@ -100,14 +120,14 @@ public sealed partial class StyleEngine
             _dirty.Add(element);
             return;
         }
-        HtmlElement root = reach.Kind == ReachKind.Around && element.ParentElement is { } parent ? parent : element;
+        HtmlNode root = reach.Kind == ReachKind.Around ? GroupOf(element) : element;
         if (SelectorSubject.IsTelling(reach.Subject))
             Search(root, [reach.Subject]);
         else
-            _forced.Add(root);
+            Force(root);
     }
 
-    private void Search(HtmlElement root, IReadOnlyCollection<SimpleSelector[]> subjects)
+    private void Search(HtmlNode root, IReadOnlyCollection<SimpleSelector[]> subjects)
     {
         ref HashSet<SimpleSelector[]>? known = ref CollectionsMarshal.GetValueRefOrAddDefault(_searched, root, out _);
         known ??= new(ReferenceEqualityComparer.Instance);
@@ -115,12 +135,12 @@ public sealed partial class StyleEngine
         if (known.Count <= ReachSet.MaxSubjects)
             return;
         _searched.Remove(root);
-        _forced.Add(root);
+        Force(root);
     }
 
-    private void Ask(HasList list, HtmlElement at)
+    private void Ask(HasList list, HtmlNode at)
     {
-        ref HashSet<HtmlElement>? places = ref CollectionsMarshal.GetValueRefOrAddDefault(_asked, list, out bool isKnown);
+        ref HashSet<HtmlNode>? places = ref CollectionsMarshal.GetValueRefOrAddDefault(_asked, list, out bool isKnown);
         if (isKnown && places is null)
             return;
         if (list.ReachesOut || places?.Count >= MaxChangedPerList)
@@ -132,12 +152,13 @@ public sealed partial class StyleEngine
         _askedAt.Add(at);
     }
 
-    // A node came or went: a style of its own is made where it has none.
-    private void MarkRegrouped(HtmlElement parent, HtmlNode child, bool came)
+    // A node came or went: a style of its own is made where it has none. The parent is an element or a shadow root.
+    private void MarkRegrouped(HtmlNode parent, HtmlNode child, bool came)
     {
+        if (parent is HtmlElement { ShadowRoot: { } root })
+            MarkShown(root, child);
         if (IsAllDirty)
             return;
-        SelectorFeatures features = _rules!.Features;
         if (child is not HtmlElement element)
         {
             MarkText(parent);
@@ -146,39 +167,77 @@ public sealed partial class StyleEngine
         if (came)
             _dirty.Add(element);
         if (element.LocalName == "source")
-            MarkPicture(parent);
+            MarkPicture(parent as HtmlElement);
         // Every link has the colour the body names.
         if (element.LocalName == "body")
-            _forced.Add(parent);
-        if (!features.OfSiblings.IsEmpty)
+            Force(parent);
+        MarkEmpty(parent as HtmlElement);
+        ReaderSets sets = FeaturesFor(parent);
+        if (HasShadowTrees && !_nearOutside.OfSiblings.IsEmpty)
             _regrouped.Add(parent);
-        MarkEmpty(parent);
-        foreach (HasList list in features.HasOfSiblings)
-            Ask(list, parent);
-        if (features.HasSubjects.IsEmpty)
-            return;
+        foreach (SelectorFeatures features in sets)
+        {
+            if (!features.OfSiblings.IsEmpty)
+                _regrouped.Add(parent);
+            foreach (HasList list in features.HasOfSiblings)
+                Ask(list, parent);
+        }
         _lists.Clear();
-        AddLists(element);
-        foreach (HtmlElement inside in Context.DescendantsOf(element))
-            AddLists(inside);
+        foreach (SelectorFeatures features in sets)
+        {
+            if (features.HasSubjects.IsEmpty)
+                continue;
+            AddLists(features, element);
+            foreach (HtmlElement inside in Context.DescendantsOf(element))
+                AddLists(features, inside);
+        }
         foreach (HasList list in _lists)
             Ask(list, parent);
 
         // Those it may match, and those it was changed for before it went, which can match it no more.
-        void AddLists(HtmlElement one)
+        void AddLists(SelectorFeatures features, HtmlElement one)
         {
             features.HasSubjects.Collect(one, Context, _lists);
             if (!came && _askedAt.Remove(one))
-                foreach ((HasList list, HashSet<HtmlElement>? places) in _asked)
+                foreach ((HasList list, HashSet<HtmlNode>? places) in _asked)
                     if (places?.Remove(one) == true)
                         _lists.Add(list);
         }
     }
 
-    // An img in a picture has the sides that the source it shows names.
-    private void MarkPicture(HtmlElement picture)
+    // A child of a host came or went: with the first one, and after the last, its slot shows its own content no more or again.
+    private void MarkShown(HtmlShadowRoot root, HtmlNode child)
     {
-        if (SourceShown is null || picture.LocalName != "picture")
+        if (root.SlotFor(child) is not { } slot)
+            return;
+        Touch(slot);
+        if (!IsAllDirty && root.AssignedTo(slot).Count < 2)
+            _forced.Add(slot);
+    }
+
+    // The slots of a shadow tree may show others.
+    private void MarkReslotted(HtmlShadowRoot root)
+    {
+        Raise(StyleImpact.Layout);
+        Touch(root.Host);
+        _reslotted.Add(root);
+        if (!IsAllDirty)
+            _forced.Add(root.Host);
+    }
+
+    private void TouchSlots()
+    {
+        foreach (HtmlShadowRoot root in _reslotted)
+        foreach (HtmlElement element in Context.DescendantsOf(root))
+            if (HtmlShadowRoot.IsSlot(element))
+                Touch(element);
+        _reslotted.Clear();
+    }
+
+    // An img in a picture has the sides that the source it shows names.
+    private void MarkPicture(HtmlElement? picture)
+    {
+        if (SourceShown is null || picture?.LocalName != "picture")
             return;
         foreach (HtmlElement child in Context.ChildrenOf(picture))
             if (child.LocalName == "img")
@@ -186,32 +245,40 @@ public sealed partial class StyleEngine
     }
 
     // Text decides only whether an element is empty.
-    private void MarkText(HtmlElement parent)
+    private void MarkText(HtmlNode parent)
     {
         if (IsAllDirty)
             return;
-        MarkEmpty(parent);
-        foreach (HasList list in _rules!.Features.HasOfText)
+        MarkEmpty(parent as HtmlElement);
+        foreach (SelectorFeatures features in FeaturesFor(parent))
+        foreach (HasList list in features.HasOfText)
             Ask(list, parent);
     }
 
-    private void MarkEmpty(HtmlElement parent)
+    private void MarkEmpty(HtmlElement? parent)
     {
-        SubjectIndex<Reach> index = _rules!.Features.OfEmpty;
-        if (index.IsEmpty)
+        if (parent is null)
             return;
-        _reaches.Clear();
-        index.Collect(parent, Context, _reaches);
-        foreach (Reach reach in _reaches)
-            Mark(parent, reach);
+        foreach (SelectorFeatures features in FeaturesFor(parent))
+        {
+            if (features.OfEmpty.IsEmpty)
+                continue;
+            _reaches.Clear();
+            features.OfEmpty.Collect(parent, Context, _reaches);
+            foreach (Reach reach in _reaches)
+                Mark(parent, reach);
+        }
     }
 
     private void MarkAttribute(HtmlElement element, string name, string? before, string? after)
     {
         if (IsAllDirty)
             return;
-        SelectorFeatures features = _rules!.Features;
-        if (features.IsState(name) || StateAttributes.Contains(name))
+        ReaderSets sets = FeaturesFor(element);
+        bool isState = StateAttributes.Contains(name);
+        foreach (SelectorFeatures features in sets)
+            isState |= features.IsState(name);
+        if (isState)
             MarkDirty(element);
         else if (LegacyHints.InnerAttributes.Contains(name))
             _forced.Add(element);
@@ -219,6 +286,20 @@ public sealed partial class StyleEngine
             _dirty.Add(element);
         if (element is { LocalName: "source", ParentElement: { } picture })
             MarkPicture(picture);
+        if (HasShadowTrees)
+        {
+            // As what a sheet outside knows it, and what is in its tree.
+            if (name.Equals("part", StringComparison.OrdinalIgnoreCase))
+                _dirty.Add(element);
+            else if (name.Equals("exportparts", StringComparison.OrdinalIgnoreCase))
+                _forced.Add(element);
+        }
+        foreach (SelectorFeatures features in sets)
+            MarkNamed(features, element, name, before, after);
+    }
+
+    private void MarkNamed(SelectorFeatures features, HtmlElement element, string name, string? before, string? after)
+    {
         if (features.OfAttribute(name) is { } reach)
             Mark(element, reach);
         if (name.Equals("class", StringComparison.OrdinalIgnoreCase))
@@ -240,20 +321,23 @@ public sealed partial class StyleEngine
     // Finds the elements to style again for what was noted; asking the same twice is no harm when a meter ends it.
     private void FindChanged()
     {
-        SelectorFeatures features = _rules!.Features;
-        foreach (HtmlElement parent in _regrouped)
+        foreach (HtmlNode parent in _regrouped)
         {
-            if (_forced.Contains(parent))
+            if (_forced.Contains(Styled(parent)))
                 continue;
+            ReaderSets sets = FeaturesFor(parent);
             foreach (HtmlElement child in Context.ChildrenOf(parent))
+            foreach (SelectorFeatures features in sets.With(IsNearOutside(child) ? _nearOutside : null))
             {
+                if (features.OfSiblings.IsEmpty)
+                    continue;
                 _reaches.Clear();
                 features.OfSiblings.Collect(child, Context, _reaches);
                 foreach (Reach reach in _reaches)
                     Mark(child, reach);
             }
         }
-        foreach ((HasList list, HashSet<HtmlElement>? places) in _asked)
+        foreach ((HasList list, HashSet<HtmlNode>? places) in _asked)
         {
             if (_hasAnswers.IsCut)
             {
@@ -266,9 +350,9 @@ public sealed partial class StyleEngine
             else
                 AskAround(list, places);
         }
-        foreach ((HtmlElement root, HashSet<SimpleSelector[]> subjects) in _searched)
+        foreach ((HtmlNode root, HashSet<SimpleSelector[]> subjects) in _searched)
         {
-            if (_forced.Contains(root))
+            if (_forced.Contains(Styled(root)))
                 continue;
             foreach (HtmlElement element in Context.DescendantsOf(root))
             {
@@ -285,19 +369,22 @@ public sealed partial class StyleEngine
 
     // An answer can only have turned for the elements around a changed one, and for those before them where an argument
     // starts at a sibling.
-    private void AskAround(HasList list, HashSet<HtmlElement> places)
+    private void AskAround(HasList list, HashSet<HtmlNode> places)
     {
-        var asked = new HashSet<HtmlElement>(ReferenceEqualityComparer.Instance);
-        foreach (HtmlElement place in places)
+        var asked = new HashSet<HtmlNode>(ReferenceEqualityComparer.Instance);
+        foreach (HtmlNode place in places)
         {
             // A child of it may be the one that came or went.
             if (list.LeadsToSiblings)
                 foreach (HtmlElement child in Context.ChildrenOf(place))
                     if (asked.Add(child))
                         AskAgain(list, child);
-            for (HtmlElement? element = place; element is not null && asked.Add(element); element = element.ParentElement)
+            // The sheets of a shadow tree ask its host as well.
+            for (HtmlNode? node = place; node is not null && asked.Add(node); node = FlatTree.ComposedParent(node))
             {
                 Context.Meter?.Step(1);
+                if (node is not HtmlElement element)
+                    continue;
                 AskAgain(list, element);
                 if (list.LeadsToSiblings)
                     for (HtmlElement? e = Context.PreviousOf(element); e is not null; e = Context.PreviousOf(e))
@@ -308,13 +395,27 @@ public sealed partial class StyleEngine
 
     private void AskAgain(HasList list, HtmlElement element)
     {
-        if (_hasAnswers.Find(list.Selectors, element) is not { } answer)
-            return;
-        bool holds = SelectorMatcher.Ask(list.Selectors, element, Context);
-        if (holds == answer.Holds)
-            return;
-        Mark(element, list.Reach);
-        answer.Holds = holds;
+        for (
+            HasAnswers.Answer? answer = _hasAnswers.First(list.Selectors, element);
+            answer is not null;
+            answer = answer.After(list.Selectors)
+        )
+        {
+            bool holds;
+            Context.ShadowHost = answer.Host;
+            try
+            {
+                holds = SelectorMatcher.Ask(list.Selectors, element, Context);
+            }
+            finally
+            {
+                Context.ShadowHost = null;
+            }
+            if (holds == answer.Holds)
+                continue;
+            Mark(answer.Host == element ? element.ShadowRoot! : element, list.Reach);
+            answer.Holds = holds;
+        }
     }
 
     // The elements around those to style again: a restyle goes down through them alone.
@@ -324,7 +425,7 @@ public sealed partial class StyleEngine
         void Add(HashSet<HtmlElement> elements)
         {
             foreach (HtmlElement element in elements)
-                for (HtmlElement? e = element.ParentElement; e is not null && around.Add(e); e = e.ParentElement)
+                for (HtmlElement? e = Around(element); e is not null && around.Add(e); e = Around(e))
                     Context.Meter?.Step(1);
         }
         Add(_dirty);
@@ -354,7 +455,7 @@ public sealed partial class StyleEngine
     {
         if (_touched is null)
             return;
-        for (; element is not null && _touched.Add(element); element = element.ParentElement)
+        for (; element is not null && _touched.Add(element); element = Around(element))
             Context.Meter?.Step(1);
     }
 
@@ -382,7 +483,7 @@ public sealed partial class StyleEngine
         return moves;
 
         bool Appears(CssPseudoElement pseudo, ref bool? generates) =>
-            _rules!.Keyframes.Count > 0 || BeginsToGenerate(element, pseudo, now.Style, ref generates);
+            KeyframesFor(element).Count > 0 || BeginsToGenerate(element, pseudo, now.Style, ref generates);
     }
 
     // Whether what is inside an element can tell its new style from its old one.

@@ -391,7 +391,7 @@ internal sealed class DocumentLayout
     // The box of the inline svg an element is a part of; null for any other.
     internal LayoutBox? SvgAround(HtmlElement element)
     {
-        for (HtmlElement? e = element.ParentElement; e is not null; e = e.ParentElement)
+        for (HtmlElement? e = FlatTree.Parent(element); e is not null; e = FlatTree.Parent(e))
             if (_boxes.ContainsKey(e))
                 return e.LocalName == "svg" && BoxOf(e) is { Replaced: ReplacedKind.Svg } box ? box : null;
         return null;
@@ -451,10 +451,8 @@ internal sealed class DocumentLayout
             new(rect.X, rect.Bottom),
             new(rect.Right, rect.Bottom),
         ];
-        for (HtmlNode? node = element; node is not null; node = node.ParentNode)
+        for (HtmlElement? ancestor = element; ancestor is not null; ancestor = FlatTree.Parent(ancestor))
         {
-            if (node is not HtmlElement ancestor)
-                continue;
             if (_transformed!.TryGetValue(ancestor, out ComputedStyle? style) && _boxes.TryGetValue(ancestor, out LayoutRect box))
             {
                 Matrix3x2 matrix = style.TransformOf(box.X, box.Y, box.Width, box.Height);
@@ -784,7 +782,8 @@ internal sealed class DocumentLayout
                 case BoxKind.Text:
                     (box.PaintX, box.PaintY) = (x - shiftX, y - shiftY);
                     if (
-                        box.Node?.ParentNode is HtmlElement parent
+                        box.Node is { } text
+                        && FlatTree.Parent(text) is { } parent
                         && box.Fragments is { } fragments
                         && !string.IsNullOrWhiteSpace(box.Text)
                     )

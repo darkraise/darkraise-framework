@@ -144,7 +144,11 @@ internal sealed class BoxTreeBuilder(
         GeneratedContent.Outside outside = Generated.Enter(Containment.ContainsStyle(style));
         if (styles.MayGenerateContent(element, CssPseudoElement.Before))
             AddGenerated(element, "::before", into, decorations);
-        for (HtmlNode? node = element.FirstChild; node is not null && !_budget.IsContentCut; node = node.NextSibling)
+        for (
+            HtmlNode? node = FlatTree.FirstChild(element);
+            node is not null && !_budget.IsContentCut;
+            node = FlatTree.NextSibling(node)
+        )
         {
             _budget.Step(StepsPerBox);
             switch (node)

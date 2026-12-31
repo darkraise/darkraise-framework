@@ -193,7 +193,7 @@ public sealed partial class WebPage
             CheckAccess();
             if (_pointerFrame is { } frame)
                 return frame.Shown.HoveredTitle;
-            for (HtmlElement? at = _pointer is null || _overIsGone ? null : _over; at is not null; at = at.ParentElement)
+            for (HtmlElement? at = _pointer is null || _overIsGone ? null : _over; at is not null; at = FlatTree.Parent(at))
                 if (TitleOf(at) is { } title)
                     return string.IsNullOrWhiteSpace(title) ? null : title;
             return null;
@@ -593,7 +593,7 @@ public sealed partial class WebPage
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
         var closed = new List<HtmlElement>();
-        foreach (HtmlElement element in load.Document.DescendantElements())
+        foreach (HtmlElement element in FlatTree.ComposedDescendants(load.Document).OfType<HtmlElement>())
         {
             if (element.LocalName == "input" && element.HasAttribute("checked"))
                 RadioCame(element);
@@ -1230,9 +1230,9 @@ public sealed partial class WebPage
     {
         if (_layout?.BorderBox(element) is null || _current?.Styles.StyleOf(element) is not { } style || !style.IsVisible())
             return false;
-        if (IsDisabledControl(element) || IsOutOfReach(element))
+        if (IsDisabledControl(element) || IsOutOfReach(element) || element.ShadowRoot is { DelegatesFocus: true })
             return false;
-        for (HtmlElement child = element; child.ParentElement is { } parent; child = parent)
+        for (HtmlElement child = element; FlatTree.Parent(child) is { } parent; child = parent)
             if (parent.LocalName == "details" && !parent.HasAttribute("open") && !IsSummary(child))
                 return false;
         if (element.HasAttribute("tabindex") && TabIndex(element) is not null)
@@ -1269,10 +1269,11 @@ public sealed partial class WebPage
             return [];
         var stops = new List<HtmlElement>();
         var chosen = new Dictionary<IReadOnlyList<HtmlElement>, HtmlElement>(ReferenceEqualityComparer.Instance);
-        foreach (HtmlElement element in root.DescendantElements())
+        foreach (HtmlElement element in FlatTree.Descendants(root).OfType<HtmlElement>())
         {
             if (
                 (TabIndex(element) ?? 0) < 0
+                || IsInUnreachedTree(element)
                 || !IsFocusable(element)
                 || element.LocalName == "dialog" && TabIndex(element) is null
             )
@@ -1288,6 +1289,30 @@ public sealed partial class WebPage
             stops.Add(element);
         }
         return [.. stops.Where(e => TabIndex(e) > 0).OrderBy(e => TabIndex(e)), .. stops.Where(e => (TabIndex(e) ?? 0) == 0)];
+    }
+
+    // Whether Tab passes over the shadow tree an element is in: a host of a negative tabindex takes it along (HTML §6.6.3).
+    private static bool IsInUnreachedTree(HtmlElement element)
+    {
+        if (element.OwnerDocument is not { HasShadowTrees: true })
+            return false;
+        for (HtmlNode node = element; DomBindings.RootOf(node) is HtmlShadowRoot tree; node = tree.Host)
+            if (TabIndex(tree.Host) < 0)
+                return true;
+        return false;
+    }
+
+    // Where a click or a script's focus() on an element goes: itself, or for a host that delegates it the first in its shadow
+    // tree that takes it, unless the focus is there already.
+    private HtmlElement? FocusTarget(HtmlElement element)
+    {
+        if (element.ShadowRoot is not { DelegatesFocus: true })
+            return IsFocusable(element) ? element : null;
+        for (HtmlNode? node = _focused; node is not null; node = FlatTree.ComposedParent(node))
+            if (ReferenceEquals(node, element.ShadowRoot))
+                return _focused;
+        var inside = FlatTree.ComposedDescendants(element.ShadowRoot).OfType<HtmlElement>().ToList();
+        return inside.Find(e => e.HasAttribute("autofocus") && IsFocusable(e)) ?? inside.Find(IsFocusable);
     }
 
     // Where Tab starts (HTML §6.6.3, the sequential focus navigation starting point): the node focused or pressed last or a
@@ -1343,12 +1368,12 @@ public sealed partial class WebPage
         // The place where a node stood is right after the last node before it, which can be a stop.
         HtmlNode last = start.Node ?? start.Previous ?? start.Parent!;
         if (start.Previous is not null)
-            while (last.LastChild is { } inner)
+            while (FlatTree.LastChild(last) is { } inner)
                 last = inner;
         var stops = new HashSet<HtmlElement>(order);
         HtmlElement? before = null;
         bool passed = false;
-        foreach (HtmlNode node in document.Descendants())
+        foreach (HtmlNode node in document.DocumentElement is { } root ? FlatTree.Descendants(root).Prepend(root) : [])
         {
             bool isLast = ReferenceEquals(node, last);
             if (node is HtmlElement e && stops.Contains(e) && !(isLast && start.Node is not null))
@@ -1718,7 +1743,7 @@ public sealed partial class WebPage
     {
         if (_layout is not { } layout || _current is not { } page)
             return false;
-        for (HtmlElement? e = from; e is not null; e = e.ParentElement)
+        for (HtmlElement? e = from; e is not null; e = FlatTree.Parent(e))
         {
             if (layout.ScrollerOf(e) is not { } box)
                 continue;
@@ -1920,9 +1945,8 @@ public sealed partial class WebPage
                 return true;
         }
         HtmlElement? focusable = null;
-        for (HtmlElement? e = hit; e is not null && focusable is null; e = e.ParentElement)
-            if (IsFocusable(e))
-                focusable = e;
+        for (HtmlElement? e = hit; e is not null && focusable is null; e = FlatTree.Parent(e))
+            focusable = FocusTarget(e);
         if (focusable is null && hit is not null)
             _start = new FocusStart((HtmlNode?)TextUnder(hit, pointer.X, pointer.Y) ?? hit);
         (int, int) selected = (field?.SelectionStart ?? 0, field?.SelectionEnd ?? 0);
@@ -2179,17 +2203,17 @@ public sealed partial class WebPage
         if (released is null || ReferenceEquals(pressed, released))
             return released;
         var holders = new HashSet<HtmlElement>(ReferenceEqualityComparer.Instance);
-        for (HtmlElement? e = pressed; e is not null; e = e.ParentElement)
+        for (HtmlElement? e = pressed; e is not null; e = FlatTree.Parent(e))
             holders.Add(e);
         HtmlElement? common = released;
         while (common is not null && !holders.Contains(common))
-            common = common.ParentElement;
+            common = FlatTree.Parent(common);
         return common;
     }
 
     private static bool Contains(HtmlElement ancestor, HtmlElement element)
     {
-        for (HtmlElement? e = element; e is not null; e = e.ParentElement)
+        for (HtmlElement? e = element; e is not null; e = FlatTree.Parent(e))
             if (e == ancestor)
                 return true;
         return false;

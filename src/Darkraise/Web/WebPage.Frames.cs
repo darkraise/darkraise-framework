@@ -153,7 +153,7 @@ public sealed partial class WebPage
     {
         if (!HasNetwork || page.Document.DocumentElement is not { } root)
             return;
-        foreach (HtmlElement element in root.DescendantElements())
+        foreach (HtmlElement element in FlatTree.ComposedDescendants(root).OfType<HtmlElement>())
             if (IsFrame(element))
                 FrameCame(page, element);
     }
@@ -516,7 +516,12 @@ public sealed partial class WebPage
     private Text.Html.Parsing.HtmlParserOptions ParserOptionsOf(Load load) =>
         RunsScriptsOf(load) == _parserOptions.RunsScripts
             ? _parserOptions
-            : new Text.Html.Parsing.HtmlParserOptions { BrowserLineBreaks = true, RunsScripts = RunsScriptsOf(load) };
+            : new Text.Html.Parsing.HtmlParserOptions
+            {
+                BrowserLineBreaks = true,
+                RunsScripts = RunsScriptsOf(load),
+                AllowsShadowTrees = true,
+            };
 
     // The documents of a window's frames hold no more together than one page may.
     private void ParseAndStart(Load load, Func<Text.Html.Parsing.HtmlParserOptions, HtmlDocument> parse)

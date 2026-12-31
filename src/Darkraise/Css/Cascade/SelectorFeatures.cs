@@ -38,6 +38,7 @@ internal sealed class SelectorFeatures
     private readonly HashSet<string> _stateAttributes = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<(PointerStates States, SimpleSelector[] Compound, Reach Reach, HasList? Has)> _states = [];
     private readonly Dictionary<ComplexSelector[], HasList> _has = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<(SimpleSelector[], HasList?)> _outsideKnown = [];
     private PointerStates _anywhere;
 
     // The lists walked already, each for one reach: the rules nested in one all name it.
@@ -73,7 +74,41 @@ internal sealed class SelectorFeatures
 
     internal HashSet<HasList> HasOfStates { get; } = new(ReferenceEqualityComparer.Instance);
 
+    // What the selectors ask of elements outside of their tree, a compound each: of its host and what is around that, of what its
+    // slots show and of parts. Those outside have features of their own (AddOutside).
+    internal HashSet<(SimpleSelector[] Compound, HasList? Has)> Outside { get; } = [];
+
+    internal bool HasLists => _has.Count > 0;
+
     internal void Add(ComplexSelector selector) => Walk(selector, null, null, null);
+
+    // What a match of a compound turns is inside the element it reads, or what is around that: slots and hosts show it there.
+    internal void AddOutside(SimpleSelector[] compound, HasList? has)
+    {
+        if (_outsideKnown.Add((compound, has)))
+            Walk(compound, compound, new Reach(ReachKind.Below, []), has, followsSibling: false);
+    }
+
+    // Whether a compound asks nothing of what is around the host, the slotted element or the part itself.
+    internal static bool IsNear(SimpleSelector[] compound) => Array.TrueForAll(compound, IsNear);
+
+    private static bool IsNear(SimpleSelector simple) =>
+        simple switch
+        {
+            TypeSelector
+            or IdSelector
+            or ClassSelector
+            or AttributeSelector
+            or PseudoClassSelector
+            or StateSelector
+            or PartSelector => true,
+            LogicalSelector { Kind: not LogicalKind.Has } list => Array.TrueForAll(list.Selectors, IsOneNear),
+            NestingSelector nesting => nesting.Parent is not { } parent || Array.TrueForAll(parent, IsOneNear),
+            NthSelector nth => nth.Of is null,
+            _ => false,
+        };
+
+    private static bool IsOneNear(ComplexSelector selector) => selector.Compounds is [var compound] && IsNear(compound);
 
     // Whether a pseudo-class reads the attribute: which elements it then matches is not told.
     internal bool IsState(string attribute) => _stateAttributes.Contains(attribute);
@@ -136,13 +171,23 @@ internal sealed class SelectorFeatures
             SimpleSelector[] compound = selector.Compounds[i];
             if (compound is [AnchorSelector])
                 continue;
+            if (i > 0 && selector.Combinators[i - 1] >= Combinator.Slotted)
+            {
+                if (compound.Length > 0)
+                    Outside.Add((compound, has));
+                continue;
+            }
             bool followsSibling = i > 0 && IsSibling(selector.Combinators[i - 1]);
             SimpleSelector[] filter = i == last && holder is not null && !SelectorSubject.IsTelling(compound) ? holder : compound;
             ReachKind kind =
                 i == last ? ReachKind.Self
                 : IsSibling(selector.Combinators[i]) ? ReachKind.Around
                 : ReachKind.Below;
-            SimpleSelector[] subject = i == last ? filter : selector.Compounds[^1];
+            // No name here tells what ::slotted() and ::part() reach.
+            SimpleSelector[] subject =
+                i == last ? filter
+                : selector.IsAcrossTrees ? []
+                : selector.Compounds[^1];
             if (i != last && holder is not null && !SelectorSubject.IsTelling(subject))
                 subject = holder;
             if (outer is { } around)
@@ -165,7 +210,8 @@ internal sealed class SelectorFeatures
         foreach (SimpleSelector simple in compound)
             switch (simple)
             {
-                case TypeSelector or AnchorSelector:
+                // What part an element is, its own attribute says.
+                case TypeSelector or AnchorSelector or PartSelector:
                     break;
                 case IdSelector id:
                     Add(_ids, id.Id, reach, has);
@@ -211,14 +257,22 @@ internal sealed class SelectorFeatures
                         );
                     }
                     break;
+                // The nearest attribute may be outside of the tree.
                 case LanguageSelector:
                     AddState("lang", has);
+                    Outside.Add(([simple], has));
                     break;
                 case DirectionSelector:
                     AddState("dir", has);
+                    Outside.Add(([simple], has));
                     break;
-                // A document's own sheet has no host.
-                case HostSelector:
+                case StateSelector:
+                    if (has is not null)
+                        HasOfStates.Add(has);
+                    break;
+                case HostSelector host:
+                    foreach (ComplexSelector asked in host.Argument ?? [])
+                        Outside.Add((asked.Compounds[^1], has));
                     break;
                 // One this does not know may ask for anything.
                 default:

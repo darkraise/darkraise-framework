@@ -68,7 +68,7 @@ internal sealed class DeclarationBlock(IReadOnlyList<CascadeDeclaration> items)
 /// <summary>One complex selector of a style rule with its block: a rule of several selectors is several of these.</summary>
 internal sealed class CascadeRule(
     ComplexSelector selector,
-    int order,
+    long order,
     CssOrigin origin,
     CascadeLayer layer,
     DeclarationBlock block,
@@ -83,7 +83,7 @@ internal sealed class CascadeRule(
     internal CssSpecificity Specificity { get; } = selector.Specificity;
 
     // Position in the cascade: sheets in order, rules in tree order.
-    internal int Order { get; } = order;
+    internal long Order { get; } = order;
 
     internal CssOrigin Origin { get; } = origin;
 
@@ -150,6 +150,9 @@ internal sealed class CssFontFace(IReadOnlyList<(string Name, CssValue Value)> d
     internal string? Source { get; } = source;
 }
 
+/// <summary>A style rule as the cascade reads it, with the bytes that took.</summary>
+internal sealed record ReadStyleRule(CssSelector Selector, DeclarationBlock Block, long Bytes, bool IsQuirky);
+
 /// <summary>A sheet as the cascade receives it: where it came from and the media it applies to.</summary>
 internal sealed record CssSheetInput(
     StyleSheet Sheet,
@@ -158,7 +161,11 @@ internal sealed record CssSheetInput(
     string? Source,
     int LineOffset,
     int ColumnOffset
-);
+)
+{
+    // The sheet when a script holds it, which rules are added to.
+    internal ScriptedSheet? Scripted { get; init; }
+}
 
 /// <summary>A style sheet the loader read for an <c>@import</c> or a <c>link</c>: its text and its resolved location.</summary>
 internal sealed class CssLoadedSheet(string text, string location)
@@ -173,6 +180,9 @@ internal sealed class CssLoadedSheet(string text, string location)
     internal string Text => _parsed.Text;
 
     internal string Location { get; } = location;
+
+    // Whether the page's scripts may read it: it is of the page's origin, or its server allowed them to.
+    internal bool IsReadable { get; init; }
 
     internal bool HasText => !ReferenceEquals(this, Pending) && !ReferenceEquals(this, LeftOut);
 
@@ -253,6 +263,60 @@ internal sealed class RuleIndex
     }
 }
 
+/// <summary>Which elements a rule is for, as the tree of its sheet sees them.</summary>
+internal enum RuleReach
+{
+    /// <summary>Those of the tree itself.</summary>
+    Tree,
+
+    /// <summary>The host of the tree.</summary>
+    Host,
+
+    /// <summary>What the slots of the tree show.</summary>
+    Slotted,
+
+    /// <summary>The parts of the shadow trees in the tree.</summary>
+    Part,
+}
+
+/// <summary>The rules of a set for one kind of elements, and for their pseudo-elements.</summary>
+internal sealed class RuleTable(StringComparer names)
+{
+    private readonly RuleIndex _elements = new(names);
+    private readonly Dictionary<CssPseudoElement, RuleIndex> _pseudo = [];
+    private readonly Dictionary<CssPseudoElement, RuleIndex> _pseudoContent = [];
+
+    internal void Add(CascadeRule rule)
+    {
+        CssPseudoElement pseudo = rule.Selector.PseudoElement;
+        if (pseudo == CssPseudoElement.None)
+        {
+            _elements.Add(rule);
+            return;
+        }
+        IndexOf(_pseudo, pseudo).Add(rule);
+        if (rule.Block.SetsContent)
+            IndexOf(_pseudoContent, pseudo).Add(rule);
+    }
+
+    internal void Collect(HtmlElement element, CssPseudoElement pseudo, bool withContent, List<CascadeRule> into)
+    {
+        if (pseudo == CssPseudoElement.None)
+            _elements.Collect(element, into);
+        else if ((withContent ? _pseudoContent : _pseudo).TryGetValue(pseudo, out RuleIndex? rules))
+            rules.Collect(element, into);
+    }
+
+    internal bool HasContent(CssPseudoElement pseudo) => _pseudoContent.ContainsKey(pseudo);
+
+    private RuleIndex IndexOf(Dictionary<CssPseudoElement, RuleIndex> indexes, CssPseudoElement pseudo)
+    {
+        if (!indexes.TryGetValue(pseudo, out RuleIndex? index))
+            indexes[pseudo] = index = new RuleIndex(names);
+        return index;
+    }
+}
+
 /// <summary>
 /// The style rules of a document's sheets for one media environment, indexed by the rightmost compound's id, class or
 /// type, with the keyframes and font faces they define.
@@ -270,26 +334,40 @@ internal sealed class CascadeRuleSet
     internal const int MaxRules = 1_000_000;
 
     private readonly bool _isQuirky;
-    private readonly RuleIndex _elements;
-    private readonly Dictionary<CssPseudoElement, RuleIndex> _pseudo = [];
-    private readonly Dictionary<CssPseudoElement, RuleIndex> _pseudoContent = [];
+    private readonly RuleTable _tree;
+    private RuleTable? _host;
+    private RuleTable? _slotted;
+    private RuleTable? _parts;
     private readonly Dictionary<string, CssKeyframes> _keyframes = new(StringComparer.Ordinal);
     private readonly CascadeLayer _layers = new();
     private readonly List<(CascadeLayer Layer, CssKeyframes Keyframes)> _declaredKeyframes = [];
     private readonly List<(CascadeLayer Layer, CssFontFace Face)> _declaredFaces = [];
     private readonly Dictionary<string, RegisteredProperty> _registered = new(StringComparer.Ordinal);
     private readonly PageRules _pages = new();
-    private int _order;
+    private long _order;
     private bool _full;
+
+    // The orders of each sheet have room for the rules a script adds to it.
+    private const long SheetOrders = 1L << 32;
+
+    // Where the rules of each sheet that a script holds end; null for one of other media.
+    private readonly Dictionary<ScriptedSheet, (CssSheetInput Input, long Order)?> _ends = [];
+
+    // The rules of the sheet being added to, while there is one.
+    private List<CascadeRule>? _added;
+    private int _layersMade;
 
     // In quirks mode ids and classes are the same whatever the case of their letters.
     private CascadeRuleSet(bool isQuirky)
     {
         _isQuirky = isQuirky;
-        StringComparer names = isQuirky ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        _elements = new RuleIndex(names);
-        Features = new SelectorFeatures(names);
+        _tree = NewTable();
+        Features = new SelectorFeatures(NamesOf(isQuirky));
     }
+
+    internal static StringComparer NamesOf(bool isQuirky) => isQuirky ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    private RuleTable NewTable() => new(NamesOf(_isQuirky));
 
     internal int RuleCount { get; private set; }
 
@@ -322,18 +400,55 @@ internal sealed class CascadeRuleSet
         var set = new CascadeRuleSet(isQuirky);
         var imports = new Imports(parsing ?? new CssBudget(long.MaxValue, meter: null));
         reading ??= new CssBudget(long.MaxValue, meter: null);
+        long first = 0;
         foreach (CssSheetInput input in sheets)
         {
+            set._order = first;
+            first += SheetOrders;
+            if (input.Scripted is { } held)
+                set._ends[held] = null;
             if (!input.Media.Matches(media))
                 continue;
             HashSet<string> loading = input.Source is { } source ? [source] : [];
             var walker = new Walker(set, input, set._layers, media, loadSheet, issues, depth: 0, loading, imports, reading);
             walker.Sheet(input.Sheet);
+            if (input.Scripted is { } scripted)
+                set._ends[scripted] = (input, set._order);
         }
         set.OrderLayers();
         if (set._registered.Count > 0)
             set.Registered = new RegisteredProperties(set._registered);
         return set;
+    }
+
+    // Adds a rule behind those of a sheet, and gives the ones it is read into. False when all rules are to be read again: the sheet
+    // was not known, or the rule brings more than style rules in the layers there are.
+    internal bool TryAppend(
+        ScriptedSheet sheet,
+        CssRule rule,
+        CssMedia media,
+        CssIssueLog issues,
+        CssBudget budget,
+        List<CascadeRule> added
+    )
+    {
+        if (!_ends.TryGetValue(sheet, out var known))
+            return false;
+        if (known is not { } end)
+            return true;
+        _order = end.Order;
+        int layers = _layersMade;
+        _added = added;
+        try
+        {
+            new Walker(this, end.Input, _layers, media, null, issues, depth: 0, [], new Imports(budget), budget).Rule(rule, null);
+        }
+        finally
+        {
+            _added = null;
+        }
+        _ends[sheet] = (end.Input, _order);
+        return layers == _layersMade && _declaredKeyframes.Count == 0 && _declaredFaces.Count == 0;
     }
 
     // Of the keyframes and the faces of one name, the last of the highest layer count.
@@ -352,46 +467,74 @@ internal sealed class CascadeRuleSet
         _declaredFaces.Clear();
     }
 
-    // The rules whose rightmost compound may match the element, in no particular order.
-    internal void CollectCandidates(HtmlElement element, List<CascadeRule> into) => _elements.Collect(element, into);
+    // The rules whose rightmost compound may match the element or its pseudo-element, in no particular order; with content,
+    // those of them alone that set it.
+    internal void CollectCandidates(
+        HtmlElement element,
+        CssPseudoElement pseudo,
+        bool withContent,
+        RuleReach reach,
+        List<CascadeRule> into
+    ) => TableOf(reach)?.Collect(element, pseudo, withContent, into);
 
-    // The same for the rules of the element's pseudo-element, or those of them that set content.
-    internal void CollectPseudoCandidates(HtmlElement element, CssPseudoElement pseudo, bool withContent, List<CascadeRule> into)
-    {
-        if ((withContent ? _pseudoContent : _pseudo).TryGetValue(pseudo, out RuleIndex? rules))
-            rules.Collect(element, into);
-    }
+    internal bool HasRulesFor(RuleReach reach) => TableOf(reach) is not null;
 
-    internal bool HasPseudoContent(CssPseudoElement pseudo) => _pseudoContent.ContainsKey(pseudo);
+    private RuleTable? TableOf(RuleReach reach) =>
+        reach switch
+        {
+            RuleReach.Host => _host,
+            RuleReach.Slotted => _slotted,
+            RuleReach.Part => _parts,
+            _ => _tree,
+        };
+
+    internal bool HasPseudoContent(CssPseudoElement pseudo) =>
+        _tree.HasContent(pseudo)
+        || _host?.HasContent(pseudo) == true
+        || _slotted?.HasContent(pseudo) == true
+        || _parts?.HasContent(pseudo) == true;
 
     private void Add(
         ComplexSelector selector,
         CssOrigin origin,
         CascadeLayer layer,
         DeclarationBlock block,
-        int order,
+        long order,
         ContainerQuery? container
     )
     {
         var rule = new CascadeRule(selector, order, origin, layer, block, container);
         RuleCount++;
+        _added?.Add(rule);
         Features.Add(selector);
-        if (selector.PseudoElement != CssPseudoElement.None)
+        switch (selector.Reach)
         {
-            IndexOf(_pseudo, selector.PseudoElement).Add(rule);
-            if (block.SetsContent)
-                IndexOf(_pseudoContent, selector.PseudoElement).Add(rule);
-            return;
+            case Combinator.Slotted:
+                (_slotted ??= NewTable()).Add(rule);
+                return;
+            case Combinator.Part:
+                (_parts ??= NewTable()).Add(rule);
+                return;
         }
-        _elements.Add(rule);
+        SimpleSelector[] last = selector.Compounds[^1];
+        if (last.Length > 0 && Array.TrueForAll(last, MayBeHost))
+            (_host ??= NewTable()).Add(rule);
+        if (!Array.Exists(last, simple => simple is HostSelector))
+            _tree.Add(rule);
     }
 
-    private RuleIndex IndexOf(Dictionary<CssPseudoElement, RuleIndex> indexes, CssPseudoElement pseudo)
-    {
-        if (!indexes.TryGetValue(pseudo, out RuleIndex? index))
-            indexes[pseudo] = index = new RuleIndex(_isQuirky ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-        return index;
-    }
+    // Whether a selector can hold for the host of the tree.
+    private static bool MayBeHost(SimpleSelector simple) =>
+        simple switch
+        {
+            HostSelector => true,
+            LogicalSelector { Kind: LogicalKind.Is or LogicalKind.Where } any => any.Selectors.Any(EndsAtHost),
+            LogicalSelector { Kind: LogicalKind.Has } => true,
+            NestingSelector { Parent: { } parent } => parent.Any(EndsAtHost),
+            _ => false,
+        };
+
+    private static bool EndsAtHost(ComplexSelector selector) => Array.TrueForAll(selector.Compounds[^1], MayBeHost);
 
     // The imports of one build: how many were followed, and each file parsed once.
     private sealed class Imports(CssBudget parsing)
@@ -470,7 +613,7 @@ internal sealed class CascadeRuleSet
                 Rule(rule, parent);
         }
 
-        private void Rule(CssRule rule, CssSelector? parent)
+        internal void Rule(CssRule rule, CssSelector? parent)
         {
             switch (rule)
             {
@@ -490,6 +633,14 @@ internal sealed class CascadeRuleSet
         {
             if (!Take((long)rule.Prelude.Count * SelectorPartBytes))
                 return;
+            if (parent is null && rule.Read is { } known && known.IsQuirky == set._isQuirky)
+            {
+                Take(known.Bytes);
+                AddBlock(known.Selector, known.Block);
+                Rules(rule.Rules, known.Selector);
+                return;
+            }
+            (int reports, long before) = (_reports, budget.Taken);
             if (CssSelector.ParseRule(rule.Prelude, parent) is not { } selector)
             {
                 Report(CssIssueKind.UnsupportedSelector, CssComponentWriter.Write(rule.Prelude, 80).Trim(), rule.Position);
@@ -498,18 +649,23 @@ internal sealed class CascadeRuleSet
             foreach (ComplexSelector complex in selector.Selectors)
                 if (complex.PseudoElement == CssPseudoElement.Unsupported)
                     Report(CssIssueKind.UnsupportedSelector, "::" + complex.PseudoElementName, rule.Position);
-            AddBlock(selector, Block(rule.Declarations, keyframe: false));
+            DeclarationBlock block = Block(rule.Declarations, keyframe: false);
+            if (parent is null && reports == _reports && !budget.IsSpent)
+                rule.Read = new ReadStyleRule(selector, block, budget.Taken - before, set._isQuirky);
+            AddBlock(selector, block);
             Rules(rule.Rules, selector);
         }
 
+        private int _reports;
+
         private void AddBlock(CssSelector selector, DeclarationBlock block)
         {
-            int order = set._order++;
+            long order = set._order++;
             if (block.Items.Count == 0 || set._full)
                 return;
             foreach (ComplexSelector complex in selector.Selectors)
             {
-                if (complex.PseudoElement == CssPseudoElement.Unsupported || complex.IsAcrossTrees)
+                if (complex.PseudoElement == CssPseudoElement.Unsupported)
                     continue;
                 if (set.RuleCount >= MaxRules)
                 {
@@ -643,6 +799,7 @@ internal sealed class CascadeRuleSet
         // The layer of a name inside the one being read, or a new one for null; null when it no longer fits.
         private CascadeLayer? LayerOf(string[]? name)
         {
+            set._layersMade++;
             if (name is null)
                 return Take(LayerBytes) ? _layer.Add(null) : null;
             CascadeLayer at = _layer;
@@ -811,6 +968,7 @@ internal sealed class CascadeRuleSet
 
         private void Report(CssIssueKind kind, string subject, CssSourcePosition position)
         {
+            _reports++;
             if (Author)
                 issues.Add(kind, subject, Location(position));
         }
@@ -889,7 +1047,8 @@ internal static class DeclarationReader
         return new DeclarationBlock(items);
     }
 
-    // Widths and the kinds of capitals but small ones, which stay in the computed style though no text is drawn with them.
+    // Widths, the kinds of capitals but small ones and a perspective, which stay in the computed style though nothing is drawn
+    // with them.
     private static void ReportUndrawn(
         IReadOnlyList<CssPropertyValue> values,
         CssSourcePosition position,
@@ -901,12 +1060,16 @@ internal static class DeclarationReader
             (CssProperty property, CssValue value) = values[i];
             if (
                 property.Name is "font-variant-caps" or "font-stretch"
-                && value
-                    is not (
-                        CssKeyword { Name: "normal" or "small-caps" or "all-small-caps" or "petite-caps" or "all-petite-caps" }
-                        or CssKeyword { IsCssWide: true }
-                        or CssNumericLiteral { Value: 100, Unit: CssUnit.Percent }
-                    )
+                    && value
+                        is not (
+                            CssKeyword
+                            {
+                                Name: "normal" or "small-caps" or "all-small-caps" or "petite-caps" or "all-petite-caps"
+                            }
+                            or CssKeyword { IsCssWide: true }
+                            or CssNumericLiteral { Value: 100, Unit: CssUnit.Percent }
+                        )
+                || property.Name == "perspective" && value is not CssKeyword
             )
                 report(
                     CssIssueKind.UnsupportedValue,

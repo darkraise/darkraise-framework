@@ -29,6 +29,31 @@ public class HtmlElement : HtmlNode
                 ? new HtmlDocumentFragment(_ownerDocument?.ContentsDocument ?? _ownerDocument) { IsTemplateContent = true }
                 : null;
 
+    /// <summary>For a <c>template</c> whose markup fills the shadow tree of the element it is in.</summary>
+    internal void FillShadowTree(HtmlShadowRoot root) => _templateContent = root;
+
+    /// <summary>The root of the shadow tree the element is the host of. It is not among the element's children either.</summary>
+    internal HtmlShadowRoot? ShadowRoot { get; private set; }
+
+    internal void AttachShadow(HtmlShadowRoot root)
+    {
+        ShadowRoot = root;
+        if (OwnerDocument is { } document)
+            document.HasShadowTrees = true;
+        Observer?.ShadowAttached(this);
+    }
+
+    // A slot asks for its nodes by a name, and a child of a host for its slot.
+    internal void NameChanging(string name)
+    {
+        if (OwnerDocument is not { HasShadowTrees: true })
+            return;
+        if (name.Equals("slot", StringComparison.OrdinalIgnoreCase))
+            ParentElement?.ShadowRoot?.ForgetAssigned();
+        else if (HtmlShadowRoot.IsSlot(this) && name.Equals("name", StringComparison.OrdinalIgnoreCase))
+            ForgetSlotsOfTree();
+    }
+
     /// <summary>Whether the parser made it in an <c>svg</c> element's content (or for one), not as an HTML element.</summary>
     internal bool IsSvg { get; set; }
 
@@ -53,6 +78,22 @@ public class HtmlElement : HtmlNode
     /// clone is one too.
     /// </summary>
     internal bool IsReadWithoutScripts { get; set; }
+
+    /// <summary>How far a custom element is: whether a script's class made or took it over.</summary>
+    internal CustomElementState CustomState { get; set; }
+
+    /// <summary>The states its class says a custom element is in (the <c>:state()</c> of selectors); null for one that never had any.</summary>
+    internal HashSet<string>? CustomStates { get; set; }
+
+    /// <summary>Whether it is a custom element that takes part in forms as their own controls do.</summary>
+    internal bool IsFormAssociated { get; set; }
+
+    /// <summary>Whether the element is one of its language's own or a script defined it (the <c>:defined</c> of selectors).</summary>
+    internal bool IsDefined => CustomState == CustomElementState.Custom || !MayBeCustom;
+
+    /// <summary>Whether a script may define it: its name says so, or its <c>is</c> attribute.</summary>
+    internal bool MayBeCustom =>
+        !IsSvg && !IsMathMl && Foreign is null && (LocalName.Contains('-') || AttributeCount > 0 && HasAttribute("is"));
 
     /// <summary>The web runtime's own marks on this element; the DOM never reads them and a clone has none.</summary>
     internal byte RuntimeFlags;
@@ -193,6 +234,7 @@ public class HtmlElement : HtmlNode
             var attr = new HtmlAttribute(name, value) { OwnerElement = this };
             _attributes[name] = attr;
             Keep(name, attr);
+            NameChanging(name);
             Observer?.AttributeChanged(this, attr.Name, null);
         }
     }
@@ -222,6 +264,7 @@ public class HtmlElement : HtmlNode
             attr.OwnerElement = null;
             _attributes.Remove(name);
             Keep(name, null);
+            NameChanging(name);
             Observer?.AttributeChanged(this, attr.Name, attr.Value);
         }
     }
@@ -478,13 +521,17 @@ public class HtmlElement : HtmlNode
     {
         var clone = CloneShallow();
 
-        if (deep)
+        if (deep || ShadowRoot is { IsClonable: true })
         {
-            // Iterative deep clone to avoid stack overflow on deeply nested trees, template contents included.
+            // Iterative deep clone to avoid stack overflow on deeply nested trees, template contents and shadow trees included.
             // Each stack frame tracks: (sourceParent, cloneParent, nextSourceChild).
             var stack = new Stack<(HtmlNode source, HtmlNode cloneParent, HtmlNode? nextChild)>();
-            stack.Push((this, clone, _firstChild));
-            PushTemplateContent(this, clone);
+            if (deep)
+            {
+                stack.Push((this, clone, _firstChild));
+                PushTemplateContent(this, clone);
+            }
+            PushShadowTree(this, clone);
 
             while (stack.Count > 0)
             {
@@ -502,6 +549,7 @@ public class HtmlElement : HtmlNode
                 if (nextChild is HtmlElement sourceElement)
                 {
                     PushTemplateContent(sourceElement, (HtmlElement)childClone);
+                    PushShadowTree(sourceElement, (HtmlElement)childClone);
                 }
 
                 cloneParent.AppendChild(childClone);
@@ -519,6 +567,15 @@ public class HtmlElement : HtmlNode
             {
                 if (source._templateContent?.FirstChild is { } first)
                     stack.Push((source._templateContent, copy.TemplateContent!, first));
+            }
+
+            void PushShadowTree(HtmlElement source, HtmlElement copy)
+            {
+                if (source.ShadowRoot is not { IsClonable: true } root)
+                    return;
+                HtmlShadowRoot made = root.EmptyCopyFor(copy);
+                copy.AttachShadow(made);
+                stack.Push((root, made, root.FirstChild));
             }
         }
 

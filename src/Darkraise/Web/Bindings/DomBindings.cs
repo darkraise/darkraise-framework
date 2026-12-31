@@ -57,6 +57,7 @@ internal sealed partial class DomBindings
         DocumentPrototype = new JsObject(NodePrototype);
         HtmlDocumentPrototype = new JsObject(DocumentPrototype);
         FragmentPrototype = new JsObject(NodePrototype);
+        _shadowRootPrototype = new JsObject(FragmentPrototype);
         DocumentTypePrototype = new JsObject(NodePrototype);
         NodeListPrototype = new JsObject(objectPrototype);
         CollectionPrototype = new JsObject(objectPrototype);
@@ -83,7 +84,12 @@ internal sealed partial class DomBindings
             static (realm, arguments, newTarget) => NewComment(realm, arguments, newTarget)
         );
         NativeFunction element = Interface("Element", ElementPrototype, node, null);
-        Interface("HTMLElement", HtmlElementPrototype, element, null);
+        Interface(
+            "HTMLElement",
+            HtmlElementPrototype,
+            element,
+            static (realm, _, newTarget) => Of(realm).NewElement("HTMLElement", null, newTarget)
+        );
         NativeFunction documentInterface = Interface("Document", DocumentPrototype, node, null);
         Interface("HTMLDocument", HtmlDocumentPrototype, documentInterface, null);
         Interface("DocumentFragment", FragmentPrototype, node, static (realm, _, newTarget) => NewFragment(realm, newTarget));
@@ -126,6 +132,10 @@ internal sealed partial class DomBindings
         AddPlainInterfaces();
         AddReflected();
         AddOldAttributes();
+        AddShadowTrees();
+        AddCustomElements();
+        AddInternals();
+        AddSheets();
         AddShapeInterfaces();
         AddAttributeNodes();
         AddDocument();
@@ -227,6 +237,7 @@ internal sealed partial class DomBindings
             HtmlComment => CommentPrototype,
             HtmlDocument { Inert: { IsHtml: false } } => _xmlDocumentPrototype,
             HtmlDocument => HtmlDocumentPrototype,
+            HtmlShadowRoot => _shadowRootPrototype,
             HtmlDocumentFragment => FragmentPrototype,
             HtmlDocumentType => DocumentTypePrototype,
             _ => NodePrototype,
@@ -241,6 +252,10 @@ internal sealed partial class DomBindings
         TraceWindow(tracer);
         TraceLookups(tracer);
         TraceFiles(tracer);
+        TraceCustomElements(tracer);
+        TraceSheets(tracer);
+        foreach (HtmlElement slot in _changedSlots ?? [])
+            TraceTree(tracer, slot);
         if (Page.Requests is { } requests)
         {
             tracer.Add(requests.HeldBytes);
@@ -275,6 +290,16 @@ internal sealed partial class DomBindings
                     pending.Push(child);
             if (node is HtmlElement { CreatedTemplateContent: { } content } && tracer.FirstVisit(content))
                 pending.Push(content);
+            if (node is HtmlElement { ShadowRoot: { } tree } && tracer.FirstVisit(tree))
+                pending.Push(tree);
+            if (node is HtmlShadowRoot shadow)
+            {
+                if (tracer.FirstVisit(shadow.Host))
+                    pending.Push(shadow.Host);
+                foreach (HtmlNode given in shadow.Given)
+                    if (tracer.FirstVisit(given))
+                        pending.Push(given);
+            }
             if (node is HtmlDocument { ContentsDocument: { } contents } && tracer.FirstVisit(contents))
                 pending.Push(contents);
         }
@@ -319,16 +344,7 @@ internal sealed partial class DomBindings
                 throw JsException.Type(
                     $"Failed to construct '{name}': Please use the 'new' operator, this DOM object constructor cannot be called as a function."
                 ),
-            construct
-                ?? (
-                    (_, _, _) =>
-                        throw JsException.Type(
-                            name.StartsWith("HTML", StringComparison.Ordinal)
-                            && name.EndsWith("Element", StringComparison.Ordinal)
-                                ? $"Failed to construct '{name}': Illegal constructor"
-                                : "Illegal constructor"
-                        )
-                )
+            construct ?? ((_, _, _) => throw JsException.Type($"Failed to construct '{name}': Illegal constructor"))
         );
         constructor.Add("prototype", prototype.AsValue(), PropertyFlags.None);
         prototype.Add("constructor", constructor.AsValue(), PropertyFlags.Hidden);
@@ -428,7 +444,19 @@ internal sealed partial class DomBindings
     private NativeCall ThenInserted(NativeCall call) =>
         (realm, self, arguments) =>
         {
-            JsValue result = call(realm, self, arguments);
+            int due = _reacting.Count;
+            JsValue result;
+            try
+            {
+                result = call(realm, self, arguments);
+            }
+            catch (JsException) when (_reacting.Count > due)
+            {
+                React(due);
+                throw;
+            }
+            if (_reacting.Count > due)
+                React(due);
             if (_inserted.Count > 0)
                 RunInserted();
             return result;
@@ -545,6 +573,8 @@ internal sealed partial class DomBindings
                 dom.Page.FieldOf(input);
         }
 
+        public void ShadowAttached(HtmlElement host) => next?.ShadowAttached(host);
+
         public void ChildInserted(HtmlNode parent, HtmlNode child)
         {
             Dictionary<string, IdEntry>? ids = dom.TakeIds();
@@ -555,12 +585,18 @@ internal sealed partial class DomBindings
             Changed(parent, null);
             if (dom.SelectOfOptions(parent, child) is { } field)
                 OptionsChanged(field, field.OptionsCame((HtmlElement)child));
-            bool attached = IsInPage(parent);
+            bool connected = IsInPage(parent);
+            bool hasShadowTrees = dom.Document.HasShadowTrees;
+            bool inDocument = connected && (!hasShadowTrees || IsInDocument(parent));
             List<HtmlElement>? details = null;
-            foreach (HtmlNode node in Walk(child).Prepend(child))
+            foreach (HtmlNode node in FlatTree.ComposedDescendants(child))
             {
+                Heap.Step();
                 if (node is not HtmlElement element)
                     continue;
+                if (connected)
+                    dom.Connected(element);
+                bool attached = inDocument && (!hasShadowTrees || ReferenceEquals(element, child) || IsInDocument(element));
                 // Markup a script wrote brings images, which load from now on, and nodes it made bring scripts.
                 if (element.LocalName is "img" or "input")
                 {
@@ -575,17 +611,18 @@ internal sealed partial class DomBindings
                     AddId(ids, element, element.GetAttributeValue("id"));
                 if (element.LocalName == "base")
                     dom.Page.Identity.BaseChanged();
-                if (attached && element.LocalName == "iframe")
+                if (connected && element.LocalName == "iframe")
                     dom.Page.FrameCame(element);
                 if (attached && element.LocalName == "meta")
                     dom.Page.MetaCame(element);
-                if (attached && element.HasAttribute("autofocus"))
+                if (connected && element.HasAttribute("autofocus"))
                     dom.Page.AutofocusCame(element);
                 dom.RememberName(element);
                 if (element.GetAttributeValue("style") is { } style)
                     ChargeStyle(style);
             }
             MayRun(parent);
+            dom.SlotsMoved(parent, child);
             dom.GiveIds(ids);
             if (details is not null)
                 dom.Page.DetailsCame(details);
@@ -632,17 +669,23 @@ internal sealed partial class DomBindings
             Changed(parent, null);
             if (dom.SelectOfOptions(parent, child) is { } field)
                 OptionsChanged(field, field.OptionsLeft((HtmlElement)child));
-            if (!IsInPage(parent))
+            bool connected = IsInPage(parent);
+            bool hasShadowTrees = dom.Document.HasShadowTrees;
+            if (!connected || hasShadowTrees && !IsInDocument(parent))
                 ids = null;
-            foreach (HtmlNode node in Walk(child).Prepend(child))
+            foreach (HtmlNode node in FlatTree.ComposedDescendants(child))
             {
+                Heap.Step();
                 if (node is not HtmlElement element)
                     continue;
+                if (connected)
+                    dom.Disconnected(element);
                 if (element.LocalName == "base")
                     dom.Page.Identity.BaseChanged();
-                if (ids is not null)
+                if (ids is not null && (!hasShadowTrees || ReferenceEquals(RootOf(element), child)))
                     RemoveId(ids, element.GetAttributeValue("id"));
             }
+            dom.SlotsMoved(parent, child);
             dom.GiveIds(ids);
         }
 
@@ -652,6 +695,8 @@ internal sealed partial class DomBindings
             string? value = element.GetAttributeValue(name);
             dom.AttributeChanged(element, name, oldValue, value);
             dom.TellAttribute(element, name, oldValue);
+            dom.SlotNameChanged(element, name, oldValue);
+            dom.CustomAttributeChanged(element, name, oldValue, value);
             next?.AttributeChanged(element, name, oldValue);
             Changed(element, name);
             dom.TargetAttributeChanged(element, name);
@@ -673,8 +718,7 @@ internal sealed partial class DomBindings
                 && name.Equals("selected", StringComparison.OrdinalIgnoreCase)
             )
                 OptionMarked(element, value is not null);
-            bool attached = IsInPage(element);
-            if (attached && ids is not null && name.Equals("id", StringComparison.OrdinalIgnoreCase))
+            if (ids is not null && name.Equals("id", StringComparison.OrdinalIgnoreCase) && IsInDocument(element))
             {
                 RemoveId(ids, oldValue);
                 AddId(ids, element, value);
@@ -756,6 +800,29 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
 
     // The files of a field that asks for some.
     public JsObject? Files { get; set; }
+    public DomTokens? Part { get; set; }
+
+    // The sheets of a shadow tree.
+    public DomSheetList? Sheets { get; set; }
+
+    // The array of adopted sheets that scripts were given of a document or a shadow tree.
+    public JsArray? AdoptedSheets { get; set; }
+
+    // What a custom element was made to be, and the class that made or took it over.
+    public string? Is { get; set; }
+
+    public CustomElementDefinition? Definition { get; set; }
+
+    public DomInternals? Internals { get; set; }
+
+    // The form its class was last told of, what it adds to that form's entries, and what it says is wrong with it.
+    public HtmlElement? ToldForm { get; set; }
+
+    public bool ToldDisabled { get; set; }
+
+    public DomFormData? FormValue { get; set; }
+
+    public FieldFaults OwnFaults { get; set; }
 
     public DomTokens? Sandbox { get; set; }
 
@@ -836,6 +903,16 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
         tracer.Visit(ClassList);
         tracer.Visit(HtmlFor);
         tracer.Visit(RelList);
+        tracer.Visit(Part);
+        tracer.Visit(Sheets);
+        tracer.Visit(AdoptedSheets);
+        if (Node is HtmlShadowRoot { Adopted: IReadOnlyList<ScriptedSheet> adopted })
+            Dom.TraceAdopted(tracer, adopted);
+        tracer.VisitReference(Is);
+        tracer.Visit(Internals);
+        tracer.Visit(FormValue);
+        if (ToldForm is not null)
+            DomBindings.TraceTree(tracer, ToldForm);
         if (PastNames is not null)
             foreach ((string name, HtmlElement element) in PastNames)
             {
@@ -907,8 +984,8 @@ internal interface IScriptPage
 
     void Focus(HtmlElement? element, bool scroll);
 
-    // The selected text of the focused field, else of the page.
-    string SelectedText { get; }
+    // The selected text of the focused field, else of the page: what a script may read of it has no text of shadow trees.
+    string SelectedText(bool forScript = false);
 
     // A script's click at an element: dispatch fires the event, and what the element activates follows unless that gave
     // false. Gives what dispatch gave.

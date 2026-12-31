@@ -8,7 +8,7 @@ namespace Darkraise.Text.Html.Core;
 /// A parentless container of nodes: a <c>template</c> element's content, or the nodes a fragment parse produced.
 /// Inserting it into a node moves its children there and leaves it empty.
 /// </summary>
-internal sealed class HtmlDocumentFragment : HtmlNode
+internal class HtmlDocumentFragment : HtmlNode
 {
     internal HtmlDocumentFragment(HtmlDocument? ownerDocument)
     {

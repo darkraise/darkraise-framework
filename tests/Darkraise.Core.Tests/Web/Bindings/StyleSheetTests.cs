@@ -1,0 +1,151 @@
+namespace Darkraise.Tests.Web.Bindings;
+
+// CSSOM's sheets and rules, with Chrome's answers.
+[Trait("Category", "Webview")]
+public class StyleSheetTests
+{
+    private const string Body = """
+        <style id=main media="(min-width: 1px)">@layer base, top; .a { color: red } @foo {} .bad:::x {} .b, #c > d { margin: 1px 2px 3px 4px }
+        @media  screen and (min-width:100px) { .m { color: blue } .n {} } @keyframes k { from { opacity: 0 } 50.5% { opacity: .5 } to { opacity: 1 } }
+        @font-face { font-family: Foo; src: url(a.woff2) format("woff2") } @supports (display:grid) { .s { top: 0 } } @layer base { .l { top: 0 } }
+        .nest { color: red; &:hover { color: blue } .in { top: 0 } }</style><p id=t>text</p>
+        """;
+
+    private const string Script = """
+        const sheet = document.getElementById('main').sheet, rules = sheet.cssRules, t = document.getElementById('t');
+        const colour = () => getComputedStyle(t).color;
+        const failure = f => { try { f(); return 'none'; } catch (e) { return e.name + ': ' + e.message; } };
+        """;
+
+    private static string Eval(string source)
+    {
+        using Scripted.Page page = Scripted.Open(Body, Script);
+        return page.Do(source);
+    }
+
+    [Theory]
+    [InlineData("rules.length", "9")]
+    [InlineData("rules[0].cssText", "@layer base, top;")]
+    [InlineData("rules[1].cssText", ".a { color: red; }")]
+    [InlineData("rules[2].cssText", ".b, #c > d { margin: 1px 2px 3px 4px; }")]
+    [InlineData("rules[3].cssText", "@media screen and (min-width: 100px) {\n  .m { color: blue; }\n  .n { }\n}")]
+    [InlineData(
+        "rules[4].cssText",
+        "@keyframes k { \n  0% { opacity: 0; }\n  50.5% { opacity: 0.5; }\n  100% { opacity: 1; }\n}"
+    )]
+    [InlineData("rules[5].cssText", "@font-face { font-family: Foo; src: url(\"a.woff2\") format(\"woff2\"); }")]
+    [InlineData("rules[7].cssText", "@layer base {\n  .l { top: 0px; }\n}")]
+    [InlineData("rules[8].cssText", ".nest {\n  color: red;\n  &:hover { color: blue; }\n  & .in { top: 0px; }\n}")]
+    [InlineData("[...rules].map(r => r.type).join()", "0,1,1,4,7,5,12,0,1")]
+    [InlineData("rules[1] === sheet.cssRules.item(1) && rules[1].parentStyleSheet === sheet", "true")]
+    [InlineData("rules[3].cssRules[0].parentRule === rules[3]", "true")]
+    [InlineData(
+        "rules[3].conditionText + '|' + rules[3].media.mediaText",
+        "screen and (min-width: 100px)|screen and (min-width: 100px)"
+    )]
+    [InlineData("rules[1].selectorText + rules[1].style.length + rules[1].style[0]", ".a1color")]
+    [InlineData("rules[4].name + rules[4].findRule('to').keyText", "k100%")]
+    [InlineData(
+        "[sheet, sheet.type, sheet.href, sheet.ownerNode.id, sheet.media.mediaText].join()",
+        "[object CSSStyleSheet],text/css,,main,(min-width: 1px)"
+    )]
+    [InlineData("document.styleSheets.length + ',' + (document.styleSheets[0] === sheet)", "1,true")]
+    [InlineData(
+        "rules[3] instanceof CSSConditionRule && rules[3] instanceof CSSGroupingRule && rules[3] instanceof CSSRule",
+        "true"
+    )]
+    public void Rules_say_what_they_hold(string source, string expected) => Assert.Equal(expected, Eval(source));
+
+    private const string Insert = "Failed to execute 'insertRule' on 'CSSStyleSheet': ";
+
+    [Theory]
+    [InlineData(
+        "sheet.insertRule('#t {', 99)",
+        "IndexSizeError: " + Insert + "The index provided (99) is larger than the maximum index (9)."
+    )]
+    [InlineData("sheet.insertRule('nonsense')", "SyntaxError: " + Insert + "Failed to parse the rule 'nonsense'.")]
+    [InlineData("sheet.insertRule('.a{} .b{}')", "SyntaxError: " + Insert + "Failed to parse the rule '.a{} .b{}'.")]
+    [InlineData("sheet.insertRule('@import \"x.css\"', 5)", "HierarchyRequestError: " + Insert + "Failed to insert the rule.")]
+    [InlineData(
+        "document.adoptedStyleSheets = [sheet]",
+        "NotAllowedError: Failed to set the 'adoptedStyleSheets' property on 'Document': Can't adopt non-constructed stylesheets."
+    )]
+    [InlineData(
+        "sheet.replaceSync('')",
+        "NotAllowedError: Failed to execute 'replaceSync' on 'CSSStyleSheet': Can't call replaceSync on non-constructed CSSStyleSheets."
+    )]
+    [InlineData(
+        "new CSSStyleSheet(4)",
+        "TypeError: Failed to construct 'CSSStyleSheet': The provided value is not of type 'CSSStyleSheetInit'."
+    )]
+    [InlineData(
+        "document.implementation.createHTMLDocument('').adoptedStyleSheets = [new CSSStyleSheet()]",
+        "NotAllowedError: Failed to set the 'adoptedStyleSheets' property on 'Document': Sharing constructed stylesheets in multiple documents is not allowed"
+    )]
+    public void What_a_sheet_does_not_take(string source, string expected) =>
+        Assert.Equal(expected, Eval($"failure(() => {source})"));
+
+    // Each step is asked for its style before the next one.
+    [Fact]
+    public void The_page_follows_its_rules()
+    {
+        using Scripted.Page page = Scripted.Open(Body, Script);
+        Assert.Equal("rgb(0, 0, 0)", page.Do("colour()"));
+        Assert.Equal("9 rgb(1, 1, 1)", page.Do("sheet.insertRule('#t{color:rgb(1,1,1)}', rules.length) + ' ' + colour()"));
+        Assert.Equal("0 rgb(1, 1, 1)", page.Do("sheet.insertRule('#t{color:rgb(2,2,2)}') + ' ' + colour()"));
+        Assert.Equal("rgb(3, 3, 3)", page.Do("rules[10].style.color = 'rgb(3,3,3)'; colour()"));
+        Assert.Equal("#t { color: rgb(3, 3, 3); }", page.Do("rules[10].cssText"));
+        Assert.Equal("rgb(2, 2, 2)", page.Do("rules[10].selectorText = '.never'; colour()"));
+        Assert.Equal("rgb(0, 0, 0)", page.Do("sheet.deleteRule(0); colour()"));
+        Assert.Equal("rgb(4, 4, 4)", page.Do("rules[3].insertRule('#t{color:rgb(4,4,4)}'); colour()"));
+        Assert.Equal("rgb(0, 0, 0)", page.Do("sheet.disabled = true; colour()"));
+        Assert.Equal("rgb(4, 4, 4)", page.Do("sheet.disabled = false; colour()"));
+        Assert.Equal("rgb(0, 0, 0)", page.Do("rules[3].media.mediaText = 'print'; colour()"));
+    }
+
+    [Fact]
+    public void A_new_text_of_the_element_is_a_new_sheet()
+    {
+        using Scripted.Page page = Scripted.Open(Body, Script);
+        page.Do("sheet.insertRule('#t{color:rgb(1,1,1)}', 0); colour()");
+        Assert.Equal(
+            "true,1,rgb(5, 5, 5)",
+            page.Do(
+                "main.textContent = '#t{color:rgb(5,5,5)}'; [main.sheet !== sheet, main.sheet.cssRules.length, colour()].join()"
+            )
+        );
+        Assert.Equal("null", page.Do("var gone = main; gone.remove(); String(gone.sheet)"));
+    }
+
+    [Fact]
+    public void A_constructed_sheet_counts_where_it_is_adopted()
+    {
+        using Scripted.Page page = Scripted.Open(
+            Body + "<div id=h></div>",
+            Script
+                + "const made = new CSSStyleSheet(); made.replaceSync('p{color:rgb(6,6,6)} @import \"x\";'); const r = h.attachShadow({mode:'open'}); r.innerHTML = '<p>x</p>';"
+        );
+        Assert.Equal("1 rgb(0, 0, 0)", page.Do("made.cssRules.length + ' ' + colour()"));
+        Assert.Equal(
+            "rgb(6, 6, 6) rgb(0, 0, 0)",
+            page.Do("r.adoptedStyleSheets = [made]; getComputedStyle(r.firstChild).color + ' ' + colour()")
+        );
+        Assert.Equal("rgb(6, 6, 6)", page.Do("document.adoptedStyleSheets.push(made); colour()"));
+        Assert.Equal("rgb(7, 7, 7)", page.Do("made.insertRule('p{color:rgb(7,7,7)}', 1); colour()"));
+        Assert.Equal("rgb(0, 0, 0)", page.Do("document.adoptedStyleSheets = []; colour()"));
+        Assert.Equal("rgb(7, 7, 7)", page.Do("getComputedStyle(r.firstChild).color"));
+    }
+
+    // styled-components and emotion write their rules one by one, each with a style read between: every rule alone is read.
+    [Fact]
+    public void Thousands_of_rules_are_put_in_one_by_one()
+    {
+        using Scripted.Page page = Scripted.Open(Body, Script);
+        Assert.Equal(
+            "4009 rgb(9, 9, 9)",
+            page.Do(
+                "for (let i = 0; i < 4000; i++) { sheet.insertRule(`.c${i}{color:rgb(9,9,9)}`, rules.length); if (i % 100 == 0) colour(); } t.className = 'c3999'; rules.length + ' ' + colour()"
+            )
+        );
+    }
+}
