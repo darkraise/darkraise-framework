@@ -192,6 +192,8 @@ internal sealed class MadeUpHost(Action<Action> post) : IBrowserHost
 
     public Task<bool> ConfirmAsync(string title, string message, string yes) => Task.FromResult(false);
 
+    public Task TellAsync(string title, string message) => Task.CompletedTask;
+
     public void Notify(string message, bool isError) { }
 
     public void Copy(string text) { }

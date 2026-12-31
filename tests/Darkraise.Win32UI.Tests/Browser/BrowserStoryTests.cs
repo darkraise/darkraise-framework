@@ -435,6 +435,30 @@ public sealed class BrowserStoryTests : IDisposable
         Assert.Equal([program.Path], browser.Host.OpenedFiles);
     }
 
+    [Fact]
+    public void The_menu_leads_to_every_page_of_the_browser()
+    {
+        BrowserHarness browser = Start();
+        browser.Go(A);
+        foreach (
+            InnerPage inner in (InnerPage[])[InnerPage.Bookmarks, InnerPage.History, InnerPage.Downloads, InnerPage.Settings]
+        )
+        {
+            Choose(browser.View.MainMenu(), inner.ToString());
+            Assert.Equal((inner, inner.ToString()), (browser.Active.Inner, Shown(browser).AutomationName));
+        }
+        Assert.True(browser.Press('1', ctrl: true));
+        Choose(browser.View.MainMenu(), "Find in page");
+        Assert.True(browser.Active.View!.IsFindBarOpen);
+        Choose(browser.View.MainMenu(), "Zoom in");
+        Choose(browser.View.MainMenu(), $"Reset zoom ({Math.Round(browser.Active.View!.Zoom * 100)} %)");
+        Assert.Equal(1, browser.Active.View!.Zoom);
+        Choose(browser.View.MainMenu(), $"About Darkraise Browser {SettingsPage.Version}");
+        Assert.Contains("Darkraise Browser", Assert.Single(browser.Host.Told), StringComparison.Ordinal);
+        browser.Active.View!.CloseFindBar();
+        Assert.False(browser.View.MainMenu().Single(item => item.Text == "Reopen closed tab").IsEnabled);
+    }
+
     private static PageSites Shop()
     {
         var sites = new PageSites();
@@ -479,7 +503,7 @@ public sealed class BrowserStoryTests : IDisposable
             Headers = [new NetworkHeader("Content-Disposition", $"attachment; filename=\"{name}\"")],
         };
 
-    private static IReadOnlyList<MenuItem> ItemMenu(RecordList rows) => rows.List.ItemContextMenu!(0)!.Items;
+    private static List<MenuItem> ItemMenu(RecordList rows) => rows.List.ItemContextMenu!(0)!.Items;
 
     private static void Choose(IReadOnlyList<MenuItem> menu, string text)
     {

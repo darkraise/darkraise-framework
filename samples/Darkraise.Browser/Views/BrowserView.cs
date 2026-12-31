@@ -693,7 +693,11 @@ internal sealed class BrowserView : LPC.DockPanel
             InnerPage.History => History.Search,
             InnerPage.Downloads => Downloads.Search,
             InnerPage.Settings => Settings.Search,
-            _ => page.Tab.Area == TabArea.Error ? Error.Buttons.FirstOrDefault() : page.View,
+            _ => page.Tab.Area == TabArea.Error
+                ? Error.Buttons is [var first, ..]
+                    ? first
+                    : null
+                : page.View,
         };
         window.SetFocus(target ?? Address.Box);
     }
@@ -720,10 +724,9 @@ internal sealed class BrowserView : LPC.DockPanel
     }
 
     private Task ShowAboutAsync() =>
-        _session.Host.ConfirmAsync(
+        _session.Host.TellAsync(
             $"Darkraise Browser {SettingsPage.Version}",
             "A small web browser on Darkraise's own engine. It shows many pages, but not all that Chrome and Firefox do: a page "
-                + "says in its address bar what it could not show.",
-            "Close"
+                + "says in its address bar what it could not show."
         );
 }

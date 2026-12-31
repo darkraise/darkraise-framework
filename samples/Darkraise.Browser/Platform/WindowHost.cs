@@ -57,6 +57,15 @@ internal sealed class WindowHost : IBrowserHost, IDisposable
         return await dialog.ShowAsync(_window) == DialogResult.OK;
     }
 
+    public Task TellAsync(string title, string message) =>
+        new WindowDialog
+        {
+            Title = title,
+            Message = message,
+            Buttons = DialogButtons.OK,
+            ConfirmText = "Close",
+        }.ShowAsync(_window);
+
     public void Notify(string message, bool isError) =>
         Toast.Show(_window, message, isError ? SemanticVariant.Destructive : SemanticVariant.Default);
 

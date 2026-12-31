@@ -185,6 +185,8 @@ internal sealed class GivenHost : IBrowserHost
 
     internal List<string> Questions { get; } = [];
 
+    internal List<string> Told { get; } = [];
+
     internal bool Agrees { get; set; }
 
     internal string? Picked { get; set; }
@@ -221,6 +223,12 @@ internal sealed class GivenHost : IBrowserHost
     {
         Questions.Add(title);
         return Task.FromResult(Agrees);
+    }
+
+    public Task TellAsync(string title, string message)
+    {
+        Told.Add(title);
+        return Task.CompletedTask;
     }
 
     public void Notify(string message, bool isError) => Notes.Add(message);

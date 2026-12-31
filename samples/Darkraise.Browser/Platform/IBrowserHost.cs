@@ -42,6 +42,9 @@ internal interface IBrowserHost
     /// <summary>Asks a question of the browser itself.</summary>
     Task<bool> ConfirmAsync(string title, string message, string yes);
 
+    /// <summary>Tells something of the browser itself, until the user closes it.</summary>
+    Task TellAsync(string title, string message);
+
     /// <summary>Tells something in passing.</summary>
     void Notify(string message, bool isError);
 
