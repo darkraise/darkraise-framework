@@ -428,7 +428,7 @@ internal sealed partial class DomBindings
     }
 
     // The DOM's numbers, which HtmlNodeType's are not.
-    private static int NodeType(HtmlNode node) =>
+    internal static int NodeType(HtmlNode node) =>
         node switch
         {
             HtmlElement => 1,

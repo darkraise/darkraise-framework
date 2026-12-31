@@ -88,12 +88,12 @@ internal sealed partial class DomBindings
                     throw JsException.Type(
                         "Failed to execute 'dispatchEvent' on 'EventTarget': parameter 1 is not of type 'Event'."
                     );
-                if (e.IsDispatched)
+                if (e.IsDispatched || e.IsUnnamed)
                     throw dom.Error(
                         "InvalidStateError",
                         "dispatchEvent",
                         "EventTarget",
-                        "The event is already being dispatched."
+                        e.IsUnnamed ? "The event provided is uninitialized." : "The event is already being dispatched."
                     );
                 HtmlNode? node = (self.ObjectOrNull as DomNode)?.Node;
                 // A script's own click activates what the user's does (DOM §2.9 step 5).
@@ -130,14 +130,17 @@ internal sealed partial class DomBindings
             (string name, JsValue initial) = part.Members[i];
             JsValue value = init.Get(name);
             if (!value.IsUndefined)
-                e.Values[part.Start + i] =
-                    initial.IsNumber ? Operations.ToNumber(Realm, value)
-                    : initial.IsBoolean ? Operations.ToBoolean(value)
-                    : initial.IsString ? Text(Realm, value)
-                    : value;
+                e.Values[part.Start + i] = InitValue(initial, value);
         }
         return e.AsValue();
     }
+
+    // A member's value as its default's type.
+    private JsValue InitValue(JsValue initial, JsValue value) =>
+        initial.IsNumber ? Operations.ToNumber(Realm, value)
+        : initial.IsBoolean ? Operations.ToBoolean(value)
+        : initial.IsString ? Text(Realm, value)
+        : value;
 
     private void AddEventMembers(JsObject p)
     {

@@ -118,7 +118,6 @@ internal sealed partial class DomBindings
         ReflectBoolean(details, "open");
         Reflect(details, "name");
         AddDialog(ElementType("HTMLDialogElement", "dialog"));
-        AddShape(ElementType("SVGGraphicsElement", ShapeTags));
         JsObject progress = ElementType("HTMLProgressElement", "progress");
         Number(progress, "value", static e => Gauge.Progress(e).Value, static value => Math.Max(0, value));
         Number(progress, "max", static e => Gauge.Progress(e).Maximum, static value => value > 0 ? value : null);

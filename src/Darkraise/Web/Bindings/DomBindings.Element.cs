@@ -18,6 +18,7 @@ internal sealed partial class DomBindings
     private JsObject _tokenListPrototype = null!;
     private JsObject _stringMapPrototype = null!;
     private JsObject _rectPrototype = null!;
+    private JsObject _rectListPrototype = null!;
 
     private void AddElementMembers()
     {
@@ -649,6 +650,41 @@ internal sealed partial class DomBindings
         return rect.AsValue();
     }
 
+    private JsValue ClientRects(HtmlElement element)
+    {
+        var list = new JsObject(_rectListPrototype);
+        int count = 0;
+        foreach (LayoutRect part in PartsOf(element))
+            list.Add(NumberFormatter.ToString(count++), Rect(part), PropertyFlags.Enumerable);
+        list.Add("length", count, PropertyFlags.None);
+        return list.AsValue();
+    }
+
+    // The boxes an element has: one, or for an inline one that holds text one for each line.
+    private List<LayoutRect> PartsOf(HtmlElement element)
+    {
+        if (Page.Layout() is not { } layout || layout.BorderBox(element) is not { } whole)
+            return [];
+        if (BlockBox(element) is not null)
+            return [whole];
+        var texts = new Dictionary<HtmlTextNode, (int From, int To)>(ReferenceEqualityComparer.Instance);
+        foreach (HtmlTextNode text in Walk(element).OfType<HtmlTextNode>())
+        {
+            Heap.Allocate(Heap.ObjectBytes);
+            texts[text] = (0, text.Text.Length);
+        }
+        var parts = new List<LayoutRect>();
+        foreach (LayoutRect part in TextBoxes.Of(layout, texts))
+        {
+            Heap.Step();
+            if (parts.Count > 0 && parts[^1] is var last && part.Y < last.Bottom && last.Y < part.Bottom)
+                parts[^1] = last.UnionShown(part);
+            else
+                parts.Add(part);
+        }
+        return parts.Count < 2 ? [whole] : parts;
+    }
+
     // The box of a drawn element of an inline svg in its own units (SVG 2 §4.6.4).
     private void AddShape(JsObject p) =>
         Method(
@@ -676,6 +712,20 @@ internal sealed partial class DomBindings
                 return dom.Rect(dom.Page.Layout()?.BorderBox(ElementThis(self)) ?? default);
             }
         );
+        _rectListPrototype = new JsObject(Realm.ObjectPrototype);
+        Interface("DOMRectList", _rectListPrototype, null, null);
+        Method(
+            _rectListPrototype,
+            "item",
+            1,
+            static (realm, self, arguments) =>
+                self.ObjectOrNull is { } list
+                && list.TryGetOwnProperty(Operations.ToPropertyKey(realm, Argument(arguments, 0)), out PropertyDescriptor found)
+                    ? found.Value
+                    : JsValue.Null
+        );
+        _rectListPrototype.Add(Realm.SymbolIterator, Realm.ArrayValues, PropertyFlags.Hidden);
+        Method(p, "getClientRects", 0, static (realm, self, _) => Of(realm).ClientRects(ElementThis(self)));
         Number(p, "clientWidth", static (dom, e) => dom.ClientSize(e).Width);
         Number(p, "clientHeight", static (dom, e) => dom.ClientSize(e).Height);
         Number(p, "clientLeft", static (dom, e) => dom.BlockBox(e)?.Border.Left ?? 0);

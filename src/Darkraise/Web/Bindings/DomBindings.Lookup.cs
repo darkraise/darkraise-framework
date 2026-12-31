@@ -52,6 +52,8 @@ internal sealed partial class DomBindings
 
     private void AttributeChanged(HtmlElement element, string name, string? oldValue, string? value)
     {
+        if (value is null)
+            WrapperOf(element)?.AttributeMap?.Gone(name, oldValue);
         switch (name.ToLowerInvariant())
         {
             case "id" or "name":

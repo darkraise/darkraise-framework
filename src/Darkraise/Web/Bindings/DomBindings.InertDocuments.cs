@@ -233,6 +233,7 @@ internal sealed partial class DomBindings
             dom.TreeChanged(child);
             dom.TellRemoved(parent, child, previous);
             dom.RangesLeave(parent, child, previous);
+            dom.IteratorsLeave(parent, child, previous);
             if (dom.SelectOfOptions(parent, child) is { } field)
                 field.OptionsLeft((HtmlElement)child);
         }

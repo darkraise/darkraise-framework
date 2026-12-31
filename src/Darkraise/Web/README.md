@@ -519,6 +519,11 @@ A shape or a group has `getBoundingClientRect` and `getBBox`, both without its s
 element's styles and its closed `details`. A page that came with `http`, but for one of this computer, is no secure context: `isSecureContext` is false,
 and `navigator.clipboard` and `crypto.randomUUID` are undefined. A file has no cookies and no referrer, and `document.hasFocus()` is always true.
 
+An attribute is an `Attr` for a script that asks for one (`attributes`, `getAttributeNode`), made then (`DomBindings.Attributes.cs`);
+the parser's own keeps no wrapper. `TreeWalker` and `NodeIterator` (`DomBindings.Traversal.cs`) follow the standard, also when a node is
+taken out while it is walked past, as sanitizers do. `document.evaluate` and `XPathEvaluator` run .NET's XPath 1.0 over a navigator of
+the document (`DomXPath.cs`), whose every step counts as one of the script's; names are compared as HTML writes them, in lower case.
+
 Members for fields and lists:
 
 - A form's controls are found by index, `id` and `name` in `form.elements` and on the form itself, where a name hides the
@@ -540,18 +545,17 @@ Left out, so undefined for a script, which can only test for them (a call or `ne
   `speechSynthesis`, `Notification`, `indexedDB`, `BroadcastChannel`, `Worker`,
   `visualViewport`, `crypto.subtle`, `close`, `WebSocket`, `EventSource`, and without a network `fetch`,
   `Request`, `Response`, `Headers`, `XMLHttpRequest` and `navigator.sendBeacon`;
-- of the document: `styleSheets`, `fonts`,
-  `createEvent`, `createTreeWalker`, `createNodeIterator`, `caretPositionFromPoint`,
+- of the document: `styleSheets`, `fonts`, `caretPositionFromPoint`,
   `fullscreenElement`, `startViewTransition`, `lastModified`, `dir`, `designMode`;
-- of elements: `attributes`, `getAttributeNode`, `getClientRects`, `getElementsByTagNameNS`, `attachShadow`, `animate`,
+- of elements: `getElementsByTagNameNS`, `attachShadow`, `animate`,
   `getAnimations`, `requestFullscreen`, `contentEditable`, `draggable`, `role` and the `aria` properties
   (their attributes can be set), `setRangeText`, `valueAsDate`, `files`, `list`, `getContext` of a `canvas`, `play` of a video, `currentSrc`, `srcset` and `sizes` without a network and
   `decode` of an image, `sheet` of a `style`;
 - of the selection and of ranges: `modify`, `containsNode`, `deleteFromDocument`, `getClientRects`, `comparePoint`,
   `compareBoundaryPoints`, `isPointInRange`, `intersectsNode` and everything that changes the document (`deleteContents`,
   `extractContents`, `cloneContents`, `insertNode`, `surroundContents`, `createContextualFragment`);
-- the interfaces of SVG elements (`SVGElement`, `createSVGPoint`), which are `HTMLElement`s here, and those of the
-  elements without members of their own (`HTMLDivElement`).
+- of an SVG element the objects of its geometry (`createSVGPoint`, `getTotalLength`, `width.baseVal`); its `className` is a text.
+  `HTMLUnknownElement` is left out, and `ShadowRoot` is there only to be asked for with `instanceof`.
 
 `history` is the page's (Navigation, History) and, without a network, shows a script the entries of its document alone:
 `pushState` and `replaceState` give the address another

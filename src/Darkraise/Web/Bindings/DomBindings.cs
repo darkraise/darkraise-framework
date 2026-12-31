@@ -52,6 +52,8 @@ internal sealed partial class DomBindings
         CommentPrototype = new JsObject(CharacterDataPrototype);
         ElementPrototype = new JsObject(NodePrototype);
         HtmlElementPrototype = new JsObject(ElementPrototype);
+        SvgElementPrototype = new JsObject(ElementPrototype);
+        MathMlElementPrototype = new JsObject(ElementPrototype);
         DocumentPrototype = new JsObject(NodePrototype);
         HtmlDocumentPrototype = new JsObject(DocumentPrototype);
         FragmentPrototype = new JsObject(NodePrototype);
@@ -117,6 +119,9 @@ internal sealed partial class DomBindings
         AddLists();
         AddElementMembers();
         AddElementTypes();
+        AddPlainInterfaces();
+        AddShapeInterfaces();
+        AddAttributeNodes();
         AddDocument();
         AddDocumentType();
         DocumentValue = Wrap(document);
@@ -125,7 +130,11 @@ internal sealed partial class DomBindings
         AddDialogs();
         AddSelection();
         AddHandlers();
+        ShareElementMembers();
         AddEvents();
+        AddOldEvents();
+        AddTraversal();
+        AddXPath();
         RememberNames(document);
     }
 
@@ -202,6 +211,8 @@ internal sealed partial class DomBindings
         node switch
         {
             HtmlElement { Foreign: not null } => ElementPrototype,
+            HtmlElement { IsSvg: true } shape => _shapePrototypes.GetValueOrDefault(shape.LocalName, SvgElementPrototype),
+            HtmlElement { IsMathMl: true } => MathMlElementPrototype,
             HtmlElement element => _elementPrototypes.GetValueOrDefault(element.LocalName, HtmlElementPrototype),
             HtmlTextNode => TextPrototype,
             HtmlComment => CommentPrototype,
@@ -590,6 +601,7 @@ internal sealed partial class DomBindings
             next?.ChildRemoved(parent, child, previous);
             dom.Page.NodeRemoved(parent, previous);
             dom.RangesLeave(parent, child, previous);
+            dom.IteratorsLeave(parent, child, previous);
             Changed(parent, null);
             if (dom.SelectOfOptions(parent, child) is { } field)
                 OptionsChanged(field, field.OptionsLeft((HtmlElement)child));
@@ -714,6 +726,8 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
 
     public DomDataset? Dataset { get; set; }
 
+    public DomAttributeMap? AttributeMap { get; set; }
+
     // A control's ValidityState, once a script asked for it, and what one said is wrong with the control.
     public DomValidity? Validity { get; set; }
 
@@ -779,6 +793,7 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
                 DomBindings.TraceTree(tracer, element);
             }
         tracer.Visit(Dataset);
+        tracer.Visit(AttributeMap);
         tracer.Visit(Validity);
         tracer.VisitReference(CustomError);
         tracer.Visit(Style);

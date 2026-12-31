@@ -24,7 +24,7 @@ internal sealed partial class DomBindings
         : element.IsMathMl ? MathMlNamespace
         : HtmlNamespace;
 
-    private static string LocalNameOf(HtmlElement element) =>
+    internal static string LocalNameOf(HtmlElement element) =>
         element.Foreign is { QualifiedName: var name } ? name[(name.IndexOf(':') + 1)..] : DomMarkup.NameOf(element);
 
     private static string? PrefixOf(HtmlElement element) =>
