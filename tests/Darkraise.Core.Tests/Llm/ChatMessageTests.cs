@@ -58,6 +58,19 @@ public sealed class ChatMessageTests
     }
 
     [Fact]
+    public void ANull_IsRefusedWhereItIsPassed()
+    {
+        Assert.Throws<ArgumentNullException>(() => ChatMessage.User((string)null!));
+        Assert.Throws<ArgumentNullException>(() => ChatMessage.User((IReadOnlyList<ChatPart>)null!));
+        Assert.Throws<ArgumentNullException>(() => ChatMessage.Assistant(null!));
+        Assert.Throws<ArgumentNullException>(() => ChatMessage.ToolResults((IReadOnlyList<ToolResultPart>)null!));
+        Assert.Throws<ArgumentNullException>(() => ChatToolChoice.ForTool(null!));
+        Assert.Throws<ArgumentNullException>(() => new FilePart((Uri)null!, "image/png"));
+        Assert.Throws<ArgumentNullException>(() => new FilePart(new Uri("https://example.com/a.png"), null!));
+        Assert.Throws<ArgumentNullException>(() => new FilePart(new byte[] { 1 }, null!));
+    }
+
+    [Fact]
     public void FilePart_HasBytesOrAnAddress()
     {
         var address = new Uri("https://example.com/map.png");

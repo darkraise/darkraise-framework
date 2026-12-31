@@ -18,10 +18,21 @@ public sealed record FilePart : ChatPart
     /// <summary>A file that is sent with the request.</summary>
     /// <param name="data">The whole file.</param>
     /// <param name="mediaType">Such as <c>image/png</c> or <c>application/pdf</c>.</param>
-    public FilePart(ReadOnlyMemory<byte> data, string mediaType) => (Data, MediaType) = (data, mediaType);
+    public FilePart(ReadOnlyMemory<byte> data, string mediaType)
+    {
+        ArgumentNullException.ThrowIfNull(mediaType);
+        (Data, MediaType) = (data, mediaType);
+    }
 
     /// <summary>A file that the provider fetches. The client never does.</summary>
-    public FilePart(Uri address, string mediaType) => (Address, MediaType) = (address, mediaType);
+    /// <param name="address">Its address.</param>
+    /// <param name="mediaType">Such as <c>image/png</c> or <c>application/pdf</c>.</param>
+    public FilePart(Uri address, string mediaType)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        ArgumentNullException.ThrowIfNull(mediaType);
+        (Address, MediaType) = (address, mediaType);
+    }
 
     /// <summary>The bytes; empty when <see cref="Address"/> is set.</summary>
     public ReadOnlyMemory<byte> Data { get; }

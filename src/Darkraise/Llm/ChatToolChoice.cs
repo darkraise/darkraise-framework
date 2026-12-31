@@ -20,5 +20,9 @@ public sealed record ChatToolChoice
     public static ChatToolChoice Required { get; } = new("required", null);
 
     /// <summary>The model calls the named tool. Several current models refuse this.</summary>
-    public static ChatToolChoice ForTool(string name) => new("tool", name);
+    public static ChatToolChoice ForTool(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return new("tool", name);
+    }
 }

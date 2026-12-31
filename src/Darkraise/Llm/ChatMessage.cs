@@ -24,14 +24,28 @@ public sealed record ChatMessage(ChatRole Role, IReadOnlyList<ChatPart> Parts)
     public string Text => string.Concat(Parts.OfType<TextPart>().Select(part => part.Text));
 
     /// <summary>A message of the user with one text.</summary>
-    public static ChatMessage User(string text) => new(ChatRole.User, [new TextPart(text)]);
+    public static ChatMessage User(string text) => OfText(ChatRole.User, text);
 
     /// <summary>A message of the user with texts, pictures and documents.</summary>
-    public static ChatMessage User(params IReadOnlyList<ChatPart> parts) => new(ChatRole.User, parts);
+    public static ChatMessage User(params IReadOnlyList<ChatPart> parts)
+    {
+        ArgumentNullException.ThrowIfNull(parts);
+        return new(ChatRole.User, parts);
+    }
 
     /// <summary>A message of the model that the program wrote itself, such as an example.</summary>
-    public static ChatMessage Assistant(string text) => new(ChatRole.Assistant, [new TextPart(text)]);
+    public static ChatMessage Assistant(string text) => OfText(ChatRole.Assistant, text);
 
     /// <summary>The answer to a message with tool calls: one result for each call, in the order of the calls.</summary>
-    public static ChatMessage ToolResults(params IReadOnlyList<ToolResultPart> results) => new(ChatRole.Tool, results);
+    public static ChatMessage ToolResults(params IReadOnlyList<ToolResultPart> results)
+    {
+        ArgumentNullException.ThrowIfNull(results);
+        return new(ChatRole.Tool, results);
+    }
+
+    private static ChatMessage OfText(ChatRole role, string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return new(role, [new TextPart(text)]);
+    }
 }
