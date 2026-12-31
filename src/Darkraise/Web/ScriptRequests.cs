@@ -13,13 +13,11 @@ internal sealed class ScriptRequests(
     WebLimits limits,
     Action<ScriptExchange> queue,
     Action<PageIssueKind, string> report,
+    OutlivingRequests outliving,
     CancellationToken page
 )
 {
     internal const int MaxWaiting = 4096;
-
-    // What the bodies of requests that outlive the page may have together (Fetch §4.6).
-    internal const int MaxOutlivingBytes = 64 * 1024;
 
     // What one that outlives its page has left when the page is gone.
     internal static readonly TimeSpan LastTime = TimeSpan.FromSeconds(30);
@@ -27,7 +25,6 @@ internal sealed class ScriptRequests(
     private readonly List<ScriptExchange> _running = [];
     private readonly LinkedList<ScriptExchange> _waiting = new();
     private long _heldBytes;
-    private long _outlivingBytes;
 
     public TimeSpan TimeLimit => limits.ScriptRequestTimeout;
 
@@ -52,7 +49,7 @@ internal sealed class ScriptRequests(
     }
 
     /// <summary>Whether a body of so many bytes may be sent by a request that outlives the page.</summary>
-    public bool MayOutlive(long bytes) => _outlivingBytes + bytes <= MaxOutlivingBytes;
+    public bool MayOutlive(long bytes) => outliving.HasRoomFor(bytes);
 
     /// <summary>
     /// Sends a request once it is its turn. Null, with the report told, when too many wait.
@@ -82,7 +79,7 @@ internal sealed class ScriptRequests(
         };
         NetworkRequest request = exchange.Request = make(exchange);
         if (outlivesPage)
-            _outlivingBytes += request.Body?.Length ?? 0;
+            outliving.Take(request.Body?.Length ?? 0);
         // One that is to outlive the page does not wait for the others, which may take longer than the page is there.
         if (outlivesPage || _running.Count < limits.MaxScriptRequests)
             Start(exchange);
@@ -116,8 +113,6 @@ internal sealed class ScriptRequests(
 
     internal void Forget(ScriptExchange exchange)
     {
-        if (exchange.OutlivesPage)
-            _outlivingBytes -= exchange.Request.Body?.Length ?? 0;
         if (!_running.Remove(exchange))
             _waiting.Remove(exchange);
         while (_running.Count < limits.MaxScriptRequests && _waiting.First is { } next && !page.IsCancellationRequested)
@@ -137,6 +132,13 @@ internal sealed class ScriptRequests(
     internal void Post(ScriptExchange exchange) => host.Post(() => queue(exchange));
 
     internal void RunBackground(Action work) => host.RunBackground(work);
+
+    // Any thread.
+    internal void HasEnded(ScriptExchange exchange)
+    {
+        if (exchange.OutlivesPage)
+            outliving.Give(exchange.Request.Body?.Length ?? 0);
+    }
 
     // Any thread. False when the answers hold more than a page's scripts may.
     internal bool Hold(long bytes) => Interlocked.Add(ref _heldBytes, bytes) <= limits.Scripts.MaxLiveBytes || bytes <= 0;

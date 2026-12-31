@@ -321,6 +321,8 @@ public sealed class HtmlParser
             var tokenizer = TokenizerFor(builder, html, options, cancellationToken);
             var document = builder.Build(tokenizer.Tokenize());
             document.LimitsHit = tokenizer.LimitsHit | builder.LimitsHit;
+            document.ParsedNodes = builder.NodeCount;
+            document.ParsedLength = Math.Min(html.Length, options.MaxInputLength);
 
             // Propagate the declared or defaulted encoding onto the document
             var declared = options.DefaultEncoding;

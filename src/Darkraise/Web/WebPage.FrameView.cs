@@ -19,6 +19,9 @@ public sealed partial class WebPage
     // How long the frames work in one update before the host has its turn, as a part of the time one layout may take.
     private const int FrameTurn = 4;
 
+    // The same for frames whose markup is read meanwhile, of which a page may have many at once.
+    private static readonly TimeSpan OpeningTurn = TimeSpan.FromMilliseconds(100);
+
     private static readonly TimeSpan HeldFrames = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan MostOfFrames = TimeSpan.FromSeconds(8);
 
@@ -59,8 +62,7 @@ public sealed partial class WebPage
     {
         if (_current is not { Frames.Count: > 0 } page)
             return frame;
-        OpenDue(page);
-        bool changed = IsLive(page) && _layoutStopped is null && UpdateFrames(page);
+        bool changed = UpdateFrames(page);
         if (!IsLive(page) || _frame is not { } own || frame is null && !changed)
             return null;
         return WithViews(page, own);
@@ -75,19 +77,6 @@ public sealed partial class WebPage
             : page.FrameOf(box.Element) is { View.List: { } view } ? ItemsOf(box, view, pixels)
             : []
         );
-    }
-
-    private void OpenDue(Load page)
-    {
-        foreach (PageFrame frame in page.Frames.ToArray())
-        {
-            if (frame is { IsDue: true, IsGone: false })
-                Open(page, frame);
-            if (!IsLive(page))
-                return;
-            if (frame is { OwesLoad: true, IsGone: false })
-                TellLoaded(page, frame);
-        }
     }
 
     private static List<DisplayItem> ItemsOf(FrameItem box, DisplayList list, double pixels)
@@ -118,7 +107,7 @@ public sealed partial class WebPage
         return items;
     }
 
-    // Whether a frame shows something else now.
+    // Brings the frames up to date one after the other, for a part of the time; whether one shows something else now.
     private bool UpdateFrames(Load page)
     {
         TimeSpan start = _host.Now;
@@ -127,6 +116,7 @@ public sealed partial class WebPage
             return false;
         _framesDue = counts && _framesPace.IsHeld(start) ? start + HeldFrames : null;
         bool changed = false;
+        TimeSpan turn = _options.Limits.LayoutTimeout / FrameTurn;
         PageFrame[] frames = [.. page.Frames];
         int first = page.NextFrame < frames.Length ? page.NextFrame : 0;
         page.NextFrame = 0;
@@ -137,22 +127,24 @@ public sealed partial class WebPage
             if (frame.IsGone)
                 continue;
             TimeSpan before = _host.Now;
+            if (frame.IsDue && turn > OpeningTurn)
+                turn = OpeningTurn;
             changed |= Refresh(page, frame);
             if (!IsLive(page))
                 return false;
-            if (!counts)
-                continue;
             TimeSpan now = _host.Now;
-            frame.Used += now - before;
-            _framesPace.Add(now, now - before, timedOut: false);
-            if (_framesPace.Used(now) >= MostOfFrames)
+            if (counts)
             {
-                PageFrame slowest = page.Frames.MaxBy(one => one.Used)!;
-                slowest.Used = TimeSpan.Zero;
-                Refuse(slowest, "It stopped: the frames of the page took more than their part of the time.");
-                changed = true;
+                frame.Used += now - before;
+                _framesPace.Add(now, now - before, timedOut: false);
+                if (_framesPace.Used(now) >= MostOfFrames && page.Frames.MaxBy(one => one.Used) is { } slowest)
+                {
+                    slowest.Used = TimeSpan.Zero;
+                    Refuse(slowest, "It stopped: the frames of the page took more than their part of the time.");
+                    changed = true;
+                }
             }
-            if (now - start > _options.Limits.LayoutTimeout / FrameTurn && i + 1 < frames.Length)
+            if (now - start > turn && i + 1 < frames.Length)
             {
                 page.NextFrame = (at + 1) % frames.Length;
                 _framesDue ??= now;
@@ -164,7 +156,14 @@ public sealed partial class WebPage
 
     private bool Refresh(Load page, PageFrame frame)
     {
-        Place(page, frame);
+        if (_layoutStopped is null)
+            Place(page, frame);
+        if (frame is { IsDue: true, IsGone: false })
+            Open(page, frame);
+        if (IsLive(page) && frame is { OwesLoad: true, IsGone: false })
+            TellLoaded(page, frame);
+        if (!IsLive(page) || _layoutStopped is not null)
+            return false;
         WebPage shown = frame.Shown;
         DisplayList? list = shown.Update();
         if (ReferenceEquals(shown, frame.Page) && shown.HasStopped && !frame.IsGone)
@@ -178,27 +177,38 @@ public sealed partial class WebPage
         return true;
     }
 
+    // A frame's page is about to run its scripts, which ask for its size, and the page around it has not come to it yet.
+    private void PlaceOnce(PageFrame frame)
+    {
+        if (frame.IsPlaced || frame.IsGone || _current is not { } page || IsTreeBusy)
+            return;
+        LayOut(page);
+        if (IsLive(page) && !frame.IsGone && _layoutStopped is null)
+            Place(page, frame);
+    }
+
     // Gives a frame the size of its content box and what else it has from the page.
     private void Place(Load page, PageFrame frame)
     {
         DisplayRect box = default;
+        bool isNear = false;
         if (_layout is { } layout && layout.BoxOf(frame.Element) is { } laid && ContentOf(layout, frame.Element) is { } content)
         {
             box = content with { Width = MathF.Round(laid.ContentWidth), Height = MathF.Round(laid.ContentHeight) };
-            if (
-                frame.IsWaiting
-                && box.X <= layout.ViewportWidth + LazyFrameMargin
+            isNear =
+                box.X <= layout.ViewportWidth + LazyFrameMargin
                 && box.Right >= -LazyFrameMargin
                 && box.Y <= layout.ViewportHeight + LazyFrameMargin
-                && box.Bottom >= -LazyFrameMargin
-            )
-                Open(page, frame);
+                && box.Bottom >= -LazyFrameMargin;
         }
+        frame.IsPlaced = true;
         if ((box.X, box.Y) != (frame.View.Box.X, frame.View.Box.Y))
             frame.Page.EditorMoved();
         frame.View.Box = box;
         frame.Shown.TakeFind(box is { Width: > 0, Height: > 0 } ? _find : null);
         frame.Shown.TakeView(this, Math.Max(box.Width, NoSize) * _zoom, Math.Max(box.Height, NoSize) * _zoom);
+        if (frame.IsWaiting && isNear)
+            Open(page, frame);
     }
 
     private void TakeView(WebPage around, double width, double height)
@@ -227,13 +237,13 @@ public sealed partial class WebPage
     {
         if (_current is not { Frames.Count: > 0 } page)
             return next;
+        // Frames that had their part of the time wait, whatever they have to do.
+        if (_framesDue is { } own)
+            return next <= own ? next : own;
         if (page.Frames.Exists(frame => frame.IsDue || frame.OwesLoad))
             return _host.Now;
         if (_layoutStopped is not null)
             return next;
-        // Frames that had their part of the time wait, whatever they have to do.
-        if (_framesDue is { } own)
-            return next <= own ? next : own;
         TimeSpan? due = null;
         foreach (PageFrame frame in page.Frames)
         {
@@ -415,24 +425,24 @@ public sealed partial class WebPage
         public void OpenEditor(FormFieldState field, FieldEditorPlacement placement)
         {
             DisplayRect? bounds = frame.Owner.FromFrame(frame, placement.Bounds);
-            // It would lie over what covers the frame or cuts it off.
-            bool isSeen =
-                bounds is { } seen
-                && frame.Owner._frame is { } shown
-                && seen.X >= 0
-                && seen.Y >= 0
-                && seen.Right <= shown.Width
-                && seen.Bottom <= shown.Height
-                && shown.ShowsWhole(frame.Element, seen);
             Outer.OpenEditor(
                 field,
                 placement with
                 {
                     Bounds = bounds ?? placement.Bounds,
-                    IsHidden = placement.IsHidden || !isSeen,
+                    IsHidden = placement.IsHidden || !(bounds is { } seen && IsSeen(seen)),
                 }
             );
         }
+
+        // Elsewhere it would lie over what covers the frame or cuts it off, or over the page around it.
+        private bool IsSeen(DisplayRect bounds) =>
+            frame.Owner._frame is { } shown
+            && bounds.X >= 0
+            && bounds.Y >= 0
+            && bounds.Right <= shown.Width
+            && bounds.Bottom <= shown.Height
+            && shown.ShowsWhole(frame.Element, bounds);
 
         public void CloseEditor(FormFieldState field) => Outer.CloseEditor(field);
 
@@ -440,7 +450,7 @@ public sealed partial class WebPage
 
         public void OpenOptions(FormFieldState field, DisplayRect bounds)
         {
-            if (frame.Owner.FromFrame(frame, bounds) is { } there)
+            if (frame.Owner.FromFrame(frame, bounds) is { } there && IsSeen(there))
                 Outer.OpenOptions(field, there);
         }
     }

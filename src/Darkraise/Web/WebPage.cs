@@ -63,6 +63,7 @@ public sealed partial class WebPage : IDisposable
         _options = options;
         _host = host;
         options.Storage?.Add(this);
+        Root._ownStorage.Add(this);
         _history = new PageHistory(options.Limits.MaxResourceBytes);
         _parserOptions = new HtmlParserOptions { BrowserLineBreaks = true, RunsScripts = options.RunsScripts };
         _meter = new PassMeter(host);
@@ -235,7 +236,7 @@ public sealed partial class WebPage : IDisposable
         bool isShown = _history.Current is { } shown && shown.Document.IsSameSource(document);
         Load load = Begin(navigation, document, isShown, navigation.Address, token);
         Identify(load, PageIdentity.OfMarkup(folder, HasNetwork, PlaceOf(navigation.Allows)));
-        Start(load, HtmlDocument.Parse(html, ParserOptionsOf(load)));
+        ParseAndStart(load, options => HtmlDocument.Parse(html, options));
         return load.Task;
     }
 
@@ -465,6 +466,7 @@ public sealed partial class WebPage : IDisposable
         CloseEditor();
         _disposed = true;
         _options.Storage?.Remove(this);
+        Root._ownStorage.Remove(this);
         _lifetime.Cancel();
         Release();
     }
@@ -756,6 +758,7 @@ public sealed partial class WebPage : IDisposable
         _movesContent = false;
         _fragmentAt = null;
         _scrollX = _scrollY = 0;
+        _place?.Owner.PlaceOnce(_place);
         ResetInteraction(load);
         if (isBack)
             RestoreFields(load);
@@ -1256,6 +1259,7 @@ public sealed partial class WebPage : IDisposable
             if (!cancellation.IsCancellationRequested)
                 cancellation.Cancel();
             _completion.TrySetCanceled();
+            GivePart();
             Files?.Close();
             Images?.Close();
             Styles?.Dispose();
@@ -1267,6 +1271,7 @@ public sealed partial class WebPage : IDisposable
             if (!cancellation.IsCancellationRequested)
                 cancellation.Cancel();
             cancellation.Dispose();
+            GivePart();
             Files.Close();
             Images.Close();
             Scripting?.Engine.Realm.Heap.LeaveShare();

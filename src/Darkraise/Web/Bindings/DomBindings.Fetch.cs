@@ -294,7 +294,11 @@ internal sealed partial class DomBindings
             ScriptRequests requests = dom.Page.Requests!;
             if (request.KeepsAlive && !requests.MayOutlive(body?.Length ?? 0))
             {
-                Refuse(address, "the requests that are to outlive the page have more than 64 KiB.", dom.FetchFailed());
+                Refuse(
+                    address,
+                    "there are too many requests that are to outlive the page, or they have more than 64 KiB.",
+                    dom.FetchFailed()
+                );
                 return;
             }
             _exchange = requests.Send(_ => dom.NetworkRequestOf(request, body), this, outlivesPage: request.KeepsAlive);

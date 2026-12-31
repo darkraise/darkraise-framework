@@ -133,6 +133,12 @@ public class HtmlDocument : HtmlNode
     /// <summary>The caps of <see cref="HtmlParserOptions"/> the parse that made this document reached.</summary>
     internal HtmlParseLimits LimitsHit { get; set; }
 
+    /// <summary>How many nodes the parse made, as <see cref="HtmlParserOptions.MaxNodes"/> counts them.</summary>
+    internal int ParsedNodes { get; set; }
+
+    /// <summary>How many characters of markup it read.</summary>
+    internal int ParsedLength { get; set; }
+
     /// <summary>The script the markup ended in, which does not run (WHATWG HTML §13.2.6.4.8); null when it closed them.</summary>
     internal HtmlElement? UnclosedScript { get; set; }
 

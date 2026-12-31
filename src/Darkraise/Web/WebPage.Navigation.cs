@@ -260,7 +260,7 @@ public sealed partial class WebPage
         load.IsImage = document.Kind == DocumentKind.Image;
         if (load.IsImage)
             load.Files.Give(file.Location, file);
-        Start(load, WebDocumentReader.Parse(file, document.Kind, ParserOptionsOf(load)));
+        ParseAndStart(load, options => WebDocumentReader.Parse(file, document.Kind, options));
     }
 
     // A page saves one file for each act of the user, whether its links have a download attribute, which asked for that when

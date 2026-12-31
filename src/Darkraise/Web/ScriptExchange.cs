@@ -332,6 +332,7 @@ internal sealed class ScriptExchange
         finally
         {
             _page.Unregister();
+            _requests.HasEnded(this);
         }
     }
 

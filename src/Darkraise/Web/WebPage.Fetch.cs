@@ -17,6 +17,7 @@ public sealed partial class WebPage
                         _page._options.Limits,
                         exchange => Dom.Queue(exchange),
                         Report,
+                        _page.Root._outliving,
                         _load.Token
                     )
                     : null;

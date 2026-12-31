@@ -105,4 +105,103 @@ public sealed class WebPageFrameLimitTests
 
         Assert.DoesNotContain(page.Issues, issue => issue.Message.Contains("together", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void All_frames_together_hold_no_more_nodes_than_a_page()
+    {
+        _network.Html(FrameSites.Own, "<div hidden>" + string.Concat(Enumerable.Repeat("<b></b>", 400_000)));
+        using NetworkPage page = Open(string.Concat(Enumerable.Repeat("<iframe src=frame.html></iframe>", 4)));
+
+        Assert.Equal([true, true, true, false], page.View.FramePages.Select(frame => frame.Address is not null));
+        Assert.Contains(page.Issues, issue => issue.Message.Contains("hold as much as one page may", StringComparison.Ordinal));
+
+        page.Run("for (let i = 0; i < 3; i++) document.querySelector('iframe').remove()");
+        page.Rest();
+        page.Run("document.querySelector('iframe').src = 'frame.html?1'.slice(0, 10)");
+        page.Rest();
+        Assert.Equal(FrameSites.Own, page.Frame().Address);
+    }
+
+    // Each frame's markup takes half a second of the page's clock to run.
+    private const string Slow =
+        "<script>const end = performance.now() + 500; while (performance.now() < end); console.log('ran')</script>";
+
+    [Fact]
+    public void Frames_of_markup_open_one_after_the_other_with_a_turn_of_the_window_between()
+    {
+        using NetworkPage page = Open("<p id=p></p>");
+        page.Host.AdvancePerCheck = TimeSpan.FromMilliseconds(1);
+        page.Run($"p.innerHTML = `{string.Concat(Enumerable.Repeat(FrameSites.Srcdoc(Slow), 4))}`");
+
+        List<int> opened = [];
+        for (int i = 0; i < 4; i++)
+        {
+            page.View.Update();
+            opened.Add(page.View.FramePages.Count(frame => frame.Address is not null));
+        }
+
+        Assert.Equal([1, 2, 3, 4], opened);
+    }
+
+    [Fact]
+    public void Frames_whose_markup_is_replaced_all_the_time_take_half_of_it()
+    {
+        using NetworkPage page = Open("<p id=p></p>");
+        page.Host.AdvancePerCheck = TimeSpan.FromMilliseconds(1);
+        page.Run(
+            $"p.innerHTML = `{string.Concat(Enumerable.Repeat("<iframe></iframe>", 5))}`;"
+                + "setInterval(() => { for (const f of document.querySelectorAll('iframe')) f.srcdoc = `"
+                + Slow.Replace("</script>", "<\\/script>", StringComparison.Ordinal)
+                + "` }, 100)"
+        );
+        for (int i = 0; i < 200; i++)
+            page.Advance(100);
+
+        // One frame each second once they have taken five of the last ten seconds.
+        Assert.InRange(page.Log.Count, 10, 60);
+    }
+
+    [Theory]
+    [InlineData(
+        "srcdoc=\"<script>seen = [innerWidth, document.documentElement.clientWidth, matchMedia('(max-width:400px)').matches].join()</script>\""
+    )]
+    [InlineData(
+        "src=\"data:text/html,<script>seen = [innerWidth, document.documentElement.clientWidth, matchMedia('(max-width:400px)').matches].join()</script>\""
+    )]
+    [InlineData("src=frame.html")]
+    public void The_first_script_of_a_frame_knows_its_size(string source)
+    {
+        _network.Html(
+            FrameSites.Own,
+            "<script>seen = [innerWidth, document.documentElement.clientWidth, matchMedia('(max-width:400px)').matches].join()</script>"
+        );
+        using NetworkPage page = Open($"<iframe width=320 height=100 {source}></iframe>");
+        Assert.Equal("320,320,true", page.Frame().Eval("seen"));
+    }
+
+    [Fact]
+    public void Requests_that_outlive_their_frames_have_64_KiB_together()
+    {
+        _network.Hold("https://other.test/log");
+        using NetworkPage page = Open("<p id=p></p>");
+        for (int round = 0; round < 5; round++)
+        {
+            string frame = FrameSites.Srcdoc(
+                "<script>onpagehide = () => navigator.sendBeacon('https://other.test/log', 'x'.repeat(60000))</script>"
+            );
+            page.Run($"p.innerHTML = `{frame}{frame}`");
+            page.Rest();
+            page.Run("p.innerHTML = ''");
+            page.Rest();
+        }
+        Assert.Single(_network.Asked, address => address == "https://other.test/log");
+    }
+
+    [Fact]
+    public void Requests_that_outlive_the_page_have_a_number()
+    {
+        _network.Hold("https://other.test/log");
+        using NetworkPage page = Open("");
+        Assert.Equal("64", page.Eval("[...Array(100)].filter(() => navigator.sendBeacon('https://other.test/log')).length"));
+    }
 }

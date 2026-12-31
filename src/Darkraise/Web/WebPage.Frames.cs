@@ -24,6 +24,10 @@ public sealed partial class WebPage
 
     private readonly List<WebPage> _goneFrames = [];
 
+    // Of the page of the window, for all its frames.
+    private readonly FrameDocuments _frameDocuments = new();
+    private readonly OutlivingRequests _outliving = new();
+
     /// <summary>
     /// Raised for a file that an address in a frame gave after the user's click there: <see cref="WebLoadResult.Download"/> holds it,
     /// and the listener saves or disposes it. Without a listener it is not read.
@@ -75,6 +79,9 @@ public sealed partial class WebPage
         public bool IsLoading { get; set; }
 
         public DisplayListPart View { get; } = new();
+
+        // It had its size before.
+        public bool IsPlaced { get; set; }
 
         // What it shows is opened with the next update: its markup's scripts do not run inside of those of this page.
         public bool IsDue { get; set; }
@@ -493,7 +500,7 @@ public sealed partial class WebPage
     {
         Load load = Begin(navigation, new HistoryDocument(), isShown: false, navigation.Address, default);
         Identify(load, identity);
-        Start(load, parse(ParserOptionsOf(load)));
+        ParseAndStart(load, parse);
         return load.Task;
     }
 
@@ -506,6 +513,26 @@ public sealed partial class WebPage
         RunsScriptsOf(load) == _parserOptions.RunsScripts
             ? _parserOptions
             : new Text.Html.Parsing.HtmlParserOptions { BrowserLineBreaks = true, RunsScripts = RunsScriptsOf(load) };
+
+    // The documents of a window's frames hold no more together than one page may.
+    private void ParseAndStart(Load load, Func<Text.Html.Parsing.HtmlParserOptions, HtmlDocument> parse)
+    {
+        Text.Html.Parsing.HtmlParserOptions options = ParserOptionsOf(load);
+        if (_place is null)
+        {
+            Start(load, parse(options));
+            return;
+        }
+        FrameDocuments all = Root._frameDocuments;
+        if (all.OptionsFor(options) is not { } left)
+        {
+            Fail(load, WebLoadResult.Failed(ResourceFailure.Refused, "The frames of the page hold as much as one page may."));
+            return;
+        }
+        HtmlDocument document = parse(left);
+        load.TakePart(all, document);
+        Start(load, document);
+    }
 
     // The frame of this name, in the whole window.
     private bool TryFindFrame(string name, [NotNullWhen(true)] out WebPage? found)
@@ -527,6 +554,18 @@ public sealed partial class WebPage
     private sealed partial class Load
     {
         internal List<PageFrame> Frames { get; } = [];
+
+        private FrameDocuments? _documents;
+        private FrameDocuments.Part _part;
+
+        internal void TakePart(FrameDocuments documents, HtmlDocument document) =>
+            (_documents, _part) = (documents, documents.Take(document));
+
+        private void GivePart()
+        {
+            _documents?.Give(_part);
+            _documents = null;
+        }
 
         // The first of them to be brought up to date next.
         internal int NextFrame { get; set; }

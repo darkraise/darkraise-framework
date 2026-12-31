@@ -347,6 +347,8 @@ internal sealed class HtmlTreeBuilder
     // Nodes created by this parse, counted against HtmlParserOptions.MaxNodes.
     private int _nodeCount;
 
+    internal int NodeCount => _nodeCount;
+
     // What the attributes of clones may hold, in characters, beside their number: written out, each clone has its own.
     private const int MinCloned = 1 << 20;
     private const int MaxClonedPerCharacter = 8;
