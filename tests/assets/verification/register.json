@@ -2720,6 +2720,18 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.llm-stream",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/llm-stream/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "verification.av1-vectors",
       "kind": "golden",
       "requirementIds": [

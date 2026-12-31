@@ -114,6 +114,7 @@ public static class FuzzTargets
         RemoteTelnetStreamTarget.Target,
         NetSseTarget.Target,
         NetJsonRpcTarget.Target,
+        LlmStreamTarget.Target,
         .. SelfTestTargets.All,
     ];
 

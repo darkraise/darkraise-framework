@@ -139,6 +139,7 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         "remote-telnet-stream",
         "net-sse",
         "net-jsonrpc",
+        "llm-stream",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",

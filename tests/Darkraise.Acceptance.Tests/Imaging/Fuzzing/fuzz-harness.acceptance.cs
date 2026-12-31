@@ -136,6 +136,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "remote-telnet-stream",
         "net-sse",
         "net-jsonrpc",
+        "llm-stream",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
@@ -448,6 +449,14 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id.StartsWith("net-", StringComparison.Ordinal))
             {
                 Assert.Equal(new[] { id == "net-sse" ? "Darkraise.Net.Sse" : "Darkraise.Net.JsonRpc" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The chat target instruments the clients and the reader of their event streams; LlmStreamTargetTests pins the rest.
+            if (id == "llm-stream")
+            {
+                Assert.Equal(new[] { "Darkraise.Llm", "Darkraise.Net.Sse" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }

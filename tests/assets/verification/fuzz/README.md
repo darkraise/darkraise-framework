@@ -528,6 +528,22 @@ These stores have no `seeds/`: the first inputs, written by hand and named by th
 push replays them and no workflow has to name them. `NetFuzzTargetTests` passes each corpus through the oracle, and the
 dearest inputs, which it builds itself.
 
+## The chat target
+
+`llm-stream` feeds the clients of `src/Darkraise/Llm` what a provider of chat models answers, through a handler without a
+socket. Its input starts with two selector bytes. The first one, modulo 5, picks the provider: 0 Anthropic, 1 OpenAI, 2 a
+compatible server, 3 Gemini, 4 Ollama; divided by 5 and then modulo 3 it picks the answer: 0 a stream, 1 one whole JSON
+value, 2 the body of an error with the status 400. The second byte is the most bytes that one read returns, 0 for no limit.
+The rest is read twice, whole and in such pieces, through the client's own path from the reader of the stream to the
+response. It is a finding when the two readings differ, when a reading does not end with its response, and when a stream
+became an answer without the end mark of its provider, which the target looks for in the events by itself. A whole answer
+is not held to that: some compatible servers leave its `finish_reason` out. A client puts each failure into its response,
+so any exception is a finding, `InvalidDataException` too. The heap ceiling is the one budget.
+
+`seeds/` holds a stream, a whole answer and an error of each provider, taken from the fixtures of the clients' tests
+(`LlmStreamTarget.Seeds`). `LlmStreamTargetTests` compares the two, passes the seeds through the oracle, whole and damaged,
+and does the same with the dearest inputs, which it builds itself. Until the first campaign `corpus/` is a copy of `seeds/`.
+
 ## The figure target
 
 `figure-read` takes the whole input as a parts file (`src/Darkraise/Models/README.md`, "Building a figure"). It reads

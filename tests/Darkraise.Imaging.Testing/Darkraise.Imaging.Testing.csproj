@@ -15,10 +15,12 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Darkraise/Darkraise.csproj" />
   </ItemGroup>
-  <!-- What the tests of text recognition and of media containers make, for the targets ocr-read and media-read. -->
+  <!-- What the tests of text recognition, of media containers and of the chat clients make, for the targets ocr-read, media-read and
+       llm-stream. -->
   <ItemGroup>
     <Compile Include="../Darkraise.Core.Tests/Ocr/Tiny*.cs" LinkBase="Fuzzing/Ocr" />
     <Compile Include="../Darkraise.Core.Tests/Media/Sample*.cs" LinkBase="Fuzzing/Media" />
+    <Compile Include="../Darkraise.Core.Tests/Llm/**/*Fixtures.cs" LinkBase="Fuzzing/Llm" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Fuzzing/svg-draw.ttf" LogicalName="svg-draw.ttf" />
