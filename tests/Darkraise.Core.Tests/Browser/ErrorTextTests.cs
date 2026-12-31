@@ -28,6 +28,12 @@ public sealed class ErrorTextTests
         "This page leads in a circle",
         "a.example sent the browser from one address to the next without end."
     )]
+    [InlineData(
+        NetworkFailure.NoEncryption,
+        0,
+        "This site has no secure connection",
+        "a.example answers, but not over an encrypted connection that the browser takes."
+    )]
     [InlineData(NetworkFailure.TooLarge, 0, "This page is too large", "The page of a.example is larger than the browser takes.")]
     [InlineData(NetworkFailure.BadAnswer, 0, "This page cannot be read", "a.example gave an answer that is no web page.")]
     [InlineData(

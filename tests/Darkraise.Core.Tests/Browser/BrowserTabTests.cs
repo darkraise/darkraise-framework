@@ -119,6 +119,8 @@ public sealed class BrowserTabTests
 
         _tab.Go(typed);
         Assert.Null(_tab.Fail(new TabFailure("https://a.example/", NetworkFailure.Certificate)));
+        _tab.Go(typed);
+        Assert.Equal("http://a.example/", _tab.Fail(new TabFailure("https://a.example/", NetworkFailure.NoEncryption)));
         // https answered and led to another server.
         _tab.Go(typed);
         Assert.Null(_tab.Fail(new TabFailure("https://b.example/", NetworkFailure.TimedOut)));

@@ -58,10 +58,8 @@ public sealed class BrowserWindowModel
             return;
         _tabs.RemoveAt(index);
         tab.Close();
-        if (tab.Address.Length > 0)
-        {
-            Remember(tab.Address, index);
-        }
+        if (tab.AddressToKeep is { Length: > 0 } address)
+            Remember(address, index);
         bool wasActive = tab == ActiveTab;
         if (wasActive)
             ActiveTab =
@@ -75,7 +73,9 @@ public sealed class BrowserWindowModel
             ActiveTabChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>Opens the tab that closed last where it was, and shows it. The caller goes to its address.</summary>
+    /// <summary>
+    /// Opens the tab that closed last where it was, and shows it. The caller goes to its address, <see cref="BrowserTab.Waiting"/>.
+    /// </summary>
     /// <param name="tab">The tab, still empty.</param>
     /// <param name="address">The address it had.</param>
     /// <returns>Whether there was one.</returns>
@@ -86,7 +86,7 @@ public sealed class BrowserWindowModel
             return false;
         (address, int index) = _closed[^1];
         _closed.RemoveAt(_closed.Count - 1);
-        tab = Insert(new BrowserTab(), Math.Min(index, _tabs.Count), activate: true);
+        tab = Insert(BrowserTab.For(address), Math.Min(index, _tabs.Count), activate: true);
         return true;
     }
 
@@ -97,17 +97,17 @@ public sealed class BrowserWindowModel
     /// <returns>The tabs and the closed ones.</returns>
     public Session TakeSession()
     {
-        BrowserTab[] tabs = [.. _tabs.Where(tab => tab.Address.Length > 0)];
-        int active = ActiveTab is null ? 0 : _tabs.TakeWhile(tab => tab != ActiveTab).Count(tab => tab.Address.Length > 0);
+        string[] tabs = [.. _tabs.Select(tab => tab.AddressToKeep).Where(address => address.Length > 0)];
+        int active = ActiveTab is null ? 0 : _tabs.TakeWhile(tab => tab != ActiveTab).Count(tab => tab.AddressToKeep.Length > 0);
         return new Session(
-            [.. tabs.Select(tab => tab.Address)],
+            tabs,
             Math.Clamp(active, 0, Math.Max(0, tabs.Length - 1)),
             [.. _closed.Select(closed => closed.Address)]
         );
     }
 
     /// <summary>
-    /// Takes over the tabs of the last time, before any other tab is opened. They are opened again, or else "Reopen closed tab"
+    /// Takes over the tabs of the last time. They are opened again at the end, or else "Reopen closed tab"
     /// brings them back one by one, after which it goes on with those that had been closed.
     /// </summary>
     /// <param name="session">The tabs, <see cref="LastSession.Before"/>.</param>
@@ -115,7 +115,10 @@ public sealed class BrowserWindowModel
     /// Whether to open them: <see cref="SettingsValues.OpensLastTabs"/>, or the user agreed after
     /// <see cref="LastSession.HasBrokenOff"/>.
     /// </param>
-    /// <returns>The new tabs, still empty, with the address that the caller goes to.</returns>
+    /// <returns>
+    /// The new tabs, still empty, with their addresses. The caller goes to that of the tab shown, and to each other one when the
+    /// tab is shown (<see cref="BrowserTab.Waiting"/>): many pages at once would hold up the start.
+    /// </returns>
     public IReadOnlyList<(BrowserTab Tab, string Address)> Restore(Session session, bool opensTabs)
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -129,7 +132,7 @@ public sealed class BrowserWindowModel
         }
         var opened = new List<(BrowserTab Tab, string Address)>();
         for (int i = 0; i < session.Tabs.Count; i++)
-            opened.Add((Open(activate: i == session.Active), session.Tabs[i]));
+            opened.Add((Insert(BrowserTab.For(session.Tabs[i]), _tabs.Count, activate: i == session.Active), session.Tabs[i]));
         return opened;
     }
 

@@ -56,7 +56,20 @@ public sealed class BrowserTab
     /// While the tab loads it is the one asked for, but where a page leads by itself or by a link it is that of the page still
     /// shown, which could else pass its own content off as another site's.
     /// </summary>
-    public string Address => _asked is { } asked && (!_isAskedByPage || _place.State == TabState.Empty) ? asked : _place.Address;
+    public string Address =>
+        Waiting ?? (_asked is { } asked && (!_isAskedByPage || _place.State == TabState.Empty) ? asked : _place.Address);
+
+    /// <summary>
+    /// Gets the address that the tab goes to once it is shown, as one that was brought back has it; null for none. Until then it
+    /// loads nothing.
+    /// </summary>
+    public string? Waiting { get; private set; }
+
+    /// <summary>
+    /// Gets the address to open the tab with again, now or at the next start; empty for none. One that a page led to and that is
+    /// in the local network is none, for opening it would be the user's own wish.
+    /// </summary>
+    public string AddressToKeep => _place.Failure?.Failure == NetworkFailure.RefusedLocalNetwork ? "" : Address;
 
     /// <summary>Gets what the address bar shows: the <see cref="Draft"/>, or else <see cref="Address"/> made safe to show.</summary>
     public string BarText => _draft ?? DisplayText.Address(Address);
@@ -109,7 +122,7 @@ public sealed class BrowserTab
         {
             if (_place.State == TabState.Loaded)
                 return _place.PageTitle is { Length: > 0 } title ? title : DisplayText.Address(_place.Address);
-            string address = _place.State == TabState.Empty && _asked is not null ? _asked : _place.Address;
+            string address = Waiting ?? (_place.State == TabState.Empty && _asked is not null ? _asked : _place.Address);
             if (address.Length == 0)
                 return "New tab";
             return DisplayText.Host(address) is { Length: > 0 } host ? host : DisplayText.Address(address);
@@ -120,12 +133,10 @@ public sealed class BrowserTab
     public TabIcon Icon =>
         _place switch
         {
-            { State: TabState.Empty } => TabIcon.StartPage,
-            { State: not TabState.Loaded } => TabIcon.Warning,
+            { State: TabState.Empty } when Waiting is null => TabIcon.StartPage,
+            { State: not (TabState.Empty or TabState.Loaded) } => TabIcon.Warning,
             { Icon: not null } => TabIcon.Site,
-            _ => Uri.TryCreate(_place.Address, UriKind.Absolute, out Uri? address) && address.IsFile
-                ? TabIcon.File
-                : TabIcon.Globe,
+            _ => Uri.TryCreate(Address, UriKind.Absolute, out Uri? address) && address.IsFile ? TabIcon.File : TabIcon.Globe,
         };
 
     /// <summary>Gets the page's own icon as it came, an image file that is not trusted; null without one.</summary>
@@ -218,7 +229,7 @@ public sealed class BrowserTab
         if (
             _asked is { } asked
             && _fallback is { } fallback
-            && failure.Failure is NetworkFailure.ConnectionFailed or NetworkFailure.TimedOut
+            && failure.Failure is NetworkFailure.ConnectionFailed or NetworkFailure.TimedOut or NetworkFailure.NoEncryption
             // Not when https answered and led on to a server that does not.
             && WebOrigin.Of(failure.Address).Equals(WebOrigin.Of(asked))
         )
@@ -339,6 +350,9 @@ public sealed class BrowserTab
         return true;
     }
 
+    /// <summary>Brings back a tab, still empty, that goes to its address when it is shown.</summary>
+    internal static BrowserTab For(string address) => new() { Waiting = address };
+
     /// <summary>The tab has left its window (<see cref="BrowserWindowModel.Close"/>).</summary>
     internal void Close() => IsClosed = true;
 
@@ -346,7 +360,7 @@ public sealed class BrowserTab
     {
         if (IsClosed)
             return;
-        (_asked, _isAskedByPage, _fallback) = (address, byPage, fallback);
+        (_asked, _isAskedByPage, _fallback, Waiting) = (address, byPage, fallback, null);
         // What the user is typing is not taken away by a page.
         if (!byPage)
             _draft = null;

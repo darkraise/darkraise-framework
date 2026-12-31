@@ -65,6 +65,10 @@ public static class ErrorText
                 "This site's certificate is not trusted",
                 reason ?? $"{site} cannot prove that it is the site you asked for."
             ),
+            NetworkFailure.NoEncryption => (
+                "This site has no secure connection",
+                $"{site} answers, but not over an encrypted connection that the browser takes."
+            ),
             NetworkFailure.TooManyRedirects => (
                 "This page leads in a circle",
                 $"{site} sent the browser from one address to the next without end."

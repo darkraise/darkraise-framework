@@ -1,4 +1,5 @@
 using Darkraise.Browser.Model;
+using Darkraise.Web.Networking;
 
 namespace Darkraise.Tests.Browser;
 
@@ -54,6 +55,34 @@ public sealed class BrowserWindowModelTests
         Assert.Same(tab, _window.ActiveTab);
         Assert.False(_window.CanReopen);
         Assert.False(_window.TryReopen(out _, out _));
+    }
+
+    [Fact]
+    public void A_tab_brought_back_waits_with_its_address_until_it_goes_there()
+    {
+        var last = new Session(["https://a.example/x", "https://b.example/"], 1, []);
+        BrowserTab tab = _window.Restore(last, opensTabs: true)[0].Tab;
+
+        Assert.Equal((TabState.Empty, "https://a.example/x"), (tab.State, tab.Waiting));
+        Assert.Equal(("a.example", "https://a.example/x", TabIcon.Globe), (tab.Title, tab.BarText, tab.Icon));
+        Assert.Equal(last.Tabs, _window.TakeSession().Tabs);
+        Assert.Equal(1, _window.TakeSession().Active);
+
+        tab.Go(tab.Waiting!);
+        Assert.Equal((TabState.Loading, null), (tab.State, tab.Waiting));
+    }
+
+    [Fact]
+    public void An_address_of_the_local_network_that_a_page_led_to_is_not_kept()
+    {
+        BrowserTab tab = _window.Open();
+        tab.Go("http://router.example/reboot", byPage: true);
+        tab.Fail(new TabFailure("http://router.example/reboot", NetworkFailure.RefusedLocalNetwork));
+        _window.Open();
+
+        Assert.Empty(_window.TakeSession().Tabs);
+        _window.Close(tab);
+        Assert.False(_window.CanReopen);
     }
 
     [Fact]
