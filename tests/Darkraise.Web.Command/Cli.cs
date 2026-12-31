@@ -1,7 +1,10 @@
 using Darkraise.Css;
+using Darkraise.Documents.Rendering;
 using Darkraise.Layout;
+using Darkraise.Layout.Text;
 using Darkraise.Scripting;
 using Darkraise.Scripting.Runtime;
+using Darkraise.Text.FontCollections;
 
 namespace Darkraise.Web.Command;
 
@@ -24,7 +27,7 @@ internal static class Cli
             errors.Write($"darkraise-webpage: {options.Problem}\n{CommandOptions.Usage}\n");
             return BadArguments;
         }
-        if (FontFolderTextMeasurer.Open(options.Fonts) is not { } measurer)
+        if (MeasurerOf(options) is not { } measurer)
         {
             errors.Write("darkraise-webpage: no font that can be read; name a folder with --fonts\n");
             return BadArguments;
@@ -46,19 +49,25 @@ internal static class Cli
         return worst;
     }
 
-    private static int Show(
-        string path,
-        CommandOptions options,
-        FontFolderTextMeasurer measurer,
-        TextWriter writer,
-        TextWriter errors
-    )
+    // Null when there is no font that can be read.
+    private static ITextMeasurer? MeasurerOf(CommandOptions options)
+    {
+        if (!options.IsShaped)
+            return FontFolderTextMeasurer.Open(options.Fonts);
+        FontCollection fonts = options.Fonts is { } folder
+            ? new FontCollectionBuilder().AddFolder(folder).Build()
+            : FontCollection.System;
+        return fonts.Fonts.Count > 0 ? new ShapedTextMeasurer(fonts) : null;
+    }
+
+    private static int Show(string path, CommandOptions options, ITextMeasurer measurer, TextWriter writer, TextWriter errors)
     {
         var host = new CommandHost();
         using WebPage page = WebPage.Create(
             new WebPageOptions
             {
                 TextMeasurer = measurer,
+                LineBreaker = options.IsShaped ? UnicodeLineBreaker.Instance : SimpleLineBreaker.Instance,
                 KeepsScriptEngine = options.Kind == OutputKind.Value,
                 Media = new CssMedia
                 {

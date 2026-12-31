@@ -5,7 +5,7 @@ macOS, publishes with NativeAOT, needs no package and is not packed. It never us
 addresses are read.
 
 ```
-darkraise-webpage [--size WxH] [--scheme light|dark] [--wait MS] [--fonts DIR] [--max-chars N]
+darkraise-webpage [--size WxH] [--scheme light|dark] [--wait MS] [--fonts DIR] [--shaped] [--max-chars N]
                   boxes|text|markdown|report|--eval SCRIPT  PAGE.html|--batch
 ```
 
@@ -28,6 +28,8 @@ text that only a style makes bold is plain.
 - `--fonts DIR` measures text with the font files in a folder and those below it instead of the system's. Each run of text is
   measured with one font by its characters' widths: no shaping, kerning or fallback for characters it lacks, so that line
   breaks can differ from a browser's.
+- `--shaped` sets the text as the pages of a book are set, with the same fonts: kerning, ligatures, the letter forms of each
+  script, other fonts of the folder for the characters one lacks, and the line breaks of Unicode.
 - `--max-chars N` cuts the output after that many characters, a million by default.
 - `--batch` reads the pages' paths from the input, a line each. After a page's output come a line end and the line
   `== CODE PATH`; the output is flushed there, so that a program can ask for one page after another.
