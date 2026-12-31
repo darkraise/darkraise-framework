@@ -107,9 +107,11 @@ internal sealed partial class Compiler
             case ImportCall import:
                 CompileExpression(import.Specifier);
                 if (import.Options is not null)
-                    CompileEffect(import.Options);
+                    CompileExpression(import.Options);
+                else
+                    Code.Emit(OpCode.PushUndefined, 1);
                 Code.At(import.Start);
-                Code.Emit(OpCode.ImportCall, 0);
+                Code.Emit(OpCode.ImportCall, -1);
                 return;
             case ImportMetaExpression meta:
                 CompileExpression(meta.Parameter);

@@ -1,8 +1,8 @@
 # Darkraise.Scripting
 
 The JavaScript engine of the webview renderer (`docs/dforge/plans/2026-12-17-webview.md`, D9 and D10). It references
-only the BCL and `Darkraise.Text.Unicode`, itself BCL only. The language is ECMAScript 2020 for classic scripts, with
-logical assignment (`??=`, `||=`, `&&=`), numeric separators, class fields, private names and static blocks, and without
+only the BCL and `Darkraise.Text.Unicode`, itself BCL only. The language is ECMAScript 2020 for classic scripts and
+modules, with import attributes, `await` at a module's top level, logical assignment (`??=`, `||=`, `&&=`), numeric separators, class fields, private names and static blocks, and without
 `with`, `eval` or the rest of the syntax after ES2020; such syntax is a
 `SyntaxError` naming what is not supported.
 
@@ -64,8 +64,6 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   apart from its properties.
 - A tagged template is a call whose first argument is its place's array of texts (`TemplateSite`), made once and frozen
   with its `raw`; an escape that means nothing leaves `undefined` there and is an error in any other template.
-- A module (`ScriptEngine.EvaluateModule`, internal) is an async function whose hidden parameter is `import.meta`: exports
-  are checked and dropped, an import from anywhere is an error, and `import()` gives a rejected promise.
 - `Scripting/Runtime` (internal) holds the values and the interpreter: `JsObject` keeps own properties in insertion
   order (array indices first), `JsArray` is dense with holes and turns sparse for a far index or an element with
   attributes, `ScriptFunction` is compiled code with the environment it closes over and, for a method, the object it was
@@ -175,14 +173,53 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   while it runs, when V8 gives them, and refused for any other.
 - Identifiers take the Unicode version of .NET (16 in .NET 10), and so do the names of capture groups.
 
+## Modules
+
+`import` and `export` in all their forms, `import()` also from classic scripts and handlers, `import.meta` with `url` and
+`resolve`, JSON modules, cycles, live bindings and `await` at the top level, as ECMA-262 has them. The engine knows no address
+and reads nothing. A host gives it an `IModuleHost` (internal, `ScriptEngineOptions.ModuleHost`):
+
+- `Resolve(specifier, referrer)` names the address a specifier stands for, or refuses it with the text of a `TypeError`. The
+  referrer has the address of the module that imports, null for a classic script or a handler, and the `Origin` the host gave
+  the engine with that text. An import map and a page's base address belong here. It must answer the same each time.
+- `Fetch(request)` asks for the text at an address, once for each address and type (`JavaScript`, `Json`). The host answers with
+  `request.Complete(text, finalAddress, origin)` or `request.Fail(message)`, at once or later, on the engine's thread, and then
+  calls `RunMicrotasks` unless a script runs (`IsBusy`). The final address is `import.meta.url` and what the module's own
+  specifiers are resolved against; the one asked for stays the module's key. `request.Referrer` is the first import that asked,
+  and `request.Tag` what the host gave `LoadModule` or `PreloadModule`.
+
+A host's own entries are on `ScriptEngine` (internal, `ScriptEngine.Modules.cs`):
+
+| Member | For |
+|---|---|
+| `LoadModule(address, tag, done)` | `<script type=module src>`: loads and links the module with all it needs |
+| `LoadModuleText(text, address, origin, done)` | an inline module, which has no key; the address is what its imports resolve against |
+| `PreloadModule(address, type, tag)` | `modulepreload`: that text alone |
+| `RunModule(module, failed)` | runs what `done` was given, in the host's order; a second run gives what the first ended with |
+
+- `done` gets a `ScriptModule` or a `ModuleFailure`: the error for the report, the address of the file that failed and whether
+  its text never came (`IsFetch`). It can come before the call returns, and while a script runs. An address that failed stays so, as
+  in Chrome. A script learns of a missing text only by the address it asked for.
+- Without a host a module that imports is refused (`ScriptError.IsImport`), and each `import()` is rejected.
+- A module's text is compiled to one function (`FunctionTemplate.IsModule`) whose first call, when it is linked, makes its
+  environment and its functions and waits (`InitialYield`); running the module resumes that frame once. It is async only when `await`
+  stands at its top level, so a module without one runs as blocks like any function. What it exports lives in the one
+  environment; an import is an instruction of its own (`LoadImport`), which reads the slot of the other module's environment
+  through the script's `ModuleImports`. No other variable knows of modules.
+- `Runtime/Modules`: `ModuleLoader` keeps the entries, `ModuleGraphLoad` gets a graph (LoadRequestedModules), `ModuleResolver` finds
+  what a name stands for and links, `ModuleEvaluation` runs modules in the standard's order, `ModuleNamespace` is the
+  object of `import * as`.
+- An engine keeps at most 10,000 modules. A module counts to the heap with its text, and what a limit ended while it ran is a
+  `RangeError` for each later import.
+
 ## Conformance
 
 `Test262Tests` runs the part of [test262](https://github.com/tc39/test262) this engine claims: the files of
-`test/language` and `test/built-ins`, in sloppy and strict code as their front matter asks, one engine for each. The
-suite is never committed: `python3 tools/webview/conformance_suites.py test262` fetches it at a pinned commit into
+`test/language` and `test/built-ins`, in sloppy and strict code as their front matter asks, one engine for each,
+and its modules. The suite is never committed: `python3 tools/webview/conformance_suites.py test262` fetches it at a pinned commit into
 `artifacts/tools/test262`, and without it the test skips, as it does in CI. `expectations.txt`
 (`tests/assets/verification/webview/test262`) names the features and folders not claimed, and how many files of each folder fail
-and why: 32,278 pass and 187 fail, 47 of them in Node 24 too. The test fails on a count that rises or falls.
+and why: 33,411 pass and 190 fail, 47 of them in Node 24 too. The test fails on a count that rises or falls.
 `DARKRAISE_TEST262_ONLY=<path prefix>` runs a part of it, and `DARKRAISE_CONFORMANCE_REPORT=<folder>` writes each failure
 with its message.
 

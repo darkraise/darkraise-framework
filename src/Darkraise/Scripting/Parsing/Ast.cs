@@ -34,6 +34,9 @@ internal sealed class ScriptProgram(List<Statement> body, bool strict, Scope sco
     // `this` appears at the top level, outside every function, or in an arrow function there.
     public bool UsesThis { get; set; }
 
+    // Null for a classic script.
+    public ModuleSyntax? Module { get; init; }
+
     public override IEnumerable<Node?> Children() => Body;
 }
 
@@ -50,17 +53,17 @@ internal enum FunctionKind
 
 internal sealed class FunctionNode(Identifier? name, FunctionKind kind, bool isAsync, bool isGenerator = false) : Node
 {
-    public Identifier? Name { get; } = name;
+    public Identifier? Name { get; set; } = name;
 
     public FunctionKind Kind { get; } = kind;
 
-    public bool IsAsync { get; } = isAsync;
+    public bool IsAsync { get; set; } = isAsync;
 
     public bool IsGenerator { get; } = isGenerator;
 
     public bool IsArrow => Kind == FunctionKind.Arrow;
 
-    // A module's top level, which is run as an async function: it has no `arguments` and no return.
+    // A module's top level: it has no `arguments` and no return, and its call waits once its functions are made.
     public bool IsModule { get; init; }
 
     // Identifiers, patterns, or AssignmentPatterns for those with a default.
@@ -249,6 +252,16 @@ internal sealed class FunctionDeclaration(FunctionNode function) : Statement
     public FunctionNode Function { get; } = function;
 
     public override IEnumerable<Node?> Children() => [Function];
+}
+
+// export default value: the target is the binding no script can write.
+internal sealed class ExportDefaultStatement(Expression value, Identifier target) : Statement
+{
+    public Expression Value { get; } = value;
+
+    public Identifier Target { get; } = target;
+
+    public override IEnumerable<Node?> Children() => [Value, Target];
 }
 
 internal sealed class ClassDeclaration(ClassNode @class) : Statement

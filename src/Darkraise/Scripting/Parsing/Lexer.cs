@@ -63,6 +63,8 @@ internal sealed class Lexer
     private int _line = 1;
     private int _lineStart;
 
+    public bool IsModule { get; init; }
+
     public Lexer(string source, CancellationToken cancellationToken)
     {
         _source = source;
@@ -263,10 +265,10 @@ internal sealed class Lexer
                     }
                 }
             }
-            // Annex B's HTML-like comments, which inline scripts still carry.
-            else if (c == '<' && Peek(1) == '!' && Peek(2) == '-' && Peek(3) == '-')
+            // Annex B's HTML-like comments, which inline scripts still carry, and no module.
+            else if (!IsModule && c == '<' && Peek(1) == '!' && Peek(2) == '-' && Peek(3) == '-')
                 SkipLineComment();
-            else if (c == '-' && Peek(1) == '-' && Peek(2) == '>' && newline)
+            else if (!IsModule && c == '-' && Peek(1) == '-' && Peek(2) == '>' && newline)
                 SkipLineComment();
             else
                 break;

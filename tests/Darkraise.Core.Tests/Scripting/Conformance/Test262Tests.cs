@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Darkraise.Scripting;
+using Darkraise.Tests.Scripting.Modules;
 
 namespace Darkraise.Tests.Scripting.Conformance;
 
@@ -150,6 +151,12 @@ public sealed partial class Test262Tests
 
         private static IEnumerable<bool> Modes(Test262File file)
         {
+            // A module is strict by itself.
+            if (file.Flags.Contains("module"))
+            {
+                yield return false;
+                yield break;
+            }
             if (!file.Flags.Contains("onlyStrict"))
                 yield return false;
             if (!file.Flags.Contains("noStrict") && !file.Flags.Contains("raw"))
@@ -160,11 +167,13 @@ public sealed partial class Test262Tests
         private string? Outcome(Test262File file, bool strict)
         {
             List<string> printed = [];
+            ModuleTexts modules = new(ReadModule);
             ScriptEngine engine = new(
                 new ScriptEngineOptions
                 {
                     Limits = new ScriptLimits { TaskTimeout = TaskTimeout },
                     Console = (_, text) => printed.Add(text),
+                    ModuleHost = modules,
                 }
             );
             bool isAsync = file.Flags.Contains("async");
@@ -180,21 +189,24 @@ public sealed partial class Test262Tests
                 engine.Evaluate("function print(text) { console.log(text); }");
                 foreach (string script in scripts)
                 {
-                    string source = _harness.GetOrAdd(script, n => File.ReadAllText(Path.Combine(root, "harness", n)));
+                    string source = _harness.GetOrAdd(script, HarnessScript);
                     if (engine.Evaluate(source).Error is { } broken)
                         return $"harness {script}: {broken}";
                 }
             }
 
-            ScriptError? error = engine.Evaluate((strict ? "\"use strict\";\n" : "") + file.Source).Error;
+            string? phaseReached = null;
+            ScriptError? error = file.Flags.Contains("module")
+                ? RunModule(engine, file, ref phaseReached)
+                : engine.EvaluateScript((strict ? "\"use strict\";\n" : "") + file.Source, origin: file.Id).Error;
             if (file.NegativePhase is { } phase)
             {
+                phaseReached ??= error?.Kind == ScriptErrorKind.Syntax ? "parse" : "runtime";
                 if (error is null)
                     return $"no {file.NegativeType} at {phase}";
-                bool early = error.Kind == ScriptErrorKind.Syntax;
                 // The harness's own error has no name.
                 string name = error.Name.Length == 0 ? "Test262Error" : error.Name;
-                return early == (phase == "parse") && name == file.NegativeType
+                return phaseReached == phase && name == file.NegativeType
                     ? null
                     : $"{phase} {file.NegativeType} expected: {error}";
             }
@@ -204,6 +216,35 @@ public sealed partial class Test262Tests
             if (!isAsync)
                 return null;
             return printed.Count == 0 ? "$DONE was not called" : printed.Find(p => p != "Test262:AsyncTestComplete");
+        }
+
+        // The engine makes no code of strings.
+        private string HarnessScript(string name) =>
+            name == "fnGlobalObject.js"
+                ? "function fnGlobalObject() { return globalThis; }"
+                : File.ReadAllText(Path.Combine(root, "harness", name));
+
+        // A module of the test's folder, at its path under the suite's.
+        private string? ReadModule(string path)
+        {
+            string text = Path.Combine(root, "test", path);
+            return !File.Exists(text) ? null : File.ReadAllText(text);
+        }
+
+        private static ScriptError? RunModule(ScriptEngine engine, Test262File file, ref string? phase)
+        {
+            ScriptModule? module = null;
+            ModuleFailure? failure = null;
+            engine.LoadModule(ModuleTexts.AddressOf(file.Id), null, (loaded, failed) => (module, failure) = (loaded, failed));
+            if (module is null)
+            {
+                bool isOwn = failure!.Error.Kind == ScriptErrorKind.Syntax && Equals(failure.Error.Origin, file.Id);
+                phase = isOwn ? "parse" : "resolution";
+                return failure.Error;
+            }
+            ScriptError? late = null;
+            ScriptError? error = engine.RunModule(module, thrown => late = thrown).Error ?? engine.RunMicrotasks();
+            return error ?? late;
         }
 
         private sealed class Worker

@@ -1,3 +1,4 @@
+using Darkraise.Scripting.Parsing;
 using Darkraise.Scripting.Runtime;
 using Darkraise.Scripting.Runtime.Trees;
 
@@ -36,6 +37,9 @@ internal sealed class FunctionTemplate
     public bool IsAsync { get; init; }
 
     public bool IsGenerator { get; init; }
+
+    // A module's top level: its call makes its functions and waits, and is resumed once to run it.
+    public bool IsModule { get; init; }
 
     public bool IsConstructor { get; init; }
 
@@ -174,6 +178,17 @@ internal sealed class TemplateTexts() : HeapItem(Heap.ObjectBytes)
         foreach (JsArray texts in _made)
             tracer.Visit(texts);
     }
+}
+
+/// <summary>A compiled module: the function that is its top level, and what it imports and exports.</summary>
+internal sealed class ModuleCode
+{
+    public required FunctionTemplate Body { get; init; }
+
+    public required ModuleSyntax Syntax { get; init; }
+
+    // For each of the syntax's local exports, its slot in the module's environment.
+    public required int[] ExportSlots { get; init; }
 }
 
 /// <summary>A compiled script: its top-level code and the global declarations to make before it runs.</summary>

@@ -151,6 +151,10 @@ internal sealed class BlockBuilder(FunctionTree tree, FunctionTemplate t, int st
                 Push(new CapturedExpr(t, code[pc], code[pc + 1], code[pc + 2], at), 1);
                 pc += 3;
                 return null;
+            case OpCode.LoadImport:
+                Push(new ImportExpr(t, code[pc], code[pc + 1], at), 1);
+                pc += 2;
+                return null;
             case OpCode.StoreEnv:
             case OpCode.StoreEnvChecked:
             {

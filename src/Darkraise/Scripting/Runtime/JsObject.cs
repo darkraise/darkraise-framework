@@ -529,6 +529,9 @@ internal class JsObject : HeapItem
         int hops = 0;
         for (JsObject? o = this; o is not null; o = o.Next(ref hops))
         {
+            // It refuses every assignment, whatever its binding holds.
+            if (o is ModuleNamespace)
+                return false;
             if (!o.TryGetOwnProperty(key, out PropertyDescriptor descriptor))
                 continue;
             if (descriptor.IsAccessor)
@@ -561,7 +564,8 @@ internal class JsObject : HeapItem
         int hops = 0;
         for (JsObject? o = this; o is not null; o = o.Next(ref hops))
         {
-            if (o.TryGetOwnProperty(key, out _))
+            // An export has a name before it has a value.
+            if (o is ModuleNamespace module ? module.Has(key) : o.TryGetOwnProperty(key, out _))
                 return true;
         }
         return false;

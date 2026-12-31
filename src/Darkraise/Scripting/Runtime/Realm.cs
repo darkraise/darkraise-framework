@@ -120,6 +120,7 @@ internal sealed partial class Realm
         TraceRegistry(tracer);
         TraceCollections(tracer);
         TracePromises(tracer);
+        Modules?.Trace(tracer);
         TraceRegExps(tracer);
         tracer.Visit(_datePrototype);
         TraceIntl(tracer);

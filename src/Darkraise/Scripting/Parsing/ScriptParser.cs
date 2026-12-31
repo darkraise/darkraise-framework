@@ -21,7 +21,7 @@ internal static class ScriptParser
         }
     }
 
-    // A module's text as an async function whose parameter is import.meta.
+    // A module's text as a function whose parameter is import.meta, with what it imports and exports.
     public static ScriptProgram ParseModule(string source, ScriptLimits limits, CancellationToken cancellationToken) =>
         source.Length <= limits.MaxSourceLength ? Parser.ParseModule(source, limits, cancellationToken) : throw TooLong(limits);
 
