@@ -47,6 +47,33 @@ public sealed class WebPageOrderTests
     }
 
     [Fact]
+    public void An_async_script_waits_for_the_scripts_before_it()
+    {
+        FakeNetwork network = new FakeNetwork()
+            .Hold(Site + "slow.js")
+            .Give(Site + "slow.js", "text/javascript", "console.log('slow')")
+            .Give(Site + "last.js", "text/javascript", "console.log('last')")
+            .Give(Site + "first.js", "text/javascript", "console.log('first')")
+            .Give(Site + "async.js", "text/javascript", "console.log('async ' + typeof cfg)");
+        using NetworkPage page = Open(
+            network,
+            """
+            <script async src=first.js></script>
+            <script src=slow.js></script>
+            <script>var cfg = {}</script>
+            <script async src=async.js></script><p>
+            <script defer src=last.js></script>
+            """
+        );
+        page.Rest();
+        Assert.Equal(["first"], page.Log);
+
+        network.LetGo(Site + "slow.js");
+        page.Rest();
+        Assert.Equal(["first", "slow", "async object", "last"], page.Log);
+    }
+
+    [Fact]
     public void The_promise_jobs_of_a_script_know_it_as_the_one_that_runs()
     {
         using NetworkPage page = Open(

@@ -4,7 +4,7 @@ using Darkraise.Text.Html.Core;
 namespace Darkraise.Web;
 
 // The scripts of a page that appears early, in the order of HTML §4.12.1: a classic one once those before it have run and the
-// sheets named before it are read, one with async as soon as it is read, deferred ones and modules after the classic ones, and
+// sheets named before it are read, one with async as soon as it is read and those before it have run, deferred ones and modules after the classic ones, and
 // then DOMContentLoaded. They run in the turns of Update, and between two turns the host paints and passes on input.
 public sealed partial class WebPage
 {
@@ -121,6 +121,12 @@ public sealed partial class WebPage
             : _classic.FirstOrDefault(script => script is { IsModule: false, IsImportMap: false }) is { } next ? next.Order
             : int.MaxValue;
 
+        // One that the parser would not have met yet does not run, however soon its file is there.
+        private PageScript? NextAsync =>
+            _async.Count > 0 && ReachedOrder is var reached
+                ? _async.Find(script => script.IsReady && script.Order <= reached)
+                : null;
+
         private void TellReached()
         {
             if (_early.Count == 0)
@@ -189,7 +195,7 @@ public sealed partial class WebPage
         }
 
         public bool HasDocumentTask =>
-            _async.Exists(script => script.IsReady)
+            NextAsync is not null
             || _phase switch
             {
                 Phase.Classic => !_classic.TryPeek(out PageScript? next) || next.IsModule || next.IsImportMap || IsDue(next),
@@ -220,7 +226,7 @@ public sealed partial class WebPage
 
         private void RunNext()
         {
-            if (_async.Find(script => script.IsReady) is { } read)
+            if (NextAsync is { } read)
             {
                 _async.Remove(read);
                 RunAndTell(read);
