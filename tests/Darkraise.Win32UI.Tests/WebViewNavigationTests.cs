@@ -86,6 +86,30 @@ public sealed class WebViewNavigationTests : IDisposable
     }
 
     [Fact]
+    public void A_page_is_loaded_before_its_files_and_escape_ends_the_rest()
+    {
+        Servers servers = new Servers().Html("/a", "<title>A</title><p>x<img src=/slow.png><script src=/slow.js></script>");
+        servers.Held.Add("https://site.test/slow.png");
+        servers.Held.Add("https://site.test/slow.js");
+        using var web = new WebViewHarness();
+        web.View.Network = servers;
+        var told = new List<string>();
+        web.View.Loaded += (_, _) => told.Add($"loaded {web.View.IsComplete}");
+        web.View.Completed += (_, _) => told.Add($"completed {web.View.IsComplete}");
+        Go(web, To("/a"));
+        Assert.Equal(["loaded False"], told);
+        Assert.Equal((false, true, "A"), (web.View.IsLoading, web.View.IsBusy, web.View.Title));
+        Assert.Equal(WebLoadStage.LoadingFiles, web.View.Progress.Stage);
+
+        Assert.True(web.View.PressKey("Escape"));
+        web.Settle();
+        web.Settle();
+        Assert.Equal(["loaded False", "completed True"], told);
+        Assert.Equal((false, WebLoadProgress.None), (web.View.IsBusy, web.View.Progress));
+        Assert.False(web.View.PressKey("Escape"));
+    }
+
+    [Fact]
     public void Back_passes_over_the_places_a_page_made_by_itself()
     {
         Servers servers = Site().Html("/trap", "<title>Trap</title><p>x<script>history.pushState(1, '', '#1')</script>");
@@ -552,6 +576,9 @@ public sealed class WebViewNavigationTests : IDisposable
 
         internal List<Body> Bodies { get; } = [];
 
+        // Addresses that never answer.
+        internal HashSet<string> Held { get; } = [];
+
         internal Servers Html(string path, string html) => Give(path, 200, "text/html", WebViewHarness.Sheet + html);
 
         internal Servers Give(string path, int status, string? type, string text, params (string Name, string Value)[] headers)
@@ -579,6 +606,12 @@ public sealed class WebViewNavigationTests : IDisposable
         {
             Requests.Add(request);
             cancellationToken.ThrowIfCancellationRequested();
+            if (Held.Contains(request.Address))
+            {
+                var never = new TaskCompletionSource<NetworkResponse>();
+                cancellationToken.Register(() => never.TrySetCanceled(cancellationToken));
+                return never.Task;
+            }
             return Task.FromResult(
                 _answers.TryGetValue(request.Address.Split('#')[0], out Func<string, NetworkResponse>? answer)
                     ? answer(request.Address)

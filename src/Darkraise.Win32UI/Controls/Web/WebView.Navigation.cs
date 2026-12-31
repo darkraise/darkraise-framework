@@ -56,7 +56,10 @@ public sealed partial class WebView
     /// </summary>
     public string? Address => _page?.Address;
 
-    /// <summary>Gets how far the load under way is; <see cref="WebLoadProgress.None"/> while nothing loads.</summary>
+    /// <summary>
+    /// Gets how far the load under way is, or the page shown while its files still arrive;
+    /// <see cref="WebLoadProgress.None"/> while nothing loads.
+    /// </summary>
     public WebLoadProgress Progress => _page?.Progress ?? WebLoadProgress.None;
 
     /// <summary>
@@ -100,7 +103,7 @@ public sealed partial class WebView
     }
 
     /// <summary>
-    /// Gets whether a load is under way. After <see cref="Navigate"/> or <see cref="Go"/> it is false when the address was a place
+    /// Gets whether a load is under way, until its page is shown (<see cref="IsComplete"/> tells of its files). After <see cref="Navigate"/> or <see cref="Go"/> it is false when the address was a place
     /// in the page shown; when it turns false without <see cref="Loaded"/>, <see cref="LoadFailed"/> or
     /// <see cref="DownloadRequested"/>, the page shown stays, as after an answer without content.
     /// </summary>
@@ -146,7 +149,8 @@ public sealed partial class WebView
 
     /// <summary>
     /// Ends the load under way, as a browser's Stop button does: the page shown before stays unless the new document has
-    /// arrived, which is then shown with the files it has.
+    /// arrived, which is then shown with the files it has. A page that is shown keeps those it has. Escape does it too for a
+    /// page whose files still arrive, when the page leaves that key.
     /// </summary>
     public void StopLoading()
     {

@@ -199,6 +199,8 @@ drawn form controls, zoom, and the page's classic scripts with the DOM of `src/D
   not support is in `Report`; nothing fails silently.
 - A link, a form or a script that leaves the page raises `NavigationRequested` and opens nothing by itself: check `Location`
   before opening it, and give `Navigation` to `Navigate` to go there in the view. A `#fragment` link scrolls in the page, as `ScrollToFragment` does.
+- `Loaded` comes when the page is shown. A page of the web still reads files then: `IsComplete` and `Completed` tell when they
+  are there, `Progress` goes on until then, and `IsBusy` counts it in, for captures. Escape that the page leaves ends the rest.
 - `Navigate(WebNavigation)` goes to an address. `Address`, `Progress` with `ProgressChanged`, `StopLoading`, and `GoBack`,
   `GoForward`, `Go(by)`, `CanGoBack`, `CanGoForward`, `History` and `HistoryChanged` are what a browser's window needs; the
   history has local files and markup too, and `Source` follows it. An address that gives a file raises `DownloadRequested`

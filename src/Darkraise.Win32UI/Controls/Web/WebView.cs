@@ -122,8 +122,16 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
 
     private void AskToPrint(object? sender, EventArgs e) => _printRequested?.Invoke(this, e);
 
-    /// <summary>Raised when a page from <see cref="Source"/>, <see cref="LoadHtml"/> or a reload has loaded.</summary>
+    /// <summary>
+    /// Raised when a page from <see cref="Source"/>, <see cref="LoadHtml"/>, <see cref="Navigate"/> or a reload is shown. A page
+    /// of the web may still read its files then, until <see cref="Completed"/>.
+    /// </summary>
     public event EventHandler? Loaded;
+
+    /// <summary>
+    /// Raised after <see cref="Loaded"/>, once for each page, when <see cref="IsComplete"/> became true for the page shown.
+    /// </summary>
+    public event EventHandler? Completed;
 
     /// <summary>
     /// Raised when the page cannot be read: the view then shows no page, as before the first load. Only a file that a link
@@ -252,10 +260,16 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
     public PageReport Report => _page?.Report ?? PageReport.Empty;
 
     /// <summary>
-    /// Gets whether the page is still loading or decoding images: what is shown is not final yet. A host that captures
-    /// the view waits for it to turn false.
+    /// Gets whether nothing of the page shown is on its way any more: its files are read or have failed, and its scripts have had
+    /// their <c>load</c> event. True without a page, and for a page that is still shown while another one loads.
     /// </summary>
-    public bool IsBusy => _loading is not null || (_page?.Images?.IsDecoding ?? false);
+    public bool IsComplete => _page?.IsComplete ?? true;
+
+    /// <summary>
+    /// Gets whether the page is still loading, reading its files or decoding images: what is shown is not final yet. A host that
+    /// captures the view waits for it to turn false.
+    /// </summary>
+    public bool IsBusy => _loading is not null || !IsComplete || (_page?.Images?.IsDecoding ?? false);
 
     /// <summary>Gets the loaded page's title, white space collapsed; empty without a page or a <c>title</c> element.</summary>
     public string Title => _page?.Title ?? "";
@@ -617,7 +631,19 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
         SyncReport();
         SyncTitle();
         SyncFindBar();
+        SyncCompleted();
         ScheduleTicks();
+    }
+
+    // The page's word waits until the host knows of the page.
+    private void SyncCompleted()
+    {
+        if (!_hasCompleted || _loading is { IsCompleted: true })
+            return;
+        _hasCompleted = false;
+        // The word of the page before, when the next one took its place meanwhile.
+        if (IsComplete)
+            Completed?.Invoke(this, EventArgs.Empty);
     }
 
     private void SyncTitle()
@@ -691,6 +717,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
     }
 
     private TimeSpan? _barsChangeAt;
+    private bool _hasCompleted;
 
     private void ScheduleTicks()
     {
@@ -789,6 +816,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
             _page.Find(bar.Input.Text, bar.CaseToggle.Checked);
         _page.NavigationRequested += (_, e) => NavigationRequested?.Invoke(this, e);
         _page.ProgressChanged += (_, e) => ProgressChanged?.Invoke(this, e);
+        _page.Completed += (_, _) => _hasCompleted = true;
         _page.HistoryChanged += (_, e) => HistoryChanged?.Invoke(this, e);
         _page.ContextMenuRequested += (_, e) => ContextMenuRequested?.Invoke(this, e);
         ListenForPrint();
@@ -819,6 +847,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
         _readBefore = null;
         _reportedIssues = 0;
         _reportDue = null;
+        _hasCompleted = false;
         SyncTooltip(null);
         SyncHoveredLink(null);
         CurrentCursor = CursorType.Arrow;

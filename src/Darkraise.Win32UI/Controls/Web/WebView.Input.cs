@@ -412,6 +412,11 @@ public sealed partial class WebView
         }
         if (FindsBy(key))
             return true;
+        if (key.Key == "Escape" && !page.IsComplete)
+        {
+            StopLoading();
+            return true;
+        }
         if (held != WebModifiers.Control)
             return false;
         if (ZoomStep(key) is { } step)
