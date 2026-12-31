@@ -448,4 +448,15 @@ public sealed class TextCodeTests
 
         Assert.InRange(After(1000), 0, few + 10_000);
     }
+
+    [Fact]
+    public void Code_is_nobody_s_only_while_no_script_runs()
+    {
+        var engine = new ScriptEngine(new ScriptEngineOptions { CodeFromText = () => null, OriginOfUnasked = "nobody" });
+        var eval = (JsFunction)engine.Evaluate("eval").Value.ObjectOrNull!;
+
+        Assert.Null(engine.Evaluate("(0, eval)('missing')").Error!.Origin);
+        Assert.Equal("page", engine.EvaluateScript("(0, eval)('missing')", "page").Error!.Origin);
+        Assert.Equal("nobody", engine.RunTask(() => eval.Call(JsValue.Undefined, ["missing"])).Error!.Origin);
+    }
 }

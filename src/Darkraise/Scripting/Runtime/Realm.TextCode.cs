@@ -9,6 +9,9 @@ internal sealed partial class Realm
     // Asked before each text becomes code, for what refuses it. Null refuses every text, and there is no `eval`.
     public Func<JsException?>? CodeFromText { get; }
 
+    // The origin of code that a built-in function makes while no script runs, as when a timer calls eval.
+    public object? OriginOfUnasked { get; init; }
+
     // The one function whose calls by its name are direct evals.
     public NativeFunction? Eval { get; private set; }
 
@@ -101,7 +104,7 @@ internal sealed partial class Realm
         var made = new MadeCode(written) { At = at.Source?.Locate(at.Offset) };
         var source = new ScriptSource(written)
         {
-            Origin = Interpreter.CurrentOrigin,
+            Origin = Interpreter.CurrentOrigin ?? (at.IsKnown ? null : OriginOfUnasked),
             ModuleAddress = at.Source?.ModuleAddress,
             Scope = directIn?.Scope,
             Imports = directIn?.Imports,

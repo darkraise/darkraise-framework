@@ -356,4 +356,25 @@ public sealed class WebPageTextCodeTests
             $"try {{ eval('1'); console.log({(name is null ? "name" : $"'{name}'")} + ' made') }} catch {{ console.log({(name is null ? "name" : $"'{name}'")} + ' refused') }}";
         static string Braced(string code) => $"{{ {code} }}";
     }
+
+    // As in Chrome, also for a script of the page's own site.
+    [Theory]
+    [InlineData("setTimeout(eval, 0, 'missing')")]
+    [InlineData("setTimeout(Function, 0, 'a b')")]
+    [InlineData("requestAnimationFrame(eval.bind(null, 'missing'))")]
+    [InlineData("queueMicrotask(eval.bind(null, 'missing'))")]
+    [InlineData("addEventListener('load', eval.bind(null, 'missing'))")]
+    public void Code_that_no_script_asked_for_tells_nothing_of_its_errors(string script)
+    {
+        _network.Give("https://other.test/a.js", "text/javascript", script);
+        foreach (string made in (string[])["<script src='https://other.test/a.js'></script>", $"<script>{script}</script>"])
+        {
+            using NetworkPage page = Open(
+                $"<script>onerror = (...all) => {{ console.log(JSON.stringify(all)); return true }}</script>{made}"
+            );
+            page.Rest();
+
+            Assert.Equal(["""["Script error.","",0,0,null]"""], page.Log);
+        }
+    }
 }

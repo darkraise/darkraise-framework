@@ -265,7 +265,8 @@ to allow it.
 
 The report names a refusal once for each page. A frame whose markup the page gives has the page's policies too, and a page that comes
 from the cache has those that its answer was kept with. An error in such code has the file of the script that made it and the line and
-column in the text; one of a script of another site is told as `Script error.` there too.
+column in the text; one of a script of another site is told as `Script error.` there too, and so is one in code that no script asked
+for, as in Chrome: `setTimeout(eval, 0, text)`.
 
 ## Images
 

@@ -436,6 +436,7 @@ public sealed partial class WebPage
                     ContainsFaults = page._options.ContainsScriptFaults,
                     ModuleHost = this,
                     CodeFromText = load.Identity.CodePolicy is null ? null : RefuseCode,
+                    OriginOfUnasked = new ScriptOrigin(load.FileName, 1, 1) { IsMuted = true },
                 }
             )
             {

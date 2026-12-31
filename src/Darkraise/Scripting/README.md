@@ -240,7 +240,8 @@ one every text is refused with a `TypeError`, and there is no `eval`. `Runtime/R
   limits, and the lexer takes a step for every 256 characters. Nothing is cached. `MadeCode` counts the text, its instructions, the
   strings and names cut out of it and the blocks made of them for as long as a function, a frame or an error of it can be reached,
   and the rest is let go. It holds the place where it was made as numbers, so functions that make each other hold no chain.
-- It is in the name of the script that made it (`ScriptSource.Origin`). An error in it is placed by the line and column of the text
+- It is in the name of the script that made it (`ScriptSource.Origin`), or of `ScriptEngineOptions.OriginOfUnasked` where no script
+  runs, as when a timer calls `eval` itself. An error in it is placed by the line and column of the text
   (`ScriptError.IsInMadeCode`), and its `stack` says where the text became code.
 - The parameters and the body of `new Function` are each valid by themselves. `toString` gives V8's text.
 - A call `eval(...)` by that name is a direct eval if the name stands for the built-in function when it runs. Such a call keeps all

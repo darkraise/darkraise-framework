@@ -40,7 +40,7 @@ public sealed partial class ScriptEngine
         options ??= new ScriptEngineOptions();
         Limits = options.Limits;
         Func<TimeSpan> clock = options.Clock ?? StopwatchClock();
-        _realm = new Realm(Limits, clock, options.Console, options.CodeFromText);
+        _realm = new Realm(Limits, clock, options.Console, options.CodeFromText) { OriginOfUnasked = options.OriginOfUnasked };
         _unhandledRejection = options.UnhandledRejection;
         _containsFaults = options.ContainsFaults ?? ContainsFaultsByDefault;
         _realm.TimeZone = options.TimeZone ?? TimeZoneInfo.Local;
@@ -421,6 +421,9 @@ public sealed class ScriptEngineOptions
 
     // Asked each time a script makes code from a text (eval, new Function), for what refuses it; null refuses every text.
     internal Func<JsException?>? CodeFromText { get; init; }
+
+    // The origin (ScriptError.Origin) of code that a text becomes while no script runs: a timer that calls eval itself.
+    internal object? OriginOfUnasked { get; init; }
 
     // Null for the process's default.
     internal bool? ContainsFaults { get; init; }
