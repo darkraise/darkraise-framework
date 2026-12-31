@@ -10,11 +10,20 @@ public sealed partial class WebPage
     // Something arrived since the last layout that moves what is around it.
     private bool _movesContent;
 
+    // What the address or a link named last while files arrive, and where the page was scrolled to for it.
+    private (HtmlElement Target, float X, float Y)? _fragmentAt;
+
     // The first element that begins in the view, or else the innermost one that reaches into it, and where it stands.
     private (HtmlElement Element, float Y)? FindAnchor(Load page)
     {
         bool moves = _movesContent;
         _movesContent = false;
+        // As Chrome does until the page is there, unless something else scrolled it: it may be long enough only now.
+        if (moves && _fragmentAt is var (target, x, y) && (x, y) == (_scrollX, _scrollY))
+        {
+            (_scrollTarget, _scrollTargetIsFragment) = (target, true);
+            return null;
+        }
         if (
             !moves
             || _layout is not { } layout

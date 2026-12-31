@@ -171,7 +171,7 @@ waits for. A refresh counts from then. While another load is under way the page'
 - **Scripts** (`WebPage.DocumentScripts.cs`) run in the turns of `Update`, those that are there already before the first frame: a
   classic one once it is read, those before it have run and the sheets that the markup names before it are read with their
   imports; `async` as soon as it is read; deferred ones and inline modules in order after the classic ones and once all sheets of
-  the markup are read; then `DOMContentLoaded`. A turn takes 8 ms, or as much more as the last layout took, 100 ms at most. The
+  the markup are read; then `DOMContentLoaded`. A turn takes 8 ms, or as much more as the last layout took, 1 s at most. The
   element of a file hears `load` or `error`. A slow script holds only those behind it: timers, events and what the user does go
   on. A text of 16 Ki characters or more is read into code as background work, two at a time (`ScriptCode`), with the time and
   the memory of one task.

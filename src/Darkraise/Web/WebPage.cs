@@ -482,6 +482,7 @@ public sealed partial class WebPage : IDisposable
         _frame = null;
         _layoutStopped = null;
         _stoppedUnpainted = _isPart = false;
+        _fragmentAt = null;
         _scrollX = _scrollY = 0;
         ClearInteraction();
     }
@@ -729,6 +730,7 @@ public sealed partial class WebPage : IDisposable
         _imagesDue = null;
         _lastLayout = default;
         _movesContent = false;
+        _fragmentAt = null;
         _scrollX = _scrollY = 0;
         ResetInteraction(load);
         if (isBack)

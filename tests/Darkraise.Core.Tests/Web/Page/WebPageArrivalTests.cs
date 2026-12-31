@@ -265,6 +265,50 @@ public sealed class WebPageArrivalTests
         Assert.Equal(then, page.View.Frame!.ScrollY);
     }
 
+    [Theory]
+    [InlineData(false, 3000)]
+    [InlineData(true, 10)]
+    public void The_place_that_the_address_names_is_kept_until_the_user_scrolls(bool scrolls, int then)
+    {
+        FakeNetwork network = Held(
+                "<body style='margin: 0'><div style='height: 100px'></div><img src=i.png style='display: block'>"
+                    + "<p id=x style='height: 590px; margin: 0'>x</p><img src=j.png style='display: block'>",
+                "i.png",
+                "j.png"
+            )
+            .Give(Site + "i.png", "image/png", WebImageStoreTests.Png(8, 2900))
+            .Give(Site + "j.png", "image/png", WebImageStoreTests.Png(8, 400));
+        using NetworkPage page = network.Page();
+        Begin(page, Address + "#x");
+        // As far as the page is long.
+        Assert.Equal(90, page.View.Frame!.ScrollY);
+        if (scrolls)
+            page.View.ScrollBy(0, -80);
+        Arrive(network, page, "i.png");
+        Arrive(network, page, "j.png");
+        Assert.Equal(then, page.View.Frame!.ScrollY);
+    }
+
+    [Fact]
+    public void Scripts_that_never_end_are_stopped_and_the_page_is_there()
+    {
+        FakeNetwork network = new FakeNetwork().Html(
+            Address,
+            "<p>Text</p>" + string.Concat(Enumerable.Repeat("<script>for (;;);</script>", 5))
+        );
+        using NetworkPage page = network.Page();
+        page.Host.AdvancePerCheck = TimeSpan.FromMilliseconds(300);
+        Task<WebLoadResult> load = page.View.LoadAsync(new WebNavigation { Address = Address });
+        for (int turn = 0; turn < 10; turn++)
+        {
+            page.Host.RunUntilIdle();
+            page.View.Update();
+        }
+        Assert.True(load.IsCompletedSuccessfully);
+        Assert.NotNull(page.View.Dom!.Engine.StoppedBy);
+        Assert.True(page.View.IsComplete);
+    }
+
     [Fact]
     public void Back_scrolls_on_to_where_the_page_was_while_its_pictures_come()
     {

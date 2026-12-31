@@ -65,7 +65,7 @@ public sealed partial class WebPage
     private sealed partial class PageScripting
     {
         private static readonly TimeSpan FirstTurn = TimeSpan.FromMilliseconds(8);
-        private static readonly TimeSpan LongestTurn = TimeSpan.FromMilliseconds(100);
+        private static readonly TimeSpan LongestTurn = TimeSpan.FromSeconds(1);
 
         private readonly Queue<PageScript> _classic = new();
         private readonly Queue<PageScript> _deferred = new();

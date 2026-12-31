@@ -536,6 +536,8 @@ public sealed partial class WebPage
             _scrollTargetIsFragment ? "nearest" : "touched",
             ScrollBehavior.Auto
         );
+        _fragmentAt =
+            _scrollTargetIsFragment && !IsGliding && _current is { HasEnded: false } ? (target, _scrollX, _scrollY) : null;
         return true;
     }
 

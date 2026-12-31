@@ -411,11 +411,12 @@ public sealed partial class WebPage
             _page.PostHeld();
         }
 
-        // A layout: its time is the scripts' when they made it necessary, and one a script forced is in its task's.
+        // A layout: its time is the scripts' when they made it necessary, and one a script forced is in its task's. Those between
+        // the scripts of the document are there so that the page is seen, and not the scripts' doing.
         public void LaidOut(TimeSpan now, TimeSpan length)
         {
             _lastLayout = length;
-            if (_changedByScript && !Engine.IsBusy)
+            if (_changedByScript && !Engine.IsBusy && _phase == Phase.Done)
                 Count(now, length, timedOut: false);
             _changedByScript = false;
         }

@@ -104,6 +104,7 @@ public sealed partial class WebPage
         !load.IsReadingSheets
         && !load.Styles.HasNewLinks
         && !load.Images.IsReadingRequested
+        && (_layoutStopped is not null || _imagesDue is null)
         && (_layoutStopped is not null || load.Scripting is null or { Engine.StoppedBy: not null } or { Dom.HasLoaded: true });
 
     // The end of a load whose page is shown already: what the page names from now on is asked for as a page asks that is there.
@@ -196,7 +197,7 @@ public sealed partial class WebPage
                 return importer;
             if (source is not null || href.Length == 0)
                 return SheetPlace.None;
-            if (!_placesOfImports.TryGetValue(href, out SheetPlace place))
+            if (!_placesOfImports.TryGetValue(href, out SheetPlace place) && _placesOfImports.Count < MaxSheets)
                 _placesOfImports[href] = place = ImportingStyles()
                     .Where(style => style.Text.Contains(href, StringComparison.Ordinal))
                     .Select(style => style.Place)
@@ -231,7 +232,10 @@ public sealed partial class WebPage
             return _importingStyles;
         }
 
-        private void CanImport(string location, SheetPlace place) =>
-            _importers[location] = _importers.TryGetValue(location, out SheetPlace known) ? known.Before(place) : place;
+        private void CanImport(string location, SheetPlace place)
+        {
+            if (place != SheetPlace.None)
+                _importers[location] = _importers.TryGetValue(location, out SheetPlace known) ? known.Before(place) : place;
+        }
     }
 }
