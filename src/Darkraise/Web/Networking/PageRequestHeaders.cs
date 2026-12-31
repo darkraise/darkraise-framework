@@ -154,7 +154,8 @@ internal sealed class PageRequestHeaders
     private static bool Has(List<NetworkHeader> headers, string name) =>
         headers.Exists(header => header.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
-    private static bool IsForbidden(string name, string value) =>
+    /// <summary>Whether a page may not set a header, by its value for those that name a method.</summary>
+    public static bool IsForbidden(string name, string value) =>
         NotThePages.Contains(name)
         || name.StartsWith("Proxy-", StringComparison.OrdinalIgnoreCase)
         || name.StartsWith("Sec-", StringComparison.OrdinalIgnoreCase)

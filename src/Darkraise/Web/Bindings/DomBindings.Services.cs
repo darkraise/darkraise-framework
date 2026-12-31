@@ -27,6 +27,7 @@ internal sealed partial class DomBindings
         AddAbort();
         AddEncoding();
         AddStreams();
+        AddRequests();
         JsObject global = Realm.GlobalObject;
         Method(
             global,
@@ -370,7 +371,7 @@ internal sealed partial class DomBindings
         Getter(navigatorPrototype, "languages", (_, _, _) => languages.AsValue());
         Getter(navigatorPrototype, "maxTouchPoints", static (_, _, _) => 0);
         Getter(navigatorPrototype, "vendor", static (_, _, _) => "");
-        Getter(navigatorPrototype, "onLine", static (_, _, _) => false);
+        Getter(navigatorPrototype, "onLine", static (realm, _, _) => Of(realm).Page.Identity.HasNetwork);
         Getter(navigatorPrototype, "platform", static (_, _, _) => "");
         Getter(navigatorPrototype, "userAgent", static (_, _, _) => "Mozilla/5.0 (compatible; Darkraise)");
         Realm.GlobalObject.Add("navigator", navigator.AsValue(), PropertyFlags.Default);

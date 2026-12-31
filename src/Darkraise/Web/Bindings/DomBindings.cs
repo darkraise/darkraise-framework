@@ -219,6 +219,8 @@ internal sealed partial class DomBindings
         TraceWindow(tracer);
         TraceLookups(tracer);
         TraceFiles(tracer);
+        if (Page.Requests is { } requests)
+            tracer.Add(requests.HeldBytes);
         tracer.Visit(_selectionObject);
         tracer.Add(Page.Styles.HeldBytes(Realm.Limits.MaxLiveBytes));
     }
@@ -1004,6 +1006,9 @@ internal interface IScriptPage
 
     // Where the page is from, and what its addresses start from.
     PageIdentity Identity { get; }
+
+    // The requests of its scripts; null for a page without a network.
+    ScriptRequests? Requests { get; }
 
     string ContentType { get; }
 
