@@ -249,18 +249,18 @@ public static class MetadataFilter
     private static bool IsRights(XmpProperty property) =>
         property.Namespace == XmpRights || RightsXmp.Contains((property.Namespace, property.Name));
 
-    // The property without the GPS fields below it, or null when it is a location property itself.
+    // The property without the location properties below it, or null when it is a location property itself.
     private static XmpProperty? WithoutLocation(XmpProperty property) =>
-        IsGps(property.Name) || LocationXmp.Contains((property.Namespace, property.Name)) ? null : WithoutGpsBelow(property);
+        IsGps(property.Name) || LocationXmp.Contains((property.Namespace, property.Name)) ? null : WithoutLocationBelow(property);
 
-    // The values without any field named GPS or Gps at any depth; the same list when none is.
-    private static IReadOnlyList<XmpProperty> WithoutGps(IReadOnlyList<XmpProperty> values)
+    // The values without any location property at any depth; the same list when none is.
+    private static IReadOnlyList<XmpProperty> WithoutLocation(IReadOnlyList<XmpProperty> values)
     {
         List<XmpProperty>? kept = null;
         for (int i = 0; i < values.Count; i++)
         {
             var value = values[i];
-            var filtered = IsGps(value.Name) ? null : WithoutGpsBelow(value);
+            var filtered = WithoutLocation(value);
             if (kept is null && !ReferenceEquals(filtered, value))
             {
                 kept = [.. values.Take(i)];
@@ -275,11 +275,15 @@ public static class MetadataFilter
         return kept ?? values;
     }
 
-    private static XmpProperty WithoutGpsBelow(XmpProperty value)
+    private static XmpProperty WithoutLocationBelow(XmpProperty value)
     {
-        var fields = WithoutGps(value.Fields);
-        var items = WithoutGps(value.Items);
-        return ReferenceEquals(fields, value.Fields) && ReferenceEquals(items, value.Items)
+        var fields = WithoutLocation(value.Fields);
+        var items = WithoutLocation(value.Items);
+        var qualifiers = WithoutLocation(value.Qualifiers);
+        return
+            ReferenceEquals(fields, value.Fields)
+            && ReferenceEquals(items, value.Items)
+            && ReferenceEquals(qualifiers, value.Qualifiers)
             ? value
             : new XmpProperty(
                 value.Namespace,
@@ -290,7 +294,7 @@ public static class MetadataFilter
                 value.Language,
                 items,
                 fields,
-                value.Qualifiers
+                qualifiers
             );
     }
 
