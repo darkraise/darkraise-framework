@@ -613,13 +613,7 @@ public sealed class WebImageStore
         _entries.RemoveAll(entry => entry.IsDropped);
     }
 
-    private bool IsConnected(HtmlElement element)
-    {
-        HtmlNode node = element;
-        while (FlatTree.ComposedParent(node) is { } parent)
-            node = parent;
-        return ReferenceEquals(node, _document);
-    }
+    private bool IsConnected(HtmlElement element) => FlatTree.IsIn(_document, element);
 
     // Moves animations drawn in the latest list to the frame the clock gives; true when one changed.
     internal bool Advance()

@@ -92,12 +92,7 @@ public sealed partial class StyleEngine
     // The element whose style an element inherits.
     private HtmlElement? Around(HtmlElement element) => HasShadowTrees ? FlatTree.Parent(element) : element.ParentElement;
 
-    private static HtmlShadowRoot? TreeOf(HtmlNode node)
-    {
-        while (node.ParentNode is { } parent)
-            node = parent;
-        return node as HtmlShadowRoot;
-    }
+    private static HtmlShadowRoot? TreeOf(HtmlNode node) => FlatTree.RootOf(node) as HtmlShadowRoot;
 
     private ShadowScope ScopeOf(HtmlShadowRoot root)
     {

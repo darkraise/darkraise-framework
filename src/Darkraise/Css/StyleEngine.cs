@@ -1801,13 +1801,7 @@ public sealed partial class StyleEngine : IDisposable
             _ => throw new ArgumentException($"'{name}' is not a supported pseudo-element.", nameof(name)),
         };
 
-    private bool IsConnected(HtmlNode node)
-    {
-        for (HtmlNode? current = node; current is not null; current = FlatTree.ComposedParent(current))
-            if (ReferenceEquals(current, _document))
-                return true;
-        return false;
-    }
+    private bool IsConnected(HtmlNode node) => FlatTree.IsIn(_document, node);
 
     // :hover, :active and :focus-within match ancestors too: the elements whose state changed are those around one of the two
     // and not around both.

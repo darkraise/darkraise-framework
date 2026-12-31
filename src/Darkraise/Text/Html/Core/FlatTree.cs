@@ -109,10 +109,20 @@ internal static class FlatTree
             ? root.AssignedTo(element)
             : null;
 
-    private static HtmlNode RootOf(HtmlNode node)
+    /// <summary>The root of the tree a node is in: a document, a shadow root, or a node that is in none.</summary>
+    internal static HtmlNode RootOf(HtmlNode node)
     {
         while (node.ParentNode is { } parent)
             node = parent;
         return node;
+    }
+
+    /// <summary>Whether a node is in a document, in one of its shadow trees or outside them.</summary>
+    internal static bool IsIn(HtmlDocument? document, HtmlNode node)
+    {
+        HtmlNode root = RootOf(node);
+        while (root is HtmlShadowRoot shadow)
+            root = RootOf(shadow.Host);
+        return ReferenceEquals(root, document);
     }
 }

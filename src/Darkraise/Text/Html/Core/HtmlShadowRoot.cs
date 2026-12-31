@@ -131,7 +131,9 @@ internal sealed class HtmlShadowRoot : HtmlDocumentFragment
         if (_places is null)
         {
             if (IsManual)
-                return _manualSlots?.GetValueOrDefault(child) is { } given && ReferenceEquals(RootOf(given), this) ? given : null;
+                return _manualSlots?.GetValueOrDefault(child) is { } given && ReferenceEquals(FlatTree.RootOf(given), this)
+                    ? given
+                    : null;
             return child is HtmlElement or HtmlTextNode ? Slots.GetValueOrDefault(SlotNameOf(child)) : null;
         }
         return _places.TryGetValue(child, out var place) ? place.Slot : null;
@@ -240,7 +242,7 @@ internal sealed class HtmlShadowRoot : HtmlDocumentFragment
         if (IsManual)
         {
             foreach ((HtmlElement slot, HtmlNode[] nodes) in _manual ?? [])
-                if (ReferenceEquals(RootOf(slot), this))
+                if (ReferenceEquals(FlatTree.RootOf(slot), this))
                     foreach (HtmlNode node in nodes)
                         if (ReferenceEquals(node.ParentNode, Host))
                             Place(slot, node);
@@ -259,13 +261,6 @@ internal sealed class HtmlShadowRoot : HtmlDocumentFragment
             _assigned[slot] = nodes = [];
         if (_places!.TryAdd(node, (slot, nodes.Count)))
             nodes.Add(node);
-    }
-
-    private static HtmlNode RootOf(HtmlNode node)
-    {
-        while (node.ParentNode is { } parent)
-            node = parent;
-        return node;
     }
 
     internal HtmlShadowRoot EmptyCopyFor(HtmlElement host) =>
