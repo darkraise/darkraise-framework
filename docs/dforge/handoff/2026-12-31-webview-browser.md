@@ -200,3 +200,7 @@ it since local pages alone were shown. Underscore templates, Knockout and Alpine
     not counted. No limit for the address of `pushState` and a fragment was found, so a page with a very long one fills the memory of
     another of its site by 1,000 small changes. The address counts with the event, is made after the check, and an address
     that a script sets has the limit of `FormSubmission.MaxAddressLength`.
+95. `ScriptEngine.cs`, `MaxDescribedText` (raised to 100,000 by 632ae974d5) with `DomBindings.Rejections.cs`: one long text rejected 1,000 times gives as many
+    copies of its first 100,000 characters, name and message each, about 200 to 400 MB for a page and again for each frame, and
+    `TraceRejections` does not count them. The texts of waiting rejections are counted, or made only when the event was not taken;
+    what is described outside of a task has a common limit for each checkpoint.
