@@ -9,6 +9,19 @@ internal sealed partial class Compiler
     {
         Interpreter.EnsureStack();
         Code.At(statement.Start);
+        if (
+            _f.CompletionRegister >= 0
+            && statement
+                is IfStatement
+                    or WhileStatement
+                    or DoWhileStatement
+                    or ForStatement
+                    or ForInOfStatement
+                    or SwitchStatement
+                    or WithStatement
+                    or TryStatement
+        )
+            ResetCompletion();
         switch (statement)
         {
             case ExportDefaultStatement export:
@@ -28,6 +41,15 @@ internal sealed partial class Compiler
                 CompileDeclaration(declaration);
                 break;
             case FunctionDeclaration { Outer: { } outer, Function.Name: { } name }:
+                if (outer.IsTaken)
+                {
+                    if (_evalVariables!.TryGetValue(outer, out (VariableKind Kind, EvalPlace Place) at))
+                    {
+                        EmitLoad(LocationOf(name.Binding, name.Name), name.Binding, name.Name);
+                        EmitVariableStore(outer, at);
+                    }
+                    break;
+                }
                 EmitLoad(LocationOf(name.Binding, name.Name), name.Binding, name.Name);
                 if (outer.Scope.Kind == ScopeKind.Program)
                     Code.Emit(OpCode.StoreGlobalVar, -1, KeyIndex(name.Name));
@@ -50,6 +72,9 @@ internal sealed partial class Compiler
                 foreach (Statement inner in block.Body)
                     CompileStatement(inner);
                 ExitScope(pushed);
+                break;
+            case WithStatement with:
+                CompileWith(with);
                 break;
             case FieldDefinition definition:
                 CompileFieldDefinition(definition.Field);
@@ -103,6 +128,13 @@ internal sealed partial class Compiler
             default:
                 throw Unsupported($"{statement.GetType().Name} is not supported yet", statement);
         }
+    }
+
+    // Such a statement's value is undefined where nothing in it gave one, not that of the statement before it.
+    private void ResetCompletion()
+    {
+        Code.Emit(OpCode.PushUndefined, 1);
+        Code.Emit(OpCode.StoreLocal, -1, _f.CompletionRegister);
     }
 
     private void CompileDeclaration(VariableDeclaration declaration)
@@ -472,7 +504,20 @@ internal sealed partial class Compiler
 
         Code.Mark(finallyLabel!);
         _f.Controls.Add(new FinallyBodyControl(depth));
+        // What the block gave counts, but where the finally block is left by a jump.
+        int completion = _f.CompletionRegister < 0 ? -1 : _f.NewRegister();
+        if (completion >= 0)
+        {
+            Code.Emit(OpCode.LoadLocal, 1, _f.CompletionRegister);
+            Code.Emit(OpCode.StoreLocal, -1, completion);
+            ResetCompletion();
+        }
         CompileStatement(statement.Finalizer);
+        if (completion >= 0)
+        {
+            Code.Emit(OpCode.LoadLocal, 1, completion);
+            Code.Emit(OpCode.StoreLocal, -1, _f.CompletionRegister);
+        }
         _f.Controls.RemoveAt(_f.Controls.Count - 1);
         Code.Emit(OpCode.Ret, -1);
         Code.Mark(end);
@@ -485,6 +530,8 @@ internal sealed partial class Compiler
             Code.Emit(OpCode.Pop, -1);
         else
             CompileBinding(clause.Parameter, initialize: true);
+        if (_f.CompletionRegister >= 0)
+            ResetCompletion();
         foreach (Statement inner in clause.Body.Body)
             CompileStatement(inner);
         ExitScope(pushed);

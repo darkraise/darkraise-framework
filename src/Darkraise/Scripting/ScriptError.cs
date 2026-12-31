@@ -66,6 +66,9 @@ public sealed class ScriptError
     // Where the host found the script the error is placed in (ScriptSource.Origin), or null.
     internal object? Origin { get; init; }
 
+    // The line and the column are those of a text that a script made code of, wherever that script stands.
+    internal bool IsInMadeCode { get; init; }
+
     // The value the script threw, for the window's error event; undefined for any other error.
     internal JsValue Thrown { get; init; }
 
@@ -78,6 +81,7 @@ public sealed class ScriptError
             Origin = origin,
             Thrown = Thrown,
             IsImport = IsImport,
+            IsInMadeCode = IsInMadeCode,
         };
 
     /// <summary>Returns <c>Name: Message (line:column)</c>.</summary>

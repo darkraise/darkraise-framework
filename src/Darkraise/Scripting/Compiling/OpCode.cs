@@ -44,6 +44,16 @@ internal enum OpCode
     InitGlobalLexical, // [key] value →
     DeleteGlobal, // [key] → boolean
     LoadScopeThis, // [key] → the scope object a handler attribute's free name is found on, or undefined
+
+    // The same of the names of an object, a `with` statement's or the variables of direct evals (`with`: 1 or 0), which is
+    // undefined until there is one. Each jumps, with the object dropped, when the object has no such name.
+    LoadName, // [next, key, with] object → value
+    LoadNameMethod, // [next, key, with] object → function this
+    StoreName, // [next, key, with] value object →
+    DeleteName, // [next, key, with] object → boolean
+    ToNames, // value → object (what a `with` statement looks names up in)
+    DeclareVariable, // [hops, slot, key] value → (a variable of a direct eval; an Empty value leaves the one there is)
+    DeclareGlobalFunction, // [key] value →
     ThrowConstAssign, // [key] → (throws)
     PushEnv, // [template] (a new environment of the template's slots)
     PopEnv,
@@ -144,6 +154,7 @@ internal enum OpCode
     OptionalJump, // [target, depth, pop] jumps, dropping pop values, when the value depth below the top is nullish
     Call, // [count, text] function this arguments… → result
     CallSpread, // [text] function this array → result
+    CallEval, // [count, text, site] function this arguments… → result (a direct eval when it is the real one)
     New, // [count, text] constructor arguments… → object
     NewSpread, // [text] constructor array → object
     SuperConstructor, // function → its prototype, the class it extends

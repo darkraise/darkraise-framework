@@ -93,7 +93,12 @@ internal sealed partial class Realm
                 if (obj is not JsError { Position: { Source: { } source } position })
                     return header;
                 (int line, int column) = source.Locate(position.Offset);
-                return Operations.Concat(header, $"\n    at <anonymous>:{line}:{column}");
+                if (source.Made is not { At: var (makerLine, makerColumn) })
+                    return Operations.Concat(header, $"\n    at <anonymous>:{line}:{column}");
+                return Operations.Concat(
+                    header,
+                    $"\n    at eval (eval at <anonymous> (<anonymous>:{makerLine}:{makerColumn}), <anonymous>:{line}:{column})"
+                );
             }
         );
         _stackSetter = new NativeFunction(

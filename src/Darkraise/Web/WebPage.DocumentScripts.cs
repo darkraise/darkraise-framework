@@ -127,6 +127,9 @@ public sealed partial class WebPage
                 ? _async.Find(script => script.IsReady && script.Order <= reached)
                 : null;
 
+        // The place of the script that the parser waits for while it runs; null while it is another's turn.
+        private int? _running;
+
         private void TellReached()
         {
             if (_early.Count == 0)
@@ -254,7 +257,9 @@ public sealed partial class WebPage
         private void RunAndTakeWritten(PageScript script)
         {
             Dom.BeginWriting(script.Element);
+            _running = script.Order;
             RunAndTell(script);
+            _running = null;
             IReadOnlyList<HtmlElement> written = Dom.EndWriting();
             if (written.Count == 0 || !IsShown)
                 return;

@@ -49,6 +49,8 @@ internal sealed class JsException : Exception
 
     public static JsException Syntax(string message) => new(ErrorType.SyntaxError, message);
 
+    public static JsException Eval(string message) => new(ErrorType.EvalError, message);
+
     public static JsException Uri(string message) => new(ErrorType.UriError, message);
 
     public void Materialize(JsValue value)
@@ -73,10 +75,14 @@ internal sealed class ScriptStoppedException(ScriptErrorKind kind, string messag
     public bool StopsEngine { get; init; }
 }
 
-/// <summary>A script's source with its line starts, to turn an offset into a 1-based line and column.</summary>
+/// <summary>A script's source, which turns an offset into a 1-based line and column.</summary>
 internal sealed class ScriptSource(string text)
 {
-    private int[]? _lineStarts;
+    private const int LineBlock = 4096;
+
+    // For every so many characters of the text the line that is there, from 0, and where it starts: scripts can make a text of
+    // line ends alone, so a number for each line can take more than the text.
+    private (int Line, int Start)[]? _lines;
 
     public string Text { get; } = text;
 
@@ -94,35 +100,67 @@ internal sealed class ScriptSource(string text)
 
     public TemplateTexts? TemplateTexts { get; set; }
 
+    // Of code that a script made from text; null for a script of the host.
+    public MadeCode? Made { get; init; }
+
     public (int Line, int Column) Locate(int offset)
     {
-        _lineStarts ??= LineStarts(Text);
-        int line = Array.BinarySearch(_lineStarts, offset);
-        if (line < 0)
-            line = ~line - 1;
-        return (line + 1, offset - _lineStarts[line] + 1);
+        _lines ??= ReadLines();
+        int block = Math.Min(offset / LineBlock, _lines.Length - 1);
+        (int line, int start) = _lines[block];
+        for (int i = block * LineBlock; i < offset && i < Text.Length; i++)
+            if (EndsLine(i))
+                (line, start) = (line + 1, i + 1);
+        return (line + 1, offset - start + 1);
     }
 
     // The offset of a 1-based line and column.
     public int OffsetOf(int line, int column)
     {
-        _lineStarts ??= LineStarts(Text);
-        return _lineStarts[Math.Clamp(line, 1, _lineStarts.Length) - 1] + column - 1;
+        _lines ??= ReadLines();
+        int sought = Math.Max(line - 1, 0);
+        int block = 0;
+        for (int after = _lines.Length; after - block > 1; )
+        {
+            int middle = (block + after) / 2;
+            if (_lines[middle].Line <= sought)
+                block = middle;
+            else
+                after = middle;
+        }
+        (int at, int start) = _lines[block];
+        for (int i = block * LineBlock; at < sought && i < Text.Length; i++)
+            if (EndsLine(i))
+                (at, start) = (at + 1, i + 1);
+        return start + column - 1;
     }
 
-    private static int[] LineStarts(string text)
+    private (int Line, int Start)[] ReadLines()
     {
-        var starts = new List<int> { 0 };
-        for (int i = 0; i < text.Length; i++)
+        var lines = new (int, int)[Text.Length / LineBlock + 1];
+        if (Made is not null)
+            Made.Bytes += Heap.HeaderBytes + 8L * lines.Length;
+        int line = 0;
+        int start = 0;
+        for (int i = 0; i < Text.Length; i++)
         {
-            char c = text[i];
-            if (c == '\r' && i + 1 < text.Length && text[i + 1] == '\n')
-                continue;
-            if (c is '\n' or '\r' or '\u2028' or '\u2029')
-                starts.Add(i + 1);
+            if (i % LineBlock == 0)
+                lines[i / LineBlock] = (line, start);
+            if (EndsLine(i))
+                (line, start) = (line + 1, i + 1);
         }
-        return [.. starts];
+        if (Text.Length % LineBlock == 0)
+            lines[^1] = (line, start);
+        return lines;
     }
+
+    private bool EndsLine(int i) =>
+        Text[i] switch
+        {
+            '\n' or '\u2028' or '\u2029' => true,
+            '\r' => i + 1 >= Text.Length || Text[i + 1] != '\n',
+            _ => false,
+        };
 }
 
 /// <summary>An offset in a script's source.</summary>

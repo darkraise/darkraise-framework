@@ -35,7 +35,7 @@ internal sealed partial class Compiler
         {
             case Identifier identifier:
                 Code.At(identifier.Start);
-                EmitStore(LocationOf(identifier.Binding, identifier.Name), initialize, identifier.Binding);
+                EmitIdentifierStore(identifier, initialize);
                 return;
             case MemberExpression member:
                 int value = _f.TakeRegister();
