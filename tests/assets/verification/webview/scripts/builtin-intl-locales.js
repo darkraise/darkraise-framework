@@ -78,3 +78,6 @@ for (const bad of [() => new Intl.Locale(), () => new Intl.Locale("a_b"), () => 
   } catch (e) {
     console.log(e.name);
   }
+for (const [locale, options, value] of [["en-US", { style: "currency", currency: "CHF" }, -5], ["de-CH", { style: "currency", currency: "JPY", currencyDisplay: "code" }, 5], ["en-US", { style: "currency", currency: "USD", notation: "compact" }, 12345], ["ja", { style: "currency", currency: "PLN" }, NaN]])
+  console.log(new Intl.NumberFormat(locale, options).formatToParts(value).map((part) => `${part.type}:${escape(part.value)}`).join());
+console.log(new Intl.NumberFormat("tr-TR").resolvedOptions().locale, new Intl.DateTimeFormat("tr-TR").resolvedOptions().locale, (1234.5).toLocaleString("tr-TR"));

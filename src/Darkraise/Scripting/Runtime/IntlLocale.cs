@@ -54,6 +54,9 @@ internal readonly record struct IntlLocale(string Tag, LocaleShapes? Shapes)
             if (language == "en")
                 return new IntlLocale("en", null);
         }
+        // Turkish of Turkey differs from Turkish in sums of accounting alone.
+        if (language == "tr" && id.Region == "TR")
+            return Known("tr-TR", "tr");
         return language == "no" ? Known("no", "nb") : Known(language, language);
     }
 

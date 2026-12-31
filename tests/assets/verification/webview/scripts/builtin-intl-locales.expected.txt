@@ -330,3 +330,8 @@ TypeError
 RangeError
 TypeError
 RangeError
+minusSign:-,currency:CHF,literal:%A0,integer:5,decimal:.,fraction:00
+currency:JPY,literal:%A0,integer:5
+currency:%24,integer:12,compact:K
+currency:PLN,nan:NaN
+tr-TR tr-TR 1.234,5

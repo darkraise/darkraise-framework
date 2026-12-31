@@ -722,7 +722,8 @@ internal sealed class NumberFormatOptions
                 while (at < text.Length && char.IsAsciiDigit(text[at]))
                     at++;
                 if (first > start)
-                    yield return Other(text[start..first]);
+                    foreach (TextPart part in Words(text[start..first], isLast: false))
+                        yield return part;
                 yield return new TextPart(
                     isExponent ? "exponentInteger"
                         : hasPoint ? "fraction"
@@ -762,11 +763,12 @@ internal sealed class NumberFormatOptions
                 continue;
             }
             if (at > start)
-                yield return Other(text[start..at]);
+                foreach (TextPart part in Words(text[start..at], isLast: false))
+                    yield return part;
             yield return new TextPart(known[found].Type, known[found].Text);
             start = at += known[found].Text.Length;
         }
-        foreach (TextPart part in Words(text[start..]))
+        foreach (TextPart part in Words(text[start..], isLast: true))
             yield return part;
 
         bool Stands(string piece) => piece.Length > 0 && string.CompareOrdinal(text, at, piece, 0, piece.Length) == 0;
@@ -776,8 +778,8 @@ internal sealed class NumberFormatOptions
                 ? new TextPart("currency", piece)
                 : new TextPart("literal", piece);
 
-        // What follows the digits: a word of compact numbers, a space and a currency.
-        IEnumerable<TextPart> Words(string rest)
+        // What stands beside the digits: a space, a currency and, behind them, a word of compact numbers.
+        IEnumerable<TextPart> Words(string rest, bool isLast)
         {
             int from = 0;
             while (from < rest.Length)
@@ -788,7 +790,7 @@ internal sealed class NumberFormatOptions
                     to++;
                 string piece = rest[from..to];
                 yield return isSpace ? new TextPart("literal", piece)
-                : Notation == "compact" ? new TextPart("compact", piece)
+                : isLast && Notation == "compact" ? new TextPart("compact", piece)
                 : Other(piece);
                 from = to;
             }
