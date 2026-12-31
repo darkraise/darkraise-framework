@@ -43,13 +43,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   writes packets or copies a file into another container. Fuzz target `media-read`; README `src/Darkraise/Media/README.md`.
 - `Darkraise.Ocr`: `TextRecognizer` reads the text of pictures with the models of Tesseract 4 and 5, which are not in the package.
   `Darkraise.Pdf.Ocr` makes searchable PDF files of scans. README `src/Darkraise/Ocr/README.md`.
+- `AudioClip` and `AudioEdits` (`Darkraise.Audio`) hold a sound in memory and trim, fade, amplify, limit and normalize it. `Loudness`
+  measures it by ITU-R BS.1770-4, and `WaveformPeaks`, `Spectrogram` and `SoundAnalysis` say how it looks and how it sounds.
 - `Darkraise.Audio.Metadata`: `AudioTagFile` reads and writes the tags, chapters and pictures of MP3, MP4, FLAC, Ogg Vorbis and
   Opus files without touching the sound.
 - `Darkraise.Archives`: `ArchiveFile` reads ZIP, 7z, RAR 2.9 to 5 and tar, volumes and self-extracting programs included.
 - `Darkraise.Documents`: books and documents beside EPUB. `.Kindle` reads MOBI, KF8, KFX and PalmDOC, `.Comics` archives of pictures,
   `.Djvu` DjVu with text and drawing, `.Markdown` CommonMark with GitHub's additions, and `.Office` reads and writes Word, Excel
-  and PowerPoint files as a model; `EpubWriter` and `FictionBookFile` convert any book. README
+  and PowerPoint files (`OfficeFile`) as a model; `EpubWriter` and `FictionBookFile` convert any book. README
   `src/Darkraise/Documents/README.md`.
+- `Darkraise.Documents.Rendering`: `BookRenderer` lays any book out on pages, with its style sheets, pictures and fonts, and draws
+  them; `BookPdf` (`Darkraise.Documents.Conversion`) makes a PDF file of a book. `Darkraise.Text.Hyphenation`: `Hyphenator` divides
+  words in 18 languages.
+- `EpubValidator` (`Darkraise.Documents.Epub`) checks an EPUB 2 or 3 file, in the words and numbers of epubcheck 5.4.0.
+- `HtmlSanitizer` (`Darkraise.Text.Html`) makes HTML from strangers harmless: it keeps only the elements, attributes and addresses
+  that are known to run nothing.
+- `Darkraise.Text.Shaping` and `Darkraise.Text.Unicode`: `TextShaper` turns text into positioned glyphs as HarfBuzz 11.4.5 does, and
+  `TextBlock` lays paragraphs out in lines; scripts, text from right to left, grapheme clusters and line breaks follow Unicode 16.0.
+- `Darkraise.Css`, `Darkraise.Layout` and `Darkraise.Scripting`: the parts of the web renderer that stand alone, namely style
+  sheets with selectors and the cascade, the layout of styled documents, and a JavaScript engine with limits.
+- `Darkraise.Models`: glTF 2.0, GLB, OBJ and binary FBX files read as plain data, and a software renderer that draws them. README
+  `src/Darkraise/Models/README.md`.
+- `Darkraise.Assets`: `AssetCatalog` lists a folder of game assets and finds files in it; thumbnails, the export of images, sprites and
+  models, and the `.meta` files of Unity projects. README `src/Darkraise/Assets/README.md`.
 - `Darkraise.Graphics`: a portable vector canvas on `PixelBuffer`. `Canvas` fills and strokes paths and draws pictures with
   exact area coverage (FreeType 2.15.0's, bit for bit), clips, the 16 blend modes of PDF, masks, and isolated and knockout
   groups; `Stroke` has caps, joins, dashes and hairlines; paints are solid, linear, radial, conic, pictures with four tile
@@ -66,7 +82,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Pdf`: `PdfDocument` opens PDF files on any system, damaged and encrypted ones too (RC4 and AES, revisions 2 to
   6), and gives their pages with their boxes and rotation. It opens what PDFium opens; `PdfLimits` bounds what a file costs.
   `PdfPage.GetText` gives a page's text as PDFium does, each character with its place, and the words, lines and blocks in the
-  order they are read; `Outline` and `Attachments` give the bookmarks and the files a document carries. Drawing is to follow. Fuzz target `pdf-read`; README `src/Darkraise/Pdf/README.md`.
+  order they are read; `GetOutline` and `GetAttachments` give the bookmarks and the files a document carries. `PdfPage.Render` draws
+  a page as a picture or on a `Canvas`, as PDFium does. Fuzz targets `pdf-read` and `pdf-draw`; README
+  `src/Darkraise/Pdf/README.md`.
+- `Darkraise.Pdf.Writing`: `PdfWriter` writes PDF files to any stream: drawings, text with embedded fonts, pictures, links, bookmarks,
+  attachments and encryption. `PdfWriter.Append` adds to a file and keeps its signatures valid; pages can be moved, turned, taken out
+  and copied from other documents.
+- `Darkraise.Pdf.Forms`, `.Annotations` and `.Signatures`: `PdfDocument.GetForm` lists the fields of a form, and `PdfWriter` fills
+  them in or makes them a part of the pages. `PdfPage.GetAnnotations` lists the notes, marks and links of a page, and
+  `PdfPageWriter.AddAnnotation` adds them. `PdfSignature.Check` tells what a signature covers, what was changed after it and
+  whether its certificate is trusted; `PdfWriterOptions.Signing` signs a file.
 - `Darkraise.Imaging.Text.Portable`: text layers without an operating system. `EngineOptions.UsePortableText()` sets a text
   backend and a font list that lay out and draw paragraphs, runs, right-to-left text, colour emoji and fallback fonts with
   the framework's own shaper and canvas, by the rules of the DirectWrite backend. A run's own colour is honoured; tracking
@@ -313,6 +338,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   size; `DdsCodec.Describe` lists them as `DdsSubImage`s, and `DecodeRequest.TargetSize` picks the smallest covering
   mip. Checked against Pillow by the `conformance/dds` and `dds-rounding` corpora and fuzzed as `dds-decode`
   (`src/Darkraise/Imaging/README.md` § DDS).
+- `DdsCodec` encodes too (`DdsEncoderOptions`): BC1, BC3, BC4, BC5, BC7 and 8-bit colour, with mip levels, texture arrays and cube
+  maps. `DdsEncoder` does so without a registry and gives the blocks of one surface without a header.
 - Win32UI frame timings: `FrameTimings` and `Window.FrameTimed` report layout, record, paint and present time per
   painted frame while the event has a subscriber; `MotionSettings.Override` replaces the system's animation setting
   for the process.
@@ -714,6 +741,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Breaking:** the overload of `DocumentManager.CreateFromSurfaceAsync` that takes slices has them before the `CancellationToken`,
+  which is last as everywhere else. Calls without slices compile as before.
 - **Breaking:** the framework targets .NET 11: `net11.0`, and `net11.0-windows` for `Darkraise.Win32UI`,
   `Darkraise.WpfEx` and `Darkraise.Imaging.Editor`. A `net10.0` project can no longer reference it and moves to
   `net11.0` with SDK 11.0.101 or newer, which `global.json` asks for. An x64 app needs a processor with SSE4.2 and
@@ -1595,6 +1624,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `AudioPlayer` no longer ends the process when a device is lost and the next one does not open: `State` is then `Failed`, with the reason
+  in `Error`. A device that is lost again while it is opened is tried anew, and one whose stream Windows takes away is opened again.
+- Windows codecs and text (`UseWindowsImaging`): each picture that WIC reads or writes, and each text layout, gives its native memory
+  back at once. It was kept, with the whole copy of the file, until a garbage collection.
+- `MediaFoundationAudioDecoder` refuses a file with `UnsupportedFormatException` on a Windows without Media Foundation, where it threw
+  `DllNotFoundException`, and a read that is cancelled or fails midway returns the frames it has, where it lost them.
+- `THIRD-PARTY-NOTICES.md` has the licence of the XHTML entity sets that the EPUB checker carries.
 - Thumbnails of photographs taken sideways stand upright, and thumbnails kept from before are drawn again.
 - The NuGet packages carry `THIRD-PARTY-NOTICES.md`, the licence texts of the code they contain.
 - An Ogg file made of nothing but starts of pages is refused as damaged and no longer keeps a core busy.
