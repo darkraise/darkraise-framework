@@ -172,7 +172,7 @@ internal sealed class AnswerCache(
                         answer.Headers,
                         answer.MediaType,
                         answer.Charset,
-                        answer.IsLocalNetwork,
+                        (answer.IsLocalNetwork, answer.MayBeLocal),
                         bytes,
                         age
                     ),
@@ -189,6 +189,7 @@ internal sealed class AnswerCache(
             Length = answer.Length,
             Method = answer.Method,
             IsLocalNetwork = answer.IsLocalNetwork,
+            MayBeLocal = answer.MayBeLocal,
             HasLeftOrigin = answer.HasLeftOrigin,
         };
     }
@@ -221,7 +222,7 @@ internal sealed class AnswerCache(
             merged,
             kept.MediaType,
             kept.Charset,
-            kept.IsLocalNetwork,
+            (kept.IsLocalNetwork, kept.MayBeLocal),
             kept.Body,
             AnswerAge.Of(control, merged, IsKnown(kept.Status), asked.Time, clock.GetUtcNow())
         );
@@ -321,7 +322,7 @@ internal sealed class AnswerCache(
         IReadOnlyList<NetworkHeader> headers,
         string? mediaType,
         string? charset,
-        bool isLocalNetwork,
+        (bool IsLocal, bool MayBeLocal) side,
         byte[] body,
         AnswerAge age
     )
@@ -342,7 +343,8 @@ internal sealed class AnswerCache(
             Headers = headers,
             MediaType = mediaType,
             Charset = charset,
-            IsLocalNetwork = isLocalNetwork,
+            IsLocalNetwork = side.IsLocal,
+            MayBeLocal = side.MayBeLocal,
             Body = body,
             Age = age,
             Conditions = conditions,

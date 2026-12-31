@@ -26,6 +26,9 @@ internal sealed class KeptAnswer
     /// <summary>Gets whether this computer or the local network gave it, which not every page may then see.</summary>
     public required bool IsLocalNetwork { get; init; }
 
+    /// <summary>Gets whether that may be so (<see cref="NetworkResponse.MayBeLocal"/>).</summary>
+    public required bool MayBeLocal { get; init; }
+
     /// <summary>Gets the headers that ask the server whether the answer still holds; empty when it cannot be asked.</summary>
     public required IReadOnlyList<NetworkHeader> Conditions { get; init; }
 
@@ -68,6 +71,7 @@ internal sealed class KeptAnswer
             Length = Body.Length,
             Method = "GET",
             IsLocalNetwork = IsLocalNetwork,
+            MayBeLocal = MayBeLocal,
             HasLeftOrigin = hasLeftOrigin,
         };
 }

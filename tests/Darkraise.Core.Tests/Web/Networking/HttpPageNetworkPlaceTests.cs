@@ -332,6 +332,36 @@ public sealed class HttpPageNetworkPlaceTests
         Assert.Equal(NetworkFailure.RefusedLocalNetwork, other.Failure);
     }
 
+    [Theory]
+    [InlineData("8.8.4.4", NetworkFailure.RefusedLocalNetwork)]
+    [InlineData("10.0.0.5", NetworkFailure.None)]
+    public async Task Behind_a_proxy_only_what_may_be_local_from_the_start_leads_on_to_itself(
+        string first,
+        NetworkFailure failure
+    )
+    {
+        var time = new ManualClock();
+        await using var sites = new PageSites { Proxy = new WebProxy("http://proxy.example:3128"), Time = time };
+        sites.Names["turns.example"] = [IPAddress.Parse(first)];
+        sites.Serve(
+            "proxy.example",
+            asked =>
+            {
+                // Longer than a name is known for, in steps that no time limit ends.
+                if (asked.Target.EndsWith("/a////", StringComparison.Ordinal))
+                    return PageSites.Reply(200);
+                sites.Names["turns.example"] = [IPAddress.Parse("10.0.0.5")];
+                time.Advance(TimeSpan.FromSeconds(25));
+                return PageSites.Reply(302, "", $"Location: {asked.Target}/");
+            },
+            address: "10.1.1.1"
+        );
+
+        using NetworkResponse answer = await sites.GetAsync("http://turns.example/a");
+
+        Assert.Equal(failure, answer.Failure);
+    }
+
     [Fact]
     public async Task A_server_the_proxy_is_not_used_for_is_checked_by_its_address()
     {

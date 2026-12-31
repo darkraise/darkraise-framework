@@ -69,11 +69,14 @@ public sealed partial class HttpPageNetwork
             PageDialer.NamedPlace place = await _dialer
                 .PlaceAsync(address.IdnHost, exchange.Site, exchange.Token)
                 .ConfigureAwait(false);
-            // The proxy does not say which side a server is on; the one that the user opened may lead on to itself.
-            bool isAskedByUser = step.Request.Initiator is null && step.Host == step.FirstHost;
-            return place.MayBeLocal && !mayReachLocal && !isAskedByUser
-                ? throw PageFault.RefusedLocal(step.Host)
-                : await SendAsync(proxy, place.IsLocal, address, step, headers, exchange).ConfigureAwait(false);
+            // The proxy does not say which side a server is on: one that may be local and that the user opened may lead on to
+            // itself, as most do from http to https.
+            bool isItself = step is { Request.Initiator: null, LocalStart: not null, HasLeftHost: false };
+            if (place.MayBeLocal && !mayReachLocal && !isItself)
+                throw PageFault.RefusedLocal(step.Host);
+            StepAnswer answer = await SendAsync(proxy, place.IsLocal, address, step, headers, exchange).ConfigureAwait(false);
+            answer.MayBeLocal = place.MayBeLocal;
+            return answer;
         }
         if (!mayReachLocal)
             return await SendAsync(_internet, false, address, step, headers, exchange).ConfigureAwait(false);
@@ -190,6 +193,7 @@ public sealed partial class HttpPageNetwork
                 : layers.Count > 0 ? null
                 : response.Content.Headers.ContentLength,
             IsLocalNetwork = isLocal,
+            MayBeLocal = isLocal,
         };
     }
 
