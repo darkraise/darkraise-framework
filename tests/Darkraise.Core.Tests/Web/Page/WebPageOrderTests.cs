@@ -121,6 +121,8 @@ public sealed class WebPageOrderTests
         FakeNetwork network = new FakeNetwork().Html(Site + "b", "<p>b").Html(Site + "c", "<p>c");
         using NetworkPage page = Open(network, Asking);
         page.Host.AllowsLeaving = mayLeave;
+        int printed = 0;
+        page.View.PrintRequested += (_, _) => printed++;
         page.Run("dirty = true");
         WebInteraction.Click(page.View, (5, 5));
         var inner = new List<Task<WebLoadResult>>();
@@ -129,7 +131,7 @@ public sealed class WebPageOrderTests
             page.Host.QuestionShown = null;
             for (int i = 0; i < 3; i++)
                 inner.Add(page.View.LoadAsync(new WebNavigation { Address = Site + "c" }));
-            page.Run("alert('a'); confirm('c'); prompt('p'); location.href = '/c'");
+            page.Run("alert('a'); confirm('c'); prompt('p'); print(); location.href = '/c'");
             page.Settle();
             inner.Add(page.View.LoadAsync(page.Next));
         };
@@ -139,6 +141,7 @@ public sealed class WebPageOrderTests
 
         Assert.Equal(1, page.Host.LeavingQuestions);
         Assert.Equal((0, 0, 0), (page.Host.Alerts.Count, page.Host.Confirms.Count, page.Host.Prompts.Count));
+        Assert.Equal(0, printed);
         Assert.Equal([true, true, true, true], inner.Select(one => one.IsCanceled));
         Assert.Equal((!mayLeave, mayLeave ? Site + "b" : Site + "a"), (load.IsCanceled, page.View.Address));
 
