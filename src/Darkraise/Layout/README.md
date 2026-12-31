@@ -92,7 +92,7 @@ Internal: `ReplacedLayout` sizes replaced elements and form fields by CSS 2.1 §
 table: an image's natural size comes from the host (`DocumentLayout.Run`'s image sizes, already turned for EXIF
 orientations 5-8; none known is an empty box), an outer `svg` has the sizes of its `width` and
 `height` attributes, percentages apart, and their ratio, or the `viewBox`'s when one is missing; without a size it fills its
-line (300x150 without a ratio either), `video`, `iframe`, `embed` and `object` are 300x150, and a `canvas` is as
+line (300x150 without a ratio either), `video`, `iframe` (without a ratio), `embed` and `object` are 300x150, and a `canvas` is as
 large as its attributes say (300x150 without them) and empty, or shows its fallback content where scripts do not run. Fields take Chrome 150's sizes from their font: a text field is as wide as
 `size` average characters (`FontLineMetrics.AverageAdvance`) and what the font's glyph box (`MaxAdvance`) has more than
 one of them, rounded up, and one line high; a text area is `cols` average characters and a 15 px scrollbar (unless

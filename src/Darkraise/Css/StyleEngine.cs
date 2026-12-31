@@ -1181,7 +1181,7 @@ public sealed partial class StyleEngine : IDisposable
     private string DimensionHints(HtmlElement element)
     {
         string name = element.LocalName;
-        bool replaced = name is "img" or "video" or "svg" || IsInput(element, "image");
+        bool replaced = name is "img" or "video" or "svg" or "iframe" || IsInput(element, "image");
         if (!replaced && name is not ("table" or "td" or "th" or "col" or "colgroup" or "tr"))
             return "";
         string? width = Dimension(ReadAttribute(element, "width"), allowZero: replaced);

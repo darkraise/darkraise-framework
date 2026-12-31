@@ -1909,6 +1909,9 @@ internal sealed class DisplayListBuilder
             case ReplacedKind.Svg when element is not null:
                 Add(new ImageItem(element, "", content, content, style.Interpolation()) { ClipRadii = corners });
                 break;
+            case ReplacedKind.Embedded when element is { LocalName: "iframe" }:
+                Add(new FrameItem(element, content, corners, style.UsesDarkScheme));
+                break;
             case ReplacedKind.MarkerSymbol:
                 PaintSymbol(box);
                 break;
