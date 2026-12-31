@@ -68,8 +68,8 @@ public static class TabGlyphLayout
             italic: item.IsPreview
         );
 
-        int iconWidth = item.Icon.HasValue ? IconSize : 0;
-        int iconGap = item.Icon.HasValue ? IconGap : 0;
+        int iconWidth = item.HasIcon ? IconSize : 0;
+        int iconGap = item.HasIcon ? IconGap : 0;
 
         // Measured the same way Compute lays it out, not as a flat minimum. A word-shaped badge
         // ("dialog") lays out far wider than BadgeMinWidth, and reserving less than that here took
@@ -111,7 +111,7 @@ public static class TabGlyphLayout
         int right = tabBounds.X + tabBounds.Width - horizontalPadding;
         int centerY = tabBounds.Y + tabBounds.Height / 2;
 
-        bool hasIcon = item.Icon.HasValue;
+        bool hasIcon = item.HasIcon;
         bool hasBadge = item.Badge is not null;
         bool hasClose = item.IsClosable;
 
@@ -196,6 +196,13 @@ public static class TabGlyphLayout
         ctx.RestoreState(state);
     }
 
+    private static void PaintBusy(IDrawingContext ctx, Rectangle rect, float degrees, Color color)
+    {
+        const float Stroke = 2f;
+        const float Inset = 2f;
+        SpinnerArc.Draw(ctx, rect.X + Inset, rect.Y + Inset, rect.Width - 2 * Inset, Stroke, degrees - 90f, color);
+    }
+
     /// <summary>Paint a close "X" glyph inside <paramref name="rect"/>.</summary>
     public static void PaintCloseGlyph(
         IDrawingContext ctx,
@@ -248,8 +255,12 @@ public static class TabGlyphLayout
 
         var parts = Compute(tabBounds, item, horizontalPadding, badgeTextWidth);
 
-        if (parts.HasIcon && item.Icon.HasValue)
-            PaintIcon(ctx, item.Icon.Value, parts.IconRect, iconColor);
+        if (item.IsBusy)
+            PaintBusy(ctx, parts.IconRect, item.BusyDegrees, iconColor);
+        else if (item.CustomIcon is { } painter)
+            painter(ctx, parts.IconRect.X, parts.IconRect.Y, parts.IconRect.Width, iconColor);
+        else if (item.Icon is { } icon)
+            PaintIcon(ctx, icon, parts.IconRect, iconColor);
 
         bool anyAccessory = parts.HasIcon || parts.HasBadge || parts.HasClose;
         int textHAlign = anyAccessory ? 0 : 1;

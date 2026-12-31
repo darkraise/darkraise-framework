@@ -137,6 +137,15 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
     /// </summary>
     public event EventHandler? ReportChanged;
 
+    /// <summary>
+    /// Raised when the secondary button was released on the page and its script leaves the menu to the host. Over a text field
+    /// that is being edited the field's own menu opens instead.
+    /// </summary>
+    public event EventHandler<WebContextMenuEventArgs>? ContextMenuRequested;
+
+    /// <summary>Raised when <see cref="HoveredLink"/> changed.</summary>
+    public event EventHandler? HoveredLinkChanged;
+
     /// <summary>Raised when a script changed <see cref="Title"/> after <see cref="Loaded"/>.</summary>
     public event EventHandler? TitleChanged;
 
@@ -251,6 +260,26 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
     /// <summary>Gets the loaded page's title, white space collapsed; empty without a page or a <c>title</c> element.</summary>
     public string Title => _page?.Title ?? "";
 
+    /// <summary>
+    /// Gets whether the page stopped updating because its layout took too long, which <see cref="Report"/> says too; known when
+    /// <see cref="Loaded"/> or <see cref="ReportChanged"/> is raised. A reload tries again.
+    /// </summary>
+    public bool HasStopped => _page?.HasStopped ?? false;
+
+    /// <summary>
+    /// Gets where the link under the pointer leads: a web address, a local path or an address of another program; null without
+    /// one. It is the page's text: a host that shows it makes it safe to show.
+    /// </summary>
+    public string? HoveredLink { get; private set; }
+
+    /// <summary>
+    /// Gets or sets what gives the caption over a message, a question or a prompt of the page's script, asked for each of them. A
+    /// host that shows more than one site names the page's there, and gives null while the user does not see the page: nothing is
+    /// shown then, and the script goes on as after a cancel. Without it the caption is "Message from the page", and a view that is
+    /// hidden, itself or with what holds it, shows none.
+    /// </summary>
+    public Func<string?>? MessageCaption { get; set; }
+
     /// <summary>Gets the selected text, with a line break between blocks; empty when nothing is selected.</summary>
     public string SelectedText => _page?.SelectedText ?? "";
 
@@ -268,7 +297,10 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
                 Pump,
                 text => ClipboardSetter(ForClipboard(text)),
                 () => (OwnerWindow ?? FindOwnerWindow())?.Handle ?? Handle
-            );
+            )
+            {
+                Caption = () => MessageCaption?.Invoke() ?? WebViewHost.DefaultCaption,
+            };
         set => _host = value;
     }
 
@@ -328,6 +360,24 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
         else if (_source is not null || _html is not null)
             StartLoad(keepScroll: true);
     }
+
+    /// <summary>
+    /// Loads the page again as <see cref="Reload"/> does, and takes nothing that the network has kept: neither of the page nor of
+    /// its files.
+    /// </summary>
+    public void ReloadWithoutCache()
+    {
+        if (!_isNavigated || _page is not { HistoryIndex: >= 0 } page)
+            Reload();
+        else if (page.NavigationTo(0) is { } navigation)
+            Navigate(navigation with { CacheMode = NetworkCacheMode.Reload, ReplacesEntry = true });
+    }
+
+    /// <summary>
+    /// Reads the page's icon, as <see cref="WebPage.ReadIconAsync"/> does: the bytes as they came, which are not trusted.
+    /// </summary>
+    /// <returns>The bytes, on the UI thread; null when there is no icon, or no page.</returns>
+    public async Task<ReadOnlyMemory<byte>?> ReadIconAsync() => _page is { } page ? await page.ReadIconAsync() : null;
 
     /// <summary>
     /// Copies the selected text to the clipboard as plain text: what is selected in the focused text field (nothing from a
@@ -561,6 +611,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
             Accept(list);
         SyncCursor();
         SyncTooltip(_page.HoveredTitle);
+        SyncHoveredLink(_page.HoveredLink);
         SyncWatch();
         SyncFocusRing();
         SyncReport();
@@ -575,6 +626,14 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
             return;
         _shownTitle = Title;
         TitleChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void SyncHoveredLink(string? link)
+    {
+        if (link == HoveredLink)
+            return;
+        HoveredLink = link;
+        HoveredLinkChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void SyncReport()
@@ -721,7 +780,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
                 RunsScripts = _runsScripts,
                 RunsAnimations = _runsAnimations,
             },
-            Host
+            new ShownPageHost(this, Host)
         );
         _page.SetViewport(width, height, DeviceScale);
         if (_zoom != 1)
@@ -731,6 +790,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
         _page.NavigationRequested += (_, e) => NavigationRequested?.Invoke(this, e);
         _page.ProgressChanged += (_, e) => ProgressChanged?.Invoke(this, e);
         _page.HistoryChanged += (_, e) => HistoryChanged?.Invoke(this, e);
+        _page.ContextMenuRequested += (_, e) => ContextMenuRequested?.Invoke(this, e);
         ListenForPrint();
         return _page;
     }
@@ -760,6 +820,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
         _reportedIssues = 0;
         _reportDue = null;
         SyncTooltip(null);
+        SyncHoveredLink(null);
         CurrentCursor = CursorType.Arrow;
         Cursor = CursorType.Arrow;
         // A view that never loaded has no host, which needs a message loop to be made.

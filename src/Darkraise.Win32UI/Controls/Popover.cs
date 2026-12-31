@@ -937,7 +937,8 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
             // Leave the registry BEFORE the capture moves: releasing re-enters this window's own
             // WM_CAPTURECHANGED, and every popup consulting the arbiter must already see us gone.
             PopupCaptureArbiter.Shared.Unregister(Handle);
-            NativeMethods.ReleaseCapture();
+            if (Handle != IntPtr.Zero)
+                NativeMethods.ReleaseCapture();
         }
 
         lock (_openPopoversGate)

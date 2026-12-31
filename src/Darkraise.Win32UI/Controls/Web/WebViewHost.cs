@@ -116,7 +116,9 @@ internal sealed class WebViewHost : IWebHost
     }
 
     // The page's own words, so the caption says whose they are.
-    private const string Caption = "Message from the page";
+    internal const string DefaultCaption = "Message from the page";
+
+    internal Func<string> Caption { get; set; } = () => DefaultCaption;
 
     // The themed prompt grows with its question, whose length is the page's to choose: its buttons stay on the screen.
     private const int PromptLines = 12;
@@ -125,11 +127,11 @@ internal sealed class WebViewHost : IWebHost
     public void ShowAlert(string message)
     {
         if (AreKeysReleased())
-            ShowBox(message, Caption, 0);
+            ShowBox(message, Caption(), 0);
     }
 
     public bool ShowConfirm(string message) =>
-        AreKeysReleased() && ShowBox(message, Caption, NativeMethods.MB_OKCANCEL) == NativeMethods.IDOK;
+        AreKeysReleased() && ShowBox(message, Caption(), NativeMethods.MB_OKCANCEL) == NativeMethods.IDOK;
 
     // The answer that sends nothing is the default, and the one given while a held key would press a button.
     public bool ConfirmResend(string address) =>
@@ -151,7 +153,7 @@ internal sealed class WebViewHost : IWebHost
     }
 
     public string? ShowPrompt(string message, string defaultText) =>
-        AreKeysReleased() ? ThemedDialogs.Prompt(PromptQuestion(message), Caption, defaultText) : null;
+        AreKeysReleased() ? ThemedDialogs.Prompt(PromptQuestion(message), Caption(), defaultText) : null;
 
     internal static string PromptQuestion(string message)
     {

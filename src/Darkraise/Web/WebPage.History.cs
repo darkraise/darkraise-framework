@@ -99,7 +99,8 @@ public sealed partial class WebPage
     /// and the page is there after the next <see cref="Update"/>. For any other entry its page is loaded, from the network's
     /// kept answer if there is one, and gets back its state and scroll position. A page that a form was sent for is asked
     /// for again only when the host agrees (<see cref="IWebHost.ConfirmResend"/>); otherwise the task is cancelled and the
-    /// page shown stays.
+    /// page shown stays. An entry that is not kept any more is refused
+    /// (<see cref="CanGo"/>), and the page shown stays then too.
     /// </summary>
     /// <param name="by">Entries forward or, when negative, back; 0 loads the page shown again and keeps its entry.</param>
     /// <param name="cancellationToken">Cancels the load.</param>
@@ -131,6 +132,21 @@ public sealed partial class WebPage
         }
         TellHistory();
         return null;
+    }
+
+    /// <summary>
+    /// Gets whether there is an entry that <see cref="GoAsync"/> leads to: one of the document shown, or one that can be loaded
+    /// (<see cref="WebHistoryEntry.CanLoad"/>).
+    /// </summary>
+    /// <param name="by">Entries forward or, when negative, back; 0 is the entry of <see cref="HistoryIndex"/>.</param>
+    /// <returns>Whether there is one.</returns>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    /// <exception cref="ObjectDisposedException">The page was disposed.</exception>
+    public bool CanGo(int by)
+    {
+        CheckAccess();
+        return _history.At(by) is { } entry
+            && (!entry.IsSpent || by != 0 && _current is { } page && ReferenceEquals(entry.Document, page.Entry.Document));
     }
 
     /// <summary>

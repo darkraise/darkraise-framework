@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- src/Darkraise/Web, Layout and Scripting and their tests, with those of Css, in one small program, built against a Darkraise.dll
+  <!-- src/Darkraise/Web, Layout and Scripting and their tests, with those of Css and the model of Darkraise Browser with its, in one small program, built against a Darkraise.dll
        without them: the quick check of a change to the web renderer (tools/web-check.sh, which also sees to that DLL). It takes the
        place of nothing: the push run builds the real projects. It is not in the solution, because it needs that DLL before it builds. -->
   <PropertyGroup>
@@ -32,6 +32,8 @@
     <Compile Include="../Darkraise.Core.Tests/Layout/**/*.cs" LinkBase="tests/Layout" />
     <Compile Include="../Darkraise.Core.Tests/Scripting/**/*.cs" LinkBase="tests/Scripting" />
     <Compile Include="../Darkraise.Web.Command/*.cs" Exclude="../Darkraise.Web.Command/Program.cs" LinkBase="tests/Web/Command/Tool" />
+    <Compile Include="../../samples/Darkraise.Browser/Model/**/*.cs" LinkBase="browser/Model" />
+    <Compile Include="../Darkraise.Core.Tests/Browser/**/*.cs" LinkBase="tests/Browser" />
     <Compile Include="../Darkraise.Core.Tests/Net/HttpSite.cs;../Darkraise.Core.Tests/Net/LoopbackServer.cs" LinkBase="tests/Net" />
     <Compile Include="../Darkraise.Core.Tests/InlinePostContext.cs;../Darkraise.Core.Tests/LateFailure.cs;../Darkraise.Core.Tests/ManualClock.cs;../Darkraise.Core.Tests/PlatformReport.cs;../Darkraise.Core.Tests/RepositoryFiles.cs;../Darkraise.Core.Tests/TestCulture.cs;../Darkraise.Core.Tests/TimingTraits.cs" LinkBase="tests" />
   </ItemGroup>

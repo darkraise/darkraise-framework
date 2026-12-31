@@ -21,8 +21,13 @@ public enum NetworkFailure
     /// <summary>The server took too long.</summary>
     TimedOut,
 
-    /// <summary>The server's certificate is not trusted, or no secure connection could be made.</summary>
+    /// <summary>The server's certificate is not trusted.</summary>
     Certificate,
+
+    /// <summary>
+    /// The server is there, but it speaks no TLS, or none that this computer takes. No certificate was refused.
+    /// </summary>
+    NoEncryption,
 
     /// <summary>One redirect led to another too often.</summary>
     TooManyRedirects,

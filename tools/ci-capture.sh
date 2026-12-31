@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Capture demo pages (or the showcase) on windows-latest through ci.yml's captures dispatch, download the PNGs and print
+# Capture demo pages (or the showcase or the browser) on windows-latest through ci.yml's captures dispatch, download the PNGs and print
 # their local paths, as tools/capture.sh does on Windows. HEAD must be pushed to a feat/** branch (CI_DISPATCH_BRANCH
 # names it when the local branch has another name); this script never pushes.
 #
 #   tools/ci-capture.sh Card                             one page by label (case-insensitive) or index, dark and light
 #   tools/ci-capture.sh --preset flat --size 1400x900 Card 12
 #   tools/ci-capture.sh --showcase                       every Win32UI Showcase window
+#   tools/ci-capture.sh --browser                        every state of the browser's window
 #
 # Options: --preset default|flat[,..]  --density compact|comfortable|spacious[,..]  --state <s>[,..]  --size <w>x<h>
 #          --out DIR (absent or empty; default .superpowers/run/ci-capture-<stamp>)
@@ -15,11 +16,11 @@ set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 export LC_ALL=C
 
-USAGE='usage: tools/ci-capture.sh [--preset P] [--density D] [--state S] [--size WxH] [--out DIR] <page label|index>... | [--out DIR] --showcase'
+USAGE='usage: tools/ci-capture.sh [--preset P] [--density D] [--state S] [--size WxH] [--out DIR] <page label|index>... | [--out DIR] --showcase|--browser'
 usage() { echo "$USAGE" >&2; exit 2; }
 refuse() { printf 'ci-capture: %s: %s\n' "$1" "$(printf '%q' "$2")" >&2; exit 2; }
 
-OPTIONS=(); OUT=""; SHOWCASE=""; PAGES=(); SEEN=" "
+OPTIONS=(); OUT=""; WHOLE=""; PAGES=(); SEEN=" "
 while [ $# -gt 0 ]; do
   case "$1" in
     --preset|--density|--state|--size|--out)
@@ -38,17 +39,19 @@ while [ $# -gt 0 ]; do
       [[ "$2" =~ $pattern ]] || refuse "$rule" "$2"
       if [ "$1" = --out ]; then OUT=$2; else OPTIONS+=("$1" "$2"); fi
       shift 2 ;;
-    --showcase) SHOWCASE=1; shift ;;
-    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
+    --showcase|--browser)
+      [ -z "$WHOLE" ] || usage
+      WHOLE=$1; shift ;;
+    -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
     -*) usage ;;
     *) PAGES+=("$1"); shift ;;
   esac
 done
 
 printable='^[ -~]+$'
-if [ -n "$SHOWCASE" ]; then
+if [ -n "$WHOLE" ]; then
   if [ ${#PAGES[@]} -gt 0 ] || [ ${#OPTIONS[@]} -gt 0 ]; then usage; fi
-  CAPTURES=--showcase
+  CAPTURES=$WHOLE
 else
   [ ${#PAGES[@]} -gt 0 ] || usage
   for page in "${PAGES[@]}"; do
@@ -98,7 +101,7 @@ if [ -f "$MANIFEST" ]; then
   LISTING=()
   while IFS= read -r row; do
     [ -n "$row" ] || continue
-    if [ -n "$SHOWCASE" ]; then
+    if [ -n "$WHOLE" ]; then
       IFS=$'\t' read -r target mode file _ <<<"$row"
       case "$file" in ERROR:*) ERRORS+=("$row"); continue ;; esac
       line=$(printf '  %s/%s' "$target" "$mode")
@@ -112,7 +115,7 @@ if [ -f "$MANIFEST" ]; then
   GOOD=$((${#LISTING[@]} / 2))
   if [ ${#ERRORS[@]} -gt 0 ]; then echo "capture errors:"; printf '%s\n' "${ERRORS[@]}"; fi
   if [ ${#LISTING[@]} -eq 0 ] && [ ${#MISSING[@]} -eq 0 ]; then
-    if [ -n "$SHOWCASE" ]; then echo "the showcase captured nothing"; else echo "no page matched: $CAPTURES"; fi
+    if [ -n "$WHOLE" ]; then echo "the ${WHOLE#--} captured nothing"; else echo "no page matched: $CAPTURES"; fi
   elif [ ${#LISTING[@]} -gt 0 ]; then
     echo "captured $GOOD page(s):"
     printf '%s\n' "${LISTING[@]}"

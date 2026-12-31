@@ -1,5 +1,6 @@
 using Darkraise.Web;
 using Darkraise.Web.Networking;
+using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Web;
 using Darkraise.Win32UI.Theming;
 
@@ -157,6 +158,27 @@ public sealed class WebViewNavigationTests : IDisposable
     }
 
     [Fact]
+    public void A_reload_without_the_cache_still_tells_who_led_to_the_page()
+    {
+        Servers servers = Site();
+        using WebViewHarness web = Open(servers, "/b");
+        Go(web, Led("/a"));
+        NetworkRequest asked = servers.Requests[^1];
+        web.View.ScrollTo(null, 0, 700);
+
+        web.View.ReloadWithoutCache();
+        web.Settle();
+
+        NetworkRequest again = servers.Requests[^1];
+        Assert.NotSame(asked, again);
+        Assert.Equal(
+            (asked.Address, asked.Initiator, "https://other.test/page", NetworkCacheMode.Reload),
+            (again.Address, again.Initiator, again.Referrer, again.CacheMode)
+        );
+        Assert.Equal((700f, 2, 1), (web.View.Frame!.ScrollY, web.View.History.Count, web.View.HistoryIndex));
+    }
+
+    [Fact]
     public void Back_shows_a_page_with_the_options_of_now()
     {
         Servers servers = Site()
@@ -285,6 +307,72 @@ public sealed class WebViewNavigationTests : IDisposable
     }
 
     [Fact]
+    public void A_file_that_the_page_made_goes_where_the_others_go()
+    {
+        Servers servers = Site()
+            .Html(
+                "/made",
+                "<title>Made</title><a id=l download='a.txt' href='data:text/plain,made' style='position:fixed'>save</a>"
+                    + "<button id=b style='position:fixed;top:200px'>b</button>"
+                    + "<script>document.getElementById('b').onclick = () => document.getElementById('l').click()</script>"
+            );
+        using var web = new WebViewHarness();
+        web.View.Network = servers;
+        web.View.RunsScripts = true;
+        Go(web, To("/made"));
+
+        web.Click("#l");
+        web.Settle();
+        Assert.Equal("a.txt", Assert.Single(web.Host.Downloads).SuggestedName);
+
+        var asked = new List<WebDownloadRequestedEventArgs>();
+        web.View.DownloadRequested += (_, e) => asked.Add(e);
+        web.Click("#l");
+        web.Settle();
+        web.Click("#b");
+        web.Settle();
+        Assert.Single(web.Host.Downloads);
+        Assert.Equal([(true, true), (true, false)], asked.Select(e => (e.IsMadeByPage, e.IsOfUser)));
+        Assert.Equal(("a.txt", "https://site.test/made"), (asked[0].SuggestedName, asked[0].Answer.Address));
+        using var text = new StreamReader(asked[0].Answer.Body);
+        Assert.Equal("made", text.ReadToEnd());
+        Assert.Equal(("Made", 1), (web.View.Title, web.View.History.Count));
+    }
+
+    [Fact]
+    public void A_view_that_is_not_seen_shows_no_message()
+    {
+        const string Ask =
+            "<title>x</title><script>alert('a'); const c = confirm('c'), p = prompt('p', 'q'); document.title = c + ' ' + p</script>";
+        using var web = new WebViewHarness();
+        web.Host.ConfirmAnswer = _ => true;
+        web.Host.PromptAnswer = (_, text) => text;
+        web.View.Network = Site().Html("/ask", Ask);
+        web.View.RunsScripts = true;
+        web.View.Visible = false;
+        Go(web, To("/ask"));
+        Assert.Equal("false null", web.View.Title);
+        Assert.Empty(web.Host.Alerts);
+        Assert.Empty(web.Host.Confirms);
+        Assert.Empty(web.Host.Prompts);
+
+        web.View.Visible = true;
+        Go(web, To("/ask"));
+        Assert.Equal(("true q", 1), (web.View.Title, web.Host.Alerts.Count));
+
+        // A host that words the caption knows whether the user is there.
+        string? caption = "Message from site.test";
+        web.View.MessageCaption = () => caption;
+        web.View.Visible = false;
+        Go(web, To("/ask"));
+        Assert.Equal(("true q", 2), (web.View.Title, web.Host.Alerts.Count));
+        caption = null;
+        web.View.Visible = true;
+        Go(web, To("/ask"));
+        Assert.Equal(("false null", 2), (web.View.Title, web.Host.Alerts.Count));
+    }
+
+    [Fact]
     public void A_second_file_that_the_page_led_to_by_itself_leaves_the_page_too()
     {
         Servers servers = Site()
@@ -328,6 +416,43 @@ public sealed class WebViewNavigationTests : IDisposable
         web.Settle();
         Assert.Equal(("A", 3), (web.View.Title, web.View.History.Count));
         Assert.Empty(web.Host.Resends);
+
+        // With the options of before the page itself would go there.
+        web.View.RunsScripts = !web.View.RunsScripts;
+        Assert.False(web.View.GoBack());
+        web.Settle();
+        Assert.Equal(("A", 3, 2), (web.View.Title, web.View.History.Count, web.View.HistoryIndex));
+        Assert.True(web.View.Go(-2));
+        web.Settle();
+        Assert.Equal("B", web.View.Title);
+    }
+
+    [Fact]
+    public void The_host_hears_of_the_link_under_the_pointer_and_of_a_menu_on_it()
+    {
+        using WebViewHarness web = Open(Site(), "/a");
+        var links = new List<string?>();
+        WebContextMenuEventArgs? menu = null;
+        WebNavigationEventArgs? led = null;
+        web.View.HoveredLinkChanged += (_, _) => links.Add(web.View.HoveredLink);
+        web.View.ContextMenuRequested += (_, e) => menu = e;
+        web.View.NavigationRequested += (_, e) => led = e;
+        Assert.True(web.View.HoverElement("#l"));
+        var box = web.View.BoxOf("#l")!.Value;
+        web.View.OnMouseDown(MouseButton.Right, box.X + 2, box.Y + 2);
+        web.View.OnMouseUp(MouseButton.Right, box.X + 2, box.Y + 2);
+        web.View.OnMouseLeave();
+        Assert.Equal(["https://site.test/b", null], links);
+        Assert.Equal("https://site.test/b", menu!.Link);
+        Assert.Null(led);
+
+        menu.OpenLink();
+        Assert.Equal(("https://site.test/b", true, true), (led!.Location, led.NewWindow, led.InBackground));
+        Assert.Equal("https://site.test", led.Navigation!.Initiator!.Origin.ToString());
+        led = null;
+        Go(web, To("/b"));
+        menu.OpenLink();
+        Assert.Null(led);
     }
 
     [Fact]

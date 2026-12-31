@@ -40,6 +40,17 @@ public sealed partial class HttpPageNetwork
         _cookies.Import(cookies);
     }
 
+    /// <summary>
+    /// Forgets every cookie, every kept answer and every origin that <see cref="AllowLocalNetwork"/> was given, as when the user
+    /// clears the browsing data. A request that is under way ends as it would; its answer is not kept.
+    /// </summary>
+    public void Clear()
+    {
+        _cookies.Clear();
+        _cache.Clear();
+        _allowed.Clear();
+    }
+
     /// <summary>Gets the answer of one step, a kept one where it holds.</summary>
     private async Task<NetworkResponse> AnswerAsync(PageStep step, PageExchange exchange)
     {

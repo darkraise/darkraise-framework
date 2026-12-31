@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The check of a change to src/Darkraise/Web, Layout or Scripting while it is being built: compiles the three folders and the tests of the
-# web renderer as one small program (tests/Darkraise.Web.Dev), runs them, and beside that runs the analyzers over the same sources.
+# web renderer, with the model of Darkraise Browser and its tests, as one small program (tests/Darkraise.Web.Dev), runs them, and beside that runs the analyzers over the same sources.
 #
 #   tools/web-check.sh                      every test but the Timing ones
 #   tools/web-check.sh Networking FormData  only the tests whose id contains one of the texts

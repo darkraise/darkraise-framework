@@ -26,6 +26,12 @@ public sealed class DropTargetStateMachine(Func<IReadOnlyList<string>, bool>? ca
 
     private string[] _files = [];
 
+    /// <summary>
+    /// Whether a dragged link counts too, or a text that is one: without files the list then holds one entry, an http or https
+    /// address. Every other entry is a path that was dragged as a file. Off by default.
+    /// </summary>
+    public bool AcceptsLinks { get; init; }
+
     /// <summary>Raised when a drag carrying acceptable files enters the target.</summary>
     public event EventHandler<FileDragEventArgs>? DragEntered;
 

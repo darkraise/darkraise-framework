@@ -131,14 +131,21 @@ One tab is in one state. The title, the address bar and the buttons follow it; t
 
 - `NetworkFailure` picks the page: `Offline`, `Certificate`, all others **Failed** with a sentence of their own.
 - `RefusedLocalNetwork` for the page itself is **Failed** with "Open anyway", which loads the address as the user's own.
-  For a part of a page it is a line in the "could not show" panel with "Allow for this site".
-- A failed load is an entry of the history. Error pages are the browser's own controls, not HTML, so no page can imitate
+  For a part of a page it is a line in the "could not show" panel with "Allow for SITE", the site of the page that was
+  refused; it does nothing once another page is shown. "Clear browsing data" takes the permission back.
+- A failed load is an entry of the history, but for the https address that http takes the place of. Error pages are the browser's own controls, not HTML, so no page can imitate
   their buttons with script access.
 - Going to an http address says "Not secure"; a typed address without a scheme tries https first and then http.
 - A 4xx or 5xx answer without a body is **Failed** with its status.
 - A download leaves the state as it was before the load and shows in the downloads list. In a tab opened for it alone the
   tab closes.
 - Stop during the first load of a tab gives **Empty** with the address kept in the bar.
+- A page below the start page or a page of the browser runs on. Below the start page it leads nowhere, asks nothing and
+  saves nothing, and Back leads to it; a load that was begun there is given up.
+- What a click agrees to on the word of a page ("Open anyway", the question bar) counts half a second after it appeared
+  unchanged, and only when no mouse button, Enter or space has been held since.
+- The focus is in the address bar of an empty tab, else in what the page area shows. It moves when the tab or the area changes,
+  but never away from a user who types in the address bar.
 - A page whose layout took too long (`Report` says so) is **Loaded** with a bar: "This page stopped updating", Reload.
 
 ## Phase 2: the program
@@ -150,26 +157,38 @@ The viewer keeps its behaviour; what both use moves to `samples/Shared/WebViewer
 |---|---|---|
 | `Model/` | everything that decides: tab state, what a typed text means, stores, downloads, texts of error pages | core alone, no control and no Windows call; each class is tested on Linux |
 | `Views/` | controls that show the model and pass the user's actions to it | Win32UI, `Model/` |
+| `Capture/` | the made-up browser of `--capture-states`, for `tools/capture.sh --browser`; `dotnet publish` leaves it out | all of them |
 | `Platform/` | the shell, file dialogs, `CryptProtectData`, whether the computer is online | Windows |
 
 - **One tab, one `WebView`**, made when the tab is first shown. All tabs share one `HttpPageNetwork`. A closed tab's view is
   disposed. A tab of the background loads, and its scripts run.
 - **A typed text** is an address when it has a scheme the browser opens, is a path of this computer, or is a host name with
   a dot, a port or `localhost`, and has no space; all else is a search. Without a scheme https is tried first, and http only
-  when nothing answers there; a bad certificate never leads to http. `javascript:` and `data:` typed or pasted are searches.
+  when nothing answers there, also after Reload; a bad certificate never leads to http. `javascript:` and `data:` typed or pasted
+  are searches. A path of another computer (`\\server\share`) is refused and never sent to a search. What is dropped, picked or
+  given on the command line is an address, a file or nothing, never a search. Enter in an untouched address bar loads the
+  address itself, however long, and in an emptied one brings it back.
 - **Search:** DuckDuckGo by default; Google, Bing or an address with `%s` in the settings.
 - **Other schemes** (`mailto:`, `tel:` and the rest) ask first, name the program's scheme and the site that asks, and need the
   user's click. The system never gets a path, `file:`, a scheme of one letter or raw text of a page.
+- **Messages of a page** (`alert`, `confirm`, `prompt`) name its site in the caption, and only the page that is seen shows them; for
+  any other the script goes on as after a cancel.
 - **Local files:** the user opens them (button, drop, command line, recent files, address bar). No web page does.
 - **Downloads** go to the user's downloads folder, or are asked for by a setting; they are written to a `.part` file next to
-  the target and renamed at the end, never over another file. A finished one opens only by the user's click, and one that
-  Windows can run asks first. Each file gets the mark of the web (`Zone.Identifier`) with its address.
+  the target and renamed at the end, never over another file; one that stays held by another program keeps its `.part` name and
+  says so. A file that the page made itself goes the same way. A finished one opens only by the user's click. One that Windows
+  can run asks "Run this file?", and one of a kind that is not known to be a document "Open this file?". Each file gets the mark of the web (`Zone.Identifier`) with its address.
 - **The profile** is `%LOCALAPPDATA%\Darkraise\Browser`: one JSON file a store (`settings`, `bookmarks`, `history`, `downloads`,
   `recent`), written to a temporary file and then renamed; a file that cannot be read is kept as `.bad` and the browser starts
   without it. Cookies with an expiry are one more file, encrypted for the user with `CryptProtectData`. The history holds
-  10,000 entries and 90 days; "Clear browsing data" removes history, cookies and the cache. Nothing is sent anywhere.
+  10,000 entries and 90 days, and a page that leads on by itself takes the place of the one before. "Clear browsing data" removes
+  history, cookies and the cache, and says when the disk kept some of it. The end of the browser waits for the profile, and no
+  longer than a few seconds for downloads. Nothing is sent anywhere.
+- **Tabs that a crash left** are offered until the user answers, also over a further crash or a normal end, and all of them come
+  back. A second browser on the same profile leaves them alone.
 - **Keys:** Ctrl+T, Ctrl+W, Ctrl+Shift+T, Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+1 to 9, Ctrl+L, Alt+D, F6, Alt+Left, Alt+Right, F5,
   Ctrl+R, Ctrl+F5, Escape (stop), Ctrl+F, F3, Ctrl+D, Ctrl+H, Ctrl+J, Ctrl+O, Ctrl+plus, minus and 0, Alt+Home, F11. A page
-  sees a key only when it is not one of these.
+  sees a key only when it is not one of these. An open menu, popover or dialog has them before the browser.
 - **Names a page chooses** (titles, file names, addresses) are shown as text of one line without control or direction marks;
-  a host with letters of other scripts is shown in its `xn--` form when it mixes them.
+  a host with letters of other scripts is shown in its `xn--` form when it mixes them or has a sign that looks like a slash, a dot
+  or another mark of an address. A host too long for its place is cut at its front, so that the site's own name stays.

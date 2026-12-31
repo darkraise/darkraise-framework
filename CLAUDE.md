@@ -173,4 +173,5 @@ In `samples/`:
 - `Darkraise.Win32UIDemo`, `Darkraise.Win32UIShowcase` - Win32UI, each also from markup (`Darkraise.Win32UIDraml*`)
 - `Darkraise.Win32UIGuiVerify` - the checks that need a real window
 - `Darkraise.ThemeDemo` - WPF theming and controls
+- `Darkraise.Browser` - Darkraise Browser, the web browser on the own engine; `Model/` decides, `Views/` shows, `Platform/` calls Windows
 - `Darkraise.AutomationHelper`, `Darkraise.WebViewer`, `Darkraise.Data.Sample`, `Darkraise.Remote.Sample` - Automation, web pages, data, SSH

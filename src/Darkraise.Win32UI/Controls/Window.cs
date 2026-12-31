@@ -520,6 +520,14 @@ public partial class Window : ContainerControl
     public bool HasModalOverlay => _inputRouter?.HasModalOverlay == true;
 
     /// <summary>
+    /// True while something is open over this window that takes keys before what lies below it: a menu, a popover, a dialog, a
+    /// select's list. A tooltip is none. A <see cref="PreviewKeyDown"/> listener that acts on Escape or on plain keys leaves them
+    /// alone then.
+    /// </summary>
+    public bool HasOpenOverlay =>
+        _inputRouter is { } router && (router.HasModalOverlay || router.OpenOverlays.Any(overlay => overlay is not Tooltip));
+
+    /// <summary>
     /// The WM_KEYDOWN preview step: app zoom and the preview hooks, skipped while the focused control
     /// yields. True means the key was claimed and must be swallowed.
     /// </summary>
@@ -1642,7 +1650,7 @@ public partial class Window : ContainerControl
         // ApplyWindowTheme; this paints at the client edge, which the non-client frame
         // insets from the true window edge, so it reads as an inner accent. Never
         // painted when maximized.
-        if (_chrome.BorderThickness > 0 && !IsMaximized)
+        if (_chrome.BorderThickness > 0 && !IsMaximized && !_isFullScreen)
         {
             var color = _chrome.ResolveBorderColor(Tokens);
             if (_chrome.CornerRadius.HasRounding)
@@ -2114,6 +2122,9 @@ public partial class Window : ContainerControl
     {
         if (wParam == IntPtr.Zero)
             return NativeMethods.DefWindowProcW(Handle, NativeConstants.WM_NCCALCSIZE, wParam, lParam);
+        // The client area is the whole window.
+        if (_isFullScreen)
+            return IntPtr.Zero;
 
         uint dpi = DpiUtil.WindowDpi(Handle);
         int frameX = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CXFRAME, dpi);
@@ -2185,7 +2196,7 @@ public partial class Window : ContainerControl
         NativeMethods.GetClientRect(Handle, out var physRect);
 
         // Resize borders: only meaningful when the window is restorable AND resizable.
-        if (CanResize && !NativeMethods.IsZoomed(Handle))
+        if (CanResize && !_isFullScreen && !NativeMethods.IsZoomed(Handle))
         {
             int border = ResizeBorderPhysical(_chrome.ResizeBorderThickness, _monitorScale);
             bool atTop = pt.Y < border;
@@ -2552,6 +2563,13 @@ public partial class Window : ContainerControl
         unsafe
         {
             var mmi = (MINMAXINFO*)lParam;
+            if (_isFullScreen)
+            {
+                mmi->ptMaxPosition = new POINT();
+                mmi->ptMaxSize = new POINT { X = info.rcMonitor.Width, Y = info.rcMonitor.Height };
+                mmi->ptMaxTrackSize = mmi->ptMaxSize;
+                return IntPtr.Zero;
+            }
             mmi->ptMaxPosition.X = info.rcWork.Left - info.rcMonitor.Left;
             mmi->ptMaxPosition.Y = info.rcWork.Top - info.rcMonitor.Top;
             mmi->ptMaxSize.X = info.rcWork.Width;

@@ -109,6 +109,19 @@ public sealed class WebViewResendTests : IDisposable
     }
 
     [Fact]
+    public void A_message_says_who_speaks_as_the_host_words_it()
+    {
+        WebViewHost host = Host();
+        string site = "shop.test";
+        host.Caption = () => $"Message from {site}";
+        host.ShowAlert("One");
+        site = "other.test";
+        host.ShowConfirm("Two");
+
+        Assert.Equal(["Message from shop.test", "Message from other.test"], _asked.Select(box => box.Title));
+    }
+
+    [Fact]
     public void A_key_that_stays_down_cancels_the_messages_of_a_script()
     {
         _answer = NativeMethods.IDOK;

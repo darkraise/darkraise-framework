@@ -51,6 +51,59 @@ public sealed class WebUserNavigationTests
         }
     }
 
+    [Theory]
+    [InlineData("<a href=/b><b>go</b></a>", "https://site.test/b")]
+    [InlineData("<a href='mailto:a@b.test'>go</a>", "mailto:a@b.test")]
+    [InlineData("<a href='javascript:x()'>go</a>", null)]
+    [InlineData("<a href='file:///c:/x.html'>go</a>", null)]
+    [InlineData("<b>go</b>", null)]
+    [InlineData("<a href=/b>go</a><script>oncontextmenu = e => e.preventDefault()</script>", "cancelled")]
+    public void A_menu_of_the_host_knows_its_link(string markup, string? expected)
+    {
+        using NetworkPage page = new FakeNetwork().Html(Site + "/page", markup).Page();
+        page.Load(To("/page"));
+        var asked = new List<WebContextMenuEventArgs>();
+        page.View.ContextMenuRequested += (_, e) => asked.Add(e);
+        (float X, float Y) at = WebInteraction.At(page.View, "go", 0);
+
+        WebInteraction.Move(page.View, at);
+        WebInteraction.Down(page.View, at, button: WebPointerButton.Secondary);
+        WebInteraction.Up(page.View, at, button: WebPointerButton.Secondary);
+
+        Assert.Equal(expected == "cancelled" ? [] : [expected], asked.Select(e => e.Link));
+        if (expected != "cancelled")
+            Assert.Equal(expected, page.View.HoveredLink);
+        asked.ForEach(e => e.OpenLink());
+        Assert.Equal(asked.Count(e => e.Link is not null), page.Asked.Count);
+    }
+
+    [Fact]
+    public void A_menu_opens_the_link_as_it_was_when_the_user_saw_it()
+    {
+        using NetworkPage page = new FakeNetwork()
+            .Html(Site + "/page", "<a href=/shown>go</a><script>0</script>")
+            .Html(Site + "/other", "<title>Other</title>")
+            .Page();
+        page.Load(To("/page"));
+        WebContextMenuEventArgs? asked = null;
+        page.View.ContextMenuRequested += (_, e) => asked = e;
+        (float X, float Y) at = WebInteraction.At(page.View, "go", 0);
+        WebInteraction.Move(page.View, at);
+        WebInteraction.Down(page.View, at, button: WebPointerButton.Secondary);
+        WebInteraction.Up(page.View, at, button: WebPointerButton.Secondary);
+
+        page.Run("document.querySelector('a').href = 'https://other.test/'; document.querySelector('a').rel = 'noreferrer'");
+        asked!.OpenLink();
+
+        WebNavigationEventArgs to = Assert.Single(page.Asked);
+        Assert.Equal((Site + "/shown", Site + "/shown", true), (asked.Link, to.Location, to.InBackground));
+        Assert.Equal((Site + "/page", true), (to.Navigation!.Referrer, to.Navigation.IsUsers));
+
+        page.Load(To("/other"));
+        asked.OpenLink();
+        Assert.Single(page.Asked);
+    }
+
     [Fact]
     public void A_later_click_or_a_load_of_the_page_itself_does_give_way()
     {

@@ -20,6 +20,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\Shared\CapturePng.cs" Link="CapturePng.cs" />
+    <Compile Include="..\Shared\ClientArea.cs" Link="ClientArea.cs" />
     <Compile Include="..\Shared\WebViewer\*.cs" LinkBase="WebViewer" />
   </ItemGroup>
 </Project>

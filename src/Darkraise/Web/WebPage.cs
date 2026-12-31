@@ -83,7 +83,11 @@ public sealed partial class WebPage : IDisposable
 
     internal DisplayList? Frame => _frame;
 
-    internal bool HasStopped => _layoutStopped is not null;
+    /// <summary>
+    /// Gets whether the page stopped updating because its layout took too long: it shows what it has, and its scripts run no
+    /// more. <see cref="Report"/> says so too; a reload tries again.
+    /// </summary>
+    public bool HasStopped => _layoutStopped is not null;
 
     internal int RuntimeIssueCount => _current?.Runtime.Items.Count ?? 0;
 

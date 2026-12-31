@@ -18,7 +18,7 @@ load cancels an earlier one; until it completes, the page shown so far stays. Ma
 `HtmlParserOptions.BrowserLineBreaks`: a CR LF or a lone CR is a line feed, and the one after `<pre>` is dropped. Where scripts run, what a `noscript`
 holds is its text and no element of it is made. A byte order mark is not part of the page. `Update()` restyles, lays out and paints what changed and returns the new
 `DisplayList`, or null; `ScrollBy` scrolls the page, `ScrollTo` puts the page or a scroll container at an offset, and
-`HitTest` finds the element at a point. `Title` is the document's title, `HoveredTitle` the text for a tooltip beside the pointer, and `Images.IsDecoding` says whether an image
+`HitTest` finds the element at a point. `Title` is the document's title, its first 4,096 characters, `HoveredTitle` the text for a tooltip beside the pointer, and `Images.IsDecoding` says whether an image
 is still being decoded, which a host capturing the page waits out. A pass of style and layout, or of painting, that
 takes `WebLimits.LayoutTimeout` (2 s) is ended there, because selectors such as `:has()` can cost the square of the
 document's size, and the page stops updating: what it showed before stays on screen. When that was nothing yet, the page
@@ -110,7 +110,7 @@ does. A scheme of one letter is a drive to the system, and so a file. An address
 (`WebAddress.ToProgramString`: quotes, spaces, backslashes, brackets and bars in every part, and a `%` that begins no escape), because it may end in a command line. It
 needs a click or a key press, which it uses up. The spaces and controls that the URL standard takes off an address are taken off
 everywhere (`WebAddress.Unbroken`), and no other space. A `base` element that nothing can be relative to (`mailto:x`) does
-not count. Everything a page leads to, a script's step in the history too, goes in the page's own name (`Initiator`), and a script's link, form or
+not count. Everything a page leads to, a script's step in the history too, goes in the page's own name (`Initiator`), `IsUsers` says whether the user's click or key led there, and a script's link, form or
 address counts as it was at the call.
 
 `UserAct` is what the user did last, a button or a key going down or a load that the host began, and what the page has had for it:
@@ -459,7 +459,8 @@ default refuses. It takes user activation and uses it up, and one press of a but
 often scripts click, those at addresses of the page's own site and files that the page only navigates to (Navigation) among them; the user's own click on the link counts however long its listeners kept a message open. The bytes are taken at the click; the host is called in a post of its own once the script and the
 input have ended, so its dialog may run a message loop, and one file is asked about at a time. The name is the page's, made
 safe (`DownloadName`: no separators, drives, control or text direction characters, device names, `desktop.ini` and its like, Windows shortcut
-extensions, at most 120 characters). The host always asks the user, and no script learns where the file went or whether it
+extensions, at most 120 characters), and `IsOfUser` says whether the user clicked the link itself. The host asks the user, at the
+least where that is false, and no script learns where the file went or whether it
 was saved. A link with `download` to an address of another site asks the host to navigate, as without it, and a `blob:` link without
 `download` is not opened. Each refusal is in the report.
 
@@ -628,8 +629,9 @@ bytes that came (`NetworkContent.Bytes`).
   connects to decides, not the name, and connections there are never shared with such pages. This computer's own addresses of the
   internet count, and with IPv6 those beside them. Behind a proxy the name decides, and a lookup can only add to the refusals.
   The user's own requests and local pages reach it, and so does an origin that the host has passed to `AllowLocalNetwork` at the
-  user's word;
-- a certificate that the system does not trust (`Certificate`), and TLS before 1.2. Nothing gets past it. Nothing is fetched to
+  user's word, until `Clear`;
+- a certificate that the system does not trust (`Certificate`), and TLS before 1.2 (`NoEncryption`, as a server that speaks no
+  TLS). Nothing gets past it. Nothing is fetched to
   check one, because the certificate says from where: a server that forgets to send its intermediate certificate fails, and
   revocation is not checked;
 - the methods `CONNECT`, `TRACE` and `TRACK`, and headers that only a browser writes (`Host`, `Cookie`, `Origin`, `Sec-*` ...).

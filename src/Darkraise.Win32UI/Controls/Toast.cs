@@ -243,6 +243,7 @@ public class Toast : ContainerControl, IQuietFrameTickable, IVisualEffect
         else
             PositionToasts(owner);
         toast.StartAnim();
+        toast.Announce(string.Join(". ", new[] { toast._card.Title, toast._card.Message }.Where(text => text.Length > 0)));
         return toast;
     }
 

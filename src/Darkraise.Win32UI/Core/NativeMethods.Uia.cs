@@ -37,6 +37,15 @@ internal static partial class NativeMethods
     );
 
     [LibraryImport("UIAutomationCore.dll")]
+    internal static partial int UiaRaiseNotificationEvent(
+        nint provider,
+        int notificationKind,
+        int notificationProcessing,
+        [MarshalAs(UnmanagedType.BStr)] string? displayString,
+        [MarshalAs(UnmanagedType.BStr)] string? activityId
+    );
+
+    [LibraryImport("UIAutomationCore.dll")]
     internal static partial int UiaDisconnectProvider(nint provider);
 
     internal const ushort VT_I4 = 3;

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Text;
 using Darkraise.Css;
 using Darkraise.Css.Selectors;
 using Darkraise.Css.Values;
@@ -338,7 +339,14 @@ public sealed partial class WebPage
         return _layout?.BorderBox(element) is { } box ? new DisplayRect(box.X, box.Y, box.Width, box.Height) : null;
     }
 
-    /// <summary>Gets the loaded document's title: its first <c>title</c> element's text, white space collapsed; empty without one.</summary>
+    // More than anything shows of it. A host and the history ask for it often, and a page can make it as long as its memory lasts.
+    private const int MaxTitle = 4096;
+    private const int MaxTitleRead = 16 * MaxTitle;
+
+    /// <summary>
+    /// Gets the loaded document's title: its first <c>title</c> element's text, white space collapsed, and its first 4,096
+    /// characters alone; empty without one.
+    /// </summary>
     /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
     public string Title
     {
@@ -347,10 +355,30 @@ public sealed partial class WebPage
             CheckAccess();
             if (_current?.Document.QuerySelector("title") is not { } title)
                 return "";
-            return string.Join(
-                ' ',
-                title.InnerText.Split((char[])[' ', '\t', '\n', '\r', '\f'], StringSplitOptions.RemoveEmptyEntries)
-            );
+            var line = new StringBuilder();
+            int read = 0;
+            bool isBetween = false;
+            foreach (HtmlTextNode text in title.Descendants().OfType<HtmlTextNode>())
+            {
+                foreach (char letter in text.InnerText)
+                {
+                    if (read++ == MaxTitleRead || line.Length == MaxTitle)
+                        return Whole(line);
+                    if (letter is ' ' or '\t' or '\n' or '\r' or '\f')
+                    {
+                        isBetween = line.Length > 0;
+                        continue;
+                    }
+                    if (isBetween)
+                        line.Append(' ');
+                    isBetween = false;
+                    line.Append(letter);
+                }
+            }
+            return line.ToString();
+
+            static string Whole(StringBuilder line) =>
+                line.Length > 0 && char.IsHighSurrogate(line[^1]) ? line.ToString(0, line.Length - 1) : line.ToString();
         }
     }
 
@@ -2054,7 +2082,8 @@ public sealed partial class WebPage
                     FollowLink(page, link, newWindow: true);
                 break;
             case WebPointerButton.Secondary:
-                FirePointer(page, clicked, "contextmenu", pointer);
+                if (FirePointer(page, clicked, "contextmenu", pointer) && IsLive(page))
+                    AskForMenu(page, clicked);
                 break;
             case WebPointerButton.Primary:
                 var source = new ClickSource(

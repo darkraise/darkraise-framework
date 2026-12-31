@@ -181,6 +181,16 @@ internal static class NavigationDemos
         return row;
     }
 
+    private static TabControl MakeBusyTabs()
+    {
+        // Two by two pixels, premultiplied blue, green, red and alpha.
+        byte[] pixels = [235, 99, 37, 255, 36, 191, 251, 255, 74, 163, 22, 255, 235, 99, 37, 255];
+        var tabs = new TabControl { Width = 520, Height = 120 };
+        tabs.AddTab(new TabItem { Header = "Loading", IsBusy = true });
+        tabs.AddTab(new TabItem { Header = "Site", CustomIcon = MenuImage.FromPixels(pixels, 2, 2) });
+        return tabs;
+    }
+
     private static Control BuildTabs()
     {
         var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
@@ -215,6 +225,19 @@ internal static class NavigationDemos
                 };
                 """,
                 MakeFlatTabs()
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Busy tab and a picture of its own",
+                """
+                var tabs = new TabControl { Width = 520, Height = 120 };
+                tabs.AddTab(new TabItem { Header = "Loading", IsBusy = true });
+                tabs.AddTab(new TabItem { Header = "Site", CustomIcon = MenuImage.FromPixels(pixels, 2, 2) });
+                // Later: tab.IsBusy = false; tabs.RefreshTab(tab);
+                """,
+                MakeBusyTabs()
             )
         );
 

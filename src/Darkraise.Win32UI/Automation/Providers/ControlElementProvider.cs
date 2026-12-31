@@ -431,6 +431,30 @@ internal static unsafe class AutomationEvents
     internal static void NameChanged(Control control) =>
         PropertyChanged(control, UiaProviderIds.NameProperty, () => ComVariant.Create(AutomationTree.NameOf(control) ?? ""));
 
+    /// <summary>A client says <paramref name="text"/>, for <paramref name="control"/>, though the focus does not move.</summary>
+    internal static void Announce(Control control, string text, bool interrupts)
+    {
+        const int Other = 4;
+        const int All = 2;
+        const int ImportantMostRecent = 1;
+        if (!ClientsAreListening() || AutomationTree.WindowOf(control) is null || !AutomationTree.IsShown(control))
+            return;
+        if (Announced is { } heard)
+        {
+            heard(control, text);
+            return;
+        }
+        IRawElementProviderSimple provider = control is Window window ? window.AutomationRoot : control.AutomationProvider;
+        Raise(
+            provider,
+            pointer =>
+                NativeMethods.UiaRaiseNotificationEvent(pointer, Other, interrupts ? ImportantMostRecent : All, text, "Darkraise")
+        );
+    }
+
+    /// <summary>Hears the announcements in place of UI Automation, for a test.</summary>
+    internal static Action<Control, string>? Announced;
+
     /// <summary>The new value is built only once a client listens; the old one is left empty, which UI Automation
     /// allows.</summary>
     static void PropertyChanged(Control control, int propertyId, Func<ComVariant> newValue)
@@ -490,6 +514,10 @@ internal static unsafe class AutomationEvents
         {
             Interlocked.Increment(ref RaisedCount);
             _ = raise(pointer);
+        }
+        catch (EntryPointNotFoundException)
+        {
+            // A Windows older than the event.
         }
         finally
         {

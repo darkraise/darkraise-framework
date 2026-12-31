@@ -9,6 +9,7 @@ public sealed class WebviewTraitTests
 {
     private static readonly string[] Namespaces =
     [
+        "Darkraise.Tests.Browser.",
         "Darkraise.Tests.Css.",
         "Darkraise.Tests.Layout.",
         "Darkraise.Tests.Scripting.",

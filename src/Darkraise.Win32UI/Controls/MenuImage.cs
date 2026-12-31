@@ -21,12 +21,28 @@ public static class MenuImage
     /// </remarks>
     public static CustomIconPainter? FromIconHandle(nint hIcon)
     {
-        if (IconPixels.Read(hIcon) is not { } icon)
-            return null;
+        return IconPixels.Read(hIcon) is var (pixels, width, height) ? Painter(pixels, width, height) : null;
+    }
 
+    /// <summary>A painter that draws a picture of the caller's, fitted into the slot at any DPI, as <see cref="FromIconHandle"/> does.</summary>
+    /// <param name="bgraPremultiplied">The pixels, four bytes each; kept, so they are not to change.</param>
+    /// <param name="width">Pixels across.</param>
+    /// <param name="height">Pixels down.</param>
+    public static CustomIconPainter FromPixels(byte[] bgraPremultiplied, int width, int height)
+    {
+        ArgumentNullException.ThrowIfNull(bgraPremultiplied);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        if (bgraPremultiplied.Length != (long)width * height * 4)
+            throw new ArgumentException("The pixels are not width x height of four bytes.", nameof(bgraPremultiplied));
+        return Painter(bgraPremultiplied, width, height);
+    }
+
+    private static CustomIconPainter Painter(byte[] source, int sourceWidth, int sourceHeight)
+    {
         // The icon, then halves of it. The drawing context samples four pixels per output pixel, so shrinking by more
         // than two would skip some; the painter starts from the smallest copy that still covers the slot.
-        List<(byte[] Bgra, int Width, int Height)> copies = [icon];
+        List<(byte[] Bgra, int Width, int Height)> copies = [(source, sourceWidth, sourceHeight)];
         while (copies[^1] is var (pixels, width, height) && width > 1 && height > 1 && width % 2 == 0 && height % 2 == 0)
             copies.Add((Halve(pixels, width, height), width / 2, height / 2));
 

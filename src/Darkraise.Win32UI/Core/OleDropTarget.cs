@@ -21,7 +21,8 @@ internal sealed partial class OleDropTarget(
     private const int E_UNEXPECTED = unchecked((int)0x8000FFFF);
 
     private readonly DropTargetStateMachine _stateMachine = stateMachine ?? throw new ArgumentNullException(nameof(stateMachine));
-    private readonly Func<IDataObject?, IReadOnlyList<string>> _readFiles = readFiles ?? HDropReader.ReadFileDropList;
+    private readonly Func<IDataObject?, IReadOnlyList<string>> _readFiles =
+        readFiles ?? (stateMachine.AcceptsLinks ? DropTextReader.ReadFilesOrLink : HDropReader.ReadFileDropList);
 
     public int DragEnter(IDataObject? pDataObj, uint grfKeyState, POINT pt, ref uint pdwEffect)
     {

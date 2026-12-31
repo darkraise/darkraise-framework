@@ -79,6 +79,29 @@ public sealed class HttpPageNetworkCookieTests
     }
 
     [Fact]
+    public async Task Clearing_forgets_the_cookies_and_the_answers()
+    {
+        await using var sites = new PageSites();
+        sites.Serve("one.example", _ => PageSites.Reply(200, "x", "Cache-Control: max-age=600", "Set-Cookie: a=1; Max-Age=600"));
+        async Task ReadAsync()
+        {
+            using NetworkResponse answer = await sites.GetAsync("http://one.example/");
+            await answer.ReadAsync(100);
+        }
+        await ReadAsync();
+        await ReadAsync();
+        Assert.Single(sites.Asked);
+        Assert.Single(sites.Network.ExportCookies());
+
+        sites.Network.Clear();
+        Assert.Empty(sites.Network.ExportCookies());
+        sites.Network.SendsDoNotTrack = true;
+        await ReadAsync();
+        Assert.Equal([null, null], sites.Asked.Select(ask => ask.Header("Cookie")));
+        Assert.Equal([null, "1"], sites.Asked.Select(ask => ask.Header("DNT")));
+    }
+
+    [Fact]
     public async Task A_part_of_another_site_sets_only_cookies_that_are_for_all_sites()
     {
         await using var sites = new PageSites();

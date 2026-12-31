@@ -73,7 +73,7 @@ internal sealed partial class ViewerApp(WebViewerArguments arguments) : Darkrais
     private async Task CaptureAsync(Window window, WebViewerView view, string capture)
     {
         view.PageOnly = true;
-        Native.ResizeClient(window.Handle, arguments.Width, arguments.Height);
+        ClientArea.Resize(window.Handle, arguments.Width, arguments.Height);
         if (Math.Abs(window.DpiScale - 1) > 0.001f)
             throw new InvalidOperationException($"a capture needs the display at 100 % scale, not {window.DpiScale:P0}");
 

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Darkraise.Web;
 using Darkraise.Web.Networking;
 using Darkraise.Win32UI.Theming;
@@ -14,6 +15,9 @@ public sealed partial class WebView
     private bool _isNavigated;
     private bool _isNavigating;
 
+    // A page leads where the view is going right now, and not its host.
+    private bool _isLedByPage;
+
     // The load under way is that of a file to save, and what the page shown has read, should it stay.
     private bool _isDownloading;
     private RecordedFiles? _readBefore;
@@ -22,6 +26,8 @@ public sealed partial class WebView
     /// Raised when <see cref="Navigate"/> led to a file and not to a page: the page shown stays. The listener takes over the
     /// open answer, saves its body where the user wants it, and disposes it. Without a listener it is closed unread. A page
     /// that leads to files by itself has one of them for each act of the user; the rest are in its <see cref="Report"/>.
+    /// A file that the page made itself, a <c>data:</c> or object URL of a link with a <c>download</c> attribute, comes here too
+    /// (<see cref="WebDownloadRequestedEventArgs.IsMadeByPage"/>); without a listener the view asks the user where to save it.
     /// </summary>
     public event EventHandler<WebDownloadRequestedEventArgs>? DownloadRequested;
 
@@ -82,25 +88,46 @@ public sealed partial class WebView
         ArgumentNullException.ThrowIfNull(navigation);
         ArgumentException.ThrowIfNullOrWhiteSpace(navigation.Address, nameof(navigation));
         EnsurePage();
-        Start(navigation.Address, page => page.LoadAsync(navigation), navigation.DownloadName is not null);
+        _isLedByPage = navigation.Initiator is not null;
+        try
+        {
+            Start(navigation.Address, page => page.LoadAsync(navigation), navigation.DownloadName is not null);
+        }
+        finally
+        {
+            _isLedByPage = false;
+        }
     }
+
+    /// <summary>
+    /// Gets whether a load is under way. After <see cref="Navigate"/> or <see cref="Go"/> it is false when the address was a place
+    /// in the page shown; when it turns false without <see cref="Loaded"/>, <see cref="LoadFailed"/> or
+    /// <see cref="DownloadRequested"/>, the page shown stays, as after an answer without content.
+    /// </summary>
+    public bool IsLoading => _loading is not null;
+
+    /// <summary>Gets what <see cref="GoBack"/> gives <see cref="Go"/>; 0 when it leads nowhere.</summary>
+    public int BackOffset => _page?.BackOffset ?? 0;
+
+    /// <summary>Gets what <see cref="GoForward"/> gives <see cref="Go"/>; 0 when it leads nowhere.</summary>
+    public int ForwardOffset => _page?.ForwardOffset ?? 0;
 
     /// <summary>
     /// Goes to the page before in the <see cref="History"/>, to where it was scrolled to. Places that a page left by itself
     /// before the user did anything on it are passed over; <see cref="Go"/> leads to them.
     /// </summary>
     /// <returns>Whether there is one.</returns>
-    public bool GoBack() => _page?.BackOffset is < 0 and var by && Go(by);
+    public bool GoBack() => BackOffset is < 0 and var by && Go(by);
 
     /// <summary>Goes to the page after in the <see cref="History"/>, as <see cref="GoBack"/> goes to the one before.</summary>
     /// <returns>Whether there is one.</returns>
-    public bool GoForward() => _page?.ForwardOffset is > 0 and var by && Go(by);
+    public bool GoForward() => ForwardOffset is > 0 and var by && Go(by);
 
     /// <summary>
     /// Goes some places back or, with a positive number, forward in the <see cref="History"/>. A page that a form was sent
     /// for is asked for again only when the user agrees. After a change of <see cref="Network"/> or of another option that is
-    /// used from the next load, the page is shown with that, and <see cref="History"/> begins with it; a page that cannot be
-    /// loaded again (<see cref="WebHistoryEntry.CanLoad"/>) then leaves the one shown.
+    /// used from the next load, the page is shown with that, and <see cref="History"/> begins with it. A page that cannot be
+    /// loaded again (<see cref="WebHistoryEntry.CanLoad"/>) leaves the one shown.
     /// </summary>
     /// <param name="by">How far; 0 loads the page again.</param>
     /// <returns>Whether there is such a place, and one that can be gone to.</returns>
@@ -108,10 +135,10 @@ public sealed partial class WebView
     {
         if (_page is not { } page || (long)page.HistoryIndex + by is var at && (at < 0 || at >= page.History.Count))
             return false;
+        if (IsPageCurrent ? !page.CanGo(by) : !page.History[(int)at].CanLoad)
+            return false;
         if (IsPageCurrent)
             Start(page.History[(int)at].Address, shown => shown.GoAsync(by), isDownload: false);
-        else if (!page.History[(int)at].CanLoad)
-            return false;
         else if (page.NavigationTo(by) is { } navigation)
             Navigate(navigation);
         return true;
@@ -192,6 +219,28 @@ public sealed partial class WebView
         );
     }
 
+    internal bool IsLedByPage => _isLedByPage;
+
+    // Whether the user is there for what the page asks.
+    internal bool IsSeen => MessageCaption is { } caption ? caption() is not null : IsVisibleInTree;
+
+    // Whether a listener took a file that the page made.
+    internal bool Offer(WebFileDownload file)
+    {
+        if (DownloadRequested is not { } asked)
+            return false;
+        Stream content = MemoryMarshal.TryGetArray(file.Content, out ArraySegment<byte> bytes)
+            ? new MemoryStream(bytes.Array!, bytes.Offset, bytes.Count, writable: false)
+            : new MemoryStream(file.Content.ToArray(), writable: false);
+        var answer = new NetworkResponse(Address ?? "about:blank", 200, content)
+        {
+            MediaType = file.MediaType,
+            Length = file.Content.Length,
+        };
+        asked(this, new WebDownloadRequestedEventArgs(answer, file.SuggestedName, file.IsOfUser) { IsMadeByPage = true });
+        return true;
+    }
+
     private void Offer(WebLoadResult result, NetworkResponse answer)
     {
         if (DownloadRequested is null)
@@ -202,6 +251,34 @@ public sealed partial class WebView
                 new WebDownloadRequestedEventArgs(answer, result.DownloadName ?? "download", result.IsDownloadOfUser)
             );
     }
+}
+
+// What the page asks of the user goes to them only while they see it, and a file that it made to who saves the others.
+internal sealed class ShownPageHost(WebView view, IWebHost host) : IWebHost
+{
+    public TimeSpan Now => host.Now;
+
+    public void Post(Action callback) => host.Post(callback);
+
+    public void RunBackground(Action work) => host.RunBackground(work);
+
+    public bool SetClipboardText(string text) => host.SetClipboardText(text);
+
+    public void FillRandom(Span<byte> bytes) => host.FillRandom(bytes);
+
+    public void ShowAlert(string message)
+    {
+        if (view.IsSeen)
+            host.ShowAlert(message);
+    }
+
+    public bool ShowConfirm(string message) => view.IsSeen && host.ShowConfirm(message);
+
+    public string? ShowPrompt(string message, string defaultText) => view.IsSeen ? host.ShowPrompt(message, defaultText) : null;
+
+    public bool ConfirmResend(string address) => (view.IsSeen || !view.IsLedByPage) && host.ConfirmResend(address);
+
+    public bool SaveFile(WebFileDownload file) => view.Offer(file) || !view.IsSeen || host.SaveFile(file);
 }
 
 /// <summary>A file that a <see cref="WebView"/> was led to, with the server's open answer.</summary>
@@ -231,4 +308,10 @@ public sealed class WebDownloadRequestedEventArgs : EventArgs
     /// which a listener asks about, and one more after each act of the user.
     /// </summary>
     public bool IsOfUser { get; }
+
+    /// <summary>
+    /// Gets whether the page made the file, so that no load led to it: <see cref="Answer"/> then has the page's own address and
+    /// the bytes at hand, and a load under way goes on.
+    /// </summary>
+    public bool IsMadeByPage { get; init; }
 }

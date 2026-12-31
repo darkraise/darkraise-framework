@@ -61,10 +61,11 @@ internal sealed class PageRequestHeaders
         List<NetworkHeader> always = [new("User-Agent", options.UserAgent)];
         if (options.Languages.Count > 0)
             always.Add(new("Accept-Language", string.Join(",", options.Languages.Take(MaxLanguages).Select(Weighted))));
-        if (options.SendsDoNotTrack)
-            always.Add(new("DNT", "1"));
         _always = [.. always];
+        SendsDoNotTrack = options.SendsDoNotTrack;
     }
+
+    public bool SendsDoNotTrack { get; set; }
 
     public static bool IsToken(ReadOnlySpan<char> text) => !text.IsEmpty && !text.ContainsAnyExcept(InToken);
 
@@ -73,6 +74,8 @@ internal sealed class PageRequestHeaders
     public List<NetworkHeader> For(PageStep step)
     {
         List<NetworkHeader> headers = [.. _always];
+        if (SendsDoNotTrack)
+            headers.Add(new("DNT", "1"));
         AddOfPage(headers, step);
         if (!headers.Exists(static header => header.Name.Equals("Accept", StringComparison.OrdinalIgnoreCase)))
             headers.Add(new("Accept", Accepted(step.Request.Destination)));
