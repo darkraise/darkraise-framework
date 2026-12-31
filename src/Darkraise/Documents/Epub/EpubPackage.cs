@@ -177,6 +177,22 @@ public sealed class EpubPackage : IDisposable, IBook
         return OpenEntry(NormalizeLookupPath(absolutePath));
     }
 
+    /// <summary>Opens a file of the book, one at a time.</summary>
+    /// <param name="item">A file of <see cref="Manifest"/>.</param>
+    /// <returns>The file, to be disposed before another one is read.</returns>
+    /// <exception cref="EpubParseException">
+    /// The book has no such file, or it cannot be unpacked. Damage inside the file is an <see cref="InvalidDataException"/> of the
+    /// stream.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">Another file is still open.</exception>
+    public Stream OpenItem(EpubPackageItem item)
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(item);
+
+        return OpenEntry(item.AbsolutePath);
+    }
+
     private CountingReadStream OpenEntry(string normalizedPath)
     {
         if (!_entries.TryGetValue(normalizedPath, out var entry))
@@ -215,6 +231,16 @@ public sealed class EpubPackage : IDisposable, IBook
     {
         using var stream = OpenItem(absolutePath);
         return ReadAll(stream, absolutePath);
+    }
+
+    /// <summary>Reads a file of the book.</summary>
+    /// <param name="item">A file of <see cref="Manifest"/>.</param>
+    /// <exception cref="EpubParseException">The book has no such file, or it is damaged or cannot be unpacked.</exception>
+    /// <exception cref="InvalidOperationException">Another file is still open.</exception>
+    public byte[] ReadItem(EpubPackageItem item)
+    {
+        using Stream stream = OpenItem(item);
+        return ReadAll(stream, item.AbsolutePath);
     }
 
     private static byte[] ReadAll(Stream stream, string path)
@@ -303,6 +329,12 @@ public sealed class EpubPackage : IDisposable, IBook
     /// <exception cref="EpubParseException">The book has no such file, or it is damaged or cannot be unpacked.</exception>
     /// <exception cref="InvalidOperationException">Another file is still open.</exception>
     public string ReadText(string absolutePath) => XmlText.Decode(ReadItem(absolutePath));
+
+    /// <summary>Reads the text of a file of the book, in the encoding it has.</summary>
+    /// <param name="item">A file of <see cref="Manifest"/>.</param>
+    /// <exception cref="EpubParseException">The book has no such file, or it is damaged or cannot be unpacked.</exception>
+    /// <exception cref="InvalidOperationException">Another file is still open.</exception>
+    public string ReadText(EpubPackageItem item) => XmlText.Decode(ReadItem(item));
 
     internal EpubBook Materialize()
     {
