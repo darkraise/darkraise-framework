@@ -23,7 +23,7 @@ public sealed class CheckHostTests : IDisposable
     {
         string results = Path.Combine(_temp, "r.trx");
 
-        (int exit, string output, string error) = Run(["--expect", "v512", "--results", results], Fakes);
+        (int exit, string output, string error) = Run(["--expect", "v64", "--results", results], Fakes);
 
         Assert.Equal(2, exit);
         Assert.Equal(CheckArguments.Usage + "\n", error);
@@ -90,6 +90,10 @@ public sealed class CheckHostTests : IDisposable
         (_, string matched, string matchedError) = Run(["--expect", "v128"], Fakes);
         Assert.Contains("pass Fake/A passes", matched, StringComparison.Ordinal);
         Assert.StartsWith("start Fake/A passes\n", matchedError, StringComparison.Ordinal);
+
+        Platform wide = new("linux-x64", true, true, [new("Avx2", true), new("Avx512BW", true)]);
+        Assert.Equal(new ExpectedWidths(true, true, true), wide.Widths);
+        Assert.Equal(new ExpectedWidths(true, true), (wide with { Isa = [new("Avx512BW", false)] }).Widths);
     }
 
     [Fact]

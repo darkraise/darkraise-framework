@@ -37,7 +37,7 @@ internal static class CheckHost
 
         if (parsed.Expect is { } expected)
         {
-            ExpectedWidths found = new(platform.Vector128, platform.Vector256);
+            ExpectedWidths found = platform.Widths;
             if (found != expected)
             {
                 output.Write(platform.Describe(selected.Count) + "\n");

@@ -344,8 +344,8 @@ public sealed class AotMatrixAcceptanceTests
             "--expect",
             "--results",
             "--minimum-expected-checks",
-            "--expect v512",
-            "--expect v128,v512",
+            "--expect v64",
+            "--expect v128,v64",
             "--minimum-expected-checks -1",
             "--module IO --unknown-option",
         ];

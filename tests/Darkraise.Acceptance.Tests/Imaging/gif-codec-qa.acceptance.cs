@@ -3409,9 +3409,7 @@ public sealed partial class GifCodecQaAcceptanceTests
         );
         Assert.Contains(gifChecks, c => c.Name.Contains("round-trip", StringComparison.OrdinalIgnoreCase));
 
-        string[] arguments = platform.Vector256
-            ? ["--expect", "v128,v256", "--module", "Imaging/Codecs/Gif"]
-            : ["--expect", "v128", "--module", "Imaging/Codecs/Gif"];
+        string[] arguments = ["--expect", platform.Widths.ToString(), "--module", "Imaging/Codecs/Gif"];
         using var output = new StringWriter();
         using var error = new StringWriter();
         int exit = CheckHost.Run(arguments, CheckRegistry.All, platform, output, error, () => DateTimeOffset.UtcNow);

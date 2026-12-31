@@ -3054,7 +3054,7 @@ public sealed partial class PngApngQaAcceptanceTests
             Assert.True(CheckRegistry.All.Any(c => c.Module == "Imaging/Codecs/Png" && c.Name == name), $"no check '{name}'");
 
         Platform platform = Platform.Current();
-        string[] arguments = ["--module", "Imaging/Codecs/Png", "--expect", platform.Vector256 ? "v128,v256" : "v128"];
+        string[] arguments = ["--module", "Imaging/Codecs/Png", "--expect", platform.Widths.ToString()];
         using var output = new StringWriter();
         using var error = new StringWriter();
 

@@ -3097,7 +3097,7 @@ public sealed class SimpleFormatsQaAcceptanceTests
         var platform = Platform.Current();
         foreach (string m in modules)
         {
-            string[] args = platform.Vector256 ? ["--expect", "v128,v256", "--module", m] : ["--expect", "v128", "--module", m];
+            string[] args = ["--expect", platform.Widths.ToString(), "--module", m];
             using var output = new StringWriter();
             using var error = new StringWriter();
             int exit = CheckHost.Run(args, all, platform, output, error, () => DateTimeOffset.UtcNow);

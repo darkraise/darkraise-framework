@@ -63,6 +63,7 @@ internal static class CheckRegistry
         MlKemChecks.Register(checks);
         KeyDerivationChecks.Register(checks);
         FiniteFieldChecks.Register(checks);
+        InferenceChecks.Register(checks);
         return checks;
     }
 }

@@ -391,5 +391,6 @@ internal static partial class SimdChecks
         RegisterJpeg2000(checks);
         RegisterJpegXlEncode(checks);
         RegisterCryptography(checks);
+        RegisterInference(checks);
     }
 }
