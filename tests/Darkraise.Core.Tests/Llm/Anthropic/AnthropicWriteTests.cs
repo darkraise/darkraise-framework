@@ -392,6 +392,24 @@ public sealed class AnthropicWriteTests
         AssertJson("""{"type":"text","text":"And tomorrow?"}""", results[3]);
     }
 
+    // The provider refuses a failure without content.
+    [Theory]
+    [InlineData("")]
+    [InlineData(" \n")]
+    public async Task A_failed_tool_that_says_nothing_still_has_a_text(string text)
+    {
+        var messages = await SendMessagesAsync(
+            ChatMessage.User("How is the weather?"),
+            new ChatMessage(ChatRole.Assistant, [Call("a")]),
+            ChatMessage.ToolResults(Result("a", ToolOutput.FromError(text)))
+        );
+
+        AssertJson(
+            """[{"type":"tool_result","tool_use_id":"a","content":"The tool failed.","is_error":true}]""",
+            messages[2]!["content"]
+        );
+    }
+
     [Theory]
     [InlineData("", "{}")]
     [InlineData("  ", "{}")]

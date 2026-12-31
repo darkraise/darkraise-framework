@@ -215,6 +215,9 @@ internal sealed class AnthropicRequestWriter(ChatRequest request, string model)
             written["content"] = text.Text;
         else if (blocks.Length > 0)
             written["content"] = new JsonArray(blocks);
+        // The provider refuses a failure that says nothing.
+        else if (result.Output.IsError)
+            written["content"] = "The tool failed.";
         if (result.Output.IsError)
             written["is_error"] = true;
         return written;

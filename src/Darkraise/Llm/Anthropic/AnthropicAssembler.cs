@@ -176,8 +176,14 @@ internal sealed class AnthropicAssembler(ErrorReader errors) : IStreamAssembler
 
         public JsonNode? Input => _content["input"];
 
-        // The provider refuses a call whose input is not whole.
-        public bool CanGoBack => IsClosed ? !_isInputWrong : Type != ToolUse && _input is null;
+        // The provider refuses a call whose input is not whole, and reasoning without its signature, which comes last.
+        public bool CanGoBack =>
+            IsClosed ? !_isInputWrong
+            : Type == "thinking"
+                ? _content["signature"] is JsonValue signature
+                    && signature.GetValueKind() == JsonValueKind.String
+                    && signature.GetValue<string>().Length > 0
+            : Type != ToolUse && _input is null;
 
         public void Append(string member, string text)
         {
