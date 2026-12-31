@@ -54,7 +54,8 @@ network? Now it may, as in browsers without private network access. The other wa
     texts do; past it a script is read when its turn comes. It is let go once it has run, and the queue when the engine stops.
 50. `WebPage.Arrival.cs`: `_placesOfImports` and `_importers` grow with the addresses that a script makes up, and each new one
     searches all style elements. Both are bounded by number and by length of text, asked only for a sheet that is really read,
-    and emptied once the load has ended. The lane has added a bound by number since; the rest is to be checked.
+    and emptied once the load has ended. The lane has added a bound by number since, but
+    past it `PlaceOfImport` gives `default`, the first place in the document, before which no script may run, and not `None`.
 51. **High.** `DomStream.cs`, `StreamTee`: closing, failing, canceling, reading and pulling go from a stream to the branches of its
     `tee()` by plain calls, so a script that tees a branch over and over (100,000 deep) overflows the native stack, which ends
     the whole browser and no `catch` stops. Each step to the next stream is a microtask or comes from a list of work, and a
@@ -63,3 +64,7 @@ network? Now it may, as in browsers without private network access. The other wa
 52. `DomBindings.Streams.cs`, `StreamIterator.InTurn`: the value that waits in a queued `return(value)` is held by a closure that
     the heap does not see, so a script holds memory past its limit. Whatever a waiting step holds is visited by `Trace`; look
     at every other use of `After` for the same.
+53. `WebPage.Scripts.cs`, `LaidOut`: until the last script of the document has run, a layout that a script made necessary counts to
+    nobody's time. A page whose last script never comes thus keeps timers and events that lay it out without end, past the
+    half of the time that scripts may take. Only a layout after a script of the document itself is free, and all of
+    them together have a limit for each load.
