@@ -176,7 +176,7 @@ internal sealed class BoundFunction : JsFunction
     private readonly JsValue[] _arguments;
 
     public BoundFunction(JsFunction target, JsValue thisValue, ReadOnlySpan<JsValue> arguments, double length, JsValue name)
-        : base(target.Realm, target.Prototype)
+        : base(target.Realm, target.PrototypeNow())
     {
         var bound = target as BoundFunction;
         Target = bound?.Target ?? target;

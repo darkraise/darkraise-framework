@@ -300,7 +300,7 @@ public sealed partial class ScriptEngine
     // A string data property, read without running any getter.
     private static string? DataString(JsObject obj, string name)
     {
-        for (JsObject? o = obj; o is not null; o = o.Prototype)
+        for (JsObject? o = obj; o is { IsProxy: false }; o = o.Prototype)
         {
             if (o.TryGetOwnProperty(name, out PropertyDescriptor descriptor))
                 return !descriptor.IsAccessor && descriptor.Value.IsString ? descriptor.Value.AsStringUnchecked : null;

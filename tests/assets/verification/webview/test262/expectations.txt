@@ -4,8 +4,6 @@ feature TypedArray
 feature TypedArray.prototype.at
 feature BigInt
 feature resizable-arraybuffer
-feature Proxy
-feature proxy-missing-checks
 feature SharedArrayBuffer
 feature Atomics
 feature Atomics.waitAsync
@@ -35,7 +33,6 @@ folder built-ins/Atomics
 folder built-ins/BigInt
 folder built-ins/DataView
 folder built-ins/DisposableStack
-folder built-ins/Proxy
 folder built-ins/ShadowRealm
 folder built-ins/SharedArrayBuffer
 folder built-ins/SuppressedError
@@ -44,7 +41,6 @@ folder built-ins/TypedArray
 folder built-ins/TypedArrayConstructors
 folder built-ins/Uint8Array
 include detachArrayBuffer.js
-include proxyTrapsHelper.js
 include testTypedArray.js
 
 # Syntax the engine refuses: modules by source, bytes, text and deferred, eval, with and what came after ES2020.
@@ -95,6 +91,7 @@ include tcoHelper.js
 # Known failures, each group for one reason.
 
 # Functions and generator functions made from strings, which the engine refuses.
+fails built-ins/AggregateError 1
 fails built-ins/AsyncFunction 2
 fails built-ins/AsyncGeneratorFunction 7
 fails built-ins/Boolean 1

@@ -379,7 +379,7 @@ internal static class Operations
         if (inherited.ObjectOrNull is not { } prototype)
             throw JsException.Type($"Function has non-object prototype '{Describe(inherited)}' in instanceof check");
         int hops = 0;
-        for (JsObject? p = obj.Prototype; p is not null; p = p.Next(ref hops))
+        for (JsObject? p = obj.PrototypeNow(); p is not null; p = p.Next(ref hops))
         {
             if (ReferenceEquals(p, prototype))
                 return true;
@@ -446,6 +446,8 @@ internal static class Operations
 
     public static JsException RefusedAssignment(JsObject obj, in PropertyKey key)
     {
+        if (obj.IsProxy)
+            return JsException.Type($"'set' on proxy: trap returned falsish for property '{KeyText(key)}'");
         string name = DescribeOwner(obj);
         if (obj is ModuleNamespace module && module.Has(key))
             return JsException.Type($"Cannot assign to read only property '{KeyText(key)}' of object '{name}'");
@@ -469,7 +471,11 @@ internal static class Operations
     }
 
     public static JsException RefusedDeletion(JsObject obj, in PropertyKey key) =>
-        JsException.Type($"Cannot delete property '{KeyText(key)}' of {DescribeOwner(obj)}");
+        JsException.Type(
+            obj.IsProxy
+                ? $"'deleteProperty' on proxy: trap returned falsish for property '{KeyText(key)}'"
+                : $"Cannot delete property '{KeyText(key)}' of {DescribeOwner(obj)}"
+        );
 
     private static string DescribeOwner(JsObject obj) =>
         obj switch
@@ -525,6 +531,9 @@ internal static class Operations
         int hops = 0;
         for (JsObject? o = obj; o is not null; o = o.Next(ref hops))
         {
+            // A message calls no traps.
+            if (o.IsProxy)
+                return "Object";
             if (!o.TryGetOwnProperty("constructor", out PropertyDescriptor constructor))
                 continue;
             return

@@ -25,6 +25,7 @@ internal sealed partial class Realm
         AddWeak();
         AddBuffers();
         AddReflect();
+        AddProxy();
         AddStructuredClone();
         AddPromise();
         AddRegExp();

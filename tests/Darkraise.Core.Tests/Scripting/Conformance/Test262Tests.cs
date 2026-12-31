@@ -28,7 +28,7 @@ public sealed partial class Test262Tests
     private static readonly TimeSpan Hang = TimeSpan.FromSeconds(90);
 
     [GeneratedRegex(
-        @"\$262\b|\beval\b|\b(?:Async)?(?:Generator)?Function\((?!\))|\b(?:Proxy|Atomics|DataView|Big(?:Ui|I)nt64Array|BigInt|(?:Shared)?ArrayBuffer|(?:Ui|I)nt\d+(?:Clamped)?Array|Float\d+Array)\b|\bFunction\b\.(?:apply|call)\(|(?<![.\w])with\s*\(|\b\d+n\b"
+        @"\$262\b|\beval\b|\b(?:Async)?(?:Generator)?Function\((?!\))|\b(?:Atomics|DataView|Big(?:Ui|I)nt64Array|BigInt|(?:Shared)?ArrayBuffer|(?:Ui|I)nt\d+(?:Clamped)?Array|Float\d+Array)\b|\bFunction\b\.(?:apply|call)\(|(?<![.\w])with\s*\(|\b\d+n\b"
     )]
     private static partial Regex UnclaimedSource();
 

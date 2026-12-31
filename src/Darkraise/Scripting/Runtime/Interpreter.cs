@@ -2272,7 +2272,8 @@ internal sealed class ForInIterator : HeapItem
                 Heap.StepText(key.Name.Length);
                 if (!seen.Add(key.Name))
                     continue;
-                if (o.TryGetOwnProperty(key, out PropertyDescriptor descriptor) && descriptor.Enumerable)
+                // A proxy is asked about each name when its turn comes, as in V8.
+                if (o.IsProxy || o.TryGetOwnProperty(key, out PropertyDescriptor descriptor) && descriptor.Enumerable)
                     _keys.Add(key.Name);
             }
         }
@@ -2283,10 +2284,21 @@ internal sealed class ForInIterator : HeapItem
         while (_next < _keys.Count)
         {
             key = _keys[_next++];
-            if (_target!.HasProperty(key))
+            if (_target!.IsProxy ? IsEnumerable(_target, key) : _target.HasProperty(key))
                 return true;
         }
         key = "";
+        return false;
+    }
+
+    private static bool IsEnumerable(JsObject target, string key)
+    {
+        int hops = 0;
+        for (JsObject? o = target; o is not null; o = o.Next(ref hops))
+        {
+            if (o.TryGetOwnProperty(key, out PropertyDescriptor descriptor))
+                return descriptor.Enumerable;
+        }
         return false;
     }
 

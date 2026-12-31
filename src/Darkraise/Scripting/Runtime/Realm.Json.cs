@@ -80,7 +80,7 @@ internal sealed partial class Realm
                 Name = name,
                 Value = holder.Get(name),
             };
-            if (frame.Value.ObjectOrNull is JsArray array)
+            if (frame.Value.ObjectOrNull is { } array && IProxy.IsArray(array))
                 frame.Count = Operations.LengthOf(realm, array);
             else if (frame.Value.ObjectOrNull is { } obj)
             {
@@ -110,7 +110,7 @@ internal sealed partial class Realm
         JsValue replacerArgument = Argument(arguments, 1);
         JsFunction? replacer = replacerArgument.ObjectOrNull as JsFunction;
         List<string>? keys = null;
-        if (replacer is null && replacerArgument.ObjectOrNull is JsArray list)
+        if (replacer is null && replacerArgument.ObjectOrNull is { } list && IProxy.IsArray(list))
         {
             keys = [];
             var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -215,7 +215,7 @@ internal sealed partial class Realm
             );
             string outer = _indent;
             _indent += gap;
-            bool isArray = value is JsArray;
+            bool isArray = IProxy.IsArray(value);
             Append(isArray ? "[" : "{");
             bool any = false;
             if (isArray)

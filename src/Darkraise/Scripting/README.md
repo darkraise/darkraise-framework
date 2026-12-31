@@ -93,7 +93,7 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   `html += row` copies each row once. A built-in iterator (`JsIterator`) is stepped directly, without result objects,
   while its `next` is the built-in one.
 - Built-ins: `Object`, `Function`, `Array`, `String`, `Number`, `Boolean`, `Math`, `JSON`, `Symbol`, `Map`, `Set`,
-  `WeakMap`, `WeakSet`, `WeakRef` (which keeps its target), `FinalizationRegistry` (which never calls back), `Reflect`,
+  `WeakMap`, `WeakSet`, `WeakRef` (which keeps its target), `FinalizationRegistry` (which never calls back), `Reflect`, `Proxy`,
   `Promise`, `Date`, `RegExp`, `Intl` (`NumberFormat`, `DateTimeFormat`, `PluralRules`, `RelativeTimeFormat`, `ListFormat` and
   `Collator`), the `Error` family with `AggregateError`, `structuredClone`, `parseInt`, `parseFloat`, `isNaN`, `isFinite`, the URI functions,
   `escape`, `unescape`,
@@ -117,6 +117,9 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   whose bytes count as memory before they are there. A buffer is never resized, transferred, detached or shared, and there are no
   arrays of BigInts, because there are no BigInts. A host makes one with `Realm.NewBuffer` and a view on a part of it, a typed array
   or a `DataView`, with `Realm.NewView`.
+- A `Proxy` is a `JsProxy`, or a `JsFunctionProxy` for a target that is called; `ProxyTraps` asks the handler and checks its
+  answer against the target. Code that walks a prototype chain by itself has to stop at an object that `IsProxy`, and one that asks
+  whether a value is an array uses `IProxy.IsArray`.
 - `Map` and `Set` keep insertion order; an iterator goes on past deletions and rebuilds, as V8's do. `structuredClone`
   copies plain data (objects as plain objects, arrays, buffers and their views, `Map`, `Set`, errors, primitive wrappers, `Date`,
   `RegExp`) and keeps shared

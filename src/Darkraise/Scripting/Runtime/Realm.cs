@@ -304,8 +304,14 @@ internal sealed partial class Realm
         );
 
     // What a built-in constructor's object inherits from: the prototype of new.target, so a class can extend it.
-    public static JsObject PrototypeFor(JsObject? newTarget, JsObject fallback) =>
-        newTarget?.GetAt(ScriptFunction.PrototypeIndex, "prototype").ObjectOrNull ?? fallback;
+    public static JsObject PrototypeFor(JsObject? newTarget, JsObject fallback)
+    {
+        if (newTarget?.GetAt(ScriptFunction.PrototypeIndex, "prototype").ObjectOrNull is { } prototype)
+            return prototype;
+        // Its realm is asked for, which a revoked proxy has none of.
+        (newTarget as IProxy)?.Traps.Target("construct");
+        return fallback;
+    }
 }
 
 /// <summary>A global <c>let</c>, <c>const</c> or class: it is never removed.</summary>
