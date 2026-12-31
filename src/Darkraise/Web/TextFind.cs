@@ -1,6 +1,7 @@
 using System.Numerics;
 using Darkraise.Layout;
 using Darkraise.Layout.Painting;
+using Darkraise.Layout.Text;
 using Darkraise.Text.Html.Core;
 
 namespace Darkraise.Web;
@@ -198,6 +199,8 @@ internal sealed class TextFind(string text, bool matchCase)
         float width = 0;
         for (int i = match.From; i < match.To; i++)
             width += advances[i];
+        if (match.Line.IsRightToLeft)
+            left = RunPlaces.Of(match.Line, match.Line.Rect.X, advances).Across(left + width);
         return Shown(index, match.Line.Rect with { X = left, Width = width });
     }
 
