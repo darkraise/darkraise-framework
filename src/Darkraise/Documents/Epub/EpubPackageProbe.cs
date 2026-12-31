@@ -4,6 +4,7 @@ using System.Xml;
 using System.Xml.Linq;
 using Darkraise.Documents.Epub.Format;
 using Darkraise.Documents.Epub.Format.Readers;
+using Darkraise.IO;
 
 namespace Darkraise.Documents.Epub;
 
@@ -171,7 +172,7 @@ public sealed class EpubPackageProbe
                 return null;
             }
 
-            using var source = entry.Open();
+            using var source = entry.OpenRead();
             using var content = new MemoryStream();
             CopyBounded(source, content, _options.MaximumCoverEntryUncompressedBytes, cancellationToken);
             var mediaType = opf.Manifest.Items.FirstOrDefault(item => item.Href == href)?.MediaType;
@@ -314,7 +315,7 @@ public sealed class EpubPackageProbe
         var destination = new MemoryStream();
         try
         {
-            using var source = entry.Open();
+            using var source = entry.OpenRead();
             CopyBounded(source, destination, _options.MaximumWrapperUncompressedBytes, cancellationToken);
             destination.Position = 0;
             return destination;
@@ -333,7 +334,7 @@ public sealed class EpubPackageProbe
             throw new XmlDocumentTooLargeException();
         }
 
-        using var source = entry.Open();
+        using var source = entry.OpenRead();
         using var bounded = new MemoryStream();
         CopyBounded(source, bounded, _options.MaximumXmlDocumentBytes, cancellationToken);
         bounded.Position = 0;

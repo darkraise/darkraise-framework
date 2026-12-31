@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Runtime.ExceptionServices;
 using Darkraise.Documents.Epub.Checking.Rules;
+using Darkraise.IO;
 
 namespace Darkraise.Documents.Epub.Checking;
 
@@ -212,7 +213,7 @@ public sealed class EpubPackageChecker
         }
 
         var copy = new MemoryStream();
-        using var source = entry.Open();
+        using var source = entry.OpenRead();
         var buffer = new byte[81920];
         int read;
         while ((read = source.Read(buffer)) > 0)
@@ -361,7 +362,7 @@ internal sealed class EpubCheckContext
         }
 
         var limit = Options.MaxEntryUncompressedBytes;
-        using var source = entry.Open();
+        using var source = entry.OpenRead();
         var content = new MemoryStream();
         var buffer = new byte[81920];
         int read;
@@ -387,7 +388,7 @@ internal sealed class EpubCheckContext
             return null;
         }
 
-        using var source = entry.Open();
+        using var source = entry.OpenRead();
         var buffer = new byte[count];
         var total = 0;
         int read;

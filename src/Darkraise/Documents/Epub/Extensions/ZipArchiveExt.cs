@@ -6,6 +6,7 @@ using System.Linq;
 using System.Xml;
 using System.Xml.Linq;
 using Darkraise.Documents.Epub.Format;
+using Darkraise.IO;
 
 namespace Darkraise.Documents.Epub;
 
@@ -96,7 +97,7 @@ public static class ZipArchiveExt
     public static byte[] LoadBytes(this ZipArchive archive, string entryName)
     {
         var entry = archive.GetEntryImproved(entryName);
-        using var stream = entry.Open();
+        using var stream = entry.OpenRead();
         var data = stream.ReadToEnd();
         return data;
     }

@@ -366,6 +366,7 @@ public class EpubPackageTests
     [Theory]
     [InlineData("not a zip archive")]
     [InlineData("corrupt deflate entry")]
+    [InlineData("entries that say to be encrypted")]
     [InlineData("malformed container")]
     [InlineData("malformed opf")]
     [InlineData("malformed nav")]
@@ -387,6 +388,7 @@ public class EpubPackageTests
         {
             "not a zip archive" => (Encoding.ASCII.GetBytes("this is not a zip archive"), true),
             "corrupt deflate entry" => (CorruptEntry(EpubPackageFixture.Create(), "OEBPS/content.opf"), true),
+            "entries that say to be encrypted" => (Encrypt(EpubPackageFixture.Create()), true),
             "malformed container" => (EpubPackageFixture.CreateWithPackageDocuments(containerXml: "<container"), true),
             "malformed opf" => (EpubPackageFixture.CreateWithPackageDocuments(opfXml: "<package version=\"3.0\""), true),
             "malformed nav" => (WithNav("<html><body><nav>"), true),
@@ -506,6 +508,20 @@ public class EpubPackageTests
             }
         }
         throw new InvalidOperationException($"No local header for {entryName}.");
+    }
+
+    // Sets the flags of strong encryption in every header.
+    private static byte[] Encrypt(byte[] zip)
+    {
+        for (int at = 0; at + 9 < zip.Length; at++)
+        {
+            if (zip.AsSpan(at).StartsWith("PK\u0003\u0004"u8))
+                zip[at + 6] |= 0x41;
+            else if (zip.AsSpan(at).StartsWith("PK\u0001\u0002"u8))
+                zip[at + 8] |= 0x41;
+        }
+
+        return zip;
     }
 
     private static string Nest(int levels) =>

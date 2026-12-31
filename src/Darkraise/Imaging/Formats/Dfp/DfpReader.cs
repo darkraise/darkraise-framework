@@ -6,6 +6,7 @@ using System.Text.Json;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Hardening;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Formats.Dfp;
 
@@ -174,7 +175,7 @@ internal sealed class DfpReader
         }
         try
         {
-            using var stream = entry.Open();
+            using var stream = entry.OpenRead();
             byte[] bytes = ReadCapped(stream, cap, name, ct);
             return bytes.Length == 0 ? null : bytes;
         }
@@ -220,7 +221,7 @@ internal sealed class DfpReader
         byte[] icc;
         try
         {
-            using var stream = entry.Open();
+            using var stream = entry.OpenRead();
             icc = ReadCapped(stream, FormatCaps.IccBytes, name!, ct);
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException)
@@ -287,7 +288,7 @@ internal sealed class DfpReader
             throw new MalformedFileException($"'{what}' declares {entry.Length} bytes, over the {cap}-byte cap.");
         try
         {
-            using var source = entry.Open();
+            using var source = entry.OpenRead();
             return ReadCapped(source, cap, what, ct);
         }
         catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException)

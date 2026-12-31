@@ -5,6 +5,7 @@ using Darkraise.Documents.Epub.Format;
 using Darkraise.Documents.Epub.Format.Readers;
 using Darkraise.Documents.Epub.Overlays;
 using Darkraise.Documents.Epub.Protection;
+using Darkraise.IO;
 
 namespace Darkraise.Documents.Epub;
 
@@ -208,7 +209,7 @@ public sealed class EpubPackage : IDisposable, IBook
         try
         {
             return new CountingReadStream(
-                _encryption?.Open(normalizedPath, entry.Open()) ?? entry.Open(),
+                _encryption?.Open(normalizedPath, entry.OpenRead()) ?? entry.OpenRead(),
                 entry.Length,
                 AddExpandedBytes,
                 () => _readLease.Release()

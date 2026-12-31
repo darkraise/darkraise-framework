@@ -3,6 +3,7 @@ using System.Xml;
 using System.Xml.Linq;
 using Darkraise.Documents.Epub.Format;
 using Darkraise.Documents.Epub.Format.Readers;
+using Darkraise.IO;
 using EpubConstants = Darkraise.Documents.Epub.Format.Constants;
 
 namespace Darkraise.Documents.Epub;
@@ -476,7 +477,7 @@ public sealed class EpubPackageEditor
         CancellationToken cancellationToken
     )
     {
-        using var input = entry.Open();
+        using var input = entry.OpenRead();
         WriteEntry(destination, entry, input, budget, cancellationToken);
     }
 
@@ -510,7 +511,7 @@ public sealed class EpubPackageEditor
         var result = new MemoryStream();
         try
         {
-            using var stream = entry.Open();
+            using var stream = entry.OpenRead();
             Copy(stream, result, cancellationToken, Math.Min(maximumBytes, Array.MaxLength));
             result.Position = 0;
             return result;

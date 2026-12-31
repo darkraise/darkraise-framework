@@ -52,6 +52,27 @@ public sealed class DfpValueCheckTests
         }
     }
 
+    [Theory]
+    [InlineData(0x01)]
+    [InlineData(0x41)]
+    public async Task AFileWhoseEntriesSayToBeEncrypted_IsRefused(byte flags)
+    {
+        await using var engine = NewEngine();
+        using var file = new MemoryStream();
+        using (var zip = new ZipArchive(file, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using Stream entry = zip.CreateEntry("mimetype", CompressionLevel.NoCompression).Open();
+            entry.Write("application/x-darkfoto"u8);
+        }
+        byte[] bytes = file.ToArray();
+        bytes[6] = flags;
+        bytes[bytes.AsSpan().IndexOf("PK\u0001\u0002"u8) + 8] = flags;
+
+        await Assert.ThrowsAsync<MalformedFileException>(() =>
+            new DfpReader().ReadAsync(new MemoryStream(bytes), engine, null, Ct)
+        );
+    }
+
     private static async Task AssertRefused(Action<JsonNode> change) =>
         await Assert.ThrowsAsync<MalformedFileException>(() =>
             OpenChanged(change, (_, _) => throw new InvalidOperationException("The document opened."))
