@@ -148,4 +148,13 @@ public class StyleSheetTests
             )
         );
     }
+
+    [Theory]
+    [InlineData("", "p { width: 5px; }")]
+    [InlineData("<!DOCTYPE html>", "p { }")]
+    public void A_rule_is_written_as_the_mode_of_its_document_reads_it(string doctype, string expected)
+    {
+        using Scripted.Page page = Scripted.OpenHtml(doctype + "<style>p { width: 5 }</style><p><script></script>");
+        Assert.Equal(expected, page.Do("document.styleSheets[0].cssRules[0].cssText"));
+    }
 }
