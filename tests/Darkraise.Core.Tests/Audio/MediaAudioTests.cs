@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using Darkraise.Audio;
 using Darkraise.Audio.Encoders;
+using Darkraise.Audio.Metadata.Ogg;
 using Darkraise.Audio.Vorbis;
 using Darkraise.Imaging;
 using Darkraise.IO;
@@ -70,6 +71,74 @@ public sealed class MediaAudioTests
         {
             using AudioStream stream = new MediaAudioDecoder().Open(ByteSource.FromMemory(file), AudioDecodeOptions.Default);
             return ReadAll(stream).Length;
+        }
+    }
+
+    // The last page of an Ogg file can cut off more than one packet.
+    [Theory]
+    [InlineData(MediaCodecs.Opus, 1400, MediaFormat.Ogg, false)]
+    [InlineData(MediaCodecs.Opus, 1400, MediaFormat.Matroska, false)]
+    [InlineData(MediaCodecs.Opus, 1400, MediaFormat.MpegTs, false)]
+    [InlineData(MediaCodecs.Opus, 1400, MediaFormat.Mp4, false)]
+    [InlineData(MediaCodecs.Opus, 1400, MediaFormat.Mp4, true)]
+    [InlineData(MediaCodecs.Opus, 3000, MediaFormat.Ogg, false)]
+    [InlineData(MediaCodecs.Opus, 3000, MediaFormat.Mp4, false)]
+    [InlineData(MediaCodecs.Vorbis, 3000, MediaFormat.Ogg, false)]
+    [InlineData(MediaCodecs.Vorbis, 3000, MediaFormat.Matroska, false)]
+    [InlineData(MediaCodecs.Vorbis, 3000, MediaFormat.Mp4, false)]
+    [InlineData(MediaCodecs.Flac, 6000, MediaFormat.Ogg, false)]
+    [InlineData(MediaCodecs.Flac, 6000, MediaFormat.Matroska, false)]
+    [InlineData(MediaCodecs.Flac, 6000, MediaFormat.Mp4, true)]
+    public void Packets_that_are_cut_off_as_a_whole_are_not_heard_in_a_copy(
+        string codec,
+        int cut,
+        MediaFormat format,
+        bool isFragmented
+    )
+    {
+        const int Frames = 60_000;
+        AudioEncoderOptions options = codec switch
+        {
+            MediaCodecs.Opus => new OpusEncoderOptions(),
+            MediaCodecs.Vorbis => new VorbisEncoderOptions(),
+            _ => new FlacEncoderOptions(),
+        };
+        AudioPacketEncoder encoder = AudioPacketEncoder.Create(options, 48_000, 1);
+        encoder.Write(new float[Frames]);
+        encoder.Finish();
+        using var written = new MemoryStream();
+        using (MediaWriter writer = MediaWriter.Create(written, MediaFormat.Ogg))
+        {
+            writer.AddTrack(encoder.Track);
+            while (encoder.TryTake(out MediaPacket packet))
+                writer.Write(packet);
+            writer.Finish();
+        }
+
+        byte[] file = written.ToArray();
+        int at = file.AsSpan().LastIndexOf("OggS"u8);
+        Span<byte> last = file.AsSpan(at);
+        BinaryPrimitives.WriteInt64LittleEndian(last[6..], BinaryPrimitives.ReadInt64LittleEndian(last[6..]) - cut);
+        BinaryPrimitives.WriteUInt32LittleEndian(last[22..], OggPages.Crc(last));
+
+        var fragmented = new MediaWriteOptions { IsFragmented = isFragmented };
+        byte[] copy = Copy(file, format, fragmented);
+
+        Assert.Equal((Frames - cut, 0L), HeardIn(file));
+        Assert.Equal((Frames - cut, 0L), HeardIn(copy));
+        Assert.Equal((Frames - cut, 0L), HeardIn(Copy(copy, MediaFormat.Ogg)));
+
+        static (int Frames, long Late) HeardIn(byte[] file)
+        {
+            using AudioStream stream = new MediaAudioDecoder().Open(ByteSource.FromMemory(file), AudioDecodeOptions.Default);
+            using MediaReader reader = MediaReader.Open(ByteSource.FromMemory(file));
+            int frames = ReadAll(stream).Length;
+            // How many thousandths of a second the file claims to last longer than it is heard; transport streams do not tell it.
+            long late =
+                reader.Format == MediaFormat.MpegTs
+                    ? 0
+                    : (long)Math.Round((reader.Duration!.Value.TotalSeconds - frames / 48_000.0) * 500);
+            return (frames, late);
         }
     }
 
@@ -404,11 +473,11 @@ public sealed class MediaAudioTests
             BitsPerSample = 16,
         };
 
-    private static byte[] Copy(byte[] file, MediaFormat format)
+    private static byte[] Copy(byte[] file, MediaFormat format, MediaWriteOptions? options = null)
     {
         using MediaReader reader = MediaReader.Open(ByteSource.FromMemory(file));
         using var output = new MemoryStream();
-        using MediaWriter writer = MediaWriter.Create(output, format);
+        using MediaWriter writer = MediaWriter.Create(output, format, options);
         Assert.Empty(writer.CopyFrom(reader));
         writer.Finish();
         return output.ToArray();

@@ -1,5 +1,6 @@
 using Darkraise.IO;
 using Darkraise.Media;
+using Darkraise.Media.Mp4;
 
 namespace Darkraise.Tests.Media;
 
@@ -146,6 +147,89 @@ public sealed class MediaRoundTripTests
                 $"{where} The file lasts {reader.Duration}."
             );
         }
+    }
+
+    [Theory]
+    [InlineData(MediaCodecs.H264, MediaFormat.Mp4)]
+    [InlineData(MediaCodecs.Hevc, MediaFormat.Mp4)]
+    [InlineData(MediaCodecs.H264, MediaFormat.Matroska)]
+    [InlineData(MediaCodecs.Vp9, MediaFormat.Mp4)]
+    public void The_samples_of_a_fragment_last_until_the_next_one_begins(string codec, MediaFormat format)
+    {
+        SampleTrack video = Uneven(SampleTracks.Create(codec, 4)),
+            sound = SampleTracks.Create(MediaCodecs.Opus, 4);
+        // Sound with pauses, of which some stand between two fragments. Matroska does not tell of a pause before it has passed.
+        if (format == MediaFormat.Mp4)
+            sound = sound with { Packets = [.. sound.Packets.Where((_, i) => i % 5 != 3)] };
+        using MediaReader source = MediaReader.Open(ByteSource.FromMemory(SampleTracks.Write(format, null, video, sound)));
+        using var output = new MemoryStream();
+        using MediaWriter writer = MediaWriter.Create(
+            output,
+            MediaFormat.Mp4,
+            new MediaWriteOptions { IsFragmented = true, FragmentDuration = TimeSpan.FromSeconds(0.3) }
+        );
+        writer.CopyFrom(source);
+        writer.Finish();
+
+        byte[] file = output.ToArray();
+        AssertAddsUp(file, 1, video.Packets.Count);
+        AssertAddsUp(file, 2, sound.Packets.Count);
+        using MediaReader copy = MediaReader.Open(ByteSource.FromMemory(file));
+        copy.SelectTracks(0);
+        Assert.Equal(
+            video.Packets.Select(packet => (packet.Time, packet.IsKey, packet.Data.Length)),
+            ReadAll(copy).Select(packet => (packet.Time, packet.IsKey, packet.Data.Length))
+        );
+    }
+
+    /// <summary>Checks that each fragment of a track begins where the samples of the one before it end.</summary>
+    internal static void AssertAddsUp(byte[] file, uint track, int samples)
+    {
+        long? end = null;
+        int fragments = 0,
+            count = 0;
+        var defaults = new Dictionary<uint, Mp4FragmentDefaults>();
+        var boxes = new Mp4Boxes(file);
+        while (boxes.TryRead(out string type, out ReadOnlySpan<byte> content))
+        {
+            if (type != "moof" || Mp4Fragment.Read(content, 0, defaults).Find(run => run.Track == track) is not { } own)
+                continue;
+            if (end is not null)
+                Assert.True(end == own.Start, $"Fragment {fragments} of track {track} begins at {own.Start}, not at {end}.");
+            end = own.Start + own.Samples[^1].DecodeTime + own.Samples[^1].Duration;
+            fragments++;
+            count += own.Samples.Count;
+        }
+
+        Assert.InRange(fragments, 2, int.MaxValue);
+        Assert.Equal(samples, count);
+    }
+
+    /// <summary>Each picture of the track is shown for another time than the one before it.</summary>
+    internal static SampleTrack Uneven(SampleTrack sample)
+    {
+        const long Usual = 40;
+        int depth = sample.Packets.Max(packet => (int)((packet.Time - packet.DecodeTime) / Usual)) > 0 ? 2 : 0;
+        return sample with
+        {
+            Packets =
+            [
+                .. sample.Packets.Select(
+                    (packet, i) =>
+                    {
+                        long place = packet.Time / Usual;
+                        return packet with
+                        {
+                            Time = TimeOf(place),
+                            DecodeTime = i < depth ? (i - depth) * Usual : TimeOf(i - depth),
+                            Duration = TimeOf(place + 1) - TimeOf(place),
+                        };
+                    }
+                ),
+            ],
+        };
+
+        static long TimeOf(long place) => place * Usual + (place == 0 ? 0 : place * place % 7 * 5);
     }
 
     // One picture of the track is shown much longer than the others. They are decoded as encoders do it: when a picture is shown

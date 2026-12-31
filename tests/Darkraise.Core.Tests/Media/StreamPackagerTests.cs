@@ -336,6 +336,60 @@ public class StreamPackagerTests
         Assert.Equal(video.Packets.Count, Read(package.Load("video-1")).Count);
     }
 
+    [Theory]
+    [InlineData(MediaCodecs.H264)]
+    [InlineData(MediaCodecs.Vp9)]
+    public void The_samples_of_a_segment_last_until_the_next_one_begins(string codec)
+    {
+        SampleTrack video = MediaRoundTripTests.Uneven(SampleTracks.Create(codec, 8)),
+            sound = SampleTracks.Create(MediaCodecs.Aac, 8);
+        sound = sound with { Packets = [.. sound.Packets.Where((_, i) => i % 5 != 3)] };
+        Package package = Create(s_short, SampleTracks.Write(MediaFormat.Mp4, null, video, sound));
+
+        MediaRoundTripTests.AssertAddsUp(package.Load("video-1"), 1, video.Packets.Count);
+        MediaRoundTripTests.AssertAddsUp(package.Load("audio-1"), 1, sound.Packets.Count);
+        Assert.All(
+            package.Files.Where(file =>
+                file.Key.StartsWith("video-1/", StringComparison.Ordinal) && file.Key.EndsWith(".m4s", StringComparison.Ordinal)
+            ),
+            file =>
+                Assert.True(
+                    Read([.. package.Files["video-1/init.mp4"], .. file.Value])[0].IsKey,
+                    $"{file.Key} does not begin with a key."
+                )
+        );
+    }
+
+    [Fact]
+    public void Packets_that_are_not_heard_make_no_segment_and_no_time()
+    {
+        // Those that are not heard would fill another segment.
+        const int Heard = 100,
+            Unheard = 60,
+            Packet = 960;
+        SampleTrack sound = SampleTracks.Create(MediaCodecs.Opus, 4);
+        byte[] file = SampleTracks.Write(
+            MediaFormat.Matroska,
+            null,
+            sound with
+            {
+                Packets =
+                [
+                    .. sound
+                        .Packets.Take(Heard + Unheard)
+                        .Select(
+                            (packet, i) =>
+                                i < Heard ? packet : packet with { Duration = 0, Cut = Packet * 1_000_000_000L / 48_000 }
+                        ),
+                ],
+            }
+        );
+        Package package = Create(s_short with { SegmentDuration = TimeSpan.FromSeconds(1) }, file);
+
+        Assert.Equal((Heard * Packet - 312) / 48_000.0, package.Result.Duration.TotalSeconds, 2);
+        Assert.Equal(2, package.Result.Renditions[0].SegmentCount);
+    }
+
     [Fact]
     public void The_peak_is_that_of_segments_that_last_as_long_as_was_asked()
     {
