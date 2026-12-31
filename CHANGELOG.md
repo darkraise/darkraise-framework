@@ -743,6 +743,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `Workbook`, `WordDocument` and `SlideShow` take a `CancellationToken` as their last parameter. The token of `OpenEntry` also
   ends the reading of the stream it gives.
 - `GraphicsLimits.MaxMeshPixels` bounds what the triangles of a `MeshPaint` may cover in one drawing: 2^32 pixels unless set.
+- `LayerEffect.MaxLengthPx` (1,000): the largest size, distance or stroke width of a layer effect. `FormatCaps.AlphaChannels` (1,000): the most alpha channels a document file may declare.
 
 ### Changed
 
@@ -1599,6 +1600,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `MalformedFileException` when it is opened.
 - The lists of the PDF module (`Pages`, `GetAnnotations`, `GetSignatures`, a form's fields with their values, options and places,
   a report's certificates) are read-only.
+- Saving a `.dfp` that could not be opened again is refused with a `SaveRefusedException` that names the limit, and the file at the path stays as it was. Before, a layer name over 512 characters, a manifest over 64 MiB, a text over 1 MiB, metadata or a profile over 16 MiB, or a layer value out of range was saved without an error.
+- `SetLayerEffectsCommand` refuses an effect size, distance or stroke width over 1,000 pixels, an angle that is not a finite number and an undefined blend mode or alignment.
+- Opening a `.dfp` refuses, with a `MalformedFileException`, what the commands refuse: layer effects and adjustments out of range, an opacity outside 0 to 1, a resolution that is not above 0, undefined enum numbers, numbers that are not finite, gradients without stops, and two layers with one id.
+- A camera raw file over 512 MiB that a document names is reported as changed and is not read.
+- The tile map of a `.dfp` no longer lists fully transparent tiles, so a document with many empty layers has a much smaller manifest. Earlier versions read these files.
+- **`LayerEffectRenderer.MeasureOutset` counts the full width of an inside stroke:** an edit inside a layer reaches that far through the stroke, so callers that grow a dirty rectangle by it now repaint enough.
+- **Reveal All also reveals text, shape and placed layers:** `RevealAllCommand` grows the canvas to the bounds of every kind of layer, not of raster layers alone.
+- **The reduced levels of a composite weigh colour by alpha:** `PyramidMath.Downsample2x2` averages straight-alpha colour by its alpha. Opaque pixels keep their values; a see-through edge is no longer darkened at zoom levels below 100 %.
+- `MergeDownCommand` is refused with `LayerOperationError.MergeTargetNotBakeable` when either layer is hidden, and when an unclipped layer would be merged onto a layer that is clipped to another base. It used to drop the hidden layer's pixels, or to show the clipped layer outside its base.
+- `ConvertToProfileCommand` converts the pixels Develop captured together with the base layer, so the Develop settings stay and go on from the right colours.
+- `ComputeHistogramAsync` does not count transparent pixels any more, and `HistogramRequest.RespectSelection` limits the count to the selection. `HistogramData.PixelCount` is smaller accordingly, and 0 for an empty layer.
+- The Yellows, Cyans and Magentas sliders of `BlackAndWhiteParameters` work. A stored Black & White adjustment therefore converts yellow, cyan and magenta (and the hues between) to other greys than before; at the usual 60, 60 and 80 per cent they become lighter than at the 40 per cent used until now.
+- `SetSelectionShapeCommand` refuses a feather radius over 1,000 or one that is not a number, as `ModifySelectionCommand` does.
+- `MemoryStatus.UndoBytes` is the sum over all open documents.
+- Metadata: `MetadataEdit.Remove` of the EXIF, XMP or IPTC block takes it from every picture of a JPEG that holds several (a Multi-Picture Format file, or further JPEGs right behind the first), as it did for HEIF and AVIF. A changed later picture keeps its length: marker fill bytes take the place of what was removed.
+- Metadata: a rewrite with `RemoveGps` or `Remove` is refused with `MalformedFileException` when a later picture of a JPEG cannot be searched, and one with `RemoveGps` when the EXIF or XMP block of another picture does not parse (a JPEG, HEIF or AVIF; `ReplaceUnreadableBlocks` replaces that block, with a warning).
+- Metadata: `RemoveGps` on a TIFF-family file is refused with `MalformedFileException` where only another page or a SubIFD holds a GPS directory, or an XMP packet with a position. Before, the position stayed in the file without a word.
+- A run of right-to-left text that is passed to `BidiParagraph.Create` with a paragraph separator inside an isolate is resolved as rule BD13 asks: the characters after the separator no longer decide the levels before it. A paragraph as `BidiParagraph.Split` gives it has the levels it had.
+- An SVG drawing is refused with `ImageLimitExceededException` once the paths, dashes, glyph outlines and filters of its scene have more than 67,108,864 numbers (512 MB) together. Reading transforms, conditions and the number lists of filters and texts counts against `SvgLimits.MaxWork`.
+- PDF: `PdfWriter.Append` with a title, author, dates or other words of the document leaves out XMP metadata of more than 4 MiB (unpacked), as it already does with metadata that cannot be read. The older document information dictionary still gets the words.
+- PDF: drawing a page counts the length of a dash pattern each time it is set (`PdfLimits.MaxContentBytes`) or drawn with, and 16 steps for each character that is drawn or clips (`PdfLimits.MaxDrawingWork`). Ordinary pages stay far below both limits.
+- Saving a workbook, document, presentation, EPUB or audio file by its path refuses a file that may not be written on Linux and macOS too, as it did before files were replaced as a whole, and writes directly to a device or a pipe. A file is replaced by a new one, so other names of it (hard links) keep the old content.
+- An EPUB with files whose names differ only in being escaped, such as `a b.css` and `a%20b.css`, is read; it was refused as having one file twice.
+- The package document and the NCX of an EPUB are read in the encoding they really have, as its pages are: also in Windows-1251, or in UTF-8 where they say `us-ascii`.
+- Media: `MediaPacket.Duration` of a picture in an MP4 file is how long it is until the next one is shown. It was how long it is until the next one is decoded, which differs when H.264 or HEVC pictures come out of order at an uneven rate. In files in fragments it is the shorter of the two.
+- Audio tags: `AudioTagInfo.Duration` of Ogg files that stand behind each other in one file is the length of all of them, as `MediaReader.Duration` tells it. It was that of the last one, or none.
+- Audio: `AudioClip.Read` throws `ArgumentOutOfRangeException` for a negative `maxFrames`. It was an `AudioLimitExceededException`, or an `OverflowException` when the stream does not tell its length.
+- Media: a transport stream with MP3 below 32 kHz announces it as MPEG-2 sound (stream type 4), as the standard asks. It was announced as MPEG-1 sound.
+- `AddLayerCommand` and `SetLayerPropertiesCommand` throw `ArgumentOutOfRangeException` for an opacity outside 0 to 1, `AddLayerCommand` also for effects out of range, and `DocumentManager.CreateAsync` for a resolution that is not a positive number. Such a document could not be saved.
 
 ### Removed
 
@@ -2107,6 +2137,61 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Texts with U+0018 to U+001F or U+007F, such as an attachment's description, are read back as they were written. U+001B is left
   out.
 - A time stamp of a time before 1601 is reported as `NotTimeValid` on Windows, too.
+- Opening a `.dfp` with nested groups no longer takes memory in proportion to the size of the manifest times the depth of the groups, and a manifest cannot make the engine build surfaces for millions of alpha channels.
+- A null section in the develop settings of a `.dfp` is a warning, as other unreadable settings are, and no longer a `NullReferenceException`.
+- Fields that a newer version wrote into a `.dfp` (at the top, in the canvas, layers, masks, channels, guides and slices), and the kind and settings of a live filter layer, survive an open and a save.
+- A camera profile (`.dcp`) with a NaN or an infinity in a hue/saturation or look table is refused; it turned ordinary pixels into NaN.
+- **An inside stroke on a layer larger than a tile drew a grid:** the stroke appeared along every 256-pixel tile border inside the layer, in exports, merges and flattens too.
+- **A pass-through group below 100 % opacity, or with a mask, darkened its layers over transparency.**
+- **Canvas Size, Crop, Reveal All and Rotate Canvas by any angle move every layer:** text, shape and placed layers stayed where they were while the raster layers moved or turned; a crop or straighten committed in Develop had the same fault.
+- **Rotating, transforming or resizing a layer mask that reveals what lies outside it hid parts of the layer:** the area between the turned mask and its bounding box became hidden.
+- **Slices follow a crop committed in Develop,** and a straighten removes them with the warning `SlicesDroppedOnRotate`, as the Crop command does.
+- **Image Size of a large document failed or took gigabytes of memory:** a pure scale works tile by tile and holds no buffer of target width times source height, whose size overflowed for sizes within `DocumentLimits`.
+- **The composite thumbnail brightened see-through colours, and layer thumbnails darkened them.**
+- **`UvPainting.Dab` and `Stroke` with `wrap` and a brush larger than the texture took time that grew with the square of the radius;** the work is now bounded by the texture's size.
+- Merge Visible, Flatten Image and `ArrangeSlicesCommand` baked in a layer that was hidden because the base it is clipped to is hidden.
+- Merge Down of two layers clipped to one base showed the result outside the base.
+- Feather and Smooth take the same time for every radius, and all five changes of a selection stop when their token is cancelled; so does the commit of a transformed selection, which also reports progress. Feather and Smooth give the same coverage as before, to one level of rounding.
+- The magic wand and the paint bucket need a few bytes for each pixel instead of up to 45, also with "all layers".
+- The outline of a noisy selection is given up at its vertex budget instead of after the whole pass.
+- Closing a history group in which nothing was recorded removed the steps that could be redone and marked the document as changed.
+- Convert to Profile left the effect colours of groups and placed layers in the old profile.
+- A latest-wins `IInteractiveSession` could hand its handler an input made of two updates, or change it during the call.
+- A document opened by `RecoveryManager.RecoverAsync` and then closed or saved is not offered again at the next start, and neither is a document saved right before the engine is disposed.
+- Metadata: `RemoveGps` removes the position from every picture of a JPEG with several and from every EXIF and XMP item of a HEIF or AVIF file. It stayed in the second and later pictures. The sizes and offsets of the MPF index follow each picture that changes.
+- Metadata: an edit that replaces the EXIF or XMP block of a HEIF or AVIF file keeps the blocks that describe its other pictures. It deleted them.
+- AVIF: a sequence whose `meta` box uses something the reader does not support (an `iloc` version 3, an `infe` version 1) decodes again, without its EXIF and XMP and with the warning `avif.metadata-ignored`.
+- JPEG XL: an empty XMP box that is Brotli-compressed gives no `Xmp`, as a plain empty one does.
+- DDS: with raised limits, a block-compressed texture near 2,147,483,647 pixels wide or tall is checked against the size of the file, and a row that no array can hold is an `ImageLimitExceededException`. The first decoded as a few rows, the second threw `ArgumentOutOfRangeException` or `OutOfMemoryException`.
+- JPEG and AVIF: with raised limits, a lossless JPEG or an AV1 frame whose plane has more samples than an array can hold throws `ImageLimitExceededException`, not `ArgumentOutOfRangeException`.
+- A small SVG document that repeats one long path, dash list, style or font list no longer takes gigabytes of memory: the copies share one value.
+- A small SVG document with a long transform, filter matrix or list in `em` no longer keeps a thread busy for minutes within the default limits, and drawing it can be cancelled.
+- An SVG clip or mask in user space whose own clip or mask is measured by the box of the element is placed for each element, not only for the first.
+- SVG gradients, patterns, clips, masks and filters in user space with lengths in per cent are measured in the view of each element that uses them, and masks and patterns with `context-fill` take the colour of each `use`.
+- `BidiParagraph.Create` takes time in proportion to the text also when paragraph separators lie inside isolates.
+- Many small clipped fills with one large `MeshPaint` look only at the triangles in the rows of the clip.
+- A small SVG document that uses one filter of many steps very often can be cancelled while it is drawn and counts against `SvgLimits.MaxWork`, as do the children that texts and gradients are searched for.
+- PDF: `PdfWriter.Append` no longer takes many times the size of a file's XMP metadata in memory, nor minutes for metadata with many namespaces, and its token stops the change of the metadata.
+- PDF: `PdfDocument.GetSignatures` stops the search of a damaged file with its token, also when the form was read before.
+- PDF: a picture whose data ends early no longer takes the memory of the rows it lacks (raw, fax and JPEG pictures). A 10 KB file could take 800 MB.
+- PDF: a long clip path before many small ones, many marks around many objects, and a long `ActualText` without visible characters no longer make drawing or reading a page take minutes.
+- Files with names of nearly 255 bytes can be saved again: workbooks, documents, presentations, EPUBs and audio files, and the image engine's documents, exports and presets.
+- The image engine keeps the mode of a file it replaces on Linux and macOS, so a private `.dfp`, export or preset stays private.
+- `EpubWriter`: a book whose manifest lists its package document, `mimetype`, `container.xml` or NCX is written with each of them once; before, no reader took the copy. The same holds for a container that begins its path with a slash.
+- EPUB files and chapters with a percent sign and two digits in their names, such as `100%25.xhtml`, are found again by the reader.
+- `EpubWriter.ClearChapters` leaves no heading without entries in the landmarks or the page list, and takes linear time.
+- An EPUB's navigation document and NCX are found however their address is written, such as `./nav.xhtml` beside a package document at the root, or in another case.
+- XHTML that says `us-ascii` but holds UTF-8 keeps its letters.
+- Pages of KF8 books without a namespace become XHTML with one `head`; elements without a namespace are read as HTML or FictionBook ones everywhere.
+- KF8 pages with many links that lead nowhere, sections with many drawings of one picture, and the conversion to FictionBook of many links that lead out of the book take linear time.
+- RAR 2.9 to 4: a PPMd block that names no escape character keeps the one before it.
+- Media and transcoding: a video with a pause whose H.264 or HEVC pictures come out of order ends with the picture that is shown last. `MediaReader.Duration` of an MP4 file in fragments, a transcoded file, a streaming package and a copy could end seconds later.
+- Media: transport streams keep how much of the end of Opus sound is not heard, when they are written and when they are read. What the encoder adds at the end was played.
+- Media: an Ogg file whose first page of sound is damaged keeps its times and its length. It was taken for a recording of a running stream, and the time of the damaged page was lost.
+- Media: the first Vorbis packet behind a seek in a Matroska file no longer has a duration that comes from the packet read before the seek. It is 0, as at the start of a file.
+- Media and audio: damaged Opus in transport streams, damaged headers of Vorbis, padding of Opus packets over 2 GB as they tell it, and Vorbis sound with heights that no floor has no longer end in `ArgumentOutOfRangeException`, `IndexOutOfRangeException` or `OverflowException`.
+- `MetadataEdit.RemoveGps` also drops a second EXIF or XMP block of a JPEG, PNG, WebP or JPEG XL file, which is not read and could keep the position.
+- The Move tool no longer picks a layer that is clipped to a hidden one, and the editor offers Merge Down only where the command takes it.
 
 ### Darkraise.Win32UI — 1.0 polish
 
