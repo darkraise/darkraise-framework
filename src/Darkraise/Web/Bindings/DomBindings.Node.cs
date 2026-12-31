@@ -1156,7 +1156,7 @@ internal sealed partial class DomBindings
         foreach (string name in names)
         {
             Heap.Step(1 + (classes.Length >> 8));
-            if (!ClassSelector.ContainsWord(classes, name))
+            if (!ClassSelector.ContainsWord(classes, name, SimpleSelector.NameComparison(element)))
                 return false;
         }
         return true;

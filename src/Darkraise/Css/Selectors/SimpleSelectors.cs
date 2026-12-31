@@ -15,7 +15,7 @@ internal abstract class SimpleSelector
     internal abstract void Write(StringBuilder builder);
 
     // Ids and classes are compared without case in quirks mode.
-    private protected static StringComparison NameComparison(HtmlElement element) =>
+    internal static StringComparison NameComparison(HtmlElement element) =>
         element.OwnerDocument is { IsQuirksMode: true } ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 }
 

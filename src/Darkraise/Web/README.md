@@ -459,7 +459,9 @@ document and node-tree members of the plan's DOM surface are there: lookups, sel
 creation, navigation, insertion and removal, `insertAdjacentElement`, `textContent`, clones, live `childNodes`,
 `children` and `getElementsBy*`, static `querySelectorAll`, `document.forms`, the viewport, `scrollingElement`,
 scrolling, `matchMedia`, `screen` (the view, for a page learns nothing of the real one), `performance` with the times of the page's load, marks and measures, `location`, `history`, timers, animation and idle callbacks, `queueMicrotask`, `btoa` and `atob`. An element is a member of the window by its `id` too (an image or a form
-also by its `name`), behind the window's own members and the scripts' variables (`WindowNames`).
+also by its `name`), behind the window's own members and the scripts' variables (`WindowNames`). The members of old HTML
+(`document.body.bgColor`, `table.cellPadding`, `font.size`) give the text of their attribute (`DomBindings.OldAttributes.cs`), and in
+quirks mode class names and ids are found whatever the case of their letters, but for `getElementById`.
 
 **Modules** (`WebPage.Modules.cs`, the `IModuleHost` of the engine, which links and runs them; [its
 README](../Scripting/README.md#modules)):

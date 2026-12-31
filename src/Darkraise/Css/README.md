@@ -154,8 +154,8 @@ string size = style.GetPropertyValue("font-size");
 - The attributes of old HTML (`LegacyHints`: `bgcolor`, `background`, `text`, `link`, `cellpadding`, `border`, `rules`, `align`,
   `valign`, `nowrap`, the attributes of `font`, `hr` and `body`, …) are declarations below every rule of the author, as the
   rendering part of the HTML standard has them, with the values Chrome reads. A page in quirks mode also has the user agent rules of
-  `UserAgentStyles.Quirks`, lengths without a unit and colours without `#` in the properties that take them (`QuirkyValues`). Not
-  there: the `:hover` quirk and the line-breaking quirk of images in cells.
+  `UserAgentStyles.Quirks`, lengths without a unit and colours without `#` in the properties that take them (`QuirkyValues`), those
+  that a script sets in an element's `style` included. Not there: the `:hover` quirk and the line-breaking quirk of images in cells.
 - Order: user agent normal, author normal (width and height attributes of images, tables and cells first, then the layers,
   then the rules in none, the `style` attribute last), the end state of animations, author `!important` (the layers the
   other way round), user agent `!important`. `inherit`, `initial`, `unset`, `revert` (to the user agent's value) and

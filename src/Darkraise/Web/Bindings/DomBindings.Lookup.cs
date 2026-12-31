@@ -18,7 +18,8 @@ internal sealed partial class DomBindings
     private static readonly SearchValues<char> StyleBreaks = SearchValues.Create(" \t\n\f\r;:,()");
 
     private long _changes;
-    private readonly Dictionary<string, long> _followedClasses = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _followedClasses;
+    private readonly StringComparison _classNames;
 
     // Null until an id is first asked for, and while a mutation is under way: a script stopped in the middle of one then
     // leaves no index rather than a wrong one.
@@ -110,7 +111,7 @@ internal sealed partial class DomBindings
     {
         if (_followedClasses.Count == 0)
             return;
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var seen = new HashSet<string>(_followedClasses.Comparer);
         MarkMissing(before, after, seen);
         MarkMissing(after, before, seen);
     }
@@ -129,7 +130,7 @@ internal sealed partial class DomBindings
             )
                 continue;
             Heap.Step(1 + (others.Length >> 8));
-            if (!ClassSelector.ContainsWord(others, name))
+            if (!ClassSelector.ContainsWord(others, name, _classNames))
                 _followedClasses[name] = ++_changes;
         }
     }
@@ -202,8 +203,10 @@ internal sealed partial class DomBindings
     {
         found = null;
         if (
-            selector.Selectors is not [{ PseudoElement: CssPseudoElement.None, Compounds: [[IdSelector { Id: var id }]] }]
+            selector.Selectors is not [{ SelectsElements: true, Compounds: [[IdSelector { Id: var id }]] }]
             || !IsInPage(root)
+            || root.OwnerDocument is { IsQuirksMode: true }
+            || root is HtmlDocument { IsQuirksMode: true }
         )
             return false;
         bool isDocument = root is HtmlDocument;
