@@ -735,6 +735,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
         && ReferenceEquals(_pageMeasurer, _textMeasurer)
         && ReferenceEquals(_pageLoader, _resourceLoader)
         && ReferenceEquals(_pageNetwork, _network)
+        && ReferenceEquals(_pageStorage, _storage)
         && _pageRunsScripts == _runsScripts
         && _pageRunsAnimations == _runsAnimations
         && _pageUsesLiveEditor == _usesLiveEditor;
@@ -747,6 +748,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
         _pageMeasurer = _textMeasurer;
         _pageLoader = _resourceLoader;
         _pageNetwork = _network;
+        _pageStorage = _storage;
         _pageRunsScripts = _runsScripts;
         _pageRunsAnimations = _runsAnimations;
         _pageUsesLiveEditor = _usesLiveEditor;
@@ -767,6 +769,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
                 TextMeasurer = _measurer,
                 ResourceLoader = _recorder,
                 Network = _network,
+                Storage = _storage,
                 Media = new CssMedia
                 {
                     ViewportWidth = width,
@@ -815,6 +818,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
         _pageMeasurer = null;
         _pageLoader = null;
         _pageNetwork = null;
+        _pageStorage = null;
         _isNavigated = _isNavigating = _isDownloading = false;
         _readBefore = null;
         _reportedIssues = 0;
