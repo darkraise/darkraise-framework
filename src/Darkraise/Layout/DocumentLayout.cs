@@ -45,6 +45,20 @@ internal sealed class DocumentLayout
 
     private StyleEngine? Styles { get; init; }
 
+    private HtmlDocument? Document { get; init; }
+
+    private IReadOnlyList<HtmlElement> TopElements { get; init; } = [];
+
+    private bool RunsScripts { get; init; }
+
+    private long LinesTaken { get; init; }
+
+    private bool ReadsListItems { get; init; }
+
+    // Whether the next layout may take over what did not change since: it is whole, remembered what that needs, and nothing
+    // has moved its boxes.
+    internal bool IsReusable { get; private set; }
+
     internal float ViewportWidth { get; }
 
     internal float ViewportHeight { get; }
@@ -71,7 +85,9 @@ internal sealed class DocumentLayout
         IReadOnlyList<HtmlElement>? topLayer = null,
         Func<CssUrl, HtmlElement?, ImageSize?>? backgroundSizes = null,
         LayoutBudget? budget = null,
-        bool scripting = false
+        bool scripting = false,
+        DocumentLayout? last = null,
+        bool keeps = false
     )
     {
         // ex and ch follow the measurer's default font, as CSS Values 4 §6.1.1 allows for the element's own one.
@@ -82,7 +98,7 @@ internal sealed class DocumentLayout
         budget ??= new LayoutBudget(styles.Meter);
         for (int pass = 1; ; pass++)
         {
-            DocumentLayout layout = Once();
+            DocumentLayout layout = last = Once();
             bool isLast = pass == LayoutLimits.MaxContainerPasses;
             if (!styles.HasContainers || !styles.Measured(element => Containment.SizeOf(layout.BoxOf(element)), isLast))
                 return layout;
@@ -113,8 +129,40 @@ internal sealed class DocumentLayout
                 topLayer,
                 backgroundSizes,
                 budget,
-                scripting
+                scripting,
+                last,
+                keeps
             );
+    }
+
+    // The boxes of the last layout that nothing touched since; null where it is of no use.
+    private LayoutReuse? TakeBoxes(
+        HtmlDocument document,
+        StyleEngine styles,
+        float viewportWidth,
+        float viewportHeight,
+        IReadOnlyList<HtmlElement>? topLayer,
+        bool scripting
+    )
+    {
+        if (
+            !IsReusable
+            || Root is null
+            || !ReferenceEquals(document, Document)
+            || !ReferenceEquals(styles, Styles)
+            || (viewportWidth, viewportHeight, scripting) != (ViewportWidth, ViewportHeight, RunsScripts)
+            || !TopElements.SequenceEqual(topLayer ?? [])
+        )
+            return null;
+        IsReusable = false;
+        foreach ((HtmlElement image, ImageSize? size) in Context!.AskedImages)
+        {
+            styles.Meter?.Step(1);
+            if (Context.ImageSizes?.Invoke(image) != size)
+                styles.Touch(image);
+        }
+        styles.Update();
+        return styles.TakeTouched() is { } touched ? new LayoutReuse(Root, touched) : null;
     }
 
     private static DocumentLayout RunOnce(
@@ -130,57 +178,117 @@ internal sealed class DocumentLayout
         IReadOnlyList<HtmlElement>? topLayer,
         Func<CssUrl, HtmlElement?, ImageSize?>? backgroundSizes,
         LayoutBudget budget,
-        bool scripting
+        bool scripting,
+        DocumentLayout? last,
+        bool keeps
     )
     {
+        if (last?.TakeBoxes(document, styles, viewportWidth, viewportHeight, topLayer, scripting) is { } reuse)
+        {
+            LayoutContext after = LayoutContext.After(last.Context!, budget);
+            budget.TakeLines(last.LinesTaken);
+            var over = new BoxTreeBuilder(
+                styles,
+                topLayer is { Count: > 0 } ? topLayer : null,
+                scripting,
+                budget,
+                reuse,
+                last.ReadsListItems
+            );
+            if (LayOut(over, after) is { } partial)
+                return partial;
+            budget = budget.Renewed();
+        }
+        if (keeps)
+        {
+            styles.Update();
+            styles.TakeTouched();
+        }
         var context = new LayoutContext(measurer, breaker, viewportWidth, viewportHeight)
         {
+            Keeps = keeps,
             Budget = budget,
             ImageSizes = imageSizes,
             MaxBoxLayouts = maxBoxLayouts,
             Fields = fields,
             BackgroundSizes = backgroundSizes,
         };
-        var builder = new BoxTreeBuilder(styles, topLayer is { Count: > 0 } ? topLayer : null, scripting, budget: budget);
-        LayoutBox? root = builder.Build(document);
-        var layout = new DocumentLayout(root, viewportWidth, viewportHeight)
+        return LayOut(
+            new BoxTreeBuilder(
+                styles,
+                topLayer is { Count: > 0 } ? topLayer : null,
+                scripting,
+                budget,
+                reuse: null,
+                last?.ReadsListItems == true
+            ),
+            context
+        )!;
+
+        // Null where boxes were taken over and the layout is not the one that new boxes have.
+        DocumentLayout? LayOut(BoxTreeBuilder builder, LayoutContext context)
         {
-            Issues = builder.Issues,
-            Context = context,
-            Styles = styles,
-            TopLayer = builder.TopLayer,
-        };
-        layout.ScrollWidth = viewportWidth;
-        layout.ScrollHeight = viewportHeight;
-        if (root is not null)
-        {
-            StyledHeights.Assign(root, viewportHeight, context);
-            foreach (LayoutBox box in layout.TopLayer)
-                StyledHeights.Assign(box, viewportHeight, context);
-            BlockLayout.Layout(root, viewportWidth, viewportHeight, context, formattingRoot: true);
-            root.X = root.Margin.Left;
-            root.Y = root.Margin.Top;
-            Positioning.Run(root, context);
-            foreach (LayoutBox box in layout.TopLayer)
-                Positioning.RunTop(box, context);
-            layout.MeasureOverflow(root);
+            bool isOver = context.Since != context.Pass;
+            LayoutBox? root = builder.Build(document);
+            if (isOver && builder.IsMisled)
+                return null;
+            bool stand = true;
+            if (root is not null)
+            {
+                stand &= StyledHeights.Assign(root, viewportHeight, context);
+                foreach (LayoutBox box in builder.TopLayer)
+                    stand &= StyledHeights.Assign(box, viewportHeight, context);
+                if (!stand)
+                    return null;
+                BlockLayout.Layout(root, viewportWidth, viewportHeight, context, formattingRoot: true);
+                root.X = root.Margin.Left;
+                root.Y = root.Margin.Top;
+                Positioning.Run(root, context);
+                foreach (LayoutBox box in builder.TopLayer)
+                    Positioning.RunTop(box, context);
+            }
+            LayoutBudget budget = context.Budget;
+            bool isCut = context.BudgetSpent || budget.IsContentCut || budget.AreLinesCut;
+            if (isOver && (isCut || context.IsUnsettled))
+                return null;
+            var layout = new DocumentLayout(root, viewportWidth, viewportHeight)
+            {
+                Issues = builder.Issues,
+                Context = context,
+                Styles = styles,
+                TopLayer = builder.TopLayer,
+                Document = document,
+                TopElements = topLayer ?? [],
+                RunsScripts = scripting,
+                LinesTaken = budget.LinesTaken,
+                ReadsListItems = builder.ReadsListItems,
+                IsReusable =
+                    context.Keeps && !isCut && !builder.IsMisled && context.AskedImages.Count <= LayoutLimits.MaxAskedImages,
+                ScrollWidth = viewportWidth,
+                ScrollHeight = viewportHeight,
+            };
+            if (root is not null)
+                layout.MeasureOverflow(root, resetsScrolling: isOver);
+            if (context.BudgetSpent)
+                layout.Report(LayoutIssueKind.LayoutBudget, "flex, grid or floats");
+            if (budget.IsContentCut)
+                layout.Report(LayoutIssueKind.ContentSize, "");
+            if (budget.AreLinesCut)
+                layout.Report(LayoutIssueKind.LineSize, "");
+            return layout;
         }
-        if (context.BudgetSpent)
-            layout.Report(LayoutIssueKind.LayoutBudget, "flex, grid or floats");
-        if (budget.IsContentCut)
-            layout.Report(LayoutIssueKind.ContentSize, "");
-        if (budget.AreLinesCut)
-            layout.Report(LayoutIssueKind.LineSize, "");
-        return layout;
     }
 
-    private void MeasureOverflow(LayoutBox root)
+    // With resetsScrolling the scroll offsets of boxes of the last layout go, as new ones have none.
+    private void MeasureOverflow(LayoutBox root, bool resetsScrolling = false)
     {
         LayoutRect area = ScrollableOverflow.Measure(root, ViewportWidth, ViewportHeight);
         double ratio = root.Style.Lengths.DevicePixelRatio;
         ScrollWidth = ScrollableOverflow.Length(ViewportWidth, area.Right, ratio);
         ScrollHeight = ScrollableOverflow.Length(ViewportHeight, area.Bottom, ratio);
+        _resetsScrolling = resetsScrolling;
         Collect();
+        _resetsScrolling = false;
     }
 
     // Takes the styles of a restyle after which every box stays where it is: with movesOverflow what the boxes reach over
@@ -192,6 +300,9 @@ internal sealed class DocumentLayout
         if (!new StyleRebinding(Styles, budget).Run(Root, TopLayer))
             return false;
         Context.ForgetStyles();
+        // The boxes have the styles that the restyle touched their elements for.
+        if (Context.Keeps)
+            Styles.TakeTouched();
         _drawings.Clear();
         _drawingPoints = SvgDrawing.MaxPoints;
         _transformed = null;
@@ -211,6 +322,7 @@ internal sealed class DocumentLayout
     {
         if (Root is null || Context is null)
             return pages;
+        IsReusable = false;
         Paginator.Run(Root, pages, Context);
         PagedHeight = pages.TopOf(pages.Count);
         MeasureOverflow(Root);
@@ -499,6 +611,8 @@ internal sealed class DocumentLayout
             new LayoutRect(-ScrollX, -ScrollY, ScrollWidth, ScrollHeight)
         );
 
+    private bool _resetsScrolling;
+
     private void Collect()
     {
         _boxes.Clear();
@@ -537,6 +651,8 @@ internal sealed class DocumentLayout
         (box.PaintX, box.PaintY) = (rect.X, rect.Y);
         if (box.Marker is { } marker)
             Collect(marker, originX + box.X, originY + box.Y, shiftX, shiftY, cb, in port);
+        if (_resetsScrolling)
+            (box.ScrollX, box.ScrollY) = (0, 0);
         if (box.Element is { } element && (box.IsScrollContainer || box.Replaced == ReplacedKind.TextArea))
             _scrollers[element] = box;
         Scrollport inner = port;

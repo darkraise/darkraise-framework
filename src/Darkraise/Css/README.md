@@ -197,8 +197,10 @@ string size = style.GetPropertyValue("font-size");
   and read again as they are needed.
 - Elements under one parent style that match the same rules share one `ComputedStyle`, and so do their pseudo-elements.
   The styles of one restyle take at most 384 MiB; the elements left then share one style with `display: none`, reported. The engine follows the
-  document's changes and restyles only the subtree a change reaches (its parent's, when a sibling combinator is in
-  use; the whole document when a `:has()` is). What no selector can tell apart restyles nothing: an id, a class or another
+  document's changes and restyles only what a change can reach by the selectors that name what changed: the element itself, what
+  is below it or beside it, and for `:has()` the elements whose remembered answer turned. What is below an element whose new style
+  passes on the same is left. `StyleChangeTests` holds random changes to an engine that styles all of the document
+  (`DARKRAISE_STYLE_SEEDS` asks for more of them). What no selector can tell apart restyles nothing: an id, a class or another
   attribute none names, and `:hover`, `:active`, a focus state or `:target` on an element whose type, id, classes and
   attributes no selector with that state fits.
 - A restyle compares each element's new style with its old one, the styles of its pseudo-elements too, and counts in

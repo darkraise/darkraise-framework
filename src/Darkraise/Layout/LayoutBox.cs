@@ -282,13 +282,42 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
 
     internal float? HeightBasis { get; set; }
 
+    // Whether its container found another height for it than the sheet makes, and whether that is so of a box in it.
+    internal bool WasGivenHeight { get; set; }
+
+    internal bool HoldsGivenHeight { get; set; }
+
     // Where a block container puts this block, which would else start at its start and fill it.
     internal Justification? Justify { get; set; }
 
     // A flex or grid item's remembered layouts.
     internal ItemLayout.Memory? Item { get; set; }
 
+    // A multi-line flex column's width by its lines, as a pass last found it.
+    internal (int Pass, FlexLayout.ColumnsAsked Asked, float Width)? Columns { get; set; }
+
     internal bool IsStale => Item is { IsStale: true };
+
+    // What it was built from, while the next layout may take it over with all that is in it (LayoutReuse).
+    internal BuiltBox? Built { get; set; }
+
+    internal KeptLayout? Kept { get; set; }
+
+    // Everything in it stands where it ends up, relative to it, and nothing in it is placed by what is around it: until it is
+    // laid out again there is nothing to place in it (Positioning).
+    internal bool IsSettled { get; set; }
+
+    // The pass that laid it out last; -1 for a box that none does, as the ones in it are laid out by what is around it.
+    internal int LaidOutPass { get; set; } = -1;
+
+    // The size it had then, which its container may give it after laying it out.
+    internal (float Width, float Height, float? DefiniteHeight) SettledSize { get; set; }
+
+    // How far down Positioning moved the box from where its container's layout put it.
+    internal float ShiftY { get; set; }
+
+    // Where the layout of this box put one in it.
+    internal float FlowY(LayoutBox child) => IsSettled ? child.Y - child.ShiftY : child.Y;
 
     // Inline, text and line-break boxes: one rectangle per line they appear on (border boxes; content areas for text).
     internal List<LayoutRect>? Fragments { get; set; }

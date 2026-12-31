@@ -555,7 +555,7 @@ public sealed class WebPageArrivalTests
     {
         FakeNetwork network = Held(
             "<body>"
-                + string.Concat(Enumerable.Repeat("<p>Text</p>", 2000))
+                + string.Concat(Enumerable.Repeat("<p>Text of more words than one line of the body holds</p>", 2000))
                 + $"<script>n = 0; function turn() {{ document.body.style.width = 200 + ++n % 50 + 'px' }}</script><script>{script}</script>{rest}",
             "never.js"
         );

@@ -324,6 +324,21 @@ document in eight of every kind and one in twenty-five without tables:
 - A wrapping flex column whose items are stretched, or a percentage `gap` in a wrapping flex row, inside a grid.
 - `align-self` on an absolutely positioned box in a block.
 
+## Layouts after a change
+
+`DocumentLayout.Run` with `last` and `keeps` lays a page out over the boxes of its last layout. It gives what a layout of the whole
+document gives, which `LayoutReuseTests` checks over random pages and changes (`DARKRAISE_LAYOUT_SEEDS` asks for more of them).
+
+- The style engine notes each element that got another style object, content or attribute that layout reads, and those around it
+  (`StyleEngine.Touch`). `BoxTreeBuilder` takes over the box of any other element with all that is in it, where its place asks for
+  the same: the same decorations, no greater depth, and no counter, quote, issue or list number from outside.
+- A box taken over keeps its layout while it is asked for the same one (`KeptLayout` for blocks, `ItemLayout` for flex and grid
+  items) and stood by itself: nothing in it was placed by a box around it, and no float from outside reaches into it. Its
+  intrinsic widths, its lines' content and a table's columns stand in any case.
+- Positioning leaves such a box alone too. The scrollable areas and where each box is on the screen are found again for all.
+- The whole document is laid out again after a layout that was cut short or reached a limit, for another viewport, top layer or
+  `lang`, and where the boxes turn out not to fit after all.
+
 ## Painting
 
 A restyle that moves no box needs no new layout: `DocumentLayout.Restyle` gives the boxes the styles their elements have now

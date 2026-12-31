@@ -99,6 +99,24 @@ internal static class BlockLayout
         float? room = null
     )
     {
+        if (
+            context.Keeps
+            && KeptLayout.TryGive(
+                box,
+                cbWidth,
+                cbHeight,
+                context,
+                shrinkToFit,
+                formattingRoot,
+                contentWidth,
+                contentHeight,
+                heightUse,
+                room,
+                out CollapsedMargins margins
+            )
+        )
+            return margins;
+        (box.IsSettled, box.LaidOutPass) = (false, context.Pass);
         context.BoxLayouts++;
         context.Step(StepsPerLayout);
         Sizing sizing = Size(
@@ -173,10 +191,24 @@ internal static class BlockLayout
             );
         if (level is { IsRoot: true })
             FloatLayout.EndRoot(level, ref content, ref pending);
-        CollapsedMargins margins = Finish(box, in sizing, content, through, top, pending, context);
+        margins = Finish(box, in sizing, content, through, top, pending, context);
         if (level is { IsRoot: false })
             level.Space.Close(level, margins);
         context.Floats = around;
+        if (context.Keeps)
+            KeptLayout.Keep(
+                box,
+                cbWidth,
+                cbHeight,
+                context,
+                shrinkToFit,
+                formattingRoot,
+                contentWidth,
+                contentHeight,
+                heightUse,
+                room,
+                in margins
+            );
         return margins;
     }
 
@@ -705,7 +737,7 @@ internal static class BlockLayout
             || style.Keyword(BoxStyles.Position) is "absolute" or "fixed";
     }
 
-    // Whether a percentage of the box's height, which a definite height changes, sizes something in it: the height, min-height
+    // Whether a percentage of the box's height, which a definite height changes, sizes or moves something in it: the height, min-height
     // or max-height of a box it is the containing block of (a child, or one inside its inline boxes and anonymous blocks), a
     // column item's flex basis, a grid's row or the gap between rows. A column's height makes those of its items definite too.
     internal static bool HoldsPercentHeight(LayoutBox box)
@@ -717,6 +749,8 @@ internal static class BlockLayout
             return true;
         foreach (LayoutBox child in box.Children)
         {
+            if (child is { IsAnonymous: false, IsOutOfFlow: false, Element: not null } && child.Style.HasPercentShift())
+                return true;
             if (
                 child.Kind is BoxKind.Block or BoxKind.Atomic
                 && !child.IsAnonymous
@@ -807,7 +841,7 @@ internal static class BlockLayout
                 if (line.Block is { } block)
                 {
                     if (FirstBaseline(block, context) is { } inside)
-                        return block.Y + inside;
+                        return box.FlowY(block) + inside;
                 }
                 else if (line.Height > 0)
                     return line.Baseline;
@@ -815,7 +849,7 @@ internal static class BlockLayout
         }
         foreach (LayoutBox child in box.Children)
             if (child.IsBlockLevel && !ReferenceEquals(child, box.Legend) && FirstBaseline(child, context) is { } baseline)
-                return child.Y + baseline;
+                return box.FlowY(child) + baseline;
         return null;
     }
 
@@ -835,7 +869,7 @@ internal static class BlockLayout
             for (int i = box.Lines.Count - 1; i >= 0; i--)
                 if (box.Lines[i].Block is { } block)
                 {
-                    if (LastBaselineOf(block, context) is { } inside)
+                    if (LastBaselineOf(block, box, context) is { } inside)
                         return inside;
                 }
                 else if (box.Lines[i].Height > 0 || box.Lines[i].Fragments.Count > 0)
@@ -845,17 +879,17 @@ internal static class BlockLayout
         for (int i = box.Children.Count - 1; i >= 0; i--)
         {
             LayoutBox child = box.Children[i];
-            if (child.IsBlockLevel && LastBaselineOf(child, context) is { } baseline)
+            if (child.IsBlockLevel && LastBaselineOf(child, box, context) is { } baseline)
                 return baseline;
         }
         return null;
     }
 
     // What a block in the box gives it.
-    private static float? LastBaselineOf(LayoutBox block, LayoutContext context) =>
+    private static float? LastBaselineOf(LayoutBox block, LayoutBox holder, LayoutContext context) =>
         block.Part == TablePart.Table ? null
-        : block.IsScrollContainer && !block.HasItems ? block.Y + block.Height + block.Margin.Bottom
-        : LastBaseline(block, context) is { } baseline ? block.Y + baseline
+        : block.IsScrollContainer && !block.HasItems ? holder.FlowY(block) + block.Height + block.Margin.Bottom
+        : LastBaseline(block, context) is { } baseline ? holder.FlowY(block) + baseline
         : null;
 
     // The content width a box has at its max-content contribution.
@@ -871,7 +905,7 @@ internal static class BlockLayout
     // A box's min-content and max-content contributions: its margin box at those content sizes (CSS Sizing 3 §5).
     internal static (float Min, float Max) Intrinsic(LayoutBox box, LayoutContext context)
     {
-        if (box.IntrinsicPass == context.Pass)
+        if (box.IntrinsicPass >= context.Since)
             return box.Intrinsic;
         context.Step(StepsPerLayout);
         ComputedStyle style = box.Style;

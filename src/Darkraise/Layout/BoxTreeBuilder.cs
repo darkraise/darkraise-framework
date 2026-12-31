@@ -13,7 +13,9 @@ internal sealed class BoxTreeBuilder(
     StyleEngine styles,
     IReadOnlyList<HtmlElement>? topLayer = null,
     bool scripting = false,
-    LayoutBudget? budget = null
+    LayoutBudget? budget = null,
+    LayoutReuse? reuse = null,
+    bool readsListItems = false
 )
 {
     // A box built counts as this many steps of the meter.
@@ -32,11 +34,28 @@ internal sealed class BoxTreeBuilder(
     private GeneratedContent? _generated;
 
     private GeneratedContent Generated =>
-        _generated ??= new GeneratedContent(styles, _budget, name => Report(LayoutIssueKind.ListStyle, name));
+        _generated ??= new GeneratedContent(styles, _budget, name => Report(LayoutIssueKind.ListStyle, name))
+        {
+            ReadsListItems = readsListItems,
+        };
 
     // The slots the spanning cells of the document's tables cover so far.
     private long _spanArea;
     private ItemScope _around;
+
+    // The boxes the last layout had for the elements in the one being built; null where there are none to take over.
+    private Dictionary<HtmlElement, LayoutBox>? _last;
+
+    // The outermost list whose numbers were asked for.
+    private int _countedIn = int.MaxValue;
+    private int _reports;
+
+    // Boxes were taken over, or may be by the next layout, that are not what a new tree has: the content did not fit, or a counter
+    // that the lists built before it were not known to matter to was read.
+    internal bool IsMisled { get; private set; }
+
+    // Whether the document writes the numbers of list items by a counter, which every list then counts on.
+    internal bool ReadsListItems => _generated?.ReadsListItems ?? readsListItems;
 
     internal IReadOnlyList<LayoutIssue> Issues => _issues;
 
@@ -53,15 +72,18 @@ internal sealed class BoxTreeBuilder(
             return null;
         var box = new LayoutBox(BoxKind.Block, style, root);
         Generated.Count(root, style);
+        _last = reuse?.OfRoot(_budget);
         AddChildren(root, style, box, Propagate([], style, box.Kind), depth: 1);
         Fix(box);
         if (_top.Count > 0)
             OrderTopLayer();
+        IsMisled |= _budget.IsContentCut || ReadsListItems && !readsListItems;
         return box;
     }
 
     private void Report(LayoutIssueKind kind, string subject)
     {
+        _reports++;
         if (_reported.TryGetValue((kind, subject), out LayoutIssue? issue))
             issue.Count++;
         else if (_issues.Count < LayoutLimits.MaxIssues)
@@ -225,9 +247,10 @@ internal sealed class BoxTreeBuilder(
             _ => "block",
         };
         ItemScope around = _around;
-        _around = default;
+        Dictionary<HtmlElement, LayoutBox>? last = _last;
+        (_around, _last) = (default, null);
         AddBox(element, style, display, holder, [], depth);
-        _around = around;
+        (_around, _last) = (around, last);
         if (holder.Children is not [var box])
             return;
         (box.IsOutOfFlow, box.IsFloat) = (true, false);
@@ -270,6 +293,11 @@ internal sealed class BoxTreeBuilder(
             AddColumn(element, style, PartOf(display), into, decorations, depth);
             return;
         }
+        LayoutBox? last = _last?.GetValueOrDefault(element);
+        if (last is not null && TakeOver(last, element, style, into, decorations, depth))
+            return;
+        var mark = new Mark(_budget.ContentTaken, _spanArea, _reports, Generated.Activity, _top.Count, _countedIn);
+        _countedIn = int.MaxValue;
         ReportBackgrounds(style);
         ReplacedKind replaced = ReplacedLayout.KindOf(element, scripting);
         // One the page draws itself is an ordinary box.
@@ -298,19 +326,24 @@ internal sealed class BoxTreeBuilder(
         if (display == "list-item")
             AddMarker(element, style, box);
         if (replaced != ReplacedKind.None)
+        {
+            Note(box, in mark, decorations, depth);
             return;
+        }
         if (label is not null)
         {
             // An empty label still has its line.
             if (_budget.TakeText(label.Length > 0 ? label : "\u200B") is { Length: > 0 } shown)
                 box.Children.Add(new LayoutBox(BoxKind.Text, style, null) { Text = shown });
             box.ChildrenInline = box.Children.Count > 0;
+            Note(box, in mark, decorations, depth);
             return;
         }
         ItemScope around = _around;
-        _around = around.Inside(box);
+        Dictionary<HtmlElement, LayoutBox>? beside = _last;
+        (_around, _last) = (around.Inside(box), last is null ? null : LayoutReuse.InsideOf(last, _budget));
         AddChildren(element, style, box, Propagate(decorations, style, kind), depth);
-        _around = around;
+        (_around, _last) = (around, beside);
         into.HoldsFloats |= box.HoldsFloats;
         if (
             name == "fieldset"
@@ -325,6 +358,73 @@ internal sealed class BoxTreeBuilder(
             Fix(box);
         if (name == "details" && !element.HasAttribute("open"))
             HideContent(element, box);
+        Note(box, in mark, decorations, depth);
+    }
+
+    // Where the building of a box began: what it took, reported and counted since then tells what it depends on.
+    private readonly record struct Mark(long Content, long SpanArea, int Reports, int Activity, int Top, int CountedIn);
+
+    // Lets the next layout take a finished box over, unless more than its element goes into it. The body gives its overflow away
+    // by the style of the root, and the parts of a table are the table's.
+    private void Note(LayoutBox box, in Mark mark, IReadOnlyList<ComputedStyle> decorations, int depth)
+    {
+        // A list's own numbers are its boxes' alone.
+        int own = box.Element is { LocalName: "ol" or "ul" or "menu" or "dir" } ? 1 : 0;
+        bool isAlone =
+            _countedIn >= _counters.Count - own
+            && (_reports, Generated.Activity, _top.Count) == (mark.Reports, mark.Activity, mark.Top)
+            && !_budget.IsContentCut;
+        _countedIn = Math.Min(_countedIn, mark.CountedIn);
+        if (
+            isAlone
+            && box.Kind is BoxKind.Block or BoxKind.Atomic
+            && box.Part is TablePart.None or TablePart.Table
+            && box.Element is not { LocalName: "body" }
+        )
+            box.Built = new BuiltBox(
+                depth,
+                _around.InFlow,
+                _around.Positioned,
+                decorations,
+                _budget.ContentTaken - mark.Content,
+                _spanArea - mark.SpanArea
+            );
+    }
+
+    // Puts the box an element had in the last layout into this one, with all that is in it, where it would be built the same.
+    private bool TakeOver(
+        LayoutBox box,
+        HtmlElement element,
+        ComputedStyle style,
+        LayoutBox into,
+        IReadOnlyList<ComputedStyle> decorations,
+        int depth
+    )
+    {
+        if (
+            box.Built is not { } built
+            || box.HoldsGivenHeight
+            || reuse!.IsTouched(element)
+            || !ReferenceEquals(box.Style, style)
+            || depth > built.Depth
+            || (built.IsInFlowItem, built.IsPositionedItem) != (_around.InFlow, _around.Positioned)
+            || box.IsInItem != _around.OfItem(box, into)
+            || box.IsFloat != IsFloat(style, into)
+            || !built.HasDecorations(decorations)
+        )
+            return false;
+        _budget.Step(built.Decorations.Count);
+        _spanArea += built.SpanArea;
+        IsMisled |= !_budget.TakeContent(built.ContentBytes) || _spanArea > LayoutLimits.MaxTableSpanArea;
+        built.IsTaken = true;
+        // What the box it was in gave it.
+        (box.Justify, box.ItemArea) = (null, null);
+        box.SetStaticPosition(default, StaticEdge.Start, StaticEdge.Start);
+        if (!into.Style.IsFlexContainer() && !into.Style.IsGridContainer())
+            box.Item = null;
+        into.Children.Add(box);
+        into.HoldsFloats |= box.IsFloat || box.HoldsFloats;
+        return true;
     }
 
     // A column or a column group counts in a table, a column in a column group too, and nothing else does in a group (CSS 2.1
@@ -613,6 +713,7 @@ internal sealed class BoxTreeBuilder(
     // A list item's marker (CSS Lists 3 §3): inside, the first of its inline content; outside, beside its first line.
     private void AddMarker(HtmlElement element, ComputedStyle style, LayoutBox item)
     {
+        _countedIn = Math.Min(_countedIn, _counters.Count - 1);
         int ordinal = _counters[^1].Next(element, GeneratedContent.ListItemOf(style));
         ComputedStyle markerStyle = styles.GetComputedStyle(element, "::marker");
         if (

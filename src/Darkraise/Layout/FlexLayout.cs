@@ -66,6 +66,9 @@ internal static class FlexLayout
         return (min, max);
     }
 
+    // What the width of a multi-line column follows from besides its items.
+    internal readonly record struct ColumnsAsked(float Widest, float? Height, float Least, float Most);
+
     // A multi-line column's max-content width is that of all its lines, which its height breaks (as in Chrome); without a
     // definite height or max-height there is one.
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -78,9 +81,15 @@ internal static class FlexLayout
         float most = Adjust(style.LengthOrNull(BoxStyles.MaxHeight, box.HeightBasis), borderBox, bp) ?? float.PositiveInfinity;
         if (box.StyledHeight is null && float.IsPositiveInfinity(most))
             return widest;
+        var asked = new ColumnsAsked(widest, box.StyledHeight, least, most);
+        if (box.Columns is { } known && known.Pass >= context.Since && known.Asked == asked)
+            return known.Width;
+        // Measuring the items leaves them other than they were placed.
+        context.IsUnsettled |= box.IsSettled;
         context.MeasuresColumns = true;
         float width = new Container(box, widest, box.StyledHeight, least, most, false, context).LinesCross();
         context.MeasuresColumns = false;
+        box.Columns = (context.Pass, asked, width);
         return width;
     }
 
@@ -836,10 +845,10 @@ internal static class FlexLayout
                     item.Line!.Cross - (item.CrossStart ?? 0) - (item.CrossEnd ?? 0) - item.CrossBp
                 );
                 bool same =
-                    !child.IsStale
-                    && child.Height == crossContent + item.CrossBp
+                    child.Height == crossContent + item.CrossBp
                     && !child.HoldsFollowingWidth
-                    && !BlockLayout.HoldsPercentHeight(child);
+                    && !BlockLayout.HoldsPercentHeight(child)
+                    && ItemLayout.IsAsMeasured(child, context);
                 var sizes = new ItemLayout.Sizes(width, definiteHeight, item.Target, crossContent);
                 if (!same && ItemLayout.Run(child, sizes, context, measure: false, canSkip: true))
                     item.Cross = child.Height;
@@ -855,12 +864,12 @@ internal static class FlexLayout
             bool definite = HasDefiniteMain(item);
             bool laidOut =
                 item.LaidOut
-                && !child.IsStale
                 && child.Width == contentWidth + item.CrossBp
                 && child.Height == item.Target + item.MainBp
                 // The rows of a table share what makes it higher than they are.
                 && (child.Part != TablePart.Table || child.ContentExtent == item.Target)
-                && !(definite && (child.HoldsFollowingWidth || BlockLayout.HoldsPercentHeight(child)));
+                && !(definite && (child.HoldsFollowingWidth || BlockLayout.HoldsPercentHeight(child)))
+                && ItemLayout.IsAsMeasured(child, context);
             if (!laidOut)
                 ItemLayout.Run(
                     child,

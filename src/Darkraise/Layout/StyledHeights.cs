@@ -11,11 +11,15 @@ namespace Darkraise.Layout;
 internal static class StyledHeights
 {
     // Marks the boxes that hold a width following a height, and gives them the heights the sheet makes.
-    internal static void Assign(LayoutBox root, float? containerHeight, LayoutContext context)
+    // False where a box taken over would have others than it was laid out with.
+    internal static bool Assign(LayoutBox root, float? containerHeight, LayoutContext context)
     {
         List<(LayoutBox Box, int Holder)> boxes = [(root, 0)];
         for (int i = 0; i < boxes.Count; i++)
         {
+            // What is in a box taken over has the sheet's heights still.
+            if (boxes[i].Box.Built is { IsTaken: true })
+                continue;
             List<LayoutBox> children = boxes[i].Box.Children;
             context.Step(children.Count);
             foreach (LayoutBox child in children)
@@ -31,9 +35,17 @@ internal static class StyledHeights
         root.HoldsFollowingWidth |= FollowsHeight(root, null);
         if (root.HoldsFollowingWidth)
             Set(root, containerHeight, null);
+        bool stand = true;
         for (int i = 1; i < boxes.Count; i++)
-            if (boxes[i].Box.HoldsFollowingWidth)
-                Set(boxes[i].Box, boxes[boxes[i].Holder].Box);
+        {
+            LayoutBox box = boxes[i].Box;
+            bool isTaken = box.Built is { IsTaken: true };
+            if (box.Built is { } built)
+                built.IsTaken = false;
+            if (box.HoldsFollowingWidth && Set(box, boxes[boxes[i].Holder].Box))
+                stand &= !isTaken;
+        }
+        return stand;
     }
 
     // The height a box is about to be measured or laid out at: what its container gives it, or its own in a container `basis`
@@ -59,6 +71,7 @@ internal static class StyledHeights
         var open = new Stack<LayoutBox>([root]);
         while (open.TryPop(out LayoutBox? box))
         {
+            box.WasGivenHeight = true;
             context.Step(box.Children.Count);
             foreach (LayoutBox child in box.Children)
                 if (child.HoldsFollowingWidth && !child.IsOutOfFlow && Set(child, box))

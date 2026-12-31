@@ -13,22 +13,47 @@ internal static class Positioning
     internal static void Run(LayoutBox root, LayoutContext context)
     {
         var viewport = new LayoutRect(0, 0, context.ViewportWidth, context.ViewportHeight);
-        Walk(root, 0, 0, new Frame(viewport, null, viewport, null), context);
+        Walk(root, 0, 0, new Frame(viewport, null, viewport, null, -1, -1), 0, context);
     }
 
     // Places a box of the top layer: in the viewport, whatever its element is inside.
     internal static void RunTop(LayoutBox box, LayoutContext context)
     {
         var viewport = new LayoutRect(0, 0, context.ViewportWidth, context.ViewportHeight);
-        var frame = new Frame(viewport, null, viewport, null);
+        var frame = new Frame(viewport, null, viewport, null, -1, -1);
         Place(box, 0, 0, frame, context);
-        Walk(box, 0, 0, frame, context);
+        Walk(box, 0, 0, frame, 0, context);
     }
 
     // The containing blocks of the out-of-flow boxes inside a box, from the viewport's top left, and their boxes (null
     // for the initial containing block and the viewport): the padding box of the nearest box that is positioned or holds
-    // fixed boxes for absolute boxes, and of the nearest that holds them for fixed boxes.
-    private readonly record struct Frame(LayoutRect Absolute, LayoutBox? AbsoluteBox, LayoutRect Fixed, LayoutBox? FixedBox);
+    // fixed boxes for absolute boxes, and of the nearest that holds them for fixed boxes. The levels are how deep those boxes
+    // are, an inline one as deep as the box whose lines hold it.
+    private readonly record struct Frame(
+        LayoutRect Absolute,
+        LayoutBox? AbsoluteBox,
+        LayoutRect Fixed,
+        LayoutBox? FixedBox,
+        int AbsoluteLevel,
+        int FixedLevel
+    )
+    {
+        internal int LevelOf(LayoutBox child) => child.Style.PositionScheme() == "fixed" ? FixedLevel : AbsoluteLevel;
+    }
+
+    // What the boxes in one depend on: how deep the outermost box is that one of them is placed in, and whether one was given
+    // another height than the sheet's.
+    private struct Reach()
+    {
+        internal int Level = int.MaxValue;
+        internal bool HoldsGivenHeight;
+
+        internal void Add(in Reach inner)
+        {
+            Level = Math.Min(Level, inner.Level);
+            HoldsGivenHeight |= inner.HoldsGivenHeight;
+        }
+    }
 
     // Whether an out-of-flow box right inside this one is placed in it.
     internal static bool Contains(LayoutBox box, LayoutBox child) =>
@@ -37,30 +62,70 @@ internal static class Positioning
     private static bool IsPositioned(LayoutBox box) => box.Position is "relative" or "absolute" or "fixed" or "sticky";
 
     // Origin: where the coordinates of the box's X and Y start.
-    private static void Walk(LayoutBox box, float originX, float originY, Frame frame, LayoutContext context)
+    private static Reach Walk(LayoutBox box, float originX, float originY, Frame frame, int level, LayoutContext context)
     {
+        var reach = new Reach();
+        if (box.IsSettled)
+        {
+            context.IsUnsettled |= box.SettledSize != (box.Width, box.Height, box.DefiniteHeight);
+            return reach;
+        }
         float x = originX + box.X;
         float y = originY + box.Y;
         bool transformed = box.HoldsFixed;
         if (transformed || IsPositioned(box))
         {
             var padding = new LayoutRect(x + box.Border.Left, y + box.Border.Top, box.ClientWidth, box.ClientHeight);
-            frame = transformed ? new Frame(padding, box, padding, box) : frame with { Absolute = padding, AbsoluteBox = box };
+            frame = transformed
+                ? new Frame(padding, box, padding, box, level, level)
+                : frame with
+                {
+                    Absolute = padding,
+                    AbsoluteBox = box,
+                    AbsoluteLevel = level,
+                };
         }
         if (box.ChildrenInline)
         {
             var moved = new Dictionary<LayoutBox, (float Dx, float Dy)>(ReferenceEqualityComparer.Instance);
-            WalkInline(box, box.Children, x, y, frame, moved, context);
+            WalkInline(box, box.Children, x, y, frame, moved, level, ref reach, context);
             ShiftLineFragments(box, moved);
-            return;
         }
+        else
+            WalkChildren(box, x, y, frame, level, ref reach, context);
+        reach.HoldsGivenHeight |= box.WasGivenHeight;
+        box.HoldsGivenHeight = reach.HoldsGivenHeight;
+        box.IsSettled =
+            context.Keeps
+            && reach.Level >= level
+            && !reach.HoldsGivenHeight
+            && box.LaidOutPass >= 0
+            && box.Kind != BoxKind.Inline
+            && box.Part is TablePart.None or TablePart.Table;
+        box.SettledSize = (box.Width, box.Height, box.DefiniteHeight);
+        return reach;
+    }
+
+    private static void WalkChildren(
+        LayoutBox box,
+        float x,
+        float y,
+        Frame frame,
+        int level,
+        ref Reach reach,
+        LayoutContext context
+    )
+    {
         foreach (LayoutBox child in box.Children)
         {
             if (child.IsOutOfFlow)
+            {
                 Place(child, x, y, frame, context);
+                reach.Level = Math.Min(reach.Level, frame.LevelOf(child));
+            }
             else if (child.Position == "relative")
                 Shift(child, Offset(child, box), null, context);
-            Walk(child, x, y, frame, context);
+            reach.Add(Walk(child, x, y, frame, level + 1, context));
         }
     }
 
@@ -72,6 +137,8 @@ internal static class Positioning
         float y,
         Frame frame,
         Dictionary<LayoutBox, (float Dx, float Dy)> moved,
+        int level,
+        ref Reach reach,
         LayoutContext context
     )
     {
@@ -80,7 +147,8 @@ internal static class Positioning
             if (box.IsOutOfFlow)
             {
                 Place(box, x, y, frame, context);
-                Walk(box, x, y, frame, context);
+                reach.Level = Math.Min(reach.Level, frame.LevelOf(box));
+                reach.Add(Walk(box, x, y, frame, level + 1, context));
                 continue;
             }
             if (box.Kind is BoxKind.Text or BoxKind.LineBreak)
@@ -93,16 +161,17 @@ internal static class Positioning
                 bool holdsFixed = box.HoldsFixed;
                 if ((holdsFixed || IsPositioned(box)) && InlinePaddingBox(box, x, y) is { } padding)
                     inner = holdsFixed
-                        ? new Frame(padding, box, padding, box)
+                        ? new Frame(padding, box, padding, box, level, level)
                         : frame with
                         {
                             Absolute = padding,
                             AbsoluteBox = box,
+                            AbsoluteLevel = level,
                         };
-                WalkInline(container, box.Children, x, y, inner, moved, context);
+                WalkInline(container, box.Children, x, y, inner, moved, level, ref reach, context);
             }
             else
-                Walk(box, x, y, frame, context);
+                reach.Add(Walk(box, x, y, frame, level + 1, context));
         }
     }
 
@@ -133,6 +202,7 @@ internal static class Positioning
     {
         context.Step(1 + (box.Fragments?.Count ?? 0));
         (float dx, float dy) = offset;
+        box.ShiftY = (moved is null || !moved.ContainsKey(box) ? 0 : box.ShiftY) + dy;
         if (dx == 0 && dy == 0)
             return;
         if (moved is not null)

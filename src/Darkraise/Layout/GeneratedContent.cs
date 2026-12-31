@@ -15,6 +15,12 @@ internal sealed class GeneratedContent(StyleEngine styles, LayoutBudget budget, 
     private const string ListItem = "list-item";
     private const int BytesPerCounter = 128;
 
+    // How often a counter or the depth of the quotes was asked for or changed. The counter of list items counts only once
+    // something reads it: the markers have numbers of their own (ListCounter).
+    internal int Activity { get; private set; }
+
+    internal bool ReadsListItems { get; set; }
+
     private sealed class Counter(string name, int value, int index, Counter? outer)
     {
         internal string Name { get; } = name;
@@ -143,6 +149,8 @@ internal sealed class GeneratedContent(StyleEngine styles, LayoutBudget budget, 
     private void Reset(string name, int value)
     {
         budget.Step(1);
+        if (ReadsListItems || name != ListItem)
+            Activity++;
         if (_innermost.TryGetValue(name, out Counter? outer) && outer.Index >= _siblings)
         {
             outer.Value = value;
@@ -158,6 +166,8 @@ internal sealed class GeneratedContent(StyleEngine styles, LayoutBudget budget, 
     // A counter that is not in scope, or not in the container, is made at 0 first.
     private void Change(string name, Func<int, int> change)
     {
+        if (ReadsListItems || name != ListItem)
+            Activity++;
         if (!_innermost.TryGetValue(name, out Counter? known) || known.Index < _contained)
             Reset(name, 0);
         else
@@ -208,6 +218,8 @@ internal sealed class GeneratedContent(StyleEngine styles, LayoutBudget budget, 
         void AppendCounters(CssFunctionValue function)
         {
             string name = ((CssCustomIdent)function.Arguments[0]).Name;
+            Activity++;
+            ReadsListItems |= name == ListItem;
             bool isNested = function.Name == "counters";
             CssValue? format = function.Arguments.Count > (isNested ? 2 : 1) ? function.Arguments[^1] : null;
             _innermost.TryGetValue(name, out Counter? innermost);
@@ -261,6 +273,7 @@ internal sealed class GeneratedContent(StyleEngine styles, LayoutBudget budget, 
     // A quote's depth is that of the quotes open before it in the document, shown or not.
     private string Quote(string keyword, HtmlElement element, ComputedStyle style)
     {
+        Activity++;
         bool opens = keyword is "open-quote" or "no-open-quote";
         if (!opens && _quoteDepth == 0)
             return "";

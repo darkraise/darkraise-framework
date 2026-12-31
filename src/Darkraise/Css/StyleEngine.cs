@@ -550,7 +550,11 @@ public sealed partial class StyleEngine : IDisposable
     // A field's checkedness changed outside its attributes (a click or a script).
     internal void CheckedStateChanged(HtmlElement element) => MarkDirty(element);
 
-    internal void PopoverStateChanged(HtmlElement element) => MarkDirty(element);
+    internal void PopoverStateChanged(HtmlElement element)
+    {
+        MarkDirty(element);
+        Touch(element);
+    }
 
     // Whether a selector tells the states of a form control that its value decides.
     internal bool ReadsFieldStates => _rules?.Features.Reads(PointerStates.Field) != false;
@@ -676,9 +680,9 @@ public sealed partial class StyleEngine : IDisposable
         {
             if (_pending == StyleImpact.Layout)
                 return;
-            ComputedStyle after = ComputePseudo(element, pseudo, now, before: null);
-            (now.Pseudo ??= [])[pseudo] = after;
-            Raise(ImpactOf(before, after));
+            if (now.Pseudo?.TryGetValue(pseudo, out ComputedStyle? after) != true)
+                (now.Pseudo ??= [])[pseudo] = after = ComputePseudo(element, pseudo, now, before: null);
+            Raise(ImpactOf(before, after!));
         }
     }
 
@@ -710,6 +714,7 @@ public sealed partial class StyleEngine : IDisposable
             IsShown = old.IsShown,
         };
         bool passesOn = !ReferenceEquals(style, old.Style) && PassesOn(old.Style, style);
+        Touch(element);
         now.IsShown = old.IsShown || passesOn && !Is(style, Display, "none");
         styles[element] = now;
         RestyledCount++;
@@ -864,14 +869,12 @@ public sealed partial class StyleEngine : IDisposable
                 }
                 if (old is null || old.IsShown != isShown || isRoot && !_rootFontSize.Equals(style.FontSize))
                     descent = Descent.All;
-                else if (descent != Descent.All)
+                else
                 {
-                    descent = PassesOn(old.Style, style) ? Descent.Children : Descent.None;
-                    if (
-                        descent == Descent.None
-                        && _motion?.Find(element, CssPseudoElement.None) is null
-                        && IsSame(old.Style, style)
-                    )
+                    bool passesOn = PassesOn(old.Style, style);
+                    if (descent != Descent.All)
+                        descent = passesOn ? Descent.Children : Descent.None;
+                    if (!passesOn && _motion?.Find(element, CssPseudoElement.None) is null && IsSame(old.Style, style))
                         style = old.Style;
                 }
                 if (isRoot)
@@ -880,6 +883,11 @@ public sealed partial class StyleEngine : IDisposable
                 if (!KeepContainer(element, style) || descent == Descent.Children && _containers.ContainsKey(element))
                     descent = Descent.All;
                 var data = new ElementStyle(style) { IsShown = isShown };
+                if (
+                    _touched is not null
+                    && (old is null || !ReferenceEquals(old.Style, style) || MovesPseudos(element, old, data))
+                )
+                    Touch(element);
                 if (old is null)
                     _pending = StyleImpact.Layout;
                 else
@@ -1638,6 +1646,7 @@ public sealed partial class StyleEngine : IDisposable
         }
         Raise(StyleImpact.Layout);
         MarkFieldContainers(parent);
+        Touch(parent as HtmlElement);
         _formsChanged |= NamesForm(child);
         if (parent is HtmlElement element)
             MarkRegrouped(element, child, came: true);
@@ -1667,6 +1676,7 @@ public sealed partial class StyleEngine : IDisposable
             SheetsChanged(parent);
         Raise(StyleImpact.Layout);
         MarkFieldContainers(parent);
+        Touch(parent as HtmlElement);
         _formsChanged |= NamesForm(child);
         if (parent is HtmlElement element)
             MarkRegrouped(element, child, came: false);
@@ -1725,7 +1735,12 @@ public sealed partial class StyleEngine : IDisposable
         if (value == oldValue)
             return;
         _formsChanged |= name.Equals("form", StringComparison.OrdinalIgnoreCase);
-        Raise(ImpactOf(element, name));
+        StyleImpact impact = ImpactOf(element, name);
+        Raise(impact);
+        if (impact == StyleImpact.Layout)
+            Touch(element);
+        // The letters of all that is in the element follow its language (text-transform).
+        _touchesAll |= name.EndsWith("lang", StringComparison.OrdinalIgnoreCase);
         MarkAttribute(element, name, oldValue, value);
     }
 
@@ -1758,6 +1773,7 @@ public sealed partial class StyleEngine : IDisposable
         else
             MarkText(parent);
         Raise(StyleImpact.Layout);
+        Touch(parent);
     }
 
     private static bool TouchesSheets(HtmlNode parent, HtmlNode child) =>

@@ -17,41 +17,17 @@ internal static class ItemLayout
         HeightUse Height = HeightUse.Definite
     );
 
-    // What a layout leaves on the box itself, which the container overwrites when it places the item.
     private sealed class Result
     {
         internal int Pass = -1;
         internal Sizes Sizes;
         internal float? Baseline;
-        private float _width;
-        private float _height;
-        private float _contentExtent;
-        private float _legendSpace;
-        private float _decorationShift;
-        private float? _definiteHeight;
-        private float? _containerBaseline;
-        private BoxEdges _margin;
-        private BoxEdges _border;
-        private BoxEdges _padding;
+        private LayoutResult _result;
 
-        internal bool Is(in Sizes sizes, LayoutContext context) => Pass == context.Pass && Sizes == sizes;
+        internal void Save(LayoutBox box, in Sizes sizes, LayoutContext context) =>
+            (Pass, Sizes, _result) = (context.Pass, sizes, LayoutResult.Of(box));
 
-        internal void Save(LayoutBox box, in Sizes sizes, LayoutContext context)
-        {
-            (Pass, Sizes) = (context.Pass, sizes);
-            (_width, _height, _contentExtent) = (box.Width, box.Height, box.ContentExtent);
-            (_legendSpace, _decorationShift) = (box.LegendSpace, box.DecorationShift);
-            (_definiteHeight, _containerBaseline) = (box.DefiniteHeight, box.ContainerBaseline);
-            (_margin, _border, _padding) = (box.Margin, box.Border, box.Padding);
-        }
-
-        internal void Restore(LayoutBox box)
-        {
-            (box.Width, box.Height, box.ContentExtent) = (_width, _height, _contentExtent);
-            (box.LegendSpace, box.DecorationShift) = (_legendSpace, _decorationShift);
-            (box.DefiniteHeight, box.ContainerBaseline) = (_definiteHeight, _containerBaseline);
-            (box.Margin, box.Border, box.Padding) = (_margin, _border, _padding);
-        }
+        internal void Restore(LayoutBox box) => _result.Restore(box);
     }
 
     /// <summary>An item's remembered layouts.</summary>
@@ -68,13 +44,18 @@ internal static class ItemLayout
 
         internal bool Reuse(LayoutBox box, in Sizes sizes, bool measure, LayoutContext context)
         {
-            bool held = _content.Is(sizes, context);
-            if (!held && !(measure && _measure.Is(sizes, context)))
+            bool held = _content.Sizes == sizes && context.Holds(box, _content.Pass);
+            if (!held && !(measure && _measure.Sizes == sizes && _measure.Pass >= context.Since))
                 return false;
-            (held ? _content : _measure).Restore(box);
+            Result kept = held ? _content : _measure;
+            kept.Restore(box);
+            kept.Pass = context.Pass;
             IsStale = !held;
             return true;
         }
+
+        // Null where the content was laid out for other sizes since the measure.
+        internal Sizes? SizesToMeasureAgain(LayoutContext context) => _content.Pass == context.Pass ? null : _measure.Sizes;
 
         internal void Remember(LayoutBox box, in Sizes sizes, bool measure, LayoutContext context)
         {
@@ -85,6 +66,18 @@ internal static class ItemLayout
             _measure.Save(box, sizes, context);
             _measure.Baseline = BlockLayout.FirstBaseline(box, context);
         }
+    }
+
+    // Whether an item's content is laid out as it was measured last. Where an earlier pass measured it, and this one asked for no
+    // other layout of it yet, it is laid out so now, as it would be had this one measured it.
+    internal static bool IsAsMeasured(LayoutBox box, LayoutContext context)
+    {
+        if (!box.IsStale)
+            return true;
+        if (box.Item!.SizesToMeasureAgain(context) is not { } sizes)
+            return false;
+        Lay(box, sizes, context, measure: true);
+        return true;
     }
 
     // Lays an item out, unless it already is at these sizes or, for a measure, was measured at them before; false when
@@ -101,6 +94,12 @@ internal static class ItemLayout
             context.BudgetSpent = true;
             return false;
         }
+        Lay(box, sizes, context, measure);
+        return true;
+    }
+
+    private static void Lay(LayoutBox box, in Sizes sizes, LayoutContext context, bool measure)
+    {
         BlockLayout.Layout(
             box,
             sizes.ContainerWidth,
@@ -111,7 +110,6 @@ internal static class ItemLayout
             contentHeight: sizes.ContentHeight,
             heightUse: sizes.Height
         );
-        memory.Remember(box, sizes, measure, context);
-        return true;
+        box.Item!.Remember(box, sizes, measure, context);
     }
 }

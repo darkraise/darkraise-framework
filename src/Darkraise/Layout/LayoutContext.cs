@@ -50,7 +50,7 @@ internal readonly record struct TextSpacing(float Letter, float Word)
 }
 
 /// <summary>What one layout pass shares: the measurer, the breaker, the viewport and the fonts resolved so far.</summary>
-internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker, float viewportWidth, float viewportHeight)
+internal sealed class LayoutContext
 {
     // The generic families whose names, in quotes, ask for a font called so, which no computer has. Chrome takes system-ui
     // either way, and FangSong is a font of Windows.
@@ -76,13 +76,19 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
     private readonly Dictionary<(FontHandle, string), float> _advances = [];
     private readonly Dictionary<ComputedStyle, FontHandle> _smallFonts = new(ReferenceEqualityComparer.Instance);
 
-    internal ITextMeasurer Measurer { get; } = measurer;
+    internal LayoutContext(ITextMeasurer measurer, ILineBreaker breaker, float viewportWidth, float viewportHeight)
+    {
+        (Measurer, Breaker, ViewportWidth, ViewportHeight) = (measurer, breaker, viewportWidth, viewportHeight);
+        Pass = Since = Interlocked.Increment(ref s_passes);
+    }
 
-    internal ILineBreaker Breaker { get; } = breaker;
+    internal ITextMeasurer Measurer { get; }
 
-    internal float ViewportWidth { get; } = viewportWidth;
+    internal ILineBreaker Breaker { get; }
 
-    internal float ViewportHeight { get; } = viewportHeight;
+    internal float ViewportWidth { get; }
+
+    internal float ViewportHeight { get; }
 
     // The natural size of an image element's source, oriented; null while none is known.
     internal Func<HtmlElement, ImageSize?>? ImageSizes { get; init; }
@@ -117,7 +123,45 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
     internal FloatSpace? Floats { get; set; }
 
     // Tells this pass's memoized intrinsic sizes and inline contents from an earlier pass's.
-    internal int Pass { get; } = Interlocked.Increment(ref s_passes);
+    internal int Pass { get; }
+
+    // The pass that made the oldest boxes of the tree: what was remembered on a box since then stands, as a box is taken over
+    // from an earlier pass only while nothing in it changed.
+    internal int Since { get; private init; }
+
+    // A box that was placed for good has another size now: the pass over the boxes of an earlier one is of no use.
+    internal bool IsUnsettled { get; set; }
+
+    // Whether the boxes remember their layouts for the next pass.
+    internal bool Keeps { get; init; }
+
+    // The sizes images had as they were laid out, by which the next pass tells which of them moves something.
+    internal Dictionary<HtmlElement, ImageSize?> AskedImages { get; private init; } = new(ReferenceEqualityComparer.Instance);
+
+    // A pass over boxes of an earlier one.
+    internal static LayoutContext After(LayoutContext last, LayoutBudget budget) =>
+        new(last.Measurer, last.Breaker, last.ViewportWidth, last.ViewportHeight)
+        {
+            Since = last.Since,
+            Keeps = true,
+            AskedImages = last.AskedImages,
+            Budget = budget,
+            ImageSizes = last.ImageSizes,
+            MaxBoxLayouts = last.MaxBoxLayouts,
+            Fields = last.Fields,
+            BackgroundSizes = last.BackgroundSizes,
+        };
+
+    // Whether the content of a box is laid out as a pass left it: in an earlier one only where it was placed for good as well.
+    internal bool Holds(LayoutBox box, int pass) => pass == Pass || pass >= Since && box.IsSettled;
+
+    internal ImageSize? ImageSizeOf(HtmlElement element)
+    {
+        ImageSize? size = ImageSizes?.Invoke(element);
+        if (Keeps)
+            AskedImages[element] = size;
+        return size;
+    }
 
     // The font a style asks for, before a measurer resolves it.
     internal static FontQuery QueryOf(ComputedStyle style) =>

@@ -46,6 +46,11 @@ internal sealed class LayoutBudget
         return true;
     }
 
+    // How much was kept so far.
+    internal long ContentTaken => LayoutLimits.MaxContentBytes / _part - _content;
+
+    internal long LinesTaken => LayoutLimits.MaxLineBytes / _part - _lines;
+
     // The characters of text that still fit.
     internal int TextRoom => (int)Math.Min(int.MaxValue - 1, _content / LayoutLimits.BytesPerCharacter);
 

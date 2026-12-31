@@ -430,7 +430,7 @@ internal static class TableLayout
     {
         TableGrid grid = table.Table!;
         context.Step(grid.ColumnCount / 8);
-        if (grid.ColumnsPass == context.Pass)
+        if (grid.ColumnsPass >= context.Since)
             return grid.Columns;
         var columns = new TableColumn[grid.ColumnCount];
         for (int i = 0; i < columns.Length; i++)

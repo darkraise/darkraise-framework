@@ -316,11 +316,11 @@ public sealed partial class WebPage
             if (now.Layout == _laidOutStyles.Layout && layout.Restyle(movesOverflow, new LayoutBudget(_meter)))
                 return movesOverflow ? StyleImpact.Overflow : StyleImpact.Paint;
         }
-        _layout = RunLayout(page, new LayoutBudget(_meter));
+        _layout = RunLayout(page, new LayoutBudget(_meter), _layout, keeps: true);
         return StyleImpact.Layout;
     }
 
-    private DocumentLayout RunLayout(Load page, LayoutBudget budget)
+    private DocumentLayout RunLayout(Load page, LayoutBudget budget, DocumentLayout? last = null, bool keeps = false)
     {
         CssMedia media = Media;
         return DocumentLayout.Run(
@@ -336,7 +336,9 @@ public sealed partial class WebPage
             [.. TopLayer],
             page.Images.BackgroundSize,
             budget,
-            RunsScriptsOf(page)
+            RunsScriptsOf(page),
+            last,
+            keeps
         );
     }
 

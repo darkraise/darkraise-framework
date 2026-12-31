@@ -51,6 +51,9 @@ internal static class LayoutLimits
     // Box layouts one pass may make before flex and grid layout stop measuring (D6: linear work in the box count).
     internal const int MaxBoxLayouts = 500_000;
 
+    // Images whose sizes a layout remembers for the next one, which else takes nothing over.
+    internal const int MaxAskedImages = 10_000;
+
     // Layouts one update may make for the rules that ask for the size of a container: one for each level of containers
     // whose answers change.
     internal const int MaxContainerPasses = 32;

@@ -179,6 +179,10 @@ internal static class BoxStyles
     internal static bool HasPercentHeight(this ComputedStyle style) =>
         style.HasPercent(Height) || style.HasPercent(MinHeight) || style.HasPercent(MaxHeight);
 
+    // Whether a relative position moves the box by a percentage of its container's height.
+    internal static bool HasPercentShift(this ComputedStyle style) =>
+        style.PositionScheme() == "relative" && (style.HasPercent(Insets[0]) || style.HasPercent(Insets[2]));
+
     // Whether a percentage of a grid's height sizes one of its rows.
     internal static bool HasPercentRow(this ComputedStyle style) =>
         HoldsPercent(style.Get(GridTemplateRows)) || HoldsPercent(style.Get(GridAutoRows));

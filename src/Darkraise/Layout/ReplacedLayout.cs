@@ -182,7 +182,7 @@ internal static class ReplacedLayout
             case ReplacedKind.Image:
                 // No natural size known (no source, or none read yet): an empty box, as Chrome shows an image without
                 // a source.
-                if (context.ImageSizes?.Invoke(element) is not { } size)
+                if (context.ImageSizeOf(element) is not { } size)
                     return (0, 0, null);
                 return (size.Width, size.Height, size.Width > 0 && size.Height > 0 ? size.Width / size.Height : null);
             case ReplacedKind.Svg:

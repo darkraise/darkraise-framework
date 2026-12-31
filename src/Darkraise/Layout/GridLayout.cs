@@ -1673,13 +1673,13 @@ internal static class GridLayout
             float? stretched = StretchedHeight(item, areaWidth, areaHeight);
             bool same =
                 item.LaidOut
-                && !child.IsStale
                 && item.LaidOutWidth == contentWidth
                 && (
                     child.LessLegend(stretched) is not { } content
                     || child.Height == content + child.Border.Vertical + child.Padding.Vertical
                 )
-                && !DependsOnHeight(child);
+                && !DependsOnHeight(child)
+                && ItemLayout.IsAsMeasured(child, context);
             var sizes = new ItemLayout.Sizes(areaWidth, areaHeight, contentWidth, stretched);
             if ((same || !ItemLayout.Run(child, sizes, context, measure: false, canSkip: true)) && stretched is not null)
                 child.DefiniteHeight = child.LessLegend(stretched);

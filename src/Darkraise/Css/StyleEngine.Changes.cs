@@ -300,6 +300,58 @@ public sealed partial class StyleEngine
         return around;
     }
 
+    // The elements that got another style object, content or attribute that layout reads since a layout took them, and those
+    // around each; null until a layout asks for them.
+    private HashSet<HtmlElement>? _touched;
+    private bool _touchesAll;
+
+    // The elements touched so far; those touched from now on are the next layout's. Null for the first layout that asks, and
+    // where any element may be another.
+    internal HashSet<HtmlElement>? TakeTouched()
+    {
+        HashSet<HtmlElement>? touched = _touchesAll ? null : _touched;
+        _touchesAll = false;
+        _touched = new HashSet<HtmlElement>(ReferenceEqualityComparer.Instance);
+        return touched;
+    }
+
+    // An element's box, or one in it, is not what it was. What is around an element that is known already is known as well: one
+    // that was put elsewhere since touched its new parent.
+    internal void Touch(HtmlElement? element)
+    {
+        if (_touched is null)
+            return;
+        for (; element is not null && _touched.Add(element); element = element.ParentElement)
+            Context.Meter?.Step(1);
+    }
+
+    // Whether the boxes of an element's pseudo-elements may be others while its own style stands; the styles they still have
+    // are kept.
+    private bool MovesPseudos(HtmlElement element, ElementStyle old, ElementStyle now)
+    {
+        if (_motion is not null)
+            return true;
+        if (
+            old.HasBefore == false && Appears(CssPseudoElement.Before, ref now.HasBefore)
+            || old.HasAfter == false && Appears(CssPseudoElement.After, ref now.HasAfter)
+        )
+            return true;
+        if (old.Pseudo is null)
+            return false;
+        bool moves = false;
+        foreach ((CssPseudoElement pseudo, ComputedStyle before) in old.Pseudo)
+        {
+            ComputedStyle after = ComputePseudo(element, pseudo, now, before: null);
+            bool isSame = !PassesOn(before, after) && IsSame(before, after);
+            moves |= !isSame;
+            (now.Pseudo ??= [])[pseudo] = isSame ? before : after;
+        }
+        return moves;
+
+        bool Appears(CssPseudoElement pseudo, ref bool? generates) =>
+            _rules!.Keyframes.Count > 0 || BeginsToGenerate(element, pseudo, now.Style, ref generates);
+    }
+
     // Whether what is inside an element can tell its new style from its old one.
     private bool PassesOn(ComputedStyle before, ComputedStyle after)
     {

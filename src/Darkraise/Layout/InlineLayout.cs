@@ -16,7 +16,7 @@ internal static partial class InlineLayout
 
     internal static InlineContent ContentOf(LayoutBox container, LayoutContext context)
     {
-        if (container.Inline is null || container.InlinePass != context.Pass)
+        if (container.Inline is null || container.InlinePass < context.Since)
         {
             container.Inline = InlineContent.Build(container, context);
             container.InlinePass = context.Pass;
