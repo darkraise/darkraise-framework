@@ -31,6 +31,8 @@ over Web, Layout and Scripting, CI over the rest. Fonts of the book tests and `d
   answers of redirects, and `Access-Control-Request-*` headers of a page are dropped.
 - A body that keeps sending a few bytes within each idle limit has no limit on its whole time.
 - `WebPage.GoAsync` to an entry that is not kept any more loses the page shown (`WebHistoryEntry.CanLoad` tells).
+- "Reopen closed tab" and the tabs of the last time keep an address and not who led there, so they load as the user's own. What
+  is left of that is a redirect into the local network, which the owner's answer below decides.
 - `PaintDeepNestingTests` overflowed its 512 KiB stack once under load, which ends the whole test program.
 - Never run so far: Windows (175 `WebView` tests need it), NativeAOT, the message boxes, a strict build of all of core and
   of the control.

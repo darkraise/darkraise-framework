@@ -3,6 +3,7 @@ using Darkraise.Browser.Model;
 using Darkraise.Browser.Views;
 using Darkraise.Tests.Browser;
 using Darkraise.Tests.Web.Networking;
+using Darkraise.Web;
 using Darkraise.Web.Networking;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Theming;
@@ -325,6 +326,48 @@ public sealed class BrowserStoryTests : IDisposable
         browser.Wait();
         allow.PerformClick();
         browser.Until(() => sites.Asked.Any(ask => ask.Host == "camera.example"));
+    }
+
+    [Fact]
+    public void A_duplicate_keeps_who_led_to_the_page()
+    {
+        BrowserHarness browser = Start();
+        browser.Go(A);
+        var led = new NetworkInitiator(WebOrigin.Of("https://other.example/"), WebOrigin.Of("https://other.example/"), false);
+        browser
+            .Session.OpenTab()
+            .Follow(
+                new WebNavigation
+                {
+                    Address = B,
+                    Initiator = led,
+                    Referrer = "https://other.example/x",
+                }
+            );
+        browser.Settle();
+        TabPage first = browser.Active;
+        Assert.Equal("Page B", first.Title);
+
+        first.Duplicate();
+        browser.Settle();
+
+        Assert.NotSame(first, browser.Active);
+        Assert.Equal("Page B", browser.Active.Title);
+        NetworkRequest asked = browser.Network.LastPage!;
+        Assert.Equal((B, led, "https://other.example/x"), (asked.Address, asked.Initiator, asked.Referrer));
+
+        // The user typed this one.
+        browser.Go(A);
+        browser.Active.Duplicate();
+        browser.Settle();
+        Assert.Equal((A, null), (browser.Network.LastPage!.Address, browser.Network.LastPage.Initiator));
+
+        // An address that gave no page is not opened anew in the user's name.
+        browser.Go("https://nowhere.example/");
+        Assert.False(browser.Active.CanDuplicate);
+        int tabs = browser.Session.Tabs.Tabs.Count;
+        browser.Active.Duplicate();
+        Assert.Equal(tabs, browser.Session.Tabs.Tabs.Count);
     }
 
     [Fact]

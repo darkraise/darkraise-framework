@@ -166,6 +166,8 @@ internal sealed class GivenNetwork : IPageNetwork
 
     internal List<string> Asked { get; } = [];
 
+    internal NetworkRequest? LastPage { get; private set; }
+
     internal void Page(string address, string html) =>
         Answers[address] = () =>
             new NetworkResponse(address, 200, new MemoryStream(Encoding.UTF8.GetBytes(html))) { MediaType = "text/html" };
@@ -184,6 +186,8 @@ internal sealed class GivenNetwork : IPageNetwork
     public Task<NetworkResponse> SendAsync(NetworkRequest request, CancellationToken cancellationToken = default)
     {
         Asked.Add(request.Address);
+        if (request.Destination == NetworkDestination.Document)
+            LastPage = request;
         return Task.FromResult(
             Answers.TryGetValue(request.Address, out Func<NetworkResponse>? answer)
                 ? answer()

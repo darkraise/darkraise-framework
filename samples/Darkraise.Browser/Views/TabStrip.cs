@@ -159,9 +159,7 @@ internal sealed class TabStrip : Panel
         var menu = new ContextMenu();
         menu.Items.Add(Menus.Item("New tab", IconKind.Plus, () => _session.OpenTab(), shortcut: "Ctrl+T"));
         menu.Items.Add(Menus.Item("Reload", IconKind.RotateCw, () => page.Reload(), tab.CanReload));
-        menu.Items.Add(
-            Menus.Item("Duplicate", IconKind.Copy, () => _session.OpenTab().Go(tab.AddressToKeep), tab.AddressToKeep.Length > 0)
-        );
+        menu.Items.Add(Menus.Item("Duplicate", IconKind.Copy, page.Duplicate, page.CanDuplicate));
         menu.Items.Add(MenuItem.Separator());
         menu.Items.Add(Menus.Item("Close tab", IconKind.X, () => _session.Tabs.Close(tab), shortcut: "Ctrl+W"));
         menu.Items.Add(

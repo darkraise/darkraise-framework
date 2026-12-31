@@ -117,6 +117,22 @@ internal sealed class TabPage : IDisposable
         Load(new WebNavigation { Address = Tab.Address, ReplacesEntry = View?.Address == Tab.Address });
     }
 
+    /// <summary>Gets whether <see cref="Duplicate"/> opens anything: not for an address that gave no page.</summary>
+    public bool CanDuplicate => Tab.Waiting is not null || Tab.Area == TabArea.Page && View?.HistoryIndex >= 0;
+
+    /// <summary>Opens another tab with the page shown, in the name of the page that led to it.</summary>
+    public void Duplicate()
+    {
+        if (Tab.Waiting is { } address)
+            _session.OpenTab().Go(address);
+        else if (CanDuplicate && View!.CopyNavigation() is { } navigation)
+        {
+            TabPage page = _session.OpenTab();
+            page.Tab.Go(navigation.Address);
+            page.Load(navigation);
+        }
+    }
+
     /// <summary>A page leads there.</summary>
     public void Follow(WebNavigation navigation)
     {

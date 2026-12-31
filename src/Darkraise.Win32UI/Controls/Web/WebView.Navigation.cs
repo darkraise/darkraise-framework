@@ -145,6 +145,13 @@ public sealed partial class WebView
     }
 
     /// <summary>
+    /// Gets what shows the page of this view in another one too: with who led to it, its state, its fields and its scroll position,
+    /// which its address alone would lose. Of a page that a form was sent for, the user is asked whether it may be sent again.
+    /// </summary>
+    /// <returns>What to give the other view's <see cref="Navigate"/>; null without a page, or when it cannot be loaded again.</returns>
+    public WebNavigation? CopyNavigation() => _page is { HistoryIndex: >= 0 } page ? page.NavigationTo(0) : null;
+
+    /// <summary>
     /// Ends the load under way, as a browser's Stop button does: the page shown before stays unless the new document has
     /// arrived, which is then shown with the files it has.
     /// </summary>
