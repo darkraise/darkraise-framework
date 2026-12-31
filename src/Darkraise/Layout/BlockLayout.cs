@@ -909,6 +909,13 @@ internal static class BlockLayout
     internal static void LayoutAtomic(LayoutBox box, float cbWidth, float? cbHeight, LayoutContext context)
     {
         Layout(box, cbWidth, cbHeight, context, shrinkToFit: true);
+        SetBaseline(box, context);
+    }
+
+    // Apart from the layout, which nests as boxes do.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void SetBaseline(LayoutBox box, LayoutContext context)
+    {
         if (box.Replaced == ReplacedKind.MarkerSymbol)
             box.Margin = ListMarkers.InsideSymbolMargins(box);
         // A button with no line of text sits on its content box's bottom edge.

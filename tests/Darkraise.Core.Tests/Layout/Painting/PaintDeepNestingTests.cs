@@ -37,4 +37,20 @@ public sealed class PaintDeepNestingTests
         );
         Assert.NotNull(hit);
     }
+
+    // Code that ran often is compiled anew, more than once, and its frames are larger with the methods made part of it.
+    [Theory]
+    [MemberData(nameof(Shapes))]
+    public void It_does_so_as_the_code_runs_more_often(string shape)
+    {
+        string html = DeepNestingTests.Nested(shape, 40);
+        for (int round = 0; round < 4; round++)
+        {
+            for (int i = 0; i < 1 << (2 * round); i++)
+                WebUnitLayout.Load(html).Item2.Paint();
+            // It is compiled in the background, a tenth of a second after it was called often enough.
+            Thread.Sleep(120);
+            A_tree_at_the_depth_limit_paints_on_a_512_KiB_stack(shape);
+        }
+    }
 }

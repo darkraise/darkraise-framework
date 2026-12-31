@@ -1616,9 +1616,19 @@ internal sealed class DisplayListBuilder
         }
     }
 
-    // An inline box's fragments (start and end edges on its first and last), then its content.
+    // An inline box's fragments, then its content. Boxes nest, so what paints one alone has a frame of its own.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void PaintInlineBox(LayoutBox container, LayoutBox box, HtmlElement? parent)
+    {
+        PaintFragments(container, box);
+        int from = _items.Count;
+        PaintInlineChildren(container, box.Children, box.Element ?? parent);
+        CloseTextClip(box, from);
+    }
+
+    // The start and end edges of an inline box are on its first and last fragment.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void PaintFragments(LayoutBox container, LayoutBox box)
     {
         ComputedStyle style = box.Style;
         List<LayoutRect> fragments = box.Fragments ?? [];
@@ -1656,12 +1666,10 @@ internal sealed class DisplayListBuilder
             if (i == 0)
                 AddOutline(box.Element, style, rect, radii);
         }
-        int from = _items.Count;
-        PaintInlineChildren(container, box.Children, box.Element ?? parent);
-        CloseTextClip(box, from);
     }
 
     // The fragments of the container's lines, by the text box they belong to; notes the atomic inlines an ellipsis hides.
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private Dictionary<LayoutBox, List<(LineBox Line, LineFragment Fragment)>> TextsOf(LayoutBox container)
     {
         if (_texts.TryGetValue(container, out var map))
@@ -1684,6 +1692,7 @@ internal sealed class DisplayListBuilder
         return map;
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private void PaintText(LayoutBox container, LayoutBox box, HtmlElement? parent)
     {
         HtmlElement? element = (box.Node is { } node ? FlatTree.Parent(node) : null) ?? parent;

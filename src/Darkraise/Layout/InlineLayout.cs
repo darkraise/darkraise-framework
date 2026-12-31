@@ -301,9 +301,12 @@ internal static partial class InlineLayout
         };
     }
 
+    // Neither goes into the frame of LayoutItems, which nests as boxes do.
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static float StartEdge(ComputedStyle style, float? basis) =>
         (style.Margin(3, basis) ?? 0) + style.BorderWidths().Left + style.PaddingEdges(basis).Left;
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static float EndEdge(ComputedStyle style, float? basis) =>
         (style.Margin(1, basis) ?? 0) + style.BorderWidths().Right + style.PaddingEdges(basis).Right;
 
