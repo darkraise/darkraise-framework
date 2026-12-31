@@ -518,6 +518,7 @@ public sealed class WebImageStore
 
         void Draw(ImageItem image)
         {
+            image.Store = this;
             if (EntryFor(image) is not { Status: Status.Ready } entry)
                 return;
             if (entry.LastUsed != paint)
@@ -669,7 +670,9 @@ public sealed class WebImageStore
     // Where an image's bytes are from; null for an inline svg.
     internal string? LocationOf(ImageItem item) => Find(item) is { Location.Length: > 0 } entry ? entry.Location : null;
 
-    private Entry? Find(ImageItem item)
+    private Entry? Find(ImageItem item) => item.Store is WebImageStore store ? store.Own(item) : Own(item);
+
+    private Entry? Own(ImageItem item)
     {
         if (item.Source.Length == 0)
             return item.Element is { } element ? _inline.GetValueOrDefault(element) : null;

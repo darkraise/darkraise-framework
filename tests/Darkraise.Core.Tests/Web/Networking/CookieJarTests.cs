@@ -232,14 +232,14 @@ public sealed class CookieJarTests
         After("a=1; HttpOnly; Path=/");
         After("b=1; Path=/");
 
-        _jar.SetScriptCookie(Page, "a=2; Path=/");
-        _jar.SetScriptCookie(Page, "c=1; HttpOnly");
-        _jar.SetScriptCookie(Page, "b=2; Path=/");
-        _jar.SetScriptCookie(Page, "d=1; Max-Age=60");
+        _jar.SetScriptCookie(Page, PageSites.Page(Page), "a=2; Path=/");
+        _jar.SetScriptCookie(Page, PageSites.Page(Page), "c=1; HttpOnly");
+        _jar.SetScriptCookie(Page, PageSites.Page(Page), "b=2; Path=/");
+        _jar.SetScriptCookie(Page, PageSites.Page(Page), "d=1; Max-Age=60");
 
-        Assert.Equal("d=1; b=2", _jar.GetScriptCookies(Page));
+        Assert.Equal("d=1; b=2", _jar.GetScriptCookies(Page, PageSites.Page(Page)));
         Assert.Equal("d=1; a=1; b=2", _jar.HeaderFor(Page, CookieRelation.SameSite));
-        Assert.Equal("", _jar.GetScriptCookies("https://other.com/"));
+        Assert.Equal("", _jar.GetScriptCookies("https://other.com/", PageSites.Page("https://other.com/")));
     }
 
     [Theory]
@@ -248,9 +248,9 @@ public sealed class CookieJarTests
     [InlineData("no address")]
     public void Another_address_has_no_cookies(string address)
     {
-        _jar.SetScriptCookie(address, "a=b");
+        _jar.SetScriptCookie(address, PageSites.Page(address), "a=b");
 
-        Assert.Equal("", _jar.GetScriptCookies(address));
+        Assert.Equal("", _jar.GetScriptCookies(address, PageSites.Page(address)));
         Assert.Null(_jar.HeaderFor(address, CookieRelation.SameSite));
         Assert.Empty(_jar.Export());
     }
@@ -557,5 +557,28 @@ public sealed class CookieJarTests
     {
         _jar.Take(Page, set, CookieRelation.SameSite);
         return _jar.HeaderFor(Page, CookieRelation.SameSite);
+    }
+
+    [Theory]
+    [InlineData("https://www.shop.com/", "https://shop.com/", false, "lax=1; none=1")]
+    [InlineData("https://www.shop.com/", "https://news.com/", false, "none=1")]
+    [InlineData("https://www.shop.com/", "https://shop.com/", true, "none=1")]
+    public void A_script_in_a_frame_of_another_site_has_only_cookies_for_all_sites(
+        string address,
+        string top,
+        bool isBelowOther,
+        string expected
+    )
+    {
+        NetworkInitiator own = PageSites.Page(address);
+        _jar.SetScriptCookie(address, own, "lax=1");
+        _jar.SetScriptCookie(address, own, "none=1; SameSite=None; Secure");
+        var frame = new NetworkInitiator(WebOrigin.Of(address), WebOrigin.Of(top), false) { IsBelowOtherSite = isBelowOther };
+
+        Assert.Equal(expected, _jar.GetScriptCookies(address, frame));
+
+        _jar.SetScriptCookie(address, frame, "new=1");
+        bool isOwn = expected.StartsWith("lax", StringComparison.Ordinal);
+        Assert.Equal(isOwn ? "lax=1; none=1; new=1" : "lax=1; none=1", _jar.GetScriptCookies(address, own));
     }
 }

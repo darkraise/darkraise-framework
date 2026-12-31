@@ -443,8 +443,8 @@ public sealed class WebFormSubmissionTests
         public Task<NetworkResponse> SendAsync(NetworkRequest request, CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException(request.Address);
 
-        public string GetScriptCookies(string address) => "";
+        public string GetScriptCookies(string address, NetworkInitiator page) => "";
 
-        public void SetScriptCookie(string address, string cookie) { }
+        public void SetScriptCookie(string address, NetworkInitiator page, string cookie) { }
     }
 }

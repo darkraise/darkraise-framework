@@ -40,8 +40,14 @@ internal sealed class CookieJar(TimeProvider clock, int maxPerSite = 180, int ma
             return isSame ? CookieRelation.SameSite
                 : method is "GET" or "HEAD" or "OPTIONS" or "TRACE" ? CookieRelation.CrossSiteNavigation
                 : CookieRelation.CrossSiteSubmission;
-        return isSame && WebSite.AreSame(initiator.TopLevel, target) ? CookieRelation.SameSite : CookieRelation.CrossSite;
+        return PartOf(initiator, target);
     }
+
+    // What a page asks for itself is of its site only when every page around it is too.
+    private static CookieRelation PartOf(NetworkInitiator page, WebOrigin target) =>
+        !page.IsBelowOtherSite && WebSite.AreSame(page.Origin, target) && WebSite.AreSame(page.TopLevel, target)
+            ? CookieRelation.SameSite
+            : CookieRelation.CrossSite;
 
     /// <summary>Gets the value of the <c>Cookie</c> header for a request.</summary>
     /// <param name="address">The http or https address it goes to.</param>
@@ -57,13 +63,17 @@ internal sealed class CookieJar(TimeProvider clock, int maxPerSite = 180, int ma
 
     /// <summary>Gets the cookies a script of a page may read.</summary>
     /// <param name="address">The page's address.</param>
+    /// <param name="page">The page, and what stands around it.</param>
     /// <returns>The value of <c>document.cookie</c>.</returns>
-    public string GetScriptCookies(string address) => Read(address, CookieRelation.SameSite, isScript: true) ?? "";
+    public string GetScriptCookies(string address, NetworkInitiator page) =>
+        Read(address, PartOf(page, WebOrigin.Of(address)), isScript: true) ?? "";
 
     /// <summary>Sets a cookie as a script does; one that the page may not set is dropped.</summary>
     /// <param name="address">The page's address.</param>
+    /// <param name="page">The page, and what stands around it.</param>
     /// <param name="cookie">The text given to <c>document.cookie</c>.</param>
-    public void SetScriptCookie(string address, string cookie) => Write(address, cookie, CookieRelation.SameSite, isScript: true);
+    public void SetScriptCookie(string address, NetworkInitiator page, string cookie) =>
+        Write(address, cookie, PartOf(page, WebOrigin.Of(address)), isScript: true);
 
     /// <summary>Forgets every cookie.</summary>
     public void Clear()

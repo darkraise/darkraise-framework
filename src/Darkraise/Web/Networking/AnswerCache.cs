@@ -65,11 +65,11 @@ internal sealed class AnswerCache(
     /// <returns>The key of the site's cache; for the page of the window its own site's.</returns>
     public static string PartitionOf(NetworkRequest request, string address, bool usesCookies)
     {
-        string site = WebSite.Of(
-            request.Destination != NetworkDestination.Document && request.Initiator is { } initiator
-                ? initiator.TopLevel
-                : WebOrigin.Of(address)
-        );
+        NetworkInitiator? page = request.Destination == NetworkDestination.Document ? null : request.Initiator;
+        string site = WebSite.Of(page?.TopLevel ?? WebOrigin.Of(address));
+        // A frame of another site has a part of its own: that site could else find out what the page in the window has kept.
+        if (page is not null && (page.IsBelowOtherSite || !WebSite.AreSame(page.Origin, page.TopLevel)))
+            site += " in a frame of another site";
         return usesCookies ? site : $"{site} without cookies";
     }
 

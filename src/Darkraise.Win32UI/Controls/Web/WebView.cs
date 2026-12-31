@@ -269,7 +269,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
     /// Gets whether the page is still loading, reading its files or decoding images: what is shown is not final yet. A host that
     /// captures the view waits for it to turn false.
     /// </summary>
-    public bool IsBusy => _loading is not null || !IsComplete || (_page?.Images?.IsDecoding ?? false);
+    public bool IsBusy => _loading is not null || !IsComplete || (_page?.IsDecoding ?? false);
 
     /// <summary>Gets the loaded page's title, white space collapsed; empty without a page or a <c>title</c> element.</summary>
     public string Title => _page?.Title ?? "";
@@ -820,6 +820,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
         _page.NavigationRequested += (_, e) => NavigationRequested?.Invoke(this, e);
         _page.ProgressChanged += (_, e) => ProgressChanged?.Invoke(this, e);
         _page.Completed += (_, _) => _hasCompleted = true;
+        _page.FileGiven += result => Offer(result, result.Download!);
         _page.HistoryChanged += (_, e) => HistoryChanged?.Invoke(this, e);
         _page.ContextMenuRequested += (_, e) => ContextMenuRequested?.Invoke(this, e);
         ListenForPrint();

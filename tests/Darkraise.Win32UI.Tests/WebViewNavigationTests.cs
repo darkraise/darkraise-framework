@@ -385,6 +385,35 @@ public sealed class WebViewNavigationTests : IDisposable
     }
 
     [Fact]
+    public void A_frame_is_shown_scrolled_and_gives_its_files()
+    {
+        Servers servers = Site()
+            .Html(
+                "/frames",
+                "<title>Frames</title><iframe src=/inner style='position:absolute;border:0;left:0;top:0;width:200px;height:100px'></iframe>"
+            )
+            .Html(
+                "/inner",
+                "<a href=/file style='position:absolute;width:200px;height:50px'>Get</a><div style='height:400px'></div>"
+            )
+            .Give("/file", 200, "application/zip", "zip", ("Content-Disposition", "attachment; filename=x.zip"));
+        using WebViewHarness web = Open(servers, "/frames");
+        web.View.LoadFailed += (_, e) => Assert.Fail(e.Reason);
+        WebDownloadRequestedEventArgs? asked = null;
+        web.View.DownloadRequested += (_, e) => asked = e;
+        Assert.False(web.View.IsBusy);
+
+        web.Click((50, 20));
+        web.Settle();
+        Assert.Equal(("x.zip", true), (asked!.SuggestedName, asked.IsOfUser));
+        asked.Answer.Dispose();
+
+        Assert.True(web.Wheel((50, 60), -120));
+        web.Settle();
+        Assert.Equal(("Frames", 1, "https://site.test/frames"), (web.View.Title, web.View.History.Count, web.View.Address));
+    }
+
+    [Fact]
     public void A_view_that_is_not_seen_shows_no_message()
     {
         const string Ask =
@@ -640,8 +669,8 @@ public sealed class WebViewNavigationTests : IDisposable
             );
         }
 
-        public string GetScriptCookies(string address) => "";
+        public string GetScriptCookies(string address, NetworkInitiator page) => "";
 
-        public void SetScriptCookie(string address, string cookie) { }
+        public void SetScriptCookie(string address, NetworkInitiator page, string cookie) { }
     }
 }

@@ -64,6 +64,11 @@ public sealed partial class WebPage
         load.IsStopped = true;
         load.Files.Stop();
         load.Scripting?.Requests?.StopAll();
+        foreach (PageFrame frame in load.Frames)
+        {
+            frame.Page.StopLoading();
+            frame.IsLoading = frame.IsDue = frame.IsAwaited = false;
+        }
     }
 
     private void CancelLoading()

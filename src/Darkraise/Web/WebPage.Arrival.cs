@@ -104,6 +104,7 @@ public sealed partial class WebPage
         !load.IsReadingSheets
         && !load.Styles.HasNewLinks
         && !load.Images.IsReadingRequested
+        && !load.Frames.Exists(HoldsLoad)
         && (_layoutStopped is not null || _imagesDue is null)
         && (_layoutStopped is not null || load.Scripting is null or { Engine.StoppedBy: not null } or { Dom.HasLoaded: true });
 
@@ -122,12 +123,15 @@ public sealed partial class WebPage
 
     private void TellCompleted(Load load)
     {
-        if (Completed is null)
+        if (Completed is null && _place is null)
             return;
         _host.Post(() =>
         {
-            if (!_disposed && IsLive(load))
-                Completed?.Invoke(this, EventArgs.Empty);
+            if (_disposed || !IsLive(load))
+                return;
+            if (_place is not null)
+                FrameCompleted(_place);
+            Completed?.Invoke(this, EventArgs.Empty);
         });
     }
 

@@ -43,6 +43,8 @@ internal static class UserAgentStyles
         q::before { content: open-quote }
         q::after { content: close-quote }
         hr { color: gray; border-style: inset; border-width: 1px; margin: 0.5em auto; overflow: hidden }
+        iframe { border: 2px inset }
+        iframe[frameborder="0" i], iframe[frameborder=no i] { border-width: 0 }
 
         h1 { font-size: 2em; margin-block: 0.67em; font-weight: bold }
         h2 { font-size: 1.5em; margin-block: 0.83em; font-weight: bold }

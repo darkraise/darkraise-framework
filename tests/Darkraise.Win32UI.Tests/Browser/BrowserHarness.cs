@@ -196,9 +196,9 @@ internal sealed class GivenNetwork : IPageNetwork
         );
     }
 
-    public string GetScriptCookies(string address) => "";
+    public string GetScriptCookies(string address, NetworkInitiator page) => "";
 
-    public void SetScriptCookie(string address, string cookie) { }
+    public void SetScriptCookie(string address, NetworkInitiator page, string cookie) { }
 }
 
 internal sealed class GivenHost : IBrowserHost

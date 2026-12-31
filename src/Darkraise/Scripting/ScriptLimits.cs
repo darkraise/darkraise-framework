@@ -96,6 +96,9 @@ public sealed class ScriptLimits
         init => _maxLiveBytes = AtLeastOne(value);
     }
 
+    // What the engine shares with others; null for one that has its memory alone.
+    internal ScriptMemoryShare? Share { get; init; }
+
     private readonly TimeSpan _taskTimeout = TimeSpan.FromSeconds(1);
     private readonly int _maxSourceLength = 16 * 1024 * 1024;
     private readonly int _maxNesting = 128;

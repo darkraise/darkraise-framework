@@ -104,7 +104,14 @@ public enum NetworkCacheMode
 /// Whether the page came from this computer or the local network (<see cref="NetworkResponse.IsLocalNetwork"/>), or is a
 /// local file: only such a page reaches there without the user's word.
 /// </param>
-public sealed record NetworkInitiator(WebOrigin Origin, WebOrigin TopLevel, bool IsLocalNetwork);
+public sealed record NetworkInitiator(WebOrigin Origin, WebOrigin TopLevel, bool IsLocalNetwork)
+{
+    /// <summary>
+    /// Gets whether the page is a frame with a page of another site somewhere around it: to that page it is a part of
+    /// another site, whatever the page in the window is.
+    /// </summary>
+    public bool IsBelowOtherSite { get; init; }
+}
 
 /// <summary>A request of a page to a web server.</summary>
 public sealed class NetworkRequest

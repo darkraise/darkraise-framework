@@ -92,7 +92,7 @@ public sealed class WebViewFieldEditorTests : IDisposable
     {
         _web.Load(
             "<textarea id=t style='height: 40px; font: 16px/20px WebBox'></textarea>"
-                + "<script>const t = document.querySelector('textarea'); t.value = 'x\\n'.repeat(20); const top = [];</script>"
+                + "<script>const t = document.querySelector('textarea'); t.value = 'x\\n'.repeat(20);</script>"
         );
         Focus("#t");
         var editor = Assert.IsType<Textarea>(Editor);

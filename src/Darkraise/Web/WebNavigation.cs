@@ -54,4 +54,7 @@ public sealed record WebNavigation
     /// Gets the user's last act on the page that leads there; null for a navigation of the host, which is an act itself.
     /// </summary>
     internal UserAct? Act { get; init; }
+
+    /// <summary>Gets what the sandbox that the page is shown in, or was opened from, leaves it.</summary>
+    internal SandboxAllows Allows { get; init; } = SandboxAllows.All;
 }

@@ -36,13 +36,18 @@ internal sealed class Heap(Realm realm)
     [ThreadStatic]
     private static ReadingMeter? t_reading;
 
-    private readonly long _measureEvery = Math.Max(realm.Limits.MaxLiveBytes / 8, 1);
+    // Engines that share their memory are measured sooner, as many of them can be near their next measurement at once; one that
+    // holds much is not walked for every little it adds.
+    private readonly long _measureLeast = Math.Max(realm.Limits.MaxLiveBytes / (realm.Limits.Share is null ? 8 : 128), 1);
     private readonly long _maxTaskBytes = realm.Limits.MaxTaskAllocation;
     private long _taskBytes;
     private long _unmeasuredBytes;
     private int _mark;
 
-    public bool MeasureDue => _unmeasuredBytes >= _measureEvery;
+    // What the last measurement found, as the share counts it.
+    private long _shared;
+
+    public bool MeasureDue => _unmeasuredBytes >= Math.Max(_measureLeast, _shared / 4);
 
     // What the running task may still allocate.
     public long TaskBytesLeft => Math.Max(0, realm.Limits.MaxTaskAllocation - _taskBytes);
@@ -136,16 +141,30 @@ internal sealed class Heap(Realm realm)
     public void Measure()
     {
         _unmeasuredBytes = 0;
-        if (LiveBytes(realm.Limits.MaxLiveBytes) <= realm.Limits.MaxLiveBytes)
+        long live = LiveBytes(realm.Limits.MaxLiveBytes);
+        bool fits = realm.Limits.Share?.Change(_shared, live) ?? true;
+        if (realm.Limits.Share is not null)
+            _shared = live;
+        if (live <= realm.Limits.MaxLiveBytes && fits)
             return;
+        LeaveShare();
         throw new ScriptStoppedException(
             ScriptErrorKind.Limit,
-            $"The scripts hold more than {Megabytes(realm.Limits.MaxLiveBytes)}",
+            fits
+                ? $"The scripts hold more than {Megabytes(realm.Limits.MaxLiveBytes)}"
+                : $"The scripts of the frames hold more than {Megabytes(realm.Limits.Share!.Max)} together",
             Interpreter.CurrentPosition
         )
         {
             StopsEngine = true,
         };
+    }
+
+    // The engine is stopped or its page is gone: others may have what it held.
+    public void LeaveShare()
+    {
+        realm.Limits.Share?.Change(_shared, 0);
+        _shared = 0;
     }
 
     // The estimated size of everything reachable, or some size past the cap once it is passed.

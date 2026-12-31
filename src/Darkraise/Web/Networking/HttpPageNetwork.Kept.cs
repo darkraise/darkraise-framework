@@ -7,18 +7,20 @@ public sealed partial class HttpPageNetwork
     private readonly AnswerCache _cache;
 
     /// <inheritdoc/>
-    public string GetScriptCookies(string address)
+    public string GetScriptCookies(string address, NetworkInitiator page)
     {
         ArgumentNullException.ThrowIfNull(address);
-        return _cookies.GetScriptCookies(address);
+        ArgumentNullException.ThrowIfNull(page);
+        return _cookies.GetScriptCookies(address, page);
     }
 
     /// <inheritdoc/>
-    public void SetScriptCookie(string address, string cookie)
+    public void SetScriptCookie(string address, NetworkInitiator page, string cookie)
     {
         ArgumentNullException.ThrowIfNull(address);
+        ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(cookie);
-        _cookies.SetScriptCookie(address, cookie);
+        _cookies.SetScriptCookie(address, page, cookie);
     }
 
     /// <summary>
