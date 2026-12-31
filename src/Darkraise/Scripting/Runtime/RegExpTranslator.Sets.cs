@@ -99,8 +99,15 @@ internal sealed partial class RegExpTranslator
             result.Ranges.AddRange(operand.Ranges);
             result.Listed |= operand.Listed;
             result.MayHaveStrings |= operand.MayHaveStrings;
-            foreach ((string key, int[] text) in operand.Strings)
-                result.Strings.TryAdd(key, text);
+            // An operand is read once and not looked at again: the first with strings gives its own, however deep it was nested.
+            if (result.Strings.Count == 0)
+                result.Strings = operand.Strings;
+            else
+            {
+                Heap.Step(operand.Strings.Count);
+                foreach ((string key, int[] text) in operand.Strings)
+                    result.Strings.TryAdd(key, text);
+            }
             if (result.Ranges.Count > merged)
             {
                 result.Ranges = Merged(result.Ranges);
@@ -134,7 +141,13 @@ internal sealed partial class RegExpTranslator
             Heap.Step(result.Ranges.Count + right.Ranges.Count);
             bool common = sign == "&&";
             result.Ranges = Common(result.Ranges, common ? right.Ranges : Rest(right.Ranges));
-            result.Strings = result.Strings.Where(text => right.Strings.ContainsKey(text.Key) == common).ToDictionary();
+            // In place, and by the shorter side: what stays after && is no more than the right side has.
+            Dictionary<string, int[]> looked =
+                common || result.Strings.Count < right.Strings.Count ? result.Strings : right.Strings;
+            Heap.Step(looked.Count);
+            foreach (string text in looked.Keys)
+                if (right.Strings.ContainsKey(text) != common)
+                    result.Strings.Remove(text);
             result.Listed |= right.Listed;
             result.MayHaveStrings &= !common || right.MayHaveStrings;
         }
