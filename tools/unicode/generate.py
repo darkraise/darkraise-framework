@@ -5,7 +5,7 @@ generate.py              write the tables into the repository
 generate.py --out DIR    write them under DIR, at the same relative paths, instead
 generate.py --fetch      download every input whose file is missing or differs from its pin, then write
 
-The inputs are committed under tools/unicode and pinned by SHA-256 in inputs.json: eighteen files of the Unicode
+The inputs are committed under tools/unicode and pinned by SHA-256 in inputs.json: nineteen files of the Unicode
 Character Database 16.0.0 under ucd/, and under ms-use/ Microsoft's IndicSyllabicCategory-Additional.txt,
 IndicPositionalCategory-Additional.txt and IndicShapingInvalidCluster.txt as HarfBuzz 11.4.5 carries them. A file
 that differs from its pin stops the generator.
@@ -64,6 +64,38 @@ GRAPHEME_BREAKS = (
     "LV", "LVT",
 )
 CONJUNCT_BREAKS = ("None", "Linker", "Consonant", "Extend")
+
+# The binary properties a regular expression names that no other table gives (ECMA-262, table "Binary Unicode property
+# aliases"): the name, its alias or the name again, and the file. Changes_When_NFKC_Casefolded is left out: its file is
+# larger than all the others.
+BINARY_PROPERTIES = tuple(
+    (name, alias, path)
+    for path, names in (
+        ("PropList.txt", (
+            ("ASCII_Hex_Digit", "AHex"), ("Bidi_Control", "Bidi_C"), ("Dash", "Dash"), ("Deprecated", "Dep"),
+            ("Diacritic", "Dia"), ("Extender", "Ext"), ("Hex_Digit", "Hex"), ("IDS_Binary_Operator", "IDSB"),
+            ("IDS_Trinary_Operator", "IDST"), ("Ideographic", "Ideo"), ("Join_Control", "Join_C"),
+            ("Logical_Order_Exception", "LOE"), ("Noncharacter_Code_Point", "NChar"), ("Pattern_Syntax", "Pat_Syn"),
+            ("Pattern_White_Space", "Pat_WS"), ("Quotation_Mark", "QMark"), ("Radical", "Radical"),
+            ("Regional_Indicator", "RI"), ("Sentence_Terminal", "STerm"), ("Soft_Dotted", "SD"),
+            ("Terminal_Punctuation", "Term"), ("Unified_Ideograph", "UIdeo"), ("Variation_Selector", "VS"),
+            ("White_Space", "space"),
+        )),
+        ("DerivedCoreProperties.txt", (
+            ("Alphabetic", "Alpha"), ("Case_Ignorable", "CI"), ("Cased", "Cased"), ("Changes_When_Casefolded", "CWCF"),
+            ("Changes_When_Casemapped", "CWCM"), ("Changes_When_Lowercased", "CWL"),
+            ("Changes_When_Titlecased", "CWT"), ("Changes_When_Uppercased", "CWU"),
+            ("Default_Ignorable_Code_Point", "DI"), ("Grapheme_Base", "Gr_Base"), ("Grapheme_Extend", "Gr_Ext"),
+            ("ID_Continue", "IDC"), ("ID_Start", "IDS"), ("Lowercase", "Lower"), ("Math", "Math"),
+            ("Uppercase", "Upper"), ("XID_Continue", "XIDC"), ("XID_Start", "XIDS"),
+        )),
+        ("emoji/emoji-data.txt", (
+            ("Emoji", "Emoji"), ("Emoji_Component", "EComp"), ("Emoji_Modifier", "EMod"),
+            ("Emoji_Modifier_Base", "EBase"), ("Emoji_Presentation", "EPres"), ("Extended_Pictographic", "ExtPict"),
+        )),
+    )
+    for name, alias in names
+)
 
 # HarfBuzz 11.4.5's category numbers: the export lines of hb-ot-shaper-use-machine.rl, and of the Indic, Khmer and
 # Myanmar machines, whose names share their numbers.
@@ -316,6 +348,21 @@ def trie_class(name, summary, trie):
         span_literal("Stage3", "byte", trie.stage3),
         "}",
     ])
+
+
+def packed_ranges(flags):
+    """The ranges of a set in order, each as the gap since the last one's end and its length less one, in LEB128."""
+    packed, end, code = bytearray(), 0, flags.find(1)
+    while code >= 0:
+        after = flags.find(0, code)
+        after = MAX if after < 0 else after
+        for number in (code - end, after - code - 1):
+            while number >= 0x80:
+                packed.append(number & 0x7F | 0x80)
+                number >>= 7
+            packed.append(number)
+        end, code = after, flags.find(1, after)
+    return packed
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -853,6 +900,18 @@ def arabic_shaping():
 # Building the tables.
 
 
+def script_aliases():
+    """Each script's names: the short one, the long one and any other."""
+    return {fields[1]: fields[1:] for fields in data_lines(ucd_path("PropertyValueAliases.txt")) if fields[0] == "sc"}
+
+
+def string_literal(name, text, indent="    "):
+    lines = [f"{indent}internal const string {name} ="]
+    pieces = [text[i:i + 100] for i in range(0, len(text), 100)]
+    lines += [f'{indent}    {"+ " if i else ""}"{piece}"' for i, piece in enumerate(pieces)]
+    return "\n".join(lines) + ";"
+
+
 def script_tag(code):
     return (ord(code[0]) << 24) | (ord(code[1]) << 16) | (ord(code[2]) << 8) | ord(code[3])
 
@@ -966,7 +1025,9 @@ def build():
         "pins": pins, "tries": tries, "script_palette": script_palette, "script_names": script_names,
         "extension_sets": extension_sets, "decomposed": decomposed, "canonical": canonical, "composable": composable,
         "mirrors": mirrors, "brackets": brackets, "indic_palette": indic_palette, "vowels": vowels,
-        "arabic": arabic_shaping(),
+        "arabic": arabic_shaping(), "script_aliases": script_aliases(),
+        "binary": [(name, alias, packed_ranges(binary_property(ucd_path(path), name)))
+                   for name, alias, path in BINARY_PROPERTIES],
     }
 
 
@@ -1005,17 +1066,43 @@ def outputs(model):
         extension_offsets.append(len(extension_members))
     files[f"{DATA_DIR}/ScriptData.g.cs"] = csharp_file("ScriptData", unicode, "\n".join([
         "// The scripts ScriptTable and the extension sets index, as UnicodeScript values (ISO 15924 tags); then each",
-        "// Script_Extensions set of ScriptExtensionTable as the indices into ScriptTags of its scripts.",
+        "// Script_Extensions set of ScriptExtensionTable as the indices into ScriptTags of its scripts. Names has the",
+        "// names of each script in the order of ScriptTags, the short one first, commas between those of one script.",
         "internal static class ScriptData",
         "{",
         "    internal static int Bytes =>",
-        "        ScriptTags.Length * sizeof(uint) + ExtensionOffsets.Length * sizeof(ushort) + ExtensionScripts.Length;",
+        "        ScriptTags.Length * sizeof(uint)",
+        "        + ExtensionOffsets.Length * sizeof(ushort)",
+        "        + ExtensionScripts.Length",
+        "        + Names.Length * sizeof(char);",
         "",
         span_literal("ScriptTags", "uint", [script_tag(s) for s in palette], visibility="internal"),
         "",
         span_literal("ExtensionOffsets", "ushort", extension_offsets, visibility="internal"),
         "",
         span_literal("ExtensionScripts", "byte", extension_members, visibility="internal"),
+        "",
+        string_literal("Names", " ".join(",".join(model["script_aliases"][s]) for s in palette)),
+        "}",
+    ]))
+
+    binary_offsets, binary_ranges = [0], bytearray()
+    for _, _, packed in model["binary"]:
+        binary_ranges += packed
+        binary_offsets.append(len(binary_ranges))
+    files[f"{DATA_DIR}/BinaryPropertyData.g.cs"] = csharp_file("BinaryPropertyData", unicode, "\n".join([
+        "// The binary properties a regular expression can name and no other table gives: the names of each, commas",
+        "// between those of one, where its ranges start in Ranges, and the ranges, each as the gap since the last one's",
+        "// end and its length less one, in LEB128.",
+        "internal static class BinaryPropertyData",
+        "{",
+        "    internal static int Bytes => Names.Length * sizeof(char) + Offsets.Length * sizeof(ushort) + Ranges.Length;",
+        "",
+        string_literal("Names", " ".join(name if name == alias else f"{name},{alias}" for name, alias, _ in model["binary"])),
+        "",
+        span_literal("Offsets", "ushort", binary_offsets, visibility="internal"),
+        "",
+        span_literal("Ranges", "byte", binary_ranges, visibility="internal"),
         "}",
     ]))
 

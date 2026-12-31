@@ -81,6 +81,6 @@ commit its output with the change: `tools/tests/test_unicode_generate.py` fails 
 what the generator writes, and `UnicodePropertyTests` reads every code point's values back against the files.
 
 Each per-code-point property is a three-stage table of bytes (the code point's high bits pick a block of the second
-stage, which picks a block of the third holding the values; equal blocks are stored once), 138,219 bytes in all
-(`UnicodeDataSizeTests`, budget 256 KiB). The USE category, the Indic categories and the vowel constraints are derived
+stage, which picks a block of the third holding the values; equal blocks are stored once), 176,147 bytes in all
+(`UnicodeDataSizeTests`, budget 256 KiB). The binary properties that only a regular expression names are lists of ranges. The USE category, the Indic categories and the vowel constraints are derived
 as HarfBuzz 11.4.5's table generators derive them, and equal HarfBuzz's own tables at every code point.

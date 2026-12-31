@@ -36,6 +36,11 @@
       "sha256": "39d35161f2954497f69e08bdb9e701493f476a3d30222de20028feda36c1dabd"
     },
     {
+      "path": "ucd/PropList.txt",
+      "url": "https://www.unicode.org/Public/16.0.0/ucd/PropList.txt",
+      "sha256": "53d614508e2a0b2305a8aa21cd60d993de9326cdf65993660dfcce4503548583"
+    },
+    {
       "path": "ucd/CompositionExclusions.txt",
       "url": "https://www.unicode.org/Public/16.0.0/ucd/CompositionExclusions.txt",
       "sha256": "89e83cf9cc8bef6c1f8bf77e42cf6f0341dfa42e66261f4dbe9b492e7a23c8ee"

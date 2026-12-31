@@ -17,7 +17,7 @@ class InputTests(unittest.TestCase):
         pins = generate.load_pins()
         paths = [entry["path"] for entry in pins["files"]]
         self.assertEqual(len(paths), len(set(paths)))
-        self.assertEqual(18, sum(1 for p in paths if p.startswith("ucd/") and p != "ucd/license.txt"))
+        self.assertEqual(19, sum(1 for p in paths if p.startswith("ucd/") and p != "ucd/license.txt"))
         self.assertEqual(4, sum(1 for p in paths if p.startswith("ms-use/")))
         self.assertEqual("16.0.0", pins["unicode"])
         for entry in pins["files"]:
@@ -46,6 +46,18 @@ class InputTests(unittest.TestCase):
             shutil.rmtree(work, ignore_errors=True)
 
 
+class PackedRangeTests(unittest.TestCase):
+    def test_ranges_are_gaps_and_lengths(self):
+        flags = bytearray(generate.MAX)
+        for start, end in ((0, 0), (2, 131), (0x10FF00, generate.MAX - 1)):
+            flags[start:end + 1] = b"\x01" * (end - start + 1)
+        gap = 0x10FF00 - 132
+        self.assertEqual(
+            bytes([0, 0, 1, 0x81, 1, gap & 0x7F | 0x80, gap >> 7 & 0x7F | 0x80, gap >> 14, 0xFF, 1]),
+            bytes(generate.packed_ranges(flags)))
+        self.assertEqual(b"", bytes(generate.packed_ranges(bytearray(generate.MAX))))
+
+
 class OutputTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -53,7 +65,7 @@ class OutputTests(unittest.TestCase):
         cls.files = generate.outputs(cls.model)
 
     def test_the_committed_tables_are_the_generator_s_output(self):
-        self.assertEqual(19, len(self.files))
+        self.assertEqual(20, len(self.files))
         for relative, text in self.files.items():
             path = os.path.join(ROOT, relative)
             self.assertTrue(os.path.isfile(path), f"{relative} is not committed")
