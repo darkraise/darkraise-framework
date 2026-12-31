@@ -186,6 +186,52 @@ waits for. A refresh counts from then. While another load is under way the page'
   first element that begins in the view keeps its place, when images and sheets arrive and not when a script changes the page.
 - What the user typed, scrolled, selected or focused stays, for the document stays the same.
 
+## Frames
+
+With a network, an `iframe` shows a page of its own: a child `WebPage` that the page around it owns, with its own document, script
+engine and origin (`WebPage.Frames.cs`). Without one it stays an unsupported element of the report. At most 30 frames are in a window, 3
+deep; the others are an empty box and an item of the report.
+
+- **What it shows** - `srcdoc`, `src` (addresses of the web, `data:`, and `blob:` of the page) or nothing, `about:blank`. Markup of `srcdoc` and
+  of a `blob:` has the origin, the base address and the cookies of the page, that of `data:` an origin of its own. A frame that cannot be shown says why in its box and in
+  the report. The element hears `load` in each case, and the page's own `load` waits for the frames, but for lazy ones
+  (`loading=lazy`), which are loaded when their box is 1,250 px from the view. A frame that is taken out of the document ends, and begins anew when it
+  is put in again.
+- **Box** - A replaced element of 300 by 150 px without a size of its own (`src/Darkraise/Layout/README.md`); its content box is the
+  frame's viewport. `Update()` gives one `DisplayList`: a `PushScrollItem` of the `iframe` with a transform and the frame's items, so that a painter needs
+  nothing for frames. An `ImageItem` knows the store that has its picture. Printed pages have what the frames show.
+- **Time and memory** - The frames of a window have together what the scripts of one page have: past it they are held, and the one that took the
+  most is stopped, with a sentence in its box. One update gives them a quarter of `LayoutTimeout`, the next goes on with the others. Their scripts
+  hold together at most `ScriptLimits.MaxLiveBytes`, one of them half of that; a layout has half the time, and pictures a sixteenth of the memory.
+- **Input** - The pointer is a frame's when it is over its content box, and until the button is up when that went down there. Wheel and scroll keys that a
+  frame does not use scroll the page around it. Tab goes through a frame. `FocusedField`, `SelectedText`, `Cursor`, `HoveredLink` and `HoveredTitle` are the frame's where
+  it has the focus or the pointer. The host's field editor lies over a frame's field only where the whole field is seen. Find does not look into frames.
+- **Windows** - Pages know each other's windows by `contentWindow`, `parent`, `top` and `window[name]`, whatever their origins: `postMessage` with the origin checked,
+  `closed`, `length`, `location` to be set, and nothing else (a `SecurityError`). `contentDocument` is null also for a page of the same origin. 1,000 messages or 64 MiB
+  of them wait for a page at most.
+- **History** - What a frame shows next takes the place of what it showed: the window's Back leaves the page and never goes through a frame, unlike in
+  Chrome. A page that the user comes back to has its frames as its markup names them. `pushState` in a frame makes entries of the frame alone.
+
+What a frame may do beyond its box is decided in `WebPage.FrameRights.cs`:
+
+| What | A frame |
+|---|---|
+| Lead the window elsewhere, open another, ask for a program, save a file | after a click or key press in the frame; one act is one for the whole window |
+| Lead another frame | when that is inside of it, or is held by a page of its origin |
+| `javascript:` for another window | never |
+| `alert`, `confirm`, `prompt` | when it is of the origin of the window's page |
+| Clipboard | when it is of that origin, or the element has `allow="clipboard-write"` |
+| `print()`, asking to send a form again | never |
+| The focus | when it has it already, after an act in it, or of the window's origin |
+| Cookies | with the page of the window in mind (`NetworkInitiator`): of another site only `SameSite=None` |
+| Storage and cache | apart for each site of the window; none that lasts in an opaque origin |
+| Files of this computer | never in a page of the web |
+| The local network | never from a page of the internet, as for its other requests |
+| Its server's say | `X-Frame-Options`, or `frame-ancestors` of a Content-Security-Policy, for every page around it |
+
+`sandbox` takes away what it does not allow, also from frames inside and from windows that are opened, but for `allow-popups-to-escape-sandbox`: scripts, the
+origin, forms, popups, the window, programs, message boxes and downloads (`SandboxAllows`). The `sandbox` directive of a Content-Security-Policy is not read.
+
 ## Images
 
 With a network, an `img` with `loading=lazy` is read once its box comes within 1,250 px of the viewport, and the load does not
@@ -621,7 +667,7 @@ dispatched, for functions called without it. The page fires, in Chrome's order:
   and a color or file field, which it clicks;
 - `focus`, `blur`, `focusin`, `focusout`; `cancel` and `close` of a dialog, `beforetoggle` and `toggle` of a popover, `command`, `toggle` of a `details` that opened or
   closed, or that markup, `innerHTML` or a clone made open; `scroll`, `resize`,
-  `hashchange`, `popstate`, `selectionchange`; `pageshow`, `pagehide`, `visibilitychange` and `unload`; `load` and `error` of an image, a `link` or a script file that a script put in, `DOMContentLoaded`, the window's
+  `hashchange`, `popstate`, `message`, `selectionchange`; `pageshow`, `pagehide`, `visibilitychange` and `unload`; `load` and `error` of an image, a `link` or a script file that a script put in, `DOMContentLoaded`, the window's
   `load` once the images, sheets and scripts its scripts asked for are read; and the window's `error` for what no script caught, which keeps an error it cancels out of the report.
 
 Not fired: `beforeinput`, `keypress`, `auxclick`, `beforeunload`, and `beforetoggle` and `toggle` of a dialog opened as one.
@@ -630,7 +676,7 @@ Not fired: `beforeinput`, `keypress`, `auxclick`, `beforeunload`, and `beforetog
 
 `IssueCount` changes when the page met another issue, so that a host knows when to read the report again. `WebPage.Report` lists what the loaded page could not show as a browser would (D4), deduplicated by kind and message
 with a count and the first location (`file:line:column`). `NotShown` items change what the page looks like:
-unsupported CSS, unsupported elements (`iframe`, `video`, `audio` with controls, `canvas`, `object`, `embed`, `math`),
+unsupported CSS, unsupported elements (`iframe` without a network, `video`, `audio` with controls, `canvas`, `object`, `embed`, `math`),
 web addresses not loaded, with the reason, missing or refused files, a script without its end tag, scripts and handler attributes of other events not run, script
 errors (`TypeError: …` at the place in the page or script file), and limits reached. `Ignored` items are read and have no visible effect: `will-change`, vendor-prefixed duplicates,
 `@page`, `@media print` (both count when a book is laid out on pages). `ReportClassification` holds each issue's badge (`Css`, `Html`, `Network`, `File`, `Script`,
