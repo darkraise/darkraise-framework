@@ -187,7 +187,7 @@ internal static class UserAgentStyles
         ::placeholder { color: rgb(117, 117, 117) }
         """;
 
-    // What quirks mode adds (HTML §15.3.7 and §15.3.11). The colour of a table is the body's text attribute, where it has one
+    // What quirks mode adds (HTML §15.3.7 and §15.3.11), and Chrome's bullets of items outside of a list. The colour of a table is the body's text attribute, where it has one
     // (LegacyHints).
     internal const string Quirks = """
         table {
@@ -195,6 +195,7 @@ internal static class UserAgentStyles
           white-space: initial; text-align: initial; color: canvastext
         }
         form { margin-block-end: 1em }
+        li:not(:is(ul, ol, menu, dir) li) { list-style-position: inside }
         input:not([type=image i]), textarea { box-sizing: border-box }
         """;
 }

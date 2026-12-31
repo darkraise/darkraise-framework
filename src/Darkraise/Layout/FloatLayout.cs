@@ -225,7 +225,10 @@ internal static class FloatLayout
         if (isWhole)
             child.X = left + child.Margin.Left + (child.Justify is null ? 0 : BlockLayout.JustifyOffset(child, width));
         else
-            child.X = room.Start + (!child.IsAnonymous && child.Style.Margin(3, width) is null ? child.Margin.Left : 0);
+            child.X =
+                room.Start
+                + (!child.IsAnonymous && child.Style.Margin(3, width) is null ? child.Margin.Left : 0)
+                + (child.Justify is null ? 0 : BlockLayout.JustifyOffset(child, room.Width));
     }
 
     // Where a box starts beside floats, how wide it may be, and that with its margins, which it takes them from again.

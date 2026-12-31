@@ -78,4 +78,20 @@ public sealed class QuirksLayoutTests
     )]
     public void Limited_quirks_mode_has_low_lines_of_pictures_alone(string html, string boxes) =>
         FuzzedLayoutTests.MatchDocument(html, boxes);
+
+    [Theory]
+    [InlineData(
+        "<style>td{padding:5px;border:1px solid}</style><table><tr><td style=\"height:50px\">x<tr><td style=\"min-height:50px;height:30px\">x<tr><td style=\"box-sizing:content-box;height:40px\">x<tr><td height=50>x</table>",
+        "8 8 784 584, 8 8 32.02 180, 10 10 28.02 176, 10 10 28.02 50, 10 10 28.02 50, 10 62 28.02 30, 10 62 28.02 30, 10 94 28.02 40, 10 94 28.02 40, 10 136 28.02 50, 10 136 28.02 50"
+    )]
+    [InlineData(
+        "<body><li><img width=5 height=5></li><ul><li><img width=5 height=5></ul><li style=\"list-style-position:outside\"><img width=5 height=5>",
+        "8 8 784 584, 8 8 784 16, 29 16 5 5, 8 40 784 16, 48 40 744 16, 48 48 5 5, 8 72 784 16, 8 80 5 5"
+    )]
+    [InlineData(
+        "<!doctype html><li><img width=5 height=5></li><menu><li><img width=5 height=5></menu>",
+        "8 8 784 48, 8 8 784 16, 8 16 5 5, 8 40 784 16, 48 40 744 16, 48 48 5 5"
+    )]
+    public void Cells_and_items_outside_of_lists_in_quirks_mode(string html, string boxes) =>
+        FuzzedLayoutTests.MatchDocument(html, boxes);
 }

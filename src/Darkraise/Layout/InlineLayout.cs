@@ -1290,6 +1290,9 @@ internal static partial class InlineLayout
                 SetBare(i, IsBare(_entries[i], isFirst: i == 0));
             foreach (var text in texts)
                 SetBare(text.Entry, false);
+            // The bullet in front of the first line is as good as text.
+            if (objects is [(int bullet, _, _), ..] && _entries[bullet].Box.Replaced == ReplacedKind.MarkerSymbol)
+                SetBare(0, false);
             // A line break counts where nothing stands before it.
             if (texts.Count == 0 && objects is [(int entry, _, _), ..] && !_entries[entry].Atomic)
                 SetBare(entry, false);

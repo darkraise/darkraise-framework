@@ -79,4 +79,23 @@ public sealed class OldHtmlLayoutTests
     )]
     [InlineData("<!doctype html><body bgcolor=yellow marginwidth=0 marginheight=0><p>x</p></body>", "0 16 800 16, 0 16 800 16")]
     public void Attributes_of_the_body_are_its_margins(string html, string boxes) => FuzzedLayoutTests.MatchDocument(html, boxes);
+
+    [Theory]
+    [InlineData(
+        "<!doctype html><div style=\"float:left;width:9px;height:9px\"></div><div style=\"float:right;width:22px;height:40px\"></div><div align=center><table><tr><td>x</table></div><center><div style=\"width:50px;overflow:hidden\">y</div></center><div align=right><table><tr><td>x</table></div>",
+        "8 8 784 60, 8 8 9 9, 770 8 22 40, 8 8 784 22, 382.48 8 22.02 22, 384.48 10 18.02 18, 384.48 10 18.02 18, 384.48 10 18.02 18, 8 30 784 16, 364 30 50 16, 8 46 784 22, 747.98 46 22.02 22, 749.98 48 18.02 18, 749.98 48 18.02 18, 749.98 48 18.02 18"
+    )]
+    [InlineData(
+        "<!doctype html><table border=0 rules=groups><tr><td>a<tr><td>b</table>",
+        "8 8 784 36, 8 8 18.02 36, 8 8 18.02 36, 8 8 18.02 18, 8 8 18.02 18, 8 26 18.02 18, 8 26 18.02 18"
+    )]
+    [InlineData(
+        "<!doctype html><font size=6 face=\"'x\">a</font><font size=6 face=\"x /*\">a</font><font size=6 face=\"x(\">a</font>",
+        "8 8 784 32, 8 8 32.02 32, 40.02 8 32.02 32, 72.03 8 32.02 32"
+    )]
+    [InlineData(
+        "<!doctype html><svg height=30 width=\"50px /*\"></svg><svg width=20 height=\"'3\"></svg>",
+        "8 8 784 153, 8 128 50 30, 58 8 20 150"
+    )]
+    public void Old_attributes_keep_to_themselves(string html, string boxes) => FuzzedLayoutTests.MatchDocument(html, boxes);
 }

@@ -134,14 +134,15 @@ internal static class LegacyHints
     private static string Font(HtmlElement element, Func<HtmlElement, string, string?> read)
     {
         string css = Colour("color", read(element, "color"));
-        if (read(element, "face") is { Length: > 0 } face && face.AsSpan().IndexOfAny(";{}!\\") < 0)
-            css += $"font-family: {face};";
         if (read(element, "size") is { } size && FontSize(size) is { } keyword)
             css += $"font-size: {keyword};";
+        // Last, since a string or a comment that it leaves open takes in what follows.
+        if (read(element, "face") is { Length: > 0 } face && face.AsSpan().IndexOfAny(";{}!\\") < 0)
+            css += $"font-family: {face};";
         return css;
     }
 
-    // HTML §2.3.4.? "rules for parsing a legacy font size": a number from 1 to 7, or how many more or fewer than 3.
+    // HTML §15.3.4, the rules for parsing a legacy font size: a number from 1 to 7, or how many more or fewer than 3.
     private static string? FontSize(string value)
     {
         ReadOnlySpan<char> text = value.AsSpan().TrimStart(" \t\n\f\r");
@@ -262,7 +263,7 @@ internal static class LegacyHints
             return css
                 + (border is null || FrameComesLast(element) ? "border-width: 1px;" : "")
                 + $"border-style: {Style(sides[0])} {Style(sides[1])} {Style(sides[2])} {Style(sides[3])};";
-        if (border is null && colour is null)
+        if (border is null or 0 && colour is null)
             return rules is null ? css : css + "border-style: hidden;";
         return css + (colour is null ? "border-style: outset;" : "border-style: solid;");
 
