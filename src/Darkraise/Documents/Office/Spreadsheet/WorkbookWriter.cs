@@ -61,6 +61,17 @@ internal sealed class WorkbookWriter
             }
 
             CheckMerged(sheet);
+            foreach (SheetLink link in sheet.Links)
+            {
+                if (!link.Range.IsValid)
+                    throw new InvalidOperationException($"A link of \"{sheet.Name}\" to \"{link.Address}\" is on no cell.");
+            }
+
+            foreach (SheetNote note in sheet.Notes)
+            {
+                if (!note.Cell.IsValid)
+                    throw new InvalidOperationException($"The note \"{note.Text}\" of \"{sheet.Name}\" is on no cell.");
+            }
         }
 
         var known = new HashSet<(string, string)>();
@@ -86,8 +97,7 @@ internal sealed class WorkbookWriter
 
             int at = Place(open.Keys, range.First.Column);
             if (
-                !range.First.IsValid
-                || !range.Last.IsValid
+                !range.IsValid
                 || (at > 0 && open.Values[at - 1].Last.Column >= range.First.Column)
                 || (at < open.Count && open.Keys[at] <= range.Last.Column)
             )
