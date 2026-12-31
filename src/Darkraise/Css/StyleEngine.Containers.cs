@@ -39,7 +39,7 @@ public sealed partial class StyleEngine
         if (ReferenceEquals(_nearest.Element, element))
             return _nearest.State;
         ContainerState? found = null;
-        for (HtmlElement? e = element; e is not null; e = e.ParentElement)
+        for (HtmlElement? e = element; e is not null; e = Around(e))
         {
             Context.Meter?.Step(1);
             if (_containers.TryGetValue(e, out found))
@@ -64,7 +64,7 @@ public sealed partial class StyleEngine
         }
         ContainerSize size = _containers.TryGetValue(element, out ContainerState? known) ? known.Size : default;
         _nearest = default;
-        _containers[element] = new ContainerState(style, ContainerAt(element.ParentElement)) { Size = size };
+        _containers[element] = new ContainerState(style, ContainerAt(Around(element))) { Size = size };
         _nearest = default;
         _containerSizes++;
     }
@@ -89,7 +89,7 @@ public sealed partial class StyleEngine
             if (size == container.Size)
                 continue;
             bool answers = _unitUse.IsUsed;
-            foreach (ContainerCondition condition in _rules!.ContainerConditions)
+            foreach (ContainerCondition condition in ConditionsOfAll())
             {
                 if (answers)
                     break;
@@ -106,6 +106,11 @@ public sealed partial class StyleEngine
         }
         return differ;
     }
+
+    private IEnumerable<ContainerCondition> ConditionsOfAll() =>
+        _scopes.Count == 0
+            ? _rules!.ContainerConditions
+            : _rules!.ContainerConditions.Concat(_scopes.Values.SelectMany(scope => scope.Rules.ContainerConditions));
 
     // The styles are those the layout was made with: what they change from now on is a change to the reader.
     internal void Settled() => _shown.Clear();

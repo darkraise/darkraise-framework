@@ -236,13 +236,13 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
     {
         var language = CaseLanguage.None;
         HtmlElement? above = element;
-        for (; above is not null && !_languages.TryGetValue(above, out language); above = above.ParentElement)
+        for (; above is not null && !_languages.TryGetValue(above, out language); above = FlatTree.Parent(above))
             if (above.GetAttributeValue("lang") is { } name)
             {
                 language = TextCase.LanguageOf(name);
                 break;
             }
-        for (; element != above; element = element!.ParentElement)
+        for (; element != above; element = FlatTree.Parent(element!))
             _languages[element!] = language;
         return language;
     }

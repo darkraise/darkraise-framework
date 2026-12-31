@@ -86,7 +86,7 @@ internal sealed class SelectorParser
         if (start == end)
             return null;
         if (topLevel)
-            _sawNesting = false;
+            (_sawNesting, _reached) = (false, null);
 
         List<SimpleSelector[]> compounds = Scratch(_compounds, depth);
         List<Combinator> combinators = Scratch(_combinators, depth);
@@ -122,7 +122,16 @@ internal sealed class SelectorParser
             compounds.Add(compound);
             if ((size += compound.Sum(simple => simple.Size)) > MaxSize)
                 return null;
-            if (pseudoElement != CssPseudoElement.None)
+            if (_reached is { } reached)
+            {
+                // ::slotted() or ::part(), which the elements it reaches are a compound of their own behind.
+                _reached = null;
+                compounds.Add(reached.Compound);
+                combinators.Add(reached.By);
+                if ((size += reached.Compound.Sum(simple => simple.Size)) > MaxSize)
+                    return null;
+            }
+            if (pseudoElement != CssPseudoElement.None || combinators.Count > 0 && combinators[^1] >= Combinator.Slotted)
             {
                 if (i != end)
                     return null;
@@ -217,6 +226,13 @@ internal sealed class SelectorParser
                         return null;
                     if (values[i + 1] is CssToken { Kind: CssTokenKind.Colon })
                     {
+                        if (i + 2 < end && values[i + 2] is CssFunction reach)
+                        {
+                            i += 3;
+                            return ParseReach(reach, values, ref i, end, depth, ref pseudoElement, ref pseudoElementName)
+                                ? [.. simples]
+                                : null;
+                        }
                         if (i + 2 >= end || values[i + 2] is not CssToken { Kind: CssTokenKind.Ident } element)
                             return null;
                         pseudoElement = PseudoElementOf(element.Value, legacy: false);
@@ -232,6 +248,12 @@ internal sealed class SelectorParser
                             pseudoElementName = pseudo.Value.ToLowerInvariant();
                             i += 2;
                             return [.. simples];
+                        }
+                        if (pseudo.Value.Equals("host", StringComparison.OrdinalIgnoreCase))
+                        {
+                            simples.Add(HostSelector.Plain);
+                            i += 2;
+                            break;
                         }
                         if (PseudoClassOf(pseudo.Value) is not { } kind)
                             return null;
@@ -253,6 +275,97 @@ internal sealed class SelectorParser
         }
         return simples.Count == 0 ? null : [.. simples];
     }
+
+    // What ::slotted() or ::part() of the compound just read reaches, until the compound is put in its place.
+    private (SimpleSelector[] Compound, Combinator By)? _reached;
+
+    // ::slotted(compound) and ::part(names), each with a pseudo-element behind it, and ::part() with pseudo-classes before that:
+    // CSS Scoping §3.2 and CSS Shadow Parts §3 with what Chrome 150 takes.
+    private bool ParseReach(
+        CssFunction function,
+        IReadOnlyList<CssComponentValue> values,
+        ref int i,
+        int end,
+        int depth,
+        ref CssPseudoElement pseudoElement,
+        ref string? pseudoElementName
+    )
+    {
+        if (depth > 0 || _reached is not null)
+            return false;
+        var compound = new List<SimpleSelector>();
+        bool isPart = function.Name.Equals("part", StringComparison.OrdinalIgnoreCase);
+        if (isPart)
+        {
+            string[] names =
+            [
+                .. function.Arguments.OfType<CssToken>().Where(t => t.Kind == CssTokenKind.Ident).Select(t => t.Value),
+            ];
+            if (names.Length == 0 || !function.Arguments.All(v => IsWhitespace(v) || v is CssToken { Kind: CssTokenKind.Ident }))
+                return false;
+            compound.Add(new PartSelector(names));
+        }
+        else if (function.Name.Equals("slotted", StringComparison.OrdinalIgnoreCase))
+        {
+            if (ParseOneCompound(function.Arguments, depth + 1) is not [{ Compounds: [var argument] }])
+                return false;
+            compound.AddRange(argument);
+        }
+        else
+        {
+            return false;
+        }
+        while (i < end)
+        {
+            if (values[i] is not CssToken { Kind: CssTokenKind.Colon })
+                return false;
+            if (At(values, i + 1, end) is CssToken { Kind: CssTokenKind.Colon })
+            {
+                if (At(values, i + 2, end) is not CssToken { Kind: CssTokenKind.Ident } element)
+                    return false;
+                (pseudoElement, pseudoElementName) = (
+                    PseudoElementOf(element.Value, legacy: false),
+                    element.Value.ToLowerInvariant()
+                );
+                i += 3;
+                if (pseudoElement == CssPseudoElement.None)
+                    return false;
+                break;
+            }
+            switch (At(values, i + 1, end))
+            {
+                case CssToken { Kind: CssTokenKind.Ident } legacy
+                    when PseudoElementOf(legacy.Value, legacy: true) is not CssPseudoElement.None and var kind:
+                    (pseudoElement, pseudoElementName) = (kind, legacy.Value.ToLowerInvariant());
+                    break;
+                case CssToken { Kind: CssTokenKind.Ident } state when isPart && PseudoClassOf(state.Value) is { } kind:
+                    if (kind is PseudoClass.Root or PseudoClass.Scope or PseudoClass.Empty or >= PseudoClass.FirstChild)
+                        return false;
+                    compound.Add(new PseudoClassSelector(kind, state.Value.ToLowerInvariant()));
+                    break;
+                case CssFunction states
+                    when isPart
+                        && ParseFunctional(states, depth) is SimpleSelector functional
+                        && functional is StateSelector or LogicalSelector { Kind: not LogicalKind.Has }:
+                    compound.Add(functional);
+                    break;
+                default:
+                    return false;
+            }
+            i += 2;
+            if (pseudoElement != CssPseudoElement.None)
+                break;
+        }
+        _reached = ([.. compound], isPart ? Combinator.Part : Combinator.Slotted);
+        return true;
+    }
+
+    // The one compound selector of :host(), :host-context() and ::slotted().
+    private ComplexSelector[]? ParseOneCompound(IReadOnlyList<CssComponentValue> arguments, int depth) =>
+        depth <= MaxNesting
+        && ParseList(arguments, 0, arguments.Count, ListMode.Unforgiving, depth, topLevel: false) is [{ Combinators: [] }] list
+            ? list
+            : null;
 
     // An optional type or universal selector with its namespace prefix: false when one is malformed, a null type when
     // none is there.
@@ -432,6 +545,19 @@ internal sealed class SelectorParser
                 ComplexSelector[]? list = ParseList(arguments, 0, arguments.Count, ListMode.Relative, depth + 1, topLevel: false);
                 _hasDepth--;
                 return list is null ? null : new LogicalSelector(LogicalKind.Has, list);
+            }
+            case "host":
+            case "host-context":
+                return ParseOneCompound(arguments, depth + 1) is { } host
+                    ? new HostSelector(host, function.Name.Equals("host-context", StringComparison.OrdinalIgnoreCase))
+                    : null;
+            case "state":
+            {
+                CssComponentValue[] own =
+                [
+                    .. arguments.Where(static value => value is not CssToken { Kind: CssTokenKind.Whitespace }),
+                ];
+                return own is [CssToken { Kind: CssTokenKind.Ident } state] ? new StateSelector(state.Value) : null;
             }
             case "nth-child":
                 return ParseNth(arguments, NthKind.Child, depth);

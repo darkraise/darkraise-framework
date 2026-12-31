@@ -1584,7 +1584,7 @@ internal sealed class DisplayListBuilder
 
     private void PaintText(LayoutBox container, LayoutBox box, HtmlElement? parent)
     {
-        HtmlElement? element = box.Node?.ParentNode as HtmlElement ?? parent;
+        HtmlElement? element = (box.Node is { } node ? FlatTree.Parent(node) : null) ?? parent;
         if (!TextsOf(container).TryGetValue(box, out var fragments) || container.Inline is not { } content)
             return;
         ComputedStyle style = box.Style;

@@ -33,7 +33,7 @@ SimpleLineBreaker.Instance.FindBreaks("ab cd", breaks);
 
 ## Block and inline layout
 
-Internal: `BoxTreeBuilder` makes the box tree (anonymous blocks around inline content among blocks, `display:
+Internal: `BoxTreeBuilder` makes the box tree of `FlatTree`, with shadow trees and what their slots show (anonymous blocks around inline content among blocks, `display:
 contents` and `none`, `::before` and `::after` with string content, a block inside an inline kept on a line of its
 own, its margins collapsing as a block-level child's do); `BlockLayout` lays out widths, heights, `aspect-ratio` and
 collapsing margins, and its `ContentWidth` resolves `min-content`, `max-content` and `fit-content` widths for flex

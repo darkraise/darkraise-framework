@@ -10,6 +10,9 @@ internal interface IHtmlMutationObserver
     /// <summary>The children or an attribute of <paramref name="node"/> are about to change.</summary>
     void Changing(HtmlNode node) { }
 
+    /// <summary>An element became the host of a shadow tree.</summary>
+    void ShadowAttached(HtmlElement host) { }
+
     void ChildInserted(HtmlNode parent, HtmlNode child);
 
     /// <summary>A child was removed; <paramref name="previous"/> is the sibling it stood after, null for the first.</summary>

@@ -285,7 +285,7 @@ internal sealed class GeneratedContent(StyleEngine styles, LayoutBudget budget, 
     {
         int steps = 0;
         string? language = null;
-        for (HtmlElement? e = element; e is not null && language is null; e = e.ParentElement, steps++)
+        for (HtmlElement? e = element; e is not null && language is null; e = FlatTree.Parent(e), steps++)
             language = e.GetAttributeValue("lang");
         budget.Step(steps);
         return language ?? "";

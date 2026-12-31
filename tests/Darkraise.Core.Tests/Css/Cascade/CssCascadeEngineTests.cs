@@ -42,7 +42,13 @@ public sealed class CssCascadeEngineTests
             $"<style>.a {{ margin-top: 1px }} .b {{ margin-left: 2px }} .a.b {{ margin-right: 3px }}</style><div id=x class='{classes}'></div>"
         );
         var candidates = new List<CascadeRule>();
-        engine.Rules.CollectCandidates(document.GetElementById("x")!, candidates);
+        engine.Rules.CollectCandidates(
+            document.GetElementById("x")!,
+            CssPseudoElement.None,
+            withContent: false,
+            RuleReach.Tree,
+            candidates
+        );
         Assert.Equal(3, candidates.Count(r => r.Origin == CssOrigin.Author));
         Assert.Equal("3px", Value(engine, document, "x", "margin-right"));
     }

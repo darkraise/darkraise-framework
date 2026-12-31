@@ -249,7 +249,7 @@ internal sealed class InlineContent
                 switch (child.Kind)
                 {
                     case BoxKind.Text:
-                        AddText(child, child.Node?.ParentNode as HtmlElement ?? child.Origin ?? element);
+                        AddText(child, (child.Node is { } text ? FlatTree.Parent(text) : null) ?? child.Origin ?? element);
                         break;
                     case BoxKind.LineBreak:
                         AddObject(InlineItemKind.ForcedBreak, child, child.Style, '\n', CharFlags.ForcedBreak);

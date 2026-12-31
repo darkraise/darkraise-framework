@@ -8,6 +8,12 @@ internal enum Combinator
     Child,
     NextSibling,
     SubsequentSibling,
+
+    // From a node that a slot shows to that slot, for ::slotted().
+    Slotted,
+
+    // From a part of a shadow tree to the element whose tree it is in, for ::part().
+    Part,
 }
 
 internal enum CssPseudoElement
@@ -44,6 +50,9 @@ internal sealed class ComplexSelector
         PseudoElement = pseudoElement;
         PseudoElementName = pseudoElementName;
         CssSpecificity specificity = pseudoElement == CssPseudoElement.None ? default : CssSpecificity.Type;
+        // ::slotted() and ::part() are pseudo-elements before the one that stands behind them.
+        if (Reach is Combinator.Slotted or Combinator.Part)
+            specificity += CssSpecificity.Type;
         int size = 0;
         foreach (SimpleSelector[] compound in compounds)
         foreach (SimpleSelector simple in compound)
@@ -58,6 +67,9 @@ internal sealed class ComplexSelector
     internal SimpleSelector[][] Compounds { get; }
 
     internal Combinator[] Combinators { get; }
+
+    /// <summary>How the last compound is reached: from outside its tree with <see cref="Combinator.Slotted"/> and <see cref="Combinator.Part"/>.</summary>
+    internal Combinator Reach => Combinators.Length == 0 ? Combinator.Descendant : Combinators[^1];
 
     internal CssPseudoElement PseudoElement { get; }
 
@@ -75,7 +87,14 @@ internal sealed class ComplexSelector
     {
         for (int i = 0; i < Compounds.Length; i++)
         {
-            if (i > 0)
+            if (i > 0 && Combinators[i - 1] == Combinator.Slotted)
+            {
+                builder.Append("::slotted(");
+                WriteCompound(builder, Compounds[i], last: false);
+                builder.Append(')');
+                continue;
+            }
+            if (i > 0 && Combinators[i - 1] != Combinator.Part)
             {
                 bool afterAnchor = i == 1 && IsRelative;
                 builder.Append(
@@ -103,7 +122,16 @@ internal sealed class ComplexSelector
                 continue;
             simple.Write(builder);
         }
-        if (builder.Length == start && compound is not [AnchorSelector] && !(last && PseudoElement != CssPseudoElement.None))
+        if (
+            builder.Length == start
+            && compound is not [AnchorSelector]
+            && !(last && PseudoElement != CssPseudoElement.None)
+            && !(
+                Array.IndexOf(Compounds, compound) is >= 0 and var at
+                && at < Combinators.Length
+                && Combinators[at] >= Combinator.Slotted
+            )
+        )
             builder.Append('*');
     }
 

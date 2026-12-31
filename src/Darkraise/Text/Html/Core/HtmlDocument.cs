@@ -127,6 +127,9 @@ public class HtmlDocument : HtmlNode
     /// <summary>Told of every change to this document's nodes; null for none.</summary>
     internal IHtmlMutationObserver? MutationObserver { get; set; }
 
+    /// <summary>Whether a node of the document ever was the host of a shadow tree.</summary>
+    internal bool HasShadowTrees { get; set; }
+
     /// <summary>What a document that a script made says of itself; null for one that a page shows.</summary>
     internal InertDocument? Inert { get; set; }
 

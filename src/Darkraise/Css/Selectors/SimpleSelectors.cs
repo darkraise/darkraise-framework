@@ -12,6 +12,9 @@ internal abstract class SimpleSelector
 
     internal abstract bool Matches(HtmlElement element, SelectorContext context, HtmlElement? anchor);
 
+    // The same for the host of the shadow tree whose sheet this is in, which only :host tells of (CSS Scoping §3.1.1).
+    internal virtual bool MatchesHost(HtmlElement host, SelectorContext context, HtmlElement? anchor) => false;
+
     internal abstract void Write(StringBuilder builder);
 }
 
@@ -311,7 +314,7 @@ internal sealed class PseudoClassSelector(PseudoClass kind, string name) : Simpl
         {
             PseudoClass.Hover => IsInclusiveAncestor(element, context.Hovered) || IsAmong(element, context.HoveredControls),
             PseudoClass.Active => IsInclusiveAncestor(element, context.Active) || IsAmong(element, context.ActiveControls),
-            PseudoClass.Focus => element == context.Focused,
+            PseudoClass.Focus => element == context.Focused || TakesFocusFor(element, context.Focused),
             PseudoClass.FocusVisible => context.FocusVisible && element == context.Focused,
             PseudoClass.FocusWithin => IsInclusiveAncestor(element, context.Focused),
             PseudoClass.Checked => FormStates.IsChecked(element, context),
@@ -339,7 +342,7 @@ internal sealed class PseudoClassSelector(PseudoClass kind, string name) : Simpl
             PseudoClass.Root => element.ParentNode is HtmlDocument,
             PseudoClass.Scope => IsScope(element, context),
             PseudoClass.Empty => IsEmpty(element, context.Meter),
-            PseudoClass.Defined => !element.LocalName.Contains('-'),
+            PseudoClass.Defined => element.IsDefined,
             PseudoClass.FirstChild => context.PreviousOf(element) is null,
             PseudoClass.LastChild => context.NextOf(element) is null,
             PseudoClass.OnlyChild => context.PreviousOf(element) is null && context.NextOf(element) is null,
@@ -357,8 +360,19 @@ internal sealed class PseudoClassSelector(PseudoClass kind, string name) : Simpl
 
     private static bool IsInclusiveAncestor(HtmlElement element, HtmlElement? descendant)
     {
-        for (HtmlNode? node = descendant; node is not null; node = node.ParentNode)
-            if (node == element)
+        for (HtmlElement? at = descendant; at is not null; at = FlatTree.Parent(at))
+            if (at == element)
+                return true;
+        return false;
+    }
+
+    // The focus is in the shadow tree of a host that takes it for the tree.
+    private static bool TakesFocusFor(HtmlElement element, HtmlElement? focused)
+    {
+        if (element.ShadowRoot is not { DelegatesFocus: true } root)
+            return false;
+        for (HtmlNode? node = focused; node is not null; node = FlatTree.ComposedParent(node))
+            if (node == root)
                 return true;
         return false;
     }
@@ -486,6 +500,9 @@ internal sealed class LogicalSelector(LogicalKind kind, ComplexSelector[] select
             _ => SelectorMatcher.MatchesAny(Selectors, element, context, anchor),
         };
 
+    internal override bool MatchesHost(HtmlElement host, SelectorContext context, HtmlElement? anchor) =>
+        Kind != LogicalKind.Not && Matches(host, context, anchor);
+
     internal override void Write(StringBuilder builder)
     {
         builder.Append(
@@ -522,6 +539,9 @@ internal sealed class NestingSelector(ComplexSelector[]? parent) : SimpleSelecto
             ? PseudoClassSelector.IsScope(element, context)
             : SelectorMatcher.MatchesAny(parent, element, context, anchor);
 
+    internal override bool MatchesHost(HtmlElement host, SelectorContext context, HtmlElement? anchor) =>
+        parent is not null && SelectorMatcher.MatchesAny(parent, host, context, anchor);
+
     internal override void Write(StringBuilder builder) => builder.Append('&');
 }
 
@@ -535,6 +555,8 @@ internal sealed class AnchorSelector : SimpleSelector
     internal override int Size => 0;
 
     internal override bool Matches(HtmlElement element, SelectorContext context, HtmlElement? anchor) => element == anchor;
+
+    internal override bool MatchesHost(HtmlElement host, SelectorContext context, HtmlElement? anchor) => host == anchor;
 
     internal override void Write(StringBuilder builder) { }
 }

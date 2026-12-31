@@ -60,6 +60,6 @@ internal sealed class StyleRebinding(StyleEngine styles, LayoutBudget budget)
             return box.Pseudo is { } pseudo ? styles.GetComputedStyle(owner, pseudo) : styles.StyleOf(owner);
         if (box.Element is { } element)
             return styles.StyleOf(element);
-        return box.Node is { ParentNode: HtmlElement holder } ? styles.StyleOf(holder) : parent;
+        return box.Node is { } node && FlatTree.Parent(node) is { } holder ? styles.StyleOf(holder) : parent;
     }
 }

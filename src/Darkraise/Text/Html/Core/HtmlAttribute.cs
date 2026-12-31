@@ -22,6 +22,7 @@ public sealed class HtmlAttribute : HtmlNode
             OwnerElement?.Observer?.Changing(OwnerElement);
             var old = _value;
             _value = value;
+            OwnerElement?.NameChanging(Name);
             if (OwnerElement is { } element)
             {
                 element.Observer?.AttributeChanged(element, Name, old);
