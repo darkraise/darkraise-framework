@@ -292,7 +292,8 @@ drawn in the page's fonts and in their place among the shapes: with `x`, `y`, `d
 out are `textPath`, `rotate` and `textLength` (reported), `baseline-shift`, `text-decoration`, `paint-order` and right-to-left anchoring; a gradient's
 box is that of each part, an emoji has one colour, and the letters are not hit or measured by `getBBox()`. The text of an SVG
 file is drawn by a rasterizer whose `SupportedElements` have `text`, and else reported. A `use` element is written as a group holding a copy of what it
-names by `#id` in any inline svg of the page, a `symbol` or `svg` in the size it gives, styled by the rules of its own place
+names by `#id` in any inline svg of the page or in an SVG file of the page's own origin (`SvgFiles`: read once, at most 64 files and
+4 MiB, styled by the style sheets in it and not by the page's), a `symbol` or `svg` in the size it gives, styled by the rules of its own place
 and by what the `use` element hands down (custom properties, fonts and `currentcolor` included); dashes along a `pathLength`
 are not scaled in a copy from another svg, and a nested `svg` is always clipped to its size. Inside a `clipPath`, which holds no
 groups, a `use` or `text` is written as the bare shapes. The markers of a `path`, `line`, `polyline` or `polygon` are written as

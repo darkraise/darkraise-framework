@@ -486,7 +486,7 @@ public sealed partial class InlineSvgTests
     }
 
     // Records each document and request, and draws a transparent buffer of the requested size.
-    private sealed class RecordingRasterizer : ISvgRasterizer
+    internal sealed class RecordingRasterizer : ISvgRasterizer
     {
         internal ConcurrentQueue<(string Document, SvgRasterRequest Request)> Calls { get; } = new();
 

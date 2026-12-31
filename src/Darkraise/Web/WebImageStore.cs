@@ -69,6 +69,7 @@ public sealed class WebImageStore
 
     private readonly SvgTextOutlines _svgText;
     private readonly SvgTargets _svgTargets;
+    private readonly SvgFiles _svgFiles;
 
     // Kept in place of an inline svg's text that is past the limit.
     private const string TooLargeSvg = "too large";
@@ -109,6 +110,7 @@ public sealed class WebImageStore
         _options = options;
         _svgText = new SvgTextOutlines(options.TextMeasurer);
         _svgTargets = new SvgTargets(styles);
+        _svgFiles = new SvgFiles(files, page, styles, Alive, () => changed(false));
         _host = host;
         _page = page;
         _files = files;
@@ -476,6 +478,7 @@ public sealed class WebImageStore
         _scale = scale;
         long paint = ++_paints;
         _svgTargets.Forget();
+        _svgFiles.Forget();
         var drawn = new List<Entry>();
         // What the open groups do to the page, and what it was before each opened.
         Matrix3x2 transform = Matrix3x2.Identity;
@@ -1014,12 +1017,23 @@ public sealed class WebImageStore
             return entry;
         }
         var issues = new List<string>();
-        string text = InlineSvg.Serialize(element, _styles, _svgText, _svgTargets, content.Width, content.Height, issues);
+        string text = InlineSvg.Serialize(
+            element,
+            _styles,
+            _svgText,
+            _svgTargets,
+            _svgFiles,
+            content.Width,
+            content.Height,
+            issues
+        );
         if (text.Length > SvgDocument.MaxBytes)
             text = TooLargeSvg;
-        if (text == entry.SvgText)
+        // A file that a use element names may turn out to be of no use, with nothing else changed.
+        string told = string.Join('\n', issues);
+        if (text == entry.SvgText && told == entry.SvgIssues)
             return entry;
-        entry.SvgText = text;
+        (entry.SvgText, entry.SvgIssues) = (text, told);
         entry.Rows.Clear();
         foreach (string issue in issues)
             entry.Rows.Add((PageIssueKind.Html, issue));
@@ -1640,6 +1654,8 @@ public sealed class WebImageStore
         internal bool TellsFirstFrame { get; set; }
 
         internal string? SvgText { get; set; }
+
+        internal string? SvgIssues { get; set; }
 
         internal byte[]? SvgDocument { get; set; }
 

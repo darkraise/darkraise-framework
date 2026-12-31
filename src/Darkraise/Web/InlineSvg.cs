@@ -35,6 +35,7 @@ internal sealed partial class InlineSvg
     private readonly StyleEngine _styles;
     private readonly SvgTextOutlines _text;
     private readonly SvgTargets _targets;
+    private readonly SvgFiles _files;
     private readonly float _width;
     private readonly float _height;
     private readonly List<string> _issues;
@@ -47,10 +48,21 @@ internal sealed partial class InlineSvg
         StyleEngine styles,
         SvgTextOutlines text,
         SvgTargets targets,
+        SvgFiles files,
         float width,
         float height,
         List<string> issues
-    ) => (_root, _styles, _text, _targets, _width, _height, _issues) = (root, styles, text, targets, width, height, issues);
+    ) =>
+        (_root, _styles, _text, _targets, _files, _width, _height, _issues) = (
+            root,
+            styles,
+            text,
+            targets,
+            files,
+            width,
+            height,
+            issues
+        );
 
     private static readonly CssProperty[] Paint =
     [
@@ -152,6 +164,7 @@ internal sealed partial class InlineSvg
     /// <param name="styles">The page's style engine.</param>
     /// <param name="text">The outlines of the page's svg text.</param>
     /// <param name="targets">The page's svg elements by id.</param>
+    /// <param name="files">The files that the page's use elements name.</param>
     /// <param name="width">The content box's width in CSS pixels.</param>
     /// <param name="height">The content box's height in CSS pixels.</param>
     /// <param name="issues">Gets what the document leaves out, for the page's report.</param>
@@ -160,10 +173,11 @@ internal sealed partial class InlineSvg
         StyleEngine styles,
         SvgTextOutlines text,
         SvgTargets targets,
+        SvgFiles files,
         float width,
         float height,
         List<string> issues
-    ) => new InlineSvg(svg, styles, text, targets, width, height, issues).Write();
+    ) => new InlineSvg(svg, styles, text, targets, files, width, height, issues).Write();
 
     private string Write()
     {
@@ -485,7 +499,7 @@ internal sealed partial class InlineSvg
     private bool IsVisibleAround(HtmlElement element) =>
         _around is { } around
             ? IsVisible(around)
-            : element.ParentElement is not { } parent || IsVisible(_styles.GetComputedStyle(parent));
+            : element.ParentElement is not { } parent || IsVisible(Styles.GetComputedStyle(parent));
 
     // The host's rasterizer is given a paint server's address unquoted.
     private string PaintText(ComputedStyle style, CssProperty property)

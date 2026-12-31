@@ -452,6 +452,9 @@ public sealed partial class StyleEngine : IDisposable
         return style;
     }
 
+    // Of an engine whose document does not change, and so is not restyled.
+    internal void ForgetCopies() => _copies.Clear();
+
     // The style of an element after Update(), for layout; null for one outside the document.
     internal ComputedStyle? StyleOf(HtmlElement element) =>
         _styles.TryGetValue(element, out ElementStyle? data) ? data.Style : null;
