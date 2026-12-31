@@ -1,3 +1,6 @@
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using Darkraise.IO;
 
 namespace Darkraise.Tests.IO;
@@ -86,6 +89,49 @@ public sealed class FileReplacementTests : IDisposable
         Assert.Equal("new", File.ReadAllText(path));
         Assert.Single(Directory.GetFiles(_folder));
     }
+
+    [Fact]
+    public void A_file_for_a_few_stays_for_them_on_Windows()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Access lists are of Windows.");
+        if (!OperatingSystem.IsWindows())
+            return;
+        string path = Path.Combine(_folder, "file");
+        File.WriteAllText(path, "old");
+        var file = new FileInfo(path);
+        FileSecurity security = file.GetAccessControl();
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        using (var user = WindowsIdentity.GetCurrent())
+            security.AddAccessRule(new FileSystemAccessRule(user.User!, FileSystemRights.FullControl, AccessControlType.Allow));
+        file.SetAccessControl(security);
+        string expected = Rules(path);
+
+        string whileWritten = "";
+        FileReplacement.Write(
+            path,
+            stream =>
+            {
+                if (OperatingSystem.IsWindows())
+                    whileWritten = Rules(Directory.GetFiles(_folder).Single(name => name != path));
+                stream.Write("new"u8);
+            }
+        );
+
+        Assert.Equal(expected, whileWritten);
+        Assert.Equal(expected, Rules(path));
+        Assert.Equal("new", File.ReadAllText(path));
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static string Rules(string path) =>
+        string.Join(
+            '\n',
+            new FileInfo(path)
+                .GetAccessControl(AccessControlSections.Access)
+                .GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
+                .Cast<FileSystemAccessRule>()
+                .Select(rule => $"{rule.IdentityReference} {rule.AccessControlType} {rule.FileSystemRights}")
+        );
 
     public void Dispose() => Directory.Delete(_folder, true);
 }

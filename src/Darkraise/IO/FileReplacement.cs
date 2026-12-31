@@ -1,9 +1,14 @@
+using System.Security.AccessControl;
+
 namespace Darkraise.IO;
 
 /// <summary>Writes a file so that one of the same name stays as it was until the new one is whole.</summary>
 internal static class FileReplacement
 {
-    /// <summary>Writes a file, or replaces it. A link stays one, and leads to the new file.</summary>
+    /// <summary>
+    /// Writes a file, or replaces it. A link stays one, and leads to the new file. Who may use a file that is replaced stays:
+    /// its access list on Windows, its mode elsewhere, where the group and any access list are those of a new file.
+    /// </summary>
     /// <param name="path">The path of the file.</param>
     /// <param name="write">Writes what is in it. When it throws, nothing has changed.</param>
     internal static void Write(string path, Action<Stream> write)
@@ -14,11 +19,8 @@ internal static class FileReplacement
         bool isNew = !File.Exists(target);
         try
         {
-            using (var stream = new FileStream(temporary, NewFile(isNew)))
+            using (FileStream stream = Create(temporary, isNew ? null : target))
             {
-                // Before the first byte: what is in the file may be for its owner only.
-                if (!isNew && !OperatingSystem.IsWindows())
-                    File.SetUnixFileMode(stream.SafeFileHandle, File.GetUnixFileMode(target));
                 write(stream);
                 stream.Flush(flushToDisk: true);
             }
@@ -34,39 +36,51 @@ internal static class FileReplacement
 
     private static void Replace(string temporary, string target)
     {
-        try
-        {
+        // A plain move writes over no file that is open on Windows, and gives the new one the access list of the folder.
+        if (OperatingSystem.IsWindows() && File.Exists(target))
+            File.Replace(temporary, target, destinationBackupFileName: null);
+        else
             File.Move(temporary, target, overwrite: true);
-        }
-        catch (Exception error)
-            when (OperatingSystem.IsWindows()
-                && error is IOException or UnauthorizedAccessException
-                && File.Exists(target)
-                && (File.GetAttributes(target) & FileAttributes.ReadOnly) == 0
-            )
-        {
-            // Windows writes over no file that is open, but gives another name to one whose readers allow it.
-            string old = $"{target}.{Guid.NewGuid():N}.tmp";
-            File.Move(target, old);
-            try
-            {
-                File.Move(temporary, target);
-            }
-            catch
-            {
-                File.Move(old, target);
-                throw;
-            }
-
-            File.Delete(old);
-        }
     }
 
-    private static FileStreamOptions NewFile(bool isNew)
+    // What is in the file may be for a few only, so the new one is closed to others before its first byte.
+    private static FileStream Create(string temporary, string? replaced)
     {
-        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.ReadWrite };
-        if (!isNew && !OperatingSystem.IsWindows())
-            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        return options;
+        if (replaced is null)
+            return new FileStream(temporary, FileMode.CreateNew, FileAccess.ReadWrite);
+        if (OperatingSystem.IsWindows())
+        {
+            var access = new FileSecurity(replaced, AccessControlSections.Access);
+            var security = new FileSecurity();
+            security.SetSecurityDescriptorBinaryForm(access.GetSecurityDescriptorBinaryForm(), AccessControlSections.Access);
+            return new FileInfo(temporary).Create(
+                FileMode.CreateNew,
+                FileSystemRights.Read | FileSystemRights.Write,
+                FileShare.Read,
+                bufferSize: 4096,
+                FileOptions.None,
+                security
+            );
+        }
+
+        var stream = new FileStream(
+            temporary,
+            new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew,
+                Access = FileAccess.ReadWrite,
+                UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
+            }
+        );
+        try
+        {
+            File.SetUnixFileMode(stream.SafeFileHandle, File.GetUnixFileMode(replaced));
+            return stream;
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
     }
 }
