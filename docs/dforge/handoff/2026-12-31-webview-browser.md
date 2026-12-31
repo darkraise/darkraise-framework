@@ -64,6 +64,9 @@ network? Now it may, as in browsers without private network access. The other wa
 37. `ErrorText`: a host of more than 80 characters is cut at its end, where the site's own name stands, so
     `bank.example.<long>.evil.test` reads as the bank. It is cut at the front, at a dot. The same for every place that
     shortens a host (tab, address bar, questions).
+42. `Downloads.StopAsync`: when a write does not end in time, the entry is kept with the path that was meant, not that of the
+    `.part` file in use, if closing overtook the posted `Begin`. The next start then deletes a `.part` file by that name, which
+    may be another program's. The path is taken from `run.Part` wherever `Running` is kept.
 
 ## Open findings of the browser's window (`feat/webview-browser-window`, d9fee648e2, `Views/TabPage.cs`)
 
