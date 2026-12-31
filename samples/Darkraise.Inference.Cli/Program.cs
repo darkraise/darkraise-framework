@@ -11,6 +11,8 @@ internal static class Program
         usage: darklm info MODEL
                darklm translate MODEL [TEXT]...     without a text, the lines of the standard input or of --file FILE;
                                                     a .json file is a list of texts and gives a list of translations
+               darklm translate MODEL --file QUEST --out QUEST.qmm
+                                                    a Russian .qm or .qmm quest of Space Rangers becomes an English one
                darklm evaluate MODEL PAIRS.json     an object of texts and their translations; --with-tokens takes only
                                                     the texts that have tags or values
                darklm bench MODEL FILE              --rounds N times, 5 without it

@@ -25,7 +25,7 @@ internal sealed class CommandLine
 
             if (!arg.StartsWith("--", StringComparison.Ordinal))
                 _arguments.Add(arg);
-            else if (arg is not ("--threads" or "--beams" or "--category" or "--file" or "--rounds"))
+            else if (arg is not ("--threads" or "--beams" or "--category" or "--file" or "--out" or "--rounds"))
                 _flags.Add(arg);
             else if (++i == args.Length)
                 throw new UsageException($"{arg} has no value");

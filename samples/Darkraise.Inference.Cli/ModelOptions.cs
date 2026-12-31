@@ -26,7 +26,7 @@ internal sealed class ModelOptions
         IsSpaceRangers = line.TakeFlag("--space-rangers");
     }
 
-    internal bool IsSpaceRangers { get; }
+    internal bool IsSpaceRangers { get; set; }
 
     internal MarianTranslator Load(string path) => MarianTranslator.Load(path, Configure);
 
