@@ -13,7 +13,8 @@ using PixelBuffer picture = document.Pages[0].Render(new PdfRenderOptions { Scal
 ```
 
 - `PdfDocument.Open` takes a path, bytes or an `IByteSource`. Objects are read when they are asked for, so the source stays open
-  until the document is disposed. Any number of threads may read one document.
+  until the document is disposed. The document owns the source: `Open` disposes it when the file cannot be opened. Any number of
+  threads may read one document.
 - `Pages` is looked up at its first use. A page has its paper (`MediaBox`), what is shown of it (`CropBox`) and its `Rotation`,
   its own or those of the page tree around it.
 - `PdfPasswordException` means that the file needs a password, or another one (`HadPassword`). `Permissions` is what the author

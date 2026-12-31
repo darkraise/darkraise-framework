@@ -60,16 +60,7 @@ public sealed class PdfDocument : IDisposable
     /// <exception cref="IOException">The file cannot be read.</exception>
     public static PdfDocument Open(string path, PdfOpenOptions? options = null, CancellationToken cancellationToken = default)
     {
-        IByteSource source = ByteSource.FromFile(path);
-        try
-        {
-            return Open(source, options, cancellationToken);
-        }
-        catch
-        {
-            source.Dispose();
-            throw;
-        }
+        return Open(ByteSource.FromFile(path), options, cancellationToken);
     }
 
     /// <summary>Opens a file in memory, which must not change while the document is open.</summary>
@@ -83,7 +74,10 @@ public sealed class PdfDocument : IDisposable
         CancellationToken cancellationToken = default
     ) => Open(ByteSource.FromMemory(bytes), options, cancellationToken);
 
-    /// <summary>Opens a file from any source, which the document disposes, unless it cannot be opened.</summary>
+    /// <summary>
+    /// Opens a file from any source, which the document owns from now on: it is disposed with the document, or here when the
+    /// file cannot be opened.
+    /// </summary>
     /// <inheritdoc cref="Open(string, PdfOpenOptions?, CancellationToken)"/>
     /// <param name="source">The bytes of the file.</param>
     /// <param name="options">The password and the limits.</param>
@@ -96,7 +90,16 @@ public sealed class PdfDocument : IDisposable
     {
         ArgumentNullException.ThrowIfNull(source);
         options ??= new PdfOpenOptions();
-        return new PdfDocument(PdfFile.Open(source, options.Password, options.Limits, cancellationToken));
+        try
+        {
+            using PdfFile.Stop stop = PdfFile.StopWith(cancellationToken);
+            return new PdfDocument(PdfFile.Open(source, options.Password, options.Limits, cancellationToken));
+        }
+        catch
+        {
+            source.Dispose();
+            throw;
+        }
     }
 
     /// <summary>

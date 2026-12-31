@@ -32,6 +32,10 @@ IReadOnlyList<MediaTrack> left = writer.CopyFrom(reader);  // what MP4 cannot ho
 writer.Finish();                                           // without it the file is not whole
 ```
 
+`MediaReader.Open` takes an `IByteSource`, which the reader reads until it is disposed and does not dispose, also when the file cannot
+be opened. The source stays the caller's, unlike that of a document (`PdfDocument`, `ArchiveFile`), which owns it from `Open` on. The
+reader of `OpenFile` closes its file.
+
 ## Packets
 
 A track says the same whatever container it is from, so a decoder or a writer need not know the container. `MediaCodecs` tells
