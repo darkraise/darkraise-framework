@@ -388,6 +388,27 @@ public sealed class BrowserWindowTests : IDisposable
     }
 
     [Fact]
+    public void What_the_disk_keeps_is_not_called_cleared()
+    {
+        _browser.Go(A).BreakOff();
+        _browser.Files.WriteFailure = _browser.Files.DeleteFailure = new IOException("held");
+        _browser.Host.Agrees = true;
+        Button clear = Buttons(View.History).Single(button => button.Text == "Clear browsing data...");
+        clear.PerformClick();
+        _browser.Until(() => _browser.Host.Notes.Count > 0);
+        Assert.Contains(_browser.Host.Notes, note => note.StartsWith("Some browsing data", StringComparison.Ordinal));
+        Assert.DoesNotContain("Browsing data was cleared", _browser.Host.Notes);
+        _browser.Files.WriteFailure = _browser.Files.DeleteFailure = null;
+    }
+
+    private static IEnumerable<Button> Buttons(ContainerControl control) =>
+        control.Children.SelectMany(child =>
+            child is Button button ? [button]
+            : child is ContainerControl inner ? Buttons(inner)
+            : []
+        );
+
+    [Fact]
     public void Another_question_starts_the_time_again()
     {
         _browser.Network.Page(A, "<title>Page A</title><a href='mailto:x@site.test' style='display:block;height:40px'>m</a>");
