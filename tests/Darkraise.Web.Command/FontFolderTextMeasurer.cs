@@ -6,10 +6,12 @@ using Darkraise.Text.Fonts;
 namespace Darkraise.Web.Command;
 
 // Measures text with the font files of some folders: a family by its name, a generic one by the first of its usual fonts that
-// is there, any other by the first font. One font sets a whole run; there is no fallback for a character it lacks.
+// is there, any other by the first font. One font sets a whole run; there is no fallback for a character it lacks, but one of
+// Chinese, Japanese or Korean is as wide as in the font a browser takes for it.
 internal sealed class FontFolderTextMeasurer : ITextMeasurer
 {
     private const int MaxFiles = 4096;
+    private const StringComparison IgnoreCase = StringComparison.OrdinalIgnoreCase;
 
     private static readonly string[] SystemFolders =
         OperatingSystem.IsWindows() ? [Environment.GetFolderPath(Environment.SpecialFolder.Fonts)]
@@ -122,7 +124,22 @@ internal sealed class FontFolderTextMeasurer : ITextMeasurer
     {
         (FontFileTextMeasurer measurer, FontHandle own) = _fonts[font.Value];
         measurer.MeasureRun(own, text, caretOffsets, out metrics);
+        float size = _names[font.Value].Asked.Size;
+        float more = 0;
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (IsFullWidth(text[i]))
+                more += size - (caretOffsets[i + 1] + more - caretOffsets[i]);
+            caretOffsets[i + 1] += more;
+        }
     }
+
+    private static bool IsFullWidth(char c) =>
+        c
+            is (>= '\u2E80' and <= '\uA4CF')
+                or (>= '\uAC00' and <= '\uD7AF')
+                or (>= '\uF900' and <= '\uFAFF')
+                or (>= '\uFF00' and <= '\uFF60');
 
     public bool TryWriteOutline(FontHandle font, string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink)
     {
@@ -165,6 +182,22 @@ internal sealed class FontFolderTextMeasurer : ITextMeasurer
                 "serif" or "ui-serif" => Serif,
                 "monospace" or "ui-monospace" => Mono,
                 "sans-serif" or "system-ui" or "ui-sans-serif" or "cursive" or "fantasy" => Sans,
+                // Those that a Linux system has under another name.
+                _ when family.Equals("Arial", IgnoreCase) || family.Equals("Helvetica", IgnoreCase) =>
+                [
+                    family,
+                    "Liberation Sans",
+                ],
+                _ when family.Equals("Times New Roman", IgnoreCase) || family.Equals("Times", IgnoreCase) =>
+                [
+                    family,
+                    "Liberation Serif",
+                ],
+                _ when family.Equals("Courier New", IgnoreCase) || family.Equals("Courier", IgnoreCase) =>
+                [
+                    family,
+                    "Liberation Mono",
+                ],
                 _ => [family],
             };
             foreach (string name in usual)
