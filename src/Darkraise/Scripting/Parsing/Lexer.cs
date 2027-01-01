@@ -110,23 +110,28 @@ internal sealed class Lexer
 
     public Token Next()
     {
+        Read(out Token token);
+        return token;
+    }
+
+    // Writes it where it is kept: copying one from place to place costs more than reading many of them.
+    public void Read(out Token token)
+    {
         _cancellationToken.ThrowIfCancellationRequested();
         Heap.Step();
         int before = _position;
         bool newline = SkipTrivia();
-        var token = new Token
-        {
-            Start = _position,
-            Line = _line,
-            Column = _position - _lineStart + 1,
-            NewlineBefore = newline,
-        };
+        token = default;
+        token.Start = _position;
+        token.Line = _line;
+        token.Column = _position - _lineStart + 1;
+        token.NewlineBefore = newline;
         if (_position >= _source.Length)
         {
             token.Kind = TokenKind.EndOfInput;
             token.End = _position;
             Heap.StepText(_position - before);
-            return token;
+            return;
         }
 
         char c = _source[_position];
@@ -152,7 +157,6 @@ internal sealed class Lexer
             ReadPunctuator(ref token, c);
         token.End = _position;
         Heap.StepText(_position - before);
-        return token;
     }
 
     /// <summary>Reads a regular expression literal from a <c>/</c> or <c>/=</c> token the parser met where an expression starts.</summary>
