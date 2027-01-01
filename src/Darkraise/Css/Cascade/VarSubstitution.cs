@@ -228,10 +228,16 @@ internal sealed class VarResolver(
         internal bool Built;
     }
 
-    private readonly Dictionary<string, CustomValue> _resolved = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, State> _states = new(StringComparer.Ordinal);
-    private readonly List<string> _stack = [];
-    private readonly HashSet<string> _cyclic = new(StringComparer.Ordinal);
+    // Of the declared properties that were asked for; most elements declare none.
+    private sealed class Resolution
+    {
+        internal readonly Dictionary<string, CustomValue> Resolved = new(StringComparer.Ordinal);
+        internal readonly Dictionary<string, State> States = new(StringComparer.Ordinal);
+        internal readonly List<string> Stack = [];
+        internal readonly HashSet<string> Cyclic = new(StringComparer.Ordinal);
+    }
+
+    private Resolution? _resolution;
     private long _spent;
     private int _open;
 
@@ -258,24 +264,22 @@ internal sealed class VarResolver(
         }
         budget.Spend(declared.Count);
         // Sheets that set the same properties on every element give most elements what they inherit anyway.
-        if (declared.All(property => _inherited.GetValueOrDefault(property.Key)?.Values == property.Value.Raw))
+        if (InheritsDeclared())
             return Passed = _inherited;
-        bool isInherited = true;
-        foreach (string name in declared.Keys)
-            isInherited &= Get(name, 0)?.Values == _inherited.GetValueOrDefault(name)?.Values;
-        if (isInherited)
-            return Passed = _inherited;
-        var result = new Dictionary<string, CustomValue>(_inherited, StringComparer.Ordinal);
+        var changes = new List<KeyValuePair<string, CustomValue?>>();
         foreach (string name in declared.Keys)
         {
-            if (Get(name, 0) is { } value)
-                result[name] = value;
-            else
-                result.Remove(name);
+            CustomValue? value = Get(name, 0);
+            if (value?.Values != _inherited.GetValueOrDefault(name)?.Values)
+                changes.Add(new(name, value));
         }
-        budget.Spend(((long)result.Count * EntryLength) + ((long)_resolved.Count * ValueLength));
-        TableBytes = (long)result.Count * CssMemory.Entry;
-        foreach (CustomValue value in _resolved.Values)
+        if (changes.Count == 0)
+            return Passed = _inherited;
+        IReadOnlyDictionary<string, CustomValue> result = CustomTable.Change(_inherited, changes, out int written);
+        Dictionary<string, CustomValue> resolved = _resolution!.Resolved;
+        budget.Spend(((long)written * EntryLength) + ((long)resolved.Count * ValueLength));
+        TableBytes = (long)written * CssMemory.Entry;
+        foreach (CustomValue value in resolved.Values)
             if (value.Bytes > CssMemory.Shared)
             {
                 (_large ??= []).Add(value.Values);
@@ -287,31 +291,32 @@ internal sealed class VarResolver(
         return result;
     }
 
+    private bool InheritsDeclared()
+    {
+        foreach ((string name, CascadeDeclaration declaration) in declared)
+            if (_inherited.GetValueOrDefault(name)?.Values != declaration.Raw)
+                return false;
+        return true;
+    }
+
     // What ResolveAll leaves for the children: each property that does not inherit is back at its initial value.
     internal IReadOnlyDictionary<string, CustomValue> Passed { get; private set; } = Nothing;
 
     private static readonly Dictionary<string, CustomValue> Nothing = [];
 
-    private Dictionary<string, CustomValue> PassOn(Dictionary<string, CustomValue> own)
+    private IReadOnlyDictionary<string, CustomValue> PassOn(IReadOnlyDictionary<string, CustomValue> own)
     {
-        Dictionary<string, CustomValue>? passed = null;
+        List<KeyValuePair<string, CustomValue?>>? changes = null;
         budget.Meter?.Step(registered.NotInherited.Count / 8);
         foreach (RegisteredProperty property in registered.NotInherited)
-        {
-            if (ReferenceEquals(own.GetValueOrDefault(property.Name), property.Initial))
-                continue;
-            if (passed is null)
-            {
-                passed = new Dictionary<string, CustomValue>(own, StringComparer.Ordinal);
-                budget.Spend((long)own.Count * EntryLength);
-                TableBytes += (long)own.Count * CssMemory.Entry;
-            }
-            if (property.Initial is { } initial)
-                passed[property.Name] = initial;
-            else
-                passed.Remove(property.Name);
-        }
-        return passed ?? own;
+            if (!ReferenceEquals(own.GetValueOrDefault(property.Name), property.Initial))
+                (changes ??= []).Add(new(property.Name, property.Initial));
+        if (changes is null)
+            return own;
+        IReadOnlyDictionary<string, CustomValue> passed = CustomTable.Change(own, changes, out int written);
+        budget.Spend((long)written * EntryLength);
+        TableBytes += (long)written * CssMemory.Entry;
+        return passed;
     }
 
     // What the table ResolveAll made takes, apart from its large values: many elements may share one of those, which a
@@ -340,18 +345,19 @@ internal sealed class VarResolver(
     {
         if (!declared.TryGetValue(name, out CascadeDeclaration? declaration))
             return _inherited.GetValueOrDefault(name);
-        if (_states.TryGetValue(name, out State state))
+        Resolution of = _resolution ??= new Resolution();
+        if (of.States.TryGetValue(name, out State state))
         {
             if (state == State.Done)
-                return _resolved.GetValueOrDefault(name);
-            for (int i = _stack.LastIndexOf(name); i < _stack.Count; i++)
-                _cyclic.Add(_stack[i]);
+                return of.Resolved.GetValueOrDefault(name);
+            for (int i = of.Stack.LastIndexOf(name); i < of.Stack.Count; i++)
+                of.Cyclic.Add(of.Stack[i]);
             Fail(CssIssueKind.InvalidVariable, name + " (cycle)");
             return null;
         }
 
-        _states[name] = State.Resolving;
-        _stack.Add(name);
+        of.States[name] = State.Resolving;
+        of.Stack.Add(name);
         RegisteredProperty? registration = registered.Find(name);
         CustomValue? value = Keyword(declaration.Raw) switch
         {
@@ -360,14 +366,14 @@ internal sealed class VarResolver(
             "inherit" or "unset" or "revert" or "revert-layer" => _inherited.GetValueOrDefault(name),
             _ => Compute(declaration.Raw, depth),
         };
-        _stack.RemoveAt(_stack.Count - 1);
-        _states[name] = State.Done;
-        if (_cyclic.Contains(name))
+        of.Stack.RemoveAt(of.Stack.Count - 1);
+        of.States[name] = State.Done;
+        if (of.Cyclic.Contains(name))
             value = null;
         if (registration is not null && (value is null || !registration.Accepts(value.Values, budget.Meter)))
             value = _inherited.GetValueOrDefault(name);
         if (value is not null)
-            _resolved[name] = value;
+            of.Resolved[name] = value;
         return value;
     }
 
