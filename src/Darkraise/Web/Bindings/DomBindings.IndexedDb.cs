@@ -27,6 +27,7 @@ internal sealed partial class DomBindings
     private JsObject _stringListPrototype = null!;
     private JsObject _databasePrototype = null!;
     private JsObject _transactionPrototype = null!;
+    private JsObject _recordPrototype = null!;
     private JsObject _storePrototype = null!;
     private JsObject _indexPrototype = null!;
     private JsObject _keyRangePrototype = null!;
@@ -83,6 +84,7 @@ internal sealed partial class DomBindings
         Handlers(opens, "blocked", "upgradeneeded");
         AddDatabase(eventTarget);
         AddTransaction(eventTarget);
+        AddRecord();
         AddStore();
         AddIndex();
         AddCursor();
@@ -631,6 +633,17 @@ internal sealed partial class DomBindings
         Read("count", isRequired: false, static (_, source, range) => source.Records.To(range) - source.Records.From(range));
         All("getAll", static (dom, source, record) => dom.Realm.FromData(source.DataOf(record)));
         All("getAllKeys", static (dom, _, record) => record.Primary.ToValue(dom.Realm));
+        All(
+            "getAllRecords",
+            static (dom, source, record) =>
+                new DomDbRecord(
+                    dom._recordPrototype,
+                    record.Key.ToValue(dom.Realm),
+                    record.Primary.ToValue(dom.Realm),
+                    dom.Realm.FromData(source.DataOf(record))
+                ).AsValue(),
+            takesKey: false
+        );
         Cursor("openCursor", hasValue: true);
         Cursor("openKeyCursor", hasValue: false);
 
@@ -650,7 +663,7 @@ internal sealed partial class DomBindings
                 }
             );
 
-        void All(string name, Func<DomBindings, DomDbSource, DbRecord, JsValue> read) =>
+        void All(string name, Func<DomBindings, DomDbSource, DbRecord, JsValue> read, bool takesKey = true) =>
             Method(
                 p,
                 name,
@@ -659,23 +672,20 @@ internal sealed partial class DomBindings
                 {
                     DomBindings dom = Of(realm);
                     T source = dom.Usable<T>(self, name);
-                    DbRange range = dom.RangeOf(Argument(arguments, 0), name, type, isRequired: false);
-                    double most = Argument(arguments, 1) is { IsUndefined: false } given ? Operations.ToNumber(realm, given) : 0;
+                    (DbRange range, double most, string direction) = dom.AllOf(arguments, name, type, takesKey);
                     return dom.Place(
                         source,
                         source.Transaction,
                         () =>
                         {
                             var found = new List<JsValue>();
-                            int to = source.Records.To(range);
-                            for (
-                                int at = source.Records.From(range);
-                                at < to && !(most >= 1 && found.Count >= Math.Truncate(most));
-                                at++
-                            )
+                            foreach (DbRecord record in InOrder(source.Records, range, direction))
                             {
+                                Heap.Step();
                                 Heap.Allocate(Heap.ValueBytes);
-                                found.Add(read(dom, source, source.Records[at]));
+                                found.Add(read(dom, source, record));
+                                if (found.Count == most)
+                                    break;
                             }
                             return new JsArray(realm.ArrayPrototype, [.. found]).AsValue();
                         },
@@ -715,10 +725,74 @@ internal sealed partial class DomBindings
             );
     }
 
+    // IDBGetAllOptions, in whose place a key or a range can stand with the count behind it. A count of 0 is none.
+    private (DbRange Range, double Most, string Direction) AllOf(
+        ReadOnlySpan<JsValue> arguments,
+        string method,
+        string type,
+        bool takesKey
+    )
+    {
+        JsValue first = Argument(arguments, 0);
+        if (
+            first.ObjectOrNull is { } options
+            && (!takesKey || options is not (DomKeyRange or JsDate or JsArray or JsArrayBuffer or JsBufferView))
+        )
+        {
+            string failed = $"Failed to execute '{method}' on '{type}': Failed to read the ";
+            double most = options.Get("count") is { IsUndefined: false } count ? Operations.ToNumber(Realm, count) : 0;
+            if (Math.Truncate(most) is not (>= 0 and <= uint.MaxValue))
+                throw JsException.Type(
+                    $"{failed}'count' property from 'IDBGetAllOptions': Value is outside the 'unsigned long' value range."
+                );
+            string direction = options.Get("direction") is { IsUndefined: false } given ? Text(Realm, given) : "next";
+            if (direction is not ("next" or "nextunique" or "prev" or "prevunique"))
+                throw JsException.Type(
+                    $"{failed}'direction' property from 'IDBGetAllOptions': The provided value '{RuntimeIssues.Cut(direction)}' is not a valid enum value of type IDBCursorDirection."
+                );
+            return (RangeOf(options.Get("query"), method, type, isRequired: false), Math.Truncate(most), direction);
+        }
+        if (!takesKey && !first.IsNullish)
+            throw JsException.Type(
+                $"Failed to execute '{method}' on '{type}': The provided value is not of type 'IDBGetAllOptions'."
+            );
+        double limit = Argument(arguments, 1) is { IsUndefined: false } number ? Operations.ToNumber(Realm, number) : 0;
+        return (RangeOf(first, method, type, isRequired: false), limit >= 1 ? Math.Truncate(limit) : 0, "next");
+    }
+
+    // The records of a range as a cursor of that direction comes by them.
+    private static IEnumerable<DbRecord> InOrder(DbRecords records, DbRange range, string direction)
+    {
+        (int from, int to) = (records.From(range), records.To(range));
+        bool isUnique = direction.EndsWith("unique", StringComparison.Ordinal);
+        if (!direction.StartsWith("prev", StringComparison.Ordinal))
+        {
+            for (int at = from; at < to; at = isUnique ? records.After(records[at].Key, null) : at + 1)
+                yield return records[at];
+            yield break;
+        }
+        for (int at = to - 1; at >= from; at--)
+        {
+            // Of those with one key, the first.
+            if (isUnique)
+                at = records.Before(records[at].Key, null) + 1;
+            yield return records[at];
+        }
+    }
+
     private static DbRecord? FirstOf(DomDbSource source, DbRange range)
     {
         int at = source.Records.From(range);
         return at < source.Records.To(range) ? source.Records[at] : null;
+    }
+
+    private void AddRecord()
+    {
+        JsObject p = _recordPrototype = new JsObject(Realm.ObjectPrototype);
+        Interface("IDBRecord", p, null, null);
+        Getter(p, "key", static (_, self, _) => Receiver<DomDbRecord>(self).Key);
+        Getter(p, "primaryKey", static (_, self, _) => Receiver<DomDbRecord>(self).Primary);
+        Getter(p, "value", static (_, self, _) => Receiver<DomDbRecord>(self).Value);
     }
 
     private void AddStore()
@@ -726,7 +800,27 @@ internal sealed partial class DomBindings
         const string Type = "IDBObjectStore";
         JsObject p = _storePrototype = new JsObject(Realm.ObjectPrototype);
         Interface(Type, p, null, null);
-        Getter(p, "name", static (_, self, _) => Receiver<DomObjectStore>(self).Store.Name);
+        Getter(
+            p,
+            "name",
+            static (_, self, _) => Receiver<DomObjectStore>(self).Store.Name,
+            static (realm, self, arguments) =>
+            {
+                DomObjectStore store = Receiver<DomObjectStore>(self);
+                Dictionary<string, DbStore> all = store.Transaction.Database.Data.Stores;
+                return Of(realm)
+                    .Rename(
+                        store,
+                        Text(realm, Argument(arguments, 0)),
+                        "The object store has been deleted.",
+                        "An object store with the specified name already exists.",
+                        all,
+                        store.Store,
+                        store.Store.Name,
+                        static (renamed, name) => renamed.Name = name
+                    );
+            }
+        );
         Getter(
             p,
             "keyPath",
@@ -845,6 +939,47 @@ internal sealed partial class DomBindings
         );
     }
 
+    // Gives a store or an index another name while the version changes, until the transaction is taken back.
+    private JsValue Rename<T>(
+        DomDbSource source,
+        string name,
+        string gone,
+        string taken,
+        Dictionary<string, T> all,
+        T item,
+        string old,
+        Action<T, string> set
+    )
+    {
+        DomTransaction transaction = source.Transaction;
+        if (source.IsDeleted)
+            throw Refused("InvalidStateError", gone);
+        if (transaction.Mode != "versionchange")
+            throw Refused("InvalidStateError", "The database is not running a version change transaction.");
+        if (transaction.IsFinished || !transaction.IsActive)
+            throw Refused(
+                "TransactionInactiveError",
+                transaction.IsFinished ? "The transaction has finished." : "The transaction is not active."
+            );
+        if (name == old)
+            return JsValue.Undefined;
+        if (all.ContainsKey(name))
+            throw Refused("ConstraintError", taken);
+        Take(old, name);
+        transaction.Changed(() => Take(name, old), Heap.StringBytes(old.Length));
+        return JsValue.Undefined;
+
+        void Take(string from, string to)
+        {
+            all.Remove(from);
+            all[to] = item;
+            set(item, to);
+        }
+
+        JsException Refused(string error, string message) =>
+            Realm.DomException(error, $"Failed to set the 'name' property on '{source.Type}': {message}");
+    }
+
     private static void Clear(DomObjectStore store)
     {
         DbStore data = store.Store;
@@ -922,7 +1057,26 @@ internal sealed partial class DomBindings
         const string Type = "IDBIndex";
         JsObject p = _indexPrototype = new JsObject(Realm.ObjectPrototype);
         Interface(Type, p, null, null);
-        Getter(p, "name", static (_, self, _) => Receiver<DomDbIndex>(self).Index.Name);
+        Getter(
+            p,
+            "name",
+            static (_, self, _) => Receiver<DomDbIndex>(self).Index.Name,
+            static (realm, self, arguments) =>
+            {
+                DomDbIndex index = Receiver<DomDbIndex>(self);
+                return Of(realm)
+                    .Rename(
+                        index,
+                        Text(realm, Argument(arguments, 0)),
+                        "The index or its object store has been deleted.",
+                        "An index with the specified name already exists.",
+                        index.Store.Indexes,
+                        index.Index,
+                        index.Index.Name,
+                        static (renamed, name) => renamed.Name = name
+                    );
+            }
+        );
         Getter(p, "objectStore", static (_, self, _) => Receiver<DomDbIndex>(self).ObjectStore.AsValue());
         Getter(
             p,
