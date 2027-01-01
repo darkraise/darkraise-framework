@@ -41,9 +41,9 @@ Decided by the owner on 2026-12-31:
 
 - `tools/webview/sites.mjs` records a page once and replays it in Chrome and in our engine. 29 pages are recorded, outside the
   repository; the thirtieth refused the visit and needs a substitute. First look: 9 good, 10 usable, 8 poor, 2 broken.
-- Round 1 runs in four lanes, `feat/webview-browser-css`, `-dom`, `-script` and `-speed`.
-- To do: the code of ordinary scripts is not in the live memory count. 60 scripts that each keep a function with a string of 4M
-  characters held 496 MB and counted 0.3 MB; code made from text is counted (`MadeCode`).
+- Round 1 is merged (styles, old HTML, columns; custom elements, shadow trees, sheet objects; scripts, Intl; speed). Nearly all of
+  Chrome's text on 26 of 30 pages; GitHub 56 %, VnExpress 41 %, The Verge 81 %, Al Jazeera 83 %. 10,368 web tests pass.
+- The WordPress news page is the thirtieth.
 
 ## Known gaps of phase 3
 
