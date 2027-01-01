@@ -76,11 +76,7 @@ internal static class ScriptedRules
         rule switch
         {
             CssStyleRule style => style.Rules,
-            CssAtRule { Declarations.Count: > 0 } at when IsGroup(KindOf(at, null)) =>
-            [
-                new CssNestedDeclarations(at.Declarations, at.Position),
-                .. at.Rules,
-            ],
+            CssAtRule { Declarations.Count: > 0 } at when IsGroup(KindOf(at, null)) => [FirstIn(at), .. at.Rules],
             CssAtRule at => at.Rules,
             _ => [],
         };
@@ -102,8 +98,17 @@ internal static class ScriptedRules
             CssAtRule at => new CssAtRule(at.Name, at.Prelude, at.HasBlock, [], children, at.Position),
             _ => rule,
         };
-        next.Added = rule.Added;
+        // Its declarations are a rule of their own now, which took what they count along.
+        next.Added = rule is CssAtRule { Declarations.Count: > 0 } group ? rule.Added - FirstIn(group).Added : rule.Added;
         return next;
+    }
+
+    private static CssNestedDeclarations FirstIn(CssAtRule group)
+    {
+        var first = new CssNestedDeclarations(group.Declarations, group.Position);
+        if (group.Added > 0)
+            first.Added = BytesOf(first, isWhole: false);
+        return first;
     }
 
     // The rules of a tree nest no deeper than CssLimits.MaxNesting, which bounds the recursion of these.

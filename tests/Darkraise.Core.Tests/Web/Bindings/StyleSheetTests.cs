@@ -322,4 +322,26 @@ public class StyleSheetTests
         );
         Assert.InRange(page.View.Dom!.Realm.Heap.LiveBytes() - before, -100_000, 100_000);
     }
+
+    // The declarations that a group in a style rule begins with become a rule of their own once the group changes.
+    // The style of a rule holds its text, and that of each declaration, while the rule is there.
+    [Theory]
+    [InlineData("", 1)]
+    [InlineData("media.insertRule('a {}', 0); media.media.mediaText = 'print'", 1)]
+    [InlineData("media.insertRule('a {}', 1); media.media.mediaText = 'print'; media.cssRules[0].style.top = '1px'", 2)]
+    [InlineData("media.insertRule('a {}', 1); media.media.mediaText = 'print'; media.deleteRule(0)", 0)]
+    [InlineData("media.media.mediaText = 'print'; media.deleteRule(0)", 0)]
+    [InlineData("media.cssRules[0].style.cssText = 'top: 0'", 0)]
+    public void The_declarations_a_group_begins_with_count_while_they_are_there(string change, int copies)
+    {
+        using Scripted.Page page = Scripted.Open(Body, Script);
+        long before = page.View.Dom!.Realm.Heap.LiveBytes();
+        page.Do(
+            $"for (let i = 0; i < 20; i++) {{ sheet.insertRule('a {{ @media all {{ --a: ' + 'x'.repeat(100000) + i + ' }} }}', 0); const media = sheet.cssRules[0].cssRules[0]; {change}; }} 0"
+        );
+        long held = page.View.Dom!.Realm.Heap.LiveBytes() - before;
+        Assert.InRange(held, copies * 20 * 400_000L, copies * 20 * 400_000L + 200_000);
+        page.Do("while (sheet.cssRules.length > 9) sheet.deleteRule(0); 0");
+        Assert.InRange(page.View.Dom!.Realm.Heap.LiveBytes() - before, -1_000, 1_000);
+    }
 }
