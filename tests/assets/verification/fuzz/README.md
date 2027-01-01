@@ -164,6 +164,18 @@ borders, flex and grid, positioned, sticky and scrolled content, form fields wit
 past the depth cap; `WebLayoutTargetTests` passes them and the peak inputs through the oracle. Until the first campaign `corpus/`
 holds a copy of `seeds/`, so the replay theory has rows for the target.
 
+## The page font target
+
+`page-font` takes the whole input as the font file of a web page, up to 1 MiB (`PageFontTarget.cs`). A page has it as a `data:`
+address and goes the way of any page: the reader under the limits of pages, matching, shaping and measuring by layout, and then
+what a painter asks of each run, which is its glyphs' places, their outlines, at most eight pictures of colour glyphs and shadows.
+Its text is a fixed string with samples of several scripts, in four looks (plain, bold and slanted, varied with features, spaced),
+and the input's last 64 bytes as UTF-16. Text whose font cannot be used shows in the host's, so any exception is a finding, and so
+are a reader's fault that the page catches, a place, advance or point at no number, and a picture larger than it may be.
+`seeds/` holds fonts that `TestFont` makes (colour layers, a ligature, a weight axis) and small ones of the font targets' stores;
+`PageFontTargetTests` passes them, damaged ones and the costliest font of `text-shaping` through the oracle and sees that each
+seed's glyphs are drawn. Until the first campaign `corpus/` holds some of `seeds/`.
+
 ## The font subset target
 
 `font-subset` takes the whole input as a font, loads it under the font targets' limits, makes a subset of twelve glyphs from the

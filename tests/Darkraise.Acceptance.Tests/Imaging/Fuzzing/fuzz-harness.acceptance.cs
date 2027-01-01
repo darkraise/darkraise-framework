@@ -81,6 +81,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "html-parse",
         "css-parse",
         "web-layout",
+        "page-font",
         "graphics-canvas",
         "graphics-glyphs",
         "svg-draw",
@@ -298,6 +299,24 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id is "book-read")
             {
                 Assert.Equal(new[] { "Darkraise.Documents" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // PageFontTargetTests pins the rest of it.
+            if (id is "page-font")
+            {
+                Assert.Equal(
+                    new[]
+                    {
+                        "Darkraise.Web.Fonts",
+                        "Darkraise.Graphics.Text",
+                        "Darkraise.Text.Fonts",
+                        "Darkraise.Text.Shaping",
+                        "Darkraise.Text.Unicode",
+                    },
+                    prefixes
+                );
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }
