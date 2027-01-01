@@ -50,6 +50,50 @@ public sealed class PageCommandTests
         );
     }
 
+    // The box font's letters are as wide as they are high; the word of three has its own rectangle on each line it is on.
+    [Fact]
+    public void Lines_count_an_elements_own_text_and_name_the_parts_of_an_inline_one()
+    {
+        string lines = Show("lines", "<p style='margin:0;width:0'>a <a>b c</a></p>", "--size", "100x100");
+
+        string[] cells = lines.Split('\n').First(line => line.Contains("/p[1]\t", StringComparison.Ordinal)).Split('\t');
+        string[] link = lines.Split('\n').First(line => line.Contains("/a[1]\t", StringComparison.Ordinal)).Split('\t');
+        Assert.Equal(("1", ""), (cells[2], cells[3]));
+        Assert.Equal(("2", 2), (link[2], link[3].Split(';').Length));
+    }
+
+    [Fact]
+    public void The_sections_of_a_book_are_written_as_pages()
+    {
+        using var folder = new TempFolder();
+        string book = folder.Write(
+            "book.fb2",
+            "<FictionBook xmlns='http://www.gribuser.ru/xml/fictionbook/2.0'><description><title-info><lang>ar</lang></title-info></description>"
+                + "<body><section><p>One</p></section></body></FictionBook>"
+        );
+
+        (int code, string output, string errors) = Run("", "--to", Path.Combine(folder.Path, "out"), "sections", book);
+
+        Assert.Equal((Cli.Done, ""), (code, errors));
+        string[] files = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.NotEmpty(files);
+        string page = File.ReadAllText(Path.Combine(folder.Path, "out", files[^1]));
+        Assert.StartsWith("<!DOCTYPE html>", page);
+        Assert.Contains("One", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_book_that_is_none_is_not_opened()
+    {
+        using var folder = new TempFolder();
+        string book = folder.Write("book.epub", "no book");
+
+        (int code, _, string errors) = Run("", "--to", Path.Combine(folder.Path, "out"), "sections", book);
+
+        Assert.Equal(Cli.NotOpened, code);
+        Assert.Contains("book.epub", errors, StringComparison.Ordinal);
+    }
+
     // Lines and blank lines are those of Chrome's innerText.
     [Fact]
     public void Text_is_what_the_page_shows()
@@ -322,6 +366,9 @@ public sealed class PageCommandTests
     [InlineData("--scheme blue text a.html")]
     [InlineData("text --eval 1 a.html")]
     [InlineData("--other text a.html")]
+    [InlineData("sections a.epub")]
+    [InlineData("--to out text a.html")]
+    [InlineData("--to out sections --batch")]
     public void Arguments_it_does_not_know_are_refused(string args)
     {
         (int code, string output, string errors) = Run("", args.Split(' '));

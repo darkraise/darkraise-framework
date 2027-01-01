@@ -6,16 +6,22 @@ addresses are read.
 
 ```
 darkraise-webpage [--size WxH] [--scheme light|dark] [--wait MS] [--fonts DIR] [--shaped] [--max-chars N]
-                  boxes|text|markdown|report|--eval SCRIPT  PAGE.html|--batch
+                  boxes|lines|text|markdown|report|--eval SCRIPT  PAGE.html|--batch
+darkraise-webpage --to DIR sections BOOK
 ```
 
 | Output | What is printed |
 |---|---|
 | `boxes` | a line per element: its path (`/html[1]/body[1]/div[2]`), a tab, then `x y width height` of its border box from the viewport's top left, or `-` for an element without a box; `head` and what an `svg` holds are left out |
+| `lines` | the same, then how many lines the element's own text is on and, for an inline element, the rectangle of each of its parts, with `;` between them |
 | `text` | the text shown, a line per block; the cells of a table row are separated by tabs |
 | `markdown` | headings, lists, links, images, tables, code, quotations, bold, emphasis and struck text; the first row of a table is its head |
 | `report` | a line per issue: severity, kind, place and message, separated by tabs |
 | `--eval SCRIPT` | the script's value: an object as JSON, anything else as its text |
+
+`sections` takes a book of any format that `BookFile` opens, writes each section to a folder as the HTML its pages are laid out
+from, with the book's other files beside it, and prints the sections' files in reading order. `tools/webview/book_compare.mjs`
+opens them in Chrome.
 
 Text and Markdown come from the laid out page: hidden elements, what a closed `details` holds and what is `visibility: hidden`
 are left out, and generated text, `text-transform` and a table's row order are as shown. The values of form fields are left out.

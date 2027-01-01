@@ -27,6 +27,8 @@ internal static class Cli
             errors.Write($"darkraise-webpage: {options.Problem}\n{CommandOptions.Usage}\n");
             return BadArguments;
         }
+        if (options.Folder is { } folder)
+            return SectionFiles.Write(options.Page!, folder, output, errors);
         if (MeasurerOf(options) is not { } measurer)
         {
             errors.Write("darkraise-webpage: no font that can be read; name a folder with --fonts\n");
@@ -103,8 +105,8 @@ internal static class Cli
             WriteReport(page.Report, output);
         else if (page is { Document: { } document, Layout: { } layout })
         {
-            if (options.Kind == OutputKind.Boxes)
-                BoxList.Write(document, layout, output);
+            if (options.Kind is OutputKind.Boxes or OutputKind.Lines)
+                BoxList.Write(document, layout, options.Kind == OutputKind.Lines, output);
             else
                 new PageTextWriter(layout, options.Kind == OutputKind.Markdown, output).Write();
         }

@@ -348,6 +348,11 @@ document in eight of every kind and one in twenty-five without tables:
   them to the right by the width of its left border. What a container from right to left holds past its left edge cannot be
   scrolled to.
 
+`tools/webview/book_compare.mjs` does the same with the sections of a book in real fonts: the boxes of its blocks, their line counts
+and its links. In two Arabic and two Hebrew books nothing differs, and in two English ones one paragraph of 2,228 blocks has a line
+more. Both sides need a font that has the book's letters: here a line with `line-height: normal` is as high as the font of its
+element asks for, and in Chrome a higher font that stands in for missing letters makes it higher, whichever way the text runs.
+
 ## Painting
 
 A restyle that moves no box needs no new layout: `DocumentLayout.Restyle` gives the boxes the styles their elements have now

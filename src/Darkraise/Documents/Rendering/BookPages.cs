@@ -65,7 +65,7 @@ public sealed class BookPages : IDisposable
         _path = section.Path;
         _cancellationToken = cancellationToken;
         _measurer = new ShapedTextMeasurer(options.Fonts, language, cancellationToken);
-        string html = ReadHtml(section, out (double Width, double Height)? viewport);
+        string html = HtmlOf(files, section, options, out (double Width, double Height)? viewport, cancellationToken);
         _fixedSize = section.IsFixedLayout ? viewport ?? (options.Width, options.Height) : null;
         (double contentWidth, double contentHeight) = SizeOf(BoxOf(PageBox.None));
         _page = WebPage.Create(
@@ -319,12 +319,19 @@ public sealed class BookPages : IDisposable
         return new PlacedBox(width, height, Side(0, height), Side(1, width), Side(2, height), Side(3, width));
     }
 
-    private string ReadHtml(BookSection section, out (double, double)? viewport)
+    /// <summary>Writes a section as the HTML its pages are laid out from, whose references are relative to the section's file.</summary>
+    internal static string HtmlOf(
+        BookFiles files,
+        BookSection section,
+        BookPageOptions options,
+        out (double Width, double Height)? viewport,
+        CancellationToken cancellationToken
+    )
     {
         const string Pictures = "body { margin: 0 } img, svg, video { max-width: 100%; max-height: 100vh }";
         string css = string.Create(
             CultureInfo.InvariantCulture,
-            $"html {{ font-size: {_options.FontSize}px; font-family: {FamilyOf(_options.FontFamily)} }} {(section.IsFixedLayout ? "body { margin: 0 }" : Pictures)}"
+            $"html {{ font-size: {options.FontSize}px; font-family: {FamilyOf(options.FontFamily)} }} {(section.IsFixedLayout ? "body { margin: 0 }" : Pictures)}"
         );
         if (section.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
         {
@@ -332,11 +339,11 @@ public sealed class BookPages : IDisposable
             string address = "./" + Uri.EscapeDataString(section.Path[(section.Path.LastIndexOf('/') + 1)..]);
             if (
                 section.MediaType.StartsWith("image/svg", StringComparison.OrdinalIgnoreCase)
-                && _files.Read(section.Path) is { } svg
+                && files.Read(section.Path) is { } svg
             )
                 address =
                     SvgPictures
-                        .AddressOf(XmlText.Decode(svg), SectionHtml.Namespace, ReadReference, _cancellationToken)
+                        .AddressOf(XmlText.Decode(svg), SectionHtml.Namespace, ReadReference, cancellationToken)
                         ?.Replace("&", "&amp;", StringComparison.Ordinal)
                         .Replace("\"", "&quot;", StringComparison.Ordinal)
                     ?? address;
@@ -344,21 +351,21 @@ public sealed class BookPages : IDisposable
         }
 
         byte[] bytes =
-            _files.Read(section.Path)
+            files.Read(section.Path)
             ?? throw (
-                _files.HasRefused
+                files.HasRefused
                     ? new ImageLimitExceededException($"The file '{section.Path}' is over the limits the book was opened with.")
                     : new MalformedFileException($"The book has no file '{section.Path}'.")
             );
-        return SectionHtml.Write(XmlText.Decode(bytes), css, _options.Css ?? "", ReadReference, out viewport, _cancellationToken);
-    }
+        return SectionHtml.Write(XmlText.Decode(bytes), css, options.Css ?? "", ReadReference, out viewport, cancellationToken);
 
-    private byte[]? ReadReference(string href)
-    {
-        WebReference reference = WebReference.Resolve(href, BookFiles.FolderOf(_path));
-        return reference.Kind == WebReferenceKind.Local && BookFiles.PathOf(reference.Location) is { } path
-            ? _files.Read(path)
-            : null;
+        byte[]? ReadReference(string href)
+        {
+            WebReference reference = WebReference.Resolve(href, BookFiles.FolderOf(section.Path));
+            return reference.Kind == WebReferenceKind.Local && BookFiles.PathOf(reference.Location) is { } path
+                ? files.Read(path)
+                : null;
+        }
     }
 
     private static string FamilyOf(string family) =>

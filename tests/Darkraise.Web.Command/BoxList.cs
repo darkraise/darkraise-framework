@@ -5,10 +5,11 @@ using Darkraise.Text.Html.Core;
 namespace Darkraise.Web.Command;
 
 // Every element's border box in the viewport, a line each: its path, then x, y, width and height, or - for one without a box.
+// With the lines follow how many lines the element's own text is on and, for an inline element, each of its parts.
 // The paths are those of tools/webview/reference.mjs, and as there head and what an svg holds are left out.
 internal static class BoxList
 {
-    internal static void Write(HtmlDocument document, DocumentLayout layout, BoundedText output)
+    internal static void Write(HtmlDocument document, DocumentLayout layout, bool withLines, BoundedText output)
     {
         if (document.DocumentElement is not { } root)
             return;
@@ -18,11 +19,19 @@ internal static class BoxList
         while (!output.IsCut && pending.TryPop(out (HtmlElement Element, string Path, int Index) at))
         {
             string path = string.Create(CultureInfo.InvariantCulture, $"{at.Path}/{at.Element.LocalName}[{at.Index}]");
-            output.WriteLine(path + "\t" + Shown(layout.BorderBox(at.Element)));
+            output.WriteLine(path + "\t" + Shown(layout.BorderBox(at.Element)) + (withLines ? Lines(layout, at.Element) : ""));
             if (at.Element.LocalName != "svg")
                 PushChildren(at.Element, path, pending);
         }
     }
+
+    private static string Lines(DocumentLayout layout, HtmlElement element) =>
+        string.Create(CultureInfo.InvariantCulture, $"\t{layout.LineCount(element)}\t")
+        + (
+            layout.BoxOf(element) is { Kind: BoxKind.Inline }
+                ? string.Join(';', layout.PartsOf(element).Select(part => Shown(layout.Placed(element, part))))
+                : ""
+        );
 
     private static string Shown(LayoutRect? box) =>
         box is { } rect
