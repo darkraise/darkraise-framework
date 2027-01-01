@@ -807,8 +807,19 @@ internal sealed class DevelopTestHarness : IDisposable
 
     /// <summary>The same on an engine that opens raw files with <paramref name="decoder"/>; null is the engine's own decoder,
     /// to which the stand-in of <see cref="Formats.RawTestCorpus"/> is no camera raw.</summary>
-    public static DevelopTestHarness SingleLayerDocumentWithRawDecoder(int width, int height, IRawDecoder? decoder) =>
-        DocumentWith(width, height, textAtTheBottom: false, rawDecoder: decoder);
+    public static DevelopTestHarness SingleLayerDocumentWithRawDecoder(
+        int width,
+        int height,
+        IRawDecoder? decoder,
+        bool checkNetworkDevelopSources = false
+    ) =>
+        DocumentWith(
+            width,
+            height,
+            textAtTheBottom: false,
+            rawDecoder: decoder,
+            checkNetworkDevelopSources: checkNetworkDevelopSources
+        );
 
     /// <summary>
     /// A raster base with a second raster layer stacked on top of it: the shape a develop commit warns
@@ -867,7 +878,8 @@ internal sealed class DevelopTestHarness : IDisposable
         int height,
         bool textAtTheBottom,
         bool layerAbove = false,
-        IRawDecoder? rawDecoder = null
+        IRawDecoder? rawDecoder = null,
+        bool checkNetworkDevelopSources = false
     )
     {
         var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
@@ -876,6 +888,7 @@ internal sealed class DevelopTestHarness : IDisposable
                 WorkerThreads = 2,
                 Gpu = GpuMode.Off,
                 RawDecoder = rawDecoder,
+                CheckNetworkDevelopSources = checkNetworkDevelopSources,
             }
         );
         var size = new SizeI(width, height);

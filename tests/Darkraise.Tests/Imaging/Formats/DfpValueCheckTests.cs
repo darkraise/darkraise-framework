@@ -433,9 +433,9 @@ public sealed class DfpValueCheckTests
             using (var file = File.Create(path))
                 file.SetLength(FormatCaps.RawFileBytes + 1);
 
-            var state = DfpReader.CheckRawSource(path, new string('0', 64), new CancellationToken(canceled: true));
+            var state = new DevelopSourceFiles().Check(path, new string('0', 64), new CancellationToken(canceled: true));
 
-            Assert.Equal(DfpReader.DevelopSourceState.Changed, state);
+            Assert.Equal(DevelopSourceState.Changed, state);
         }
         finally
         {

@@ -332,6 +332,13 @@ host with one document per tab gives each tab a registry holding that one docume
 if building or registering the `EditorDocument` throws, the guard closes the already-adopted document out of the
 engine and rethrows the original exception, so no document is left open with nothing on screen.
 
+## Warnings of an opened document
+
+The editor does not open files, so it does not show what an open has to say either: `OpenedDocument.Warnings` has it, each
+with a `Message` in words that a host passes to its own notice, such as `EditorHost.ReportWarning`. A document that names a
+network path for its camera raw file always has one (`ImportWarningKind.DevelopSourceNotChecked`) until the host sets
+`EngineOptions.CheckNetworkDevelopSources`; see "The raw file of a developed document" in the engine's README.
+
 ## A host's own file formats
 
 A host decodes a flat image format the engine does not know by registering an `IImageCodec`
