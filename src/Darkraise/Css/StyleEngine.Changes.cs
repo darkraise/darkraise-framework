@@ -577,14 +577,22 @@ public sealed partial class StyleEngine
             return true;
         if (before.Count != after.Count)
             return false;
-        Context.Meter?.Step(before.Count);
-        foreach ((string name, CustomValue value) in before)
+        foreach (string name in CustomTable.Differing(before, after) ?? before.Keys)
+        {
+            Context.Meter?.Step(1);
+            CustomValue? value = before.GetValueOrDefault(name);
+            CustomValue? now = after.GetValueOrDefault(name);
             if (
-                !after.TryGetValue(name, out CustomValue? now)
-                || value.Length != now.Length
-                || !CssTokens.Same(value.Values, now.Values, Context.Meter)
+                !ReferenceEquals(value, now)
+                && (
+                    value is null
+                    || now is null
+                    || value.Length != now.Length
+                    || !CssTokens.Same(value.Values, now.Values, Context.Meter)
+                )
             )
                 return false;
+        }
         return true;
     }
 }
