@@ -23,18 +23,42 @@ over Web, Layout and Scripting, CI over the rest. Fonts of the book tests and `d
 
 ## Resume here (2027-01-01)
 
-The owner asked to stop after round 2 of phase 4 and to go on in a new session. While round 2 is not merged:
+Rounds 1 and 2 of phase 4 are done and merged into `feat/webview-browser`; no other checkout or branch of this work is left,
+nothing runs and nothing is pushed. The owner asked to stop here and to go on in a new session.
 
-- It runs as a workflow of the old session, in three checkouts below
-  `/var/tmp/claude/claude-0/s/071789503591/scratchpad/wt/` (`page`, `words`, `speed`), on the branches
-  `feat/webview-browser-page`, `-words` and `-speed`. They end with that session; their commits stay.
-- To finish it: a whole green run on each branch, a review of each diff, the open points of
-  `artifacts/handoff/round2-findings.md` (not in git) fixed with tests, then the merge into `feat/webview-browser`, a whole run and
-  a replay of all 30 pages. Remove the checkouts and branches then: the disk has about 5 GB free.
-- The scripts that run tests and replay pages are in the scratchpad named above, with copies in `artifacts/handoff/tools`; the
-  recordings of the pages are in its `sites/data` only and never enter the repository.
+Next, in this order:
 
-Then round 3 of phase 4, the end of phase 4 and phase 5, as the plan says. Nothing is pushed.
+1. Round 3 of phase 4: the gaps under "Phase 4" below, those that hurt most pages first. The plan is three lanes at most, each in
+   a checkout of its own, with one review each.
+2. The end of phase 4: every web test, the window tests, the `WebView` classes of Win32UI, the architecture checks, the core
+   suite, a build of the browser; pictures of the pages by eye.
+3. Phase 5 as the plan says: the security review of the network code, a fuzz target for each new parser, the entry in the demo
+   app, READMEs, one CI run at the end with captures in dark and light, and the checklist for the owner's hand test on Windows.
+
+Checked at the merge (`a15334dc92`): 10,866 web tests, 73 window tests on Linux, and the architecture checks (17 failures, all
+files of Git LFS that are not fetched here). Never run: Windows, a NativeAOT build of the browser itself, the fuzz targets, tests
+in `Category=Timing`; the core suite not since phase 3.
+
+Tools, outside git: scripts in `/var/tmp/claude/claude-0/s/071789503591/scratchpad` (`S` below), with copies and the reports of
+both rounds in `artifacts/handoff`. They hold absolute paths to `S`, so keep that folder or change them.
+
+- `S/run1 CHECKOUT TEXT...` builds and runs the web tests with a text in their name; `S/webshards CHECKOUT` then runs all of them
+  in three parts (3 minutes; it says INCOMPLETE when it was cut off). Read the result lines, not the exit code.
+- `S/round.sh` runs all web tests and compiles the page command ahead of time; `S/replay.sh` replays all 30 pages in Chrome and
+  in ours and writes the table. The recordings are in `S/sites/data` alone and never enter the repository.
+- `S/w32v.sh "Browser.Browser*" "Browser.PageIssue*" "Browser.SignIn*"` and `S/guards.sh` are the window tests and the
+  architecture checks. All go through `S/heavy`, one job at a time; "nothing was run" means send it again.
+
+Questions for the owner; the work goes on without the answers:
+
+- A task of a page's scripts may take 3 s until somebody clicks or presses a key in the page, then 1 s as before. Applications
+  such as GitHub make their parts after the load event and stayed half empty. This changes decision D10. Recommended: keep it.
+- `navigator.userAgent` says `Mozilla/5.0 (compatible; Darkraise)`, the browser's requests name Windows and Darkraise Browser.
+  Recommended: scripts read what the requests say.
+- Web fonts are outside the plan, and are now what a reader notices most: headlines, and icon fonts that show words or boxes.
+  Recommended: add them after round 3.
+- A page cannot reach into its own empty frames. VnExpress needs it, and has an empty box at its top without. Recommended: allow
+  it for `about:blank` frames that the page made, in round 3.
 
 ## Open
 
@@ -54,17 +78,32 @@ Decided by the owner on 2026-12-31:
 
 ## Phase 4
 
-- `tools/webview/sites.mjs` records a page once and replays it in Chrome and in our engine. 29 pages are recorded, outside the
-  repository; the thirtieth refused the visit and needs a substitute. First look: 9 good, 10 usable, 8 poor, 2 broken.
-- Round 1 is merged (styles, old HTML, columns; custom elements, shadow trees, sheet objects; scripts, Intl; speed). Nearly all of
-  Chrome's text on 26 of 30 pages; GitHub 56 %, VnExpress 41 %, The Verge 81 %, Al Jazeera 83 %. 10,401 web tests pass.
-- The WordPress news page is the thirtieth.
+- `tools/webview/sites.mjs` records a page once and replays it in Chrome and in our engine. 30 pages are recorded, outside
+  the repository. First look, before round 1: 9 good, 10 usable, 8 poor, 2 broken.
+- Round 1: styles, old HTML, columns; custom elements, shadow trees, sheet objects; scripts, `Intl`; speed.
+- Round 2: `innerText`, scripted animations, IndexedDB for the life of a page; subgrid, `clip-path`, line breaks and table cells
+  as Chrome has them; less memory and time for scripts and styles; a failed allocation ends a page and not the browser.
+- The thirtieth page is the WordPress news. All 30 pages now end normally with 97 to 100 % of Chrome's text, and 13 of
+  them, GitHub and Al Jazeera too, have every box where Chrome has it. Boxes differ much only on The Verge (2,085 of 4,211) and VnExpress (2,519 of
+  3,171, moved by one empty advertisement box). Use in the window was not tried, so the goal is not counted as met.
+
+Gaps for round 3:
+
+- `::first-letter` (10 recordings name it), `border-image` (4), `text-wrap: pretty`, `image-set()`.
+- VnExpress: the frame above, `ImageData`. The Verge: scripts take more than half of the time, an advertisement box stays open,
+  and one limit is still met. css-tricks: `CSS.highlights`. The cookie button of gitlab-docs is
+  too low.
+- Speed: collecting memory is 14 to 25 % of the processor time; GitHub builds all rules again for each sheet (14 %); fewer styles
+  and layouts while a page loads is the next real step.
+- Random pages (`tools/webview/layout_fuzz.mjs`, seed 7): 60 of 1,000 differ, mostly collapsed borders (left so on purpose) and
+  items with a ratio in inline grids and flex boxes.
+- IndexedDB: nothing is kept between visits, no `getAllRecords`, no renaming. Animations: `add` and `accumulate` replace.
 
 ## Known gaps of phase 3
 
 - A page cannot reach into the documents of its own frames (by design), and of the script rules of `Content-Security-Policy`
   only the one about code made from text is enforced.
-- Missing: `customElements`, `attachShadow`, `WebSocket`, `EventSource`, `Worker`, `indexedDB`, `canvas`, `crypto.subtle`,
+- Missing: `WebSocket`, `EventSource`, `Worker`, `canvas`, `crypto.subtle`,
   `contentEditable`, web fonts, the `src` property of `input type=image`.
 - `console.log` calls an object's own `toString`. Without a list in `allow`, a frame that moved to another origin loses the
   clipboard.
