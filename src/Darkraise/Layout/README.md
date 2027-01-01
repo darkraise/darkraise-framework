@@ -387,13 +387,15 @@ document in eight of every kind and one in twenty-five without tables:
 - Ideographs, in lines of either mode: `text-align: justify` widens spaces alone, where Chrome spreads the ideographs too, and two
   punctuation marks side by side keep their full room, which Chrome trims where the font allows it (`text-spacing-trim`).
 - A box sized by its content around a list item with an inside symbol marker lacks the room behind the symbol, in either mode.
+- An SVG picture with a ratio and no size that is given vertical lines of its own in horizontal text is as wide as the room; in
+  Chrome it is as high as it. In vertical text both are.
 - Vertical boxes in rare places: percentage margins and paddings of one that is absolutely positioned inside vertical text (Chrome
   takes them from the size of the containing block along the box's own lines), and of one across the lines of a parent that is sized
   by its content; vertical items in a grid whose rows share a given height, or with a ratio; a horizontal box of a given height in
   vertical text that has vertical text in it; and list items with `text-orientation: sideways` in `vertical-lr`.
 
 `tools/webview/layout_fuzz.mjs --kinds block,inline,writing-mode` makes random vertical documents; add `float`, `position`, `list`,
-`flex`, `grid` or `table`. Of 300 with blocks, text and floats one to three differ from Chrome, with the other kinds up to seventeen.
+`flex`, `grid` or `table`. Of 300 with blocks, text and floats one to five differ from Chrome, with the other kinds up to eighteen.
 
 `tools/webview/book_compare.mjs` does the same with the sections of a book in real fonts: the boxes of its blocks, their line counts
 and its links. In two Arabic and two Hebrew books nothing differs, and in two English ones one paragraph of 2,228 blocks has a line
