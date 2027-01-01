@@ -3,25 +3,19 @@ using Darkraise.Inference.Translation;
 
 namespace Darkraise.Inference.Cli;
 
-/// <summary>The options that every command with a model has.</summary>
+/// <summary>The options that every command with a translator has.</summary>
 internal sealed class ModelOptions
 {
-    private readonly int? _threads;
+    private readonly DeviceOptions _device;
     private readonly int? _beams;
     private readonly string? _category;
-    private readonly DevicePreference _device;
     private readonly bool _usesWholeVocabulary;
 
     internal ModelOptions(CommandLine line)
     {
-        _threads = line.TakeNumber("--threads");
+        _device = new DeviceOptions(line);
         _beams = line.TakeNumber("--beams");
         _category = line.TakeValue("--category");
-        bool prefersGpu = line.TakeFlag("--gpu");
-        _device =
-            line.TakeFlag("--require-gpu") ? DevicePreference.RequireGpu
-            : prefersGpu ? DevicePreference.PreferGpu
-            : DevicePreference.Cpu;
         _usesWholeVocabulary = line.TakeFlag("--whole-vocabulary");
         IsSpaceRangers = line.TakeFlag("--space-rangers");
     }
@@ -34,10 +28,9 @@ internal sealed class ModelOptions
     {
         if (IsSpaceRangers)
             SpaceRangerText.Configure(options);
-        options.Threads = _threads ?? options.Threads;
+        _device.Configure(options);
         options.Beams = _beams ?? options.Beams;
         options.Category = _category;
-        options.Device = _device;
         options.UseWholeVocabulary = _usesWholeVocabulary;
     }
 }

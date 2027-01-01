@@ -8,6 +8,21 @@ internal sealed class UsageException(string message) : Exception(message);
 /// <summary>What follows a command: its arguments, and options. Every option has to be asked for before the command starts.</summary>
 internal sealed class CommandLine
 {
+    private static readonly string[] WithValue =
+    [
+        "--threads",
+        "--beams",
+        "--category",
+        "--file",
+        "--out",
+        "--rounds",
+        "--grammar",
+        "--ngrams",
+        "--chat",
+        "--server",
+        "--accept",
+    ];
+
     private readonly List<string> _arguments = [];
     private readonly Dictionary<string, string> _values = [];
     private readonly HashSet<string> _flags = [];
@@ -25,7 +40,7 @@ internal sealed class CommandLine
 
             if (!arg.StartsWith("--", StringComparison.Ordinal))
                 _arguments.Add(arg);
-            else if (arg is not ("--threads" or "--beams" or "--category" or "--file" or "--out" or "--rounds"))
+            else if (!WithValue.Contains(arg))
                 _flags.Add(arg);
             else if (++i == args.Length)
                 throw new UsageException($"{arg} has no value");
