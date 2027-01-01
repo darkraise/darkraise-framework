@@ -1674,14 +1674,14 @@ class FrameworkTestsStepsTests(unittest.TestCase):
     DLL = "tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll"
     MINIMUM = re.compile(r"--minimum-expected-tests (\d+)")
     # Skipped tests do not count toward the minimum, so it leaves out every test that can skip.
-    FILTER = "--not-trait Category=Timing --not-trait Category=RemoteServer --minimum-expected-tests 16182"
+    FILTER = "--not-trait Category=Timing --not-trait Category=RemoteServer --minimum-expected-tests 17811"
     # The push run's pool leaves the renderer's tests to the webview job; macOS and the aot legs run them.
     POOL_FILTER = (
         "--not-trait Category=Timing --not-trait Category=Webview --not-trait Category=RemoteServer"
-        " --minimum-expected-tests 16182"
+        " --minimum-expected-tests 17811"
     )
     # The native build is two, one for each part of the suite, and each part has a floor of its own.
-    PART_FILTER = POOL_FILTER.replace("16182", "${{ matrix.minimum }}")
+    PART_FILTER = POOL_FILTER.replace("17811", "${{ matrix.minimum }}")
     JIT = "dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build"
 
     @staticmethod

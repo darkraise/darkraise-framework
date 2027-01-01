@@ -19,7 +19,7 @@ internal static partial class InferenceChecks
         checks.Add(new("Inference/Vulkan/Shaders", "compiled shaders are read from their file", Shaders));
         checks.Add(new("Inference/Vulkan/Plans", "a graph gives on a graphics card what it gives on the processor", OnBoth));
         checks.Add(
-            new("Inference/Vulkan/Language", "every block type gives on a graphics card what it gives on the processor", Language)
+            new("Inference/Vulkan/Plans", "every block type gives on a graphics card what it gives on the processor", Language)
         );
     }
 
