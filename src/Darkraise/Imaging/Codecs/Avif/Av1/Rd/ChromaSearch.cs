@@ -6,6 +6,7 @@
 
 using Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
 using Darkraise.Imaging.Codecs.Avif.Av1.Intra;
+using Darkraise.Imaging.Codecs.Avif.Av1.Simd;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Rd;
@@ -293,11 +294,7 @@ internal sealed class ChromaSearch
                     _inputs.BitDepth
                 );
                 _c.Cfl!.Predict(reconstruction, offset, stride, TxSize, alphaQ3, _inputs.BitDepth);
-                for (int y = 0; y < h; y++)
-                {
-                    for (int x = 0; x < w; x++)
-                        residual[y * w + x] = (short)(source[offset + y * stride + x] - reconstruction[offset + y * stride + x]);
-                }
+                DistortionSimd.Residual(source.AsSpan(offset), reconstruction.AsSpan(offset), stride, w, h, residual);
 
                 ForwardTransform.Apply(residual, w, coeffs, TxSize, TxType.DctDct, _inputs.BitDepth);
                 satd += Distortion.Satd(coeffs);

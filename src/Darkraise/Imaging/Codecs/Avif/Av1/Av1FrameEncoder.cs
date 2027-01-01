@@ -12,6 +12,7 @@ using Darkraise.Imaging.Codecs.Avif.Av1.Intra;
 using Darkraise.Imaging.Codecs.Avif.Av1.Quant;
 using Darkraise.Imaging.Codecs.Avif.Av1.Rd;
 using Darkraise.Imaging.Codecs.Avif.Av1.Search;
+using Darkraise.Imaging.Codecs.Avif.Av1.Simd;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 using Darkraise.Imaging.Primitives;
 using Darkraise.IO;
@@ -920,11 +921,7 @@ internal sealed partial class Av1FrameEncoder
             return;
 
         Span<short> residual = stackalloc short[w * h];
-        for (int i = 0; i < h; i++)
-        {
-            for (int j = 0; j < w; j++)
-                residual[i * w + j] = (short)(source.Samples[(y + i) * stride + x + j] - recon[(y + i) * stride + x + j]);
-        }
+        DistortionSimd.Residual(source.Samples.AsSpan(y * stride + x), recon.AsSpan(y * stride + x), stride, w, h, residual);
 
         Span<int> coeffs = stackalloc int[area];
         if (_lossless)

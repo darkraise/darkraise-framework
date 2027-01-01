@@ -415,6 +415,15 @@ internal static partial class SimdChecks
                 "YCbCrMatrix.Vector128Path",
                 "YCbCrMatrix.Vector256Path",
             ],
+            ["simd CoefficientWriter.InitLevels"] = ["CoefficientWriter.InitLevelsV128"],
+            ["simd Quantizer.Quantize"] = ["Quantizer.QuantizeFpV128", "Quantizer.QuantizeFpV256"],
+            ["simd Distortion.Hadamard"] =
+            [
+                "DistortionSimd.Hadamard8x8V128",
+                "DistortionSimd.HadamardColumns",
+                "DistortionSimd.Turn8x8",
+            ],
+            ["simd IntraCnnPartition.Predict"] = ["IntraCnnPartition.ConvolveV128", "IntraCnnPartition.ConvolveV256"],
             ["simd CdefSimd.FilterBlock"] =
             [
                 "CdefSimd.Constrain",

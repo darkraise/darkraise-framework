@@ -141,7 +141,7 @@ internal static class CoefficientReader
             + 1;
         if (lastLevel > NumBaseLevels)
             lastLevel += ReadBaseRange(reader, fc.CoeffBrCdf(brContextSize, planeType, LastRangeContext(last, bhl, txClass)));
-        levels[CoefficientWriter.PaddedIndex(last, bhl)] = Counted(lastLevel);
+        levels[CoefficientWriter.PaddedIndex(last, bhl)] = CoefficientWriter.Counted(lastLevel);
         found[0] = (last << PositionShift) | lastLevel;
 
         Span<ushort> baseCdfs = fc.CoeffBaseCdfs(txsContext, planeType);
@@ -181,9 +181,6 @@ internal static class CoefficientReader
         entropyContext = (byte)culLevel;
         return eob;
     }
-
-    // A level, and above its byte the level capped at 3: a sum of them holds both contexts' sums.
-    private static ushort Counted(int level) => (ushort)(level | (Math.Min(level, 3) << 8));
 
     // get_br_ctx_eob: the base range context of the last level, behind which all are 0.
     private static int LastRangeContext(int position, int bhl, TxClass txClass)
@@ -250,17 +247,18 @@ internal static class CoefficientReader
                 offset = CoefficientWriter.NzMapContextOffset1D(row);
             }
 
-            int context = txClass == TxClass.TwoD && pos == 0 ? 0 : Math.Min(((all >> 8) + 1) >> 1, 4) + offset;
+            int context =
+                txClass == TxClass.TwoD && pos == 0 ? 0 : Math.Min(((all >> CoefficientWriter.CappedShift) + 1) >> 1, 4) + offset;
             int level = reader.ReadSymbol4(baseCdfs.Slice(context * 5, 5));
             if (level > NumBaseLevels)
             {
-                int rangeContext = Math.Min(((near & 0xFF) + 1) >> 1, 6);
+                int rangeContext = Math.Min(((near & CoefficientWriter.LevelMask) + 1) >> 1, 6);
                 if (pos != 0)
                     rangeContext += Near(row, column, txClass) ? 7 : 14;
                 level += ReadBaseRange(reader, rangeCdfs.Slice(rangeContext * 5, 5));
             }
 
-            levels[at] = Counted(level);
+            levels[at] = CoefficientWriter.Counted(level);
             found[count] = (pos << PositionShift) | level;
             count += (int)((uint)-level >> 31);
         }

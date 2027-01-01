@@ -7,6 +7,7 @@
 using Darkraise.Imaging.Codecs.Avif.Av1.Coefficients;
 using Darkraise.Imaging.Codecs.Avif.Av1.Intra;
 using Darkraise.Imaging.Codecs.Avif.Av1.Quant;
+using Darkraise.Imaging.Codecs.Avif.Av1.Simd;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Rd;
@@ -134,11 +135,7 @@ internal static class IntraEncode
                 int offset = origin + 4 * (row * stride + col);
                 IntraEdges edges = IntraEdge.Availability(block, txSize, row, col, mode, angleDelta, filter is not null);
                 IntraPredictor.Predict(mode, angleDelta, filter, txSize, edges, reconstruction, offset, stride, bd);
-                for (int y = 0; y < h; y++)
-                {
-                    for (int x = 0; x < w; x++)
-                        residual[y * w + x] = (short)(source[offset + y * stride + x] - reconstruction[offset + y * stride + x]);
-                }
+                DistortionSimd.Residual(source.AsSpan(offset), reconstruction.AsSpan(offset), stride, w, h, residual);
 
                 TxType type =
                     TxSizes.Width(txSize) > 32 || TxSizes.Height(txSize) > 32 ? TxType.DctDct : types[row * miWidth + col];
