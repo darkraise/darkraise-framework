@@ -21,60 +21,42 @@ A build of the whole core fits into 3 GB with `DOTNET_GCConserveMemory=7 DOTNET_
 DOTNET_GCHeapHardLimitPercent=0x55` and `-p:RunAnalyzers=false`; with the analyzers it does not. The quick check runs them
 over Web, Layout and Scripting, CI over the rest. Fonts of the book tests and `djvu.zip` are LFS files, fetched here.
 
-## Resume here (2027-01-01)
+## Resume here (2027-01-02)
 
-Rounds 1 and 2 of phase 4 are done and merged into `feat/webview-browser`; no other checkout or branch of this work is left,
-nothing runs and nothing is pushed. The owner asked to stop here and to go on in a new session.
+Phase 4 and phase 5 are built and merged into `feat/webview-browser`; no other checkout or branch of this work is left. What is
+left is the CI run at the end, what it finds on Windows, and the owner's hand test
+(`2026-12-31-webview-browser-hand-test.md`).
 
-Next, in this order:
+- Round 3 of phase 4 and web fonts are done. A page's fonts (`@font-face`, `document.fonts`) are read, shaped and drawn by the core
+  alone; "Fonts of the page" in `src/Darkraise/Web/README.md` tells how, with the limits. With its own fonts every recorded page
+  ends normally; twelve of them were compared with Chrome by eye.
+- Phase 5: the network code was reviewed and its findings fixed with tests; the fuzz targets `web-headers` and `web-page` are new
+  and `js-parse`, `css-parse` and `page-font` read more; the demo app has the page "Darkraise Browser" and the section "Fonts of
+  the page" under "WebView". The fuzz runs here took 2 to 4 minutes each, and no campaign of an hour has run.
+- A click or a hover that a host sends further than a window away from what is shown works again (`c748b33373`).
 
-1. Round 3 of phase 4: the gaps under "Phase 4" below, those that hurt most pages first, and the two
-   decisions below that are to do. The plan is three lanes at most, each in
-   a checkout of its own, with one review each.
-2. Web fonts, as decided below.
-3. The end of phase 4: every web test, the window tests, the `WebView` classes of Win32UI, the architecture checks, the core
-   suite, a build of the browser; pictures of the pages by eye.
-4. Phase 5 as the plan says: the security review of the network code, a fuzz target for each new parser, the entry in the demo
-   app, READMEs, one CI run at the end with captures in dark and light, and the checklist for the owner's hand test on Windows.
-
-Checked at the merge (`a15334dc92`): 10,866 web tests, 73 window tests on Linux, and the architecture checks (17 failures, all
-files of Git LFS that are not fetched here). Never run: Windows, a NativeAOT build of the browser itself, the fuzz targets, tests
-in `Category=Timing`; the core suite not since phase 3.
+Not checked yet: Windows (Direct2D has never drawn a page's font, and 37 tests need it), the core suite as a whole, a strict build
+of all of core, a NativeAOT build of the browser itself, tests in `Category=Timing`.
 
 Tools, outside git: scripts in `/var/tmp/claude/claude-0/s/071789503591/scratchpad` (`S` below), with copies and the reports of
-both rounds in `artifacts/handoff`. They hold absolute paths to `S`, so keep that folder or change them.
+the rounds in `artifacts/handoff`. They hold absolute paths to `S`, so keep that folder or change them.
 
 - `S/run1 CHECKOUT TEXT...` builds and runs the web tests with a text in their name; `S/webshards CHECKOUT` then runs all of them
   in 24 parts, five at once (under 3 minutes; it says INCOMPLETE when it was cut off). Read the result lines, not the exit code.
-- `S/round.sh` runs all web tests and compiles the page command ahead of time; `S/replay.sh` replays all 30 pages in Chrome and
-  in ours and writes the table. The recordings are in `S/sites/data` alone and never enter the repository.
-- `S/w32v.sh "Browser.Browser*" "Browser.PageIssue*" "Browser.SignIn*"` and `S/guards.sh` are the window tests and the
-  architecture checks. All go through `S/heavy`, one job at a time; "nothing was run" means send it again.
+- `S/full.sh` runs all of it: the web tests, the replay of the 30 pages against Chrome, the architecture checks and the window
+  tests. The recordings are in `S/sites/data` alone and never enter the repository.
+- All go through `S/heavy`, one job at a time; "nothing was run" means send it again.
 
-Decided by the owner on 2027-01-01:
+Decided by the owner on 2027-01-01, all done:
 
-- A task of a page's scripts may take 3 s until somebody clicks or presses a key in the page, then 1 s as before. This replaces
-  that part of D10. Done in round 2.
-- `navigator.userAgent` says what the browser's requests say. To do in round 3: scripts read `PageNetworkOptions.UserAgent`, where
-  today they get a text of their own (`DomBindings.Services.cs`; `appVersion` in `DomBindings.Reflected.cs` goes with it).
-- Web fonts come into the plan, after round 3 and before the end of phase 4. They are what a reader notices most now: headlines,
-  and icon fonts that show words or boxes. A font file is untrusted input: limits, the rules between sites, and a fuzz target.
-- A page may reach into the `about:blank` frames that it made itself, and into no others. To do in round 3; VnExpress has an
-  empty box at its top without it.
-
-- 2027-01-01: `master` with .NET 11 is merged in (`b65bec0cc1`). Round 3 is done, reviewed and merged (`9199f0ff25`), 11,398 web
-  tests pass: the two decisions on `userAgent` and blank frames; highlights, `ImageData`, trusted types, databases; `::first-letter`,
-  `border-image`, `image-set()`, `text-wrap`, list pictures; 10 to 30 % less processor time on most slow pages. What it left is under
-  "Left by round 3". Next: web fonts, in the checkout `S/wt/fonts`, branch `feat/webview-browser-fonts`.
-- Web fonts, the design for the step after round 3: the core reads the font with its own reader (`Text/Fonts`, WOFF and WOFF2
-  too), shapes with `Text/Shaping` and measures it in a measurer around the host's; a font of a page is painted as glyph
-  outlines on every renderer, Direct2D too, so no system library ever reads a font file of a page. Sixteen of the recordings hold
-  font files. In Chrome's comparison the box font stays, and a second table with the page's fonts is made.
+- A task of a page's scripts may take 3 s until somebody clicks or presses a key in the page, then 1 s as before.
+- `navigator.userAgent` says what the browser's requests say.
+- Web fonts come before the end of phase 4. A font file is untrusted input: limits, the rules between sites, and a fuzz target.
+- A page may reach into the `about:blank` frames that it made itself, and into no others.
 
 ## Open
 
 5. Accepted: pages from local files share the cache partition `null`. No page of a web server is ever in it.
-- A body that keeps sending a few bytes within each idle limit has no limit on its whole time.
 - `WebPage.GoAsync` to an entry that is not kept any more loses the page shown (`WebHistoryEntry.CanLoad` tells).
 - `PaintDeepNestingTests` overflowed its 512 KiB stack once under load, which ends the whole test program.
 - Never run so far: Windows (175 `WebView` tests need it), NativeAOT, the message boxes, a strict build of all of core and
@@ -109,12 +91,21 @@ Left by round 3:
 - No 2D canvas, `crypto.subtle`, `OfflineAudioContext`, `initial-letter`, ruby; IndexedDB keeps nothing between visits.
 - `eval` does not ask a `default` policy of trusted types, and `trusted-types-eval` is unknown: both refuse more than Chrome.
 
+Left by web fonts:
+
+- A fallback font does not raise a line with `line-height: normal` as in Chrome; it would change how every line takes its height.
+- `font-kerning` has no effect and is reported; `lh` with a normal line height follows the document's default font; while a field
+  is edited its text is in the host's font.
+- With their own fonts the sidebars of both MDN pages and of rust-book are scrolled to another place (21 to 192 px), probably
+  because a script scrolls before the fonts arrive. bbc-news: names in scripts that no font has are wider than in Chrome.
+- One footer button of gitlab-docs is 5 px lower than in Chrome and mdn-array's table of compatibility 100 px; no cause found.
+
 ## Known gaps of phase 3
 
 - A page cannot reach into the documents of its own frames (by design), and of the script rules of `Content-Security-Policy`
   only the one about code made from text is enforced.
 - Missing: `WebSocket`, `EventSource`, `Worker`, `canvas`, `crypto.subtle`,
-  `contentEditable`, web fonts, the `src` property of `input type=image`.
+  `contentEditable`, the `src` property of `input type=image`.
 - `console.log` calls an object's own `toString`. Without a list in `allow`, a frame that moved to another origin loses the
   clipboard.
 - Read in the code, not shown: a form field of a `DOMParser` document may keep an old value after its attribute changed, and
