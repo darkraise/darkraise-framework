@@ -79,7 +79,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - `BookRenderer` parts a vertical book into pages from right to left or from left to right, with the vertical forms and metrics
     of the fonts. `BookPdf` writes such lines so that they can be found and copied as they are read.
   - Flex boxes, grids, tables and form fields inside vertical text stay horizontal, and so does the whole page in the Win32UI
-    `WebView` and wherever else a host measures text with an engine of its own; `LayoutIssueKind.WritingMode` reports each.
+    `WebView` and wherever else a host measures text with an engine of its own; the report of the page names each.
   - Not there yet: ruby and emphasis marks, `text-combine-upright`, `sideways-rl` and `sideways-lr`, and scrolling to the left.
 - `Darkraise.Models`: glTF 2.0, GLB, OBJ and binary FBX files read as plain data, and a software renderer that draws them. README
   `src/Darkraise/Models/README.md`.

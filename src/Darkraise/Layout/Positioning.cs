@@ -242,7 +242,10 @@ internal static class Positioning
         if (replaced)
         {
             float available = cbWidth - (left ?? 0) - (right ?? 0) - (marginLeft ?? 0) - (marginRight ?? 0) - bpWidth;
-            (float w, float h) = BlockLayout.ReplacedSize(box, cbWidth, cbHeight, available, context);
+            float? down = style.Flow.IsVertical
+                ? cbHeight - (top ?? 0) - (bottom ?? 0) - (marginTop ?? 0) - (marginBottom ?? 0) - bpHeight
+                : null;
+            (float w, float h) = BlockLayout.ReplacedSize(box, cbWidth, cbHeight, available, context, availableDown: down);
             (width, height) = (w, h);
         }
 
@@ -258,9 +261,26 @@ internal static class Positioning
         // An aspect ratio gives an auto width from the height, or an auto height from the width, rather than stretching.
         bool keywordWidth = style.IsSizingKeyword(BoxStyles.Width);
         (float least, float most) = (0, float.PositiveInfinity);
+        float? length = null;
         if (!replaced && style.Ratio() is not null)
         {
-            if (width is null && (height ?? (left is null || right is null || keywordWidth ? stretched : null)) is { } known)
+            // The ratio of a box with vertical lines gives its width by the length of the lines, which its content makes.
+            var crossing = box.Crossing is { IsOrthogonal: true } own ? own : null;
+            if (crossing is not null && width is null && height is null && stretched is null && (left is null || right is null))
+            {
+                float roomDown = RoomDown() - (marginTop ?? 0) - (marginBottom ?? 0) - bpHeight;
+                (float shortest, float longest) = BlockLayout.RatioLineLimits(box, cbWidth, bpWidth, bpHeight);
+                float fitting = Math.Max(shortest, Math.Min(crossing.FitLines(box, roomDown, context), longest));
+                length = BlockLayout.ClampHeight(style, fitting, cbHeight, bpHeight);
+                PlaceCrossing(length);
+            }
+            if (
+                width is null
+                && (
+                    height ?? length ?? (crossing is not null || left is null || right is null || keywordWidth ? stretched : null)
+                )
+                    is { } known
+            )
                 width = BlockLayout.RatioWidth(box, known, cbHeight, bpWidth, bpHeight, context, cbWidth);
             else
             {
@@ -270,7 +290,7 @@ internal static class Positioning
             }
         }
 
-        PlaceCrossing(stretched);
+        PlaceCrossing(stretched ?? length);
 
         // Horizontally (§10.3.7): no inset given puts the box at its static position, in the room it has there.
         bool staysX = left is null && right is null;
@@ -333,7 +353,7 @@ internal static class Positioning
             context,
             shrinkToFit: true,
             contentWidth: usedWidth,
-            contentHeight: replaced ? height : stretched
+            contentHeight: replaced ? height : stretched ?? length
         );
         float outerHeight = box.Height;
         bool fillsHeight = stretched is { } full && outerHeight == full + bpHeight;
@@ -377,10 +397,11 @@ internal static class Positioning
                 box.Crossing ??= new FlowCrossing(null, isLimited: false, FrameTop.Top, FrameTop.Top);
             if (box.Crossing is not { } crossing)
                 return;
-            bool staysY = top is null && bottom is null;
-            float length = staysY ? RoomAt(staticY, box.StaticEdgeY, cbHeight) : cbHeight - (top ?? 0) - (bottom ?? 0);
-            crossing.Place(new FlowCrossing.Placement(cbHeight, length, given, edgeBasis, isOfContent));
+            crossing.Place(new FlowCrossing.Placement(cbHeight, RoomDown(), given, edgeBasis, isOfContent));
         }
+
+        float RoomDown() =>
+            top is null && bottom is null ? RoomAt(staticY, box.StaticEdgeY, cbHeight) : cbHeight - (top ?? 0) - (bottom ?? 0);
     }
 
     // The length a box at a static position can take without leaving its containing block: from the point to the end, to both

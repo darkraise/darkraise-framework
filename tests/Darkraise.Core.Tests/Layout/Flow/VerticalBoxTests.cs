@@ -27,6 +27,7 @@ public sealed class VerticalBoxTests
     [InlineData("margins", "light-1280")]
     [InlineData("percentages", "light-1280")]
     [InlineData("positioned", "light-1280")]
+    [InlineData("ratios", "light-1280")]
     [InlineData("root", "light-1280")]
     [InlineData("root-lr", "light-1280")]
     [InlineData("sticky", "light-1280")]
@@ -91,6 +92,7 @@ public sealed class VerticalBoxTests
     [InlineData("<div style='display: flex'>a</div>", "a box with display: flex")]
     [InlineData("<div style='display: inline-grid'>a</div>", "a box with display: inline-grid")]
     [InlineData("<table><tr><td>a</td></tr></table>", "a box with display: table")]
+    [InlineData("<div style='display: table-cell'>a</div>b", "a box with display: table")]
     [InlineData("<input>", "form fields")]
     [InlineData("<button>a</button>", "form fields")]
     [InlineData("<p><img>a</p>", null)]
@@ -128,6 +130,9 @@ public sealed class VerticalBoxTests
     [InlineData("margin: 1e30px; padding: 1e30px")]
     [InlineData("margin: -1e30px; width: calc(1px / 0)")]
     [InlineData("font-size: 1e9px; height: 0")]
+    [InlineData("aspect-ratio: 1e300 / 1e-300")]
+    [InlineData("aspect-ratio: 1e-300 / 1e300; position: absolute")]
+    [InlineData("aspect-ratio: 1e37 / 1; position: absolute; margin: 1e30px")]
     public void Sizes_without_measure_give_finite_boxes(string style)
     {
         LayoutBox root = WebUnitLayout

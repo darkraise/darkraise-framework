@@ -47,6 +47,9 @@ public sealed partial class ComputedStyle
     // Whether the element would be vertical but for its display, or for a host that sets no vertical text.
     internal bool KeptHorizontal { get; init; }
 
+    // The mode of the box its children stand in, which for display: contents is that of the box around it.
+    internal WritingMode ModeAroundChildren { get; init; }
+
     internal IReadOnlyDictionary<string, CustomValue> CustomProperties { get; }
 
     // The properties of StyleComputer.SvgPlacing the cascade set, as bits.

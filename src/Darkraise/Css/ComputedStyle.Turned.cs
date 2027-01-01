@@ -45,6 +45,7 @@ public sealed partial class ComputedStyle
         OriginallyInline = physical.OriginallyInline;
         KeepsControlFrame = physical.KeepsControlFrame;
         KeptHorizontal = physical.KeptHorizontal;
+        ModeAroundChildren = physical.ModeAroundChildren;
         FileButton = physical.FileButton;
         DeclaredPlacing = physical.DeclaredPlacing;
         Flow = physical.Flow;

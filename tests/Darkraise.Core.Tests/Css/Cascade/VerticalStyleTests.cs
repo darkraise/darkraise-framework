@@ -87,6 +87,11 @@ public sealed class VerticalStyleTests
     [InlineData("<span id=x style='writing-mode: horizontal-tb'>", "inline-block")]
     [InlineData("<span id=x style='writing-mode: vertical-lr'>", "inline-block")]
     [InlineData("<b><span id=x style='writing-mode: vertical-rl'>", "inline")]
+    [InlineData("<b style='display: contents; writing-mode: horizontal-tb'><span id=x>", "inline-block")]
+    [InlineData(
+        "<b style='display: contents; writing-mode: horizontal-tb'><span id=x style='writing-mode: vertical-rl'>",
+        "inline"
+    )]
     public void An_inline_element_of_another_mode_is_an_inline_block(string content, string expected) =>
         Assert.Equal(expected, Of($"<p style='writing-mode: vertical-rl'>{content}").GetPropertyValue("display"));
 
@@ -108,6 +113,21 @@ public sealed class VerticalStyleTests
 
         static (string, string) Values(ComputedStyle style, string side) =>
             (style.GetPropertyValue("writing-mode"), style.GetPropertyValue(side));
+    }
+
+    // No computed value says so, but the report of the next layout does.
+    [Fact]
+    public void A_mode_that_is_not_applied_asks_for_a_layout()
+    {
+        HtmlDocument document = HtmlDocument.Parse("<div id=x style='display: flex'>a</div>");
+        using var engine = new StyleEngine(document, new CssMedia());
+        engine.Update();
+        int layouts = engine.Versions.Layout;
+
+        document.GetElementById("x")!.SetAttribute("style", "display: flex; writing-mode: vertical-rl");
+        engine.Update();
+
+        Assert.Equal(layouts + 1, engine.Versions.Layout);
     }
 
     [Fact]

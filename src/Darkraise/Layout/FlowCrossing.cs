@@ -58,6 +58,20 @@ internal sealed class FlowCrossing(LayoutBox? holder, bool isLimited, FrameTop o
         Within(box, () => BlockLayout.ContentIntrinsic(box, context));
 
     /// <summary>
+    /// How long its content makes the lines of an orthogonal box of an auto or keyword height in a room, its edges left out.
+    /// </summary>
+    internal float FitLines(LayoutBox box, float room, LayoutContext context)
+    {
+        (float min, float max) = AlongLines(box, context);
+        return box.Style.Keyword(BoxStyles.Height) switch
+        {
+            "min-content" => min,
+            "max-content" => max,
+            _ => Math.Min(Math.Max(min, room), max),
+        };
+    }
+
+    /// <summary>
     /// Lays the box out as <see cref="BlockLayout.Layout"/> does any other: what comes in and goes out is in the container's frame.
     /// </summary>
     internal CollapsedMargins Layout(
@@ -224,14 +238,25 @@ internal sealed class FlowCrossing(LayoutBox? holder, bool isLimited, FrameTop o
     {
         if (box.Replaced != ReplacedKind.None)
         {
+            ComputedStyle style = box.Style;
+            BoxEdges border = style.BorderWidths();
+            BoxEdges padding = style.PaddingEdges(EdgeBasis);
+            float across =
+                border.Horizontal + padding.Horizontal + (style.Margin(1, EdgeBasis) ?? 0) + (style.Margin(3, EdgeBasis) ?? 0);
+            float down =
+                border.Vertical + padding.Vertical + (style.Margin(0, EdgeBasis) ?? 0) + (style.Margin(2, EdgeBasis) ?? 0);
             (float width, float height) = BlockLayout.ReplacedSize(
                 box,
                 givenLine,
                 cbHeight,
-                line,
+                line - across,
                 context,
                 width: contentWidth,
-                height: contentHeight
+                height: contentHeight,
+                availableDown: !style.Flow.IsVertical ? null
+                    : cbHeight is { } most ? most - down
+                    : style.HasPercent(BoxStyles.Height) ? ReplacedLayout.DefaultHeight
+                    : 0
             );
             (contentWidth, contentHeight) = (width, height);
         }
