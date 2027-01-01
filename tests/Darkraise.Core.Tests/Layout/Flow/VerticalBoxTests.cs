@@ -27,6 +27,7 @@ public sealed class VerticalBoxTests
     [InlineData("margins", "light-1280")]
     [InlineData("percentages", "light-1280")]
     [InlineData("positioned", "light-1280")]
+    [InlineData("ratios", "light-1280")]
     [InlineData("root", "light-1280")]
     [InlineData("root-lr", "light-1280")]
     [InlineData("sticky", "light-1280")]
@@ -128,6 +129,9 @@ public sealed class VerticalBoxTests
     [InlineData("margin: 1e30px; padding: 1e30px")]
     [InlineData("margin: -1e30px; width: calc(1px / 0)")]
     [InlineData("font-size: 1e9px; height: 0")]
+    [InlineData("aspect-ratio: 1e300 / 1e-300")]
+    [InlineData("aspect-ratio: 1e-300 / 1e300; position: absolute")]
+    [InlineData("aspect-ratio: 1e37 / 1; position: absolute; margin: 1e30px")]
     public void Sizes_without_measure_give_finite_boxes(string style)
     {
         LayoutBox root = WebUnitLayout

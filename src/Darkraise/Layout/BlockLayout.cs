@@ -420,7 +420,20 @@ internal static class BlockLayout
         return (least, Limit(BoxStyles.MaxHeight) ?? float.PositiveInfinity);
     }
 
-    private static float ClampHeight(ComputedStyle style, float height, float? cbHeight, float bpHeight)
+    // The same for the lines of a vertical box, whose length is its height: what the min and max widths make of it.
+    internal static (float Min, float Max) RatioLineLimits(LayoutBox box, float cbWidth, float bpWidth, float bpHeight)
+    {
+        ComputedStyle style = box.Style;
+        double ratio = 1 / style.Ratio()!.Value;
+        float? Limit(CssProperty property) =>
+            Adjust(style.LengthOrNull(property, cbWidth), style.IsBorderBox(), bpWidth) is { } width
+                ? style.Transfer(width, ratio, bpHeight, bpWidth)
+                : null;
+        float least = Limit(BoxStyles.MinWidth) ?? style.Transfer(0, ratio, bpHeight, bpWidth);
+        return (least, Limit(BoxStyles.MaxWidth) ?? float.PositiveInfinity);
+    }
+
+    internal static float ClampHeight(ComputedStyle style, float height, float? cbHeight, float bpHeight)
     {
         bool borderBox = style.IsBorderBox();
         height = Math.Min(height, Adjust(style.LengthOrNull(BoxStyles.MaxHeight, cbHeight), borderBox, bpHeight) ?? height);
@@ -796,7 +809,8 @@ internal static class BlockLayout
         LayoutContext context,
         float? width = null,
         CssProperty? leftOut = null,
-        float? height = null
+        float? height = null,
+        float? availableDown = null
     )
     {
         ComputedStyle style = box.Style;
@@ -821,7 +835,8 @@ internal static class BlockLayout
             available,
             (Across(BoxStyles.MinWidth) ?? 0, Across(BoxStyles.MaxWidth) ?? float.PositiveInfinity),
             (Down(BoxStyles.MinHeight) ?? 0, Down(BoxStyles.MaxHeight) ?? float.PositiveInfinity),
-            (bpWidth, bpHeight)
+            (bpWidth, bpHeight),
+            availableDown
         );
     }
 
