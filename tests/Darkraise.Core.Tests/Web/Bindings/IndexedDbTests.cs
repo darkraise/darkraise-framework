@@ -411,32 +411,45 @@ public sealed class IndexedDbTests
         );
     }
 
-    // Each step has the time of a task, and taking back a part of them all takes longer.
+    // Each step has the time of a task, and taking all of it back takes longer.
     [Fact]
     public void Changes_that_take_long_to_take_back_are_taken_back_whole()
     {
         using Scripted.Page page = Open();
         page.Do(
             """
+            let waits = false, go = false, end;
             use(async ({ d, t, s }) => {
                 await D(t);
                 let w = d.transaction('s', 'readwrite');
                 for (let i = 0; i < 40; i++) w.objectStore('s').put({ id: 'r' + i, t: Array.from({ length: 1000 }, (_, n) => n + i / 50) });
                 await D(w);
-                w = d.transaction('s', 'readwrite');
-                for (let i = 0; i < 40; i++) w.objectStore('s').delete('r' + i).onsuccess = () => log.push(i);
-                w.objectStore('s').count().onsuccess = () => { slow = true; w.abort() };
-                const end = await D(w); slow = false; s = d.transaction('s').objectStore('s');
-                return [end, log.length, await R(s.count()), await R(s.index('tags').count())] })
-            """.Replace("use(", "let slow = false; use(", StringComparison.Ordinal)
+                w = d.transaction('s', 'readwrite'); s = w.objectStore('s');
+                for (let i = 0; i < 40; i++) s.delete('r' + i);
+                const ask = () => { if (go) w.abort(); else { waits = true; s.get(1).onsuccess = ask } };
+                s.count().onsuccess = ask;
+                end = await D(w); return 0 })
+            """
         );
-        for (int i = 0; i < 400 && (page.Log.Count == 0 || page.Log[^1].Length == 0); i++)
-        {
-            page.Host.AdvancePerCheck = TimeSpan.FromMilliseconds(page.Eval("slow") == "true" ? 40 : 0);
+        for (int i = 0; i < 200 && page.Eval("waits") == "false"; i++)
             page.Advance(1);
-        }
+        page.Do("go = true");
+        page.Host.AdvancePerCheck = TimeSpan.FromMilliseconds(40);
+        for (int i = 0; i < 200 && page.Eval("end") == "undefined"; i++)
+            page.Advance(1);
+        page.Host.AdvancePerCheck = TimeSpan.Zero;
 
-        Assert.Equal("""["abort null",40,45,40003]""", page.Log[^1]);
+        Assert.Equal(
+            """["abort null",45,40003]""",
+            Last(
+                page,
+                """
+                (async () => { const s = (await R(indexedDB.open('a'))).transaction('s').objectStore('s');
+                    console.log(J([end, await R(s.count()), await R(s.index('tags').count())])) })()
+                """
+            )
+        );
+        Assert.Contains(page.View.Report.Items, item => item.Kind == PageIssueKind.Limit);
     }
 
     [Theory]
