@@ -17,7 +17,7 @@ internal static class BenchCommand
         int? answer = line.TakeNumber("--max-tokens");
         IReadOnlyList<string> arguments = line.TakeArguments(2, 2);
         return ModelOptions.IsLanguageModel(arguments[0])
-            ? await ContinueAsync(options, arguments[0], File.ReadAllText(arguments[1]), rounds, answer ?? UsualAnswer)
+            ? await ContinueAsync(options, arguments[0], TextFile.Read(arguments[1], out _), rounds, answer ?? UsualAnswer)
             : await TranslateAsync(options, arguments[0], TextFile.ReadTexts(arguments[1]), rounds);
     }
 

@@ -112,5 +112,5 @@ internal static class RunCommand
         : throw new UsageException("--temperature needs a number, 0 or above");
 
     private static JsonObject ReadSchema(string path) =>
-        JsonNode.Parse(File.ReadAllText(path)) as JsonObject ?? throw new UsageException($"{path} is no JSON object");
+        JsonNode.Parse(TextFile.Read(path, out _)) as JsonObject ?? throw new UsageException($"{path} is no JSON object");
 }
