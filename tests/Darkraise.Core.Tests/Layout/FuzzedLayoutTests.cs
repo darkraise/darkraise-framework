@@ -735,6 +735,60 @@ public sealed class FuzzedLayoutTests
     )]
     public void What_leaves_the_flow_of_a_grid_has_an_area(string html, string expected) => MatchesChrome(html, expected);
 
+    // The space in front of the link starts no line, and the one behind it hangs.
+    [Fact]
+    public void Only_texts_that_take_room_count_in_a_least_width()
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<!doctype html><div style='font-size:14.08px;width:min-content'><b><i style='display:inline-block;width:25px;height:5px'></i></b> <a style='white-space:nowrap'>xxxxxxxx</a> | x</div>"
+        );
+        Assert.Equal(112.640625f, layout.BorderBox(document.Body!.Descendants().OfType<HtmlElement>().First())!.Value.Width);
+    }
+
+    // What is beside such a box shows where its baseline is.
+    [Theory]
+    [InlineData(
+        "<div>a<span style='vertical-align:middle'>x<i style='display:inline-block;width:10px;height:60px'></i></span><b>b</b></div>",
+        "0 0 800 63, 0 0 800 63, 16.02 47 26.02 16, 32.03 0 10 60, 42.03 24.91 16.02 16"
+    )]
+    [InlineData(
+        "<div>a<span style='vertical-align:middle'><span style='vertical-align:5px'>x</span></span><b>b</b></div>",
+        "0 0 800 21, 0 0 800 21, 16.02 5 16.02 16, 16.02 0 16.02 16, 32.03 3.91 16.02 16"
+    )]
+    [InlineData(
+        "<div>a<span style='vertical-align:middle'><span style='font-size:40px'>x</span></span><b>b</b></div>",
+        "0 0 800 40, 0 0 800 40, 16.02 19 40 16, 16.02 0 40 40, 56.02 13.41 16.02 16"
+    )]
+    [InlineData(
+        "<div>a<span style='vertical-align:text-top'><span style='font-size:40px'>x</span></span><b>b</b></div>",
+        "0 0 800 40, 0 0 800 40, 16.02 19 40 16, 16.02 0 40 40, 56.02 0 16.02 16"
+    )]
+    [InlineData(
+        "<div>a<span style='vertical-align:text-bottom'><span style='font-size:40px'>x</span></span><b>b</b></div>",
+        "0 0 800 40, 0 0 800 40, 16.02 19 40 16, 16.02 0 40 40, 56.02 24 16.02 16"
+    )]
+    [InlineData(
+        "<div>a<span style='vertical-align:text-top'>x<i style='display:inline-block;width:10px;height:60px'></i></span><b>b</b></div>",
+        "0 0 800 63, 0 0 800 63, 16.02 47 26.02 16, 32.03 0 10 60, 42.03 0 16.02 16"
+    )]
+    [InlineData(
+        "<div>a<span style='vertical-align:text-bottom'>x<i style='display:inline-block;width:10px;height:60px;vertical-align:-10px'></i></span><b>b</b></div>",
+        "0 0 800 60, 0 0 800 60, 16.02 37 26.02 16, 32.03 0 10 60, 42.03 44 16.02 16"
+    )]
+    [InlineData(
+        "<div>a<span style='vertical-align:5px'><span style='vertical-align:middle'>x</span></span><b>b</b></div>",
+        "0 0 800 22.41, 0 0 800 22.41, 16.02 1.41 16.02 16, 16.02 0 16.02 16, 32.03 6.41 16.02 16"
+    )]
+    [InlineData(
+        "<div>a<span style='vertical-align:-webkit-baseline-middle'>x<i style='display:inline-block;width:10px;height:60px'></i></span><b>b</b></div>",
+        "0 0 800 63, 0 0 800 63, 16.02 47 26.02 16, 32.03 0 10 60, 42.03 18.5 16.02 16"
+    )]
+    [InlineData(
+        "<div style='line-height:30px'>a<span style='vertical-align:middle;line-height:10px'>x<i style='display:inline-block;width:10px;height:60px'></i></span><b>b</b></div>",
+        "0 0 800 60, 0 0 800 60, 16.02 47 26.02 16, 32.03 0 10 60, 42.03 23.41 16.02 16"
+    )]
+    public void Vertical_align_moves_a_box_with_what_is_in_it(string html, string expected) => MatchesChrome(html, expected);
+
     internal static void MatchesChrome(string html, string expected)
     {
         const string Start = "<!doctype html><style>body { margin: 0 } table { border-spacing: 2px }</style><body>";

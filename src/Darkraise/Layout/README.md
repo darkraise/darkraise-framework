@@ -42,6 +42,7 @@ too; a replaced element or field takes its own width for each). An `aspect-ratio
 definite height, down to the min-content width, and turns min and max heights into limits of the width; `InlineContent` processes white space, `text-transform`, letter and word spacing and
 break opportunities; `InlineLayout` breaks lines, places inline boxes, inline blocks and text, aligns them
 (`vertical-align`, `text-align`, `text-indent`) and marks `text-overflow` and `-webkit-line-clamp` ellipses;
+a box that `vertical-align` moves by its edges is as high as it is with all that is in it, as in Chrome;
 `DocumentLayout` answers each element's border box and line count. Rules taken from Chrome: ascent, descent and line gap
 round to whole device pixels and a normal line height is their sum; the width of a text fragment goes up to the next
 1/64 px, a whole one too, and a line takes 1/64 px more than its room, so two fragments of whole pixels that fill it do not fit; an ideographic space at

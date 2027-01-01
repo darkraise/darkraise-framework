@@ -373,6 +373,10 @@ internal static partial class InlineLayout
         internal float EndX;
         internal float Above;
         internal float Below;
+
+        // Those of the box with what is in it, but for what stands at the top or bottom of the line.
+        internal float WholeAbove;
+        internal float WholeBelow;
         internal float Off;
         internal int Group;
         internal FontInfo Font;
@@ -502,14 +506,14 @@ internal static partial class InlineLayout
             allThrough = true;
             pending = default(MarginSet).AtStartOf(container);
             int ev = 0;
-            float balanced =
-                clamp == 0 && style.Keyword(BoxStyles.TextWrapStyle) == "balance" ? BalancedWidth(indent, indentWithin) : width;
-            while (ev < events.Length)
-            {
             Dictionary<int, float>? pretty =
                 clamp == 0 && style.Keyword(BoxStyles.TextWrapStyle) == "pretty"
                     ? PrettyRooms(indent, indentAfterBreak, indentWithin)
                     : null;
+            float balanced =
+                clamp == 0 && style.Keyword(BoxStyles.TextWrapStyle) == "balance" ? BalancedWidth(indent, indentWithin) : width;
+            while (ev < events.Length)
+            {
                 int end = FindEnd(
                     ev,
                     pretty is not null && pretty.TryGetValue(ev, out float room) ? room : balanced - indent,
@@ -608,10 +612,6 @@ internal static partial class InlineLayout
             }
         }
 
-        // What a line keeps: itself, its fragments, and one of each inline box and text on it.
-        private void CountLine(LineBox line)
-        {
-            int parts = _entries.Count + line.Fragments.Count;
         // What the last lines of each paragraph are given, by where each starts, so that its last one is not a single short word
         // (text-wrap: pretty). As Chrome has it: the last four of at least three lines are broken again so that the squares of
         // what the others leave empty add up to the least. Null where the lines stay.
@@ -710,6 +710,10 @@ internal static partial class InlineLayout
         // The places between words where the line being measured may end, and how much of it each takes; null unless asked for.
         private List<(int End, float Used)>? _ends;
 
+        // What a line keeps: itself, its fragments, and one of each inline box and text on it.
+        private void CountLine(LineBox line)
+        {
+            int parts = _entries.Count + line.Fragments.Count;
             context.Step(parts);
             long bytes = LayoutLimits.BytesPerLine + (long)parts * LayoutLimits.BytesPerFragment;
             context.Budget.TakeLines(bytes);
@@ -727,10 +731,6 @@ internal static partial class InlineLayout
             return null;
         }
 
-        private bool EndsWithForcedBreak(int end)
-        {
-            for (int e = end; e >= 0; e--)
-            {
         private bool HasText(int from, int to)
         {
             for (int ev = from; ev <= to; ev++)
@@ -739,6 +739,10 @@ internal static partial class InlineLayout
             return false;
         }
 
+        private bool EndsWithForcedBreak(int end)
+        {
+            for (int e = end; e >= 0; e--)
+            {
                 (_, int c) = content.Events[e];
                 if (c >= 0)
                     return content.Breaks[c] == LineBreakKind.Mandatory && content.Flags[c] == CharFlags.ForcedBreak;
@@ -810,19 +814,15 @@ internal static partial class InlineLayout
 
             void Offer(int at, float used, float most)
             {
+                bool fits = used <= most;
+                if (isBetween && fits)
+                    _ends?.Add((content.LineEnd(at, spills), used));
                 if (isBetween)
                     between.Offer(at, fits, spills);
                 if (isWithin)
                     within.Offer(at, fits, spills);
-                bool fits = used <= most;
-                if (isBetween && fits)
-                    _ends?.Add((content.LineEnd(at, spills), used));
             }
 
-            for (int ev = start; ev < events.Length; ev++)
-            {
-                _walkedTo = ev;
-                (int itemIndex, int c) = events[ev];
             // All there is up to a forced break or the end is one place, though its last character offered itself before the boxes
             // that end behind it.
             void OfferAll(int end)
@@ -834,6 +834,10 @@ internal static partial class InlineLayout
                 ends.Add((end, taken));
             }
 
+            for (int ev = start; ev < events.Length; ev++)
+            {
+                _walkedTo = ev;
+                (int itemIndex, int c) = events[ev];
                 InlineItem item = content.Items[itemIndex];
                 if (item.Kind == InlineItemKind.Close)
                 {
@@ -940,13 +944,13 @@ internal static partial class InlineLayout
                             ? limit - taken
                             : float.PositiveInfinity
                     );
+                    if (taken <= limit)
+                        OfferAll(forced);
+                    return forced;
                 }
                 isBetween = content.Breaks[c] == LineBreakKind.Allowed || content.IsLast(c) && Wraps(item.Style);
                 isWithin =
                     (
-                    if (taken <= limit)
-                        OfferAll(forced);
-                    return forced;
                         breaksWhenNeeded
                         || item.Kind == InlineItemKind.Text && c + 1 == item.End && BreaksWhenNeeded(content.StyleBehind(c))
                     )
@@ -973,12 +977,12 @@ internal static partial class InlineLayout
                     return content.LineEnd(waiting, spills: true);
                 Offer(waiting, taken + hyphen, limit);
             }
+            if (!overflowing && taken <= limit)
+                OfferAll(events.Length - 1);
             return !overflowing && solid && taken > limit && LastEvent(between, within) is >= 0 and int last
                 ? last
                 : events.Length - 1;
         }
-            if (!overflowing && taken <= limit)
-                OfferAll(events.Length - 1);
 
         // One that is a whole number of units goes up as well: in Chrome the sum of its advances is a little more.
         private static float RoundingOf(double text) => text > 0 ? (float)((Math.Floor(text * 64) + 1) / 64 - text) : 0;
@@ -1487,12 +1491,32 @@ internal static partial class InlineLayout
             root.Above = rootAbove;
             root.Below = rootBelow;
             _entries[0] = root;
-            bool grouped = false;
             for (int i = 1; i < _entries.Count; i++)
             {
                 Entry entry = _entries[i];
                 if (!entry.Atomic)
                     (entry.Above, entry.Below) = Leading(entry.Font);
+                (entry.WholeAbove, entry.WholeBelow) = (entry.Above, entry.Below);
+                _entries[i] = entry;
+            }
+            // As in Chrome a box is moved by its edges with all that is in it, which comes behind it here.
+            for (int i = _entries.Count - 1; i > 0; i--)
+            {
+                Entry entry = _entries[i];
+                Entry parent = _entries[entry.Parent];
+                CssValue align = entry.Style.Get(BoxStyles.VerticalAlign);
+                if (align is CssKeyword { Name: "top" or "bottom" })
+                    continue;
+                entry.Off = Shift(align, parent, entry);
+                parent.WholeAbove = Math.Max(parent.WholeAbove, entry.WholeAbove - entry.Off);
+                parent.WholeBelow = Math.Max(parent.WholeBelow, entry.WholeBelow + entry.Off);
+                _entries[i] = entry;
+                _entries[entry.Parent] = parent;
+            }
+            bool grouped = false;
+            for (int i = 1; i < _entries.Count; i++)
+            {
+                Entry entry = _entries[i];
                 Entry parent = _entries[entry.Parent];
                 CssValue align = entry.Style.Get(BoxStyles.VerticalAlign);
                 if (align is CssKeyword { Name: "top" or "bottom" })
@@ -1504,7 +1528,7 @@ internal static partial class InlineLayout
                 else
                 {
                     entry.Group = parent.Group;
-                    entry.Off = parent.Off + Shift(align, parent, entry);
+                    entry.Off += parent.Off;
                 }
                 _entries[i] = entry;
             }
@@ -1579,12 +1603,12 @@ internal static partial class InlineLayout
             {
                 CssKeyword { Name: "sub" } => entry.Style.Snap(parent.Font.Size / 5 + 1 / parent.Font.DevicePixelRatio),
                 CssKeyword { Name: "super" } => -entry.Style.Snap(parent.Font.Size / 3 + 1 / parent.Font.DevicePixelRatio),
-                CssKeyword { Name: "text-top" } => -parent.Font.Ascent + entry.Above,
-                CssKeyword { Name: "text-bottom" } => parent.Font.Descent - entry.Below,
+                CssKeyword { Name: "text-top" } => -parent.Font.Ascent + entry.WholeAbove,
+                CssKeyword { Name: "text-bottom" } => parent.Font.Descent - entry.WholeBelow,
                 CssKeyword { Name: "middle" } => entry.Style.Snap(
-                    -parent.Font.Metrics.XHeight / 2 + (entry.Above - entry.Below) / 2
+                    -parent.Font.Metrics.XHeight / 2 + (entry.WholeAbove - entry.WholeBelow) / 2
                 ),
-                CssKeyword { Name: "-webkit-baseline-middle" } => entry.Style.Snap((entry.Above - entry.Below) / 2),
+                CssKeyword { Name: "-webkit-baseline-middle" } => entry.Style.Snap((entry.WholeAbove - entry.WholeBelow) / 2),
                 CssNumeric numeric => -entry.Style.Snap(numeric.Resolve(entry.Style.Lengths, entry.Font.LineHeight)),
                 _ => 0,
             };
