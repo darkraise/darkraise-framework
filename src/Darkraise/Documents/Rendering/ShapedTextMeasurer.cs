@@ -328,6 +328,7 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
         var scripts = new List<ScriptRun>();
         foreach (ScriptRun script in ScriptRuns.Enumerate(text, _cancellationToken))
             scripts.Add(script);
+        ShapingBudget budget = ShapingBudget.For(fonts.Keys, text, _cancellationToken);
         int next = 0;
         foreach (TextStyleRun style in styles)
         {
@@ -339,9 +340,10 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
                 while (scripts[next].End <= start)
                     next++;
                 int stop = Math.Min(end, scripts[next].End);
-                GlyphRun run = TextShaper.Shape(
+                GlyphRun run = TextShaper.ShapeWithin(
                     font.Shaping,
                     text,
+                    new TextRange(0, text.Length),
                     start,
                     stop - start,
                     new ShapingOptions
@@ -350,6 +352,8 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
                         Script = scripts[next].Script,
                         Language = _language,
                     },
+                    [],
+                    budget,
                     _cancellationToken
                 );
                 yield return (height is { } ems ? WithHeight(run, (float)(ems * font.UnitsPerEm)) : run, font);
