@@ -179,7 +179,9 @@ string size = style.GetPropertyValue("font-size");
   (`RuleAppended`), and any other change builds those of its tree again (`SheetChanged`).
 - Rules that are built again are compared with those that stood (`RuleChanges`, `StyleEngine.Sheets.cs`): the elements that a
   rule matches which came, went or changed places are styled again, and those that name other keyframes. A sheet of a shadow tree
-  reaches its tree, its host, what its slots show and its parts. Each rule keeps what was read of it, and a style element's text
+  reaches its tree, its host, what its slots show and its parts. A sheet that comes to the document is read alone, into the rules
+  that stand (`CascadeRuleSet.Extend`); all sheets are read together again where one went or changed, one imports files, or the
+  new one registers a property or brings layers, keyframes or faces before others. Each rule keeps what was read of it, and a style element's text
   the rules that it began with before, so a rule is the same one until its text is another. All is styled again for another order
   of layers, other registered properties and other media, and all of a tree for other keyframes in it.
 - `@layer` blocks, statements, nested and anonymous layers, and `@import` with `layer`, `layer(name)` and `supports()`. A
