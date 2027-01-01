@@ -44,7 +44,7 @@ internal readonly record struct CssLengthContext(
 internal abstract class CssNumeric : CssValue
 {
     // Lengths in CSS pixels stay inside what Chrome's layout units hold, so an infinite calc() lays out finitely.
-    private const double LargestLength = 33_554_428;
+    internal const double LargestLength = 33_554_428;
 
     // From this many terms on a value counts them when it is resolved, and keeps the last result: most of the boxes that
     // share a style resolve it alike.

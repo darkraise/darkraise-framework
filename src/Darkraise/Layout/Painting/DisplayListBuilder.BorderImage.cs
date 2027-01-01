@@ -73,7 +73,7 @@ internal sealed partial class DisplayListBuilder
         bool fills = slices[^1] is CssKeyword { Name: "fill" };
         if (fills)
             slices = [.. slices.Take(slices.Count - 1)];
-        // In pixels of the picture, from its edges.
+        // In CSS pixels of the picture, from its edges, also where an image-set() gives each several of its own (Chrome).
         float[] cuts =
         [
             .. Sides(slices)
@@ -84,7 +84,7 @@ internal sealed partial class DisplayListBuilder
                         var numeric = (CssNumeric)value;
                         double cut =
                             numeric.Kind == CssNumericKind.Number
-                                ? numeric.Resolve(style.Lengths, 0) / (source is CssUrl { Density: var density } ? density : 1)
+                                ? numeric.Resolve(style.Lengths, 0)
                                 : numeric.Resolve(style.Lengths, whole);
                         return (float)Math.Clamp(cut, 0, whole);
                     }

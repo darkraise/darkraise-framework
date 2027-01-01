@@ -84,11 +84,11 @@ public sealed class BorderImageTests
     [InlineData("url(a.png) 10 / 25%", "0 0 25 20 of 0 0 10 10")]
     [InlineData("url(a.png) 15 / auto", "0 0 15 15 of 0 0 15 15")]
     [InlineData("url(a.png) 10 / 80px", "0 0 40 40 of 0 0 10 10")]
-    // Outsets, percentages of the picture, and a picture of two pixels for each of the page's.
+    // Outsets, percentages of the picture, and a picture of two pixels for each of the page's, whose slices count the page's.
     [InlineData("url(a.png) 10 / 1 / 5px 1", "-10 -5 10 10 of 0 0 10 10")]
     [InlineData("url(a.png) 20% 50%", "0 0 10 10 of 0 0 15 6")]
     [InlineData("url(a.png) 99", "0 0 10 10 of 0 0 30 30")]
-    [InlineData("image-set(url(a.png) 2x) 10", "0 0 10 10 of 0 0 5 5")]
+    [InlineData("image-set(url(a.png) 2x) 10", "0 0 10 10 of 0 0 10 10")]
     [InlineData("linear-gradient(red, blue) 1", "0 0 10 10 of 0 0 1 1")]
     public void The_first_corner(string image, string expected) =>
         Assert.Equal(expected, Parts(Load($"border-image:{image}"))[0]);

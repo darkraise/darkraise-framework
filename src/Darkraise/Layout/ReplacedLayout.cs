@@ -47,7 +47,9 @@ internal readonly record struct ImageSize(float Width, float Height)
 {
     // Of a picture from an image-set(), which may have several pixels for each CSS pixel.
     internal ImageSize Of(CssUrl picture) =>
-        picture.Density == 1 ? this : new((float)(Width / picture.Density), (float)(Height / picture.Density));
+        picture.Density == 1 ? this : new(Scaled(Width, picture.Density), Scaled(Height, picture.Density));
+
+    private static float Scaled(float side, double density) => (float)Math.Min(side / density, CssNumeric.LargestLength);
 }
 
 /// <summary>
