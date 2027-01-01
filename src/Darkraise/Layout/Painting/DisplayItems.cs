@@ -1,6 +1,7 @@
 using System.Numerics;
 using Darkraise.Layout.Text;
 using Darkraise.Text.Html.Core;
+using Darkraise.Text.Unicode;
 
 namespace Darkraise.Layout.Painting;
 
@@ -263,6 +264,12 @@ public sealed class ImageItem : DisplayItem
     /// </summary>
     public string? AltText { get; init; }
 
+    /// <summary>
+    /// Whether the element's text runs from right to left: a broken image then has its icon at the right, and
+    /// <see cref="AltText"/> begins beside it.
+    /// </summary>
+    public bool IsRightToLeft { get; init; }
+
     /// <summary>The element's font, for <see cref="AltText"/>.</summary>
     public FontHandle AltFont { get; init; }
 
@@ -271,6 +278,42 @@ public sealed class ImageItem : DisplayItem
 
     /// <summary>The element's text colour, for <see cref="AltText"/>.</summary>
     public DisplayColor AltColor { get; init; }
+
+    /// <summary>
+    /// <see cref="AltText"/> as the runs it is drawn as, from the left: it begins at <paramref name="left"/>, or ends at
+    /// <paramref name="right"/> when it runs from right to left.
+    /// </summary>
+    /// <param name="measurer">The page's.</param>
+    /// <param name="left">The left edge of the room for it.</param>
+    /// <param name="right">The right edge.</param>
+    public IReadOnlyList<TextRunItem> GetAltRuns(ITextMeasurer measurer, float left, float right)
+    {
+        ArgumentNullException.ThrowIfNull(measurer);
+        if (AltText is not { Length: > 0 } text)
+            return [];
+        long steps = 0;
+        BidiRun[] parts = FieldRuns.Resolve(text, IsRightToLeft, ref steps) ?? [new BidiRun(0, text.Length, 0)];
+        JoiningText? joining = parts is [{ Level: 0 }] ? null : new JoiningText(text, []);
+        var runs = new List<TextRunItem>(parts.Length);
+        float x = left;
+        foreach (BidiRun part in parts)
+        {
+            string shown = text.Substring(part.Start, part.Length);
+            TextRunContext? context = joining?.ContextOf(part.Start, part.Length, part.IsRightToLeft);
+            float[] carets = new float[shown.Length + 1],
+                advances = new float[shown.Length];
+            if (context is null)
+                measurer.MeasureRun(AltFont, shown, carets, out _);
+            else
+                measurer.MeasureRun(AltFont, shown, context, carets, out _);
+            for (int i = 0; i < advances.Length; i++)
+                advances[i] = carets[i + 1] - carets[i];
+            runs.Add(new TextRunItem(Element, shown, AltFont, x, AltBaseline, advances, AltColor) { Context = context });
+            x += carets[^1];
+        }
+
+        return IsRightToLeft ? [.. runs.Select(run => run.At(run.X + right - x))] : runs;
+    }
 }
 
 /// <summary>One shadow of <c>text-shadow</c>.</summary>
@@ -347,8 +390,12 @@ public sealed class TextRunItem : DisplayItem
 
     internal float LineBottom { get; init; }
 
-    internal TextRunItem WithColor(DisplayColor color) =>
-        new(Element, Text, Font, X, Baseline, _advances, color)
+    internal TextRunItem WithColor(DisplayColor color) => With(X, color);
+
+    internal TextRunItem At(float x) => With(x, Color);
+
+    private TextRunItem With(float x, DisplayColor color) =>
+        new(Element, Text, Font, x, Baseline, _advances, color)
         {
             Shadows = Shadows,
             Context = Context,

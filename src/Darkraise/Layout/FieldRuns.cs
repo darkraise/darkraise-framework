@@ -21,19 +21,10 @@ internal static class FieldRuns
         bool isRightToLeft = style.Flow.IsRightToLeft;
         if (text.Length == 0 || !isRightToLeft && !Characters.MayJoin(text))
             return null;
-        long steps = 0;
-        var paragraph = BidiParagraph.CreateCounting(
-            text,
-            isRightToLeft ? BidiDirection.RightToLeft : BidiDirection.LeftToRight,
-            ref steps,
-            CancellationToken.None
-        );
-        context.Step(text.Length);
-        if (!paragraph.Levels.ContainsAnyExcept((byte)0))
-            return null;
-        BidiRun[] runs = paragraph.GetVisualRunsCounting(0, text.Length, ref steps);
+        long steps = text.Length;
+        BidiRun[]? runs = Resolve(text, isRightToLeft, ref steps);
         context.Step((int)Math.Min(steps, int.MaxValue));
-        if (runs.Length > MostParts)
+        if (runs is null)
             return null;
         var spacing = TextSpacing.Of(style);
         // Digits go with the letters around them, which can stand in another part.
@@ -50,5 +41,22 @@ internal static class FieldRuns
             parts.Add(new Part(run.Start, part, spacing.Advances(part, carets, keptPart), around));
         }
         return parts;
+    }
+
+    // The runs of a line from the left; null for a line that is one from left to right, or that has too many.
+    internal static BidiRun[]? Resolve(string text, bool isRightToLeft, ref long steps)
+    {
+        if (text.Length == 0 || !isRightToLeft && !Characters.MayJoin(text))
+            return null;
+        var paragraph = BidiParagraph.CreateCounting(
+            text,
+            isRightToLeft ? BidiDirection.RightToLeft : BidiDirection.LeftToRight,
+            ref steps,
+            CancellationToken.None
+        );
+        if (!paragraph.Levels.ContainsAnyExcept((byte)0))
+            return null;
+        BidiRun[] runs = paragraph.GetVisualRunsCounting(0, text.Length, ref steps);
+        return runs.Length > MostParts ? null : runs;
     }
 }

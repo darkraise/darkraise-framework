@@ -630,15 +630,11 @@ internal sealed partial class PagePainter
             case WebImageState.Shown when _images.FrameOf(image) is { Width: > 0, Height: > 0 } frame:
                 InClip(image, () => PaintFrame(image, frame, sampling));
                 break;
-            case WebImageState.Broken when !image.IsBackground && image.AltText is { Length: > 0 } alt:
-                float[] carets = new float[alt.Length + 1];
-                _measurer.MeasureRun(image.AltFont, alt, carets, out _);
-                float[] advances = new float[alt.Length];
-                for (int i = 0; i < alt.Length; i++)
-                    advances[i] = carets[i + 1] - carets[i];
+            case WebImageState.Broken when !image.IsBackground && image.AltText is { Length: > 0 }:
                 _surface.Save();
                 _surface.Clip(BoxOf(image.Clip, default));
-                DrawText(alt, image.AltFont, null, image.Clip.X, image.AltBaseline, advances, image.AltColor, []);
+                foreach (TextRunItem run in image.GetAltRuns(_measurer, image.Clip.X, image.Clip.Right))
+                    DrawText(run.Text, run.Font, run.Context, run.X, run.Baseline, run.Advances, run.Color, []);
                 _surface.Restore();
                 break;
         }

@@ -156,6 +156,25 @@ public sealed class RightToLeftBookTests
     }
 
     [Theory]
+    [InlineData("rtl", "\u05D0\u05D1 (\u05D2\u05D3) 12", true)]
+    [InlineData("rtl", "ab cd", true)]
+    [InlineData("ltr", "ab \u05D0\u05D1", false)]
+    [InlineData("ltr", "ab (cd)", false)]
+    public void The_text_of_a_missing_picture_begins_where_lines_do(string direction, string text, bool isAtRight)
+    {
+        string picture = $"<div dir=\"{direction}\"><img src=\"no.png\" alt=\"{text}\" width=\"300\" height=\"30\"></div>";
+        using var book = new MemoryBook(("a.xhtml", MemoryBook.Page(picture))) { IsRightToLeft = isAtRight };
+
+        using PdfDocument pdf = Convert(book, out _);
+
+        var read = pdf.Pages[0].GetText();
+        Assert.Equal(text, read.Text.Trim());
+        // The picture is 225 points wide, from 15 to 240 or from 60 to 285.
+        double left = read.Characters.Min(character => character.X);
+        Assert.InRange(left, isAtRight ? 150 : 14, isAtRight ? 240 : 16);
+    }
+
+    [Theory]
     [InlineData(true, "R2L")]
     [InlineData(false, "L2R")]
     public void A_file_that_is_gone_on_with_keeps_what_else_it_asks_of_programs(bool isRightToLeft, string expected)

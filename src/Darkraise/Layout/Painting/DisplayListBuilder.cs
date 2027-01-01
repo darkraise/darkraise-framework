@@ -1927,6 +1927,7 @@ internal sealed class DisplayListBuilder
                     {
                         ClipRadii = corners,
                         AltText = element.GetAttributeValue("alt"),
+                        IsRightToLeft = style.Flow.IsRightToLeft,
                         AltFont = altFont.Handle,
                         AltBaseline = content.Y + altFont.HalfLeading(altFont.LineHeight) + altFont.Ascent,
                         AltColor = DisplayColor.Of(style.Color),
