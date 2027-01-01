@@ -171,6 +171,7 @@ internal static class CssPropertyGrammars
     );
 
     internal static readonly Func<CssValueReader, CssValue?> Margin = Or(Keywords("auto"), LengthPercentage);
+    internal static readonly Func<CssValueReader, CssValue?> ScrollPadding = Or(Keywords("auto"), NonNegativeLengthPercentage);
 
     internal static readonly Func<CssValueReader, CssValue?> Inset = Or(Keywords("auto"), LengthPercentage);
 

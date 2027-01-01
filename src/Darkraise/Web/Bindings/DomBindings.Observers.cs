@@ -244,14 +244,17 @@ internal sealed partial class DomBindings
         );
     }
 
-    // Whether an element is in what a closed details element hides, which is laid out: nothing is told of its size, and it
+    // Whether an element is in what a closed details element or content-visibility hides, which is laid out: nothing is told of its size, and it
     // is not in view.
-    private static bool IsHidden(HtmlElement element)
+    private static bool IsHidden(DocumentLayout layout, HtmlElement element)
     {
         for (HtmlElement? inner = element; inner is not null && FlatTree.Parent(inner) is { } outer; inner = outer)
         {
             Heap.Step();
-            if (outer.LocalName == "details" && !outer.HasAttribute("open") && !IsFirstSummary(inner))
+            if (
+                outer.LocalName == "details" && !outer.HasAttribute("open") && !IsFirstSummary(inner)
+                || layout.HidesContentOf(outer)
+            )
                 return true;
         }
         return false;
@@ -318,7 +321,7 @@ internal sealed partial class DomBindings
                             "device-pixel-content-box" => DevicePixels(sizes.Content),
                             _ => (sizes.Content.Width, sizes.Content.Height),
                         };
-                        if (size == watch.Size || IsHidden(target))
+                        if (size == watch.Size || IsHidden(layout, target))
                             continue;
                         int depth = DepthOf(target);
                         if (depth <= reached || isLate)
@@ -600,7 +603,7 @@ internal sealed partial class DomBindings
     // rotation makes of them.
     private static Sight SightOf(DocumentLayout layout, HtmlElement target, DomSightObserver observer)
     {
-        if (layout.BorderBox(target) is not { } box || IsHidden(target))
+        if (layout.BorderBox(target) is not { } box || IsHidden(layout, target))
             return default;
         var root = observer.Root as HtmlElement;
         LayoutRect? seen = box;
@@ -705,8 +708,7 @@ internal sealed partial class DomBindings
     }
 
     private static LayoutRect? PathClip(DocumentLayout layout, HtmlElement element, LayoutBox box) =>
-        box.Style.ClipPathOf(element, new DisplayRect(box.PaintX, box.PaintY, box.Width, box.Height))
-            is not { Bounds: var bounds }
+        box.ClipPathOf(element, new DisplayRect(box.PaintX, box.PaintY, box.Width, box.Height)) is not { Bounds: var bounds }
             ? null
         // An empty path shows nothing, not even an edge.
         : bounds.Width <= 0 || bounds.Height <= 0 ? new LayoutRect(float.MaxValue, float.MaxValue, 0, 0)

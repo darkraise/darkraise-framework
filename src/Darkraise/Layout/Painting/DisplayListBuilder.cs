@@ -446,7 +446,7 @@ internal sealed class DisplayListBuilder
         }
         if (PushClipRect(box))
             count++;
-        if (style.HasClipPath() && style.ClipPathOf(element, ClipPathBox(box, border)) is { } clip)
+        if (box.ClipPathOf(element, border) is { } clip)
         {
             Take((clip.Shape?.PointCount ?? 0) * (long)BytesPerPoint);
             OpenClip(clip);
@@ -533,24 +533,6 @@ internal sealed class DisplayListBuilder
             layers[i] = new MaskLayer(image, PaintStyles.CompositeOf(Pick(composites, i)));
         }
         return layers;
-    }
-
-    private static DisplayRect ClipPathBox(LayoutBox box, DisplayRect border)
-    {
-        (BoxEdges line, BoxEdges pad) = (box.Border, box.Padding);
-        return box.Style.ClipPathBox() switch
-        {
-            _ when box.Kind == BoxKind.Inline => border,
-            "padding-box" => border.Inflate(-line.Top, -line.Right, -line.Bottom, -line.Left),
-            "content-box" or "fill-box" => border.Inflate(
-                -line.Top - pad.Top,
-                -line.Right - pad.Right,
-                -line.Bottom - pad.Bottom,
-                -line.Left - pad.Left
-            ),
-            "margin-box" => border.Inflate(box.Margin.Top, box.Margin.Right, box.Margin.Bottom, box.Margin.Left),
-            _ => border,
-        };
     }
 
     // The border box a clip-path is measured against: an inline box's is the union of its fragments.
@@ -1601,7 +1583,7 @@ internal sealed class DisplayListBuilder
                     container.PaintX + line.EllipsisX,
                     container.PaintY + line.Baseline,
                     [advance],
-                    DisplayColor.Of(style.Color)
+                    style.TextColor()
                 )
                 {
                     Shadows = style.TextShadows(),
@@ -1723,7 +1705,7 @@ internal sealed class DisplayListBuilder
         bool hits = element is not null && style.TakesPointer();
         FontInfo font = _context.FontOf(style);
         float[] advances = container.PlacedAdvances ?? content.Advance;
-        DisplayColor color = DisplayColor.Of(style.Color);
+        DisplayColor color = style.TextColor();
         IReadOnlyList<TextShadow> shadows = style.TextShadows();
         Take((long)shadows.Count * BytesPerShadow);
         bool hasCaps = SmallCaps.Has(style, out bool allSmall);
@@ -1883,7 +1865,7 @@ internal sealed class DisplayListBuilder
                         element,
                         new DisplayRect(x, baseline + top / ratio, width, height / ratio),
                         DecorationStyle(decorating.Keyword(PaintStyles.TextDecorationStyle)),
-                        decorating.Color(PaintStyles.TextDecorationColor)
+                        decorating.DecorationColor()
                     )
                     {
                         Shadows = shadows,
@@ -2098,7 +2080,7 @@ internal sealed class DisplayListBuilder
                 if (field?.List is { } list)
                     PaintOptions(element!, box, content, list);
                 if (field?.Text is { Length: > 0 } text && box.Replaced is not (ReplacedKind.ListBox or ReplacedKind.Range))
-                    PaintFieldText(element!, box, content, text, field.Value.TextColor ?? DisplayColor.Of(style.Color));
+                    PaintFieldText(element!, box, content, text, field.Value.TextColor ?? style.TextColor());
                 break;
         }
     }
@@ -2121,7 +2103,7 @@ internal sealed class DisplayListBuilder
             x += button.Margin.Horizontal + button.Width;
         }
         string words = TypedFields.FileWords(element, style, _context);
-        PaintFieldLine(element, style, words, null, x, baseline, DisplayColor.Of(style.Color));
+        PaintFieldLine(element, style, words, null, x, baseline, style.TextColor());
         Pop(1);
     }
 
@@ -2152,7 +2134,7 @@ internal sealed class DisplayListBuilder
                 null,
                 x + box.ContentLeft + indent,
                 baseline,
-                DisplayColor.Of(style.Color),
+                style.TextColor(),
                 box.ContentWidth - indent,
                 style.FieldAlign()
             );
@@ -2221,7 +2203,7 @@ internal sealed class DisplayListBuilder
         int rows = Math.Max(1, (int)MathF.Round(content.Height / list.RowHeight));
         if (list.Selected >= 0)
             list.Top = Math.Clamp(list.Top, Math.Max(0, list.Selected - rows + 1), list.Selected);
-        DisplayColor color = DisplayColor.Of(style.Color);
+        DisplayColor color = style.TextColor();
         Add(new PushClipItem(element, content, default));
         for (int row = 0; row < rows && list.Top + row < list.Labels.Count; row++)
         {

@@ -211,7 +211,7 @@ public sealed partial class WebPage
         }
 
         static void Show(WebPage page, DocumentLayout layout, HtmlElement? holder, Func<LayoutRect?> box) =>
-            page.ScrollIntoView(layout, holder, box, "shown", "nearest", 0, ScrollBehavior.Instant);
+            page.ScrollIntoView(layout, holder, box, "shown", "nearest", default, ScrollBehavior.Instant);
     }
 
     // A place in a frame, in the view of the page around it; of one that a transform turns or scales the frame's own.

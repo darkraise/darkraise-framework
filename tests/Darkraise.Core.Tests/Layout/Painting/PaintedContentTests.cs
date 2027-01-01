@@ -756,4 +756,20 @@ public sealed class PaintedContentTests
         }
         Assert.Single(layout.Paint().Items.OfType<FillItem>(), fill => fill.Color == Red);
     }
+
+    [Fact]
+    public void A_text_and_its_lines_take_its_fill_color()
+    {
+        (_, DisplayList list) = Paint.Load(
+            "<ul style='color:red;-webkit-text-fill-color:currentcolor'><li style='text-decoration:underline'>a"
+                + "<i style='-webkit-text-fill-color:blue;text-decoration:overline'>b<b style='color:lime'>c</b></i></ul>"
+        );
+        string Of(DisplayColor color) => $"{color.R}{color.G}{color.B}";
+        Assert.Equal(
+            ["a 100", "b 001", "c 001"],
+            list.Items.OfType<TextRunItem>().Where(run => run.Text.Length == 1).Select(run => $"{run.Text} {Of(run.Color)}")
+        );
+        Assert.Equal(["100", "100", "001", "100", "001"], list.Items.OfType<DecorationItem>().Select(line => Of(line.Color)));
+        Assert.Equal("100", Of(Assert.Single(list.Items.OfType<MarkerItem>()).Color));
+    }
 }

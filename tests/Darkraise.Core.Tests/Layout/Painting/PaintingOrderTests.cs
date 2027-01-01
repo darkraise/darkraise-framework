@@ -163,6 +163,23 @@ public sealed class PaintingOrderTests
         Assert.Equal(new CornerRadius(rx, ry), clip.Radii.BottomRight);
     }
 
+    // A length can be longer than a float holds.
+    [Theory]
+    [InlineData("polygon(1e39px 0, 1e39px 9px, 0 1e39px)")]
+    [InlineData("path('M1e39 0L1e39 1e39z')")]
+    [InlineData("polygon(5px 5px)")]
+    [InlineData("circle(0)")]
+    public void A_clip_path_without_an_area_shows_nothing(string shape)
+    {
+        (_, DisplayList list) = Paint.Load(
+            $"<body style='margin:0'><div id=p style=\"width:100px;height:100px;clip-path:{shape};background:red\"></div></body>"
+        );
+        PushClipItem clip = Paint.Single<PushClipItem>(list, "p");
+        Assert.True(float.IsFinite(clip.Bounds.Right) && float.IsFinite(clip.Bounds.Bottom));
+        Assert.DoesNotContain(clip.Shape?.Outlines ?? [], outline => outline.Count == 0);
+        Assert.Equal("body", list.HitTest(40, 40)?.LocalName);
+    }
+
     [Fact]
     public void A_polygon_and_a_path_clip_what_is_drawn_and_what_is_hit()
     {

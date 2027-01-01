@@ -37,6 +37,7 @@ internal static class PaintStyles
     internal static readonly CssProperty OutlineOffset = P("outline-offset");
     internal static readonly CssProperty TextDecorationStyle = P("text-decoration-style");
     internal static readonly CssProperty TextDecorationColor = P("text-decoration-color");
+    private static readonly CssProperty TextFillColor = P("-webkit-text-fill-color");
     internal static readonly CssProperty TextDecorationThickness = P("text-decoration-thickness");
     internal static readonly CssProperty TextDecorationSkipInk = P("text-decoration-skip-ink");
     internal static readonly CssProperty TextUnderlineOffset = P("text-underline-offset");
@@ -200,6 +201,11 @@ internal static class PaintStyles
         !style.Color(BackgroundColor).IsTransparent || style.Layers(BackgroundImage).Any(image => image is not CssKeyword);
 
     internal static bool IsTextClip(CssValue clip) => clip is CssKeyword { Name: "text" };
+
+    internal static DisplayColor TextColor(this ComputedStyle style) => style.Color(TextFillColor);
+
+    internal static DisplayColor DecorationColor(this ComputedStyle style) =>
+        style.Get(TextDecorationColor) is CssCurrentColor ? style.TextColor() : style.Color(TextDecorationColor);
 
     internal static DisplayColor Color(this ComputedStyle style, CssProperty property) =>
         DisplayColor.Of(style.ResolveColor(style.Get(property)));
@@ -412,13 +418,33 @@ internal static class PaintStyles
         );
     }
 
-    // The box a shape of clip-path is measured against, "border-box" where none is named.
-    internal static string ClipPathBox(this ComputedStyle style) =>
-        style.Get(ClipPath) is CssValueList { Items: [_, CssKeyword box] } ? box.Name : "border-box";
-
-    // The shape of clip-path in its box; null for none or a box keyword alone (which clips nothing a border box shows).
-    internal static PushClipItem? ClipPathOf(this ComputedStyle style, HtmlElement? element, DisplayRect box)
+    // The box a shape of clip-path is measured against: the border box where none is named, and for an inline box.
+    private static DisplayRect ClipPathBox(LayoutBox box, DisplayRect border)
     {
+        (BoxEdges line, BoxEdges pad) = (box.Border, box.Padding);
+        return box.Style.Get(ClipPath) is not CssValueList { Items: [_, CssKeyword named] } || box.Kind == BoxKind.Inline
+            ? border
+            : named.Name switch
+            {
+                "padding-box" => border.Inflate(-line.Top, -line.Right, -line.Bottom, -line.Left),
+                "content-box" or "fill-box" => border.Inflate(
+                    -line.Top - pad.Top,
+                    -line.Right - pad.Right,
+                    -line.Bottom - pad.Bottom,
+                    -line.Left - pad.Left
+                ),
+                "margin-box" => border.Inflate(box.Margin.Top, box.Margin.Right, box.Margin.Bottom, box.Margin.Left),
+                _ => border,
+            };
+    }
+
+    // The shape of a box's clip-path; null for none or a box keyword alone (which clips nothing a border box shows).
+    internal static PushClipItem? ClipPathOf(this LayoutBox of, HtmlElement? element, DisplayRect border)
+    {
+        ComputedStyle style = of.Style;
+        if (!style.HasClipPath())
+            return null;
+        DisplayRect box = ClipPathBox(of, border);
         CssValue value = style.Get(ClipPath);
         if (value is CssValueList { Items: [CssFunctionValue first, ..] })
             value = first;

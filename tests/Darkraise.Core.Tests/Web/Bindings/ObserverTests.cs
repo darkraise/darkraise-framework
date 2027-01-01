@@ -39,6 +39,8 @@ public sealed class ObserverTests
         <div id=ab style="position:absolute;left:300px;top:200px;width:50px;height:50px;overflow:hidden"><div id=esc style="position:fixed;left:700px;top:0;width:200px;height:100px"></div></div>
         <div style="position:absolute;left:300px;top:300px;width:100px;height:100px;clip-path:inset(10px 20px)"><div id=clin style="width:100px;height:100px"></div></div>
         <div style="position:absolute;left:300px;top:420px;width:50px;height:50px;overflow-x:clip"><div id=oxin style="width:100px;height:100px"></div></div>
+        <div style="position:absolute;left:300px;top:480px;width:50px;height:20px;padding:10px;clip-path:inset(0) content-box"><div id=clco style="width:100px;height:40px;margin:-10px"></div></div>
+        <div style="position:absolute;left:450px;top:480px;height:20px;content-visibility:hidden"><div id=skip style="width:100px;height:10px"></div></div>
         <div id=off style="position:absolute;left:-100px;top:10px;width:100px;height:10px"></div>
         """;
 
@@ -59,6 +61,8 @@ public sealed class ObserverTests
     [InlineData("esc", "true 0.5 700,0,200,100 700,0,100,100 0,0,800,600")]
     [InlineData("clin", "true 0.48 300,300,100,100 320,310,60,80 0,0,800,600")]
     [InlineData("oxin", "true 0.5 300,420,100,100 300,420,50,100 0,0,800,600")]
+    [InlineData("clco", "true 0.25 300,480,100,40 310,490,50,20 0,0,800,600")]
+    [InlineData("skip", "false 0 0,0,0,0 0,0,0,0 0,0,0,0")]
     [InlineData("off", "true 0 -100,10,100,10 0,10,0,10 0,0,800,600")]
     public void The_first_look_tells_where_a_target_is_in_the_viewport(string id, string expected)
     {

@@ -491,6 +491,10 @@ internal sealed class DocumentLayout
     private Dictionary<HtmlElement, LayoutBox>? _principal;
 
     // The element's principal box, or null for one without (display: none or contents); found once for the layout.
+    // Whether content-visibility leaves out what is in an element.
+    internal bool HidesContentOf(HtmlElement element) =>
+        BoxOf(element) is { IsAnonymous: false } box && Containment.HidesContent(box);
+
     internal LayoutBox? BoxOf(HtmlElement element)
     {
         if (_principal is null)

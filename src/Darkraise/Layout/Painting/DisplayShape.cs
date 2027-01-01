@@ -68,7 +68,10 @@ public sealed class DisplayShape
         var to = new Vector2(float.NegativeInfinity);
         for (int i = 0; i < _outline.Mark.Line; i++)
         {
-            Vector2[] points = _outline.LineOf(i).ToArray();
+            // Points that are no numbers are left out, which can be all of a line.
+            if (_outline.LineOf(i) is not { IsEmpty: false } line)
+                continue;
+            Vector2[] points = line.ToArray();
             for (int k = 0; k < points.Length; k++)
             {
                 points[k] += _origin;

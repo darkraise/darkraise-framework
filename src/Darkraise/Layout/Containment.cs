@@ -12,7 +12,7 @@ internal static class Containment
 {
     private static readonly CssProperty ContainerType = CssProperties.Find("container-type")!;
     private static readonly CssProperty Contain = CssProperties.Find("contain")!;
-    private static readonly CssProperty ContentVisibility = CssProperties.Find("content-visibility")!;
+    internal static readonly CssProperty ContentVisibility = CssProperties.Find("content-visibility")!;
     private static readonly CssProperty WillChange = CssProperties.Find("will-change")!;
 
     [Flags]

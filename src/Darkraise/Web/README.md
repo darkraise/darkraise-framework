@@ -375,7 +375,8 @@ The control of a hovered or pressed label is hovered or `:active` with it.
   rendered white space and a line break between blocks, its letters as written rather than as `text-transform` shows them. The
   display list draws a highlight under selected text in
   the `::selection` background or `SelectionColor` (a host sets it again after a theme switch), and the text in the `::selection` colour.
-- **Links.** A `#fragment` link (or `ScrollToFragment`) scrolls its target's top, less `scroll-margin-top`, to the
+- **Links.** A `#fragment` link (or `ScrollToFragment`) opens the closed `details` and `hidden=until-found` around its target (after a `beforematch` event; finding text in the page opens
+  neither) and scrolls the target's top, less `scroll-margin-top` and clear of the view's `scroll-padding-top`, to the
   top of each scroll container around it and of the viewport, and sets `:target`. The target takes the focus when it can,
   and otherwise the focused element loses it; a fragment that names nothing ends the `:target`. A `javascript:` link runs its code
   in the page after the click's listeners and never reaches the host (one that a script follows runs as a task of its

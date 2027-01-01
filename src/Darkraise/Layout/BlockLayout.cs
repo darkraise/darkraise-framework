@@ -651,7 +651,9 @@ internal static class BlockLayout
             height = Math.Max(height, content);
         (float least, float most) = (sizing.MinHeight, sizing.MaxHeight);
         // A sizing keyword (CSS Sizing 3 §5.2) as a limit is the content's height, or the one that a ratio gives the width.
-        if (!box.IsAnonymous)
+        if (
+            !box.IsAnonymous && (box.Style.IsSizingKeyword(BoxStyles.MaxHeight) || box.Style.IsSizingKeyword(BoxStyles.MinHeight))
+        )
         {
             float natural =
                 box.Replaced == ReplacedKind.None && box.Part != TablePart.Table && box.Style.Ratio() is { } ratio

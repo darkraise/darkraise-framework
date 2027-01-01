@@ -16,6 +16,7 @@ internal sealed partial class DomBindings
         "animationend",
         "animationiteration",
         "animationstart",
+        "beforematch",
         "beforetoggle",
         "blur",
         "cancel",

@@ -73,6 +73,39 @@ public sealed partial class ElementGeometryTests
         Assert.Equal(expected, ElementPages.Answer(page, source));
     }
 
+    private const string ToAllSides =
+        "(() => { const o = []; for (const b of ['start', 'end', 'center', 'nearest']) for (const from of [0, 9999]) { "
+        + "s.scrollTo(from, from); t.scrollIntoView({ block: b, inline: b }); o.push(s.scrollLeft + ',' + s.scrollTop); } return o.join(' '); })()";
+
+    // Chrome's places.
+    [Theory]
+    [InlineData(
+        "html{scroll-padding:50px 10% 20px 30px}#t{scroll-margin:7px 5px 3px 11px;width:100px;height:40px;position:absolute;left:3000px;top:3000px}",
+        "<div style='height:9000px;width:9000px'></div><div id=t></div>",
+        "2959,2943 2959,2943 2385,2463 2385,2463 2672,2703 2672,2703 2385,2463 2959,2943"
+    )]
+    [InlineData(
+        "#s{scroll-padding:30px 5px;width:200px;height:200px;overflow:auto;position:relative}#t{scroll-margin-block:4px 9px;width:100px;height:40px;position:absolute;left:600px;top:600px}",
+        "<div id=s><div style='width:2000px;height:2000px'></div><div id=t></div></div>",
+        "595,566 595,566 505,479 505,479 550,523 550,523 505,479 595,566"
+    )]
+    [InlineData(
+        "body{scroll-padding-top:50px}html{scroll-padding-block:500px}#t{height:40px;position:absolute;left:0;top:3000px}",
+        "<div style='height:9000px'></div><div id=t></div>",
+        "0,2500 0,2500 0,2540 0,2540 0,2520 0,2520 0,2500 0,2540"
+    )]
+    public void What_is_scrolled_to_stands_clear_of_scroll_padding(string style, string body, string expected)
+    {
+        using Scripted.Page page = Scripted.Open($"<style>body{{margin:0}}{style}</style>{body}", "");
+        Assert.Equal(
+            expected,
+            page.Do(
+                "var t = document.getElementById('t'), s = document.getElementById('s') || document.scrollingElement; "
+                    + ToAllSides
+            )
+        );
+    }
+
     // An automatic minimum size computes to 0px anywhere but on a flex or grid item in the flow.
     [Theory]
     [InlineData("<div><p id=p>x</p></div>", "0px,0px")]

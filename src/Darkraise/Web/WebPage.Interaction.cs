@@ -504,10 +504,37 @@ public sealed partial class WebPage
         return found;
     }
 
+    // HTML §6.10: what hides a fragment's target until it is found shows it: a closed details, and hidden="until-found".
+    private static void Reveal(Load page, HtmlElement target)
+    {
+        List<HtmlElement> hiding = [];
+        for (HtmlElement? at = target, inner = null; at is not null; (inner, at) = (at, FlatTree.Parent(at)))
+            if (
+                IsHiddenUntilFound(at)
+                || at.LocalName == "details" && !at.HasAttribute("open") && inner is not null && !IsSummary(inner)
+            )
+                hiding.Add(at);
+        foreach (HtmlElement element in hiding)
+            if (!IsHiddenUntilFound(element))
+                element.SetAttribute("open", "");
+            else
+            {
+                page.Scripting?.Dom?.Fire(element, EventInterface.Event, "beforematch", bubbles: true, cancelable: false);
+                element.RemoveAttribute("hidden");
+            }
+
+        static bool IsHiddenUntilFound(HtmlElement element) =>
+            "until-found".Equals(element.GetAttributeValue("hidden"), StringComparison.OrdinalIgnoreCase);
+    }
+
     private bool ShowFragment(Load page, string fragment)
     {
         string name = Uri.UnescapeDataString(fragment);
         HtmlElement? target = FragmentTarget(page, name);
+        if (target is not null)
+            Reveal(page, target);
+        if (!IsLive(page))
+            return false;
         page.Styles.SetTarget(target);
         if (target is null && !NamesTop(name))
             return false;
@@ -1087,7 +1114,7 @@ public sealed partial class WebPage
             case FormFieldKind.TextField or FormFieldKind.TextArea when field.Placeholder is { Length: > 0 } hint:
                 text = FormFieldState.StripNewlines(hint);
                 placeholder = true;
-                colour = DisplayColor.Of(_current!.Styles.GetComputedStyle(element, "::placeholder").Color);
+                colour = _current!.Styles.GetComputedStyle(element, "::placeholder").TextColor();
                 break;
             case FormFieldKind.Select when field.SelectedIndex >= 0:
                 text = field.Options[field.SelectedIndex];
@@ -1233,7 +1260,10 @@ public sealed partial class WebPage
         if (IsDisabledControl(element) || IsOutOfReach(element) || element.ShadowRoot is { DelegatesFocus: true })
             return false;
         for (HtmlElement child = element; FlatTree.Parent(child) is { } parent; child = parent)
-            if (parent.LocalName == "details" && !parent.HasAttribute("open") && !IsSummary(child))
+            if (
+                parent.LocalName == "details" && !parent.HasAttribute("open") && !IsSummary(child)
+                || _layout.HidesContentOf(parent)
+            )
                 return false;
         if (element.HasAttribute("tabindex") && TabIndex(element) is not null)
             return true;

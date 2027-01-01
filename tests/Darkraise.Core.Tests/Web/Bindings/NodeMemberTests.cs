@@ -6,7 +6,7 @@ namespace Darkraise.Tests.Web.Bindings;
 public sealed class NodeMemberTests
 {
     private const string Body =
-        """<div id=h><p id=p>a<b id=b>x</b></p><p id=q></p></div><div style='opacity:0'><i id=faint>x</i></div><i id=unseen style='visibility:hidden'>x</i><details id=d><summary id=s>s</summary><i id=folded>x</i></details><i id=none hidden>x</i><i id=bare style='display:contents'>x</i>""";
+        """<div id=h><p id=p>a<b id=b>x</b></p><p id=q></p></div><div style='opacity:0'><i id=faint>x</i></div><i id=unseen style='visibility:hidden'>x</i><details id=d><summary id=s>s</summary><i id=folded>x</i></details><i id=none hidden>x</i><div id=skips style='content-visibility:hidden'><i id=skipped>x</i></div><i id=bare style='display:contents'>x</i>""";
 
     [Theory]
     [InlineData(
@@ -52,6 +52,14 @@ public sealed class NodeMemberTests
     [InlineData(
         "['p', 'faint', 'unseen', 's', 'folded', 'none', 'bare'].map(id => $(id).checkVisibility()).concat(make('p').checkVisibility())",
         "[true,true,true,true,false,false,false,false]"
+    )]
+    [InlineData(
+        "[$('skips').checkVisibility(), $('skipped').checkVisibility(), $('skipped').offsetHeight > 0]",
+        "[true,false,true]"
+    )]
+    [InlineData(
+        "(() => { const e = $('p'), a = []; for (const v of ['until-found', 'UNTIL-FOUND', 'x', '', 0, null, 1]) { e.hidden = v; a.push(e.getAttribute('hidden'), e.hidden); } e.hidden = 'until-found'; a.push(getComputedStyle(e).display, e.offsetHeight, 'onbeforematch' in e); return a })()",
+        """["until-found","until-found","until-found","until-found","",true,null,false,null,false,null,false,"",true,"block",0,true]"""
     )]
     [InlineData(
         "[$('faint').checkVisibility({ checkOpacity: true }), $('faint').checkVisibility({ opacityProperty: true }), $('unseen').checkVisibility({ checkVisibilityCSS: true }), $('p').checkVisibility({ checkOpacity: true, visibilityProperty: true })]",

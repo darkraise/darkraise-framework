@@ -66,7 +66,26 @@ internal sealed partial class DomBindings
                 return JsValue.Undefined;
             }
         );
-        ReflectBoolean(p, "hidden");
+        Getter(
+            p,
+            "hidden",
+            static (_, self, _) =>
+                ElementThis(self).GetAttributeValue("hidden") is not { } value ? JsValue.False
+                : value.Equals("until-found", StringComparison.OrdinalIgnoreCase) ? "until-found"
+                : JsValue.True,
+            static (_, self, arguments) =>
+            {
+                HtmlElement element = ElementThis(self);
+                JsValue value = Argument(arguments, 0);
+                if (value.IsString && value.AsString().Equals("until-found", StringComparison.OrdinalIgnoreCase))
+                    SetAttribute(element, "hidden", "until-found");
+                else if (Operations.ToBoolean(value))
+                    SetAttribute(element, "hidden", "");
+                else
+                    element.RemoveAttribute("hidden");
+                return JsValue.Undefined;
+            }
+        );
         ReflectBoolean(p, "inert");
         Reflect(p, "title");
         Reflect(p, "lang");
@@ -773,9 +792,16 @@ internal sealed partial class DomBindings
             || visibility && !own.IsVisible()
         )
             return false;
+        DocumentLayout? layout = null;
         for (HtmlElement? e = element; e is not null; e = FlatTree.Parent(e))
         {
             Heap.Step();
+            if (
+                e != element
+                && Page.StyleOf(e, null)?.Keyword(Containment.ContentVisibility) == "hidden"
+                && (layout ??= Page.Layout())?.HidesContentOf(e) == true
+            )
+                return false;
             if (
                 Page.StyleOf(e, null) is not { } style
                 || style.Keyword(BoxStyles.Display) == "none"
