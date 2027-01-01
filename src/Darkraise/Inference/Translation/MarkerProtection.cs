@@ -162,7 +162,7 @@ internal sealed class MarkerProtection
                 if (run.IsEmpty)
                     continue;
                 if (before >= 0 && NeedsSpaceAfter(passage, before, run[0]))
-                    text.Append(' ');
+                    text.Append(SpaceAfter(passage, passage.Tokens[before].End));
                 text.Append(run);
                 before = -1;
                 continue;
@@ -180,7 +180,7 @@ internal sealed class MarkerProtection
             }
 
             if (text.Length > 0 && NeedsSpaceBefore(passage, index, before >= 0 ? null : text[^1]))
-                text.Append(' ');
+                text.Append(SpaceBefore(passage, token.Start));
             if (token.Translation is { } translation)
                 text.Append(translation);
             else
@@ -190,6 +190,21 @@ internal sealed class MarkerProtection
         }
 
         return Array.TrueForAll(isDone, done => done) ? text.ToString() : null;
+    }
+
+    // The white space of the source at that side of a token, such as the tabs of a table, or else one space.
+    private static ReadOnlySpan<char> SpaceAfter(Passage passage, int place)
+    {
+        ReadOnlySpan<char> rest = passage.Text.AsSpan(place, passage.End - place);
+        int length = rest.Length - rest.TrimStart().Length;
+        return length > 0 ? rest[..length] : " ";
+    }
+
+    private static ReadOnlySpan<char> SpaceBefore(Passage passage, int place)
+    {
+        ReadOnlySpan<char> rest = passage.Text.AsSpan(passage.Start, place - passage.Start);
+        int length = rest.TrimEnd().Length;
+        return length < rest.Length ? rest[length..] : " ";
     }
 
     // The model does not see the spaces beside a marker. A side of a token gets one where the source has one, unless what the

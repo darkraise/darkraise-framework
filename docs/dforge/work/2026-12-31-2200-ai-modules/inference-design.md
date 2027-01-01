@@ -831,9 +831,9 @@ Any other keyword is an `ArgumentException` with its path, because an ignored ru
 4. A text over 480 tokens, or with more markers of a class than the model has, is cut at sentence ends into parts that fit. Shorter texts stay whole, also with several sentences.
 5. Constrained beam search (13.3, 13.4).
 6. **Check:** every marker once, format tags in order, the end reached before the limit. A failed text is cut at its sentences, and each is translated alone with a ban on repetition: a group of 1 to 16 tokens may not follow itself a third time. If every sentence that failed again has format tags, such as a table whose lines end with `<br>`, what stands between the tags is translated alone in a third try, and the tags stay where they are.
-   **Numbers:** a piece whose translation lacks a number of its text is translated once more with its numbers as values; the first translation stays when that fails. On 1,200 unseen texts with digits this leaves 18 that lost a number instead of 60, at chrF++ 63.84 instead of 63.53 (measured).
+   **Numbers:** a piece whose translation lacks a number of its text is translated once more with its numbers as values; the first translation stays when that fails. On 1,200 unseen texts with digits this leaves 18 that lost a number instead of 60, at chrF++ 63.84 instead of 63.53 (measured). A symbol that the vocabulary lacks, such as an emoji, which `<unk>` being banned would drop, becomes a value in the same second try.
 7. If a part still fails, the result is an **error** and the caller keeps the original. A success therefore always has exactly the tokens of its source.
-8. Markers become their tokens again. The model does not see the spaces beside a marker, so they are put back by rule: a space where the source has one on that side, corrected by what now stands there (none before a comma, one between a value and a word). A word beside a value that has a quote in the source gets one too, because the model may leave the quote out. The rule rebuilds 98.8 % of the sides of the reference translations (measured).
+8. Markers become their tokens again. The model does not see the spaces beside a marker, so they are put back by rule: a space where the source has one on that side, and the same one (tabs and several spaces stay), corrected by what now stands there (none before a comma, one between a value and a word). A word beside a value that has a quote in the source gets one too, because the model may leave the quote out. The rule rebuilds 98.8 % of the sides of the reference translations (measured).
 
 Of the four texts in 300 that failed the check, step 6 without its ban repaired two (measured). With the ban it repairs all four at every vector width; used from the start on whole texts, the ban leaves at most one of the 300 broken ([S] 8.2).
 
@@ -857,7 +857,7 @@ namespace Darkraise.Translation;
 public static class TranslationChecks { public static IReadOnlyList<string> Find(TranslationInput input, string translation, Regex? protectedText = null, IReadOnlyList<GlossaryTerm>? glossary = null); }
 ```
 
-`TranslationChecks` finds: protected tokens that differ; Cyrillic letters left when the target is English; a length under a third or over three times the source, for sources over 20 characters; a group of words repeated more than four times; a missing term.
+`TranslationChecks` finds: protected tokens, numbers and the number of line breaks that differ; format tags in another order, when the caller gives their pattern, as `QuestTranslator` does; Cyrillic letters left when the target is English; a length under a third or over three times the source, for sources over 20 characters; a group of words repeated more than four times; a missing term.
 
 ### 19.3 Space Rangers
 
@@ -900,7 +900,7 @@ public sealed class EpubProofreader(Proofreader proofreader)
 | Check | Built from |
 |---|---|
 | `GrammarCheck` | `GrammarTagger` |
-| `ChatCheck` | any `IChatClient`: asks for the corrected text only, then `WordDiff`; an answer that changes over 30 % of the words is thrown away |
+| `ChatCheck` | any `IChatClient`: asks for the corrected text only, then `WordDiff`; an answer that changes over 30 % of the words, but always more than one, or adds or drops a sentence is thrown away |
 | `UnlikelyTextCheck` | an `NgramModel` of characters: a word whose mean probability is under a quantile (default 0.1 %) of the book itself is an issue without a replacement |
 
 `Proofreader` joins overlapping issues: the first check in the list that has a replacement wins, and agreement of two checks raises the confidence to the larger one.

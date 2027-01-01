@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Darkraise.Inference.Running;
@@ -15,6 +16,9 @@ internal sealed class TextPipeline
 {
     private const string TokensChanged = "The translation did not keep the tags and values of the text.";
     private const string LineBreaks = "\n\r\u0085\u2028\u2029";
+
+    // A shorter text takes well under a millisecond, and on the thread of its caller it gets into a batch sooner.
+    private const int MostOnCallersThread = 1000;
 
     private readonly MarianTokenizer _tokenizer;
     private readonly SearchSizes _sizes;
@@ -45,7 +49,7 @@ internal sealed class TextPipeline
         foreach (GlossaryTerm term in options.Glossary)
         {
             if (term.HasEmptyPart)
-                throw new ArgumentException("A term of the glossary has an empty source or stem.", nameof(options));
+                throw new ArgumentException("A term of the glossary has an empty source, stem or translation.", nameof(options));
             _terms.TryAdd(term.Source.Trim(), term.Target);
         }
 
@@ -74,8 +78,15 @@ internal sealed class TextPipeline
 
     internal async Task<MarianTranslation> TranslateAsync(string text, CancellationToken cancellationToken)
     {
-        Draft draft = Prepare(new MarianText(text), cancellationToken);
-        return await FinishAsync(draft, _search(RequestsOf(draft, cancellationToken)), cancellationToken).ConfigureAwait(false);
+        (Draft draft, SearchRequest[] requests) =
+            text.Length <= MostOnCallersThread ? Start() : await Task.Run(Start, cancellationToken).ConfigureAwait(false);
+        return await FinishAsync(draft, _search(requests), cancellationToken).ConfigureAwait(false);
+
+        (Draft, SearchRequest[]) Start()
+        {
+            Draft draft = Prepare(new MarianText(text), cancellationToken);
+            return (draft, RequestsOf(draft, cancellationToken));
+        }
     }
 
     internal async Task<IReadOnlyList<MarianTranslation>> TranslateManyAsync(
@@ -213,8 +224,16 @@ internal sealed class TextPipeline
             foreach ((int from, int to) in line.Gaps)
             {
                 AddLine(draft, line.Slice(from, to).Trim(), cancellationToken);
-                if (token < line.Tokens.Length)
-                    AddKnown(draft.Pieces, line.Slice(line.Tokens[token].Start, line.Tokens[token++].End));
+                if (token == line.Tokens.Length)
+                    break;
+                KeptToken kept = line.Tokens[token++];
+                if (!kept.IsTag)
+                    draft.Pieces.Add(
+                        new Piece(line.Slice(kept.Start, kept.End), [], [])
+                        {
+                            Translation = kept.Translation ?? line.Text.Substring(kept.Start, kept.Length),
+                        }
+                    );
             }
 
             return;
@@ -361,7 +380,7 @@ internal sealed class TextPipeline
 
             if (problem is not null)
                 return Failed(draft, problem);
-            await RepairNumbersAsync(draft, cancellationToken).ConfigureAwait(false);
+            await RepairLossesAsync(draft, cancellationToken).ConfigureAwait(false);
             return Join(draft);
         }
         catch (RegexMatchTimeoutException e)
@@ -370,9 +389,10 @@ internal sealed class TextPipeline
         }
     }
 
-    // Models sometimes write another number than the text has. As a value it cannot change, but the sentence can become a little
-    // worse, so only the pieces that lost a number are translated again. Where that fails the first translation stays.
-    private async Task RepairNumbersAsync(Draft draft, CancellationToken cancellationToken)
+    // Models sometimes write another number than the text has, and cannot write a sign that is not in the vocabulary. As a value
+    // neither can change, but the sentence can become a little worse, so only the pieces that lost one are translated again.
+    // Where that fails the first translation stays.
+    private async Task RepairLossesAsync(Draft draft, CancellationToken cancellationToken)
     {
         if (!KnowsMarkers)
             return;
@@ -381,8 +401,8 @@ internal sealed class TextPipeline
         {
             Piece piece = draft.Pieces[i];
             if (
-                piece.Source.Length > 0
-                && TryMarkNumbers(piece, out Passage? marked)
+                piece.IsRead
+                && TryMarkLosses(piece, out Passage? marked)
                 && MakePiece(draft, marked, piece.BansRepetition, cancellationToken) is { } repair
             )
                 repairs.Add((i, repair));
@@ -401,18 +421,53 @@ internal sealed class TextPipeline
         }
     }
 
-    /// <summary>Makes the numbers of a piece values if its translation lacks one of them.</summary>
-    private bool TryMarkNumbers(Piece piece, [NotNullWhen(true)] out Passage? marked)
+    /// <summary>Makes values of the numbers of a piece if its translation lacks one of them, and of signs that the model cannot write.</summary>
+    private bool TryMarkLosses(Piece piece, [NotNullWhen(true)] out Passage? marked)
     {
         Passage passage = piece.Passage;
-        string translation = piece.Translation!;
-        Passage written = new(translation, 0, translation.Length, _protection.Find(translation));
         IEnumerable<KeptToken> numbers = PlainNumbers
-            .FindUnlessKept(new string(passage.WithoutTokens()), new string(written.WithoutTokens()))
+            .FindUnlessKept(new string(passage.WithoutTokens()), piece.Written)
             .Select(number => new KeptToken(passage.Start + number.Start, number.Length, TokenKind.Value));
-        KeptToken[] tokens = [.. passage.Tokens.Concat(numbers).OrderBy(token => token.Start)];
+        IEnumerable<KeptToken> signs = piece.Source.Contains(_tokenizer.UnknownToken) ? FindUnknownSigns(passage) : [];
+        KeptToken[] tokens = [.. passage.Tokens.Concat(numbers).Concat(signs).OrderBy(token => token.Start)];
         marked = tokens.Length > passage.Tokens.Length ? new Passage(passage.Text, passage.Start, passage.End, tokens) : null;
         return marked is not null;
+    }
+
+    // Only symbols: the model can write a word or a quotation mark that it does not know in its own way.
+    private List<KeptToken> FindUnknownSigns(Passage passage)
+    {
+        List<KeptToken> signs = [];
+        foreach ((int from, int to) in passage.Gaps)
+        {
+            int end = -1;
+            int place = from;
+            foreach (Rune rune in passage.Text.AsSpan(from, to - from).EnumerateRunes())
+            {
+                int next = place + rune.Utf16SequenceLength;
+                UnicodeCategory category = Rune.GetUnicodeCategory(rune);
+                bool isSign =
+                    category is UnicodeCategory.OtherSymbol or UnicodeCategory.CurrencySymbol or UnicodeCategory.MathSymbol
+                    && _tokenizer.Encode(rune.ToString()).Contains(_tokenizer.UnknownToken);
+                // An emoji can be several, with marks and joiners between them.
+                bool isPart =
+                    place == end
+                    && (
+                        isSign
+                        || category is UnicodeCategory.NonSpacingMark or UnicodeCategory.ModifierSymbol
+                        || rune.Value == 0x200D
+                    );
+                if (isPart)
+                    signs[^1] = signs[^1] with { Length = next - signs[^1].Start };
+                else if (isSign)
+                    signs.Add(new KeptToken(place, next - place, TokenKind.Value));
+                if (isPart || isSign)
+                    end = next;
+                place = next;
+            }
+        }
+
+        return signs;
     }
 
     /// <summary>Gives the open pieces their translations. Those whose translation cannot be used stay open.</summary>
@@ -453,6 +508,7 @@ internal sealed class TextPipeline
         )
             return TokensChanged;
         piece.Translation = translation;
+        piece.Written = string.Concat(written.Select(part => part.IsMarker ? "⦄" : part.Text));
         piece.Score = best.Score;
         piece.Tokens = best.Tokens.Length + 1;
         return null;
@@ -497,9 +553,14 @@ internal sealed class TextPipeline
         int place = 0,
             tokens = 0;
         double score = 0;
+        Piece? before = null;
         foreach (Piece piece in draft.Pieces)
         {
-            text.Append(draft.Text, place, piece.Passage.Start - place).Append(piece.Translation);
+            text.Append(draft.Text, place, piece.Passage.Start - place);
+            if (before is not null && place == piece.Passage.Start && NeedsSpace(before, piece))
+                text.Append(' ');
+            text.Append(piece.Translation);
+            before = piece;
             place = piece.Passage.End;
             score += piece.Score * piece.Tokens;
             tokens += piece.Tokens;
@@ -511,6 +572,17 @@ internal sealed class TextPipeline
             return Failed(draft, TokensChanged);
 
         return new MarianTranslation(translation, null, tokens == 0 ? 0 : score / tokens, draft.WasSplit);
+    }
+
+    // Whether a word would stand on a part that the model did not read, because its translation lacks the punctuation between them.
+    private static bool NeedsSpace(Piece left, Piece right)
+    {
+        if (left.IsRead == right.IsRead)
+            return false;
+        (char source, char written) = right.IsRead
+            ? (right.Passage.Text[right.Passage.Start], right.Translation![0])
+            : (left.Passage.Text[left.Passage.End - 1], left.Translation![^1]);
+        return char.IsLetterOrDigit(written) && !char.IsLetterOrDigit(source);
     }
 
     private static MarianTranslation Failed(Draft draft, string error) => new(null, error, 0, draft.WasSplit);
@@ -551,7 +623,12 @@ internal sealed class TextPipeline
 
         internal string? Translation { get; set; }
 
+        /// <summary>What the model itself wrote of the translation, with a sign in place of each token.</summary>
+        internal string Written { get; set; } = "";
+
         internal bool IsOpen => Translation is null;
+
+        internal bool IsRead => Source.Length > 0;
 
         internal bool HasTags => Array.Exists(Passage.Tokens, token => token.IsTag);
 

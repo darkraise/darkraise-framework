@@ -73,7 +73,8 @@ public sealed class TextPipelineTests
         Assert.Equal(0, results[0].Score);
         Assert.Equal(-0.5, results[1].Score);
         Assert.Equal(2, model.Requests.Count);
-        Assert.Throws<ArgumentException>(() => model.Pipeline(o => o.Glossary = [new GlossaryTerm(" ", "x")]));
+        foreach (GlossaryTerm empty in new GlossaryTerm[] { new(" ", "x"), new("Дом", "") })
+            Assert.Throws<ArgumentException>(() => model.Pipeline(o => o.Glossary = [empty]));
     }
 
     [Fact]
@@ -135,11 +136,14 @@ public sealed class TextPipelineTests
     public async Task A_model_without_markers_gets_known_translations_between_its_parts()
     {
         ScriptedModel model = new(_ => "day", "base");
+        TextPipeline pipeline = model.Pipeline(SpaceRangerText.Configure);
         MarianText text = new("День и дом, день.") { Known = [new(7, 3, "house")] };
+        MarianText edges = new("День (дом), <0>: день!<br>День") { Known = [new(6, 3, "house")] };
 
-        MarianTranslation result = Assert.Single(await model.Pipeline().TranslateManyAsync([text], null, Token));
+        MarianTranslation[] results = [.. await pipeline.TranslateManyAsync([text, edges], null, Token)];
 
-        Assert.Equal("day houseday", result.Text);
+        Assert.Equal("day house day", results[0].Text);
+        Assert.Equal("day house), <0> day<br>day", results[1].Text);
     }
 
     [Fact]
@@ -170,6 +174,55 @@ public sealed class TextPipelineTests
 
         Assert.Equal(expected, result.Text);
         Assert.Equal(second is null ? 1 : 2, calls);
+    }
+
+    [Fact]
+    public async Task A_number_of_a_known_translation_is_not_one_that_the_model_wrote()
+    {
+        int calls = 0;
+        ScriptedModel model = new(_ => calls++ == 0 ? "⦃V0⦄day" : "⦃V0⦄⦃V1⦄day");
+        MarianText text = new("Ещё 59 дом") { Known = [new(7, 3, "House 59")] };
+
+        MarianTranslation result = Assert.Single(await model.Pipeline().TranslateManyAsync([text], null, Token));
+
+        Assert.Equal("59 House 59 day", result.Text);
+    }
+
+    [Theory]
+    [InlineData("День 😀 ★ € .", "⦃V0⦄⦃V1⦄⦃V2⦄day", "😀 ★ € day")]
+    [InlineData("День 👍🏽👩‍🚀❤️.", "day⦃V0⦄.", "day 👍🏽👩‍🚀❤️.")]
+    [InlineData("День 😀.", "day.", "The day.")]
+    [InlineData("День 59 😀 ★ € ©.", "day 59⦃V0⦄.", "The day.")]
+    [InlineData("Де\u0301нь.", "day.", "The day.")]
+    public async Task Signs_that_the_vocabulary_lacks_go_through_the_model_as_values(string text, string second, string expected)
+    {
+        int calls = 0;
+        ScriptedModel model = new(_ => calls++ == 0 ? "The day." : second);
+
+        MarianTranslation result = await model.Pipeline().TranslateAsync(text, Token);
+
+        Assert.Equal(expected, result.Text);
+    }
+
+    [Fact]
+    public void A_long_text_is_prepared_on_another_thread()
+    {
+        ScriptedModel model = new(_ => "house");
+        int thread = 0;
+        TextPipeline pipeline = model.Pipeline(requests =>
+        {
+            thread = Environment.CurrentManagedThreadId;
+            return [.. requests.Select(request => Task.FromResult(model.Answer(request)))];
+        });
+        Thread caller = new(() =>
+            pipeline.TranslateAsync(string.Concat(Enumerable.Repeat("Дом. ", 1000)), Token).GetAwaiter().GetResult()
+        );
+
+        caller.Start();
+        caller.Join();
+
+        Assert.NotEqual(0, thread);
+        Assert.NotEqual(caller.ManagedThreadId, thread);
     }
 
     [Fact]

@@ -78,6 +78,7 @@ public sealed class MarkerProtectionTests
     [InlineData("Корабль «<Ship>» готов", "The ship \" {0} \" is ready", "The ship \"<Ship>\" is ready")]
     [InlineData("Корабль \"<Ship>\" готов", "The ship \" {0} \" is ready", "The ship \"<Ship>\" is ready")]
     [InlineData("Корабль \"<Ship>\" готов", "The ship {0} is ready", "The ship <Ship> is ready")]
+    [InlineData("День:\u00A0\u00A0<Player>  <0>\tздесь", "Day {0}{1}here", "Day\u00A0\u00A0<Player>  <0>\there")]
     [InlineData("<clr><Player><clrEnd> здесь", "{0} {1} {2} is here", "<clr><Player><clrEnd> is here")]
     public void Spaces_beside_a_token_are_those_of_the_source_as_far_as_the_translation_allows(
         string source,
