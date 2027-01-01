@@ -641,15 +641,203 @@ public sealed class FuzzedLayoutTests
     public void The_normal_gap_of_columns_is_the_font_size_in_whole_pixels(string html, string expected) =>
         MatchesChrome(html, expected);
 
-    internal static void MatchesChrome(string html, string expected)
+    [Theory]
+    [InlineData(
+        "<div style=\"display:inline-grid\"><div style=\"aspect-ratio:3 / 2\">x</div></div>",
+        "0 0 800 16, 0 0 24 16, 0 0 24 16"
+    )]
+    [InlineData(
+        "<div style=\"display:inline-grid;grid-template-columns:auto auto\"><div style=\"aspect-ratio:1\"></div><div style=\"height:50px\">x</div></div>",
+        "0 0 800 53, 0 0 66.02 50, 0 0 50 50, 50 0 16.02 50"
+    )]
+    [InlineData(
+        "<div style=\"display:inline-flex;height:2.5em\"><table style=\"aspect-ratio:3 / 2\"><tbody><tr><td>x</td></tr></tbody></table></div>",
+        "0 0 800 40, 0 0 60 40, 0 0 60 40, 2 2 56 36, 2 2 56 36, 2 2 56 36"
+    )]
+    [InlineData(
+        "<table><tbody><tr><td><table style=\"height:82px;aspect-ratio:1\"><tbody><tr><td>x</td></tr></tbody></table></td></tr></tbody></table>",
+        "0 0 800 88, 0 0 88 88, 2 2 84 84, 2 2 84 84, 2 2 84 84, 3 3 82 82, 5 5 78 78, 5 5 78 78, 5 5 78 78"
+    )]
+    [InlineData(
+        "<table style=\"max-height:79px;aspect-ratio:1\"><tbody><tr><td>x xxxxx</td></tr></tbody></table>",
+        "0 0 800 79, 0 0 86 79, 2 2 82 75, 2 2 82 75, 2 2 82 75"
+    )]
+    [InlineData(
+        "<table style=\"min-height:79px;aspect-ratio:1\"><tbody><tr><td>x xxxxx</td></tr></tbody></table>",
+        "0 0 800 118.02, 0 0 118.02 118.02, 2 2 114.02 114.02, 2 2 114.02 114.02, 2 2 114.02 114.02"
+    )]
+    [InlineData(
+        "<table style=\"height:90px;aspect-ratio:2\"><tbody><tr><td>x xxxxx</td></tr></tbody></table>",
+        "0 0 800 90, 0 0 180 90, 2 2 176 86, 2 2 176 86, 2 2 176 86"
+    )]
+    [InlineData(
+        "<div style=\"display:inline-flex;flex-direction:column\"><div style=\"display:table;width:35%;aspect-ratio:1\">xxxx</div></div>",
+        "0 0 800 64.02, 0 0 64.02 64.02, 0 0 64.02 64.02"
+    )]
+    [InlineData(
+        "<div style=\"display:inline-flex;flex-direction:column-reverse;align-items:baseline\"><span style=\"max-height:2em;aspect-ratio:1\">xx xxxxxx</span></div>",
+        "0 0 800 32, 0 0 32 32, 0 0 32 32"
+    )]
+    [InlineData(
+        "<div style=\"display:flex;flex-direction:column;align-items:flex-start\"><span style=\"max-height:2em;aspect-ratio:1\">xx xxxxxx</span></div>",
+        "0 0 800 32, 0 0 800 32, 0 0 32 32"
+    )]
+    [InlineData(
+        "<div style=\"display:flex;flex-direction:column;align-items:baseline\"><span style=\"max-height:2em;aspect-ratio:1\">xx xxxxxx</span></div>",
+        "0 0 800 32, 0 0 800 32, 0 0 32 32"
+    )]
+    public void A_ratio_follows_the_size_around_it(string html, string expected) => MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData(
+        "<div style=\"display:grid;padding:9px 0 0 4px;width:100px\"><div style=\"position:absolute;\">x</div><div>x</div></div>",
+        "0 0 800 25, 0 0 104 25, 4 9 16.02 16, 4 9 100 16"
+    )]
+    [InlineData(
+        "<div style=\"display:grid;padding:9px 0 0 4px;width:100px\"><div style=\"position:absolute;grid-row:2;\">x</div><div>x</div></div>",
+        "0 0 800 25, 0 0 104 25, 4 9 16.02 16, 4 9 100 16"
+    )]
+    [InlineData(
+        "<div style=\"display:grid;padding:9px 0 0 4px;width:100px\"><div style=\"position:absolute;justify-self:end;\">x</div><div>x</div></div>",
+        "0 0 800 25, 0 0 104 25, 87.98 9 16.02 16, 4 9 100 16"
+    )]
+    [InlineData(
+        "<div style=\"display:grid;padding:9px 0 0 4px;width:100px\"><div style=\"position:fixed;\">x</div><div>x</div></div>",
+        "0 0 800 25, 0 0 104 25, 4 9 16.02 16, 4 9 100 16"
+    )]
+    [InlineData(
+        "<div style=\"display:grid;padding:9px 0 0 4px;width:100px\"><div style=\"position:fixed;grid-row:2;\">x</div><div>x</div></div>",
+        "0 0 800 25, 0 0 104 25, 4 9 16.02 16, 4 9 100 16"
+    )]
+    [InlineData(
+        "<div style=\"display:grid;position:relative;padding:9px 0 0 4px;width:100px\"><div style=\"position:absolute;\">x</div><div>x</div></div>",
+        "0 0 800 25, 0 0 104 25, 0 0 16.02 16, 4 9 100 16"
+    )]
+    [InlineData(
+        "<div style=\"display:grid;position:relative;padding:9px 0 0 4px;width:100px\"><div style=\"position:absolute;grid-row:2;\">x</div><div>x</div></div>",
+        "0 0 800 25, 0 0 104 25, 0 25 16.02 16, 4 9 100 16"
+    )]
+    [InlineData(
+        "<div style=\"display:grid;position:relative;padding:9px 0 0 4px;width:100px\"><div style=\"position:absolute;grid-column:1 / 3;\">x</div><div>x</div></div>",
+        "0 0 800 25, 0 0 104 25, 4 0 16.02 16, 4 9 100 16"
+    )]
+    [InlineData(
+        "<div style=\"display:grid;position:relative;padding:9px 0 0 4px;width:100px\"><div style=\"position:absolute;justify-self:end;\">x</div><div>x</div></div>",
+        "0 0 800 25, 0 0 104 25, 87.98 0 16.02 16, 4 9 100 16"
+    )]
+    [InlineData(
+        "<div style=\"display:grid;position:relative;padding:5px;width:200px;grid-template:30px 40px / 50px 60px;gap:3px\"><div style=\"position:absolute;grid-area:2 / 2;inset:0\">x</div><div style=\"position:absolute;grid-area:1 / 2 / 3 / 3;left:0;bottom:0\">x</div><div style=\"position:absolute;grid-column:2;right:0;width:50%\">x</div><div style=\"position:absolute;grid-row:-2 / -1;height:100%\">x</div></div>",
+        "0 0 800 83, 0 0 210 83, 58 38 152 45, 58 62 16.02 16, 134 0 76 16, 0 38 16.02 40"
+    )]
+    [InlineData(
+        "<div style=\"display:grid;position:relative;padding:5px;width:200px;grid-template:30px 40px / [a] 50px [b] 60px;\"><div style=\"position:absolute;grid-column:b;inset:0\">x</div><div style=\"position:absolute;grid-column:7 / 9;inset:0\">x</div><div style=\"position:absolute;grid-column:span 2 / 2;inset:0\">x</div><div style=\"position:absolute;grid-column:1 / span 2;inset:0\">x</div><div style=\"position:absolute;grid-area:2 / 2;place-self:center\">x</div><div style=\"grid-row:4\">y</div><div style=\"position:absolute;grid-row:4;inset:0\">x</div></div>",
+        "0 0 800 96, 0 0 210 96, 55 0 60 96, 0 0 210 96, 0 0 55 96, 5 0 110 96, 124.48 57.5 16.02 16, 5 75 50 16, 0 75 210 21"
+    )]
+    public void What_leaves_the_flow_of_a_grid_has_an_area(string html, string expected) => MatchesChrome(html, expected);
+
+    // The space in front of the link starts no line, and the one behind it hangs.
+    [Fact]
+    public void Only_texts_that_take_room_count_in_a_least_width()
     {
-        const string Start = "<!doctype html><style>body { margin: 0 } table { border-spacing: 2px }</style><body>";
-        MatchDocument(Start + html, expected);
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<!doctype html><div style='font-size:14.08px;width:min-content'><b><i style='display:inline-block;width:25px;height:5px'></i></b> <a style='white-space:nowrap'>xxxxxxxx</a> | x</div>"
+        );
+        Assert.Equal(112.640625f, layout.BorderBox(document.Body!.Descendants().OfType<HtmlElement>().First())!.Value.Width);
     }
 
-    internal static void MatchDocument(string html, string expected)
+    // What is beside such a box shows where its baseline is.
+    [Theory]
+    [InlineData(
+        "<div>a<span style='vertical-align:middle'>x<i style='display:inline-block;width:10px;height:60px'></i></span><b>b</b></div>",
+        "0 0 800 63, 0 0 800 63, 16.02 47 26.02 16, 32.03 0 10 60, 42.03 24.91 16.02 16"
+    )]
+    [InlineData(
+        "<div>a<span style='vertical-align:middle'><span style='vertical-align:5px'>x</span></span><b>b</b></div>",
+        "0 0 800 21, 0 0 800 21, 16.02 5 16.02 16, 16.02 0 16.02 16, 32.03 3.91 16.02 16"
+    )]
+    [InlineData(
+        "<div>a<span style='vertical-align:middle'><span style='font-size:40px'>x</span></span><b>b</b></div>",
+        "0 0 800 40, 0 0 800 40, 16.02 19 40 16, 16.02 0 40 40, 56.02 13.41 16.02 16"
+    )]
+    [InlineData(
+        "<div>a<span style='vertical-align:text-top'><span style='font-size:40px'>x</span></span><b>b</b></div>",
+        "0 0 800 40, 0 0 800 40, 16.02 19 40 16, 16.02 0 40 40, 56.02 0 16.02 16"
+    )]
+    [InlineData(
+        "<div>a<span style='vertical-align:text-bottom'><span style='font-size:40px'>x</span></span><b>b</b></div>",
+        "0 0 800 40, 0 0 800 40, 16.02 19 40 16, 16.02 0 40 40, 56.02 24 16.02 16"
+    )]
+    [InlineData(
+        "<div>a<span style='vertical-align:text-top'>x<i style='display:inline-block;width:10px;height:60px'></i></span><b>b</b></div>",
+        "0 0 800 63, 0 0 800 63, 16.02 47 26.02 16, 32.03 0 10 60, 42.03 0 16.02 16"
+    )]
+    [InlineData(
+        "<div>a<span style='vertical-align:text-bottom'>x<i style='display:inline-block;width:10px;height:60px;vertical-align:-10px'></i></span><b>b</b></div>",
+        "0 0 800 60, 0 0 800 60, 16.02 37 26.02 16, 32.03 0 10 60, 42.03 44 16.02 16"
+    )]
+    [InlineData(
+        "<div>a<span style='vertical-align:5px'><span style='vertical-align:middle'>x</span></span><b>b</b></div>",
+        "0 0 800 22.41, 0 0 800 22.41, 16.02 1.41 16.02 16, 16.02 0 16.02 16, 32.03 6.41 16.02 16"
+    )]
+    [InlineData(
+        "<div>a<span style='vertical-align:-webkit-baseline-middle'>x<i style='display:inline-block;width:10px;height:60px'></i></span><b>b</b></div>",
+        "0 0 800 63, 0 0 800 63, 16.02 47 26.02 16, 32.03 0 10 60, 42.03 18.5 16.02 16"
+    )]
+    [InlineData(
+        "<div style='line-height:30px'>a<span style='vertical-align:middle;line-height:10px'>x<i style='display:inline-block;width:10px;height:60px'></i></span><b>b</b></div>",
+        "0 0 800 60, 0 0 800 60, 16.02 47 26.02 16, 32.03 0 10 60, 42.03 23.41 16.02 16"
+    )]
+    public void Vertical_align_moves_a_box_with_what_is_in_it(string html, string expected) => MatchesChrome(html, expected);
+
+    [Fact]
+    public void A_break_asked_for_in_a_grid_that_its_ratio_sizes_leaves_the_columns_a_height()
     {
-        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(html, 800, 600);
+        const string Html =
+            "<style>.r { display: grid; grid-template-columns: auto auto; aspect-ratio: 2 } .f { display: flex; align-items: baseline }"
+            + "</style><body style='columns: 3; column-gap: 4px; height: 50px'>longerword<span class=r><span class=f><ul class=r>"
+            + "<div></div><legend class=r style='break-before: column'></legend></ul></span></span>";
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load("<!DOCTYPE html>" + Html, 800, 600);
+        Assert.Equal(50, layout.BorderBox(document.Body!)!.Value.Height);
+    }
+
+    // Its punctuation is in a box that was built before the letter behind it was met.
+    [Theory]
+    [InlineData(
+        "<style>p::first-letter{float:left;font-size:32px}</style><p style='width:90px'><i>(</i>a b c d</p>",
+        "0 16 800 32, 0 0 0 0, 0 16 90 32, 32.02 16 0 16"
+    )]
+    [InlineData(
+        "<style>p::first-letter{float:left;font-size:32px}</style><p style='width:90px'><b><i>(</i></b><u>a</u> b c d</p>",
+        "0 16 800 32, 0 0 0 0, 0 16 90 32, 32.02 16 0 16, 32.02 16 0 16, 32.02 16 16.02 16"
+    )]
+    [InlineData(
+        "<style>p::before{content:'('}p::first-letter{float:left;font-size:32px}</style><p style='width:90px'><u>a</u> b c d</p>",
+        "0 16 800 32, 0 0 0 0, 0 16 90 32, 32.02 16 16.02 16"
+    )]
+    [InlineData(
+        "<style>div::first-letter{float:left;font-size:32px}</style><div><p style='width:90px'><i>(</i>a b c d</p></div>",
+        "0 16 800 32, 0 0 0 0, 0 16 800 32, 0 16 90 32, 32.02 16 0 16"
+    )]
+    public void A_floating_first_letter_may_be_punctuation_in_a_box_of_its_own(string html, string expected) =>
+        MatchesChrome(html, expected);
+
+    // Chrome 150: U+2028 and U+2029 are where a line may end, not where it must.
+    [Theory]
+    [InlineData("<p style='width:70px'><i>a&#x2028;b</i></p>", "0 16 800 16, 0 16 70 16, 0 16 48.02 16")]
+    [InlineData("<p style='width:20px'><i>a&#x2028;b</i></p>", "0 16 800 32, 0 16 20 32, 0 16 32.02 32")]
+    [InlineData("<p style='width:20px;white-space:pre'><i>a&#x2029;b</i></p>", "0 16 800 16, 0 16 20 16, 0 16 48.02 16")]
+    [InlineData("<div style='float:left;width:min-content'><i>a&#x2029;b</i></div>", "0 0 800 0, 0 0 32.02 32, 0 0 32.02 32")]
+    public void A_line_separator_only_allows_a_break(string html, string expected) => MatchesChrome(html, expected);
+
+    internal static void MatchesChrome(string html, string expected, ImageSize? picture = null)
+    {
+        const string Start = "<!doctype html><style>body { margin: 0 } table { border-spacing: 2px }</style><body>";
+        MatchDocument(Start + html, expected, picture);
+    }
+
+    internal static void MatchDocument(string html, string expected, ImageSize? picture = null)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(html, 800, 600, background: picture);
         var boxes = new List<string>();
         Collect(document.Body!, layout, boxes);
         string[] places = expected.Split(", ");

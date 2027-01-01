@@ -43,7 +43,14 @@ internal enum ReplacedKind : byte
 }
 
 /// <summary>An image's natural size in CSS pixels, after its EXIF orientation.</summary>
-internal readonly record struct ImageSize(float Width, float Height);
+internal readonly record struct ImageSize(float Width, float Height)
+{
+    // Of a picture from an image-set(), which may have several pixels for each CSS pixel.
+    internal ImageSize Of(CssUrl picture) =>
+        picture.Density == 1 ? this : new(Scaled(Width, picture.Density), Scaled(Height, picture.Density));
+
+    private static float Scaled(float side, double density) => (float)Math.Min(side / density, CssNumeric.LargestLength);
+}
 
 /// <summary>
 /// Replaced elements and form fields (CSS 2.1 §10.3.2, §10.4, §10.6.2; CSS Sizing 4 §4 for <c>aspect-ratio</c>): their
@@ -226,7 +233,7 @@ internal static class ReplacedLayout
         if (box.Replaced == ReplacedKind.MarkerSymbol)
             return (ListMarkers.SymbolWidth(box, context.FontOf(style)), 0, null);
         if (box.Picture is { } picture)
-            return context.PictureSizeOf(picture, box.Origin) is { Width: > 0, Height: > 0 } natural
+            return context.PictureSizeOf(picture, box.Origin)?.Of(picture) is { Width: > 0, Height: > 0 } natural
                 ? (natural.Width, natural.Height, natural.Width / natural.Height)
                 : (0, 0, null);
         HtmlElement element = box.Element!;

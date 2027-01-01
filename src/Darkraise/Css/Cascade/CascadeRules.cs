@@ -358,6 +358,8 @@ internal sealed class RuleTable(StringComparer names)
 
     internal bool HasContent(CssPseudoElement pseudo) => _pseudoContent.ContainsKey(pseudo);
 
+    internal bool Has(CssPseudoElement pseudo) => _pseudo.ContainsKey(pseudo);
+
     private RuleIndex IndexOf(Dictionary<CssPseudoElement, RuleIndex> indexes, CssPseudoElement pseudo)
     {
         if (!indexes.TryGetValue(pseudo, out RuleIndex? index))
@@ -572,6 +574,12 @@ internal sealed class CascadeRuleSet
         || _host?.HasContent(pseudo) == true
         || _slotted?.HasContent(pseudo) == true
         || _parts?.HasContent(pseudo) == true;
+
+    internal bool HasFirstLetter =>
+        _tree.Has(CssPseudoElement.FirstLetter)
+        || _host?.Has(CssPseudoElement.FirstLetter) == true
+        || _slotted?.Has(CssPseudoElement.FirstLetter) == true
+        || _parts?.Has(CssPseudoElement.FirstLetter) == true;
 
     private void Add(
         ComplexSelector selector,

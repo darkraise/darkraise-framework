@@ -70,6 +70,7 @@ internal static class CssMemory
             CssFunctionValue function => Object + Of(function.Name) + Of(function.Arguments),
             CssString text => Object + Of(text.Text),
             CssUrl url => Object + Of(url.Address),
+            CssImageSet set => Object + set.Options.Sum(option => Object + Of(option.Image) + Of(option.Type ?? "")),
             CssCustomIdent ident => Object + Of(ident.Name),
             CssLineNames names => Object + names.Names.Sum(name => 8 + Of(name)),
             CssGridAreas areas => Object + areas.Rows.Sum(row => Object + row.Sum(name => 8 + Of(name ?? ""))),

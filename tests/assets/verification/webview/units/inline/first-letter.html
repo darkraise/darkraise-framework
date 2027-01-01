@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>The first letter</title>
+<style>
+body { margin: 0; font-size: 10px; line-height: 14px }
+p { margin: 0 }
+p::first-letter, .p::first-letter { font-size: 24px }
+.q::first-letter { font-size: 40px }
+.before::before { content: 'xy' }
+.quote::before { content: '"' }
+hr { clear: both; margin: 2px 0 }
+.r { width: 300px; margin: 4px 0 }
+p.r1::first-letter { float: left; font-size: 60px; line-height: 1 }
+p.r2::first-letter { float: left; font-size: 60px; line-height: 50px; padding: 4px 8px 0 3px; margin: 2px }
+p.r3::first-letter { font-size: 200% }
+p.r4::first-letter { font-size: 3em; line-height: 0.8 }
+p.r5::first-letter { float: right; font-size: 3em; border: 2px solid red }
+p.r6::first-letter { padding: 5px; border: 1px solid; margin: 10px }
+p.r7::first-letter { vertical-align: top; font-size: 2em }
+p.r8::first-letter { vertical-align: -5px; font-size: 2em }
+p.r9::first-letter { text-transform: uppercase; letter-spacing: 5px; font-size: 1em }
+p.r10::first-letter { float: left; margin: 10px 9px; line-height: 20px; font-size: 1em; display: none; position: absolute; width: 90px }
+</style>
+<p>a<i>b</i></p>
+<p>  a<i>b</i></p>
+<p>&nbsp;a<i>b</i></p>
+<p>&#x3000;a<i>b</i></p>
+<p>"a<i>b</i></p>
+<p>""a<i>b</i></p>
+<p>" a<i>b</i></p>
+<p>a"<i>b</i></p>
+<p>a.b<i>c</i></p>
+<p>a,b<i>c</i></p>
+<p>a(b<i>c</i></p>
+<p>a-b<i>c</i></p>
+<p>-a<i>b</i></p>
+<p>_a<i>b</i></p>
+<p>$a<i>b</i></p>
+<p>+a<i>b</i></p>
+<p>12<i>b</i></p>
+<p>!?a<i>b</i></p>
+<p>“a<i>b</i></p>
+<p>« a<i>b</i></p>
+<p>a'.b<i>c</i></p>
+<p>éb<i>c</i></p>
+<p>&#x1F468;&#x200D;&#x1F469;b<i>c</i></p>
+<p>「張三<i>李</i></p>
+<p>...<i>b</i></p>
+<p>•a<i>b</i></p>
+<p>• a<i>b</i></p>
+<p>"<b>Ab</b><i>c</i></p>
+<p><b>"</b>A<i>b</i></p>
+<p><b>A</b>.b<i>c</i></p>
+<p><b>Ab</b><i>c</i></p>
+<p><br>A<i>b</i></p>
+<p><img width="5" height="5">A<i>b</i></p>
+<p><span style="display:inline-block">Ab</span><i>c</i></p>
+<p><span style="float:left">Ab</span>c<i>d</i></p>
+<p><span style="position:absolute">Ab</span>c<i>d</i></p>
+<p><span style="display:none">Ab</span>c<i>d</i></p>
+<p><span style="display:contents">Ab</span><i>c</i></p>
+<p><button>Ab</button>c<i>d</i></p>
+<p style="white-space:pre">  A<i>b</i></p>
+<p style="white-space:pre">&#10; A<i>b</i></p>
+<span class="p">A<i>b</i></span>
+<div class="p" style="display:inline-block">A<i>b</i></div>
+<div class="p" style="display:flex">A<i>b</i></div>
+<div class="p" style="display:grid">A<i>b</i></div>
+<ul><li class="p">A<i>b</i></li></ul>
+<ul style="list-style-position:inside"><li class="p">A<i>b</i></li></ul>
+<table><tr><td class="p">A<i>b</i></table>
+<table class="p"><tr><td>A<i>b</i></table>
+<table><caption class="p">A<i>b</i></caption></table>
+<button class="p">A<i>b</i></button>
+<fieldset class="p"><legend>A<i>b</i></legend>c<i>d</i></fieldset>
+<div class="p"><div>A<i>b</i></div></div>
+<div class="p"><div class="q">A<i>b</i></div>c<i>d</i></div>
+<div class="p"><div></div>A<i>b</i></div>
+<div class="p"><hr>A<i>b</i></div>
+<div class="p"><div style="display:flex">A<i>b</i></div>c<i>d</i></div>
+<div class="p"><table><tr><td>A<i>b</i></table>c<i>d</i></div>
+<div class="p before">A<i>b</i></div>
+<div class="p quote">A<i>b</i></div>
+<div class="p" style="overflow:hidden">A<i>b</i></div>
+<div class="p" style="columns:2;height:60px">A<i>b</i></div>
+<div class="p" style="float:left">A<i>b</i></div><hr style="clear:both">
+<p class="r r1">Lorem ipsum dolor sit amet, <i>consectetur</i> adipiscing elit sed <b>do</b> tempor incididunt</p>
+<p class="r r1">"Lorem <b>ipsum</b> dolor <i>sit amet</i> lorem ipsum</p>
+<p class="r r1" style="text-indent:20px;text-align:center"><b>Lorem</b> ipsum <img width="30" height="40"> dolor</p>
+<hr>
+<p class="r r2">Lorem ipsum dolor sit amet, <i>consectetur</i> adipiscing elit sed <b>do</b> tempor incididunt</p>
+<p class="r r2">"Lorem <b>ipsum</b> dolor <i>sit amet</i> lorem ipsum</p>
+<p class="r r2" style="text-indent:20px;text-align:center"><b>Lorem</b> ipsum <img width="30" height="40"> dolor</p>
+<hr>
+<p class="r r3">Lorem ipsum dolor sit amet, <i>consectetur</i> adipiscing elit sed <b>do</b> tempor incididunt</p>
+<p class="r r3">"Lorem <b>ipsum</b> dolor <i>sit amet</i> lorem ipsum</p>
+<p class="r r3" style="text-indent:20px;text-align:center"><b>Lorem</b> ipsum <img width="30" height="40"> dolor</p>
+<hr>
+<p class="r r4">Lorem ipsum dolor sit amet, <i>consectetur</i> adipiscing elit sed <b>do</b> tempor incididunt</p>
+<p class="r r4">"Lorem <b>ipsum</b> dolor <i>sit amet</i> lorem ipsum</p>
+<p class="r r4" style="text-indent:20px;text-align:center"><b>Lorem</b> ipsum <img width="30" height="40"> dolor</p>
+<hr>
+<p class="r r5">Lorem ipsum dolor sit amet, <i>consectetur</i> adipiscing elit sed <b>do</b> tempor incididunt</p>
+<p class="r r5">"Lorem <b>ipsum</b> dolor <i>sit amet</i> lorem ipsum</p>
+<p class="r r5" style="text-indent:20px;text-align:center"><b>Lorem</b> ipsum <img width="30" height="40"> dolor</p>
+<hr>
+<p class="r r6">Lorem ipsum dolor sit amet, <i>consectetur</i> adipiscing elit sed <b>do</b> tempor incididunt</p>
+<p class="r r6">"Lorem <b>ipsum</b> dolor <i>sit amet</i> lorem ipsum</p>
+<p class="r r6" style="text-indent:20px;text-align:center"><b>Lorem</b> ipsum <img width="30" height="40"> dolor</p>
+<hr>
+<p class="r r7">Lorem ipsum dolor sit amet, <i>consectetur</i> adipiscing elit sed <b>do</b> tempor incididunt</p>
+<p class="r r7">"Lorem <b>ipsum</b> dolor <i>sit amet</i> lorem ipsum</p>
+<p class="r r7" style="text-indent:20px;text-align:center"><b>Lorem</b> ipsum <img width="30" height="40"> dolor</p>
+<hr>
+<p class="r r8">Lorem ipsum dolor sit amet, <i>consectetur</i> adipiscing elit sed <b>do</b> tempor incididunt</p>
+<p class="r r8">"Lorem <b>ipsum</b> dolor <i>sit amet</i> lorem ipsum</p>
+<p class="r r8" style="text-indent:20px;text-align:center"><b>Lorem</b> ipsum <img width="30" height="40"> dolor</p>
+<hr>
+<p class="r r9">Lorem ipsum dolor sit amet, <i>consectetur</i> adipiscing elit sed <b>do</b> tempor incididunt</p>
+<p class="r r9">"Lorem <b>ipsum</b> dolor <i>sit amet</i> lorem ipsum</p>
+<p class="r r9" style="text-indent:20px;text-align:center"><b>Lorem</b> ipsum <img width="30" height="40"> dolor</p>
+<hr>
+<p class="r r10">Lorem ipsum dolor sit amet, <i>consectetur</i> adipiscing elit sed <b>do</b> tempor incididunt</p>
+<p class="r r10">"Lorem <b>ipsum</b> dolor <i>sit amet</i> lorem ipsum</p>
+<p class="r r10" style="text-indent:20px;text-align:center"><b>Lorem</b> ipsum <img width="30" height="40"> dolor</p>
+<hr>

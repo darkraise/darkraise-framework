@@ -111,6 +111,12 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // A text box's DOM node; null for generated text.
     internal HtmlNode? Node { get; init; }
 
+    // Where a text box's text starts in its node's, which a first letter splits.
+    internal int NodeStart { get; init; }
+
+    // A text box whose style is its box's, the ::first-letter's.
+    internal bool IsInFirstLetter { get; init; }
+
     // The element whose ::before or ::after a generated text box is; null for any other box.
     internal HtmlElement? Origin { get; init; }
 
@@ -161,6 +167,9 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     internal StaticEdge StaticEdgeX { get; private set; }
 
     internal StaticEdge StaticEdgeY { get; private set; }
+
+    // The grid area an out-of-flow box is contained by, from its container's padding box; null where that is all of it.
+    internal LayoutRect? AreaInContainer { get; set; }
 
     // The static position of a child aligned in a rectangle of its container.
     internal void SetStaticPosition(LayoutRect area, StaticEdge x, StaticEdge y)
@@ -347,6 +356,9 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // Such a box knows its content height, and the height that percentages of its own are of, before it is laid out: null where
     // nothing gives them yet (StyledHeights).
     internal bool HoldsFollowingWidth { get; set; }
+
+    // How many grids are around a box that holds such a width.
+    internal int GridsAround { get; set; }
 
     internal float? StyledHeight { get; set; }
 

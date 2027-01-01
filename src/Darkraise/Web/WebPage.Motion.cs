@@ -43,6 +43,7 @@ public sealed partial class WebPage
             CssPseudoElement.Marker => "::marker",
             CssPseudoElement.Placeholder => "::placeholder",
             CssPseudoElement.Backdrop => "::backdrop",
+            CssPseudoElement.FirstLetter => "::first-letter",
             _ => "::file-selector-button",
         };
 

@@ -50,6 +50,9 @@ internal sealed class StyleRebinding(StyleEngine styles, LayoutBudget budget)
             _pending.Push(new Step(marker, style, []));
         foreach (LayoutBox child in box.Children)
             _pending.Push(new Step(child, style, decorations));
+        if (box.Table is { } grid)
+            foreach (TableColumnBox column in grid.ColumnBoxes)
+                _pending.Push(new Step(column.Box, style, decorations));
         return true;
     }
 
@@ -57,12 +60,19 @@ internal sealed class StyleRebinding(StyleEngine styles, LayoutBudget budget)
     private ComputedStyle? StyleOf(LayoutBox box, ComputedStyle parent)
     {
         // An anonymous table in an inline box takes what it inherits alone.
-        if (box.Picture is not null || box is { IsAnonymous: true, Kind: BoxKind.Atomic, Part: TablePart.Table })
+        if (
+            box is { Picture: not null, IsMarker: false }
+            || box is { IsAnonymous: true, Kind: BoxKind.Atomic, Part: TablePart.Table }
+        )
             return styles.Inheriting(parent);
+        if (box is { Pseudo: "::first-letter", StyledBy: { } first, Children: [var letter] })
+            return styles.StyleOfFirstLetter(first, HolderOf(letter) is { } around ? styles.StyleOf(around) ?? parent : parent);
         if (box.StyledBy is { } owner)
             return box.Pseudo is { } pseudo ? styles.GetComputedStyle(owner, pseudo) : styles.StyleOf(owner);
         if (box.Element is { } element)
             return styles.StyleOf(element);
-        return box.Node is { } node && FlatTree.Parent(node) is { } holder ? styles.StyleOf(holder) : parent;
+        return !box.IsInFirstLetter && HolderOf(box) is { } holder ? styles.StyleOf(holder) : parent;
     }
+
+    private static HtmlElement? HolderOf(LayoutBox text) => text.Node is { } node ? FlatTree.Parent(node) : null;
 }

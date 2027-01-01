@@ -16,7 +16,8 @@ internal sealed class BoxTreeBuilder(
     LayoutBudget? budget = null,
     LayoutReuse? reuse = null,
     bool readsListItems = false,
-    Func<HtmlElement, bool>? isBroken = null
+    Func<HtmlElement, bool>? isBroken = null,
+    Func<CssUrl, HtmlElement?, ImageSize?>? pictureSizes = null
 )
 {
     // A box built counts as this many steps of the meter.
@@ -46,6 +47,9 @@ internal sealed class BoxTreeBuilder(
 
     // The boxes the last layout had for the elements in the one being built; null where there are none to take over.
     private Dictionary<HtmlElement, LayoutBox>? _last;
+
+    // The first letter looked for in the box being built.
+    private FirstLetter? _letter;
 
     // The outermost list whose numbers were asked for.
     private int _countedIn = int.MaxValue;
@@ -154,13 +158,14 @@ internal sealed class BoxTreeBuilder(
             switch (node)
             {
                 case HtmlTextNode text when _budget.TakeText(text.Text) is { Length: > 0 } shown:
-                    into.Children.Add(
+                    AddText(
                         new LayoutBox(BoxKind.Text, style, null)
                         {
                             Node = text,
                             Text = shown,
                             Decorations = decorations,
-                        }
+                        },
+                        into
                     );
                     break;
                 case HtmlElement child when depth >= LayoutLimits.MaxTreeDepth:
@@ -174,6 +179,106 @@ internal sealed class BoxTreeBuilder(
         if (styles.MayGenerateContent(element, CssPseudoElement.After))
             AddGenerated(element, "::after", into, decorations);
         Generated.Leave(outside);
+    }
+
+    private void AddText(LayoutBox text, LayoutBox into)
+    {
+        into.Children.Add(text);
+        if (_letter is { IsOver: false } search)
+            FindLetter(search, text, into);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void FindLetter(FirstLetter search, LayoutBox text, LayoutBox into)
+    {
+        LetterKind kind = FirstLetter.Find(text.Text, text.Style, _budget, out int length);
+        if (search.Waiting is { } waiting)
+        {
+            search.IsOver = true;
+            if (kind is LetterKind.Letter or LetterKind.Punctuation && !FirstLetter.StartsWithSpace(text.Text))
+                Split(search.Element, waiting.Text, waiting.Text.Text.Length, waiting.Parent);
+            if (waiting.Parent.HoldsFloats)
+            {
+                search.HoldFloat();
+                into.HoldsFloats = true;
+            }
+            return;
+        }
+        if (kind == LetterKind.Punctuation)
+            search.Waiting = (into, text);
+        search.IsOver = kind is LetterKind.Letter or LetterKind.None;
+        if (kind == LetterKind.Letter)
+            Split(search.Element, text, length, into);
+    }
+
+    // Puts the first characters of a text into a box of their own.
+    private void Split(HtmlElement element, LayoutBox text, int length, LayoutBox into)
+    {
+        int at = into.Children.LastIndexOf(text);
+        if (at < 0)
+            return;
+        _budget.Step(into.Children.Count - at);
+        if (!_budget.TakeBox() || !_budget.TakeBox())
+            return;
+        ComputedStyle style = styles.StyleOfFirstLetter(element, text.Style);
+        ReportBackgrounds(style);
+        bool floats = IsFloat(style, into);
+        BoxKind kind = floats ? BoxKind.Block : BoxKind.Inline;
+        var letter = new LayoutBox(kind, style, null)
+        {
+            IsFloat = floats,
+            ChildrenInline = floats,
+            StyledBy = element,
+            Pseudo = "::first-letter",
+        };
+        letter.Children.Add(
+            new LayoutBox(BoxKind.Text, style, null)
+            {
+                Node = text.Node,
+                Origin = text.Origin,
+                IsInFirstLetter = true,
+                Text = text.Text[..length],
+                Decorations = Propagate(text.Decorations, style, kind),
+            }
+        );
+        into.Children[at] = letter;
+        into.HoldsFloats |= floats;
+        if (length < text.Text.Length)
+            into.Children.Insert(
+                at + 1,
+                new LayoutBox(BoxKind.Text, text.Style, null)
+                {
+                    Node = text.Node,
+                    NodeStart = length,
+                    Origin = text.Origin,
+                    Text = text.Text[length..],
+                    Decorations = text.Decorations,
+                }
+            );
+    }
+
+    // What is looked for inside a box: its own first letter, that of a box around it, or none.
+    private FirstLetter? LetterIn(LayoutBox box, HtmlElement? element)
+    {
+        bool isContainer =
+            box.Kind != BoxKind.Inline
+            && box.Replaced == ReplacedKind.None
+            && box.Part is TablePart.None or TablePart.Cell or TablePart.Caption
+            && !box.Style.IsFlexContainer()
+            && !box.Style.IsGridContainer();
+        if (isContainer && element is not null && styles.HasFirstLetter(element))
+            return new FirstLetter(element);
+        bool isInFlow = !box.IsOutOfFlow && !box.IsFloat;
+        return isInFlow && (box.Kind == BoxKind.Inline || box.Kind == BoxKind.Block && isContainer) ? _letter : null;
+    }
+
+    // Behind a box in flow that is not inline no first letter of a box around it is looked for.
+    private static void EndLetter(FirstLetter? search, LayoutBox box)
+    {
+        if (search is not null && box is { Kind: not BoxKind.Inline, IsOutOfFlow: false, IsFloat: false })
+            search.IsOver = true;
+        else if (search is { IsOver: false })
+            search.Close(box);
     }
 
     private void AddElement(HtmlElement element, LayoutBox into, IReadOnlyList<ComputedStyle> decorations, int depth)
@@ -256,11 +361,10 @@ internal sealed class BoxTreeBuilder(
             "table" or "inline-table" => "table",
             _ => "block",
         };
-        ItemScope around = _around;
-        Dictionary<HtmlElement, LayoutBox>? last = _last;
-        (_around, _last) = (default, null);
+        (ItemScope, Dictionary<HtmlElement, LayoutBox>?, FirstLetter?) around = (_around, _last, _letter);
+        (_around, _last, _letter) = (default, null, null);
         AddBox(element, style, display, holder, [], depth);
-        (_around, _last) = (around, last);
+        (_around, _last, _letter) = around;
         if (holder.Children is not [var box])
             return;
         (box.IsOutOfFlow, box.IsFloat) = (true, false);
@@ -287,6 +391,8 @@ internal sealed class BoxTreeBuilder(
     )
     {
         string name = element.LocalName;
+        if (name is "br" or "wbr" && _letter is { } ending)
+            ending.IsOver = true;
         if (name == "br")
         {
             into.Children.Add(new LayoutBox(BoxKind.LineBreak, style, element));
@@ -304,7 +410,10 @@ internal sealed class BoxTreeBuilder(
             return;
         }
         LayoutBox? last = _last?.GetValueOrDefault(element);
-        if (last is not null && TakeOver(last, element, style, into, decorations, depth))
+        FirstLetter? letter = _letter is { IsOver: false } ? _letter : null;
+        // A letter found in a box for one around it is that box's until the next layout.
+        bool isSearched = letter is not null && !IsOutOfFlow(style) && !IsFloat(style, into);
+        if (last is not null && !isSearched && TakeOver(last, element, style, into, decorations, depth))
             return;
         var mark = new Mark(
             _budget.ContentTaken,
@@ -347,6 +456,7 @@ internal sealed class BoxTreeBuilder(
             AddMarker(element, style, box);
         if (replaced != ReplacedKind.None)
         {
+            EndLetter(letter, box);
             Note(box, in mark, decorations, depth);
             return;
         }
@@ -356,14 +466,17 @@ internal sealed class BoxTreeBuilder(
             if (_budget.TakeText(label.Length > 0 ? label : "\u200B") is { Length: > 0 } shown)
                 box.Children.Add(new LayoutBox(BoxKind.Text, style, null) { Text = shown });
             box.ChildrenInline = box.Children.Count > 0;
+            EndLetter(letter, box);
             Note(box, in mark, decorations, depth);
             return;
         }
         ItemScope around = _around;
         Dictionary<HtmlElement, LayoutBox>? beside = _last;
         (_around, _last) = (around.Inside(box), last is null ? null : LayoutReuse.InsideOf(last, _budget));
+        _letter = LetterIn(box, element);
         AddChildren(element, style, box, Propagate(decorations, style, kind), depth);
-        (_around, _last) = (around, beside);
+        EndLetter(letter, box);
+        (_around, _last, _letter) = (around, beside, letter);
         into.HoldsFloats |= box.HoldsFloats;
         if (
             name == "fieldset"
@@ -389,7 +502,10 @@ internal sealed class BoxTreeBuilder(
             else if (box.Children.Count > 0 && Containment.HidesContent(box))
                 HideContent(null, box);
         }
-        Note(box, in mark, decorations, depth);
+        if (isSearched)
+            _countedIn = Math.Min(_countedIn, mark.CountedIn);
+        else
+            Note(box, in mark, decorations, depth);
     }
 
     // Where the building of a box began: what it took, reported and counted since then tells what it depends on.
@@ -830,6 +946,23 @@ internal sealed class BoxTreeBuilder(
         _countedIn = Math.Min(_countedIn, _counters.Count - 1);
         int ordinal = _counters[^1].Next(element, GeneratedContent.ListItemOf(style));
         ComputedStyle markerStyle = styles.GetComputedStyle(element, "::marker");
+        bool inside = style.Keyword(BoxStyles.ListStylePosition) == "inside";
+        if (PictureOf(style, markerStyle, element) is { } picture)
+        {
+            if (_budget.TakeBox())
+                Put(
+                    new LayoutBox(BoxKind.Atomic, markerStyle, null)
+                    {
+                        IsMarker = true,
+                        StyledBy = element,
+                        Pseudo = "::marker",
+                        Replaced = ReplacedKind.Image,
+                        Picture = picture,
+                        Origin = element,
+                    }
+                );
+            return;
+        }
         if (
             ListMarkers.Content(
                 style,
@@ -842,7 +975,6 @@ internal sealed class BoxTreeBuilder(
             || !_budget.TakeBox()
         )
             return;
-        bool inside = style.Keyword(BoxStyles.ListStylePosition) == "inside";
         LayoutBox marker;
         if (symbol)
             marker = new LayoutBox(BoxKind.Atomic, markerStyle, null)
@@ -865,11 +997,24 @@ internal sealed class BoxTreeBuilder(
                 marker.Children.Add(new LayoutBox(BoxKind.Text, markerStyle, null) { Text = shown });
             marker.ChildrenInline = !inside && marker.Children.Count > 0;
         }
-        if (inside)
-            item.Children.Add(marker);
-        else
-            item.Marker = marker;
+        Put(marker);
+
+        void Put(LayoutBox box)
+        {
+            if (inside)
+                item.Children.Add(box);
+            else
+                item.Marker = box;
+        }
     }
+
+    // The picture of a marker; null where the list has none or its size is not known, and the list's type shows.
+    private CssUrl? PictureOf(ComputedStyle item, ComputedStyle marker, HtmlElement element) =>
+        item.Get(BoxStyles.ListStyleImage) is CssUrl url
+        && marker.Get(BoxStyles.Content) is CssKeyword { Name: "normal" }
+        && pictureSizes?.Invoke(url, element) is { Width: > 0, Height: > 0 }
+            ? url
+            : null;
 
     private static BoxKind KindOf(string display, bool atomic) =>
         display switch
@@ -895,11 +1040,15 @@ internal sealed class BoxTreeBuilder(
             Pseudo = pseudo,
         };
         IReadOnlyList<ComputedStyle> inner = Propagate(decorations, style, kind);
+        FirstLetter? letter = _letter;
+        _letter = LetterIn(box, null);
         int own = Generated.Count(null, style);
         for (int start = 0; start < content.Items.Count; )
         {
             if (content.Items[start] is CssUrl url)
             {
+                if (_letter is not null)
+                    _letter.IsOver = true;
                 if (_budget.TakeBox())
                     box.Children.Add(
                         new LayoutBox(BoxKind.Atomic, styles.Inheriting(style), null)
@@ -921,20 +1070,23 @@ internal sealed class BoxTreeBuilder(
                     : new CssValueList([.. content.Items.Skip(start).Take(end - start)], content.Separator);
             start = end;
             if (_budget.TakeText(Generated.TextOf(texts, element, style)) is { Length: > 0 } shown)
-                box.Children.Add(
+                AddText(
                     new LayoutBox(BoxKind.Text, style, null)
                     {
                         Text = shown,
                         Origin = element,
                         Decorations = inner,
-                    }
+                    },
+                    box
                 );
         }
+        EndLetter(letter, box);
+        _letter = letter;
         Generated.End(own);
         if (kind != BoxKind.Inline)
             Fix(box);
         into.Children.Add(box);
-        into.HoldsFloats |= box.IsFloat;
+        into.HoldsFloats |= box.IsFloat || box.HoldsFloats;
     }
 
     // A block container holds either block-level boxes alone or inline-level boxes alone: runs of inline-level boxes

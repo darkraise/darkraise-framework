@@ -147,6 +147,9 @@ internal static class ColumnLayout
     {
         float whole = flow.Height * 2 + 1;
         List<float> runs = Cut(flow, whole, context).Runs;
+        // The content may have moved so that none of the breaks met before is one still.
+        if (runs.Count == 0)
+            runs.Add(flow.Height);
         var shares = new PriorityQueue<(float Run, int Parts), float>(runs.Count);
         foreach (float run in runs)
             shares.Enqueue((run, 1), -run);

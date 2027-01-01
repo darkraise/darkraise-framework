@@ -124,7 +124,7 @@ internal static class StyleDifference
             (CssValueList x, CssValueList y) => x.Separator == y.Separator && Same(x.Items, y.Items, meter),
             (CssFunctionValue x, CssFunctionValue y) => x.Name == y.Name && Same(x.Arguments, y.Arguments, meter),
             (CssString x, CssString y) => x.Text == y.Text,
-            (CssUrl x, CssUrl y) => x.Address == y.Address && x.Sheet == y.Sheet,
+            (CssUrl x, CssUrl y) => x.Address == y.Address && x.Sheet == y.Sheet && Same(x.Set, y.Set, meter),
             (CssCustomIdent x, CssCustomIdent y) => x.Name == y.Name,
             (CssPosition x, CssPosition y) => Same(x.X, y.X, meter) && Same(x.Y, y.Y, meter),
             (CssShadow x, CssShadow y) => x.Inset == y.Inset
@@ -133,7 +133,8 @@ internal static class StyleDifference
                 && Same(x.Blur, y.Blur, meter)
                 && Same(x.Spread, y.Spread, meter)
                 && Same(x.Color, y.Color, meter),
-            (CssGradient x, CssGradient y) => SameGradients(x, y, meter),
+            (CssGradient x, CssGradient y) => SameGradients(x, y, meter) && Same(x.Set, y.Set, meter),
+            (CssImageSet x, CssImageSet y) => SameSets(x, y, meter),
             _ => false,
         };
     }
@@ -152,6 +153,20 @@ internal static class StyleDifference
                 && Same(x.Maximum, y.Maximum, meter),
             _ => false,
         };
+
+    private static bool SameSets(CssImageSet a, CssImageSet b, ISelectorMeter? meter)
+    {
+        if (a.Options.Count != b.Options.Count)
+            return false;
+        meter?.Step(a.Options.Count);
+        for (int i = 0; i < a.Options.Count; i++)
+            if (
+                (a.Options[i].Written, a.Options[i].Type) != (b.Options[i].Written, b.Options[i].Type)
+                || !Same(a.Options[i].Image, b.Options[i].Image, meter)
+            )
+                return false;
+        return true;
+    }
 
     private static bool SameGradients(CssGradient a, CssGradient b, ISelectorMeter? meter)
     {

@@ -272,6 +272,8 @@ internal static class Positioning
         bool isFixed = style.PositionScheme() == "fixed";
         box.ContainingBlock = isFixed ? frame.FixedBox : frame.AbsoluteBox;
         LayoutRect rect = isFixed ? frame.Fixed : frame.Absolute;
+        if (box.AreaInContainer is { } area)
+            rect = area.Offset(rect.X, rect.Y);
         float cbWidth = rect.Width;
         float cbHeight = rect.Height;
         float staticX = flowX + box.StaticX - rect.X;

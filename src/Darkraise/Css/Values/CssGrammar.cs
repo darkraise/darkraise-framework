@@ -171,8 +171,13 @@ internal static class CssGrammar
         }
     }
 
-    /// <summary>An image: a URL or a gradient.</summary>
-    internal static CssValue? Image(CssValueReader reader) => (CssValue?)Url(reader) ?? CssGradients.Parse(reader);
+    /// <summary>An image: a URL, a gradient or a set of them.</summary>
+    internal static CssValue? Image(CssValueReader reader) =>
+        (CssValue?)Url(reader) ?? CssGradients.Parse(reader) ?? (CssValue?)CssImageSet.Parse(reader);
+
+    /// <summary>An image that has a file: a URL or a set of them.</summary>
+    internal static CssValue? File(CssValueReader reader) =>
+        (CssValue?)Url(reader) ?? CssImageSet.Parse(reader, takesGradients: false);
 
     internal static CssColorValue? Color(CssValueReader reader) => CssColorParser.Parse(reader);
 

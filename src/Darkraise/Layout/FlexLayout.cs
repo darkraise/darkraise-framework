@@ -552,7 +552,9 @@ internal static class FlexLayout
             float max = Specified(BoxStyles.MaxWidth) ?? float.PositiveInfinity;
             bool followsHeight = HasRatio(child);
             if (!(followsHeight && child.Style.IsAuto(BoxStyles.Width)) && Specified(BoxStyles.Width) is { } given)
-                return Clamp(given, min, max);
+                return child.Part == TablePart.Table
+                    ? Math.Max(Clamp(given, min, max), BlockLayout.ContentIntrinsic(child, context).Min)
+                    : Clamp(given, min, max);
             if (child.Replaced != ReplacedKind.None && !(item.Stretch && (lineCross is not null || !_wrap)))
                 return BlockLayout.ReplacedSize(child, width, definiteHeight, available, context, height: main).Width;
             if (item.Stretch && (lineCross is not null || !_wrap))
@@ -560,7 +562,8 @@ internal static class FlexLayout
             if (!anonymous && child.Style.Ratio() is { } ratio && (main ?? item.Specified) is { } height)
             {
                 float transferred = child.Style.Transfer(height, ratio, item.CrossBp, item.MainBp);
-                return Clamp(BlockLayout.AtLeastContent(child, transferred, context), min, max);
+                float mostOfRatio = BlockLayout.RatioLimits(child, definiteHeight, item.CrossBp, item.MainBp).Max;
+                return Clamp(Math.Min(BlockLayout.AtLeastContent(child, transferred, context), mostOfRatio), min, max);
             }
             (float least, float most) = BlockLayout.OwnIntrinsic(child, context);
             float fitting =

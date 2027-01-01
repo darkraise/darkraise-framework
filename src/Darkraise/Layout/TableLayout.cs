@@ -55,6 +55,17 @@ internal sealed class TableColumn
     internal float Width;
 }
 
+/// <summary>A box of a column or a column group, which has no part in the tree, and the columns from First to Last it covers.</summary>
+internal sealed class TableColumnBox(LayoutBox box)
+{
+    internal LayoutBox Box { get; } = box;
+
+    internal int First;
+
+    // Behind the last one.
+    internal int Last;
+}
+
 /// <summary>
 /// A border a collapsed table paints along the column or row line with index Line, between the lines From and To of the other
 /// axis. It runs past those two by Start and End, or stops as far before them when they are negative.
@@ -87,6 +98,9 @@ internal sealed class TableGrid
 
     // The widths the document's columns and column groups give to the grid's first columns.
     internal List<TableLayout.Contribution> ColumnWidths { get; } = [];
+
+    // The document's columns and column groups, a group before its columns. Each box's X and Y are from the table's.
+    internal List<TableColumnBox> ColumnBoxes { get; } = [];
 
     internal int ColumnCount { get; set; }
 
@@ -248,10 +262,13 @@ internal static class TableLayout
     private static void AddColumn(TableGrid grid, LayoutBox box, Contribution? group, LayoutBudget budget)
     {
         Contribution widths = ColumnWidths(box, group);
+        var covered = new TableColumnBox(box) { First = grid.ColumnWidths.Count, Last = grid.ColumnWidths.Count };
+        grid.ColumnBoxes.Add(covered);
         if (box.Children.Count > 0)
         {
             foreach (LayoutBox column in box.Children)
                 AddColumn(grid, column, widths, budget);
+            covered.Last = grid.ColumnWidths.Count;
             return;
         }
         int span = Math.Min(
@@ -264,6 +281,7 @@ internal static class TableLayout
             return;
         for (int i = 0; i < span; i++)
             grid.ColumnWidths.Add(widths);
+        covered.Last = grid.ColumnWidths.Count;
     }
 
     private static Contribution ColumnWidths(LayoutBox box, Contribution? group)
@@ -300,6 +318,8 @@ internal static class TableLayout
             if (merged[c] == kept)
                 grid.ColumnWidths[kept++] = grid.ColumnWidths[c];
         grid.ColumnWidths.RemoveRange(kept, grid.ColumnWidths.Count - kept);
+        foreach (TableColumnBox covered in grid.ColumnBoxes)
+            (covered.First, covered.Last) = (Before(covered.First), Before(covered.Last));
         foreach (TableCell cell in grid.Cells)
         {
             int last = merged[cell.Column + cell.ColumnSpan - 1];
@@ -308,6 +328,8 @@ internal static class TableLayout
             cell.ColumnSpan = last - cell.Column + 1;
         }
         grid.ColumnCount = count;
+
+        int Before(int column) => column == 0 ? 0 : merged[column - 1] + 1;
     }
 
     private static (float X, float Y) Spacing(ComputedStyle style) =>
@@ -913,7 +935,7 @@ internal static class TableLayout
 
         float[] heights = RowHeights(grid, out float?[] baselines, out float[] own, context);
         float[] groups = GrowGroups(grid, heights, own, room, context);
-        float sectionX = table.ContentLeft + sx;
+        float sectionX = table.ContentLeft + (count > 0 ? sx : 0);
         float sectionWidth = Math.Max(0, contentWidth - 2 * sx);
         var top = new float[grid.Rows.Count];
         var bottom = new float[grid.Rows.Count];
@@ -979,10 +1001,22 @@ internal static class TableLayout
             if (!box.IsAnonymous && box.Style.LengthOrNull(BoxStyles.Height, null) is not null)
                 box.DefiniteHeight = box.ContentHeight;
         }
+        foreach (TableColumnBox covered in grid.ColumnBoxes)
+        {
+            LayoutBox box = covered.Box;
+            box.X = count == 0 ? 0 : left[covered.First] - (covered.First == covered.Last ? sx : 0);
+            box.Width = Math.Max(0, left[covered.Last] - sx - left[covered.First]);
+            (box.Y, box.Height) =
+                heights.Length == 0 ? (0, 0)
+                : covered.First == covered.Last ? (top[0], 0)
+                : (top[0], bottom[^1] - top[0]);
+        }
         if (grid.Collapse && heights.Length > 0)
             (grid.ColumnLines, grid.RowLines, grid.RowTops) = (left, [top[0], .. bottom], top);
         table.ContainerBaseline = heights.Length > 0 && (baselines[0] ?? lowest) is { } first ? top[0] + first : null;
-        return y - gridTop + (heights.Length > 0 ? sy : 0);
+        float used = y - gridTop + (heights.Length > 0 || groups.Length > 0 && count > 0 ? sy : 0);
+        // What the groups shared counts the spacing of one without rows, which then takes none.
+        return heights.Length > 0 ? Math.Max(used, room) : used;
     }
 
     private static string Align(LayoutBox cell)
@@ -1271,12 +1305,13 @@ internal static class TableLayout
     }
 
     // Moves a laid-out box's content down: its lines and inline-level boxes, or its block-level children.
-    internal static void ShiftContent(LayoutBox box, float dy)
+    internal static void ShiftContent(LayoutBox box, float dy, int from = 0)
     {
         if (!box.ChildrenInline)
         {
-            foreach (LayoutBox child in box.Children)
+            for (int c = from; c < box.Children.Count; c++)
             {
+                LayoutBox child = box.Children[c];
                 if (child.IsOutOfFlow)
                     child.StaticY += dy;
                 else

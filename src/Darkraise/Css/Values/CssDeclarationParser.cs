@@ -46,7 +46,7 @@ internal static class CssDeclarationParser
     internal static CssParsedDeclaration Parse(string name, IReadOnlyList<CssComponentValue> value, string? sheet)
     {
         CssParsedDeclaration parsed = Parse(name, value);
-        if (sheet is null || !parsed.Values.Any(v => v.Value is CssUrl or CssValueList))
+        if (sheet is null || !parsed.Values.Any(v => v.Value is CssUrl or CssImageSet or CssValueList))
             return parsed;
         return new CssParsedDeclaration(
             parsed.Status,

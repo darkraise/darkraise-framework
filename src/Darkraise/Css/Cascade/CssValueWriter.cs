@@ -100,6 +100,15 @@ internal sealed class CssValueWriter
             case CssString text:
                 CssSerializer.WriteString(_text, text.Text);
                 break;
+            case CssUrl { Set: { } set } when _style is not null:
+                Set(set);
+                break;
+            case CssGradient { Set: { } set } when _style is not null:
+                Set(set);
+                break;
+            case CssImageSet set:
+                Set(set);
+                break;
             case CssUrl url:
                 CssSerializer.WriteString(_text.Append("url("), url.Address);
                 _text.Append(')');
@@ -135,6 +144,22 @@ internal sealed class CssValueWriter
                 _text.Append(value.ToString());
                 break;
         }
+    }
+
+    private void Set(CssImageSet set)
+    {
+        _text.Append("image-set(");
+        for (int i = 0; i < set.Options.Count; i++)
+        {
+            CssImageSet.Option option = set.Options[i];
+            Value(option.Image, i == 0 ? "" : ", ");
+            _text.Append(' ').Append(_style is null ? option.Written : Number(option.Density) + "dppx");
+            if (option.Type is not { } type)
+                continue;
+            CssSerializer.WriteString(_text.Append(" type("), type);
+            _text.Append(')');
+        }
+        _text.Append(')');
     }
 
     private void Join(IReadOnlyList<CssValue> values, string separator)
@@ -179,6 +204,10 @@ internal sealed class CssValueWriter
             case "border-bottom-right-radius":
             case "border-bottom-left-radius":
                 return Same(items[0], items[1]) ? [items[0]] : items;
+            case "border-image-slice" when items is [.., CssKeyword fill]:
+                return [.. Fewest([.. items.Take(items.Count - 1)]), fill];
+            case "border-image-slice" or "border-image-width" or "border-image-outset":
+                return Fewest(items);
             case "scale":
                 if (items is not [_, _, CssNumericLiteral { Value: 1 }])
                     return items;
@@ -197,6 +226,15 @@ internal sealed class CssValueWriter
                     ? [span, name]
                     : items;
         }
+    }
+
+    // Of one to four sides: a value that is the same as the one it would copy says nothing.
+    private IReadOnlyList<CssValue> Fewest(IReadOnlyList<CssValue> sides)
+    {
+        int count = sides.Count;
+        while (count > 1 && Same(sides[count - 1], sides[count == 2 ? 0 : count - 3]))
+            count--;
+        return [.. sides.Take(count)];
     }
 
     // A length left out is the shared zero; a computed value leaves any zero out.

@@ -64,7 +64,16 @@ internal sealed class CssShorthandWriter
                 return Sides([Text(0), Text(1), Text(2), Text(3)]);
             case "border-radius":
                 return CssValueWriter.Radii(_shorthand, _values, _style);
-            case "border" or "border-block" or "border-inline":
+            case "border":
+                for (int i = 12; i < 17; i++)
+                    if (_style is null && !IsInitial(i))
+                        return "";
+                return Border(4);
+            case "border-image" or "-webkit-border-image":
+                if (_style is null ? Enumerable.Range(0, 5).All(IsInitial) : IsNone(0))
+                    return "none";
+                return $"{Text(0)} {Text(1)} / {Text(2)} / {Text(3)} {Text(4)}";
+            case "border-block" or "border-inline":
                 return Border(_values.Length / 3);
             case "border-top" or "border-right" or "border-bottom" or "border-left":
                 return Border(1);

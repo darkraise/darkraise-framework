@@ -42,6 +42,7 @@ too; a replaced element or field takes its own width for each). An `aspect-ratio
 definite height, down to the min-content width, and turns min and max heights into limits of the width; `InlineContent` processes white space, `text-transform`, letter and word spacing and
 break opportunities; `InlineLayout` breaks lines, places inline boxes, inline blocks and text, aligns them
 (`vertical-align`, `text-align`, `text-indent`) and marks `text-overflow` and `-webkit-line-clamp` ellipses;
+a box that `vertical-align` moves by its edges is as high as it is with all that is in it, as in Chrome;
 `DocumentLayout` answers each element's border box and line count. Rules taken from Chrome: ascent, descent and line gap
 round to whole device pixels and a normal line height is their sum; the width of a text fragment goes up to the next
 1/64 px, a whole one too, and a line takes 1/64 px more than its room, so two fragments of whole pixels that fill it do not fit; an ideographic space at
@@ -63,7 +64,18 @@ The unit pages under `tests/assets/verification/webview/units/` hold Chrome's bo
 
 `text-wrap: balance` lays the lines up to the first forced break, at most six, in the narrowest width that takes no more
 of them, found by halving as Chrome finds it; a line clamp, a line that overflows and one that ends within a word that is
-too long for it leave the lines as they are. `pretty` and `stable` wrap normally.
+too long for it leave the lines as they are. `text-wrap: pretty` looks at a last line that is one word under a third of the
+width: the last four lines, of three at least, are broken again so that the squares of what they leave empty, the last one's
+aside, add up to the least in no more lines. Chrome's own rule lets a few of such words stand, and it
+holds beside floats too, where the lines stay here. `stable` wraps normally.
+
+`::first-letter` is cut out of the first text of a block container (`FirstLetter`): the white space and punctuation before a
+letter, the letter with its marks, and the punctuation right behind it, looked for through inline boxes, in-flow blocks,
+`display: contents` and the text of `::before`, past floats and what is absolutely positioned, and never in a marker, a flex
+or grid container or a table. The innermost block with a rule has it. It is an inline box, or a float, that no element owns, its
+text box knows where in the node it starts (`LayoutBox.NodeStart`), and a change of the text before or behind it builds the
+boxes of the block again. Unlike Chrome it is not looked for in a legend that stands behind other text, and `initial-letter` is
+not known.
 
 ## Floats
 
@@ -119,7 +131,9 @@ Button inputs are inline blocks around their label; a button centres its content
 wide as its content. `ListMarkers` numbers list items (`ol` `start` and `reversed`, `li` `value`), formats `disc
 circle square decimal decimal-leading-zero lower-alpha upper-alpha lower-roman upper-roman none`, strings and
 `::marker` `content` (any other counter style counts in decimal and is reported), puts an inside marker first in the
-item's line and an outside one before its first line, where an item with no line gets one. `GeneratedContent` writes the
+item's line and an outside one before its first line, where an item with no line gets one. A marker that stands higher than
+that line moves it down with all behind it (`MakeRoom`). A `list-style-image` takes the place of the type once the size of its
+picture is known; a gradient there is read and shows the type. `GeneratedContent` writes the
 `content` of `::before`, `::after` and `::marker`: strings, `attr()`, `counter()`, `counters()` and quotes. Counters
 (`counter-reset`, `counter-increment`, `counter-set`, and `list-item`, which lists reset and an `li` shown as a list item increments) count in the
 scopes Chrome gives them: one made beside another of its name ends with its element where a third is around both, and else
@@ -251,9 +265,13 @@ the row by the shift. The container's baseline is its first item in row-major or
 columns sized under a min-content and a max-content constraint. Lines past `LayoutLimits.MaxGridTracks` (10,000 tracks
 on each axis) are clamped to it, placement keeps a bit for each cell taken and starts a dense search where the last item
 of the same size and lines went, so its cost follows what it places, and items measured and laid out again
-count against the pass's box layout budget as flex items do. An absolutely positioned child is placed as the only item
-would be, and its containing block is the container's padding box, never a grid area. An `auto-fill` or `auto-fit`
-repetition counted against a minimum size makes the fewest tracks that fill it.
+count against the pass's box layout budget as flex items do. An out-of-flow child whose containing block the grid is has the area its lines
+name for it, up to the padding edge where one is `auto` or none of the grid's (`LayoutBox.AreaInContainer`); any other stands where
+the only item would. An `auto-fill` or `auto-fit`
+repetition counted against a minimum size makes the fewest tracks that fill it. A grid that fits its content sizes its rows for it
+where the width of an item follows them through a ratio, in the outer four of grids around each
+other at most, and the columns are sized again for the rows in the outer eight, since each grid multiplies what is done in it
+(`LayoutBox.GridsAround`).
 
 A grid item whose `grid-template-columns` or `-rows` is `subgrid` has the tracks it spans for its own (`SubgridTracks`), with the
 names of their lines beside its own ones and the gap, unless it sets another. What stands in it sizes the tracks of the grid
@@ -287,13 +305,15 @@ Chrome shares it: the row groups between the header and the footer first, one wi
 without a height. A table is never lower than its rows, `max-height` or not, and insets do not stretch it. Cells align
 by `vertical-align`. Captions sit above or below the grid by `caption-side`. In the collapsing model each edge takes the
 border that wins among the cells, rows, row groups and the table meeting there (§17.6.2.1), and cells and the table
-lay out with half of it. Painting draws the table's background and border on its grid, then the row groups, rows and
-cells in that order, a row's and a row group's background in its visible cells alone, and last a collapsed table's edges,
+lay out with half of it. The boxes of `col` and `colgroup` are no part of the tree: the grid keeps them, as high as its rows
+and as wide as the columns they cover (`TableGrid.ColumnBoxes`). Painting draws the table's background and border on its grid,
+then the column groups, columns, row groups, rows and cells in that order, the background of all but a cell in the visible
+cells that start in it alone, and last a collapsed table's edges,
 each once in the winning border's style, over the cells but under those that a layer of their own lifts out. With
 `table-layout: fixed` and a width that is a length or a percentage, columns take their widths from `col` elements and
 the first row's cells alone, and cells without one share the rest equally whatever they hold (a table whose width is a
 sizing keyword is laid out as auto). Not done:
-a `height` on a row group, boxes, backgrounds and borders of `col` and `colgroup`, and Chrome's rule that a spanning cell leaves a row with a height as it is
+a `height` on a row group, borders of `col` and `colgroup`, `visibility: collapse` of a column, and Chrome's rule that a spanning cell leaves a row with a height as it is
 where another spanned row has none. `LayoutLimits` caps a table at
 10,000 columns (`TableColumns`) and a document's spanning cells at 2^24 slots together (`TableSpans`), past which cells
 span one slot, so overlapping spans stay linear.
@@ -342,10 +362,10 @@ not repeated.
 containers, tables) from a seed, asks Chrome and `darkraise-webpage` for every element's border box, and prints the documents that
 differ by more than a tolerance (0.3 px), each shrunk to the smallest that still does and sorted by what it holds. What it finds and
 is mended is held by `FuzzedLayoutTests`. What it still finds, in about one
-document in eight of every kind and one in twenty-five without tables:
+document in twenty:
 
 - `min-height`, `max-height`, `min-width`, `max-width` and `flex-basis` as sizing keywords on a box with an `aspect-ratio` or a
-  definite height, and the width a box with a ratio gives a container that fits its content.
+  definite height.
 - The rectangle of an inline box without edges of its own around another with padding, a border or an offset: Chrome's takes in the
   inner one's.
 - `vertical-align: top` and `bottom` in a box that is itself shifted, or on a line lower than what stands on it, and pixels of
@@ -356,7 +376,8 @@ document in eight of every kind and one in twenty-five without tables:
 - In tables: the `border-spacing` of one without cells, how a cell that spans columns shares its size among those without one, and the height of a row group.
 - Where the line in front of a block inside an inline ends when a text without wrapping is too long for it, or a `br` ends one
   that is, and boxes with edges or another line height open behind it.
-- A wrapping flex column whose items are stretched, or a percentage `gap` in a wrapping flex row, inside a grid.
+- A wrapping flex column whose items are stretched, inside a grid.
+- A fixed child of a positioned grid, which Chrome 150 places from the padding edge and Chrome 159 as here.
 - A table of collapsed borders whose last columns have none: Chrome takes the first border of the next row for the last one of
   a row, and is right once any cell of the last column has a border. That is not copied.
 
@@ -406,6 +427,11 @@ draws the items as they are. `IsReadInside` tells that something inside blends w
 it, as a transform does, on an inline box too but not on the root. The root's filter, mask and opacity apply to the page's background but not to the canvas under it.
 A mask image that failed to load, or `none` beside another layer, covers nothing, as in Chrome. A hit counts what a mask or a
 filter hides.
+
+A `border-image` takes the place of the `BorderItem` once its picture's size is known, whatever the border's style: each of its
+nine parts, and each repetition of one, is the whole picture as an `ImageItem` or a `GradientItem` in a clip and a transform, so
+a host needs nothing for it. A repetition starts and ends on whole device pixels, and past 2,048 pictures a part is stretched.
+It has no effect on a collapsed table's borders and on a field that keeps Chrome's frame.
 
 The items: the canvas (the `Canvas` colour, then the root's background, or the body's when the root has none),
 `FillItem`, `BorderItem` (outlines too), `BoxShadowItem` (outer ones under the background, inset ones over it),

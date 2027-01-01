@@ -140,10 +140,26 @@ internal static class CssProperties
         Logical("border-{0}-color", G.Color);
         foreach (string side in PhysicalSides)
             Shorthand($"border-{side}", [$"border-{side}-width", $"border-{side}-style", $"border-{side}-color"], S.Border(1));
+        L("border-image-source", false, "none", G.ImageOrNone);
+        L("border-image-slice", false, "100%", CssBorderImage.Slice);
+        L("border-image-width", false, "1", CssBorderImage.Width);
+        L("border-image-outset", false, "0", CssBorderImage.Outset);
+        L("border-image-repeat", false, "stretch", CssBorderImage.Repeat);
+        string[] image =
+        [
+            "border-image-source",
+            "border-image-slice",
+            "border-image-width",
+            "border-image-outset",
+            "border-image-repeat",
+        ];
+        Shorthand("border-image", image, CssBorderImage.Shorthand);
+        Shorthand("-webkit-border-image", image, CssBorderImage.Prefixed);
+        // It takes the picture away too.
         Shorthand(
             "border",
-            [.. Parts("border-{0}-width"), .. Parts("border-{0}-style"), .. Parts("border-{0}-color")],
-            S.Border(4)
+            [.. Parts("border-{0}-width"), .. Parts("border-{0}-style"), .. Parts("border-{0}-color"), .. image],
+            reader => S.Border(4)(reader) is { } sides ? [.. sides, null, null, null, null, null] : null
         );
         Shorthand(
             "border-block",
@@ -684,7 +700,9 @@ internal static class CssProperties
             _ when name.StartsWith("outline-", StringComparison.Ordinal) => StyleImpact.Paint,
             _ when name.StartsWith("border-", StringComparison.Ordinal)
                     && (
-                        name.EndsWith("-color", StringComparison.Ordinal) || name.EndsWith("-radius", StringComparison.Ordinal)
+                        name.EndsWith("-color", StringComparison.Ordinal)
+                        || name.EndsWith("-radius", StringComparison.Ordinal)
+                        || name.StartsWith("border-image-", StringComparison.Ordinal)
                     ) => StyleImpact.Paint,
             _ => StyleImpact.Layout,
         };

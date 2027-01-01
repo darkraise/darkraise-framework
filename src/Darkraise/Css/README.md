@@ -82,6 +82,9 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
 - Chrome 150 accepts every value the tests list exactly where this grammar does
   (`tests/Darkraise.Core.Tests/Css/Values/CssChromeVerdicts.cs`), but for values outside D3: 3D transforms,
   gradient interpolation spaces and the system fonts of `font`.
+- `image-set()`, and with `-webkit-`, stands wherever a picture does. The computed value holds the option for the screen: the
+  first of the least resolution that is enough, else of the greatest, among those whose `type()` is a picture's; it is written with all
+  of them. `border-image` has its longhands, and `-webkit-border-image` is the shorthand with `fill`; `border` resets them.
 - `clip-path` takes `inset()`, `rect()`, `xywh()`, `circle()`, `ellipse()`, `polygon()` and `path()` with a box to measure them
   against. `shape()` and the `round` of a polygon are not known, a box alone clips nothing, and the text of a `path()` stays as
   it was written, where Chrome writes each command out.
@@ -115,7 +118,8 @@ CssSelector open = CssSelector.Parse("li:not(.done)");
   page runtime answers from the live value of a field: `:placeholder-shown :default :valid :invalid :user-valid
   :user-invalid :in-range :out-of-range` (none matches in an engine without a page); `:modal` (a dialog the page runtime shows as modal); pseudo-elements
   `::before ::after ::marker ::placeholder ::selection ::backdrop ::file-selector-button` (with its older name
-  `::-webkit-file-upload-button`), the legacy `:before` and `:after`, and `::highlight(name)`. `::first-line`, `::first-letter`, `::cue`,
+  `::-webkit-file-upload-button`), `::first-letter` and `::highlight(name)`, and the legacy `:before`, `:after` and `:first-letter`. `::first-letter` takes
+  the properties Chrome takes for it (`StyleComputer.AppliesToFirstLetter`). `::first-line`, `::cue`,
   the other `::-webkit-` names, the other pseudo-elements of Chrome that are not drawn here and the states of what is not shown
   (`:fullscreen`, `:autofill`, `:picture-in-picture`, `:state()`, …) keep a rule valid and never match; any other unknown name
   makes the selector invalid, and with it the whole of a plain list, while `:is()` and `:where()` drop that part alone.

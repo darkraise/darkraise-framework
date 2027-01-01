@@ -63,6 +63,16 @@ internal sealed class CssGradient : CssValue
 
     internal CssPosition Position { get; init; } = CssPosition.Center;
 
+    // The image-set() of a computed value it was chosen from.
+    internal CssImageSet? Set { get; private set; }
+
+    internal CssGradient Of(CssImageSet set)
+    {
+        var copy = (CssGradient)MemberwiseClone();
+        copy.Set = set;
+        return copy;
+    }
+
     public override string ToString() =>
         $"{(Repeating ? "repeating-" : "")}{Kind.ToString().ToLowerInvariant()}-gradient({string.Join(", ", Stops)})";
 }

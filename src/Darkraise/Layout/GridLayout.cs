@@ -13,6 +13,11 @@ namespace Darkraise.Layout;
 /// </summary>
 internal static partial class GridLayout
 {
+    // The grids around one that still lays its items out to find its own widths, and around one that sizes its columns again for
+    // the heights of its rows.
+    private const int MostAroundMeasured = 4;
+    private const int MostAroundFollowing = 8;
+
     // Lays out a grid container's items in a content box `width` wide and `definiteHeight` high when definite; returns
     // the content height an auto height takes (the box's own min and max heights are applied by its caller too).
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -352,12 +357,11 @@ internal static partial class GridLayout
         }
 
         // The columns have to be sized again where the width of an item follows the height of its rows through a ratio, now that
-        // these have one: a tile beside a higher card grows with it, as in Chrome. The least and most widths of the grid itself
-        // leave this out, since they would need a layout of the items.
+        // these have one: a tile beside a higher card grows with it, as in Chrome.
         private bool FollowRows()
         {
             bool follow = false;
-            if (context.OverBudget)
+            if (context.OverBudget || box.GridsAround >= MostAroundFollowing)
                 return follow;
             foreach (Item item in _items)
             {
@@ -373,7 +377,7 @@ internal static partial class GridLayout
         private bool FollowsRows(Item item, float area)
         {
             LayoutBox child = item.Box;
-            if (!child.HoldsFollowingWidth || child.Part != TablePart.None)
+            if (!child.HoldsFollowingWidth || child.Part is not (TablePart.None or TablePart.Table))
                 return false;
             if (!child.IsAnonymous && child.Style.Get(BoxStyles.Width) is CssNumeric { HasPercent: false })
                 return false;
@@ -413,12 +417,40 @@ internal static partial class GridLayout
             Prepare(Indefinite(maxWidth ?? float.PositiveInfinity, minWidth ?? 0), default);
             Axis columns = _axes[Columns];
             columns.Gap = GapOf(Columns, null);
-            ColumnContributions();
-            SizeTracks(columns, Columns, null, Mode.MinContent);
-            float min = Total(columns);
-            SizeTracks(columns, Columns, null, Mode.MaxContent);
+            float min = IntrinsicWidth(Mode.MinContent);
+            float max = IntrinsicWidth(Mode.MaxContent);
             ReleaseTracks();
-            return (min, Total(columns));
+            return (min, max);
+        }
+
+        // Laying items out for their widths multiplies what is done in them with each grid, so only the outer ones do it.
+        private bool IsDeep => box.GridsAround >= MostAroundMeasured;
+
+        // Where an item's width follows its rows they are sized for it, which lays the items out.
+        private float IntrinsicWidth(Mode mode)
+        {
+            (Axis columns, Axis rows) = (_axes[Columns], _axes[Rows]);
+            foreach (Item item in _items)
+                item.RowsHeight = null;
+            ColumnContributions();
+            SizeTracks(columns, Columns, null, mode);
+            if (
+                _outerRows is not null
+                || IsDeep
+                || !_items.Exists(item => item.Box is { HoldsFollowingWidth: true, Part: TablePart.None or TablePart.Table })
+            )
+                return Total(columns);
+            AlignTracks(columns, Total(columns), "start");
+            MeasureAll();
+            float? height = box.StyledHeight;
+            rows.Gap = GapOf(Rows, height);
+            SizeTracks(rows, Rows, height, height is null ? Mode.Indefinite : Mode.Definite);
+            if (FollowRows())
+            {
+                ColumnContributions();
+                SizeTracks(columns, Columns, null, mode);
+            }
+            return Total(columns);
         }
 
         // Grids inside one another all hold their tracks and line names while the innermost is laid out.
@@ -1778,6 +1810,7 @@ internal static partial class GridLayout
                     || child.Height == content + child.Border.Vertical + child.Padding.Vertical
                 )
                 && !DependsOnHeight(child)
+                && (!child.HoldsFollowingWidth || IsDeep)
                 && ItemLayout.IsAsMeasured(child, context);
             var sizes = new ItemLayout.Sizes(areaWidth, areaHeight, contentWidth, stretched)
             {
@@ -1893,12 +1926,71 @@ internal static partial class GridLayout
                 height + padding.Vertical
             );
             foreach (LayoutBox child in box.Children)
-                if (child.IsOutOfFlow)
-                    child.SetStaticPosition(
-                        Positioning.Contains(box, child) ? whole : content,
-                        OutOfFlowEdge(child, inline: true),
-                        OutOfFlowEdge(child, inline: false)
-                    );
+            {
+                if (!child.IsOutOfFlow)
+                    continue;
+                bool isContained = Positioning.Contains(box, child);
+                LayoutRect area = isContained ? AreaOf(child, whole) : content;
+                child.SetStaticPosition(area, OutOfFlowEdge(child, inline: true), OutOfFlowEdge(child, inline: false));
+                child.AreaInContainer = isContained && area != whole ? area.Offset(-whole.X, -whole.Y) : null;
+            }
+        }
+
+        // §9: what an out-of-flow box is placed in, up to the padding edge where a line is auto or none of the grid's.
+        private LayoutRect AreaOf(LayoutBox child, LayoutRect whole)
+        {
+            ComputedStyle style = child.Style;
+            (float left, float right) = EdgesOf(
+                Columns,
+                style.Get(BoxStyles.GridColumnStart),
+                style.Get(BoxStyles.GridColumnEnd),
+                box.ContentLeft,
+                whole.X,
+                whole.X + whole.Width
+            );
+            (float top, float bottom) = EdgesOf(
+                Rows,
+                style.Get(BoxStyles.GridRowStart),
+                style.Get(BoxStyles.GridRowEnd),
+                box.ContentTop,
+                whole.Y,
+                whole.Y + whole.Height
+            );
+            return new(left, top, Math.Max(0, right - left), Math.Max(0, bottom - top));
+        }
+
+        private (float Start, float End) EdgesOf(
+            int index,
+            CssValue startValue,
+            CssValue endValue,
+            float origin,
+            float least,
+            float most
+        )
+        {
+            (LineValue start, LineValue end) = (LineValue.Of(startValue), LineValue.Of(endValue));
+            Axis axis = _axes[index];
+            int? from = start.Auto || start.IsSpan ? null : Definite(axis, start, "-start");
+            int? to = end.Auto || end.IsSpan ? null : Definite(axis, end, "-end");
+            if (from is { } f && to is { } t)
+                (from, to) = (Math.Min(f, t), f == t ? f + 1 : Math.Max(f, t));
+            else if (from is { } s && end.IsSpan)
+                to = SpanFrom(axis, s, end, forward: true);
+            else if (to is { } e && start.IsSpan)
+                from = SpanFrom(axis, e, start, forward: false);
+            List<Track> tracks = axis.Tracks;
+            return (Edge(from, isEnd: false) ?? least, Edge(to, isEnd: true) ?? most);
+
+            float? Edge(int? line, bool isEnd)
+            {
+                if (line is not { } given || (long)given + axis.Offset is var at && (at < 0 || at > tracks.Count))
+                    return null;
+                if (tracks.Count == 0)
+                    return origin;
+                bool isBehind = at == tracks.Count || isEnd && at > 0;
+                Track track = tracks[(int)(isBehind ? at - 1 : at)];
+                return origin + track.Position + (isBehind ? track.Used : 0);
+            }
         }
 
         private StaticEdge OutOfFlowEdge(LayoutBox child, bool inline) =>

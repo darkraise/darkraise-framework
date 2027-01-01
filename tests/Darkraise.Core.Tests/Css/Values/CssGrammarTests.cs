@@ -147,7 +147,7 @@ public sealed class CssGrammarTests
         "border-top-width=initial border-right-width=initial border-bottom-width=initial "
             + "border-left-width=initial border-top-style=initial border-right-style=initial border-bottom-style=initial "
             + "border-left-style=initial border-top-color=initial border-right-color=initial border-bottom-color=initial "
-            + "border-left-color=initial"
+            + "border-left-color=initial border-image-source=initial border-image-slice=initial border-image-width=initial border-image-outset=initial border-image-repeat=initial"
     )]
     public void Shorthands_and_aliases_set_their_longhands(string property, string value, string expected)
     {

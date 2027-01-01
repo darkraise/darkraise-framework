@@ -346,6 +346,13 @@ internal static class BlockLayout
         if (box.Part == TablePart.Table)
         {
             width = TableLayout.ContentWidth(box, specified, available, cbWidth, bpWidth, context);
+            if (followsHeight && specified is null && style.IsAuto(BoxStyles.Width))
+            {
+                (float narrowest, float widest) = RatioLimits(box, cbHeight, bpWidth, bpHeight);
+                float limited = Math.Max(narrowest, Math.Min(width, widest));
+                if (limited != width)
+                    width = TableLayout.ContentWidth(box, limited, available, cbWidth, bpWidth, context);
+            }
             specified = width;
         }
         else if (specified is { } given)
@@ -442,7 +449,10 @@ internal static class BlockLayout
             specifiedHeight = null;
         }
         if (box.Part == TablePart.Table)
+        {
+            ratioHeight = ratioHeight is { } tall ? Math.Min(tall, maxHeight) : null;
             maxHeight = float.PositiveInfinity;
+        }
         // A flex or grid container still fills a height that is indefinite for its content.
         bool indefiniteHeight = heightUse == HeightUse.Indefinite;
         if (indefiniteHeight && specifiedHeight is { } fixedHeight)
@@ -621,12 +631,8 @@ internal static class BlockLayout
         LayoutContext context
     )
     {
-        // An outside marker with no line to sit on makes one (Chrome).
-        if (box.Marker is not null && !ListMarkers.HasLine(box))
-        {
-            content = Math.Max(content, context.FontOf(box.Style).LineHeight);
-            through = false;
-        }
+        if (box.Marker is not null)
+            through &= !ListMarkers.MakeRoom(box, ref content, context);
         float after = pending.ValueAtEndOf(box);
         float extent = content + after;
         if (box.ContainsHeight())
@@ -901,7 +907,9 @@ internal static class BlockLayout
     internal static bool HoldsPercentHeight(LayoutBox box)
     {
         bool column = box.IsFlexContainer && box.Style.Keyword(BoxStyles.FlexDirection) is "column" or "column-reverse";
-        if ((column || box.IsGridContainer) && box.Style.HasPercent(BoxStyles.RowGap))
+        bool hasRowGaps =
+            column || box.IsGridContainer || box.IsFlexContainer && box.Style.Keyword(BoxStyles.FlexWrap) != "nowrap";
+        if (hasRowGaps && box.Style.HasPercent(BoxStyles.RowGap))
             return true;
         if (box.IsGridContainer && box.Style.HasPercentRow())
             return true;
@@ -936,7 +944,7 @@ internal static class BlockLayout
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void SetBaseline(LayoutBox box, LayoutContext context)
     {
-        if (box.Replaced == ReplacedKind.MarkerSymbol)
+        if (ListMarkers.HasMargins(box))
             box.Margin = ListMarkers.InsideSymbolMargins(box);
         // A button with no line of text sits on its content box's bottom edge.
         box.Baseline =
@@ -1002,7 +1010,7 @@ internal static class BlockLayout
         return box.IsScrollContainer && baseline is { } inside ? Math.Max(0, Math.Min(inside, box.Height)) : baseline;
     }
 
-    private static float? FirstLineBaseline(LayoutBox box, LayoutContext context)
+    internal static float? FirstLineBaseline(LayoutBox box, LayoutContext context)
     {
         if (box.ChildrenInline)
         {
@@ -1097,14 +1105,14 @@ internal static class BlockLayout
             fixedWidth = Adjust(style.LengthOrNull(BoxStyles.Width, null), borderBox, bp);
             keywordWidths = KeywordWidths(box, BoxStyles.Width, context);
         }
-        if (box.Replaced == ReplacedKind.MarkerSymbol)
+        if (ListMarkers.HasMargins(box))
             edges = ListMarkers.InsideSymbolMargins(box).Horizontal;
         (float min, float max) =
             box.Replaced != ReplacedKind.None ? ReplacedIntrinsic(box, context)
             // A table is never narrower than its min-content width.
             : fixedWidth is { } tw && box.Part == TablePart.Table ? Same(Math.Max(tw, ContentIntrinsic(box, context).Min))
             : fixedWidth is { } fw ? (fw, fw)
-            : !anonymous && box.Part == TablePart.None && style.Ratio() is not null
+            : !anonymous && box.Part is TablePart.None or TablePart.Table && style.Ratio() is not null
                 ? RatioIntrinsic(box, keywordWidths, bp, context)
             : keywordWidths ?? ContentIntrinsic(box, context);
         if (!anonymous)
@@ -1147,6 +1155,8 @@ internal static class BlockLayout
             return Same(width);
         (float min, float max) = keywordWidths ?? ContentIntrinsic(box, context);
         (float least, float most) = RatioLimits(box, box.HeightBasis, bpWidth, bpHeight);
+        if (box.Part == TablePart.Table)
+            least = Math.Max(least, min);
         return (Math.Max(least, Math.Min(min, most)), Math.Max(least, Math.Min(max, most)));
     }
 
