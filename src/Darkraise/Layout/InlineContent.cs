@@ -105,6 +105,9 @@ internal sealed class InlineContent
     // Each character's embedding level (UAX #9); null where the text runs from left to right throughout.
     internal byte[]? Levels { get; set; }
 
+    // With levels: what the runs are measured and painted with.
+    internal JoiningText? Joining { get; set; }
+
     // With levels, by item: those of the floats, the out-of-flow boxes, the starts of the inline boxes, and the ends of those that
     // InlineLevels gives control characters.
     internal byte[] ItemLevels { get; private init; } = [];
@@ -458,7 +461,7 @@ internal sealed class InlineContent
             : _text[^1];
 
         // Behind the walk, since what is around a text can change how it is set.
-        private void MeasureTexts(string text, byte[]? levels)
+        private void MeasureTexts(string text, byte[]? levels, JoiningText? joining)
         {
             foreach ((int index, HtmlElement? element) in _texts)
             {
@@ -468,13 +471,13 @@ internal sealed class InlineContent
                 {
                     int to = PieceEnd(text, from, item.End);
                     if (levels is null || RunsIn(levels, from, to) > Math.Max(MostRuns, (to - from) / CharactersPerRun))
-                        Measure(text, item.Style, element, font, from, to, null);
+                        Measure(text, item.Style, element, font, from, to, null, null);
                     else
                         for (int start = from; start < to; )
                         {
                             int end = RunEnd(levels, start, to);
-                            var around = TextRunContext.Of(text, start, end - start, (levels[start] & 1) != 0);
-                            Measure(text, item.Style, element, font, start, end, around);
+                            var around = joining!.ContextOf(start, end - start, (levels[start] & 1) != 0);
+                            Measure(text, item.Style, element, font, start, end, around, joining);
                             start = end;
                         }
                     from = to;
@@ -523,7 +526,8 @@ internal sealed class InlineContent
             FontInfo font,
             int start,
             int end,
-            TextRunContext? around
+            TextRunContext? around,
+            JoiningText? joining
         )
         {
             context.Step(end - start);
@@ -539,7 +543,7 @@ internal sealed class InlineContent
                     carets,
                     context,
                     around,
-                    text,
+                    joining,
                     start
                 );
             else if (around is null)
@@ -592,7 +596,8 @@ internal sealed class InlineContent
             byte[]? levels = _isOrdered
                 ? InlineLevels.Resolve(container, text, _items, _flags, context, out itemLevels, out own)
                 : null;
-            MeasureTexts(text, levels);
+            JoiningText? joining = levels is null ? null : new JoiningText(text, _items);
+            MeasureTexts(text, levels, joining);
             context.Step(text.Length);
             var breaks = new LineBreakKind[text.Length];
             context.Breaker.FindBreaks(text, breaks);
@@ -605,6 +610,7 @@ internal sealed class InlineContent
             {
                 HasFloats = _hasFloats,
                 Levels = levels,
+                Joining = joining,
                 ItemLevels = itemLevels,
                 IsRightToLeft = container.Flow.IsRightToLeft,
                 OwnLevels = own,

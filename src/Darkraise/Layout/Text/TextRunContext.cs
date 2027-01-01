@@ -33,7 +33,8 @@ public sealed record TextRunContext
     /// <summary>The characters after the run, in the order of the text: at most five, and none where nothing joins.</summary>
     public string After { get; init; } = "";
 
-    // The context of a part of a paragraph's text; null for a run from left to right that joins nothing. What is around the run
+    // The context of a part of a paragraph's text; null for a run from left to right that joins nothing and has no letter that
+    // would turn round without one, as those that bdo sets from left to right do. What is around the run
     // is of use only where a letter at its border joins the one beyond, whatever marks are between: for any other text it can
     // change no glyph.
     internal static TextRunContext? Of(ReadOnlySpan<char> text, int start, int length, bool isRightToLeft)
@@ -46,7 +47,7 @@ public sealed record TextRunContext
         after = after[..Units(after, fromEnd: false)];
         bool joinsBefore = Meet(Joins(before, fromEnd: true), Joins(run, fromEnd: false));
         bool joinsAfter = Meet(Joins(after, fromEnd: false), Joins(run, fromEnd: true));
-        return isRightToLeft || joinsBefore || joinsAfter
+        return isRightToLeft || joinsBefore || joinsAfter || InlineLevels.HasRightToLeft(run)
             ? new TextRunContext
             {
                 IsRightToLeft = isRightToLeft,

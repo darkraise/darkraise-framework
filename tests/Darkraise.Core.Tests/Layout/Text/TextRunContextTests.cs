@@ -21,12 +21,21 @@ public sealed class TextRunContextTests
     [Theory]
     [InlineData("one |two| three")]
     [InlineData("a|b|c")]
-    [InlineData("\u05D0|\u05D1|\u05D2")]
     [InlineData("\u0628 |x| \u0628")]
     [InlineData("|x|")]
     [InlineData("\u0301|\u0301|\u0301")]
     [InlineData("a\u0301|\u0301|b")]
     public void A_run_from_left_to_right_that_joins_nothing_has_none(string text) => Assert.Null(Of(text, isRightToLeft: false));
+
+    // As bdo sets it: without a context its letters would turn round again.
+    [Theory]
+    [InlineData("a|\u05D0\u05D1|b")]
+    [InlineData("|a \u0628|")]
+    public void A_run_from_left_to_right_with_letters_of_the_other_way_has_one(string text) =>
+        Assert.Equal(
+            (false, "", ""),
+            (Of(text, isRightToLeft: false)!.IsRightToLeft, Of(text, false)!.Before, Of(text, false)!.After)
+        );
 
     [Fact]
     public void Letters_that_join_across_the_border_are_kept()

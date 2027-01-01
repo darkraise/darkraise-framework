@@ -55,6 +55,24 @@ public sealed class RightToLeftPageTests
         Assert.InRange(letters, 6, 40);
     }
 
+    // Arabic letters join over the border of an element, unless it isolates its text.
+    [Theory]
+    [InlineData("b", "|\u0633\u0644 \u0644|\u0644 \u0644\u0633|")]
+    [InlineData("bdi", "| | |")]
+    public void Letters_join_over_a_border_that_does_not_isolate(string tag, string expected)
+    {
+        (_, DocumentLayout layout) = WebUnitLayout.Load(
+            Style + $"<p dir=rtl>\u0644<{tag} style='color: red'>\u0633</{tag}>\u0644</p>"
+        );
+
+        string contexts = string.Join(
+            ' ',
+            layout.Paint().Items.OfType<TextRunItem>().Select(run => $"{run.Context!.Before}|{run.Context.After}")
+        );
+
+        Assert.Equal(expected, contexts);
+    }
+
     // Chrome 150's client rectangles of the same ranges, as x+width on each line from the left, those that touch in one.
     [Theory]
     [InlineData("rtl", 1, 6, "0:88+32 0:136+48")]

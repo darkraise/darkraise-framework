@@ -19,6 +19,7 @@ internal static class HandMadeLines
         InlineContent content = container.Inline!;
         Assert.Equal(content.Text.Length, levels.Length);
         content.Levels = levels;
+        content.Joining = new JoiningText(content.Text, content.Items);
 
         var pieces = new List<LineFragment>();
         foreach (LineFragment fragment in line.Fragments.OrderBy(fragment => fragment.Start))

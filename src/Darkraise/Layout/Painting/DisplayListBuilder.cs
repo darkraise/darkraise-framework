@@ -1641,8 +1641,7 @@ internal sealed class DisplayListBuilder
                 text = Visible(content.Text, start, end);
                 run = advances[start..end];
                 offsets = content.Source[start..end];
-                if (content.Levels is not null)
-                    context = TextRunContext.Of(content.Text, start, end - start, fragment.IsRightToLeft);
+                context = content.Joining?.ContextOf(start, end - start, fragment.IsRightToLeft);
                 if (hasCaps && (SmallCaps.RunEnd(text, 0, allSmall, out bool isSmall) < text.Length || isSmall))
                 {
                     var whole = new TextRunItem(element, text, font.Handle, x, baseline, run, color)
@@ -1708,9 +1707,7 @@ internal sealed class DisplayListBuilder
             )
             {
                 Shadows = whole.Shadows,
-                Context = content.Levels is null
-                    ? null
-                    : TextRunContext.Of(content.Text, first + start, end - start, places.IsRightToLeft),
+                Context = content.Joining?.ContextOf(first + start, end - start, places.IsRightToLeft),
                 Node = whole.Node,
                 Offsets = offsets,
                 LineTop = whole.LineTop,

@@ -78,7 +78,10 @@ internal sealed class InlineLevels
     /// a character does.
     /// </summary>
     internal static bool AreNeeded(LayoutBox container, bool hasRightToLeftBox, string text) =>
-        container.Flow.IsRightToLeft || hasRightToLeftBox || Characters.MayJoin(text) && text.AsSpan().ContainsAny(RightToLeft);
+        container.Flow.IsRightToLeft || hasRightToLeftBox || Characters.MayJoin(text) && HasRightToLeft(text);
+
+    /// <summary>Whether a text holds a character that runs, or makes others run, from right to left.</summary>
+    internal static bool HasRightToLeft(ReadOnlySpan<char> text) => text.ContainsAny(RightToLeft);
 
     /// <summary>
     /// Whether an inline box has control characters, and whether they make what is around it see it as one neutral thing.

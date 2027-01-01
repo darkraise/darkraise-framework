@@ -77,7 +77,7 @@ internal static class SmallCaps
     }
 
     // The caret offsets of a text's own characters, each as wide as the capitals shown for it. Around: the
-    // context of the text, null for none, which starts at a place in the whole one; each size has its own there.
+    // context of the text, null for none, which starts at a place in the joining one; each size has its own there.
     internal static void Measure(
         string text,
         bool all,
@@ -87,7 +87,7 @@ internal static class SmallCaps
         Span<float> carets,
         LayoutContext context,
         TextRunContext? around,
-        string whole,
+        JoiningText? joining,
         int first
     )
     {
@@ -101,7 +101,7 @@ internal static class SmallCaps
             float[] offsets = new float[shown.Length + 1];
             context.Step(shown.Length);
             FontHandle used = isSmall ? smallFont : font;
-            if (around is not null && TextRunContext.Of(whole, first + start, end - start, around.IsRightToLeft) is { } beside)
+            if (around is not null && joining!.ContextOf(first + start, end - start, around.IsRightToLeft) is { } beside)
                 context.Measurer.MeasureRun(used, shown, beside, offsets, out _);
             else
                 context.Measurer.MeasureRun(used, shown, offsets, out _);
