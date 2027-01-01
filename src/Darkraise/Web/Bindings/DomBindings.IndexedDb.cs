@@ -1411,7 +1411,8 @@ internal sealed partial class DomBindings
         transaction.IsActive = !transaction.IsCommitting;
         if (refusal is not { } error)
             Hear(Make(EventInterface.Event, "success", bubbles: false, cancelable: false), request);
-        else if (Hear(ErrorEvent(), request))
+        // One that a limit has ended can have written a part, so no listener keeps its transaction.
+        else if (Hear(ErrorEvent(), request) | result.Error is not null)
             transaction.Abort(error);
         transaction.IsActive = false;
     }

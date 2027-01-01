@@ -347,6 +347,27 @@ public sealed class IndexedDbTests
     }
 
     [Fact]
+    public void A_request_that_a_limit_ends_ends_its_transaction()
+    {
+        using Scripted.Page page = Open(new WebLimits { Scripts = new ScriptLimits { MaxTaskAllocation = 8 * 1024 * 1024 } });
+        page.Do(
+            """
+            use(async ({ d, t }) => {
+                await D(t);
+                for (let i = 0; i < 6; i++) {
+                    const w = d.transaction('k', 'readwrite'); w.objectStore('k').put(new Array(3e4).fill(i), i); await D(w) }
+                const v = d.transaction('k'), r = v.objectStore('k').getAll();
+                r.onerror = e => { log.push(r.error.name); e.preventDefault() };
+                return [await D(v), log] })
+            """
+        );
+        for (int i = 0; i < 20; i++)
+            page.Advance(1);
+
+        Assert.Equal("""["abort AbortError",["AbortError"]]""", page.Log[^1]);
+    }
+
+    [Fact]
     public void Records_count_on_the_heap()
     {
         using Scripted.Page page = Open(
