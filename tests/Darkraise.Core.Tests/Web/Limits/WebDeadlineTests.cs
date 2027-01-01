@@ -177,6 +177,16 @@ public sealed class WebDeadlineTests
     }
 
     [Fact]
+    public void A_file_that_memory_lacks_for_is_one_that_could_not_be_read()
+    {
+        string? made = PageFiles.Make(
+            file => file.Reason ?? new byte[int.MaxValue].ToString(),
+            new PageFile { Location = "a.css", Content = new byte[1] }
+        );
+        Assert.Equal("The system has no more memory for it.", made);
+    }
+
+    [Fact]
     public void A_script_whose_layout_has_no_memory_is_the_last_one()
     {
         var host = new ManualWebHost();

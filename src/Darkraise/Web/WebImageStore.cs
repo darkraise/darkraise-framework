@@ -882,7 +882,7 @@ public sealed class WebImageStore
         PageFile file = PageFile.Of(entry.Location, known);
         _host.RunBackground(() =>
         {
-            T made = work(file);
+            T made = PageFiles.Make(work, file);
             _host.Post(() => done(made));
         });
     }

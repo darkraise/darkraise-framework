@@ -93,8 +93,8 @@ public sealed partial class WebPage : IDisposable
     internal DisplayList? Frame => _frame;
 
     /// <summary>
-    /// Gets whether the page stopped updating because its layout took too long or the system has no more memory for it: it shows what it has, and its scripts run no
-    /// more. <see cref="Report"/> says so too; a reload tries again.
+    /// Gets whether the page stopped updating because its layout took too long or the system has no more memory for it: it shows
+    /// what it has, and its scripts run no more. <see cref="Report"/> says so too; a reload tries again.
     /// </summary>
     public bool HasStopped => _layoutStopped is not null;
 

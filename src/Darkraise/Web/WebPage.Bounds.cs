@@ -37,8 +37,7 @@ public sealed partial class WebPage
                 throw;
             if (ofTask)
                 throw running!.TimedOut();
-            _isShortOfMemory = isShort;
-            Stop(page, _host.Now - start);
+            Stop(page, _host.Now - start, isShort);
             return false;
         }
         finally
@@ -48,9 +47,9 @@ public sealed partial class WebPage
     }
 
     // Updates the page no more: what it shows stands.
-    private void Stop(Load page, TimeSpan spent)
+    private void Stop(Load page, TimeSpan spent, bool isShortOfMemory = false)
     {
-        _layoutStopped = spent;
+        (_layoutStopped, _isShortOfMemory) = (spent, isShortOfMemory);
         page.Styles.Halt();
     }
 
