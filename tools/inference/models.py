@@ -89,6 +89,59 @@ SETS = {
             },
         ),
     ],
+    "decoders": [
+        Model(
+            "SmolLM2-135M-Instruct",
+            "HuggingFaceTB/SmolLM2-135M-Instruct",
+            "12fd25f77366fa6b3b4b768ec3050bf629380bac",
+            "",
+            "Apache-2.0",
+            {
+                "config.json": (861, "8eb740e8bbe4cff95ea7b4588d17a2432deb16e8075bc5828ff7ba9be94d982a"),
+                "model.safetensors": (269060552, "5af571cbf074e6d21a03528d2330792e532ca608f24ac70a143f6b369968ab8c"),
+            },
+        ),
+        Model(
+            "SmolLM2-135M-Instruct-GGUF",
+            "bartowski/SmolLM2-135M-Instruct-GGUF",
+            "09816acd5d99df7be770d85ea30822623dab342c",
+            "",
+            "Apache-2.0",
+            {
+                "SmolLM2-135M-Instruct-Q8_0.gguf": (144811360, "5a1395716f7913741cc51d98581b9b1228d80987a9f7d3664106742eb06bba83"),
+            },
+        ),
+        Model(
+            "Qwen2.5-0.5B-Instruct-GGUF",
+            "Qwen/Qwen2.5-0.5B-Instruct-GGUF",
+            "9217f5db79a29953eb74d5343926648285ec7e67",
+            "",
+            "Apache-2.0",
+            {
+                "qwen2.5-0.5b-instruct-q4_0.gguf": (428730208, "7671c0c304e6ce5a7fc577bcb12aba01e2c155cc2efd29b2213c95b18edaf6ed"),
+            },
+        ),
+        Model(
+            "Qwen3-0.6B-GGUF",
+            "Qwen/Qwen3-0.6B-GGUF",
+            "23749fefcc72300e3a2ad315e1317431b06b590a",
+            "",
+            "Apache-2.0",
+            {
+                "Qwen3-0.6B-Q8_0.gguf": (639446688, "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031"),
+            },
+        ),
+        Model(
+            "Hy-MT3-1.8B-GGUF",
+            "tencent/Hy-MT3-1.8B-GGUF",
+            "02969629feae5b30a9c084179517a5de188f8862",
+            "",
+            "Apache-2.0",
+            {
+                "Hy-MT3-1.8B-Q8_0.gguf": (1908528448, "03e246991a57d31fe01ac203331e032eabd327ffd0098e570411b811f6119af8"),
+            },
+        ),
+    ],
     "templates": [
         Model(
             "Qwen2.5-0.5B-Instruct",
