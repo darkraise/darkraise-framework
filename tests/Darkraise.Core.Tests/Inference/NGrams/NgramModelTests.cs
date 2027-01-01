@@ -304,6 +304,40 @@ public sealed class NgramModelTests : IDisposable
     }
 
     [Fact]
+    public void Ends_that_a_text_does_not_list_count_once_for_the_limit()
+    {
+        string crowded = ArpaFile.Write(ArpaFile.Crowded);
+
+        using NgramModel model = ArpaFile.Read(crowded, new InferenceLimits { MaxNgrams = 25 });
+
+        Assert.Equal(-1.06, model.Score("старый ship lands here").Log10Probability, 1e-5);
+        Assert.Throws<InferenceLimitExceededException>(() => ArpaFile.Read(crowded, new InferenceLimits { MaxNgrams = 19 }));
+    }
+
+    [Theory]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    public void A_binary_with_a_probability_that_is_no_number_gives_no_score(float value)
+    {
+        byte[] file = Binary();
+        for (int word = 0; word < 10; word++)
+            BitConverter.GetBytes(value).CopyTo(file, 152 + (13 * 12) + (word * 8));
+        using NgramModel model = ArpaFile.Read(file);
+
+        Assert.Contains("is damaged", Assert.Throws<MalformedFileException>(() => model.ScoreUnits("ship")).Message);
+        Assert.Throws<MalformedFileException>(() => model.Score(""));
+    }
+
+    [Fact]
+    public void A_search_can_be_cancelled_between_the_words()
+    {
+        using NgramModel model = ArpaFile.Read(Binary());
+
+        Assert.ThrowsAny<OperationCanceledException>(() => model.Score("ship", new CancellationToken(canceled: true)));
+        Assert.ThrowsAny<OperationCanceledException>(() => model.ScoreUnits("ship", new CancellationToken(canceled: true)));
+    }
+
+    [Fact]
     public async Task A_disposed_model_ends_after_the_last_call()
     {
         for (int round = 0; round < 50; round++)

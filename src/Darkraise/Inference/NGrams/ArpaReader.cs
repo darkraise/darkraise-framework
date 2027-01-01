@@ -209,8 +209,10 @@ internal sealed unsafe class ArpaReader
             probability = Math.Min(probability + context[1], 0);
             if (++_used[length] >= store.BucketsOf(length))
             {
-                store.Enlarge(length, _cancellationToken);
-                KenLmReader.CheckLimits(store.Counts, _limits);
+                // The room of a table is more than its entries, and only those count.
+                KenLmReader.CheckLimits(_used.AsSpan(1), _limits);
+                long others = _used.Sum() - _used[length];
+                store.Enlarge(length, _limits.MaxNgrams - others, _cancellationToken);
             }
 
             end = store.Add(length, keys[length], out _);

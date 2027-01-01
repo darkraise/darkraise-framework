@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Darkraise.Imaging;
 using Darkraise.IO;
 
 namespace Darkraise.Inference.NGrams;
@@ -54,7 +55,7 @@ public sealed class NgramModel : IDisposable
     /// <param name="path">The file.</param>
     /// <param name="limits">The sizes that the file may declare; null takes <see cref="InferenceLimits.Default"/>.</param>
     /// <param name="cancellationToken">Ends the reading.</param>
-    /// <exception cref="Darkraise.Imaging.FileFormatException">The file is damaged, of another kind or over a limit.</exception>
+    /// <exception cref="FileFormatException">The file is damaged, of another kind or over a limit.</exception>
     public static NgramModel Load(string path, InferenceLimits? limits = null, CancellationToken cancellationToken = default)
     {
         MappedFile file = MappedFile.Open(path);
@@ -75,16 +76,25 @@ public sealed class NgramModel : IDisposable
 
     /// <summary>How likely a sentence is. The texts <c>&lt;s&gt;</c>, <c>&lt;/s&gt;</c> and <c>&lt;unk&gt;</c> in it are unknown words.</summary>
     /// <param name="sentence">The sentence, without marks for its start and end.</param>
+    /// <param name="cancellationToken">Ends the search: in a damaged binary each word can take long.</param>
+    /// <exception cref="MalformedFileException">
+    /// The model is a damaged binary, in which a word of the sentence has a probability that is no finite number.
+    /// </exception>
     /// <exception cref="ObjectDisposedException">The model was disposed.</exception>
-    public NgramScore Score(string sentence) => Score(sentence, null);
+    public NgramScore Score(string sentence, CancellationToken cancellationToken = default) =>
+        Score(sentence, null, cancellationToken);
 
     /// <summary>The probability of each unit with its place, to find damaged text. The sentence's end is not among them.</summary>
     /// <param name="sentence">The sentence, without marks for its start and end.</param>
+    /// <param name="cancellationToken">Ends the search: in a damaged binary each word can take long.</param>
+    /// <exception cref="MalformedFileException">
+    /// The model is a damaged binary, in which a word of the sentence has a probability that is no finite number.
+    /// </exception>
     /// <exception cref="ObjectDisposedException">The model was disposed.</exception>
-    public IReadOnlyList<NgramUnitScore> ScoreUnits(string sentence)
+    public IReadOnlyList<NgramUnitScore> ScoreUnits(string sentence, CancellationToken cancellationToken = default)
     {
         List<NgramUnitScore> units = [];
-        Score(sentence, units);
+        Score(sentence, units, cancellationToken);
         return units;
     }
 
@@ -149,7 +159,7 @@ public sealed class NgramModel : IDisposable
         return new NgramModel(store, NgramWords.UnitOf(store.Words));
     }
 
-    private NgramScore Score(string sentence, List<NgramUnitScore>? places)
+    private NgramScore Score(string sentence, List<NgramUnitScore>? places, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(sentence);
         _store.Enter();
@@ -162,9 +172,10 @@ public sealed class NgramModel : IDisposable
                 unknown = 0;
             while (words.Read())
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 ulong hash = words.Hash();
                 uint word = NgramWords.IsSpecial(hash) ? 0 : _store.FindWord(hash);
-                float probability = scorer.Next(word, out int matched);
+                float probability = Check(scorer.Next(word, out int matched));
                 sum += probability;
                 units++;
                 if (word == 0)
@@ -172,12 +183,18 @@ public sealed class NgramModel : IDisposable
                 places?.Add(new NgramUnitScore(words.Start, words.Length, probability, matched));
             }
 
-            sum += scorer.Next(_store.FindWord(NgramWords.EndHash), out _);
+            sum += Check(scorer.Next(_store.FindWord(NgramWords.EndHash), out _));
             return new NgramScore(sum, units, unknown);
         }
         finally
         {
             _store.Exit();
         }
+
+        // A binary is used in place, so its numbers are not read before they are needed.
+        static float Check(float probability) =>
+            float.IsFinite(probability)
+                ? probability
+                : throw new MalformedFileException("The KenLM file is damaged: a probability in it is no finite number.");
     }
 }

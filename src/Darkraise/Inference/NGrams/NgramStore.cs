@@ -91,11 +91,14 @@ internal sealed unsafe class NgramStore : IDisposable
     internal long BucketsOf(int length) => _tables[length].Buckets;
 
     /// <summary>Gives a table room for twice as many sequences. Every pointer into it ends.</summary>
-    internal void Enlarge(int length, CancellationToken cancellationToken)
+    /// <param name="length">The length of its sequences.</param>
+    /// <param name="most">The most sequences that it needs room for, no fewer than it has.</param>
+    /// <param name="cancellationToken">Ends the copying.</param>
+    internal void Enlarge(int length, long most, CancellationToken cancellationToken)
     {
         NgramTable old = _tables[length];
         using NgramMemory? memory = _tableMemory[length];
-        Counts[length - 1] = Math.Max(2 * Counts[length - 1], old.Buckets);
+        Counts[length - 1] = Math.Min(Math.Max(2 * Counts[length - 1], old.Buckets), most);
         CreateTable(length);
         old.CopyTo(_tables[length], cancellationToken);
     }

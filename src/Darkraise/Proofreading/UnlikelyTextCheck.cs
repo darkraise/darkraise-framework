@@ -37,6 +37,7 @@ public sealed class UnlikelyTextCheck : IProofreadingCheck
     public string Name => "unlikely";
 
     /// <inheritdoc/>
+    /// <exception cref="Darkraise.Imaging.MalformedFileException">The model is a damaged binary.</exception>
     /// <exception cref="ObjectDisposedException">The model was disposed.</exception>
     public Task<IReadOnlyList<CheckedPassage>> CheckAsync(
         IReadOnlyList<string> passages,
@@ -58,7 +59,7 @@ public sealed class UnlikelyTextCheck : IProofreadingCheck
         for (int i = 0; i < passages.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            IReadOnlyList<NgramUnitScore> characters = _model.ScoreUnits(passages[i]);
+            IReadOnlyList<NgramUnitScore> characters = _model.ScoreUnits(passages[i], cancellationToken);
             int next = 0;
             foreach (TextWord word in WordScanner.Scan(passages[i]))
             {
