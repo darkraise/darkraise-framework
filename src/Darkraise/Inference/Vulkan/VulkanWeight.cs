@@ -111,12 +111,6 @@ internal sealed class VulkanWeight : IComputeWeight
     {
         int stored = (int)request.Type.RowBytes(request.Columns),
             count = piece.Length / rowBytes;
-        if (stored == rowBytes && request.Type == TensorType.I8Row)
-        {
-            source.ReadRows(first, piece);
-            return;
-        }
-
         // Where the pieces lie, the host reads slowly.
         int most = Math.Clamp(ReadBytes / stored, 1, count);
         byte[] read = ArrayPool<byte>.Shared.Rent(most * stored);
@@ -132,21 +126,28 @@ internal sealed class VulkanWeight : IComputeWeight
                     Span<byte> target = piece.Slice((i + row) * rowBytes, rowBytes);
                     if (!VulkanRows.Arrange(request.Type, numbers, target))
                         throw new MalformedFileException(
-                            $"Row {first + i + row} of the weight '{request.Name}' has a scale that is not finite."
+                            $"Row {number} of the weight '{request.Name}' has a scale that is not finite."
                         );
                     if (request.Type is TensorType.F32 or TensorType.F16 or TensorType.BF16)
-                        factors[first + i + row] = FactorOf(request.Type, numbers);
+                        factors[number] = FactorOf(request.Type, numbers)
+                            ?? throw new MalformedFileException(
+                                $"Row {number} of the weight '{request.Name}' has a number that is not finite."
+                            );
                 }
             }
+                    int number = first + i + row;
         }
         finally
         {
             ArrayPool<byte>.Shared.Return(read);
+                    // The processor's backend cannot multiply it, and a file is damaged on every device or on none.
+                    if (request.Type == TensorType.I8Row && numbers.Contains((byte)0x80))
+                        throw new MalformedFileException($"Row {number} of the weight '{request.Name}' has the value -128.");
         }
     }
 
-    // A row of zeros, or with a number that is not finite, stays as it is.
-    private static float FactorOf(TensorType type, ReadOnlySpan<byte> row)
+    // A row of zeros stays as it is. Null for one with a number that is not finite.
+    private static float? FactorOf(TensorType type, ReadOnlySpan<byte> row)
     {
         float largest = 0;
         if (type == TensorType.F32)
@@ -166,7 +167,9 @@ internal sealed class VulkanWeight : IComputeWeight
                     : BitConverter.Int32BitsToSingle(bits << 16);
         }
 
-        return largest == 0 || !float.IsFinite(largest) ? 1 : MathF.ScaleB(1, Math.Clamp(-1 - MathF.ILogB(largest), -126, 126));
+        return !float.IsFinite(largest) ? null
+            : largest == 0 ? 1
+            : MathF.ScaleB(1, Math.Clamp(-1 - MathF.ILogB(largest), -126, 126));
     }
 
     private static void ReadScales(WeightRequest request, IWeightSource source, float[] scales)

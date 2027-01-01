@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -231,8 +232,12 @@ public sealed class LabelTests : IDisposable
         int header = BitConverter.ToInt32(content);
         using (JsonDocument weights = JsonDocument.Parse(content.AsMemory(8, header)))
         {
-            int place = weights.RootElement.GetProperty("classifier.bias").GetProperty("data_offsets")[0].GetInt32();
-            BitConverter.TryWriteBytes(content.AsSpan(8 + header + place), float.NaN);
+            // Weights that are numbers, but too large for the logits of the first label.
+            JsonElement weight = weights.RootElement.GetProperty("classifier.weight");
+            int place = weight.GetProperty("data_offsets")[0].GetInt32();
+            MemoryMarshal
+                .Cast<byte, float>(content.AsSpan(8 + header + place))[..weight.GetProperty("shape")[1].GetInt32()]
+                .Fill(float.MaxValue);
         }
 
         File.WriteAllBytes(file, content);

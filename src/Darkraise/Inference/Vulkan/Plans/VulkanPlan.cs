@@ -126,10 +126,12 @@ internal sealed unsafe class VulkanPlan : IComputePlan
             WriteParameters();
             Submit(cancellationToken);
 
-            uint failed = *(uint*)output.Start;
+            uint given = ((uint*)output.Start)[0],
+                gave = ((uint*)output.Start)[1],
+                failed = Math.Min(given, gave);
             if (failed != uint.MaxValue)
                 throw new NotFiniteNumberException(
-                    $"Product '{_graph.Nodes[(int)failed].Name}' was given a value that is not finite."
+                    $"Product '{_graph.Nodes[(int)failed].Name}' {(given <= gave ? "was given" : "gave")} a value that is not finite."
                 );
             _backend.LastRun = this;
         }

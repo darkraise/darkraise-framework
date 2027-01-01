@@ -52,6 +52,42 @@ public sealed class VulkanBackendTests
         Assert.Contains("Row 37 of the weight 'w'", e.Message);
     }
 
+    [Theory]
+    [InlineData(nameof(TensorType.F32), 0x7F800000u)]
+    [InlineData(nameof(TensorType.F32), 0xFFC00000u)]
+    [InlineData(nameof(TensorType.F16), 0xFC00u)]
+    [InlineData(nameof(TensorType.F16), 0x7E00u)]
+    [InlineData(nameof(TensorType.BF16), 0x7F80u)]
+    [InlineData(nameof(TensorType.BF16), 0xFFC0u)]
+    public void LoadWeight_ANumberThatIsNotFinite_IsRefusedByRow(string name, uint bits)
+    {
+        TensorType type = Enum.Parse<TensorType>(name);
+        using VulkanModel model = new();
+        int rowBytes = (int)type.RowBytes(5);
+        byte[] rows = new byte[40 * rowBytes];
+        BitConverter.GetBytes(bits)[..(rowBytes / 5)].CopyTo(rows, 37 * rowBytes + rowBytes / 5 * 3);
+        var weight = TestWeight.Stored("w", type, 5, rows);
+
+        MalformedFileException e = Assert.Throws<MalformedFileException>(() => model.Backend.LoadWeight(weight.Request, weight));
+
+        Assert.Equal("Row 37 of the weight 'w' has a number that is not finite.", e.Message);
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(16)]
+    public void LoadWeight_TheByteThatNoConverterWrites_IsRefusedByRow(int columns)
+    {
+        using VulkanModel model = new();
+        sbyte[] rows = new sbyte[40 * columns];
+        rows[37 * columns + 2] = -128;
+        var weight = TestWeight.Bytes("w", columns, rows, [.. Enumerable.Repeat(1f, 40)]);
+
+        MalformedFileException e = Assert.Throws<MalformedFileException>(() => model.Backend.LoadWeight(weight.Request, weight));
+
+        Assert.Equal("Row 37 of the weight 'w' has the value -128.", e.Message);
+    }
+
     [Fact]
     public void LoadWeight_ASourceThatFailsOrATypeWithoutAProduct_LeavesTheBackendUsable()
     {
@@ -93,6 +129,34 @@ public sealed class VulkanBackendTests
 
         model.Set(x, model.Numbers(390));
         model.RunBoth(rows);
+    }
+
+    [Theory]
+    [InlineData(nameof(TensorType.F32), 3, 6)]
+    [InlineData(nameof(TensorType.F32), 40, 6001)]
+    [InlineData(nameof(TensorType.BF16), 40, 6001)]
+    [InlineData(nameof(TensorType.I8Row), 3, 6)]
+    [InlineData(nameof(TensorType.I8Row), 40, 6001)]
+    [InlineData(nameof(TensorType.Q8_0), 3, 6)]
+    [InlineData(nameof(TensorType.Q8_0), 40, 6001)]
+    public void Run_AProductThatGivesAValueThatIsNotFinite_EndsWithItsName(string name, int count, int outputs)
+    {
+        TensorType type = Enum.Parse<TensorType>(name);
+        using VulkanModel model = new();
+        GraphAxis axis = model.Builder.Axis("rows", count);
+        GraphValue x = model.Builder.Input("x", TensorType.F32, axis, 32);
+        GraphValue bias = model.Builder.Constant("bias", outputs, Enumerable.Repeat(3.4e38f, outputs).ToArray());
+        GraphValue logits = model.Builder.Product("logits", x, model.Weight("w", type, outputs, 32), bias);
+        model.Builder.Output(model.Builder.SelectLargest("selection", logits, 1, 2));
+        // What comes after it is given such a value, but is not to blame.
+        model.Builder.Output(model.Builder.Product("next", logits, model.Weight("v", TensorType.F32, 3, outputs)));
+        VulkanPlan plan = model.Compile();
+        plan.Floats(x)[^1] = 8e37f;
+
+        NotFiniteNumberException e = Assert.Throws<NotFiniteNumberException>(() => plan.Run([new(axis, count)], default));
+
+        Assert.Equal("Product 'logits' gave a value that is not finite.", e.Message);
+        Assert.Throws<InvalidOperationException>(() => plan.Read(model.Graph!.Outputs[0]).Length);
     }
 
     [Fact]

@@ -39,9 +39,21 @@ vec4 read_x(uint row, uint read) {
     return v;
 }
 
+// The bits of the largest number that the invocation has written, without signs. One that is not finite has the largest ones.
+uint largest_bits = 0;
+
 // Writes four outputs of a row, the first of which is a multiple of four.
 void write_y(uint row, uint first_output, vec4 sums) {
     if (HAS_BIAS)
         sums += bias.at[first_output / 4];
-    y.at[(row * y_words + first_output) / 4] = apply(ACTIVATION, sums);
+    vec4 result = apply(ACTIVATION, sums);
+    uvec4 bits = mix(uvec4(0), floatBitsToUint(abs(result)), lessThan(first_output + uvec4(0, 1, 2, 3), uvec4(outputs)));
+    largest_bits = max(largest_bits, max(max(bits.x, bits.y), max(bits.z, bits.w)));
+    y.at[(row * y_words + first_output) / 4] = result;
+}
+
+// Tells the host of an output that is not finite. Each shader ends with it, because asking at every write is slower.
+void report_y() {
+    if (largest_bits >= INFINITY_BITS)
+        atomicMin(status.at[1], node);
 }

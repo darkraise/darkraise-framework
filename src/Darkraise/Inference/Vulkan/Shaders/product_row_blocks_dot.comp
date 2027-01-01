@@ -91,4 +91,5 @@ void main() {
             sum += vec4(terms[r * OUTPUTS + o][part], terms[r * OUTPUTS + o + 1][part], terms[r * OUTPUTS + o + 2][part], terms[r * OUTPUTS + o + 3][part]);
         write_y(first_row + r, first_output + o, sum);
     }
+    report_y();
 }

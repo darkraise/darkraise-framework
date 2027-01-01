@@ -11,8 +11,8 @@ namespace Darkraise.Inference.Vulkan.Plans;
 internal sealed class PlanCompiler
 {
     /// <summary>
-    /// The room for the number of the first product that was given a value that is not finite, at the start of the scratch memory
-    /// and of the results.
+    /// The room for the numbers of the first product that was given a value that is not finite and of the first that gave one, at
+    /// the start of the scratch memory and of the results.
     /// </summary>
     internal const int StatusBytes = VulkanMemory.Alignment;
 

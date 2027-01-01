@@ -120,8 +120,7 @@ internal interface IComputePlan : IDisposable
     /// A count or an index is out of range (<see cref="ComputeGraph.CountRows"/>, <see cref="ComputeGraph.CheckIndexes"/>).
     /// </exception>
     /// <exception cref="NotFiniteNumberException">
-    /// A product was given a value that is not finite, which 8-bit numbers would hide, or on the processor gave one. The backend
-    /// stays usable.
+    /// A product was given a value that is not finite, which 8-bit numbers would hide, or gave one. The backend stays usable.
     /// </exception>
     /// <exception cref="ComputeDeviceException">The device was lost or ran out of memory; the backend cannot be used again.</exception>
     void Run(ReadOnlySpan<AxisCount> rows, CancellationToken cancellationToken);

@@ -129,8 +129,6 @@ internal sealed class EncoderModel : IDisposable
         if (Head.Kind == HeadKind.Text)
             labels = LabelTexts(labels, chosen, cancellationToken);
         Span<float> detection = Head.Kind == HeadKind.Edits ? plan.Read(graph.Results[1]) : [];
-        RequireNumbers(labels);
-        RequireNumbers(detection);
 
         EncoderResult[] results = new EncoderResult[texts.Count];
         int columns = Head.Labels.Count,
@@ -150,16 +148,6 @@ internal sealed class EncoderModel : IDisposable
     }
 
     public void Dispose() => _backend.Dispose();
-
-    // A graphics card only checks what goes into a product, and nothing follows the last one.
-    private static void RequireNumbers(ReadOnlySpan<float> logits)
-    {
-        foreach (float logit in logits)
-        {
-            if (!float.IsFinite(logit))
-                throw new NotFiniteNumberException("The model gave a label a value that is not finite.");
-        }
-    }
 
     private Span<float> LabelTexts(ReadOnlySpan<float> dense, int texts, CancellationToken cancellationToken)
     {

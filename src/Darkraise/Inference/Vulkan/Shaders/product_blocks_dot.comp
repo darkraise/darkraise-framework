@@ -157,4 +157,5 @@ void main() {
                 write_y(first_row + block_row + r, place, vec4(sums[r][o], sums[r][o + 1], sums[r][o + 2], sums[r][o + 3]));
         }
     }
+    report_y();
 }
