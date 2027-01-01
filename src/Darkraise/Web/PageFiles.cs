@@ -139,7 +139,7 @@ internal sealed class PageFiles(
                 Deliver
             );
         else
-            host.RunBackground(() => Deliver(PageFile.Of(file.Location, Load(file.Location))));
+            host.RunBackground(() => Deliver(PageFile.Of(file.Location, Load(file.Location, MaxBytesOf(destination)))));
 
         void Deliver(PageFile read)
         {
@@ -238,13 +238,18 @@ internal sealed class PageFiles(
         }
     }
 
-    private ResourceLoadResult? Load(string location)
+    private int MaxBytesOf(NetworkDestination destination) =>
+        destination == NetworkDestination.Font
+            ? Math.Min(options.Limits.MaxFontBytes, options.Limits.MaxResourceBytes)
+            : options.Limits.MaxResourceBytes;
+
+    private ResourceLoadResult? Load(string location, int maxBytes)
     {
         if (token.IsCancellationRequested)
             return null;
         try
         {
-            return options.ResourceLoader.Load(location, options.Limits.MaxResourceBytes, token);
+            return options.ResourceLoader.Load(location, maxBytes, token);
         }
         catch (OperationCanceledException)
         {
@@ -316,7 +321,7 @@ internal sealed class PageFiles(
                 Credentials = request.Cors?.Credentials ?? NetworkCredentials.Include,
             };
             using NetworkResponse response = await network.SendAsync(asked, ended).ConfigureAwait(false);
-            NetworkContent content = await response.ReadAsync(options.Limits.MaxResourceBytes, null, ended).ConfigureAwait(false);
+            NetworkContent content = await response.ReadAsync(MaxBytesOf(request.Destination), null, ended).ConfigureAwait(false);
             file = PageFile.Of(response, content) with
             {
                 IsOpaque = request.Cors is null && !(page.IsOwn(request.Address) && page.IsOwn(response.Address)),

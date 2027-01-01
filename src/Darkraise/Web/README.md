@@ -3,7 +3,7 @@
 `Darkraise.Web` is the webview renderer's page runtime (`docs/dforge/plans/2026-12-17-webview.md`, D4, D5, D11,
 D12 and D13): it loads a page, a local file or one of a web server, and the files it refers to, styles it with `Darkraise.Css`, lays it out and paints it with
 `Darkraise.Layout`, and reports what it could not show. It references only the BCL, the renderer's modules,
-`Darkraise.Text.Html`, the image modules, `Darkraise.Scripting` and `Darkraise.IO`, and the outline sink of `Darkraise.Text.Fonts`. Classic scripts and modules run, with the DOM of
+`Darkraise.Text.Html`, the image modules, `Darkraise.Scripting` and `Darkraise.IO`, and `Darkraise.Text.Fonts` and `Darkraise.Text.Shaping` for the fonts of a page. Classic scripts and modules run, with the DOM of
 [Scripts](#scripts) and the events of [Events](#events).
 
 ## Pages
@@ -352,6 +352,37 @@ read once a box that shows it is painted, so its image comes after the page has 
 and shows nothing.
 A `background-attachment: fixed` layer is placed in the viewport, except inside a transform.
 
+## Fonts of the page
+
+`PageFonts` holds the faces of one document: those of its `@font-face` rules, those that scripts add to `document.fonts`, and
+the files behind them. `PageFontMeasurer` stands around the host's `ITextMeasurer` and measures text in them; all other text
+goes to the host. Only the framework's own reader sees a file (`PageFontFile`: TrueType, OpenType, WOFF and WOFF2, by what the
+file says it is). `WebPageOptions.LoadsFonts` turns all of it off.
+
+- Which face a text gets is the standard's matching (CSS Fonts 4, `FontMatching`) over the faces of a family by stretch, style
+  and weight, those with a `unicode-range` put together to one. A character that a face lacks goes on through the family
+  list, then to the host's fonts. A face that is not bold or slanted enough is made so, as in Chrome.
+- Letters are kerned across inline elements that nothing stands between, as Chrome does, which shapes their text as one. A
+  space or a non-breaking hyphen that a font lacks is made from the one that it has.
+- A file is asked for when laid out text needs a character of its face, when a box's lines are as high as the face, or when a
+  length in `ex` or `ch` is a part of it, and then once for the whole document. The sources are
+  tried in order; `local()` is a font of the system by its full name, where the host's measurer can tell
+  (`ITextMeasurer.ResolveInstalled`).
+- Requests are made with CORS and no credentials for other origins, and the page's rules for addresses and mixed content
+  hold. Without a network only local files beside the page and `data:` addresses are read, as with images.
+- Text waits by `font-display` as in Chrome: invisible for 3 s (`auto`, `block`) or 100 ms (`fallback`, `optional`), or in the
+  next font at once (`swap`); after 3 s more `fallback`, and `optional` at once, keep what they show. Then only the boxes whose text may use the face
+  are laid out again.
+- `WebLimits.MaxFontBytes` holds one file, which may be three times as large unpacked, and `FontMemoryBudget` all of a page's
+  together (a frame has a sixteenth); a page has at most 4,096 faces and 1,024 files. Reading a file off the page's thread may
+  take 5 s and all of them 20 s. A file past a limit or that cannot be read is reported, and the next source is tried.
+- The glyph outlines that are kept hold four million points for all fonts of a page together. An outline may take 250 ms, and
+  those that take more than 5 ms may take 2 s together; the next slow one ends its font (`PageFonts.OutlineOf`). A style uses
+  the first 256 families of its list and the last 256 of its `font-feature-settings` and `font-variation-settings`.
+- A frame has the faces of its own document. Text in a shadow tree uses the document's, and an `@font-face` in the tree's own
+  sheets is none, both as in Chrome.
+- How a painter draws the text: "Text in a font of the page" in the layout module's README.
+
 ## Interaction
 
 The host dispatches input in CSS pixels from the viewport's top left (it divides its own coordinates by the zoom):
@@ -434,7 +465,7 @@ The control of a hovered or pressed label is hovered or `:active` with it.
   `FormFieldItem.RangeThumb` is where the page takes a range's thumb to be, for the painter to draw it there;
   `SetFieldValue`, `SetFieldSelection`, `SetSelectedIndex` and `DispatchTextInput` edit as the user does, firing
   `input` at each edit and `change` with it, but for a text field only when it loses focus or Enter commits it. The display list paints each
-  field's value, placeholder (of `::placeholder` the colour alone) or chosen option. What the user enters is cut at `maxlength`, and a number
+  field's value, placeholder (in the font, colour, opacity, spacing, alignment and decorations of `::placeholder`) or chosen option. What the user enters is cut at `maxlength`, and a number
   field takes the characters of numbers only and steps on the up and down arrows; a script's value is held to neither. A
   text area has one scroll offset, which the wheel, the caret, `scrollTop` and the field editor move; it keeps its size, and
   `resize` shows no grip. Radio buttons are one group by name and form owner (`RadioGroups`), and one that comes checked, by a script or in the markup, unchecks the others.
@@ -656,8 +687,9 @@ There, and saying no, so that a script goes on as it does where they fail:
 - `crypto.subtle` of a secure page has `digest` (SHA-1, 256, 384 and 512); what needs a key is a `NotSupportedError`.
 - A video and an audio know no format (`canPlayType` gives `""`, `play()` a `NotSupportedError`), `getContext` of a canvas
   gives null and its `toDataURL()` the empty `data:,`, and `files` of a file field is an empty `FileList`.
-- `document.fonts` is ready at once and holds the `FontFace` objects a script adds; no file is read, so `load()` of one is a
-  `NetworkError` (`DomBindings.Fonts.cs`).
+- `document.fonts` holds the faces of the document's `@font-face` rules and the `FontFace` objects a script adds, with `load()`,
+  `check()`, `ready`, `status` and the `loading` events (`DomBindings.Fonts.cs`). A `FontFace` takes sources or a buffer; one
+  of at most 1 MiB is read at once.
 - `navigator.userAgent` is what the requests say (`PageNetworkOptions.UserAgent`), in frames too, and `appVersion` the same without
   `Mozilla/`; `navigator` has no plugins, shows no PDF files and tells four processors for every machine; the document is never full screen
   and supports no editing command but `copy` (`DomBindings.Reflected.cs`, which has the properties that only hold an attribute too).
@@ -842,8 +874,8 @@ errors (`TypeError: …` at the place in the page or script file), and limits re
 `@page`, `@media print` (both count when a book is laid out on pages). `ReportClassification` holds each issue's badge (`Css`, `Html`, `Network`, `File`, `Script`,
 `Limit`, and `LocalNetwork` for what a host can offer the user to allow for the page's `Origin`) and message; the ignored properties are `CssProperties.Ignored`. Items of the document's own elements come
 first in document order, then what the scripts ran into in the order it happened (each name and message cut to 500
-characters, the first 256 different ones kept and the rest counted together), then the style sheets', then layout's. `@font-face` files are not loaded: a network one is
-reported blocked, a local one not supported, and the text falls back to the measurer's fonts.
+characters, the first 256 different ones kept and the rest counted together), then the style sheets', then layout's. A font file that was
+asked for and not shown is there with its reason.
 `scrollbar-width` is not supported: a text area keeps room for a scrollbar of 15 px, where Chrome keeps about 10 for `thin`
 and none for `none`.
 

@@ -14,6 +14,8 @@ internal sealed class LoadContext(FontLimits limits, CancellationToken cancellat
 
     public CancellationToken CancellationToken => cancellationToken;
 
+    public long Unpacked => _unpacked;
+
     public void Charge(long bytes, string structure)
     {
         if (bytes > limits.MaxDecompressedBytes - _unpacked)

@@ -74,6 +74,12 @@ public sealed class CssToken : CssComponentValue
 
     internal static CssToken Hash(string name, bool isId) => new(CssTokenKind.Hash, name, flag: isId);
 
+    internal static CssToken UnicodeRange(int start, int end) =>
+        new(CssTokenKind.UnicodeRange, start == end ? $"U+{start:X}" : $"U+{start:X}-{end:X}") { Range = (start, end) };
+
+    /// <summary>Gets the first and the last character of a unicode range, as they are written.</summary>
+    internal (int Start, int End) Range { get; private init; }
+
     internal static CssToken String(string value) => new(CssTokenKind.String, value);
 
     internal static CssToken Url(string value) => new(CssTokenKind.Url, value);

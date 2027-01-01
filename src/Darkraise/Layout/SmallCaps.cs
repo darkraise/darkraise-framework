@@ -31,7 +31,7 @@ internal static class SmallCaps
         // Chrome rounds the size to whole device pixels.
         float ratio = (float)style.Lengths.DevicePixelRatio;
         float size = MathF.Round(query.Size * ratio * Scale, MidpointRounding.AwayFromZero) / ratio;
-        return new FontQuery(query.Families, size, query.Weight, query.Slant);
+        return new FontQuery(query.Families, size, query.Weight, query.Slant) { Traits = query.Traits };
     }
 
     // The end of the characters from a place on that have one size. A mark has that of its letter.

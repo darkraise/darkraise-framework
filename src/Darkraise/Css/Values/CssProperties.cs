@@ -377,7 +377,10 @@ internal static class CssProperties
         L("font-family", true, "serif", G.FontFamilyList);
         L("font-variant-numeric", true, "normal", G.FontVariantNumeric);
         L("font-variant-ligatures", true, "normal", G.FontVariantLigatures);
+        L("font-variant-alternates", true, "normal", G.FontVariantAlternates);
         L("font-feature-settings", true, "normal", G.FontFeatureSettings);
+        L("font-variation-settings", true, "normal", G.FontVariationSettings);
+        L("font-optical-sizing", true, "auto", G.Keywords("auto none"));
         Shorthand(
             "font",
             [
@@ -390,11 +393,18 @@ internal static class CssProperties
                 "font-family",
                 "font-variant-numeric",
                 "font-variant-ligatures",
+                "font-variant-alternates",
                 "font-feature-settings",
+                "font-variation-settings",
+                "font-optical-sizing",
             ],
             S.Font
         );
-        Shorthand("font-variant", ["font-variant-caps", "font-variant-numeric", "font-variant-ligatures"], S.FontVariant);
+        Shorthand(
+            "font-variant",
+            ["font-variant-caps", "font-variant-numeric", "font-variant-ligatures", "font-variant-alternates"],
+            S.FontVariant
+        );
         L("letter-spacing", true, "normal", G.Spacing);
         L("word-spacing", true, "normal", G.Spacing);
         L("text-align", true, "start", G.TextAlign);

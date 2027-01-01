@@ -22,7 +22,7 @@ bool important = hover.Declarations[0].Important;
 - Property and at-rule names are ASCII-lowercased; custom property names (`--name`) keep their case, and their values
   may hold any tokens, braces included.
 - At-rules are kept whatever their name, with their prelude and block: `@media`, `@supports`, `@font-face`,
-  `@keyframes`, `@layer`, `@container` and `@import` are read by the later stages.
+  `@font-feature-values`, `@keyframes`, `@layer`, `@container` and `@import` are read by the later stages.
 
 ## Limits
 
@@ -59,8 +59,9 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
   the content; `unicode-bidi` only keeps a line from ending right in front of the element, as Chrome's control characters do; a value holding `var()` or `env()` waits for the cascade (`NeedsSubstitution`). The `-webkit-` names Chrome aliases
   (`-webkit-user-select`, `-webkit-background-clip`, `-webkit-margin-start`, …) are the unprefixed properties; every
   other prefixed name is unknown. `font-variant-caps` draws `small-caps` and `all-small-caps`, and
-  petite capitals as those; its other values and `font-stretch` are reported, and text looks the same whatever they, `font-variant-numeric`,
-  `font-variant-ligatures` and `font-feature-settings` say.
+  petite capitals as those; its other values are reported. `font-stretch`, `font-variant-numeric`, `font-variant-ligatures`, `font-variant-alternates`, `font-feature-settings`,
+  `font-variation-settings` and `font-optical-sizing` count for text in a font of the page (`Darkraise.Web`, "Fonts of the
+  page"); text in a font of the system looks the same whatever they say.
 - `all` takes the CSS-wide keywords and sets every property of the subset; custom properties keep their values.
 - Sizes take `min-content`, `max-content`, `fit-content` and `stretch`, and these with `-webkit-` as Chrome does
   (`-webkit-fill-available` is `stretch`), which also takes it for `display: flex`, a few of `cursor` and `unicode-bidi`,
@@ -92,7 +93,11 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
   filter of the page's own, is reported. `mix-blend-mode`, `isolation` and the `mask` properties (their `-webkit-` names
   too) take Chrome's values, but for `mask-mode: luminance` and an SVG `mask` element, which are
   reported; a box with such an element for a mask is shown without it.
-- `@font-face` descriptors are `CssDescriptors.Parse`; `unicode-range` is accepted and covers every character.
+- `@font-face` descriptors are `CssDescriptors.Parse`, and the rules of a document `CssFontFace`. A source that is not
+  understood leaves the list and the others stay. The tokenizer reads a `U+26` as a range only in `unicode-range`, as the
+  standard says, so that `u+a` stays a selector.
+- `@font-feature-values` gives the names of `font-variant-alternates` for a family (`CssFeatureValues`). As in Chrome a block
+  with anything wrong in it, such as a number too many or `!important`, counts for nothing as a whole.
 
 ## Selectors
 
@@ -235,7 +240,8 @@ string size = style.GetPropertyValue("font-size");
   with `bolder` and `lighter`, relative lengths in px, colours resolved (a value with `currentColor` keeps it, so an
   inherited shadow takes the child's colour), border and outline widths rounded down to whole device pixels of
   `CssMedia.DevicePixelRatio` (`1px` is `0.8px` at 1.25), flex and grid items and positioned
-  boxes blockified. `ex` and `ch` are half an em until layout supplies the font's measures. Chrome 150 gives the same
+  boxes blockified. `ex` and `ch` are parts of the element's own font as layout
+  measures it, and half an em before the first layout. Chrome 150 gives the same
   values for the 116 elements of `tests/Darkraise.Core.Tests/Css/Cascade/CssCascadeChromeCases.cs`.
 - The parsed declarations of `style` attributes are kept by their text, up to 4,096 texts and about 16 MiB, then dropped
   and read again as they are needed.

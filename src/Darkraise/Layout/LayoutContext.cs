@@ -1,4 +1,5 @@
 using Darkraise.Css;
+using Darkraise.Css.Cascade;
 using Darkraise.Css.Values;
 using Darkraise.Layout.Text;
 using Darkraise.Text.Html.Core;
@@ -227,7 +228,25 @@ internal sealed class LayoutContext
 
     // The font a style asks for, before a measurer resolves it.
     internal static FontQuery QueryOf(ComputedStyle style) =>
-        new(Families(style.Get(BoxStyles.FontFamily)), (float)style.FontSize, Weight(style), Slant(style));
+        new(
+            Families(style.Get(BoxStyles.FontFamily)),
+            (float)style.FontSize,
+            Weight(style.Get(BoxStyles.FontWeight)),
+            Slant(style.Get(BoxStyles.FontStyle))
+        )
+        {
+            Traits = FontTraits.Of(style),
+        };
+
+    internal static (double Ex, double Ch) UnitsOf(ElementFont font, ITextMeasurer measurer)
+    {
+        var query = new FontQuery(Families(font.Family), (float)font.Size, Weight(font.Weight), Slant(font.Style))
+        {
+            Traits = FontTraits.Of(font.Stretch, font.Style),
+        };
+        FontLineMetrics metrics = measurer.GetMetrics(measurer.ResolveFont(query));
+        return (metrics.XHeight, metrics.ZeroAdvance);
+    }
 
     // The boxes have other styles now, of the same fonts.
     internal void ForgetStyles()
@@ -370,12 +389,16 @@ internal sealed class LayoutContext
         return language;
     }
 
+    // More than any page needs; each size and weight of a style looks each of them up.
+    private const int MostFamilies = 256;
+
     private static IReadOnlyList<string> Families(CssValue value)
     {
         IReadOnlyList<CssValue> items = value is CssValueList list ? list.Items : [value];
         return
         [
             .. items
+                .Take(MostFamilies)
                 .Where(item => item is not CssString quoted || !NotFonts.Contains(quoted.Text))
                 .Select(item =>
                     item switch
@@ -389,12 +412,10 @@ internal sealed class LayoutContext
         ];
     }
 
-    private static float Weight(ComputedStyle style) =>
-        style.Get(BoxStyles.FontWeight) is CssNumericLiteral weight ? (float)weight.Value : 400;
+    private static float Weight(CssValue value) => value is CssNumericLiteral weight ? (float)weight.Value : 400;
 
-    private static FontSlant Slant(ComputedStyle style)
+    private static FontSlant Slant(CssValue value)
     {
-        CssValue value = style.Get(BoxStyles.FontStyle);
         if (value is CssValueList { Items: [CssKeyword first, ..] })
             value = first;
         return value switch
@@ -409,7 +430,7 @@ internal sealed class LayoutContext
 /// <summary>What a form field shows, as the page's field state gives it.</summary>
 /// <param name="Text">The text drawn in the field (a value, a masked password, a placeholder or a chosen option); null for none.</param>
 /// <param name="IsPlaceholder">Whether the text is the placeholder.</param>
-/// <param name="TextColor">The text's colour when it is not the field's own (the placeholder's).</param>
+/// <param name="TextStyle">The text's style when it is not the field's own (the placeholder's).</param>
 /// <param name="IsChecked">Whether a checkbox or radio button is checked.</param>
 /// <param name="Fraction">A range's position from 0 to 1.</param>
 /// <param name="List">A list box's options.</param>
@@ -417,7 +438,7 @@ internal sealed class LayoutContext
 internal readonly record struct FieldPaint(
     string? Text,
     bool IsPlaceholder,
-    Painting.DisplayColor? TextColor,
+    ComputedStyle? TextStyle,
     bool IsChecked,
     float Fraction,
     FieldOptions? List = null,

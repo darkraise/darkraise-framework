@@ -73,6 +73,21 @@ public sealed class WebPageOptions
     /// </summary>
     public bool RunsAnimations { get; init; }
 
+    /// <summary>
+    /// Gets whether the fonts that a page brings along (<c>@font-face</c>, <c>FontFace</c>) are read and its text is set in
+    /// them. Defaults to true; when false such text is in the next font of its list.
+    /// </summary>
+    public bool LoadsFonts { get; init; } = true;
+
+    // Another browser's rounding of the lines of page fonts, for a comparison with it.
+    internal Func<FontLineMetrics, FontLineMetrics>? PageFontLines { get; init; }
+
+    // And of the size their characters' widths are measured at.
+    internal Func<float, float>? PageFontSize { get; init; }
+
+    // What the slow ones of a page's own glyphs may take together until their fonts are shown no longer.
+    internal TimeSpan MostSlowGlyphs { get; init; } = TimeSpan.FromSeconds(2);
+
     /// <summary>Gets the caps. Defaults to <see cref="WebLimits.Default"/>.</summary>
     public WebLimits Limits { get; init; } = WebLimits.Default;
 

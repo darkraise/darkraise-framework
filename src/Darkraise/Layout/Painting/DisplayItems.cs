@@ -314,8 +314,22 @@ public sealed class TextRunItem : DisplayItem
     /// <summary>The text, after white-space processing and <c>text-transform</c>.</summary>
     public string Text { get; }
 
-    /// <summary>The font, as the page's <see cref="ITextMeasurer"/> resolved it.</summary>
+    /// <summary>
+    /// The font, as the host's <see cref="ITextMeasurer"/> resolved it. Of text in a font of the page's own
+    /// (<see cref="PageFont"/>) it is the one that stands in for it.
+    /// </summary>
     public FontHandle Font { get; }
+
+    /// <summary>
+    /// The font of the page's own that the run is set in, which gives the glyphs to paint; null for text in a font of the host.
+    /// </summary>
+    public PageTextFont? PageFont { get; init; }
+
+    /// <summary>
+    /// The runs to paint in the place of this one, where its characters are in several fonts; empty for a run of one. Only the
+    /// run of <see cref="DecorationItem.SkippedInk"/> has some: in a display list each is an item of its own.
+    /// </summary>
+    public IReadOnlyList<TextRunItem> Parts { get; init; } = [];
 
     /// <summary>The run's left edge.</summary>
     public float X { get; }
@@ -347,11 +361,27 @@ public sealed class TextRunItem : DisplayItem
         new(Element, Text, Font, X, Baseline, _advances, color)
         {
             Shadows = shadows ?? Shadows,
+            PageFont = PageFont,
+            Parts = Parts,
             Node = Node,
             Offsets = Offsets,
             LineTop = LineTop,
             LineBottom = LineBottom,
         };
+
+    internal TextRunItem In(FontHandle font, PageTextFont? pageFont, IReadOnlyList<TextRunItem>? parts = null) =>
+        font == Font && pageFont is null && parts is null
+            ? this
+            : new TextRunItem(Element, Text, font, X, Baseline, _advances, Color)
+            {
+                Shadows = Shadows,
+                PageFont = pageFont,
+                Parts = parts ?? [],
+                Node = Node,
+                Offsets = Offsets,
+                LineTop = LineTop,
+                LineBottom = LineBottom,
+            };
 
     // The run from one of its characters, which stands at x, to another.
     internal TextRunItem Part(int from, int to, float x)
@@ -361,6 +391,7 @@ public sealed class TextRunItem : DisplayItem
         return new TextRunItem(Element, Text[from..to], Font, x, Baseline, _advances[from..to], Color)
         {
             Shadows = Shadows,
+            PageFont = PageFont,
             Node = Node,
             Offsets = Offsets?[from..to],
             LineTop = LineTop,

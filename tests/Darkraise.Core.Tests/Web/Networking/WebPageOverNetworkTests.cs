@@ -1,4 +1,6 @@
+using Darkraise.Tests.Web.Fonts;
 using Darkraise.Tests.Web.Images;
+using Darkraise.Tests.Web.Page;
 using Darkraise.Web;
 using Darkraise.Web.Networking;
 
@@ -54,6 +56,62 @@ public sealed class WebPageOverNetworkTests
         page.Load("https://www.shop.example/start");
         Assert.Equal("seen=1; hidden=1; script=1", sites.Asked.Last(ask => ask.Target == "/start").Header("Cookie"));
         Assert.Empty(page.View.Report.Items);
+    }
+
+    // A width tells of a font, so a page gets none that it may not read: of another site without its word, also by way of its own
+    // server, of the local network, or of the computer.
+    [Fact]
+    public async Task Text_is_set_in_the_fonts_a_page_may_read_and_in_no_others()
+    {
+        byte[] font = TestFont.Of("a", 300).Bytes();
+        using var folder = new TempFolder();
+        string file = Path.Combine(folder.Path, "a.ttf");
+        File.WriteAllBytes(file, font);
+        string[] addresses =
+        [
+            "https://fonts.example/open",
+            "https://fonts.example/shut",
+            "https://fonts.example/other",
+            "/moved",
+            "https://router.example/open",
+            new Uri(file).AbsoluteUri,
+        ];
+        string rules = string.Concat(addresses.Select((address, i) => $"@font-face{{font-family:F{i};src:url({address})}}"));
+        string text = string.Concat(addresses.Select((_, i) => $"<b style='font:100px F{i}'>a</b>"));
+        await using var sites = new PageSites();
+        sites.Serve(
+            "www.shop.example",
+            ask =>
+                ask.Target == "/moved" ? PageSites.Reply(302, "", "Location: https://fonts.example/shut")
+                : ask.Target == "/" ? PageSites.Reply(200, $"<style>{rules}</style>{text}<script></script>", Html)
+                : PageSites.Reply(404),
+            tls: true
+        );
+        byte[] Fonts(PageAsk ask) =>
+            ask.Target switch
+            {
+                "/open" => PageSites.Reply(200, font, "Access-Control-Allow-Origin: *", "Set-Cookie: a=1"),
+                "/other" => PageSites.Reply(200, font, "Access-Control-Allow-Origin: https://other.example"),
+                _ => PageSites.Reply(200, font),
+            };
+        sites.Serve("fonts.example", Fonts, tls: true);
+        sites.Serve("router.example", Fonts, tls: true, address: "192.168.0.1");
+        using var page = new OpenedPage(sites);
+
+        page.Load("https://www.shop.example/");
+        page.RunUntil(() => page.Eval("document.fonts.status") == "loaded");
+
+        Assert.Equal(
+            "loaded 30,error 100,error 100,error 100,error 100,error 100",
+            page.Eval(
+                "[...document.fonts].map((f, i) => f.status + ' ' + document.querySelectorAll('b')[i].getBoundingClientRect().width).join()"
+            )
+        );
+        Assert.DoesNotContain(sites.Asked, ask => ask.Host == "router.example");
+        Assert.All(
+            sites.Asked.Where(ask => ask.Host == "fonts.example"),
+            ask => Assert.Equal(("https://www.shop.example", ""), (ask.Header("Origin"), ask.Header("Cookie") ?? ""))
+        );
     }
 
     [Fact]

@@ -41,6 +41,7 @@
     <Compile Include="..\Darkraise.Core.Tests\Browser\MemoryProfile.cs" Link="Browser\MemoryProfile.cs" />
     <!-- Servers on this computer, for the browser over its real network. -->
     <Compile Include="..\Darkraise.Core.Tests\ManualClock.cs" Link="Browser\ManualClock.cs" />
+    <Compile Include="..\Darkraise.Core.Tests\Web\Fonts\TestFont.cs" Link="Web\TestFont.cs" />
     <Compile Include="..\Darkraise.Core.Tests\Net\LoopbackServer.cs" Link="Browser\Servers\LoopbackServer.cs" />
     <Compile Include="..\Darkraise.Core.Tests\Web\Networking\PageSites.cs" Link="Browser\Servers\PageSites.cs" />
     <Compile Include="..\..\samples\Shared\WebViewer\PageIssueView.cs" Link="WebViewer\PageIssueView.cs" />

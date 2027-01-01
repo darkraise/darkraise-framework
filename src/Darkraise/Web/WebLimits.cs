@@ -22,6 +22,8 @@ public sealed class WebLimits
     private TimeSpan _layoutTimeout = TimeSpan.FromSeconds(2);
     private TimeSpan _sheetTimeout = TimeSpan.FromSeconds(3);
     private int _maxResourceBytes = 256 * 1024 * 1024;
+    private int _maxFontBytes = 16 * 1024 * 1024;
+    private long _fontMemoryBudget = 128L * 1024 * 1024;
     private long _maxImagePixels = 64 * 1024 * 1024;
     private long _imageMemoryBudget = 512L * 1024 * 1024;
     private long _maxAnimationBytes = 256L * 1024 * 1024;
@@ -120,6 +122,36 @@ public sealed class WebLimits
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
             _maxResourceBytes = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets the most bytes of one font file that a page names; a larger one is not shown. Unpacked it may be three times as
+    /// large. Defaults to 16 MiB.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">When set below 1.</exception>
+    public int MaxFontBytes
+    {
+        get => _maxFontBytes;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            _maxFontBytes = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets the most bytes that the fonts of a page may hold together; the text of one that does not fit is shown in the next
+    /// font. Defaults to 128 MiB.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">When set below 1.</exception>
+    public long FontMemoryBudget
+    {
+        get => _fontMemoryBudget;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            _fontMemoryBudget = value;
         }
     }
 

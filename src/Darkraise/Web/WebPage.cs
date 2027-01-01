@@ -7,6 +7,7 @@ using Darkraise.Layout.Painting;
 using Darkraise.Text.Html.Core;
 using Darkraise.Text.Html.Parsing;
 using Darkraise.Web.Bindings;
+using Darkraise.Web.Fonts;
 using Darkraise.Web.Networking;
 
 namespace Darkraise.Web;
@@ -300,7 +301,8 @@ public sealed partial class WebPage : IDisposable
         _stoppedUnpainted = false;
         ApplyPendingScroll();
         ContinueRestoring(page);
-        if (page.Images.Advance())
+        page.Fonts.LoadAsked();
+        if (page.Images.Advance() || page.Fonts.Tick())
             _paintDirty = true;
         if (_paintDirty && _layout is { } shown)
             page.Images.WakeLazy(shown, (float)Media.ViewportWidth, (float)Media.ViewportHeight);
@@ -625,8 +627,18 @@ public sealed partial class WebPage : IDisposable
             SourceShown = _options.Network is null ? null : image => ImageCandidates.SidesOf(image, Media),
         };
         SetMotion(load);
+        load.Fonts = new PageFonts(
+            _options,
+            _host,
+            load.Identity,
+            load.Files,
+            _meter,
+            () => load.Styles.KnownRules?.FontFaces ?? [],
+            () => FontsMoved(load)
+        );
         load.Images = new WebImageStore(
             _options,
+            load.Fonts.Measurer,
             _host,
             load.Identity,
             load.Files,
@@ -926,8 +938,8 @@ public sealed partial class WebPage : IDisposable
                     : ReportClassification.SeverityOf(issue.Severity);
             log.Add(severity, kind, message, page.LocationOf(issue.FirstLocation), issue.Count);
         }
-        foreach (CssFontFace face in page.Styles.KnownRules?.FontFaces ?? [])
-            AddFontFace(page, face, log);
+        foreach ((PageIssueKind kind, string message, string? source) in page.Fonts.Issues)
+            log.Add(PageIssueSeverity.NotShown, kind, message, source is null ? page.FileName : page.Shown(source));
         if (_layout is not null)
         {
             foreach (LayoutIssue issue in _layout.Issues)
@@ -958,41 +970,6 @@ public sealed partial class WebPage : IDisposable
                         item.Count
                     );
         return new PageReport(log.Items);
-    }
-
-    // A font face's files are not loaded: a network one is blocked, a local one is not supported yet; either way the
-    // text falls back to the measurer's fonts.
-    private static void AddFontFace(Load page, CssFontFace face, ReportLog log)
-    {
-        foreach ((string name, CssValue value) in face.Descriptors)
-        {
-            if (name != "src")
-                continue;
-            string? location = face.Source is null ? page.FileName : page.Shown(face.Source);
-            foreach (CssUrl url in Urls(value))
-            {
-                WebReference resolved = page.Identity.Resolve(url.Address, face.Source);
-                if (resolved.Kind == WebReferenceKind.Data)
-                    continue;
-                (PageIssueKind kind, string message) = resolved.IsLoadable
-                    ? (
-                        PageIssueKind.Css,
-                        $"Font file {WebReference.Shown(url.Address)} not loaded: font files are not supported yet."
-                    )
-                    : ReportClassification.Unloaded("font", url.Address, resolved, null);
-                log.Add(PageIssueSeverity.NotShown, kind, message, location);
-            }
-        }
-    }
-
-    private static IEnumerable<CssUrl> Urls(CssValue value)
-    {
-        if (value is CssUrl url)
-            yield return url;
-        else if (value is CssValueList list)
-            foreach (CssValue item in list.Items)
-            foreach (CssUrl inner in Urls(item))
-                yield return inner;
     }
 
     private readonly record struct Located(
@@ -1123,6 +1100,8 @@ public sealed partial class WebPage : IDisposable
 
         internal WebImageStore Images { get; set; } = null!;
 
+        internal PageFonts Fonts { get; set; } = null!;
+
         internal bool SheetsRead { get; set; }
 
         internal bool HeadersRead { get; set; }
@@ -1166,7 +1145,7 @@ public sealed partial class WebPage : IDisposable
         // Whether the file a link preloads can be read, or null while that is not known.
         internal bool? IsReadable(HtmlElement link, string href, string? from, string kind)
         {
-            // A font is not shown yet, so it is not asked for either.
+            // A font is asked for when shown text needs it.
             if (kind == "font" && Identity.Resolve(href, from).Kind == WebReferenceKind.Web)
                 return true;
             NetworkDestination destination = kind switch
@@ -1303,6 +1282,7 @@ public sealed partial class WebPage : IDisposable
             GivePart();
             Files?.Close();
             Images?.Close();
+            Fonts?.Close();
             Styles?.Dispose();
         }
 
@@ -1315,6 +1295,7 @@ public sealed partial class WebPage : IDisposable
             GivePart();
             Files.Close();
             Images.Close();
+            Fonts.Close();
             Scripting?.End();
             Styles.Dispose();
         }

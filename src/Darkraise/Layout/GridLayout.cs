@@ -441,6 +441,7 @@ internal static partial class GridLayout
             )
                 return Total(columns);
             AlignTracks(columns, Total(columns), "start");
+            List<LaidOutItem>? before = box.LaidOutPass == context.Pass ? LaidOutItems() : null;
             MeasureAll();
             float? height = box.StyledHeight;
             rows.Gap = GapOf(Rows, height);
@@ -450,7 +451,37 @@ internal static partial class GridLayout
                 ColumnContributions();
                 SizeTracks(columns, Columns, null, mode);
             }
+            if (before is not null)
+                LayOutAgain(before);
             return Total(columns);
+        }
+
+        private readonly record struct LaidOutItem(
+            LayoutBox Box,
+            ItemLayout.Sizes Sizes,
+            LayoutResult Result,
+            float? HeightBasis,
+            float? StyledHeight
+        );
+
+        private List<LaidOutItem> LaidOutItems()
+        {
+            var items = new List<LaidOutItem>(_items.Count);
+            foreach (Item item in _items)
+                if (item.Box is var child && child.Item?.LaidOutSizes(context) is { } sizes)
+                    items.Add(new(child, sizes, LayoutResult.Of(child), child.HeightBasis, child.StyledHeight));
+            return items;
+        }
+
+        // Measuring the items leaves them other than this pass had laid them out, which the boxes around may have remembered.
+        private void LayOutAgain(List<LaidOutItem> items)
+        {
+            foreach (LaidOutItem item in items)
+            {
+                StyledHeights.Give(item.Box, item.HeightBasis, item.StyledHeight, context);
+                ItemLayout.Run(item.Box, item.Sizes, context, measure: false, canSkip: false);
+                item.Result.Restore(item.Box);
+            }
         }
 
         // Grids inside one another all hold their tracks and line names while the innermost is laid out.
@@ -1082,7 +1113,13 @@ internal static partial class GridLayout
                 if (style.Get(min) is CssNumeric)
                     return item.OwnMinimum[index] + item.Edges[index];
             }
-            if (!ContentBased(axis, item, index))
+            // Chrome holds no row open for an svg that is a share of it, as it does for an image.
+            if (
+                !ContentBased(axis, item, index)
+                || index == Rows
+                    && child.Replaced == ReplacedKind.Svg
+                    && (child.Style.HasPercent(BoxStyles.Height) || child.Style.HasPercent(BoxStyles.MaxHeight))
+            )
                 return item.Edges[index];
             float most = 0;
             for (int t = item.Start[index]!.Value; t < item.End(index); t++)

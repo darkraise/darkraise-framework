@@ -17,6 +17,7 @@ internal sealed class SvgTextOutlines(ITextMeasurer measurer)
     private readonly Dictionary<(FontHandle Font, string Text, TextSpacing Spacing), float[]> _advances = [];
     private readonly Dictionary<Run, string?> _paths = [];
     private int _held;
+    private int _version;
 
     // What an entry takes beside its characters: a page can move single spaces to new places without end.
     private const int CharactersPerEntry = 64;
@@ -30,6 +31,7 @@ internal sealed class SvgTextOutlines(ITextMeasurer measurer)
 
     internal float[] Advances(FontHandle font, string text, TextSpacing spacing)
     {
+        Renew();
         if (_advances.TryGetValue((font, text, spacing), out float[]? known))
             return known;
         float[] carets = new float[text.Length + 1];
@@ -51,6 +53,7 @@ internal sealed class SvgTextOutlines(ITextMeasurer measurer)
     /// </summary>
     internal string? PathOf(Run run, int most)
     {
+        Renew();
         if (_paths.TryGetValue(run, out string? known))
             return known;
         var path = new PathWriter(run, most);
@@ -67,12 +70,24 @@ internal sealed class SvgTextOutlines(ITextMeasurer measurer)
     {
         characters += CharactersPerEntry;
         if (_held + characters > MostHeld)
-        {
-            _advances.Clear();
-            _paths.Clear();
-            _held = 0;
-        }
+            Clear();
         _held += characters;
+    }
+
+    // A font of the page that came or went is behind the handle it had.
+    private void Renew()
+    {
+        if (Measurer is not IPageTextMeasurer fonts || fonts.Version == _version)
+            return;
+        _version = fonts.Version;
+        Clear();
+    }
+
+    private void Clear()
+    {
+        _advances.Clear();
+        _paths.Clear();
+        _held = 0;
     }
 
     private sealed class PathWriter(Run run, int most) : IGlyphOutlineSink

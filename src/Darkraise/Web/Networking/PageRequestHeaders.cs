@@ -233,6 +233,7 @@ internal sealed class PageRequestHeaders
             NetworkDestination.Script => "script",
             NetworkDestination.Image => "image",
             NetworkDestination.Json => "json",
+            NetworkDestination.Font => "font",
             _ => "empty",
         };
 

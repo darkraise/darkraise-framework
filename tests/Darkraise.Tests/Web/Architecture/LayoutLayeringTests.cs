@@ -20,6 +20,8 @@ public sealed class LayoutLayeringTests
         "<",
     ];
 
+    private static readonly HashSet<string?> AllowedTypes = ["Darkraise.Text.Shaping.UnicodeFunctions"];
+
     [Fact]
     public void Layout_references_only_the_bcl_css_html_and_fonts()
     {
@@ -31,6 +33,8 @@ public sealed class LayoutLayeringTests
         foreach (Type referenced in IlTypeReferences.WithSignatures(type))
         {
             if (referenced.Assembly != typeof(DisplayList).Assembly)
+                continue;
+            if (AllowedTypes.Contains(referenced.FullName))
                 continue;
             if (!Allowed.Any(ns => In(referenced.Namespace ?? "<", ns)))
                 convictions.Add($"{type.FullName} -> {referenced.FullName}");

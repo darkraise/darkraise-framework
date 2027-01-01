@@ -17,6 +17,9 @@ internal readonly record struct CssLengthContext(
     // Counts the terms of the long values resolved against this; null counts nothing.
     internal ISelectorMeter? Meter { get; init; }
 
+    // The element's font, which ex and ch are parts of; null while none is known, for the heights given above.
+    internal ElementFont? Font { get; init; }
+
     // The device pixels a CSS pixel is wide, which lines are painted in whole ones of.
     internal double DevicePixelRatio { get; init; } = 1;
 
@@ -143,8 +146,8 @@ internal sealed class CssNumericLiteral(double value, CssUnit unit)
             CssUnit.Percent => Value * percentBasis / 100,
             CssUnit.Em => Value * context.FontSize,
             CssUnit.Rem => Value * context.RootFontSize,
-            CssUnit.Ex => Value * context.ExHeight,
-            CssUnit.Ch => Value * context.ChWidth,
+            CssUnit.Ex => Value * (context.Font?.ExHeight ?? context.ExHeight),
+            CssUnit.Ch => Value * (context.Font?.ChWidth ?? context.ChWidth),
             CssUnit.Lh => Value * context.LineHeight,
             CssUnit.Rlh => Value * context.RootLineHeight,
             CssUnit.Vw => Value * context.ViewportWidth / 100,

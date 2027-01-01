@@ -56,7 +56,8 @@ internal sealed class CssBudget(long most, ISelectorMeter? meter)
                 or CssTokenKind.Url
                 or CssTokenKind.Number
                 or CssTokenKind.Percentage
-                or CssTokenKind.Dimension => TokenBytes + TextBytes(token),
+                or CssTokenKind.Dimension
+                or CssTokenKind.UnicodeRange => TokenBytes + TextBytes(token),
                 _ => TokenBytes,
             }
         );

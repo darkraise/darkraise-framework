@@ -105,13 +105,15 @@ internal sealed class DocumentLayout
         Func<HtmlElement, bool>? isBroken = null
     )
     {
-        // ex and ch follow the measurer's default font, as CSS Values 4 §6.1.1 allows for the element's own one.
+        // What no element's font is known for, such as the root's own font size, follows the measurer's default one.
         FontLineMetrics metrics = measurer.GetMetrics(measurer.ResolveFont(new FontQuery(["sans-serif"], 16)));
         float normalLine =
             FontInfo.Rounded(metrics.Ascent, 1) + FontInfo.Rounded(metrics.Descent, 1) + FontInfo.Rounded(metrics.LineGap, 1);
         (double Ex, double Ch, double NormalLine) ratios = (metrics.XHeight / 16, metrics.ZeroAdvance / 16, normalLine / 16);
         if (styles.FontRatios != ratios)
             styles.FontRatios = ratios;
+        if (!styles.MeasuresFontsWith(measurer))
+            styles.MeasureFonts(measurer, font => LayoutContext.UnitsOf(font, measurer));
         budget ??= new LayoutBudget(styles.Meter);
         for (int pass = 1; ; pass++)
         {
@@ -193,7 +195,51 @@ internal sealed class DocumentLayout
                 styles.Touch(image);
         }
         styles.Update();
+        if (Context.Measurer is IPageTextMeasurer fonts)
+            TouchFonts(fonts, styles);
+        if (Context.Measurer is IPageTextMeasurer { HasMoved: true } moved)
+            Settle(moved, styles);
         return styles.TakeTouched() is { } touched ? new LayoutReuse(Root, touched) : null;
+    }
+
+    // Lengths may be parts of the fonts that came.
+    private static void Settle(IPageTextMeasurer fonts, StyleEngine styles)
+    {
+        if (!fonts.HasMoved)
+            return;
+        fonts.Settle();
+        styles.FontsMoved();
+        styles.Update();
+    }
+
+    // What is set in a font that came, or went, since is measured again.
+    private void TouchFonts(IPageTextMeasurer fonts, StyleEngine styles)
+    {
+        if (!fonts.HasMoved)
+            return;
+        var known = new Dictionary<(CssValue, CssValue, CssValue, CssValue), bool>();
+        var boxes = new Stack<(LayoutBox Box, HtmlElement? Element)>();
+        foreach (LayoutBox box in TopLayer)
+            boxes.Push((box, null));
+        boxes.Push((Root!, null));
+        while (boxes.TryPop(out (LayoutBox Box, HtmlElement? Element) at))
+        {
+            styles.Meter?.Step(1);
+            HtmlElement? element = at.Box.Element ?? at.Element;
+            ComputedStyle style = at.Box.Style;
+            var key = (
+                style.Get(BoxStyles.FontFamily),
+                style.Get(BoxStyles.FontWeight),
+                style.Get(BoxStyles.FontStyle),
+                style.Get(BoxStyles.FontStretch)
+            );
+            if (!known.TryGetValue(key, out bool isMoved))
+                known[key] = isMoved = fonts.IsMoved(LayoutContext.QueryOf(style));
+            if (isMoved)
+                styles.Touch(element);
+            foreach (LayoutBox child in at.Box.Children)
+                boxes.Push((child, element));
+        }
     }
 
     private static DocumentLayout RunOnce(
@@ -215,7 +261,14 @@ internal sealed class DocumentLayout
         Func<HtmlElement, bool>? isBroken
     )
     {
-        if (last?.TakeBoxes(document, styles, viewportWidth, viewportHeight, topLayer, scripting) is { } reuse)
+        LayoutReuse? boxes = last?.TakeBoxes(document, styles, viewportWidth, viewportHeight, topLayer, scripting);
+        if (measurer is IPageTextMeasurer pageFonts)
+        {
+            // Its rules may name fonts.
+            styles.Update();
+            Settle(pageFonts, styles);
+        }
+        if (last is not null && boxes is { } reuse)
         {
             last.IsTaken = true;
             LayoutContext after = LayoutContext.After(last.Context!, budget);
@@ -563,10 +616,11 @@ internal sealed class DocumentLayout
     private readonly Dictionary<LayoutBox, FieldLines> _areaLines = new(ReferenceEqualityComparer.Instance);
 
     // The lines of the text a text area shows, found once for a text.
-    internal FieldLines LinesOf(LayoutBox area, string text)
+    internal FieldLines LinesOf(LayoutBox area, string text, ComputedStyle? style = null)
     {
-        if (!_areaLines.TryGetValue(area, out FieldLines? lines) || !lines.IsOf(text))
-            _areaLines[area] = lines = new FieldLines(Context!, area, text);
+        style ??= area.Style;
+        if (!_areaLines.TryGetValue(area, out FieldLines? lines) || !lines.IsOf(text, style))
+            _areaLines[area] = lines = new FieldLines(Context!, area, style, text);
         return lines;
     }
 
@@ -576,7 +630,7 @@ internal sealed class DocumentLayout
 
     // Whether the lines of a text area's text are known, all of them.
     internal bool IsMeasured(LayoutBox area) =>
-        _areaLines.TryGetValue(area, out FieldLines? lines) && lines.IsComplete && lines.IsOf(AreaText(area));
+        _areaLines.TryGetValue(area, out FieldLines? lines) && lines.IsComplete && lines.IsOf(AreaText(area), area.Style);
 
     // Where the line that holds a place in a text area's text stands in what it scrolls over, the padding at either end with
     // the first and the last line.
@@ -960,7 +1014,7 @@ internal sealed class DocumentLayout
 
     // As in Chrome, an inline box that shows nothing of its own, and whose text is on the line of the boxes in it, is as high as
     // they are.
-    private static bool HasOwnBox(LayoutBox box)
+    private bool HasOwnBox(LayoutBox box)
     {
         ComputedStyle style = box.Style;
         return box.IsAnonymous
@@ -991,16 +1045,29 @@ internal sealed class DocumentLayout
         return false;
     }
 
-    private static bool HoldsApart(LayoutBox box)
+    private bool HoldsApart(LayoutBox box)
     {
         foreach (LayoutBox child in box.Children)
             if (
                 child.Kind == BoxKind.Atomic
                 || child.Kind == BoxKind.Inline
-                    && (child.Style.FontSize != box.Style.FontSize || child.Style.Keyword(BoxStyles.VerticalAlign) != "baseline")
+                    && (!IsSetAlike(child.Style, box.Style) || child.Style.Keyword(BoxStyles.VerticalAlign) != "baseline")
             )
                 return true;
         return false;
+    }
+
+    private bool IsSetAlike(ComputedStyle one, ComputedStyle other)
+    {
+        if (ReferenceEquals(one, other))
+            return true;
+        if (one.FontSize != other.FontSize || Context is not { } context)
+            return false;
+        (FontInfo first, FontInfo second) = (context.FontOf(one), context.FontOf(other));
+        return first.Ascent == second.Ascent
+            && first.Descent == second.Descent
+            && first.Metrics.LineGap == second.Metrics.LineGap
+            && first.LineHeight == second.LineHeight;
     }
 
     // A sticky box's offset (CSS Position 3 §3.4, in Chrome's order: right, left, bottom, top): each inset keeps the

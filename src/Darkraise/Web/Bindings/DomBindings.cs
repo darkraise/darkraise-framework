@@ -5,6 +5,7 @@ using Darkraise.Layout;
 using Darkraise.Scripting;
 using Darkraise.Scripting.Runtime;
 using Darkraise.Text.Html.Core;
+using Darkraise.Web.Fonts;
 using Darkraise.Web.Networking;
 
 namespace Darkraise.Web.Bindings;
@@ -274,6 +275,7 @@ internal sealed partial class DomBindings
         TraceAnimations(tracer);
         TraceDatabases(tracer);
         TraceTrusted(tracer);
+        TraceFonts(tracer);
         foreach (HtmlElement slot in _changedSlots ?? [])
             TraceTree(tracer, slot);
         if (Page.Requests is { } requests)
@@ -1008,6 +1010,8 @@ internal interface IScriptPage
     bool IsShown { get; }
 
     StyleEngine Styles { get; }
+
+    PageFonts Fonts { get; }
 
     // An element's computed style, or that of one of its pseudo-elements; null when the page shows another document or
     // stopped before it styled the element.

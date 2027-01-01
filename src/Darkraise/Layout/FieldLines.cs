@@ -7,7 +7,7 @@ namespace Darkraise.Layout;
 // none does, without the spaces they wrap at. They are places in the text, whose characters are measured as the area's
 // text-transform shows them, with its spacing. They are found as far as they are asked for, each paragraph measured once.
 // The text is not kept alive: it is a script's, whose memory is measured where the field holds it.
-internal sealed class FieldLines(LayoutContext context, LayoutBox area, string text)
+internal sealed class FieldLines(LayoutContext context, LayoutBox area, ComputedStyle style, string text)
 {
     // How far around a line text-transform looks for its characters' case.
     private const int CaseContext = 64;
@@ -22,9 +22,10 @@ internal sealed class FieldLines(LayoutContext context, LayoutBox area, string t
     // Where the next paragraph starts, or -1 past the last.
     private int _next;
 
-    internal float LineHeight => context.FontOf(area.Style).LineHeight;
+    internal float LineHeight => context.FontOf(style).LineHeight;
 
-    internal bool IsOf(string other) => _text.TryGetTarget(out string? text) && ReferenceEquals(text, other);
+    internal bool IsOf(string other, ComputedStyle its) =>
+        ReferenceEquals(style, its) && _text.TryGetTarget(out string? text) && ReferenceEquals(text, other);
 
     internal bool IsComplete => _next < 0;
 
@@ -69,7 +70,7 @@ internal sealed class FieldLines(LayoutContext context, LayoutBox area, string t
     {
         int from = Math.Max(0, start - CaseContext);
         int to = Math.Min(text.Length, start + length + CaseContext);
-        string shown = context.Transform(text[from..to], area.Style, area.Element, '\0', out int[]? origins);
+        string shown = context.Transform(text[from..to], style, area.Element, '\0', out int[]? origins);
         if (origins is null)
             return (shown.Substring(start - from, length), null);
         int first = 0;
@@ -111,7 +112,6 @@ internal sealed class FieldLines(LayoutContext context, LayoutBox area, string t
             _lines.Add((offset, 0));
             return;
         }
-        ComputedStyle style = area.Style;
         FontInfo font = context.FontOf(style);
         string shown = context.Transform(paragraph, style, area.Element, '\0', out int[]? origins);
         float[] advances = context.SpacedAdvances(font, shown, TextSpacing.Of(style), out float[] carets);

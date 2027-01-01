@@ -30,12 +30,15 @@ public readonly record struct FontQuery
     /// <summary>The slant.</summary>
     public FontSlant Slant { get; }
 
-    /// <summary>Whether two queries ask for the same font: the same families in order, size, weight and slant.</summary>
+    /// <summary>What else the style says of the font, which the fonts of a page follow; null for nothing.</summary>
+    internal FontTraits? Traits { get; init; }
+
+    /// <summary>Whether two queries ask for the same font: the same families in order, size, weight, slant and settings.</summary>
     /// <param name="other">The other query.</param>
     /// <returns>True when they are equal.</returns>
     public bool Equals(FontQuery other)
     {
-        if (Size != other.Size || Weight != other.Weight || Slant != other.Slant)
+        if (Size != other.Size || Weight != other.Weight || Slant != other.Slant || Traits != other.Traits)
             return false;
         IReadOnlyList<string> a = Families ?? [];
         IReadOnlyList<string> b = other.Families ?? [];
@@ -55,6 +58,7 @@ public readonly record struct FontQuery
         hash.Add(Size);
         hash.Add(Weight);
         hash.Add(Slant);
+        hash.Add(Traits);
         foreach (string family in Families ?? [])
             hash.Add(family, StringComparer.Ordinal);
         return hash.ToHashCode();

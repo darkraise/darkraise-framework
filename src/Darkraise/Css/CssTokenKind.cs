@@ -83,4 +83,10 @@ public enum CssTokenKind
 
     /// <summary><c>}</c> that closes no block.</summary>
     CloseBrace,
+
+    /// <summary>
+    /// A range of characters, such as <c>U+0-7F</c>, in the value of <c>unicode-range</c>; <see cref="CssToken.Value"/> is its
+    /// text.
+    /// </summary>
+    UnicodeRange,
 }

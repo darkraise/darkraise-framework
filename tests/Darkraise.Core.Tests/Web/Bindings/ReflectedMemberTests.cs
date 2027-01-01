@@ -218,7 +218,7 @@ public sealed class ReflectedMemberTests
             """
         );
         page.Settle();
-        Assert.Equal(["true loaded 0 true 0", "true 0"], page.Log);
+        Assert.Equal(["true 0", "true loaded 0 true 0"], page.Log);
     }
 
     [Fact]

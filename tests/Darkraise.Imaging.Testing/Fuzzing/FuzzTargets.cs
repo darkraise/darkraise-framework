@@ -67,6 +67,7 @@ public static class FuzzTargets
         HtmlParseTarget.Target,
         CssParseTarget.Target,
         WebLayoutTarget.Target,
+        PageFontTarget.Target,
         GraphicsCanvasTarget.Target,
         GraphicsGlyphsTarget.Target,
         SvgDrawTarget.Target,

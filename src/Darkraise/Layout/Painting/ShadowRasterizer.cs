@@ -81,7 +81,7 @@ public sealed class ShadowRaster
         return (start + axis.Start / scale, end + axis.End / scale);
     }
 
-    private static bool Write(byte[] pixels, int at, DisplayColor color, float coverage)
+    internal static bool Write(byte[] pixels, int at, DisplayColor color, float coverage)
     {
         float a = color.A * Math.Clamp(coverage, 0, 1);
         byte alpha = ToByte(a);
@@ -240,7 +240,7 @@ public static class ShadowRasterizer
         row[last] += weight * (float)(end - last);
     }
 
-    private static float[] Blur(float[] pixels, int width, int height, double sigma)
+    internal static float[] Blur(float[] pixels, int width, int height, double sigma)
     {
         if (!(sigma > 0))
             return pixels;

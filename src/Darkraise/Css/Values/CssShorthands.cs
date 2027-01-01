@@ -487,21 +487,24 @@ internal static class CssShorthands
         }
         if (G.FontFamilyList(reader) is not { } family)
             return null;
-        return [style, caps, weight, stretch, size, lineHeight, family, null, null, null];
+        return [style, caps, weight, stretch, size, lineHeight, family, null, null, null, null, null, null];
     };
 
     // font-variant: normal | none | caps || numeric || ligatures keywords.
     internal static readonly Func<CssValueReader, CssValue?[]?> FontVariant = reader =>
     {
         if (reader.TryKeyword("normal"))
-            return [null, null, null];
+            return [null, null, null, null];
         if (reader.TryKeyword("none"))
-            return [null, null, CssKeyword.None];
+            return [null, null, CssKeyword.None, null];
         CssValue? caps = null;
         var numeric = new List<CssValue>();
         var ligatures = new List<CssValue>();
-        while (reader.PeekKeyword() is not null)
+        CssValue? alternates = null;
+        while (!reader.AtEnd)
         {
+            if (alternates is null && (alternates = G.FontVariantAlternates(reader)) is not null)
+                continue;
             if (caps is null && G.FontVariantCaps(reader) is CssKeyword { Name: not "normal" } c)
             {
                 caps = c;
@@ -519,9 +522,9 @@ internal static class CssShorthands
             }
             break;
         }
-        if (caps is null && numeric.Count == 0 && ligatures.Count == 0)
+        if (caps is null && numeric.Count == 0 && ligatures.Count == 0 && alternates is null)
             return null;
-        return [caps, Group(numeric), Group(ligatures)];
+        return [caps, Group(numeric), Group(ligatures), alternates];
     };
 
     private static CssValue? Group(List<CssValue> keywords) =>

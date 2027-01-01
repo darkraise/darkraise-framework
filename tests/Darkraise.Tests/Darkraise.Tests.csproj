@@ -72,6 +72,7 @@
     <Compile Include="../Darkraise.Core.Tests/Models/Rigging/WalkingDoll.cs" Link="Dlender/WalkingDoll.cs" />
     <Compile Include="../Darkraise.Core.Tests/Games/SpaceRanger/Quests/QuestFixtures.cs" Link="Games/SpaceRanger/Quests/QuestFixtures.cs" />
     <Compile Include="../Darkraise.Core.Tests/Remote/LimitedProgram.cs" Link="Remote/LimitedProgram.cs" />
+    <Compile Include="../Darkraise.Core.Tests/Web/Fonts/TestFont.cs" Link="Web/Fonts/TestFont.cs" />
   </ItemGroup>
 
   <ItemGroup>

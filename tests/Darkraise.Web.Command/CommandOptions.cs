@@ -18,7 +18,7 @@ internal sealed record CommandOptions
 {
     internal const string Usage =
         "usage: darkraise-webpage [--size WxH] [--scheme light|dark] [--wait MS] [--fonts DIR] [--max-chars N]\n"
-        + "                         [--replay DIR] [--picture-height N] [--also OUTPUT=FILE]...\n"
+        + "                         [--no-page-fonts|--linux-lines] [--replay DIR] [--picture-height N] [--also OUTPUT=FILE]...\n"
         + "                         boxes|text|markdown|report|picture|--eval SCRIPT  PAGE.html|ADDRESS|--batch";
 
     private const int MaxSide = 32_767;
@@ -37,6 +37,12 @@ internal sealed record CommandOptions
     internal bool IsBatch { get; private set; }
 
     internal string? Fonts { get; private set; }
+
+    // Whether a page's own fonts are read.
+    internal bool LoadsFonts { get; private set; } = true;
+
+    // Whether lines in a page's own font are as high as in Chrome on Linux.
+    internal bool HasLinuxLines { get; private set; }
 
     // The folder of a recording, from which alone web addresses are answered.
     internal string? Replay { get; private set; }
@@ -84,6 +90,10 @@ internal sealed record CommandOptions
             }
             else if (name == "--batch")
                 options.IsBatch = true;
+            else if (name == "--no-page-fonts")
+                options.LoadsFonts = false;
+            else if (name == "--linux-lines")
+                options.HasLinuxLines = true;
             else if (name.StartsWith('-'))
                 options.Problem = $"unknown option {name}";
             else if (options.Kind is null && KindOf(name) is { } kind)

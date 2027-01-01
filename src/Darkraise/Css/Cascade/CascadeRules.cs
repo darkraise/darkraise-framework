@@ -154,11 +154,53 @@ internal sealed class CssKeyframes(
 }
 
 /// <summary>An <c>@font-face</c> rule's descriptors and the file its <c>url()</c>s are relative to.</summary>
-internal sealed class CssFontFace(IReadOnlyList<(string Name, CssValue Value)> descriptors, string? source)
+internal sealed class CssFontFace(
+    IReadOnlyList<(string Name, CssValue Value)> descriptors,
+    string? source,
+    IReadOnlyList<CssDeclaration>? declarations = null
+)
 {
+    // The rule's own, by which the face is known again when the rules are built anew.
+    private readonly CssDeclaration[] _declarations = [.. declarations ?? []];
+
+    internal object? Key => _declarations.Length > 0 ? _declarations[0] : null;
+
+    // Whether both were read from the same rule, which nothing changed in between.
+    internal bool IsSame(CssFontFace other) =>
+        Source == other.Source
+        && _declarations.Length > 0
+        && _declarations.AsSpan().SequenceEqual(other._declarations, ReferenceEqualityComparer.Instance)
+        && (FeatureValues is null ? other.FeatureValues is null : other.FeatureValues?.IsSame(FeatureValues) == true);
+
     internal IReadOnlyList<(string Name, CssValue Value)> Descriptors { get; } = descriptors;
 
     internal string? Source { get; } = source;
+
+    /// <summary>The names of its family's alternate glyphs; null where no rule gives any.</summary>
+    internal CssFeatureValues? FeatureValues { get; private init; }
+
+    internal string? Family
+    {
+        get
+        {
+            string? family = null;
+            foreach ((string name, CssValue value) in Descriptors)
+                if (name == "font-family")
+                    family = NameOf(value);
+            return family;
+        }
+    }
+
+    internal CssFontFace With(CssFeatureValues values) => new(Descriptors, Source, _declarations) { FeatureValues = values };
+
+    internal static string? NameOf(CssValue value) =>
+        value switch
+        {
+            CssString quoted => quoted.Text,
+            CssCustomIdent ident => ident.Name,
+            CssKeyword keyword => keyword.Name,
+            _ => null,
+        };
 }
 
 /// <summary>
@@ -468,6 +510,7 @@ internal sealed class CascadeRuleSet
     private readonly CascadeLayer _layers = new();
     private readonly List<(CascadeLayer Layer, CssKeyframes Keyframes)> _declaredKeyframes = [];
     private readonly List<(CascadeLayer Layer, CssFontFace Face)> _declaredFaces = [];
+    private readonly List<(CascadeLayer Layer, string Family, CssAtRule Rule)> _featureValues = [];
     private readonly Dictionary<string, RegisteredProperty> _registered = new(StringComparer.Ordinal);
     private readonly PageRules _pages = new();
     private readonly List<CascadeRule> _all = [];
@@ -770,7 +813,24 @@ internal sealed class CascadeRuleSet
                 ranks[keyframes.Name] = layer.Rank;
                 _keyframes[keyframes.Name] = keyframes;
             }
-        FontFaces = [.. _declaredFaces.OrderBy(face => face.Layer.Rank).Select(face => face.Face)];
+        var named = new Dictionary<string, CssFeatureValues>(StringComparer.OrdinalIgnoreCase);
+        foreach ((_, string family, CssAtRule rule) in _featureValues.OrderBy(values => values.Layer.Rank))
+        {
+            if (!named.TryGetValue(family, out CssFeatureValues? values))
+                named[family] = values = new CssFeatureValues();
+            values.Add(rule);
+        }
+        FontFaces =
+        [
+            .. _declaredFaces
+                .OrderBy(face => face.Layer.Rank)
+                .Select(face => face.Face)
+                .Select(face =>
+                    named.Count > 0 && face.Family is { } family && named.TryGetValue(family, out CssFeatureValues? values)
+                        ? face.With(values)
+                        : face
+                ),
+        ];
     }
 
     // The rules whose rightmost compound may match the element or its pseudo-element, in no particular order; with content,
@@ -1085,6 +1145,10 @@ internal sealed class CascadeRuleSet
                 case "font-face":
                     FontFace(rule);
                     break;
+                case "font-feature-values":
+                    if (rule.HasBlock)
+                        FeatureValues(rule);
+                    break;
                 case "property":
                     if (!Take(CssMemory.Object + RuleBytes) || !rule.HasBlock)
                         break;
@@ -1325,6 +1389,22 @@ internal sealed class CascadeRuleSet
             return offsets;
         }
 
+        private void FeatureValues(CssAtRule rule)
+        {
+            string?[] families = [.. ConditionReader.SplitCommas(rule.Prelude).Select(FamilyOf)];
+            if (Array.IndexOf(families, null) < 0 && Take(CssMemory.Object * (1 + families.Length)))
+                foreach (string? family in families)
+                    set._featureValues.Add((_layer, family!, rule));
+        }
+
+        private static string? FamilyOf(List<CssComponentValue> part)
+        {
+            var reader = new CssValueReader(part);
+            return CssPropertyGrammars.FontFamily(reader, allowGeneric: false) is { } family && reader.AtEnd
+                ? CssFontFace.NameOf(family)
+                : null;
+        }
+
         private void FontFace(CssAtRule rule)
         {
             var descriptors = new List<(string, CssValue)>();
@@ -1332,7 +1412,7 @@ internal sealed class CascadeRuleSet
                 if (CssDescriptors.Parse(declaration.Name, declaration.Value) is { } value)
                     descriptors.Add((declaration.Name, value));
             if (Take(CssMemory.Object + FrameBytes * descriptors.Count))
-                set._declaredFaces.Add((_layer, new CssFontFace(descriptors, input.Source)));
+                set._declaredFaces.Add((_layer, new CssFontFace(descriptors, input.Source, rule.Declarations)));
         }
 
         private DeclarationBlock Block(IReadOnlyList<CssDeclaration> declarations, bool keyframe)
@@ -1432,7 +1512,7 @@ internal static class DeclarationReader
         return new DeclarationBlock(items);
     }
 
-    // Widths, the kinds of capitals but small ones and a perspective, which stay in the computed style though nothing is drawn
+    // The kinds of capitals but small ones and a perspective, which stay in the computed style though nothing is drawn
     // with them.
     private static void ReportUndrawn(
         IReadOnlyList<CssPropertyValue> values,
@@ -1444,7 +1524,7 @@ internal static class DeclarationReader
         {
             (CssProperty property, CssValue value) = values[i];
             if (
-                property.Name is "font-variant-caps" or "font-stretch"
+                property.Name is "font-variant-caps"
                     && value
                         is not (
                             CssKeyword
@@ -1452,7 +1532,6 @@ internal static class DeclarationReader
                                 Name: "normal" or "small-caps" or "all-small-caps" or "petite-caps" or "all-petite-caps"
                             }
                             or CssKeyword { IsCssWide: true }
-                            or CssNumericLiteral { Value: 100, Unit: CssUnit.Percent }
                         )
                 || property.Name == "perspective" && value is not CssKeyword
             )

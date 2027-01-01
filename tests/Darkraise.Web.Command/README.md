@@ -6,7 +6,7 @@ addresses and the answers of a recording are read.
 
 ```
 darkraise-webpage [--size WxH] [--scheme light|dark] [--wait MS] [--fonts DIR] [--max-chars N]
-                  [--replay DIR] [--picture-height N] [--also OUTPUT=FILE]...
+                  [--no-page-fonts|--linux-lines] [--replay DIR] [--picture-height N] [--also OUTPUT=FILE]...
                   boxes|text|markdown|report|picture|--eval SCRIPT  PAGE.html|ADDRESS|--batch
 ```
 
@@ -30,6 +30,9 @@ text that only a style makes bold is plain.
 - `--fonts DIR` measures text with the font files in a folder and those below it instead of the system's. Each run of text is
   measured with one font by its characters' widths: no shaping, kerning or fallback for characters it lacks, so that line
   breaks can differ from a browser's.
+  The fonts a page brings along are shaped and still used for what it sets in them; `--no-page-fonts` leaves them out.
+  `--linux-lines` puts their baselines where Chrome on Linux has them, a pixel higher where a descent rounds down, and measures
+  them at a size cut to 1/64 px as it does, for a comparison with it.
 - `--max-chars N` cuts the output after that many characters, a million by default.
 - `--replay DIR` takes the address of a web page instead of a file and answers every request of it from a recording that
   `tools/webview/sites.mjs` made: `DIR/index.json` and `DIR/bodies`. Redirects, cookies (in memory) and the rules between sites
@@ -40,7 +43,7 @@ text that only a style makes bold is plain.
 - `--also OUTPUT=FILE` writes another output of the same page to a file; give it as often as needed. `picture` scrolls the
   page through first, so it comes last.
 - The picture has the display list's boxes, borders, rounded corners, shadows, gradients, clips, layers and images, and the text
-  with the fonts it was measured with at its places. Leave `--fonts` out for the system's. A picture is not cut by
+  with the fonts it was measured with at its places, that in a font of the page as outlines. Leave `--fonts` out for the system's. A picture is not cut by
   `--max-chars`.
 - `--batch` reads the pages' paths from the input, a line each. After a page's output come a line end and the line
   `== CODE PATH`; the output is flushed there, so that a program can ask for one page after another.

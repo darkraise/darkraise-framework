@@ -92,6 +92,16 @@ public sealed partial class WebPage
             _layoutDirty = true;
     }
 
+    // A font came or went: the text that uses it is laid out again with the images that came.
+    private void FontsMoved(Load load)
+    {
+        if (!IsLive(load))
+            return;
+        ImagesMoved();
+        if (!load.HasEnded && !load.Fonts.IsLoading)
+            _host.Post(() => TryEnd(load));
+    }
+
     private void TakeImages()
     {
         if (_imagesDue is not { } due || !IsBusy && _host.Now < due)
@@ -104,6 +114,7 @@ public sealed partial class WebPage
         !load.IsReadingSheets
         && !load.Styles.HasNewLinks
         && !load.Images.IsReadingRequested
+        && !load.Fonts.IsLoading
         && !load.Frames.Exists(HoldsLoad)
         && (_layoutStopped is not null || _imagesDue is null)
         && (_layoutStopped is not null || load.Scripting is null or { Engine.StoppedBy: not null } or { Dom.HasLoaded: true });

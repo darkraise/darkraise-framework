@@ -90,7 +90,8 @@ script finds undefined. Sites miss most:
 - Of a Content-Security-Policy all but who may frame a page, `sandbox` and whether scripts may make code from text: which scripts,
   images and addresses a site allows is not kept.
 - A frame of the page's own origin is as far from it as one of another site: `contentDocument` is null.
-- Fonts that a page brings are not shown.
+- The font a page brings, while a text field in it is being typed in: the field's text shows in a font of the system until the field
+  is left.
 
 ## Limits
 

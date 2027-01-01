@@ -662,6 +662,26 @@ public sealed class WebFormFieldTests
         }
     }
 
+    [Theory]
+    [InlineData("input", "text-indent:30px", "hhh", 30, 30, 1)]
+    [InlineData("input", "text-align:right;opacity:.5", "hhh", 270, 30, 0.5f)]
+    [InlineData("input", "text-transform:uppercase", "HHH", 0, 30, 1)]
+    [InlineData("input", "font-size:20px;letter-spacing:5px", "hhh", 0, 75, 1)]
+    [InlineData("textarea", "font-size:20px;letter-spacing:5px", "hhh", 0, 75, 1)]
+    public void A_placeholder_is_set_in_its_own_style(string tag, string style, string shown, float x, float width, float alpha)
+    {
+        (WebPage page, _) = Open(
+            "<!doctype html><style>body{margin:0}input,textarea{display:block;border:0;padding:0;width:300px;height:60px;"
+                + $"font:10px monospace}}::placeholder{{color:red;{style}}}</style><{tag} id=p placeholder=hhh></{tag}>"
+        );
+        using (page)
+        {
+            TextRunItem text = Assert.Single(TextIn(page.Frame!, page, "#p"));
+            Assert.Equal((shown, new DisplayColor(1, 0, 0, alpha)), (text.Text, text.Color));
+            Assert.Equal((x, width), (text.X, text.Advances.Sum()));
+        }
+    }
+
     [Fact]
     public void A_summary_click_or_key_toggles_its_details()
     {

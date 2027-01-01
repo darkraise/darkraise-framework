@@ -6,6 +6,7 @@ using Darkraise.Scripting;
 using Darkraise.Scripting.Runtime;
 using Darkraise.Text.Html.Core;
 using Darkraise.Web.Bindings;
+using Darkraise.Web.Fonts;
 using Darkraise.Web.Networking;
 
 namespace Darkraise.Web;
@@ -43,6 +44,8 @@ public sealed partial class WebPage
                 next = images;
             if (_current?.Scripting?.Dom.NextWake is { } scripts && !(next <= scripts))
                 next = scripts;
+            if (_current?.Fonts.NextWake is { } fonts && !(next <= fonts))
+                next = fonts;
             if (DueOf(_current?.Styles.Motion) is { } motion && !(next <= motion))
                 next = motion;
             return next;
@@ -285,7 +288,8 @@ public sealed partial class WebPage
     // debug build.
     private const int LayoutStack = 1024 * 1024;
 
-    private bool IsLayoutStale(Load page) => _layoutDirty || page.Styles.IsDirty || page.Styles.Versions != _laidOutStyles;
+    private bool IsLayoutStale(Load page) =>
+        _layoutDirty || page.Styles.IsDirty || page.Styles.Versions != _laidOutStyles || page.Fonts.HasMoved;
 
     // Lays the page out when it changed, as Update does before painting; a script that scrolls asks for it. Returns
     // whether it did: never again once a layout took too long.
@@ -321,6 +325,7 @@ public sealed partial class WebPage
         }
         page.Scripting?.LaidOut(end, spent);
         ReadSheets(page);
+        page.Fonts.LoadAsked();
         return made != StyleImpact.None;
     }
 
@@ -332,9 +337,10 @@ public sealed partial class WebPage
             page.Styles.Update();
             StyleVersions now = page.Styles.Versions;
             bool movesOverflow = now.Overflow != _laidOutStyles.Overflow;
-            if (now == _laidOutStyles)
+            bool movesFonts = page.Fonts.HasMoved;
+            if (now == _laidOutStyles && !movesFonts)
                 return StyleImpact.None;
-            if (now.Layout == _laidOutStyles.Layout && layout.Restyle(movesOverflow, new LayoutBudget(_meter)))
+            if (!movesFonts && now.Layout == _laidOutStyles.Layout && layout.Restyle(movesOverflow, new LayoutBudget(_meter)))
                 return movesOverflow ? StyleImpact.Overflow : StyleImpact.Paint;
         }
         _layout = RunLayout(page, new LayoutBudget(_meter), _layout, keeps: true);
@@ -347,7 +353,7 @@ public sealed partial class WebPage
         return DocumentLayout.Run(
             page.Document,
             page.Styles,
-            _options.TextMeasurer,
+            page.Fonts.Measurer,
             _options.LineBreaker,
             (float)media.ViewportWidth,
             (float)media.ViewportHeight,
@@ -880,6 +886,7 @@ public sealed partial class WebPage
 
         public bool IsReading =>
             Images.IsReadingRequested
+            || Fonts.IsLoading
             || _load.Frames.Exists(HoldsLoad)
             || _load.IsReadingSheets
             || Styles.HasNewLinks
@@ -947,6 +954,8 @@ public sealed partial class WebPage
             && Layout() is not null;
 
         public WebImageStore Images => _load.Images;
+
+        public PageFonts Fonts => _load.Fonts;
 
         public StorageArea? StorageOf(bool isSession) => _page.StorageOf(_load, isSession);
 

@@ -2286,6 +2286,18 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.page-font",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/page-font/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "fuzz.js-parse",
       "kind": "corpus",
       "requirementIds": [

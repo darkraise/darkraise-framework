@@ -309,10 +309,10 @@ internal sealed class CssShorthandWriter
         );
 
     // Longhands: style, variant-caps, weight, stretch, size, line-height, family, variant-numeric, variant-ligatures,
-    // feature-settings.
+    // feature-settings, variation-settings, optical-sizing.
     private string Font()
     {
-        if (!(IsInitial(7) && IsInitial(8) && IsInitial(9)) || Text(1) is not ("normal" or "small-caps"))
+        if (!Enumerable.Range(7, 5).All(IsInitial) || Text(1) is not ("normal" or "small-caps"))
             return "";
         string? stretch = _values[3] is CssNumericLiteral { Unit: CssUnit.Percent } width ? Stretch(width.Value) : Text(3);
         if (stretch is null)

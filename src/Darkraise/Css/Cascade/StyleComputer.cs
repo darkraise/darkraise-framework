@@ -11,9 +11,10 @@ internal sealed record StyleEnvironment(
     double NormalLineRatio,
     double RootLineHeight,
     Selectors.ISelectorMeter? Meter,
-    ContainerUnits? Containers = null,
+    ContainerUnits? Containers,
     // Set for each property a rule makes an element inherit that it would not by itself.
-    bool[]? InheritedByRule = null
+    bool[]? InheritedByRule,
+    FontUnits Fonts
 );
 
 /// <summary>Turns cascaded values into computed values (CSS Cascade 5 §4.4): inheritance, relative units, keywords.</summary>
@@ -40,6 +41,8 @@ internal static class StyleComputer
     private static readonly CssProperty FontFamily = CssProperties.Find("font-family")!;
     private static readonly CssProperty FontSizeProperty = CssProperties.Find("font-size")!;
     private static readonly CssProperty FontWeight = CssProperties.Find("font-weight")!;
+    private static readonly CssProperty FontStyle = CssProperties.Find("font-style")!;
+    private static readonly CssProperty FontStretch = CssProperties.Find("font-stretch")!;
     private static readonly CssProperty LineHeight = CssProperties.Find("line-height")!;
     private static readonly CssProperty ColorProperty = CssProperties.Find("color")!;
     private static readonly CssProperty ColorScheme = CssProperties.Find("color-scheme")!;
@@ -213,6 +216,18 @@ internal static class StyleComputer
             LineHeight = parent?.Lengths.LineHeight ?? MediumFontSize * environment.NormalLineRatio,
             RootLineHeight = isRoot ? MediumFontSize * environment.NormalLineRatio : environment.RootLineHeight,
         };
+        foreach (CssProperty part in (ReadOnlySpan<CssProperty>)[FontWeight, FontStyle, FontStretch])
+            values[part.Id] =
+                Inherit(specified, part, parent, environment) ?? ComputeValue(part, specified[part.Id]!, parent, lengths, false);
+        var font = new ElementFont(
+            environment.Fonts,
+            values[FontFamily.Id],
+            fontSize,
+            values[FontWeight.Id],
+            values[FontStyle.Id],
+            values[FontStretch.Id]
+        );
+        lengths = lengths with { Font = font.Equals(parent?.Lengths.Font) ? parent!.Lengths.Font : font };
         // An lh in the line height itself is the parent's.
         values[LineHeight.Id] =
             Inherit(specified, LineHeight, parent, environment)
@@ -468,6 +483,7 @@ internal static class StyleComputer
                 {
                     Meter = environment.Meter,
                     Containers = environment.Containers,
+                    Font = parent?.Lengths.Font,
                     LineHeight = parent?.Lengths.LineHeight ?? MediumFontSize * environment.NormalLineRatio,
                     RootLineHeight = isRoot ? MediumFontSize * environment.NormalLineRatio : environment.RootLineHeight,
                 };

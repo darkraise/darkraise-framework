@@ -40,7 +40,7 @@ internal static class CssComponentWriter
     private static int TokenLength(CssToken token) =>
         token.Kind switch
         {
-            CssTokenKind.Ident or CssTokenKind.Delim => token.Value.Length,
+            CssTokenKind.Ident or CssTokenKind.Delim or CssTokenKind.UnicodeRange => token.Value.Length,
             CssTokenKind.AtKeyword or CssTokenKind.Hash => token.Value.Length + 1,
             CssTokenKind.String => token.Value.Length + 2,
             CssTokenKind.Url => token.Value.Length + 7,
@@ -106,6 +106,7 @@ internal static class CssComponentWriter
                 builder.Append(')');
                 break;
             case CssTokenKind.Delim:
+            case CssTokenKind.UnicodeRange:
                 builder.Append(token.Value);
                 break;
             case CssTokenKind.Number:

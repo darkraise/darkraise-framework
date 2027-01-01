@@ -1,16 +1,18 @@
 using System.Globalization;
 using System.Net;
 using System.Numerics;
+using System.Text;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
+using Darkraise.Text.Fonts;
 
 namespace Darkraise.Web.Command;
 
 // What a page shows from its top down to a height, as one HTML file of its own that a browser draws: a box for each step of the
-// display list, and its text with the fonts it was measured with. It is for the eye and not exact.
+// display list, and its text with the fonts it was measured with, that in a font of the page as outlines. It is for the eye and not exact.
 internal sealed class PictureWriter
 {
     // How far the page is scrolled at once, and how long it then has, so that images that wait to be seen are asked for.
@@ -178,7 +180,7 @@ internal sealed class PictureWriter
         _output.Write($"<svg><clipPath id=\"n{name}\">");
         foreach (DisplayItem shape in clip.Shapes)
             if (shape is TextRunItem run)
-                _output.Write(Text(run));
+                _output.Write(Text(run, isClip: true));
             else if (shape is DecorationItem { Bounds: var b })
                 _output.Write($"<path d=\"{Outline(b, default)}\"/>");
         _output.Write("</clipPath></svg>");
@@ -332,17 +334,19 @@ internal sealed class PictureWriter
         if (!_pictures.TryGetValue(frame.Version, out int name))
         {
             _pictures[frame.Version] = name = _pictures.Count + 1;
-            _output.Write($"<style>:root{{--i{name}:url(data:image/png;base64,{Png(frame)})}}</style>\n");
+            _output.Write(
+                $"<style>:root{{--i{name}:url(data:image/png;base64,{Png(frame.Pixels.Span, frame.Width, frame.Height, frame.Stride)})}}</style>\n"
+            );
         }
         return $"var(--i{name})";
     }
 
-    private static string Png(WebImageFrame frame)
+    private static string Png(ReadOnlySpan<byte> premultiplied, int width, int height, int stride)
     {
-        using PixelBuffer pixels = PixelBuffer.Allocate(frame.Width, frame.Height, PixelFormat.Bgra8);
-        for (int y = 0; y < frame.Height; y++)
+        using PixelBuffer pixels = PixelBuffer.Allocate(width, height, PixelFormat.Bgra8);
+        for (int y = 0; y < height; y++)
         {
-            ReadOnlySpan<byte> from = frame.Pixels.Span.Slice(y * frame.Stride, 4 * frame.Width);
+            ReadOnlySpan<byte> from = premultiplied.Slice(y * stride, 4 * width);
             Span<byte> row = pixels.GetRow(0, y);
             for (int x = 0; x < from.Length; x += 4)
             {
@@ -410,13 +414,13 @@ internal sealed class PictureWriter
 
     // Text and the parts of controls.
 
-    private string Text(TextRunItem run)
+    private string Text(TextRunItem run, bool isClip = false)
     {
         (string family, FontQuery asked) = _measurer.NameOf(run.Font);
         string slant = asked.Slant == FontSlant.Normal ? "" : "italic ";
         string families = string.Join(',', asked.Families.Prepend(family).Select(Family).Where(name => name.Length > 0));
-        string style =
-            $"font:{slant}{Number(Math.Clamp(asked.Weight, 1, 1000))} {Px(asked.Size)} {families};fill:{Color(run.Color)}";
+        string font = $"font:{slant}{Number(Math.Clamp(asked.Weight, 1, 1000))} {Px(asked.Size)} {families};";
+        string style = (run.PageFont is null ? font : "") + $"fill:{Color(run.Color)}";
         if (run.Shadows.Count > 0)
             style +=
                 ";filter:"
@@ -426,8 +430,59 @@ internal sealed class PictureWriter
                         $"drop-shadow({Px(shadow.OffsetX)} {Px(shadow.OffsetY)} {Px(shadow.Blur)} {Color(shadow.Color)})"
                     )
                 );
+        if (run.PageFont is { } own)
+        {
+            string place = $"transform=\"translate({Number(run.X)} {Number(run.Baseline)})\"";
+            IReadOnlyList<PageGlyph> glyphs = isClip ? [] : own.Place(run.Text, run.Advances);
+            if (glyphs.Any(glyph => own.IsPicture(glyph.Glyph)))
+                return $"<g {place} style=\"{style}\" opacity=\"{Number(run.Color.A, 3)}\">{Pictures(own, glyphs, run.Color)}</g>";
+            var outline = new OutlineText();
+            own.WriteOutline(run.Text, run.Advances, outline);
+            return $"<path {place} d=\"{outline}\" style=\"{style}\"/>";
+        }
         return $"<text x=\"{Number(run.X)}\" y=\"{Number(run.Baseline)}\" textLength=\"{Number(run.Width)}\" style=\"{style}\">"
             + $"{Shown(run.Text)}</text>";
+    }
+
+    // A run that has colour glyphs, all of it as pixels.
+    private static string Pictures(PageTextFont font, IReadOnlyList<PageGlyph> glyphs, DisplayColor color)
+    {
+        const float scale = 2;
+        var images = new StringBuilder();
+        foreach (PageGlyph glyph in glyphs)
+            if (font.DrawGlyph(glyph.Glyph, scale, color) is { Bounds: var at } picture)
+                images.Append(
+                    CultureInfo.InvariantCulture,
+                    $"<image x=\"{Number(glyph.X + at.X)}\" y=\"{Number(glyph.Y + at.Y)}\" width=\"{Number(at.Width)}\" "
+                        + $"height=\"{Number(at.Height)}\" href=\"data:image/png;base64,{Png(picture.Pixels, picture.Width, picture.Height, 4 * picture.Width)}\"/>"
+                );
+        return images.ToString();
+    }
+
+    // An outline as the data of an SVG path.
+    private sealed class OutlineText : IGlyphOutlineSink
+    {
+        private readonly StringBuilder _data = new();
+
+        public void MoveTo(float x, float y) => Write('M', x, y);
+
+        public void LineTo(float x, float y) => Write('L', x, y);
+
+        public void QuadraticTo(float controlX, float controlY, float x, float y) => Write('Q', controlX, controlY, x, y);
+
+        public void CubicTo(float control1X, float control1Y, float control2X, float control2Y, float x, float y) =>
+            Write('C', control1X, control1Y, control2X, control2Y, x, y);
+
+        public void Close() => _data.Append('Z');
+
+        public override string ToString() => _data.ToString();
+
+        private void Write(char command, params ReadOnlySpan<float> places)
+        {
+            _data.Append(command);
+            foreach (float place in places)
+                _data.Append(CultureInfo.InvariantCulture, $"{place:0.###} ");
+        }
     }
 
     private static string Family(string name) =>
