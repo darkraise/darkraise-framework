@@ -1,7 +1,7 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
-#extension GL_KHR_shader_subgroup_arithmetic : require
 #include "common.glsl"
+#include "sums.glsl"
 
 // The layer norm of a + b. A group makes a row.
 layout(push_constant, scalar) uniform Push {
@@ -18,20 +18,6 @@ layout(push_constant, scalar) uniform Push {
     uint y_words;
     float epsilon;
 };
-
-shared float parts[gl_WorkGroupSize.x];
-
-float sum_of_group(float part) {
-    float sum = subgroupAdd(part);
-    if (subgroupElect())
-        parts[gl_SubgroupID] = sum;
-    barrier();
-    sum = 0;
-    for (uint i = 0; i < gl_NumSubgroups; i++)
-        sum += parts[i];
-    barrier();
-    return sum;
-}
 
 // What fills up a row is no number of it.
 vec4 only_columns(vec4 numbers, uint read) {

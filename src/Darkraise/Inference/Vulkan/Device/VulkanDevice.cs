@@ -165,6 +165,20 @@ internal sealed unsafe class VulkanDevice : IDisposable
         Functions.vkCmdPipelineBarrier2(commands, &dependency);
     }
 
+    /// <summary>The same between two calls of shaders, which the card passes sooner.</summary>
+    internal void ShaderBarrier(nint commands)
+    {
+        VkMemoryBarrier2 barrier = new()
+        {
+            srcStageMask = VkPipelineStageFlags2.ComputeShader,
+            srcAccessMask = VkAccessFlags2.ShaderWrite,
+            dstStageMask = VkPipelineStageFlags2.ComputeShader,
+            dstAccessMask = VkAccessFlags2.ShaderRead | VkAccessFlags2.ShaderWrite,
+        };
+        VkDependencyInfo dependency = new() { memoryBarrierCount = 1, pMemoryBarriers = &barrier };
+        Functions.vkCmdPipelineBarrier2(commands, &dependency);
+    }
+
     /// <summary>Hands recorded commands to the card and returns at once.</summary>
     /// <returns>The number that <see cref="Wait"/> takes.</returns>
     /// <exception cref="ComputeDeviceException">The card is lost.</exception>

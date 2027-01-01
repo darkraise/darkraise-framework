@@ -1,0 +1,160 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_integer_dot_product : require
+#define GROUPED
+#include "products.glsl"
+
+// The product of product_dot for weights in blocks. The rows are those of quantize_blocks.comp. What the processor's backend
+// adds up as whole numbers is so here too, and the floats that are made of them are added in the order of the columns.
+layout(constant_id = 5) const uint BLOCK_ROWS = 8;
+layout(constant_id = 6) const uint BLOCK_OUTPUTS = 8;
+
+const uint PART_UNITS = 8;
+// What a group reads at once has both sixteens of every unit.
+const uint UNITS = APART * 2 > 4 ? 4 : 2;
+const uint DEPTH = UNITS * 8;
+const uint STEP_WORDS = FORMAT == Q6_K ? 4 : 8;
+
+layout(buffer_reference, scalar, buffer_reference_align = 16) readonly buffer SignedFours { ivec4 at[]; };
+
+shared int left[ROWS][DEPTH];
+shared int right[OUTPUTS][DEPTH];
+// Of the 256 columns that are multiplied.
+shared uvec4 steps[OUTPUTS];
+shared vec2 factors[OUTPUTS][IS_K ? 1 : UNITS];
+shared int left_sums[ROWS][8];
+shared float inverses[ROWS];
+
+void main() {
+    uint lane = gl_LocalInvocationID.x, first_row = first + gl_WorkGroupID.y * ROWS, first_output = gl_WorkGroupID.x * OUTPUTS;
+    uint rows = min(ROWS, count.at[0] - first_row), units = columns / 32;
+    uint row_blocks = ROWS / BLOCK_ROWS;
+    uint block_row = lane % row_blocks * BLOCK_ROWS, block_output = lane / row_blocks * BLOCK_OUTPUTS;
+    SignedFours numbers = SignedFours(x);
+
+    precise float sums[BLOCK_ROWS][BLOCK_OUTPUTS];
+    [[unroll]] for (uint r = 0; r < BLOCK_ROWS; r++)
+        [[unroll]] for (uint o = 0; o < BLOCK_OUTPUTS; o++)
+            sums[r][o] = 0;
+    for (uint start = 0; start < units; start += PART_UNITS) {
+        int totals[BLOCK_ROWS][BLOCK_OUTPUTS];
+        precise float parts[BLOCK_ROWS][BLOCK_OUTPUTS];
+        [[unroll]] for (uint r = 0; r < BLOCK_ROWS; r++)
+            [[unroll]] for (uint o = 0; o < BLOCK_OUTPUTS; o++) {
+                totals[r][o] = 0;
+                parts[r][o] = 0;
+            }
+        if (IS_K) {
+            [[unroll]] for (uint o = lane; o < OUTPUTS; o += gl_WorkGroupSize.x) {
+                uint at = min(first_output + o, outputs - 1) * weight_words;
+                factors[o][0] = read_factors(weight, at, units, start);
+                steps[o] = FORMAT == Q6_K ? uvec4(read_signed_steps(weight, at, start)) : read_steps(weight, at, start);
+            }
+        }
+        [[unroll]] for (uint r = lane; r < ROWS; r += gl_WorkGroupSize.x) {
+            uint at = (first_row + min(r, rows - 1)) * x_words / 4 + (columns + 15) / 16 + start / PART_UNITS * 3;
+            inverses[r] = intBitsToFloat(numbers.at[at].x);
+            if (FORMAT != Q6_K) {
+                ivec4 s0 = numbers.at[at + 1], s1 = numbers.at[at + 2];
+                [[unroll]] for (uint g = 0; g < 4; g++) {
+                    left_sums[r][g] = s0[g];
+                    left_sums[r][g + 4] = s1[g];
+                }
+            }
+        }
+
+        for (uint u = 0; u < PART_UNITS && start + u < units; u += UNITS) {
+            [[unroll]] for (uint i = lane; i < OUTPUTS * UNITS; i += gl_WorkGroupSize.x) {
+                uint o = i / UNITS, part = i % UNITS, place = first_sixteen(part) * 4;
+                ivec4 low = ivec4(0), high = ivec4(0);
+                uint at = (first_output + o) * weight_words, unit = start + u + part;
+                bool is_inside = first_output + o < outputs && unit < units;
+                if (is_inside)
+                    read_unit(weight, at, units, unit, low, high);
+                if (!IS_K)
+                    factors[o][part] = is_inside ? read_factors(weight, at, units, unit) : vec2(0);
+                [[unroll]] for (uint k = 0; k < 4; k++) {
+                    right[o][place + k] = low[k];
+                    right[o][place + APART * 4 + k] = high[k];
+                }
+            }
+            [[unroll]] for (uint i = lane; i < ROWS * DEPTH / 4; i += gl_WorkGroupSize.x) {
+                uint r = i / (DEPTH / 4), four = i % (DEPTH / 4);
+                ivec4 words = ivec4(0);
+                if (r < rows && start + u + four / 2 < units)
+                    words = numbers.at[(first_row + r) * x_words / 4 + (start + u) * 2 + four];
+                [[unroll]] for (uint k = 0; k < 4; k++)
+                    left[r][four * 4 + k] = words[k];
+            }
+            barrier();
+            [[unroll]] for (uint word = 0; word < DEPTH; word += STEP_WORDS) {
+                int run[BLOCK_ROWS][BLOCK_OUTPUTS];
+                [[unroll]] for (uint r = 0; r < BLOCK_ROWS; r++)
+                    [[unroll]] for (uint o = 0; o < BLOCK_OUTPUTS; o++)
+                        run[r][o] = 0;
+                [[unroll]] for (uint c = word; c < word + STEP_WORDS; c++) {
+                    int w[BLOCK_OUTPUTS];
+                    [[unroll]] for (uint o = 0; o < BLOCK_OUTPUTS; o++)
+                        w[o] = right[block_output + o][c];
+                    [[unroll]] for (uint r = 0; r < BLOCK_ROWS; r++) {
+                        int v = left[block_row + r][c];
+                        [[unroll]] for (uint o = 0; o < BLOCK_OUTPUTS; o++)
+                            run[r][o] += dotPacked4x8EXT(v, w[o]);
+                    }
+                }
+                uint group = u + word / 8;
+                [[unroll]] for (uint o = 0; o < BLOCK_OUTPUTS; o++) {
+                    if (IS_K) {
+                        int step = FORMAT == Q6_K
+                            ? signed_step_of(ivec4(steps[block_output + o]), u * 2 + word / 4)
+                            : step_of(steps[block_output + o].xy, group);
+                        [[unroll]] for (uint r = 0; r < BLOCK_ROWS; r++)
+                            totals[r][o] += run[r][o] * step;
+                    }
+                    else {
+                        vec2 own = factors[block_output + o][word / 8];
+                        [[unroll]] for (uint r = 0; r < BLOCK_ROWS; r++) {
+                            precise float term = own.x * float(run[r][o]);
+                            if (FORMAT == Q5_1) {
+                                precise float offset = own.y * float(left_sums[block_row + r][group]);
+                                term += offset;
+                            }
+                            parts[r][o] += term;
+                        }
+                    }
+                }
+            }
+            barrier();
+        }
+
+        [[unroll]] for (uint o = 0; o < BLOCK_OUTPUTS; o++) {
+            vec2 own = factors[block_output + o][0];
+            uvec2 floors = steps[block_output + o].zw;
+            [[unroll]] for (uint r = 0; r < BLOCK_ROWS; r++) {
+                if (IS_K) {
+                    parts[r][o] = own.x * float(totals[r][o]);
+                    if (FORMAT != Q6_K) {
+                        int floor_sum = 0;
+                        [[unroll]] for (uint g = 0; g < 8; g++)
+                            floor_sum += left_sums[block_row + r][g] * step_of(floors, g);
+                        precise float offset = own.y * float(floor_sum);
+                        parts[r][o] += offset;
+                    }
+                }
+                precise float term = parts[r][o] * inverses[block_row + r];
+                sums[r][o] += term;
+            }
+        }
+        barrier();
+    }
+
+    [[unroll]] for (uint r = 0; r < BLOCK_ROWS; r++) {
+        if (block_row + r >= rows)
+            break;
+        [[unroll]] for (uint o = 0; o < BLOCK_OUTPUTS; o += 4) {
+            uint place = first_output + block_output + o;
+            if (place < outputs)
+                write_y(first_row + block_row + r, place, vec4(sums[r][o], sums[r][o + 1], sums[r][o + 2], sums[r][o + 3]));
+        }
+    }
+}

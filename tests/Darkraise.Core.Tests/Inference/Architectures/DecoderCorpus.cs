@@ -4,6 +4,7 @@ using Darkraise.Inference;
 using Darkraise.Inference.Architectures;
 using Darkraise.Inference.Compute;
 using Darkraise.Inference.Cpu;
+using Darkraise.Inference.Quantization;
 using Darkraise.Tests.Inference.Encoders;
 
 namespace Darkraise.Tests.Inference.Architectures;
@@ -40,23 +41,49 @@ internal static class DecoderCorpus
 /// <param name="Tokens">Its tokens.</param>
 internal sealed record DecoderPiece(int Slot, int Start, int[] Tokens);
 
-/// <summary>A language model on the processor, whose rows after each layer can be read too.</summary>
+/// <summary>A language model whose rows after each layer can be read too.</summary>
 internal sealed class DecoderRunner : IDisposable
 {
     private const int Slots = 3;
-    private const int SlotRows = 48;
+    private const int SlotRows = 96;
     private const int Capacity = 64;
 
-    private readonly CpuBackend _backend = new(threads: 3);
+    private readonly IComputeBackend _backend;
     private readonly LanguageGraph _graph;
     private readonly IComputePlan _plan;
     private readonly GraphValue[] _hidden;
 
-    internal DecoderRunner(string path, WeightForm form = WeightForm.AsStored, TensorType cacheType = TensorType.F32)
+    /// <param name="path">The file or the folder of the model.</param>
+    /// <param name="form">How its weights are loaded.</param>
+    /// <param name="cacheType">The numbers of its cache.</param>
+    /// <param name="backend">What it runs on, which is disposed with it; null for the processor.</param>
+    /// <param name="expandsBlocks">Whether weights in blocks are loaded as F32, for comparisons without 8-bit rows.</param>
+    internal DecoderRunner(
+        string path,
+        WeightForm form = WeightForm.AsStored,
+        TensorType cacheType = TensorType.F32,
+        IComputeBackend? backend = null,
+        bool expandsBlocks = false
+    )
     {
+        _backend = backend ?? new CpuBackend(threads: 3);
         using StoredModel stored = DecoderCorpus.Open(path);
         WeightSet weights = stored.Weights(form, outputTokens: null);
-        _graph = stored.Graphs.Language(weights.Requests, Capacity, Capacity, Slots * SlotRows, cacheType);
+        (WeightRequest Request, IWeightSource Source)[] sources =
+        [
+            .. weights.Sources.Select(weight =>
+                expandsBlocks && weight.Request.Type.BlockColumns() > 1
+                    ? (weight.Request with { Type = TensorType.F32 }, new ExpandedBlocks(weight.Request, weight.Source))
+                    : (weight.Request, weight.Source)
+            ),
+        ];
+        Dictionary<string, WeightRequest> byName = sources.ToDictionary(weight => weight.Request.Name, weight => weight.Request);
+        // Two names may mean one weight.
+        Dictionary<string, WeightRequest> requests = weights.Requests.ToDictionary(
+            request => request.Key,
+            request => byName[request.Value.Name]
+        );
+        _graph = stored.Graphs.Language(requests, Capacity, Capacity, Slots * SlotRows, cacheType);
         string[] names =
         [
             "dec.token_embd",
@@ -67,10 +94,7 @@ internal sealed class DecoderRunner : IDisposable
         _hidden = [.. names.Select(name => graph.Nodes.Single(node => node.Name == name).Result!)];
         _plan = _backend.Compile(
             new ComputeGraph(graph.Axes, graph.Values, graph.Nodes, [.. graph.Outputs, .. _hidden]),
-            weights.Sources.ToDictionary(
-                weight => weight.Request.Name,
-                weight => _backend.LoadWeight(weight.Request, weight.Source)
-            ),
+            sources.ToDictionary(weight => weight.Request.Name, weight => _backend.LoadWeight(weight.Request, weight.Source)),
             stored.Graphs.LanguageStates(Slots * SlotRows, cacheType).ToDictionary(state => state.Name, _backend.CreateState)
         );
     }
@@ -113,4 +137,17 @@ internal sealed class DecoderRunner : IDisposable
 
     private float[] Read(GraphValue value, int first, int count) =>
         _plan.Read(value).Slice(first * value.Columns, count * value.Columns).ToArray();
+
+    private sealed class ExpandedBlocks(WeightRequest request, IWeightSource blocks) : IWeightSource
+    {
+        public void ReadRows(int firstRow, Span<byte> rows)
+        {
+            Span<float> numbers = MemoryMarshal.Cast<byte, float>(rows);
+            byte[] stored = new byte[numbers.Length / request.Columns * request.Type.RowBytes(request.Columns)];
+            blocks.ReadRows(firstRow, stored);
+            BlockCodec.Read(request.Type, stored, numbers);
+        }
+
+        public void ReadScales(int firstRow, Span<float> scales) => throw new NotSupportedException();
+    }
 }

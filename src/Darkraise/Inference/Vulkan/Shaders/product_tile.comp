@@ -12,9 +12,12 @@ vec4 shorten(vec4 v) { return v; }
 #endif
 // module product_tile_bytes: BYTES
 // module product_tile_halves: HALVES
+// module product_tile_brains: BRAINS
 // module product_tile_floats:
+// module product_tile_blocks: GROUPED
 // module product_tile_bytes_16: BYTES FLOAT16
 // module product_tile_halves_16: HALVES FLOAT16
+// module product_tile_brains_16: BRAINS FLOAT16
 // module product_tile_floats_16: FLOAT16
 
 // For many rows and outputs. A group reads some columns of its rows and of its weights into its own memory, multiplies them,
@@ -55,7 +58,7 @@ void load(uint first_row, uint rows, uint first_output, uint first_read, bool me
             uint o = block * 4 + r;
             v[r] = vec4(0);
             if (first_read + read < reads && first_output + o < outputs) {
-                v[r] = read_columns(weight, (first_output + o) * weight_words + (first_read + read) * WORDS_PER_READ);
+                v[r] = read_columns(weight, (first_output + o) * weight_words, first_read + read, columns);
 #ifdef FLOAT16
                 v[r] *= weight_factors[o];
 #endif

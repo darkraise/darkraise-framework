@@ -25,10 +25,12 @@ internal sealed unsafe class VulkanPlan : IComputePlan
     private readonly Place[] _places;
     private readonly Dictionary<GraphValue, long> _results;
     private readonly IReadOnlyList<SharedRegion> _kept;
+    private readonly IReadOnlyList<RotationTable> _rotations;
     private readonly PlanSizes _sizes;
     private readonly GraphValue[] _given;
     private readonly Array?[] _inputs;
     private readonly int[] _counts;
+    private readonly Dictionary<GraphValue, bool> _areShared = [];
     private readonly nint[] _commands;
     private readonly ulong[] _tickets;
     private readonly VulkanBuffer _parameters;
@@ -45,6 +47,7 @@ internal sealed unsafe class VulkanPlan : IComputePlan
     /// <param name="places">The place of each value, in the order of the graph.</param>
     /// <param name="results">Where each output starts in the memory of the results.</param>
     /// <param name="kept">Memory that the plan needs, with a reference taken for each.</param>
+    /// <param name="rotations">What the host computes of the positions for each run.</param>
     /// <param name="sizes">The memory that a run needs.</param>
     internal VulkanPlan(
         VulkanBackend backend,
@@ -53,6 +56,7 @@ internal sealed unsafe class VulkanPlan : IComputePlan
         Place[] places,
         Dictionary<GraphValue, long> results,
         IReadOnlyList<SharedRegion> kept,
+        IReadOnlyList<RotationTable> rotations,
         PlanSizes sizes
     )
     {
@@ -63,6 +67,7 @@ internal sealed unsafe class VulkanPlan : IComputePlan
         _places = places;
         _results = results;
         _kept = kept;
+        _rotations = rotations;
         _sizes = sizes;
         _counts = new int[graph.Axes.Count];
         _given = [.. graph.Values.Where(value => value.Kind == GraphValueKind.Input)];
@@ -228,7 +233,7 @@ internal sealed unsafe class VulkanPlan : IComputePlan
             foreach (Dispatch call in _submissions[i])
             {
                 if (call.WaitsForEarlier)
-                    _card.Barrier(commands);
+                    _card.ShaderBarrier(commands);
                 if (_backend.Pipelines[call.Shader] is var pipeline && pipeline != bound)
                     functions.vkCmdBindPipeline(commands, VkPipelineBindPoint.Compute, bound = pipeline);
                 call.Push.Write(new Span<byte>(push, PushConstants.MaxBytes), kind =>
@@ -290,15 +295,38 @@ internal sealed unsafe class VulkanPlan : IComputePlan
                     bytes.Slice(i * row, row).CopyTo(target[(i * step)..]);
         }
 
+        foreach (RotationTable table in _rotations)
+        {
+            GraphValue positions = table.Positions;
+            table.Write(
+                ((int[])_inputs[positions.Index]!).AsSpan(0, positions.RowsIn(_counts)),
+                new Span<byte>(start + table.Place.Start, (int)table.Place.Words * VulkanRows.WordBytes * positions.Rows)
+            );
+        }
+
+        _areShared.Clear();
         var groups = (VkDispatchIndirectCommand*)(start + _sizes.Parameters);
         foreach (Dispatch[] calls in _submissions)
         foreach (Dispatch call in calls)
             *groups++ = new()
             {
                 x = call.GroupsPerRow,
-                y = call.GroupsFor(_counts),
+                y = IsMade(call) ? call.GroupsFor(_counts) : 0,
                 z = 1,
             };
+    }
+
+    private bool IsMade(Dispatch call)
+    {
+        if (call.Choice is not { } choice)
+            return true;
+        if (!_areShared.TryGetValue(choice.Ranges, out bool isShared))
+        {
+            isShared = KeyChoice.IsShared(((int[])_inputs[choice.Ranges.Index]!).AsSpan(0, 2 * choice.Ranges.RowsIn(_counts)));
+            _areShared.Add(choice.Ranges, isShared);
+        }
+
+        return choice.AreShared == isShared;
     }
 
     private ulong CreateClock(uint times)

@@ -1,0 +1,30 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+#include "heads.glsl"
+
+// Turns the points whose coordinates are the two halves of each head. For each row the host gives the cosines of all pairs and
+// then their sines. A part is the half of a head.
+layout(push_constant, scalar) uniform Push {
+    Vectors x;
+    Vectors turns;
+    Vectors y;
+    Integers count;
+    uint first;
+    uint heads;
+    uint x_words;
+    uint turn_words;
+    uint y_words;
+};
+
+void main() {
+    uint row = first + gl_WorkGroupID.y, i = gl_WorkGroupID.x * gl_WorkGroupSize.x + gl_LocalInvocationID.x;
+    uint head = i / READS, read = i % READS, start = head * 2 * WIDTH;
+    if (row >= count.at[0] || head >= heads)
+        return;
+    uint from = row * x_words + start, to = row * y_words + start, turn = row * turn_words;
+    vec4 a = read_part(x, from, read), b = read_part(x, from + WIDTH, read);
+    vec4 cosine = read_part(turns, turn, read), sine = read_part(turns, turn + WIDTH, read);
+    write_part(y, to, read, a * cosine - b * sine);
+    write_part(y, to + WIDTH, read, b * cosine + a * sine);
+}

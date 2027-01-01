@@ -10,6 +10,7 @@ namespace Darkraise.Inference.Vulkan.Plans;
 /// <param name="Most">The most rows.</param>
 /// <param name="RowsPerGroup">The rows of a group.</param>
 /// <param name="GroupsPerRow">The groups that share those rows.</param>
+/// <param name="Choice">When it is made at all; null for always.</param>
 /// <param name="WaitsForEarlier">Whether it needs, or writes over, something that an earlier one works with.</param>
 internal sealed record Dispatch(
     ShaderVariant Shader,
@@ -19,7 +20,8 @@ internal sealed record Dispatch(
     int Most,
     int RowsPerGroup,
     uint GroupsPerRow,
-    bool WaitsForEarlier
+    KeyChoice? Choice = null,
+    bool WaitsForEarlier = false
 )
 {
     /// <summary>The groups that work through the rows of a run.</summary>
@@ -27,6 +29,25 @@ internal sealed record Dispatch(
     {
         int rows = Math.Clamp(counts[Rows.Index] - First, 0, Most);
         return (uint)(((long)rows + RowsPerGroup - 1) / RowsPerGroup);
+    }
+}
+
+/// <summary>Attention has a shader for rows that share their keys and one for others, and the ranges of a run say which it is.</summary>
+/// <param name="Ranges">The first key of each row, and how many it has.</param>
+/// <param name="AreShared">Whether the call is the one for shared keys.</param>
+internal sealed record KeyChoice(GraphValue Ranges, bool AreShared)
+{
+    /// <summary>Whether the rows that begin at the same key lie together in fours or more, on average.</summary>
+    internal static bool IsShared(ReadOnlySpan<int> ranges)
+    {
+        int changes = 0;
+        for (int i = 2; i < ranges.Length; i += 2)
+        {
+            if (ranges[i] != ranges[i - 2])
+                changes++;
+        }
+
+        return (changes + 1) * 8 <= ranges.Length;
     }
 }
 

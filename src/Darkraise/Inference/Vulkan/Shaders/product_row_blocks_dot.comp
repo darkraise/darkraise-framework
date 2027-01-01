@@ -1,0 +1,94 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_integer_dot_product : require
+#define GROUPED
+#include "products.glsl"
+
+// The product of product_blocks_dot for few rows or few outputs. Each invocation multiplies 256 columns of an output with every
+// row, so the sums are the same whole numbers as there. They are added up in the order of the columns, as there too.
+layout(constant_id = 5) const uint PARTS = 8;
+
+const uint PART_UNITS = 8;
+
+layout(buffer_reference, scalar, buffer_reference_align = 16) readonly buffer SignedFours { ivec4 at[]; };
+
+shared float terms[ROWS * OUTPUTS][PARTS];
+
+int multiply(ivec4 v, ivec4 w) {
+    return dotPacked4x8EXT(v.x, w.x) + dotPacked4x8EXT(v.y, w.y) + dotPacked4x8EXT(v.z, w.z) + dotPacked4x8EXT(v.w, w.w);
+}
+
+void main() {
+    uint first_row = first + gl_WorkGroupID.y * ROWS, first_output = gl_WorkGroupID.x * OUTPUTS;
+    uint rows = min(ROWS, count.at[0] - first_row), units = columns / 32;
+    SignedFours numbers = SignedFours(x);
+
+    for (uint i = gl_LocalInvocationID.x; i < OUTPUTS * PARTS; i += gl_WorkGroupSize.x) {
+        uint part = i % PARTS, o = i / PARTS, start = part * PART_UNITS;
+        uint at = min(first_output + o, outputs - 1) * weight_words;
+        precise float sums[ROWS];
+        int totals[ROWS];
+        [[unroll]] for (uint r = 0; r < ROWS; r++) {
+            sums[r] = 0;
+            totals[r] = 0;
+        }
+        uvec4 steps;
+        ivec4 signed_steps;
+        if (FORMAT == Q4_K || FORMAT == Q5_K)
+            steps = read_steps(weight, at, start);
+        if (FORMAT == Q6_K)
+            signed_steps = read_signed_steps(weight, at, start);
+        [[unroll]] for (uint u = 0; u < PART_UNITS; u++) {
+            if (!IS_K && start + u >= units)
+                break;
+            ivec4 low, high;
+            read_unit(weight, at, units, start + u, low, high);
+            uint sixteen = first_sixteen(u);
+            [[unroll]] for (uint r = 0; r < ROWS; r++) {
+                uint row = (first_row + min(r, rows - 1)) * x_words / 4, head = row + (columns + 15) / 16 + part * 3;
+                int a = multiply(numbers.at[row + start * 2 + sixteen], low),
+                    b = multiply(numbers.at[row + start * 2 + sixteen + APART], high);
+                if (FORMAT == Q6_K)
+                    totals[r] += a * signed_step_of(signed_steps, sixteen) + b * signed_step_of(signed_steps, sixteen + APART);
+                else if (IS_K)
+                    totals[r] += a * step_of(steps.xy, sixteen / 2) + b * step_of(steps.xy, (sixteen + APART) / 2);
+                else {
+                    precise vec2 factors = read_factors(weight, at, units, start + u);
+                    precise float term = factors.x * float(a + b);
+                    if (FORMAT == Q5_1) {
+                        precise float offset = factors.y * float(numbers.at[head + 1 + u / 4][u % 4]);
+                        term += offset;
+                    }
+                    sums[r] += term;
+                }
+            }
+        }
+        [[unroll]] for (uint r = 0; r < ROWS; r++) {
+            uint head = (first_row + min(r, rows - 1)) * x_words / 4 + (columns + 15) / 16 + part * 3;
+            if (IS_K) {
+                precise vec2 factors = read_factors(weight, at, units, start);
+                sums[r] = factors.x * float(totals[r]);
+                if (FORMAT != Q6_K) {
+                    ivec4 s0 = numbers.at[head + 1], s1 = numbers.at[head + 2];
+                    int floor_sum = 0;
+                    [[unroll]] for (uint g = 0; g < 4; g++)
+                        floor_sum += s0[g] * step_of(steps.zw, g) + s1[g] * step_of(steps.zw, g + 4);
+                    precise float offset = factors.y * float(floor_sum);
+                    sums[r] += offset;
+                }
+            }
+            precise float term = sums[r] * intBitsToFloat(numbers.at[head].x);
+            terms[r * OUTPUTS + o][part] = term;
+        }
+    }
+    barrier();
+    for (uint i = gl_LocalInvocationID.x; i < ROWS * OUTPUTS / 4; i += gl_WorkGroupSize.x) {
+        uint r = i / (OUTPUTS / 4), o = i % (OUTPUTS / 4) * 4;
+        if (r >= rows || first_output + o >= outputs)
+            continue;
+        precise vec4 sum = vec4(0);
+        for (uint part = 0; part < PARTS; part++)
+            sum += vec4(terms[r * OUTPUTS + o][part], terms[r * OUTPUTS + o + 1][part], terms[r * OUTPUTS + o + 2][part], terms[r * OUTPUTS + o + 3][part]);
+        write_y(first_row + r, first_output + o, sum);
+    }
+}

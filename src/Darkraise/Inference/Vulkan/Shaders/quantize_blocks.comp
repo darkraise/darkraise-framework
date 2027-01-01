@@ -1,0 +1,83 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_KHR_shader_subgroup_arithmetic : require
+#include "common.glsl"
+
+// Rounds 256 columns of a row at a time to 8 bits, for weights in blocks. A group makes such a part. Behind the numbers of a row
+// three fours of words follow for each part: what a number has to be multiplied with to get it back, and the sums of every 32
+// numbers.
+layout(push_constant, scalar) uniform Push {
+    Vectors x;
+    Words y;
+    Words status;
+    Integers count;
+    uint first;
+    uint node;
+    uint columns;
+    uint x_words;
+    uint y_words;
+};
+
+const uint INFINITY_BITS = 0x7F800000u;
+const uint COLUMNS = 256, READS = COLUMNS / 4, SUMS = COLUMNS / 32;
+
+shared float parts[gl_WorkGroupSize.x];
+shared int sums[gl_WorkGroupSize.x][SUMS];
+
+// What fills up a row is no number of it.
+vec4 read_x(uint row, uint read) {
+    uvec4 column = read * 4 + uvec4(0, 1, 2, 3);
+    return read * 4 < columns ? mix(vec4(0), x.at[row * x_words / 4 + read], lessThan(column, uvec4(columns))) : vec4(0);
+}
+
+void main() {
+    uint row = first + gl_WorkGroupID.y, part = gl_WorkGroupID.x, lane = gl_LocalInvocationID.x, start = part * READS;
+    if (row >= count.at[0])
+        return;
+    float largest = 0;
+    for (uint i = lane; i < READS; i += gl_WorkGroupSize.x) {
+        vec4 v = abs(read_x(row, start + i));
+        // The first product with such a number is what the host reports.
+        if (any(greaterThanEqual(floatBitsToUint(v), uvec4(INFINITY_BITS))))
+            atomicMin(status.at[0], node);
+        largest = max(largest, max(max(v.x, v.y), max(v.z, v.w)));
+    }
+    largest = subgroupMax(largest);
+    if (subgroupElect())
+        parts[gl_SubgroupID] = largest;
+    barrier();
+    for (uint i = 0; i < gl_NumSubgroups; i++)
+        largest = max(largest, parts[i]);
+
+    // Numbers that are so near to zero count as zeros.
+    float scale = largest < 1e-35 ? 0 : 127 / largest;
+    uint at = row * y_words;
+    int sum[SUMS];
+    [[unroll]] for (uint g = 0; g < SUMS; g++)
+        sum[g] = 0;
+    for (uint i = lane; i < READS; i += gl_WorkGroupSize.x) {
+        // As the processor's backend rounds. Without "precise" the two steps could become one.
+        precise vec4 shifted = read_x(row, start + i) * scale;
+        shifted += 128;
+        ivec4 q = clamp(ivec4(roundEven(shifted)) - 128, -127, 127);
+        sum[i / 8] += q.x + q.y + q.z + q.w;
+        q &= 0xFF;
+        if ((start + i) * 4 < columns)
+            y.at[at + start + i] = uint(q.x | q.y << 8 | q.z << 16 | q.w << 24);
+    }
+    [[unroll]] for (uint g = 0; g < SUMS; g++) {
+        int total = subgroupAdd(sum[g]);
+        if (subgroupElect())
+            sums[gl_SubgroupID][g] = total;
+    }
+    barrier();
+    at += (columns + 15) / 16 * 4 + part * 12;
+    if (lane == 0)
+        y.at[at] = floatBitsToUint(largest / 127);
+    for (uint g = lane; g < SUMS; g += gl_WorkGroupSize.x) {
+        int total = 0;
+        for (uint i = 0; i < gl_NumSubgroups; i++)
+            total += sums[i][g];
+        y.at[at + 4 + g] = uint(total);
+    }
+}

@@ -142,6 +142,9 @@ internal sealed class PlainMachine
 
     internal Dictionary<string, TestWeight> Weights { get; } = [];
 
+    /// <summary>Whether rows go through 8 bits before they are multiplied with a weight in blocks.</summary>
+    internal bool RoundsForBlocks { get; init; } = true;
+
     internal Dictionary<string, float[]> States { get; } = [];
 
     internal void Set(GraphValue input, float[] numbers) => _values[input] = numbers;
@@ -233,7 +236,7 @@ internal sealed class PlainMachine
         int inputs = node.Weight.Columns,
             outputs = node.Weight.Rows,
             rows = x.Length / inputs;
-        if (node.Weight.Type.BlockColumns() > 1)
+        if (RoundsForBlocks && node.Weight.Type.BlockColumns() > 1)
             x = [.. x.Chunk(inputs).SelectMany(row => row.Chunk(256)).SelectMany(Quantized)];
         float[] result = new float[rows * outputs];
         for (int r = 0; r < rows; r++)

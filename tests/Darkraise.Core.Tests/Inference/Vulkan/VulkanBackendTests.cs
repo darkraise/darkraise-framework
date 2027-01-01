@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Darkraise.Imaging;
 using Darkraise.Inference;
 using Darkraise.Inference.Compute;
@@ -28,6 +29,29 @@ public sealed class VulkanBackendTests
         Assert.Contains("Row 37 of the weight 'w'", e.Message);
     }
 
+    [Theory]
+    [InlineData(nameof(TensorType.Q4_0), 2 * 18)]
+    [InlineData(nameof(TensorType.Q5_0), 2 * 22)]
+    [InlineData(nameof(TensorType.Q5_1), 2 * 24 + 2)]
+    [InlineData(nameof(TensorType.Q8_0), 2 * 34)]
+    [InlineData(nameof(TensorType.Q4_K), 144 + 2)]
+    [InlineData(nameof(TensorType.Q5_K), 176)]
+    [InlineData(nameof(TensorType.Q6_K), 210 + 208)]
+    public void LoadWeight_ABlockWhoseScaleIsNotFinite_IsRefusedByRow(string name, int place)
+    {
+        TensorType type = Enum.Parse<TensorType>(name);
+        using VulkanModel model = new();
+        const int columns = 512;
+        int rowBytes = (int)type.RowBytes(columns);
+        byte[] rows = new byte[40 * rowBytes];
+        BinaryPrimitives.WriteHalfLittleEndian(rows.AsSpan(37 * rowBytes + place), Half.PositiveInfinity);
+        var weight = TestWeight.Stored("w", type, columns, rows);
+
+        MalformedFileException e = Assert.Throws<MalformedFileException>(() => model.Backend.LoadWeight(weight.Request, weight));
+
+        Assert.Contains("Row 37 of the weight 'w'", e.Message);
+    }
+
     [Fact]
     public void LoadWeight_ASourceThatFailsOrATypeWithoutAProduct_LeavesTheBackendUsable()
     {
@@ -35,10 +59,9 @@ public sealed class VulkanBackendTests
         WeightRequest large = new("large", TensorType.F32, 5000, 256);
         foreach (Exception failure in new Exception[] { new IOException("gone"), new OperationCanceledException() })
             Assert.Same(failure, Assert.ThrowsAny<Exception>(() => model.Backend.LoadWeight(large, new FailingSource(failure))));
-        foreach (TensorType type in new[] { TensorType.Q4_K, TensorType.BF16 })
-            Assert.Throws<NotSupportedException>(() =>
-                model.Backend.LoadWeight(new("k", type, 4, 256), new FailingSource(new IOException()))
-            );
+        Assert.Throws<NotSupportedException>(() =>
+            model.Backend.LoadWeight(new("k", TensorType.I32, 4, 256), new FailingSource(new IOException()))
+        );
 
         AddProduct(model, out GraphAxis axis, out GraphValue x);
         model.Compile();
@@ -278,8 +301,12 @@ public sealed class VulkanBackendTests
             model.Backend.WhyTooLarge([weight, weight with { Rows = 1 << 13 }], [state])
         );
         Assert.Equal(
-            "The graphics card's backend has no product for the weight 'w' of BF16.",
-            model.Backend.WhyTooLarge([weight with { Type = TensorType.BF16 }], [])
+            "The graphics card's backend has no product for the weight 'w' of I32.",
+            model.Backend.WhyTooLarge([weight with { Type = TensorType.I32 }], [])
+        );
+        Assert.Equal(
+            "The weight 'w' has 288 columns, which are no whole blocks of Q4_K.",
+            model.Backend.WhyTooLarge([new("w", TensorType.Q4_K, 4, 288)], [])
         );
         Assert.NotNull(model.Backend.WhyTooLarge([weight], [state with { Rows = int.MaxValue, Columns = int.MaxValue }]));
         Assert.Throws<ComputeDeviceException>(() =>

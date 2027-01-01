@@ -1,0 +1,149 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "attention.glsl"
+
+// One head of some neighbouring rows in each group, for rows that mostly see the same keys: those of a text that is read. The
+// group reads each key once for all of its rows.
+layout(constant_id = 3) const uint ROWS = 8;
+layout(constant_id = 4) const uint OWN_ROWS = 4;
+
+// Four words hold two reads of halves, and one of floats.
+const uint HELD = FROM_HALVES ? READS / 2 : READS;
+// An invocation has the scores of some rows with some keys, and the sums of those rows for some columns.
+const uint ROW_BLOCKS = ROWS / OWN_ROWS;
+const uint LANES = gl_WorkGroupSize.x / ROW_BLOCKS;
+const uint OWN_KEYS = PART_KEYS / LANES;
+const uint OWN_READS = READS / LANES;
+const uint NO_START = 0xFFFFFFFFu;
+
+shared vec4 queries[ROWS][READS];
+shared uvec4 held[PART_KEYS][HELD];
+shared float scores[ROWS][PART_KEYS];
+shared uvec2 seen[ROWS];
+shared float largest[ROWS];
+shared float less[ROWS];
+
+vec4 held_at(uint key, uint read) {
+    if (!FROM_HALVES)
+        return uintBitsToFloat(held[key][read]);
+    uvec4 words = held[key][read / 2];
+    uvec2 two = read % 2 == 0 ? words.xy : words.zw;
+    return vec4(unpackHalf2x16(two.x), unpackHalf2x16(two.y));
+}
+
+void main() {
+    uint lane = gl_LocalInvocationID.x, first_row = first + gl_WorkGroupID.y * ROWS, head = gl_WorkGroupID.x;
+    uint rows = min(ROWS, count.at[0] - first_row), key_head = head / heads_per_key;
+    uint own_row = lane % ROW_BLOCKS * OWN_ROWS, place = lane / ROW_BLOCKS;
+    if (count.at[0] <= first_row)
+        return;
+    for (uint i = lane; i < ROWS * READS; i += gl_WorkGroupSize.x) {
+        uint r = i / READS, read = i % READS;
+        queries[r][read] = Vectors(q).at[((first_row + min(r, rows - 1)) * q_words + head * WIDTH) / 4 + read];
+    }
+    for (uint r = lane; r < ROWS; r += gl_WorkGroupSize.x) {
+        seen[r] = r < rows ? uvec2(ranges.at[2 * (first_row + r)], ranges.at[2 * (first_row + r) + 1]) : uvec2(NO_START, 0);
+        largest[r] = LEAST;
+    }
+    barrier();
+
+    vec4 sums[OWN_ROWS][OWN_READS];
+    float totals[OWN_ROWS];
+    [[unroll]] for (uint r = 0; r < OWN_ROWS; r++) {
+        totals[r] = 0;
+        [[unroll]] for (uint c = 0; c < OWN_READS; c++)
+            sums[r][c] = vec4(0);
+    }
+
+    // The rows that start at the same key go together.
+    uint start = NO_START;
+    for (uint r = 0; r < ROWS; r++)
+        start = min(start, seen[r].x);
+    while (start != NO_START) {
+        uint end = start, next = NO_START;
+        for (uint r = 0; r < ROWS; r++) {
+            if (seen[r].x == start)
+                end = max(end, start + seen[r].y);
+            else if (seen[r].x > start)
+                next = min(next, seen[r].x);
+        }
+        for (uint key = start; key < end; key += PART_KEYS) {
+            uint keys_now = min(PART_KEYS, end - key);
+            [[unroll]] for (uint i = lane; i < PART_KEYS * HELD; i += gl_WorkGroupSize.x) {
+                uint k = i / HELD;
+                if (k < keys_now)
+                    held[k][i % HELD] = Fours(keys).at[((key + k) * key_words + key_head * WIDTH / (FROM_HALVES ? 2 : 1)) / 4 + i % HELD];
+            }
+            barrier();
+            [[unroll]] for (uint k = 0; k < OWN_KEYS; k++) {
+                precise vec4 products[OWN_ROWS];
+                [[unroll]] for (uint r = 0; r < OWN_ROWS; r++)
+                    products[r] = vec4(0);
+                uint at = place * OWN_KEYS + k;
+                [[unroll]] for (uint i = 0; i < READS; i++) {
+                    vec4 v = held_at(at, i);
+                    [[unroll]] for (uint r = 0; r < OWN_ROWS; r++)
+                        products[r] = fma(queries[own_row + r][i], v, products[r]);
+                }
+                [[unroll]] for (uint r = 0; r < OWN_ROWS; r++)
+                    scores[own_row + r][at] = add_up(products[r]) * scale;
+            }
+            barrier();
+            [[unroll]] for (uint i = lane; i < PART_KEYS * HELD; i += gl_WorkGroupSize.x) {
+                uint k = i / HELD;
+                if (k < keys_now)
+                    held[k][i % HELD] = Fours(values).at[((key + k) * value_words + key_head * WIDTH / (FROM_HALVES ? 2 : 1)) / 4 + i % HELD];
+            }
+            [[unroll]] for (uint r = lane; r < ROWS; r += gl_WorkGroupSize.x) {
+                uint keys_seen = seen[r].x == start && seen[r].y > key - start ? min(keys_now, seen[r].y - (key - start)) : 0;
+                float most = largest[r];
+                [[unroll]] for (uint k = 0; k < PART_KEYS; k++) {
+                    if (k < keys_seen)
+                        most = max(most, scores[r][k]);
+                }
+                less[r] = exp(largest[r] - most);
+                largest[r] = most;
+                [[unroll]] for (uint k = 0; k < PART_KEYS; k++)
+                    scores[r][k] = k < keys_seen ? exp(scores[r][k] - most) : 0;
+            }
+            barrier();
+            precise float part_totals[OWN_ROWS];
+            precise vec4 own[OWN_ROWS][OWN_READS];
+            [[unroll]] for (uint r = 0; r < OWN_ROWS; r++) {
+                part_totals[r] = 0;
+                [[unroll]] for (uint c = 0; c < OWN_READS; c++)
+                    own[r][c] = vec4(0);
+            }
+            [[unroll]] for (uint k = 0; k < PART_KEYS; k++) {
+                if (k >= keys_now)
+                    break;
+                float weights[OWN_ROWS];
+                [[unroll]] for (uint r = 0; r < OWN_ROWS; r++) {
+                    weights[r] = scores[own_row + r][k];
+                    part_totals[r] += weights[r];
+                }
+                [[unroll]] for (uint c = 0; c < OWN_READS; c++) {
+                    vec4 v = held_at(k, place * OWN_READS + c);
+                    [[unroll]] for (uint r = 0; r < OWN_ROWS; r++)
+                        own[r][c] = fma(vec4(weights[r]), v, own[r][c]);
+                }
+            }
+            [[unroll]] for (uint r = 0; r < OWN_ROWS; r++) {
+                precise float factor = less[own_row + r];
+                totals[r] = fma(totals[r], factor, part_totals[r]);
+                [[unroll]] for (uint c = 0; c < OWN_READS; c++)
+                    sums[r][c] = fma(sums[r][c], vec4(factor), own[r][c]);
+            }
+            barrier();
+        }
+        start = next;
+    }
+
+    [[unroll]] for (uint r = 0; r < OWN_ROWS; r++) {
+        if (own_row + r >= rows)
+            break;
+        uint at = ((first_row + own_row + r) * y_words + head * WIDTH) / 4 + place * OWN_READS;
+        [[unroll]] for (uint c = 0; c < OWN_READS; c++)
+            Vectors(y).at[at + c] = sums[r][c] / totals[r];
+    }
+}

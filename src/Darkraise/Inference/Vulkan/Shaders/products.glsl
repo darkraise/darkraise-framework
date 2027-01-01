@@ -2,6 +2,7 @@
 #extension GL_KHR_shader_subgroup_arithmetic : require
 #include "common.glsl"
 #include "weights.glsl"
+#include "functions.glsl"
 
 layout(constant_id = 1) const uint ROWS = 4;
 layout(constant_id = 2) const uint OUTPUTS = 4;
@@ -25,24 +26,7 @@ layout(push_constant, scalar) uniform Push {
     uint y_words;
 };
 
-const uint RELU = 1, SWISH = 2, GELU = 3;
 const uint INFINITY_BITS = 0x7F800000u;
-
-vec4 activate(vec4 v) {
-    switch (ACTIVATION) {
-    case RELU:
-        return max(v, 0);
-    case SWISH:
-        return v / (1 + exp(-v));
-    case GELU:
-        // Abramowitz and Stegun, 7.1.26.
-        vec4 z = abs(v) * 0.70710678, t = 1 / (1 + 0.3275911 * z);
-        vec4 series = t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
-        return max(v, 0) - 0.5 * series * exp(-z * z) * abs(v);
-    default:
-        return v;
-    }
-}
 
 // Four columns of a row of x. The first group of the row tells the host of a number that is not finite.
 vec4 read_x(uint row, uint read) {
@@ -59,5 +43,5 @@ vec4 read_x(uint row, uint read) {
 void write_y(uint row, uint first_output, vec4 sums) {
     if (HAS_BIAS)
         sums += bias.at[first_output / 4];
-    y.at[(row * y_words + first_output) / 4] = activate(sums);
+    y.at[(row * y_words + first_output) / 4] = apply(ACTIVATION, sums);
 }

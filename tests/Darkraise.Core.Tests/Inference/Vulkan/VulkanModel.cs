@@ -17,8 +17,11 @@ internal sealed class VulkanModel : IDisposable
     /// <param name="usesHalves">Whether large products compute with 16 bits, where the card can.</param>
     /// <param name="usesIntegers">Whether products with weights of 8 bits do, where the card can.</param>
     /// <param name="card">Null for the card of this machine.</param>
-    internal VulkanModel(bool usesHalves = true, bool usesIntegers = true, VulkanDevice? card = null) =>
+    internal VulkanModel(bool usesHalves = true, bool usesIntegers = true, VulkanDevice? card = null)
+    {
         Backend = new VulkanBackend(card ?? RealCard.Open(), usesHalves, usesIntegers);
+        Plain = new PlainMachine { RoundsForBlocks = Backend.UsesIntegers };
+    }
 
     internal Random Random { get; } = new(7);
 
@@ -26,7 +29,7 @@ internal sealed class VulkanModel : IDisposable
 
     internal GraphBuilder Builder { get; } = new();
 
-    internal PlainMachine Plain { get; } = new();
+    internal PlainMachine Plain { get; }
 
     internal ComputeGraph? Graph { get; private set; }
 

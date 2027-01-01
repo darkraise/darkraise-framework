@@ -4,6 +4,8 @@
 #include "weights.glsl"
 // module rows_bytes: BYTES
 // module rows_halves: HALVES
+// module rows_brains: BRAINS
+// module rows_blocks: GROUPED
 // module rows_floats:
 
 // Copies rows, each from and to a place that a list can name. The source row -1 is zeros.
@@ -71,7 +73,7 @@ void main() {
         }
     }
     else if (source >= 0) {
-        numbers = read_columns(x, uint(source) * x_words + read * WORDS_PER_READ) * factor;
+        numbers = read_columns(x, uint(source) * x_words, read, columns) * factor;
 #ifdef BYTES
         numbers /= scales.at[source];
 #endif

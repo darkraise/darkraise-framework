@@ -80,8 +80,13 @@ public sealed class VulkanMarianTests
         MarianModelTests.RequireEverySearch(id, "float32", RealCard.Options(), together: 1);
 
     [Fact]
-    public void A_text_gives_the_same_bits_alone_and_among_others() =>
+    public void A_text_gives_the_same_bits_alone_and_among_others()
+    {
+        // The sums of floats depend on how a product is cut into groups.
+        using (VulkanBackend card = new(RealCard.Open()))
+            Assert.SkipUnless(card.UsesIntegers, "The card multiplies no 8-bit numbers.");
         MarianModelTests.RequireSameBits("int8", RealCard.Options());
+    }
 
     [Theory]
     [InlineData("float32")]

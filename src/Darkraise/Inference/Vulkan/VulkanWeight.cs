@@ -11,10 +11,13 @@ internal sealed class VulkanWeight : IComputeWeight
 {
     private const int ReadBytes = 1 << 20;
 
-    private readonly SharedRegion _rows;
-    private readonly SharedRegion _scales;
+    // The sums of so many blocks still fit into the memory that the groups of a shader have on every card.
+    private const int MostGroupedColumns = 1024 * 256;
 
-    private VulkanWeight(WeightRequest request, SharedRegion rows, SharedRegion scales)
+    private readonly SharedRegion _rows;
+    private readonly SharedRegion? _scales;
+
+    private VulkanWeight(WeightRequest request, SharedRegion rows, SharedRegion? scales)
     {
         Request = request;
         _rows = rows;
@@ -30,20 +33,24 @@ internal sealed class VulkanWeight : IComputeWeight
 
     /// <summary>
     /// One number for each row: the scale of the file, or for other types a power of two that makes the row's numbers at most 1,
-    /// so that they can be multiplied in 16 bits.
+    /// so that they can be multiplied in 16 bits. A block type has its scales in the rows, and this is 0.
     /// </summary>
-    internal ulong Scales => _scales.Region.Address;
+    internal ulong Scales => _scales?.Region.Address ?? 0;
 
-    internal IEnumerable<SharedRegion> Regions => [_rows, _scales];
+    internal IEnumerable<SharedRegion> Regions => _scales is null ? [_rows] : [_rows, _scales];
 
     internal static Int128 BytesOf(WeightRequest request) =>
-        VulkanRows.BytesOf(request.Type, request.Rows, request.Columns) + (Int128)request.Rows * sizeof(float);
+        VulkanRows.BytesOf(request.Type, request.Rows, request.Columns)
+        + (VulkanRows.IsGrouped(request.Type) ? 0 : (Int128)request.Rows * sizeof(float));
 
     /// <summary>Why the backend has no form for a weight; null when it has one.</summary>
     internal static string? WhyUnsupported(WeightRequest request) =>
-        request.Type is not (TensorType.I8Row or TensorType.F32 or TensorType.F16)
+        request.Type == TensorType.I32
             ? $"The graphics card's backend has no product for the weight '{request.Name}' of {request.Type}."
+        : request.Columns % request.Type.BlockColumns() != 0
+            ? $"The weight '{request.Name}' has {request.Columns} columns, which are no whole blocks of {request.Type}."
         : RowBytesOf(request) > VulkanMemory.StagingBytes
+        || (VulkanRows.IsGrouped(request.Type) && request.Columns > MostGroupedColumns)
             ? $"The weight '{request.Name}' has {request.Columns} columns, which are too many for the graphics card's backend."
         : null;
 
@@ -57,11 +64,14 @@ internal sealed class VulkanWeight : IComputeWeight
             scales = null;
         try
         {
-            float[] factors = new float[request.Rows];
+            bool isGrouped = VulkanRows.IsGrouped(request.Type);
+            float[] factors = new float[isGrouped ? 0 : request.Rows];
             rows = memory.Allocate((Int128)request.Rows * rowBytes, purpose);
             memory.Upload(rows, (int)rowBytes, (piece, offset) =>
                 ReadRows(request, source, piece, (int)(offset / rowBytes), (int)rowBytes, factors)
             );
+            if (isGrouped)
+                return new VulkanWeight(request, new SharedRegion(rows), null);
             if (request.Type == TensorType.I8Row)
                 ReadScales(request, source, factors);
             scales = memory.Allocate((Int128)request.Rows * sizeof(float), purpose);
@@ -120,9 +130,11 @@ internal sealed class VulkanWeight : IComputeWeight
                 {
                     ReadOnlySpan<byte> numbers = part.Slice(row * stored, stored);
                     Span<byte> target = piece.Slice((i + row) * rowBytes, rowBytes);
-                    numbers.CopyTo(target);
-                    target[stored..].Clear();
-                    if (request.Type != TensorType.I8Row)
+                    if (!VulkanRows.Arrange(request.Type, numbers, target))
+                        throw new MalformedFileException(
+                            $"Row {first + i + row} of the weight '{request.Name}' has a scale that is not finite."
+                        );
+                    if (request.Type is TensorType.F32 or TensorType.F16 or TensorType.BF16)
                         factors[first + i + row] = FactorOf(request.Type, numbers);
                 }
             }
@@ -137,15 +149,21 @@ internal sealed class VulkanWeight : IComputeWeight
     private static float FactorOf(TensorType type, ReadOnlySpan<byte> row)
     {
         float largest = 0;
-        if (type == TensorType.F16)
-        {
-            foreach (Half number in MemoryMarshal.Cast<byte, Half>(row))
-                largest = Math.Max(largest, Math.Abs((float)number));
-        }
-        else
+        if (type == TensorType.F32)
         {
             foreach (float number in MemoryMarshal.Cast<byte, float>(row))
                 largest = Math.Max(largest, Math.Abs(number));
+        }
+        else
+        {
+            // Without their signs these numbers have the order of their bits.
+            int bits = 0;
+            foreach (ushort number in MemoryMarshal.Cast<byte, ushort>(row))
+                bits = Math.Max(bits, number & 0x7FFF);
+            largest =
+                type == TensorType.F16
+                    ? (float)BitConverter.Int16BitsToHalf((short)bits)
+                    : BitConverter.Int32BitsToSingle(bits << 16);
         }
 
         return largest == 0 || !float.IsFinite(largest) ? 1 : MathF.ScaleB(1, Math.Clamp(-1 - MathF.ILogB(largest), -126, 126));

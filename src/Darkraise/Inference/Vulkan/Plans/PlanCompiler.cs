@@ -16,10 +16,32 @@ internal sealed class PlanCompiler
     /// </summary>
     internal const int StatusBytes = VulkanMemory.Alignment;
 
-    // What every driver allows in one dimension.
-    private const int MostGroups = 65_535;
+    /// <summary>The groups of a call that every driver allows in one dimension.</summary>
+    internal const int MostGroups = 65_535;
     private const int RowGroup = 128;
-    private const int AttentionGroup = 64;
+
+    // Attention takes the keys in parts of 16, and a group of it some of them at the same time.
+    private const int KeysPerPart = 16;
+    private const int MostKeyParts = 8;
+
+    // The shader for rows that share their keys: 16 invocations divide the columns of a head among them.
+    private const int SharedLanes = 16;
+    private const int SharedRows = 8;
+    private const int SharedOwnRows = 4;
+
+    // What the groups of a shader may share on every card.
+    private const int LeastGroupMemory = 16 << 10;
+
+    // A group that makes the norm of a narrow head alone.
+    private const int HeadGroup = 32;
+    private const int WideHead = 512;
+    private const int PartGroup = 64;
+
+    // The specialization constant of blocks.glsl, and the functions of functions.glsl.
+    private const int FormatConstant = 7;
+    private const uint SwishFunction = 2;
+    private const uint GeluFunction = 3;
+    private const uint TanhFunction = 4;
 
     // Wider heads would not fit into the memory of a group on every card.
     private const int MostHeadWidth = 1024;
@@ -32,16 +54,19 @@ internal sealed class PlanCompiler
     private readonly IReadOnlyDictionary<string, IComputeWeight> _weights;
     private readonly IReadOnlyDictionary<string, IComputeState> _states;
     private readonly Place[] _places;
+
+    // The step of each node: those of one need nothing of each other.
+    private readonly int[] _steps;
     private readonly ScratchLayout _scratch = new();
     private readonly List<SharedRegion> _kept = [];
-    private readonly List<List<Dispatch>> _submissions =
-    [
-        [],
-    ];
+    private readonly List<RotationTable> _rotations = [];
 
-    // What the calls since the last barrier work with.
-    private readonly List<Access> _open = [];
-    private double _submittedWork;
+    // Every call with its multiplications and its step, of which a node may take two.
+    private readonly List<(Dispatch Call, int Step, double Work)> _calls = [];
+    private readonly List<(Access Access, int Step)> _accesses = [];
+
+    // The rows that were rounded to 8 bits, for the products that have the same ones.
+    private readonly Dictionary<(GraphValue X, bool IsGrouped), (Place Rows, Access Read)> _rounded = [];
     private long _parameterBytes;
 
     internal PlanCompiler(
@@ -56,6 +81,7 @@ internal sealed class PlanCompiler
         _weights = weights;
         _states = states;
         _places = new Place[graph.Values.Count];
+        _steps = new int[graph.Nodes.Count];
     }
 
     internal VulkanPlan Compile()
@@ -66,10 +92,10 @@ internal sealed class PlanCompiler
             _parameterBytes = RoundUp((long)_graph.Axes.Count * sizeof(int));
             foreach (GraphValue value in _graph.Values)
                 PlaceGiven(value);
-            int[] lastNodes = FindLastNodes();
-            for (int i = 0; i < _graph.Nodes.Count; i++)
+            FindSteps();
+            int[] lastSteps = FindLastSteps();
+            foreach ((int i, GraphNode node) in _graph.Nodes.Index().OrderBy(node => _steps[node.Index]))
             {
-                GraphNode node = _graph.Nodes[i];
                 if (IsView(node, out Slice slice))
                 {
                     _places[slice.Result!.Index] = At(slice.X).From(slice.Start);
@@ -79,7 +105,7 @@ internal sealed class PlanCompiler
                 if (node.Result is { } result)
                 {
                     uint words = VulkanRows.WordsOf(TensorType.F32, result.Columns);
-                    ulong start = _scratch.Reserve((long)result.Rows * words * sizeof(float), i, lastNodes[result.Index]);
+                    ulong start = _scratch.Reserve((long)result.Rows * words * sizeof(float), _steps[i], lastSteps[result.Index]);
                     _places[result.Index] = new Place(PlaceKind.Scratch, start, words);
                 }
 
@@ -95,14 +121,15 @@ internal sealed class PlanCompiler
                 resultBytes += RoundUp((long)output.Rows * output.Columns * sizeof(float));
             }
 
-            _backend.Pipelines.Require(_submissions.SelectMany(calls => calls).Select(call => call.Shader));
+            _backend.Pipelines.Require(_calls.Select(call => call.Call.Shader));
             return new VulkanPlan(
                 _backend,
                 _graph,
-                [.. _submissions.Select(calls => calls.ToArray())],
+                MakeSubmissions(),
                 _places,
                 results,
                 _kept,
+                _rotations,
                 new PlanSizes(_scratch.Bytes, _parameterBytes, resultBytes)
             );
         }
@@ -127,8 +154,20 @@ internal sealed class PlanCompiler
             case AddNormalize normalize:
                 AddAddNormalize(normalize);
                 break;
+            case Normalize normalize:
+                AddNormalize(normalize);
+                break;
             case Add add:
-                AddAdd(add);
+                AddElementwise(add, add.A, add.B);
+                break;
+            case Multiply multiply:
+                AddElementwise(multiply, multiply.A, multiply.B, isProduct: true);
+                break;
+            case Unary unary:
+                AddElementwise(unary, unary.X, unary.X, function: FunctionOf(unary));
+                break;
+            case Rotate rotate:
+                AddRotate(rotate);
                 break;
             case Slice slice:
                 AddCopy(slice.X, slice.Start, At(slice.Result!), slice.Result!);
@@ -159,7 +198,7 @@ internal sealed class PlanCompiler
         Place x = At(table),
             y = At(result);
         AddCalls(
-            new ShaderVariant("rows" + SuffixOf(table.Type), RowGroup, 1, 0, 0, 0, 0),
+            new ShaderVariant("rows" + SuffixOf(table.Type), [RowGroup, 1, 0, 0, 0, 0, .. FormatOf(table.Type, before: 6)]),
             result.Axis!,
             rowsPerGroup: 1,
             groupsPerRow: GroupsFor(result.Columns, RowGroup * 4),
@@ -258,19 +297,19 @@ internal sealed class PlanCompiler
         );
     }
 
-    private void AddAdd(Add node)
+    private void AddElementwise(GraphNode node, GraphValue first, GraphValue second, bool isProduct = false, uint function = 0)
     {
         GraphValue result = node.Result!;
-        Place a = At(node.A),
-            b = At(node.B),
+        Place a = At(first),
+            b = At(second),
             y = At(result);
         AddCalls(
-            new ShaderVariant("add", RowGroup),
+            new ShaderVariant("elementwise", RowGroup, Flag(isProduct), function),
             result.Axis!,
             rowsPerGroup: 1,
             groupsPerRow: GroupsFor(result.Columns, RowGroup * 4),
             workPerRow: result.Columns,
-            [ReadOf(node.A), ReadOf(node.B), WriteTo(result)],
+            [ReadOf(first), ReadOf(second), WriteTo(result)],
             first =>
                 new PushConstants()
                     .Add(a)
@@ -283,6 +322,82 @@ internal sealed class PlanCompiler
                     .Add(b.Words)
                     .Add(y.Words)
         );
+    }
+
+    private void AddNormalize(Normalize node)
+    {
+        GraphValue result = node.Result!;
+        Place x = At(node.X),
+            y = At(result);
+        AddCalls(
+            new ShaderVariant("normalize", (uint)(node.Width < WideHead ? HeadGroup : RowGroup), (uint)node.Width),
+            result.Axis!,
+            rowsPerGroup: 1,
+            groupsPerRow: (uint)(result.Columns / node.Width),
+            workPerRow: 2L * result.Columns,
+            [ReadOf(node.X), WriteTo(result)],
+            first =>
+                new PushConstants()
+                    .Add(x)
+                    .Add(At(node.Weight))
+                    .Add(y)
+                    .Add(CountOf(result.Axis!))
+                    .Add(first)
+                    .Add(x.Words)
+                    .Add(y.Words)
+                    .Add(node.Epsilon)
+        );
+    }
+
+    private void AddRotate(Rotate node)
+    {
+        if (node.Frequencies.Kind != GraphValueKind.Constant)
+            throw new NotSupportedException(
+                $"Rotate '{node.Name}': the graphics card's backend needs frequencies that are given with the graph."
+            );
+        GraphValue result = node.Result!;
+        Place x = At(node.X),
+            y = At(result),
+            turns = TurnsFor(node);
+        int half = node.HeadWidth / 2,
+            heads = result.Columns / node.HeadWidth;
+        AddCalls(
+            new ShaderVariant("rotate", RowGroup, (uint)half),
+            result.Axis!,
+            rowsPerGroup: 1,
+            groupsPerRow: GroupsFor(heads * ((half + 3) / 4), RowGroup),
+            workPerRow: 2L * result.Columns,
+            [ReadOf(node.X), WriteTo(result)],
+            first =>
+                new PushConstants()
+                    .Add(x)
+                    .Add(turns)
+                    .Add(y)
+                    .Add(CountOf(result.Axis!))
+                    .Add(first)
+                    .Add((uint)heads)
+                    .Add(x.Words)
+                    .Add(turns.Words)
+                    .Add(y.Words)
+        );
+    }
+
+    // All layers of a model turn their heads alike, so they share a table.
+    private Place TurnsFor(Rotate node)
+    {
+        RotationTable? table = _rotations.Find(known =>
+            known.Positions == node.Positions && known.Frequencies == node.Frequencies && known.Magnitude == node.Magnitude
+        );
+        if (table is null)
+        {
+            uint words = VulkanRows.WordsOf(TensorType.F32, node.HeadWidth);
+            Place place = new(PlaceKind.Parameters, (ulong)_parameterBytes, words);
+            _parameterBytes += RoundUp((long)node.Positions.Rows * words * VulkanRows.WordBytes);
+            table = new RotationTable(node.Positions, node.Frequencies, node.Magnitude, place);
+            _rotations.Add(table);
+        }
+
+        return table.Place;
     }
 
     private void AddAddNormalize(AddNormalize node)
@@ -319,19 +434,29 @@ internal sealed class PlanCompiler
     {
         GraphValue result = node.Result!;
         VulkanWeight weight = WeightOf(node.Weight);
-        bool usesIntegers = _backend.UsesIntegers && weight.Request is { Type: TensorType.I8Row, Columns: <= MostIntegerColumns };
+        (TensorType type, int columns) = (weight.Request.Type, weight.Request.Columns);
+        bool isGrouped = VulkanRows.IsGrouped(type),
+            usesIntegers = _backend.UsesIntegers && (isGrouped || (type == TensorType.I8Row && columns <= MostIntegerColumns));
         ProductShape shape = usesIntegers
-            ? ProductShape.ForIntegers(result.Rows, result.Columns)
+            ? isGrouped
+                ? ProductShape.ForBlocks(type, result.Rows, columns, result.Columns)
+                : ProductShape.ForIntegers(result.Rows, result.Columns)
             : ProductShape.For(result.Rows, result.Columns);
-        string module = usesIntegers
-            ? (shape.IsTile ? "product_dot" : "product_row_dot")
-            : (shape.IsTile ? "product_tile" : "product_row") + SuffixOf(weight.Request.Type);
+        string module = (shape.IsTile, usesIntegers, isGrouped) switch
+        {
+            (true, true, true) => "product_blocks_dot",
+            (true, true, false) => "product_dot",
+            (false, true, true) => "product_row_blocks_dot",
+            (false, true, false) => "product_row_dot",
+            (true, false, _) => "product_tile" + SuffixOf(type),
+            _ => "product_row" + SuffixOf(type),
+        };
         uint activation = node.Activation switch
         {
             Activation.None => 0,
             Activation.Relu => 1,
-            Activation.Swish => 2,
-            Activation.Gelu => 3,
+            Activation.Swish => SwishFunction,
+            Activation.Gelu => GeluFunction,
             _ => throw new NotSupportedException(
                 $"Product '{node.Name}': the graphics card's backend does not know the activation {node.Activation}."
             ),
@@ -340,15 +465,18 @@ internal sealed class PlanCompiler
         if (shape.IsTile)
         {
             constants.AddRange([shape.BlockRows, shape.BlockOutputs]);
-            if (!usesIntegers && _backend.UsesHalves)
+            if (!usesIntegers && !isGrouped && _backend.UsesHalves)
                 module += "_16";
         }
+        else if (usesIntegers && isGrouped)
+            constants.Add((uint)PartsOf(columns));
+        constants.AddRange(FormatOf(type, before: constants.Count));
 
         Place x = At(node.X),
             y = At(result);
         Access read = ReadOf(node.X);
         if (usesIntegers)
-            (x, read) = AddQuantize(node, index);
+            (x, read) = RoundedFor(node, index, isGrouped);
         AddCalls(
             new ShaderVariant(module, [.. constants]),
             result.Axis!,
@@ -375,18 +503,34 @@ internal sealed class PlanCompiler
         );
     }
 
-    // The rows of a product in 8 bits, which live only until it is done.
-    private (Place Rows, Access Read) AddQuantize(Product node, int index)
+    // The rows of a product in 8 bits, which live only until it is done. For a weight in blocks each 256 columns have a scale and
+    // some sums of their own, in 12 words behind the row; for another one the row has one scale.
+    private (Place Rows, Access Read) RoundedFor(Product node, int index, bool isGrouped)
     {
         GraphValue x = node.X;
+        if (_rounded.TryGetValue((x, isGrouped), out (Place, Access) known))
+            return known;
+        // Only a state changes between two products.
+        int last =
+            x.Kind == GraphValueKind.State
+                ? _steps[index]
+                : _graph
+                    .Nodes.Index()
+                    .Where(other => other.Item is Product product && product.X == x && IsGrouped(product) == isGrouped)
+                    .Max(other => _steps[other.Index]);
         Place from = At(x);
-        uint words = VulkanRows.WordsOf(TensorType.I8Row, x.Columns) + 4;
-        Place to = new(PlaceKind.Scratch, _scratch.Reserve((long)x.Rows * words * VulkanRows.WordBytes, index, index), words);
+        int parts = isGrouped ? PartsOf(x.Columns) : 1;
+        uint words = VulkanRows.WordsOf(TensorType.I8Row, x.Columns) + (isGrouped ? 12 * (uint)parts : 4);
+        Place to = new(
+            PlaceKind.Scratch,
+            _scratch.Reserve((long)x.Rows * words * VulkanRows.WordBytes, _steps[index], last),
+            words
+        );
         AddCalls(
-            new ShaderVariant("quantize", RowGroup),
+            isGrouped ? new ShaderVariant("quantize_blocks", PartGroup) : new ShaderVariant("quantize", RowGroup),
             x.Axis!,
             rowsPerGroup: 1,
-            groupsPerRow: 1,
+            groupsPerRow: (uint)parts,
             workPerRow: 2L * x.Columns,
             [ReadOf(x), Access.To(to, x.Rows, words, isWrite: true)],
             first =>
@@ -401,7 +545,12 @@ internal sealed class PlanCompiler
                     .Add(from.Words)
                     .Add(words)
         );
-        return (to, Access.To(to, x.Rows, words, isWrite: false));
+        (Place, Access) rounded = (to, Access.To(to, x.Rows, words, isWrite: false));
+        if (x.Kind != GraphValueKind.State)
+            _rounded.Add((x, isGrouped), rounded);
+        return rounded;
+
+        static bool IsGrouped(Product product) => VulkanRows.IsGrouped(product.Weight.Type);
     }
 
     private void AddAttention(Attention node)
@@ -419,46 +568,82 @@ internal sealed class PlanCompiler
             keys = At(node.Keys),
             values = At(node.Values),
             y = At(result);
+        bool isInHalves = node.Keys.Type == TensorType.F16;
+        int most = Math.Min(node.Keys.Rows, node.Table?.Rows ?? int.MaxValue),
+            step = StepFor([ReadOf(node.Q), ReadOf(node.Keys), ReadOf(node.Values), WriteTo(result)]);
+        bool mayShare = node.Table is null && result.Rows > SharedRows && FitsShared(node.HeadWidth, isInHalves);
+        int parts = KeyPartsFor(node.HeadWidth);
         AddCalls(
             new ShaderVariant(
                 "attention",
-                AttentionGroup,
+                (uint)(parts * KeysPerPart),
                 (uint)node.HeadWidth,
+                Flag(isInHalves),
                 Flag(node.Table is not null),
-                Flag(node.Keys.Type == TensorType.F16)
+                (uint)parts
             ),
             result.Axis!,
             rowsPerGroup: 1,
             groupsPerRow: (uint)node.Heads,
-            workPerRow: 2L * Math.Min(node.Keys.Rows, node.Table?.Rows ?? int.MaxValue) * result.Columns,
-            [ReadOf(node.Q), ReadOf(node.Keys), ReadOf(node.Values), WriteTo(result)],
-            first =>
-                new PushConstants()
-                    .Add(q)
-                    .Add(keys)
-                    .Add(values)
-                    .Add(At(node.Ranges))
-                    .Add(node.Table is null ? null : At(node.Table))
-                    .Add(y)
-                    .Add(CountOf(result.Axis!))
-                    .Add(first)
-                    .Add(q.Words)
-                    .Add(keys.Words)
-                    .Add(values.Words)
-                    .Add(y.Words)
-                    .Add((uint)(node.Heads / node.KeyValueHeads))
-                    .Add(node.Scale)
+            workPerRow: 2L * most * result.Columns,
+            step,
+            Push,
+            mayShare ? new KeyChoice(node.Ranges, AreShared: false) : null
         );
+        if (mayShare)
+            AddCalls(
+                new ShaderVariant(
+                    "attention_shared",
+                    SharedLanes * (SharedRows / SharedOwnRows),
+                    (uint)node.HeadWidth,
+                    Flag(isInHalves),
+                    SharedRows,
+                    SharedOwnRows
+                ),
+                result.Axis!,
+                rowsPerGroup: SharedRows,
+                groupsPerRow: (uint)node.Heads,
+                workPerRow: 2L * most * result.Columns,
+                step,
+                Push,
+                new KeyChoice(node.Ranges, AreShared: true)
+            );
+
+        PushConstants Push(uint first) =>
+            new PushConstants()
+                .Add(q)
+                .Add(keys)
+                .Add(values)
+                .Add(At(node.Ranges))
+                .Add(node.Table is null ? null : At(node.Table))
+                .Add(y)
+                .Add(CountOf(result.Axis!))
+                .Add(first)
+                .Add(q.Words)
+                .Add(keys.Words)
+                .Add(values.Words)
+                .Add(y.Words)
+                .Add((uint)(node.Heads / node.KeyValueHeads))
+                .Add(node.Scale);
     }
 
-    /// <summary>Adds the calls that make the rows of a node, as many as one submission and one call can hold.</summary>
-    /// <param name="shader">The shader.</param>
-    /// <param name="axis">What the rows belong to.</param>
-    /// <param name="rowsPerGroup">The rows of a group.</param>
-    /// <param name="groupsPerRow">The groups that share these rows.</param>
-    /// <param name="workPerRow">About how many products and sums a row takes at most.</param>
-    /// <param name="accesses">The memory that is read and written, where anything writes at all.</param>
-    /// <param name="push">Makes the constants of a call from its first row.</param>
+    // A group keeps the head of the query, and for each part a head of sums.
+    private static int KeyPartsFor(int headWidth)
+    {
+        int parts = MostKeyParts;
+        while (16L * ((headWidth + 3) / 4 * (parts + 1) + KeysPerPart * parts) > LeastGroupMemory)
+            parts /= 2;
+        return parts;
+    }
+
+    private static bool FitsShared(int headWidth, bool isInHalves)
+    {
+        int reads = headWidth / 4,
+            held = isInHalves ? reads / 2 : reads;
+        long bytes = 16L * (SharedRows * (reads + 1) + KeysPerPart * held) + sizeof(float) * SharedRows * KeysPerPart;
+        return reads % SharedLanes == 0 && headWidth % 4 == 0 && bytes <= LeastGroupMemory;
+    }
+
     private void AddCalls(
         ShaderVariant shader,
         GraphAxis axis,
@@ -471,27 +656,71 @@ internal sealed class PlanCompiler
     {
         if (groupsPerRow > MostGroups)
             throw new NotSupportedException($"A row of '{axis.Name}' is too long for the graphics card's backend.");
-        bool waits = accesses.Any(access => _open.Exists(access.Conflicts));
-        if (waits)
-            _open.Clear();
-        _open.AddRange(accesses);
+        AddCalls(shader, axis, rowsPerGroup, groupsPerRow, workPerRow, StepFor(accesses), push);
+    }
 
+    // The first step in which a call can work with these places.
+    private int StepFor(Access[] accesses)
+    {
+        int step = 0;
+        foreach ((Access earlier, int itsStep) in _accesses)
+        {
+            if (itsStep >= step && accesses.Any(access => access.Conflicts(earlier)))
+                step = itsStep + 1;
+        }
+
+        _accesses.AddRange(accesses.Select(access => (access, step)));
+        return step;
+    }
+
+    // Step after step, and in parts that the card does not work on for too long.
+    private Dispatch[][] MakeSubmissions()
+    {
+        List<List<Dispatch>> submissions =
+        [
+            [],
+        ];
+        double submitted = 0;
+        int last = 0;
+        foreach ((Dispatch call, int step, double work) in _calls.OrderBy(call => call.Step))
+        {
+            if (submissions[^1].Count > 0 && submitted + work > _backend.MostWork)
+            {
+                submissions.Add([]);
+                submitted = 0;
+            }
+
+            submitted += work;
+            submissions[^1].Add(call with { WaitsForEarlier = step != last });
+            last = step;
+        }
+
+        return [.. submissions.Select(calls => calls.ToArray())];
+    }
+
+    private void AddCalls(
+        ShaderVariant shader,
+        GraphAxis axis,
+        int rowsPerGroup,
+        uint groupsPerRow,
+        long workPerRow,
+        int step,
+        Func<uint, PushConstants> push,
+        KeyChoice? choice = null
+    )
+    {
         double groupWork = (double)workPerRow * rowsPerGroup;
         long mostRows = (long)Math.Clamp(_backend.MostWork / groupWork, 1, MostGroups) * rowsPerGroup;
         for (long first = 0; first < axis.Capacity; first += mostRows)
         {
             int rows = (int)Math.Min(mostRows, axis.Capacity - first);
-            double work = (double)workPerRow * rows;
-            if (_submissions[^1].Count > 0 && _submittedWork + work > _backend.MostWork)
-            {
-                _submissions.Add([]);
-                _submittedWork = 0;
-            }
-
-            _submittedWork += work;
-            _submissions[^1]
-                .Add(new Dispatch(shader, push((uint)first), axis, (int)first, rows, rowsPerGroup, groupsPerRow, waits));
-            waits = false;
+            _calls.Add(
+                (
+                    new Dispatch(shader, push((uint)first), axis, (int)first, rows, rowsPerGroup, groupsPerRow, choice),
+                    step,
+                    (double)workPerRow * rows
+                )
+            );
         }
     }
 
@@ -559,7 +788,26 @@ internal sealed class PlanCompiler
         {
             TensorType.I8Row => "_bytes",
             TensorType.F16 => "_halves",
-            _ => "_floats",
+            TensorType.BF16 => "_brains",
+            TensorType.F32 => "_floats",
+            _ => "_blocks",
+        };
+
+    // The constant that names a block type, behind as many as there are before it; the shaders of other types have none.
+    private static IEnumerable<uint> FormatOf(TensorType type, int before) =>
+        VulkanRows.IsGrouped(type) ? [.. new uint[FormatConstant - before], VulkanRows.FormatOf(type)] : [];
+
+    private static int PartsOf(int columns) => (columns + ProductShape.PartColumns - 1) / ProductShape.PartColumns;
+
+    private static uint FunctionOf(Unary node) =>
+        node.Kind switch
+        {
+            UnaryKind.Swish => SwishFunction,
+            UnaryKind.Gelu => GeluFunction,
+            UnaryKind.Tanh => TanhFunction,
+            _ => throw new NotSupportedException(
+                $"Unary '{node.Name}': the graphics card's backend does not know the function {node.Kind}."
+            ),
         };
 
     private static uint Flag(bool value) => value ? 1u : 0;
@@ -574,24 +822,44 @@ internal sealed class PlanCompiler
         return slice is not null && slice.Start % 4 == 0 && !_graph.Outputs.Contains(slice.Result!);
     }
 
-    // For each result the last node that reads it or a view of it.
-    private int[] FindLastNodes()
+    private void FindSteps()
+    {
+        // The first step after the one that made a value, or after the last one that changed a state.
+        int[] made = new int[_graph.Values.Count];
+        int[] read = new int[_graph.Values.Count];
+        foreach ((int i, GraphNode node) in _graph.Nodes.Index())
+        {
+            int step = node.Operands.Select(operand => made[operand.Index]).DefaultIfEmpty().Max();
+            var store = node as StoreRows;
+            if (store is not null)
+                step = Math.Max(step, Math.Max(made[store.State.Index], read[store.State.Index]));
+            _steps[i] = step;
+            if (store is not null)
+                made[store.State.Index] = step + 1;
+            else if (node.Result is { } result)
+                made[result.Index] = IsView(node, out _) ? step : step + 1;
+            foreach (GraphValue operand in node.Operands)
+                read[operand.Index] = Math.Max(read[operand.Index], step + 1);
+        }
+    }
+
+    // For each result the last step that reads it or a view of it.
+    private int[] FindLastSteps()
     {
         int[] last = new int[_graph.Values.Count];
         int[] owner = [.. Enumerable.Range(0, last.Length)];
-        for (int i = 0; i < _graph.Nodes.Count; i++)
+        foreach ((int i, GraphNode node) in _graph.Nodes.Index())
         {
-            GraphNode node = _graph.Nodes[i];
             foreach (GraphValue operand in node.Operands)
-                last[owner[operand.Index]] = i;
+                last[owner[operand.Index]] = Math.Max(last[owner[operand.Index]], _steps[i]);
             if (IsView(node, out Slice slice))
                 owner[slice.Result!.Index] = owner[slice.X.Index];
             else if (node.Result is { } result)
-                last[result.Index] = i;
+                last[result.Index] = _steps[i];
         }
 
         foreach (GraphValue output in _graph.Outputs)
-            last[output.Index] = int.MaxValue;
+            last[owner[output.Index]] = int.MaxValue;
         return last;
     }
 }

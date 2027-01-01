@@ -1,0 +1,31 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+#include "sums.glsl"
+#include "heads.glsl"
+
+// The root mean square norm of each part of a row. A group makes one part.
+layout(push_constant, scalar) uniform Push {
+    Vectors x;
+    Vectors weight;
+    Vectors y;
+    Integers count;
+    uint first;
+    uint x_words;
+    uint y_words;
+    float epsilon;
+};
+
+void main() {
+    uint row = first + gl_WorkGroupID.y, start = gl_WorkGroupID.x * WIDTH;
+    if (row >= count.at[0])
+        return;
+    float squares = 0;
+    for (uint i = gl_LocalInvocationID.x; i < READS; i += gl_WorkGroupSize.x) {
+        vec4 v = read_part(x, row * x_words + start, i);
+        squares += dot(v, v);
+    }
+    float scale = inversesqrt(sum_of_group(squares) / WIDTH + epsilon);
+    for (uint i = gl_LocalInvocationID.x; i < READS; i += gl_WorkGroupSize.x)
+        write_part(y, row * y_words + start, i, read_part(x, row * x_words + start, i) * scale * read_part(weight, 0, i));
+}

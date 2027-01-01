@@ -3,7 +3,9 @@
 #include "products.glsl"
 // module product_row_bytes: BYTES
 // module product_row_halves: HALVES
+// module product_row_brains: BRAINS
 // module product_row_floats:
+// module product_row_blocks: GROUPED
 // module product_row_dot: BYTES DOT
 #ifdef DOT
 // The rows are those of quantize.comp.
@@ -17,7 +19,7 @@ int multiply(int v, int w) { return dotPacked4x8EXT(v, w); }
 #define Sums vec4
 #define Numbers vec4
 vec4 read_row(uint row, uint read) { return read_x(row, read); }
-vec4 read_weight(uint output_row, uint read) { return read_columns(weight, output_row * weight_words + read * WORDS_PER_READ); }
+vec4 read_weight(uint output_row, uint read) { return read_columns(weight, output_row * weight_words, read, columns); }
 float multiply(vec4 v, vec4 w) { return dot(v, w); }
 #endif
 
