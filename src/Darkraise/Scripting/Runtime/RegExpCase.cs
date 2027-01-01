@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Text;
+using Darkraise.Text.Unicode;
 
 namespace Darkraise.Scripting.Runtime;
 

@@ -3,7 +3,7 @@ using Darkraise.Layout;
 using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
 using Darkraise.Text.Html.Core;
-using SpecialCasing = Darkraise.Scripting.Runtime.SpecialCasing;
+using SpecialCasing = Darkraise.Text.Unicode.SpecialCasing;
 
 namespace Darkraise.Tests.Layout.Inline;
 

@@ -1,5 +1,5 @@
 using System.Text;
-using Darkraise.Scripting.Runtime;
+using Darkraise.Text.Unicode;
 
 namespace Darkraise.Inference.Templates;
 

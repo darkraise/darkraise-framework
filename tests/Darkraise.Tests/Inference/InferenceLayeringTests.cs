@@ -61,6 +61,7 @@ public sealed class InferenceLayeringTests
         [""] = ["Darkraise.DependencyInjection", "Darkraise.Llm", "Darkraise.Text", "Darkraise.Translation"],
         ["Translation"] = ["Darkraise.Translation"],
         ["Tokenization"] = ["Darkraise.Text.Unicode"],
+        ["Templates"] = ["Darkraise.Text.Unicode"],
     };
 
     private static readonly Type[] Failures =

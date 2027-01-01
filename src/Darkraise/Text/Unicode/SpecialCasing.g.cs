@@ -2,7 +2,7 @@
 // Written by tools/webview/text_tables.mjs from Node v24.18.0 (V8 13.6.233.17-node.50); do not edit.
 // </auto-generated>
 
-namespace Darkraise.Scripting.Runtime;
+namespace Darkraise.Text.Unicode;
 
 // The code points (ascending) whose uppercase is more than one character, and that text.
 internal static class SpecialCasing
