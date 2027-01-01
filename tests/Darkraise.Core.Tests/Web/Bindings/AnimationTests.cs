@@ -1,0 +1,193 @@
+namespace Darkraise.Tests.Web.Bindings;
+
+// element.animate and its animations. Texts and values are those that Chrome 150 gives.
+[Trait("Category", "Webview")]
+public sealed class AnimationTests
+{
+    private const string Body = "<div id=a style='opacity:.5;width:100px'>x</div>";
+
+    private static Scripted.Page Open(bool animates = true) =>
+        Scripted.Open(
+            Body,
+            "const a = document.getElementById('a'), log = []; const o = () => getComputedStyle(a).opacity;",
+            animates: animates
+        );
+
+    [Theory]
+    [InlineData("(a.animate({ opacity: [0, 1] }, { duration: 1000, fill: 'both' }), o())", "0")]
+    [InlineData(
+        "(x => (x.pause(), x.currentTime = 250, [o(), x.playState, x.currentTime]))(a.animate({ opacity: [0, 1] }, 1000))",
+        "0.25,paused,250"
+    )]
+    [InlineData(
+        "(x => (x.finish(), [o(), x.playState, x.currentTime]))(a.animate({ opacity: [0, 1] }, { duration: 1000, fill: 'both' }))",
+        "1,finished,1000"
+    )]
+    [InlineData("(x => (x.finish(), [o(), x.playState]))(a.animate({ opacity: [0, 1] }, 1000))", "0.5,finished")]
+    [InlineData(
+        "(x => (x.cancel(), [o(), x.playState, x.currentTime === null]))(a.animate({ opacity: [0, 1] }, 1000))",
+        "0.5,idle,true"
+    )]
+    [InlineData(
+        "(x => [x.playState, x.pending, x.currentTime, x.startTime === null, x.playbackRate, x.id, x.replaceState, x])(a.animate({ opacity: [0, 1] }, { duration: 1000, id: 'q' }))",
+        "running,true,0,true,1,q,active,[object Animation]"
+    )]
+    [InlineData(
+        "(x => (x.pause(), x.currentTime = 500, o()))(a.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1000, easing: 'steps(4)' }))",
+        "0.5"
+    )]
+    [InlineData(
+        "(x => (x.pause(), x.currentTime = 150, o()))(a.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 100, iterations: 2, direction: 'alternate' }))",
+        "0.5"
+    )]
+    [InlineData(
+        "(x => (x.pause(), x.currentTime = 250, x.commitStyles(), x.cancel(), a.style.opacity))(a.animate({ opacity: [0, 1] }, 1000))",
+        "0.25"
+    )]
+    [InlineData(
+        "(a.animate({ opacity: [0, 1] }, 1000), a.animate({ width: '5px' }, 1000).finish(), [a.getAnimations().length, document.getAnimations().length, document.body.getAnimations({ subtree: true }).length])",
+        "1,1,1"
+    )]
+    [InlineData(
+        "(x => (x.reverse(), [x.playbackRate, x.currentTime, x.playState]))(a.animate({ opacity: [0, 1] }, { duration: 100, delay: 20, endDelay: 10, iterations: 2 }))",
+        "-1,230,running"
+    )]
+    [InlineData(
+        "(x => [x.playState, x.currentTime === null])(new Animation(new KeyframeEffect(a, { opacity: 1 }, 100)))",
+        "idle,true"
+    )]
+    [InlineData(
+        "JSON.stringify(a.animate({ opacity: [0, 1] }, { duration: 1000, fill: 'both' }).effect.getTiming())",
+        """{"delay":0,"direction":"normal","duration":1000,"easing":"linear","endDelay":0,"fill":"both","iterationStart":0,"iterations":1}"""
+    )]
+    [InlineData(
+        "JSON.stringify(a.animate([{ left: 0, offset: 0 }, { left: '5px', easing: 'ease-in' }, { left: '9px' }], 1000).effect.getKeyframes())",
+        """[{"offset":0,"easing":"linear","composite":"auto","left":"0px","computedOffset":0},{"offset":null,"easing":"ease-in","composite":"auto","left":"5px","computedOffset":0.5},{"offset":null,"easing":"linear","composite":"auto","left":"9px","computedOffset":1}]"""
+    )]
+    [InlineData(
+        "JSON.stringify(a.animate([{ color: 'red' }, { color: 'nope' }], 1).effect.getKeyframes())",
+        """[{"offset":null,"easing":"linear","composite":"auto","color":"red","computedOffset":0},{"offset":null,"easing":"linear","composite":"auto","computedOffset":1}]"""
+    )]
+    [InlineData("a.animate(null, 100).effect.getKeyframes().length", "0")]
+    public void An_animation_sets_what_its_frames_say_at_its_time(string script, string expected)
+    {
+        using Scripted.Page page = Open();
+        Assert.Equal(expected, page.Eval(script));
+    }
+
+    [Theory]
+    [InlineData(
+        "a.animate({ opacity: 1 }, -1)",
+        "TypeError: Failed to execute 'animate' on 'Element': duration must be non-negative or auto"
+    )]
+    [InlineData(
+        "a.animate([{ opacity: 1, offset: 2 }], 1)",
+        "TypeError: Failed to execute 'animate' on 'Element': Offsets must be null or in the range [0,1]."
+    )]
+    [InlineData(
+        "a.animate({ opacity: 1 }, { easing: 'q' })",
+        "TypeError: Failed to execute 'animate' on 'Element': 'q' is not a valid value for easing"
+    )]
+    [InlineData("a.animate(1, 1)", "TypeError: Failed to execute 'animate' on 'Element': parameter 1 is not of type 'object'.")]
+    [InlineData("a.animate()", "TypeError: Failed to execute 'animate' on 'Element': 1 argument required, but only 0 present.")]
+    [InlineData(
+        "a.animate({ opacity: 1 }, { duration: 1, iterations: Infinity }).finish()",
+        "InvalidStateError: Failed to execute 'finish' on 'Animation': Cannot finish Animation with an infinite target effect end."
+    )]
+    public void What_is_no_animation_is_refused(string script, string expected)
+    {
+        using Scripted.Page page = Open();
+        Assert.Equal(expected, page.Throws(script));
+    }
+
+    // Also where the page shows no motion, whose scripts wait for the end as well.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Its_promises_and_events_come_on_the_pages_clock(bool animates)
+    {
+        using Scripted.Page page = Scripted.Open(
+            Body,
+            """
+            const a = document.getElementById('a'), log = [];
+            const gone = a.animate({ opacity: [0, 1] }, 1000);
+            gone.oncancel = e => log.push('oncancel ' + e.currentTime);
+            gone.finished.catch(e => log.push('rejected ' + e.name + ' ' + e.message));
+            gone.cancel();
+            const x = a.animate({ opacity: [0, 1] }, 60);
+            x.ready.then(v => log.push('ready ' + (v === x) + ' ' + x.playState));
+            x.finished.then(v => log.push('finished ' + (v === x) + ' ' + x.playState));
+            x.onfinish = e => log.push('onfinish ' + e.type + ' ' + e + ' ' + e.currentTime);
+            x.addEventListener('finish', () => log.push('listener'));
+            """,
+            animates: animates
+        );
+        for (int i = 0; i < 5; i++)
+            page.Advance(20);
+        Assert.Equal(
+            "rejected AbortError The user aborted a request.|oncancel null|ready true running|finished true finished|onfinish finish [object AnimationPlaybackEvent] 60|listener",
+            page.Eval("log.join('|')")
+        );
+        Assert.Equal("0.5", page.Eval("getComputedStyle(a).opacity"));
+    }
+
+    [Fact]
+    public void Its_values_move_with_the_clock()
+    {
+        using Scripted.Page page = Open();
+        page.Do("a.animate({ opacity: [0, 1] }, { duration: 1000, fill: 'forwards' })");
+        page.Advance(1);
+        page.Advance(500);
+        Assert.InRange(double.Parse(page.Eval("o()"), System.Globalization.CultureInfo.InvariantCulture), 0.49, 0.51);
+        page.Advance(600);
+        Assert.Equal("1", page.Eval("o()"));
+    }
+
+    // Without motion the end shows at once, as that of an animation of a sheet does.
+    [Fact]
+    public void A_page_without_motion_shows_the_end_at_once()
+    {
+        using Scripted.Page page = Open(animates: false);
+        page.Do("a.animate({ opacity: [0, 1] }, { duration: 1000, fill: 'forwards' })");
+        page.Advance(1);
+        Assert.Equal("1", page.Eval("o()"));
+    }
+
+    // One for each move of the pointer is not kept for good.
+    [Fact]
+    public void An_ended_animation_that_later_ones_cover_is_let_go()
+    {
+        using Scripted.Page page = Open();
+        page.Do(
+            """
+            for (let i = 0; i < 50; i++) a.animate({ opacity: i / 100 }, { duration: 10, fill: 'forwards' });
+            a.getAnimations()[0].onremove = e => log.push(e.type);
+            """
+        );
+        for (int i = 0; i < 3; i++)
+            page.Advance(20);
+        Assert.Equal("1 remove 0.49", page.Eval("[a.getAnimations().length, log, o()].join(' ')"));
+    }
+
+    // An animation outlives the time in which its element has no box, and shows again with it.
+    [Fact]
+    public void A_hidden_element_keeps_its_animation()
+    {
+        using Scripted.Page page = Open();
+        page.Do("a.animate({ opacity: [0, 0.25] }, { duration: 10, fill: 'forwards' }); a.style.display = 'none'");
+        page.Advance(20);
+        page.Advance(20);
+        page.Do("a.style.display = ''");
+        page.Advance(20);
+        Assert.Equal("0.25", page.Eval("o()"));
+    }
+
+    [Fact]
+    public void More_than_the_page_may_run_ends_nothing()
+    {
+        using Scripted.Page page = Open();
+        page.Do("for (let i = 0; i < 3000; i++) a.animate({ opacity: [0, 1] }, { duration: 1e9, iterations: Infinity })");
+        page.Advance(20);
+        Assert.Equal("3000", page.Eval("a.getAnimations().length"));
+    }
+}

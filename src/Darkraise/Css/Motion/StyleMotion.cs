@@ -34,6 +34,9 @@ internal abstract class RunningMotion
 
     // The time it starts with, and where it was paused, NaN while it runs.
     internal double Lag { get; set; }
+
+    // How fast its time goes; only a script changes it.
+    internal double Rate { get; set; } = 1;
     internal double Held { get; set; } = double.NaN;
 
     // The last phase and iteration the page was told of.
@@ -44,8 +47,11 @@ internal abstract class RunningMotion
 
     internal double TimeAt(double now) =>
         IsPaused ? Held
-        : double.IsNaN(Start) ? Lag
-        : now - Start;
+        : double.IsNaN(Start) || Rate == 0 ? Lag
+        : (now - Start) * Rate;
+
+    // Its time goes on from the lag as of now.
+    internal void SetGoing(double now) => Start = Rate == 0 ? double.NaN : now - Lag / Rate;
 }
 
 internal sealed class RunningAnimation(string name, CssKeyframes keyframes) : RunningMotion
@@ -55,6 +61,9 @@ internal sealed class RunningAnimation(string name, CssKeyframes keyframes) : Ru
     internal CssKeyframes Keyframes { get; set; } = keyframes;
 
     internal CssValue? Easing { get; set; }
+
+    // That of the whole way, which a script can give beside those between the frames.
+    internal CssValue? WholeEasing { get; set; }
 
     // The element's style with each frame's declarations, for the frames around the last times; dropped past a few.
     internal Dictionary<int, ComputedStyle> FrameStyles { get; } = [];
@@ -86,6 +95,9 @@ internal sealed class MovingElement(HtmlElement element, CssPseudoElement pseudo
     internal CssPseudoElement Pseudo { get; } = pseudo;
     internal List<RunningAnimation> Animations { get; set; } = [];
     internal List<RunningTransition> Transitions { get; } = [];
+
+    // The animations of scripts, in the order they were made; they stay while the element has no box.
+    internal List<RunningAnimation> Scripted { get; } = [];
 
     // What its style is without them, and what that was made from.
     internal ComputedStyle? Basis { get; set; }
@@ -119,6 +131,9 @@ internal sealed partial class StyleMotion
     // Off until a page shows its first frame: what its sheets change while they are read is no change to a reader.
     internal bool StartsTransitions { get; set; }
 
+    // False shows the end of each animation and transition at once: only those that a script paused show another time.
+    internal bool RunsClock { get; init; } = true;
+
     internal int Count => _count;
 
     internal IEnumerable<MovingElement> Elements => _elements.Values.SelectMany(list => list);
@@ -141,10 +156,14 @@ internal sealed partial class StyleMotion
         {
             if (_events.Count > 0)
                 return Now;
+            if (!RunsClock)
+                return null;
             double next = double.PositiveInfinity;
             foreach (MovingElement moving in Elements)
             {
                 foreach (RunningAnimation animation in moving.Animations)
+                    next = Math.Min(next, Next(animation));
+                foreach (RunningAnimation animation in moving.Scripted)
                     next = Math.Min(next, Next(animation));
                 foreach (RunningTransition transition in moving.Transitions)
                     next = Math.Min(next, Next(transition));
@@ -172,6 +191,8 @@ internal sealed partial class StyleMotion
                 moves |= Tick(moving, animation, "animation", animation.Name);
             foreach (RunningTransition transition in moving.Transitions)
                 moves |= Tick(moving, transition, "transition", transition.Property.Name);
+            foreach (RunningAnimation animation in moving.Scripted)
+                moves |= Tick(moving, animation, "", "");
             if (moves)
                 moved.Add(moving.Element);
         }
@@ -180,12 +201,15 @@ internal sealed partial class StyleMotion
     private bool Tick(MovingElement moving, RunningMotion motion, string kind, string name)
     {
         if (!motion.IsPaused && double.IsNaN(motion.Start))
-            motion.Start = Now - motion.Lag;
+            motion.SetGoing(Now);
         double time = motion.TimeAt(Now);
         MotionTiming timing = motion.Timing;
         MotionPhase before = motion.Phase;
         MotionPhase phase = timing.PhaseAt(time);
         motion.Phase = phase;
+        // The page tells of those of scripts itself.
+        if (kind.Length == 0)
+            return phase != before || phase == MotionPhase.Active && !motion.IsPaused;
         double iteration = phase == MotionPhase.Active ? timing.IterationAt(time) : 0;
         if (kind == "transition" && before == MotionPhase.New)
             Raise(moving, kind + "run", name, Math.Clamp(-timing.Delay, 0, timing.ActiveDuration));
@@ -229,7 +253,7 @@ internal sealed partial class StyleMotion
     // Lets go of an element none of whose styles move any more.
     internal void Settle(MovingElement moving)
     {
-        if (moving.Animations.Count > 0 || moving.Transitions.Count > 0)
+        if (moving.Animations.Count > 0 || moving.Transitions.Count > 0 || moving.Scripted.Count > 0)
             return;
         if (_elements.TryGetValue(moving.Element, out List<MovingElement>? list) && list.Remove(moving) && list.Count == 0)
             _elements.Remove(moving.Element);
@@ -238,14 +262,43 @@ internal sealed partial class StyleMotion
     // The element is not shown any more, or is gone.
     internal void Cancel(HtmlElement element)
     {
-        if (!_elements.Remove(element, out List<MovingElement>? list))
+        if (!_elements.TryGetValue(element, out List<MovingElement>? list))
             return;
-        foreach (MovingElement moving in list)
+        foreach (MovingElement moving in list.ToArray())
         {
             CancelAnimations(moving);
             CancelTransitions(moving);
+            moving.Basis = null;
+            moving.Input = default;
+            Settle(moving);
         }
     }
+
+    // A script's animation has an effect from now on; false when the page has as many as it may.
+    internal bool Add(HtmlElement element, CssPseudoElement pseudo, RunningAnimation animation)
+    {
+        if (_count >= MaxRunning)
+            return false;
+        _count++;
+        Moving(element, pseudo).Scripted.Add(animation);
+        return true;
+    }
+
+    internal void Remove(HtmlElement element, CssPseudoElement pseudo, RunningAnimation animation)
+    {
+        if (Find(element, pseudo) is { } moving && moving.Scripted.Remove(animation))
+            _count--;
+    }
+
+    // The animations of scripts go on in another one.
+    internal void TakeScripted(StyleMotion other)
+    {
+        foreach (MovingElement from in other.Elements)
+        foreach (RunningAnimation animation in from.Scripted)
+            Add(from.Element, from.Pseudo, animation);
+    }
+
+    internal bool HasScripted => Elements.Any(moving => moving.Scripted.Count > 0);
 
     internal void CancelAnimations(MovingElement moving)
     {
@@ -340,11 +393,14 @@ internal sealed partial class StyleMotion
     {
         Dictionary<CssProperty, MotionValue>? values = null;
         var between = new ValueInterpolation(meter);
-        foreach (RunningAnimation animation in moving.Animations)
+        foreach (RunningAnimation animation in moving.Animations.Concat(moving.Scripted))
         {
             meter?.Step(1);
-            if (animation.Timing.ProgressAt(animation.TimeAt(Now)) is not { } progress)
+            double time = RunsClock || animation.IsPaused ? animation.TimeAt(Now) : double.PositiveInfinity;
+            if (animation.Timing.ProgressAt(time) is not { } progress)
                 continue;
+            if (animation.WholeEasing is { } whole)
+                progress = EasingFunction.Ease(whole, progress, animation.Timing.IsBeforeStart(time));
             CssKeyframes keyframes = animation.Keyframes;
             values ??= [];
             foreach ((CssProperty property, int[] frames) in keyframes.TracksOf(meter))
@@ -356,6 +412,9 @@ internal sealed partial class StyleMotion
                     next++;
                 if (next == frames.Length && frames.Length > 1 && keyframes.Frames[frames[^1]].Offset >= 1)
                     next--;
+                // An easing can lead to before the first one.
+                else if (next == 0 && frames.Length > 1 && keyframes.Frames[frames[0]].Offset <= 0)
+                    next++;
                 int from = next > 0 ? frames[next - 1] : -1;
                 int to = next < frames.Length ? frames[next] : -1;
                 double start = from >= 0 ? keyframes.Frames[from].Offset : 0;
@@ -384,7 +443,7 @@ internal sealed partial class StyleMotion
                 double part = EasingFunction.Ease(
                     easing,
                     (progress - start) / (end - start),
-                    animation.Timing.IsBeforeStart(animation.TimeAt(Now))
+                    animation.Timing.IsBeforeStart(time)
                 );
                 MotionValue left = Of(from);
                 MotionValue right = Of(to);

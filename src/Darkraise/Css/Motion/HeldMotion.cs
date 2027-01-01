@@ -22,7 +22,8 @@ internal sealed class HeldMotion
         ComputedStyle? Basis,
         CascadeInput Input,
         Animation[] Animations,
-        RunningTransition[] Transitions
+        RunningTransition[] Transitions,
+        RunningAnimation[] Scripted
     );
 
     internal required IReadOnlyList<Part> Parts { get; init; }
@@ -56,7 +57,8 @@ internal sealed partial class StyleMotion
                                 a.Held
                             )),
                         ],
-                        [.. moving.Transitions]
+                        [.. moving.Transitions],
+                        [.. moving.Scripted]
                     )),
                 ],
             };
@@ -73,7 +75,7 @@ internal sealed partial class StyleMotion
         }
         if (_elements.Remove(element, out List<MovingElement>? list))
             foreach (MovingElement moving in list)
-                _count -= moving.Animations.Count + moving.Transitions.Count;
+                _count -= moving.Animations.Count + moving.Transitions.Count + moving.Scripted.Count;
         if (held is null)
             return;
         var parts = new List<MovingElement>();
@@ -91,7 +93,10 @@ internal sealed partial class StyleMotion
                 moving.Animations.Add(running);
             }
             moving.Transitions.AddRange(part.Transitions);
-            _count += moving.Animations.Count + moving.Transitions.Count;
+            moving.Scripted.AddRange(part.Scripted);
+            foreach (RunningAnimation animation in part.Scripted)
+                animation.FrameStyles.Clear();
+            _count += moving.Animations.Count + moving.Transitions.Count + moving.Scripted.Count;
             parts.Add(moving);
         }
         _elements[element] = parts;

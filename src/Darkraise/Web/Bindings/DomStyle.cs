@@ -23,6 +23,9 @@ internal abstract class DomStyleObject(JsObject prototype, DomBindings dom) : Js
 
     protected DomBindings Dom => dom;
 
+    // The CSS property of a name in camel case; null for any other name.
+    internal static string? CssNameOf(string name) => name.Contains('-') ? null : Names.GetValueOrDefault(name);
+
     // The rule whose declarations these are, for a script.
     public virtual JsValue ParentRule => JsValue.Null;
 

@@ -376,6 +376,7 @@ internal sealed partial class DomBindings
         Getter(p, "plugins", static (_, self, _) => self.ObjectOrNull!.Get("embeds"));
         DocumentList("applets", static _ => false, static _ => 0);
         AddFonts(p);
+        AddAnimations(ElementPrototype, p);
     }
 
     // HTML §8.10.1.1 has every browser say the first four, and §8.10.1.6 an empty list of one that shows no PDF files.

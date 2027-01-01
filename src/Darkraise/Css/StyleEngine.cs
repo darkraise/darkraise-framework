@@ -233,10 +233,38 @@ public sealed partial class StyleEngine : IDisposable
         get => _motion;
         set
         {
+            if (_motion is { HasScripted: true } before)
+                (value ??= new StyleMotion { RunsClock = false }).TakeScripted(before);
             _motion = value;
             _moved.Clear();
             _allDirty = true;
         }
+    }
+
+    // Whether the animations and transitions run on a clock.
+    internal bool RunsMotion => _motion is { RunsClock: true };
+
+    // A script's animation of an element begins to set its style; false when the page has too many.
+    internal bool Animate(HtmlElement element, CssPseudoElement pseudo, RunningAnimation animation)
+    {
+        if (!(_motion ??= new StyleMotion { RunsClock = false }).Add(element, pseudo, animation))
+            return false;
+        _forced.Add(element);
+        return true;
+    }
+
+    // Another time, timing or frames of a script's animation, or its end.
+    internal void AnimationChanged(HtmlElement element, CssPseudoElement pseudo, RunningAnimation animation, bool ends)
+    {
+        animation.FrameStyles.Clear();
+        if (_motion?.Find(element, pseudo) is not { } moving)
+            return;
+        if (ends)
+            _motion.Remove(element, pseudo, animation);
+        if (moving.Basis is null)
+            _motion.Settle(moving);
+        else
+            _moved.Add(element);
     }
 
     // Moves the clock of the animations: their styles follow at the next update.
@@ -873,20 +901,26 @@ public sealed partial class StyleEngine : IDisposable
             || !(Is(basis, Content, "none") || Is(basis, Content, "normal"));
         bool animates =
             !isTick
+            && motion.RunsClock
             && isShown
             && generates
             && !Is(basis, Display, "none")
             && !Is(basis, AnimationName, "none")
             && KeyframesFor(element).Count > 0;
         bool transits =
-            before is not null && motion.StartsTransitions && isShown && generates && StyleMotion.HasTransition(basis);
+            before is not null
+            && motion.StartsTransitions
+            && motion.RunsClock
+            && isShown
+            && generates
+            && StyleMotion.HasTransition(basis);
         if (moving is null && !animates && !transits)
             return basis;
         moving ??= motion.Moving(element, pseudo);
         CascadeInput made = input;
         if (!isTick)
         {
-            foreach (RunningAnimation animation in moving.Animations)
+            foreach (RunningAnimation animation in moving.Animations.Concat(moving.Scripted))
                 animation.FrameStyles.Clear();
             moving.Basis = basis;
             moving.Input = input;
@@ -1209,7 +1243,7 @@ public sealed partial class StyleEngine : IDisposable
     // D3: a finite animation that fills forwards shows its last keyframe's declarations; any other shows the base style.
     private void ApplyAnimations(HtmlElement element, CascadedValues cascaded, ComputedStyle? parent)
     {
-        if (_motion is not null || KeyframesFor(element) is not { Count: > 0 } known)
+        if (RunsMotion || KeyframesFor(element) is not { Count: > 0 } known)
             return;
         VarResolver? variables = null;
         Dictionary<CascadeDeclaration, CssParsedDeclaration?>? substituted = null;
@@ -1578,7 +1612,7 @@ public sealed partial class StyleEngine : IDisposable
         }
         foreach (MovingElement moving in _motion?.Elements ?? [])
         {
-            bytes += CopyBytes * (2L + 4 * (moving.Animations.Count + moving.Transitions.Count));
+            bytes += CopyBytes * (2L + 4 * (moving.Animations.Count + moving.Transitions.Count + moving.Scripted.Count));
             if (moving.Basis is { } basis)
                 Count(basis);
             if (moving.Input.Parent is { } parent)

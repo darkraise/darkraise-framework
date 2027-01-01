@@ -10,8 +10,8 @@ public sealed partial class WebPage
 {
     private void SetMotion(Load page)
     {
-        if (page.Styles.Motion is not null != (_options.RunsAnimations && !_prefersReducedMotion))
-            page.Styles.Motion = page.Styles.Motion is null
+        if (page.Styles.RunsMotion != (_options.RunsAnimations && !_prefersReducedMotion))
+            page.Styles.Motion = !page.Styles.RunsMotion
                 ? new StyleMotion { StartsTransitions = ReferenceEquals(_current, page) && _frame is not null }
                 : null;
     }
@@ -34,7 +34,7 @@ public sealed partial class WebPage
             );
     }
 
-    private static string NameOf(CssPseudoElement pseudo) =>
+    internal static string NameOf(CssPseudoElement pseudo) =>
         pseudo switch
         {
             CssPseudoElement.None => "",

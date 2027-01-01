@@ -86,6 +86,8 @@ internal sealed partial class DomBindings
                 else
                     _queue.Dequeue();
             }
+            if (AnimationsDue() is { } animations && !(due <= animations))
+                due = animations;
             if (due < _nextTurn && Page.AreTimersHeld)
                 due = _nextTurn;
             return requests < due || due is null ? requests : due;
@@ -600,6 +602,7 @@ internal sealed partial class DomBindings
     // and the animation frames asked for before it.
     private void RunFrame(TimeSpan now, bool frames)
     {
+        MoveAnimations(now);
         CssMedia media = Page.Media;
         if ((media.ViewportWidth, media.ViewportHeight) is var size && size != _viewport)
         {

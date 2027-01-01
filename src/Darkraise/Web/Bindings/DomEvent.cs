@@ -95,6 +95,13 @@ internal sealed class EventInterface
         ("pseudoElement", "")
     );
 
+    public static readonly EventInterface AnimationPlayback = new(
+        "AnimationPlaybackEvent",
+        Event,
+        ("currentTime", JsValue.Null),
+        ("timelineTime", JsValue.Null)
+    );
+
     public static readonly EventInterface Transition = new(
         "TransitionEvent",
         Event,
@@ -173,6 +180,7 @@ internal sealed class EventInterface
         Toggle,
         Command,
         Animation,
+        AnimationPlayback,
         Transition,
         Progress,
         FormData,

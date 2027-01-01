@@ -17,7 +17,8 @@ internal readonly record struct MotionTiming(
     bool Reversed = false,
     bool Alternates = false,
     bool FillsBackwards = false,
-    bool FillsForwards = false
+    bool FillsForwards = false,
+    double FirstIteration = 0
 )
 {
     internal double ActiveDuration => Duration == 0 || Iterations == 0 ? 0 : Duration * Iterations;
@@ -42,6 +43,7 @@ internal readonly record struct MotionTiming(
             _ => time - Delay,
         };
         double overall = Duration == 0 ? (phase == MotionPhase.Before ? 0 : Iterations) : active / Duration;
+        overall += FirstIteration;
         double progress = double.IsInfinity(overall) ? 0 : overall % 1;
         bool ends = phase == MotionPhase.After && Iterations != 0 && progress == 0 && active == ActiveDuration;
         if (ends)
@@ -63,5 +65,6 @@ internal readonly record struct MotionTiming(
     private bool IsBackwardsAtEnd => Alternates ? (Math.Ceiling(Iterations) % 2 == 0) != Reversed : Reversed;
 
     // The whole iterations gone by.
-    internal double IterationAt(double time) => Duration == 0 ? 0 : Math.Floor(Math.Max(0, time - Delay) / Duration);
+    internal double IterationAt(double time) =>
+        Duration == 0 ? 0 : Math.Floor(Math.Max(0, time - Delay) / Duration + FirstIteration);
 }
