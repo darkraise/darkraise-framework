@@ -63,7 +63,10 @@ public enum DdsAlphaHandling
     /// <summary>Alpha is ignored and written as fully opaque.</summary>
     Opaque,
 
-    /// <summary>Colour is multiplied by alpha before it is stored, and the DX10 header says premultiplied.</summary>
+    /// <summary>
+    /// Colour is multiplied by alpha before it is stored, and the DX10 header says premultiplied. A generated mip level
+    /// is the average of the multiplied pixels above it; a supplied one is multiplied by its own alpha.
+    /// </summary>
     Premultiplied,
 
     /// <summary>

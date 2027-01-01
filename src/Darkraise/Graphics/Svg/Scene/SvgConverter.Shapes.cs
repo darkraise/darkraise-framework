@@ -12,6 +12,9 @@ namespace Darkraise.Graphics.Svg.Scene;
 
 internal sealed partial class SvgConverter
 {
+    // The paths by the element's name and the value, which the copies of an element have in common.
+    private readonly Dictionary<(string Name, string Value), GraphicsPath> _paths = [];
+
     private GraphicsPath? GetPath(SvgNode node, State state)
     {
         GraphicsPath? path = node.Name switch
@@ -23,18 +26,24 @@ internal sealed partial class SvgConverter
                 .MoveTo(GetLength(node, "x1", state), GetLength(node, "y1", state))
                 .LineTo(GetLength(node, "x2", state), GetLength(node, "y2", state))
                 .ToPath(),
-            "polyline" => GetPoints(node, isClosed: false),
-            "polygon" => GetPoints(node, isClosed: true),
-            "path" when node.Get("d") is { } data => GetData(data),
+            "polyline" or "polygon" when node.Get("points") is { } points => GetShared(node.Name, points),
+            "path" when node.Get("d") is { } data => GetShared(node.Name, data),
             _ => null,
         };
         return path is { IsEmpty: false, Verbs.Length: >= 2 } ? path : null;
     }
 
-    private GraphicsPath GetData(string data)
+    private GraphicsPath GetShared(string name, string value)
     {
-        _work.Charge(data.Length * 8L);
-        return SvgPathData.Parse(data);
+        // A copy costs as much as the first, because what is done with the path takes as long.
+        _work.ChargeReading(value);
+        if (!_paths.TryGetValue((name, value), out GraphicsPath? path))
+        {
+            path = name == "path" ? SvgPathData.Parse(value, _work) : GetPoints(value, isClosed: name == "polygon");
+            _paths.Add((name, value), path);
+        }
+
+        return path;
     }
 
     private static GraphicsPath? GetRectangle(SvgNode node, State state)
@@ -100,16 +109,14 @@ internal sealed partial class SvgConverter
             .ToPath();
     }
 
-    private GraphicsPath? GetPoints(SvgNode node, bool isClosed)
+    private GraphicsPath GetPoints(string text, bool isClosed)
     {
-        if (node.Get("points") is not { } text)
-            return null;
-        _work.Charge(text.Length * 8L);
         var reader = new SvgReader(text);
         var path = new PathBuilder();
         // What comes after the first mistake is left out, and so is a last x without a y.
         while (reader.TryReadListNumber(out double x) && reader.TryReadListNumber(out double y))
         {
+            _work.AddNumbers(2);
             if (path.CurrentPoint is null)
                 path.MoveTo(x, y);
             else

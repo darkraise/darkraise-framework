@@ -104,7 +104,7 @@ public sealed record Stroke
 
         if (_dashes.Any(length => length > 0))
         {
-            RectD? around = visible is { } rectangle ? InPathSpace(rectangle, matrix, scale) : null;
+            RectD? around = visible is { } rectangle ? InPathSpace(rectangle, path.GetControlBounds(), matrix, scale) : null;
             path = Dasher.Dash(path, _dashes, DashOffset, scale, around, limits.MaxPathPoints);
         }
 
@@ -124,10 +124,22 @@ public sealed record Stroke
         new Stroker(width / 2, Cap, Join, MiterLimit, scale, maxPoints).Stroke(path);
 
     // The target rectangle as the path sees it, wide enough for a dash whose edge reaches into it.
-    private RectD? InPathSpace(RectD rectangle, in Matrix3x2D matrix, double scale)
+    private RectD? InPathSpace(RectD rectangle, RectD path, in Matrix3x2D matrix, double scale)
     {
         if (!Matrices.TryInvert(matrix, out Matrix3x2D inverse))
             return null;
+        // A huge scale rounds the outline's points by more than a target unit, which may bring any dash into the rectangle.
+        double reach =
+            Math.Max(Math.Abs(path.X), Math.Abs(path.X + path.Width))
+            + Math.Max(Math.Abs(path.Y), Math.Abs(path.Y + path.Height))
+            + Width;
+        double rounding = ((scale * reach) + Math.Abs(matrix.Tx) + Math.Abs(matrix.Ty)) * Math.Pow(2, -50);
+        rectangle = new RectD(
+            rectangle.X - rounding,
+            rectangle.Y - rounding,
+            rectangle.Width + (2 * rounding),
+            rectangle.Height + (2 * rounding)
+        );
         double right = rectangle.X + rectangle.Width,
             bottom = rectangle.Y + rectangle.Height;
         RectD around = new GraphicsPath(

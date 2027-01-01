@@ -14,7 +14,7 @@ using IccLinkTests = Darkraise.Imaging.Tests.Color.Icc.IccLinkTests;
 using RenderingIntent = Darkraise.Imaging.Color.RenderingIntent;
 using VerificationAssets = Darkraise.Imaging.Testing.VerificationAssets;
 
-namespace Darkraise.Imaging.Tests;
+namespace Darkraise.Imaging.Tests.Transforms;
 
 // Acceptance tests for the resampling and colour spec (docs/dforge/specs/2026-12-08-resampling-colour-design.md), one
 // fact per statement (A<n> -> A<n>_...), each calling the tests that prove it. The task that completes a statement

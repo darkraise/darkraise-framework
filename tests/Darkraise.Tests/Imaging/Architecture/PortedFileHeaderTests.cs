@@ -27,7 +27,7 @@ public sealed class PortedFileHeaderTests
     private const string OptimizedRoutines =
         "https://github.com/ARM-software/optimized-routines/blob/" + OptimizedRoutinesTag + "/math/";
 
-    private const string FtGrays = "https://gitlab.freedesktop.org/freetype/freetype/-/blob/VER-2-15-0/src/smooth/ftgrays.c";
+    private const string FreeType = "https://gitlab.freedesktop.org/freetype/freetype/-/blob/VER-2-15-0/src/";
 
     private const string TinySkiaPath = "https://github.com/linebender/tiny-skia/blob/v0.12.0/path/src/";
 
@@ -289,8 +289,8 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlVarDctState.cs", Libjxl + "ac_context.h", "libjxl 0.11.2"),
         ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlVarDctWriter.cs", Libjxl + "enc_frame.cc", "libjxl 0.11.2"),
         ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlXybConverter.cs", Libjxl + "enc_xyb.cc", "libjxl 0.11.2"),
-        ("Graphics/Rasterization/CoverageRasterizer.cs", FtGrays, "FreeType 2.15.0"),
-        ("Graphics/Rasterization/EdgeList.cs", FtGrays, "FreeType 2.15.0"),
+        ("Graphics/Rasterization/CoverageRasterizer.cs", FreeType + "smooth/ftgrays.c", "FreeType 2.15.0"),
+        ("Graphics/Rasterization/EdgeList.cs", FreeType + "smooth/ftgrays.c", "FreeType 2.15.0"),
         ("Graphics/Stroking/Curves.cs", TinySkiaPath + "path_geometry.rs", "tiny-skia-path 0.12.0"),
         ("Graphics/Stroking/Dasher.cs", TinySkiaPath + "dash.rs", "tiny-skia-path 0.12.0"),
         ("Graphics/Stroking/Stroker.cs", TinySkiaPath + "stroker.rs", "tiny-skia-path 0.12.0"),
@@ -589,6 +589,16 @@ public sealed class PortedFileHeaderTests
         ("Text/Fonts/Sfnt/SfntMetrics.cs", TtfParser + "lib.rs", "ttf-parser 0.25.1"),
         ("Text/Fonts/Sfnt/VariationSubtable.cs", TtfParser + "tables/cmap/format14.rs", "ttf-parser 0.25.1"),
         ("Text/Fonts/Sfnt/VorgTable.cs", TtfParser + "tables/vorg.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/TrueType/Hinting/HintInterpreter.Flow.cs", FreeType + "truetype/ttinterp.c", "FreeType 2.15.0"),
+        ("Text/Fonts/TrueType/Hinting/HintInterpreter.Measuring.cs", FreeType + "truetype/ttinterp.c", "FreeType 2.15.0"),
+        ("Text/Fonts/TrueType/Hinting/HintInterpreter.Moving.cs", FreeType + "truetype/ttinterp.c", "FreeType 2.15.0"),
+        ("Text/Fonts/TrueType/Hinting/HintInterpreter.cs", FreeType + "truetype/ttinterp.c", "FreeType 2.15.0"),
+        ("Text/Fonts/TrueType/Hinting/HintMath.cs", FreeType + "base/ftcalc.c", "FreeType 2.15.0"),
+        ("Text/Fonts/TrueType/Hinting/HintPrograms.cs", FreeType + "truetype/ttobjs.c", "FreeType 2.15.0"),
+        ("Text/Fonts/TrueType/Hinting/HintReliantFonts.cs", FreeType + "truetype/ttobjs.c", "FreeType 2.15.0"),
+        ("Text/Fonts/TrueType/Hinting/HintState.cs", FreeType + "truetype/ttobjs.c", "FreeType 2.15.0"),
+        ("Text/Fonts/TrueType/Hinting/HintZone.cs", FreeType + "truetype/ttinterp.c", "FreeType 2.15.0"),
+        ("Text/Fonts/TrueType/Hinting/HintedGlyphs.cs", FreeType + "truetype/ttgload.c", "FreeType 2.15.0"),
         ("Text/Fonts/TrueType/LocaTable.cs", TtfParser + "tables/loca.rs", "ttf-parser 0.25.1"),
         ("Text/Fonts/TrueType/TrueTypeGlyph.cs", TtfParser + "tables/glyf.rs", "ttf-parser 0.25.1"),
         ("Text/Fonts/TrueType/TrueTypeOutline.cs", TtfParser + "tables/glyf.rs", "ttf-parser 0.25.1"),
@@ -737,6 +747,57 @@ public sealed class PortedFileHeaderTests
         Assert.Equal("true", notices.Attribute("Pack")?.Value);
         Assert.Null(notices.Attribute("Condition"));
     }
+
+    // The files are in the assembly, and the package has no other notice than this one.
+    [Fact]
+    public void The_notices_carry_the_licences_of_the_embedded_entity_sets()
+    {
+        string folder = Path.Combine(Repository(), "src/Darkraise/Documents/Epub/Checking/Entities");
+        string section = Words(NoticeSection("XHTML entity sets"));
+
+        string licence = File.ReadAllText(Path.Combine(folder, "W3C-LICENSE.txt"));
+        Assert.Contains(Words(licence[licence.IndexOf("This work is being", StringComparison.Ordinal)..]), section);
+        string[] sets = Directory.GetFiles(folder, "*.ent");
+        Assert.NotEmpty(sets);
+        foreach (string set in sets)
+        {
+            Assert.Contains($"`{Path.GetFileName(set)}`", section);
+            string text = File.ReadAllText(set);
+            int start = text.IndexOf("Portions (C)", StringComparison.Ordinal);
+            string notice = Words(text[start..text.IndexOf("-->", start, StringComparison.Ordinal)]);
+            Assert.Contains(notice.Replace("1986:", "1986", StringComparison.Ordinal), section);
+        }
+    }
+
+    [Fact]
+    public void The_HM_section_names_every_file_ported_from_HM()
+    {
+        string section = NoticeSection("HM");
+        string[] ported =
+        [
+            .. Directory
+                .EnumerateFiles(Path.Combine(Repository(), "src/Darkraise/Imaging"), "*.cs", SearchOption.AllDirectories)
+                .Where(path =>
+                    File.ReadLines(path).FirstOrDefault()?.StartsWith("// Origin: " + Hm, StringComparison.Ordinal) == true
+                )
+                .Select(path => Path.GetFileName(path)),
+        ];
+
+        Assert.NotEmpty(ported);
+        Assert.All(ported, file => Assert.Contains($"`{file}`", section, StringComparison.Ordinal));
+    }
+
+    private static string NoticeSection(string heading)
+    {
+        string notices = "\n" + File.ReadAllText(Path.Combine(Repository(), "THIRD-PARTY-NOTICES.md")).ReplaceLineEndings("\n");
+        int start = notices.IndexOf($"\n## {heading}\n", StringComparison.Ordinal);
+        Assert.True(start >= 0, $"THIRD-PARTY-NOTICES.md has no \"{heading}\" section");
+        int end = notices.IndexOf("\n## ", start + 1, StringComparison.Ordinal);
+        return end < 0 ? notices[start..] : notices[start..end];
+    }
+
+    private static string Words(string text) =>
+        string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     [Fact]
     public void Every_origin_header_is_complete_and_noticed()

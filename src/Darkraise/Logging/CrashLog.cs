@@ -151,5 +151,8 @@ public static class CrashLog
     {
         using var process = Process.GetCurrentProcess();
         process.Kill();
+        // macOS may end the process only after the call has returned, and the runtime would print the error meanwhile.
+        if (!OperatingSystem.IsWindows())
+            Thread.Sleep(Timeout.Infinite);
     }
 }

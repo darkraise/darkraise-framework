@@ -143,6 +143,40 @@ public sealed class WorkingProfileGateTests
         }
     }
 
+    [Fact]
+    public async Task A_dfp_with_a_damaged_profile_entry_opens_on_srgb_with_a_warning()
+    {
+        byte[] icc = IccTestProfiles.SRgbPrimariesWithGamma(2.6);
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.dfp");
+        try
+        {
+            await using (var engine = NewEngine())
+            {
+                var document = await NewDocument(engine);
+                var assign = await document.ExecuteAsync(new AssignProfileCommand(engine.Color.RegisterProfile(icc)), null, Ct);
+                Assert.True(assign.Succeeded, assign.Failure?.Message);
+                await engine.Documents.SaveAsync(document, path, ct: Ct);
+            }
+            // The writer stores a profile uncompressed, so its bytes stand in the file and only the entry's CRC-32 tells
+            // that one of them changed.
+            byte[] file = await File.ReadAllBytesAsync(path, Ct);
+            int start = file.AsSpan().IndexOf(icc);
+            Assert.True(start >= 0);
+            file[start + icc.Length - 1] ^= 1;
+            await File.WriteAllBytesAsync(path, file, Ct);
+
+            await using var reopened = NewEngine();
+            var result = await reopened.Documents.OpenAsync(path, ct: Ct);
+
+            Assert.Equal(ImportWarningKind.ProfileDiscarded, Assert.Single(result.Warnings).Kind);
+            Assert.False(reopened.Color.TryGetProfile(result.Document.CurrentRevision.Profile, out _));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     // The container names its profile entry by the document's profile id, so the entry keeps its name and only its
     // bytes change: what a writer that accepted such a profile would have stored.
     private static void ReplaceProfileEntry(string dfp, byte[] icc)

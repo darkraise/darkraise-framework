@@ -43,7 +43,10 @@ public sealed record StreamPackage
     /// <summary>The tracks, each of which a player can load by itself.</summary>
     public IReadOnlyList<StreamRendition> Renditions { get; init; } = [];
 
-    /// <summary>The tracks that were not taken, by the number of the source: players could not play them, or another source gave the same.</summary>
+    /// <summary>
+    /// The tracks that were not taken, by the number of the source: players could not play them, another source gave the same, or there
+    /// is nothing in them.
+    /// </summary>
     public IReadOnlyList<(int Source, MediaTrack Track)> LeftOut { get; init; } = [];
 }
 

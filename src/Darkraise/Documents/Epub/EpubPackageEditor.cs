@@ -3,6 +3,7 @@ using System.Xml;
 using System.Xml.Linq;
 using Darkraise.Documents.Epub.Format;
 using Darkraise.Documents.Epub.Format.Readers;
+using Darkraise.IO;
 using EpubConstants = Darkraise.Documents.Epub.Format.Constants;
 
 namespace Darkraise.Documents.Epub;
@@ -38,6 +39,10 @@ public sealed class EpubPackageEditor
     /// not exist; it is deleted again if the edit fails. EPUB 3 packages also get
     /// <c>dcterms:modified</c> set to <paramref name="modifiedUtc"/> in whole UTC seconds.
     /// </summary>
+    /// <remarks>
+    /// The archive is read and written synchronously and the returned task is already complete, so a UI-thread
+    /// caller blocks until the copy is written; run it on a worker thread.
+    /// </remarks>
     /// <exception cref="EpubException">The patch would remove the last <c>dc:title</c> or <c>dc:language</c>.</exception>
     public async Task<EpubPackageEditResult> EditAsync(
         string sourcePath,
@@ -472,7 +477,7 @@ public sealed class EpubPackageEditor
         CancellationToken cancellationToken
     )
     {
-        using var input = entry.Open();
+        using var input = entry.OpenRead();
         WriteEntry(destination, entry, input, budget, cancellationToken);
     }
 
@@ -498,16 +503,16 @@ public sealed class EpubPackageEditor
 
     private static MemoryStream CopyEntryToMemory(ZipArchiveEntry entry, long maximumBytes, CancellationToken cancellationToken)
     {
-        if (entry.Length > maximumBytes || entry.Length > int.MaxValue)
+        if (entry.Length > maximumBytes || entry.Length > Array.MaxLength)
         {
             throw new InvalidDataException("An EPUB archive entry exceeds the configured size limit.");
         }
 
-        var result = new MemoryStream((int)entry.Length);
+        var result = new MemoryStream();
         try
         {
-            using var stream = entry.Open();
-            Copy(stream, result, cancellationToken, maximumBytes);
+            using var stream = entry.OpenRead();
+            Copy(stream, result, cancellationToken, Math.Min(maximumBytes, Array.MaxLength));
             result.Position = 0;
             return result;
         }

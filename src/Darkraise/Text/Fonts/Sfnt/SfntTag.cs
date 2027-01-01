@@ -16,9 +16,13 @@ internal static class SfntTag
     public const uint Cmap = 0x636D6170; // cmap
     public const uint Colr = 0x434F4C52; // COLR
     public const uint Cpal = 0x4350414C; // CPAL
+    public const uint ControlValues = 0x63767420; // "cvt "
+    public const uint Cvar = 0x63766172; // cvar
     public const uint Ebdt = 0x45424454; // EBDT
     public const uint Eblc = 0x45424C43; // EBLC
+    public const uint FontProgram = 0x6670676D; // fpgm
     public const uint Fvar = 0x66766172; // fvar
+    public const uint Gasp = 0x67617370; // gasp
     public const uint Glyf = 0x676C7966; // glyf
     public const uint Gvar = 0x67766172; // gvar
     public const uint Head = 0x68656164; // head
@@ -31,6 +35,7 @@ internal static class SfntTag
     public const uint Name = 0x6E616D65; // name
     public const uint Os2 = 0x4F532F32; // OS/2
     public const uint Post = 0x706F7374; // post
+    public const uint ControlValueProgram = 0x70726570; // prep
     public const uint Sbix = 0x73626978; // sbix
     public const uint Vhea = 0x76686561; // vhea
     public const uint Vmtx = 0x766D7478; // vmtx

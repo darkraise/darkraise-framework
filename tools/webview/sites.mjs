@@ -63,7 +63,7 @@ function usage(message) {
 function parseArgs(argv) {
   const args = {
     chrome: process.env.CHROME || "/usr/bin/google-chrome", list: null, wait: 3000, limit: 120, names: [],
-    command: join(ROOT, "tests", "Darkraise.Web.Command", "bin", "Release", "net10.0", "darkraise-webpage"),
+    command: join(ROOT, "tests", "Darkraise.Web.Command", "bin", "Release", "net11.0", "darkraise-webpage"),
   };
   const words = [];
   for (let i = 0; i < argv.length; i++) {

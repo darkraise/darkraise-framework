@@ -25,6 +25,22 @@ internal static class RewriteCopy
         }
     }
 
+    // Says which blocks of another picture an edit replaced although they were not read whole.
+    public static void WarnReplaced(ContainerScan picture, ResolvedEdit edit, List<MetadataWarning> warnings)
+    {
+        foreach (var block in picture.Blocks.Where(b => !b.Parsed && (edit.Replaced & b.Kind) != 0))
+        {
+            warnings.Add(
+                new MetadataWarning(
+                    block.Kind == MetadataKinds.Xmp ? MetadataWarningKind.Xmp : MetadataWarningKind.Exif,
+                    block.Offset,
+                    nameof(MalformedFileException),
+                    $"The {block.Kind} block of another picture at {block.Offset} did not parse or is incomplete; what was read of it replaces it."
+                )
+            );
+        }
+    }
+
     public static byte[] Read(IByteSource source, long offset, long length, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

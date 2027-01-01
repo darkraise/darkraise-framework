@@ -75,8 +75,8 @@ internal sealed record PdfShading(Paint? Paint, long Cost, Vector4? Background, 
         Vector4? background = null;
         if (dictionary.GetArray("Background") is { } under && under.Count >= space.Components)
         {
-            float[] values = DrawingState.GetNumbers(under);
-            background = new Vector4(PdfImage.Round(space.GetRgb(values.AsSpan(0, space.Components))) / 255, 1);
+            float[] values = DrawingState.GetNumbers(under, space.Components);
+            background = new Vector4(PdfImage.Round(space.GetRgb(values)) / 255, 1);
         }
 
         ContentBox? box = dictionary.GetArray("BBox") is { } around ? ContentReader.ReadBox(around) : null;
@@ -296,9 +296,20 @@ internal sealed record PdfShading(Paint? Paint, long Cost, Vector4? Background, 
     /// <summary>A mesh whose red is a place in a table of colours.</summary>
     internal sealed class StepsPaint(Paint mesh, Vector4[] steps) : Paint
     {
-        public override void Fill(in Matrix3x2D toPaint, int x, int y, Span<Vector4> pixels)
+        internal override long CountWork(in Matrix3x2D toPaint, RectI area) => mesh.CountWork(toPaint, area);
+
+        public override void Fill(in Matrix3x2D toPaint, int x, int y, Span<Vector4> pixels) =>
+            Fill(toPaint, x, y, pixels, CancellationToken.None);
+
+        internal override void Fill(
+            in Matrix3x2D toPaint,
+            int x,
+            int y,
+            Span<Vector4> pixels,
+            CancellationToken cancellationToken
+        )
         {
-            mesh.Fill(toPaint, x, y, pixels);
+            mesh.Fill(toPaint, x, y, pixels, cancellationToken);
             foreach (ref Vector4 pixel in pixels)
             {
                 if (pixel.W > 0)

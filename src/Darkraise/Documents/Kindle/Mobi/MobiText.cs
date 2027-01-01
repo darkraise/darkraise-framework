@@ -13,7 +13,7 @@ internal static class MobiText
     /// <param name="options">The limits.</param>
     internal static byte[] Read(PalmDatabase database, int start, MobiHeader header, KindleOptions options)
     {
-        var text = new TextBuffer(Math.Min(options.MaxTextBytes, Array.MaxLength));
+        var text = new TextBuffer(Math.Min(options.MaxTextBytes, Array.MaxLength), database.Opening);
         HuffmanPhrases? phrases = header.Compression switch
         {
             1 or 2 => null,

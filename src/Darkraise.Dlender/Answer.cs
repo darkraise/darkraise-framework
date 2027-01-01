@@ -1,9 +1,12 @@
 using System.Globalization;
+using System.Numerics;
 using System.Reflection;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Darkraise.Models.Building;
+using Darkraise.Models.Polygons;
+using Darkraise.Models.Rigging;
 
 namespace Darkraise.Dlender;
 
@@ -20,6 +23,10 @@ internal abstract class Answer
 
     [JsonPropertyOrder(-8)]
     public bool Ok { get; init; }
+
+    /// <summary>With <c>--since</c>, why all is told; without it left out.</summary>
+    [JsonPropertyOrder(-8)]
+    public Raw? Since { get; set; }
 
     [JsonPropertyOrder(9)]
     public double? Seconds { get; set; }
@@ -149,8 +156,9 @@ internal sealed class CompareAnswer : FigureAnswer
 
 internal sealed class BuildAnswer : FigureAnswer
 {
+    /// <summary>What the round was, which is known once all is in place.</summary>
     [JsonPropertyOrder(-6)]
-    public required RoundAnswer Round { get; init; }
+    public RoundAnswer? Round { get; set; }
 
     [JsonPropertyOrder(-6)]
     public required InputAnswer Input { get; init; }
@@ -163,11 +171,47 @@ internal sealed class BuildAnswer : FigureAnswer
     [JsonPropertyOrder(-5)]
     public required Raw? Rig { get; init; }
 
+    /// <summary>The triangles of all parts: told of variants, of which many stand in one answer.</summary>
+    [JsonIgnore]
+    public int Triangles { get; init; }
+
     /// <summary>The triangles of each part and the numbers typed for it.</summary>
     public required IReadOnlyDictionary<string, Raw> Parts { get; init; }
 
     public override string ToJson() => JsonSerializer.Serialize(this, AnswerJson.Plain.BuildAnswer);
 }
+
+/// <summary>What <c>dlender build</c> has made of one file with several sets of values.</summary>
+internal sealed class BuildVariantsAnswer : Answer
+{
+    public required IReadOnlyList<BuildVariantAnswer> Variants { get; init; }
+
+    /// <summary>What was not measured, and why, of all variants alike or behind the name of one.</summary>
+    public required IReadOnlyDictionary<string, string> NotMeasured { get; init; }
+
+    /// <summary>What each number on the picture of all variants is.</summary>
+    public required IReadOnlyDictionary<string, string> Sheet { get; init; }
+
+    /// <summary>The files that belong to no variant.</summary>
+    public required IReadOnlyDictionary<string, string> Files { get; init; }
+
+    public override string ToJson() => JsonSerializer.Serialize(this, AnswerJson.Plain.BuildVariantsAnswer);
+}
+
+/// <param name="Name">What the variant is called.</param>
+/// <param name="Ok">Whether it holds every gate.</param>
+/// <param name="Gates">Those it misses, with number and bar.</param>
+/// <param name="Round">Its round.</param>
+/// <param name="Triangles">Its triangles.</param>
+/// <param name="Files">Its files.</param>
+internal sealed record BuildVariantAnswer(
+    string Name,
+    bool Ok,
+    IReadOnlyDictionary<string, FigureGate> Gates,
+    RoundAnswer Round,
+    int Triangles,
+    IReadOnlyDictionary<string, string> Files
+);
 
 /// <param name="Number">The round's number in its folder.</param>
 /// <param name="Tries">How many rounds of the whole figure, or of this part alone, the folder holds.</param>
@@ -209,6 +253,111 @@ internal sealed record MotionAnswer(
 /// <param name="Worst">The largest of them, the largest first.</param>
 internal sealed record SpecksAnswer(int Count, IReadOnlyList<string> Worst);
 
+/// <param name="Name">The clip's name.</param>
+/// <param name="Seconds">How long it is, from its first frame to its last.</param>
+/// <param name="Frames">How many frames it has.</param>
+internal sealed record ClipAnswer(string Name, double Seconds, int Frames);
+
+/// <summary>What the step check found. Shares are 0 to 1, moments are seconds of the clip.</summary>
+/// <param name="Clip">The clip's name.</param>
+/// <param name="Seconds">How long it is.</param>
+/// <param name="Speed">The speed that slides were measured by, in metres a second.</param>
+/// <param name="Loop">Whether it runs round.</param>
+/// <param name="Feet">Its feet.</param>
+/// <param name="InTheAir">The longest time in which no foot stands, in seconds.</param>
+/// <param name="Ground">How it stands on the ground.</param>
+/// <param name="Torn">Edges of the skin that tear.</param>
+/// <param name="Notes">What has to be known to read the numbers; left out when there is nothing.</param>
+internal sealed record CheckAnswer(
+    string Clip,
+    double Seconds,
+    double Speed,
+    LoopAnswer Loop,
+    IReadOnlyList<FootAnswer> Feet,
+    double InTheAir,
+    GroundAnswer Ground,
+    TornAnswer Torn,
+    IReadOnlyList<string>? Notes
+)
+{
+    public static CheckAnswer Of(ClipCheck check)
+    {
+        MotionFaults skin = check.Skin;
+        return new CheckAnswer(
+            check.Clip.Name,
+            Short(check.Clip.Seconds),
+            Short(check.Feet.Speed),
+            new LoopAnswer(check.Loop.IsClosed, Short(check.Loop.Ratio), check.Loop.Node),
+            [
+                .. check.Feet.Feet.Zip(
+                    check.Standing.Feet,
+                    (told, foot) =>
+                        new FootAnswer(
+                            told.Name,
+                            Short(foot.Share),
+                            [.. check.Standing.SpansOf(foot).Select(span => (double[])[Short(span.From), Short(span.To)])],
+                            Short(told.MeanSlide),
+                            Short(told.WorstSlide),
+                            Short(told.WorstAt),
+                            Short(foot.Strays)
+                        )
+                ),
+            ],
+            Short(check.Standing.LongestInTheAir),
+            new GroundAnswer(
+                Short(check.Feet.Depth),
+                Short(check.Feet.Lift),
+                Short(skin.Lowest.Metres),
+                Short(skin.Lowest.Time),
+                Short(skin.Highest.Metres),
+                Short(skin.Highest.Time)
+            ),
+            skin.Torn.Count == 0
+                ? new TornAnswer(0, Short(skin.LongestStretch), null, null)
+                : new TornAnswer(skin.TornEdges, Short(skin.LongestStretch), check.TornAt, Short(skin.Torn[0].Time)),
+            check.Notes.Count == 0 ? null : check.Notes
+        );
+
+        static double Short(double value) => double.IsFinite(value) ? Math.Round(value, 4) : 0;
+    }
+}
+
+/// <param name="Closed">Whether the last frame is the first again.</param>
+/// <param name="Seam">What jumps there, against the steps beside it.</param>
+/// <param name="Bone">The bone that jumps most, or none.</param>
+internal sealed record LoopAnswer(bool Closed, double Seam, string? Bone);
+
+/// <param name="Bone">The foot's bone.</param>
+/// <param name="Stands">Which share of the time it stands.</param>
+/// <param name="From">From when to when.</param>
+/// <param name="Slide">How far it slides meanwhile, on the mean of the time with a speed, else at the most.</param>
+/// <param name="WorstSlide">The same for the worst two frames.</param>
+/// <param name="WorstAt">When that is.</param>
+/// <param name="Strays">How far it gets from where it came down at most, as a share of the height.</param>
+internal sealed record FootAnswer(
+    string Bone,
+    double Stands,
+    IReadOnlyList<double[]> From,
+    double Slide,
+    double WorstSlide,
+    double WorstAt,
+    double Strays
+);
+
+/// <param name="Depth">How far the lowest sole goes under the ground, as a share of the height.</param>
+/// <param name="Lift">How far a standing foot hangs over it.</param>
+/// <param name="Lowest">The lowest the figure's lowest point gets, in metres.</param>
+/// <param name="LowestAt">When that is.</param>
+/// <param name="Highest">The highest it gets.</param>
+/// <param name="HighestAt">When that is.</param>
+internal sealed record GroundAnswer(double Depth, double Lift, double Lowest, double LowestAt, double Highest, double HighestAt);
+
+/// <param name="Edges">How many edges are torn at the worst moment.</param>
+/// <param name="Stretch">How many times its length the most drawn-out edge has.</param>
+/// <param name="Bone">The bone at the worst of them.</param>
+/// <param name="At">When that is.</param>
+internal sealed record TornAnswer(int Edges, double Stretch, string? Bone, double? At);
+
 /// <summary>What <c>dlender mesh</c> has made.</summary>
 internal sealed class MeshAnswer : Answer
 {
@@ -224,6 +373,10 @@ internal sealed class MeshAnswer : Answer
     public required Raw From { get; init; }
 
     public required Raw To { get; init; }
+
+    /// <summary>How large it is in X, Y and Z: told of variants, of which many stand in one answer.</summary>
+    [JsonIgnore]
+    public Vector3 Size { get; init; }
 
     public required int Edges { get; init; }
 
@@ -245,8 +398,17 @@ internal sealed class MeshAnswer : Answer
     /// <summary>How many points no bone moves; left out for a mesh without bones.</summary>
     public int? Unweighted { get; init; }
 
+    /// <summary>Its clips; left out for a mesh without any.</summary>
+    public IReadOnlyList<ClipAnswer>? Clips { get; init; }
+
+    /// <summary>What the steps check have found; left out when there was none.</summary>
+    public IReadOnlyList<CheckAnswer>? Checks { get; init; }
+
     /// <summary>After the step bones the largest share each bone has of the weight of a piece, 0 to 1.</summary>
     public IReadOnlyDictionary<string, double>? Carried { get; init; }
+
+    /// <summary>What each number on the sheets is; left out without <c>--sheet</c>.</summary>
+    public IReadOnlyDictionary<string, string>? Sheet { get; init; }
 
     public required IReadOnlyDictionary<string, string> Files { get; init; }
 
@@ -254,6 +416,55 @@ internal sealed class MeshAnswer : Answer
     public IReadOnlyList<string>? Notes { get; init; }
 
     public override string ToJson() => JsonSerializer.Serialize(this, AnswerJson.Plain.MeshAnswer);
+}
+
+/// <summary>What <c>dlender mesh</c> has made of one file with several sets of values.</summary>
+internal sealed class MeshVariantsAnswer : Answer
+{
+    public required IReadOnlyList<MeshVariantAnswer> Variants { get; init; }
+
+    /// <summary>What each number on the sheets is; left out without <c>--sheet</c>.</summary>
+    public IReadOnlyDictionary<string, string>? Sheet { get; init; }
+
+    /// <summary>The files that belong to no variant, the sheets; left out when there are none.</summary>
+    public IReadOnlyDictionary<string, string>? Files { get; init; }
+
+    public override string ToJson() => JsonSerializer.Serialize(this, AnswerJson.Plain.MeshVariantsAnswer);
+}
+
+/// <param name="Name">What the variant is called.</param>
+/// <param name="Triangles">Its triangles.</param>
+/// <param name="Size">How large it is in X, Y and Z, in metres.</param>
+/// <param name="OpenEdges">The edges that have not exactly two faces.</param>
+/// <param name="Inward">The share of the area that looks inwards, 0 to 1.</param>
+/// <param name="Unweighted">How many points no bone moves; left out for a mesh without bones.</param>
+/// <param name="Checks">What the steps check have found; left out when there was none.</param>
+/// <param name="Notes">What came out otherwise than the file asks for; left out when nothing did.</param>
+/// <param name="Files">Its files.</param>
+internal sealed record MeshVariantAnswer(
+    string Name,
+    int Triangles,
+    Raw Size,
+    int OpenEdges,
+    double Inward,
+    int? Unweighted,
+    IReadOnlyList<CheckAnswer>? Checks,
+    IReadOnlyList<string>? Notes,
+    IReadOnlyDictionary<string, string> Files
+)
+{
+    public static MeshVariantAnswer Of(string name, MeshAnswer made, IReadOnlyDictionary<string, string> files) =>
+        new(
+            name,
+            made.Triangles,
+            MeshCommand.Place(made.Size),
+            made.OpenEdges,
+            made.Inward,
+            made.Unweighted,
+            made.Checks,
+            made.Notes,
+            files
+        );
 }
 
 /// <summary>JSON put into the answer as it is, so that short lists stay on one line.</summary>
@@ -284,7 +495,9 @@ internal sealed class RawConverter : JsonConverter<Raw>
 [JsonSerializable(typeof(LookAnswer))]
 [JsonSerializable(typeof(CompareAnswer))]
 [JsonSerializable(typeof(BuildAnswer))]
+[JsonSerializable(typeof(BuildVariantsAnswer))]
 [JsonSerializable(typeof(MeshAnswer))]
+[JsonSerializable(typeof(MeshVariantsAnswer))]
 internal sealed partial class AnswerJson : JsonSerializerContext
 {
     /// <summary>Indented, and with quotes and letters of any language as they are: it is read in a terminal, never in a page.</summary>

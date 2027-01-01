@@ -59,10 +59,17 @@ internal sealed record EncryptionSettings
         const string All = "All";
         bool hasFilters = version >= 4;
         string streams = dictionary.GetName("StmF") ?? "Identity";
+        IReadOnlyDictionary<string, PdfCipherKind> ciphers = hasFilters
+            ? ReadFilters(dictionary.GetDictionary("CF"))
+            : new Dictionary<string, PdfCipherKind> { [All] = PdfCipherKind.Rc4 };
+        int keyLength = revision == 2 && !hasFilters ? 5 : Math.Min(bits / 8, revision >= 5 ? 32 : 16);
+        // The one key of the file is used with each of its ciphers.
+        if (keyLength < 16 && ciphers.Values.Contains(PdfCipherKind.Aes))
+            throw new MalformedFileException($"The PDF file is encrypted with AES and a key of {bits} bits.");
         return new EncryptionSettings
         {
             Revision = revision,
-            KeyLength = revision == 2 && !hasFilters ? 5 : Math.Min(bits / 8, revision >= 5 ? 32 : 16),
+            KeyLength = keyLength,
             Owner = GetBytes("O", hash),
             User = GetBytes("U", hash),
             OwnerKey = GetBytes("OE", key),
@@ -71,9 +78,7 @@ internal sealed record EncryptionSettings
             // Written as a number without a sign by some.
             Permissions = unchecked((int)(dictionary["P"] as PdfNumber ?? PdfNumber.Create(0, true)).ToInt64()),
             IsMetadataEncrypted = dictionary.GetBoolean("EncryptMetadata", true),
-            Ciphers = hasFilters
-                ? ReadFilters(dictionary.GetDictionary("CF"))
-                : new Dictionary<string, PdfCipherKind> { [All] = PdfCipherKind.Rc4 },
+            Ciphers = ciphers,
             StreamCipher = hasFilters ? streams : All,
             StringCipher = hasFilters ? dictionary.GetName("StrF") ?? "Identity" : All,
             FileCipher = hasFilters ? dictionary.GetName("EFF") ?? streams : All,

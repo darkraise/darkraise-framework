@@ -76,7 +76,11 @@ public sealed class PdfPage
     /// <exception cref="ImageLimitExceededException">The page's content or its fonts take more than the limits allow.</exception>
     /// <exception cref="MalformedFileException">The page's content nests values too deep.</exception>
     /// <exception cref="OperationCanceledException">The reading was stopped.</exception>
-    public PdfPageText GetText(CancellationToken cancellationToken = default) => PdfPageText.Read(this, _file, cancellationToken);
+    public PdfPageText GetText(CancellationToken cancellationToken = default)
+    {
+        using PdfFile.Stop stop = PdfFile.StopWith(cancellationToken);
+        return PdfPageText.Read(this, _file, cancellationToken);
+    }
 
     /// <summary>
     /// Lists the notes, marks and links of the page, which are not kept, in the order they are drawn in. The fields of a form
@@ -85,8 +89,11 @@ public sealed class PdfPage
     /// <param name="cancellationToken">Stops the reading.</param>
     /// <exception cref="ImageLimitExceededException">There is more than the limits allow.</exception>
     /// <exception cref="OperationCanceledException">The reading was stopped.</exception>
-    public IReadOnlyList<PdfAnnotation> GetAnnotations(CancellationToken cancellationToken = default) =>
-        AnnotationReader.Read(this, cancellationToken);
+    public IReadOnlyList<PdfAnnotation> GetAnnotations(CancellationToken cancellationToken = default)
+    {
+        using PdfFile.Stop stop = PdfFile.StopWith(cancellationToken);
+        return AnnotationReader.Read(this, cancellationToken);
+    }
 
     /// <summary>Draws the page as a picture of its own.</summary>
     /// <param name="options">How large, and what of it; null for <see cref="PdfRenderOptions.Default"/>.</param>
@@ -105,13 +112,21 @@ public sealed class PdfPage
                 $"The picture would have {width}x{height} pixels; the limit is {options.MaxPixels}."
             );
         PixelBuffer picture = PixelBuffer.Allocate(Math.Max(1, (int)width), Math.Max(1, (int)height), PixelFormat.Rgba8);
-        var canvas = new Canvas(picture, default, options.Graphics, cancellationToken);
-        if (options.Background is { } background)
-            canvas.FillClip(new SolidPaint(background));
-        // The page fills whole pixels, as far as it is stretched for that.
-        canvas.Matrix = Matrix3x2D.Scale(picture.Width / Width, picture.Height / Height);
-        Render(canvas, options, cancellationToken);
-        return picture;
+        try
+        {
+            var canvas = new Canvas(picture, default, options.Graphics, cancellationToken);
+            if (options.Background is { } background)
+                canvas.FillClip(new SolidPaint(background));
+            // The page fills whole pixels, as far as it is stretched for that.
+            canvas.Matrix = Matrix3x2D.Scale(picture.Width / Width, picture.Height / Height);
+            Render(canvas, options, cancellationToken);
+            return picture;
+        }
+        catch
+        {
+            picture.Dispose();
+            throw;
+        }
     }
 
     /// <summary>
@@ -127,6 +142,7 @@ public sealed class PdfPage
     {
         ArgumentNullException.ThrowIfNull(canvas);
         options ??= PdfRenderOptions.Default;
+        using PdfFile.Stop stop = PdfFile.StopWith(cancellationToken);
         Matrix3x2D m = canvas.Matrix * ToView;
         var toPixels = new Matrix3x2((float)m.M11, (float)m.M21, (float)m.M12, (float)m.M22, (float)m.Tx, (float)m.Ty);
         CanvasMark mark = canvas.Mark();

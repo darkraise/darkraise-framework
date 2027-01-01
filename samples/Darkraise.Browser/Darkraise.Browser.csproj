@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net11.0-windows</TargetFramework>
     <AssemblyName>darkraise-browser</AssemblyName>
     <RootNamespace>Darkraise.Browser</RootNamespace>
     <!-- What Explorer shows of the program. -->

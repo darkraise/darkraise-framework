@@ -513,6 +513,17 @@ internal static class DcpTestFixtures
             (TagProfileHueSatMapData1, TypeFloat, Floats(4, 2, 1), TableData(4, 2, 1))
         );
 
+    internal static byte[] WithHueSatMapNumber(int entry, float number)
+    {
+        byte[] table = TableData(4, 2, 1);
+        BitConverter.TryWriteBytes(table.AsSpan(entry * 4), number);
+        return Build(
+            (TagColorMatrix1, TypeSrational, 9u, Srationals(9)),
+            (TagProfileHueSatMapDims, TypeLong, 3u, Dims(4, 2, 1)),
+            (TagProfileHueSatMapData1, TypeFloat, Floats(4, 2, 1), table)
+        );
+    }
+
     // Data3 is built from DIFFERENT (hue, saturation) arguments than data1/data2 -- still 24 floats,
     // but different bytes. The two shapes are identical through cell 1 and first divergent at cell 2
     // (float index 6), which is why the corresponding test's assertion sits at Entries[6] and not at

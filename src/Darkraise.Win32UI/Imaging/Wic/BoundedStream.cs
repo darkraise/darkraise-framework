@@ -4,45 +4,6 @@ using System.Runtime.InteropServices.Marshalling;
 
 namespace Darkraise.Win32UI.Imaging;
 
-// The whole of IStream, for a stream that WIC writes into: every pointer a caller may leave null is an nint.
-[GeneratedComInterface]
-[Guid("0000000c-0000-0000-c000-000000000046")]
-internal partial interface IWritableStream
-{
-    [PreserveSig]
-    int Read(nint buffer, uint count, nint read); // slot 3
-
-    [PreserveSig]
-    int Write(nint buffer, uint count, nint written); // slot 4
-
-    [PreserveSig]
-    int Seek(long move, uint origin, nint newPosition); // slot 5
-
-    [PreserveSig]
-    int SetSize(ulong size); // slot 6
-
-    [PreserveSig]
-    int CopyTo(nint stream, ulong count, nint read, nint written); // slot 7
-
-    [PreserveSig]
-    int Commit(uint flags); // slot 8
-
-    [PreserveSig]
-    int Revert(); // slot 9
-
-    [PreserveSig]
-    int LockRegion(ulong offset, ulong count, uint type); // slot 10
-
-    [PreserveSig]
-    int UnlockRegion(ulong offset, ulong count, uint type); // slot 11
-
-    [PreserveSig]
-    int Stat(nint stat, uint flags); // slot 12
-
-    [PreserveSig]
-    int Clone(nint stream); // slot 13
-}
-
 [StructLayout(LayoutKind.Sequential)]
 internal struct StreamStat
 {
@@ -62,7 +23,7 @@ internal struct StreamStat
 // Memory that WIC writes one metadata block into. A few bytes of a file can name the same large value many times, so the
 // block's size is known only once it is written: a write past the limit fails, and Overflowed says why.
 [GeneratedComClass]
-internal sealed unsafe partial class BoundedStream(long limit) : IWritableStream
+internal sealed unsafe partial class BoundedStream(long limit) : IStream
 {
     private const int Ok = 0;
     private const int ErrorNotImplemented = unchecked((int)0x80004001);

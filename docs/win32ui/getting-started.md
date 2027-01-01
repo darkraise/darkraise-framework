@@ -4,7 +4,7 @@ Darkraise.Win32UI is a desktop UI framework built directly on Win32 and Direct2D
 packages. You describe UIs as control trees (usually through the fluent `View.*` builder API), bind them to ViewModels,
 and the framework handles windowing, layout, theming, input, and rendering.
 
-Requirements: Windows 10 or later, .NET 10 SDK.
+Requirements: Windows 10 or later, .NET 11 SDK.
 
 ## 1. Project setup
 
@@ -14,7 +14,7 @@ Create a Windows executable project and reference `Darkraise.Win32UI` (the core 
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net11.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>

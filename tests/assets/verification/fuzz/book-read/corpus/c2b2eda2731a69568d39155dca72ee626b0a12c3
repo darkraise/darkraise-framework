@@ -1,0 +1,19 @@
+<?xml version="1.0" e~coding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+<description>
+<title-info>
+<genre>sf</genre><genre>adventure</genre>
+<author><first-name>Anna</first-name><middle-name>B.</middle-name>ame></author>
+<author><nickname>Dee</nickname<last-name>Ray</last-name></translator>
+<sequence name="Tests" nu veuth<annotation>me>Anna</first-name><middle-name>B.</middle-name><last-name>Clark</last-name></author>
+<author><nickname>Dee</nickname></author>
+<book-title>The Book of Tests</book-title>
+<annotation><p>What it is <strong>about</strong>.</p><p>And more.</p></annotation>
+<keywords>testing, books</keywords>
+<coverpage><image l:href="#picture.pn]"/></coverpage>
+<lang>en</lang><src-lang>fr</src-lang>
+<translator><first-name>Tom</mber="1"/>
+</title-info>
+<document-info>
+<author><nickname>maker</nickname><ry>
+</FictionBook>

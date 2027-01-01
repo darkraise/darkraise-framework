@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Buffers;
 using System.Numerics;
 using Darkraise.Pdf.Color;
 
@@ -39,7 +40,6 @@ internal sealed class PdfImage
     private readonly bool _isDefault;
     private readonly bool _isInkMask;
     private readonly byte[]? _palette;
-    private readonly byte[] _padded;
 
     /// <summary>A mask, whose pixels are painted or not.</summary>
     internal PdfImage(ImageSamples samples, bool paintsZeros)
@@ -47,7 +47,6 @@ internal sealed class PdfImage
         _samples = samples;
         _components = [];
         _isDefault = paintsZeros;
-        _padded = new byte[samples.Stride];
         Kind = PdfPixelKind.Coverage;
     }
 
@@ -72,7 +71,6 @@ internal sealed class PdfImage
         _components = components;
         _isDefault = isDefault;
         _isInkMask = isInkMask && space?.Family == PdfColorFamily.DeviceCmyk;
-        _padded = new byte[samples.Stride];
         bool isGray = samples.Components == 1 && space is null;
         if (space is not null && samples.Bits * samples.Components <= 8)
         {
@@ -93,13 +91,16 @@ internal sealed class PdfImage
     private PdfImage(PdfImage other)
     {
         (_samples, _space, _components, _palette) = (other._samples, other._space, other._components, other._palette);
-        (_isDefault, _isInkMask, _padded) = (other._isDefault, other._isInkMask, other._padded);
+        (_isDefault, _isInkMask) = (other._isDefault, other._isInkMask);
         (Kind, Interpolates) = (other.Kind, other.Interpolates);
     }
 
     internal int Width => _samples.Width;
 
     internal int Height => _samples.Height;
+
+    /// <summary>How many bytes its samples of a row have.</summary>
+    internal int Stride => _samples.Stride;
 
     internal PdfPixelKind Kind { get; }
 
@@ -136,21 +137,31 @@ internal sealed class PdfImage
     /// <summary>Makes the pixels of a row. Rows that are missing are black, and nothing of a mask.</summary>
     internal void ReadRow(int y, Span<byte> pixels)
     {
-        long start = (long)y * _padded.Length;
-        ReadOnlySpan<byte> row = default;
-        if (start < _samples.Bytes.Length)
+        int stride = Stride;
+        long start = (long)y * stride;
+        if (start >= _samples.Bytes.Length)
         {
-            row = _samples.Bytes.Span[(int)start..];
-            if (row.Length < _padded.Length)
-            {
-                _padded.AsSpan().Clear();
-                row.CopyTo(_padded);
-                row = _padded;
-            }
-
-            row = row[.._padded.Length];
+            MakePixels(default, pixels);
+            return;
         }
 
+        ReadOnlySpan<byte> row = _samples.Bytes.Span[(int)start..];
+        if (row.Length >= stride)
+        {
+            MakePixels(row[..stride], pixels);
+            return;
+        }
+
+        // The image does not keep the whole row, which may be far longer than all that the file has of it.
+        byte[] padded = ArrayPool<byte>.Shared.Rent(stride);
+        row.CopyTo(padded);
+        padded.AsSpan(row.Length, stride - row.Length).Clear();
+        MakePixels(padded.AsSpan(0, stride), pixels);
+        ArrayPool<byte>.Shared.Return(padded);
+    }
+
+    private void MakePixels(ReadOnlySpan<byte> row, Span<byte> pixels)
+    {
         if (Kind == PdfPixelKind.Coverage)
         {
             byte flip = _isDefault ? (byte)0xFF : (byte)0;

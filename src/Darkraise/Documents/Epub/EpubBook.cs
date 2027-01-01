@@ -1,6 +1,7 @@
 ﻿using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using Darkraise.Documents.Epub.Format;
 
 namespace Darkraise.Documents.Epub;
@@ -38,6 +39,10 @@ public class EpubBook
     // Always set by OpfReader.Read when the book is materialized.
     private OpfDocument Opf => Format.Opf!;
 
+    /// <summary>
+    /// The text of the documents that are read in turn: each paragraph, heading, list item and table row on a line of its own, and
+    /// white space as a page shows it.
+    /// </summary>
     public string ToPlainText()
     {
         var builder = new StringBuilder();
@@ -115,11 +120,25 @@ public class EpubByteFile : EpubFile
     }
 }
 
-public class EpubTextFile : EpubFile
+public partial class EpubTextFile : EpubFile
 {
+    /// <summary>
+    /// The text of the file, in the encoding it has. A new text is kept as UTF-8, and its XML declaration is made to say so.
+    /// </summary>
     public string TextContent
     {
-        get => Format.Constants.DefaultEncoding.GetString(Content, 0, Content.Length);
-        set => Content = Format.Constants.DefaultEncoding.GetBytes(value);
+        get => XmlText.Decode(Content);
+        set => Content = Format.Constants.DefaultEncoding.GetBytes(DeclaredAsUtf8(value));
     }
+
+    private static string DeclaredAsUtf8(string text)
+    {
+        Group name = DeclaredEncoding().Match(text).Groups["name"];
+        return name.Success && !name.ValueSpan.Equals("utf-8", StringComparison.OrdinalIgnoreCase)
+            ? string.Concat(text.AsSpan(0, name.Index), "utf-8", text.AsSpan(name.Index + name.Length))
+            : text;
+    }
+
+    [GeneratedRegex("""\A\s*<\?xml[^>]*?\sencoding\s*=\s*["'](?<name>[^"'>]+)""", RegexOptions.IgnoreCase)]
+    private static partial Regex DeclaredEncoding();
 }

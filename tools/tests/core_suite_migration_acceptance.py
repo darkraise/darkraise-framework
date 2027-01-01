@@ -22,8 +22,8 @@ HOST = "tests/Darkraise.Core.Tests"
 ORIGIN = "tests/Darkraise.Tests"
 HOSTS = os.environ.get("ACCEPT_HOSTS") == "1"
 CAP = ["systemd-run", "--scope", "-q", "-p", "MemoryMax=6G", "-p", "CPUQuota=800%", "--"]
-CORE_BIN = f"{ROOT}/{HOST}/bin/Release/net10.0/darkraise-core-tests"
-XUNIT_BIN = f"{ROOT}/{ORIGIN}/bin/Release/net10.0/Darkraise.Tests"
+CORE_BIN = f"{ROOT}/{HOST}/bin/Release/net11.0/darkraise-core-tests"
+XUNIT_BIN = f"{ROOT}/{ORIGIN}/bin/Release/net11.0/Darkraise.Tests"
 
 
 def git(*args):

@@ -18,7 +18,13 @@ internal static class BzzDecoder
     /// <param name="data">The part.</param>
     /// <param name="maxBytes">The most it may give.</param>
     /// <param name="enough">How many bytes the caller needs; blocks after them are not read.</param>
-    internal static byte[] Decode(ReadOnlySpan<byte> data, long maxBytes, long enough = long.MaxValue)
+    /// <param name="cancellationToken">Ends the work.</param>
+    internal static byte[] Decode(
+        ReadOnlySpan<byte> data,
+        long maxBytes,
+        long enough = long.MaxValue,
+        CancellationToken cancellationToken = default
+    )
     {
         var decoder = new ZpDecoder(data);
         Span<byte> states = stackalloc byte[300];
@@ -26,6 +32,7 @@ internal static class BzzDecoder
         var output = new MemoryStream();
         while (true)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             int size = 1;
             while (size < 1 << 24)
                 size = (size << 1) | (decoder.ReadEven() ? 1 : 0);

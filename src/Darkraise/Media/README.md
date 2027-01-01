@@ -32,6 +32,10 @@ IReadOnlyList<MediaTrack> left = writer.CopyFrom(reader);  // what MP4 cannot ho
 writer.Finish();                                           // without it the file is not whole
 ```
 
+`MediaReader.Open` takes an `IByteSource`, which the reader reads until it is disposed and does not dispose, also when the file cannot
+be opened. The source stays the caller's, unlike that of a document (`PdfDocument`, `ArchiveFile`), which owns it from `Open` on. The
+reader of `OpenFile` closes its file.
+
 ## Packets
 
 A track says the same whatever container it is from, so a decoder or a writer need not know the container. `MediaCodecs` tells
@@ -42,9 +46,15 @@ that the file gives it, and its packets as they stand in the file.
 - `Time` is when a packet is shown or heard, `DecodeTime` when it is decoded, both in `MediaTrack.TimeBase`. Packets come in the order
   of decoding. Matroska does not tell decode times; they are found from the order of the pictures and what the codec says of it.
 - Sound can begin before 0: what an encoder adds at the start (`OpusHead` tells how much, MP4 has an edit list) is not heard. A last
-  packet of which only a part is heard has a shorter `Duration` than its samples.
+  packet of which only a part is heard has a shorter `Duration` than its samples. The writers keep it so. A packet at the end of which
+  nothing is heard, as an Ogg file or a Matroska file can tell, has a `Duration` of 0 and is left out of MP4 files and, unless it is
+  Opus, of transport streams, which cannot tell that.
 - `Duration` is 0 for video in transport streams, which do not tell it.
-- Times begin at 0. `MediaReader.StartTime` is what a transport stream itself calls its start.
+- Times begin at 0. `MediaReader.StartTime` is what a transport stream or an Ogg file itself calls its start. So it alone tells that
+  the sound of an Ogg file begins late, also in one that `MediaWriter` wrote: add it to the times where that delay counts. Several
+  tracks of a file stay as far apart as they are.
+- A picture of an MP4 file lasts until the next one is shown. In a file in fragments a picture before a pause can have less, and one that
+  is shown last but not decoded last has the shorter of the times that the file tells.
 - `MediaPacket.CodecData` is set where the headers change within a track, as in a chained Ogg file or an MP4 file with several
   descriptions. MP4 files in one piece, transport streams and Ogg files with one track can tell it; the other writers refuse the
   packet with an `ArgumentException`.
@@ -60,7 +70,8 @@ found. MP4 has a table of all packets, Matroska mostly one of its key pictures; 
 
 - `MediaWriter.CanHold` tells which container holds which codec.
 - An MP4 file needs a stream that can seek, and its table stands at the end. `MediaWriteOptions.IsFragmented` writes it in pieces that
-  can be played or sent while the rest is written, into any stream. Uncompressed sound is not written in fragments.
+  can be played or sent while the rest is written, into any stream. Uncompressed sound is not written in fragments. The newest picture
+  waits for the next one, because the samples of a fragment add up to the start of the next fragment.
 - A `.webm` file takes only the codecs that WebM allows; `CopyFrom` leaves out the others.
 - Add all tracks first, and write packets of all tracks in the order of their times, or the file cannot be played without jumping.
 - The writer checks times and what it has to understand, not that the pictures can be decoded.
@@ -86,7 +97,9 @@ Console.WriteLine($"{package.HlsFile} {package.DashFile} {package.Duration}");  
 - A second overload of `Write` asks for a stream for each file, for one to put them into a store. The playlists come last.
 - WebVTT and SubRip become one WebVTT file for each track, without the places of the cues.
 - `LeftOut` has the tracks that were not taken: those that another source has too, and what players or the segments cannot take, such as VP8,
-  Vorbis and uncompressed sound.
+  Vorbis and uncompressed sound, and tracks without any packets.
+- A recording that was cut out of a longer one keeps its times in some files. The package begins at 0 all the same: with the first of the
+  video and the sound of all sources, and the others stay as far behind it as they are. An MP4 file in one piece says itself where it begins.
 - `CodecStrings.Of` gives the name by which players know the codec of a track (`avc1.64001F`), as `MediaSource.isTypeSupported` asks for it.
 
 What players make of it: Chrome plays MP3 only in transport streams, and cannot jump into H.264 whose groups of pictures are open. A player of

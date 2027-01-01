@@ -2,7 +2,7 @@
 
 **Asked:** Wave N of the media programme (R2 to R7): fuzz campaigns, performance, notices, documentation, and every check of the stack once.
 
-**Branch:** `feat/imaging-transcode`, the top of the stack. Nothing is pushed (owner, 2026-12-26): Linux is checked here, and Windows, macOS and Arm wait for one CI run at the end.
+**Branch:** `feat/imaging-transcode`, the top of the stack. Pushed with `master` on 2026-12-31; Linux and Windows are green on CI since `dd3ab9b332`, macOS and Arm wait for the nightly run.
 
 ## Decisions
 
@@ -59,6 +59,6 @@ Linux x64. The full push set by `tools/gates/local_run.py`; missing tools (`pkg-
 | Asset sweep (gate 17) over 28,592 files | no crash, no hang; 4,321 of the refused files are pointers of Git LFS, 8 others are damaged or unusual on purpose |
 | Campaigns of 68 targets, an hour each | clean at the present code, after five rounds; the floor of gate 4 is met for all 97 targets |
 
-## Open
+## Decided
 
-- The package says `MIT` as its licence, while it holds files under other ones, CDDL-1.0 among them. The notices say so; whether `PackageLicenseExpression` should is the owner's choice.
+- The package says `MIT` as its licence, while it holds files under other ones, CDDL-1.0 among them. The owner kept that on 2026-12-31: the notices in the package name the others.

@@ -150,7 +150,7 @@ One tab is in one state. The title, the address bar and the buttons follow it; t
 
 ## Phase 2: the program
 
-`samples/Darkraise.Browser` (`darkraise-browser`, NativeAOT, `net10.0-windows`), built like `samples/Darkraise.WebViewer`.
+`samples/Darkraise.Browser` (`darkraise-browser`, NativeAOT, `net11.0-windows`), built like `samples/Darkraise.WebViewer`.
 The viewer keeps its behaviour; what both use moves to `samples/Shared/WebViewer`.
 
 | Folder | Holds | May use |

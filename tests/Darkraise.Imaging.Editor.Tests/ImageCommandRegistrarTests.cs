@@ -111,7 +111,7 @@ public sealed class ImageCommandRegistrarTests
 
         string message = Assert.Single(reported);
         Assert.StartsWith(CommandLabels.MenuLabel(id), message, StringComparison.Ordinal);
-        Assert.Contains("largest canvas", message, StringComparison.Ordinal);
+        Assert.Contains("over a limit of the document. Canvas axis exceeds 32768 px", message, StringComparison.Ordinal);
         Assert.EndsWith(".", message, StringComparison.Ordinal);
     }
 

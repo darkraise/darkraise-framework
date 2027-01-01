@@ -7,7 +7,7 @@ namespace Darkraise.Audio.Metadata.Id3;
 internal static class MpegFrames
 {
     // How far behind the tag the sound may begin, and how many frames of one bit rate make a file of one.
-    private const int MaxSearch = 1 << 17;
+    private const int MaxSearch = 1 << 18;
     private const int MinFrames = 64;
 
     /// <summary>Measures the sound between two places; null when there is none.</summary>

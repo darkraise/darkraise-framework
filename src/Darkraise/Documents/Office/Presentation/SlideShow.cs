@@ -109,20 +109,25 @@ public sealed class SlideShow : IDisposable
     /// <summary>Opens a presentation. Its pictures are read when they are asked for, so the file stays open.</summary>
     /// <param name="path">The file.</param>
     /// <param name="options">The limits; null for <see cref="OfficeOptions.Default"/>.</param>
+    /// <param name="cancellationToken">Ends the opening.</param>
     /// <returns>The presentation. Dispose it.</returns>
     /// <exception cref="IOException">The file cannot be read.</exception>
     /// <exception cref="FileFormatException">It is no presentation of Office 2007 or later, or it is damaged or protected.</exception>
-    public static SlideShow Open(string path, OfficeOptions? options = null) => Open(ByteSource.FromFile(path), options);
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static SlideShow Open(string path, OfficeOptions? options = null, CancellationToken cancellationToken = default) =>
+        Open(ByteSource.FromFile(path), options, cancellationToken);
 
     /// <summary>Opens a presentation from bytes.</summary>
     /// <param name="source">The file. The presentation disposes it, also when this method throws.</param>
     /// <param name="options">The limits; null for <see cref="OfficeOptions.Default"/>.</param>
+    /// <param name="cancellationToken">Ends the opening.</param>
     /// <returns>The presentation. Dispose it.</returns>
     /// <exception cref="FileFormatException">It is no presentation of Office 2007 or later, or it is damaged or protected.</exception>
-    public static SlideShow Open(IByteSource source, OfficeOptions? options = null)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static SlideShow Open(IByteSource source, OfficeOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
-        return OfficePackage.Open(source, options ?? OfficeOptions.Default, package => new SlideShow(package));
+        return OfficePackage.Open(source, options ?? OfficeOptions.Default, package => new SlideShow(package), cancellationToken);
     }
 
     /// <summary>
@@ -174,26 +179,27 @@ public sealed class SlideShow : IDisposable
     public string ToHtml(Func<SlidePicture, string?>? addressOf = null) => new SlideHtmlWriter(addressOf).Write(this);
 
     /// <summary>Writes the presentation as a new PPTX file. The same presentation gives the same bytes.</summary>
-    /// <param name="path">The file. It is replaced.</param>
-    /// <inheritdoc cref="Save(Stream)" path="/exception"/>
-    public void Save(string path)
-    {
-        // The file may be the one that the pictures are read from.
-        using var content = new MemoryStream();
-        Save(content);
-        File.WriteAllBytes(path, content.ToArray());
-    }
+    /// <param name="path">
+    /// The file. It is replaced when all is written, so it may be the one that the pictures are read from, and stays as it was when
+    /// this method throws. Other names of it (hard links) keep the old file.
+    /// </param>
+    /// <param name="cancellationToken">Ends the writing.</param>
+    /// <inheritdoc cref="Save(Stream, CancellationToken)" path="/exception"/>
+    public void Save(string path, CancellationToken cancellationToken = default) =>
+        FileReplacement.Write(path, stream => Save(stream, cancellationToken));
 
     /// <summary>Writes the presentation as a new PPTX file. The same presentation gives the same bytes.</summary>
     /// <param name="stream">Where to. It stays open.</param>
+    /// <param name="cancellationToken">Ends the writing; the stream then has a part of a file.</param>
     /// <exception cref="InvalidOperationException">A table has more than 100,000 places for cells.</exception>
     /// <exception cref="ArgumentException">A custom property is of a type that a file cannot have.</exception>
     /// <exception cref="FileFormatException">A picture that is read from a file is damaged.</exception>
     /// <exception cref="IOException">The file cannot be written.</exception>
-    public void Save(Stream stream)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public void Save(Stream stream, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        SlideShowWriter.Write(this, stream);
+        SlideShowWriter.Write(this, stream, cancellationToken);
     }
 
     /// <inheritdoc/>

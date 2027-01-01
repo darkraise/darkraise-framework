@@ -28,6 +28,16 @@ public sealed class PolygonWork(PolygonMesh mesh, PolygonLimits? limits = null)
     /// </summary>
     public IReadOnlyDictionary<string, double>? Carried { get; internal set; }
 
+    /// <summary>What each <see cref="CheckStep"/> so far has found.</summary>
+    public IReadOnlyList<ClipCheck> Checks => Checked;
+
+    /// <summary>What the steps so far have to say, such as a bone that is gone and that a clip moved.</summary>
+    public IReadOnlyList<string> Notes => Told;
+
+    internal List<string> Told { get; } = [];
+
+    internal List<ClipCheck> Checked { get; } = [];
+
     internal PolygonLimits Limits { get; } = limits ?? PolygonLimits.Default;
 
     /// <summary>Does the next step.</summary>
@@ -43,7 +53,9 @@ public sealed class PolygonWork(PolygonMesh mesh, PolygonLimits? limits = null)
             PolygonMesh before = Mesh;
             step.Do(this, cancellationToken);
             if (!ReferenceEquals(before, Mesh))
-                CheckReach(Mesh);
+                Mesh = Reached(Mesh);
+            if (!ReferenceEquals(before.Clips, Mesh.Clips))
+                Hold(Mesh);
         }
         catch (ModelLimitExceededException e)
         {
@@ -57,21 +69,56 @@ public sealed class PolygonWork(PolygonMesh mesh, PolygonLimits? limits = null)
         _done++;
     }
 
-    /// <summary>Holds what a step has made to the places a file may have, whichever step it was; the next ones rely on it.</summary>
-    private static void CheckReach(PolygonMesh mesh)
+    /// <summary>
+    /// Holds what a step has made to the places a file may have, whichever step it was; the next ones rely on it. A point that
+    /// rounding alone has put past the last of them goes back onto it.
+    /// </summary>
+    private static PolygonMesh Reached(PolygonMesh mesh)
     {
+        // Four of the steps that single precision has there.
+        const float Rounded = PolygonMeshFile.Largest + 0.25f;
+        bool isPast = false;
         foreach (Vector3 point in mesh.Points.Span)
-            Hold(point, "a point");
+        {
+            Vector3 far = Vector3.Abs(point);
+            float farthest = MathF.Max(far.X, MathF.Max(far.Y, far.Z));
+            isPast |= farthest > PolygonMeshFile.Largest;
+            if (!(farthest <= Rounded))
+                Hold(point, "a point");
+        }
+
+        if (isPast)
+        {
+            var most = new Vector3(PolygonMeshFile.Largest);
+            mesh = mesh.With(points: Array.ConvertAll(mesh.Points.ToArray(), point => Vector3.Clamp(point, -most, most)));
+        }
+
         foreach (PolygonNode node in mesh.Nodes)
             Hold(node.Place, $"the node '{node.Name}'");
         foreach (PolygonBone bone in mesh.Skin?.Bones ?? [])
             Hold(bone.Place, $"the bone '{bone.Name}'");
+        return mesh;
 
         static void Hold(Vector3 place, string what)
         {
             Vector3 far = Vector3.Abs(place);
             if (!(MathF.Max(far.X, MathF.Max(far.Y, far.Z)) <= PolygonMeshFile.Largest))
                 throw new ModelLimitExceededException($"{what} would lie farther out than {PolygonMeshFile.Largest} metres");
+        }
+    }
+
+    /// <summary>Holds the clips to what a file may have of them.</summary>
+    private static void Hold(PolygonMesh mesh)
+    {
+        foreach (PolygonClip clip in mesh.Clips)
+        {
+            foreach (PolygonMotion motion in clip.Motions)
+            {
+                if (motion.WrongFrame() is (int frame, string what))
+                    throw new ModelLimitExceededException(
+                        $"the clip '{clip.Name}' would have the bone '{mesh.Skin!.Bones[motion.Bone].Name}' in frame {frame} {what}"
+                    );
+            }
         }
     }
 

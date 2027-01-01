@@ -54,6 +54,9 @@ public sealed class PolygonMesh
     /// <summary>The bones and the weights of the points, or null for a mesh that nothing bends.</summary>
     public PolygonSkin? Skin { get; init; }
 
+    /// <summary>What the bones do over time, for a mesh that has any.</summary>
+    public IReadOnlyList<PolygonClip> Clips { get; init; } = [];
+
     /// <summary>
     /// The mesh of the opened file each face came from, or empty when all are of one. <see cref="PolygonMeasures"/> takes
     /// each by itself. A step that takes, joins or cuts faces keeps it; one that makes others, as soften and reduce, forgets it.
@@ -65,7 +68,7 @@ public sealed class PolygonMesh
 
     /// <summary>
     /// The mesh as a <see cref="Model"/> to draw or to measure: triangles, Y up, a node for each node here, and the bones with
-    /// their weights. A material that no face has comes along without its pictures.
+    /// their weights and clips. A material that no face has comes along without its pictures.
     /// </summary>
     /// <param name="cancellationToken">Stops the work.</param>
     /// <returns>The model; its vertices are the corners, so none is shared by two faces.</returns>
@@ -107,6 +110,13 @@ public sealed class PolygonMesh
         Need(Marks.All(mark => mark.Faces.Length == Sizes.Length), nameof(Marks), "a mark has one flag for each face");
         if (Skin?.Wrong(Points.Length) is string wrong)
             Need(false, nameof(Skin), wrong);
+        Need(Clips.Count == 0 || Skin is not null, nameof(Clips), "they move bones, and it has none");
+        Need(Clips.DistinctBy(clip => clip.Name).Count() == Clips.Count, nameof(Clips), "two have one name");
+        foreach (PolygonClip clip in Clips)
+        {
+            if (clip.Wrong(Skin!.Bones.Count) is string amiss)
+                Need(false, nameof(Clips), $"'{clip.Name}' {amiss}");
+        }
 
         static void Need(bool holds, string where, string what)
         {
@@ -159,7 +169,8 @@ public sealed class PolygonMesh
         IReadOnlyList<PolygonLayer<Vector2>>? uvs = null,
         IReadOnlyList<PolygonMaterial>? materials = null,
         PolygonSkin? skin = null,
-        IReadOnlyList<PolygonMark>? marks = null
+        IReadOnlyList<PolygonMark>? marks = null,
+        IReadOnlyList<PolygonClip>? clips = null
     ) =>
         new()
         {
@@ -176,10 +187,11 @@ public sealed class PolygonMesh
             Marks = marks ?? Marks,
             Nodes = nodes ?? Nodes,
             Skin = skin ?? Skin,
+            Clips = clips ?? Clips,
         };
 
     /// <summary>
-    /// The same mesh with its shape alone: no UVs, colours and normals, and one plain material of the mesh's name. Its bones stay.
+    /// The same mesh with its shape alone: no UVs, colours and normals, and one plain material of the mesh's name. Its bones and clips stay.
     /// </summary>
     internal PolygonMesh Bare() =>
         new()
@@ -193,6 +205,7 @@ public sealed class PolygonMesh
             Marks = Marks,
             Nodes = Nodes,
             Skin = Skin,
+            Clips = Clips,
         };
 
     /// <summary>
@@ -247,6 +260,7 @@ public sealed class PolygonMesh
             Marks = [.. Marks.Select(mark => mark with { Faces = Gathered(mark.Faces, of) })],
             Nodes = Nodes,
             Skin = Skin?.With(weights.ToArray()),
+            Clips = Clips,
         };
 
         static ReadOnlyMemory<T> Gathered<T>(ReadOnlyMemory<T> values, int[] at) =>

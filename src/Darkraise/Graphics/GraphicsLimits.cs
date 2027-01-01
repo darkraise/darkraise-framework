@@ -42,6 +42,21 @@ public sealed record GraphicsLimits
         }
     } = 1L << 28;
 
+    /// <summary>
+    /// The most pixels the triangles of a <see cref="MeshPaint"/> may cover inside the clip in one drawing, a pixel counted
+    /// once for each triangle over it, and each row of a triangle as 16 more: 2^32 unless set.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than 1.</exception>
+    public long MaxMeshPixels
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            field = value;
+        }
+    } = 1L << 32;
+
     /// <summary>The most bytes the layers of open groups and the clips of a canvas may take at one time.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is less than 1.</exception>
     public long MaxLayerBytes

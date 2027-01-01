@@ -10,7 +10,7 @@ if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
     throw 'This check reads the Windows System event log.'
 }
 
-$hostDll = Join-Path $PSScriptRoot "../../tests/Darkraise.Tests/bin/$Configuration/net10.0/Darkraise.Tests.dll"
+$hostDll = Join-Path $PSScriptRoot "../../tests/Darkraise.Tests/bin/$Configuration/net11.0/Darkraise.Tests.dll"
 $filter = @(
     'FullyQualifiedName~Fail_fast_leaves_a_journal_that_rebuilds'
     'FullyQualifiedName~A_killed_run_rebuilds_its_report'

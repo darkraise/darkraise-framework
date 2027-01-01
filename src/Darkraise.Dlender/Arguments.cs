@@ -6,16 +6,31 @@ namespace Darkraise.Dlender;
 internal sealed class Arguments
 {
     /// <summary>The options that stand alone.</summary>
-    private static readonly string[] Flags = ["--strict"];
+    private static readonly string[] Flags = ["--strict", "--humanoid"];
 
     private readonly Dictionary<string, List<string>> _options = [];
     private readonly HashSet<string> _known = [];
+
+    /// <summary>The options that the command has asked for by now.</summary>
+    internal IReadOnlyCollection<string> Known => _known;
 
     /// <summary>The arguments that are neither pictures nor options.</summary>
     public List<string> Files { get; } = [];
 
     /// <summary>The pictures: view, path and, where it is given, the turn.</summary>
     public List<(string View, string Path, double? Turn)> Pictures { get; } = [];
+
+    /// <summary>What the command was given, as it was typed: its file, or its pictures.</summary>
+    public string Input =>
+        Files.Count > 0 ? Files[0]
+        : Pictures.Count > 0 ? string.Join(' ', Pictures.Select(picture => picture.Path))
+        : _options.GetValueOrDefault("--views")?[0] ?? "";
+
+    /// <summary>All that may be a file: files, pictures and the values of every option but one.</summary>
+    public IEnumerable<string> PathsBut(string option) =>
+        Files
+            .Concat(Pictures.Select(picture => picture.Path))
+            .Concat(_options.Where(one => one.Key != option).SelectMany(one => one.Value));
 
     public static Arguments Parse(IEnumerable<string> args)
     {
@@ -65,6 +80,22 @@ internal sealed class Arguments
     {
         _known.Add(option);
         return _options.TryGetValue(option, out List<string>? values) ? values : [];
+    }
+
+    /// <summary>What <c>--set name=value</c> puts in place of the values a file names, in the order it was typed.</summary>
+    public IReadOnlyDictionary<string, string> Set()
+    {
+        var set = new OrderedDictionary<string, string>();
+        foreach (string text in All("--set"))
+        {
+            int equals = text.IndexOf('=', StringComparison.Ordinal);
+            if (equals < 0 || string.IsNullOrWhiteSpace(text[..equals]) || string.IsNullOrWhiteSpace(text[(equals + 1)..]))
+                throw new ArgumentsException($"--set is '{text}', expected is <name>=<value>, as wide=0.3");
+            if (!set.TryAdd(text[..equals], text[(equals + 1)..]))
+                throw new ArgumentsException($"--set gives '{text[..equals]}' twice");
+        }
+
+        return set;
     }
 
     /// <summary>Whether an option that takes no value is given.</summary>

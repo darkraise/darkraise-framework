@@ -29,6 +29,17 @@ public sealed class OpusTests
     }
 
     [Theory]
+    [InlineData(16_909_318)]
+    [InlineData(16_909_320)]
+    public void Padding_that_is_too_large_for_a_number_is_refused(int count)
+    {
+        byte[] packet = [Mono | 3, 0x41, .. new byte[count], 0, .. new byte[200]];
+        packet.AsSpan(2, count).Fill(byte.MaxValue);
+
+        Assert.False(OpusPacket.TryRead(packet, false, new (int, int)[48], out _, out _));
+    }
+
+    [Theory]
     [InlineData(new byte[0])]
     [InlineData(new byte[] { Mono | 1, 1, 2, 3 })]
     [InlineData(new byte[] { Mono | 2, 9, 1, 2 })]

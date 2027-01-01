@@ -3,6 +3,7 @@ using System.Text;
 using System.Xml.Linq;
 using Darkraise.Documents;
 using Darkraise.Documents.Djvu;
+using Darkraise.Documents.Djvu.Coding;
 using Darkraise.Documents.Epub;
 using Darkraise.Documents.Epub.Validation;
 using Darkraise.Imaging.Codecs;
@@ -137,6 +138,18 @@ public sealed class DjvuBookTests
         DjvuDocument.Open(RepositoryFiles.Path($"tests/assets/verification/fuzz/djvu-read/seeds/{name}"));
 
     private static ImageInfo Identify(byte[] picture) => CodecRegistry.CreateDefault().Identify(ByteSource.FromMemory(picture));
+
+    [Fact]
+    public void The_opening_can_be_stopped()
+    {
+        byte[] file = Page([], []);
+        var stopped = new CancellationToken(canceled: true);
+        using DjvuDocument document = DjvuDocument.Open(ByteSource.FromMemory(file));
+
+        Assert.ThrowsAny<OperationCanceledException>(() => DjvuDocument.Open(ByteSource.FromMemory(file), null, stopped));
+        Assert.ThrowsAny<OperationCanceledException>(() => new DjvuBook(document, cancellationToken: stopped));
+        Assert.ThrowsAny<OperationCanceledException>(() => BzzDecoder.Decode([1, 2, 3], 100, cancellationToken: stopped));
+    }
 
     private static XElement Body(IBook book, BookSection section) =>
         XDocument

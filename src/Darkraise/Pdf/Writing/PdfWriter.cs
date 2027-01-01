@@ -176,6 +176,7 @@ public sealed class PdfWriter : IDisposable
         options ??= new PdfWriterOptions();
         if (options.Encryption is not null)
             throw new ArgumentException("A file that is added to keeps its own encryption.", nameof(options));
+        using PdfFile.Stop stop = PdfFile.StopWith(cancellationToken);
         return new PdfWriter(document, output, options, cancellationToken);
     }
 
@@ -227,6 +228,7 @@ public sealed class PdfWriter : IDisposable
     {
         ArgumentNullException.ThrowIfNull(page);
         CheckOpen();
+        using PdfFile.Stop stop = PdfFile.StopWith(CancellationToken);
         return Open(new PdfPageWriter(this, AddCopy(page), page, isBeneath));
     }
 
@@ -236,6 +238,7 @@ public sealed class PdfWriter : IDisposable
     {
         ArgumentNullException.ThrowIfNull(pages);
         CheckOpen();
+        using PdfFile.Stop stop = PdfFile.StopWith(CancellationToken);
         foreach (PdfPage page in pages)
             AddCopy(page ?? throw new ArgumentException("One of the pages is null.", nameof(pages)));
     }
@@ -449,7 +452,8 @@ public sealed class PdfWriter : IDisposable
 
     /// <summary>Writes the pages that are still open and all that is left, after which the file is whole.</summary>
     /// <exception cref="InvalidOperationException">
-    /// The file is finished, it has no page, or a link or bookmark leads to a page that is not there.
+    /// The file is finished, it has no page, a group of a page is not ended, or a link or bookmark leads to a page that is not
+    /// there.
     /// </exception>
     /// <exception cref="FileFormatException">A font that was used is damaged.</exception>
     public void Finish()
@@ -457,6 +461,9 @@ public sealed class PdfWriter : IDisposable
         CheckOpen();
         if (_pages.Count == 0)
             throw new InvalidOperationException("The file has no page.");
+        if (_open.Exists(page => page.HasOpenGroup))
+            throw new InvalidOperationException("A group of a page is not ended.");
+        using PdfFile.Stop stop = PdfFile.StopWith(CancellationToken);
         foreach (PdfPageWriter page in _open.ToArray())
             page.Dispose();
         PdfDictionary catalog = _source?.Root ?? Values.Dictionary(("Type", Values.Name("Catalog")));
@@ -592,11 +599,13 @@ public sealed class PdfWriter : IDisposable
     // Writes a new value of an object, or a new object where the value was a part of another.
     private PdfReference Rewrite(PdfObject before, PdfDictionary value)
     {
-        PdfReference reference =
-            Values.AsReference(before) is { } known && PdfFileWriter.IsUsable(known.Number) ? known : File.Reserve();
+        PdfReference reference = GetPlace(before);
         File.Write(reference.Number, value);
         return reference;
     }
+
+    private PdfReference GetPlace(PdfObject before) =>
+        Values.AsReference(before) is { } known && PdfFileWriter.IsUsable(known.Number) ? known : File.Reserve();
 
     private PdfDictionary ChangeCatalog(PdfDictionary catalog)
     {
@@ -611,6 +620,8 @@ public sealed class PdfWriter : IDisposable
             catalog = catalog.With(("AcroForm", null));
         if (Options.Language is { } language)
             catalog = catalog.With(("Lang", Values.Text(language)));
+        if (HasDescription() && catalog["Metadata"] is PdfStream metadata)
+            catalog = catalog.With(("Metadata", ChangeMetadata(catalog.GetWritten("Metadata")!, metadata)));
         if (Bookmarks.Count > 0)
             catalog = catalog.With(("Outlines", OutlineWriter.Write(this, Bookmarks, catalog)));
         foreach (PageCopier copier in _copiers.Values)
@@ -763,6 +774,23 @@ public sealed class PdfWriter : IDisposable
                 Values.Dictionary(("Names", Values.Array(all.Values.SelectMany(one => (PdfObject[])[one.Name, one.File]))))
             )
         );
+    }
+
+    // Metadata that cannot be read, or is too long, is left out, since it may say what is no longer so.
+    private PdfReference? ChangeMetadata(PdfObject written, PdfStream metadata)
+    {
+        ReadOnlyMemory<byte> before = metadata.DecodeKnown(_source!.Structure, _source.Limits.MaxStreamBytes, CancellationToken);
+        if (MetadataEditor.Change(before, Options, CancellationToken) is not { } after)
+            return null;
+        PdfReference reference = GetPlace(written);
+        // Programs that know nothing of PDF look for it, so it is not packed.
+        File.WriteStream(
+            reference.Number,
+            Values.Dictionary(("Type", Values.Name("Metadata")), ("Subtype", Values.Name("XML"))),
+            after,
+            isPacked: false
+        );
+        return reference;
     }
 
     private bool HasDescription() =>

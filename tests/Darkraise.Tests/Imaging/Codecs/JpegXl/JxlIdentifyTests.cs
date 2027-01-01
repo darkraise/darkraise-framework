@@ -132,6 +132,49 @@ public sealed class JxlIdentifyTests
         Assert.Equal(file.Data, sample);
     }
 
+    // An empty block is no block, stored as such or compressed.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_empty_xml_box_gives_no_XMP(bool isCompressed)
+    {
+        using var pixels = Darkraise.Imaging.Pixels.PixelBuffer.Allocate(8, 8, Darkraise.Imaging.Pixels.PixelFormat.Gray8);
+        using var output = new MemoryStream();
+        new JpegXlCodec().Encode([new EncodeFrame(pixels)], output, new JpegXlEncoderOptions(), CancellationToken.None);
+        byte[] codestream = output.ToArray();
+        Assert.Equal([0xFF, 0x0A], codestream[..2]);
+        using var brotli = new MemoryStream();
+        using (var stream = new System.IO.Compression.BrotliStream(brotli, System.IO.Compression.CompressionMode.Compress, true))
+            stream.Write("<x/>"u8);
+        byte[] some = isCompressed ? Box("brob", [.. "xml "u8, .. brotli.ToArray()]) : Box("xml ", "<x/>"u8);
+        byte[] none = isCompressed ? Box("brob", [.. "xml "u8, 0x06]) : Box("xml ", []);
+
+        Assert.Null(Identify(none).Xmp);
+        Assert.Equal("<x/>"u8.ToArray(), Identify([.. none, .. some]).Xmp);
+
+        ImageInfo Identify(byte[] boxes)
+        {
+            byte[] file =
+            [
+                .. Box("JXL ", [0x0D, 0x0A, 0x87, 0x0A]),
+                .. Box("ftyp", "jxl \0\0\0\0jxl "u8),
+                .. boxes,
+                .. Box("jxlc", codestream),
+            ];
+            using var source = ByteSource.FromMemory(file);
+            return new JpegXlCodec().Identify(source, DecodeLimits.Default, CancellationToken.None);
+        }
+
+        static byte[] Box(string type, ReadOnlySpan<byte> payload)
+        {
+            byte[] box = new byte[8 + payload.Length];
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(box, (uint)box.Length);
+            System.Text.Encoding.ASCII.GetBytes(type).CopyTo(box, 4);
+            payload.CopyTo(box.AsSpan(8));
+            return box;
+        }
+    }
+
     private static int[] ReferenceShape(string path)
     {
         using var stream = File.OpenRead(path);

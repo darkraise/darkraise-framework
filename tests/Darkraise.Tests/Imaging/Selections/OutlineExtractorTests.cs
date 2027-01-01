@@ -488,4 +488,18 @@ public sealed class OutlineExtractorTests
         }
         return total == 0 ? 1.0 : (double)agree / total;
     }
+
+    [Fact]
+    public void AnOutlineOverTheBudget_IsGivenUpEarly()
+    {
+        var canvas = new SizeI(1500, 1500);
+        var rev = Revision(Speckle(canvas, Store(), seed: 0x9E3779B9), canvas, 1);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        var outline = SelectionOutlineExtractor.Extract(rev, new RectI(0, 0, canvas.Width, canvas.Height), level: 0);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(outline.IsTruncated);
+        Assert.True(allocated < 60_000_000, $"{allocated / 1e6:F0} MB for an outline of {Vertices(outline)} points");
+    }
 }

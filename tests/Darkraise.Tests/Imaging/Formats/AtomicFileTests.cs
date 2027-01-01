@@ -62,6 +62,57 @@ public sealed class AtomicFileTests
     }
 
     [Fact]
+    public void Replace_KeepsTheModeOfTheFile_FromTheFirstByteOn()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "File.Replace keeps the access list there");
+        if (OperatingSystem.IsWindows())
+            return;
+        const UnixFileMode Mine = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        string path = NewPath();
+        File.WriteAllBytes(path, Old);
+        File.SetUnixFileMode(path, Mine);
+        try
+        {
+            UnixFileMode whileWritten = default;
+            AtomicFile.Replace(
+                path,
+                file =>
+                {
+                    if (!OperatingSystem.IsWindows())
+                        whileWritten = File.GetUnixFileMode(TempsOf(path).Single());
+                    file.Write(New);
+                },
+                AtomicWriteChannel.Save,
+                NewScope()
+            );
+
+            Assert.Equal((Mine, Mine), (whileWritten, File.GetUnixFileMode(path)));
+            Assert.Equal(New, File.ReadAllBytes(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Replace_TakesANameAsLongAsTheSystemAllows()
+    {
+        string folder = Directory.CreateTempSubdirectory("darkraise-imaging-atomic-").FullName;
+        string path = Path.Combine(folder, new string('\u044F', 127));
+        try
+        {
+            AtomicFile.Replace(path, New, AtomicWriteChannel.Save, NewScope());
+
+            Assert.Equal([path], Directory.GetFiles(folder));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Replace_OnInjectedDiskFull_ThrowsDiskFull_AndLeavesTheOldFile()
     {
         string path = NewPath();
@@ -116,6 +167,39 @@ public sealed class AtomicFileTests
                 Assert.Throws<FileInUseException>(() => AtomicFile.Replace(path, New, AtomicWriteChannel.Save, NewScope()));
 
             Assert.Equal(Old, File.ReadAllBytes(path));
+            Assert.Empty(TempsOf(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Replace_WithAWriter_WritesTheFile_AndAFailingWriterLeavesTheOldOne()
+    {
+        string path = NewPath();
+        File.WriteAllBytes(path, Old);
+        try
+        {
+            Assert.Throws<InvalidOperationException>(() =>
+                AtomicFile.Replace(
+                    path,
+                    file =>
+                    {
+                        file.Write(New);
+                        throw new InvalidOperationException("halfway");
+                    },
+                    AtomicWriteChannel.Save,
+                    NewScope()
+                )
+            );
+            Assert.Equal(Old, File.ReadAllBytes(path));
+            Assert.Empty(TempsOf(path));
+
+            AtomicFile.Replace(path, file => file.Write(New), AtomicWriteChannel.Save, NewScope());
+
+            Assert.Equal(New, File.ReadAllBytes(path));
             Assert.Empty(TempsOf(path));
         }
         finally

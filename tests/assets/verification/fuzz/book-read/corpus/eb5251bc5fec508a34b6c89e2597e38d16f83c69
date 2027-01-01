@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+<description>
+<title-info>
+<genre>sf</genrre</genre>
+<author><first-info>
+</description>
+<body><section><title><p>5</p></title><section><p>text text text text text thtmp></section><section id="s0"><title><p>0.1</p></titlitle>s</subtitle><p><a l:href="#s1">next</a></p></section></sect[ion><section><title><p>1</p></title><section><p>text textext text text text text text text text</a></p></section></section><section><title><p>2</p></title><section><p>text text ary>
+</FictionBook>

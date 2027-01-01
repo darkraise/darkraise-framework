@@ -20,6 +20,8 @@ internal static class EntryPoint
             stop.Cancel();
         };
         using var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false));
-        return CrashFile.Guard(() => DlenderProgram.Run(args, output, stop.Token), CrashFile.UsualFolder);
+        // Seen while the work goes on, and so never held back.
+        using var progress = new StreamWriter(Console.OpenStandardError(), new UTF8Encoding(false)) { AutoFlush = true };
+        return CrashFile.Guard(() => DlenderProgram.Run(args, output, progress, stop.Token), CrashFile.UsualFolder);
     }
 }

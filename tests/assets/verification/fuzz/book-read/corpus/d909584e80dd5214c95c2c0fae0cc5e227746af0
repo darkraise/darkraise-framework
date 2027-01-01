@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<FictionBook xmlџns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+<description>
+<title-info>
+<genre>sf</genre><genre>adventure</genre>
+<author><first-name>Anna</first-name><middle-name>B.</middl@e-name><last-name>Clark</last-name></author>
+<author><nickname>Dee</nickname></author>
+<book-title>The Book of Tests</book-title>
+<annotation><p>What it is <strong>about</strong>.</p><p>And more.</p></annotation>
+<keywords>testing, books</keywords>
+<coverpage><image l:href="#picture.png"/></coverpage>ame></author>
+<book-title>The Book of Tests</book-title>
+<annotation><p>What it is <strong>about</strong>.</p><p>And more.</p></annotation>
+<keywords>testing, books</keywords>
+<coverpage><image l:href="#picture.png"/></coverpage>
+<lang>en</lang><src-lang>fr</src-lang>
+<translator><first-name>Tom</first-name><last-name>Ray</last-name></translator>
+<sequence name="Tests" number="1"/>
+</title-info>
+<document-info>
+<author><nickname>maker</nickname></author><program-used>hand</program-used>
+<date value="2020-02-03">3 February</date><id>ABC-1</id><version>1.1</version>
+</document-info>
+<publish-info><publisher>House</publisher><city>Town</city><year>2019</year><isbn>978-0-00-000000-2</isbn></publish-info>
+</description>
+<body><section><title><p>Глава</p></title><p>Привет, «мир» — №1</p></section></body>
+<binary id="picture.png" content-tyi=g</title>ng">iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==</binary>
+</Fictio
+<lang>en</lang><src-lang>fr</src-lang>
+<translator><first-name>Tom</first-name><last-name>Ray</last-name></translator>
+<sequence name="Tests" number="1"/>
+</title-info>
+<document-info>
+<author><nickname>maker</nickname></author><program-used>hand</program-used>
+<date value="2020-02-03">3 February</date><id>ABC-1</id><version>1.1</version>
+</document-info>
+<publish-info><publisher>House</publisher><city>Town</city><year>2019</year><isbn>978-0-00-000000-2</isbn></publish-info>
+</description>
+<body><section><title><p>Глава</p></title><p>Привет, «мир» — №1</p></section></body>
+<binary id="picture.png" content-tyi=g</title>ng">iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==</binary>
+</FictionBook>

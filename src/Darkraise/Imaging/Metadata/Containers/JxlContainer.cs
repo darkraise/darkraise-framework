@@ -82,7 +82,8 @@ internal sealed class JxlContainer : IMetadataContainer
         var state = (JxlScan)scan.State!;
         var source = scan.Source;
         JxlBox? codestream = state.Boxes.Where(IsCodestream).Select(b => (JxlBox?)b).FirstOrDefault();
-        Refuse(source, state, codestream, edit);
+        HashSet<long> read = scan.ReadOffsets();
+        Refuse(source, state, codestream, edit, read);
 
         MakerNoteOutcome? outcome = null;
         byte[]? exif = null;
@@ -123,7 +124,7 @@ internal sealed class JxlContainer : IMetadataContainer
                 placed = true;
             }
 
-            if (Rewritten(source, box, edit))
+            if (Rewritten(source, box, edit, read))
             {
                 continue;
             }
@@ -149,7 +150,7 @@ internal sealed class JxlContainer : IMetadataContainer
     // Spec §4's refusals, before any byte: a codestream must describe its colour space, JPEG reconstruction data
     // (jbrd) describes the source's own metadata, a frame index (jxli) counts codestream offsets, and the header is
     // re-encoded inside one box only.
-    private static void Refuse(IByteSource source, JxlScan state, JxlBox? codestream, ResolvedEdit edit)
+    private static void Refuse(IByteSource source, JxlScan state, JxlBox? codestream, ResolvedEdit edit, HashSet<long> read)
     {
         // Only a profile the codestream holds is refused: removing one it does not hold changes nothing.
         if (edit.Icc.Action == BlockAction.Remove && state.Header is not { WantIcc: false })
@@ -164,7 +165,7 @@ internal sealed class JxlContainer : IMetadataContainer
             edit.Exif.Action == BlockAction.Replace
             || edit.Xmp.Action == BlockAction.Replace
             || edit.Icc.Action == BlockAction.Replace
-            || state.Boxes.Any(b => Rewritten(source, b, edit));
+            || state.Boxes.Any(b => Rewritten(source, b, edit, read));
         if (changes && state.Boxes.FirstOrDefault(b => b.Type == Jbrd) is { Type: Jbrd } jbrd)
         {
             throw new NotSupportedException(
@@ -227,13 +228,13 @@ internal sealed class JxlContainer : IMetadataContainer
     }
 
     // An Exif or xml box of a kind the edit removes or replaces, stored as such or brob-wrapped.
-    private static bool Rewritten(IByteSource source, JxlBox box, ResolvedEdit edit)
+    private static bool Rewritten(IByteSource source, JxlBox box, ResolvedEdit edit, HashSet<long> read)
     {
         uint type = box.Type == Brob ? InnerType(source, box) : box.Type;
         return type switch
         {
-            Exif => edit.Exif.Action != BlockAction.Keep,
-            Xml => edit.Xmp.Action != BlockAction.Keep,
+            Exif => edit.Exif.Action != BlockAction.Keep || edit.DropsUnread(MetadataKinds.Exif, box.Offset, read),
+            Xml => edit.Xmp.Action != BlockAction.Keep || edit.DropsUnread(MetadataKinds.Xmp, box.Offset, read),
             _ => false,
         };
     }

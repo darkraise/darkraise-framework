@@ -1175,6 +1175,7 @@ public sealed class JxlJpegRecompressorTests
 // The bytes a whole recompression holds at its peak are within the least MaxDecompressedBytes it passes under, which is
 // not far above them.
 [Trait("Category", "Corpus")]
+[Trait("Category", "EncodeMemory")]
 [Collection(JxlMemoryGroup.Name)]
 public sealed class JxlJpegMemoryTests
 {

@@ -249,6 +249,7 @@ public static class ModelMerge
                     new ModelAnimation
                     {
                         Name = clip.Name,
+                        Rate = clip.Rate,
                         Channels =
                         [
                             .. clip
@@ -435,6 +436,7 @@ public static class ModelMerge
                     .Animations.Select(clip => new ModelAnimation
                     {
                         Name = clip.Name,
+                        Rate = clip.Rate,
                         Channels =
                         [
                             .. clip

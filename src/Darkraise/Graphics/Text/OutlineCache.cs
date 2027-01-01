@@ -17,7 +17,7 @@ internal sealed class OutlineCache(FontInstance font, Matrix3x2D matrix, double 
         if (_paths.TryGetValue(glyphId, out GraphicsPath? kept))
             return kept;
 
-        var sink = new PathSink();
+        var sink = new OutlinePathSink();
         font.GetOutline(glyphId, sink, cancellationToken);
         GraphicsPath path = sink.ToPath().Transform(matrix);
         if (embolden > 0 && !path.IsEmpty)
@@ -38,24 +38,5 @@ internal sealed class OutlineCache(FontInstance font, Matrix3x2D matrix, double 
         _keptPoints += path.Points.Length;
         _paths.Add(glyphId, path);
         return path;
-    }
-
-    private sealed class PathSink : IGlyphOutlineSink
-    {
-        private readonly PathBuilder _builder = new();
-
-        internal GraphicsPath ToPath() => _builder.ToPath();
-
-        public void MoveTo(float x, float y) => _builder.MoveTo(x, y);
-
-        public void LineTo(float x, float y) => _builder.LineTo(x, y);
-
-        public void QuadraticTo(float controlX, float controlY, float x, float y) =>
-            _builder.QuadraticTo(controlX, controlY, x, y);
-
-        public void CubicTo(float control1X, float control1Y, float control2X, float control2Y, float x, float y) =>
-            _builder.CubicTo(control1X, control1Y, control2X, control2Y, x, y);
-
-        public void Close() => _builder.Close();
     }
 }

@@ -15,6 +15,9 @@ while (reader.TryRead(out VideoFrame? frame))
 }
 ```
 
+`VideoReader.Open` takes an `IByteSource`, which stays the caller's: the reader does not dispose it, also when the video cannot be
+opened. The reader of `OpenFile` closes its file.
+
 | Codec | What is decoded |
 |---|---|
 | VP8 | all four profiles |

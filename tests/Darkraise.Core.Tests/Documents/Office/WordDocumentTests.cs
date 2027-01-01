@@ -324,4 +324,33 @@ public sealed class WordDocumentTests
         using WordDocument again = WordDocument.Open(Source(Save(document.Save)));
         Assert.Equal(document.GetText(), again.GetText());
     }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void A_cell_of_several_rows_keeps_them_when_a_row_is_short(int width)
+    {
+        using var document = new WordDocument();
+        var table = new WordTable();
+        table.Rows.Add(
+            new WordRow
+            {
+                Cells =
+                {
+                    new WordCell("A"),
+                    new WordCell("B") { ColumnSpan = width },
+                    new WordCell("C") { RowSpan = 2 },
+                },
+            }
+        );
+        table.Rows.Add(new WordRow("x"));
+        document.Blocks.Add(table);
+
+        using WordDocument read = WordDocument.Open(Source(OfficeArchive.Save(document.Save)));
+
+        IList<WordRow> rows = ((WordTable)read.Blocks[0]).Rows;
+        Assert.Equal([1, 1, 2], rows[0].Cells.Select(cell => cell.RowSpan));
+        Assert.Equal([1, width], rows[1].Cells.Select(cell => cell.ColumnSpan));
+        Assert.StartsWith("A\tB\tC\nx\t\n", read.GetText());
+    }
 }

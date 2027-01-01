@@ -45,6 +45,9 @@ that are decoded for one entry (16 GiB, those before it in a solid archive inclu
 `ImageLimitExceededException`. `ReadEntry` has a limit of its own, 256 MiB. A dictionary is
 allocated as large as the archive says; nothing else is allocated only because an archive names a length.
 
+Opening an archive, `OpenEntry` and `ReadEntry` take a `CancellationToken`. That of `OpenEntry` also ends the reading of the
+stream it gives. After an end the archive can be read on.
+
 Names that are not UTF-8 are read as code page 437, or as `NameEncoding`: there is no way to tell the right one.
 
 ## Where it comes from

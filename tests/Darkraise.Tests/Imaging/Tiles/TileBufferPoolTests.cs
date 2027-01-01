@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Darkraise.Imaging.Memory;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -272,5 +273,51 @@ public sealed class TileBufferPoolTests
 
         Parallel.ForEach(handles, h => store.Pool.Release(TileRef.Buffer(h)));
         Assert.Equal(0, store.Pool.ResidentBytes);
+    }
+
+    [Fact]
+    public void ReleasedTiles_DoNotKeepTheirArraysForever()
+    {
+        var store = TileStore.CreateForTests(MemoryManager.MinimumBudgetBytes);
+        var arrays = RentAndRelease(store, 400, TileFormat.Bgra8);
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        long kept = arrays.Count(a => a.IsAlive) * (long)TileFormat.Bgra8.BytesPerTile;
+        Assert.True(kept <= MemoryManager.MinimumBudgetBytes / 8, $"{kept} bytes are still held");
+    }
+
+    [Fact]
+    public void ArraysOfAnotherFormat_GoWhenTheBudgetIsNeeded()
+    {
+        var store = TileStore.CreateForTests(MemoryManager.MinimumBudgetBytes);
+        var arrays = RentAndRelease(store, 40, TileFormat.Bgra8);
+        for (int i = 0; i < MemoryManager.MinimumBudgetBytes / TileFormat.Bgra16.BytesPerTile; i++)
+            store.Pool.Rent(TileFormat.Bgra16);
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.DoesNotContain(arrays, a => a.IsAlive);
+        GC.KeepAlive(store);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static List<WeakReference> RentAndRelease(TileStore store, int count, TileFormat format)
+    {
+        var handles = new List<int>();
+        var arrays = new List<WeakReference>();
+        for (int i = 0; i < count; i++)
+        {
+            var (handle, buffer) = store.Pool.Rent(format);
+            handles.Add(handle);
+            arrays.Add(new WeakReference(buffer.Data));
+        }
+        foreach (int handle in handles)
+            store.Pool.Release(TileRef.Buffer(handle));
+        return arrays;
     }
 }

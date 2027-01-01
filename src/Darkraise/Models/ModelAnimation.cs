@@ -55,8 +55,53 @@ public sealed class ModelAnimation
     /// <summary>The clip's channels.</summary>
     public IReadOnlyList<AnimationChannel> Channels { get; init; } = [];
 
+    /// <summary>
+    /// How many frames a second the clip was made in, when its file says so; an FBX file does, a glTF file never.
+    /// <see cref="FramesPerSecond"/> gives an answer for every clip.
+    /// </summary>
+    public double? Rate { get; init; }
+
     /// <summary>The clip's length in seconds: the last key time of any channel, or 0.</summary>
     public float Duration => Channels.Count == 0 ? 0 : Channels.Max(channel => channel.Times.Span[^1]);
+
+    /// <summary>
+    /// How many frames a second the clip has: <see cref="Rate"/>, or without one the first of 30, 24, 25, 50 and 60 on
+    /// whose frames every key lies, counted from the first key.
+    /// </summary>
+    /// <returns>The rate, and false when the file says none and the keys lie on no such frames: then it is 30.</returns>
+    public (double Rate, bool IsKnown) FramesPerSecond()
+    {
+        if (Rate is double rate)
+            return (rate, true);
+        float first = float.PositiveInfinity;
+        foreach (AnimationChannel channel in Channels)
+        {
+            foreach (float time in channel.Times.Span)
+                first = MathF.Min(first, time);
+        }
+
+        foreach (double usual in (ReadOnlySpan<double>)[30, 24, 25, 50, 60])
+        {
+            if (Channels.All(channel => LiesOn(channel.Times.Span, first, usual)))
+                return (usual, true);
+        }
+
+        return (30, false);
+    }
+
+    private static bool LiesOn(ReadOnlySpan<float> times, float first, double rate)
+    {
+        foreach (float time in times)
+        {
+            double frame = ((double)time - first) * rate;
+            // Near a whole one, or as near as a single number holds a time that far from 0.
+            double near = Math.Max(0.01, 2 * rate * (MathF.BitIncrement(MathF.Abs(time)) - MathF.Abs(time)));
+            if (!(Math.Abs(frame - Math.Round(frame)) <= near))
+                return false;
+        }
+
+        return true;
+    }
 }
 
 /// <summary>Which part of a node a channel moves: a part of its transform, or its mesh's morph target weights.</summary>

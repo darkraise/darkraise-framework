@@ -70,7 +70,8 @@ CORPUS_JOB_IF = "${{ inputs.corpus }}"
 CORPUS_STEP_IF = "${{ !cancelled() && steps.build.outcome == 'success' }}"
 LFS_INCLUDE ="$(python3 tools/lfs-include.py ${{ inputs.corpus && '--all' || '--gate commit' }})"
 COMMIT_LFS_INCLUDE = '$(python3 tools/lfs-include.py --gate commit)'
-FRAMEWORK_LFS_INCLUDE = "$(python3 tools/lfs-include.py --asset conformance.vorbis)"
+FRAMEWORK_LFS_ASSETS = ("conformance.vorbis", "conformance.fonts", "conformance.djvu")
+FRAMEWORK_LFS_INCLUDE = f"$(python3 tools/lfs-include.py {' '.join(f'--asset {name}' for name in FRAMEWORK_LFS_ASSETS)})"
 SHARD_TEST = "Test (${{ matrix.shard }}/6)"
 
 
@@ -428,6 +429,7 @@ class WorkflowTests(unittest.TestCase):
             "corpus": "$(python3 tools/lfs-include.py --all)",
             "framework-jit": FRAMEWORK_LFS_INCLUDE,
             "framework-aot": FRAMEWORK_LFS_INCLUDE,
+            "framework-coverage": FRAMEWORK_LFS_INCLUDE,
         }
         for job, body in jobs(lines).items():
             with self.subTest(job=job):
@@ -459,7 +461,7 @@ class WorkflowTests(unittest.TestCase):
                     self.assertIn(fragment, lfs)
                 if includes.get(job) == FRAMEWORK_LFS_INCLUDE:
                     # Without the corpus its tests would read pointers, so a name that finds nothing fails the step.
-                    self.assertIn('[ -n "$include" ] || { echo "::error::conformance.vorbis names no LFS files"; exit 1; }', lfs)
+                    self.assertIn('[ -n "$include" ] || { echo "::error::the assets of the framework tests name no LFS files"; exit 1; }', lfs)
                 if job != "macos":
                     names = [re.sub(r"^\s*- (name|uses): ", "", step[0]) for step in job_steps]
                     lfs_index = texts.index(lfs)
@@ -494,7 +496,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertRegex(build, r"\n        id: build\n")
         corpus = [text for text in texts if f"if: {CORPUS_STEP_IF}" in text and '--filter-trait "Category=Corpus"' in text]
         self.assertEqual(len(corpus), 1, "no single step runs the corpus tests under the build's success")
-        self.assertIn("dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll", corpus[0])
+        self.assertIn("dotnet tests/Darkraise.Tests/bin/Release/net11.0/Darkraise.Tests.dll", corpus[0])
         self.assertIn(
             '--filter-trait "Category=Corpus" --filter-not-trait "Category=Timing" --minimum-expected-tests 1', corpus[0]
         )
@@ -505,7 +507,7 @@ class WorkflowTests(unittest.TestCase):
         # Both assemblies, every test that reads the gates variable: no Conformance filter, the Corpus tests ran above.
         self.assertNotIn("--filter-trait", conformance)
         for assembly in ("Darkraise.Tests", "Darkraise.Acceptance.Tests"):
-            self.assertIn(f"dotnet tests/{assembly}/bin/Release/net10.0/{assembly}.dll", conformance)
+            self.assertIn(f"dotnet tests/{assembly}/bin/Release/net11.0/{assembly}.dll", conformance)
         # The serving memory measures run in their own job; inside this step they pushed Darkraise.Tests past its hour.
         for category in ("Timing", "Corpus", "Database", "ServingMemory", "SqliteFaults"):
             self.assertEqual(2, conformance.count(f'--filter-not-trait "Category={category}"'), category)
@@ -772,7 +774,7 @@ class WorkflowTests(unittest.TestCase):
         checkout = next(t for t in texts if "uses: actions/checkout@v4" in t)
         self.assertIn("lfs: false", checkout)
         dotnet = next(t for t in texts if "uses: actions/setup-dotnet@v4" in t)
-        self.assertIn("dotnet-version: 10.0.x", dotnet)
+        self.assertIn("global-json-file: global.json", dotnet)
         tools = [t for t in texts if "tools/ci-tool-check.sh" in t]
         self.assertEqual(len(tools), 1)
         self.assertTrue(tools[0].rstrip().endswith("tools/ci-tool-check.sh clang git-lfs"), tools[0])
@@ -1420,7 +1422,7 @@ class DataAotStepsTests(unittest.TestCase):
         "dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj"
         ' -c Release -r linux-x64 -p:DataDrivers={0} -o "$RUNNER_TEMP/data-aot-{0}" -m:2'
     )
-    MAP = "tests/Darkraise.Data.AotTests/obj/Release/net10.0/linux-x64/native/darkraise-data-tests.map.xml"
+    MAP = "tests/Darkraise.Data.AotTests/obj/Release/net11.0/linux-x64/native/darkraise-data-tests.map.xml"
     NAMES = (
         "Publish the data test app",
         "Publish the data test app for the map",
@@ -1668,7 +1670,7 @@ class DataAotStepsTests(unittest.TestCase):
 
 
 class FrameworkTestsStepsTests(unittest.TestCase):
-    DLL = "tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll"
+    DLL = "tests/Darkraise.Core.Tests/bin/Release/net11.0/darkraise-core-tests.dll"
     MINIMUM = re.compile(r"--minimum-expected-tests (\d+)")
     # Skipped tests do not count toward the minimum, so it leaves out every test that can skip.
     FILTER = "--not-trait Category=Timing --not-trait Category=RemoteServer --minimum-expected-tests 12209"
@@ -2018,7 +2020,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         lfs = self.text(named, "LFS objects")
         self.assertNotIn("\n        if:", lfs)
         self.assertIn("git lfs install --local --skip-smudge", lfs)
-        self.assertIn("tools/lfs-include.py --asset conformance.vorbis | tr -d '\\r'", lfs)
+        self.assertIn(FRAMEWORK_LFS_INCLUDE.removeprefix("$(python3 ").removesuffix(")") + " | tr -d '\\r'", lfs)
         order = [
             "LFS objects",
             "Publish the framework tests",
@@ -2085,8 +2087,9 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         windows = self.named("windows", "ci.yml")
         core = self.text(windows, "Core tests")
         self.assertIn("tools/test.sh --project core --program ${{ matrix.program }}", core)
-        programs = re.findall(r"program: (\w+) \}", "\n".join(jobs(read("ci.yml"))["windows"]))
-        self.assertEqual(["tests", "framework", "acceptance"], programs)
+        programs = re.findall(r"program: (\w[\w /-]*) \}", "\n".join(jobs(read("ci.yml"))["windows"]))
+        halves = [f"{program} --part {part}/2" for program in ("tests", "framework") for part in (1, 2)]
+        self.assertEqual([*halves, "acceptance"], programs)
         self.assertIn('--trx "$GITHUB_WORKSPACE/test-results/core"', core)
         self.assertIn('--suite core="$GITHUB_WORKSPACE/test-results/core"', self.text(windows, "Summary"))
 
@@ -2447,7 +2450,7 @@ class CapturesJobTests(unittest.TestCase):
         self.assertIn(CAPTURES_REFUSAL, refusal["run"])
         self.assertIn("exit 1", refusal["run"].splitlines())
         self.assertFalse(self.steps[1]["with"]["lfs"])
-        self.assertEqual("10.0.x", self.steps[3]["with"]["dotnet-version"])
+        self.assertEqual("global.json", self.steps[3]["with"]["global-json-file"])
         upload = self.steps[5]
         self.assertEqual("always()", upload["if"])
         self.assertEqual(

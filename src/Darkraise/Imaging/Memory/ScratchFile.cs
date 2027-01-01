@@ -51,13 +51,23 @@ internal sealed class ScratchFile : IDisposable
             // A reached limit is not a failing drive, so spilling is not frozen: a slot freed later is room again.
             if (_limitBytes > 0 && Volatile.Read(ref _scratchBytes) + data.Length > _limitBytes)
                 throw new ScratchStorageException(LimitReachedMessage);
-            long offset = TakeSlot(data.Length);
+            long offset;
+            try
+            {
+                offset = TakeSlot(data.Length);
+            }
+            // A length over the file system's limit is reported as ArgumentOutOfRangeException.
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentOutOfRangeException)
+            {
+                return ThrowScratchFailure(ex);
+            }
             try
             {
                 WriteAt(offset, data);
             }
             catch (IOException io)
             {
+                FreeOffset(offset, data.Length);
                 return ThrowScratchFailure(io);
             }
             _slotSizes[offset] = data.Length;
@@ -110,11 +120,17 @@ internal sealed class ScratchFile : IDisposable
                 return;
             int size = _slotSizes[slot];
             _slotSizes.Remove(slot);
-            _freeBySize.TryGetValue(size, out var stack);
-            (_freeBySize[size] = stack ?? new Stack<long>()).Push(slot);
+            FreeOffset(slot, size);
             Interlocked.Add(ref _scratchBytes, -size);
             _memory.CreditScratch(size);
         }
+    }
+
+    private void FreeOffset(long offset, int size)
+    {
+        if (!_freeBySize.TryGetValue(size, out var stack))
+            _freeBySize[size] = stack = new Stack<long>();
+        stack.Push(offset);
     }
 
     private long TakeSlot(int size)
@@ -124,8 +140,8 @@ internal sealed class ScratchFile : IDisposable
         long offset = _tail;
         if (offset / SegmentBytes != (offset + size - 1) / SegmentBytes)
             offset = (offset / SegmentBytes + 1) * SegmentBytes; // don't straddle a segment boundary
+        EnsureMapped(offset + size);
         _tail = offset + size;
-        EnsureMapped(_tail);
         return offset;
     }
 
@@ -134,6 +150,8 @@ internal sealed class ScratchFile : IDisposable
         while ((long)_segments.Count * SegmentBytes < requiredBytes)
         {
             long segStart = (long)_segments.Count * SegmentBytes;
+            if (VerificationHooks.FaultPoint("scratch.grow", out int err))
+                throw new IOException($"Injected error {err}");
             _file.SetLength(segStart + SegmentBytes);
             var map = MemoryMappedFile.CreateFromFile(
                 _file,
@@ -143,7 +161,7 @@ internal sealed class ScratchFile : IDisposable
                 HandleInheritability.None,
                 leaveOpen: true
             );
-            _maps.Add(map);
+            _maps.Add(map); // first, so that Dispose finds it when the view cannot be created
             _segments.Add(map.CreateViewAccessor(segStart, SegmentBytes, MemoryMappedFileAccess.ReadWrite));
         }
     }

@@ -186,6 +186,7 @@ internal sealed class WebPContainer : IMetadataContainer
             pieces.Add(new Piece(icc));
         }
 
+        var read = scan.ReadOffsets();
         int exifAt = Rewritten(Exif) ? IndexOf(chunks, Exif) : -1;
         int xmpAt = Rewritten(Xmp) ? IndexOf(chunks, Xmp) : -1;
         for (int i = 0; i < chunks.Count; i++)
@@ -204,7 +205,13 @@ internal sealed class WebPContainer : IMetadataContainer
                 xmp = null;
             }
 
-            if (chunk.Id != Vp8x && !Rewritten(chunk.Id))
+            MetadataKinds kind = chunk.Id switch
+            {
+                Exif => MetadataKinds.Exif,
+                Xmp => MetadataKinds.Xmp,
+                _ => MetadataKinds.None,
+            };
+            if (chunk.Id != Vp8x && !Rewritten(chunk.Id) && !edit.DropsUnread(kind, chunk.DataOffset - 8, read))
             {
                 pieces.Add(new Piece(chunk));
             }

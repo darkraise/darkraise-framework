@@ -201,7 +201,7 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
 - `arguments` and the parameters are one variable in sloppy code (`JsArguments`) where the function itself assigns to a parameter or
   to an element of `arguments`; one that another function assigns to changes no parameter. A function's `caller` and `arguments` are null for a sloppy function, also
   while it runs, when V8 gives them, and refused for any other.
-- Identifiers take the Unicode version of .NET (16 in .NET 10), and so do the names of capture groups.
+- Identifiers take the Unicode version of .NET (16 in .NET 11), and so do the names of capture groups.
 
 ## Modules
 

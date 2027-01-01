@@ -3,6 +3,7 @@ using System.Text;
 using Darkraise.Documents.Kindle;
 using Darkraise.Imaging;
 using Darkraise.IO;
+using Darkraise.Tests.IO;
 
 namespace Darkraise.Tests.Documents.Kindle;
 
@@ -184,6 +185,14 @@ public sealed class SmallKfxTests
         using KindleBook book = Open(List([marks]));
 
         Assert.InRange(Page(book).Length, 1_000_000, 1_001_000);
+    }
+
+    [Fact]
+    public void The_opening_can_be_stopped()
+    {
+        byte[] file = FileOf(List([Struct((159, Symbol(270)))]), []);
+
+        Assert.True(StoppingByteSource.CountStops(file, (source, token) => KindleBook.Open(source, null, token)) > 5);
     }
 
     private static string Page(KindleBook book) => Encoding.UTF8.GetString(book.ReadResource(book.Sections[0].Path));

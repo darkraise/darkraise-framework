@@ -66,6 +66,25 @@ public sealed class PathBuilderTests
         Assert.Equal([PathVerb.Move, PathVerb.Line], path.Verbs.ToArray());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_arc_of_a_huge_ellipse_keeps_its_length(bool clockwise)
+    {
+        for (double radius = 1e5; radius < 1e40; radius *= 3.7)
+        {
+            RectD small = Arc(false).GetControlBounds(),
+                large = Arc(true).GetControlBounds();
+
+            Assert.InRange(small.Width, 100, 101);
+            Assert.InRange(small.Height, 70, 71);
+            Assert.InRange(large.Width / radius, 1.99, 2.4);
+
+            GraphicsPath Arc(bool isLarge) =>
+                new PathBuilder().MoveTo(0, 0).ArcTo(radius, radius, 0, isLarge, clockwise, 100, 70).ToPath();
+        }
+    }
+
     [Fact]
     public void An_ellipse_stays_on_its_equation()
     {

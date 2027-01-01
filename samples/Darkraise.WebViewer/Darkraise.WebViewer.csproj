@@ -3,7 +3,7 @@
     <!-- A console executable so a wrong command line prints its usage (UX-16); an interactive run frees the console
          Windows made for it. -->
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net11.0-windows</TargetFramework>
     <AssemblyName>darkraise-webview</AssemblyName>
     <RootNamespace>Darkraise.Samples.WebViewer</RootNamespace>
     <ImplicitUsings>enable</ImplicitUsings>

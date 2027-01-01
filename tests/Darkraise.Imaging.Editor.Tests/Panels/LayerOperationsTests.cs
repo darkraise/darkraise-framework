@@ -29,7 +29,8 @@ public sealed class LayerOperationsTests
         int parent = 0,
         bool visible = true,
         bool group = false,
-        AdjustmentKind? adjustment = null
+        AdjustmentKind? adjustment = null,
+        bool clips = false
     ) =>
         new(
             new LayerId((uint)id),
@@ -41,7 +42,7 @@ public sealed class LayerOperationsTests
             BlendMode.Normal,
             LayerLocks.None,
             false,
-            false,
+            clips,
             0,
             group,
             adjustment
@@ -168,6 +169,28 @@ public sealed class LayerOperationsTests
         model.Select(new LayerId(2u), additive: false);
 
         Assert.False(model.CanMergeDown);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void CanMergeDown_IsFalseForAHiddenLayer(bool aboveIsVisible, bool belowIsVisible)
+    {
+        var (model, _) = Build(Row(2, visible: aboveIsVisible), Row(1, visible: belowIsVisible));
+        model.Select(new LayerId(2u), additive: false);
+
+        Assert.False(model.CanMergeDown);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void CanMergeDown_OntoAClippedLayer_NeedsAClippedLayer(bool clips, bool expected)
+    {
+        var (model, _) = Build(Row(3, clips: clips), Row(2, clips: true), Row(1));
+        model.Select(new LayerId(3u), additive: false);
+
+        Assert.Equal(expected, model.CanMergeDown);
     }
 
     /// <summary>

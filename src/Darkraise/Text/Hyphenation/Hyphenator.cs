@@ -69,7 +69,7 @@ public sealed class Hyphenator
         string first = dash < 0 ? tag : tag[..dash];
         string? name = first switch
         {
-            "en" when tag.EndsWith("-gb", StringComparison.Ordinal) || tag.EndsWith("-au", StringComparison.Ordinal) => "en-gb",
+            "en" when GetRegion(tag) is "gb" or "au" => "en-gb",
             "nb" or "nn" or "no" => "no",
             "da"
             or "de"
@@ -91,6 +91,11 @@ public sealed class Hyphenator
         };
         return name is null ? null : s_loaded.GetOrAdd(name, static key => new Lazy<Hyphenator>(() => Load(key))).Value;
     }
+
+    // RFC 5646, section 2.1: the region is the subtag of two letters after the language and before what a single letter
+    // or digit opens.
+    private static string? GetRegion(string tag) =>
+        tag.Split('-').Skip(1).TakeWhile(subtag => subtag.Length > 1).FirstOrDefault(subtag => subtag.Length == 2);
 
     /// <summary>Puts soft hyphens into the words of a text.</summary>
     /// <param name="text">The text. A word that has soft hyphens stays as it is.</param>

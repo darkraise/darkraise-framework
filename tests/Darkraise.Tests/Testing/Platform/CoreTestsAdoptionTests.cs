@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
 using Darkraise.Tests.Testing.Census;
@@ -15,13 +16,14 @@ public sealed class CoreTestsAdoptionTests
         string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
         string dll = Path.Combine(
             CallSiteCensus.RepositoryRoot(),
-            $"tests/Darkraise.Core.Tests/bin/{configuration}/net10.0/darkraise-core-tests.dll"
+            $"tests/Darkraise.Core.Tests/bin/{configuration}/net11.0/darkraise-core-tests.dll"
         );
         Assert.True(File.Exists(dll), $"darkraise-core-tests is not built in {configuration}");
         ProcessStartInfo start = new("dotnet")
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
             UseShellExecute = false,
         };
         foreach (string arg in new[] { dll, "--list-tests", "json" })
@@ -40,12 +42,12 @@ public sealed class CoreTestsAdoptionTests
 
         Assert.True(process.ExitCode == 0, $"exit {process.ExitCode}: {text}{problems}");
         using JsonDocument document = JsonDocument.Parse(text);
-        string[] uids =
-        [
-            .. document.RootElement.GetProperty("tests").EnumerateArray().Select(test => test.GetProperty("uid").GetString()!),
-        ];
+        JsonElement[] tests = [.. document.RootElement.GetProperty("tests").EnumerateArray()];
+        string[] uids = [.. tests.Select(test => test.GetProperty("uid").GetString()!)];
         Assert.True(uids.Length >= 959, $"{uids.Length} uids");
         Assert.Equal(uids.Length, uids.Distinct(StringComparer.Ordinal).Count());
+        // The console's code page on Windows has no bullet; HtmlTokenizationTests names one.
+        Assert.Contains(tests, test => test.GetProperty("displayName").GetString()!.Contains('•', StringComparison.Ordinal));
     }
 
     [Fact]

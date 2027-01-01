@@ -10,6 +10,13 @@ namespace Darkraise.Imaging.Effects;
 // (per-effect toggle AC) plus its own blend mode/opacity, applied inside the layer's own opacity/mode unit.
 public abstract record LayerEffect
 {
+    /// <summary>
+    /// The largest size, distance or width of an effect, in document pixels. A tile is rendered with everything that
+    /// reaches into it, so the work and the memory of one tile grow with the square of these: at most about half a
+    /// second and a hundred megabytes for one effect.
+    /// </summary>
+    public const double MaxLengthPx = 1_000;
+
     internal abstract LayerEffect WithEnabled(bool enabled);
 
     internal abstract void Validate();
@@ -34,9 +41,11 @@ public sealed record DropShadowEffect(
     internal override void Validate()
     {
         EffectValidation.Unit("DropShadow.Opacity", Opacity);
-        EffectValidation.NonNegative("DropShadow.DistancePx", DistancePx);
-        EffectValidation.NonNegative("DropShadow.SizePx", SizePx);
+        EffectValidation.Length("DropShadow.DistancePx", DistancePx);
+        EffectValidation.Finite("DropShadow.AngleDeg", AngleDeg);
+        EffectValidation.Length("DropShadow.SizePx", SizePx);
         EffectValidation.Unit("DropShadow.SpreadPct", SpreadPct);
+        EffectValidation.Defined("DropShadow.Mode", Mode);
     }
 }
 
@@ -50,8 +59,9 @@ public sealed record OuterGlowEffect(ColorRgba Color, float Opacity, double Size
     internal override void Validate()
     {
         EffectValidation.Unit("OuterGlow.Opacity", Opacity);
-        EffectValidation.NonNegative("OuterGlow.SizePx", SizePx);
+        EffectValidation.Length("OuterGlow.SizePx", SizePx);
         EffectValidation.Unit("OuterGlow.SpreadPct", SpreadPct);
+        EffectValidation.Defined("OuterGlow.Mode", Mode);
     }
 }
 
@@ -73,7 +83,9 @@ public sealed record StrokeEffect(
     internal override void Validate()
     {
         EffectValidation.Unit("Stroke.Opacity", Opacity);
-        EffectValidation.NonNegative("Stroke.WidthPx", WidthPx);
+        EffectValidation.Length("Stroke.WidthPx", WidthPx);
+        EffectValidation.Defined("Stroke.Alignment", Alignment);
+        EffectValidation.Defined("Stroke.Mode", Mode);
         if (Paint is not SolidPaint)
             throw new NotSupportedException(
                 "StrokeEffect supports SolidPaint only in v1; GradientPaint is a documented follow-up "
@@ -90,9 +102,22 @@ internal static class EffectValidation
             throw new ArgumentOutOfRangeException(name, v, $"{name} must be in [0, 1]");
     }
 
-    internal static void NonNegative(string name, double v)
+    internal static void Length(string name, double v)
     {
-        if (double.IsNaN(v) || v < 0)
-            throw new ArgumentOutOfRangeException(name, v, $"{name} must be >= 0");
+        if (double.IsNaN(v) || v < 0 || v > LayerEffect.MaxLengthPx)
+            throw new ArgumentOutOfRangeException(name, v, $"{name} must be in [0, {LayerEffect.MaxLengthPx}]");
+    }
+
+    internal static void Finite(string name, double v)
+    {
+        if (!double.IsFinite(v))
+            throw new ArgumentOutOfRangeException(name, v, $"{name} must be a finite number");
+    }
+
+    internal static void Defined<T>(string name, T v)
+        where T : struct, Enum
+    {
+        if (!Enum.IsDefined(v))
+            throw new ArgumentOutOfRangeException(name, v, $"{name} is not a known value");
     }
 }

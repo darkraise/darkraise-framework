@@ -97,6 +97,20 @@ public sealed class CoverageRasterizerTests
         Assert.Equal<byte>([0, 0, 0, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 0, 0, 0], actual);
     }
 
+    // Half of the first pixel and all of the second, many times over.
+    [Theory]
+    [InlineData(32_767)]
+    [InlineData(32_768)]
+    [InlineData(65_536)]
+    public void Shapes_on_each_other_never_add_up_to_nothing(int count)
+    {
+        var path = new PathBuilder();
+        for (int i = 0; i < count; i++)
+            path.AddRectangle(new RectD(0.5, 0, 1.5, 1));
+
+        Assert.Equal<byte>([255, 255, 0], Draw(path.ToPath(), FillRule.NonZero, new RectI(0, 0, 3, 1)));
+    }
+
     [Fact]
     public void Too_many_points_are_refused()
     {

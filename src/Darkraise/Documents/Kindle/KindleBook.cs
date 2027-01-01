@@ -61,12 +61,13 @@ public sealed class KindleBook : IBook
         MobiIndex? contents = MobiNavigation.Open(database, start, header);
         _pages =
             Format == KindleFormat.Kf8
-                ? new Kf8Pages(text, database, start, header, _files, contents, Metadata.Title ?? "Untitled")
-                : new MobiPages(text, header, _files, contents, Metadata);
+                ? new Kf8Pages(text, database, start, header, _files, contents, Metadata.Title ?? "Untitled", database.Opening)
+                : new MobiPages(text, header, _files, contents, Metadata, database.Opening);
         Resources = [.. Documents, .. _pages.Resources, .. _files.Resources];
+        database.Opening = default;
     }
 
-    private KindleBook(IByteSource source, KfxContainer container, KindleOptions options)
+    private KindleBook(IByteSource source, KfxContainer container, KindleOptions options, CancellationToken cancellationToken)
     {
         _source = source;
         var metadata = new KfxMetadata(container);
@@ -74,7 +75,7 @@ public sealed class KindleBook : IBook
         (Format, Metadata) = (KindleFormat.Kfx, metadata.Read());
         CoverPath = files.FindPicture(metadata.Cover)?.Path;
         IsRightToLeft = KfxPages.IsRightToLeft(container);
-        _pages = new KfxPages(container, Metadata, files, options);
+        _pages = new KfxPages(container, Metadata, files, options, cancellationToken);
         Resources = [.. Documents, .. _pages.Resources];
     }
 
@@ -102,14 +103,23 @@ public sealed class KindleBook : IBook
     /// <summary>Opens a book.</summary>
     /// <param name="path">The path of the file.</param>
     /// <param name="options">The limits; null for the default ones.</param>
+    /// <param name="cancellationToken">Ends the opening.</param>
     /// <exception cref="FileFormatException">The file is no Kindle book that can be read, or it is protected.</exception>
-    public static KindleBook Open(string path, KindleOptions? options = null) => Open(ByteSource.FromFile(path), options);
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static KindleBook Open(string path, KindleOptions? options = null, CancellationToken cancellationToken = default) =>
+        Open(ByteSource.FromFile(path), options, cancellationToken);
 
     /// <summary>Opens a book, which closes the source when it is disposed.</summary>
     /// <param name="source">The bytes of the file.</param>
     /// <param name="options">The limits; null for the default ones.</param>
+    /// <param name="cancellationToken">Ends the opening.</param>
     /// <exception cref="FileFormatException">The file is no Kindle book that can be read, or it is protected.</exception>
-    public static KindleBook Open(IByteSource source, KindleOptions? options = null)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static KindleBook Open(
+        IByteSource source,
+        KindleOptions? options = null,
+        CancellationToken cancellationToken = default
+    )
     {
         ArgumentNullException.ThrowIfNull(source);
         try
@@ -120,8 +130,8 @@ public sealed class KindleBook : IBook
             if (KfxContainer.IsProtected(mark))
                 throw Protected();
             if (KfxContainer.IsContainer(mark))
-                return new KindleBook(source, new KfxContainer(source, options), options);
-            var database = new PalmDatabase(source);
+                return new KindleBook(source, new KfxContainer(source, options, cancellationToken), options, cancellationToken);
+            var database = new PalmDatabase(source, cancellationToken);
             if (database.Kind is not ("BOOKMOBI" or "TEXtREAd"))
                 throw new UnsupportedFormatException("The file is no Kindle book of a kind that is known.");
             var first = new MobiHeader(database.Record(0));

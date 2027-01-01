@@ -28,6 +28,11 @@ public sealed record DecodeLimits
     public int MaxNestingDepth { get; init; } = 64;
 
     /// <summary>The largest input, in bytes.</summary>
+    /// <remarks>
+    /// <see cref="CodecRegistry"/> refuses a longer source before it asks a codec. A codec called directly does not promise
+    /// to: one that reads the file through a window ignores this limit, one that loads the file whole or counts what it
+    /// reads holds it to that. Whoever calls a codec without the registry compares <c>IByteSource.Length</c> first.
+    /// </remarks>
     public long MaxInputBytes { get; init; } = 2_147_483_648;
 
     /// <summary>

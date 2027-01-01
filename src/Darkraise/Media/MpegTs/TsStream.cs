@@ -8,7 +8,11 @@ internal sealed class TsStream(TsStreamInfo info)
     internal const int UnitsPerSecond = 90_000;
 
     /// <summary>A packet, whose times still are those of the transport stream.</summary>
-    internal readonly record struct Packet(long Time, long DecodeTime, long Duration, bool IsKey, ReadOnlyMemory<byte> Data);
+    internal readonly record struct Packet(long Time, long DecodeTime, long Duration, bool IsKey, ReadOnlyMemory<byte> Data)
+    {
+        /// <summary>How many nanoseconds at its end are not heard, which the duration has taken off.</summary>
+        internal long Cut { get; init; }
+    }
 
     /// <summary>How much of the first packets is not heard.</summary>
     internal long Lead { get; private set; }
@@ -390,8 +394,8 @@ internal sealed class TsStream(TsStreamInfo info)
         {
             if ((data[at] << 8 | data[at + 1]) >> 5 != 0x3FF)
                 return;
-            int flags = data[at + 1],
-                length = 0;
+            int flags = data[at + 1];
+            long length = 0;
             byte part;
             at += 2;
             do
@@ -400,22 +404,39 @@ internal sealed class TsStream(TsStreamInfo info)
                     return;
                 length += part = data[at++];
             } while (part == 255);
-            int trim = (flags & 0x10) != 0 && at + 2 <= data.Length ? (data[at] << 8 | data[at + 1]) & 0x1FFF : 0;
-            at += ((flags & 0x10) != 0 ? 2 : 0) + ((flags & 8) != 0 ? 2 : 0);
+            int early = (flags & 0x10) != 0 ? ReadTrim(data, ref at) : 0,
+                late = (flags & 8) != 0 ? ReadTrim(data, ref at) : 0;
             if (!IsReady)
-                DescribeOpus(trim);
+                DescribeOpus(early);
             if ((flags & 4) != 0)
                 at += at < data.Length ? 1 + data[at] : 1;
             if (length > data.Length - at)
                 return;
-            ReadOnlyMemory<byte> packet = data.AsMemory(at, length);
+            ReadOnlyMemory<byte> packet = data.AsMemory(at, (int)length);
             int samples = OpusConfig.SamplesOf(packet.Span);
-            long start = _base + _samples * UnitsPerSecond / OpusConfig.SampleRate;
-            _samples += samples;
+            late = Math.Min(late, samples);
+            long start = TimeOf(_samples);
             packets.Add(
-                new Packet(start, start, _base + _samples * UnitsPerSecond / OpusConfig.SampleRate - start, true, packet)
+                new Packet(start, start, TimeOf(_samples + samples - late) - start, true, packet)
+                {
+                    Cut = MediaTimeBase.Scale(
+                        late,
+                        MediaTimeBase.PerSecond(OpusConfig.SampleRate),
+                        MediaTimeBase.PerSecond(1_000_000_000)
+                    ),
+                }
             );
-            at += length;
+            _samples += samples;
+            at += (int)length;
+        }
+
+        long TimeOf(long samples) => _base + samples * UnitsPerSecond / OpusConfig.SampleRate;
+
+        static int ReadTrim(byte[] data, ref int at)
+        {
+            int trim = at + 2 <= data.Length ? (data[at] << 8 | data[at + 1]) & 0x1FFF : 0;
+            at += 2;
+            return trim;
         }
     }
 

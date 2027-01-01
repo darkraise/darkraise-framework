@@ -263,6 +263,7 @@ public sealed class RecursionTests
     [InlineData("", "class A { m() {", "} }", "")]
     [InlineData("", "(class extends ", " {})", "")]
     [InlineData("", "x = ", "", "")]
+    [InlineData("", "!", "", "")]
     [InlineData("", "1 ? ", " : 0", "")]
     [InlineData("var ", "[", "]", " = []")]
     [InlineData("var ", "{a:", "}", " = {}")]

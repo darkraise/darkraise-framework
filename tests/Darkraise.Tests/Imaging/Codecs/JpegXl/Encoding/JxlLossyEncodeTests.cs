@@ -590,6 +590,7 @@ public sealed class JxlLossyPhotographTests
     }
 
     [Theory]
+    [Trait("Category", "EncodeMemory")]
     [InlineData(3, 1)]
     [InlineData(5, 1)]
     [InlineData(7, 1)]
@@ -602,6 +603,7 @@ public sealed class JxlLossyPhotographTests
 
     // Buffers of a fixed number of rows are most of what a wide picture of few rows takes.
     [Theory]
+    [Trait("Category", "EncodeMemory")]
     [InlineData(65536, 16, "rgb8")]
     [InlineData(16384, 272, "rgb8")]
     [InlineData(65536, 16, "rgba8")]

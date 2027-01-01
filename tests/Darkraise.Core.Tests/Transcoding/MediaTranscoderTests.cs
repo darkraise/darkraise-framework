@@ -4,6 +4,7 @@ using Darkraise.Audio;
 using Darkraise.Audio.Aac;
 using Darkraise.Audio.Encoders;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
 using Darkraise.IO;
 using Darkraise.Media;
@@ -14,6 +15,7 @@ using Darkraise.Transcoding;
 using Darkraise.Video;
 using Darkraise.Video.Encoders;
 using Darkraise.Video.H264;
+using Darkraise.Video.Hevc;
 
 namespace Darkraise.Tests.Transcoding;
 
@@ -164,6 +166,135 @@ public sealed class MediaTranscoderTests
         );
 
         Assert.Equal(count, report.PictureCount);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(0.1)]
+    [InlineData(10)]
+    [InlineData(1e19)]
+    [InlineData(double.MaxValue)]
+    public void A_video_lasts_as_long_when_pictures_are_left_out(double rate)
+    {
+        const int Pictures = 40;
+        (TranscodeReport report, byte[] file) = Convert(
+            SourceFile.Create(Pictures, 32, 32),
+            MediaFormat.Mp4,
+            new TranscodeOptions { Video = new VideoConversion(s_fast), MaxFrameRate = rate }
+        );
+
+        Assert.Equal(Math.Min(Pictures, (int)Math.Ceiling(Pictures / 25.0 * Math.Min(rate, 100))), report.PictureCount);
+        using MediaReader reader = MediaReader.Open(ByteSource.FromMemory(file));
+        MediaPacket last = MediaRoundTripTests.ReadAll(reader)[^1];
+        Assert.InRange(reader.Tracks[0].TimeBase.ToTimeSpan(last.Time + last.Duration).TotalSeconds, 1.59, 1.61);
+    }
+
+    // What the source does not tell is told by its size, and other colours are made from that.
+    [Theory]
+    [InlineData("h264", false, null)]
+    [InlineData("h264", true, null)]
+    [InlineData("h264", false, 5.0)]
+    [InlineData("hevc", true, 5.0)]
+    [InlineData("vp9", true, null)]
+    public void A_video_with_a_pause_ends_with_the_picture_that_is_shown_last(string codec, bool isFragmented, double? rate)
+    {
+        const int Pictures = 24;
+        const double Usual = 0.04,
+            End = Pictures * Usual + 5;
+        VideoEncoderOptions options = codec switch
+        {
+            "h264" => new H264EncoderOptions { Effort = VideoEncodeEffort.Fast },
+            "hevc" => new HevcEncoderOptions { Effort = VideoEncodeEffort.Fast },
+            _ => s_fast,
+        };
+        VideoPacketEncoder encoder = VideoPacketEncoder.Create(options with { KeyInterval = TimeSpan.FromMinutes(1) }, 32, 32);
+        for (int i = 0; i < Pictures; i++)
+        {
+            using VideoFrame made = MovingPictures.MakeFrame(32, 32, i, 25),
+                frame = made.Share(
+                    TimeSpan.FromSeconds(i * Usual + (i < Pictures / 2 ? 0 : 5)),
+                    made.Color,
+                    TimeSpan.FromSeconds(Usual)
+                );
+            encoder.Write(frame);
+        }
+
+        encoder.Finish();
+        using var source = new MemoryStream();
+        using (
+            MediaWriter writer = MediaWriter.Create(
+                source,
+                MediaFormat.Mp4,
+                new MediaWriteOptions { IsFragmented = isFragmented }
+            )
+        )
+        {
+            writer.AddTrack(encoder.Track);
+            while (encoder.TryTake(out MediaPacket packet))
+                writer.Write(packet);
+            writer.Finish();
+        }
+
+        using MediaReader before = MediaReader.Open(ByteSource.FromMemory(source.ToArray()));
+        Assert.InRange(before.Duration!.Value.TotalSeconds, End - 0.01, End + 0.01);
+        (_, byte[] file) = Convert(
+            source.ToArray(),
+            MediaFormat.Mp4,
+            new TranscodeOptions
+            {
+                Video = new VideoConversion(s_fast),
+                MaxFrameRate = rate,
+                VideoDecoding = VideoDecodeOptions.Default.WithH264().WithHevc(),
+            }
+        );
+
+        using MediaReader reader = MediaReader.Open(ByteSource.FromMemory(file));
+        MediaPacket last = MediaRoundTripTests.ReadAll(reader)[^1];
+        Assert.InRange(reader.Tracks[0].TimeBase.ToTimeSpan(last.Time + last.Duration).TotalSeconds, End - 0.01, End + 0.01);
+    }
+
+    [Fact]
+    public void Colours_that_are_not_told_are_converted_like_others()
+    {
+        const int Width = 64,
+            Height = 48;
+        VideoPacketEncoder encoder = VideoPacketEncoder.Create(new Vp9EncoderOptions { Quality = 95 }, Width, Height);
+        using (PixelBuffer pixels = MovingPictures.Fill(Width, Height, 200, 60, 30))
+            encoder.Write(pixels, TimeSpan.Zero);
+        encoder.Finish();
+        Assert.True(encoder.TryTake(out MediaPacket packet));
+        byte[] data = packet.Data.ToArray();
+        // Behind the three bytes that begin a key picture stand three bits with the matrix; 0 is for one that is not known.
+        data[4] &= 0b0001_1111;
+        using var source = new MemoryStream();
+        using (MediaWriter writer = MediaWriter.Create(source, MediaFormat.Matroska))
+        {
+            writer.AddTrack(encoder.Track with { Color = null, CodecData = default });
+            writer.Write(packet with { Data = data });
+            writer.Finish();
+        }
+
+        using (VideoReader reader = VideoReader.Open(ByteSource.FromMemory(source.ToArray())))
+        {
+            Assert.True(reader.TryRead(out VideoFrame? frame));
+            using (frame)
+                Assert.Null(frame.Color);
+        }
+
+        (_, byte[] file) = Convert(
+            source.ToArray(),
+            MediaFormat.Matroska,
+            new TranscodeOptions
+            {
+                Video = new VideoConversion(new Vp9EncoderOptions { Quality = 95, Color = new CicpColour(1, 1, 1, false) }),
+            }
+        );
+
+        using PixelBuffer poster = MediaTranscoder.ReadPoster(ByteSource.FromMemory(file), TimeSpan.Zero);
+        ReadOnlySpan<byte> pixel = poster.GetRow(0, Height / 2).Slice(Width / 2 * 3, 3);
+        Assert.InRange(pixel[0], 196, 204);
+        Assert.InRange(pixel[1], 56, 64);
+        Assert.InRange(pixel[2], 26, 34);
     }
 
     [Fact]
@@ -348,6 +479,7 @@ public sealed class MediaTranscoderTests
             new() { Audio = new AudioConversion(new OpusEncoderOptions()) { MaxChannels = 3 } },
             new() { MaxFrameRate = double.NaN },
             new() { MaxFrameRate = 0 },
+            new() { VideoDecoding = new VideoDecodeOptions { Threads = -1 } },
             new() { MaxTime = TimeSpan.Zero },
         ];
         foreach (TranscodeOptions options in wrong)
@@ -496,6 +628,32 @@ public sealed class MediaTranscoderTests
 
         Assert.Equal([MediaCodecs.Vp9, MediaCodecs.Mp3], package.Renditions.Select(rendition => rendition.Track.Codec));
         Assert.Equal([(0, MediaCodecs.Vorbis)], package.LeftOut.Select(left => (left.Source, left.Track.Codec)));
+    }
+
+    [Theory]
+    [InlineData(MediaCodecs.SubRip)]
+    [InlineData(MediaCodecs.Mp3)]
+    public void Tracks_that_have_nothing_are_told(string codec)
+    {
+        using var joined = new MemoryStream();
+        using (MediaWriter writer = MediaWriter.Create(joined, MediaFormat.Matroska))
+        using (MediaReader video = MediaReader.Open(ByteSource.FromMemory(SourceFile.Create(5, 32, 32))))
+        {
+            writer.AddTrack(video.Tracks[0]);
+            writer.AddTrack(SampleTracks.Create(codec).Track);
+            foreach (MediaPacket packet in MediaRoundTripTests.ReadAll(video))
+                writer.Write(packet);
+            writer.Finish();
+        }
+
+        StreamPackage package = MediaTranscoder.WriteLadder(
+            ByteSource.FromMemory(joined.ToArray()),
+            _ => new MemoryStream(),
+            new LadderOptions([new VideoConversion(s_fast)])
+        );
+
+        Assert.Equal([MediaCodecs.Vp9], package.Renditions.Select(rendition => rendition.Track.Codec));
+        Assert.Equal([(0, codec)], package.LeftOut.Select(left => (left.Source, left.Track.Codec)));
     }
 
     [Theory]

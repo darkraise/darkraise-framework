@@ -42,7 +42,7 @@ public sealed class RemoteSampleTests
             CallSiteCensus.RepositoryRoot(),
             "samples/Darkraise.Remote.Sample/bin",
             new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name,
-            "net10.0",
+            "net11.0",
             "darkraise-remote-sample.dll"
         );
 

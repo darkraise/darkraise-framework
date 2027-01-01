@@ -33,7 +33,8 @@ internal sealed class InteractiveSession : IInteractiveSession
     private readonly DocumentRevision _preSession;
     private readonly InteractiveContext _ctx;
     private readonly ConcurrentQueue<InteractiveInputValue> _queue = new(); // point-queue mode
-    private InteractiveInputValue _latest; // latest-wins mode
+    private readonly Lock _latestGate = new();
+    private InteractiveInputValue _latest; // latest-wins mode; too large to be written in one piece
     private int _hasLatest;
     private int _draining;
     private int _terminal;
@@ -69,7 +70,8 @@ internal sealed class InteractiveSession : IInteractiveSession
             _queue.Enqueue(input);
         else
         {
-            _latest = input;
+            lock (_latestGate)
+                _latest = input;
             Volatile.Write(ref _hasLatest, 1);
         }
         ScheduleDrain();
@@ -116,7 +118,10 @@ internal sealed class InteractiveSession : IInteractiveSession
                         }
                         else if (Interlocked.Exchange(ref _hasLatest, 0) == 1)
                         {
-                            _handler.OnUpdate(_latest, _ctx); // coalesced: only the newest
+                            InteractiveInputValue newest;
+                            lock (_latestGate)
+                                newest = _latest;
+                            _handler.OnUpdate(newest, _ctx); // coalesced: only the newest
                         }
                         TryPublishPreview();
                     }

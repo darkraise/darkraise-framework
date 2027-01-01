@@ -185,6 +185,61 @@ public sealed class FontCollectionTests
     }
 
     [Fact]
+    public void The_search_for_a_character_no_font_has_can_be_stopped()
+    {
+        FontCollection fonts = new FontCollectionBuilder().Add(NamedFonts.Build("Text")).Build(Token);
+        // The fonts' characters are known from here on, so only the search itself can look at the token.
+        Assert.Single(fonts.MatchText("\u0E01", "Text", cancellationToken: Token));
+
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            fonts.MatchText("\u0E01", "Text", cancellationToken: new CancellationToken(canceled: true))
+        );
+    }
+
+    [Fact]
+    public void Every_character_there_is_is_looked_for_in_linear_time()
+    {
+        var builder = new FontCollectionBuilder().Add(NamedFonts.Build("Zeta", characters: [(0x10FFFD, 0x10FFFD)]));
+        for (int i = 0; i < 50; i++)
+            builder.Add(NamedFonts.Build($"Family {i}"));
+        FontCollection fonts = builder.Build(Token);
+        string text = string.Concat(Enumerable.Range(0xE000, 0x102000).Select(char.ConvertFromUtf32));
+        using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        IReadOnlyList<FontMatch> found = fonts.MatchText(text, "Family 1", cancellationToken: patience.Token);
+
+        Assert.Equal(["Family 1", "Zeta"], found.Select(match => match.Font.Family));
+        Assert.False(patience.IsCancellationRequested);
+    }
+
+    [Fact]
+    public void Threads_that_load_a_font_at_once_get_the_same_face()
+    {
+        const int Threads = 8;
+        byte[] file = NamedFonts.Build("Text", characters: [(0x4E00, 0x9FFF)]);
+        for (int round = 0; round < 20; round++)
+        {
+            CollectionFont font = new FontCollectionBuilder().Add(file).Build(Token).Fonts[0];
+            var faces = new FontFace[Threads];
+            using var gate = new Barrier(Threads);
+            Thread[] threads =
+            [
+                .. Enumerable
+                    .Range(0, Threads)
+                    .Select(i => new Thread(() =>
+                    {
+                        gate.SignalAndWait();
+                        faces[i] = font.Load();
+                    })),
+            ];
+            Array.ForEach(threads, thread => thread.Start());
+            Array.ForEach(threads, thread => thread.Join());
+
+            Assert.All(faces, face => Assert.Same(faces[0], face));
+        }
+    }
+
+    [Fact]
     public void A_folder_is_read_with_its_damaged_files_left_out()
     {
         string folder = Directory.CreateTempSubdirectory("darkraise-fonts-").FullName;

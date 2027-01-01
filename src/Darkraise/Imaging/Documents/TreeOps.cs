@@ -27,6 +27,20 @@ public static partial class TreeOps
         return Replace(root, parent.Id, parent.WithChildren(parent.Children.Insert(pos, node)));
     }
 
+    // A layer that is cut to one that draws nothing draws nothing either.
+    internal static bool IsCutToNothing(ImmutableArray<LayerNode> siblings, int index)
+    {
+        if (!siblings[index].ClipsToBelow)
+            return false;
+        while (index > 0)
+        {
+            LayerNode below = siblings[--index];
+            if (!below.ClipsToBelow)
+                return !below.IsVisible || below.Opacity <= 0f;
+        }
+        return false;
+    }
+
     internal static LayerNode? Find(LayerNode node, LayerId id)
     {
         if (node.Id == id)

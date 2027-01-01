@@ -60,6 +60,22 @@ public sealed class ReadmeFontTests
 
     [Fact]
     [Trait("Category", "Conformance")]
+    public void Hinting_sample()
+    {
+        AssertTheReadmeShows("## Hinting", "hinting");
+        FontInstance font = FontFile.Load(File.ReadAllBytes(Corpus("small-sans-ttf"))).Faces[0].DefaultInstance;
+        const ushort glyphId = 1;
+        var sink = new SvgPath();
+        // README:hinting
+        HintedFont? hinted = font.Hint(13);
+        FontBounds? box = hinted?.GetOutline(glyphId, sink);
+        // README:end
+
+        Assert.Equal(Math.Round(box!.Value.YMax), box.Value.YMax);
+    }
+
+    [Fact]
+    [Trait("Category", "Conformance")]
     public void Variable_fonts_sample()
     {
         AssertTheReadmeShows("## Variable fonts", "variable-fonts");

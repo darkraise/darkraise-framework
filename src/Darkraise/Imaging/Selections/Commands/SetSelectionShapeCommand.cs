@@ -49,6 +49,11 @@ public sealed class SetSelectionShapeCommand : DocumentCommand
 
     protected internal override DocumentRevision Apply(CommandContext ctx)
     {
+        if (!(_feather <= ModifySelectionCommand.MaxFeatherRadius))
+            throw new InvalidSelectionOperationException(
+                SelectionErrorReason.ParameterOutOfRange,
+                $"Feather radius {_feather} is out of range (0..{ModifySelectionCommand.MaxFeatherRadius})."
+            );
         if (IsDegenerate(_shape))
         {
             ctx.AddWarning(new OperationWarning("EmptySelectionRegion", "The selection region is empty."));
@@ -62,7 +67,7 @@ public sealed class SetSelectionShapeCommand : DocumentCommand
             // Feather the NEW region BEFORE combining it (Photoshop order, doc 04).
             var featherBounds = MaskCombine.TightBounds(region);
             if (!featherBounds.IsEmpty)
-                region = SelectionKernels.GaussianBlurMask(region, _feather / 2.0, featherBounds, ctx.Store, ctx.RecordDelta);
+                region = ModifyOps.Feather(region, featherBounds, _feather, ctx.Store, ctx.RecordDelta, ctx.Cancellation);
         }
 
         var current = ctx.Revision.Selection.Active.IsActive

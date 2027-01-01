@@ -31,7 +31,7 @@ function parseArgs(argv) {
     seed: 1, count: 1000, tolerance: 0.3, shrink: 20, skip: [], html: [],
     kinds: ["block", "inline", "flex", "grid", "table", "position", "float"],
     chrome: process.env.CHROME || "/usr/bin/google-chrome",
-    command: join(ROOT, "tests", "Darkraise.Web.Command", "bin", "Release", "net10.0", "darkraise-webpage"),
+    command: join(ROOT, "tests", "Darkraise.Web.Command", "bin", "Release", "net11.0", "darkraise-webpage"),
   };
   for (let i = 0; i < argv.length; i += 2) {
     const name = argv[i].replace(/^--/, ""), value = argv[i + 1];

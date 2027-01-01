@@ -22,8 +22,9 @@ public static class Computer
     /// <summary>Returns true if the OS is 64-bit.</summary>
     public static bool Is64BitOs => Environment.Is64BitOperatingSystem;
 
-    /// <summary>Gets the system uptime in milliseconds.</summary>
-    public static long TickCount => Environment.TickCount64;
+    /// <summary>Gets the system uptime in milliseconds, the time it slept or hibernated included.</summary>
+    // Environment.TickCount64 does not count sleep and hibernation on Windows.
+    public static long TickCount => (long)NativeMethods.GetTickCount64();
 
     /// <summary>Returns true if the system is running on battery power.</summary>
     public static bool IsOnBattery

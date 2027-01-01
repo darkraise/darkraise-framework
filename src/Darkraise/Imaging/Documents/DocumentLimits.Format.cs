@@ -1,5 +1,6 @@
 using Darkraise.Imaging;
 using Darkraise.Imaging.Formats;
+using Darkraise.Imaging.Formats.Hardening;
 
 namespace Darkraise.Imaging.Documents;
 
@@ -20,5 +21,24 @@ public static partial class DocumentLimits
     {
         if (count > MaxLayers)
             throw new MalformedFileException($"Declared layer count {count} exceeds the {MaxLayers} limit.");
+    }
+
+    internal static void CheckGroupDepth(int depth)
+    {
+        if (depth > MaxGroupDepth)
+            throw new MalformedFileException($"{depth} groups lie in one another, over the limit of {MaxGroupDepth}.");
+    }
+
+    internal static string CopyName(string name)
+    {
+        const string End = " copy";
+        return CutName(name, FormatCaps.LayerNameChars - End.Length) + End;
+    }
+
+    internal static string CutName(string name, int length)
+    {
+        if (name.Length <= length)
+            return name;
+        return name[..(char.IsHighSurrogate(name[length - 1]) ? length - 1 : length)];
     }
 }

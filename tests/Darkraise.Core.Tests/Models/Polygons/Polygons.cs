@@ -36,6 +36,13 @@ internal static class Polygons
         return stream.ToArray();
     }
 
+    /// <summary>Steps as a file has them that holds a mesh.</summary>
+    public static IReadOnlyList<PolygonStep> StepsOf(PolygonMesh mesh, string steps)
+    {
+        string text = Encoding.UTF8.GetString(Write(new PolygonMeshFile(mesh, [])));
+        return PolygonMeshFile.Read(Encoding.UTF8.GetBytes($"{text[..text.LastIndexOf('}')]}, \"steps\": [{steps}] }}")).Steps;
+    }
+
     /// <summary>Numbers as a file holds them in base64.</summary>
     public static string Base64<T>(params ReadOnlySpan<T> values)
         where T : unmanaged => "\"" + Convert.ToBase64String(MemoryMarshal.AsBytes(values)) + "\"";

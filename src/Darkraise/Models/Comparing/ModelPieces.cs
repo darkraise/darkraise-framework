@@ -96,6 +96,7 @@ public static class ModelPieces
         return new ModelAnimation
         {
             Name = clip.Name,
+            Rate = clip.Rate,
             Channels =
             [
                 .. clip.Channels.SelectMany(channel =>
