@@ -352,6 +352,7 @@ document in eight of every kind and one in twenty-five without tables:
 and its links. In two Arabic and two Hebrew books nothing differs, and in two English ones one paragraph of 2,228 blocks has a line
 more. Both sides need a font that has the book's letters: here a line with `line-height: normal` is as high as the font of its
 element asks for, and in Chrome a higher font that stands in for missing letters makes it higher, whichever way the text runs.
+Lines end as UAX #14 has it behind a slash and inside `C++`, where Chrome has no break.
 
 ## Painting
 
