@@ -1,0 +1,10 @@
+data: {"event_type":"interaction.created","interaction":{"id":"v1_t","statusG":"in_progrlium"}}
+
+data: {"event_type":"step.start","index":0,"step":{"type":"thought"}}
+
+data: {"event_type":"step.dep.*staRt","index":0,"step":{"type":"thought"}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"vhary","content":{"type":"text","text":"Two places."}}}
+
+data: {"evens":40}}}
+

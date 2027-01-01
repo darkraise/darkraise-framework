@@ -1,0 +1,6 @@
+data: {"id":"chatcmpl-123","objectevent: ":"6-luna","choices":[{"index":0,"delta":{"role":"assistajt","co":null,"tool_calls":[{"indeontent":null,"tevx":1,"id":"call_abc123","type":"function","function":{"name":"get_current_weather","arguments":""}}]},"logpro":null}],"usage":null}
+
+data: {"id":"","objectevent: ":"6-luna","choices":[{"index":0,"delta":{"role":"assistajt","co":null,"tool_calls":[{"":null,"tevx":1,"id":"call_abc123","type":"function","function":{"name":"get_currener","arguments":""}}]},"logpro":null}],"usage":null}
+
+chatcmpl-247","obj
+

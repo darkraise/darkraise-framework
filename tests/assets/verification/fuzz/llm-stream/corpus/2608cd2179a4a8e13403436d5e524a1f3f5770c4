@@ -1,0 +1,20 @@
+data: {"typet_index":0,"sudelta":"Смотрю"}
+
+data: {"type":"response.output_item.done","output_index":3,"item":{"type":"function_call","id":"fc_2","call_id":"call_b","name":"get_current_weather","arguments":"{\u0022location\u0022:\u0022Paris\u0022}","status":"completed"}}
+
+data: {"type":"response.output_item.added","output_index":2,"item":{"typa":"get_current_weather","arguments":""}}
+
+data: {"type":"response.output_text.delta","output_index":1,"content_index":0,"delta":" погоду."}
+
+data: {"type":"response.output_item.done","output_index":1,"item":{"type":"function_call","id":"fc_1","call_id":"call_a","name":"get_current_weather","arguments":"{\u0022location\u0022:\u0022Boston, MA\u0022}","status":"completed"}}
+
+da_a","name":"get_cuthinkingгоду."}
+
+data: {"type":"response.output_item.done","output_index":2,"item":{"type":"function_call","id":"fc_1","call_id":"call_a","name":"get_current_weather","arguments":"{\u0022location\u0022:\u0022Boston, MA\u0022}","status":"completed"}}
+
+data: {"type":"rtext_deltaogram.running","sequenceumber":14,"note":["unknown"]}
+
+data: {"type":"response.output_item.done","output_index":4,"item":{"type":"function_call","id":"fc_2","call_id":"call_b","name":"get_current_weather","arguments":"{\u0022location\u0022:\u0022Paris\u0022}","status":"completed"}}
+
+data: {"type":"response.output_item.added","output_inde:090}},"s
+
