@@ -24,6 +24,9 @@ internal static partial class SimdChecks
         checks.Add(new(WebPModule, "simd Vp8EncDsp.GetSSE", Vp8EncSquaredError));
         checks.Add(new(WebPModule, "simd Vp8EncDsp.NonZero", Vp8EncNonZero));
         checks.Add(new(WebPModule, "simd Vp8EncDsp.QuantizeBlock", Vp8EncQuantize));
+        checks.Add(new(WebPModule, "simd Vp8LTransforms.PredictRun", Vp8LPredict));
+        checks.Add(new(WebPModule, "simd Vp8LTransforms.AddGreenToBlueAndRed", Vp8LAddGreen));
+        checks.Add(new(WebPModule, "simd Vp8LTransforms.ColorRun", Vp8LColor));
         checks.Add(new(WebPModule, "simd Vp8Upsampler.UpsampleLinePair", Vp8Upsample));
     }
 
@@ -316,6 +319,97 @@ internal static partial class SimdChecks
                         _ => Vp8EncDsp.QuantizeBlock(both[..16], both.Slice(16, 16), matrix),
                     };
                     both[32] = (short)any;
+                }
+            );
+        }
+    }
+
+    private static uint[] Vp8LPixels(Random random, int trial, int count)
+    {
+        uint[] pixels = new uint[count];
+        random.NextBytes(MemoryMarshal.AsBytes(pixels.AsSpan()));
+        if (trial % 3 == 0)
+            for (int i = 0; i < count; i++)
+                pixels[i] &= 0x03030303;
+        return pixels;
+    }
+
+    private static void Vp8LPredict(CheckContext context)
+    {
+        var random = new Random(1413);
+        const int width = 40;
+        for (int trial = 0; trial < 1_600; trial++)
+        {
+            int mode = trial % 16;
+            int from = random.Next(1, width);
+            int count = random.Next(1, width - from + 1);
+            uint[] input = Vp8LPixels(random, trial / 16, count);
+            WebPPaths(
+                context,
+                "Vp8LTransforms.PredictRun",
+                MemoryMarshal.AsBytes(Vp8LPixels(random, trial / 16, 2 * width).AsSpan()).ToArray(),
+                (path, buffer) =>
+                {
+                    uint[] rows = MemoryMarshal.Cast<byte, uint>(buffer).ToArray();
+                    if (path == 0)
+                        Vp8LTransforms.PredictRunScalar(mode, input, 0, rows, width + from, width, count);
+                    else if (path == 1)
+                        Vp8LTransforms.PredictRunV128(mode, input, 0, rows, width + from, width, count);
+                    else
+                        Vp8LTransforms.PredictRun(mode, input, 0, rows, width + from, width, count);
+                    MemoryMarshal.AsBytes(rows.AsSpan()).CopyTo(buffer);
+                }
+            );
+        }
+    }
+
+    private static void Vp8LAddGreen(CheckContext context)
+    {
+        var random = new Random(1414);
+        for (int count = 0; count < 40; count++)
+        {
+            uint[] input = Vp8LPixels(random, count, count);
+            WebPPaths(
+                context,
+                "Vp8LTransforms.AddGreenToBlueAndRed",
+                new byte[4 * count],
+                (path, buffer) =>
+                {
+                    uint[] output = new uint[count];
+                    if (path == 0)
+                        Vp8LTransforms.AddGreenToBlueAndRedScalar(input, 0, count, output, 0);
+                    else if (path == 1)
+                        Vp8LTransforms.AddGreenToBlueAndRedV128(input, 0, count, output, 0);
+                    else
+                        Vp8LTransforms.AddGreenToBlueAndRed(input, 0, count, output, 0);
+                    MemoryMarshal.AsBytes(output.AsSpan()).CopyTo(buffer);
+                }
+            );
+        }
+    }
+
+    private static void Vp8LColor(CheckContext context)
+    {
+        var random = new Random(1415);
+        for (int trial = 0; trial < 1_000; trial++)
+        {
+            int count = trial % 40;
+            uint[] input = Vp8LPixels(random, trial, count);
+            uint code = trial % 5 == 0 ? 0x00808080 : (uint)random.Next(1 << 24);
+            WebPPaths(
+                context,
+                "Vp8LTransforms.ColorRun",
+                new byte[4 * count],
+                (path, buffer) =>
+                {
+                    uint[] output = new uint[count];
+                    if (path == 0)
+                        Vp8LTransforms.ColorRunScalar(code, input, 0, output, 0, count);
+                    else if (path == 1)
+                        Vp8LTransforms.ColorRunV128(code, input, 0, output, 0, count);
+                    else
+                        Vp8LTransforms.ColorRun(code, input, 0, output, 0, count);
+                    MemoryMarshal.AsBytes(output.AsSpan()).CopyTo(buffer);
                 }
             );
         }

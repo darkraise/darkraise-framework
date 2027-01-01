@@ -379,6 +379,16 @@ internal static partial class SimdChecks
             ["simd Vp8EncDsp.ITransform"] = ["Vp8EncDsp.ITransformOneV128", "Vp8EncDsp.Inverse"],
             ["simd Vp8EncDsp.QuantizeBlock"] = ["Vp8EncDsp.Level", "Vp8EncDsp.LoadWords"],
             ["simd Vp8EncDsp.TDisto4x4"] = ["Vp8EncDsp.Hadamard", "Vp8EncDsp.LoadBoth", "Vp8EncDsp.Weigh"],
+            ["simd Vp8LTransforms.PredictRun"] =
+            [
+                "Vp8LTransforms.Average",
+                "Vp8LTransforms.Clamp",
+                "Vp8LTransforms.FromLeftV128",
+                "Vp8LTransforms.Half",
+                "Vp8LTransforms.LoadPixels",
+                "Vp8LTransforms.Nearer",
+                "Vp8LTransforms.Widen",
+            ],
             ["simd Vp8Dsp.SimpleVFilter16"] = ["Vp8Dsp.ClampLanes", "Vp8Dsp.Filter2Lanes", "Vp8Dsp.SimpleLanes"],
             ["simd Vp8Dsp.Transform"] =
             [

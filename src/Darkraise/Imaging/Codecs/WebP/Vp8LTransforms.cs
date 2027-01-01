@@ -25,9 +25,9 @@ internal sealed class Vp8LTransform(Vp8LTransformType type, int xSize, int ySize
     public readonly uint[]? Data = data;
 }
 
-// The inverse transforms of dsp/lossless.c, scalar. Buffers are arrays with offsets so that a predictor can read the
+// The inverse transforms of dsp/lossless.c. Buffers are arrays with offsets so that a predictor can read the
 // row above its output (out - width), which for the first row of a batch is the scratch row before the batch.
-internal static class Vp8LTransforms
+internal static partial class Vp8LTransforms
 {
     private const uint ArgbBlack = 0xff000000;
 
@@ -147,6 +147,21 @@ internal static class Vp8LTransforms
             _ => ArgbBlack,
         };
 
+    // One mode over pixels of a row, the first of which has a left neighbour.
+    internal static void PredictRun(int mode, uint[] input, int at, uint[] output, int o, int width, int count)
+    {
+        if (Vp8Dsp.Vectors)
+            PredictRunV128(mode, input, at, output, o, width, count);
+        else
+            PredictRunScalar(mode, input, at, output, o, width, count);
+    }
+
+    internal static void PredictRunScalar(int mode, uint[] input, int at, uint[] output, int o, int width, int count)
+    {
+        for (int end = o + count; o < end; o++, at++)
+            output[o] = AddPixels(input[at], Predict(mode, output, o - 1, o - width));
+    }
+
     // PredictorInverseTransform_C: the first row follows mode 1 after a black first pixel, the first column mode 2,
     // and every other pixel its tile's mode, read from the green of the mode sub-image.
     private static void PredictorInverse(
@@ -184,11 +199,8 @@ internal static class Vp8LTransforms
             {
                 int mode = (int)((modes[modeIndex++] >> 8) & 0xf);
                 int xEnd = Math.Min((x & ~mask) + tileWidth, width);
-                for (; x < xEnd; x++)
-                {
-                    int o = outOffset + x;
-                    output[o] = AddPixels(input[inOffset + x], Predict(mode, output, o - 1, o - width));
-                }
+                PredictRun(mode, input, inOffset + x, output, outOffset + x, width, xEnd - x);
+                x = xEnd;
             }
             inOffset += width;
             outOffset += width;
@@ -199,7 +211,15 @@ internal static class Vp8LTransforms
     }
 
     // VP8LAddGreenToBlueAndRed_C.
-    private static void AddGreenToBlueAndRed(uint[] input, int inOffset, int pixels, uint[] output, int outOffset)
+    internal static void AddGreenToBlueAndRed(uint[] input, int inOffset, int pixels, uint[] output, int outOffset)
+    {
+        if (Vp8Dsp.Vectors)
+            AddGreenToBlueAndRedV128(input, inOffset, pixels, output, outOffset);
+        else
+            AddGreenToBlueAndRedScalar(input, inOffset, pixels, output, outOffset);
+    }
+
+    internal static void AddGreenToBlueAndRedScalar(uint[] input, int inOffset, int pixels, uint[] output, int outOffset)
     {
         for (int i = 0; i < pixels; i++)
         {
@@ -213,6 +233,35 @@ internal static class Vp8LTransforms
     }
 
     private static int ColorTransformDelta(sbyte colorPred, sbyte color) => (colorPred * color) >> 5;
+
+    // VP8LTransformColorInverse_C over one row of a tile.
+    internal static void ColorRun(uint code, uint[] input, int at, uint[] output, int o, int count)
+    {
+        if (Vp8Dsp.Vectors)
+            ColorRunV128(code, input, at, output, o, count);
+        else
+            ColorRunScalar(code, input, at, output, o, count);
+    }
+
+    internal static void ColorRunScalar(uint code, uint[] input, int at, uint[] output, int o, int count)
+    {
+        var greenToRed = (sbyte)(code & 0xff);
+        var greenToBlue = (sbyte)((code >> 8) & 0xff);
+        var redToBlue = (sbyte)((code >> 16) & 0xff);
+        for (int x = 0; x < count; x++)
+        {
+            uint argb = input[at + x];
+            var green = (sbyte)(argb >> 8);
+            int newRed = (int)((argb >> 16) & 0xff);
+            int newBlue = (int)(argb & 0xff);
+            newRed += ColorTransformDelta(greenToRed, green);
+            newRed &= 0xff;
+            newBlue += ColorTransformDelta(greenToBlue, green);
+            newBlue += ColorTransformDelta(redToBlue, (sbyte)newRed);
+            newBlue &= 0xff;
+            output[o + x] = (argb & 0xff00ff00u) | ((uint)newRed << 16) | (uint)newBlue;
+        }
+    }
 
     // ColorSpaceInverseTransform_C with VP8LTransformColorInverse_C: each tile's green-to-red, green-to-blue and
     // red-to-blue multipliers are the low three bytes of its sub-image pixel.
@@ -234,22 +283,10 @@ internal static class Vp8LTransforms
         int predRow = (yStart >> transform.Bits) * tilesPerRow;
         for (int y = yStart; y < yEnd; )
         {
-            for (int x = 0; x < width; x++)
+            for (int x = 0; x < width; x += tileWidth)
             {
                 uint code = codes[predRow + (x >> transform.Bits)];
-                var greenToRed = (sbyte)(code & 0xff);
-                var greenToBlue = (sbyte)((code >> 8) & 0xff);
-                var redToBlue = (sbyte)((code >> 16) & 0xff);
-                uint argb = input[inOffset + x];
-                var green = (sbyte)(argb >> 8);
-                int newRed = (int)((argb >> 16) & 0xff);
-                int newBlue = (int)(argb & 0xff);
-                newRed += ColorTransformDelta(greenToRed, green);
-                newRed &= 0xff;
-                newBlue += ColorTransformDelta(greenToBlue, green);
-                newBlue += ColorTransformDelta(redToBlue, (sbyte)newRed);
-                newBlue &= 0xff;
-                output[outOffset + x] = (argb & 0xff00ff00u) | ((uint)newRed << 16) | (uint)newBlue;
+                ColorRun(code, input, inOffset + x, output, outOffset + x, Math.Min(tileWidth, width - x));
             }
             inOffset += width;
             outOffset += width;
