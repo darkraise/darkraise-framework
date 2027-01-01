@@ -200,7 +200,7 @@ internal sealed class ScopeResolver
     {
         if (function.Strict || !function.HasSimpleParameters || function.ArgumentsBinding is null)
             return;
-        Heap.Step(function.Parameters.Count + function.Scope.HoistedFunctions.Count);
+        Heap.Step(function.Parameters.Count + function.Scope.HoistedFunctions.Length);
         List<Binding> parameters =
         [
             .. function
@@ -209,7 +209,9 @@ internal sealed class ScopeResolver
                 .Where(binding => ReferenceEquals(binding.Scope, function.Scope)),
         ];
         var names = parameters.Select(static parameter => parameter.Name).ToHashSet(StringComparer.Ordinal);
-        bool isReplaced = function.Scope.HoistedFunctions.Exists(own => names.Contains(own.Name!.Name));
+        bool isReplaced = false;
+        foreach (FunctionNode own in function.Scope.HoistedFunctions)
+            isReplaced |= names.Contains(own.Name!.Name);
         if (
             !function.Scope.IsFindable
             && !function.AssignsArguments

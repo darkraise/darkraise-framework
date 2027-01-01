@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Darkraise.Scripting.Runtime;
 
 namespace Darkraise.Scripting.Parsing;
@@ -129,7 +130,10 @@ internal sealed class Scope(ScopeKind kind, Scope? parent, FunctionNode? functio
     private const int BindingBytes = 128;
     private const string ObjectName = "names of an object";
 
-    private readonly Dictionary<string, Binding> _lookup = new(StringComparer.Ordinal);
+    // Most scopes have a few names, which are found as fast without an index.
+    private const int MostUnindexed = 8;
+
+    private Dictionary<string, Binding>? _index;
 
     // Names var-declared in this scope or in a scope inside it that hoist through it.
     private HashSet<string>? _varNames;
@@ -150,7 +154,11 @@ internal sealed class Scope(ScopeKind kind, Scope? parent, FunctionNode? functio
     public List<Binding> Bindings { get; } = [];
 
     // The function declarations to create when the scope is entered, in source order.
-    public List<FunctionNode> HoistedFunctions { get; } = [];
+    public ReadOnlySpan<FunctionNode> HoistedFunctions => CollectionsMarshal.AsSpan(_hoisted);
+
+    private List<FunctionNode>? _hoisted;
+
+    public void Hoist(FunctionNode function) => (_hoisted ??= []).Add(function);
 
     // The object whose names come after the scope's own: a `with` statement's, or what a function's direct evals declare.
     public Binding? Object { get; private set; }
@@ -169,7 +177,15 @@ internal sealed class Scope(ScopeKind kind, Scope? parent, FunctionNode? functio
     // Whether the variables declared inside are its own: not for the text of an eval, whose variables are of the code around it.
     public bool HoldsVariables => IsVarScope && Function is not { EvalVariables: not null };
 
-    public Binding? Find(string name) => _lookup.GetValueOrDefault(name);
+    public Binding? Find(string name)
+    {
+        if (_index is not null)
+            return _index.GetValueOrDefault(name);
+        foreach (Binding binding in Bindings)
+            if (binding.Name == name)
+                return binding;
+        return null;
+    }
 
     public bool HasVarName(string name) => _varNames?.Contains(name) == true;
 
@@ -190,7 +206,7 @@ internal sealed class Scope(ScopeKind kind, Scope? parent, FunctionNode? functio
         foreach (Binding binding in taken)
         {
             binding.IsTaken = true;
-            _lookup.Remove(binding.Name);
+            _index?.Remove(binding.Name);
         }
         return taken;
     }
@@ -215,8 +231,11 @@ internal sealed class Scope(ScopeKind kind, Scope? parent, FunctionNode? functio
             Place = place,
             Captured = IsFindable,
         };
-        _lookup.Add(name, binding);
         Bindings.Add(binding);
+        if (_index is not null)
+            _index.Add(name, binding);
+        else if (Bindings.Count > MostUnindexed)
+            _index = Bindings.ToDictionary(static known => known.Name, StringComparer.Ordinal);
         return binding;
     }
 }

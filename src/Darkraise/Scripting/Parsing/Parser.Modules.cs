@@ -368,7 +368,7 @@ internal sealed partial class Parser
         {
             FunctionNode function = ((FunctionExpression)value).Function;
             function.Name = target;
-            _scope.HoistedFunctions.Add(function);
+            _scope.Hoist(function);
             AddLocalExport("default", _scope.Add(target.Name, BindingKind.Function), at);
             return Finish(new FunctionDeclaration(function), start);
         }

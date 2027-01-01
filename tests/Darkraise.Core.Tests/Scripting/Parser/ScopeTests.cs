@@ -171,7 +171,7 @@ public sealed class ScopeTests
     public void Hoisted_functions_are_listed_in_their_scope()
     {
         ScriptProgram program = ScriptDump.Program("function a() {} { function b() {} } function c() { function d() {} }");
-        Assert.Equal(["a", "c"], program.Scope.HoistedFunctions.Select(f => f.Name!.Name));
-        Assert.Equal(["b"], ((BlockStatement)program.Body[1]).Scope!.HoistedFunctions.Select(f => f.Name!.Name));
+        Assert.Equal(["a", "c"], program.Scope.HoistedFunctions.ToArray().Select(f => f.Name!.Name));
+        Assert.Equal(["b"], ((BlockStatement)program.Body[1]).Scope!.HoistedFunctions.ToArray().Select(f => f.Name!.Name));
     }
 }
