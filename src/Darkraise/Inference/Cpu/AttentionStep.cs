@@ -3,7 +3,10 @@ using Darkraise.Inference.Compute;
 
 namespace Darkraise.Inference.Cpu;
 
-/// <summary>Attention, cut by query row and head.</summary>
+/// <summary>
+/// Attention. Query rows that follow each other and look at the same number of keys are a block, which reads the keys once. The
+/// work is cut by block and by the heads that share no keys.
+/// </summary>
 /// <param name="node">The node.</param>
 /// <param name="q">The queries.</param>
 /// <param name="keys">The key rows.</param>
@@ -23,109 +26,120 @@ internal sealed unsafe class AttentionStep(
     ValuePlace result
 ) : CpuStep
 {
+    private const int MostBlockRows = 4;
     private const int ChunksPerThread = 8;
     private const long LeastWork = 32 * 1024;
-    private const long MostWork = 256 * 1024;
 
-    /// <summary>For each thread a score for as many keys as a query can have.</summary>
-    internal static long ScratchBytes(Attention node, int threads) => threads * ScoreBytes(node);
+    /// <summary>For each thread the scores of a block with as many keys as a query can have, and the first row of each block.</summary>
+    internal static long ScratchBytes(Attention node, int threads) =>
+        threads * ScoreNumbers(node) * sizeof(float) + (node.Q.Rows + 1L) * sizeof(int);
 
     internal override void Run(CpuPlan plan)
     {
         int rows = plan.Count(q.Value);
-        int* rangeRows = (int*)plan.At(ranges);
-        long keyCount = 0;
-        for (int i = 0; i < rows; i++)
-            keyCount += rangeRows[2 * i + 1];
         if (rows == 0)
             return;
+        float* scores = (float*)plan.At(new ValuePlace(q.Value, scratch, IsScratch: true, 0));
+        int* blocks = (int*)(scores + plan.Threads * ScoreNumbers(node));
+        int* rangeRows = (int*)plan.At(ranges);
+        int count = FindBlocks(rangeRows, rows, blocks, out long keyCount);
 
-        // The rows are uneven, so chunks are cut by what an average head costs.
+        // The blocks are uneven, so chunks are cut by what an average group of heads costs.
         double all = 2.0 * keyCount * node.Heads * node.HeadWidth;
-        double work = Math.Clamp(all / ((long)plan.Threads * ChunksPerThread), LeastWork, MostWork);
-        long heads = (long)rows * node.Heads;
-        long perChunk = (long)Math.Clamp(work / (all / heads), 1, heads);
+        double work = Math.Max(all / ((long)plan.Threads * ChunksPerThread), LeastWork);
+        int groups = node.KeyValueHeads;
+        long allGroups = (long)count * groups;
+        long perChunk = (long)Math.Clamp(work / (all / allGroups), 1, allGroups);
+        perChunk = perChunk >= groups ? perChunk / groups * groups : (groups + groups / perChunk - 1) / (groups / perChunk);
 
         bool isHalf = keys.Value.Type == TensorType.F16;
         Arguments a = new()
         {
-            Queries = (float*)plan.At(q),
-            QueryStride = q.Stride,
-            Keys = (byte*)plan.At(keys),
-            KeyStride = keys.Stride,
-            Values = (byte*)plan.At(values),
-            ValueStride = values.Stride,
+            All = new AttentionRows
+            {
+                Queries = (float*)plan.At(q),
+                QueryStride = q.Stride,
+                Keys = plan.At(keys),
+                Values = plan.At(values),
+                KeyStride = keys.Stride,
+                ValueStride = values.Stride,
+                Ranges = rangeRows,
+                Table = table is { } numbers ? (int*)plan.At(numbers) : null,
+                HeadsPerKey = node.Heads / groups,
+                Width = node.HeadWidth,
+                Scale = node.Scale,
+                Scores = scores,
+                Result = (float*)plan.At(result),
+                ResultStride = result.Stride,
+            },
             NumberBytes = isHalf ? sizeof(Half) : sizeof(float),
-            Ranges = rangeRows,
-            Table = table is { } numbers ? (int*)plan.At(numbers) : null,
-            Heads = node.Heads,
-            HeadsPerKey = node.Heads / node.KeyValueHeads,
-            Width = node.HeadWidth,
-            Scale = node.Scale,
-            Scores = (byte*)plan.At(new ValuePlace(q.Value, scratch, IsScratch: true, 0)),
-            ScoreBytes = ScoreBytes(node),
-            Result = (float*)plan.At(result),
-            AllHeads = heads,
-            HeadsPerChunk = perChunk,
+            ScoreNumbers = ScoreNumbers(node),
+            Blocks = blocks,
+            Groups = groups,
+            AllGroups = allGroups,
+            GroupsPerChunk = perChunk,
             Kernel = isHalf ? plan.Kernels.AttendHalves : plan.Kernels.Attend,
         };
-        plan.Team.Run(checked((int)((heads + perChunk - 1) / perChunk)), plan.Threads, &Attend, &a);
+        plan.Team.Run(checked((int)((allGroups + perChunk - 1) / perChunk)), plan.Threads, &Attend, &a);
     }
 
-    // Kernels write whole vectors, and threads do not share a cache line.
-    private static long ScoreBytes(Attention node) => (((long)(node.Table ?? node.Keys).Rows + 15) & -16) * sizeof(float);
+    private static long ScoreNumbers(Attention node) =>
+        AttentionRows.ScoreNumbers(MostBlockRows, node.Heads, (node.Table ?? node.Keys).Rows);
+
+    // Writes the first row of each block, and behind them the number of rows.
+    private static int FindBlocks(int* ranges, int rows, int* blocks, out long keyCount)
+    {
+        int count = 0;
+        keyCount = 0;
+        for (int row = 0; row < rows; row++)
+        {
+            int keys = ranges[2 * row + 1];
+            keyCount += keys;
+            if (row == 0 || row - blocks[count - 1] == MostBlockRows || keys != ranges[2 * row - 1])
+                blocks[count++] = row;
+        }
+
+        blocks[count] = rows;
+        return count;
+    }
 
     private static void Attend(void* arguments, int chunk, int thread)
     {
         ref readonly Arguments a = ref *(Arguments*)arguments;
-        float* scores = (float*)(a.Scores + thread * a.ScoreBytes);
-        long end = Math.Min((chunk + 1) * a.HeadsPerChunk, a.AllHeads);
-        for (long i = chunk * a.HeadsPerChunk; i < end; i++)
+        long end = Math.Min((chunk + 1) * a.GroupsPerChunk, a.AllGroups);
+        for (long i = chunk * a.GroupsPerChunk; i < end; )
         {
-            long row = i / a.Heads;
-            int head = (int)(i % a.Heads),
-                first = a.Ranges[2 * row],
-                count = a.Ranges[2 * row + 1];
-            long column = (long)(head / a.HeadsPerKey) * a.Width,
-                firstRow = a.Table is null ? first : 0,
-                place = row * a.Heads * a.Width + (long)head * a.Width;
-            a.Kernel(
-                a.Queries + row * a.QueryStride + (long)head * a.Width,
-                a.Keys + (firstRow * a.KeyStride + column) * a.NumberBytes,
-                a.Values + (firstRow * a.ValueStride + column) * a.NumberBytes,
-                a.KeyStride,
-                a.ValueStride,
-                a.Table is null ? null : a.Table + first,
-                count,
-                a.Width,
-                a.Scale,
-                scores,
-                a.Result + place
-            );
+            int block = (int)(i / a.Groups),
+                group = (int)(i % a.Groups),
+                groups = (int)Math.Min(a.Groups - group, end - i),
+                row = a.Blocks[block];
+            AttentionRows part = a.All;
+            int column = group * part.Width,
+                query = column * part.HeadsPerKey;
+            part.Rows = a.Blocks[block + 1] - row;
+            part.Heads = groups * part.HeadsPerKey;
+            part.Ranges += 2L * row;
+            part.Queries += (long)row * part.QueryStride + query;
+            part.Keys = (byte*)part.Keys + (long)column * a.NumberBytes;
+            part.Values = (byte*)part.Values + (long)column * a.NumberBytes;
+            part.Scores += thread * a.ScoreNumbers;
+            part.Result += (long)row * part.ResultStride + query;
+            a.Kernel(&part);
+            i += groups;
         }
     }
 
     [StructLayout(LayoutKind.Auto)]
     private struct Arguments
     {
-        internal float* Queries;
-        internal int QueryStride;
-        internal byte* Keys;
-        internal int KeyStride;
-        internal byte* Values;
-        internal int ValueStride;
+        /// <summary>What all blocks have in common, at the first row and head.</summary>
+        internal AttentionRows All;
         internal int NumberBytes;
-        internal int* Ranges;
-        internal int* Table;
-        internal int Heads;
-        internal int HeadsPerKey;
-        internal int Width;
-        internal float Scale;
-        internal byte* Scores;
-        internal long ScoreBytes;
-        internal float* Result;
-        internal long AllHeads;
-        internal long HeadsPerChunk;
-        internal delegate* managed<float*, void*, void*, int, int, int*, int, int, float, float*, float*, void> Kernel;
+        internal long ScoreNumbers;
+        internal int* Blocks;
+        internal int Groups;
+        internal long AllGroups;
+        internal long GroupsPerChunk;
+        internal delegate* managed<AttentionRows*, void> Kernel;
     }
 }

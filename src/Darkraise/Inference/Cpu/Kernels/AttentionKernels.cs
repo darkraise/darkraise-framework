@@ -5,9 +5,11 @@ using System.Runtime.Intrinsics.X86;
 namespace Darkraise.Inference.Cpu.Kernels;
 
 /// <summary>
-/// One head of one query row. The scores are made for four keys at a time; what is missing to four is filled with the last key,
-/// whose score is then written behind the others and dropped. The values are added key after key, with a block of the head's
-/// columns in registers. <see cref="CpuKernels"/> describes the parameters.
+/// Attention over F32 and F16 keys. The keys and values of all heads lie in the same rows, which are far apart in memory and
+/// more than the near caches hold, and query rows that follow each other mostly look at the same ones: the beams of a text, or
+/// its tokens. So four key rows at a time are read once for all heads of all query rows, first for the scores and then for the
+/// sums of the values. What is missing to four keys is filled with the last one, whose score is then written behind the others
+/// and dropped.
 /// </summary>
 internal static unsafe class AttentionKernels
 {
@@ -15,436 +17,440 @@ internal static unsafe class AttentionKernels
     private const MethodImplOptions Inline = MethodImplOptions.AggressiveInlining;
 
     [MethodImpl(Hot)]
-    internal static void AttendV128(
-        float* query,
-        void* keys,
-        void* values,
-        int keyStride,
-        int valueStride,
-        int* table,
-        int count,
-        int width,
-        float scale,
-        float* scores,
-        float* result
-    ) => AttendRowsV128(false, query, keys, values, keyStride, valueStride, table, count, width, scale, scores, result);
+    internal static void AttendV128(AttentionRows* rows) => AttendRowsV128<float>(in *rows);
 
     [MethodImpl(Hot)]
-    internal static void AttendHalvesV128(
-        float* query,
-        void* keys,
-        void* values,
-        int keyStride,
-        int valueStride,
-        int* table,
-        int count,
-        int width,
-        float scale,
-        float* scores,
-        float* result
-    ) => AttendRowsV128(true, query, keys, values, keyStride, valueStride, table, count, width, scale, scores, result);
+    internal static void AttendHalvesV128(AttentionRows* rows) => AttendRowsV128<Half>(in *rows);
 
     [MethodImpl(Hot)]
-    internal static void AttendV256(
-        float* query,
-        void* keys,
-        void* values,
-        int keyStride,
-        int valueStride,
-        int* table,
-        int count,
-        int width,
-        float scale,
-        float* scores,
-        float* result
-    ) => AttendRowsV256(false, query, keys, values, keyStride, valueStride, table, count, width, scale, scores, result);
+    internal static void AttendV256(AttentionRows* rows) => AttendRowsV256<float>(in *rows);
 
     [MethodImpl(Hot)]
-    internal static void AttendHalvesV256(
-        float* query,
-        void* keys,
-        void* values,
-        int keyStride,
-        int valueStride,
-        int* table,
-        int count,
-        int width,
-        float scale,
-        float* scores,
-        float* result
-    ) => AttendRowsV256(true, query, keys, values, keyStride, valueStride, table, count, width, scale, scores, result);
+    internal static void AttendHalvesV256(AttentionRows* rows) => AttendRowsV256<Half>(in *rows);
 
     [MethodImpl(Hot)]
-    internal static void AttendV512(
-        float* query,
-        void* keys,
-        void* values,
-        int keyStride,
-        int valueStride,
-        int* table,
-        int count,
-        int width,
-        float scale,
-        float* scores,
-        float* result
-    ) => AttendRowsV512(false, query, keys, values, keyStride, valueStride, table, count, width, scale, scores, result);
+    internal static void AttendV512(AttentionRows* rows) => AttendRowsV512<float>(in *rows);
 
     [MethodImpl(Hot)]
-    internal static void AttendHalvesV512(
-        float* query,
-        void* keys,
-        void* values,
-        int keyStride,
-        int valueStride,
-        int* table,
-        int count,
-        int width,
-        float scale,
-        float* scores,
-        float* result
-    ) => AttendRowsV512(true, query, keys, values, keyStride, valueStride, table, count, width, scale, scores, result);
+    internal static void AttendHalvesV512(AttentionRows* rows) => AttendRowsV512<Half>(in *rows);
 
-    [MethodImpl(Inline)]
-    private static void AttendRowsV128(
-        bool halves,
-        float* query,
-        void* keys,
-        void* values,
-        int keyStride,
-        int valueStride,
-        int* table,
-        int count,
-        int width,
-        float scale,
-        float* scores,
-        float* result
-    )
+    [MethodImpl(Hot)]
+    private static void AttendRowsV128<TNumber>(in AttentionRows a)
+        where TNumber : unmanaged
     {
-        Vector128<float> scales = Vector128.Create(scale);
+        int count = a.Count,
+            heads = a.Heads,
+            width = a.Width;
+        nint scoreStride = (nint)AttentionRows.ScoreStride(count);
+        float* scores = a.Scores;
+        Vector128<float> scales = Vector128.Create(a.Scale);
         for (int k = 0; k < count; k += 4)
         {
-            void* a = Row(halves, keys, keyStride, table, k);
-            void* b = Row(halves, keys, keyStride, table, Math.Min(k + 1, count - 1));
-            void* c = Row(halves, keys, keyStride, table, Math.Min(k + 2, count - 1));
-            void* d = Row(halves, keys, keyStride, table, Math.Min(k + 3, count - 1));
-            Vector128<float> a0 = Vector128<float>.Zero,
-                a1 = a0,
-                b0 = a0,
-                b1 = a0,
-                c0 = a0,
-                c1 = a0,
-                d0 = a0,
-                d1 = a0;
-            int i = 0;
-            for (; i <= width - 8; i += 8)
+            for (int row = 0; row < a.Rows; row++)
             {
-                Vector128<float> q0 = Vector128.Load(query + i),
-                    q1 = Vector128.Load(query + i + 4);
-                a0 = Vector128.MultiplyAddEstimate(q0, LoadV128(halves, a, i), a0);
-                a1 = Vector128.MultiplyAddEstimate(q1, LoadV128(halves, a, i + 4), a1);
-                b0 = Vector128.MultiplyAddEstimate(q0, LoadV128(halves, b, i), b0);
-                b1 = Vector128.MultiplyAddEstimate(q1, LoadV128(halves, b, i + 4), b1);
-                c0 = Vector128.MultiplyAddEstimate(q0, LoadV128(halves, c, i), c0);
-                c1 = Vector128.MultiplyAddEstimate(q1, LoadV128(halves, c, i + 4), c1);
-                d0 = Vector128.MultiplyAddEstimate(q0, LoadV128(halves, d, i), d0);
-                d1 = Vector128.MultiplyAddEstimate(q1, LoadV128(halves, d, i + 4), d1);
-            }
+                TNumber* key0 = Row<TNumber>(a.Keys, a.KeyStride, a.KeyRow(row, k));
+                TNumber* key1 = Row<TNumber>(a.Keys, a.KeyStride, a.KeyRow(row, Math.Min(k + 1, count - 1)));
+                TNumber* key2 = Row<TNumber>(a.Keys, a.KeyStride, a.KeyRow(row, Math.Min(k + 2, count - 1)));
+                TNumber* key3 = Row<TNumber>(a.Keys, a.KeyStride, a.KeyRow(row, Math.Min(k + 3, count - 1)));
+                float* query = a.Queries + (nint)row * a.QueryStride;
+                float* score = scores + (nint)row * heads * scoreStride + k;
+                for (int head = 0; head < heads; head++, query += width, score += scoreStride)
+                {
+                    int first = a.KeyColumn(head);
+                    Vector128<float> sum0 = Vector128<float>.Zero,
+                        sum1 = sum0,
+                        sum2 = sum0,
+                        sum3 = sum0,
+                        more0 = sum0,
+                        more1 = sum0,
+                        more2 = sum0,
+                        more3 = sum0;
+                    int i = 0;
+                    for (; i <= width - 8; i += 8)
+                    {
+                        Vector128<float> q = Vector128.Load(query + i),
+                            next = Vector128.Load(query + i + 4);
+                        sum0 = Vector128.MultiplyAddEstimate(q, LoadV128(key0 + first + i), sum0);
+                        more0 = Vector128.MultiplyAddEstimate(next, LoadV128(key0 + first + i + 4), more0);
+                        sum1 = Vector128.MultiplyAddEstimate(q, LoadV128(key1 + first + i), sum1);
+                        more1 = Vector128.MultiplyAddEstimate(next, LoadV128(key1 + first + i + 4), more1);
+                        sum2 = Vector128.MultiplyAddEstimate(q, LoadV128(key2 + first + i), sum2);
+                        more2 = Vector128.MultiplyAddEstimate(next, LoadV128(key2 + first + i + 4), more2);
+                        sum3 = Vector128.MultiplyAddEstimate(q, LoadV128(key3 + first + i), sum3);
+                        more3 = Vector128.MultiplyAddEstimate(next, LoadV128(key3 + first + i + 4), more3);
+                    }
 
-            Vector128<float> sums = KernelMath.SumEachV128(a0 + a1, b0 + b1, c0 + c1, d0 + d1);
-            (sums * scales).Store(scores + k);
-            for (; i < width; i++)
-            {
-                float q = query[i] * scale;
-                scores[k] += q * Number(halves, a, i);
-                scores[k + 1] += q * Number(halves, b, i);
-                scores[k + 2] += q * Number(halves, c, i);
-                scores[k + 3] += q * Number(halves, d, i);
+                    Vector128<float> sums = KernelMath.SumEachV128(sum0 + more0, sum1 + more1, sum2 + more2, sum3 + more3);
+                    (sums * scales).Store(score);
+                    for (; i < width; i++)
+                    {
+                        float x = query[i] * a.Scale;
+                        score[0] += x * Number(key0 + first + i);
+                        score[1] += x * Number(key1 + first + i);
+                        score[2] += x * Number(key2 + first + i);
+                        score[3] += x * Number(key3 + first + i);
+                    }
+                }
             }
         }
 
-        float inverse = SoftmaxV128(scores, count);
-        Vector128<float> factor = Vector128.Create(inverse);
-        int column = 0;
-        for (; column <= width - 32; column += 32)
+        int allHeads = a.Rows * heads;
+        float* inverses = scores + allHeads * scoreStride;
+        for (int head = 0; head < allHeads; head++)
+            inverses[head] = SoftmaxV128(scores + head * scoreStride, count);
+
+        int whole = width & -4;
+        for (int k = 0; k < count; k += 4)
         {
-            Vector128<float> r0 = Vector128<float>.Zero,
-                r1 = r0,
-                r2 = r0,
-                r3 = r0,
-                r4 = r0,
-                r5 = r0,
-                r6 = r0,
-                r7 = r0;
-            for (int k = 0; k < count; k++)
+            int keys = Math.Min(count - k, 4);
+            for (int row = 0; row < a.Rows; row++)
             {
-                void* v = Row(halves, values, valueStride, table, k);
-                Vector128<float> score = Vector128.Create(scores[k]);
-                r0 = Vector128.MultiplyAddEstimate(score, LoadV128(halves, v, column), r0);
-                r1 = Vector128.MultiplyAddEstimate(score, LoadV128(halves, v, column + 4), r1);
-                r2 = Vector128.MultiplyAddEstimate(score, LoadV128(halves, v, column + 8), r2);
-                r3 = Vector128.MultiplyAddEstimate(score, LoadV128(halves, v, column + 12), r3);
-                r4 = Vector128.MultiplyAddEstimate(score, LoadV128(halves, v, column + 16), r4);
-                r5 = Vector128.MultiplyAddEstimate(score, LoadV128(halves, v, column + 20), r5);
-                r6 = Vector128.MultiplyAddEstimate(score, LoadV128(halves, v, column + 24), r6);
-                r7 = Vector128.MultiplyAddEstimate(score, LoadV128(halves, v, column + 28), r7);
+                TNumber* value0 = Row<TNumber>(a.Values, a.ValueStride, a.KeyRow(row, k));
+                TNumber* value1 = Row<TNumber>(a.Values, a.ValueStride, a.KeyRow(row, Math.Min(k + 1, count - 1)));
+                TNumber* value2 = Row<TNumber>(a.Values, a.ValueStride, a.KeyRow(row, Math.Min(k + 2, count - 1)));
+                TNumber* value3 = Row<TNumber>(a.Values, a.ValueStride, a.KeyRow(row, Math.Min(k + 3, count - 1)));
+                float* result = a.Result + (nint)row * a.ResultStride;
+                float* score = scores + (nint)row * heads * scoreStride + k;
+                for (int head = 0; head < heads; head++, result += width, score += scoreStride)
+                {
+                    int first = a.KeyColumn(head);
+                    Vector128<float> score0 = Vector128.Create(score[0]);
+                    if (keys < 4)
+                    {
+                        for (int i = 0; i < whole; i += 4)
+                        {
+                            Vector128<float> sum = k == 0 ? Vector128<float>.Zero : Vector128.Load(result + i);
+                            sum = Vector128.MultiplyAddEstimate(score0, LoadV128(value0 + first + i), sum);
+                            if (keys > 1)
+                                sum = Vector128.MultiplyAddEstimate(
+                                    Vector128.Create(score[1]),
+                                    LoadV128(value1 + first + i),
+                                    sum
+                                );
+                            if (keys > 2)
+                                sum = Vector128.MultiplyAddEstimate(
+                                    Vector128.Create(score[2]),
+                                    LoadV128(value2 + first + i),
+                                    sum
+                                );
+                            sum.Store(result + i);
+                        }
+
+                        continue;
+                    }
+
+                    Vector128<float> score1 = Vector128.Create(score[1]),
+                        score2 = Vector128.Create(score[2]),
+                        score3 = Vector128.Create(score[3]);
+                    for (int i = 0; i < whole; i += 4)
+                    {
+                        Vector128<float> sum = k == 0 ? Vector128<float>.Zero : Vector128.Load(result + i);
+                        sum = Vector128.MultiplyAddEstimate(score0, LoadV128(value0 + first + i), sum);
+                        sum = Vector128.MultiplyAddEstimate(score1, LoadV128(value1 + first + i), sum);
+                        sum = Vector128.MultiplyAddEstimate(score2, LoadV128(value2 + first + i), sum);
+                        sum = Vector128.MultiplyAddEstimate(score3, LoadV128(value3 + first + i), sum);
+                        sum.Store(result + i);
+                    }
+                }
             }
-
-            (r0 * factor).Store(result + column);
-            (r1 * factor).Store(result + column + 4);
-            (r2 * factor).Store(result + column + 8);
-            (r3 * factor).Store(result + column + 12);
-            (r4 * factor).Store(result + column + 16);
-            (r5 * factor).Store(result + column + 20);
-            (r6 * factor).Store(result + column + 24);
-            (r7 * factor).Store(result + column + 28);
         }
 
-        for (; column <= width - 4; column += 4)
+        for (int row = 0; row < a.Rows; row++)
         {
-            Vector128<float> r = Vector128<float>.Zero;
-            for (int k = 0; k < count; k++)
-                r = Vector128.MultiplyAddEstimate(
-                    Vector128.Create(scores[k]),
-                    LoadV128(halves, Row(halves, values, valueStride, table, k), column),
-                    r
-                );
-            (r * factor).Store(result + column);
+            float* result = a.Result + (nint)row * a.ResultStride;
+            for (int head = 0; head < heads; head++, result += width)
+            {
+                nint place = (nint)row * heads + head;
+                Vector128<float> factor = Vector128.Create(inverses[place]);
+                for (int i = 0; i < whole; i += 4)
+                    (Vector128.Load(result + i) * factor).Store(result + i);
+                AddColumns<TNumber>(in a, row, head, scores + place * scoreStride, inverses[place], result, whole);
+            }
         }
-
-        AddColumns(halves, values, valueStride, table, count, scores, inverse, result, column, width);
     }
 
-    [MethodImpl(Inline)]
-    private static void AttendRowsV256(
-        bool halves,
-        float* query,
-        void* keys,
-        void* values,
-        int keyStride,
-        int valueStride,
-        int* table,
-        int count,
-        int width,
-        float scale,
-        float* scores,
-        float* result
-    )
+    [MethodImpl(Hot)]
+    private static void AttendRowsV256<TNumber>(in AttentionRows a)
+        where TNumber : unmanaged
     {
-        Vector256<float> scales = Vector256.Create(scale);
+        int count = a.Count,
+            heads = a.Heads,
+            width = a.Width;
+        nint scoreStride = (nint)AttentionRows.ScoreStride(count);
+        float* scores = a.Scores;
+        Vector256<float> scales = Vector256.Create(a.Scale);
         for (int k = 0; k < count; k += 4)
         {
-            void* a = Row(halves, keys, keyStride, table, k);
-            void* b = Row(halves, keys, keyStride, table, Math.Min(k + 1, count - 1));
-            void* c = Row(halves, keys, keyStride, table, Math.Min(k + 2, count - 1));
-            void* d = Row(halves, keys, keyStride, table, Math.Min(k + 3, count - 1));
-            Vector256<float> a0 = Vector256<float>.Zero,
-                a1 = a0,
-                b0 = a0,
-                b1 = a0,
-                c0 = a0,
-                c1 = a0,
-                d0 = a0,
-                d1 = a0;
-            int i = 0;
-            for (; i <= width - 16; i += 16)
+            for (int row = 0; row < a.Rows; row++)
             {
-                Vector256<float> q0 = Avx.LoadVector256(query + i),
-                    q1 = Avx.LoadVector256(query + i + 8);
-                a0 = Fma.MultiplyAdd(q0, LoadV256(halves, a, i), a0);
-                a1 = Fma.MultiplyAdd(q1, LoadV256(halves, a, i + 8), a1);
-                b0 = Fma.MultiplyAdd(q0, LoadV256(halves, b, i), b0);
-                b1 = Fma.MultiplyAdd(q1, LoadV256(halves, b, i + 8), b1);
-                c0 = Fma.MultiplyAdd(q0, LoadV256(halves, c, i), c0);
-                c1 = Fma.MultiplyAdd(q1, LoadV256(halves, c, i + 8), c1);
-                d0 = Fma.MultiplyAdd(q0, LoadV256(halves, d, i), d0);
-                d1 = Fma.MultiplyAdd(q1, LoadV256(halves, d, i + 8), d1);
-            }
+                TNumber* key0 = Row<TNumber>(a.Keys, a.KeyStride, a.KeyRow(row, k));
+                TNumber* key1 = Row<TNumber>(a.Keys, a.KeyStride, a.KeyRow(row, Math.Min(k + 1, count - 1)));
+                TNumber* key2 = Row<TNumber>(a.Keys, a.KeyStride, a.KeyRow(row, Math.Min(k + 2, count - 1)));
+                TNumber* key3 = Row<TNumber>(a.Keys, a.KeyStride, a.KeyRow(row, Math.Min(k + 3, count - 1)));
+                float* query = a.Queries + (nint)row * a.QueryStride;
+                float* score = scores + (nint)row * heads * scoreStride + k;
+                for (int head = 0; head < heads; head++, query += width, score += scoreStride)
+                {
+                    int first = a.KeyColumn(head);
+                    Vector256<float> sum0 = Vector256<float>.Zero,
+                        sum1 = sum0,
+                        sum2 = sum0,
+                        sum3 = sum0,
+                        more0 = sum0,
+                        more1 = sum0,
+                        more2 = sum0,
+                        more3 = sum0;
+                    int i = 0;
+                    for (; i <= width - 16; i += 16)
+                    {
+                        Vector256<float> q = Avx.LoadVector256(query + i),
+                            next = Avx.LoadVector256(query + i + 8);
+                        sum0 = Fma.MultiplyAdd(q, LoadV256(key0 + first + i), sum0);
+                        more0 = Fma.MultiplyAdd(next, LoadV256(key0 + first + i + 8), more0);
+                        sum1 = Fma.MultiplyAdd(q, LoadV256(key1 + first + i), sum1);
+                        more1 = Fma.MultiplyAdd(next, LoadV256(key1 + first + i + 8), more1);
+                        sum2 = Fma.MultiplyAdd(q, LoadV256(key2 + first + i), sum2);
+                        more2 = Fma.MultiplyAdd(next, LoadV256(key2 + first + i + 8), more2);
+                        sum3 = Fma.MultiplyAdd(q, LoadV256(key3 + first + i), sum3);
+                        more3 = Fma.MultiplyAdd(next, LoadV256(key3 + first + i + 8), more3);
+                    }
 
-            if (i <= width - 8)
-            {
-                Vector256<float> q0 = Avx.LoadVector256(query + i);
-                a0 = Fma.MultiplyAdd(q0, LoadV256(halves, a, i), a0);
-                b0 = Fma.MultiplyAdd(q0, LoadV256(halves, b, i), b0);
-                c0 = Fma.MultiplyAdd(q0, LoadV256(halves, c, i), c0);
-                d0 = Fma.MultiplyAdd(q0, LoadV256(halves, d, i), d0);
-                i += 8;
-            }
+                    if (i <= width - 8)
+                    {
+                        Vector256<float> q = Avx.LoadVector256(query + i);
+                        sum0 = Fma.MultiplyAdd(q, LoadV256(key0 + first + i), sum0);
+                        sum1 = Fma.MultiplyAdd(q, LoadV256(key1 + first + i), sum1);
+                        sum2 = Fma.MultiplyAdd(q, LoadV256(key2 + first + i), sum2);
+                        sum3 = Fma.MultiplyAdd(q, LoadV256(key3 + first + i), sum3);
+                        i += 8;
+                    }
 
-            Vector256<float> sums = KernelMath.SumEachV256(Avx.Add(a0, a1), Avx.Add(b0, b1), Avx.Add(c0, c1), Avx.Add(d0, d1));
-            KernelMath.StoreQuarterV256(Avx.Multiply(sums, scales), scores + k);
-            for (; i < width; i++)
-            {
-                float q = query[i] * scale;
-                scores[k] += q * Number(halves, a, i);
-                scores[k + 1] += q * Number(halves, b, i);
-                scores[k + 2] += q * Number(halves, c, i);
-                scores[k + 3] += q * Number(halves, d, i);
+                    Vector256<float> sums = KernelMath.SumEachV256(
+                        Avx.Add(sum0, more0),
+                        Avx.Add(sum1, more1),
+                        Avx.Add(sum2, more2),
+                        Avx.Add(sum3, more3)
+                    );
+                    KernelMath.StoreQuarterV256(Avx.Multiply(sums, scales), score);
+                    for (; i < width; i++)
+                    {
+                        float x = query[i] * a.Scale;
+                        score[0] += x * Number(key0 + first + i);
+                        score[1] += x * Number(key1 + first + i);
+                        score[2] += x * Number(key2 + first + i);
+                        score[3] += x * Number(key3 + first + i);
+                    }
+                }
             }
         }
 
-        float inverse = SoftmaxV256(scores, count);
-        Vector256<float> factor = Vector256.Create(inverse);
-        int column = 0;
-        for (; column <= width - 64; column += 64)
+        int allHeads = a.Rows * heads;
+        float* inverses = scores + allHeads * scoreStride;
+        for (int head = 0; head < allHeads; head++)
+            inverses[head] = SoftmaxV256(scores + head * scoreStride, count);
+
+        int whole = width & -8;
+        for (int k = 0; k < count; k += 4)
         {
-            Vector256<float> r0 = Vector256<float>.Zero,
-                r1 = r0,
-                r2 = r0,
-                r3 = r0,
-                r4 = r0,
-                r5 = r0,
-                r6 = r0,
-                r7 = r0;
-            for (int k = 0; k < count; k++)
+            int keys = Math.Min(count - k, 4);
+            for (int row = 0; row < a.Rows; row++)
             {
-                void* v = Row(halves, values, valueStride, table, k);
-                Vector256<float> score = Avx.BroadcastScalarToVector256(scores + k);
-                r0 = Fma.MultiplyAdd(score, LoadV256(halves, v, column), r0);
-                r1 = Fma.MultiplyAdd(score, LoadV256(halves, v, column + 8), r1);
-                r2 = Fma.MultiplyAdd(score, LoadV256(halves, v, column + 16), r2);
-                r3 = Fma.MultiplyAdd(score, LoadV256(halves, v, column + 24), r3);
-                r4 = Fma.MultiplyAdd(score, LoadV256(halves, v, column + 32), r4);
-                r5 = Fma.MultiplyAdd(score, LoadV256(halves, v, column + 40), r5);
-                r6 = Fma.MultiplyAdd(score, LoadV256(halves, v, column + 48), r6);
-                r7 = Fma.MultiplyAdd(score, LoadV256(halves, v, column + 56), r7);
+                TNumber* value0 = Row<TNumber>(a.Values, a.ValueStride, a.KeyRow(row, k));
+                TNumber* value1 = Row<TNumber>(a.Values, a.ValueStride, a.KeyRow(row, Math.Min(k + 1, count - 1)));
+                TNumber* value2 = Row<TNumber>(a.Values, a.ValueStride, a.KeyRow(row, Math.Min(k + 2, count - 1)));
+                TNumber* value3 = Row<TNumber>(a.Values, a.ValueStride, a.KeyRow(row, Math.Min(k + 3, count - 1)));
+                float* result = a.Result + (nint)row * a.ResultStride;
+                float* score = scores + (nint)row * heads * scoreStride + k;
+                for (int head = 0; head < heads; head++, result += width, score += scoreStride)
+                {
+                    int first = a.KeyColumn(head);
+                    Vector256<float> score0 = Vector256.Create(score[0]);
+                    if (keys < 4)
+                    {
+                        for (int i = 0; i < whole; i += 8)
+                        {
+                            Vector256<float> sum = k == 0 ? Vector256<float>.Zero : Avx.LoadVector256(result + i);
+                            sum = Fma.MultiplyAdd(score0, LoadV256(value0 + first + i), sum);
+                            if (keys > 1)
+                                sum = Fma.MultiplyAdd(Vector256.Create(score[1]), LoadV256(value1 + first + i), sum);
+                            if (keys > 2)
+                                sum = Fma.MultiplyAdd(Vector256.Create(score[2]), LoadV256(value2 + first + i), sum);
+                            Avx.Store(result + i, sum);
+                        }
+
+                        continue;
+                    }
+
+                    Vector256<float> score1 = Vector256.Create(score[1]),
+                        score2 = Vector256.Create(score[2]),
+                        score3 = Vector256.Create(score[3]);
+                    for (int i = 0; i < whole; i += 8)
+                    {
+                        Vector256<float> sum = k == 0 ? Vector256<float>.Zero : Avx.LoadVector256(result + i);
+                        sum = Fma.MultiplyAdd(score0, LoadV256(value0 + first + i), sum);
+                        sum = Fma.MultiplyAdd(score1, LoadV256(value1 + first + i), sum);
+                        sum = Fma.MultiplyAdd(score2, LoadV256(value2 + first + i), sum);
+                        sum = Fma.MultiplyAdd(score3, LoadV256(value3 + first + i), sum);
+                        Avx.Store(result + i, sum);
+                    }
+                }
             }
-
-            Avx.Store(result + column, Avx.Multiply(r0, factor));
-            Avx.Store(result + column + 8, Avx.Multiply(r1, factor));
-            Avx.Store(result + column + 16, Avx.Multiply(r2, factor));
-            Avx.Store(result + column + 24, Avx.Multiply(r3, factor));
-            Avx.Store(result + column + 32, Avx.Multiply(r4, factor));
-            Avx.Store(result + column + 40, Avx.Multiply(r5, factor));
-            Avx.Store(result + column + 48, Avx.Multiply(r6, factor));
-            Avx.Store(result + column + 56, Avx.Multiply(r7, factor));
         }
 
-        for (; column <= width - 8; column += 8)
+        for (int row = 0; row < a.Rows; row++)
         {
-            Vector256<float> r = Vector256<float>.Zero;
-            for (int k = 0; k < count; k++)
-                r = Fma.MultiplyAdd(
-                    Avx.BroadcastScalarToVector256(scores + k),
-                    LoadV256(halves, Row(halves, values, valueStride, table, k), column),
-                    r
-                );
-            Avx.Store(result + column, Avx.Multiply(r, factor));
+            float* result = a.Result + (nint)row * a.ResultStride;
+            for (int head = 0; head < heads; head++, result += width)
+            {
+                nint place = (nint)row * heads + head;
+                Vector256<float> factor = Vector256.Create(inverses[place]);
+                for (int i = 0; i < whole; i += 8)
+                    Avx.Store(result + i, Avx.Multiply(Avx.LoadVector256(result + i), factor));
+                AddColumns<TNumber>(in a, row, head, scores + place * scoreStride, inverses[place], result, whole);
+            }
         }
-
-        AddColumns(halves, values, valueStride, table, count, scores, inverse, result, column, width);
     }
 
-    [MethodImpl(Inline)]
-    private static void AttendRowsV512(
-        bool halves,
-        float* query,
-        void* keys,
-        void* values,
-        int keyStride,
-        int valueStride,
-        int* table,
-        int count,
-        int width,
-        float scale,
-        float* scores,
-        float* result
-    )
+    [MethodImpl(Hot)]
+    private static void AttendRowsV512<TNumber>(in AttentionRows a)
+        where TNumber : unmanaged
     {
-        Vector512<float> scales = Vector512.Create(scale);
+        int count = a.Count,
+            heads = a.Heads,
+            width = a.Width;
+        nint scoreStride = (nint)AttentionRows.ScoreStride(count);
+        float* scores = a.Scores;
+        Vector512<float> scales = Vector512.Create(a.Scale);
         for (int k = 0; k < count; k += 4)
         {
-            void* a = Row(halves, keys, keyStride, table, k);
-            void* b = Row(halves, keys, keyStride, table, Math.Min(k + 1, count - 1));
-            void* c = Row(halves, keys, keyStride, table, Math.Min(k + 2, count - 1));
-            void* d = Row(halves, keys, keyStride, table, Math.Min(k + 3, count - 1));
-            Vector512<float> a0 = Vector512<float>.Zero,
-                a1 = a0,
-                b0 = a0,
-                b1 = a0,
-                c0 = a0,
-                c1 = a0,
-                d0 = a0,
-                d1 = a0;
-            int i = 0;
-            for (; i <= width - 32; i += 32)
+            for (int row = 0; row < a.Rows; row++)
             {
-                Vector512<float> q0 = Avx512F.LoadVector512(query + i),
-                    q1 = Avx512F.LoadVector512(query + i + 16);
-                a0 = Avx512F.FusedMultiplyAdd(q0, LoadV512(halves, a, i), a0);
-                a1 = Avx512F.FusedMultiplyAdd(q1, LoadV512(halves, a, i + 16), a1);
-                b0 = Avx512F.FusedMultiplyAdd(q0, LoadV512(halves, b, i), b0);
-                b1 = Avx512F.FusedMultiplyAdd(q1, LoadV512(halves, b, i + 16), b1);
-                c0 = Avx512F.FusedMultiplyAdd(q0, LoadV512(halves, c, i), c0);
-                c1 = Avx512F.FusedMultiplyAdd(q1, LoadV512(halves, c, i + 16), c1);
-                d0 = Avx512F.FusedMultiplyAdd(q0, LoadV512(halves, d, i), d0);
-                d1 = Avx512F.FusedMultiplyAdd(q1, LoadV512(halves, d, i + 16), d1);
-            }
+                TNumber* key0 = Row<TNumber>(a.Keys, a.KeyStride, a.KeyRow(row, k));
+                TNumber* key1 = Row<TNumber>(a.Keys, a.KeyStride, a.KeyRow(row, Math.Min(k + 1, count - 1)));
+                TNumber* key2 = Row<TNumber>(a.Keys, a.KeyStride, a.KeyRow(row, Math.Min(k + 2, count - 1)));
+                TNumber* key3 = Row<TNumber>(a.Keys, a.KeyStride, a.KeyRow(row, Math.Min(k + 3, count - 1)));
+                float* query = a.Queries + (nint)row * a.QueryStride;
+                float* score = scores + (nint)row * heads * scoreStride + k;
+                for (int head = 0; head < heads; head++, query += width, score += scoreStride)
+                {
+                    int first = a.KeyColumn(head);
+                    Vector512<float> sum0 = Vector512<float>.Zero,
+                        sum1 = sum0,
+                        sum2 = sum0,
+                        sum3 = sum0,
+                        more0 = sum0,
+                        more1 = sum0,
+                        more2 = sum0,
+                        more3 = sum0;
+                    int i = 0;
+                    for (; i <= width - 32; i += 32)
+                    {
+                        Vector512<float> q = Avx512F.LoadVector512(query + i),
+                            next = Avx512F.LoadVector512(query + i + 16);
+                        sum0 = Avx512F.FusedMultiplyAdd(q, LoadV512(key0 + first + i), sum0);
+                        more0 = Avx512F.FusedMultiplyAdd(next, LoadV512(key0 + first + i + 16), more0);
+                        sum1 = Avx512F.FusedMultiplyAdd(q, LoadV512(key1 + first + i), sum1);
+                        more1 = Avx512F.FusedMultiplyAdd(next, LoadV512(key1 + first + i + 16), more1);
+                        sum2 = Avx512F.FusedMultiplyAdd(q, LoadV512(key2 + first + i), sum2);
+                        more2 = Avx512F.FusedMultiplyAdd(next, LoadV512(key2 + first + i + 16), more2);
+                        sum3 = Avx512F.FusedMultiplyAdd(q, LoadV512(key3 + first + i), sum3);
+                        more3 = Avx512F.FusedMultiplyAdd(next, LoadV512(key3 + first + i + 16), more3);
+                    }
 
-            if (i <= width - 16)
-            {
-                Vector512<float> q0 = Avx512F.LoadVector512(query + i);
-                a0 = Avx512F.FusedMultiplyAdd(q0, LoadV512(halves, a, i), a0);
-                b0 = Avx512F.FusedMultiplyAdd(q0, LoadV512(halves, b, i), b0);
-                c0 = Avx512F.FusedMultiplyAdd(q0, LoadV512(halves, c, i), c0);
-                d0 = Avx512F.FusedMultiplyAdd(q0, LoadV512(halves, d, i), d0);
-                i += 16;
-            }
+                    if (i <= width - 16)
+                    {
+                        Vector512<float> q = Avx512F.LoadVector512(query + i);
+                        sum0 = Avx512F.FusedMultiplyAdd(q, LoadV512(key0 + first + i), sum0);
+                        sum1 = Avx512F.FusedMultiplyAdd(q, LoadV512(key1 + first + i), sum1);
+                        sum2 = Avx512F.FusedMultiplyAdd(q, LoadV512(key2 + first + i), sum2);
+                        sum3 = Avx512F.FusedMultiplyAdd(q, LoadV512(key3 + first + i), sum3);
+                        i += 16;
+                    }
 
-            Vector512<float> sums = KernelMath.SumEachV512(
-                Avx512F.Add(a0, a1),
-                Avx512F.Add(b0, b1),
-                Avx512F.Add(c0, c1),
-                Avx512F.Add(d0, d1)
-            );
-            KernelMath.StoreQuarterV512(Avx512F.Multiply(sums, scales), scores + k);
-            for (; i < width; i++)
-            {
-                float q = query[i] * scale;
-                scores[k] += q * Number(halves, a, i);
-                scores[k + 1] += q * Number(halves, b, i);
-                scores[k + 2] += q * Number(halves, c, i);
-                scores[k + 3] += q * Number(halves, d, i);
+                    Vector512<float> sums = KernelMath.SumEachV512(
+                        Avx512F.Add(sum0, more0),
+                        Avx512F.Add(sum1, more1),
+                        Avx512F.Add(sum2, more2),
+                        Avx512F.Add(sum3, more3)
+                    );
+                    KernelMath.StoreQuarterV512(Avx512F.Multiply(sums, scales), score);
+                    for (; i < width; i++)
+                    {
+                        float x = query[i] * a.Scale;
+                        score[0] += x * Number(key0 + first + i);
+                        score[1] += x * Number(key1 + first + i);
+                        score[2] += x * Number(key2 + first + i);
+                        score[3] += x * Number(key3 + first + i);
+                    }
+                }
             }
         }
 
-        float inverse = SoftmaxV512(scores, count);
-        Vector512<float> factor = Vector512.Create(inverse);
-        int column = 0;
-        for (; column <= width - 64; column += 64)
+        int allHeads = a.Rows * heads;
+        float* inverses = scores + allHeads * scoreStride;
+        for (int head = 0; head < allHeads; head++)
+            inverses[head] = SoftmaxV512(scores + head * scoreStride, count);
+
+        int whole = width & -16;
+        for (int k = 0; k < count; k += 4)
         {
-            Vector512<float> r0 = Vector512<float>.Zero,
-                r1 = r0,
-                r2 = r0,
-                r3 = r0;
-            for (int k = 0; k < count; k++)
+            int keys = Math.Min(count - k, 4);
+            for (int row = 0; row < a.Rows; row++)
             {
-                void* v = Row(halves, values, valueStride, table, k);
-                Vector512<float> score = Vector512.Create(scores[k]);
-                r0 = Avx512F.FusedMultiplyAdd(score, LoadV512(halves, v, column), r0);
-                r1 = Avx512F.FusedMultiplyAdd(score, LoadV512(halves, v, column + 16), r1);
-                r2 = Avx512F.FusedMultiplyAdd(score, LoadV512(halves, v, column + 32), r2);
-                r3 = Avx512F.FusedMultiplyAdd(score, LoadV512(halves, v, column + 48), r3);
+                TNumber* value0 = Row<TNumber>(a.Values, a.ValueStride, a.KeyRow(row, k));
+                TNumber* value1 = Row<TNumber>(a.Values, a.ValueStride, a.KeyRow(row, Math.Min(k + 1, count - 1)));
+                TNumber* value2 = Row<TNumber>(a.Values, a.ValueStride, a.KeyRow(row, Math.Min(k + 2, count - 1)));
+                TNumber* value3 = Row<TNumber>(a.Values, a.ValueStride, a.KeyRow(row, Math.Min(k + 3, count - 1)));
+                float* result = a.Result + (nint)row * a.ResultStride;
+                float* score = scores + (nint)row * heads * scoreStride + k;
+                for (int head = 0; head < heads; head++, result += width, score += scoreStride)
+                {
+                    int first = a.KeyColumn(head);
+                    Vector512<float> score0 = Vector512.Create(score[0]);
+                    if (keys < 4)
+                    {
+                        for (int i = 0; i < whole; i += 16)
+                        {
+                            Vector512<float> sum = k == 0 ? Vector512<float>.Zero : Avx512F.LoadVector512(result + i);
+                            sum = Avx512F.FusedMultiplyAdd(score0, LoadV512(value0 + first + i), sum);
+                            if (keys > 1)
+                                sum = Avx512F.FusedMultiplyAdd(Vector512.Create(score[1]), LoadV512(value1 + first + i), sum);
+                            if (keys > 2)
+                                sum = Avx512F.FusedMultiplyAdd(Vector512.Create(score[2]), LoadV512(value2 + first + i), sum);
+                            Avx512F.Store(result + i, sum);
+                        }
+
+                        continue;
+                    }
+
+                    Vector512<float> score1 = Vector512.Create(score[1]),
+                        score2 = Vector512.Create(score[2]),
+                        score3 = Vector512.Create(score[3]);
+                    for (int i = 0; i < whole; i += 16)
+                    {
+                        Vector512<float> sum = k == 0 ? Vector512<float>.Zero : Avx512F.LoadVector512(result + i);
+                        sum = Avx512F.FusedMultiplyAdd(score0, LoadV512(value0 + first + i), sum);
+                        sum = Avx512F.FusedMultiplyAdd(score1, LoadV512(value1 + first + i), sum);
+                        sum = Avx512F.FusedMultiplyAdd(score2, LoadV512(value2 + first + i), sum);
+                        sum = Avx512F.FusedMultiplyAdd(score3, LoadV512(value3 + first + i), sum);
+                        Avx512F.Store(result + i, sum);
+                    }
+                }
             }
-
-            Avx512F.Store(result + column, Avx512F.Multiply(r0, factor));
-            Avx512F.Store(result + column + 16, Avx512F.Multiply(r1, factor));
-            Avx512F.Store(result + column + 32, Avx512F.Multiply(r2, factor));
-            Avx512F.Store(result + column + 48, Avx512F.Multiply(r3, factor));
         }
 
-        for (; column <= width - 16; column += 16)
+        for (int row = 0; row < a.Rows; row++)
         {
-            Vector512<float> r = Vector512<float>.Zero;
-            for (int k = 0; k < count; k++)
-                r = Avx512F.FusedMultiplyAdd(
-                    Vector512.Create(scores[k]),
-                    LoadV512(halves, Row(halves, values, valueStride, table, k), column),
-                    r
-                );
-            Avx512F.Store(result + column, Avx512F.Multiply(r, factor));
+            float* result = a.Result + (nint)row * a.ResultStride;
+            for (int head = 0; head < heads; head++, result += width)
+            {
+                nint place = (nint)row * heads + head;
+                Vector512<float> factor = Vector512.Create(inverses[place]);
+                for (int i = 0; i < whole; i += 16)
+                    Avx512F.Store(result + i, Avx512F.Multiply(Avx512F.LoadVector512(result + i), factor));
+                AddColumns<TNumber>(in a, row, head, scores + place * scoreStride, inverses[place], result, whole);
+            }
         }
-
-        AddColumns(halves, values, valueStride, table, count, scores, inverse, result, column, width);
     }
 
     // Makes scores into powers of e that have to be divided by their sum, and gives 1 over the sum.
@@ -523,45 +529,48 @@ internal static unsafe class AttentionKernels
     }
 
     // The columns behind the whole vectors.
-    private static void AddColumns(
-        bool halves,
-        void* values,
-        int stride,
-        int* table,
-        int count,
+    private static void AddColumns<TNumber>(
+        in AttentionRows a,
+        int row,
+        int head,
         float* scores,
         float inverse,
         float* result,
-        int column,
-        int width
+        int column
     )
+        where TNumber : unmanaged
     {
-        for (; column < width; column++)
+        int first = a.KeyColumn(head),
+            count = a.Count;
+        for (; column < a.Width; column++)
         {
             float sum = 0;
             for (int k = 0; k < count; k++)
-                sum += scores[k] * Number(halves, Row(halves, values, stride, table, k), column);
+                sum += scores[k] * Number(Row<TNumber>(a.Values, a.ValueStride, a.KeyRow(row, k)) + first + column);
             result[column] = sum * inverse;
         }
     }
 
     [MethodImpl(Inline)]
-    private static void* Row(bool halves, void* rows, int stride, int* table, int index) =>
-        (byte*)rows + (long)(table is null ? index : table[index]) * stride * (halves ? sizeof(Half) : sizeof(float));
+    private static TNumber* Row<TNumber>(void* rows, int stride, long row)
+        where TNumber : unmanaged => (TNumber*)rows + row * stride;
 
     [MethodImpl(Inline)]
-    private static float Number(bool halves, void* row, int column) =>
-        halves ? (float)((Half*)row)[column] : ((float*)row)[column];
+    private static float Number<TNumber>(TNumber* x)
+        where TNumber : unmanaged => typeof(TNumber) == typeof(Half) ? (float)*(Half*)x : *(float*)x;
 
     [MethodImpl(Inline)]
-    private static Vector128<float> LoadV128(bool halves, void* row, int column) =>
-        halves ? KernelMath.LoadHalvesV128((short*)row + column) : Vector128.Load((float*)row + column);
+    private static Vector128<float> LoadV128<TNumber>(TNumber* x)
+        where TNumber : unmanaged =>
+        typeof(TNumber) == typeof(Half) ? KernelMath.LoadHalvesV128((short*)x) : Vector128.Load((float*)x);
 
     [MethodImpl(Inline)]
-    private static Vector256<float> LoadV256(bool halves, void* row, int column) =>
-        halves ? KernelMath.LoadHalvesV256((short*)row + column) : Avx.LoadVector256((float*)row + column);
+    private static Vector256<float> LoadV256<TNumber>(TNumber* x)
+        where TNumber : unmanaged =>
+        typeof(TNumber) == typeof(Half) ? KernelMath.LoadHalvesV256((short*)x) : Avx.LoadVector256((float*)x);
 
     [MethodImpl(Inline)]
-    private static Vector512<float> LoadV512(bool halves, void* row, int column) =>
-        halves ? KernelMath.LoadHalvesV512((short*)row + column) : Avx512F.LoadVector512((float*)row + column);
+    private static Vector512<float> LoadV512<TNumber>(TNumber* x)
+        where TNumber : unmanaged =>
+        typeof(TNumber) == typeof(Half) ? KernelMath.LoadHalvesV512((short*)x) : Avx512F.LoadVector512((float*)x);
 }

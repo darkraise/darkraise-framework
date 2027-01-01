@@ -418,54 +418,115 @@ internal static unsafe partial class SimdChecks
     private static void InferenceAttend(CheckContext context, bool halves)
     {
         Random random = context.Random(810);
-        const int storedRows = 40;
         foreach (int width in new[] { 1, 7, 8, 16, 20, 32, 64, 100 })
         {
-            int keyStride = width + 3,
-                valueStride = 2 * width + 1;
-            float[] query = InferenceFloats(random, width, 2),
-                keys = InferenceFloats(random, storedRows * keyStride, 1),
-                values = InferenceFloats(random, storedRows * valueStride, 1);
-            Half[] halfKeys = [.. keys.Select(k => (Half)k)],
-                halfValues = [.. values.Select(v => (Half)v)];
-            int[] table = [.. Enumerable.Range(0, storedRows).Select(i => i * 7 % storedRows)];
-            foreach (int count in new[] { 1, 2, 3, 4, 5, 8, 15, 16, 17, 40 })
-            {
-                foreach (bool withTable in new[] { false, true })
-                {
-                    string label = $"attention of {width} columns over {count} keys{(withTable ? " of a table" : "")}";
-                    InferenceCompare(
-                        context,
-                        label,
-                        width,
-                        InferenceTolerance,
-                        (kernels, result) =>
-                        {
-                            Guarded<float> scores = Guarded<float>.Zeroed((count + 15) & -16);
-                            fixed (
-                                float* q = query,
-                                    k = keys,
-                                    v = values,
-                                    s = scores.Body
-                            )
-                            fixed (
-                                Half* hk = halfKeys,
-                                    hv = halfValues
-                            )
-                            fixed (int* numbers = table)
-                            {
-                                int* t = withTable ? numbers : null;
-                                float* r = (float*)result;
-                                if (halves)
-                                    kernels.AttendHalves(q, hk, hv, keyStride, valueStride, t, count, width, 0.4f, s, r);
-                                else
-                                    kernels.Attend(q, k, v, keyStride, valueStride, t, count, width, 0.4f, s, r);
-                            }
+            InferenceAttend(context, random, halves, width, rows: 1, heads: 1, headsPerKey: 1);
+            InferenceAttend(context, random, halves, width, rows: 3, heads: 4, headsPerKey: 2);
+        }
+    }
 
-                            SimdHarness.Intact(context, label, kernels.Tier, scores);
-                        },
-                        floor: 1
-                    );
+    private static void InferenceAttend(
+        CheckContext context,
+        Random random,
+        bool halves,
+        int width,
+        int rows,
+        int heads,
+        int headsPerKey
+    )
+    {
+        const int storedRows = 40;
+        int length = heads * width,
+            keyLength = length / headsPerKey,
+            queryStride = length + 2,
+            keyStride = keyLength + 3,
+            valueStride = 2 * keyLength + 1;
+        float[] query = InferenceFloats(random, rows * queryStride, 2),
+            keys = InferenceFloats(random, storedRows * keyStride, 1),
+            values = InferenceFloats(random, storedRows * valueStride, 1);
+        Half[] halfKeys = [.. keys.Select(k => (Half)k)],
+            halfValues = [.. values.Select(v => (Half)v)];
+        int[] table = [.. Enumerable.Range(0, storedRows).Select(i => i * 7 % storedRows)];
+        foreach (int count in new[] { 1, 2, 3, 4, 5, 8, 15, 16, 17, 40 })
+        {
+            int[] ranges = [.. Enumerable.Range(0, rows).SelectMany(row => new[] { row * (storedRows - count) / rows, count })];
+            foreach (bool withTable in new[] { false, true })
+            {
+                string label =
+                    $"attention of {rows} rows, {heads} heads and {width} columns over {count} keys"
+                    + (withTable ? " of a table" : "");
+                InferenceCompare(
+                    context,
+                    label,
+                    rows * length,
+                    InferenceTolerance,
+                    (kernels, result) =>
+                    {
+                        Attend(kernels, 0, rows, (float*)result);
+
+                        // A row has the same bits alone and beside others.
+                        float[] alone = new float[length];
+                        for (int row = 0; row < rows; row++)
+                        {
+                            fixed (float* target = alone)
+                                Attend(kernels, row, 1, target);
+                            SimdHarness.Agree<float>(
+                                context,
+                                $"{label}, row {row} alone",
+                                kernels.Tier,
+                                new ReadOnlySpan<float>((float*)result + row * length, length).ToArray(),
+                                alone,
+                                NaNRule.BitExact
+                            );
+                        }
+                    },
+                    floor: 1
+                );
+
+                void Attend(CpuKernels kernels, int first, int some, float* result)
+                {
+                    Guarded<float> scores = Guarded<float>.Zeroed((int)AttentionRows.ScoreNumbers(some, heads, count));
+                    fixed (
+                        float* q = query,
+                            k = keys,
+                            v = values,
+                            s = scores.Body
+                    )
+                    fixed (
+                        Half* halfKey = halfKeys,
+                            halfValue = halfValues
+                    )
+                    fixed (
+                        int* numbers = table,
+                            range = ranges
+                    )
+                    {
+                        AttentionRows part = new()
+                        {
+                            Queries = q + first * queryStride,
+                            QueryStride = queryStride,
+                            Rows = some,
+                            Keys = halves ? halfKey : k,
+                            Values = halves ? halfValue : v,
+                            KeyStride = keyStride,
+                            ValueStride = valueStride,
+                            Ranges = range + 2 * first,
+                            Table = withTable ? numbers : null,
+                            Heads = heads,
+                            HeadsPerKey = headsPerKey,
+                            Width = width,
+                            Scale = 0.4f,
+                            Scores = s,
+                            Result = result,
+                            ResultStride = length,
+                        };
+                        if (halves)
+                            kernels.AttendHalves(&part);
+                        else
+                            kernels.Attend(&part);
+                    }
+
+                    SimdHarness.Intact(context, label, kernels.Tier, scores);
                 }
             }
         }

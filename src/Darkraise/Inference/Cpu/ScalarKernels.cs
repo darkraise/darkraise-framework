@@ -196,70 +196,68 @@ internal static unsafe class ScalarKernels
     }
 
     [MethodImpl(Hot)]
-    internal static void Attend(
-        float* query,
-        void* keys,
-        void* values,
-        int keyStride,
-        int valueStride,
-        int* table,
-        int count,
-        int width,
-        float scale,
-        float* scores,
-        float* result
-    )
+    internal static void Attend(AttentionRows* rows)
     {
-        for (int k = 0; k < count; k++)
+        ref readonly AttentionRows a = ref *rows;
+        float* scores = a.Scores;
+        for (int row = 0; row < a.Rows; row++)
         {
-            float* key = (float*)keys + (long)(table is null ? k : table[k]) * keyStride;
-            float sum = 0;
-            for (int i = 0; i < width; i++)
-                sum += query[i] * key[i];
-            scores[k] = sum * scale;
-        }
+            float* query = a.Queries + (long)row * a.QueryStride;
+            float* result = a.Result + (long)row * a.ResultStride;
+            for (int head = 0; head < a.Heads; head++, query += a.Width, result += a.Width)
+            {
+                int first = a.KeyColumn(head);
+                for (int k = 0; k < a.Count; k++)
+                {
+                    float* key = (float*)a.Keys + a.KeyRow(row, k) * a.KeyStride + first;
+                    float sum = 0;
+                    for (int i = 0; i < a.Width; i++)
+                        sum += query[i] * key[i];
+                    scores[k] = sum * a.Scale;
+                }
 
-        Softmax(scores, count);
-        new Span<float>(result, width).Clear();
-        for (int k = 0; k < count; k++)
-        {
-            float* value = (float*)values + (long)(table is null ? k : table[k]) * valueStride;
-            for (int i = 0; i < width; i++)
-                result[i] += scores[k] * value[i];
+                Softmax(scores, a.Count);
+                new Span<float>(result, a.Width).Clear();
+                for (int k = 0; k < a.Count; k++)
+                {
+                    float* value = (float*)a.Values + a.KeyRow(row, k) * a.ValueStride + first;
+                    for (int i = 0; i < a.Width; i++)
+                        result[i] += scores[k] * value[i];
+                }
+            }
         }
     }
 
     [MethodImpl(Hot)]
-    internal static void AttendHalves(
-        float* query,
-        void* keys,
-        void* values,
-        int keyStride,
-        int valueStride,
-        int* table,
-        int count,
-        int width,
-        float scale,
-        float* scores,
-        float* result
-    )
+    internal static void AttendHalves(AttentionRows* rows)
     {
-        for (int k = 0; k < count; k++)
+        ref readonly AttentionRows a = ref *rows;
+        float* scores = a.Scores;
+        for (int row = 0; row < a.Rows; row++)
         {
-            Half* key = (Half*)keys + (long)(table is null ? k : table[k]) * keyStride;
-            float sum = 0;
-            for (int i = 0; i < width; i++)
-                sum += query[i] * (float)key[i];
-            scores[k] = sum * scale;
-        }
+            float* query = a.Queries + (long)row * a.QueryStride;
+            float* result = a.Result + (long)row * a.ResultStride;
+            for (int head = 0; head < a.Heads; head++, query += a.Width, result += a.Width)
+            {
+                int first = a.KeyColumn(head);
+                for (int k = 0; k < a.Count; k++)
+                {
+                    Half* key = (Half*)a.Keys + a.KeyRow(row, k) * a.KeyStride + first;
+                    float sum = 0;
+                    for (int i = 0; i < a.Width; i++)
+                        sum += query[i] * (float)key[i];
+                    scores[k] = sum * a.Scale;
+                }
 
-        Softmax(scores, count);
-        new Span<float>(result, width).Clear();
-        for (int k = 0; k < count; k++)
-        {
-            Half* value = (Half*)values + (long)(table is null ? k : table[k]) * valueStride;
-            for (int i = 0; i < width; i++)
-                result[i] += scores[k] * (float)value[i];
+                Softmax(scores, a.Count);
+                new Span<float>(result, a.Width).Clear();
+                for (int k = 0; k < a.Count; k++)
+                {
+                    Half* value = (Half*)a.Values + a.KeyRow(row, k) * a.ValueStride + first;
+                    for (int i = 0; i < a.Width; i++)
+                        result[i] += scores[k] * (float)value[i];
+                }
+            }
         }
     }
 

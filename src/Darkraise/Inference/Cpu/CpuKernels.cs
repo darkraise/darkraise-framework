@@ -69,40 +69,11 @@ internal sealed unsafe class CpuKernels
     /// <summary>Takes a row out of a panel of F32: its first number, the columns, the factor, the result.</summary>
     internal required delegate* managed<float*, int, float, float*, void> ReadFloatRow { get; init; }
 
-    /// <summary>
-    /// One head of one query row over F32 keys. Gets the query, the keys and the values at the columns of the head and at the
-    /// first row, the distance of two rows of keys and of values, the numbers of the rows or null when they follow each other,
-    /// their count, the width of the head, the scale, room for a score of each row up to the next multiple of 16, and the
-    /// result.
-    /// </summary>
-    internal required delegate* managed<
-        float*,
-        void*,
-        void*,
-        int,
-        int,
-        int*,
-        int,
-        int,
-        float,
-        float*,
-        float*,
-        void> Attend { get; init; }
+    /// <summary>Attention over F32 keys: scores, their softmax, and the sums of the values.</summary>
+    internal required delegate* managed<AttentionRows*, void> Attend { get; init; }
 
     /// <summary><see cref="Attend"/> over keys and values of F16.</summary>
-    internal required delegate* managed<
-        float*,
-        void*,
-        void*,
-        int,
-        int,
-        int*,
-        int,
-        int,
-        float,
-        float*,
-        float*,
-        void> AttendHalves { get; init; }
+    internal required delegate* managed<AttentionRows*, void> AttendHalves { get; init; }
 
     /// <summary>Rounds numbers to F16: the numbers, the result, the count.</summary>
     internal required delegate* managed<float*, Half*, int, void> ToHalves { get; init; }

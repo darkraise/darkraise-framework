@@ -132,6 +132,33 @@ public sealed class CpuNodeTests
         }
     }
 
+    [Theory]
+    [InlineData(8)]
+    [InlineData(6)]
+    [InlineData(3)]
+    public void Attention_OfFewRowsOverManyKeys_IsCutByHeads(int keyValueHeads)
+    {
+        const int width = 64;
+        using CpuModel model = new(threads: 4);
+        GraphBuilder builder = model.Builder;
+        int heads = keyValueHeads == 3 ? 6 : keyValueHeads,
+            columns = keyValueHeads * width;
+        GraphAxis rows = builder.Axis("rows", 7),
+            listed = builder.Axis("listed", 200);
+        GraphValue q = builder.Input("q", TensorType.F32, rows, heads * width);
+        GraphValue ranges = builder.Input("ranges", TensorType.I32, rows, 2);
+        GraphValue stored = builder.Input("stored", TensorType.F32, listed, 2 * columns);
+        GraphValue keys = builder.Slice("k", stored, 0, columns),
+            values = builder.Slice("v", stored, columns, columns);
+        builder.Output(builder.Attention("a", q, keys, values, ranges, null, heads, keyValueHeads, width, 0.1f));
+        model.Compile();
+        model.Set(q, model.Numbers(7 * heads * width));
+        model.Set(stored, model.Numbers(200 * 2 * columns));
+        model.Set(ranges, 0, 130, 3, 130, 70, 130, 1, 130, 2, 130, 0, 200, 199, 1);
+
+        model.RunBoth(new AxisCount(rows, 7), new AxisCount(listed, 200));
+    }
+
     [Fact]
     public void Attention_OverResultsOfTheSameRun_EqualsPlainLoops()
     {

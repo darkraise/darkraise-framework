@@ -182,8 +182,9 @@ public sealed unsafe class CpuKernelsTests
 
     private static float[] Attend(CpuKernels kernels, float[] query, float[] keys, float[] values, int width, int count)
     {
-        float[] scores = new float[(count + 15) & -16],
+        float[] scores = new float[AttentionRows.ScoreNumbers(1, 1, count)],
             result = new float[width];
+        int[] range = [0, count];
         fixed (
             float* q = query,
                 k = keys,
@@ -191,7 +192,29 @@ public sealed unsafe class CpuKernelsTests
                 s = scores,
                 r = result
         )
-            kernels.Attend(q, k, v, width, width, null, count, width, 1, s, r);
+        fixed (int* ranges = range)
+        {
+            AttentionRows rows = new()
+            {
+                Queries = q,
+                QueryStride = width,
+                Rows = 1,
+                Keys = k,
+                Values = v,
+                KeyStride = width,
+                ValueStride = width,
+                Ranges = ranges,
+                Heads = 1,
+                HeadsPerKey = 1,
+                Width = width,
+                Scale = 1,
+                Scores = s,
+                Result = r,
+                ResultStride = width,
+            };
+            kernels.Attend(&rows);
+        }
+
         return result;
     }
 
