@@ -69,9 +69,10 @@ So a network path is left alone, the warning is `DevelopSourceNotChecked`, and t
 the hash, also when it is saved. `EngineOptions.CheckNetworkDevelopSources` turns the check on.
 
 - The text of the path decides, alike on every system: UNC with either slash (`\\host@SSL\...`, WebDAV, too), `file:` addresses, and
-  the device forms `\\?\`, `\\.\` and `\??\` of anything but a file on a drive letter.
+  the device forms `\\?\`, `\\.\` and `\??\` of anything but a file on a drive letter, so also a volume by its GUID.
 - Local, and so checked: a drive letter, also one that is mapped to a share, because the user mapped it; a path that is not fully
-  qualified; and a path that leads through a symbolic link, a junction or a mounted folder of this computer to another one.
+  qualified; and a path that leads through a symbolic link, a junction or a mounted folder of this computer to another one, also
+  one that Linux or macOS mounts when it is first used (`/net/host`).
 - `DocumentManager.OpenRawAsync` and `OpenAsync` open the path that the application gives them, wherever it is.
 
 ## Codecs

@@ -31,6 +31,20 @@ public sealed class NetworkPathTests
     [InlineData("file://server/share/x.nef")]
     [InlineData("file:///C:/photos/x.nef")]
     [InlineData(@"FILE:\\server\share\x.nef")]
+    [InlineData("file:x.nef")]
+    [InlineData(@"\\?\GLOBALROOT\??\UNC\server\share\x.nef")]
+    [InlineData(@"\??\GLOBALROOT\DosDevices\UNC\server\x.nef")]
+    [InlineData(@"\/?\UNC\server\share\x.nef")]
+    [InlineData(@"/??\UNC/server\x.nef")]
+    [InlineData(@"\\?\\UNC\server\x.nef")]
+    [InlineData(@"\\?\ UNC\server\x.nef")]
+    [InlineData(@"\\?\UNC.\server\x.nef")]
+    [InlineData(@"\\? \UNC\server\x.nef")]
+    [InlineData(@"\\.\C:\... \UNC\server\x.nef")]
+    [InlineData(@"\\ server\share\x.nef")]
+    [InlineData(@"\\server.\share. \x.nef. ")]
+    [InlineData("\u00a0\t\r\n\\\\server\\x.nef")]
+    [InlineData("\\\\server\u0001\\share\\x\0.nef")]
     public void APathThatMayLeaveTheComputer_IsNetwork(string path) => Assert.True(NetworkPath.IsNetwork(path));
 
     [Theory]
@@ -48,5 +62,15 @@ public sealed class NetworkPathTests
     [InlineData(@"..\x.nef")]
     [InlineData("files/x.nef")]
     [InlineData("")]
+    [InlineData("\0\\\\server\\x.nef")]
+    [InlineData(@"C:\photos\..\UNC\server\x.nef")]
+    [InlineData(@"\UNC\server\x.nef")]
     public void AnyOtherPath_IsLocal(string path) => Assert.False(NetworkPath.IsNetwork(path));
+
+    [Theory]
+    [InlineData(@"\\server\")]
+    [InlineData(@"\\?\UNC\server\")]
+    [InlineData(@"\\.\C:\")]
+    public void TheLengthOfAPath_HidesNothing(string start) =>
+        Assert.True(NetworkPath.IsNetwork(start + string.Concat(Enumerable.Repeat(@"photos\", 20_000)) + @"..\x.nef"));
 }

@@ -37,7 +37,7 @@ public sealed class OpenWarningTests
 
             ImportWarning warning = Assert.Single(opened.Warnings, w => w.Kind == ImportWarningKind.DevelopSourceNotChecked);
             Assert.Equal(
-                $"The develop source '{Negative}' was not checked, because this document names a network path for it: "
+                $"The develop source '{Negative}' was not checked, because its path may lead to another computer: "
                     + "whether that negative is still there and unchanged is not known.",
                 warning.Message
             );

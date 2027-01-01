@@ -30,6 +30,11 @@ public sealed class DfpNetworkSourceTests
             @"\\.\C:\..\UNC\server\share\x.nef",
             @"\\server@SSL\DavWWWRoot\x.nef",
             "file://server/share/x.nef",
+            @"/\server/share\x.nef",
+            @"\\?\GLOBALROOT\Device\Mup\server\share\x.nef",
+            @"\\server. \share\x.nef. . ",
+            "\\\\server\\share\\a\u0001\0\u202e\n.nef",
+            @"\\server\" + new string('x', 40_000) + ".nef",
         ];
 
     [Theory]

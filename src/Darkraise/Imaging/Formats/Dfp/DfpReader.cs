@@ -484,8 +484,8 @@ internal sealed class DfpReader
                 warnings.Add(
                     new ImportWarning(
                         ImportWarningKind.DevelopSourceNotChecked,
-                        $"The develop source '{source.Path}' was not checked, because this document names "
-                            + "a network path for it: whether that negative is still there and unchanged "
+                        $"The develop source '{source.Path}' was not checked, because its path may lead "
+                            + "to another computer: whether that negative is still there and unchanged "
                             + "is not known."
                     )
                 );

@@ -36,7 +36,7 @@ public enum ImportWarningKind
     MetadataUnreadable,
 
     /// <summary>
-    /// The document names a network path for the camera raw file it was developed from, and
+    /// The document names a network path, or one of a device, for the camera raw file it was developed from, and
     /// <see cref="EngineOptions.CheckNetworkDevelopSources"/> is off, so nothing looked for the file: whether it is missing
     /// or changed is not known. The message names the path.
     /// </summary>
