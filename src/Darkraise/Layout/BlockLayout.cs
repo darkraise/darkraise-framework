@@ -650,11 +650,23 @@ internal static class BlockLayout
         if (box.Part == TablePart.Table)
             height = Math.Max(height, content);
         (float least, float most) = (sizing.MinHeight, sizing.MaxHeight);
-        // A sizing keyword (CSS Sizing 3 §5.2) as a limit is the content's height.
-        if (!box.IsAnonymous && box.Style.IsSizingKeyword(BoxStyles.MaxHeight))
-            most = Math.Min(most, inner);
-        if (!box.IsAnonymous && box.Style.IsSizingKeyword(BoxStyles.MinHeight))
-            least = Math.Max(least, inner);
+        // A sizing keyword (CSS Sizing 3 §5.2) as a limit is the content's height, or the one that a ratio gives the width.
+        if (!box.IsAnonymous)
+        {
+            float natural =
+                box.Replaced == ReplacedKind.None && box.Style.Ratio() is { } ratio
+                    ? box.Style.Transfer(
+                        box.Width - box.Border.Horizontal - box.Padding.Horizontal,
+                        1 / ratio,
+                        sizing.BpHeight,
+                        box.Border.Horizontal + box.Padding.Horizontal
+                    )
+                    : inner;
+            if (box.Style.IsSizingKeyword(BoxStyles.MaxHeight))
+                most = Math.Min(most, natural);
+            if (box.Style.IsSizingKeyword(BoxStyles.MinHeight))
+                least = Math.Max(least, natural);
+        }
         float clamped = Math.Max(least, Math.Min(height, most));
         box.Height = clamped + sizing.BpHeight;
 

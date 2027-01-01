@@ -11,6 +11,30 @@ public sealed class FuzzedLayoutTests
 {
     [Theory]
     [InlineData(
+        "<div style='height:70px;min-height:fit-content;aspect-ratio:1'>xxx xxxx xxxxxxx</div>",
+        "0 0 800 112, 0 0 112 112"
+    )]
+    [InlineData(
+        "<div style='height:87px;min-height:min-content;aspect-ratio:3/2;padding-top:5%'>xxxxx xx xx xxxxxx xxxxxxx xxxxxx</div>",
+        "0 0 800 127, 0 0 130.5 127"
+    )]
+    [InlineData(
+        "<div style='max-height:min-content;aspect-ratio:3/2;width:60px'>xxxxx xx xx xxxxxx</div>",
+        "0 0 800 40, 0 0 60 40"
+    )]
+    [InlineData(
+        "<div style='height:10px;min-height:min-content;aspect-ratio:3/2;width:60px'>xxxxx xx xx xxxxxx</div>",
+        "0 0 800 40, 0 0 60 40"
+    )]
+    [InlineData(
+        "<div style='min-height:min-content;aspect-ratio:3/2;width:200px;box-sizing:border-box;padding:10px;height:5px'>xxxxx</div>",
+        "0 0 800 133.33, 0 0 200 133.33"
+    )]
+    public void A_sizing_keyword_as_a_limit_of_the_height_follows_the_ratio(string html, string expected) =>
+        MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData(
         "<div style='display:table;aspect-ratio:2;border-left:10px solid;border-top:6px solid;width:100px'>x</div>",
         "0 0 800 51, 0 0 110 51"
     )]
