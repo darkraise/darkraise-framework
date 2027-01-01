@@ -46,11 +46,19 @@ internal static partial class InferenceChecks
 
     private static void Translate(CheckContext context)
     {
+        string folder = WriteMarianModel(context);
+        Translate(context, folder, DevicePreference.Cpu);
+        // On a machine without a graphics card the processor does it a second time.
+        Translate(context, folder, DevicePreference.PreferGpu);
+    }
+
+    private static void Translate(CheckContext context, string folder, DevicePreference device)
+    {
         SequenceRunner runner = SequenceRunner.Load(
-            WriteMarianModel(context),
+            folder,
             beams: 4,
             usesWholeVocabulary: true,
-            new ModelLoadOptions { Threads = 2 },
+            new ModelLoadOptions { Threads = 2, Device = device },
             CancellationToken.None
         );
         using (runner)
