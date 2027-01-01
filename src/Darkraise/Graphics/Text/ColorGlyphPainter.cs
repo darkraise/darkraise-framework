@@ -13,16 +13,16 @@ internal sealed class ColorGlyphPainter
     private readonly int _palette;
     private readonly OutlineCache _outlines;
 
-    private ColorGlyphPainter(FontInstance font, ColrTable table, int palette, GraphicsLimits limits)
+    private ColorGlyphPainter(FontInstance font, ColrTable table, int palette, GraphicsLimits limits, OutlineStock stock)
     {
         _reader = new ColorGlyphReader(table, font.Location);
         _palettes = font.Face.Data.Palettes;
         _palette = palette;
-        _outlines = new OutlineCache(font, Matrix3x2D.Identity, 0, limits, GlyphPainter.KeptPoints);
+        _outlines = new OutlineCache(font, Matrix3x2D.Identity, 0, limits, stock);
     }
 
-    internal static ColorGlyphPainter? For(FontInstance font, int palette, GraphicsLimits limits) =>
-        font.Face.Data.ColorGlyphs is { } table ? new ColorGlyphPainter(font, table, palette, limits) : null;
+    internal static ColorGlyphPainter? For(FontInstance font, int palette, GraphicsLimits limits, OutlineStock stock) =>
+        font.Face.Data.ColorGlyphs is { } table ? new ColorGlyphPainter(font, table, palette, limits, stock) : null;
 
     internal bool Has(ushort glyphId) => _reader.Has(glyphId);
 

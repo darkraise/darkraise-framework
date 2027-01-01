@@ -111,7 +111,7 @@ internal sealed class Stroker
         return _outer.ToPath();
     }
 
-    private static int PointsOf(PathVerb verb) =>
+    internal static int PointsOf(PathVerb verb) =>
         verb switch
         {
             PathVerb.Close => 0,
