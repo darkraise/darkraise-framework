@@ -59,6 +59,8 @@ internal static class Positioning
     internal static bool Contains(LayoutBox box, LayoutBox child) =>
         box.HoldsFixed || (IsPositioned(box) && child.Style.PositionScheme() != "fixed");
 
+    internal static bool HoldsAbsolute(LayoutBox box) => box.HoldsFixed || IsPositioned(box);
+
     private static bool IsPositioned(LayoutBox box) =>
         box.Position is "relative" or "absolute" or "fixed" or "sticky"
         || !box.IsAnonymous && Containment.MayBePositioned(box.Style);

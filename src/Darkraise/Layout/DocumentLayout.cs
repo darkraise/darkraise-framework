@@ -723,7 +723,7 @@ internal sealed class DocumentLayout
             // A sticky child of the scroll container itself is held inside its whole scrollable area (Chrome).
             content = inner.Area;
         }
-        if (box.Position is not ("static" or "") || box.HoldsFixed)
+        if (Positioning.HoldsAbsolute(box))
             _shifts[box] = (shiftX, shiftY, inner);
         float x = originX + box.X;
         float y = originY + box.Y;
@@ -845,7 +845,7 @@ internal sealed class DocumentLayout
         }
         (box.PaintX, box.PaintY) = (x - shiftX, y - shiftY);
         own = own?.Offset(x - shiftX, y - shiftY);
-        if (box.Position is not ("static" or ""))
+        if (Positioning.HoldsAbsolute(box))
             _shifts[box] = (shiftX, shiftY, port);
         bool hasOwnBox = HasOwnBox(box);
         LayoutRect? inner = CollectInline(box.Children, x, y, shiftX, shiftY, cb, in port, isAsked: !hasOwnBox);
