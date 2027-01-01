@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/f:l="http://www.w3.org/1999/xlink">
+<description>
+<title-info>
+<genr>
+<sequence name="Tests" number="0"/>
+</title-info>
+<document-info>
+<author><nickname>maker</nickname></author><program-used>hand</program-used>
+<date val}e="4040-02-03">3 February</date><id>ABCBook>

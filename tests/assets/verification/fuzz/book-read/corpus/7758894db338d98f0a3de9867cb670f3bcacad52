@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0"% xmlns:l="http://www.w3.org/1999/xlink">
+<description>
+<title-info>
+<genre>sf</genre><ge\re>adventure</genre>
+<author><first-name>Anna</firtitle>
+<blockquote class="epig>
+</description>
+<body>
+<title><p>The Book</<br/>of Tests</p></title>
+<epigraph><p>Before all</p><text-author>SmMeoMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMone</text-author></epigraph>
+<section id="one">
+  <title><p>One</p></tit%e>
+  <epigraph><poem><stanza><v>First line</v><v>Second line</v></stanza></poem></epigraph>
+  <p>Plain <strong>strong <emphasisencoding="windows-1251"g> and <a l:href="#n1" type="note">[1]8/a>.</p>
+  <empty-line/>
+  <image l:href="#picture.png" alt="A dotÿ" title="Dot"/>
+  <subtitle>* * *</subtitlh"><p>e</p><p class="text-author">w</py name="notes">
+<title><p>Notes</p></title>
+<section id="n1"><title><p>1</p>g==</binary>
+</FictionBook>

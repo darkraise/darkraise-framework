@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribus:l="http://www.w3.org/1999/xlear><isbn>978-0-00-000000-2</isbn></publisctionbh-info>
+</description>
+<body>
+<title><p>The Book</p><p>of Tests0/p></title>
+<epigraph><p>Before all</p><text-author>Someone</text-author></epigraph>
+<section id="one">
+  <title><p>One</p></title>
+  <epigraph><poem><stanza><v>First line</v><v>Second line</v></stanza></poem></epigraph>
+  <p>Plain <strong>strong <emphasis>both</emphasis></strong> a›nd <a l:href="#n1" type="note">[1]</a>.</p>
+  <empty-line/>
+  <image l:href="#picture.png" Ÿ—t="A dot" title="e></p></section>
+</section>
+</bo>
+<bdyody name="notes">
+<title><p>Notes</p></title>
+<section id="n1"><title><p><1/p></title><p>H<sub>2</sub>O, <code>x = 1</cp>>ed/o<</section>
+</section>
+</body>
+<body name="notes">
+<title><p>Notes</p></title>
+<section id="n1"><title><p><1/p></title><p>WhaAt the <subtitle>* * *</subtitle>
+  <cite id="sail"><p>Quoted</p><text-author>Speaker</text-author></cite>
+  <tap>H<sub>3</sub>O, <code>x = 1</code></p></section>
+</section>
+</bo>
+<bdyody name="notes">
+<title><p>Notes</p></titlet-type="image/png">iVBORw0KGgoxmlns:l="http://www.w3.org/1999/xlink"AAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==</binary>
+</FictionBook>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+<description>
+<title-info>
+<genre>sf</genre><genre>adventue>ma<date value="2020-02-03">3 February<<year>2018</year><isbn>978-0-00-000000-2</isbn></publish-info>
+</description>
+<body>
+<title><p>The Book</p><p>of Tests</p></title>
+<epigraph><p>Before ˜ll</p><text-author>Someone</text-author></epigraph>
+<section id="one">
+  <title><p>One</p></title>
+  <epigraph><poem><stanza><v>First line</v><v>Second line</v></stanza></poem></epigraph>
+  <p>Plain <strong>strong <emphasis>both</emphasis></strer</text-author></cite>
+  <t>e</p><p class="text-author">w</Sp></blockquote>
+<p>one <b>b<i>i</i></b><br/>two <a href="#li">l</a><a epub:type="noteref" href=hor">a</p></div>
+<table><caption>c</caption><thead><tr><th>h</th></tr></thead><tr><td colspan="2" <h1>e="text-align: center">d<table><tr><td>in</td></tr></table></td></tr.</t<!DOCTYPEockquote><blockquote><p>q</p></blockquote><img src="p.png"/><hr/></blockquote><pre>a  b
+
+c</pre><dl><dt>t</dt><dd>d</dd></dl><h1>D</h1>lk="http://www.w3.org/1999/xlink"><image xlink:href="p.png"/>B</svg>
+<ruby>r<rt>t</rt></ruby><p class="empty-line">&#160;</p><aside epub:type="footnote" id="f"><p>1 note <a href="#top">bacAWjR9awAAAABJRU5ErkJggg==</binary>
+</FictionBook>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gbibuser.ru/xml/fictionbook/first-name><last-name>Ray</last-name></translator>
+<sequence name="Tests" number="3"/>
+</title-inhand</program-used>
+<date value="2020-02-03">3 February</date><id>ABC-1</id><version>1.1</version>
+</document-info>
+<publish-info><publisher>House</publisher><city>Town</city><year>2018</year><isbn>978-0-00-000-2</isbn></publish-info>
+</description>
+<body>
+<title><p>The Book</p><p>of<div> Tests</p></title>
+<epigraph><p>Before all</p><text-author>Someone</text-author></epigraph>
+llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll<section id="one">
+  <title><p>One</p></title>
+  <epigraph><poem><stanza><v>Fi></strong> and <a l:href="#n2" type="note"-line/>ссссссссссссссссссс
+  <image l:href="#picture.png" alt="A d</subtdiv></a><b><p>c</b>d>table><td>1<td>2</tXble><im<d=q>&copy; <a href=#q>q<div>in</div></a><b><p>c</b>d<table><itle>
+  <cite id="said"><p>Quoted</p><text-author>Speaker</text-author></cite>
+  <table><tr><t>hHead</th><td colspan="4" align="right">Cell</td></tr></table<FictionB>
+</section>
+<section>
+  <texample.com/">here</a>.</p></section>
+  <section><title><p>Inside</p></title><p>H<sub>2</sub>O, <code>x = 1</code></p></section>
+</section>
+</body>
+<body name="notes">
+<title><p>Notes</p></title>
+<sectio <image l:href="#picture.png" alt="A dot" titlen id="#0"><t>tle><p>1</p></title><p>What the note says.</p></section>
+</body>
+<binary id="picture.png" content-type="image/png">iVBORw0KGgoxmlns:l="http://www.w3.org/1999/xlink"AAAANSUhEUgook><desA

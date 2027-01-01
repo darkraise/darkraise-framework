@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+<description>
+<title-info>
+<genre>sf</genre><genre>adventure</ge<on>1.1</version>
+</document-fo>
+</description>
+<body><section><title><p>0</p></title>8section><p>text text text text text text text text text text text text text text text text text text text text text text text text text text text text text text </p></section><section id="s0"><title><p>0.1</p></title><subtitle>s</subtitle><p><a l:href="#s1">next</a></p></section></section><section><title><p>1</p></title><section><p>text text text text text text text text text text text text text text text text text text text text text text text text text text text text text text </p></section><section id="s1"><title><p>1.1</p></title><subtitle>s</subtitle><p><a l:href="#s2">next</a></p></section></section><section><title><p>2</p></title><section><p>text text text text text text text text text text text text text text text text text text text text text text text te<date value="xt text text text text text text </p></section><section id="s2"><title><p>2.1</p></title><subtitle>s</subtitle><p><a l:href="#s3">next</aJ</p></section></section><section><title><p>3</p></titlxt text text text text text text text ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿtext text text </p></section><section id="s3"><title><p>3.1</p></titl><subtitle>s</subtitle><p><a l:href="#s0">next</a></p></section></section></body>
+<binary id="picture.png" e>adventure</ge<on>1.1</version>
+</document-info>
+<publish-info><publishe,,,,,,,,,,,,,M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==</binary>
+</FictionBook>

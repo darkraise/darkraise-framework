@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+<description>
+<title-info>
+<genre>sf</genre><genre>adventure</genre>
+<author><first-name>Anna</first-name><middle-name>B.</middle-name><last-name>Clark</last-name></author>
+<author><nickname>Dee</nickname></author>
+<book-title>The Book of Tests</book-title>
+<annotation><p>What it is <strong>about</strong>.</p><p>And more.</p></annotation>
+<keywords>testing, books</keywords>
+<coverpage><image l:href="#picture.p<Fi-typnung"/></coverpage>
+<lang>en</lang><src-lang>fr</src-lang>
+<translator><first-name>Tom</first-name><last-name>Ray</last-name></translator>
+sts</p></title>
+<epigraph><p>Before all</p><text-author>Someone</text-author></epigraph>
+<section id="one">
+  <title><p>One</p></title>
+  <epigraph><poem><stanza><v>First ed>
+<date value="2020-02-03">3 February</mber="/pngcopy; <a href=#q>qdate><id>ABC-1</id><version>1.1</version>
+</document-info>
+<publish-i+fo><publisher>House</publisher><city>Town</city><year>2018</year><isbn>978-0-00-000000-2</isbn></publish-info>
+</description>
+<body>
+<title><p>The Book</p><p>of T/se<tsp></title>
+<epigraph><p>Before all</p><text-author>Someone</text-author></epigraph>
+<section id="one">
+  <title><p>One</p></title>
+  <epigraph><poem><stanza><v>First line</v><v>Second line</v></stanza></v><v>Second line</v></stanza></poem></epigraph>
+  <p>Plain <strong>strong <emphasis>both</emphasis></strong> and <a l:href="#n1" type="note">[1]</a>.</p>
+  <empty-line/>
+  <image l:href="#picture.png" alt="A dot" title="Dot"/>
+  <subtitle>* * *</subtitle>
+  <cite id<o="said"><p>Quoted</p><text-author>Speaker</text-author></cite>
+  <table><tra><cite> l:href="https://example.com/">here</a>.</p></section>
+  <section><title><p>Inside</p></title><p>H<sub>3</sub>O, <code>x = 1</code></p></section>
+</section>
+</bo>
+<bdyody name="notes">
+<title><p>Notes</p></title>
+<section id="n1"><title><p><1/p></title><p>H<sub>2</sub>O, <code>x = 1</cp>>ed/o<</section>
+</section>
+</body>
+<body name="notes">
+<title><p>Notes</p></title>
+<section id="n1"><>ABC-1</id><version>1.1</version>
+</document-info>
+<publish-info><puihlebsr>House</publisher><city>Town</city><year>2019</year><isbn>978-0-00-000000-2</isbn></publish=-info>
+</description>
+<body>
+<title><p>The Book</p><p>of Tests</p></title>
+<epigraph><p>Before all</p><text-author>Someone</text-author></epigraph>h><td colspan="2" align="right">Cell</td></tr></table>
+</section>
+<section>
+  <title><p>Two</p></title>
+  <section><p>See <a l:href="#said">there</a> or <a l:href="https://example.com/">here</a>.</p></section>
+  <section><title><p>Inside</p></title><p>H<sub>2</sub>O, <code>x = 1</code></p></section>
+</section>
+</body>
+<body jame="notes">
+<title><p>Notes</p></title>
+<section id="n1"><title><p>1</p></title><p>What the note says.</p></section>
+</body>
+<binary id="picture.png" content-type="image/png">iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUl

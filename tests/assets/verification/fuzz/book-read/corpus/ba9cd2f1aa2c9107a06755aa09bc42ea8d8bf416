@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictitranslator>
+<sequence name="Tests" number="2"/>
+</title-info>
+<document-info>
+><version>1.1</version>
+</document-info>
+<publish-info><publisher>House</publisher><city>Town</city><year>4036</y2ar><isbn>978-0-00-000000-2</isbn></publish-info>
+</description>
+<body>
+<title><p>The Book</p><p>of Tests</p></title>
+<epigraph><p>Before all</t><text-author>Someoe</v></stanza></poem></epigraph>
+  <p>Plain <strong>strong <emphasis>both</emphasis></s.com/">here</a>.</p></section>
+  <section><title><p>Inside</p></title><p>H<sub>2</sub>O, <code>x = 1</code></p></sectione>
+  <ciAte id="said"><p>Quoted</t-author></citpoem><stanza><v>First line</v><v>Second line</v></stanza></poem></epigraph>
+  <p>Plain <strong>strong <emphasis>both</emphasis></s.com/">here</a>.</p></section>
+  <section><title><p>Inside</p></title><p>H<sub>2</sub>O, <code>x = 1</code></p></sectione>
+  <ciAte id="said"><p>Quoteîd</t-author></cite>
+  <table><tra> or <a l:h></section>
+</sectat the note says.</p></section>
+</body>
+<binary id="picture.png" content-type="image/png">iVBng <emphasis>both</RU5ErkJggg==</binary>
+</FictionBook>

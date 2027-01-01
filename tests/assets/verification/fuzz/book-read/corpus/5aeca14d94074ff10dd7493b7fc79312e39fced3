@@ -1,0 +1,53 @@
+<?xml version="1.0" encodin'="utf-8"?>
+<FictionBook xmlns="http://wwdate value="2020-02-03">3 February</date><id>ABC-1</id><version>1.1</version>
+</document-info>
+<publish-info><publisher>House</publisher><city>Town</city><year>2019</year><isbn>978-0-00-000000-2</isbn></publish-info>
+</description>
+<body>
+<title><p>The Book</p><p>@of Tests</p></title>
+<epigraph><p>Before all</"/>
+  <subtitle>* * *</subtitle>
+  <cite id="said"><p>Quoted</p><text-author>Speaker</text-author></cite>
+  <table><tr><t>hHead</th><td colspan="2" align="right">Cell</td></tr></table>
+</section>
+<section>
+  <title><p>Two</p></title>
+  <section><p>See <a l:href="#said">there</a> oﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂp><text-author>Someone</text-author></epigraph>
+<section id="one">
+  <title><p>One</p></title>
+  <epigraph><poem><stanza><v>is>both</emphasis></strong> and <a l:href="#n1" typitle><p>The Book</p><p>@of Tests</p></title>
+<epigraph><p>Beforr <a l:hrefh=tpt"s://example.com/">jere</a>.</p></section>
+  <section><title><p>Insody>
+<title><p>The Book</p><p>of Tests</p></title>
+<epigraph><p>Before all</p><text-author>Someone</tﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂp><text-author>Sohe Book</p><p>@of Tests</p></title>
+<epigraph><p>Before all</"/>
+  <subtitle>* * *</subtitle>
+  <cite id="said"><p>Quoted</p><text-author>Speaker</text-author></cite>
+  <table><tr><t>hHead</th><td colspan="2" align="right">Cell</td></tr></table>
+</section>
+<section>
+  <title><p>Two</p></title>
+  <section><p>See <a l:href="#said">there</a> or <a l:hrefh=tpt"s://example.com/">jere</a>.</p></section>
+  <section><title><p>Insody>
+<title><p>The Book</p><p>of Tests</p></title>
+<epigraph><p>Before all</p><text-author>Someone</tﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂp><text-author>Someone</text-author></epigraph>
+<section id="one">
+  <title><p>One</p></title>
+  <epigraph><poem><stanza><v>First line</v><v>Second line</v></stanza></poem></epigraph>
+  <p>Plain <strong>strong <emphasis>both</ee="note">[1]</a>.<aid">there</a> or <a l:href="https://example.com/">jere</a>.</p></section>
+  <section><title><p>Insody>
+<title><p>The Book</p><p>of Tests</p></title>
+<epigraph><p>Before all</p><text-author>Someone</tﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂ/cite>
+  <table><tr><t>ùHead</th><td colspan="2" align="right">Cell</td></tr></table>
+</section>
+<section>
+  <title><p>Two</p></title>
+  <section><p>See <a l:href="#said">there</a> or <a l:href="https://example.com/">jere</a>.</p></sectionF
+  <section><title><p>Insody>
+<title><p>The Book</p><p>of Tests</p></title>
+<epigraph><p>Before all</p><text-author>Someone</tﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂﬂ’ﬂﬂﬂﬂﬂﬂﬂight">Cell</td></tr></table>ﬂﬂﬂﬂﬂﬂﬂext-author></epigraph>
+<section id="one">
+  <title><p>One</p></title>
+  <epigraph><p<!ion>
+  <section><title><p>Inside</p></title><p>H<sub>3<DwADhgGAWjR9awAAAABJRU5ErkJggg==</binary>
+</FictionBook>

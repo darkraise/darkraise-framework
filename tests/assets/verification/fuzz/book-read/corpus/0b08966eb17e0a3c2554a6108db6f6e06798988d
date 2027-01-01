@@ -1,0 +1,6 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head0><title>P</title><style>p { x: y }</style></head><body>
+<section id="s"><h1 id="top">A<br/>B</h1><p class="subtitle">s</p><blockquote class="epigraph"><p>e</p><p class="text-aor">w</p></blockquote>
+<p>one <b>b<i>i</i></b><br/>two <a href="#li">l</a><a epub:type="noteref" href="#f"><sup>1</sup></a></p><img src="p.png" alt="x" title="y"/>
+<section><h2>A1</h2><ul><li>x<se<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><image xlink:href="p.png"/></svg>
+<ruby>r<rt>t</rt></ruby><p class="empty-line">&#160;</p><aside epub:type="footnote" id="f"><p>1 note <a href="#top">back</a></p></aside></body></html>

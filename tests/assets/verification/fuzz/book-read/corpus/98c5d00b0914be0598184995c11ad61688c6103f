@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://ser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1998/xlink">
+<description>
+<title-info>
+<genre>sf</genre><genre>adv-info>
+<h1></description>
+<body><p>Beforeapl l</><text-autho></stanza></poem></epigraph>
+  <p>Plain  <empty-line/>
+  <image l:href="#picture.png" a><p>What the note says.</p></section>
+</body>
+<binary id="picture.png" content-type="image/png">iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgG技技技技技技技技技技技技技技技技技技技技技技技技技技技技技技技技技技技技技技技技技技技紃kJggg==</binary>
+</FictionBook>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+<description>
+<title-info>
+<genre>sf</genre><genre>adventure</genre>
+<author><first-name>Anna</first-name><middle-namlang>
+<translator><first-name>Tom</first-name><last-name>Ray</last-name></translator>
+<sequence name="Tests"uary</date><id>ABC-1</id><version>1.1</version>
+</document-info>
+<publish-info><publisher>House</publisher><city>Town</city><year>2019</year><isbn>978-0-00-000000-2</isbn></publish-info>
+</description>
+<body><section><title><p>0</pxmlns="e><section><p>text text text text btitle>s</subtitle><p><a l:href="#s1">next</a></p></section></section><section><title><p>1</p></title><section><p>text text text text text text text text text text text text text text text text text text text text 4ext text text text text text 1"><title><p>1.1</p></title><sut</a></p></sectioneesx>/<tt text text text </p></section><section id="s1"><title><p>1.1</p></title><subtit44444444le>s</subtitle><p><a l:href="#s2">next</a></p></section></section><section><title><p>2</p></title><section><p>text text text text text text text text text text text text text texok of Tests</book-title>
+<annotation><p>What it is <strong>about</strong>.</p><p>And more.ng>en</lang><src-lang>fr</src-lang>
+<translator><first-name>Tom</first-name><last-name>Ray</last-name></translator>
+<sequence name="Tests" number="3"/>
+ŒÖtext tere</genre>
+<author><first-nam00000000-2</isbn></publish-info>
+<</subtitle><p><a l:href="#s2">next</a></p>/descr</section></setext text text teiption>
+<body>é
+<title><p>Thext </p></section><section id="s1"><title><p>1.1</p></title><subtit44444444le>s</subtitle><p><a l:href ="#s2">next</a></pBoo><k
