@@ -19,7 +19,6 @@ namespace Darkraise.Layout;
 internal sealed class DocumentLayout
 {
     private readonly Dictionary<HtmlElement, LayoutRect> _boxes = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<HtmlElement, HashSet<int>> _lineTops = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<HtmlElement, LayoutBox> _scrollers = new(ReferenceEqualityComparer.Instance);
 
     // Where the content of each positioned or transformed box collected so far is moved by scrolling and sticky offsets, and the
@@ -561,7 +560,27 @@ internal sealed class DocumentLayout
     internal LayoutBox? ScrollerOf(HtmlElement element) => _scrollers.GetValueOrDefault(element);
 
     // The number of distinct lines the element's own text nodes have fragments on; 0 without such text.
-    internal int LineCount(HtmlElement element) => _lineTops.TryGetValue(element, out HashSet<int>? tops) ? tops.Count : 0;
+    internal int LineCount(HtmlElement element)
+    {
+        var tops = new HashSet<int>();
+        var pending = new Stack<LayoutBox>(TopLayer);
+        if (Root is not null)
+            pending.Push(Root);
+        while (pending.TryPop(out LayoutBox? box))
+        {
+            if (
+                box is { Kind: BoxKind.Text, Node: { } text, Fragments: { } fragments }
+                && ReferenceEquals(FlatTree.Parent(text), element)
+                && !string.IsNullOrWhiteSpace(box.Text)
+            )
+                foreach (LayoutRect fragment in fragments)
+                    if (fragment.Width > 0 && fragment.Height > 0)
+                        tops.Add((int)Math.Round((fragment.Y + box.PaintY) * 4));
+            foreach (LayoutBox child in box.Children)
+                pending.Push(child);
+        }
+        return tops.Count;
+    }
 
     /// <summary>
     /// Scrolls the page (element null or the root element), a scroll container or a text area to an offset, clamped to its
@@ -640,7 +659,6 @@ internal sealed class DocumentLayout
     private void Collect()
     {
         _boxes.Clear();
-        _lineTops.Clear();
         _shifts.Clear();
         Scrollport port = ViewportPort;
         LayoutBox root = Root!;
@@ -781,19 +799,6 @@ internal sealed class DocumentLayout
                     break;
                 case BoxKind.Text:
                     (box.PaintX, box.PaintY) = (x - shiftX, y - shiftY);
-                    if (
-                        box.Node is { } text
-                        && FlatTree.Parent(text) is { } parent
-                        && box.Fragments is { } fragments
-                        && !string.IsNullOrWhiteSpace(box.Text)
-                    )
-                    {
-                        if (!_lineTops.TryGetValue(parent, out HashSet<int>? tops))
-                            _lineTops[parent] = tops = [];
-                        foreach (LayoutRect fragment in fragments)
-                            if (fragment.Width > 0 && fragment.Height > 0)
-                                tops.Add((int)Math.Round((fragment.Y + y - shiftY) * 4));
-                    }
                     break;
                 default:
                     CollectChild(box, x, y, shiftX, shiftY, cb, in port);
@@ -842,7 +847,7 @@ internal sealed class DocumentLayout
             || box.Position is not ("static" or "")
             || style.BorderWidths() != default
             || style.PaddingEdges(1) != default
-            || Enumerable.Range(0, 4).Any(side => style.Margin(side, 1) != 0)
+            || HasMargin(style)
             || !style.Color(PaintStyles.BackgroundColor).IsTransparent
             || style.Layers(PaintStyles.BackgroundImage).Any(image => image is not CssKeyword)
             || style.Get(PaintStyles.BoxShadow) is CssValueList
@@ -854,11 +859,27 @@ internal sealed class DocumentLayout
             || style.BlendOf() != DisplayBlend.Normal
             || style.Keyword(PaintStyles.Isolation) == "isolate"
             || Containment.MayStack(style) && !Containment.MayTransform(style)
-            || box.Children.Any(child =>
+            || HoldsApart(box);
+    }
+
+    private static bool HasMargin(ComputedStyle style)
+    {
+        for (int side = 0; side < 4; side++)
+            if (style.Margin(side, 1) != 0)
+                return true;
+        return false;
+    }
+
+    private static bool HoldsApart(LayoutBox box)
+    {
+        foreach (LayoutBox child in box.Children)
+            if (
                 child.Kind == BoxKind.Atomic
                 || child.Kind == BoxKind.Inline
-                    && (child.Style.FontSize != style.FontSize || child.Style.Keyword(BoxStyles.VerticalAlign) != "baseline")
-            );
+                    && (child.Style.FontSize != box.Style.FontSize || child.Style.Keyword(BoxStyles.VerticalAlign) != "baseline")
+            )
+                return true;
+        return false;
     }
 
     // A sticky box's offset (CSS Position 3 §3.4, in Chrome's order: right, left, bottom, top): each inset keeps the
