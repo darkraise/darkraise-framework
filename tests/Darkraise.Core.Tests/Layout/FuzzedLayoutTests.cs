@@ -30,6 +30,10 @@ public sealed class FuzzedLayoutTests
         "<div style='min-height:min-content;aspect-ratio:3/2;width:200px;box-sizing:border-box;padding:10px;height:5px'>xxxxx</div>",
         "0 0 800 133.33, 0 0 200 133.33"
     )]
+    [InlineData(
+        "<table style='min-height:max-content;aspect-ratio:2;border-left:5px solid'><tbody><tr><td>x xxxxxxx</td></tr></tbody></table>",
+        "0 0 800 75, 0 0 155.02 75, 7 2 146.02 71, 7 2 146.02 71, 7 2 146.02 71"
+    )]
     public void A_sizing_keyword_as_a_limit_of_the_height_follows_the_ratio(string html, string expected) =>
         MatchesChrome(html, expected);
 

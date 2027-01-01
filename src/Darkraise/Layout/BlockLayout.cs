@@ -654,7 +654,7 @@ internal static class BlockLayout
         if (!box.IsAnonymous)
         {
             float natural =
-                box.Replaced == ReplacedKind.None && box.Style.Ratio() is { } ratio
+                box.Replaced == ReplacedKind.None && box.Part != TablePart.Table && box.Style.Ratio() is { } ratio
                     ? box.Style.Transfer(
                         box.Width - box.Border.Horizontal - box.Padding.Horizontal,
                         1 / ratio,
