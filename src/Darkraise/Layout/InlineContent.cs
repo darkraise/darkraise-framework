@@ -433,7 +433,10 @@ internal sealed class InlineContent
             if (SmallCaps.Has(style, out bool all))
                 SmallCaps.Measure(run, all, font.Handle, context.SmallFontOf(style), element, carets, context);
             else
+            {
                 context.Measurer.MeasureRun(font.Handle, run, carets, out _);
+                KernWithTextBefore(style, font, start);
+            }
             TextSpacing spacing = TextSpacing.Of(style);
             int character = 0;
             int next = 0;
@@ -453,6 +456,60 @@ internal sealed class InlineContent
                         ? 0
                         : carets[i + 1] - carets[i] + spacing.After(c, endsCharacter: i + 1 == next);
             }
+        }
+
+        // Chrome shapes the text of several boxes together where nothing stands between them, so the last character of one is
+        // kerned with the first of the next. Only a page's own font (a negative handle) is known to kern.
+        private void KernWithTextBefore(ComputedStyle style, FontInfo font, int start)
+        {
+            if (font.Handle.Value >= 0 || start == 0 || start != _items[^1].Start)
+                return;
+            if (_flags[start - 1] is not (CharFlags.None or CharFlags.CollapsibleSpace))
+                return;
+            for (int i = _items.Count - 2; i >= 0; i--)
+            {
+                InlineItem item = _items[i];
+                if (item.Kind == InlineItemKind.Text && item.End > item.Start)
+                {
+                    if (
+                        context.FontOf(item.Style).Handle != font.Handle
+                        || SmallCaps.Has(item.Style, out _)
+                        || TextSpacing.Of(item.Style) != TextSpacing.Of(style)
+                    )
+                        return;
+                    break;
+                }
+                if (item.Kind != InlineItemKind.Text && !IsOpenToShaping(item))
+                    return;
+            }
+            Span<char> pair = [_text[start - 1], _text[start]];
+            if (char.IsSurrogate(pair[0]) || char.IsSurrogate(pair[1]))
+                return;
+            Span<float> carets = stackalloc float[3];
+            context.Measurer.MeasureRun(font.Handle, pair, carets, out _);
+            if (Characters.SharesGlyph(pair, carets, 0, 1))
+                return;
+            float together = carets[2];
+            context.Measurer.MeasureRun(font.Handle, pair[..1], carets, out _);
+            float apart = carets[1];
+            context.Measurer.MeasureRun(font.Handle, pair[1..], carets, out _);
+            _advance[start - 1] += together - apart - carets[1];
+        }
+
+        // Whether the text on both sides of an inline box's start or end is shaped as one.
+        private static bool IsOpenToShaping(InlineItem item)
+        {
+            if (item.Kind is not (InlineItemKind.Open or InlineItemKind.Close))
+                return false;
+            ComputedStyle style = item.Style;
+            bool opens = item.Kind == InlineItemKind.Open;
+            (BoxEdges border, BoxEdges padding) = (style.BorderWidths(), style.PaddingEdges(null));
+            return (style.Margin(opens ? 3 : 1, null) ?? 0) == 0
+                && (opens ? border.Left : border.Right) == 0
+                && (opens ? padding.Left : padding.Right) == 0
+                && style.Keyword(BoxStyles.VerticalAlign) == "baseline"
+                && style.Keyword(BoxStyles.UnicodeBidi) == "normal"
+                && item.Box.Element?.GetAttributeValue("lang") is null or "";
         }
 
         internal InlineContent Finish()

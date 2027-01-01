@@ -52,7 +52,14 @@ internal sealed partial class ShapedPageFont : PageTextFont
             LineGap = face.LineGap * size ?? metrics.LineGap,
         };
 
-    internal bool HasGlyph(int codePoint) => _font.Shaping.HasGlyph(codePoint);
+    /// <summary>
+    /// Whether the font sets a character: by a glyph of its own, or as shaping does without one, which makes a space of any
+    /// width from U+0020 and a hyphen that does not break from U+2010.
+    /// </summary>
+    internal bool HasGlyph(int codePoint) =>
+        _font.Shaping.HasGlyph(codePoint)
+        || UnicodeFunctions.SpaceFallbackType(codePoint) != SpaceType.NotSpace && _font.Shaping.HasGlyph(' ')
+        || codePoint == 0x2011 && _font.Shaping.HasGlyph(0x2010);
 
     /// <summary>Gives the offsets of a text's units and its width; false when the font cannot set it.</summary>
     internal bool TryMeasure(ReadOnlySpan<char> text, Span<float> carets)
