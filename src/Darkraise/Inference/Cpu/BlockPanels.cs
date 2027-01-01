@@ -15,7 +15,7 @@ internal enum BlockLayout
     /// <summary><see cref="K6Block"/>, for Q6_K.</summary>
     K6,
 
-    /// <summary>Eight times <see cref="G8Group"/>, for Q4_0, Q8_0 and Q5_K.</summary>
+    /// <summary>Eight times <see cref="G8Group"/>, for Q4_0, Q5_0, Q5_1, Q8_0 and Q5_K.</summary>
     G8,
 }
 

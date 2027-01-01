@@ -10,6 +10,8 @@ public sealed class CpuNodeTests
     private static readonly TensorType[] BlockTypes =
     [
         TensorType.Q4_0,
+        TensorType.Q5_0,
+        TensorType.Q5_1,
         TensorType.Q8_0,
         TensorType.Q4_K,
         TensorType.Q5_K,

@@ -56,6 +56,9 @@ public sealed class CpuBackendTests
 
     [Theory]
     [InlineData("Q4_0", 0)]
+    [InlineData("Q5_0", 0)]
+    [InlineData("Q5_1", 0)]
+    [InlineData("Q5_1", 2)]
     [InlineData("Q8_0", 0)]
     [InlineData("Q4_K", 0)]
     [InlineData("Q4_K", 2)]
@@ -85,7 +88,17 @@ public sealed class CpuBackendTests
     public void LoadWeight_ColumnsThatAreNoWholeBlocks_AreRefused()
     {
         using CpuBackend backend = new(1);
-        foreach (TensorType type in new[] { TensorType.Q4_0, TensorType.Q8_0, TensorType.Q4_K, TensorType.Q6_K })
+        foreach (
+            TensorType type in new[]
+            {
+                TensorType.Q4_0,
+                TensorType.Q5_0,
+                TensorType.Q5_1,
+                TensorType.Q8_0,
+                TensorType.Q4_K,
+                TensorType.Q6_K,
+            }
+        )
         {
             WeightRequest request = new("w", type, 4, type.BlockColumns() + 1);
             ArgumentException e = Assert.Throws<ArgumentException>(() =>

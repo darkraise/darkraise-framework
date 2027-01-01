@@ -87,6 +87,13 @@ internal sealed class TestWeight : IWeightSource
                 case TensorType.Q4_0:
                     Write(block, 1f / 8);
                     break;
+                case TensorType.Q5_0:
+                    Write(block, 1f / 16);
+                    break;
+                case TensorType.Q5_1:
+                    Write(block, 1f / 31);
+                    Write(block[2..], 1);
+                    break;
                 case TensorType.Q8_0:
                     Write(block, 1f / 128);
                     break;

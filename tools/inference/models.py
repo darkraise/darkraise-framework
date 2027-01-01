@@ -108,6 +108,8 @@ SETS = {
             "",
             "Apache-2.0",
             {
+                "SmolLM2-135M-Instruct-Q4_K_M.gguf": (105454432, "2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d"),
+                "SmolLM2-135M-Instruct-Q5_K_M.gguf": (112103776, "731d0c9cf598dada9712242ceddcca88aa0502fc8f9b8f773917df9f9113463a"),
                 "SmolLM2-135M-Instruct-Q8_0.gguf": (144811360, "5a1395716f7913741cc51d98581b9b1228d80987a9f7d3664106742eb06bba83"),
             },
         ),

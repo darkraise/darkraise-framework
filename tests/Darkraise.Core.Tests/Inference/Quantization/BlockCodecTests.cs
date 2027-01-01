@@ -21,6 +21,20 @@ public sealed class BlockCodecTests
         0.0f
     )]
     [InlineData(
+        "Q5_0",
+        "745cbcb5a24ab89a6ec90b23b63adc010e46f236e78f9adafdd9d7bc244c142a",
+        0.0008586645126342773f,
+        0.0007359981536865234f,
+        -0.0004906654357910156f
+    )]
+    [InlineData(
+        "Q5_1",
+        "c9be298d37ae4dea638ccec60d39248e204bd026f2ae0d3059918962835f3cc9",
+        -0.012288570404052734f,
+        -0.012288570404052734f,
+        -0.01216590404510498f
+    )]
+    [InlineData(
         "Q8_0",
         "b364d3073bbe9f6a9dbad29181cb63ec795b96785179b9c04a2c21a2407b44c8",
         -0.0071759819984436035f,
@@ -66,7 +80,7 @@ public sealed class BlockCodecTests
     [Fact]
     public void Read_BytesThatAreNotJustTheBlocks_AreRefused()
     {
-        foreach (string typeName in new[] { "Q4_0", "Q8_0", "Q4_K", "Q5_K", "Q6_K" })
+        foreach (string typeName in new[] { "Q4_0", "Q5_0", "Q5_1", "Q8_0", "Q4_K", "Q5_K", "Q6_K" })
         {
             TensorType type = Enum.Parse<TensorType>(typeName);
             int bytes = type.BlockBytes(),
@@ -95,7 +109,7 @@ public sealed class BlockCodecTests
         int[] places = type switch
         {
             TensorType.Q6_K => [209],
-            TensorType.Q4_K or TensorType.Q5_K => [1, 3],
+            TensorType.Q5_1 or TensorType.Q4_K or TensorType.Q5_K => [1, 3],
             _ => [1],
         };
         for (int block = 0; block < blocks.Length; block += blockBytes)

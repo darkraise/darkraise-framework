@@ -477,7 +477,7 @@ Every value is a matrix of rows and columns. Heads are an attribute of operators
 
 - `Input` is F32 or I32 and is written by the host before each run. `State` lives between runs: F16 or F32, `[capacity rows, columns]`. `Constant` is an F32 table given with the graph (positions, rotary frequencies). `Result` is F32. `Weight` is any `TensorType`.
 - A weight or a state is in the graph by name, type and size alone, so a graph can be made and refused before anything is loaded; `Compile` binds the names.
-- `TensorType { F32, F16, BF16, I32, I8Row, Q4_0, Q8_0, Q4_K, Q5_K, Q6_K }`. `I8Row` is int8 with one F32 scale a row.
+- `TensorType { F32, F16, BF16, I32, I8Row, Q4_0, Q5_0, Q5_1, Q8_0, Q4_K, Q5_K, Q6_K }`. `I8Row` is int8 with one F32 scale a row.
 
 ### 6.2 Nodes
 
@@ -563,7 +563,7 @@ Arm gets `AdvSimd` widening products; its `Dp` is used only after a measurement 
 | `F` | `f32[16]` for each column | F32, F16, BF16, exact | INF-06 |
 | `K4` | blocks of 256 columns, 2368 bytes: `f16 D[16]`, `f16 DMin[16]`, `u8 Scales[8][16]`, `u8 Mins[8][16]`, 32 lines of two nibbles | Q4_K, exact | INF-16 |
 | `K6` | 3392 bytes: `f16 D[16]`, padding, `i8 Scales[16][16]`, for each 16 columns two lines of nibbles and one of the upper bits | Q6_K, exact | INF-16 |
-| `G8` | 5120 bytes: 8 groups of 32 columns with `f32 Scale[16]`, `f32 Offset[16]`, 8 lines of i8 | Q8_0, Q4_0, Q5_K, up to one rounding | INF-16 |
+| `G8` | 5120 bytes: 8 groups of 32 columns with `f32 Scale[16]`, `f32 Offset[16]`, 8 lines of i8 | Q8_0, Q4_0, Q5_0, Q5_1, Q5_K, up to one rounding | INF-16 |
 
 **The product with `R8`** is CTranslate2's ([S] 3), and its scalar form is the definition:
 
@@ -632,7 +632,7 @@ A value that is not finite ends the run with an error, because it would hide in 
 | `get_rows`, `add_normalize`, `add`, `slice`, `select_rows`, `store_rows`, `copy_rows` | specialization constants | INF-12 |
 | `quantize`, `product_dot`, `product_row_dot`; `select_largest` | `I8Row`; kept columns and count | INF-13 |
 | `attention_scores`, `attention_values` | with and without a table; query rows in groups so that scratch stays under 64 MiB | INF-12 |
-| the products and `get_rows` for Q8_0, Q4_0, Q4_K, Q5_K, Q6_K, BF16; `normalize`, `multiply`, `unary`, `rotate` | the same | INF-23 |
+| the products and `get_rows` for Q8_0, Q4_0, Q5_0, Q5_1, Q4_K, Q5_K, Q6_K, BF16; `normalize`, `multiply`, `unary`, `rotate` | the same | INF-23 |
 
 - Products with `I8Row` round the rows to 8 bits as 7.2 says (`quantize`) and multiply integers (`product_dot`, `product_row_dot`) where the card has an accelerated instruction for four 8-bit products. Gate B was missed without it. Sums are then the same whatever shares a batch. Other cards use float activations with the int8 weights.
 - A weight format is one include. Shaders read the file's own layout, so loading is a copy.

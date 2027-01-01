@@ -177,6 +177,8 @@ internal sealed class GgufContainer : MappedContainer
             0 => TensorType.F32,
             1 => TensorType.F16,
             2 => TensorType.Q4_0,
+            6 => TensorType.Q5_0,
+            7 => TensorType.Q5_1,
             8 => TensorType.Q8_0,
             12 => TensorType.Q4_K,
             13 => TensorType.Q5_K,
@@ -195,8 +197,6 @@ internal sealed class GgufContainer : MappedContainer
         number switch
         {
             3 => "Q4_1",
-            6 => "Q5_0",
-            7 => "Q5_1",
             9 => "Q8_1",
             10 => "Q2_K",
             11 => "Q3_K",

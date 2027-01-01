@@ -11,6 +11,8 @@ internal enum TensorType
     /// <summary>Signed bytes with one F32 scale a row: the real number is the byte divided by the scale.</summary>
     I8Row,
     Q4_0,
+    Q5_0,
+    Q5_1,
     Q8_0,
     Q4_K,
     Q5_K,
@@ -23,7 +25,7 @@ internal static class TensorTypes
     internal static int BlockColumns(this TensorType type) =>
         type switch
         {
-            TensorType.Q4_0 or TensorType.Q8_0 => 32,
+            TensorType.Q4_0 or TensorType.Q5_0 or TensorType.Q5_1 or TensorType.Q8_0 => 32,
             TensorType.Q4_K or TensorType.Q5_K or TensorType.Q6_K => 256,
             _ => 1,
         };
@@ -36,6 +38,8 @@ internal static class TensorTypes
             TensorType.F16 or TensorType.BF16 => 2,
             TensorType.I8Row => 1,
             TensorType.Q4_0 => 18,
+            TensorType.Q5_0 => 22,
+            TensorType.Q5_1 => 24,
             TensorType.Q8_0 => 34,
             TensorType.Q4_K => 144,
             TensorType.Q5_K => 176,

@@ -63,6 +63,14 @@ internal static class BlockCodec
             case TensorType.Q4_0:
                 ReadHalfBytes(block.Slice(HalfBytes, 16), numbers, 8);
                 break;
+            case TensorType.Q5_0:
+                ReadHalfBytes(block.Slice(HalfBytes + 4, 16), numbers, 16);
+                AddFifthBits(block.Slice(HalfBytes, 4), numbers);
+                break;
+            case TensorType.Q5_1:
+                ReadHalfBytes(block.Slice(2 * HalfBytes + 4, 16), numbers, 0);
+                AddFifthBits(block.Slice(2 * HalfBytes, 4), numbers);
+                break;
             case TensorType.Q8_0:
                 MemoryMarshal.Cast<byte, sbyte>(block[HalfBytes..]).CopyTo(numbers);
                 break;
@@ -108,8 +116,12 @@ internal static class BlockCodec
         offsets.Fill(-0f);
         switch (type)
         {
-            case TensorType.Q4_0 or TensorType.Q8_0:
+            case TensorType.Q4_0 or TensorType.Q5_0 or TensorType.Q8_0:
                 scales[0] = ReadHalf(block);
+                break;
+            case TensorType.Q5_1:
+                scales[0] = ReadHalf(block);
+                offsets[0] = ReadHalf(block[HalfBytes..]);
                 break;
             case TensorType.Q4_K or TensorType.Q5_K:
                 Span<byte> factors = stackalloc byte[KGroups],
@@ -165,5 +177,12 @@ internal static class BlockCodec
             numbers[i] = (sbyte)((bytes[i] & 15) - middle);
             second[i] = (sbyte)((bytes[i] >> 4) - middle);
         }
+    }
+
+    // One bit for each of 32 numbers, the first one in the lowest bit.
+    private static void AddFifthBits(ReadOnlySpan<byte> bits, Span<sbyte> numbers)
+    {
+        for (int i = 0; i < numbers.Length; i++)
+            numbers[i] += (sbyte)((bits[i / 8] >> i % 8 & 1) << 4);
     }
 }
