@@ -20,22 +20,10 @@ public static class PictureZoom
     private const int PairSide = 900;
     private const long MostPixels = 100_000_000;
     private const int FontScale = 2;
-    private const int GlyphWidth = 3;
-    private const int GlyphHeight = 5;
-    private const int Advance = (GlyphWidth + 1) * FontScale;
     private const int Tick = 6;
     private const int BesideRows = 64;
     private const int BesideColumns = 30;
     private static readonly (byte R, byte G, byte B) Ground = (255, 255, 255);
-    private static readonly (byte R, byte G, byte B) Ink = (0, 0, 0);
-
-    // Three pixels a line from the top, the leftmost the highest bit: the digits 0 to 9, then the minus sign.
-    private static readonly byte[] Glyphs =
-    [
-        .. (ReadOnlySpan<byte>)[7, 5, 5, 5, 7, 2, 6, 2, 2, 7, 7, 1, 7, 4, 7, 7, 1, 7, 1, 7, 5, 5, 7, 1, 1],
-        .. (ReadOnlySpan<byte>)[7, 4, 7, 1, 7, 7, 4, 7, 5, 7, 7, 1, 2, 2, 2, 7, 5, 7, 5, 7, 7, 5, 7, 1, 7],
-        .. (ReadOnlySpan<byte>)[0, 0, 7, 0, 0],
-    ];
 
     /// <summary>Draws a piece of a view's picture, each pixel as a square of whole pixels.</summary>
     /// <param name="view">The view.</param>
@@ -114,7 +102,7 @@ public static class PictureZoom
         PixelBuffer drawing = PixelBuffer.Allocate(width, height, PixelFormat.Rgba8);
         try
         {
-            Fill(drawing, 0, 0, width, height, Ground);
+            PictureDigits.Fill(drawing, 0, 0, width, height, Ground);
             DrawPicture(drawing, 0, view, view.Pixels, isTinted: true, area, scale, cancellationToken);
             DrawScales(drawing, 0, view, area, scale);
             if (beside is not null)
@@ -159,7 +147,7 @@ public static class PictureZoom
                 if (isTinted && !view.Figure[column, row])
                     (r, g, b) = ((r + 255) / 2, g / 2, (b + 200) / 2);
                 for (int i = 0; i < scale; i++)
-                    Set(first[(((x * scale) + i) * 4)..], ((byte)r, (byte)g, (byte)b));
+                    PictureDigits.Set(first[(((x * scale) + i) * 4)..], ((byte)r, (byte)g, (byte)b));
             }
 
             for (int i = 1; i < scale; i++)
@@ -176,9 +164,9 @@ public static class PictureZoom
         for (int row = NextOf(area.Y, step); row <= area.Bottom; row += step)
         {
             int y = Math.Min(BesideColumns + ((row - area.Y) * scale), bottom - 1);
-            Fill(drawing, left - Tick, y, Tick, 1, Ink);
-            Fill(drawing, right, y, Tick, 1, Ink);
-            int top = y - (GlyphHeight * FontScale / 2);
+            PictureDigits.Fill(drawing, left - Tick, y, Tick, 1, PictureDigits.Ink);
+            PictureDigits.Fill(drawing, right, y, Tick, 1, PictureDigits.Ink);
+            int top = y - (PictureDigits.Height * FontScale / 2);
             Write(drawing, row, left - Tick - 3 - LengthOf(row), top);
             Write(drawing, row, right + Tick + 3, top);
         }
@@ -186,8 +174,8 @@ public static class PictureZoom
         for (int column = NextOf(area.X, step); column <= area.Right; column += step)
         {
             int x = Math.Min(left + ((column - area.X) * scale), right - 1);
-            Fill(drawing, x, BesideColumns - Tick, 1, Tick, Ink);
-            Write(drawing, column, x - (LengthOf(column) / 2), BesideColumns - Tick - 3 - (GlyphHeight * FontScale));
+            PictureDigits.Fill(drawing, x, BesideColumns - Tick, 1, Tick, PictureDigits.Ink);
+            Write(drawing, column, x - (LengthOf(column) / 2), BesideColumns - Tick - 3 - (PictureDigits.Height * FontScale));
         }
 
         // From the back and from the right the figure's own measures run against the picture's columns.
@@ -197,7 +185,7 @@ public static class PictureZoom
         {
             double column = view.Centre + (dots * sign);
             int x = Math.Min(left + (int)Math.Round((column - area.X) * scale), right - 1);
-            Fill(drawing, x, bottom, 1, Tick, Ink);
+            PictureDigits.Fill(drawing, x, bottom, 1, Tick, PictureDigits.Ink);
             Write(drawing, dots, x - (LengthOf(dots) / 2), bottom + Tick + 3);
         }
     }
@@ -213,36 +201,8 @@ public static class PictureZoom
 
     private static int NextOf(int from, int step) => (int)Math.Ceiling((double)from / step) * step;
 
-    private static int LengthOf(int number) => (number.ToString(CultureInfo.InvariantCulture).Length * Advance) - FontScale;
+    private static int LengthOf(int number) => PictureDigits.LengthOf(number, FontScale);
 
-    private static void Write(PixelBuffer drawing, int number, int left, int top)
-    {
-        foreach (char sign in number.ToString(CultureInfo.InvariantCulture))
-        {
-            int glyph = (sign == '-' ? 10 : sign - '0') * GlyphHeight;
-            for (int y = 0; y < GlyphHeight; y++)
-            for (int x = 0; x < GlyphWidth; x++)
-                if ((Glyphs[glyph + y] >> (GlyphWidth - 1 - x) & 1) != 0)
-                    Fill(drawing, left + (x * FontScale), top + (y * FontScale), FontScale, FontScale, Ink);
-            left += Advance;
-        }
-    }
-
-    private static void Fill(PixelBuffer drawing, int left, int top, int width, int height, (byte R, byte G, byte B) colour)
-    {
-        for (int y = Math.Max(0, top); y < Math.Min(drawing.Height, top + height); y++)
-        {
-            Span<byte> row = drawing.GetRow(0, y);
-            for (int x = Math.Max(0, left); x < Math.Min(drawing.Width, left + width); x++)
-                Set(row[(x * 4)..], colour);
-        }
-    }
-
-    private static void Set(Span<byte> pixel, (byte R, byte G, byte B) colour)
-    {
-        pixel[0] = colour.R;
-        pixel[1] = colour.G;
-        pixel[2] = colour.B;
-        pixel[3] = 255;
-    }
+    private static void Write(PixelBuffer drawing, int number, int left, int top) =>
+        PictureDigits.Write(drawing, number, left, top, FontScale);
 }

@@ -12,6 +12,9 @@ internal readonly record struct Double3(double X, double Y, double Z)
 
     public static Double3 operator *(Double3 a, double by) => new(a.X * by, a.Y * by, a.Z * by);
 
+    /// <summary>Each number times that of the other.</summary>
+    public static Double3 Times(Double3 a, Double3 b) => new(a.X * b.X, a.Y * b.Y, a.Z * b.Z);
+
     public static double Dot(Double3 a, Double3 b) => (a.X * b.X) + (a.Y * b.Y) + (a.Z * b.Z);
 
     public static Double3 Cross(Double3 a, Double3 b) =>

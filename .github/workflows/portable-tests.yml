@@ -44,7 +44,7 @@ env:
 
 jobs:
   # The push run is these parallel jobs, on Linux but for the two whose names end in windows, each bounded at 15 minutes except
-  # framework-coverage (20), webview, sqlite-reference and data-sample (12), the two agree jobs (5), remote (20) and serving-memory (140); remote,
+  # test and framework-coverage (20), webview, sqlite-reference and data-sample (12), the two agree jobs (5), remote (20) and serving-memory (140); remote,
   # remote-sample, remote-windows and remote-sample-windows run only on the Remote programme's refs, test-remote only in their push run, and the
   # corpus job only from a corpus dispatch, serving-memory never in a push run. Tool tests run with .NET installed: several of them skip without it.
   tools:
@@ -150,7 +150,7 @@ jobs:
             namespaces: Darkraise.Imaging.Tests.Fuzzing Darkraise.Imaging.Tests.Conformance Darkraise.Tests.Aot Darkraise.Imaging.Tests.Codecs Darkraise.Imaging.Tests.Develop Darkraise.Imaging.Tests.Formats Darkraise.Imaging.Tests.Metadata Darkraise.Imaging.Tests.Documents Darkraise.Imaging.Tests.Paint Darkraise.Imaging.Tests.Transforms Darkraise.Tests.Data Darkraise.Tests.Games Darkraise.Tests.Testing Darkraise.Tests.Acceptance Darkraise.Tests.Fonts Darkraise.Tests.Shaping Darkraise.Tests.Unicode Darkraise.Tests.Portability Darkraise.Tests.Web Darkraise.Tests.Benchmarks Darkraise.Tests.Graphics Darkraise.Tests.Pdf Darkraise.Tests.Dlender Darkraise.Tests.Ocr Darkraise.Tests.Audio Darkraise.Tests.Video Darkraise.Tests.Imaging
             core-minimum: 2000
             acceptance-minimum: 3770
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -562,7 +562,7 @@ jobs:
         if: ${{ !cancelled() && steps.aot.outcome == 'success' }}
         timeout-minutes: 10
         run: >-
-          "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 444
+          "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 453
           --results "$GITHUB_WORKSPACE/test-results/aot/aot.trx"
 
       # Not gated on the default publish, so one red leg does not hide the other.
@@ -583,7 +583,7 @@ jobs:
         if: ${{ !cancelled() && steps.aot-v3.outcome == 'success' }}
         timeout-minutes: 10
         run: >-
-          "$RUNNER_TEMP/aot-v3/darkraise-aot" --expect v128,v256 --minimum-expected-checks 444
+          "$RUNNER_TEMP/aot-v3/darkraise-aot" --expect v128,v256 --minimum-expected-checks 453
           --results "$GITHUB_WORKSPACE/test-results/aot-v3/aot.trx"
 
       - name: Test the assertion code fix

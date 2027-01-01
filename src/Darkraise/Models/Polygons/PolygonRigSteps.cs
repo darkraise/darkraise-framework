@@ -28,12 +28,13 @@ public sealed record SkeletonStep(PolygonView View, IReadOnlyList<KeyValuePair<s
 
     /// <inheritdoc/>
     /// <exception cref="MalformedFileException">
-    /// A mark is unknown, missing or beside the figure, or the view cannot be marked; the message names it.
+    /// A mark is unknown, missing or beside the figure, the view cannot be marked, or the mesh has clips; the message names it.
     /// </exception>
     public override PolygonMesh Run(PolygonMesh mesh, PolygonLimits? limits = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         mesh.Check();
+        PolygonClip.NeedNone(mesh);
         if (Marks.Count == 0)
             return mesh;
         try
@@ -60,7 +61,7 @@ public sealed record WeightsStep(int Bones = 4) : PolygonStep
     public override string Name => "weights";
 
     /// <inheritdoc/>
-    /// <exception cref="MalformedFileException">The mesh has no bones.</exception>
+    /// <exception cref="MalformedFileException">The mesh has no bones, or has clips.</exception>
     public override PolygonMesh Run(
         PolygonMesh mesh,
         PolygonLimits? limits = null,
@@ -73,6 +74,7 @@ public sealed record WeightsStep(int Bones = 4) : PolygonStep
         ArgumentOutOfRangeException.ThrowIfLessThan(Bones, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(Bones, 4);
         mesh.Check();
+        PolygonClip.NeedNone(mesh);
         if (mesh.Skin is not PolygonSkin skin)
             throw new MalformedFileException(PolygonSkin.None);
         if (mesh.Points.Length == 0)

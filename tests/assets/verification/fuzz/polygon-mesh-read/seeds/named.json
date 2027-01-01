@@ -1,0 +1,6 @@
+{ "version": 1, "name": "=what",
+"named": { "wide": 0.2, "high": "=wide*2-0.1", "seed": 7, "lean": "=any(-0.02, 0.02)", "what": "wedge", "many": "=2*(3+1)", "level": 1 },
+"points": ["=-wide/2", 0, 0, "=wide/2", 0, 0, "=wide/2", "=wide", 0, "=-wide/2", "=wide", 0, "=lean", 0, "=high", "=lean", "=wide", "=+high"],
+"sizes": [4, 4, 4, 3, 3], "corners": [3,2,1,0, 1,2,5,4, 3,0,4,5, 0,1,4, 2,3,5],
+"materials": [{ "name": "=what", "colour": [0.6, "=wide", 0.1] }],
+"steps": [{ "do": "soften", "levels": "=level" }, { "do": "evenNormals" }, { "do": "reduce", "triangles": "=many" }] }

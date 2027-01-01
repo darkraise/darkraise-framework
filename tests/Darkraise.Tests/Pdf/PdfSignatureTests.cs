@@ -297,6 +297,23 @@ public sealed class PdfSignatureTests
         Assert.Equal(kind == "sha1" ? "SHA1" : "SHA256", report.Digest!.Value.Name);
     }
 
+    [Theory]
+    [InlineData("0102030405060708", "0102030405060708")]
+    [InlineData("FF02030405060708", "00FF02030405060708")]
+    [InlineData("0002030405060708", "02030405060708")]
+    [InlineData("0080030405060708", "0080030405060708")]
+    [InlineData("0000000000000005", "05")]
+    [InlineData("0000000000000000", "00")]
+    public void An_authority_is_asked_with_any_random_number(string nonce, string expected)
+    {
+        byte[] request = TimestampMessage.WriteRequest(HashAlgorithmName.SHA256, new byte[32], Convert.FromHexString(nonce));
+
+        AsnReader reader = new AsnReader(request, AsnEncodingRules.DER).ReadSequence();
+        reader.ReadInteger();
+        reader.ReadSequence();
+        Assert.Equal(expected, Convert.ToHexString(reader.ReadIntegerBytes().Span));
+    }
+
     [Fact]
     public void An_authority_says_when_it_was_signed()
     {

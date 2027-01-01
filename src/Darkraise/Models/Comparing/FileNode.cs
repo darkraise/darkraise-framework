@@ -13,21 +13,46 @@ namespace Darkraise.Models.Comparing;
 internal readonly struct FileNode
 {
     private readonly JsonElement _element;
+    private readonly string _place;
 
-    private FileNode(JsonElement element, string place)
+    // Which entry of the list at that place it is, or -1 for the value there. A list may have millions, so the text is made
+    // only when it is asked for.
+    private readonly int _index;
+
+    private FileNode(JsonElement element, string place, int index = -1)
     {
         _element = element;
-        Place = place;
+        _place = place;
+        _index = index;
     }
 
     /// <summary>Where the value lies; empty for the file's root.</summary>
-    public string Place { get; }
+    public string Place => _index < 0 ? _place : $"{_place}[{_index}]";
 
     public bool IsObject => _element.ValueKind == JsonValueKind.Object;
 
     public bool IsArray => _element.ValueKind == JsonValueKind.Array;
 
     public bool IsText => _element.ValueKind == JsonValueKind.String;
+
+    public bool IsNumber => _element.ValueKind == JsonValueKind.Number;
+
+    /// <summary>Whether it is a list of numbers alone.</summary>
+    public bool IsRowOfNumbers
+    {
+        get
+        {
+            if (!IsArray)
+                return false;
+            foreach (JsonElement item in _element.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Number)
+                    return false;
+            }
+
+            return true;
+        }
+    }
 
     public bool IsNull => _element.ValueKind == JsonValueKind.Null;
 
@@ -103,9 +128,18 @@ internal readonly struct FileNode
             throw Refuse($"the list has {count} entries, allowed are {least} to {most}");
         var items = new FileNode[count];
         int i = 0;
-        foreach (JsonElement item in _element.EnumerateArray())
-            items[i] = new FileNode(item, $"{Place}[{i++}]");
+        foreach (FileNode item in Each())
+            items[i++] = item;
         return items;
+    }
+
+    /// <summary>The entries of a list of any length, one after the other, so that none is held.</summary>
+    public IEnumerable<FileNode> Each()
+    {
+        string place = Place;
+        int i = 0;
+        foreach (JsonElement item in _element.EnumerateArray())
+            yield return new FileNode(item, place, i++);
     }
 
     public double Number(double least, double most)
@@ -119,7 +153,7 @@ internal readonly struct FileNode
     }
 
     /// <summary>The place of an item of this list, for a refusal that names it.</summary>
-    public FileNode At(int index) => new(_element, $"{Place}[{index}]");
+    public FileNode At(int index) => new(_element, Place, index);
 
     /// <summary>
     /// A row of numbers in single precision: a list, or base64 of little-endian 32-bit values. More than
@@ -217,6 +251,24 @@ internal readonly struct FileNode
     /// <summary>How many numbers were typed in this value, keys that are numbers included.</summary>
     public int CountNumbers() => Count(_element);
 
+    /// <summary>
+    /// Whether it is a text that begins with the letter or with an escape, which may be that letter: told without reading the
+    /// text, which may be a whole mesh in base64.
+    /// </summary>
+    public bool MayBeginWith(char letter) =>
+        IsText && JsonMarshal.GetRawUtf8Value(_element) is [_, var first, ..] && (first == letter || first == '\\');
+
+    /// <summary>Writes it as it was read.</summary>
+    public void WriteTo(Utf8JsonWriter writer) =>
+        Unicode(
+            _element,
+            element =>
+            {
+                element.WriteTo(writer);
+                return true;
+            }
+        );
+
     public string String()
     {
         if (!IsText)
@@ -236,7 +288,7 @@ internal readonly struct FileNode
     public MalformedFileException UnknownKey(ReadOnlySpan<string> known) =>
         Refuse($"this key is not known; the nearest is '{Nearest(Key, known)}'");
 
-    /// <summary>The candidate that takes the fewest changed letters.</summary>
+    /// <summary>The candidate that takes the fewest changed letters, cut when it is long: it stands in a refusal.</summary>
     public static string Nearest(string word, ReadOnlySpan<string> candidates)
     {
         string nearest = "";
@@ -248,7 +300,7 @@ internal readonly struct FileNode
                 (best, nearest) = (distance, candidate);
         }
 
-        return nearest;
+        return Cut(nearest);
     }
 
     private static int Count(JsonElement element)
@@ -259,12 +311,12 @@ internal readonly struct FileNode
                 count += Count(item);
         if (element.ValueKind == JsonValueKind.Object)
             foreach (JsonProperty member in element.EnumerateObject())
-                count += Count(member.Value) + (IsNumber(member) ? 1 : 0);
+                count += Count(member.Value) + (IsNumberKey(member) ? 1 : 0);
         return count;
     }
 
     /// <summary>Whether a key is a number. One that is no Unicode is none; whoever reads its member refuses it at its place.</summary>
-    private static bool IsNumber(JsonProperty member)
+    private static bool IsNumberKey(JsonProperty member)
     {
         try
         {
@@ -288,7 +340,7 @@ internal readonly struct FileNode
 
     private static string Text(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);
 
-    private static string Cut(string text) => text.Length <= 40 ? text : text[..40] + "…";
+    public static string Cut(string text) => text.Length <= 40 ? text : text[..40] + "…";
 
     private string Under(string key) => Place.Length == 0 ? Cut(key) : $"{Place}.{Cut(key)}";
 
