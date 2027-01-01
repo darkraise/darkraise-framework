@@ -1,0 +1,33 @@
+{
+  "page": "units/bidi/sticky.html",
+  "variant": "scrolled",
+  "chrome": "150.0.7871.124",
+  "viewport": [1280,800],
+  "colorScheme": "light",
+  "scripts": false,
+  "scroll": [0,0],
+  "elements": [
+    {"path":"/html[1]","box":[0,0,1280,290]},
+    {"path":"/html[1]/body[1]","box":[8,8,1264,274]},
+    {"path":"/html[1]/body[1]/div[1]","box":[8,8,200,50]},
+    {"path":"/html[1]/body[1]/div[1]/div[1]","box":[-92,8,600,24]},
+    {"path":"/html[1]/body[1]/div[1]/div[1]/div[1]","box":[58,8,100,10]},
+    {"path":"/html[1]/body[1]/div[2]","box":[8,64,200,50]},
+    {"path":"/html[1]/body[1]/div[2]/div[1]","box":[-92,64,600,24]},
+    {"path":"/html[1]/body[1]/div[2]/div[1]/div[1]","box":[-12,64,100,10]},
+    {"path":"/html[1]/body[1]/div[2]/div[1]/div[2]","box":[-12,74,100,10]},
+    {"path":"/html[1]/body[1]/div[3]","box":[8,120,200,50]},
+    {"path":"/html[1]/body[1]/div[3]/div[1]","box":[-92,120,600,24]},
+    {"path":"/html[1]/body[1]/div[3]/div[1]/div[1]","box":[408,120,100,10]},
+    {"path":"/html[1]/body[1]/div[3]/div[1]/div[2]","box":[88,130,100,10]},
+    {"path":"/html[1]/body[1]/div[4]","box":[8,176,200,50]},
+    {"path":"/html[1]/body[1]/div[4]/div[1]","box":[-92,176,600,24]},
+    {"path":"/html[1]/body[1]/div[4]/div[1]/div[1]","box":[-12,176,100,10]},
+    {"path":"/html[1]/body[1]/div[4]/div[1]/div[2]","box":[108,176,100,10]},
+    {"path":"/html[1]/body[1]/div[5]","box":[8,232,200,50]},
+    {"path":"/html[1]/body[1]/div[5]/div[1]","box":[-392,232,600,24]},
+    {"path":"/html[1]/body[1]/div[5]/div[1]/div[1]","box":[-12,232,100,10]},
+    {"path":"/html[1]/body[1]/div[5]/div[1]/div[2]","box":[28,242,100,10]}
+  ],
+  "probes": []
+}

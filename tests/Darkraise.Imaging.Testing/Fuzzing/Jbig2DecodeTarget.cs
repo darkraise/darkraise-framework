@@ -68,6 +68,7 @@ public static class Jbig2DecodeTarget
         "src/Darkraise/IO/Compression/CcittFaxDecoder.cs",
         "src/Darkraise/IO/Compression/CcittFaxTables.cs",
         "src/Darkraise/Imaging/FileFormatException.cs",
+        "src/Darkraise/IO/LimitExceededException.cs",
         "src/Darkraise/Imaging/ImagingException.cs",
     ];
 
@@ -91,7 +92,7 @@ public static class Jbig2DecodeTarget
             "jbig2-decode.dict",
             false,
             Run,
-            static error => error is MalformedFileException or UnsupportedFormatException or ImageLimitExceededException
+            static error => error is MalformedFileException or UnsupportedFormatException or LimitExceededException
         );
 
     /// <summary>Called before each step with its name: identify, pages and region, or embedded.</summary>

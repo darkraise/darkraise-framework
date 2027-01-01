@@ -1,5 +1,5 @@
 using System.Text;
-using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Documents.Kindle.Kf8;
 
@@ -31,7 +31,7 @@ internal sealed class PageBuilder(ReadOnlyMemory<byte> skeleton) : IDisposable
 
         _moved += done - at;
         if (_moved > MaxMoved)
-            throw new ImageLimitExceededException("The parts of the book's text are put into each other too often.");
+            throw new LimitExceededException("The parts of the book's text are put into each other too often.");
         byte[] behind = _done.GetBuffer().AsSpan(at, done - at).ToArray();
         _done.Position = at;
         _done.Write(fragment);

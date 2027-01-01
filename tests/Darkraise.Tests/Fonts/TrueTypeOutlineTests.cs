@@ -105,7 +105,7 @@ public sealed class TrueTypeOutlineTests
             .Set("glyf", [.. Triangle, .. Triangle])
             .Set("loca", [.. Long(0), .. Long(Triangle.Length), .. Long(Triangle.Length), .. Long(2 * Triangle.Length)])
             .Build();
-        FontFace face = FontFile.Load(font, cancellationToken: Token).Faces[0];
+        FontFace face = FontFile.Read(font, cancellationToken: Token).Faces[0];
 
         Assert.Equal("M 10 0 L 110 0 L 60 100 Z", Outline(face, 0).Text);
         Assert.Equal("", Outline(face, 1).Text);
@@ -120,7 +120,7 @@ public sealed class TrueTypeOutlineTests
             .Glyphs(Triangle, Composite(10, Part(Offsets, 0, 0, 0)))
             .Set("hmtx", Words(500, 30, 600, 0))
             .Build();
-        FontFace face = FontFile.Load(font, cancellationToken: Token).Faces[0];
+        FontFace face = FontFile.Read(font, cancellationToken: Token).Faces[0];
 
         Assert.Equal("M 30 0 L 130 0 L 80 100 Z", Outline(face, 0).Text);
         Assert.Equal("M 0 0 L 100 0 L 50 100 Z", Outline(face, 1).Text);
@@ -134,7 +134,7 @@ public sealed class TrueTypeOutlineTests
             .Set("hhea", Header(800, -200, 90, 1))
             .Set("hmtx", Words(500, 0))
             .Build();
-        FontFace face = FontFile.Load(font, cancellationToken: Token).Faces[0];
+        FontFace face = FontFile.Read(font, cancellationToken: Token).Faces[0];
 
         Assert.Equal("hmtx", Assert.Single(face.Warnings).Table);
         Assert.Equal("M 10 0 L 110 0 L 60 100 Z", Outline(face, 1).Text);
@@ -152,7 +152,7 @@ public sealed class TrueTypeOutlineTests
             )
             .Set("hmtx", Words(500, 15, 600, 10, 700, 10))
             .Build();
-        FontFace face = FontFile.Load(font, cancellationToken: Token).Faces[0];
+        FontFace face = FontFile.Read(font, cancellationToken: Token).Faces[0];
 
         Assert.Equal("M 15 0 L 115 0 L 65 100 Z", Outline(face, 1).Text);
         Assert.Equal(500, face.Sfnt.TrueType!.Build(1, default, Token).Phantoms.Width);
@@ -250,7 +250,7 @@ public sealed class TrueTypeOutlineTests
         SfntBuilder builder = new SfntBuilder().Glyphs(Triangle, []);
         builder = data is null ? builder.Remove(table) : builder.Set(table, data);
 
-        Assert.True(Record.Exception(() => FontFile.Load(builder.Build())) is MalformedFileException, damage);
+        Assert.True(Record.Exception(() => FontFile.Read(builder.Build())) is MalformedFileException, damage);
     }
 
     // Glyph k is a composite of glyph k - 1, so glyph k nests k levels.
@@ -260,7 +260,7 @@ public sealed class TrueTypeOutlineTests
         byte[][] chain = [Triangle, .. Enumerable.Range(0, 17).Select(k => Composite(10, Part(Offsets, k, 0, 0)))];
 
         Assert.Equal("M 10 0 L 110 0 L 60 100 Z", Outline(Load(chain), 16).Text);
-        Assert.Throws<ImageLimitExceededException>(() => Outline(Load(chain), 17));
+        Assert.Throws<LimitExceededException>(() => Outline(Load(chain), 17));
         Assert.NotNull(Outline(Load(new FontLimits { MaxCompositeDepth = 17 }, chain), 17).Box);
         Assert.Throws<ArgumentOutOfRangeException>(() => new FontLimits { MaxCompositeDepth = 257 });
     }
@@ -272,15 +272,15 @@ public sealed class TrueTypeOutlineTests
         FontFace face = Load(Triangle, many, Composite(0, Part(Offsets, 1, 0, 0), Part(Offsets, 1, 0, 0)), Repeated(65_536));
         Assert.Equal(60_000, Read(face, 1).Points.Length);
         Assert.NotNull(Outline(face, 1).Box);
-        Assert.Throws<ImageLimitExceededException>(() => Outline(face, 2));
+        Assert.Throws<LimitExceededException>(() => Outline(face, 2));
 
         long largest = 0;
         AllocationHook.Requested = bytes => largest = Math.Max(largest, bytes);
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => Outline(face, 3));
+            Assert.Throws<LimitExceededException>(() => Outline(face, 3));
             FontFace tight = Load(new FontLimits { MaxPointsPerGlyph = 2 }, Triangle);
-            Assert.Throws<ImageLimitExceededException>(() => Outline(tight, 0));
+            Assert.Throws<LimitExceededException>(() => Outline(tight, 0));
             // A glyph that declares the points and does not hold them allocates no more than its contours.
             Assert.Throws<MalformedFileException>(() => Outline(Load(Words(1, 0, 0, 0, 0, 65_000, 0, 0)), 0));
         }
@@ -299,9 +299,7 @@ public sealed class TrueTypeOutlineTests
         byte[] endless = [.. Words(-1, 0, 0, 0, 0), .. Enumerable.Range(0, 100).SelectMany(_ => Part(Offsets | 0x20, 0, 0, 0))];
 
         Assert.Throws<MalformedFileException>(() => Outline(Load(Triangle, endless), 1));
-        Assert.Throws<ImageLimitExceededException>(() =>
-            Outline(Load(new FontLimits { MaxGlyphWork = 10 }, Triangle, endless), 1)
-        );
+        Assert.Throws<LimitExceededException>(() => Outline(Load(new FontLimits { MaxGlyphWork = 10 }, Triangle, endless), 1));
     }
 
     // Each of 16 levels names the one below 4 times, and the last names a glyph of 32,767 empty contours: 4^16 visits in
@@ -320,7 +318,7 @@ public sealed class TrueTypeOutlineTests
         AllocationHook.Requested = bytes => requested += bytes;
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => Outline(face, 16));
+            Assert.Throws<LimitExceededException>(() => Outline(face, 16));
         }
         finally
         {
@@ -339,7 +337,7 @@ public sealed class TrueTypeOutlineTests
         byte[][] glyphs = [Triangle, Composite(10, Part(Offsets, 0, 0, 0), Part(Offsets, 0, 9, 0))];
 
         Assert.NotNull(Outline(Load(new FontLimits { MaxGlyphWork = cost }, glyphs), 1).Box);
-        Assert.Throws<ImageLimitExceededException>(() => Outline(Load(new FontLimits { MaxGlyphWork = cost - 1 }, glyphs), 1));
+        Assert.Throws<LimitExceededException>(() => Outline(Load(new FontLimits { MaxGlyphWork = cost - 1 }, glyphs), 1));
     }
 
     [Fact]
@@ -379,7 +377,7 @@ public sealed class TrueTypeOutlineTests
             .Glyphs(tall, [], [0, 1, 0, 0])
             .Set("vhea", Header(500, -500, 0, 3))
             .Set("vmtx", Words(1000, 50, 1000, 40, 1000, 30));
-        FontInstance instance = FontFile.Load(builder.Build(), cancellationToken: Token).Faces[0].DefaultInstance;
+        FontInstance instance = FontFile.Read(builder.Build(), cancellationToken: Token).Faces[0].DefaultInstance;
 
         Assert.Equal(780, instance.GetVerticalOrigin(0));
         Assert.Equal(40, instance.GetVerticalOrigin(1));
@@ -395,7 +393,7 @@ public sealed class TrueTypeOutlineTests
     {
         FontCorpusCase row = FontCorpus.Case("synth-composite");
         FontCorpus.Require(row);
-        FontFace sound = FontFile.Load(FontCorpus.Read(row.File), cancellationToken: Token).Faces[0];
+        FontFace sound = FontFile.Read(FontCorpus.Read(row.File), cancellationToken: Token).Faces[0];
         string[] tags = ["head", "maxp", "hhea", "hmtx", "loca", "glyf"];
         var builder = new SfntBuilder();
         foreach (string tag in tags)
@@ -413,7 +411,7 @@ public sealed class TrueTypeOutlineTests
             byte[] damaged = glyf.ToArray();
             for (int i = random.Next(6); i >= 0; i--)
                 damaged[random.Next(damaged.Length)] = (byte)(random.Next(3) == 0 ? 0xFF : random.Next(256));
-            FontFace face = FontFile.Load(builder.Set("glyf", damaged).Build(), cancellationToken: Token).Faces[0];
+            FontFace face = FontFile.Read(builder.Set("glyf", damaged).Build(), cancellationToken: Token).Faces[0];
             for (int glyph = 0; glyph < face.GlyphCount; glyph++)
             {
                 var sink = new OutlineRecorder();
@@ -422,7 +420,7 @@ public sealed class TrueTypeOutlineTests
                 {
                     box = face.DefaultInstance.GetOutline((ushort)glyph, sink, Token);
                 }
-                catch (FileFormatException e) when (e is MalformedFileException or ImageLimitExceededException)
+                catch (FileFormatException e) when (e is MalformedFileException or LimitExceededException)
                 {
                     Assert.Empty(sink.Steps);
                     refused++;
@@ -449,7 +447,7 @@ public sealed class TrueTypeOutlineTests
     private static FontFace Load(params byte[][] glyphs) => Load(FontLimits.Default, glyphs);
 
     private static FontFace Load(FontLimits limits, params byte[][] glyphs) =>
-        FontFile.Load(new SfntBuilder().Glyphs(glyphs).Build(), new FontLoadOptions { Limits = limits }, Token).Faces[0];
+        FontFile.Read(new SfntBuilder().Glyphs(glyphs).Build(), new FontReadOptions { Limits = limits }, Token).Faces[0];
 
     private static (string Text, FontBounds? Box) Outline(FontFace face, int glyph)
     {

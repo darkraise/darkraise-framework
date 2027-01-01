@@ -1,4 +1,5 @@
 using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Text.Fonts;
 using Xunit;
 using static Darkraise.Tests.Fonts.Type1Builder;
@@ -230,11 +231,11 @@ public sealed class Type1OutlineTests
         byte[] program = Code("0 600 hsbw 0 callsubr endchar");
 
         Assert.Equal("M 0 0 L 5 0 Z", Draw(new FontLimits { MaxSubroutineDepth = 3 }));
-        Assert.Throws<ImageLimitExceededException>(() => Draw(new FontLimits { MaxSubroutineDepth = 2 }));
+        Assert.Throws<LimitExceededException>(() => Draw(new FontLimits { MaxSubroutineDepth = 2 }));
         Assert.Equal("M 0 0 L 5 0 Z", Draw(new FontLimits { MaxPointsPerGlyph = 2 }));
-        Assert.Throws<ImageLimitExceededException>(() => Draw(new FontLimits { MaxPointsPerGlyph = 1 }));
+        Assert.Throws<LimitExceededException>(() => Draw(new FontLimits { MaxPointsPerGlyph = 1 }));
         Assert.Equal("M 0 0 L 5 0 Z", Draw(new FontLimits { MaxGlyphWork = 15 }));
-        Assert.Throws<ImageLimitExceededException>(() => Draw(new FontLimits { MaxGlyphWork = 14 }));
+        Assert.Throws<LimitExceededException>(() => Draw(new FontLimits { MaxGlyphWork = 14 }));
 
         string Draw(FontLimits limits) =>
             Outline(Load(new Type1Builder { Subroutines = nested, Glyphs = [(".notdef", program)] }, limits), 0);
@@ -254,7 +255,7 @@ public sealed class Type1OutlineTests
         var font = new Type1Builder { Subroutines = multiplying, Glyphs = [(".notdef", []), ("A", Code("0 callsubr endchar"))] };
 
         FontFace face = Load(font);
-        Assert.Throws<ImageLimitExceededException>(() => Outline(face, 1));
+        Assert.Throws<LimitExceededException>(() => Outline(face, 1));
         Assert.Equal(0, face.DefaultInstance.GetAdvanceWidth(1));
 
         // Reading the widths runs the programs too, so many such glyphs stop the load.
@@ -263,7 +264,7 @@ public sealed class Type1OutlineTests
             Subroutines = multiplying,
             Glyphs = [.. Enumerable.Range(0, 20).Select(i => ($"g{i}", Code("0 callsubr endchar")))],
         };
-        Assert.Throws<ImageLimitExceededException>(() => Load(many, new FontLimits { MaxDecompressedBytes = 10_000_000 }));
+        Assert.Throws<LimitExceededException>(() => Load(many, new FontLimits { MaxDecompressedBytes = 10_000_000 }));
     }
 
     [Fact]
@@ -288,7 +289,7 @@ public sealed class Type1OutlineTests
         );
 
     private static FontFace Load(Type1Builder font, FontLimits? limits = null) =>
-        FontFile.Load(font.Build(), new FontLoadOptions { Limits = limits ?? FontLimits.Default }, Token).Faces[0];
+        FontFile.Read(font.Build(), new FontReadOptions { Limits = limits ?? FontLimits.Default }, Token).Faces[0];
 
     private static string Outline(FontFace face, int glyph)
     {

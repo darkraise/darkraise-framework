@@ -4,7 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
-using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Text.Unicode;
 
 namespace Darkraise.Text.Shaping.OpenType;
@@ -268,9 +268,7 @@ internal static class ContextLookups
             // HarfBuzz stops applying nested lookups here and goes on; a cap reached fails the call (shaping plan D11).
             if (buffer.MaxOperations <= 0)
             {
-                throw new ImageLimitExceededException(
-                    "Shaping took more operations than ShapingLimits.MaxOperationFactor allows."
-                );
+                throw new LimitExceededException("Shaping took more operations than ShapingLimits.MaxOperationFactor allows.");
             }
 
             if (!c.Recurse(c.Table.UInt16(record + 2)))

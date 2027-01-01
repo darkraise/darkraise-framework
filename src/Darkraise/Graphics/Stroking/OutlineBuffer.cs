@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Graphics.Stroking;
 
@@ -100,7 +100,7 @@ internal sealed class OutlineBuffer(int maxPoints)
     private void Add(PathVerb verb, Vector point)
     {
         if (_points.Count >= maxPoints)
-            throw new ImageLimitExceededException($"The stroke's outline has more than {maxPoints} points.");
+            throw new LimitExceededException($"The stroke's outline has more than {maxPoints} points.");
         _verbs.Add(verb);
         _points.Add(point);
     }

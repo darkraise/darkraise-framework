@@ -135,6 +135,14 @@ public sealed class BidiParagraph
         }
     }
 
+    // A paragraph all at one level, whatever its characters are: a part of another one, whose levels are resolved.
+    internal static BidiParagraph AtLevel(int length, byte level)
+    {
+        var levels = new byte[length];
+        levels.AsSpan().Fill(level);
+        return new BidiParagraph(level, levels, new BidiClass[length]);
+    }
+
     // A paragraph given as Bidi_Class values, one per character and without paired brackets, as BidiTest.txt gives it.
     internal static BidiParagraph FromClasses(ReadOnlySpan<BidiClass> classes, BidiDirection direction)
     {

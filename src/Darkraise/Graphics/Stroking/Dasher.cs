@@ -5,8 +5,8 @@
 // and public NuGet distribution.
 
 using System.Runtime.InteropServices;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Graphics.Stroking;
 
@@ -118,7 +118,7 @@ internal static class Dasher
                 break;
             // Past 2^52 periods the next one can no longer be told from this one.
             if (index == 0 && !(at + period > at && round < 1L << 52))
-                throw new ImageLimitExceededException("The dashes are too short for the path's length.");
+                throw new LimitExceededException("The dashes are too short for the path's length.");
             if (index == 0 && visible is { } rectangle)
             {
                 double hidden = Math.Floor(contour.HiddenFrom(at, rectangle) / period);
@@ -226,7 +226,7 @@ internal static class Dasher
             }
 
             if (_measured++ >= maxPieces)
-                throw new ImageLimitExceededException($"The dashed path has more than {maxPieces} points.");
+                throw new LimitExceededException($"The dashed path has more than {maxPieces} points.");
             double length = Math.Sqrt((p1 - p0).LengthSquared);
             if (!(Length + length > Length))
                 return;

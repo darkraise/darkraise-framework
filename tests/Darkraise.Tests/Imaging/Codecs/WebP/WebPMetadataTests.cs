@@ -210,7 +210,7 @@ public sealed class WebPMetadataTests
             .Build();
 
         List<long> requests = RecordAllocations(() =>
-            Assert.Throws<ImageLimitExceededException>(() => Identify(file, new DecodeLimits { MaxMetadataBytes = 1_199 }))
+            Assert.Throws<LimitExceededException>(() => Identify(file, new DecodeLimits { MaxMetadataBytes = 1_199 }))
         );
         Assert.DoesNotContain(requests, r => r >= 400);
 

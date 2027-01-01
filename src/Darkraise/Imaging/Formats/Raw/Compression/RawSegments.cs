@@ -73,7 +73,7 @@ internal static class RawSegments
             int first = 0;
             while (Run(decoders, ready, first, segments, free / ready - held, context.CancellationToken) is var (segment, reason))
             {
-                if (ready == 1 || reason.SourceException is not ImageLimitExceededException)
+                if (ready == 1 || reason.SourceException is not LimitExceededException)
                     reason.Throw();
                 first = segment;
                 for (int fewer = ready / 2; ready > fewer; )
@@ -102,7 +102,7 @@ internal static class RawSegments
     /// the samples.
     /// </exception>
     /// <exception cref="MalformedFileException">A segment is not whole blocks, is missing, or is not in the file.</exception>
-    /// <exception cref="ImageLimitExceededException">The segments pass a limit.</exception>
+    /// <exception cref="LimitExceededException">The segments pass a limit.</exception>
     public static void Check(
         IByteSource source,
         RawSegmentLayout layout,
@@ -196,7 +196,7 @@ internal static class RawSegments
         // This only keeps the products below in range.
         if ((long)layout.SegmentWidth * layout.SegmentHeight > long.MaxValue / 1024)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The segments of the raw picture are {layout.SegmentWidth}x{layout.SegmentHeight}."
             );
         }
@@ -226,7 +226,7 @@ internal static class RawSegments
             left -= tables;
             if (bytes > left)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The raw picture's segments hold more than the {limits.MaxInputBytes} bytes a decode may read."
                 );
             }
@@ -242,7 +242,7 @@ internal static class RawSegments
             read += tables + layout.ByteCounts[i];
         if (read - source.Length > MostSharedBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The raw picture's {segments} segments share their bytes: {read} would be read of a file of {source.Length}."
             );
         }
@@ -254,7 +254,7 @@ internal static class RawSegments
         long free = limits.MaxDecompressedBytes - (long)frame.Width * frame.Height * frame.Channels * (frame.IsFloat ? 4 : 2);
         return held <= free
             ? free
-            : throw new ImageLimitExceededException(
+            : throw new LimitExceededException(
                 $"Decompressing the raw picture takes {held} bytes beside it; the limit leaves {Math.Max(free, 0)}."
             );
     }

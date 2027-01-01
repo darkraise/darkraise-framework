@@ -77,7 +77,7 @@ internal sealed class VendorTiff
     /// <param name="offset">Where the structure starts; offsets inside it count from here.</param>
     /// <param name="context">The decode.</param>
     /// <exception cref="MalformedFileException">The header or the first directory is damaged.</exception>
-    /// <exception cref="ImageLimitExceededException">The file has more directories, the first one too many entries, or their entries and values take more than 3 MiB.</exception>
+    /// <exception cref="LimitExceededException">The file has more directories, the first one too many entries, or their entries and values take more than 3 MiB.</exception>
     public static VendorTiff Open(IByteSource source, long offset, RawDecodeContext context)
     {
         if (offset < 0 || offset >= source.Length)
@@ -297,7 +297,7 @@ internal sealed class VendorTiff
         if (!_seen.Add(offset))
             return null;
         if (_seen.Count > MaxDirectories)
-            throw new ImageLimitExceededException($"The camera raw file has more than {MaxDirectories} directories.");
+            throw new LimitExceededException($"The camera raw file has more than {MaxDirectories} directories.");
 
         TiffIfd directory;
         try

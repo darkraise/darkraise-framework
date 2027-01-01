@@ -2,6 +2,7 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Jbig2;
 using Darkraise.Imaging.Tests.Codecs.Jbig2;
+using Darkraise.IO;
 using static Darkraise.Imaging.Tests.Codecs.Jbig2.Jbig2TestStream;
 using static Darkraise.Tests.Imaging.Codecs.Jbig2.Procedures.Jbig2CodedBits;
 using static Darkraise.Tests.Imaging.Codecs.Jbig2.Procedures.Jbig2ProcedureTests;
@@ -113,7 +114,7 @@ public sealed class Jbig2GuardTests
     {
         Jbig2Work work = Work();
 
-        var exception = Assert.Throws<ImageLimitExceededException>(() =>
+        var exception = Assert.Throws<LimitExceededException>(() =>
             Jbig2Procedures.Halftone(HalftoneParameters([new Jbig2Bitmap(4, 1)], width, height), default, work)
         );
         Assert.Contains("in one direction", exception.Message, StringComparison.Ordinal);
@@ -124,8 +125,8 @@ public sealed class Jbig2GuardTests
     public void A_symbol_is_held_to_the_widest_and_highest_image()
     {
         Assert.Equal(3, Decode(new DecodeLimits { MaxWidth = 3, MaxHeight = 2 }).Exported.Count);
-        Assert.Throws<ImageLimitExceededException>(() => Decode(new DecodeLimits { MaxWidth = 2 }));
-        Assert.Throws<ImageLimitExceededException>(() => Decode(new DecodeLimits { MaxHeight = 1 }));
+        Assert.Throws<LimitExceededException>(() => Decode(new DecodeLimits { MaxWidth = 2 }));
+        Assert.Throws<LimitExceededException>(() => Decode(new DecodeLimits { MaxHeight = 1 }));
 
         static Jbig2SymbolDictionary Decode(DecodeLimits limits) => ThreeSymbolDictionary(Limited(limits));
     }
@@ -135,8 +136,8 @@ public sealed class Jbig2GuardTests
     public void A_gray_plane_is_held_to_the_widest_and_highest_image()
     {
         Assert.Equal(1, Decode(9, 1, new DecodeLimits { MaxWidth = 9 }).Height);
-        Assert.Throws<ImageLimitExceededException>(() => Decode(9, 1, new DecodeLimits { MaxWidth = 8 }));
-        Assert.Throws<ImageLimitExceededException>(() => Decode(1, 2, new DecodeLimits { MaxHeight = 1 }));
+        Assert.Throws<LimitExceededException>(() => Decode(9, 1, new DecodeLimits { MaxWidth = 8 }));
+        Assert.Throws<LimitExceededException>(() => Decode(1, 2, new DecodeLimits { MaxHeight = 1 }));
 
         static Jbig2Bitmap Decode(uint width, uint height, DecodeLimits limits)
         {
@@ -155,7 +156,7 @@ public sealed class Jbig2GuardTests
         const long cost = (640 + 16) + (2 * 2 * 2_048) + (640 + (3 * 12)) + (2 * 17);
 
         Decode(cost);
-        Assert.Throws<ImageLimitExceededException>(() => Decode(cost - 1));
+        Assert.Throws<LimitExceededException>(() => Decode(cost - 1));
 
         void Decode(long units) =>
             Open(file, new DecodeLimits { MaxDecompressedBytes = units })

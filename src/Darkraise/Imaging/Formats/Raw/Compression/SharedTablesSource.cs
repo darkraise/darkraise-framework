@@ -37,14 +37,14 @@ internal sealed class SharedTablesSource : IByteSource
     /// <param name="tables">The stream.</param>
     /// <param name="most">The bytes the result may take.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
-    /// <exception cref="ImageLimitExceededException">The tables take more than <paramref name="most"/>.</exception>
+    /// <exception cref="LimitExceededException">The tables take more than <paramref name="most"/>.</exception>
     public static byte[]? Start(ReadOnlySpan<byte> tables, long most, CancellationToken cancellationToken)
     {
         if (CopyTables(tables, [], cancellationToken) is not { } length)
             return null;
         if (length > most)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The raw picture's shared JPEG tables take {length} bytes; the limit leaves {most}."
             );
         }

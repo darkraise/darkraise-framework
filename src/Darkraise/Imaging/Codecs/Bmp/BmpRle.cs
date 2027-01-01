@@ -41,7 +41,7 @@ internal static class BmpRle
         long stored = source.Length - bmp.PixelOffset;
         long limit = Math.Min(limits.MaxInputBytes, Array.MaxLength);
         if (stored > limit)
-            throw new ImageLimitExceededException($"The BMP run-length stream is {stored} bytes; the limit is {limit}.");
+            throw new LimitExceededException($"The BMP run-length stream is {stored} bytes; the limit is {limit}.");
     }
 
     // Decodes the stream into the sink, band by band; the warning of a stream that is damaged, or null. The caller

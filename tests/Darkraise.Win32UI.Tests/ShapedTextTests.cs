@@ -34,6 +34,141 @@ public sealed class ShapedTextTests
         Assert.Equal(900, sink.Contours[1].Left - sink.Contours[0].Left, 1f);
     }
 
+    private static readonly TextRunContext s_right = new() { IsRightToLeft = true };
+
+    private static float[] Carets(DirectWriteRunMeasurer measurer, FontHandle font, string text, TextRunContext? context)
+    {
+        float[] carets = new float[text.Length + 1];
+        measurer.MeasureRun(font, text, context, carets, out _);
+        return carets;
+    }
+
+    private static ShapedText Shaped(string text, float[] carets, TextRunContext? context) =>
+        ShapedText.Create(
+            text,
+            "Arial",
+            100,
+            400 << 16,
+            [.. text.Select((_, i) => new TextCluster(i, 1, carets[i + 1] - carets[i]) { KeepsShape = true })],
+            context
+        );
+
+    // Seen from the left: the glyphs, each with where it stands.
+    private static (ushort Glyph, float X)[] Seen(ShapedText text) =>
+        [
+            .. text
+                .Placements.SelectMany(placement =>
+                    Enumerable
+                        .Range(placement.GlyphStart, placement.GlyphCount)
+                        .Select(i => (text.Runs[placement.RunIndex].Indices[i], placement.DestinationX))
+                )
+                .OrderBy(glyph => glyph.DestinationX),
+        ];
+
+    // Arial's brackets, digits and letters, all of them turned round, which no reading direction would do.
+    [Fact]
+    public void A_run_from_right_to_left_has_every_character_at_its_level_and_its_brackets_mirrored()
+    {
+        using var measurer = new DirectWriteRunMeasurer();
+        FontHandle font = measurer.ResolveFont(new FontQuery(["Arial"], 100));
+        const string Text = "(12a\u05D0";
+        float[] carets = Carets(measurer, font, Text, s_right);
+        float[] mirrored = Carets(measurer, font, "\u05D0a21)", null);
+
+        using ShapedText right = Shaped(Text, carets, s_right);
+        using ShapedText left = Shaped("\u05D0a21)", mirrored, null);
+
+        Assert.Equal(mirrored[5], carets[5], 0.01f);
+        Assert.Equal(Seen(left).Select(glyph => glyph.Glyph), Seen(right).Select(glyph => glyph.Glyph));
+        Assert.All(Seen(left).Zip(Seen(right)), pair => Assert.Equal(pair.First.X, pair.Second.X, 0.01f));
+        Assert.All(right.Runs, run => Assert.Equal(0u, run.BidiLevel & 1));
+        // The glyphs are drawn at their own width where the run's carets are.
+        Assert.All(right.Placements, placement => Assert.Equal(1, placement.ScaleX));
+    }
+
+    [Fact]
+    public void A_run_forced_from_left_to_right_keeps_its_letters_in_the_order_of_the_text()
+    {
+        using var measurer = new DirectWriteRunMeasurer();
+        FontHandle font = measurer.ResolveFont(new FontQuery(["Arial"], 100));
+        const string Text = "\u05D0\u05D1(";
+        var context = new TextRunContext();
+        using ShapedText first = Shaped("\u05D0", Carets(measurer, font, "\u05D0", s_right), s_right);
+        using ShapedText bracket = Shaped("(", Carets(measurer, font, "(", null), null);
+
+        using ShapedText text = Shaped(Text, Carets(measurer, font, Text, context), context);
+
+        Assert.Equal(first.Runs[0].Indices[0], Seen(text)[0].Glyph);
+        Assert.Equal(bracket.Runs[0].Indices[0], Seen(text)[2].Glyph);
+    }
+
+    // Arial joins Arabic letters: a word cut in two has the glyphs and the widths it has in one piece.
+    [Fact]
+    public void An_arabic_word_cut_in_two_has_the_glyphs_and_widths_of_the_whole()
+    {
+        using var measurer = new DirectWriteRunMeasurer();
+        FontHandle font = measurer.ResolveFont(new FontQuery(["Arial"], 100));
+        const string Word = "\u0628\u0646\u062A\u0628";
+        float[] whole = Carets(measurer, font, Word, s_right);
+        using ShapedText uncut = Shaped(Word, whole, s_right);
+
+        for (int cut = 1; cut < Word.Length; cut++)
+        {
+            (string one, string other) = (Word[..cut], Word[cut..]);
+            TextRunContext before = s_right with { After = other };
+            TextRunContext after = s_right with { Before = one };
+            float[] first = Carets(measurer, font, one, before);
+            float[] last = Carets(measurer, font, other, after);
+            using ShapedText right = Shaped(one, first, before);
+            using ShapedText left = Shaped(other, last, after);
+
+            Assert.Equal(whole[cut], first[^1], 0.01f);
+            Assert.Equal(whole[^1] - whole[cut], last[^1], 0.01f);
+            Assert.Equal(Seen(uncut).Select(glyph => glyph.Glyph), Seen(left).Concat(Seen(right)).Select(glyph => glyph.Glyph));
+        }
+        using ShapedText alone = Shaped("\u0628", Carets(measurer, font, "\u0628", s_right), s_right);
+        Assert.NotEqual(alone.Runs[0].Indices[0], Seen(uncut)[^1].Glyph);
+    }
+
+    // A lam and an alef have one glyph together; cut apart each has its own, and neither is drawn twice.
+    [Fact]
+    public void A_ligature_over_the_end_of_a_run_is_two_letters_that_join()
+    {
+        using var measurer = new DirectWriteRunMeasurer();
+        FontHandle font = measurer.ResolveFont(new FontQuery(["Arial"], 100));
+        TextRunContext before = s_right with { After = "\u0627" };
+        TextRunContext after = s_right with { Before = "\u0644" };
+        float[] first = Carets(measurer, font, "\u0644", before);
+        float[] last = Carets(measurer, font, "\u0627", after);
+        using ShapedText both = Shaped("\u0644\u0627", Carets(measurer, font, "\u0644\u0627", s_right), s_right);
+
+        using ShapedText lam = Shaped("\u0644", first, before);
+        using ShapedText alef = Shaped("\u0627", last, after);
+
+        Assert.True(first[1] > 0 && last[1] > 0);
+        ushort ligature = both.Runs[Assert.Single(both.Placements).RunIndex].Indices[0];
+        Assert.DoesNotContain(Seen(lam), glyph => glyph.Glyph == ligature);
+        Assert.DoesNotContain(Seen(alef), glyph => glyph.Glyph == ligature);
+    }
+
+    // The outline of an opening bracket set from right to left is that of the closing one, and the first letter is at the right.
+    [Fact]
+    public void The_outline_of_a_run_from_right_to_left_begins_at_its_right()
+    {
+        using var measurer = new DirectWriteRunMeasurer();
+        FontHandle font = measurer.ResolveFont(new FontQuery(["Arial"], 512));
+        var right = new BoxSink();
+        var left = new BoxSink();
+
+        Assert.True(measurer.TryWriteOutline(font, "(H", s_right, [400, 900], right));
+        Assert.True(measurer.TryWriteOutline(font, "H)", null, [900, 400], left));
+
+        Assert.Equal(
+            left.Contours.OrderBy(contour => contour.Left).Select(contour => MathF.Round(contour.Left)),
+            right.Contours.OrderBy(contour => contour.Left).Select(contour => MathF.Round(contour.Left))
+        );
+    }
+
     private sealed class BoxSink : IGlyphOutlineSink
     {
         internal List<(float Left, float Top, float Bottom)> Contours { get; } = [];

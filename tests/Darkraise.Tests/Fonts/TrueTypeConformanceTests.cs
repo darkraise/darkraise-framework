@@ -24,7 +24,7 @@ public sealed class TrueTypeConformanceTests
     {
         FontCorpusCase row = FontCorpus.Case(id);
         FontCorpus.Require(row);
-        FontFile font = FontFile.Load(FontCorpus.Read(row.File), cancellationToken: Token);
+        FontFile font = FontFile.Read(FontCorpus.Read(row.File), cancellationToken: Token);
         float scaled = FontCorpus.Tolerance("scaledComposite");
         for (int i = 0; i < row.Faces.Count; i++)
         {

@@ -1,4 +1,4 @@
-using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Pdf.Objects;
 
@@ -16,6 +16,6 @@ internal sealed class PdfWork(long limit, string what)
     internal void Charge(long bytes)
     {
         if (bytes > limit || Interlocked.Add(ref _done, bytes) > limit)
-            throw new ImageLimitExceededException($"The PDF file's {what} take more than {limit} bytes.");
+            throw new LimitExceededException($"The PDF file's {what} take more than {limit} bytes.");
     }
 }

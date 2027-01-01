@@ -7,10 +7,6 @@ using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
 using Xunit;
-// Aliased for GradientFillTests' reason: Documents and Ops.Paint each have a GradientSpec and a GradientPlacement,
-// and the fill commands take the Ops.Paint pair.
-using GradientPlacement = Darkraise.Imaging.Ops.Paint.GradientPlacement;
-using GradientSpec = Darkraise.Imaging.Ops.Paint.GradientSpec;
 
 namespace Darkraise.Imaging.Tests.Paint;
 

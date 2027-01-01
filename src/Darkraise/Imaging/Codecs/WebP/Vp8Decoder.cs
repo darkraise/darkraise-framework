@@ -247,7 +247,7 @@ internal sealed class Vp8Decoder
             _chargedAtConstruction + planes > _limits.MaxDecompressedBytes
             || Header.Width * (long)Header.Height > Array.MaxLength
         )
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The VP8 YUV planes need {planes} bytes beyond the {_chargedAtConstruction} already charged; the limit is {_limits.MaxDecompressedBytes}."
             );
         int width = Header.Width;
@@ -283,7 +283,7 @@ internal sealed class Vp8Decoder
     private static void Charge(long bytes, DecodeLimits limits, ref long charged)
     {
         if (charged + bytes > limits.MaxDecompressedBytes)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The VP8 row caches and contexts need {bytes} bytes beyond the {charged} already charged; the limit is {limits.MaxDecompressedBytes}."
             );
         charged += bytes;

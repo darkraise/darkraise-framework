@@ -15,10 +15,10 @@ public sealed class TiffLimitsTests
     {
         var limits = new DecodeLimits { MaxFrames = 3 };
         Assert.Equal(3, TiffIdentifyTests.Identify(Pages(3, emptyAfter: false), limits).FrameCount);
-        Assert.Throws<ImageLimitExceededException>(() => TiffIdentifyTests.Identify(Pages(4, emptyAfter: false), limits));
+        Assert.Throws<LimitExceededException>(() => TiffIdentifyTests.Identify(Pages(4, emptyAfter: false), limits));
 
         // An empty directory ends the chain, but it is a directory read, so it counts.
-        Assert.Throws<ImageLimitExceededException>(() => TiffIdentifyTests.Identify(Pages(3, emptyAfter: true), limits));
+        Assert.Throws<LimitExceededException>(() => TiffIdentifyTests.Identify(Pages(3, emptyAfter: true), limits));
         Assert.Equal(2, TiffIdentifyTests.Identify(Pages(2, emptyAfter: true), limits).FrameCount);
     }
 
@@ -30,7 +30,7 @@ public sealed class TiffLimitsTests
         for (int i = 0; i < DecodeLimits.Default.MaxFrames; i++)
             tiff.Add(tiff.NewDirectory().Short(254, 0));
 
-        var refused = Assert.Throws<ImageLimitExceededException>(() => TiffIdentifyTests.Identify(tiff.Build()));
+        var refused = Assert.Throws<LimitExceededException>(() => TiffIdentifyTests.Identify(tiff.Build()));
         Assert.Contains("MaxFrames", refused.Message, StringComparison.Ordinal);
     }
 
@@ -38,7 +38,7 @@ public sealed class TiffLimitsTests
     public void Overlapping_full_directories_are_stopped_by_the_parsed_entry_total()
     {
         byte[] file = OverlappingDirectories(400);
-        var refused = Assert.Throws<ImageLimitExceededException>(() => TiffIdentifyTests.Identify(file));
+        var refused = Assert.Throws<LimitExceededException>(() => TiffIdentifyTests.Identify(file));
         Assert.Contains("MaxMetadataBytes", refused.Message, StringComparison.Ordinal);
 
         // Without the total the walk reads every directory, 400 times the same 49 KB of entries.
@@ -64,7 +64,7 @@ public sealed class TiffLimitsTests
         var tiff = new TiffTestFile();
         tiff.Add(tiff.Page(1, 1, samples: 17));
 
-        var refused = Assert.Throws<ImageLimitExceededException>(() => TiffIdentifyTests.Identify(tiff.Build()));
+        var refused = Assert.Throws<LimitExceededException>(() => TiffIdentifyTests.Identify(tiff.Build()));
         Assert.Contains("SamplesPerPixel 17", refused.Message, StringComparison.Ordinal);
     }
 
@@ -77,7 +77,7 @@ public sealed class TiffLimitsTests
         var tiff = new TiffTestFile();
         tiff.Add(tiff.NewDirectory().Long(256, (uint)width).Long(257, (uint)height).Short(262, 1).Long(273, 8).Long(279, 1));
 
-        Assert.Throws<ImageLimitExceededException>(() => TiffIdentifyTests.Identify(tiff.Build()));
+        Assert.Throws<LimitExceededException>(() => TiffIdentifyTests.Identify(tiff.Build()));
     }
 
     [Theory]
@@ -100,7 +100,7 @@ public sealed class TiffLimitsTests
         byte[] file = tiff.Build();
 
         if (refused)
-            Assert.Throws<ImageLimitExceededException>(() => TiffIdentifyTests.Identify(file));
+            Assert.Throws<LimitExceededException>(() => TiffIdentifyTests.Identify(file));
         else
             Assert.Equal(1, TiffIdentifyTests.Identify(file).Width);
     }
@@ -113,7 +113,7 @@ public sealed class TiffLimitsTests
         byte[] file = tiff.Build();
 
         Assert.Equal(1000, TiffIdentifyTests.Identify(file, new DecodeLimits { MaxMetadataBytes = 1000 }).IccProfile!.Length);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             TiffIdentifyTests.Identify(file, new DecodeLimits { MaxMetadataBytes = 999 })
         );
     }
@@ -173,7 +173,7 @@ public sealed class TiffLimitsTests
                 TiffIdentifyTests.Identify(whole[..length]);
             }
             catch (FileFormatException e)
-                when (e is MalformedFileException or UnsupportedFormatException or ImageLimitExceededException) { }
+                when (e is MalformedFileException or UnsupportedFormatException or LimitExceededException) { }
         }
     }
 
@@ -190,7 +190,7 @@ public sealed class TiffLimitsTests
         AllocationHook.Requested = bytes => largest = Math.Max(largest, bytes);
         try
         {
-            var refused = Assert.Throws<ImageLimitExceededException>(() =>
+            var refused = Assert.Throws<LimitExceededException>(() =>
                 TiffMappingTests.Decode(file, new DecodeLimits { MaxDecompressedBytes = 10_015 })
             );
             Assert.Contains("MaxDecompressedBytes", refused.Message, StringComparison.Ordinal);
@@ -212,7 +212,7 @@ public sealed class TiffLimitsTests
         byte[] file = tiff.Build();
 
         Assert.Equal(400, TiffMappingTests.Decode(file, new DecodeLimits { MaxDecompressedBytes = 6_416 }).Pixels.Length);
-        var refused = Assert.Throws<ImageLimitExceededException>(() =>
+        var refused = Assert.Throws<LimitExceededException>(() =>
             TiffMappingTests.Decode(file, new DecodeLimits { MaxDecompressedBytes = 6_415 })
         );
         Assert.Contains("MaxDecompressedBytes", refused.Message, StringComparison.Ordinal);
@@ -225,7 +225,7 @@ public sealed class TiffLimitsTests
         Assert.Equal(PixelFormat.Gray8, TiffMappingTests.Decode(file).Format);
 
         // Eight reads of the same 4,096 bytes: the fifth passes 16 KiB.
-        var refused = Assert.Throws<ImageLimitExceededException>(() =>
+        var refused = Assert.Throws<LimitExceededException>(() =>
             TiffMappingTests.Decode(file, new DecodeLimits { MaxInputBytes = 16_384 })
         );
         Assert.Contains("MaxInputBytes", refused.Message, StringComparison.Ordinal);
@@ -261,7 +261,7 @@ public sealed class TiffLimitsTests
         byte[] file = tiff.Build();
         Assert.Equal(PixelFormat.Gray8, TiffMappingTests.Decode(file).Format);
 
-        var refused = Assert.Throws<ImageLimitExceededException>(() =>
+        var refused = Assert.Throws<LimitExceededException>(() =>
             TiffMappingTests.Decode(file, new DecodeLimits { MaxInputBytes = 4 * stream.Length })
         );
         Assert.Contains("strip 4", refused.Message, StringComparison.Ordinal);
@@ -273,7 +273,7 @@ public sealed class TiffLimitsTests
         var budget = new TiffBudget(new DecodeLimits { MaxInputBytes = long.MaxValue });
         Assert.Throws<ArgumentOutOfRangeException>(() => budget.Read(-1, "a negative read"));
         budget.Read(long.MaxValue - 10, "a first read");
-        Assert.Throws<ImageLimitExceededException>(() => budget.Read(100, "a second read"));
+        Assert.Throws<LimitExceededException>(() => budget.Read(100, "a second read"));
     }
 
     [Fact]
@@ -327,7 +327,7 @@ public sealed class TiffLimitsTests
         AllocationHook.Requested = bytes => largest = Math.Max(largest, bytes);
         try
         {
-            var refused = Assert.Throws<ImageLimitExceededException>(() =>
+            var refused = Assert.Throws<LimitExceededException>(() =>
                 TiffMappingTests.Decode(file, new DecodeLimits { MaxDecompressedBytes = 69_631 })
             );
             Assert.Contains("4096 tiles", refused.Message, StringComparison.Ordinal);
@@ -348,7 +348,7 @@ public sealed class TiffLimitsTests
         byte[] file = Tiled(1, 1, 1024, 1024, _ => tile);
 
         Assert.Equal((byte[])[77], TiffMappingTests.Decode(file, new DecodeLimits { MaxDecompressedBytes = 1_048_592 }).Pixels);
-        var refused = Assert.Throws<ImageLimitExceededException>(() =>
+        var refused = Assert.Throws<LimitExceededException>(() =>
             TiffMappingTests.Decode(file, new DecodeLimits { MaxDecompressedBytes = 1_048_591 })
         );
         Assert.Contains("decompresses to 1048576 bytes", refused.Message, StringComparison.Ordinal);
@@ -535,7 +535,7 @@ public sealed class TiffLimitsTests
         long low = SmallestLimit(file);
 
         Assert.Equal(12_304 + 12_288, low);
-        var refused = Assert.Throws<ImageLimitExceededException>(() => Decodes(file, low - 1, rethrow: true));
+        var refused = Assert.Throws<LimitExceededException>(() => Decodes(file, low - 1, rethrow: true));
         Assert.Contains("whole-segment store", refused.Message, StringComparison.Ordinal);
         Assert.Contains($"limit is {low - 1}", refused.Message, StringComparison.Ordinal);
     }
@@ -554,9 +554,9 @@ public sealed class TiffLimitsTests
         long low = SmallestLimit(file);
 
         Assert.Equal(12_304 + 12_288 + 12_288, low);
-        var store = Assert.Throws<ImageLimitExceededException>(() => Decodes(file, low - 1, rethrow: true));
+        var store = Assert.Throws<LimitExceededException>(() => Decodes(file, low - 1, rethrow: true));
         Assert.Contains("whole-segment store", store.Message, StringComparison.Ordinal);
-        var samples = Assert.Throws<ImageLimitExceededException>(() => Decodes(file, 12_304 + 12_288 - 1, rethrow: true));
+        var samples = Assert.Throws<LimitExceededException>(() => Decodes(file, 12_304 + 12_288 - 1, rethrow: true));
         Assert.Contains("tile 0: its decoded JPEG samples", samples.Message, StringComparison.Ordinal);
     }
 
@@ -591,7 +591,7 @@ public sealed class TiffLimitsTests
             );
             return true;
         }
-        catch (ImageLimitExceededException) when (!rethrow)
+        catch (LimitExceededException) when (!rethrow)
         {
             return false;
         }
@@ -675,7 +675,7 @@ public sealed class TiffLimitsTests
         AllocationHook.Requested = bytes => largest = Math.Max(largest, bytes);
         try
         {
-            var refused = Assert.Throws<ImageLimitExceededException>(() =>
+            var refused = Assert.Throws<LimitExceededException>(() =>
                 TiffMappingTests.Decode(file, DecodeLimits.Default with { MaxPixels = maxPixels })
             );
             Assert.Contains($"a JPEG strip or tile is limited to {cap} pixels", refused.Message, StringComparison.Ordinal);

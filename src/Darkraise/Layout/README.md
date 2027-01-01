@@ -8,11 +8,24 @@ columns and rows, are in units of 1/64 device pixel.
 
 ## Text
 
+Each box knows its flow, and that of the container it is in (`LayoutBox.Flow`, `OuterFlow`): the root has that of the body,
+unless the body has no box or one of them is a container. They are worked out (`BoxFlows`) only once a style runs from right to
+left. X counts from the left all the same: each layout works from the start of its lines and turns a place round where it sets
+X. The container's flow says which margin gives way, where floats of `inline-start`, static positions, columns, tracks and items
+begin, and which of two insets wins; a box's own flow says so for what it holds and for `self-start` and `self-end`. `left` and
+`right` stay what they are.
+
+`InlineLevels.AreNeeded` decides whether a paragraph gets embedding levels (UAX #9). Without them a line is placed as it is read.
+With them each run of one level is measured apart, lines are still broken in the order of the text, and `InlineBidi.cs` puts the
+pieces of each line in order as it is placed: an inline box whose pieces end up apart has a fragment for each group of them.
+
 The text seam (`Darkraise.Layout.Text`) is what layout asks of a text engine, at the level a shaper exports:
 
 - `ITextMeasurer` resolves a `FontQuery` (families, size, weight, slant) to a `FontHandle`, gives its
   `FontLineMetrics`, and measures a run of text in one font as caret offsets. Layout measures each run of text in one
-  style once and breaks lines on the offsets.
+  style once and breaks lines on the offsets. Its overloads with a `TextRunContext` set a run as in its paragraph: from right
+  to left, and with the letters beside it that Arabic and the like join. By default they are the ones without, so a measurer
+  that knows nothing of it keeps working. `RunPlaces` turns the places in such a run into x and back.
 - `ILineBreaker` gives the break opportunities of a paragraph (`LineBreakKind`), before the CSS properties apply:
   layout applies `white-space`, `word-break`, `overflow-wrap` and `hyphens` itself, the same way for any breaker, and
   ends no line inside a character of several units (a letter with its marks, a surrogate pair, an emoji sequence).
@@ -23,7 +36,7 @@ The text seam (`Darkraise.Layout.Text`) is what layout asks of a text engine, at
   measures from one font face's advances with no shaping, exact for the box font the tests use.
 
 ```csharp
-var measurer = new FontFileTextMeasurer(FontFile.Load(fontBytes).Faces[0]);
+var measurer = new FontFileTextMeasurer(FontFile.Read(fontBytes).Faces[0]);
 FontHandle font = measurer.ResolveFont(new FontQuery(["sans-serif"], 16));
 float[] offsets = new float[6];
 measurer.MeasureRun(font, "ab cd", offsets, out FontLineMetrics metrics);
@@ -314,6 +327,16 @@ document in eight of every kind and one in twenty-five without tables:
   rounding with `text-top` and `text-bottom`.
 - The narrowest width of an inline box with a trailing edge whose last word is short, inside an element with
   `unicode-bidi: isolate`, such as a `div` made `inline`.
+- Ligatures across the border of an inline box.
+- A `div`, a `p` or another block made `inline` is not put in order by itself among text of both directions. Chrome's own sheet
+  gives such elements `unicode-bidi: isolate`; here the style sheet of the page, or a `dir`, has to.
+- Among the pages of the kind `direction`, in about one in a hundred that does not differ from left to right too: where a line
+  ends at a width that is that of its words to 1/64 px for each part of one level; the place of an out-of-flow block in the
+  middle of a line that wraps; a float wider than its container in front of a block inside an inline.
+- A wrapped line of a text area is ordered as if its paragraph held nothing else: a sign or a number at its edge can stand on the
+  other side.
+- `letter-spacing` in Mongolian and Phags-pa, whose letters join: Chrome adds none there. In Arabic, Syriac, N'Ko, Mandaic and
+  Hanifi Rohingya there is none here either, but for the spaces.
 - A percentage margin on an inline box around a block in a width that fits its content.
 - In tables: the `border-spacing` of one without cells, the width of a collapsed one whose rows have borders of several widths,
   how a cell that spans rows or columns shares its size among those without one, and percentage heights in a cell.
@@ -322,7 +345,17 @@ document in eight of every kind and one in twenty-five without tables:
 - Where the line in front of a block inside an inline ends when a text without wrapping is too long for it, or a `br` ends one
   that is, and boxes with edges or another line height open behind it.
 - A wrapping flex column whose items are stretched, or a percentage `gap` in a wrapping flex row, inside a grid.
-- `align-self` on an absolutely positioned box in a block.
+- `align-self` and `justify-self` on an absolutely positioned box in a block.
+- From right to left, a table with collapsed borders that is a scroll container too has its rows beside its border; Chrome moves
+  them to the right by the width of its left border.
+- A container from right to left shows its right end, and what it holds past its left edge cannot be scrolled to. In
+  Chrome `scrollLeft` goes below 0 for that.
+
+`tools/webview/book_compare.mjs` does the same with the sections of a book in real fonts: the boxes of its blocks, their line counts
+and its links. In two Arabic and two Hebrew books nothing differs, and in two English ones one paragraph of 2,228 blocks has a line
+more. Both sides need a font that has the book's letters: here a line with `line-height: normal` is as high as the font of its
+element asks for, and in Chrome a higher font that stands in for missing letters makes it higher, whichever way the text runs.
+Lines end as UAX #14 has it behind a slash and inside `C++`, where Chrome has no break.
 
 ## Painting
 
@@ -362,6 +395,9 @@ background layer's image too, once `DocumentLayout.Run`'s `backgroundSizes` know
 `MarkerItem` and `FormFieldItem`. What a text field, a text area, a select or a file input shows is a run too, in the case,
 spacing, `text-indent`, decorations and shadows of its style. `FieldLines` breaks a text area's text as it is shown into lines,
 which are places in its value; where `text-transform` made several characters of one, the run's offsets lead back to it.
+A line of a field that holds text from right to left is a run for each part of one direction (`FieldRuns`, up to 64, and one
+run for all of a line with more), and a field from right to left begins at its right: its `text-indent`, a select's text, a file
+input's button, and the value of a range, a progress bar and a meter. A closed `details` element's triangle points left there.
 A text field, drop-down select or button whose border, background and `appearance` the page's rules leave alone gets
 Chrome's own fill and thin rounded frame as its `FillItem` and `BorderItem`, not the border `getComputedStyle()` reports.
 A `box-shadow` ends that for a text field and a drop-down select, not for a button.

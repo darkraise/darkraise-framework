@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Formats.Raw.Compression;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Formats.Raw.Dng;
 
@@ -25,7 +26,7 @@ internal static class DngLayout
         layout.Offsets.LongLength * BytesPerSegment + (layout.JpegTables?.Length ?? 0);
 
     /// <summary>Whether the segments lie inside the file is not checked.</summary>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// The tiles are too large, or the frame, the lists of its segments and its JPEG tables together pass the memory limit.
     /// </exception>
     public static RawSegmentLayout Read(DngDirectory raw, in DngPicture picture, uint version, DecodeLimits limits)
@@ -37,7 +38,7 @@ internal static class DngLayout
         Int128 mostPixels = Int128.Max(LeastTilePixels, (Int128)TilePixelsPerPixel * picture.Width * picture.Height);
         if (pixels > mostPixels)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The {needed} tiles of {width}x{height} hold {pixels} pixels; those of a raw picture of {picture.Width}x{picture.Height} may hold {mostPixels}."
             );
         }
@@ -46,7 +47,7 @@ internal static class DngLayout
         Int128 tables = compression is 7 or 34892 ? raw.StoredBytes(DngTags.JpegTables) : 0;
         if (picture.FrameBytes + (Int128)needed * BytesPerSegment + tables > limits.MaxDecompressedBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The raw picture takes {picture.FrameBytes} bytes, its {needed} strips or tiles {BytesPerSegment} each to locate and its shared JPEG tables {tables}; the most a decode may hold is {limits.MaxDecompressedBytes}."
             );
         }
@@ -84,7 +85,7 @@ internal static class DngLayout
             throw new MalformedFileException($"The tiles are {width}x{height} pixels.");
         if (width > LargestSide(picture.Width) || height > LargestSide(picture.Height))
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The tiles are {width}x{height} pixels, too large for a picture of {picture.Width}x{picture.Height}."
             );
         }

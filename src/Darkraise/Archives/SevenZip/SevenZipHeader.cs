@@ -1,6 +1,7 @@
 using System.Text;
 using Darkraise.Archives.Reading;
 using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Archives.SevenZip;
 
@@ -305,7 +306,7 @@ internal sealed class SevenZipHeader
         Expect(id, Id.End);
     }
 
-    private static ImageLimitExceededException TooMany(int max) => new($"The archive has more than {max} entries.");
+    private static LimitExceededException TooMany(int max) => new($"The archive has more than {max} entries.");
 
     private static uint?[] ReadCrcs(ref HeaderReader reader, int count)
     {

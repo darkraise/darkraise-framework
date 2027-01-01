@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Web;
 
 namespace Darkraise.Documents.Rendering;
@@ -116,7 +117,7 @@ internal sealed class BookFiles(BookCache book) : IResourceLoader
         {
             return book.Read(path);
         }
-        catch (ImageLimitExceededException)
+        catch (LimitExceededException)
         {
             HasRefused = true;
             return null;

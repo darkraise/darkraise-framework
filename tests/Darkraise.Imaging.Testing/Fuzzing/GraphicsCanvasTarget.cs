@@ -3,6 +3,7 @@ using System.Numerics;
 using Darkraise.Graphics;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Testing.Fuzzing;
 
@@ -107,7 +108,7 @@ public static class GraphicsCanvasTarget
                 {
                     Step(Byte());
                 }
-                catch (ImageLimitExceededException)
+                catch (LimitExceededException)
                 {
                     complete = false;
                     if (++refused > 20)

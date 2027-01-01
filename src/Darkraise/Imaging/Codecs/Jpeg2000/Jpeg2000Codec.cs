@@ -109,7 +109,7 @@ public sealed class Jpeg2000Codec : IImageCodec
     /// YCbCr components differ in depth or have more than 16 bits, or the file is another kind of the family, such as
     /// Motion JPEG 2000 or JPM.
     /// </exception>
-    /// <exception cref="ImageLimitExceededException">The picture, its headers or its metadata pass <paramref name="limits"/>.</exception>
+    /// <exception cref="LimitExceededException">The picture, its headers or its metadata pass <paramref name="limits"/>.</exception>
     public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -136,7 +136,7 @@ public sealed class Jpeg2000Codec : IImageCodec
     /// The boxes or the main header cannot be read, no tile is there, or no component delivered has a sample in the picture.
     /// </exception>
     /// <exception cref="UnsupportedFormatException">The picture uses a feature <see cref="Identify"/> refuses.</exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// A limit is passed: <see cref="DecodeLimits.MaxDecompressedBytes"/> by a row of tiles, which holds every sample in
     /// 32 bits, or 32 times <see cref="DecodeLimits.MaxPixels"/> by the samples of all components together.
     /// </exception>

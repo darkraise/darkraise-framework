@@ -578,10 +578,10 @@ public sealed class BmpCodecTests
         CodecBuffers.AcquiredForTests = length => largest = Math.Max(largest, length);
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() =>
+            Assert.Throws<LimitExceededException>(() =>
                 Codec.Identify(ByteSource.FromMemory(file), DecodeLimits.Default, CancellationToken.None)
             );
-            Assert.Throws<ImageLimitExceededException>(() =>
+            Assert.Throws<LimitExceededException>(() =>
                 Codec.Decode(ByteSource.FromMemory(file), new DecodeRequest(), new MemoryPixelSink(), CancellationToken.None)
             );
         }
@@ -738,7 +738,7 @@ public sealed class BmpCodecTests
         Assert.Equal(PixelFormat.Bgra8, decoded.Header!.Format);
         Assert.Equal(300 * 200 * 4, decoded.Pixels.Length);
         Assert.DoesNotContain(decoded.Pixels, sample => sample != 0);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Codec.Decode(ByteSource.FromMemory(file), new DecodeRequest { Limits = limits }, refused, CancellationToken.None)
         );
         Assert.Null(refused.Header);

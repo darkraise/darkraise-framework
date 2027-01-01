@@ -1,6 +1,7 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Codecs;
@@ -50,7 +51,7 @@ public sealed class BufferSinkTests
             using var sink = new BufferSink();
             var header = new ImageHeader(new SizeI(65535, 65535), PixelFormat.RgbaFloat, 1, null, new RectI(0, 0, 65535, 65535));
 
-            Assert.Throws<ImageLimitExceededException>(() => sink.Begin(header));
+            Assert.Throws<LimitExceededException>(() => sink.Begin(header));
             Assert.Empty(acquired);
         }
         finally

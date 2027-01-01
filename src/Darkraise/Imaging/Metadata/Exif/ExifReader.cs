@@ -108,7 +108,7 @@ internal static class ExifReader
             {
                 ifd0 = _reader.ReadIfd(_reader.FirstIfdOffset);
             }
-            catch (Exception e) when (e is MalformedFileException or ImageLimitExceededException && !isTiffFamily)
+            catch (Exception e) when (e is MalformedFileException or LimitExceededException && !isTiffFamily)
             {
                 throw Block(e);
             }
@@ -257,7 +257,7 @@ internal static class ExifReader
 
             if (pointer.Count > (ulong)_limits.MaxIfds)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"EXIF SubIFDs tag at {tiffStart + pointer.EntryOffset} names {pointer.Count} IFDs, over the MaxIfds cap of {_limits.MaxIfds}."
                 );
             }
@@ -330,7 +330,7 @@ internal static class ExifReader
                 Drop($"EXIF {what} at {tiffStart + pointerOffset}: {e.Message}", pointerOffset);
                 return null;
             }
-            catch (ImageLimitExceededException e)
+            catch (LimitExceededException e)
             {
                 throw Block(e);
             }
@@ -340,14 +340,14 @@ internal static class ExifReader
         {
             if (depth > _limits.MaxNestingDepth)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"EXIF IFD at {tiffStart + offset} is nested {depth} deep, over the MaxNestingDepth cap of {_limits.MaxNestingDepth}."
                 );
             }
 
             if (++_ifds > _limits.MaxIfds)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"EXIF IFD at {tiffStart + offset} is IFD number {_ifds}, over the MaxIfds cap of {_limits.MaxIfds}."
                 );
             }
@@ -401,7 +401,7 @@ internal static class ExifReader
             {
                 if (stored > (ulong)_limits.MaxBlockBytes)
                 {
-                    var e = new ImageLimitExceededException(
+                    var e = new LimitExceededException(
                         $"EXIF tag 0x{entry.Tag:X4} at {tiffStart + entry.EntryOffset} holds a {stored}-byte block, over the MaxBlockBytes cap of {_limits.MaxBlockBytes}."
                     );
                     if (options.Strict)

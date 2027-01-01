@@ -37,6 +37,7 @@ public static class PsdReadTarget
                 "src/Darkraise/Imaging/Documents/DocumentLimits.cs",
                 "src/Darkraise/Imaging/Documents/DocumentLimits.Format.cs",
                 "src/Darkraise/Imaging/FileFormatException.cs",
+                "src/Darkraise/IO/LimitExceededException.cs",
                 "src/Darkraise/Imaging/ImagingException.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/PsdReadTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/ContractSink.cs",

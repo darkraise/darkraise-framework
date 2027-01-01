@@ -4,6 +4,7 @@ using System.Text;
 using System.Xml;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Svg;
 
@@ -56,7 +57,7 @@ public static class SvgDocument
     /// document is read: when it declares an external entity, a document that refers to any entity fails as malformed.
     /// </summary>
     /// <exception cref="MalformedFileException">The bytes are not well-formed XML, or the root is not an <c>svg</c> element.</exception>
-    /// <exception cref="ImageLimitExceededException">The document is larger than <see cref="MaxBytes"/>.</exception>
+    /// <exception cref="LimitExceededException">The document is larger than <see cref="MaxBytes"/>.</exception>
     public static SvgDocumentInfo Read(ReadOnlyMemory<byte> document, CancellationToken cancellationToken = default)
     {
         try
@@ -77,9 +78,7 @@ public static class SvgDocument
     private static StreamReader OpenText(ReadOnlyMemory<byte> document)
     {
         if (document.Length > MaxBytes)
-            throw new ImageLimitExceededException(
-                $"The SVG document is {document.Length:N0} bytes; at most {MaxBytes:N0} are read."
-            );
+            throw new LimitExceededException($"The SVG document is {document.Length:N0} bytes; at most {MaxBytes:N0} are read.");
 
         byte[] array;
         int offset;

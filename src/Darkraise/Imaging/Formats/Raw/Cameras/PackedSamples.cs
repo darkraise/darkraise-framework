@@ -67,7 +67,7 @@ internal static class PackedSamples
     /// <exception cref="UnsupportedFormatException">
     /// The samples are not of 8-16 bits, or ten of them with a byte after them are not whole units.
     /// </exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// The samples take more than MaxInputBytes, or a row of them more than MaxDecompressedBytes leaves beside the frame.
     /// </exception>
     public static void Decode(IByteSource source, PackedLayout layout, RawFrame frame, RawDecodeContext context)
@@ -148,7 +148,7 @@ internal static class PackedSamples
 
             if ((long)_rowBytes * frame.Height > limits.MaxInputBytes)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The {frame.Height} rows of raw samples take {_rowBytes} bytes each; a decode may read {limits.MaxInputBytes}."
                 );
             }

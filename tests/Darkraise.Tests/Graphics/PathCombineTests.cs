@@ -1,7 +1,7 @@
 using Darkraise.Graphics;
 using Darkraise.Graphics.Rasterization;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Tests.Graphics;
@@ -167,7 +167,7 @@ public sealed class PathCombineTests
         for (int i = 0; i < 60_000; i++)
             bars.AddRectangle(new RectD(i * 2, i % 2 * 5, 1, 4));
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             bars.ToPath()
                 .Combine(GraphicsPath.Empty, PathOperation.Union, cancellationToken: TestContext.Current.CancellationToken)
         );
@@ -184,7 +184,7 @@ public sealed class PathCombineTests
             down.AddRectangle(new RectD(i * 2, 0, 1, 800));
         }
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             across
                 .ToPath()
                 .Combine(

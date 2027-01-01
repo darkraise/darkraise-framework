@@ -54,9 +54,9 @@ public sealed class SfntConformanceTests
         FontCorpus.Require(row);
         byte[] data = FontCorpus.Read(row.File);
 
-        FontFile font = FontFile.Load(data, cancellationToken: TestContext.Current.CancellationToken);
+        FontFile font = FontFile.Read(data, cancellationToken: TestContext.Current.CancellationToken);
         using IByteSource source = ByteSource.FromMemory(data);
-        IReadOnlyList<FontInfo> infos = FontFile.ReadInfo(source, new FontLoadOptions(), CancellationToken.None);
+        IReadOnlyList<FontInfo> infos = FontFile.ReadInfo(source, new FontReadOptions(), CancellationToken.None);
 
         Assert.Equal(row.Faces.Count, font.Faces.Count);
         Assert.Equal(row.Faces.Count, infos.Count);

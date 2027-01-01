@@ -12,15 +12,21 @@ internal sealed class WordHtmlWriter(Func<WordPicture, string?>? addressOf)
 
     internal string Write(WordDocument document)
     {
-        WriteBlocks(document.Blocks);
+        WriteBlocks(document.Blocks, false);
         if (_notes.Count > 0)
         {
-            _html.Tag("<ol>\n");
+            bool isListTurned = StartsRightToLeft(_notes[0].Blocks);
+            _html.Tag("<ol");
+            WriteDirection(isListTurned, false);
+            _html.Tag(">\n");
             // Notes may have notes of their own.
             for (int i = 0; i < _notes.Count; i++)
             {
-                _html.Tag("<li").Attribute("id", $"note-{i + 1}").Tag(">");
-                WriteBlocks(_notes[i].Blocks);
+                bool isTurned = StartsRightToLeft(_notes[i].Blocks);
+                _html.Tag("<li").Attribute("id", $"note-{i + 1}");
+                WriteDirection(isTurned, isListTurned);
+                _html.Tag(">");
+                WriteBlocks(_notes[i].Blocks, isTurned);
                 _html.Tag("<a").Attribute("href", $"#mark-{i + 1}").Tag(">↑</a></li>\n");
             }
 
@@ -30,25 +36,34 @@ internal sealed class WordHtmlWriter(Func<WordPicture, string?>? addressOf)
         return _html.ToString();
     }
 
-    private void WriteBlocks(IList<WordBlock> blocks)
+    private static bool StartsRightToLeft(IList<WordBlock> blocks) => blocks is [WordParagraph { IsRightToLeft: true }, ..];
+
+    // Each block has a direction of its own in the document, and in HTML that of what it stands in unless it says another.
+    private void WriteDirection(bool isRightToLeft, bool around)
     {
-        // The lists that are open, each inside an item of the one before.
-        var lists = new Stack<WordListItem>();
+        if (isRightToLeft != around)
+            _html.Attribute("dir", isRightToLeft ? "rtl" : "ltr");
+    }
+
+    private void WriteBlocks(IList<WordBlock> blocks, bool around)
+    {
+        // The lists that are open, each inside an item of the one before, with the directions of the list and of its item.
+        var lists = new Stack<(WordListItem First, bool IsRightToLeft, bool IsItemRightToLeft)>();
         foreach (WordBlock block in blocks)
         {
             if (block is WordTable table)
             {
                 CloseLists(0);
-                WriteTable(table);
+                WriteTable(table, around);
                 continue;
             }
 
             var paragraph = (WordParagraph)block;
             if (paragraph.ListItem is { } item && paragraph.HeadingLevel == 0)
-                BeginItem(item);
+                BeginItem(item, paragraph.IsRightToLeft);
             else
                 CloseLists(0);
-            WriteParagraph(paragraph, lists.Count > 0);
+            WriteParagraph(paragraph, lists.Count > 0, around);
         }
 
         CloseLists(0);
@@ -56,18 +71,21 @@ internal sealed class WordHtmlWriter(Func<WordPicture, string?>? addressOf)
         void CloseLists(int left)
         {
             while (lists.Count > left)
-                _html.Tag(lists.Pop().IsOrdered ? "</li>\n</ol>\n" : "</li>\n</ul>\n");
+                _html.Tag(lists.Pop().First.IsOrdered ? "</li>\n</ol>\n" : "</li>\n</ul>\n");
         }
 
-        void BeginItem(WordListItem item)
+        void BeginItem(WordListItem item, bool isRightToLeft)
         {
-            while (lists.TryPeek(out WordListItem? open) && open.Level > item.Level)
+            while (lists.TryPeek(out var open) && open.First.Level > item.Level)
                 CloseLists(lists.Count - 1);
-            if (lists.TryPeek(out WordListItem? same) && same.Level == item.Level)
+            if (lists.TryPeek(out var same) && same.First.Level == item.Level)
             {
-                if (same.IsOrdered == item.IsOrdered && same.ListId == item.ListId)
+                if (same.First.IsOrdered == item.IsOrdered && same.First.ListId == item.ListId)
                 {
-                    _html.Tag("</li>\n<li>");
+                    _html.Tag("</li>\n<li");
+                    WriteDirection(isRightToLeft, same.IsRightToLeft);
+                    _html.Tag(">");
+                    lists.Push(lists.Pop() with { IsItemRightToLeft = isRightToLeft });
                     return;
                 }
 
@@ -77,12 +95,13 @@ internal sealed class WordHtmlWriter(Func<WordPicture, string?>? addressOf)
             _html.Tag(item.IsOrdered ? "<ol" : "<ul");
             if (item.IsOrdered && item.Number != 1)
                 _html.Attribute("start", item.Number);
+            WriteDirection(isRightToLeft, lists.TryPeek(out var outer) ? outer.IsItemRightToLeft : around);
             _html.Tag(">\n<li>");
-            lists.Push(item);
+            lists.Push((item, isRightToLeft, isRightToLeft));
         }
     }
 
-    private void WriteParagraph(WordParagraph paragraph, bool isItem)
+    private void WriteParagraph(WordParagraph paragraph, bool isItem, bool around)
     {
         if (paragraph.Inlines.Count == 0 && paragraph.Bookmarks.Count == 0)
             return;
@@ -90,8 +109,7 @@ internal sealed class WordHtmlWriter(Func<WordPicture, string?>? addressOf)
         if (!isItem)
         {
             _html.Tag("<").Tag(tag);
-            if (paragraph.IsRightToLeft)
-                _html.Attribute("dir", "rtl");
+            WriteDirection(paragraph.IsRightToLeft, around);
             _html.Tag(">");
         }
 
@@ -178,9 +196,11 @@ internal sealed class WordHtmlWriter(Func<WordPicture, string?>? addressOf)
         }
     }
 
-    private void WriteTable(WordTable table)
+    private void WriteTable(WordTable table, bool around)
     {
-        _html.Tag("<table>\n");
+        _html.Tag("<table");
+        WriteDirection(table.IsRightToLeft, around);
+        _html.Tag(">\n");
         foreach (WordRow row in table.Rows)
         {
             _html.Tag("<tr>");
@@ -194,7 +214,7 @@ internal sealed class WordHtmlWriter(Func<WordPicture, string?>? addressOf)
                 if (cell.RowSpan > 1)
                     _html.Attribute("rowspan", cell.RowSpan);
                 _html.Tag(">");
-                WriteBlocks(cell.Blocks);
+                WriteBlocks(cell.Blocks, table.IsRightToLeft);
                 _html.Tag(row.IsHeader ? "</th>" : "</td>");
             }
 

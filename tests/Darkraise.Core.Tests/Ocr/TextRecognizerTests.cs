@@ -1,6 +1,6 @@
-using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 using Darkraise.Ocr;
 using Darkraise.Ocr.Layout;
 
@@ -264,7 +264,7 @@ public sealed class TextRecognizerTests
         using PixelBuffer picture = new TinyPage(101, 100).ToPicture();
         TextRecognizer recognizer = TextRecognizer.Create(new TinyModel().ToArray());
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             recognizer.Read(picture, new TextRecognizerOptions { MaxPixels = 10_000 }, TestContext.Current.CancellationToken)
         );
     }

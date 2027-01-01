@@ -1,7 +1,7 @@
 namespace Darkraise.Imaging.Formats.Hardening;
 
 /// <summary>The most a reader of a document accepts from one, whatever the file says.</summary>
-public static class FormatCaps
+internal static class FormatCaps
 {
     /// <summary>The bytes of a manifest.</summary>
     public const long ManifestBytes = 64L * 1024 * 1024;

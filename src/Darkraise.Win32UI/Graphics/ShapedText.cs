@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Graphics;
 
+using Darkraise.Layout.Text;
 using Darkraise.Win32UI.Graphics.Direct2D;
 
 public sealed class ShapedText : IDisposable
@@ -26,6 +27,15 @@ public sealed class ShapedText : IDisposable
         int fontStyle,
         ReadOnlySpan<TextCluster> clusters
     ) => DirectWriteShaper.Shape(text, fontFamily, emSize, fontStyle, clusters);
+
+    internal static ShapedText Create(
+        string text,
+        string fontFamily,
+        float emSize,
+        int fontStyle,
+        ReadOnlySpan<TextCluster> clusters,
+        TextRunContext? context
+    ) => DirectWriteShaper.Shape(text, fontFamily, emSize, fontStyle, clusters, context);
 
     public const int MaximumTextLength = 4096;
     public float Ascent { get; }

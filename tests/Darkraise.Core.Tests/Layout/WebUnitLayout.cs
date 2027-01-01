@@ -21,7 +21,7 @@ internal static class WebUnitLayout
         "*, *::before, *::after, *::marker, *::placeholder { font-family: WebBox !important; } * { scroll-behavior: auto !important; }";
 
     private static readonly Lazy<FontFace> BoxFont = new(() =>
-        FontFile.Load(File.ReadAllBytes(RepositoryFiles.Path("tests/assets/verification/webview/WebBox.ttf"))).Faces[0]
+        FontFile.Read(File.ReadAllBytes(RepositoryFiles.Path("tests/assets/verification/webview/WebBox.ttf"))).Faces[0]
     );
 
     internal static FontFileTextMeasurer Measurer() => new(BoxFont.Value);
@@ -117,8 +117,9 @@ internal static class WebUnitLayout
         return Run();
     }
 
-    // Every difference from the reference, one line each; empty when the page matches.
-    internal static List<string> Compare(string page, string variant)
+    // Every difference from the reference of more than the tolerance (CSS px per edge), one line each; empty when the page
+    // matches.
+    internal static List<string> Compare(string page, string variant, float tolerance = 1)
     {
         string file = RepositoryFiles.Path($"tests/assets/verification/webview/{page}.html");
         string html = File.ReadAllText(file);
@@ -157,7 +158,7 @@ internal static class WebUnitLayout
                 throw new InvalidOperationException($"{page} {variant}: no element matches {selector}");
             layout.ScrollTo(target, scroll.GetProperty("x").GetSingle(), scroll.GetProperty("y").GetSingle());
         }
-        differences.AddRange(Differences(reference.RootElement, document, layout));
+        differences.AddRange(Differences(reference.RootElement, document, layout, tolerance));
         return differences;
     }
 
@@ -291,7 +292,12 @@ internal static class WebUnitLayout
         Assert.Null(result.Error);
     }
 
-    private static List<string> Differences(JsonElement reference, HtmlDocument document, DocumentLayout layout)
+    private static List<string> Differences(
+        JsonElement reference,
+        HtmlDocument document,
+        DocumentLayout layout,
+        float tolerance = 1
+    )
     {
         var differences = new List<string>();
         if (reference.TryGetProperty("scroll", out JsonElement pageScroll))
@@ -330,10 +336,10 @@ internal static class WebUnitLayout
             if (actual is not { } a)
                 differences.Add($"{path}: no box, Chrome [{x}, {y}, {w}, {h}]");
             else if (
-                Math.Abs(a.X - x) > 1
-                || Math.Abs(a.Y - y) > 1
-                || Math.Abs(a.Right - (x + w)) > 1
-                || Math.Abs(a.Bottom - (y + h)) > 1
+                Math.Abs(a.X - x) > tolerance
+                || Math.Abs(a.Y - y) > tolerance
+                || Math.Abs(a.Right - (x + w)) > tolerance
+                || Math.Abs(a.Bottom - (y + h)) > tolerance
             )
                 differences.Add($"{path}: box {Format(a)}, Chrome [{x}, {y}, {w}, {h}]");
             if (expected.TryGetProperty("lines", out JsonElement lines) && layout.LineCount(element) != lines.GetInt32())

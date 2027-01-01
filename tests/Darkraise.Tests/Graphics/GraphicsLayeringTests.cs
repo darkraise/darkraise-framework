@@ -3,6 +3,7 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Serving;
 using Darkraise.Imaging.Tests.Architecture;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Tests.Graphics;
@@ -34,7 +35,7 @@ public sealed class GraphicsLayeringTests
         typeof(FileFormatException),
         typeof(MalformedFileException),
         typeof(UnsupportedFormatException),
-        typeof(ImageLimitExceededException),
+        typeof(LimitExceededException),
     ];
 
     [Fact]

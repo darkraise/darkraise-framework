@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Formats.Raw.Correction;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Formats.Raw;
 
@@ -25,13 +26,13 @@ internal sealed record RawDecodeContext(DecodeLimits Limits, int Workers, Cancel
     /// <param name="shared">The bytes the decode holds beside the frame, whatever the number of threads.</param>
     /// <param name="each">The bytes a thread holds, at least 1.</param>
     /// <param name="most">The most threads that have something to do, at least 1.</param>
-    /// <exception cref="ImageLimitExceededException">MaxDecompressedBytes does not hold the frame and one thread.</exception>
+    /// <exception cref="LimitExceededException">MaxDecompressedBytes does not hold the frame and one thread.</exception>
     public int WorkersBeside(RawFrame frame, long shared, long each, int most)
     {
         long free = BytesBeside(frame);
         if (shared + each > free)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"Decoding a raw picture of {frame.Width}x{frame.Height} takes {shared + each} bytes beside it; the limit leaves {Math.Max(free, 0)}."
             );
         }

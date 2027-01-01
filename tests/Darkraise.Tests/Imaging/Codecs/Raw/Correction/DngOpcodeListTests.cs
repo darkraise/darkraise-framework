@@ -147,8 +147,8 @@ public class DngOpcodeListTests
         byte[] rectangles = [.. Numbers(0u, 0u, 1025u), .. new byte[1025 * 16]];
 
         Assert.Equal(1024, DngOpcodeList.Parse(List([.. Enumerable.Repeat(opcode, 1024)]), 2, 1).Count);
-        Assert.Throws<ImageLimitExceededException>(() => DngOpcodeList.Parse(List([.. Enumerable.Repeat(opcode, 1025)]), 2, 1));
-        Assert.Throws<ImageLimitExceededException>(() => DngOpcodeList.Parse(List((5, 1, rectangles)), 1, 1));
+        Assert.Throws<LimitExceededException>(() => DngOpcodeList.Parse(List([.. Enumerable.Repeat(opcode, 1025)]), 2, 1));
+        Assert.Throws<LimitExceededException>(() => DngOpcodeList.Parse(List((5, 1, rectangles)), 1, 1));
     }
 
     [Fact]

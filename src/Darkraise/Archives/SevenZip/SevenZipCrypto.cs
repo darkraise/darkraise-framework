@@ -4,6 +4,7 @@ using System.Text;
 using Darkraise.Archives.Compression;
 using Darkraise.Archives.Reading;
 using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Archives.SevenZip;
 
@@ -59,7 +60,7 @@ internal sealed class SevenZipCrypto(string? password)
         else
         {
             if (power > MaxPower)
-                throw new ImageLimitExceededException($"The key of the 7z archive takes 2^{power} rounds.");
+                throw new LimitExceededException($"The key of the 7z archive takes 2^{power} rounds.");
             Derive(power, salt, secret, key, work);
         }
 

@@ -1,6 +1,7 @@
 using System.Text;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Svg;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Svg;
@@ -172,7 +173,7 @@ public sealed class SvgDocumentTests
     {
         var bytes = new byte[SvgDocument.MaxBytes + 1];
 
-        Assert.Throws<ImageLimitExceededException>(() => SvgDocument.Read(bytes));
+        Assert.Throws<LimitExceededException>(() => SvgDocument.Read(bytes));
     }
 
     [Fact]

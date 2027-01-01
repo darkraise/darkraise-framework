@@ -67,6 +67,7 @@ public static class Jpeg2000DecodeTarget
         "src/Darkraise/IO/Containers/ContainerLimits.cs",
         "src/Darkraise/IO/Containers/IsoBmffReader.cs",
         "src/Darkraise/Imaging/FileFormatException.cs",
+        "src/Darkraise/IO/LimitExceededException.cs",
         "src/Darkraise/Imaging/ImagingException.cs",
     ];
 
@@ -90,7 +91,7 @@ public static class Jpeg2000DecodeTarget
             "jpeg2000-decode.dict",
             false,
             Run,
-            static error => error is MalformedFileException or UnsupportedFormatException or ImageLimitExceededException
+            static error => error is MalformedFileException or UnsupportedFormatException or LimitExceededException
         );
 
     /// <summary>Called before each step with its name: identify, decode, scaled, region and components.</summary>

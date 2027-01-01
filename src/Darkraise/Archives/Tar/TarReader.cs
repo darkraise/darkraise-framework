@@ -123,7 +123,7 @@ internal sealed class TarReader : ArchiveReader
             }
 
             if (entries.Count == _options.MaxEntries)
-                throw new ImageLimitExceededException($"The archive has more than {_options.MaxEntries} entries.");
+                throw new LimitExceededException($"The archive has more than {_options.MaxEntries} entries.");
             if (Pax("size") is { } declared && !TryNumber(declared, out size))
                 throw Damaged();
             // Links and folders may name a size that is not there; only pax may keep the content of a hard link.

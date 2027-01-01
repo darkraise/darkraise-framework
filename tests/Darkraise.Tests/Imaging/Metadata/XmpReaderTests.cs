@@ -1,6 +1,7 @@
 using System.Text;
 using Darkraise.Imaging.Metadata;
 using Darkraise.Imaging.Metadata.Xmp;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Metadata;
@@ -213,10 +214,8 @@ public sealed class XmpReaderTests
 
         Assert.Null(Read(xml, new MetadataReadOptions { Limits = limits }, warnings));
         var warning = Assert.Single(warnings);
-        Assert.Equal((MetadataWarningKind.Xmp, nameof(ImageLimitExceededException)), (warning.Kind, warning.ExceptionType));
-        Assert.Throws<ImageLimitExceededException>(() =>
-            Read(xml, new MetadataReadOptions { Limits = limits, Strict = true }, [])
-        );
+        Assert.Equal((MetadataWarningKind.Xmp, nameof(LimitExceededException)), (warning.Kind, warning.ExceptionType));
+        Assert.Throws<LimitExceededException>(() => Read(xml, new MetadataReadOptions { Limits = limits, Strict = true }, []));
 
         Assert.NotNull(Read(xml, new MetadataReadOptions { Limits = limits with { MaxXmpElements = 11 } }, []));
     }
@@ -229,9 +228,7 @@ public sealed class XmpReaderTests
         string xml = Head + "<rdf:Description" + Ns + attributes + "/>" + Tail;
         var limits = new MetadataLimits { MaxXmpElements = 10 };
 
-        Assert.Throws<ImageLimitExceededException>(() =>
-            Read(xml, new MetadataReadOptions { Limits = limits, Strict = true }, [])
-        );
+        Assert.Throws<LimitExceededException>(() => Read(xml, new MetadataReadOptions { Limits = limits, Strict = true }, []));
         Assert.Equal(
             11,
             Read(xml, new MetadataReadOptions { Limits = limits with { MaxXmpElements = 11 } }, [])!.Properties.Count
@@ -249,7 +246,7 @@ public sealed class XmpReaderTests
             + "</rdf:Description>"
             + Tail;
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Read(
                 xml,
                 new MetadataReadOptions

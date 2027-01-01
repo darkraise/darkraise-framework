@@ -1,5 +1,6 @@
 using System.Text;
 using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Documents.Office.Spreadsheet;
 
@@ -100,7 +101,7 @@ public sealed class Worksheet
 
     /// <summary>The cells as they are shown: a line for each row, with tabs between the columns.</summary>
     /// <returns>The text; its lines end with <c>\n</c>.</returns>
-    /// <exception cref="ImageLimitExceededException">The text would have more than 268 million characters.</exception>
+    /// <exception cref="LimitExceededException">The text would have more than 268 million characters.</exception>
     /// <inheritdoc cref="ReadRows" path="/exception"/>
     public string GetText()
     {
@@ -117,7 +118,7 @@ public sealed class Worksheet
                     text.Append('\t');
                 string value = cell.Text;
                 if (text.Length + value.Length > MaxText)
-                    throw new ImageLimitExceededException("The text of the sheet is too long.");
+                    throw new LimitExceededException("The text of the sheet is too long.");
                 text.Append(value.Replace('\t', ' ').ReplaceLineEndings(" "));
             }
 

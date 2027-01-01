@@ -22,7 +22,7 @@ internal sealed class RawInput(ReadOnlyMemory<byte> bytes) : IByteSource
     public void Dispose() => _source.Dispose();
 
     /// <summary>The bytes of <paramref name="source"/>.</summary>
-    /// <exception cref="ImageLimitExceededException">The file holds more than <see cref="DecodeLimits.MaxInputBytes"/>.</exception>
+    /// <exception cref="LimitExceededException">The file holds more than <see cref="DecodeLimits.MaxInputBytes"/>.</exception>
     /// <exception cref="RawDecodeException">The file ends before its length.</exception>
     public static ReadOnlyMemory<byte> ReadAll(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken)
     {
@@ -31,7 +31,7 @@ internal sealed class RawInput(ReadOnlyMemory<byte> bytes) : IByteSource
         cancellationToken.ThrowIfCancellationRequested();
         long most = Math.Min(limits.MaxInputBytes, Array.MaxLength);
         if (source.Length > most)
-            throw new ImageLimitExceededException($"The camera raw file is {source.Length} bytes; the limit is {most}.");
+            throw new LimitExceededException($"The camera raw file is {source.Length} bytes; the limit is {most}.");
         if (source is RawInput held)
             return held.Bytes;
 

@@ -324,9 +324,7 @@ public sealed class WebPChunkWalkerTests
         System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(head.AsSpan(4), (uint)(4 + 18 + 8 + Declared));
         System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(head.AsSpan(12 + 18 + 4), (uint)Declared);
         using var source = new VirtualSource(head, 12 + 18 + 8 + Declared);
-        Assert.Throws<ImageLimitExceededException>(() =>
-            WebPChunkWalker.Walk(source, DecodeLimits.Default, CancellationToken.None)
-        );
+        Assert.Throws<LimitExceededException>(() => WebPChunkWalker.Walk(source, DecodeLimits.Default, CancellationToken.None));
     }
 
     // A source of the given length that holds head and zeros after it, so a test can reach sizes past 2 GiB.
@@ -623,14 +621,14 @@ public sealed class WebPChunkWalkerTests
     [Fact]
     public void Limits_before_allocation()
     {
-        Assert.Throws<ImageLimitExceededException>(() => Walk(ThreeFrames().Build(), new DecodeLimits { MaxFrames = 2 }));
+        Assert.Throws<LimitExceededException>(() => Walk(ThreeFrames().Build(), new DecodeLimits { MaxFrames = 2 }));
         Assert.Equal(3, Walk(ThreeFrames().Build(), new DecodeLimits { MaxFrames = 3 }).Frames.Count);
 
         WebPStreamBuilder many = new WebPStreamBuilder().Vp8X(4, 4);
         for (int i = 0; i < 1_030; i++)
             many.Unknown();
         many.Vp8(4, 4);
-        Assert.Throws<ImageLimitExceededException>(() => Walk(many.Build(), new DecodeLimits { MaxFrames = 1 }));
+        Assert.Throws<LimitExceededException>(() => Walk(many.Build(), new DecodeLimits { MaxFrames = 1 }));
         Assert.Equal(int.MaxValue, WebPChunkWalker.MaxEntriesFor(new DecodeLimits { MaxFrames = int.MaxValue }));
         Assert.Equal(4 * 10_000 + 1_024, WebPChunkWalker.MaxEntriesFor(DecodeLimits.Default));
 
@@ -638,13 +636,13 @@ public sealed class WebPChunkWalkerTests
         AllocationHook.Requested = requests.Add;
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() =>
+            Assert.Throws<LimitExceededException>(() =>
                 Walk(new WebPStreamBuilder().Vp8X(100, 4).Vp8(100, 4).Build(), new DecodeLimits { MaxWidth = 50 })
             );
-            Assert.Throws<ImageLimitExceededException>(() =>
+            Assert.Throws<LimitExceededException>(() =>
                 Walk(new WebPStreamBuilder().Vp8(100, 100).Build(), new DecodeLimits { MaxPixels = 5_000 })
             );
-            Assert.Throws<ImageLimitExceededException>(() => Walk(ThreeFrames().Build(), new DecodeLimits { MaxHeight = 7 }));
+            Assert.Throws<LimitExceededException>(() => Walk(ThreeFrames().Build(), new DecodeLimits { MaxHeight = 7 }));
         }
         finally
         {

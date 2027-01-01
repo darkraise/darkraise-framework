@@ -214,7 +214,7 @@ public sealed class GlyphPainterTests
     }
 
     private static FontFace Load(string file) =>
-        FontFile.Load(File.ReadAllBytes(VerificationAssets.Path($"conformance/fonts/cases/{file}"))).Faces[0];
+        FontFile.Read(File.ReadAllBytes(VerificationAssets.Path($"conformance/fonts/cases/{file}"))).Faces[0];
 
     private static ushort Glyph(FontInstance font, char letter)
     {

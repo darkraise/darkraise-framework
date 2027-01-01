@@ -31,6 +31,12 @@ def variants_files():
                     yield folder, page, json.load(f)["variants"]
 
 
+def has_text(folder, page):
+    with open(os.path.join(WEBVIEW, folder, f"{page}.html"), encoding="utf-8") as f:
+        body = re.sub(r"(?s)^.*</head>|<!--.*?-->|<(title|style|script)\b.*?</\1>", "", f.read())
+    return re.sub(r"(?s)<[^>]*>", "", body).strip() != ""
+
+
 def reference(folder, page, variant):
     with open(os.path.join(WEBVIEW, folder, f"{page}.{variant}.boxes.json"), encoding="utf-8") as f:
         return json.load(f)
@@ -74,6 +80,7 @@ class ReferenceFileTests(unittest.TestCase):
 
     def test_elements_are_well_formed(self):
         for folder, page, variants in variants_files():
+            shows_text = has_text(folder, page)
             for v in variants:
                 with self.subTest(page=page, variant=v["name"]):
                     elements = reference(folder, page, v["name"])["elements"]
@@ -91,7 +98,8 @@ class ReferenceFileTests(unittest.TestCase):
                         if "lines" in e:
                             self.assertIsInstance(e["lines"], int)
                             self.assertGreaterEqual(e["lines"], 0)
-                    self.assertTrue(any(e.get("lines", 0) > 0 for e in elements), "no text line at all")
+                    if shows_text:
+                        self.assertTrue(any(e.get("lines", 0) > 0 for e in elements), "no text line at all")
 
     def test_probes_follow_the_pages(self):
         for folder, page, variants in variants_files():
@@ -174,7 +182,7 @@ class NodeToolTests(unittest.TestCase):
             "import { fontCoverage } from " + json.dumps("file://" + REFERENCE) + ";"
             "import { readFileSync } from 'node:fs';"
             "const covered = fontCoverage(readFileSync(process.argv[1]));"
-            "console.log(JSON.stringify([0x41, 0x24F, 0x250, 0x4E00, 0x1F600, 0x600, 0x10FFFF].map(covered)));",
+            "console.log(JSON.stringify([0x41, 0x24F, 0x250, 0x4E00, 0x1F600, 0x700, 0x10FFFF].map(covered)));",
             os.path.join(WEBVIEW, "WebBox.ttf"))
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual([True, True, False, True, True, False, False], json.loads(result.stdout))

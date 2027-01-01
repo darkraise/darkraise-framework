@@ -296,7 +296,7 @@ def decode(data):
     if kind == "huffman":
         raise Refused("UnsupportedFormatException", "OS/2 Huffman 1D")
     if width > MAX_SIDE or height > MAX_SIDE or width * height > MAX_PIXELS:
-        raise Refused("ImageLimitExceededException", f"{width} x {height} pixels")
+        raise Refused("LimitExceededException", f"{width} x {height} pixels")
     if kind in ("jpeg", "png"):
         raise NotImplementedError("no test builds a nested payload")
     if kind == "rle" and top_down:

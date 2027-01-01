@@ -54,7 +54,7 @@ public sealed class OpenColourConversionTests
             Assert.Equal(format == PixelFormat.Bgra16 ? TileFormat.Bgra16 : TileFormat.Bgra8, layer.Surface.Format);
             Assert.Equal(expected, Read(layer.Surface));
             AssertOneConversionWarning(opened.Warnings, path, icc);
-            Assert.False(engine.Color.TryGetProfile(ColorProfile.Parse(icc).Id, out _));
+            Assert.False(engine.Color.TryGetProfile(ColorProfile.Read(icc).Id, out _));
         }
         finally
         {
@@ -156,7 +156,7 @@ public sealed class OpenColourConversionTests
     {
         ImportWarning warning = Assert.Single(warnings);
         Assert.Equal(ImportWarningKind.ProfileConverted, warning.Kind);
-        string description = ColorProfile.Parse(icc).Description;
+        string description = ColorProfile.Read(icc).Description;
         Assert.NotEqual("", description);
         Assert.Contains(description, warning.Message, StringComparison.Ordinal);
         Assert.Contains(Path.GetFileName(path), warning.Message, StringComparison.Ordinal);

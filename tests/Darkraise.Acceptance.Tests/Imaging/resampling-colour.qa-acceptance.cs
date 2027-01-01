@@ -1013,7 +1013,7 @@ public sealed class ResamplingColourQaAcceptanceTests
 
     private static byte[] CorpusProfile(string name) => ProfileBytes("cases/profiles/" + name);
 
-    private static ColorProfile Corpus(string name) => ColorProfile.Parse(CorpusProfile(name));
+    private static ColorProfile Corpus(string name) => ColorProfile.Read(CorpusProfile(name));
 
     private static PixelFormat TokenFormat(string token)
     {
@@ -1185,7 +1185,7 @@ public sealed class ResamplingColourQaAcceptanceTests
             ColorProfile p;
             try
             {
-                p = ColorProfile.Parse(b);
+                p = ColorProfile.Read(b);
             }
             catch (FileFormatException e)
             {
@@ -1265,7 +1265,7 @@ public sealed class ResamplingColourQaAcceptanceTests
     }
 
     // The assertions of the pre-epic IccProfileReader tests, with Read replaced by Parse.
-    private static ColorProfile ReadFixture(string name) => ColorProfile.Parse(IccFixtures.Bytes(name));
+    private static ColorProfile ReadFixture(string name) => ColorProfile.Read(IccFixtures.Bytes(name));
 
     [Fact]
     public void a9_reader_tests_hold_with_parse_srgb_and_gamma_primaries()
@@ -1314,7 +1314,7 @@ public sealed class ResamplingColourQaAcceptanceTests
     public void a9_reader_tests_hold_with_parse_id_and_non_ascii_description()
     {
         var a = ReadFixture("srgb.icc");
-        var b = ColorProfile.Parse(IccFixtures.Bytes("srgb.icc"));
+        var b = ColorProfile.Read(IccFixtures.Bytes("srgb.icc"));
         var c = ReadFixture("gamma-2.2.icc");
         Assert.Equal(a.Id, b.Id);
         Assert.NotEqual(a.Id, c.Id);
@@ -1331,8 +1331,8 @@ public sealed class ResamplingColourQaAcceptanceTests
     [Fact]
     public void a9_reader_tests_hold_with_parse_too_many_tags_is_the_limit_exception_and_empty_is_malformed()
     {
-        Assert.Throws<ImageLimitExceededException>(() => ReadFixture("bad-too-many-tags.icc"));
-        Assert.Throws<MalformedFileException>(() => ColorProfile.Parse(ReadOnlyMemory<byte>.Empty));
+        Assert.Throws<LimitExceededException>(() => ReadFixture("bad-too-many-tags.icc"));
+        Assert.Throws<MalformedFileException>(() => ColorProfile.Read(ReadOnlyMemory<byte>.Empty));
         Assert.Throws<UnsupportedFormatException>(() => ReadFixture("bad-colorant-past-end.icc"));
         Assert.Throws<UnsupportedFormatException>(() => ReadFixture("bad-colorspace.icc"));
         foreach (string name in new[] { "bad-trc-past-end.icc", "bad-trc-zero-size.icc", "bad-curve-count.icc" })
@@ -1361,15 +1361,15 @@ public sealed class ResamplingColourQaAcceptanceTests
     public void a9_reader_tests_hold_with_parse_hostile_multilocalised_descriptions(uint count, uint recordSize) =>
         Assert.Equal(
             "Embedded ICC profile",
-            ColorProfile.Parse(PatchTag("desc-multilang-us.icc", "desc", (8, count), (12, recordSize))).Description
+            ColorProfile.Read(PatchTag("desc-multilang-us.icc", "desc", (8, count), (12, recordSize))).Description
         );
 
     [Fact]
     public void a9_reader_tests_hold_with_parse_hostile_text_description_and_negative_exponent()
     {
-        Assert.Equal("Embedded ICC profile", ColorProfile.Parse(PatchTag("v2-srgb.icc", "desc", (8, 0xFFFFFFFFu))).Description);
+        Assert.Equal("Embedded ICC profile", ColorProfile.Read(PatchTag("v2-srgb.icc", "desc", (8, 0xFFFFFFFFu))).Description);
         var ex = Assert.Throws<MalformedFileException>(() =>
-            ColorProfile.Parse(PatchTag("para-type1.icc", "gTRC", (8, 0u), (12, 0xFFFF0000u)))
+            ColorProfile.Read(PatchTag("para-type1.icc", "gTRC", (8, 0u), (12, 0xFFFF0000u)))
         );
         Assert.Contains("non-finite", ex.Message, StringComparison.Ordinal);
     }
@@ -1404,7 +1404,7 @@ public sealed class ResamplingColourQaAcceptanceTests
         {
             "MalformedFileException" => typeof(MalformedFileException),
             "UnsupportedFormatException" => typeof(UnsupportedFormatException),
-            "ImageLimitExceededException" => typeof(ImageLimitExceededException),
+            "LimitExceededException" => typeof(LimitExceededException),
             _ => throw new InvalidOperationException(name),
         };
 
@@ -1416,7 +1416,7 @@ public sealed class ResamplingColourQaAcceptanceTests
         foreach ((string file, string exception) in malformed)
         {
             byte[] bytes = ProfileBytes(file);
-            Exception? thrown = Record.Exception(() => ColorProfile.Parse(bytes));
+            Exception? thrown = Record.Exception(() => ColorProfile.Read(bytes));
             Assert.True(
                 thrown is not null && thrown.GetType() == ExceptionType(exception),
                 $"{file}: expected {exception}, got {thrown?.GetType().Name ?? "no exception"}"
@@ -1435,15 +1435,15 @@ public sealed class ResamplingColourQaAcceptanceTests
             return c;
         }
         foreach (string cls in new[] { "link", "abst", "nmcl" })
-            Assert.Throws<UnsupportedFormatException>(() => ColorProfile.Parse(WithAscii(12, cls)));
+            Assert.Throws<UnsupportedFormatException>(() => ColorProfile.Read(WithAscii(12, cls)));
         foreach (byte major in new byte[] { 0, 1, 3, 5, 9 })
         {
             byte[] c = (byte[])baseProfile.Clone();
             c[8] = major;
-            Assert.Throws<UnsupportedFormatException>(() => ColorProfile.Parse(c));
+            Assert.Throws<UnsupportedFormatException>(() => ColorProfile.Read(c));
         }
         foreach (string space in new[] { "YCbr", "HSV ", "HLS ", "Luv ", "3CLR", "5CLR", "CMY ", "Yxy ", "1CLR" })
-            Assert.Throws<UnsupportedFormatException>(() => ColorProfile.Parse(WithAscii(16, space)));
+            Assert.Throws<UnsupportedFormatException>(() => ColorProfile.Read(WithAscii(16, space)));
     }
 
     [Fact]
@@ -1457,7 +1457,7 @@ public sealed class ResamplingColourQaAcceptanceTests
         Parse(profile, new ColorProfileLimits { MaxTags = tagCount - 1 });
         // Within the limits it parses.
         Assert.NotNull(
-            ColorProfile.Parse(profile, new ColorProfileLimits { MaxProfileBytes = profile.Length, MaxTags = tagCount })
+            ColorProfile.Read(profile, new ColorProfileLimits { MaxProfileBytes = profile.Length, MaxTags = tagCount })
         );
 
         // A tag count of four billion in a small profile: no table is sized from it.
@@ -1467,11 +1467,11 @@ public sealed class ResamplingColourQaAcceptanceTests
 
         static void Parse(byte[] bytes, ColorProfileLimits? limits)
         {
-            Record.Exception(() => ColorProfile.Parse(bytes, limits ?? ColorProfileLimits.Default)); // warm up the paths
+            Record.Exception(() => ColorProfile.Read(bytes, limits ?? ColorProfileLimits.Default)); // warm up the paths
             long before = GC.GetAllocatedBytesForCurrentThread();
-            Exception? e = Record.Exception(() => ColorProfile.Parse(bytes, limits));
+            Exception? e = Record.Exception(() => ColorProfile.Read(bytes, limits));
             long used = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.IsType<ImageLimitExceededException>(e);
+            Assert.IsType<LimitExceededException>(e);
             Assert.True(used < 32 * 1024, $"{used} bytes allocated before the refusal");
         }
     }
@@ -1497,7 +1497,7 @@ public sealed class ResamplingColourQaAcceptanceTests
         var clock = Stopwatch.StartNew();
         try
         {
-            ColorProfile p = ColorProfile.Parse(bytes);
+            ColorProfile p = ColorProfile.Read(bytes);
             PixelFormat device = Wide(p.ColorSpace);
             PixelFormat rgb = Wide(ColorSpaceClass.Rgb);
             byte[] pixels = new byte[device.BytesPerPixel(0) * 4];
@@ -1718,7 +1718,7 @@ public sealed class ResamplingColourQaAcceptanceTests
     {
         var profiles = new Dictionary<string, ColorProfile>();
         foreach (string file in cases.SelectMany(c => new[] { c.Source, c.Target }).Distinct())
-            profiles[file] = ColorProfile.Parse(ProfileBytes(file));
+            profiles[file] = ColorProfile.Read(ProfileBytes(file));
         return profiles;
     }
 
@@ -1875,7 +1875,7 @@ public sealed class ResamplingColourQaAcceptanceTests
             ColorProfile p;
             try
             {
-                p = ColorProfile.Parse(CorpusBytes(file));
+                p = ColorProfile.Read(CorpusBytes(file));
             }
             catch (FileFormatException)
             {
@@ -2263,7 +2263,7 @@ public sealed class ResamplingColourQaAcceptanceTests
 
         using PixelBuffer plain = registry.DecodeToBuffer(source);
         Assert.Equal(icc, plain.IccProfile);
-        ColorProfile embedded = ColorProfile.Parse(icc);
+        ColorProfile embedded = ColorProfile.Read(icc);
         PixelFormat targetFormat = Fmt(ColorModel.Rgb, plain.Format.SampleType, AlphaMode.None, ChannelOrder.Rgb);
         using PixelBuffer expected = PixelBuffer.Allocate(plain.Width, plain.Height, targetFormat);
         ColorTransform transform = ColorTransform.Create(embedded, plain.Format, ColorProfile.SRgb, targetFormat);
@@ -2463,8 +2463,8 @@ public sealed class ResamplingColourQaAcceptanceTests
             (rgb, null, null, ColorProfile.SRgb, null),
             (rgb, ProfileBytes("cases/malformed/truncated-header.icc"), null, ColorProfile.SRgb, typeof(MalformedFileException)),
             (rgb, ProfileBytes("cases/malformed/missing-signature.icc"), null, ColorProfile.SRgb, typeof(MalformedFileException)),
-            (rgb, CorpusProfile("rgb-v2-gamma.icc"), tiny, ColorProfile.SRgb, typeof(ImageLimitExceededException)),
-            (rgb, CorpusProfile("rgb-v2-gamma.icc"), few, ColorProfile.SRgb, typeof(ImageLimitExceededException)),
+            (rgb, CorpusProfile("rgb-v2-gamma.icc"), tiny, ColorProfile.SRgb, typeof(LimitExceededException)),
+            (rgb, CorpusProfile("rgb-v2-gamma.icc"), few, ColorProfile.SRgb, typeof(LimitExceededException)),
             (
                 rgb,
                 ProfileBytes("cases/malformed/device-link-class.icc"),
@@ -2568,7 +2568,7 @@ public sealed class ResamplingColourQaAcceptanceTests
             Assert.True(first.Length >= 128);
             for (int i = 0; i < 5; i++)
                 Assert.Equal(first, profile.ToIcc().ToArray());
-            ColorProfile back = ColorProfile.Parse(first);
+            ColorProfile back = ColorProfile.Read(first);
             Assert.Same(profile, back);
             Assert.Equal(profile.Id, back.Id);
             Assert.True(back.IccBytes.IsEmpty);
@@ -2579,7 +2579,7 @@ public sealed class ResamplingColourQaAcceptanceTests
             Assert.Equal(profile.ColorSpace == ColorSpaceClass.Lab ? "Lab " : "RGB ", Sig(first, 16));
         }
         // A fresh read of the bytes in another instance still returns the built-in.
-        Assert.Same(ColorProfile.DisplayP3, ColorProfile.Parse(CorpusProfile("builtin-display-p3.icc").AsMemory()));
+        Assert.Same(ColorProfile.DisplayP3, ColorProfile.Read(CorpusProfile("builtin-display-p3.icc").AsMemory()));
 
         // A parsed profile returns its original bytes.
         foreach (
@@ -2594,7 +2594,7 @@ public sealed class ResamplingColourQaAcceptanceTests
         )
         {
             byte[] original = CorpusProfile(name);
-            ColorProfile parsed = ColorProfile.Parse(original);
+            ColorProfile parsed = ColorProfile.Read(original);
             Assert.Equal(original, parsed.ToIcc().ToArray());
             Assert.Equal(original, parsed.IccBytes.ToArray());
         }
@@ -2734,7 +2734,7 @@ public sealed class ResamplingColourQaAcceptanceTests
 
                 // The pixels are the plain decode converted through the profile.
                 using PixelBuffer plain = CodecRegistry.CreateDefault().DecodeToBuffer(ByteSource.FromMemory(file));
-                ColorProfile profile = ColorProfile.Parse(profileBytes);
+                ColorProfile profile = ColorProfile.Read(profileBytes);
                 PixelFormat wanted = Fmt(ColorModel.Rgb, SampleType.UInt8, AlphaMode.Straight, ChannelOrder.Rgb);
                 ColorTransform transform = ColorTransform.Create(profile, plain.Format, ColorProfile.SRgb, wanted);
                 byte[] expected = new byte[plain.Width * plain.Height * 4];
@@ -2895,7 +2895,7 @@ public sealed class ResamplingColourQaAcceptanceTests
                         warnings
                     );
                     Assert.True(icc is not null, $"{label} {format} {policy}: no profile written");
-                    ColorProfile back = ColorProfile.Parse(icc);
+                    ColorProfile back = ColorProfile.Read(icc);
                     Assert.True(back.Id == profile.Id, $"{label} {format} {policy}: wrote {back.Id}, expected {profile.Id}");
                     Assert.Empty(warnings);
                 }
@@ -3590,7 +3590,7 @@ public sealed class ResamplingColourQaAcceptanceTests
         {
             byte[] bytes = CorpusProfile(name);
             Assert.Throws<UnsupportedFormatException>(() => engine.RegisterProfile(bytes));
-            Assert.False(engine.TryGetProfile(ColorProfile.Parse(bytes).Id, out _), name);
+            Assert.False(engine.TryGetProfile(ColorProfile.Read(bytes).Id, out _), name);
         }
         ColorProfile matrix = engine.RegisterProfile(CorpusProfile("compact-adobe-compat-v2.icc"));
         Assert.True(engine.TryGetProfile(matrix.Id, out _));

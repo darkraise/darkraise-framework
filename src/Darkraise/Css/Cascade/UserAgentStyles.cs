@@ -58,7 +58,9 @@ internal static class UserAgentStyles
         :is(ul, ol, menu, dir) :is(ul, menu, dir) { list-style-type: circle }
         :is(ul, ol, menu, dir) :is(ul, ol, menu, dir) :is(ul, menu, dir) { list-style-type: square }
         li { display: list-item }
-        ::marker { white-space: pre; font-variant-numeric: tabular-nums; text-transform: none }
+        ::marker {
+          white-space: pre; font-variant-numeric: tabular-nums; text-transform: none; unicode-bidi: isolate
+        }
 
         table { display: table; border-collapse: separate; border-spacing: 2px; box-sizing: border-box; text-indent: initial }
         caption { display: table-caption; text-align: -webkit-center }
@@ -71,6 +73,10 @@ internal static class UserAgentStyles
         tr { display: table-row; vertical-align: inherit }
         td, th { display: table-cell; vertical-align: inherit; padding: 1px }
         center { text-align: -webkit-center }
+        bdi, output, [dir=ltr i], [dir=rtl i], [dir=auto i] { unicode-bidi: isolate }
+        bdo, bdo[dir] { unicode-bidi: isolate-override }
+        input:is([type=search i], [type=tel i], [type=url i], [type=email i])[dir=auto i], textarea[dir=auto i],
+        pre[dir=auto i] { unicode-bidi: plaintext }
         th { font-weight: bold; text-align: -internal-center }
 
         img, svg, video, canvas { overflow: clip }
@@ -97,7 +103,7 @@ internal static class UserAgentStyles
           margin: 2px; padding: initial; border: initial; color: rgb(157, 150, 142); cursor: default
         }
         input:is([type=date i], [type=time i], [type=datetime-local i], [type=month i], [type=week i]) {
-          padding: 0 0 0 1px; cursor: default
+          padding: 0; padding-inline-start: 1px; cursor: default
         }
         input[type=image i] {
           padding: initial; border: initial; background-color: initial; cursor: pointer; appearance: none

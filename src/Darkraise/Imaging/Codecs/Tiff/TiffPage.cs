@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
 using Darkraise.IO.Containers;
 
 namespace Darkraise.Imaging.Codecs.Tiff;
@@ -127,7 +128,7 @@ internal sealed class TiffPage
 
         if (spp > MaxSamples)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"TIFF page {index}: SamplesPerPixel {spp} is over the limit of {MaxSamples} samples."
             );
         }
@@ -372,7 +373,7 @@ internal sealed class TiffPage
 
         if (width > int.MaxValue || height > int.MaxValue)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"TIFF page {index} is {width}x{height} pixels; the limit is {limits.MaxWidth}x{limits.MaxHeight}."
             );
         }
@@ -392,7 +393,7 @@ internal sealed class TiffPage
 
             if (tileWidth > (ulong)TileSideLimit(limits.MaxWidth) || tileLength > (ulong)TileSideLimit(limits.MaxHeight))
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"TIFF page {index}'s tiles are {tileWidth}x{tileLength} pixels; a tile side is limited to {TileSideLimit(limits.MaxWidth)}x{TileSideLimit(limits.MaxHeight)}."
                 );
             }

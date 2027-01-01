@@ -110,7 +110,7 @@ public sealed class DdsCodec : IImageCodec
         int outPixelBytes = format.Output.BytesPerPixel(0);
         long outBytes = (long)sub.Width * sub.Height * outPixelBytes;
         if (outBytes > limits.MaxDecompressedBytes)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The DDS sub-image decodes to {outBytes} bytes; the limit is {limits.MaxDecompressedBytes}."
             );
 
@@ -238,7 +238,7 @@ public sealed class DdsCodec : IImageCodec
     private static void CheckBand(DdsSubImage sub, long storedBytes, long outputBytes)
     {
         if (Math.Max(storedBytes, outputBytes) > Array.MaxLength)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"A row of DDS sub-image {sub.Frame}, {sub.Width} pixels wide, needs {Math.Max(storedBytes, outputBytes)} bytes; the limit is {Array.MaxLength}."
             );
     }

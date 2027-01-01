@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
+using Darkraise.Documents.Epub;
+using Darkraise.Documents.Epub.Validation;
 using Darkraise.Documents.Kindle;
 using Darkraise.Imaging;
 using Darkraise.IO;
@@ -39,7 +41,7 @@ public sealed class SmallKfxTests
     {
         byte[] element = Struct((159, Symbol(269)), (145, Struct((4, Symbol(Texts)), (403, Integer(0)))));
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Open(List(Enumerable.Repeat(element, 10_000)), (145, Texts, Struct((146, List([Text(new string('a', 100_000))])))))
         );
     }
@@ -138,6 +140,35 @@ public sealed class SmallKfxTests
         );
 
         Assert.Contains("<p lang=\"de\" xml:lang=\"de\">ja <span lang=\"en\" xml:lang=\"en\">yes</span></p>", Page(book));
+    }
+
+    // 375 is from right to left, 376 from left to right. An EPUB may not say so in its style sheets.
+    [Fact]
+    public void A_direction_is_told_where_it_changes_and_not_in_the_style_sheet()
+    {
+        byte[] inside = Struct((143, Integer(3)), (144, Integer(3)), (157, Symbol(951)));
+        byte[] line = Struct((159, Symbol(269)), (145, Text("ja yes")), (157, Symbol(950)), (142, List([inside])));
+        byte[] own = Struct((159, Symbol(269)), (145, Text("own")), (192, Symbol(376)));
+        byte[] plain = Struct((159, Symbol(269)), (145, Text("plain")), (157, Symbol(951)));
+
+        using KindleBook book = Open(
+            List([Struct((159, Symbol(270)), (157, Symbol(950)), (146, List([line, own]))), plain]),
+            (157, 950, Struct((192, Symbol(375)))),
+            (157, 951, Struct((192, Symbol(376))))
+        );
+
+        Assert.Contains(
+            "<div dir=\"rtl\"><p>ja <span dir=\"ltr\">yes</span></p><p dir=\"ltr\">own</p></div><p>plain</p>",
+            Page(book)
+        );
+        Assert.DoesNotContain(
+            "direction",
+            string.Concat(book.Resources.Select(one => Encoding.UTF8.GetString(book.ReadResource(one.Path))))
+        );
+        var file = new MemoryStream();
+        EpubWriter.Write(book, file);
+        EpubValidationReport report = EpubValidator.Validate(new MemoryStream(file.ToArray()));
+        Assert.True(report.IsValid, string.Join('\n', report.Findings));
     }
 
     [Fact]

@@ -3,7 +3,6 @@ using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Ops.Paint;
 using Darkraise.Imaging.Primitives;
-using GradientSpec = Darkraise.Imaging.Ops.Paint.GradientSpec;
 
 namespace Darkraise.Imaging.Editor.Tools;
 

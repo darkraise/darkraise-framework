@@ -22,14 +22,36 @@ public static class FontSubsetter
     /// <exception cref="FileFormatException">
     /// A glyph is damaged or past a limit, or the font has no outlines at all.
     /// </exception>
-    public static FontSubset Create(FontInstance font, ReadOnlySpan<ushort> glyphs, CancellationToken cancellationToken = default)
+    public static FontSubset Create(
+        FontInstance font,
+        ReadOnlySpan<ushort> glyphs,
+        CancellationToken cancellationToken = default
+    ) => Create(font, glyphs, composed: null, cancellationToken);
+
+    /// <summary>
+    /// Makes a font of some glyphs of another and of others that are composed of its own, which stand where
+    /// <paramref name="composed"/> has one for the index of a glyph, whatever that is.
+    /// </summary>
+    internal static FontSubset Create(
+        FontInstance font,
+        ReadOnlySpan<ushort> glyphs,
+        IReadOnlyDictionary<int, ComposedGlyph>? composed,
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(font);
         int count = font.Face.GlyphCount;
         var set = new GlyphSet();
         set.Add(0);
-        foreach (ushort glyph in glyphs)
+        for (int i = 0; i < glyphs.Length; i++)
         {
+            if (composed?.GetValueOrDefault(i) is { } made)
+            {
+                set.Add(made);
+                continue;
+            }
+
+            ushort glyph = glyphs[i];
             if (glyph >= count)
                 throw new ArgumentOutOfRangeException(nameof(glyphs), glyph, $"The font has {count} glyphs.");
             set.Add(glyph);
@@ -46,7 +68,7 @@ public static class FontSubsetter
                 throw new UnsupportedFormatException("A font without outlines has no subset.");
             default:
                 CffFont? cff = font.Face.Data is SfntFace sfnt ? sfnt.Cff : (font.Face.Data as CffFace)?.Font;
-                byte[]? table = cff is { IsVersion2: false } ? CffSubsetter.Subset(cff, set, work) : null;
+                byte[]? table = cff is { IsVersion2: false } ? CffSubsetter.Subset(font, cff, set, work) : null;
                 table ??= CffSubsetter.FromOutlines(font, cff, set, work);
                 return new FontSubset(FontSubsetFormat.Cff, table, set);
         }

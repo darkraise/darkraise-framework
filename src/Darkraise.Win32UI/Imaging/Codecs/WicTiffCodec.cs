@@ -66,7 +66,7 @@ public sealed class WicTiffCodec : WicCodec
                 Iptc: WithoutPadding(blocks.Iptc)
             );
         }
-        catch (Exception e) when (e is MalformedFileException or ImageLimitExceededException or UnsupportedFormatException)
+        catch (Exception e) when (e is MalformedFileException or LimitExceededException or UnsupportedFormatException)
         {
             return new ImageMetadata();
         }

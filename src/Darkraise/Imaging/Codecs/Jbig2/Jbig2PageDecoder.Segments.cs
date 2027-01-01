@@ -1,3 +1,5 @@
+using Darkraise.IO;
+
 namespace Darkraise.Imaging.Codecs.Jbig2;
 
 // Each kind of segment's header fields (T.88 7.4), made into the parameters of its procedure. A value T.88 forbids where
@@ -119,7 +121,7 @@ internal sealed partial class Jbig2PageDecoder
 
         if (count > Array.MaxLength)
         {
-            throw new ImageLimitExceededException($"JBIG2 segment {segment.Number} refers to {count} symbols.");
+            throw new LimitExceededException($"JBIG2 segment {segment.Number} refers to {count} symbols.");
         }
 
         var joined = new Jbig2Bitmap[count];

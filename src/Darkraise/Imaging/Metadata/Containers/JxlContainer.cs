@@ -193,7 +193,7 @@ internal sealed class JxlContainer : IMetadataContainer
 
         if (profile.LongLength > JxlIccPredictor.SizeLimit)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The ICC profile takes {profile.LongLength} bytes, past the {JxlIccPredictor.SizeLimit} a JPEG XL ICC stream can hold."
             );
         }
@@ -430,7 +430,7 @@ internal sealed class JxlContainer : IMetadataContainer
         {
             payload = Decompress(collector.Read(box.PayloadOffset + 4, compressed), blockKind, box.Offset, limits, ref inflated);
         }
-        catch (Exception e) when (e is MalformedFileException or ImageLimitExceededException)
+        catch (Exception e) when (e is MalformedFileException or LimitExceededException)
         {
             collector.Charge(blockKind, inflated, box.Offset);
             collector.Fail(blockKind, box.Offset, e);
@@ -449,7 +449,7 @@ internal sealed class JxlContainer : IMetadataContainer
             long skip = TiffHeaderOffset(payload, payload.Length, box.Offset);
             collector.AddExifBytes(payload[(int)(4 + skip)..], box.Offset, listThumbnails: false);
         }
-        catch (Exception e) when (e is MalformedFileException or ImageLimitExceededException)
+        catch (Exception e) when (e is MalformedFileException or LimitExceededException)
         {
             collector.Fail(blockKind, box.Offset, e);
         }
@@ -475,7 +475,7 @@ internal sealed class JxlContainer : IMetadataContainer
                 inflated += read;
                 if (output.Length + read > limits.MaxBlockBytes)
                 {
-                    throw new ImageLimitExceededException(
+                    throw new LimitExceededException(
                         $"The brob-wrapped {kind} block at {offset} decompresses past the MaxBlockBytes limit of {limits.MaxBlockBytes}."
                     );
                 }
@@ -547,7 +547,7 @@ internal sealed class JxlContainer : IMetadataContainer
                 collector.CancellationToken
             );
         }
-        catch (Exception e) when (e is MalformedFileException or ImageLimitExceededException)
+        catch (Exception e) when (e is MalformedFileException or LimitExceededException)
         {
             collector.Locate(MetadataKinds.Icc, offset, length);
             collector.Fail(MetadataWarningKind.Icc, offset, e);

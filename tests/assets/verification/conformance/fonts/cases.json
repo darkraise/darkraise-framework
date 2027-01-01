@@ -104,7 +104,7 @@
         "malformed-stage-glyph"
       ],
       "expect": {
-        "exception": "ImageLimitExceededException",
+        "exception": "LimitExceededException",
         "stage": "glyph",
         "glyph": 1
       }
@@ -133,7 +133,7 @@
         "malformed-stage-glyph"
       ],
       "expect": {
-        "exception": "ImageLimitExceededException",
+        "exception": "LimitExceededException",
         "stage": "glyph",
         "glyph": 18
       }
@@ -311,7 +311,7 @@
         "malformed-stage-load"
       ],
       "expect": {
-        "exception": "ImageLimitExceededException",
+        "exception": "LimitExceededException",
         "stage": "load"
       },
       "from": "small-sans-ttf"
@@ -353,7 +353,7 @@
         "malformed-stage-load"
       ],
       "expect": {
-        "exception": "ImageLimitExceededException",
+        "exception": "LimitExceededException",
         "stage": "load"
       },
       "from": "small-sans-serif-ttc"

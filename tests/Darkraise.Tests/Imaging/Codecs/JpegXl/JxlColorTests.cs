@@ -30,7 +30,7 @@ public sealed class JxlColorTests
         using IByteSource source = ByteSource.FromMemory(file.Data);
         byte[] embedded = Assert.IsType<byte[]>(registry.Identify(source, cancellationToken: token).IccProfile);
         Assert.Equal(corpus.Read(row, "original.icc").Data, embedded);
-        var original = ColorProfile.Parse(embedded, cancellationToken: token);
+        var original = ColorProfile.Read(embedded, cancellationToken: token);
         var format = new PixelFormat(ColorModel.Gray, SampleType.Float32);
 
         using PixelBuffer decoded = registry.DecodeToProfile(
@@ -47,7 +47,7 @@ public sealed class JxlColorTests
         int width = reference.Shape[2];
         Assert.Equal((width, height), (decoded.Width, decoded.Height));
         Assert.Equal(1, reference.Shape[3]);
-        var linear = ColorProfile.Parse(corpus.Read(row, "reference.icc").Data!, cancellationToken: token);
+        var linear = ColorProfile.Read(corpus.Read(row, "reference.icc").Data!, cancellationToken: token);
         var expected = new float[width * height];
         ColorTransform
             .Create(linear, format, original, format)

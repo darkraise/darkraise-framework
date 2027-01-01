@@ -88,7 +88,7 @@ internal static class ShapingChecks
 
     private static void Shape(CheckContext context)
     {
-        FontFace face = FontFile.Load(FontSamples.TrueType).Faces[0];
+        FontFace face = FontFile.Read(FontSamples.TrueType).Faces[0];
         ShapingFont font = ShapingFont.Create(face.DefaultInstance);
         context.Require(face.CharacterMap!.TryGetGlyph('A', out ushort a), "the sample font maps no A");
 
@@ -146,7 +146,7 @@ internal static class ShapingChecks
         }
 
         // BEH BEH ALEF: the joining machine and, for a font without Arabic forms, the presentation-form fallback run.
-        ShapingFont font = ShapingFont.Create(FontFile.Load(FontSamples.TrueType).Faces[0].DefaultInstance);
+        ShapingFont font = ShapingFont.Create(FontFile.Read(FontSamples.TrueType).Faces[0].DefaultInstance);
         GlyphRun run = TextShaper.Shape(font, "\u0628\u0628\u0627", 0, 3, ShapingOptions.Default);
         int[] clusters = [.. run.Glyphs.ToArray().Select(g => g.Cluster)];
         context.Require(run.Direction == ShapingDirection.RightToLeft, "Arabic text is not right to left");
@@ -214,7 +214,7 @@ internal static class ShapingChecks
         context.Require(repaired is not null && gposRepairs == 1, "a coverage offset past the GPOS table was not set to Null");
 
         // A mark attached to the base before it moves back by the base's advance and takes its offset.
-        FontFace face = FontFile.Load(FontSamples.TrueType).Faces[0];
+        FontFace face = FontFile.Read(FontSamples.TrueType).Faces[0];
         var font = ShapingFont.Create(face.DefaultInstance);
         var buffer = new ShapingBuffer(2, 2, 1_000, CancellationToken.None)
         {

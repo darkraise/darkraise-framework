@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tables from right to left with collapsed borders</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { width: 301px; margin-bottom: 6px; background: #eee; }
+  .r { direction: rtl; }
+  .l { direction: ltr; }
+  table { margin-bottom: 6px; border-collapse: collapse; background: #eee; }
+  td { padding: 0; background: #ccd; }
+  p { width: 30px; height: 10px; margin: 0; background: #dcc; }
+  .n { width: 21px; }
+</style>
+</head>
+<body>
+  <section class="r"><table><tr><td style="border-left: 8px solid; border-right: 2px solid"><p></p></td><td style="border-left: 4px solid; border-right: 12px solid"><p class="n"></p></td></tr></table></section>
+  <section class="r"><table style="border: solid; border-width: 1px 20px 1px 6px"><tr><td style="border: 2px solid"><p></p></td><td style="border: 10px solid"><p class="n"></p></td><td><p></p></td></tr></table></section>
+  <section class="r"><table style="border: 4px solid"><tr><td style="border-right-style: hidden"><p></p></td><td style="border: 6px solid"><p class="n"></p></td></tr><tr><td colspan="2" style="border-left: 14px solid"><p></p></td></tr></table></section>
+  <section class="r"><table class="l"><tr><td style="border-left: 8px solid; border-right: 2px solid"><p></p></td><td><p class="n"></p></td></tr></table></section>
+  <section class="r"><table style="width: 201px"><tr style="border-left: 6px solid"><td><p></p></td><td style="border: 3px solid"></td></tr><tr style="border-right: 10px solid"><td rowspan="2"></td><td></td></tr><tr><td><p></p></td></tr></table></section>
+</body>
+</html>

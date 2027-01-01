@@ -425,7 +425,7 @@ def build_cases(g):
     over = g.tagged("tiff-xmp-over-cap", tiff, "tif", *EXIF_TAGS[:6],
                     "-XMP-dc:Description=" + ("Over the cap. " * 900))
     g.pair("tiff-xmp-over-cap", over, "tiff", limits={"MaxBlockBytes": 8192},
-           lenient=[("Xmp", "ImageLimitExceededException")], strict="ImageLimitExceededException", drop=("XMP-",))
+           lenient=[("Xmp", "LimitExceededException")], strict="LimitExceededException", drop=("XMP-",))
 
     heic = g.heif_input("base.heic", "heif")
     irot = g.heif_input("base-irot.heic", "heif", orientation=6)
@@ -490,7 +490,7 @@ def limit_cases(g, jpeg_full, tiff_full, heic_full):
     others = max(size for kind, size in blocks.items() if kind != "Icc")
     if blocks["Icc"] <= others + 512:
         raise GenerateError(f"the ICC block must be the largest of jpeg-full by a margin: {blocks}")
-    over = "ImageLimitExceededException"
+    over = "LimitExceededException"
     g.pair("limit-block-bytes", jpeg_full, "jpeg", limits={"MaxBlockBytes": (others + blocks["Icc"]) // 2},
            lenient=[("Icc", over)], strict=over, drop=("ICC_Profile",))
     g.pair("limit-exif-entries", jpeg_full, "jpeg", limits={"MaxEntriesPerIfd": 4}, lenient=[("Exif", over)],

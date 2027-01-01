@@ -52,7 +52,7 @@ public static class MetadataWriter
     /// twice, the edit would change bytes that the image data or another structure holds too, or something it removes cannot
     /// be located or is in another page or a SubIFD too (refused before a byte is written).
     /// </exception>
-    /// <exception cref="ImageLimitExceededException">A limit is passed.</exception>
+    /// <exception cref="LimitExceededException">A limit is passed.</exception>
     /// <exception cref="NotSupportedException">The container cannot hold a block the edit writes, or is read only.</exception>
     /// <exception cref="OperationCanceledException">The rewrite was cancelled.</exception>
     public static MetadataWriteResult Rewrite(

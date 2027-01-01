@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Pixels;
 
@@ -63,7 +64,7 @@ public sealed class PixelBuffer : IDisposable
     /// <param name="width">The width in pixels.</param>
     /// <param name="height">The height in pixels.</param>
     /// <param name="format">The pixel format.</param>
-    /// <exception cref="ImageLimitExceededException">A plane would exceed <see cref="Array.MaxLength"/> bytes.</exception>
+    /// <exception cref="LimitExceededException">A plane would exceed <see cref="Array.MaxLength"/> bytes.</exception>
     public static PixelBuffer Allocate(int width, int height, PixelFormat format)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
@@ -76,7 +77,7 @@ public sealed class PixelBuffer : IDisposable
             bytes[plane] = (long)size.Width * format.BytesPerPixel(plane) * size.Height;
             if (bytes[plane] > Array.MaxLength)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"Plane {plane} of a {width}x{height} {format} image needs {bytes[plane]} bytes; the limit is {Array.MaxLength}."
                 );
             }

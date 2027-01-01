@@ -11,7 +11,7 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Codecs.Heic;
 
-// A5 and D11: each cap refuses an input one past it with ImageLimitExceededException. Each row finds the smallest value
+// A5 and D11: each cap refuses an input one past it with LimitExceededException. Each row finds the smallest value
 // of the cap at which a commit case still decodes, then decodes with one less: the size caps are refused before a plane
 // of the image is requested, and the decompressed-bytes cap before any one request exceeds it (the codec refunds each
 // tile's picture once its planes are copied out, so a grid's requests add up to more than the cap they each fit under).
@@ -45,7 +45,7 @@ public sealed class HeicLimitsTests
         long smallest = SmallestDecoding(file, cap, identify: true);
         var (error, largest) = Decode(file, With(cap, smallest - 1), identify: true);
         Assert.True(
-            error is ImageLimitExceededException,
+            error is LimitExceededException,
             $"{cap} {smallest - 1}: {error?.GetType().Name ?? "decoded"}: {error?.Message}"
         );
         if (cap is nameof(DecodeLimits.MaxWidth) or nameof(DecodeLimits.MaxHeight) or nameof(DecodeLimits.MaxPixels))
@@ -74,7 +74,7 @@ public sealed class HeicLimitsTests
         long smallest = SmallestDecoding(file, cap, identify: false);
         var (error, largest) = Decode(file, With(cap, smallest - 1), identify: false);
         Assert.True(
-            error is ImageLimitExceededException,
+            error is LimitExceededException,
             $"{cap} {smallest - 1}: {error?.GetType().Name ?? "decoded"}: {error?.Message}"
         );
         AssertNoPlaneRequested(smallestPlane, largest);
@@ -103,7 +103,7 @@ public sealed class HeicLimitsTests
         }
 
         var (error, largest) = Decode(file, With(cap, coded - 1), identify: false);
-        var refused = Assert.IsType<ImageLimitExceededException>(error);
+        var refused = Assert.IsType<LimitExceededException>(error);
         Assert.Contains($"{coded} pixels {(width ? "wide" : "tall")}", refused.Message, StringComparison.Ordinal);
         AssertNoPlaneRequested(smallestPlane, largest);
     }
@@ -127,7 +127,7 @@ public sealed class HeicLimitsTests
         DecodeStream(units, With(cap, at));
         long charged = 0;
         Exception? error = Record.Exception(() => DecodeStream(units, With(cap, at - 1), bytes => charged += bytes));
-        Assert.True(error is ImageLimitExceededException, $"{cap} {at - 1}: {error?.GetType().Name ?? "decoded"}");
+        Assert.True(error is LimitExceededException, $"{cap} {at - 1}: {error?.GetType().Name ?? "decoded"}");
         Assert.Equal(0, charged);
     }
 
@@ -141,7 +141,7 @@ public sealed class HeicLimitsTests
         using IByteSource source = ByteSource.FromMemory(file);
         IReadOnlyList<HeicAuxiliaryImage> listed = codec.GetAuxiliaryImages(source, DecodeLimits.Default, CancellationToken.None);
         Assert.Equal(2, listed.Count);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             codec.GetAuxiliaryImages(source, DecodeLimits.Default with { MaxAuxiliaryItems = 1 }, CancellationToken.None)
         );
 
@@ -169,7 +169,7 @@ public sealed class HeicLimitsTests
             AllocationHook.Requested = bytes => largest = Math.Max(largest, bytes);
             try
             {
-                Assert.Throws<ImageLimitExceededException>(() =>
+                Assert.Throws<LimitExceededException>(() =>
                     codec.DecodeAuxiliary(source, 1, new DecodeRequest { Limits = limits }, sink, CancellationToken.None)
                 );
             }

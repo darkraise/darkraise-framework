@@ -150,11 +150,6 @@ public sealed class BucketFillCommand(
 /// is already live in production rendering gradient-filled shape layers. It implements
 /// <c>IFillSource</c> directly rather than through an adapter, because its <c>Sample16</c> is already
 /// exactly that interface.</para>
-///
-/// <para><b>This takes <c>Darkraise.Imaging.Ops.Paint.GradientSpec</c>, not the same-named type in
-/// <c>Darkraise.Imaging.Documents</c>.</b> That one belongs to fill LAYERS, carries no alpha track and no
-/// dither flag, and — because both are called <c>GradientSpec</c> — a <c>using</c> that resolved to it
-/// would compile and silently drop both.</para>
 /// </summary>
 public sealed class GradientFillCommand(
     LayerId targetLayer,

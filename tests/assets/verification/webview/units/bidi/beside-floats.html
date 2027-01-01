@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lines beside floats</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  body { width: 260px; }
+  i { width: 45px; height: 30px; background: #ccc; }
+  .l { float: left; }
+  .r { float: right; }
+  .p { padding: 0 6px 0 11px; }
+  .big { font-size: 32px; }
+  div { display: flow-root; margin-bottom: 4px; }
+</style>
+</head>
+<body>
+  <div dir="ltr" style="text-align: start; text-indent: 20px"><i class="l"></i><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b><i class="r"></i> <b>op</b> <b>סע</b></div>
+  <div dir="rtl" style="text-align: start; text-indent: 20px"><i class="l"></i><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b><i class="r"></i> <b>op</b> <b>סע</b></div>
+  <div dir="ltr" style="text-align: end; text-indent: 20px"><i class="l"></i><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b><i class="r"></i> <b>op</b> <b>סע</b></div>
+  <div dir="rtl" style="text-align: end; text-indent: 20px"><i class="l"></i><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b><i class="r"></i> <b>op</b> <b>סע</b></div>
+  <div dir="ltr" style="text-align: center; text-indent: 20px"><i class="l"></i><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b><i class="r"></i> <b>op</b> <b>סע</b></div>
+  <div dir="rtl" style="text-align: center; text-indent: 20px"><i class="l"></i><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b><i class="r"></i> <b>op</b> <b>סע</b></div>
+  <div dir="ltr" style="text-align: justify; text-indent: 20px"><i class="l"></i><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b><i class="r"></i> <b>op</b> <b>סע</b></div>
+  <div dir="rtl" style="text-align: justify; text-indent: 20px"><i class="l"></i><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b><i class="r"></i> <b>op</b> <b>סע</b></div>
+  <div dir="ltr"><b>אבג</b> <b>cd</b> <span class="p">דהו <i class="r"></i>efgh זח</span> <b>טי</b> <b>jklmn</b></div>
+  <div dir="rtl"><b>אבג</b> <b>cd</b> <span class="p">דהו <i class="r"></i>efgh זח</span> <b>טי</b> <b>jklmn</b></div>
+  <div dir="ltr"><i class="l"></i><b>אבגדהוזחטי</b> <b class="big">כל</b> <b>ab</b></div>
+  <div dir="rtl"><i class="l"></i><b>אבגדהוזחטי</b> <b class="big">כל</b> <b>ab</b></div>
+</body>
+</html>

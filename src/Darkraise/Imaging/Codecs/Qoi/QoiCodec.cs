@@ -96,7 +96,7 @@ public sealed class QoiCodec : IImageCodec
     /// <param name="cancellationToken">Checked once.</param>
     /// <returns>The size and the pixel format <see cref="Decode"/> delivers.</returns>
     /// <exception cref="MalformedFileException">The header is cut or no QOI header, a size is zero, or the channel count or the colourspace is outside its values.</exception>
-    /// <exception cref="ImageLimitExceededException">The declared size passes <paramref name="limits"/>.</exception>
+    /// <exception cref="LimitExceededException">The declared size passes <paramref name="limits"/>.</exception>
     public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -118,7 +118,7 @@ public sealed class QoiCodec : IImageCodec
     /// <returns>What <see cref="Identify"/> returns, with the warning of a file cut short.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The frame is not 0.</exception>
     /// <exception cref="MalformedFileException">The header is cut or no QOI header, a size is zero, or the channel count or the colourspace is outside its values.</exception>
-    /// <exception cref="ImageLimitExceededException">The declared size, or the bytes delivered, pass the request's limits.</exception>
+    /// <exception cref="LimitExceededException">The declared size, or the bytes delivered, pass the request's limits.</exception>
     public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -129,7 +129,7 @@ public sealed class QoiCodec : IImageCodec
         Header qoi = ReadHeader(source, request.Limits);
         long limit = request.Limits.MaxDecompressedBytes;
         if ((long)qoi.Width * qoi.Height > limit / qoi.Channels)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The QOI decodes to {qoi.Channels} bytes for each of its {qoi.Width}x{qoi.Height} pixels; the limit is {limit} bytes."
             );
 
@@ -244,13 +244,13 @@ public sealed class QoiCodec : IImageCodec
         if (colourspace > 1)
             throw new MalformedFileException($"The QOI declares the colourspace {colourspace}, not 0 or 1.");
         if (width > int.MaxValue)
-            throw new ImageLimitExceededException($"The image is {width} pixels wide; the limit is {limits.MaxWidth}.");
+            throw new LimitExceededException($"The image is {width} pixels wide; the limit is {limits.MaxWidth}.");
         if (height > int.MaxValue)
-            throw new ImageLimitExceededException($"The image is {height} pixels tall; the limit is {limits.MaxHeight}.");
+            throw new LimitExceededException($"The image is {height} pixels tall; the limit is {limits.MaxHeight}.");
         limits.CheckImage((int)width, (int)height);
         // A band is one buffer. Only limits raised far above their defaults let a width through that fails this.
         if ((long)width * channels * Math.Min(height, BandRows) > Array.MaxLength)
-            throw new ImageLimitExceededException($"A QOI {width} pixels wide is too wide to decode in bands.");
+            throw new LimitExceededException($"A QOI {width} pixels wide is too wide to decode in bands.");
         return new Header((int)width, (int)height, channels);
     }
 

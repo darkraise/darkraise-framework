@@ -220,7 +220,7 @@ public sealed class SfntTests
         AllocationHook.Requested = bytes => requested += bytes;
         try
         {
-            FontFile loaded = FontFile.Load(font, cancellationToken: TestContext.Current.CancellationToken);
+            FontFile loaded = FontFile.Read(font, cancellationToken: TestContext.Current.CancellationToken);
             Assert.Null(loaded.Faces[0].Names.Family);
         }
         finally
@@ -249,7 +249,7 @@ public sealed class SfntTests
         AllocationHook.Requested = bytes => requested += bytes;
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => FontFile.Load(font));
+            Assert.Throws<LimitExceededException>(() => FontFile.Read(font));
         }
         finally
         {
@@ -311,7 +311,7 @@ public sealed class SfntTests
     {
         byte[] data = new SfntBuilder().Set("name", Names((3, 1, 0x0409, 1, Utf16("Shared")))).BuildCollection(3);
 
-        FontFile font = FontFile.Load(data, cancellationToken: TestContext.Current.CancellationToken);
+        FontFile font = FontFile.Read(data, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(3, font.Faces.Count);
         Assert.Equal("Shared", font.Faces[2].Names.Family);
@@ -323,11 +323,11 @@ public sealed class SfntTests
     {
         byte[] data = [.. "ttcf"u8, .. Words(1, 0, 0, 1, 0, 0)];
 
-        Assert.Throws<MalformedFileException>(() => FontFile.Load(data));
+        Assert.Throws<MalformedFileException>(() => FontFile.Read(data));
     }
 
     private static FontFace Load(SfntBuilder builder) =>
-        Assert.Single(FontFile.Load(builder.Build(), cancellationToken: TestContext.Current.CancellationToken).Faces);
+        Assert.Single(FontFile.Read(builder.Build(), cancellationToken: TestContext.Current.CancellationToken).Faces);
 
     // Weight 650, width 4, fsType 8, Windows ascent 950 and descent 250.
     private static byte[] Os2(int version, int selection, int ascender, int descender, int lineGap) =>

@@ -15,14 +15,6 @@ public class FileFormatException : ImagingException
 /// <param name="inner">What caused it, if anything did.</param>
 public sealed class MalformedFileException(string message, Exception? inner = null) : FileFormatException(message, inner);
 
-// A declared size, frame count or buffered input passed a configured limit: the input may be well formed.
-/// <summary>
-/// A size, a number of frames or an amount of input is over a limit of the caller. The file may be in order; a caller who
-/// trusts it can raise the limit.
-/// </summary>
-/// <param name="message">Which limit was passed.</param>
-public sealed class ImageLimitExceededException(string message) : FileFormatException(message);
-
 /// <summary>The file was written for a newer version of its reader.</summary>
 /// <param name="fileMinReader">The oldest version of the reader that can read the file.</param>
 /// <param name="readerSupports">The version of this reader.</param>

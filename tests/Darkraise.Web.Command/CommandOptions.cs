@@ -6,18 +6,21 @@ namespace Darkraise.Web.Command;
 internal enum OutputKind
 {
     Boxes,
+    Lines,
     Text,
     Markdown,
     Report,
     Value,
+    Sections,
 }
 
 // The command line, read; Problem says what is wrong with it.
 internal sealed record CommandOptions
 {
     internal const string Usage =
-        "usage: darkraise-webpage [--size WxH] [--scheme light|dark] [--wait MS] [--fonts DIR] [--max-chars N]\n"
-        + "                         boxes|text|markdown|report|--eval SCRIPT  PAGE.html|--batch";
+        "usage: darkraise-webpage [--size WxH] [--scheme light|dark] [--wait MS] [--fonts DIR] [--shaped] [--max-chars N]\n"
+        + "                         boxes|lines|text|markdown|report|--eval SCRIPT  PAGE.html|--batch\n"
+        + "       darkraise-webpage --to DIR sections BOOK";
 
     private const int MaxSide = 32_767;
 
@@ -35,6 +38,11 @@ internal sealed record CommandOptions
     internal bool IsBatch { get; private set; }
 
     internal string? Fonts { get; private set; }
+
+    // Where the sections of a book are written to.
+    internal string? Folder { get; private set; }
+
+    internal bool IsShaped { get; private set; }
 
     internal int Width { get; private set; } = 1280;
 
@@ -54,7 +62,7 @@ internal sealed record CommandOptions
         for (int i = 0; i < args.Count && options.Problem is null; i++)
         {
             string name = args[i];
-            if (name is "--size" or "--scheme" or "--wait" or "--fonts" or "--max-chars" or "--eval")
+            if (name is "--size" or "--scheme" or "--wait" or "--fonts" or "--max-chars" or "--eval" or "--to")
             {
                 if (++i == args.Count)
                     options.Problem = $"{name} needs a value";
@@ -63,6 +71,8 @@ internal sealed record CommandOptions
             }
             else if (name == "--batch")
                 options.IsBatch = true;
+            else if (name == "--shaped")
+                options.IsShaped = true;
             else if (name.StartsWith('-'))
                 options.Problem = $"unknown option {name}";
             else if (options.Kind is null && KindOf(name) is { } kind)
@@ -76,6 +86,8 @@ internal sealed record CommandOptions
             options.Problem =
                 options.Kind is null ? "no output is chosen"
                 : options.IsBatch == options.Page is not null ? "give one page, or --batch"
+                : options.Kind == OutputKind.Sections != options.Folder is not null ? "sections and --to go together"
+                : options.Kind == OutputKind.Sections && options.IsBatch ? "sections takes one book, and no --batch"
                 : null;
         return options;
     }
@@ -84,9 +96,11 @@ internal sealed record CommandOptions
         name switch
         {
             "boxes" => OutputKind.Boxes,
+            "lines" => OutputKind.Lines,
             "text" => OutputKind.Text,
             "markdown" => OutputKind.Markdown,
             "report" => OutputKind.Report,
+            "sections" => OutputKind.Sections,
             _ => null,
         };
 
@@ -125,6 +139,9 @@ internal sealed record CommandOptions
                 }
                 (Kind, Script) = (OutputKind.Value, value);
                 return true;
+            case "--to":
+                Folder = value;
+                return value.Length > 0;
             default:
                 Fonts = value;
                 return value.Length > 0;

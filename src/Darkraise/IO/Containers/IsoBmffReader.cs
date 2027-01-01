@@ -61,7 +61,7 @@ internal sealed class IsoBmffReader
         int depth = (_depths.TryGetValue(box.Offset, out int parent) ? parent : 0) + 1;
         if (depth > _limits.MaxNestingDepth)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"box '{box.TypeName}' at {box.Offset} holds children {depth} deep, over the MaxNestingDepth cap of {_limits.MaxNestingDepth}."
             );
         }
@@ -193,7 +193,7 @@ internal sealed class IsoBmffReader
 
         if (_depths.Count >= _limits.MaxEntries)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"box '{name}' at {offset} would be box {_depths.Count + 1}, over the MaxEntries cap of {_limits.MaxEntries}."
             );
         }

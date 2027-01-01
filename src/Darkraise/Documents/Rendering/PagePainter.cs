@@ -412,12 +412,13 @@ internal sealed partial class PagePainter
     {
         if (run.Text.Length == 0 || run.Advances.Count < run.Text.Length)
             return;
-        DrawText(run.Text, run.Font, run.X, run.Baseline, run.Advances, run.Color, run.Shadows);
+        DrawText(run.Text, run.Font, run.Context, run.X, run.Baseline, run.Advances, run.Color, run.Shadows);
     }
 
     private void DrawText(
         string text,
         FontHandle font,
+        TextRunContext? context,
         float x,
         float baseline,
         IReadOnlyList<float> advances,
@@ -432,13 +433,13 @@ internal sealed partial class PagePainter
             text = string.Concat(text.Split(NoSpace));
         }
 
-        IReadOnlyList<ShapedTextMeasurer.PlacedRun> runs = _measurer.Place(font, text, advances);
+        IReadOnlyList<ShapedTextMeasurer.PlacedRun> runs = _measurer.Place(font, text, context, advances);
         if (runs.Count == 0 || runs[0].Size > LargestFont)
             return;
         if (shadows.Any(shadow => !shadow.Color.IsTransparent))
         {
             var letters = new PathSink(new PathBuilder(), x, baseline);
-            _measurer.TryWriteOutline(font, text, advances, letters);
+            _measurer.TryWriteOutline(font, text, context, advances, letters);
             GraphicsPath path = letters.Path.ToPath();
             CastShadows(shadows, paint => _surface.Fill(path, paint), path.Verbs.Length);
         }
@@ -554,7 +555,7 @@ internal sealed partial class PagePainter
         if (decoration.SkippedInk is { Text.Length: > 0 } run && run.Advances.Count >= run.Text.Length)
         {
             var outline = new TextOutline();
-            _measurer.TryWriteOutline(run.Font, run.Text, run.Advances, outline);
+            _measurer.TryWriteOutline(run.Font, run.Text, run.Context, run.Advances, outline);
             (float above, float below) = decoration.Style switch
             {
                 DecorationLineStyle.Double => (0, 2 * line.Height),
@@ -586,7 +587,7 @@ internal sealed partial class PagePainter
                 foreach ((float from, float to) in PartsOf(decoration))
                     path.AddRectangle(new RectD(from, decoration.Bounds.Y, to - from, decoration.Bounds.Height));
             else if (shape is TextRunItem run && run.Advances.Count >= run.Text.Length)
-                _measurer.TryWriteOutline(run.Font, run.Text, run.Advances, new PathSink(path, run.X, run.Baseline));
+                _measurer.TryWriteOutline(run.Font, run.Text, run.Context, run.Advances, new PathSink(path, run.X, run.Baseline));
         return path.ToPath();
     }
 
@@ -629,15 +630,11 @@ internal sealed partial class PagePainter
             case WebImageState.Shown when _images.FrameOf(image) is { Width: > 0, Height: > 0 } frame:
                 InClip(image, () => PaintFrame(image, frame, sampling));
                 break;
-            case WebImageState.Broken when !image.IsBackground && image.AltText is { Length: > 0 } alt:
-                float[] carets = new float[alt.Length + 1];
-                _measurer.MeasureRun(image.AltFont, alt, carets, out _);
-                float[] advances = new float[alt.Length];
-                for (int i = 0; i < alt.Length; i++)
-                    advances[i] = carets[i + 1] - carets[i];
+            case WebImageState.Broken when !image.IsBackground && image.AltText is { Length: > 0 }:
                 _surface.Save();
                 _surface.Clip(BoxOf(image.Clip, default));
-                DrawText(alt, image.AltFont, image.Clip.X, image.AltBaseline, advances, image.AltColor, []);
+                foreach (TextRunItem run in image.GetAltRuns(_measurer, image.Clip.X, image.Clip.Right))
+                    DrawText(run.Text, run.Font, run.Context, run.X, run.Baseline, run.Advances, run.Color, []);
                 _surface.Restore();
                 break;
         }

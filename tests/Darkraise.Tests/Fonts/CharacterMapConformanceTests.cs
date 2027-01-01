@@ -79,7 +79,7 @@ public sealed class CharacterMapConformanceTests
         FontCorpusCase row = FontCorpus.Case("malformed-post-index-past-end");
         FontCorpus.Require(row);
 
-        FontFace face = FontFile.Load(FontCorpus.Read(row.File)).Faces[0];
+        FontFace face = FontFile.Read(FontCorpus.Read(row.File)).Faces[0];
 
         Assert.Equal(row.Expect!.Value.GetProperty("warning").GetString(), Assert.Single(face.Warnings).Table);
         Assert.Null(face.GetGlyphName(1));
@@ -90,7 +90,7 @@ public sealed class CharacterMapConformanceTests
     {
         FontCorpusCase row = FontCorpus.Case(id);
         FontCorpus.Require(row);
-        FontFile font = FontFile.Load(FontCorpus.Read(row.File), cancellationToken: TestContext.Current.CancellationToken);
+        FontFile font = FontFile.Read(FontCorpus.Read(row.File), cancellationToken: TestContext.Current.CancellationToken);
         for (int i = 0; i < row.Faces.Count; i++)
         {
             using JsonDocument reading = FontCorpus.ReadReference(row.Faces[i].Reference);

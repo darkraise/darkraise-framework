@@ -151,7 +151,7 @@ public class LaterDecodersCutTests
         byte[] file = Whole(item);
         DecodeLimits limits = DecodeLimits.Default with { MaxInputBytes = 1000 };
 
-        Assert.IsType<ImageLimitExceededException>(Failure(item, file, CameraStream.Context(limits: limits)));
+        Assert.IsType<LimitExceededException>(Failure(item, file, CameraStream.Context(limits: limits)));
         Assert.IsAssignableFrom<OperationCanceledException>(
             Failure(item, file, CameraStream.Context(2, token: new CancellationToken(canceled: true)))
         );

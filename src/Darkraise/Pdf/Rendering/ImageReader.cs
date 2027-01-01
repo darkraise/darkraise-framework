@@ -8,6 +8,7 @@ using System.Numerics;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs.Jpeg2000;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 using Darkraise.Pdf.Color;
 using Darkraise.Pdf.Filters;
 using Darkraise.Pdf.Objects;
@@ -32,7 +33,7 @@ internal sealed class ImageReader(PdfFile file, PdfWork work, SizeI needed, Canc
         {
             return Read(stream, resources, isInkMask, needed, hasMask: true);
         }
-        catch (FileFormatException failure) when (failure is not ImageLimitExceededException)
+        catch (FileFormatException failure) when (failure is not LimitExceededException)
         {
             return null;
         }
@@ -185,7 +186,7 @@ internal sealed class ImageReader(PdfFile file, PdfWork work, SizeI needed, Canc
             var whole = new SizeI(PdfImage.MaxSide, PdfImage.MaxSide);
             mask = Read(stream, null, false, whole, hasMask: false);
         }
-        catch (FileFormatException failure) when (failure is not ImageLimitExceededException)
+        catch (FileFormatException failure) when (failure is not LimitExceededException)
         {
             return default;
         }

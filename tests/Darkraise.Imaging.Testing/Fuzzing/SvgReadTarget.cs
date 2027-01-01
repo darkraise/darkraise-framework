@@ -26,6 +26,7 @@ public static class SvgReadTarget
                 "src/Darkraise/Imaging/Svg",
                 "src/Darkraise/Imaging/Primitives/Geometry.cs",
                 "src/Darkraise/Imaging/FileFormatException.cs",
+                "src/Darkraise/IO/LimitExceededException.cs",
                 "src/Darkraise/Imaging/ImagingException.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/SvgReadTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzTarget.cs",

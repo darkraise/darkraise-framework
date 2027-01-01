@@ -42,9 +42,7 @@ internal sealed class HeifDecodeBudget(DecodeLimits limits)
 
         if (count > Array.MaxLength)
         {
-            throw new ImageLimitExceededException(
-                $"{what} needs {count} values, over the Array.MaxLength cap of {Array.MaxLength}."
-            );
+            throw new LimitExceededException($"{what} needs {count} values, over the Array.MaxLength cap of {Array.MaxLength}.");
         }
 
         Charge(count * Unsafe.SizeOf<T>(), what);
@@ -57,7 +55,7 @@ internal sealed class HeifDecodeBudget(DecodeLimits limits)
         ArgumentOutOfRangeException.ThrowIfNegative(bytes);
         if (bytes > Limits.MaxDecompressedBytes - _charged)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"{what} needs {bytes} bytes with {_charged} already charged, over the MaxDecompressedBytes cap of {Limits.MaxDecompressedBytes}."
             );
         }

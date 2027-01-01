@@ -25,7 +25,7 @@ public sealed record IccCase(
 
 public sealed record IccExcludedCase(string Id, string Reason);
 
-// A profile of the hand-written malformed list and the name of the exception type ColorProfile.Parse raises for it.
+// A profile of the hand-written malformed list and the name of the exception type ColorProfile.Read raises for it.
 public sealed record IccMalformedProfile(string File, string Exception);
 
 // The colour conformance corpus (conformance/icc) as its theories read it: cases.json and the raw little-endian

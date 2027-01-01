@@ -8,6 +8,7 @@ using System.Buffers.Binary;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Darkraise.Imaging.Codecs.JpegXl.Frames;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs.JpegXl.Jpeg;
 
@@ -1054,7 +1055,7 @@ internal sealed class JxlJpegWriter
 
             if (grown > Array.MaxLength)
             {
-                throw new ImageLimitExceededException("The JPEG XL jbrd box rebuilds a JPEG of more than 2 GiB.");
+                throw new LimitExceededException("The JPEG XL jbrd box rebuilds a JPEG of more than 2 GiB.");
             }
 
             _budget.Charge(grown - _output.Length, "rebuilt JPEG");

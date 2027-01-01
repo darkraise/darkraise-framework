@@ -1,5 +1,6 @@
 using Darkraise.Archives.Compression;
 using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Archives.Rar;
 
@@ -114,7 +115,7 @@ internal abstract class RarDecoder
     private protected void AddFilter(RarFilter filter)
     {
         if (_filters.Count == MaxFilters)
-            throw new ImageLimitExceededException("The RAR data has too many filters at once.");
+            throw new LimitExceededException("The RAR data has too many filters at once.");
         if (filter.Start < _lastFilterStart || filter.Length > (Window.Length / 2) || filter.End > FileEnd)
             throw RarFilter.Damaged();
         _lastFilterStart = filter.Start;
@@ -166,7 +167,7 @@ internal abstract class RarDecoder
         do
         {
             if (++count > MaxFiltersOfPart)
-                throw new ImageLimitExceededException("The RAR data has too many filters at one place.");
+                throw new LimitExceededException("The RAR data has too many filters at one place.");
             data = filter.Run(data, start - FileStart);
             _filters.Dequeue();
         } while (_filters.TryPeek(out filter) && filter.Start == start && filter.Length == length);

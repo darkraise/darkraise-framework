@@ -43,14 +43,14 @@ public sealed class WoffConformanceTests
         byte[] data = FontCorpus.Read(row.File);
         if (row.Expect!.Value.GetString() == "refuse")
         {
-            Exception? raised = Record.Exception(() => FontFile.Load(data));
+            Exception? raised = Record.Exception(() => FontFile.Read(data));
             Assert.True(raised is MalformedFileException or UnsupportedFormatException, $"{id}: {raised}");
             return;
         }
 
-        FontFace face = Assert.Single(FontFile.Load(data, cancellationToken: Token).Faces);
+        FontFace face = Assert.Single(FontFile.Read(data, cancellationToken: Token).Faces);
         using IByteSource source = ByteSource.FromMemory(data);
-        FontInfo info = Assert.Single(FontFile.ReadInfo(source, new FontLoadOptions(), Token));
+        FontInfo info = Assert.Single(FontFile.ReadInfo(source, new FontReadOptions(), Token));
 
         Assert.Empty(face.Warnings);
         Assert.Equal(face.Names.FullName, info.Names.FullName);

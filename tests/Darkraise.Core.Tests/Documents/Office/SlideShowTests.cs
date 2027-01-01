@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using Darkraise.Documents.Office;
 using Darkraise.Documents.Office.Presentation;
-using Darkraise.Imaging;
 using Darkraise.IO;
 using static Darkraise.Tests.Documents.Office.OfficeArchive;
 
@@ -291,7 +290,7 @@ public sealed class SlideShowTests
 
         using SlideShow show = SlideShow.Open(Source(file));
         Assert.Equal(Count, show.Slides.Count);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             SlideShow.Open(Source(file), new OfficeOptions { MaxPartBytes = 10_000_000 })
         );
     }

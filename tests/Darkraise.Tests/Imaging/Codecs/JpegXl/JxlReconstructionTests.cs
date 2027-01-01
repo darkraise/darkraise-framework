@@ -96,7 +96,7 @@ public sealed class JxlReconstructionTests
         Assert.Equal(512L * 512 * jpeg.Scans.Sum(scan => scan.Components.Length), work);
 
         var tight = new JxlDecodeBudget(new DecodeLimits { MaxDecompressedBytes = work - 1 });
-        var failure = Assert.Throws<ImageLimitExceededException>(() =>
+        var failure = Assert.Throws<LimitExceededException>(() =>
             JxlJpegWriter.Write(jpeg, tight, TestContext.Current.CancellationToken)
         );
         Assert.Contains("jbrd scans", failure.Message, StringComparison.Ordinal);

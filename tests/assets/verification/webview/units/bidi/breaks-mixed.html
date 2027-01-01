@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lines that wrap within words of both directions</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+</style>
+</head>
+<body>
+  <div style="width: 120px">
+    <div dir="ltr"><span>ab</span> <span>cde</span> <span>אבג</span> <span>דה</span> <span>fghi</span> <span>וזח</span> <span>ט</span> <span>jkl</span> <span>mnop</span></div>
+    <div dir="rtl"><span>ab</span> <span>cde</span> <span>אבג</span> <span>דה</span> <span>fghi</span> <span>וזח</span> <span>ט</span> <span>jkl</span> <span>mnop</span></div>
+    <div dir="ltr"><span>אבג</span> <span>דה</span> <span>ab</span> <span>cde</span> <span>fghi</span> <span>וזח</span> <span>ט</span> <span>jkl</span> <span>mnop</span> <span>יכ</span></div>
+    <div dir="rtl"><span>אבג</span> <span>דה</span> <span>ab</span> <span>cde</span> <span>fghi</span> <span>וזח</span> <span>ט</span> <span>jkl</span> <span>mnop</span> <span>יכ</span></div>
+    <div dir="ltr"><span>אבגד</span> <span>abcd</span> <span>הוזח</span> <span>efgh</span> <span>טיכל</span> <span>ijkl</span></div>
+    <div dir="rtl"><span>אבגד</span> <span>abcd</span> <span>הוזח</span> <span>efgh</span> <span>טיכל</span> <span>ijkl</span></div>
+    <div dir="ltr"><span>ab</span> <span>אב,</span> <span>גדה</span> <span>cd!</span> <span>(הו</span> <span>ef)</span> <span>12</span> <span>זח</span> <span>345</span></div>
+    <div dir="rtl"><span>ab</span> <span>אב,</span> <span>גדה</span> <span>cd!</span> <span>(הו</span> <span>ef)</span> <span>12</span> <span>זח</span> <span>345</span></div>
+  </div>
+  <div style="width: 190px">
+    <div dir="ltr"><span>ab</span> <span>cde</span> <span>אבג</span> <span>דה</span> <span>fghi</span> <span>וזח</span> <span>ט</span> <span>jkl</span> <span>mnop</span></div>
+    <div dir="rtl"><span>ab</span> <span>cde</span> <span>אבג</span> <span>דה</span> <span>fghi</span> <span>וזח</span> <span>ט</span> <span>jkl</span> <span>mnop</span></div>
+    <div dir="ltr"><span>אבג</span> <span>דה</span> <span>ab</span> <span>cde</span> <span>fghi</span> <span>וזח</span> <span>ט</span> <span>jkl</span> <span>mnop</span> <span>יכ</span></div>
+    <div dir="rtl"><span>אבג</span> <span>דה</span> <span>ab</span> <span>cde</span> <span>fghi</span> <span>וזח</span> <span>ט</span> <span>jkl</span> <span>mnop</span> <span>יכ</span></div>
+    <div dir="ltr"><span>אבגד</span> <span>abcd</span> <span>הוזח</span> <span>efgh</span> <span>טיכל</span> <span>ijkl</span></div>
+    <div dir="rtl"><span>אבגד</span> <span>abcd</span> <span>הוזח</span> <span>efgh</span> <span>טיכל</span> <span>ijkl</span></div>
+    <div dir="ltr"><span>ab</span> <span>אב,</span> <span>גדה</span> <span>cd!</span> <span>(הו</span> <span>ef)</span> <span>12</span> <span>זח</span> <span>345</span></div>
+    <div dir="rtl"><span>ab</span> <span>אב,</span> <span>גדה</span> <span>cd!</span> <span>(הו</span> <span>ef)</span> <span>12</span> <span>זח</span> <span>345</span></div>
+  </div>
+  <div style="width: 250px">
+    <div dir="ltr"><span>ab</span> <span>cde</span> <span>אבג</span> <span>דה</span> <span>fghi</span> <span>וזח</span> <span>ט</span> <span>jkl</span> <span>mnop</span></div>
+    <div dir="rtl"><span>ab</span> <span>cde</span> <span>אבג</span> <span>דה</span> <span>fghi</span> <span>וזח</span> <span>ט</span> <span>jkl</span> <span>mnop</span></div>
+    <div dir="ltr"><span>אבג</span> <span>דה</span> <span>ab</span> <span>cde</span> <span>fghi</span> <span>וזח</span> <span>ט</span> <span>jkl</span> <span>mnop</span> <span>יכ</span></div>
+    <div dir="rtl"><span>אבג</span> <span>דה</span> <span>ab</span> <span>cde</span> <span>fghi</span> <span>וזח</span> <span>ט</span> <span>jkl</span> <span>mnop</span> <span>יכ</span></div>
+    <div dir="ltr"><span>אבגד</span> <span>abcd</span> <span>הוזח</span> <span>efgh</span> <span>טיכל</span> <span>ijkl</span></div>
+    <div dir="rtl"><span>אבגד</span> <span>abcd</span> <span>הוזח</span> <span>efgh</span> <span>טיכל</span> <span>ijkl</span></div>
+    <div dir="ltr"><span>ab</span> <span>אב,</span> <span>גדה</span> <span>cd!</span> <span>(הו</span> <span>ef)</span> <span>12</span> <span>זח</span> <span>345</span></div>
+    <div dir="rtl"><span>ab</span> <span>אב,</span> <span>גדה</span> <span>cd!</span> <span>(הו</span> <span>ef)</span> <span>12</span> <span>זח</span> <span>345</span></div>
+  </div>
+  <div style="width: 170px">
+    <div dir="ltr">ab <span>cde אבג דה fghi</span> <b>וזח ט jkl</b> mnop</div>
+    <div dir="rtl">ab <span>cde אבג דה fghi</span> <b>וזח ט jkl</b> mnop</div>
+    <div dir="ltr">אבג <br>ab<br><b>גד</b> cd<br><br>הו ef</div>
+    <div dir="rtl">אבג <br>ab<br><b>גד</b> cd<br><br>הו ef</div>
+  </div>
+</body>
+</html>
