@@ -32,9 +32,7 @@ public sealed class VerticalBookTextTests
             (
                 "a.xhtml",
                 MemoryBook.Page(
-                    string.Concat(
-                        Enumerable.Range(0, lines).Select(i => $"<p id=\"l{i}\">{Letters}x{i}x</p>")
-                    ),
+                    string.Concat(Enumerable.Range(0, lines).Select(i => $"<p id=\"l{i}\">{Letters}x{i}x</p>")),
                     $"<style>html {{ writing-mode: {mode} }}</style>"
                 )
             )
@@ -63,26 +61,15 @@ public sealed class VerticalBookTextTests
             int page = pages.FindPage($"l{i}")!.Value;
             Assert.Equal(i / 8, page);
             string name = $"x{i}x";
-            Assert.Equal(
-                [page],
-                Enumerable
-                    .Range(0, 3)
-                    .Where(at => Bare(pdf.Pages[at].GetText().Text).Contains(name))
-            );
+            Assert.Equal([page], Enumerable.Range(0, 3).Where(at => Bare(pdf.Pages[at].GetText().Text).Contains(name)));
             // The letters stand in the strip of their line, in points: margins of 15, lines of 15 beside each other.
-            double from =
-                mode == "vertical-rl" ? 150 - 15 - unit * (i % 8 + 1) : 15 + unit * (i % 8);
+            double from = mode == "vertical-rl" ? 150 - 15 - unit * (i % 8 + 1) : 15 + unit * (i % 8);
             PdfPageText text = pdf.Pages[page].GetText();
             int start = text.Text.IndexOf(name, StringComparison.Ordinal);
-            Assert.InRange(
-                text.Characters.First(letter => letter.TextIndex == start).X,
-                from,
-                from + unit
-            );
+            Assert.InRange(text.Characters.First(letter => letter.TextIndex == start).X, from, from + unit);
         }
 
-        static string Bare(string text) =>
-            string.Concat(text.Where(letter => !char.IsWhiteSpace(letter)));
+        static string Bare(string text) => string.Concat(text.Where(letter => !char.IsWhiteSpace(letter)));
     }
 
     // All ink is inside of the margins but for a hair.
@@ -116,5 +103,30 @@ public sealed class VerticalBookTextTests
                     return true;
             return false;
         }
+    }
+
+    [Theory]
+    [InlineData("vertical-rl", "\u3042\u3044\u3046\u3001\u3048\u304A", "\u304B\u304D ab \u304F\u3051\u3002")]
+    [InlineData("vertical-rl", "\u3042\u3044\u3046\u3001\u3048\u304A", "abc def")]
+    public void A_vertical_page_reads_back_from_its_file(string mode, string first, string second)
+    {
+        using var book = new MemoryBook(
+            ("a.xhtml", MemoryBook.Page($"<div style=\"writing-mode: {mode}\"><p>{first}</p><p>{second}</p></div>"))
+        );
+        BookPageOptions options = MemoryBook.SmallPages with
+        {
+            FontFamily = Japanese.Fonts[0].Family,
+            Fonts = Japanese,
+            Width = 300,
+            Height = 300,
+        };
+        var file = new MemoryStream();
+        BookPdf.Write(book, file, options);
+        using PdfDocument pdf = PdfDocument.Open(file.ToArray());
+
+        Assert.Equal(
+            [first, second],
+            pdf.Pages[0].GetText().Text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+        );
     }
 }

@@ -5,6 +5,7 @@ using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
 using Darkraise.Tests.Documents.Rendering;
 using Darkraise.Tests.Layout.Painting;
+using Darkraise.Text.FontCollections;
 using Darkraise.Text.Html.Core;
 using Darkraise.Web;
 
@@ -21,6 +22,15 @@ public sealed class RubyTests
     private const string Long =
         "<p id=p>\u6F22\u6F22\u6F22\u6F22\u6F22\u6F22<ruby id=r>\u5B57\u5B57\u5B57\u5B57\u5B57\u5B57\u5B57\u5B57"
         + "<rt id=t>\u304B\u3093\u3058\u304B</rt></ruby></p>";
+
+    private static BookPageOptions SmallPages { get; } =
+        MemoryBook.SmallPages with
+        {
+            FontFamily = "WebBox",
+            Fonts = new FontCollectionBuilder()
+                .AddFile(RepositoryFiles.Path("tests/assets/verification/webview/WebBox.ttf"))
+                .Build(),
+        };
 
     private static (HtmlDocument Document, DocumentLayout Layout, TextRunItem[] Runs) Load(string html)
     {
@@ -208,7 +218,7 @@ public sealed class RubyTests
                 MemoryBook.Page(lines, $"<style>html {{ writing-mode: {mode} }} p {{ margin: 0; line-height: 30px }}</style>")
             )
         );
-        using BookPages pages = new BookRenderer(book, MemoryBook.SmallPages).Open(0);
+        using BookPages pages = new BookRenderer(book, SmallPages).Open(0);
 
         Assert.True(pages.Count > 2);
         Assert.All(Enumerable.Range(0, 30), i => Assert.Equal(pages.FindPage($"b{i}"), pages.FindPage($"t{i}")));
@@ -240,7 +250,7 @@ public sealed class RubyTests
                 )
             )
         );
-        using BookPages pages = new BookRenderer(book, MemoryBook.SmallPages).Open(0);
+        using BookPages pages = new BookRenderer(book, SmallPages).Open(0);
         var of = Enumerable
             .Range(0, pages.Count)
             .SelectMany(page => pages.GetLinks(page).Select(link => (Name: link.Fragment!, page)))

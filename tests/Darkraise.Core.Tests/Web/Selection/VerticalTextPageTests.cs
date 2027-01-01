@@ -1,12 +1,7 @@
-using Darkraise.Documents.Conversion;
-using Darkraise.Documents.Rendering;
 using Darkraise.Layout;
 using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
-using Darkraise.Pdf;
-using Darkraise.Tests.Documents.Rendering;
 using Darkraise.Tests.Layout;
-using Darkraise.Text.FontCollections;
 using Darkraise.Text.Html.Core;
 using Darkraise.Web;
 
@@ -16,8 +11,6 @@ namespace Darkraise.Tests.Web.Selection;
 [Trait("Category", "Webview")]
 public sealed class VerticalTextPageTests
 {
-    private const string Font = "tests/assets/verification/conformance/fonts/cases/cff/darkraise-test-jp-regular.otf";
-
     private const string Style =
         "<style>body { margin: 0 } #x { font: 10px/20px WebBox; width: 200px; height: 100px } p { margin: 0 }</style>";
 
@@ -104,31 +97,5 @@ public sealed class VerticalTextPageTests
         );
 
         Assert.Null(Assert.Single(layout.Paint().Items.OfType<DecorationItem>()).SkippedInk);
-    }
-
-    [Theory]
-    [InlineData("vertical-rl", "\u3042\u3044\u3046\u3001\u3048\u304A", "\u304B\u304D ab \u304F\u3051\u3002")]
-    [InlineData("vertical-rl", "\u3042\u3044\u3046\u3001\u3048\u304A", "abc def")]
-    public void A_vertical_page_reads_back_from_its_file(string mode, string first, string second)
-    {
-        using var book = new MemoryBook(
-            ("a.xhtml", MemoryBook.Page($"<div style=\"writing-mode: {mode}\"><p>{first}</p><p>{second}</p></div>"))
-        );
-        FontCollection fonts = new FontCollectionBuilder().AddFile(RepositoryFiles.Path(Font)).Build();
-        BookPageOptions options = MemoryBook.SmallPages with
-        {
-            FontFamily = fonts.Fonts[0].Family,
-            Fonts = fonts,
-            Width = 300,
-            Height = 300,
-        };
-        var file = new MemoryStream();
-        BookPdf.Write(book, file, options);
-        using PdfDocument pdf = PdfDocument.Open(file.ToArray());
-
-        Assert.Equal(
-            [first, second],
-            pdf.Pages[0].GetText().Text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-        );
     }
 }
