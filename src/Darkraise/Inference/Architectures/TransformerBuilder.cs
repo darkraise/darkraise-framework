@@ -43,6 +43,38 @@ internal sealed record DecoderGraph(
     GraphValue Logits
 );
 
+/// <summary>Reads texts and gives what the head of the model makes of some of their tokens.</summary>
+/// <param name="Graph">The graph.</param>
+/// <param name="Rows">One for each token of all texts.</param>
+/// <param name="Chosen">One for each token whose row goes to the head.</param>
+/// <param name="Ids">The tokens.</param>
+/// <param name="Types">Which of two texts each belongs to, 0 for the first.</param>
+/// <param name="Positions">The row of the position table for each.</param>
+/// <param name="Ranges">For each the first row of its text, and the number of its rows.</param>
+/// <param name="Choice">The rows that go to the head.</param>
+/// <param name="Results">
+/// The logits of the labels and, for a model that gives edits, those of whether a word is right or wrong. For a model with a label
+/// for a text this is the input of the tangent that <see cref="TransformerBuilder.TextHead"/> wants.
+/// </param>
+internal sealed record ReaderGraph(
+    ComputeGraph Graph,
+    GraphAxis Rows,
+    GraphAxis Chosen,
+    GraphValue Ids,
+    GraphValue Types,
+    GraphValue Positions,
+    GraphValue Ranges,
+    GraphValue Choice,
+    IReadOnlyList<GraphValue> Results
+);
+
+/// <summary>The last product of a model that labels whole texts.</summary>
+/// <param name="Graph">The graph.</param>
+/// <param name="Rows">One for each text.</param>
+/// <param name="Input">The hyperbolic tangents of what <see cref="ReaderGraph"/> gives.</param>
+/// <param name="Logits">The result.</param>
+internal sealed record TextHeadGraph(ComputeGraph Graph, GraphAxis Rows, GraphValue Input, GraphValue Logits);
+
 /// <summary>Makes the graphs of a network.</summary>
 internal sealed class TransformerBuilder(TransformerSpec spec)
 {
@@ -50,10 +82,17 @@ internal sealed class TransformerBuilder(TransformerSpec spec)
     internal IEnumerable<WeightNeed> Needs()
     {
         int width = spec.Width;
-        foreach ((string side, StackSpec stack) in new[] { ("enc", spec.Encoder), ("dec", spec.Decoder) })
+        foreach ((string side, StackSpec? stack) in new[] { ("enc", spec.Encoder), ("dec", spec.Decoder) })
         {
+            if (stack is null)
+                continue;
             yield return new WeightNeed(side + ".token_embd.weight", WeightUse.Matrix, spec.TokenRows, width);
-            yield return new WeightNeed(side + ".position_embd.weight", WeightUse.Positions, spec.Positions, width);
+            yield return new WeightNeed(
+                side + ".position_embd.weight",
+                spec.Head is null ? WeightUse.Positions : WeightUse.Table,
+                spec.FirstPosition + spec.Positions,
+                width
+            );
             for (int i = 0; i < stack.Layers; i++)
             {
                 string layer = Layer(side, i);
@@ -89,8 +128,27 @@ internal sealed class TransformerBuilder(TransformerSpec spec)
             }
         }
 
-        yield return new WeightNeed(WeightSet.Output, WeightUse.Matrix, spec.TokenRows, width);
-        yield return new WeightNeed(WeightSet.OutputBias, WeightUse.Vector, 1, spec.TokenRows);
+        if (spec.Head is not { } head)
+        {
+            yield return new WeightNeed(WeightSet.Output, WeightUse.Matrix, spec.TokenRows, width);
+            yield return new WeightNeed(WeightSet.OutputBias, WeightUse.Vector, 1, spec.TokenRows);
+            yield break;
+        }
+
+        // A single text only needs the row of the first type.
+        yield return new WeightNeed("enc.token_types.weight", WeightUse.Table, 1, width);
+        yield return new WeightNeed("enc.embd_norm.weight", WeightUse.Vector, 1, width);
+        yield return new WeightNeed("enc.embd_norm.bias", WeightUse.Vector, 1, width);
+        List<(string Name, int Rows)> heads = [("cls", head.Labels.Count)];
+        if (head.Kind == HeadKind.Text)
+            heads.Add(("cls_dense", width));
+        else if (head.Kind == HeadKind.Edits)
+            heads.Add(("cls_detect", 2));
+        foreach ((string name, int rows) in heads)
+        {
+            yield return new WeightNeed(name + ".weight", WeightUse.Matrix, rows, width);
+            yield return new WeightNeed(name + ".bias", WeightUse.Vector, 1, rows);
+        }
     }
 
     /// <summary>What lives between runs: the keys and values of the cache and of the texts.</summary>
@@ -99,7 +157,7 @@ internal sealed class TransformerBuilder(TransformerSpec spec)
     internal IReadOnlyList<StateRequest> States(int cacheRows, int sourceRows) =>
         [
             .. Enumerable
-                .Range(0, spec.Decoder.Layers)
+                .Range(0, DecoderStack.Layers)
                 .SelectMany(layer =>
                     new[]
                     {
@@ -125,19 +183,8 @@ internal sealed class TransformerBuilder(TransformerSpec spec)
             targets = builder.Input("targets", TensorType.I32, rows, 1);
 
         GraphValue x = graph.Embed("enc", ids, positions);
-        for (int i = 0; i < spec.Encoder.Layers; i++)
-        {
-            string layer = Layer("enc", i);
-            GraphValue fused = graph.Product($"{layer}.attn_qkv", x),
-                q = graph.Part(fused, 0),
-                keys = graph.Part(fused, 1),
-                values = graph.Part(fused, 2);
-            GraphValue seen = graph.Attend($"{layer}.attn", q, keys, values, ranges, null, spec.Encoder.Heads);
-            x = graph.AddNormalize($"{layer}.attn_norm", graph.Product($"{layer}.attn_output", seen), x);
-            x = graph.FeedForward(layer, x);
-        }
-
-        for (int i = 0; i < spec.Decoder.Layers; i++)
+        x = graph.ReadLayers(x, ranges);
+        for (int i = 0; i < DecoderStack.Layers; i++)
         {
             GraphValue fused = graph.Product($"{Layer("dec", i)}.cross_attn_kv", x);
             graph.Store(State("source_k", i, sourceRows), graph.Part(fused, 0), targets);
@@ -172,8 +219,8 @@ internal sealed class TransformerBuilder(TransformerSpec spec)
             sourceRanges = builder.Input("source ranges", TensorType.I32, rows, 2);
 
         GraphValue x = graph.Embed("dec", ids, positions);
-        int heads = spec.Decoder.Heads;
-        for (int i = 0; i < spec.Decoder.Layers; i++)
+        int heads = DecoderStack.Heads;
+        for (int i = 0; i < DecoderStack.Layers; i++)
         {
             string layer = Layer("dec", i);
             GraphValue fused = graph.Product($"{layer}.attn_qkv", x);
@@ -200,6 +247,58 @@ internal sealed class TransformerBuilder(TransformerSpec spec)
         return new DecoderGraph(builder.Build(), rows, tableRows, ids, positions, targets, ranges, table, sourceRanges, logits);
     }
 
+    /// <summary>For a model that only reads.</summary>
+    /// <param name="weights">The weights of the network, by its names.</param>
+    /// <param name="capacity">The most tokens of a run.</param>
+    /// <param name="chosen">The most rows that go to the head.</param>
+    internal ReaderGraph Reader(IReadOnlyDictionary<string, WeightRequest> weights, int capacity, int chosen)
+    {
+        HeadKind kind = Head.Kind;
+        var graph = new Building(spec, new GraphBuilder(), weights);
+        GraphBuilder builder = graph.Builder;
+        GraphAxis rows = builder.Axis("tokens", capacity),
+            chosenRows = builder.Axis("chosen", chosen);
+        GraphValue ids = builder.Input("ids", TensorType.I32, rows, 1),
+            types = builder.Input("types", TensorType.I32, rows, 1),
+            positions = builder.Input("positions", TensorType.I32, rows, 1),
+            ranges = builder.Input("ranges", TensorType.I32, rows, 2),
+            choice = builder.Input("choice", TensorType.I32, chosenRows, 1);
+
+        GraphValue x = graph.ReadLayers(graph.EmbedTyped("enc", ids, types, positions), ranges);
+        x = builder.SelectRows("chosen", x, choice);
+        string[] heads = kind switch
+        {
+            HeadKind.Text => ["cls_dense"],
+            HeadKind.Edits => ["cls", "cls_detect"],
+            _ => ["cls"],
+        };
+        GraphValue[] results = Array.ConvertAll(heads, head => graph.Product(head, x));
+        foreach (GraphValue result in results)
+            builder.Output(result);
+        return new ReaderGraph(builder.Build(), rows, chosenRows, ids, types, positions, ranges, choice, results);
+    }
+
+    /// <summary>
+    /// For a model that labels texts, what follows <see cref="Reader"/>. No backend computes a tangent, so the host does it between
+    /// the two.
+    /// </summary>
+    /// <param name="weights">The weights of the network, by its names.</param>
+    /// <param name="capacity">The most texts of a run.</param>
+    internal TextHeadGraph TextHead(IReadOnlyDictionary<string, WeightRequest> weights, int capacity)
+    {
+        var graph = new Building(spec, new GraphBuilder(), weights);
+        GraphBuilder builder = graph.Builder;
+        GraphAxis rows = builder.Axis("texts", capacity);
+        GraphValue input = builder.Input("tangents", TensorType.F32, rows, spec.Width);
+        GraphValue logits = graph.Product("cls", input);
+        builder.Output(logits);
+        return new TextHeadGraph(builder.Build(), rows, input, logits);
+    }
+
+    private StackSpec DecoderStack => spec.Decoder ?? throw new InvalidOperationException("The network has no decoder.");
+
+    private HeadSpec Head => spec.Head ?? throw new InvalidOperationException("The network has no head for labels.");
+
     private static string Layer(string side, int layer) => string.Create(CultureInfo.InvariantCulture, $"{side}.blk.{layer}");
 
     private StateRequest State(string name, int layer, int rows) =>
@@ -220,6 +319,36 @@ internal sealed class TransformerBuilder(TransformerSpec spec)
                 builder.GetRows(side + ".token_embd", Weight(side + ".token_embd.weight"), ids, spec.EmbeddingScale),
                 builder.GetRows(side + ".position_embd", Weight(side + ".position_embd.weight"), positions)
             );
+
+        /// <summary>The embedding of a model that was trained on pairs of texts.</summary>
+        internal GraphValue EmbedTyped(string side, GraphValue ids, GraphValue types, GraphValue positions) =>
+            AddNormalize(
+                side + ".embd_norm",
+                builder.Add(
+                    side + ".embd",
+                    builder.GetRows(side + ".token_embd", Weight(side + ".token_embd.weight"), ids, spec.EmbeddingScale),
+                    builder.GetRows(side + ".token_types", Weight(side + ".token_types.weight"), types)
+                ),
+                builder.GetRows(side + ".position_embd", Weight(side + ".position_embd.weight"), positions)
+            );
+
+        /// <summary>The layers of the encoder, in which each token sees all of its text.</summary>
+        internal GraphValue ReadLayers(GraphValue x, GraphValue ranges)
+        {
+            for (int i = 0; i < spec.Encoder.Layers; i++)
+            {
+                string layer = Layer("enc", i);
+                GraphValue fused = Product($"{layer}.attn_qkv", x),
+                    q = Part(fused, 0),
+                    keys = Part(fused, 1),
+                    values = Part(fused, 2);
+                GraphValue seen = Attend($"{layer}.attn", q, keys, values, ranges, null, spec.Encoder.Heads);
+                x = AddNormalize($"{layer}.attn_norm", Product($"{layer}.attn_output", seen), x);
+                x = FeedForward(layer, x);
+            }
+
+            return x;
+        }
 
         internal GraphValue Product(string name, GraphValue x, Activation activation = Activation.None) =>
             builder.Product(name, x, Weight(name + ".weight"), Weight(name + ".bias"), activation);

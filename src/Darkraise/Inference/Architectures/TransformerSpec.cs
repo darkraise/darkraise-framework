@@ -3,7 +3,8 @@ using Darkraise.Inference.Compute;
 namespace Darkraise.Inference.Architectures;
 
 /// <summary>
-/// The network of a model with an encoder and a decoder, whose layers normalize what they give after adding what they got.
+/// The network of a model with an encoder, whose layers normalize what they give after adding what they got. Behind it there is a
+/// decoder, or a head that says something about the texts.
 /// </summary>
 internal sealed record TransformerSpec
 {
@@ -15,7 +16,11 @@ internal sealed record TransformerSpec
 
     internal required StackSpec Encoder { get; init; }
 
-    internal required StackSpec Decoder { get; init; }
+    /// <summary>The decoder; null for a model that only reads.</summary>
+    internal StackSpec? Decoder { get; init; }
+
+    /// <summary>What a model without a decoder gives; null for one with a decoder.</summary>
+    internal HeadSpec? Head { get; init; }
 
     internal required Activation Activation { get; init; }
 
@@ -28,8 +33,11 @@ internal sealed record TransformerSpec
     /// <summary>What the rows of the token table are multiplied with.</summary>
     internal required float EmbeddingScale { get; init; }
 
-    /// <summary>The rows of the position table, which are the most tokens of a text on either side.</summary>
+    /// <summary>The most tokens of a text on either side, each of which has a row of the position table.</summary>
     internal required int Positions { get; init; }
+
+    /// <summary>The row of the position table that belongs to the first token.</summary>
+    internal int FirstPosition { get; init; }
 }
 
 /// <summary>Equal layers, one after the other.</summary>
@@ -37,3 +45,21 @@ internal sealed record TransformerSpec
 /// <param name="Heads">The heads of each attention.</param>
 /// <param name="FeedForward">The columns between the two products after the attention.</param>
 internal sealed record StackSpec(int Layers, int Heads, int FeedForward);
+
+/// <summary>What the rows behind an encoder are turned into.</summary>
+internal enum HeadKind
+{
+    /// <summary>One label for a text, from the row of its first token.</summary>
+    Text,
+
+    /// <summary>A label for each word.</summary>
+    Words,
+
+    /// <summary>An edit for each word, and whether it is wrong.</summary>
+    Edits,
+}
+
+/// <summary>The part of a model that gives labels.</summary>
+/// <param name="Kind">What the labels are for.</param>
+/// <param name="Labels">The labels, one for each column of its logits.</param>
+internal sealed record HeadSpec(HeadKind Kind, IReadOnlyList<string> Labels);

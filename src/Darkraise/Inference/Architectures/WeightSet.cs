@@ -16,6 +16,9 @@ internal enum WeightUse
 
     /// <summary>A table of positions, which is computed when the file has none.</summary>
     Positions,
+
+    /// <summary>A small table of rows that were learned. It stays F32.</summary>
+    Table,
 }
 
 /// <summary>A weight that a network has.</summary>
@@ -120,11 +123,11 @@ internal sealed class WeightSet
                 throw WrongShape(stored[i], shape, need);
         }
 
-        // A longer table of positions is cut.
+        // A longer table is cut.
         bool fits = need.Use switch
         {
             WeightUse.Vector => rows == need.Columns,
-            WeightUse.Positions => rows >= need.Rows,
+            WeightUse.Positions or WeightUse.Table => rows >= need.Rows,
             _ => rows == need.Rows,
         };
         if (!fits)
@@ -164,7 +167,11 @@ internal sealed class WeightSet
         IWeightSource source = new StoredRows(container, parts, type, need.Columns);
         if (chosen is not null)
             source = new ChosenRows(source, chosen, checked((int)type.RowBytes(need.Columns)));
-        if (need.Use == WeightUse.Positions ? type != TensorType.F32 : form == WeightForm.Floats && type == TensorType.I8Row)
+        if (
+            need.Use is WeightUse.Positions or WeightUse.Table
+                ? type != TensorType.F32
+                : form == WeightForm.Floats && type == TensorType.I8Row
+        )
             return (asFloats, new WideRows(source, type, need.Columns));
         if (need.Use == WeightUse.Matrix && form == WeightForm.Bytes && FloatRows.CanRead(type))
         {

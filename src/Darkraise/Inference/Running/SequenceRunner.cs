@@ -53,6 +53,7 @@ internal sealed class SequenceRunner : IDisposable
         if (beams is < 1 or > MostBeams)
             throw new ArgumentOutOfRangeException(nameof(beams), beams, $"There can be 1 to {MostBeams} beams.");
         using StoredModel stored = StoredModel.Open(path, options.Limits, cancellationToken);
+        stored.Require(head: null);
         MarianTokenizer tokenizer = MarianTokenizer.Open(stored.ReadFile, options.Limits, cancellationToken);
         RequireRows(tokenizer, stored.Spec.TokenRows);
         int[] tokens = [.. (usesWholeVocabulary ? AllTokens(tokenizer) : tokenizer.TargetTokens)];

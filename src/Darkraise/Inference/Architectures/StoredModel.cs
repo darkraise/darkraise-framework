@@ -15,12 +15,13 @@ internal sealed class StoredModel : IDisposable
     private readonly NameMap _names;
     private readonly WeightNeed[] _needs;
 
-    private StoredModel(ModelFolder folder, ModelConfig config, TransformerSpec spec)
+    private StoredModel(ModelFolder folder, ModelConfig config, TransformerSpec spec, NameMap names)
     {
         _folder = folder;
+        Config = config;
         Spec = spec;
         Graphs = new TransformerBuilder(spec);
-        _names = MarianFamily.Names(config.Naming);
+        _names = names;
         _needs = [.. Graphs.Needs()];
         if (config.Naming == WeightNaming.CTranslate2)
             RefuseOthers();
@@ -29,7 +30,7 @@ internal sealed class StoredModel : IDisposable
             folder.Name,
             spec.Architecture,
             stored.Sum(entry => WeightEntry.CountOf([.. entry.Shape])),
-            spec.Encoder.Layers + spec.Decoder.Layers,
+            spec.Encoder.Layers + (spec.Decoder?.Layers ?? 0),
             spec.Positions,
             string.Join(
                 ", ",
@@ -43,6 +44,9 @@ internal sealed class StoredModel : IDisposable
     }
 
     internal LocalModelInfo Info { get; }
+
+    /// <summary>What the files say about the network.</summary>
+    internal ModelConfig Config { get; }
 
     internal TransformerSpec Spec { get; }
 
@@ -58,11 +62,18 @@ internal sealed class StoredModel : IDisposable
         try
         {
             ModelConfig config = ModelConfig.Read(folder, limits);
-            if (config.Architecture != MarianFamily.Name)
-                throw new UnsupportedFormatException(
-                    $"The model is a {FileCursor.Quote(config.Architecture)}, and only '{MarianFamily.Name}' is supported."
-                );
-            return new StoredModel(folder, config, MarianFamily.Read(config, limits));
+            (TransformerSpec spec, NameMap names) = config.Architecture switch
+            {
+                MarianFamily.Name => (MarianFamily.Read(config, limits), MarianFamily.Names(config.Naming)),
+                EncoderFamily.Bert or EncoderFamily.Roberta or EncoderFamily.XlmRoberta => (
+                    EncoderFamily.Read(config, limits),
+                    EncoderFamily.Names(config)
+                ),
+                string other => throw new UnsupportedFormatException(
+                    $"The model is a {FileCursor.Quote(other)}. Supported are '{EncoderFamily.Bert}', '{MarianFamily.Name}', '{EncoderFamily.Roberta}' and '{EncoderFamily.XlmRoberta}'."
+                ),
+            };
+            return new StoredModel(folder, config, spec, names);
         }
         catch
         {
@@ -71,9 +82,29 @@ internal sealed class StoredModel : IDisposable
         }
     }
 
+    /// <summary>Refuses a model that another class loads.</summary>
+    /// <param name="head">The head that the caller needs; null for a translator.</param>
+    /// <exception cref="UnsupportedFormatException">The model is made for something else.</exception>
+    internal void Require(HeadKind? head)
+    {
+        if (Spec.Head?.Kind == head)
+            return;
+        (string does, string loader) = Spec.Head?.Kind switch
+        {
+            HeadKind.Text => ("labels whole texts", "TextClassifier"),
+            HeadKind.Words => ("labels words", "TokenTagger"),
+            HeadKind.Edits => ("corrects texts", "GrammarTagger"),
+            _ => ("translates", "MarianTranslator"),
+        };
+        throw new UnsupportedFormatException($"The model '{Info.Name}' {does}. It is loaded with {loader}.");
+    }
+
     /// <summary>Reads a small file of the model; null when it is not there.</summary>
     /// <param name="name">A plain name that the engine knows, never one that a file gave.</param>
     internal byte[]? ReadFile(string name) => _folder.ReadFile(name);
+
+    /// <inheritdoc cref="ModelFolder.ReadTokenizerFile"/>
+    internal byte[]? ReadTokenizerFile(string name) => _folder.ReadTokenizerFile(name);
 
     /// <inheritdoc cref="WeightSet(IWeightContainer, NameMap, IReadOnlyList{WeightNeed}, WeightForm, IReadOnlyList{int}?)"/>
     internal WeightSet Weights(WeightForm form, IReadOnlyList<int>? outputTokens) =>

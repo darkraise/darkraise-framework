@@ -40,18 +40,8 @@ internal static class MarianFamily
             Width = width,
             Encoder = ReadStack("encoder"),
             Decoder = ReadStack("decoder"),
-            Activation = config.Text("activation_function") switch
-            {
-                "relu" => Activation.Relu,
-                "swish" or "silu" => Activation.Swish,
-                "gelu" => Activation.Gelu,
-                string other => throw new UnsupportedFormatException(
-                    $"The model has the activation '{other}', which is not supported."
-                ),
-            },
-            Epsilon = config.Number("layer_norm_epsilon", 1e-5f) is > 0 and float epsilon
-                ? epsilon
-                : throw new MalformedFileException("The model has a layer_norm_epsilon that is not above zero."),
+            Activation = config.Activation("activation_function"),
+            Epsilon = config.Epsilon("layer_norm_epsilon", 1e-5f),
             TokenRows = tokens,
             EmbeddingScale = config.Number(
                 ModelConfig.EmbeddingFactor,

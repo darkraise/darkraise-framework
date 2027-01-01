@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Darkraise.Imaging;
+using Darkraise.Inference.Compute;
 using Darkraise.Inference.Files;
 
 namespace Darkraise.Inference.Architectures;
@@ -10,6 +11,9 @@ internal enum WeightNaming
 {
     CTranslate2,
     Transformers,
+
+    /// <summary>The exporter of the GECToR models, whose <c>config.json</c> describes labels and no network.</summary>
+    Gector,
 }
 
 /// <summary>
@@ -20,6 +24,9 @@ internal sealed class ModelConfig
 {
     /// <summary>The factor of the token table as a number, where <c>scale_embedding</c> only says whether there is one.</summary>
     internal const string EmbeddingFactor = "embedding_factor";
+
+    /// <summary>The labels of the GECToR models for whether a word is wrong.</summary>
+    internal const string DetectionLabels = "d_id2label";
 
     private const string FileName = "config.json";
 
@@ -32,7 +39,7 @@ internal sealed class ModelConfig
         "decoder/scale_alibi",
     ];
 
-    // Numbers, flags and texts.
+    // Numbers, flags, texts, and lists and maps of texts.
     private readonly Dictionary<string, object> _settings;
     private readonly InferenceLimits _limits;
 
@@ -58,6 +65,8 @@ internal sealed class ModelConfig
             return FromCt2(container, file ?? [], limits);
         if (file is null)
             throw new FileNotFoundException($"The model has no {FileName}.", FileName);
+        if (folder.Weights is OnnxContainer graph && !file.ContainsKey("model_type") && file.ContainsKey(DetectionLabels))
+            return FromGector(graph, file, limits);
         return file.GetValueOrDefault("model_type") is string architecture
             ? new ModelConfig(architecture, WeightNaming.Transformers, file, limits)
             : throw Wrong("has no model_type");
@@ -99,6 +108,48 @@ internal sealed class ModelConfig
 
     internal string Text(string name) => _settings.GetValueOrDefault(name) as string ?? throw Wrong($"has no {name}");
 
+    internal Activation Activation(string name) =>
+        Text(name) switch
+        {
+            "relu" => Compute.Activation.Relu,
+            "swish" or "silu" => Compute.Activation.Swish,
+            "gelu" => Compute.Activation.Gelu,
+            string other => throw new UnsupportedFormatException(
+                $"The model has the activation {FileCursor.Quote(other)}, which is not supported."
+            ),
+        };
+
+    /// <summary>What a layer norm adds to the variance.</summary>
+    internal float Epsilon(string name, float otherwise) =>
+        Number(name, otherwise) is > 0 and float epsilon ? epsilon : throw Wrong($"has a {name} that is not above zero");
+
+    /// <summary>A list of texts; empty when there is none.</summary>
+    internal IReadOnlyList<string> Texts(string name) =>
+        _settings.GetValueOrDefault(name) switch
+        {
+            null => [],
+            string[] texts => texts,
+            _ => throw Wrong($"has a {name} that is no list of texts"),
+        };
+
+    /// <summary>The labels of a map from their numbers, in the order of these; null when there is no such map.</summary>
+    internal IReadOnlyList<string>? Labels(string name)
+    {
+        if (_settings.GetValueOrDefault(name) is not { } value)
+            return null;
+        if (value is not Dictionary<string, string> map)
+            throw Wrong($"has a {name} that is no map of texts");
+        string[] labels = new string[map.Count];
+        for (int i = 0; i < labels.Length; i++)
+        {
+            labels[i] = map.TryGetValue(i.ToString(CultureInfo.InvariantCulture), out string? label)
+                ? label
+                : throw Wrong($"has {labels.Length} entries in {name}, but none for {i}");
+        }
+
+        return labels;
+    }
+
     private static MalformedFileException Wrong(string what) => new($"The {FileName} of the model {what}.");
 
     private static Dictionary<string, object> ReadJson(byte[] json)
@@ -117,6 +168,13 @@ internal sealed class ModelConfig
                     JsonValueKind.String => property.Value.GetString(),
                     JsonValueKind.True => true,
                     JsonValueKind.False => false,
+                    JsonValueKind.Array when property.Value.EnumerateArray().All(IsText) => property
+                        .Value.EnumerateArray()
+                        .Select(text => text.GetString()!)
+                        .ToArray(),
+                    JsonValueKind.Object when property.Value.EnumerateObject().All(entry => IsText(entry.Value)) => ReadMap(
+                        property
+                    ),
                     _ => null,
                 };
                 if (value is not null)
@@ -124,12 +182,62 @@ internal sealed class ModelConfig
             }
 
             return settings;
+
+            static bool IsText(JsonElement value) => value.ValueKind == JsonValueKind.String;
         }
         // The last one is for a text with half of a surrogate pair.
         catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
             throw new MalformedFileException($"The {FileName} of the model is damaged: {e.Message}", e);
         }
+    }
+
+    private static Dictionary<string, string> ReadMap(JsonProperty property)
+    {
+        Dictionary<string, string> map = new(StringComparer.Ordinal);
+        foreach (JsonProperty entry in property.Value.EnumerateObject())
+        {
+            if (!map.TryAdd(entry.Name, entry.Value.GetString()!))
+                throw Wrong($"has the entry {FileCursor.Quote(entry.Name)} of {FileCursor.Quote(property.Name)} twice");
+        }
+
+        return map;
+    }
+
+    // The exporter of the GECToR models leaves the sizes of the network to the shapes of its weights, and the rest to the graph.
+    private static ModelConfig FromGector(OnnxContainer graph, Dictionary<string, object> file, InferenceLimits limits)
+    {
+        IReadOnlyList<int> tokens = Shape("word_embeddings"),
+            positions = Shape("position_embeddings"),
+            types = Shape("token_type_embeddings");
+        int layers = 0;
+        while (graph.Weights.ContainsKey(Layer(layers, "attention.self.query.bias")))
+            layers++;
+        if (layers == 0 || graph.Weights.GetValueOrDefault(Layer(0, "intermediate.dense.bias"))?.Shape is not [var feedForward])
+            throw new MalformedFileException("The ONNX model has no layers of a BERT network.");
+        if (graph.HeadWidth is not { } head || tokens[1] % head != 0)
+            throw new MalformedFileException("The graph of the ONNX model does not tell how many heads its attention has.");
+        file["hidden_act"] =
+            graph.Has("Erf") ? "gelu"
+            : graph.Has("Relu") ? "relu"
+            : throw new UnsupportedFormatException("The ONNX model has an activation that is not supported.");
+        file["layer_norm_eps"] = (double)(graph.Epsilon ?? throw new MalformedFileException("The ONNX model has no norms."));
+        file["vocab_size"] = (double)tokens[0];
+        file["hidden_size"] = (double)tokens[1];
+        file["max_position_embeddings"] = (double)positions[0];
+        file["type_vocab_size"] = (double)types[0];
+        file["num_hidden_layers"] = (double)layers;
+        file["num_attention_heads"] = (double)(tokens[1] / head);
+        file["intermediate_size"] = (double)feedForward;
+        return new ModelConfig(EncoderFamily.Bert, WeightNaming.Gector, file, limits);
+
+        IReadOnlyList<int> Shape(string table) =>
+            graph.Weights.GetValueOrDefault($"{EncoderFamily.GectorPrefix}embeddings.{table}.weight")?.Shape is [_, _] shape
+                ? shape
+                : throw new MalformedFileException($"The ONNX model has no matrix '{table}' of a BERT network.");
+
+        static string Layer(int layer, string name) =>
+            string.Create(CultureInfo.InvariantCulture, $"{EncoderFamily.GectorPrefix}encoder.layer.{layer}.{name}");
     }
 
     // CTranslate2 keeps the network's settings beside the weights and its sizes in their shapes. It does not name the family:
