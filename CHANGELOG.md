@@ -749,6 +749,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   in a book with both `a%20b.css` and `a b.css` the path of the first gave the text of the second.
 - `DocumentLimits.MaxGroupDepth` (30): how many groups of a document may lie in one another.
 
+### Renamed
+
+- **Breaking:** the constructor of `AudioClip` is `AudioClip(int sampleRate, int channels, float[] samples)`, with the rate before the
+  channels as everywhere else in the audio module. It was `(samples, channels, sampleRate)`; the samples moved to the end too, so a
+  call in the old order does not compile, where two swapped numbers would have been a wrong sound.
+
 ### Changed
 
 - **Breaking:** the overload of `DocumentManager.CreateFromSurfaceAsync` that takes slices has them before the `CancellationToken`,

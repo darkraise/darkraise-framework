@@ -19,7 +19,7 @@ public sealed class AudioFileWriterTests
         float[] samples = MakeTone(20_000);
         try
         {
-            using (AudioStream sound = new AudioClip(samples, 2, Rate).OpenStream())
+            using (AudioStream sound = new AudioClip(Rate, 2, samples).OpenStream())
                 AudioFileWriter.Encode(path, sound, new FlacEncoderOptions());
 
             AudioClip clip = AudioClip.ReadFile(AudioDecoderRegistry.CreateDefault(), path);
