@@ -788,6 +788,9 @@ The names that changed in the core library, for a search and replace in an appli
   `EngineOptions.CheckNetworkDevelopSources = true` checks such files as before, for an application whose users keep their raw
   files on a share. Documents saved by darkfoto 0.20 to 0.22 have no camera colour of their own; one that names a network path
   opens from its developed picture and keeps its settings in the file.
+- **Breaking:** `FigureFile.Read(path)`, `ReferenceSet.Read(path)` and `dlender` refuse a picture or a file of views that the file
+  names by a path of the network or of a device, as a mesh file already did. Pictures beside a file that lies on a share are found
+  as before. The overloads with `open` leave the choice to the caller; `ReferenceSet.Beside(path)` is the `open` that refuses.
 - **Breaking:** the overload of `DocumentManager.CreateFromSurfaceAsync` that takes slices has them before the `CancellationToken`,
   which is last as everywhere else. Calls without slices compile as before.
 - **Breaking:** the framework targets .NET 11: `net11.0`, and `net11.0-windows` for `Darkraise.Win32UI`,
