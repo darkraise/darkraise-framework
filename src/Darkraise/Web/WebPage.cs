@@ -808,7 +808,7 @@ public sealed partial class WebPage : IDisposable
             ShowFirstFragment(load);
         load.Finish(load.Result);
         _place?.Owner.FrameLoaded(_place, load.Result);
-        if (load is { HasEnded: true, IsBlank: false })
+        if (load.HasEnded)
             TellCompleted(load);
         TryEnd(load);
         TellHistory();

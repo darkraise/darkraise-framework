@@ -27,7 +27,7 @@ internal sealed partial class DomBindings
             {
                 RequireArguments(arguments, 2, "parseFromString", "DOMParser");
                 DomBindings dom = Of(realm);
-                string markup = Text(realm, arguments[0]);
+                string markup = Checked(realm, arguments[0], TrustedKind.Html, "DOMParser", "parseFromString", isMethod: true);
                 string type = Text(realm, arguments[1]);
                 if (!IsDocumentType(type))
                     throw JsException.Type(
@@ -264,7 +264,7 @@ internal sealed partial class DomBindings
         if (!ReferenceEquals(from, this))
             TakeHome(node);
         node.SetOwnerDocument(document);
-        if (old is null || _definitions.Count == 0)
+        if (old is null || _definitions.Count == 0 && ReferenceEquals(from, this))
             return;
         foreach (HtmlElement element in FlatTree.ComposedDescendants(node).OfType<HtmlElement>())
             if (DefinitionOf(element) is { Adopted: { } adopted })

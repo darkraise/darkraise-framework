@@ -209,6 +209,71 @@ public sealed class WebPageBlankFrameTests
     }
 
     [Fact]
+    public void A_rejection_is_told_to_the_window_whose_promise_it_is()
+    {
+        using NetworkPage page = Open();
+
+        Run(
+            page,
+            Make
+                + "heard = []; onunhandledrejection = () => heard.push('page'); w.onunhandledrejection = e => { heard.push('frame'); e.preventDefault() };"
+                + "w.eval('Promise.reject(3)'); w.eval('(async () => { throw 4 })()')"
+        );
+        page.Rest();
+
+        Assert.Equal("frame,frame", Value(page, "String(heard)"));
+        Assert.Empty(page.Issues);
+    }
+
+    [Theory]
+    [InlineData("f.contentWindow.document")]
+    [InlineData("0")]
+    public void Its_element_hears_one_load(string first)
+    {
+        using NetworkPage page = Open();
+
+        Run(
+            page,
+            $"n = 0; f = document.createElement('iframe'); f.onload = () => n++; document.body.append(f); {first}; f.contentWindow.x = 1"
+        );
+        page.Rest();
+        page.Advance(100);
+
+        Assert.Equal("1", page.Eval("n"));
+    }
+
+    [Fact]
+    public void A_timer_gives_a_function_the_window_it_was_set_in()
+    {
+        using NetworkPage page = Open();
+
+        Run(
+            page,
+            Make
+                + "was = []; w.setTimeout(function () { was.push(this === w) }); setTimeout(function () { 'use strict'; was.push(this === window) })"
+        );
+        page.Advance(1);
+
+        Assert.Equal("true,true", Value(page, "String(was)"));
+    }
+
+    [Fact]
+    public void Custom_elements_are_told_of_the_document_they_go_to()
+    {
+        using NetworkPage page = Open();
+
+        Run(
+            page,
+            Make
+                + "told = ''; customElements.define('x-b', class extends HTMLElement { connectedCallback() { told += 'c' } disconnectedCallback() { told += 'd' }"
+                + " adoptedCallback(from, to) { told += 'a' + (from === document && to === d) } });"
+                + "e = document.createElement('x-b'); document.body.append(e); d.body.append(e); document.body.append(e)"
+        );
+
+        Assert.Equal("cdatruecdafalsec", Value(page, "told"));
+    }
+
+    [Fact]
     public void A_message_is_of_the_window_whose_script_sends_it()
     {
         using NetworkPage page = Open();
@@ -378,6 +443,22 @@ public sealed class WebPageBlankFrameTests
         Assert.Equal("false", Value(page, "String(titles.has('New') || titles.has('n=1'))"));
         Assert.Null(page.View.Dom!.Engine.StoppedBy);
         Assert.DoesNotContain(page.Issues, issue => issue.Message.Contains("InternalError", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_name_that_a_later_page_gives_the_window_is_not_told()
+    {
+        _network.Html(FrameSites.Other, "<body><script>name = 'secret'</script>");
+        using NetworkPage page = Open();
+        Run(page, Make + "w.name = 'mine'; old = w.eval('() => name')");
+        Assert.Equal("mine", Value(page, "old()"));
+
+        Run(page, $"f.src = '{FrameSites.Other}'");
+        page.Rest();
+        Assert.Equal("", Value(page, "old()"));
+
+        Run(page, "f.remove()");
+        Assert.Equal("", Value(page, "old()"));
     }
 
     [Fact]

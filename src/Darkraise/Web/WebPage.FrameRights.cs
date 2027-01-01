@@ -210,7 +210,7 @@ public sealed partial class WebPage
 
         public string WindowName
         {
-            get => _page.WindowName;
+            get => IsShown ? _page.WindowName : "";
             set
             {
                 if (IsShown && _page._place is { } place)
