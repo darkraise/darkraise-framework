@@ -11,6 +11,7 @@ using Darkraise.Pdf.Writing;
 using Darkraise.Text.Fonts;
 using Darkraise.Text.Shaping;
 using Darkraise.Web;
+using Darkraise.Web.Fonts;
 
 namespace Darkraise.Documents.Rendering;
 
@@ -34,7 +35,7 @@ internal abstract class PageSurface
     internal abstract void DrawImage(WebImageFrame frame, string? location, RectD place, ImageSampling sampling);
 
     /// <summary>Draws text; with no paint it is only there to be found, where that means something.</summary>
-    internal abstract void DrawText(string text, ShapedTextMeasurer.PlacedRun run, PointD origin, Paint? paint);
+    internal abstract void DrawText(string text, PlacedRun run, PointD origin, Paint? paint);
 
     /// <summary>Whether the surface takes the file of a picture as it is, so that nobody has to decode it.</summary>
     internal virtual bool HasFile(string location) => false;
@@ -84,7 +85,7 @@ internal sealed class CanvasSurface(Canvas canvas, CancellationToken cancellatio
                 .WithMatrix(new Matrix3x2D(place.Width / frame.Width, 0, 0, place.Height / frame.Height, place.X, place.Y))
         );
 
-    internal override void DrawText(string text, ShapedTextMeasurer.PlacedRun run, PointD origin, Paint? paint)
+    internal override void DrawText(string text, PlacedRun run, PointD origin, Paint? paint)
     {
         if (paint is not null)
             run.Font.Painter.Draw(canvas, run.Run, origin with { X = origin.X + run.X }, run.Size, paint, cancellationToken);
@@ -137,7 +138,7 @@ internal sealed class PdfSurface(PdfPageWriter page, PdfPictures pictures, Cance
 
     internal override void DrawFile(string location, RectD place) => page.DrawPicture(pictures.JpegAt(location)!, place);
 
-    internal override void DrawText(string text, ShapedTextMeasurer.PlacedRun run, PointD origin, Paint? paint)
+    internal override void DrawText(string text, PlacedRun run, PointD origin, Paint? paint)
     {
         var start = origin with { X = origin.X + run.X };
         if (paint is null)
@@ -182,7 +183,7 @@ internal sealed class PdfSurface(PdfPageWriter page, PdfPictures pictures, Cance
         page.Restore();
     }
 
-    private static bool HasPictures(ShapedTextMeasurer.PlacedRun run)
+    private static bool HasPictures(PlacedRun run)
     {
         foreach (ShapedGlyph glyph in run.Run.Glyphs.Span)
             if (run.Font.Painter.IsPicture(glyph.GlyphId))
@@ -190,7 +191,7 @@ internal sealed class PdfSurface(PdfPageWriter page, PdfPictures pictures, Cance
         return false;
     }
 
-    private GraphicsPath OutlineOf(ShapedTextMeasurer.PlacedRun run)
+    private GraphicsPath OutlineOf(PlacedRun run)
     {
         var path = new PathBuilder();
         double scale = run.Size / run.Font.UnitsPerEm,
@@ -208,7 +209,7 @@ internal sealed class PdfSurface(PdfPageWriter page, PdfPictures pictures, Cance
     }
 
     // The letters are seen in the picture and found in hidden text.
-    private void DrawColorGlyphs(string text, ShapedTextMeasurer.PlacedRun run, PointD start, Paint paint)
+    private void DrawColorGlyphs(string text, PlacedRun run, PointD start, Paint paint)
     {
         double width = WidthOf(run) + run.Size,
             height = 2 * run.Size,
@@ -233,7 +234,7 @@ internal sealed class PdfSurface(PdfPageWriter page, PdfPictures pictures, Cance
         Hide(text, run, start);
     }
 
-    private void Hide(string text, ShapedTextMeasurer.PlacedRun run, PointD start)
+    private void Hide(string text, PlacedRun run, PointD start)
     {
         if (run.Run.Font.Face.Format != FontFormat.NoOutlines)
         {
@@ -249,7 +250,7 @@ internal sealed class PdfSurface(PdfPageWriter page, PdfPictures pictures, Cance
             );
     }
 
-    private static double WidthOf(ShapedTextMeasurer.PlacedRun run)
+    private static double WidthOf(PlacedRun run)
     {
         double advance = 0;
         foreach (ShapedGlyph glyph in run.Run.Glyphs.Span)

@@ -4,11 +4,8 @@ using Darkraise.Text.Fonts;
 namespace Darkraise.Graphics.Text;
 
 // A font's outlines under a matrix, kept for the next time.
-internal sealed class OutlineCache(FontInstance font, Matrix3x2D matrix, double embolden, GraphicsLimits limits)
+internal sealed class OutlineCache(FontInstance font, Matrix3x2D matrix, double embolden, GraphicsLimits limits, int keptPoints)
 {
-    // What the kept outlines may hold together; past it they are read afresh.
-    private const int MaxKeptPoints = 1 << 20;
-
     private readonly Dictionary<ushort, GraphicsPath> _paths = [];
     private int _keptPoints;
 
@@ -29,7 +26,7 @@ internal sealed class OutlineCache(FontInstance font, Matrix3x2D matrix, double 
             path = path.Combine(edge, PathOperation.Union, limits: limits, cancellationToken: cancellationToken);
         }
 
-        if (_keptPoints + path.Points.Length > MaxKeptPoints)
+        if (_keptPoints + path.Points.Length > keptPoints)
         {
             _paths.Clear();
             _keptPoints = 0;

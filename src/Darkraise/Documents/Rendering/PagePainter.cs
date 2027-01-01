@@ -8,6 +8,7 @@ using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
 using Darkraise.Text.Fonts;
 using Darkraise.Web;
+using Darkraise.Web.Fonts;
 using GradientStop = Darkraise.Graphics.GradientStop;
 
 namespace Darkraise.Documents.Rendering;
@@ -435,7 +436,7 @@ internal sealed partial class PagePainter
             text = string.Concat(text.Split(NoSpace));
         }
 
-        IReadOnlyList<ShapedTextMeasurer.PlacedRun> runs = _measurer.Place(font, text, advances);
+        IReadOnlyList<PlacedRun> runs = _measurer.Place(font, text, advances);
         if (runs.Count == 0 || runs[0].Size > LargestFont)
             return;
         if (shadows.Any(shadow => !shadow.Color.IsTransparent))
@@ -448,7 +449,7 @@ internal sealed partial class PagePainter
 
         // Text that is not seen can still be found, as that over a scanned page.
         SolidPaint? own = color.IsTransparent ? null : PaintOf(color);
-        foreach (ShapedTextMeasurer.PlacedRun placed in runs)
+        foreach (PlacedRun placed in runs)
             _surface.DrawText(text, placed, new PointD(x, baseline), own);
     }
 

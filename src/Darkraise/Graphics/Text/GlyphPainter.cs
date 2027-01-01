@@ -25,6 +25,12 @@ public sealed class GlyphPainter
     /// <param name="style">What is done to its outlines; null for nothing.</param>
     /// <param name="limits">What making a bold outline may cost; null for <see cref="GraphicsLimits.Default"/>.</param>
     public GlyphPainter(FontInstance font, GlyphStyle? style = null, GraphicsLimits? limits = null)
+        : this(font, style, limits, KeptPoints) { }
+
+    // What the kept outlines may hold together; past it they are read afresh.
+    internal const int KeptPoints = 1 << 20;
+
+    internal GlyphPainter(FontInstance font, GlyphStyle? style, GraphicsLimits? limits, int keptPoints)
     {
         ArgumentNullException.ThrowIfNull(font);
         Font = font;
@@ -33,7 +39,7 @@ public sealed class GlyphPainter
         FontMatrix m = font.Face.FontMatrix;
         _slant = new Matrix3x2D(1, -style.Slant, 0, 1, 0, 0);
         _toEm = _slant * new Matrix3x2D(m.A, m.C, -m.B, -m.D, m.E, -m.F);
-        _outlines = new OutlineCache(font, _toEm, style.Embolden, limits);
+        _outlines = new OutlineCache(font, _toEm, style.Embolden, limits, keptPoints);
         _hinted = style is { Hint: true, Embolden: 0, Slant: 0 } ? new HintedOutlineCache(font) : null;
         _colors = ColorGlyphPainter.For(font, style.Palette, limits);
         _bitmaps = BitmapGlyphPainter.For(font);

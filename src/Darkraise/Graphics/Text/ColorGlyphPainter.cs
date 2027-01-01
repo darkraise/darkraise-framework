@@ -18,7 +18,7 @@ internal sealed class ColorGlyphPainter
         _reader = new ColorGlyphReader(table, font.Location);
         _palettes = font.Face.Data.Palettes;
         _palette = palette;
-        _outlines = new OutlineCache(font, Matrix3x2D.Identity, 0, limits);
+        _outlines = new OutlineCache(font, Matrix3x2D.Identity, 0, limits, GlyphPainter.KeptPoints);
     }
 
     internal static ColorGlyphPainter? For(FontInstance font, int palette, GraphicsLimits limits) =>
