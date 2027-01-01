@@ -17,6 +17,12 @@ public sealed class MarianTranslatorOptions : ModelLoadOptions
     public Regex? FormatTags { get; set; }
 
     /// <summary>
+    /// Finds values that are computed, such as <c>{[p1] + 2}</c>. They are kept as those of <see cref="Placeholders"/> are, but some
+    /// models were trained with markers of their own for them. What both find is a formula.
+    /// </summary>
+    public Regex? Formulas { get; set; }
+
+    /// <summary>
     /// A word for the kind of text that the model was trained with, such as <c>ui</c> or <c>dialog</c>; null for none.
     /// </summary>
     public string? Category { get; set; }

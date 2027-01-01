@@ -17,7 +17,12 @@ public sealed class MarkerProtectionTests
         ["⦃V2⦄"] = 22,
     };
 
-    private static readonly MarkerProtection Protection = new(SpaceRangerText.Placeholders, SpaceRangerText.FormatTags, Markers);
+    private static readonly MarkerProtection Protection = new(
+        SpaceRangerText.Placeholders,
+        SpaceRangerText.FormatTags,
+        SpaceRangerText.Formulas,
+        Markers
+    );
 
     [Fact]
     public void Each_kind_is_counted_alone_and_the_outer_token_holds_the_inner_one()
@@ -35,11 +40,26 @@ public sealed class MarkerProtectionTests
     }
 
     [Fact]
+    public void A_formula_has_a_marker_of_its_own_if_the_model_knows_one()
+    {
+        const string text = "Ещё {[p1]+1} из [p2]";
+        MarkerProtection knows = new(
+            SpaceRangerText.Placeholders,
+            SpaceRangerText.FormatTags,
+            SpaceRangerText.Formulas,
+            new Dictionary<string, int>(Markers) { ["⦃F0⦄"] = 30 }
+        );
+
+        Assert.Equal([30, 20], knows.ChooseMarkers(new Passage(text, 0, text.Length, knows.Find(text)))!);
+        Assert.Equal([20, 21], Protection.ChooseMarkers(Whole(text))!);
+    }
+
+    [Fact]
     public void Empty_matches_are_no_tokens()
     {
-        MarkerProtection protection = new(new Regex("x*"), null, Markers);
+        MarkerProtection protection = new(new Regex("x*"), null, null, Markers);
 
-        Assert.Equal([new KeptToken(1, 2, false)], protection.Find("axxb"));
+        Assert.Equal([new KeptToken(1, 2, TokenKind.Value)], protection.Find("axxb"));
         Assert.True(protection.AreKept("axxb", "bxxa"));
     }
 

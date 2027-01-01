@@ -2,13 +2,29 @@ using System.Text;
 
 namespace Darkraise.Inference.Translation;
 
-/// <summary>A place in a text whose characters a translation keeps as they are.</summary>
+/// <summary>What a token is, by the markers that models are trained with. Of two at the same place the first kind counts.</summary>
+internal enum TokenKind
+{
+    /// <summary>A tag of the text's form, which keeps its order.</summary>
+    Tag,
+
+    /// <summary>A value that is computed.</summary>
+    Formula,
+
+    /// <summary>A value.</summary>
+    Value,
+}
+
+/// <summary>A place in a text that the model does not translate.</summary>
 /// <param name="Start">Its first character.</param>
 /// <param name="Length">Its characters, at least one.</param>
-/// <param name="IsTag">Whether it is a tag of the text's form, which keeps its order; otherwise it is a value.</param>
-internal readonly record struct KeptToken(int Start, int Length, bool IsTag)
+/// <param name="Kind">What it is.</param>
+/// <param name="Translation">What the translation has for it; null for the same characters.</param>
+internal readonly record struct KeptToken(int Start, int Length, TokenKind Kind, string? Translation = null)
 {
     internal int End => Start + Length;
+
+    internal bool IsTag => Kind == TokenKind.Tag;
 }
 
 /// <summary>A stretch of a text with the tokens in it. It never begins or ends inside a token.</summary>

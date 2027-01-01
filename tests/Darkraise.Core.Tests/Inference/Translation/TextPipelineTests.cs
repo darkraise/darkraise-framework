@@ -92,6 +92,71 @@ public sealed class TextPipelineTests
     }
 
     [Fact]
+    public async Task A_text_can_have_a_category_of_its_own()
+    {
+        ScriptedModel model = new(_ => "The house.");
+        TextPipeline pipeline = model.Pipeline(o => o.Category = "dialog");
+
+        await pipeline.TranslateManyAsync([new("Дом."), new MarianText("Дом.") { Category = "ui" }], null, Token);
+
+        Assert.Equal(["⦃#dialog⦄", "⦃#ui⦄"], model.Texts.Select(text => text[..(text.IndexOf('⦄') + 1)]));
+        Assert.Throws<ArgumentException>(() => pipeline.Validate(new("Дом.") { Category = "quest" }));
+    }
+
+    [Fact]
+    public async Task Parts_with_a_known_translation_go_through_the_model_as_values()
+    {
+        ScriptedModel model = new(_ => "The⦃V1⦄of⦃V0⦄.");
+        TextPipeline pipeline = model.Pipeline(SpaceRangerText.Configure);
+        MarianText text = new("<Player> и дом ждут.") { Known = [new(11, 3, "old house")] };
+
+        MarianTranslation result = Assert.Single(await pipeline.TranslateManyAsync([text], null, Token));
+
+        Assert.Equal("The old house of <Player>.", result.Text);
+        Assert.Equal("⦃V0⦄и⦃V1⦄ждут.", Assert.Single(model.Texts));
+    }
+
+    [Theory]
+    [InlineData("markers")]
+    [InlineData("base")]
+    public async Task Known_translations_also_stand_where_the_model_reads_nothing(string id)
+    {
+        ScriptedModel model = new(_ => "house⦃V0⦄", id);
+        TextPipeline pipeline = model.Pipeline(SpaceRangerText.Configure);
+        MarianText text = new("Дом - <0>\nДом") { Known = [new(0, 3, "House"), new(10, 3, "Home")] };
+
+        MarianTranslation result = Assert.Single(await pipeline.TranslateManyAsync([text], null, Token));
+
+        Assert.Equal("House - <0>\nHome", result.Text);
+        Assert.Empty(model.Requests);
+    }
+
+    [Fact]
+    public async Task A_model_without_markers_gets_known_translations_between_its_parts()
+    {
+        ScriptedModel model = new(_ => "day", "base");
+        MarianText text = new("День и дом, день.") { Known = [new(7, 3, "house")] };
+
+        MarianTranslation result = Assert.Single(await model.Pipeline().TranslateManyAsync([text], null, Token));
+
+        Assert.Equal("day houseday", result.Text);
+    }
+
+    [Fact]
+    public async Task Known_parts_lie_in_the_text_and_alone()
+    {
+        TextPipeline pipeline = new ScriptedModel(_ => "house").Pipeline(SpaceRangerText.Configure);
+
+        foreach ((int start, int length) in new[] { (-1, 2), (0, 0), (2, 2), (3, 1), (1, int.MaxValue) })
+            Assert.Throws<ArgumentException>(() => pipeline.Validate(new("Дом") { Known = [new(start, length, "x")] }));
+        Assert.Throws<ArgumentException>(() => pipeline.Validate(new("Дом") { Known = [new(1, 2, "x"), new(0, 2, "y")] }));
+        MarianText onTag = new("Дом <Player>") { Known = [new(0, 6, "x")] };
+        pipeline.Validate(onTag);
+        MarianTranslation result = Assert.Single(await pipeline.TranslateManyAsync([onTag], null, Token));
+        Assert.Contains("tag or value", result.Error);
+    }
+
+    [Fact]
     public async Task A_long_text_is_cut_at_sentences()
     {
         ScriptedModel model = new(text => string.Join(' ', Enumerable.Repeat("house.", text.Count(c => c == '.'))));

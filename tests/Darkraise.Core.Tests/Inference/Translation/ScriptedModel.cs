@@ -95,3 +95,13 @@ internal sealed class ScriptedModel
         return [.. parts, new(text[done..])];
     }
 }
+
+internal static class TextPipelineExtensions
+{
+    internal static Task<IReadOnlyList<MarianTranslation>> TranslateManyAsync(
+        this TextPipeline pipeline,
+        IReadOnlyList<string> texts,
+        IProgress<int>? progress,
+        CancellationToken cancellationToken
+    ) => pipeline.TranslateManyAsync([.. texts.Select(text => new MarianText(text))], progress, cancellationToken);
+}

@@ -38,7 +38,7 @@ internal sealed class TextPipeline
         _tokenizer = tokenizer;
         _sizes = sizes;
         _search = search;
-        _protection = new MarkerProtection(options.Placeholders, options.FormatTags, tokenizer.Markers);
+        _protection = new MarkerProtection(options.Placeholders, options.FormatTags, options.Formulas, tokenizer.Markers);
         // A translation can need more tokens than its text, so a text may not have all that a translation has.
         _mostTokens = sizes.MostTokens / 16 * 15;
         foreach (GlossaryTerm term in options.Glossary)
@@ -54,14 +54,31 @@ internal sealed class TextPipeline
     /// <summary>Whether tokens go through the model as markers. Without them a text is cut at its tokens.</summary>
     internal bool KnowsMarkers => _protection.KnowsMarkers;
 
+    /// <exception cref="ArgumentException">The text cannot be translated whatever the model does.</exception>
+    internal void Validate(MarianText text)
+    {
+        if (text?.Text is null)
+            throw new ArgumentException("A text is null.", nameof(text));
+        if (text.Category is { } category)
+            FindCategory(_tokenizer, category);
+        int end = 0;
+        foreach (KnownTranslation part in text.Known.OrderBy(part => part.Start))
+        {
+            if (part.Length < 1 || part.Start < end || part.Length > text.Text.Length - part.Start)
+                throw new ArgumentException("Known parts are empty, outside their text or on each other.", nameof(text));
+            ArgumentNullException.ThrowIfNull(part.Translation, nameof(text));
+            end = part.Start + part.Length;
+        }
+    }
+
     internal async Task<MarianTranslation> TranslateAsync(string text, CancellationToken cancellationToken)
     {
-        Draft draft = Prepare(text, cancellationToken);
+        Draft draft = Prepare(new MarianText(text), cancellationToken);
         return await FinishAsync(draft, _search(RequestsOf(draft, cancellationToken)), cancellationToken).ConfigureAwait(false);
     }
 
     internal async Task<IReadOnlyList<MarianTranslation>> TranslateManyAsync(
-        IReadOnlyList<string> texts,
+        IReadOnlyList<MarianText> texts,
         IProgress<int>? progress,
         CancellationToken cancellationToken
     )
@@ -72,7 +89,7 @@ internal sealed class TextPipeline
         await Task.Run(
                 () =>
                 {
-                    foreach (string text in texts)
+                    foreach (MarianText text in texts)
                     {
                         Draft draft = Prepare(text, cancellationToken);
                         drafts.Add(draft);
@@ -123,12 +140,19 @@ internal sealed class TextPipeline
         );
     }
 
-    private Draft Prepare(string text, CancellationToken cancellationToken)
+    private Draft Prepare(MarianText text, CancellationToken cancellationToken)
     {
-        Draft draft = new(text);
+        Draft draft = new(text.Text, text.Category is { } category ? [FindCategory(_tokenizer, category)] : _category);
         try
         {
-            Passage whole = new Passage(text, 0, text.Length, _protection.Find(text)).Trim();
+            KeptToken[] tokens = _protection.Find(text.Text);
+            if (text.Known.Count > 0 && !TryAddKnown(ref tokens, text.Known))
+            {
+                draft.Error = "A part with a known translation lies on a tag or value of the text.";
+                return draft;
+            }
+
+            Passage whole = new Passage(text.Text, 0, text.Text.Length, tokens).Trim();
             if (TryAddTerm(draft, whole))
                 return draft;
             foreach (Passage line in Lines(whole))
@@ -142,6 +166,23 @@ internal sealed class TextPipeline
         if (draft.Error is not null)
             draft.Pieces.Clear();
         return draft;
+    }
+
+    private static bool TryAddKnown(ref KeptToken[] tokens, IReadOnlyList<KnownTranslation> parts)
+    {
+        tokens =
+        [
+            .. tokens
+                .Concat(parts.Select(part => new KeptToken(part.Start, part.Length, TokenKind.Value, part.Translation)))
+                .OrderBy(token => token.Start),
+        ];
+        for (int i = 1; i < tokens.Length; i++)
+        {
+            if (tokens[i].Start < tokens[i - 1].End)
+                return false;
+        }
+
+        return true;
     }
 
     private static IEnumerable<Passage> Lines(Passage whole)
@@ -163,12 +204,24 @@ internal sealed class TextPipeline
 
     private void AddLine(Draft draft, Passage line, CancellationToken cancellationToken)
     {
-        if (TryAddTerm(draft, line) || !line.HasLetters)
+        if (TryAddTerm(draft, line))
             return;
         if (line.Tokens.Length > 0 && !KnowsMarkers)
         {
+            int token = 0;
             foreach ((int from, int to) in line.Gaps)
+            {
                 AddLine(draft, line.Slice(from, to).Trim(), cancellationToken);
+                if (token < line.Tokens.Length)
+                    AddKnown(draft.Pieces, line.Slice(line.Tokens[token].Start, line.Tokens[token++].End));
+            }
+
+            return;
+        }
+
+        if (!line.HasLetters)
+        {
+            AddKnown(draft.Pieces, line);
             return;
         }
 
@@ -176,6 +229,16 @@ internal sealed class TextPipeline
         if (!TryAdd(draft, line, way: 0, cancellationToken))
             draft.Error ??= "The text cannot be cut into parts that are short enough for the model.";
         draft.WasSplit |= draft.Pieces.Count > before + 1;
+    }
+
+    // What the model does not read keeps its characters, but for the parts with a known translation.
+    private static void AddKnown(List<Piece> pieces, Passage passage)
+    {
+        foreach (KeptToken token in passage.Tokens)
+        {
+            if (token.Translation is { } translation)
+                pieces.Add(new Piece(passage.Slice(token.Start, token.End), [], []) { Translation = translation });
+        }
     }
 
     private bool TryAddTerm(Draft draft, Passage passage)
@@ -194,8 +257,12 @@ internal sealed class TextPipeline
     private bool TryAdd(Draft draft, Passage passage, int way, CancellationToken cancellationToken)
     {
         if (!passage.HasLetters)
+        {
+            AddKnown(draft.Pieces, passage);
             return true;
-        if (MakePiece(passage, bansRepetition: false, cancellationToken) is { } piece)
+        }
+
+        if (MakePiece(draft, passage, bansRepetition: false, cancellationToken) is { } piece)
         {
             draft.Pieces.Add(piece);
             return true;
@@ -209,7 +276,7 @@ internal sealed class TextPipeline
         {
             Cost cost = CostOf(part, cancellationToken);
             Cost together = openCost + cost;
-            if (open is not null && Fits(together))
+            if (open is not null && Fits(draft, together))
             {
                 (open, openCost) = (passage.Slice(open.Start, part.End), together);
                 continue;
@@ -223,27 +290,29 @@ internal sealed class TextPipeline
         return open is null || TryAdd(draft, open, way + 1, cancellationToken);
     }
 
-    private Piece? MakePiece(Passage passage, bool bansRepetition, CancellationToken cancellationToken)
+    private Piece? MakePiece(Draft draft, Passage passage, bool bansRepetition, CancellationToken cancellationToken)
     {
         if (_protection.ChooseMarkers(passage) is not { } markers)
             return null;
-        int[] source = _tokenizer.Encode([.. _category, .. MarkerProtection.Write(passage, markers)], cancellationToken);
+        int[] source = _tokenizer.Encode([.. draft.Category, .. MarkerProtection.Write(passage, markers)], cancellationToken);
         return source.Length > _mostTokens ? null : new Piece(passage, markers, source) { BansRepetition = bansRepetition };
     }
 
     private Cost CostOf(Passage passage, CancellationToken cancellationToken)
     {
         MarianPart[] text = [.. passage.Gaps.Select(gap => new MarianPart(passage.Text[gap.Start..gap.End]))];
-        int tags = passage.Tokens.Count(token => token.IsTag);
+        int tags = passage.Tokens.Count(token => token.IsTag),
+            formulas = passage.Tokens.Count(token => token.Kind == TokenKind.Formula);
         int tokens = _tokenizer.Encode(text, cancellationToken).Length - 1 + passage.Tokens.Length;
-        return new Cost(tokens, tags, passage.Tokens.Length - tags);
+        return new Cost(tokens, tags, formulas, passage.Tokens.Length - tags - formulas);
     }
 
     // One token more is the end.
-    private bool Fits(Cost cost) =>
-        cost.Tokens + _category.Length + 1 <= _mostTokens
-        && cost.Tags <= _protection.MostTags
-        && cost.Values <= _protection.MostValues;
+    private bool Fits(Draft draft, Cost cost) =>
+        cost.Tokens + draft.Category.Length + 1 <= _mostTokens
+        && cost.Tags <= _protection.MostOf(TokenKind.Tag)
+        && cost.Formulas <= _protection.MostOf(TokenKind.Formula)
+        && cost.Values <= _protection.MostOf(TokenKind.Value);
 
     private SearchRequest[] RequestsOf(Draft draft, CancellationToken cancellationToken) =>
         [.. draft.Pieces.Where(piece => piece.IsOpen).Select(piece => RequestOf(piece, cancellationToken))];
@@ -342,9 +411,15 @@ internal sealed class TextPipeline
             }
 
             int before = pieces.Count;
-            foreach (Passage sentence in PassageCutter.Sentences(piece.Passage).Where(sentence => sentence.HasLetters))
+            foreach (Passage sentence in PassageCutter.Sentences(piece.Passage))
             {
-                if (MakePiece(sentence, bansRepetition: true, cancellationToken) is not { } part)
+                if (!sentence.HasLetters)
+                {
+                    AddKnown(pieces, sentence);
+                    continue;
+                }
+
+                if (MakePiece(draft, sentence, bansRepetition: true, cancellationToken) is not { } part)
                     return false;
                 pieces.Add(part);
             }
@@ -381,15 +456,19 @@ internal sealed class TextPipeline
     private static MarianTranslation Failed(Draft draft, string error) => new(null, error, 0, draft.WasSplit);
 
     /// <summary>What a part of a text takes of the most that the model can read at once.</summary>
-    private readonly record struct Cost(int Tokens, int Tags, int Values)
+    private readonly record struct Cost(int Tokens, int Tags, int Formulas, int Values)
     {
-        public static Cost operator +(Cost a, Cost b) => new(a.Tokens + b.Tokens, a.Tags + b.Tags, a.Values + b.Values);
+        public static Cost operator +(Cost a, Cost b) =>
+            new(a.Tokens + b.Tokens, a.Tags + b.Tags, a.Formulas + b.Formulas, a.Values + b.Values);
     }
 
     /// <summary>A text that is being translated. What lies between its pieces stays as it is.</summary>
-    private sealed class Draft(string text)
+    private sealed class Draft(string text, MarianPart[] category)
     {
         internal string Text { get; } = text;
+
+        /// <summary>What stands before each of its pieces.</summary>
+        internal MarianPart[] Category { get; } = category;
 
         internal List<Piece> Pieces { get; set; } = [];
 
@@ -399,7 +478,7 @@ internal sealed class TextPipeline
         internal string? Error { get; set; }
     }
 
-    /// <summary>A passage that the model reads at once, or a term.</summary>
+    /// <summary>A passage that the model reads at once, or one whose translation is known.</summary>
     private sealed class Piece(Passage passage, int[] markers, int[] source)
     {
         internal Passage Passage { get; } = passage;

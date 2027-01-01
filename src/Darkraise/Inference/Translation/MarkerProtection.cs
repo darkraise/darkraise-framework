@@ -7,7 +7,7 @@ namespace Darkraise.Inference.Translation;
 
 /// <summary>
 /// Keeps parts of a text from the model: finds them, puts the model's markers in their places, and puts them back. A model knows
-/// two kinds of markers, <c>⦃T0⦄</c> for tags, whose order stays, and <c>⦃V0⦄</c> for values.
+/// markers <c>⦃T0⦄</c> for tags, whose order stays, and <c>⦃V0⦄</c> for values, and some have <c>⦃F0⦄</c> for formulas.
 /// </summary>
 internal sealed class MarkerProtection
 {
@@ -21,18 +21,19 @@ internal sealed class MarkerProtection
 
     private readonly Regex? _values;
     private readonly Regex? _tags;
-    private readonly int[] _valueMarkers;
-    private readonly int[] _tagMarkers;
+    private readonly Regex? _formulas;
+    private readonly int[][] _markers;
 
     /// <param name="values">Finds the values.</param>
     /// <param name="tags">Finds the tags.</param>
+    /// <param name="formulas">Finds the formulas, which are values for a model without markers for them.</param>
     /// <param name="markers">The markers of the model with their tokens.</param>
-    internal MarkerProtection(Regex? values, Regex? tags, IReadOnlyDictionary<string, int> markers)
+    internal MarkerProtection(Regex? values, Regex? tags, Regex? formulas, IReadOnlyDictionary<string, int> markers)
     {
         _values = values;
         _tags = tags;
-        _valueMarkers = MarkersOf('V');
-        _tagMarkers = MarkersOf('T');
+        _formulas = formulas;
+        _markers = [MarkersOf('T'), MarkersOf('F'), MarkersOf('V')];
 
         int[] MarkersOf(char kind)
         {
@@ -43,27 +44,25 @@ internal sealed class MarkerProtection
         }
     }
 
-    /// <summary>Whether the model has markers of both kinds.</summary>
-    internal bool KnowsMarkers => _valueMarkers.Length > 0 && _tagMarkers.Length > 0;
+    /// <summary>Whether the model has markers of tags and values.</summary>
+    internal bool KnowsMarkers => MostOf(TokenKind.Tag) > 0 && MostOf(TokenKind.Value) > 0;
 
-    /// <summary>The most values that a passage can have.</summary>
-    internal int MostValues => _valueMarkers.Length;
-
-    /// <summary>The most tags that a passage can have.</summary>
-    internal int MostTags => _tagMarkers.Length;
+    /// <summary>The most tokens of a kind that a passage can have.</summary>
+    internal int MostOf(TokenKind kind) => _markers[(int)kind].Length;
 
     /// <summary>Finds the tokens of a text. Of tokens that overlap, the one that begins first counts, and then the longest.</summary>
     /// <exception cref="RegexMatchTimeoutException">A pattern has a timeout, which ran out.</exception>
     internal KeptToken[] Find(string text)
     {
         List<KeptToken> tokens = [];
-        Add(_tags, isTag: true);
-        Add(_values, isTag: false);
+        Add(_tags, TokenKind.Tag);
+        Add(_formulas, MostOf(TokenKind.Formula) > 0 ? TokenKind.Formula : TokenKind.Value);
+        Add(_values, TokenKind.Value);
         tokens.Sort(
             static (a, b) =>
                 a.Start != b.Start ? a.Start.CompareTo(b.Start)
                 : a.Length != b.Length ? b.Length.CompareTo(a.Length)
-                : b.IsTag.CompareTo(a.IsTag)
+                : a.Kind.CompareTo(b.Kind)
         );
         List<KeptToken> outer = new(tokens.Count);
         foreach (KeptToken token in tokens)
@@ -74,14 +73,14 @@ internal sealed class MarkerProtection
 
         return [.. outer];
 
-        void Add(Regex? pattern, bool isTag)
+        void Add(Regex? pattern, TokenKind kind)
         {
             if (pattern is null)
                 return;
             foreach (ValueMatch match in pattern.EnumerateMatches(text))
             {
                 if (match.Length > 0)
-                    tokens.Add(new KeptToken(match.Index, match.Length, isTag));
+                    tokens.Add(new KeptToken(match.Index, match.Length, kind));
             }
         }
     }
@@ -109,12 +108,12 @@ internal sealed class MarkerProtection
     internal int[]? ChooseMarkers(Passage passage)
     {
         int[] markers = new int[passage.Tokens.Length];
-        int tags = 0,
-            values = 0;
+        int[] counts = new int[_markers.Length];
         for (int i = 0; i < markers.Length; i++)
         {
-            int[] known = passage.Tokens[i].IsTag ? _tagMarkers : _valueMarkers;
-            int number = passage.Tokens[i].IsTag ? tags++ : values++;
+            int kind = (int)passage.Tokens[i].Kind;
+            int[] known = _markers[kind];
+            int number = counts[kind]++;
             if (number == known.Length)
                 return null;
             markers[i] = known[number];
@@ -182,7 +181,10 @@ internal sealed class MarkerProtection
 
             if (text.Length > 0 && NeedsSpaceBefore(passage, index, before >= 0 ? null : text[^1]))
                 text.Append(' ');
-            text.Append(passage.Text, token.Start, token.Length);
+            if (token.Translation is { } translation)
+                text.Append(translation);
+            else
+                text.Append(passage.Text, token.Start, token.Length);
             isDone[index] = true;
             before = index;
         }

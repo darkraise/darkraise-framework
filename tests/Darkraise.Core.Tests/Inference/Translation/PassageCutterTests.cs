@@ -8,6 +8,7 @@ public sealed class PassageCutterTests
     private static readonly MarkerProtection Protection = new(
         SpaceRangerText.Placeholders,
         SpaceRangerText.FormatTags,
+        SpaceRangerText.Formulas,
         new Dictionary<string, int>()
     );
 

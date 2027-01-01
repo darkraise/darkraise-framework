@@ -10,7 +10,7 @@ namespace Darkraise.Inference.Translation;
 /// </summary>
 /// <remarks>
 /// A translation always has exactly the tags and values of its text that <see cref="MarianTranslatorOptions.FormatTags"/> and
-/// <see cref="MarianTranslatorOptions.Placeholders"/> find. A text for which the model does not give one is an error, and the caller
+/// <see cref="MarianTranslatorOptions.Placeholders"/> and <see cref="MarianTranslatorOptions.Formulas"/> find. A text for which the model does not give one is an error, and the caller
 /// keeps the original.
 /// </remarks>
 public sealed class MarianTranslator : ITranslator, IDisposable
@@ -100,6 +100,31 @@ public sealed class MarianTranslator : ITranslator, IDisposable
         if (texts.Any(text => text is null))
             throw new ArgumentException("A text is null.", nameof(texts));
         ThrowIfDisposed();
+        return _texts.TranslateManyAsync([.. texts.Select(text => new MarianText(text))], progress, cancellationToken);
+    }
+
+    /// <summary>
+    /// Translates texts as <see cref="TranslateManyAsync(IReadOnlyList{string}, IProgress{int}?, CancellationToken)"/> does, each
+    /// with a category and known parts of its own.
+    /// </summary>
+    /// <param name="texts">The texts.</param>
+    /// <param name="progress">Gets the number of texts that are done; null for none.</param>
+    /// <param name="cancellationToken">Drops all texts, also while the model works on them.</param>
+    /// <returns>For each text its translation, or why there is none.</returns>
+    /// <exception cref="ArgumentException">
+    /// A text is null, the model does not know a category, or known parts lie outside their text or on each other.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The translator was disposed before all texts were done.</exception>
+    public Task<IReadOnlyList<MarianTranslation>> TranslateManyAsync(
+        IReadOnlyList<MarianText> texts,
+        IProgress<int>? progress = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(texts);
+        ThrowIfDisposed();
+        foreach (MarianText text in texts)
+            _texts.Validate(text);
         return _texts.TranslateManyAsync(texts, progress, cancellationToken);
     }
 
