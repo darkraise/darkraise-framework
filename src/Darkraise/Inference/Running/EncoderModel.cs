@@ -215,8 +215,17 @@ internal sealed class EncoderQueue(ReloadingModel<EncoderModel> model)
         // Every caller of those that waited may have given up.
         if (items.Count == 0)
             return;
-        EncoderResult?[] results = model.Run([.. items.Select(item => item.Request)], cancellationToken);
-        for (int i = 0; i < results.Length; i++)
-            items[i].Finish(results[i]);
+        SharedStep.Run([.. items], Read, static (item, failure) => item.Fail(failure));
+
+        void Read(List<WorkItem<EncoderRequest, EncoderResult>> some)
+        {
+            // The first part of a call that fails ends the others.
+            some.RemoveAll(item => item.Task.IsCompleted);
+            if (some.Count == 0)
+                return;
+            EncoderResult?[] results = model.Run([.. some.Select(item => item.Request)], cancellationToken);
+            for (int i = 0; i < results.Length; i++)
+                some[i].Finish(results[i]);
+        }
     }
 }

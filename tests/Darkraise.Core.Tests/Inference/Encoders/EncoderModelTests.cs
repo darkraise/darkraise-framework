@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using Darkraise.Imaging;
@@ -131,6 +132,46 @@ public sealed class EncoderModelTests : IDisposable
             more = EncoderCorpus.Load(_folder);
 
         Assert.Equal((whole.Info.Parameters, whole.Info.WeightTypes), (more.Info.Parameters, more.Info.WeightTypes));
+    }
+
+    [Fact]
+    public async Task A_text_whose_numbers_are_none_fails_alone()
+    {
+        EncoderCorpus.CopyWith("bert-words", _folder);
+        int[] tokens = EncoderCorpus.Model("bert-words").List("cases").First().Tokens();
+        int damaged = Enumerable.Range(10, 50).Except(tokens).First();
+        string file = Path.Combine(_folder, "model.safetensors");
+        byte[] content = File.ReadAllBytes(file);
+        int header = BitConverter.ToInt32(content);
+        using (JsonDocument weights = JsonDocument.Parse(content.AsMemory(8, header)))
+        {
+            // Only their sum is too large: the token at that place.
+            Fill("bert.embeddings.word_embeddings.weight", damaged);
+            Fill("bert.embeddings.position_embeddings.weight", tokens.Length - 1);
+
+            void Fill(string name, int row)
+            {
+                JsonElement table = weights.RootElement.GetProperty(name);
+                int rowBytes = table.GetProperty("shape")[1].GetInt32() * sizeof(float),
+                    place = 8 + header + table.GetProperty("data_offsets")[0].GetInt32() + row * rowBytes;
+                MemoryMarshal.Cast<byte, float>(content.AsSpan(place, rowBytes)).Fill(float.MaxValue);
+            }
+        }
+
+        File.WriteAllBytes(file, content);
+        EncoderModel model = EncoderCorpus.Load(_folder);
+        EncoderRequest good = ToRequest(model, tokens),
+            bad = ToRequest(model, [.. tokens[..^1], damaged, tokens[^1]]);
+        float[] expected = model.Run([good], TestContext.Current.CancellationToken)[0]!.Labels;
+        using ReloadingModel<EncoderModel> kept = new(model, _ => throw new NotSupportedException(), TimeProvider.System);
+        using EncoderQueue queue = new(kept);
+
+        Task<EncoderResult>[] results = queue.Add([good, bad, good, good, bad]);
+
+        foreach (int i in new[] { 1, 4 })
+            await Assert.ThrowsAsync<NotFiniteNumberException>(() => results[i]);
+        foreach (int i in new[] { 0, 2, 3 })
+            Assert.Equal(expected, (await results[i]).Labels);
     }
 
     [Theory]

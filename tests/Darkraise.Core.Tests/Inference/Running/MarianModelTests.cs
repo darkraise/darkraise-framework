@@ -1,14 +1,19 @@
 using System.Text.Json;
 using Darkraise.Inference;
+using Darkraise.Inference.Architectures;
 using Darkraise.Inference.Running;
 using Darkraise.Tests.Inference.Architectures;
 
 namespace Darkraise.Tests.Inference.Running;
 
 /// <summary>Holds the network and the search against CTranslate2, on the models of <c>tools/inference/golden.py</c>.</summary>
-public sealed class MarianModelTests
+public sealed class MarianModelTests : IDisposable
 {
     private const float Tolerance = 1e-4f;
+
+    private readonly string _folder = Directory.CreateTempSubdirectory("darkraise-marian-").FullName;
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
 
     [Theory]
     [InlineData("base", "float32", "float32", null)]
@@ -219,6 +224,56 @@ public sealed class MarianModelTests
         Assert.NotEmpty(results[1]!.Hypotheses);
         Assert.Throws<OperationCanceledException>(() => search.Run([request], new CancellationToken(canceled: true)));
         Assert.NotEmpty(search.Run([request], CancellationToken.None)[0]!.Hypotheses);
+    }
+
+    // A token of the texts stops the encoder, and one that only some translations choose the decoder.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_text_whose_numbers_are_none_fails_alone(bool isOfTexts)
+    {
+        JsonElement[] searches = [.. MarianCorpus.Form("base", "float32").GetProperty("searches").EnumerateArray()];
+        SearchRequest[] requests =
+        [
+            .. searches
+                .Select(entry => entry.Integers("source"))
+                .DistinctBy(source => string.Join(' ', source))
+                .Take(8)
+                .Select(source => new SearchRequest(source, 12)),
+        ];
+        int[] read = [.. requests.SelectMany(request => request.Source).Where(token => token != 0).Distinct()],
+            written = MarianCorpus.Model("base").Integers("targetVocabulary");
+        IEnumerable<int> tokens = isOfTexts ? read.Except(written) : written.Except(read);
+        int mixed = 0;
+        foreach (int token in tokens.Take(12))
+        {
+            MarianCorpus.CopyWhole("base", "float32", _folder);
+            MarianCorpus.Enlarge(_folder, token);
+            using StoredModel stored = MarianCorpus.Open(_folder);
+            using SequenceModel model = SequenceModel.Load(
+                stored,
+                written,
+                beams: 2,
+                new ModelLoadOptions { Threads = 3, QuantizeWeights = false },
+                TestContext.Current.CancellationToken
+            );
+            BeamSearch search = new(model, 0, []);
+
+            SearchResult[] together = [.. search.Run(requests, TestContext.Current.CancellationToken).Select(result => result!)],
+                alone = [.. requests.Select(request => search.Run([request], TestContext.Current.CancellationToken)[0]!)];
+
+            Assert.Equal(alone.Select(result => result.Error), together.Select(result => result.Error));
+            Assert.Equal(alone.Select(Describe), together.Select(Describe));
+            if (isOfTexts)
+                Assert.Equal(requests.Select(r => r.Source.Contains(token)), alone.Select(result => result.Error is not null));
+            if (alone.Select(result => result.Error is null).Distinct().Count() == 2)
+                mixed++;
+        }
+
+        Assert.InRange(mixed, 1, 12);
+
+        static string Describe(SearchResult result) =>
+            string.Join('|', result.Hypotheses.Select(h => $"{h.Score:R} {string.Join(' ', h.Tokens)}"));
     }
 
     private static SearchRequest ToRequest(JsonElement search) =>

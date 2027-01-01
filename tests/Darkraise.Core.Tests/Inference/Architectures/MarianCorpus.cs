@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using Darkraise.Inference;
 using Darkraise.Inference.Architectures;
+using Darkraise.Inference.Compute;
 using Darkraise.Inference.Running;
 
 namespace Darkraise.Tests.Inference.Architectures;
@@ -47,6 +48,27 @@ internal static class MarianCorpus
                     File.Copy(file, Path.Combine(target, Path.GetFileName(file)), overwrite: true);
             }
         }
+    }
+
+    /// <summary>Makes the numbers of a token in a file of CTranslate2 so large that no layer can work with them.</summary>
+    internal static void Enlarge(string folder, int token, float factor = 1e30f)
+    {
+        byte[] row;
+        using (StoredModel stored = Open(folder))
+        {
+            (WeightRequest request, IWeightSource source) = stored
+                .Weights(WeightForm.AsStored, outputTokens: null)
+                .Sources.First(weight => weight.Request.Rows == stored.Spec.TokenRows && weight.Request.Columns > 1);
+            row = new byte[request.Columns * sizeof(float)];
+            source.ReadRows(token, row);
+        }
+
+        string file = Path.Combine(folder, "model.bin");
+        byte[] content = File.ReadAllBytes(file);
+        Span<float> numbers = MemoryMarshal.Cast<byte, float>(content.AsSpan(content.AsSpan().IndexOf(row), row.Length));
+        foreach (ref float number in numbers)
+            number *= factor;
+        File.WriteAllBytes(file, content);
     }
 
     internal static StoredModel Open(string folder) =>

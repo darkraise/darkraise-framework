@@ -94,6 +94,37 @@ public sealed class VulkanMarianTests
     public void Each_marker_is_written_once_and_tags_in_their_order(string form) =>
         MarianModelTests.RequireMarkers(form, RealCard.Options());
 
+    // The numbers of this token are only too large for the logits.
+    [Fact]
+    public void Logits_that_are_none_fail_the_translation()
+    {
+        int[] tokens = MarianCorpus.Model("base").Integers("targetVocabulary");
+        string folder = Directory.CreateTempSubdirectory("darkraise-marian-").FullName;
+        try
+        {
+            MarianCorpus.CopyWhole("base", "float32", folder);
+            MarianCorpus.Enlarge(folder, tokens[^1], 1e38f);
+            using StoredModel stored = MarianCorpus.Open(folder);
+            using SequenceModel model = SequenceModel.Load(
+                stored,
+                tokens,
+                beams: 2,
+                RealCard.Options(),
+                TestContext.Current.CancellationToken,
+                keptTokens: 1
+            );
+            SearchRequest request = new([5, 6, 0], 12);
+
+            SearchResult result = new BeamSearch(model, 0, []).Run([request], TestContext.Current.CancellationToken)[0]!;
+
+            Assert.Equal("The model failed: Product 'output' gave a value that is not finite.", result.Error);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     [Fact]
     public void A_search_refuses_a_model_that_does_not_keep_what_it_has_rules_for()
     {

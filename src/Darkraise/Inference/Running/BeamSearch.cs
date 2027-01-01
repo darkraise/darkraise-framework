@@ -20,6 +20,7 @@ internal sealed unsafe class BeamSearch
     private readonly List<Text> _texts = [];
     private RowSpace _cacheRows;
     private RowSpace _sourceRows;
+    private List<Text> _step = [];
     private float* _logits;
 
     /// <param name="model">The model.</param>
@@ -50,11 +51,11 @@ internal sealed unsafe class BeamSearch
 
     /// <summary>
     /// Translates texts until none is left. Each gets the result that it would get alone, as far as the backend gives a row the
-    /// same numbers whatever shares its batch. A text that its own token has ended gets none.
+    /// same numbers whatever shares its batch, and an error when its numbers are not finite. A text that its own token has ended
+    /// gets none.
     /// </summary>
     /// <param name="work">What waits. Each text has to be one that the sizes of the model allow.</param>
     /// <param name="cancellationToken">Ends the whole search.</param>
-    /// <exception cref="NotFiniteNumberException">The model computed something that is no number.</exception>
     internal void Run(IWork<SearchRequest, SearchResult> work, CancellationToken cancellationToken)
     {
         // Another run can have ended in the middle.
@@ -66,7 +67,7 @@ internal sealed unsafe class BeamSearch
             for (int i = _texts.Count - 1; i >= 0; i--)
             {
                 if (_texts[i].Request.CancellationToken.IsCancellationRequested)
-                    End(i, null);
+                    End(_texts[i], null);
             }
 
             // Reading a few texts together is faster than each alone.
@@ -74,25 +75,32 @@ internal sealed unsafe class BeamSearch
                 TakeMore(work, cancellationToken);
             if (_texts.Count == 0)
                 return;
-            int rows = FillInputs(out int history);
-            fixed (float* logits = _model.Decode(rows, history, cancellationToken))
-            {
-                _logits = logits;
-                _model.RunOnHost(_texts.Count, _choose);
-            }
-
-            for (int i = _texts.Count - 1; i >= 0; i--)
-            {
-                if (Advance(_texts[i]))
-                    End(i, _texts[i].ToResult(_beams));
-            }
+            SharedStep.Run([.. _texts], texts => Step(texts, cancellationToken), Fail);
         }
     }
 
-    private void End(int index, SearchResult? result)
+    private void Step(List<Text> texts, CancellationToken cancellationToken)
     {
-        Text text = _texts[index];
-        _texts.RemoveAt(index);
+        _step = texts;
+        int rows = FillInputs(out int history);
+        fixed (float* logits = _model.Decode(rows, history, cancellationToken))
+        {
+            _logits = logits;
+            _model.RunOnHost(texts.Count, _choose);
+        }
+
+        foreach (Text text in texts)
+        {
+            if (Advance(text))
+                End(text, text.ToResult(_beams));
+        }
+    }
+
+    private void Fail(Text text, NotFiniteNumberException failure) => End(text, BatchQueue.ToResult(failure));
+
+    private void End(Text text, SearchResult? result)
+    {
+        _texts.Remove(text);
         _cacheRows.Free(text.CacheRow);
         _sourceRows.Free(text.SourceRow);
         text.Item.Finish(result);
@@ -136,7 +144,11 @@ internal sealed unsafe class BeamSearch
             _texts.Add(new Text(item, source, cache, _beams, open));
         }
 
-        _model.Encode([.. _texts.TakeLast(items.Count).Select(text => (text.Request.Source, text.SourceRow))], cancellationToken);
+        SharedStep.Run(
+            _texts.GetRange(_texts.Count - items.Count, items.Count),
+            some => _model.Encode([.. some.Select(text => (text.Request.Source, text.SourceRow))], cancellationToken),
+            Fail
+        );
     }
 
     private int ColumnOf(int token) =>
@@ -148,7 +160,7 @@ internal sealed unsafe class BeamSearch
     private int FillInputs(out int history)
     {
         int rows = 0;
-        foreach (Text text in _texts)
+        foreach (Text text in _step)
         {
             text.FirstRow = rows;
             rows += text.Beams.Count;
@@ -157,14 +169,16 @@ internal sealed unsafe class BeamSearch
         DecoderInputs inputs = _model.InputsFor(rows);
         int row = 0;
         history = 0;
-        foreach (Text text in _texts)
+        foreach (Text text in _step)
         {
             foreach (Beam beam in text.Beams)
             {
-                int cacheRow = beam.Last.CacheRow = text.CacheRow + text.UsedCacheRows++;
+                // A step that is made again keeps its rows.
+                if (beam.Last.CacheRow < 0)
+                    beam.Last.CacheRow = text.CacheRow + text.UsedCacheRows++;
                 inputs.Ids[row] = beam.Last.Column < 0 ? -1 : _model.OutputTokens[beam.Last.Column];
                 inputs.Positions[row] = text.Step;
-                inputs.CacheRows[row] = cacheRow;
+                inputs.CacheRows[row] = beam.Last.CacheRow;
                 inputs.Ranges[2 * row] = history;
                 inputs.Ranges[2 * row + 1] = text.Step + 1;
                 inputs.SourceRanges[2 * row] = text.SourceRow;
@@ -182,7 +196,7 @@ internal sealed unsafe class BeamSearch
     // The best candidates of a text. Several threads do this for different texts.
     private void Choose(int index)
     {
-        Text text = _texts[index];
+        Text text = _step[index];
         text.Candidates.Clear();
         int columns = _model.Selection?.Columns ?? _model.OutputTokens.Count;
         for (int b = 0; b < text.Beams.Count; b++)
@@ -301,8 +315,8 @@ internal sealed class Written(Written? previous, int column)
 
     internal int Column { get; } = column;
 
-    /// <summary>Where the cache holds its keys and values, once it was read.</summary>
-    internal int CacheRow { get; set; }
+    /// <summary>Where the cache holds its keys and values; -1 until it is read.</summary>
+    internal int CacheRow { get; set; } = -1;
 }
 
 /// <summary>A token that a translation can go on with.</summary>
