@@ -16,7 +16,8 @@ internal sealed class BoxTreeBuilder(
     LayoutBudget? budget = null,
     LayoutReuse? reuse = null,
     bool readsListItems = false,
-    Func<HtmlElement, bool>? isBroken = null
+    Func<HtmlElement, bool>? isBroken = null,
+    Func<CssUrl, HtmlElement?, ImageSize?>? pictureSizes = null
 )
 {
     // A box built counts as this many steps of the meter.
@@ -196,12 +197,12 @@ internal sealed class BoxTreeBuilder(
             search.IsOver = true;
             if (kind is LetterKind.Letter or LetterKind.Punctuation && !FirstLetter.StartsWithSpace(text.Text))
                 Split(search.Element, waiting.Text, waiting.Text.Text.Length, waiting.Parent);
-            return;
             if (waiting.Parent.HoldsFloats)
             {
                 search.HoldFloat();
                 into.HoldsFloats = true;
             }
+            return;
         }
         if (kind == LetterKind.Punctuation)
             search.Waiting = (into, text);
@@ -276,9 +277,9 @@ internal sealed class BoxTreeBuilder(
     {
         if (search is not null && box is { Kind: not BoxKind.Inline, IsOutOfFlow: false, IsFloat: false })
             search.IsOver = true;
-    }
         else if (search is { IsOver: false })
             search.Close(box);
+    }
 
     private void AddElement(HtmlElement element, LayoutBox into, IReadOnlyList<ComputedStyle> decorations, int depth)
     {
@@ -945,6 +946,23 @@ internal sealed class BoxTreeBuilder(
         _countedIn = Math.Min(_countedIn, _counters.Count - 1);
         int ordinal = _counters[^1].Next(element, GeneratedContent.ListItemOf(style));
         ComputedStyle markerStyle = styles.GetComputedStyle(element, "::marker");
+        bool inside = style.Keyword(BoxStyles.ListStylePosition) == "inside";
+        if (PictureOf(style, markerStyle, element) is { } picture)
+        {
+            if (_budget.TakeBox())
+                Put(
+                    new LayoutBox(BoxKind.Atomic, markerStyle, null)
+                    {
+                        IsMarker = true,
+                        StyledBy = element,
+                        Pseudo = "::marker",
+                        Replaced = ReplacedKind.Image,
+                        Picture = picture,
+                        Origin = element,
+                    }
+                );
+            return;
+        }
         if (
             ListMarkers.Content(
                 style,
@@ -957,7 +975,6 @@ internal sealed class BoxTreeBuilder(
             || !_budget.TakeBox()
         )
             return;
-        bool inside = style.Keyword(BoxStyles.ListStylePosition) == "inside";
         LayoutBox marker;
         if (symbol)
             marker = new LayoutBox(BoxKind.Atomic, markerStyle, null)
@@ -980,11 +997,24 @@ internal sealed class BoxTreeBuilder(
                 marker.Children.Add(new LayoutBox(BoxKind.Text, markerStyle, null) { Text = shown });
             marker.ChildrenInline = !inside && marker.Children.Count > 0;
         }
-        if (inside)
-            item.Children.Add(marker);
-        else
-            item.Marker = marker;
+        Put(marker);
+
+        void Put(LayoutBox box)
+        {
+            if (inside)
+                item.Children.Add(box);
+            else
+                item.Marker = box;
+        }
     }
+
+    // The picture of a marker; null where the list has none or its size is not known, and the list's type shows.
+    private CssUrl? PictureOf(ComputedStyle item, ComputedStyle marker, HtmlElement element) =>
+        item.Get(BoxStyles.ListStyleImage) is CssUrl url
+        && marker.Get(BoxStyles.Content) is CssKeyword { Name: "normal" }
+        && pictureSizes?.Invoke(url, element) is { Width: > 0, Height: > 0 }
+            ? url
+            : null;
 
     private static BoxKind KindOf(string display, bool atomic) =>
         display switch

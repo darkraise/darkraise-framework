@@ -631,12 +631,8 @@ internal static class BlockLayout
         LayoutContext context
     )
     {
-        // An outside marker with no line to sit on makes one (Chrome).
-        if (box.Marker is not null && !ListMarkers.HasLine(box))
-        {
-            content = Math.Max(content, context.FontOf(box.Style).LineHeight);
-            through = false;
-        }
+        if (box.Marker is not null)
+            through &= !ListMarkers.MakeRoom(box, ref content, context);
         float after = pending.ValueAtEndOf(box);
         float extent = content + after;
         if (box.ContainsHeight())
@@ -948,7 +944,7 @@ internal static class BlockLayout
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void SetBaseline(LayoutBox box, LayoutContext context)
     {
-        if (box.Replaced == ReplacedKind.MarkerSymbol)
+        if (ListMarkers.HasMargins(box))
             box.Margin = ListMarkers.InsideSymbolMargins(box);
         // A button with no line of text sits on its content box's bottom edge.
         box.Baseline =
@@ -1014,7 +1010,7 @@ internal static class BlockLayout
         return box.IsScrollContainer && baseline is { } inside ? Math.Max(0, Math.Min(inside, box.Height)) : baseline;
     }
 
-    private static float? FirstLineBaseline(LayoutBox box, LayoutContext context)
+    internal static float? FirstLineBaseline(LayoutBox box, LayoutContext context)
     {
         if (box.ChildrenInline)
         {
@@ -1109,7 +1105,7 @@ internal static class BlockLayout
             fixedWidth = Adjust(style.LengthOrNull(BoxStyles.Width, null), borderBox, bp);
             keywordWidths = KeywordWidths(box, BoxStyles.Width, context);
         }
-        if (box.Replaced == ReplacedKind.MarkerSymbol)
+        if (ListMarkers.HasMargins(box))
             edges = ListMarkers.InsideSymbolMargins(box).Horizontal;
         (float min, float max) =
             box.Replaced != ReplacedKind.None ? ReplacedIntrinsic(box, context)

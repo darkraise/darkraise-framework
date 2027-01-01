@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Darkraise.Css;
 using Darkraise.Css.Values;
@@ -74,7 +75,7 @@ internal sealed class ListCounter(int start, int step)
 /// <summary>List markers (CSS Lists 3 §3, as Chrome 150 lays them out): their text or symbol, and outside ones' places.</summary>
 internal static class ListMarkers
 {
-    // Chrome's gap between an outside symbol and the content: device pixels, at any scale.
+    // Chrome's gap between an outside symbol, or a picture, and the content: device pixels, at any scale.
     private const int MarkerPadding = 7;
 
     // The marker a list item shows: a symbol's character, or text; null for none.
@@ -179,12 +180,14 @@ internal static class ListMarkers
 
     private static int TwoThirds(FontInfo font) => DeviceAscent(font) * 2 / 3;
 
+    internal static bool HasMargins(LayoutBox box) => box.IsMarker && box.Replaced != ReplacedKind.None;
+
     // An inside symbol's margins: a device pixel less before it and one em of the item's font after it; 0.4 em after a
-    // disclosure triangle and none before it.
+    // disclosure triangle and none before it, and a picture's gap is the one it has outside.
     internal static BoxEdges InsideSymbolMargins(LayoutBox marker) =>
-        IsDisclosure(marker)
-            ? new(0, marker.Style.Snap(0.4 * marker.Style.FontSize), 0, 0)
-            : new(0, marker.Style.Snap(marker.Style.FontSize), 0, -1 / (float)marker.Style.Lengths.DevicePixelRatio);
+        marker.Picture is not null ? new(0, MarkerPadding / (float)marker.Style.Lengths.DevicePixelRatio, 0, 0)
+        : IsDisclosure(marker) ? new(0, marker.Style.Snap(0.4 * marker.Style.FontSize), 0, 0)
+        : new(0, marker.Style.Snap(marker.Style.FontSize), 0, -1 / (float)marker.Style.Lengths.DevicePixelRatio);
 
     // Whether a list item has a line an outside marker can sit on.
     internal static bool HasLine(LayoutBox box)
@@ -197,15 +200,63 @@ internal static class ListMarkers
         return false;
     }
 
-    // Lays out a list item's outside marker and puts it before the item's first line, on its baseline.
+    // Lays out a list item's outside marker and moves down what is beside it, as Chrome does: the first of the item's content
+    // that has a baseline, with all behind it, until that is the marker's. With no line to sit on the marker makes one, and then
+    // the answer is true.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static bool MakeRoom(LayoutBox item, ref float content, LayoutContext context)
+    {
+        LayoutBox marker = item.Marker!;
+        BlockLayout.LayoutAtomic(marker, item.ContentWidth, null, context);
+        FontInfo font = context.FontOf(marker.Style);
+        float above = marker.Replaced switch
+        {
+            ReplacedKind.None => marker.Baseline ?? marker.Height,
+            ReplacedKind.MarkerSymbol => Above(font),
+            _ => Math.Max(marker.Height, Above(font)),
+        };
+        int first = 0;
+        float? baseline = null;
+        if (item.ChildrenInline)
+            baseline = BlockLayout.FirstLineBaseline(item, context) - item.ContentTop;
+        else
+            for (; first < item.Children.Count && !item.Children[first].IsColumnFlow; first++)
+                if (
+                    item.Children[first] is { IsBlockLevel: true } child
+                    && (baseline = BlockLayout.FirstBaseline(child, context)) is not null
+                )
+                    break;
+        if (baseline is { } from)
+        {
+            if (above <= from)
+                return false;
+            TableLayout.ShiftContent(item, above - from, first);
+            content += above - from;
+            return false;
+        }
+        if (HasLine(item))
+            return false;
+        FontInfo own = context.FontOf(item.Style);
+        float line = item.Children.Exists(child => child.IsBlockLevel)
+            // It is beside the item's blocks then, from its top border edge.
+            ? (marker.Replaced == ReplacedKind.None ? marker.Height : above + font.LineHeight - Above(font))
+                - item.Border.Vertical
+                - item.Padding.Vertical
+            : own.LineHeight + Math.Max(0, above - Above(own));
+        content = Math.Max(content, line);
+        return true;
+    }
+
+    // Puts a list item's outside marker, which MakeRoom laid out, before the item's first line, on its baseline.
     internal static void PlaceOutside(LayoutBox item, LayoutContext context)
     {
         if (item.Marker is not { } marker)
             return;
-        BlockLayout.LayoutAtomic(marker, item.ContentWidth, null, context);
         float baseline = BlockLayout.FirstBaseline(item, context) ?? item.ContentTop + Above(context.FontOf(item.Style));
         float padding = (MarkerPadding + 1) / (float)marker.Style.Lengths.DevicePixelRatio;
-        if (IsDisclosure(marker))
+        if (marker.Picture is not null)
+            marker.X = item.ContentLeft - (marker.Width + MarkerPadding / (float)marker.Style.Lengths.DevicePixelRatio);
+        else if (IsDisclosure(marker))
             marker.X = item.ContentLeft - (marker.Width + padding);
         else if (marker.Replaced == ReplacedKind.MarkerSymbol)
         {

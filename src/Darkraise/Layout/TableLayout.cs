@@ -1305,12 +1305,13 @@ internal static class TableLayout
     }
 
     // Moves a laid-out box's content down: its lines and inline-level boxes, or its block-level children.
-    internal static void ShiftContent(LayoutBox box, float dy)
+    internal static void ShiftContent(LayoutBox box, float dy, int from = 0)
     {
         if (!box.ChildrenInline)
         {
-            foreach (LayoutBox child in box.Children)
+            for (int c = from; c < box.Children.Count; c++)
             {
+                LayoutBox child = box.Children[c];
                 if (child.IsOutOfFlow)
                     child.StaticY += dy;
                 else

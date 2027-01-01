@@ -131,7 +131,9 @@ Button inputs are inline blocks around their label; a button centres its content
 wide as its content. `ListMarkers` numbers list items (`ol` `start` and `reversed`, `li` `value`), formats `disc
 circle square decimal decimal-leading-zero lower-alpha upper-alpha lower-roman upper-roman none`, strings and
 `::marker` `content` (any other counter style counts in decimal and is reported), puts an inside marker first in the
-item's line and an outside one before its first line, where an item with no line gets one. `GeneratedContent` writes the
+item's line and an outside one before its first line, where an item with no line gets one. A marker that stands higher than
+that line moves it down with all behind it (`MakeRoom`). A `list-style-image` takes the place of the type once the size of its
+picture is known; a gradient there is read and shows the type. `GeneratedContent` writes the
 `content` of `::before`, `::after` and `::marker`: strings, `attr()`, `counter()`, `counters()` and quotes. Counters
 (`counter-reset`, `counter-increment`, `counter-set`, and `list-item`, which lists reset and an `li` shown as a list item increments) count in the
 scopes Chrome gives them: one made beside another of its name ends with its element where a third is around both, and else

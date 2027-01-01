@@ -215,7 +215,8 @@ internal sealed class DocumentLayout
                 budget,
                 reuse,
                 last.ReadsListItems,
-                after.IsBroken is null ? null : after.IsShownBroken
+                after.IsBroken is null ? null : after.IsShownBroken,
+                after.PictureSizeOf
             );
             if (LayOut(over, after) is { } partial)
                 return partial;
@@ -246,7 +247,8 @@ internal sealed class DocumentLayout
                 budget,
                 reuse: null,
                 last?.ReadsListItems == true,
-                context.IsBroken is null ? null : context.IsShownBroken
+                context.IsBroken is null ? null : context.IsShownBroken,
+                context.PictureSizeOf
             ),
             context
         )!;
@@ -695,12 +697,13 @@ internal sealed class DocumentLayout
         }
         Add(box.Element, rect);
         (box.PaintX, box.PaintY) = (rect.X, rect.Y);
-        foreach (TableColumnBox covered in box.Table?.ColumnBoxes ?? [])
-        {
-            LayoutBox column = covered.Box;
-            (column.PaintX, column.PaintY) = (rect.X + column.X, rect.Y + column.Y);
-            Add(column.Element, new LayoutRect(column.PaintX, column.PaintY, column.Width, column.Height));
-        }
+        if (box.Table is { } grid)
+            foreach (TableColumnBox covered in grid.ColumnBoxes)
+            {
+                LayoutBox column = covered.Box;
+                (column.PaintX, column.PaintY) = (rect.X + column.X, rect.Y + column.Y);
+                Add(column.Element, new LayoutRect(column.PaintX, column.PaintY, column.Width, column.Height));
+            }
         if (box.Marker is { } marker)
             Collect(marker, originX + box.X, originY + box.Y, shiftX, shiftY, cb, in port);
         if (_resetsScrolling)

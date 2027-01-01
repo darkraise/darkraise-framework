@@ -49,6 +49,7 @@ internal static class BoxStyles
     internal static readonly CssProperty TextDecorationLine = P("text-decoration-line");
     internal static readonly CssProperty ListStyleType = P("list-style-type");
     internal static readonly CssProperty ListStylePosition = P("list-style-position");
+    internal static readonly CssProperty ListStyleImage = P("list-style-image");
     internal static readonly CssProperty FlexDirection = P("flex-direction");
     internal static readonly CssProperty FlexWrap = P("flex-wrap");
     internal static readonly CssProperty FlexGrow = P("flex-grow");
