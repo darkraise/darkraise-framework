@@ -230,6 +230,34 @@ internal sealed partial class DomBindings
         }
     }
 
+    /// <summary>Gets what a <c>javascript:</c> address runs, null where its text needed a policy's word and did not get it.</summary>
+    /// <param name="code">The code of the address.</param>
+    /// <returns>The code to run.</returns>
+    internal string? CodeOfLink(string code)
+    {
+        try
+        {
+            return Checked(Realm, code, TrustedKind.Script, "Location", "href");
+        }
+        catch (JsException)
+        {
+            Page.Report(
+                PageIssueKind.Script,
+                "A javascript: address was not run: this document requires 'TrustedScript' assignment."
+            );
+            return null;
+        }
+    }
+
+    private void TraceTrusted(HeapTracer tracer)
+    {
+        foreach (string name in _trustedNames)
+        {
+            tracer.Add(Heap.ObjectBytes);
+            tracer.VisitReference(name);
+        }
+    }
+
     private DomTrustedPolicy NewTrustedPolicy(ReadOnlySpan<JsValue> arguments)
     {
         const string Failed = "Failed to execute 'createPolicy' on 'TrustedTypePolicyFactory': ";
@@ -338,6 +366,7 @@ internal sealed class DomTrustedPolicy(JsObject prototype, string name, JsFuncti
     internal override void Trace(HeapTracer tracer)
     {
         base.Trace(tracer);
+        tracer.VisitReference(Name);
         foreach (JsFunction? maker in Makers)
             tracer.Visit(maker);
     }
@@ -349,4 +378,10 @@ internal sealed class DomTrustedText(JsObject prototype, TrustedKind kind, strin
     public TrustedKind Kind => kind;
 
     public string Text => text;
+
+    internal override void Trace(HeapTracer tracer)
+    {
+        base.Trace(tracer);
+        tracer.VisitReference(Text);
+    }
 }

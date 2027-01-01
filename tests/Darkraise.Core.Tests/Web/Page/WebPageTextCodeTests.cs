@@ -688,4 +688,77 @@ public sealed class WebPageTextCodeTests
             Assert.Equal(["""["Script error.","",0,0,null]"""], page.Log);
         }
     }
+
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("trustedTypes.createPolicy('default', { createHTML: s => s });", false)]
+    [InlineData("trustedTypes.createPolicy('default', { createScript: () => { throw 1 } });", false)]
+    [InlineData("trustedTypes.createPolicy('default', { createScript: () => null });", false)]
+    [InlineData(
+        "trustedTypes.createPolicy('default', { createScript: (s, kind, sink) => s + `;console.log('${kind}, ${sink}')` });",
+        true
+    )]
+    public void A_javascript_address_asks_the_default_policy(string policy, bool runs)
+    {
+        using NetworkPage page = Open(
+            $"<a id=a href=\"javascript:void console.log('ran')\">x</a><script>{policy}</script>",
+            ("Content-Security-Policy", "require-trusted-types-for 'script'")
+        );
+
+        page.Run("document.getElementById('a').click()");
+        page.Rest();
+        string[] once = runs ? ["ran", "TrustedScript, Location href"] : [];
+        Assert.Equal(once, page.Log);
+
+        page.Run("location.href = \"javascript:void console.log('ran')\"");
+        page.Rest();
+        Assert.Equal([.. once, .. once], page.Log);
+    }
+
+    [Theory]
+    [InlineData("'allow-duplicates'")]
+    [InlineData("'none'")]
+    public void A_keyword_of_the_directive_is_no_name(string name)
+    {
+        using NetworkPage page = Open(
+            $"<script>try {{ trustedTypes.createPolicy(\"{name}\", {{}}); console.log('made') }} catch (e) {{ console.log(String(e)) }}</script>",
+            ("Content-Security-Policy", $"trusted-types a {name}")
+        );
+
+        Assert.Equal(
+            [$"TypeError: Failed to execute 'createPolicy' on 'TrustedTypePolicyFactory': Policy \"{name}\" disallowed."],
+            page.Log
+        );
+    }
+
+    [Theory]
+    [InlineData("held.push(policy.createHTML('x'.repeat(1000000) + held.length))")]
+    [InlineData("held.push(policy.createScriptURL('x'.repeat(1000000) + held.length))")]
+    [InlineData("held.push(policy.createScript('x'.repeat(1000000) + held.length))")]
+    [InlineData("held.push(0); trustedTypes.createPolicy('x'.repeat(1000000) + held.length, {})")]
+    public void Trusted_texts_and_names_that_are_held_count(string step)
+    {
+        _network.Html(
+            FrameSites.Top,
+            "<!doctype html><script>held = []; policy = trustedTypes.createPolicy('a', { createHTML: s => s, createScript: s => s, createScriptURL: s => s });"
+                + $"function fill() {{ for (let i = 0; i < 5; i++) {{ {step} }} }}</script>"
+        );
+        using NetworkPage page = _network.Page(
+            limits: new WebLimits
+            {
+                Scripts = new ScriptLimits
+                {
+                    MaxTaskAllocation = long.MaxValue,
+                    MaxLiveBytes = 24 * 1024 * 1024,
+                    TaskTimeout = TimeSpan.FromHours(1),
+                },
+            }
+        );
+        page.Load(new WebNavigation { Address = FrameSites.Top });
+        page.Rest();
+        ScriptError? error = null;
+        for (int i = 0; i < 20 && error is null; i++)
+            error = page.View.Dom!.Engine.Evaluate("fill()").Error;
+        Assert.Equal(ScriptErrorKind.Limit, error?.Kind);
+    }
 }

@@ -382,4 +382,22 @@ public sealed class WebPageHighlightTests
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 60_000_000);
         Assert.Contains(frame.Items.OfType<TextRunItem>(), run => run.Color.R == 1);
     }
+
+    // A line of text under highlights is looked at near each of them, not from end to end every time.
+    [Fact]
+    public void Lines_under_many_parts_of_a_long_text_cost_what_the_parts_do()
+    {
+        using NetworkPage page = Open(
+            "::highlight(h) { color: red; text-decoration: underline }",
+            $"<p id=p style='white-space: pre'>{string.Concat(Enumerable.Repeat("a\u4E00", 10_000))}</p><b id=b></b>"
+        );
+        page.Run(
+            "h = new Highlight(); for (let n = 0; n < 20000; n += 4) h.add(range(t, n, t, n + 1)); CSS.highlights.set('h', h)"
+        );
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        DisplayList frame = Assert.IsType<DisplayList>(page.View.Update());
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 60_000_000);
+        Assert.Equal(5_000, frame.Items.OfType<DecorationItem>().Count());
+    }
 }

@@ -50,7 +50,7 @@ internal sealed class CodePolicy
             bool mayRepeat = Has(names, "'allow-duplicates'");
             if (isTaken && !mayRepeat)
                 return PolicyNameRefusal.Taken;
-            if (!ContentPolicies.WordsOf(names).Skip(1).Any(word => word == "*" || word == name))
+            if (!ContentPolicies.WordsOf(names).Skip(1).Any(word => word == "*" || word == name && !word.StartsWith('\'')))
                 return PolicyNameRefusal.Disallowed;
         }
         return isTaken && name == "default" ? PolicyNameRefusal.Taken : PolicyNameRefusal.None;

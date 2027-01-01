@@ -5,4 +5,10 @@ internal sealed class JsTrustedCode(JsObject prototype, string text) : JsObject(
 {
     /// <summary>Gets the code.</summary>
     public string Text => text;
+
+    internal override void Trace(HeapTracer tracer)
+    {
+        base.Trace(tracer);
+        tracer.VisitReference(Text);
+    }
 }

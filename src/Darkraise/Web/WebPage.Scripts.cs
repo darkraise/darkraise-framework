@@ -631,12 +631,30 @@ public sealed partial class WebPage
                 Run(text, WebPage.OriginOf(_load, script), script.Element);
         }
 
-        public void RunLink(string code, HtmlElement? link) =>
+        public void RunLink(string code, HtmlElement? link)
+        {
+            ScriptOrigin origin = link is null
+                ? new ScriptOrigin(_load.FileName, 1, 1, IsAttribute: true)
+                : (ScriptOrigin)OriginOf(link);
             Run(
-                code,
-                link is null ? new ScriptOrigin(_load.FileName, 1, 1, IsAttribute: true) : (ScriptOrigin)OriginOf(link),
-                null
+                null,
+                () =>
+                {
+                    string? checkedCode = code;
+                    if (RequiresTrustedTypes)
+                    {
+                        ScriptResult asked = Engine.RunTask(() =>
+                        {
+                            checkedCode = Dom.CodeOfLink(code);
+                            return JsValue.Undefined;
+                        });
+                        if (asked.Error is not null || checkedCode is null)
+                            return asked;
+                    }
+                    return Engine.EvaluateScript(checkedCode, origin);
+                }
             );
+        }
 
         private void Run(string text, ScriptOrigin origin, HtmlElement? element) =>
             Run(element, () => Engine.EvaluateScript(text, origin));

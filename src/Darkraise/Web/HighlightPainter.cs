@@ -195,6 +195,9 @@ internal sealed class HighlightPainter(HtmlDocument document, StyleEngine styles
         ComputedStyle[]? lines = unit.Lines is { } over ? [.. over.Styles.Take(MostLayers).Reverse()] : null;
         _meter?.Step(lines?.Length ?? 0);
         _room -= 1 + (shadows?.Count ?? 0) * (1 + (lines?.Length ?? 0)) + (lines?.Length ?? 0);
+        // A part of a long run holds a copy of what stands around it.
+        if (run.Text.Length > TextHighlight.LongRun)
+            _room -= 4 * (1 + (lines?.Length ?? 0));
         return new HighlightPart(from, to, unit.Background, unit.Color) { Shadows = shadows, Lines = lines };
     }
 

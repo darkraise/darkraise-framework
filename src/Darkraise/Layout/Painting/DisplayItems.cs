@@ -353,14 +353,11 @@ public sealed class TextRunItem : DisplayItem
             LineBottom = LineBottom,
         };
 
-    // The run from one of its characters to another, where it stands.
-    internal TextRunItem Part(int from, int to)
+    // The run from one of its characters, which stands at x, to another.
+    internal TextRunItem Part(int from, int to, float x)
     {
         if (from == 0 && to == Text.Length)
             return this;
-        float x = X;
-        for (int i = 0; i < from; i++)
-            x += _advances[i];
         return new TextRunItem(Element, Text[from..to], Font, x, Baseline, _advances[from..to], Color)
         {
             Shadows = Shadows,

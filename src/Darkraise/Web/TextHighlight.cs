@@ -20,7 +20,7 @@ internal readonly record struct HighlightPart(int From, int To, DisplayColor Bac
 internal static class TextHighlight
 {
     private const float Far = 100_000;
-    private const int LongRun = 512;
+    internal const int LongRun = 512;
     private const int Beside = 32;
 
     // The parts are in order and do not overlap. The font is for their lines.
@@ -44,6 +44,7 @@ internal static class TextHighlight
         while (at < edges.Length)
             edges[at++] = x;
 
+        float[]? starts = null;
         var drawn = new List<DisplayItem>();
         bool isRecoloured = false;
         for (int i = 0; i < parts.Count; i++)
@@ -92,13 +93,31 @@ internal static class TextHighlight
             }
         }
 
-        TextRunItem Around(int from, int to) =>
-            run.Text.Length <= LongRun
-                ? run
-                : run.Part(
-                    TextSelection.CharacterStart(run.Text, Math.Max(0, from - Beside)),
-                    TextSelection.CharacterStart(run.Text, Math.Min(run.Text.Length, to + Beside))
-                );
+        TextRunItem Around(int from, int to)
+        {
+            if (run.Text.Length <= LongRun)
+                return run;
+            starts ??= Starts();
+            int first = TextSelection.CharacterStart(run.Text, Math.Max(0, from - Beside));
+            return run.Part(first, TextSelection.CharacterStart(run.Text, Math.Min(run.Text.Length, to + Beside)), starts[first]);
+        }
+
+        // Where each unit of the run stands.
+        float[] Starts()
+        {
+            var all = new float[run.Text.Length];
+            float x = run.X;
+            for (int i = 0; i < all.Length; x += run.Advances[i++])
+                all[i] = x;
+            return all;
+        }
+
+        // The letters that a line under a part leaves out, as the run around the part has them.
+        TextRunItem? InkAt(HighlightPart part, ComputedStyle line)
+        {
+            TextRunItem near = Around(part.From, part.To);
+            return DisplayListBuilder.InkOf(near, near.Advances as float[] ?? [.. near.Advances], line);
+        }
 
         void AddPart(TextRunItem shown, float start, float end)
         {
@@ -123,7 +142,7 @@ internal static class TextHighlight
                             edges[2 * i],
                             run.Baseline,
                             edges[2 * i + 1] - edges[2 * i],
-                            under ? DisplayListBuilder.InkOf(run, run.Advances as float[] ?? [.. run.Advances], line) : null,
+                            under ? InkAt(parts[i], line) : null,
                             over: under
                         )
                     );
