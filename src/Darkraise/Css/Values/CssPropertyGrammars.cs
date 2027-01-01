@@ -172,7 +172,7 @@ internal static class CssPropertyGrammars
         {
             "flow" => outer,
             "flow-root" => inline ? "inline-block" : "flow-root",
-            "ruby" => inline ? "ruby" : null,
+            "ruby" => inline ? "ruby" : "block ruby",
             "flex" => inline ? "inline-flex" : "flex",
             "grid" => inline ? "inline-grid" : "grid",
             "table" => inline ? "inline-table" : "table",

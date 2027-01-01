@@ -35,6 +35,9 @@ internal sealed class RubyPair(LayoutBox annotation, ComputedStyle style, int fi
 
     internal int End { get; } = end;
 
+    // Behind the last character of the base that a line shows at its end.
+    internal int ShownEnd { get; private set; } = end;
+
     internal bool IsUnder { get; } = style.Keyword(BoxStyles.RubyPosition).EndsWith("under", StringComparison.Ordinal);
 
     // The width of the annotation on one line, its own edges included.
@@ -66,6 +69,13 @@ internal sealed class RubyPair(LayoutBox annotation, ComputedStyle style, int fi
     // Measures the pair in finished content; the advances are those of the texts alone.
     internal void Measure(InlineContent content, int[] pairOf, LayoutContext context)
     {
+        while (
+            ShownEnd > Start + 1
+            && content.Flags[ShownEnd - 1] is var flags
+            && (flags == CharFlags.ForcedBreak || InlineLayout.Hangs(flags, content.Items[content.ItemOf[ShownEnd - 1]].Style))
+        )
+            ShownEnd--;
+        context.Step(End - ShownEnd);
         int length = 0;
         if (HasLines)
         {

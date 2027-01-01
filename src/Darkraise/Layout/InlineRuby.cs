@@ -1,4 +1,5 @@
 using Darkraise.Css;
+using Darkraise.Layout.Text;
 
 namespace Darkraise.Layout;
 
@@ -44,29 +45,56 @@ internal static partial class InlineLayout
 
     private sealed partial class Formatter
     {
-        // A pair, or a part of one, on the line being placed.
-        private struct PlacedPair
+        // What the lines placed so far have of an annotation.
+        private sealed class Progress(RubyPair pair, Formatter? lines, float baseWidth)
         {
-            internal RubyPair Pair;
-            internal int From;
-            internal int To;
+            internal RubyPair Pair => pair;
+
+            // Null for an annotation with blocks in it, which stands beside the first line of its base.
+            internal Formatter? Lines => lines;
+
+            // The lines to come: the next event of the annotation, and the widths of what is left of it and of its base.
+            internal (int Event, float Annotation, float Base) Next { get; set; } = (0, pair.AnnotationWidth, baseWidth);
+
+            internal int Parts { get; set; }
+
+            internal bool IsDone => Parts > 0 && (lines is null || Next.Event >= lines.FinalEvent + 1);
+        }
+
+        // A pair, or a part of one, on the line being placed.
+        private sealed class PlacedPair(Progress progress, int from, int to)
+        {
+            internal Progress Progress => progress;
+            internal RubyPair Pair => progress.Pair;
+            internal int From => from;
+            internal int To => to;
+
+            // Which part of the pair it is, and where that began: to go back there where the line is placed anew.
+            internal int Index { get; } = progress.Parts;
+            internal (int Event, float Annotation, float Base) Before { get; } = progress.Next;
+            internal int[] OpenBefore { get; } = progress.Lines is { _open.Count: > 0 } lines ? [.. lines._open] : [];
+            internal bool IsFirst => Index == 0;
 
             // What the line has of the annotation, by its events.
-            internal int FirstEvent;
-            internal int LastEvent;
-            internal float Annotation;
-            internal RubyPair.Fit Fit;
+            internal int LastEvent { get; set; } = -1;
+            internal float Annotation { get; set; } = progress.Pair.AnnotationWidth;
+            internal RubyPair.Fit Fit { get; set; }
 
             // Where the annotation stands: along the line, and its top and its bottom from the baseline.
-            internal float X;
-            internal float Width;
-            internal float Top;
-            internal float Bottom;
+            internal float X { get; set; }
+            internal float Width { get; set; }
+            internal float Top { get; set; }
+            internal float Bottom { get; set; }
 
-            // The lines it takes here, and the boxes that took a fragment on them, in the order they did.
-            internal int Lines;
-            internal List<LayoutBox>? Boxes;
+            // The lines it takes here and their cost, the boxes that took a fragment on them, in the order they did, and the
+            // annotations beside them.
+            internal int Lines { get; set; }
+            internal long Bytes { get; set; }
+            internal List<LayoutBox> Boxes { get; } = [];
+            internal List<PlacedPair> Within { get; } = [];
         }
+
+        private int FinalEvent => content.Events.Length - 1;
 
         // The advances without what the annotations add, and with that what is left free in front of each character, where a line has
         // room for all of them; null without an annotation.
@@ -91,8 +119,10 @@ internal static partial class InlineLayout
         // By the last event of a line: how far its letters and annotations are from the far edge of the line; below 0 beyond it.
         private readonly Dictionary<int, float> _spare = [];
 
-        // The layout of each annotation, and the event it goes on with at a character of its base.
-        private readonly Dictionary<RubyPair, (Formatter Lines, Dictionary<int, int> Starts, float BaseWidth)> _annotations = [];
+        private readonly Dictionary<RubyPair, Progress> _progress = [];
+
+        // The characters whose advances FitPairs changed.
+        private Range _fitted;
 
         private float LeadOf(int c) => _lead is null ? 0 : _lead[c];
 
@@ -138,8 +168,8 @@ internal static partial class InlineLayout
             if (_raw is null)
                 return PlaceContent(start, end, indent, isLast, forced, y, out blank);
             LineBox line = PlaceContent(start, end, indent, isLast, forced, y, out blank);
-            _fullAdvance.CopyTo(_advance, 0);
-            _fullLead.CopyTo(_lead!, 0);
+            _fullAdvance.AsSpan(_fitted).CopyTo(_advance.AsSpan(_fitted));
+            _fullLead.AsSpan(_fitted).CopyTo(_lead.AsSpan(_fitted));
             return line;
         }
 
@@ -149,8 +179,10 @@ internal static partial class InlineLayout
             _pairs.Clear();
             _fitsFrom.Clear();
             _fitsTo.Clear();
-            if (_raw is null || last < first)
+            _fitted = default;
+            if (_raw is null || last < first || content.IsBlock(first))
                 return;
+            _fitted = first..(last + 1);
             List<RubyPair> pairs = content.Pairs!;
             (int low, int high) = (0, pairs.Count);
             while (low < high)
@@ -164,22 +196,24 @@ internal static partial class InlineLayout
             Array.Copy(_raw, first, _advance, first, last + 1 - first);
             Array.Clear(_lead!, first, last + 1 - first);
             Array.Clear(_isSpread!, first, last + 1 - first);
-            for (; low < pairs.Count && (pairs[low].Start <= last || pairs[low].End <= last + 1); low++)
+            while (low >= 0 && low < pairs.Count)
             {
                 RubyPair pair = pairs[low];
+                // Those beside it start behind the line too, but the one around it may not.
+                if (pair.Start > last)
+                {
+                    low = content.PairAround[low];
+                    continue;
+                }
+                low++;
                 (int from, int to) = (Math.Max(pair.Start, first), Math.Min(pair.End, last + 1));
                 if (to <= from)
                     continue;
-                var placed = new PlacedPair
-                {
-                    Pair = pair,
-                    From = from,
-                    To = to,
-                    LastEvent = -1,
-                    Annotation = pair.AnnotationWidth,
-                };
-                if (pair.HasLines)
-                    TakePart(ref placed);
+                Progress progress = ProgressOf(pair);
+                if (progress.IsDone)
+                    continue;
+                var placed = new PlacedPair(progress, from, to);
+                TakePart(placed);
                 placed.Fit = pair.Spread(
                     content,
                     from,
@@ -205,33 +239,47 @@ internal static partial class InlineLayout
             return sum;
         }
 
-        // What a line has of an annotation: all that is left where its base ends, and else as much as its part of the width.
-        private void TakePart(ref PlacedPair placed)
+        private Progress ProgressOf(RubyPair pair)
         {
-            RubyPair pair = placed.Pair;
-            InlineContent own = ContentOf(pair.Annotation, context);
-            if (!_annotations.TryGetValue(pair, out var lines))
+            if (_progress.TryGetValue(pair, out Progress? progress))
+                return progress;
+            LayoutBox box = pair.Annotation;
+            box.Fragments = null;
+            if (!pair.HasLines)
+                return _progress[pair] = new Progress(pair, null, 0);
+            var lines = new Formatter(box, ContentOf(box, context), width, null, context);
+            lines.LayoutItems();
+            context.Budget.TakeLines(-box.LineBytes);
+            box.LineBytes = 0;
+            box.Lines = [];
+            return _progress[pair] = new Progress(pair, lines, RawWidth(pair.Start, pair.End));
+        }
+
+        // What a line has of an annotation: all that is left where its base ends, and else as much of that as it has of the rest of
+        // the base, but something in any case.
+        private void TakePart(PlacedPair placed)
+        {
+            Progress progress = placed.Progress;
+            progress.Parts++;
+            if (progress.Lines is not { } lines)
+                return;
+            placed.LastEvent = lines.FinalEvent;
+            bool isLast = placed.To >= placed.Pair.ShownEnd;
+            (int first, float annotation, float rest) = placed.Before;
+            if (isLast && placed.IsFirst)
             {
-                lines = (new Formatter(pair.Annotation, own, width, null, context), [], RawWidth(pair.Start, pair.End));
-                lines.Lines.LayoutItems();
-                _annotations[pair] = lines;
+                progress.Next = (placed.LastEvent + 1, 0, 0);
+                return;
             }
-            if (placed.From == pair.Start)
+            float part = RawWidth(placed.From, placed.To);
+            context.Step(placed.To - placed.From);
+            if (!isLast && first <= placed.LastEvent)
             {
-                lines.Starts.Clear();
-                pair.Annotation.Lines = [];
+                placed.LastEvent = lines.FindEnd(first, rest > 0 ? annotation * part / rest : 0, 0);
+                context.Step(lines._walkedTo + 1 - first);
             }
-            placed.FirstEvent = lines.Starts.GetValueOrDefault(placed.From);
-            placed.LastEvent = own.Events.Length - 1;
-            if (placed.To < pair.End && placed.FirstEvent <= placed.LastEvent)
-            {
-                float limit = lines.BaseWidth > 0 ? pair.AnnotationWidth * RawWidth(placed.From, placed.To) / lines.BaseWidth : 0;
-                int end = lines.Lines.FindEnd(placed.FirstEvent, limit, 0);
-                placed.LastEvent = WidthOf(own, placed.FirstEvent, end, context) <= limit + Epsilon ? end : placed.FirstEvent - 1;
-                lines.Starts[placed.To] = placed.LastEvent + 1;
-            }
-            if (placed.From > pair.Start || placed.To < pair.End)
-                placed.Annotation = WidthOf(own, placed.FirstEvent, placed.LastEvent, context);
+            placed.Annotation = WidthOf(ContentOf(placed.Pair.Annotation, context), first, placed.LastEvent, context);
+            progress.Next = (placed.LastEvent + 1, annotation - placed.Annotation, rest - part);
         }
 
         // Finds where the annotations of a line stand, now that its letters have their places, and the room the line has to add for
@@ -270,8 +318,7 @@ internal static partial class InlineLayout
             for (int i = 0; i < _pairs.Count; i++)
             {
                 PlacedPair placed = _pairs[i];
-                FindAnnotation(ref placed, extents, line.Expansion, i);
-                _pairs[i] = placed;
+                FindAnnotation(placed, extents, line.Expansion, i);
                 (top, bottom) = (Math.Min(top, placed.Top), Math.Max(bottom, placed.Bottom));
                 annotatedTop = Math.Min(annotatedTop, placed.Top);
                 annotatedBottom = Math.Max(annotatedBottom, placed.Bottom);
@@ -281,6 +328,7 @@ internal static partial class InlineLayout
             float before = _spare.GetValueOrDefault(line.StartEvent - 1);
             float added = isOver || before < 0 ? Math.Max(0, -near - before) : 0;
             _spare[line.EndEvent] = far;
+            line.Beyond = (Math.Max(0, -near - added), line.EndEvent < content.Events.Length - 1 ? Math.Max(0, -far) : 0);
             lineHeight += added;
             if (!isMirrored)
                 baseline += added;
@@ -292,7 +340,7 @@ internal static partial class InlineLayout
         }
 
         private void FindAnnotation(
-            ref PlacedPair placed,
+            PlacedPair placed,
             List<(int Start, int End, float X, float Width, float Top, float Bottom, bool IsToLeft)> extents,
             float expansion,
             int index
@@ -329,7 +377,7 @@ internal static partial class InlineLayout
                     float x = extent.X - fit.Before;
                     for (int c = extent.Start; c < from; c++)
                         x += _placed[c];
-                    first = x - (from == placed.Pair.Start ? placed.Pair.EdgesBefore(content) : 0);
+                    first = x - (placed.IsFirst ? placed.Pair.EdgesBefore(content) : 0);
                 }
             }
             if (top > bottom)
@@ -344,7 +392,7 @@ internal static partial class InlineLayout
                     placed.Width +=
                         (c > from && _rooms![c].HasFlag(CharacterRooms.Before) ? expansion : 0)
                         + (_rooms![c].HasFlag(CharacterRooms.Behind) && HasBaseBehind(c, to) ? expansion : 0);
-            float height = LayoutAnnotation(ref placed);
+            float height = LayoutAnnotation(placed);
             (placed.Top, placed.Bottom) = placed.Pair.IsUnder ? (bottom, bottom + height) : (top - height, top);
         }
 
@@ -357,17 +405,15 @@ internal static partial class InlineLayout
         }
 
         // Lays out what a line has of an annotation in the width it got; returns its height.
-        private float LayoutAnnotation(ref PlacedPair placed)
+        private float LayoutAnnotation(PlacedPair placed)
         {
             LayoutBox box = placed.Pair.Annotation;
-            if (!placed.Pair.HasLines)
+            if (placed.Progress.Lines is not { } lines)
             {
                 BlockLayout.LayoutAtomic(box, placed.Annotation, null, context);
                 placed.X += (placed.Width - placed.Annotation) / 2;
                 return box.Height + box.Margin.Vertical;
             }
-            bool isFirst = placed.From == placed.Pair.Start;
-            Formatter lines = _annotations[placed.Pair].Lines;
             ComputedStyle style = box.Style;
             (box.Border, box.Padding) = (style.BorderWidths(), style.PaddingEdges(width));
             box.Margin = new BoxEdges(
@@ -378,24 +424,36 @@ internal static partial class InlineLayout
             );
             float room = Math.Max(0, placed.Width - box.Margin.Horizontal - box.Border.Horizontal - box.Padding.Horizontal);
             lines._lineCut = width - room;
-            List<LineBox> all = box.Lines ??= [];
+            List<LineBox> all = box.Lines!;
             float y = 0;
-            lines._onLine = placed.Boxes = [];
-            for (int ev = placed.FirstEvent; ev <= placed.LastEvent; )
+            lines._onLine = placed.Boxes;
+            placed.Bytes = -box.LineBytes;
+            for (int ev = placed.Before.Event; ev <= placed.LastEvent; )
             {
-                int end = Math.Min(placed.LastEvent, lines.FindEnd(ev, float.PositiveInfinity, 0));
+                int end = lines.ForcedEndWithin(ev, placed.LastEvent);
                 LineBox line = lines.Place(ev, end, 0, isLast: true, lines.EndsWithForcedBreak(end), y, out _);
                 lines.CountLine(line);
+                placed.Within.AddRange(lines._pairs);
                 all.Add(line);
                 y += line.Height;
                 ev = end + 1;
                 placed.Lines++;
             }
+            placed.Bytes += box.LineBytes;
             box.PlacedAdvances = lines._placed;
             float height = y + box.Border.Vertical + box.Padding.Vertical;
-            if (isFirst)
+            if (placed.IsFirst)
                 (box.Width, box.Height, box.Fragments) = (room + box.Border.Horizontal + box.Padding.Horizontal, height, null);
             return height + box.Margin.Vertical;
+        }
+
+        // The end of a line of an annotation that takes all there is up to an event, unless a forced break ends it before.
+        private int ForcedEndWithin(int start, int end)
+        {
+            for (int ev = start; ev < end; ev++)
+                if (content.Events[ev].Char is >= 0 and int c && content.Breaks[c] == LineBreakKind.Mandatory)
+                    return Math.Min(end, content.ForcedEnd(ev));
+            return end;
         }
 
         // Puts the annotations of a line beside it, whose baseline is where the letters stand before they are mirrored.
@@ -412,7 +470,7 @@ internal static partial class InlineLayout
                 if (mirror is { } at)
                     (y, isBaseBelow) = (at - y - height, !isBaseBelow);
                 y += box.Margin.Top;
-                if (placed.From == placed.Pair.Start || !placed.Pair.HasLines)
+                if (placed.IsFirst)
                 {
                     (box.X, box.Y) = (x, y);
                     box.AnnotationAnchor = isBaseBelow ? box.Height : 0;
@@ -421,25 +479,56 @@ internal static partial class InlineLayout
                 // The box is where the annotation begins, and holds the lines of its other parts too.
                 var part = new LayoutRect(x, y, placed.Width - box.Margin.Horizontal, height - box.Margin.Vertical);
                 (box.Fragments ??= [new LayoutRect(box.X, box.Y, box.Width, box.Height)]).Add(part);
-                (float dx, float dy) = (x - box.X, y - box.Y);
-                for (int i = box.Lines!.Count - placed.Lines; i < box.Lines.Count; i++)
-                    MoveLine(box.Lines[i], dx, dy);
-                ForFragments(placed.Boxes!, (rects, at) => rects[at] = rects[at].Offset(dx, dy));
+                MovePart(placed, x - box.X, y - box.Y);
+            }
+        }
+
+        // Moves what a part of an annotation that is not its first one has within the annotation's box.
+        private static void MovePart(PlacedPair placed, float dx, float dy)
+        {
+            List<LineBox> lines = placed.Pair.Annotation.Lines!;
+            for (int i = lines.Count - placed.Lines; i < lines.Count; i++)
+                MoveLine(lines[i], dx, dy);
+            ForFragments(placed.Boxes, (rects, at) => rects[at] = rects[at].Offset(dx, dy));
+            // The lines of an annotation are placed in its box, which moves where its first part does.
+            HashSet<LayoutBox>? moved = null;
+            foreach (PlacedPair inner in placed.Within)
+            {
+                LayoutBox box = inner.Pair.Annotation;
+                if (box.Fragments is { } parts && inner.Index < parts.Count)
+                    parts[inner.Index] = parts[inner.Index].Offset(dx, dy);
+                if (inner.IsFirst)
+                {
+                    (box.X, box.Y) = (box.X + dx, box.Y + dy);
+                    (moved ??= new(ReferenceEqualityComparer.Instance)).Add(box);
+                }
+                else if (moved?.Contains(box) != true)
+                    MovePart(inner, dx, dy);
             }
         }
 
         // Takes back the annotations of a line that is placed anew.
-        private void DropAnnotations()
+        private void DropAnnotations() => Drop(_pairs);
+
+        private void Drop(List<PlacedPair> pairs)
         {
-            foreach (PlacedPair placed in _pairs)
+            for (int i = pairs.Count - 1; i >= 0; i--)
             {
-                if (!placed.Pair.HasLines)
+                PlacedPair placed = pairs[i];
+                LayoutBox annotation = placed.Pair.Annotation;
+                Drop(placed.Within);
+                (placed.Progress.Next, placed.Progress.Parts) = (placed.Before, placed.Index);
+                if (annotation.Fragments is { } parts && placed.Index < parts.Count)
+                    parts.RemoveAt(placed.Index);
+                if (placed.Progress.Lines is not { } own)
                     continue;
-                List<LineBox> lines = placed.Pair.Annotation.Lines!;
+                own._open.Clear();
+                own._open.AddRange(placed.OpenBefore);
+                List<LineBox> lines = annotation.Lines!;
                 lines.RemoveRange(lines.Count - placed.Lines, placed.Lines);
-                if (placed.From > placed.Pair.Start)
-                    placed.Pair.Annotation.Fragments?.RemoveAt(placed.Pair.Annotation.Fragments.Count - 1);
-                foreach (LayoutBox box in placed.Boxes!)
+                context.Budget.TakeLines(-placed.Bytes);
+                annotation.LineBytes -= placed.Bytes;
+                foreach (LayoutBox box in placed.Boxes)
                 {
                     box.Fragments!.RemoveAt(box.Fragments.Count - 1);
                     if (box.FragmentSides is { Count: > 0 } sides)

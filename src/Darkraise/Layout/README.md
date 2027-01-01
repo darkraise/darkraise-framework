@@ -113,7 +113,8 @@ places. `Ideographs` finds the rooms, which full-width punctuation shares.
 `display: ruby` and `ruby-text` put an annotation over its base, or under it by `ruby-position`, and on the right or the left of a
 vertical line. `RubyPair` is a base with its annotation: where the annotation is wider, the base is spread (`ruby-align`), and the
 annotation lies over the text beside it by up to half its own font size, but not over larger letters, another ruby, or the edges
-of the line. `InlineRuby` places them: a base may break, and its annotation is then shared out by width. A line grows
+of the line. `InlineRuby` places them: a base may break, and each line then takes of what is left of the annotation
+as much as it has of what is left of the base, but at least up to the first place to break. A line grows
 for its annotations only by what the line before it leaves free.
 
 ## Floats
@@ -402,6 +403,9 @@ document in eight of every kind and one in twenty-five without tables:
   what the annotations of the line lie over their neighbours, and the line ends short.
 - An annotation on several lines has the background and the border of its `rt` on the first of them alone, and one inside more
   than eight others stands in its line (`LayoutLimits.MaxAnnotationDepth`).
+- White space between a base and its `rt` is gone before lines are broken; in Chrome it still takes room there, and a pair that
+  would fit without it goes to the next line. A `<br>` in a base ends the line, which Chrome does in some bases only. The last
+  four characters of a long base may be parted here, where Chrome lets them run out of a narrow box.
 - `line-break` is not read: a small kana and a prolonged sound mark may start a line, as by Chrome's `auto`, when the host breaks
   lines with `UnicodeLineBreaker`. For text in Chinese, Chrome lets a line start with a few other marks too.
 - A box sized by its content around a list item with an inside symbol marker lacks the room behind the symbol, in either mode.

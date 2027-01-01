@@ -326,7 +326,7 @@ internal static partial class InlineLayout
     private static void Raise(ref float most, float width) =>
         most = Math.Max(most, (float)(Math.Ceiling(width * 64.0 - 1e-3) / 64));
 
-    private static bool Hangs(CharFlags flags, ComputedStyle style) =>
+    internal static bool Hangs(CharFlags flags, ComputedStyle style) =>
         flags == CharFlags.CollapsibleSpace
         || flags is CharFlags.PreservedSpace or CharFlags.Tab
             && style.WrapsText()
