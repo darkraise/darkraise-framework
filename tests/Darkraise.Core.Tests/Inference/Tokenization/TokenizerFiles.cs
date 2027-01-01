@@ -411,7 +411,7 @@ internal static class TokenizerFiles
 
     private static JsonObject Template(string before, int first, string? after = null, int last = 0)
     {
-        JsonArray single = [Sign("SpecialToken", before), Sign("Sequence", "A")];
+        JsonArray single = new(Sign("SpecialToken", before), Sign("Sequence", "A"));
         JsonObject tokens = new() { [before] = Numbered(before, first) };
         if (after is not null)
         {
