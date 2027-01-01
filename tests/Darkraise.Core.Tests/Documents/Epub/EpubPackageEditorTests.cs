@@ -479,6 +479,65 @@ public sealed class EpubPackageEditorTests : IDisposable
     }
 
     [Fact]
+    public async Task The_sample_of_the_README_changes_a_word_in_the_text_of_a_book()
+    {
+        string source = Path.Combine(_temporaryDirectory, "book.epub"),
+            target = _output;
+        var writer = new EpubWriter();
+        writer.SetTitle("A book");
+        writer.AddAuthor("Someone");
+        writer.AddLanguage("en");
+        writer.AddChapter(
+            "One",
+            """<html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head><body><p>A gr<i>ey</i> cat.</p></body></html>"""
+        );
+        using (FileStream file = File.Create(source))
+            writer.Write(file);
+
+        // README:begin
+        var documents = new Dictionary<string, byte[]>();
+        using (EpubPackage book = EpubPackage.Open(source))
+        {
+            foreach (string path in book.Spine.Select(item => item.AbsolutePath).Distinct())
+            {
+                EpubTextMap map = EpubTextMap.Read(book.ReadItem(path));
+                var edits = new List<EpubTextEdit>();
+                for (int i = 0; i < map.Passages.Count; i++)
+                {
+                    int place = map.Passages[i].Text.IndexOf("grey", StringComparison.Ordinal);
+                    if (place >= 0)
+                        edits.Add(new EpubTextEdit(i, place, "grey".Length, "gray"));
+                }
+
+                if (edits.Count > 0)
+                    documents[path] = map.Apply(edits);
+            }
+        }
+
+        OperationResult<EpubPackageEditResult> written = await new EpubPackageEditor().ReplaceDocumentsAsync(
+            source,
+            target,
+            documents
+        );
+        // README:end
+
+        Assert.True(written.Success, written.Message);
+        byte[] document = Assert.Single(documents).Value;
+        Assert.Equal("A gray cat.", EpubTextMap.Read(document).Passages[^1].Text);
+        Assert.Equal(document, ReadAll(target)[documents.Keys.Single()]);
+        Assert.Contains(
+            Assert.Single(
+                RepositoryFiles.Blocks(
+                    "tests/Darkraise.Core.Tests/Documents/Epub/EpubPackageEditorTests.cs",
+                    "// README:begin",
+                    "// README:end"
+                )
+            ),
+            RepositoryFiles.Blocks("src/Darkraise/Documents/README.md", "```csharp", "```")
+        );
+    }
+
+    [Fact]
     public async Task ReplaceDocumentsAsync_changes_the_documents_and_no_other_byte()
     {
         string source = Path.Combine(_temporaryDirectory, "book.epub");
