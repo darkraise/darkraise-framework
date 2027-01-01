@@ -6,7 +6,7 @@ namespace Darkraise.Tests.Inference.Templates;
 
 internal static class TemplateRendering
 {
-    internal static readonly TimeProvider LastDayOf2026 = new FixedClock();
+    internal static readonly TimeProvider LastDayOf2026 = CreateClock();
 
     internal static ChatTemplate Parse(string template) =>
         ChatTemplate.Parse(template, InferenceLimits.Default, TestContext.Current.CancellationToken);
@@ -34,12 +34,11 @@ internal static class TemplateRendering
         return marked.Append(prompt.Text.AsSpan(done)).ToString();
     }
 
-    private sealed class FixedClock : TimeProvider
+    private static ManualClock CreateClock()
     {
-        public override TimeZoneInfo LocalTimeZone { get; } =
-            TimeZoneInfo.CreateCustomTimeZone("ahead", TimeSpan.FromHours(7), "ahead", "ahead");
-
+        ManualClock clock = new() { Zone = TimeZoneInfo.CreateCustomTimeZone("ahead", TimeSpan.FromHours(7), "ahead", "ahead") };
         // 09:05:07 there.
-        public override DateTimeOffset GetUtcNow() => new(2026, 12, 31, 2, 5, 7, TimeSpan.Zero);
+        clock.Advance(new DateTimeOffset(2026, 12, 31, 2, 5, 7, TimeSpan.Zero) - clock.GetUtcNow());
+        return clock;
     }
 }
