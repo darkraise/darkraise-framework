@@ -13,6 +13,7 @@ public sealed class VerticalTextTests
 
     [Theory]
     [InlineData("text-baselines")]
+    [InlineData("text-breaks")]
     [InlineData("text-order")]
     [InlineData("text-orientation")]
     public void Page_matches_Chrome(string page)

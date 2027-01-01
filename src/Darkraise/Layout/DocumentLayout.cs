@@ -669,7 +669,9 @@ internal sealed class DocumentLayout
                             _lineTops[parent] = tops = [];
                         foreach (LayoutRect fragment in fragments)
                             if (fragment.Width > 0 && fragment.Height > 0)
-                                tops.Add((int)Math.Round((fragment.Y + y - shiftY) * 4));
+                                tops.Add(
+                                    (int)Math.Round((box.Flow.IsVertical ? fragment.X + x - shiftX : fragment.Y + y - shiftY) * 4)
+                                );
                     }
                     break;
                 default:

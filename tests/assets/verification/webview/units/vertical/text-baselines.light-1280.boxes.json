@@ -71,7 +71,7 @@
     {"path":"/html[1]/body[1]/section[14]","box":[8,2036,50,150],"lines":1},
     {"path":"/html[1]/body[1]/section[14]/s[1]","box":[16.5,2057,38,60],"lines":1},
     {"path":"/html[1]/body[1]/section[15]","box":[8,2192,82,150],"lines":1},
-    {"path":"/html[1]/body[1]/section[15]/s[1]","box":[15,2213,73,30],"lines":1},
+    {"path":"/html[1]/body[1]/section[15]/s[1]","box":[15,2213,73,30],"lines":2},
     {"path":"/html[1]/body[1]/section[15]/s[1]/br[1]","box":[53,2243,30,0]},
     {"path":"/html[1]/body[1]/section[15]/i[1]","box":[31,2246,15,15.02],"lines":1},
     {"path":"/html[1]/body[1]/section[16]","box":[8,2348,52,150],"lines":1},

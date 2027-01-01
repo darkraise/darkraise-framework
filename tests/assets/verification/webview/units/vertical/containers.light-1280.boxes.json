@@ -60,11 +60,11 @@
     {"path":"/html[1]/body[1]/section[6]/div[1]/p[1]","box":[8,938,20,6],"lines":1},
     {"path":"/html[1]/body[1]/section[6]/div[1]/p[2]","box":[28,938,20,12],"lines":1},
     {"path":"/html[1]/body[1]/section[7]","box":[8,1044,1264,0]},
-    {"path":"/html[1]/body[1]/section[7]/div[1]","box":[8,1044,32,0],"lines":1},
+    {"path":"/html[1]/body[1]/section[7]/div[1]","box":[8,1044,32,0],"lines":2},
     {"path":"/html[1]/body[1]/section[7]/div[2]","box":[8,1044,50,0],"lines":1},
     {"path":"/html[1]/body[1]/section[7]/div[3]","box":[8,1044,0,0],"lines":1},
     {"path":"/html[1]/body[1]/section[8]","box":[8,1050,1264,0]},
-    {"path":"/html[1]/body[1]/section[8]/div[1]","box":[8,1050,32,0],"lines":1},
+    {"path":"/html[1]/body[1]/section[8]/div[1]","box":[8,1050,32,0],"lines":2},
     {"path":"/html[1]/body[1]/section[8]/div[2]","box":[8,1050,50,0],"lines":1},
     {"path":"/html[1]/body[1]/section[8]/div[3]","box":[8,1050,0,0],"lines":1}
   ],
