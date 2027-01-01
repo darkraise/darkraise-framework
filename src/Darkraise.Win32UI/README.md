@@ -245,6 +245,9 @@ drawn form controls, zoom, the page's scripts and modules with the DOM of `src/D
   (`MotionSettings`) as it is when a page loads.
 - The page's CSS animations and transitions run while that setting is on; `RunsAnimations = false` shows the end of each at once,
   as a capture needs.
+- Text in a font that the page brings along is filled from the font's outlines, at the place of each glyph to the part of a pixel
+  and without hinting; neither DirectWrite nor GDI gets the file. The shapes of up to
+  four million points and 64 MB of pictures (colour glyphs, shadows) are kept for the next frame.
 - Filters, masks, blend modes and backdrop filters are Direct2D effects on pictures of the visible part of an element, made
   anew in every frame it is painted in. A frame gives them 256 million pixels in all and 48 million at one time; the
   elements past that, and all on a target without effects, show unfiltered.
@@ -266,8 +269,10 @@ What looks or acts differently from Chrome on Windows:
 - The live text box does not show `text-shadow`, `word-spacing`, `text-transform: capitalize`, a negative `text-indent`,
   `letter-spacing` in text with right-to-left letters, or a capital that is two letters (`ß`) or the page's language's own (a
   Turkish `i`). That of a text area shows no `letter-spacing`, `text-transform` or `text-indent` at all.
+- The live text box shows a field whose font the page brings along in the font of the system that stands in for it, since a font
+  file of a page is never given to Windows.
 - In a one-line field the Up and Down keys move the caret by a character, not to the start or the end.
-- A character the first font lacks does not come from the page's next one: a symbol or a punctuation mark comes from Times New
+- Of fonts of the system, a character the first font lacks does not come from the page's next one: a symbol or a punctuation mark comes from Times New
   Roman, Chrome's standard font, and where that lacks it too, as any letter, from the system's fallback fonts. A line of
   `line-height: normal` stays as high as the first font makes it. Each character is looked up by itself, so a symbol beside
   other symbols, or a mark beside Japanese or Chinese text, can be in another font (a larger ⌘ or ①), where Chrome takes the font

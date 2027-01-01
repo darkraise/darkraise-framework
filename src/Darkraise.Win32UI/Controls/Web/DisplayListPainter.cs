@@ -158,6 +158,7 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
         _drawn.Clear();
         _outlines.Clear();
         _outlinePoints = 0;
+        ForgetPageText();
     }
 
     private void PaintItem(

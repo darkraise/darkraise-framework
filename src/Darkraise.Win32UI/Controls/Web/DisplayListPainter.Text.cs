@@ -34,17 +34,25 @@ internal sealed partial class DisplayListPainter
     }
 
     // A run's text, font and advances: two runs that agree shape the same.
-    private readonly struct RunKey(string text, int font, IReadOnlyList<float> advances) : IEquatable<RunKey>
+    private readonly struct RunKey(string text, int font, IReadOnlyList<float> advances, PageTextFont? own = null)
+        : IEquatable<RunKey>
     {
         private readonly string _text = text;
         private readonly int _font = font;
         private readonly IReadOnlyList<float> _advances = advances;
+        private readonly PageTextFont? _own = own;
 
-        internal RunKey Stored() => new(_text, _font, [.. _advances]);
+        internal static RunKey Of(TextRunItem run) => new(run.Text, run.Font.Value, run.Advances, run.PageFont);
+
+        internal RunKey Stored() => new(_text, _font, [.. _advances], _own);
 
         public bool Equals(RunKey other)
         {
-            if (_font != other._font || !string.Equals(_text, other._text, StringComparison.Ordinal))
+            if (
+                _font != other._font
+                || !ReferenceEquals(_own, other._own)
+                || !string.Equals(_text, other._text, StringComparison.Ordinal)
+            )
                 return false;
             if (_advances.Count != other._advances.Count)
                 return false;
@@ -76,7 +84,9 @@ internal sealed partial class DisplayListPainter
 
     private void PaintRun(IDrawingContext context, TextRunItem run)
     {
-        if (run.Text.Length > 0 && Visible(run, run.Shadows))
+        if (run.Text.Length == 0 || !Visible(run, run.Shadows))
+            return;
+        if (run.PageFont is not { } own || !TryDrawPageGlyphs(context, run, own))
             DrawGlyphs(context, run.Text, run.Font, run.X, run.Baseline, run.Advances, ToColor(run.Color), run.Shadows);
     }
 
@@ -84,13 +94,15 @@ internal sealed partial class DisplayListPainter
     {
         FontLineMetrics metrics = MetricsOf(run.Font);
         // Slanted and stacked glyphs, and those of fallback fonts, reach out of the font's lines and past their advances.
-        float ink = Math.Max(2, (metrics.Ascent + metrics.Descent) / 2);
+        float ink = Math.Max(2, Math.Max((metrics.Ascent + metrics.Descent) / 2, run.PageFont?.Size ?? 0));
         float reach = ink;
         foreach (TextShadow shadow in shadows)
             reach = Math.Max(reach, Math.Max(Math.Abs(shadow.OffsetX), Math.Abs(shadow.OffsetY)) + 2 * shadow.Blur + ink);
         float top = run.Baseline - metrics.Ascent - reach;
         return Visible(new DisplayRect(run.X - reach, top, run.Width + 2 * reach, metrics.Ascent + metrics.Descent + 2 * reach));
     }
+
+    private float SizeOf(TextRunItem run) => run.PageFont?.Size ?? _measurer.FontOf(run.Font).Size;
 
     // Whether text of a font size is drawn: a page may ask for any, and for none.
     internal static bool Draws(float fontSize) => fontSize > 0 && fontSize <= 1024;
@@ -195,7 +207,7 @@ internal sealed partial class DisplayListPainter
                     AddBox(path, new DisplayRect(from, Snap(line.Y), to - from, line.Height), default);
             }
             else if (shape is TextRunItem run && Visible(run, []) && OutlineOf(run) is { } outline)
-                outline.WriteTo(new PathSink(path), run.X, SnapBaseline(run.Baseline, _measurer.FontOf(run.Font).Size));
+                outline.WriteTo(new PathSink(path), run.X, SnapBaseline(run.Baseline, SizeOf(run)));
         }
         context.SetClipPath(path);
     }
@@ -228,9 +240,11 @@ internal sealed partial class DisplayListPainter
         DisplayRect line = decoration.Bounds;
         var parts = new List<(float From, float To)>();
         float at = line.X;
-        if (decoration.SkippedInk is { } run && OutlineOf(run) is { } outline)
+        foreach (TextRunItem run in InkOf(decoration))
         {
-            float baseline = SnapBaseline(run.Baseline, _measurer.FontOf(run.Font).Size);
+            if (OutlineOf(run) is not { } outline)
+                continue;
+            float baseline = SnapBaseline(run.Baseline, SizeOf(run));
             (float above, float below) = Reach(decoration.Style, line.Height);
             float top = Snap(line.Y) - baseline;
             foreach ((float from, float to) in outline.Crossings(top - above, top + line.Height + below))
@@ -247,6 +261,11 @@ internal sealed partial class DisplayListPainter
         return parts;
     }
 
+    private static IReadOnlyList<TextRunItem> InkOf(DecorationItem decoration) =>
+        decoration.SkippedInk is not { } run ? []
+        : run.Parts.Count > 0 ? run.Parts
+        : [run];
+
     // How far a line of a style reaches above and below its bounds.
     private static (float Above, float Below) Reach(DecorationLineStyle style, float thickness) =>
         style switch
@@ -258,10 +277,9 @@ internal sealed partial class DisplayListPainter
 
     private TextOutline? OutlineOf(TextRunItem run)
     {
-        WebTextFont font = _measurer.FontOf(run.Font);
-        if (run.Text.Length == 0 || run.Advances.Count < run.Text.Length || !Draws(font.Size))
+        if (run.Text.Length == 0 || run.Advances.Count < run.Text.Length || !Draws(SizeOf(run)))
             return null;
-        var key = new RunKey(run.Text, run.Font.Value, run.Advances);
+        var key = RunKey.Of(run);
         if (_outlines.TryGetValue(key, out (TextOutline Outline, long LastUsed) known))
         {
             _outlines[key] = known with { LastUsed = _frame };
@@ -269,8 +287,10 @@ internal sealed partial class DisplayListPainter
         }
         var outline = new TextOutline();
         // A host's measurer may know no outlines; the letters drawn have some.
-        if (!_measurer.TryWriteOutline(run.Font, run.Text, run.Advances, outline) && _shaper is not null)
-            foreach (TextPiece piece in Shaped(run.Text, run.Font, font, run.Advances))
+        if (run.PageFont is { } own)
+            own.WriteOutline(run.Text, run.Advances, outline);
+        else if (!_measurer.TryWriteOutline(run.Font, run.Text, run.Advances, outline) && _shaper is not null)
+            foreach (TextPiece piece in Shaped(run.Text, run.Font, _measurer.FontOf(run.Font), run.Advances))
                 piece.WriteOutline(outline);
         _outlinePoints += outline.Points;
         if (_outlinePoints > MostOutlinePoints)
@@ -290,6 +310,16 @@ internal sealed partial class DisplayListPainter
         {
             entry.Dispose();
             _runs.Remove(key);
+        }
+        foreach ((RunKey key, PageRun run) in _pageRuns.Where(pair => pair.Value.LastUsed < keep).ToArray())
+        {
+            Forget(run);
+            _pageRuns.Remove(key);
+        }
+        foreach (PageGlyphKey key in _pageGlyphs.Where(pair => pair.Value.LastUsed < keep).Select(pair => pair.Key).ToArray())
+        {
+            _pagePixels -= BytesOf(_pageGlyphs[key].Picture);
+            _pageGlyphs.Remove(key);
         }
         foreach (RunKey key in _outlines.Where(pair => pair.Value.LastUsed < keep).Select(pair => pair.Key).ToArray())
         {
