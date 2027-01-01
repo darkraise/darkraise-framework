@@ -46,6 +46,7 @@ internal sealed class PageIdentity
         {
             IsBelowOtherSite =
                 place.Around is { } around && (around.IsBelowOtherSite || !WebSite.AreSame(around.Origin, around.TopLevel)),
+            IsSecurePage = Own.Scheme == "https" || place.Around?.IsSecurePage == true,
         };
     }
 

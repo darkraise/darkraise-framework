@@ -900,7 +900,7 @@ Save(network.ExportCookies());                                         // record
 
 `SendAsync` gives an answer once its headers are there; the body arrives while it is read, and a failure is a
 `NetworkFailure` with a sentence for the user, never an exception but that of a cancel. It speaks HTTP/1.1 and HTTP/2, undoes
-gzip, deflate and brotli in up to 5 layers, leaves lines out of an HTTP/1.1 head that are no headers, uses the system's proxy
+gzip, deflate and brotli in up to 2 layers, leaves lines out of an HTTP/1.1 head that are no headers, uses the system's proxy
 servers (never for this computer) and tries a server's IPv6 and IPv4 addresses in turn. Each redirect is a step of its own, with
 the checks, cookies, cache and `Referer` of the server that it leads to. A body that is cut off gives a failure together with the
 bytes that came (`NetworkContent.Bytes`).
@@ -933,7 +933,7 @@ an answer than the script may read, so an `Opaque` one has neither status nor he
 whole answer with its `Type`, for the page to use and never to show a script.
 
 **Cookies** (`CookieJar`) follow RFC 6265bis: `Secure`, `HttpOnly`, `SameSite` (`Lax` when nothing is said; `None` needs
-`Secure`), the `__Host-` and `__Secure-` names, 400 days at most, and no cookie for a public suffix such as `co.uk`. What a
+`Secure`), the `__Host-`, `__Secure-`, `__Http-` and `__Host-Http-` names, 400 days at most, and no cookie for a public suffix such as `co.uk`. What a
 redirect gets depends on the page that asks and the server it leads to, as in Chrome, not on the servers between. `Set-Cookie`
 is not among an answer's headers. A cookie that says no `SameSite` also goes with another site's form in its first two minutes.
 When there are too many in all, those that pages of other sites have set go first, and then those of the site with the most.
@@ -954,7 +954,7 @@ ways to use it: `Default`, `PreferKept` for back and forward, `Revalidate`, `Rel
 |---|---|
 | To connect; from the request to the answer's headers; between two parts of a body | 15 s, 30 s, 30 s |
 | The last two for a request of a script | 5 min |
-| A part of a page with its body (`PartTimeout`; not a request of a script) | 15 min |
+| The body of a page or of a part of one (`PartTimeout`; not a file to save, nor a request of a script) | 15 min |
 | Redirects | 20 |
 | Connections to one server | 6 |
 | Headers of an answer | 300 KiB |

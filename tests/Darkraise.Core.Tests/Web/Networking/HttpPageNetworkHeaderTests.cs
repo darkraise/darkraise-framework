@@ -5,6 +5,20 @@ namespace Darkraise.Tests.Web.Networking;
 [Trait("Category", "Webview")]
 public sealed class HttpPageNetworkHeaderTests
 {
+    [Theory]
+    [InlineData("Content-Length: 30", NetworkFailure.BadAnswer)]
+    [InlineData("Content-Length: 1", NetworkFailure.BadAnswer)]
+    [InlineData("Content-Length: 3", NetworkFailure.None)]
+    public async Task An_answer_with_two_lengths_is_not_read(string second, NetworkFailure failure)
+    {
+        await using var sites = new PageSites();
+        sites.Serve("wiki.example", _ => PageSites.Reply(200, "abc", second));
+
+        using NetworkResponse answer = await sites.GetAsync("http://wiki.example/");
+
+        Assert.Equal(failure, answer.Failure);
+    }
+
     [Fact]
     public async Task A_server_is_told_who_asks_and_for_what()
     {

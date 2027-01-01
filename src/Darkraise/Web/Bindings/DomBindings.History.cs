@@ -111,13 +111,14 @@ internal sealed partial class DomBindings
         return JsValue.Undefined;
     }
 
-    // Whether an address is this document's still: on the web any of its origin, that of a file but for its query and
-    // fragment, any other but for its fragment.
+    // Whether an address is this document's still: of a web server any of its origin, that of a file but for its query and
+    // fragment, any other but for its fragment (HTML §7.4.2).
     private bool IsOwn(WebAddress to)
     {
         WebAddress own = Page.Identity.Own;
-        if (Page.Identity.IsWeb)
-            return (to.Origin, to.Username, to.Password) == (own.Origin, own.Username, own.Password);
+        // blob: and the address in it are of one origin, and all that have none say "null".
+        if (own.Scheme is "http" or "https")
+            return (to.Scheme, to.Origin, to.Username, to.Password) == (own.Scheme, own.Origin, own.Username, own.Password);
         bool isFile = own.Scheme == "file";
         return Compared(to) == Compared(own);
 

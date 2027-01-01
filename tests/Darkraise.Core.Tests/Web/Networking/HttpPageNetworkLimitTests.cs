@@ -1,5 +1,6 @@
 using System.Net;
 using Darkraise.Tests.Net;
+using Darkraise.Web;
 using Darkraise.Web.Networking;
 
 namespace Darkraise.Tests.Web.Networking;
@@ -140,6 +141,63 @@ public sealed class HttpPageNetworkLimitTests
         }
 
         Assert.Equal(failure, ended);
+    }
+
+    [Theory]
+    [InlineData(NetworkDestination.Document, "text/html", NetworkFailure.TimedOut)]
+    [InlineData(NetworkDestination.Document, "application/zip", NetworkFailure.None)]
+    [InlineData(NetworkDestination.Document, null, NetworkFailure.None)]
+    [InlineData(NetworkDestination.Frame, "application/zip", NetworkFailure.None)]
+    public async Task A_page_that_trickles_ends_and_a_file_to_save_does_not(
+        NetworkDestination destination,
+        string? type,
+        NetworkFailure failure
+    )
+    {
+        // What tells that an answer without a type is a file to save.
+        string start = new('\0', 1445);
+        var isLate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var sites = new PageSites { Time = _clock };
+        sites.Serve(
+            "wiki.example",
+            async connection =>
+            {
+                await connection.ReadRequestHeadAsync();
+                string named = type is null ? "" : $"Content-Type: {type}\r\n";
+                await connection.SendAsync($"HTTP/1.1 200 OK\r\n{named}Content-Length: 1446\r\n\r\n{start}");
+                await isLate.Task;
+                await connection.SendAsync("z");
+                await connection.ReadRequestHeadAsync();
+            }
+        );
+        NetworkResponse answer = await sites.Network.SendAsync(
+            new NetworkRequest
+            {
+                Address = Address,
+                Destination = destination,
+                Initiator = PageSites.Page(Address),
+            }
+        );
+
+        WebDocument document = await WebDocumentReader.ReceiveAsync(answer, 10_000, Late, null, default);
+        NetworkFailure ended = document.Result.NetworkFailure;
+        if (document.Result.Download is { } file)
+            using (file)
+            {
+                await file.Body.ReadExactlyAsync(new byte[1445]);
+                Late(1445);
+                ended = (await file.ReadAsync(10_000)).Failure;
+            }
+
+        Assert.Equal(failure, ended);
+
+        void Late(long received)
+        {
+            if (received < 1445 || isLate.Task.IsCompleted)
+                return;
+            _clock.Advance(TimeSpan.FromMinutes(15));
+            isLate.SetResult();
+        }
     }
 
     [Fact]

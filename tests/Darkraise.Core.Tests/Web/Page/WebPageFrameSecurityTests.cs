@@ -429,6 +429,25 @@ public sealed class WebPageFrameSecurityTests
         HasRefused(page, "is not shown");
     }
 
+    // HTML §7.4.2, "can have its URL rewritten": the scheme counts, and of any but http and https the path and the query too.
+    [Theory]
+    [InlineData("src='data:text/html,<script></script>'", "javascript:alert(1)")]
+    [InlineData("src='data:text/html,<script></script>'", "data:text/html,other")]
+    [InlineData("srcdoc='<script></script>'", "about:blank")]
+    [InlineData("srcdoc='<script></script>'", "data:text/html,other")]
+    [InlineData("src='https://other.test/frame.html'", "blob:https://other.test/0-0")]
+    [InlineData("src='https://other.test/frame.html'", "http://other.test/frame.html")]
+    public void A_page_takes_no_address_of_another_kind(string attributes, string address)
+    {
+        _network.Html(FrameSites.Other, "<script></script>");
+        using NetworkPage page = _network.OpenTop($"<iframe {attributes}></iframe>");
+
+        Assert.Equal(
+            "SecurityError",
+            page.Frame().Eval($"(() => {{ try {{ history.pushState(1, '', '{address}') }} catch (e) {{ return e.name }} }})()")
+        );
+    }
+
     [Fact]
     public void A_frame_does_not_lead_itself_to_a_file()
     {

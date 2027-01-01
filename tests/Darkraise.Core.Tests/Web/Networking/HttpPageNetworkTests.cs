@@ -96,7 +96,7 @@ public sealed class HttpPageNetworkTests
     [Theory]
     [InlineData("gzip, unknown")]
     [InlineData("unknown, gzip")]
-    [InlineData("gzip, gzip, gzip, gzip, gzip, gzip")]
+    [InlineData("gzip, br, gzip")]
     public async Task Compression_that_cannot_be_undone_is_a_bad_answer(string encoding)
     {
         await using var sites = new PageSites();

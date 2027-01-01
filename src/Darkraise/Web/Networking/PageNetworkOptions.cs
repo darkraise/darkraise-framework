@@ -44,8 +44,8 @@ public sealed class PageNetworkOptions
     public TimeSpan FetchTimeout { get; set; } = TimeSpan.FromMinutes(5);
 
     /// <summary>
-    /// Gets or sets how long the body of a part of a page may take in all, so that one that trickles ends. Not for the page
-    /// itself, which may be a large file to save, nor for what a script asks for, which its page limits. Defaults to 15 minutes.
+    /// Gets or sets how long the body of a page or of a part of one may take in all, so that one that trickles ends. Not for a
+    /// file to save, which may be large, nor for what a script asks for, which its page limits. Defaults to 15 minutes.
     /// </summary>
     public TimeSpan PartTimeout { get; set; } = TimeSpan.FromMinutes(15);
 

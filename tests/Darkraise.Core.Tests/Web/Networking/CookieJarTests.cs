@@ -221,6 +221,13 @@ public sealed class CookieJarTests
     [InlineData("__Host-a=b; Secure; Path=/; Domain=www.example.com", false)]
     [InlineData("__Host-a=b; Secure; Path=/shop", false)]
     [InlineData("=__Host-a=b; Secure; Path=/", false)]
+    [InlineData("__Http-a=b; Secure; HttpOnly", true)]
+    [InlineData("__Http-a=b; Secure", false)]
+    [InlineData("__http-a=b; HttpOnly", false)]
+    [InlineData("__Host-Http-a=b; Secure; HttpOnly; Path=/", true)]
+    [InlineData("__Host-Http-a=b; Secure; Path=/", false)]
+    [InlineData("__Host-Http-a=b; Secure; HttpOnly; Path=/shop", false)]
+    [InlineData("=__Http-a=b; Secure; HttpOnly", false)]
     [InlineData("=id=1", false)]
     [InlineData("__secure-a; Secure", false)]
     public void A_prefix_holds_a_cookie_to_what_it_promises(string set, bool expected) =>
@@ -240,6 +247,16 @@ public sealed class CookieJarTests
         Assert.Equal("d=1; b=2", _jar.GetScriptCookies(Page, PageSites.Page(Page)));
         Assert.Equal("d=1; a=1; b=2", _jar.HeaderFor(Page, CookieRelation.SameSite));
         Assert.Equal("", _jar.GetScriptCookies("https://other.com/", PageSites.Page("https://other.com/")));
+    }
+
+    [Fact]
+    public void A_script_sets_no_cookie_whose_name_says_that_a_server_did()
+    {
+        _jar.SetScriptCookie(Page, PageSites.Page(Page), "__Http-a=b; Secure; Path=/");
+        _jar.SetScriptCookie(Page, PageSites.Page(Page), "__Host-Http-a=b; Secure; Path=/");
+
+        Assert.Empty(_jar.Export());
+        Assert.Equal("", _jar.GetScriptCookies(Page, PageSites.Page(Page)));
     }
 
     [Theory]

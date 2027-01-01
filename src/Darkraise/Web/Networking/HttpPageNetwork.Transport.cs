@@ -159,6 +159,14 @@ public sealed partial class HttpPageNetwork
         List<string> cookies = [];
         int status = (int)response.StatusCode;
         bool hasBody = method != "HEAD" && status is not (204 or 304);
+        // Where such a body ends is a guess, and what follows it would be taken for the next answer of the connection.
+        if (
+            hasBody
+            && response.Headers.TransferEncodingChunked != true
+            && response.Content.Headers.NonValidated.TryGetValues("Content-Length", out HeaderStringValues lengths)
+            && lengths.Distinct(StringComparer.Ordinal).Skip(1).Any()
+        )
+            throw new PageNetworkException(NetworkFailure.BadAnswer, "The answer has more than one length.");
         IReadOnlyList<string> layers =
             hasBody && response.Content.Headers.NonValidated.TryGetValues("Content-Encoding", out HeaderStringValues encodings)
                 ? ContentCoding.LayersOf(encodings)
