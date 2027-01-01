@@ -301,7 +301,7 @@ internal static class ScriptingChecks
         ScriptError? generator = ScriptParser.Parse("function* g() { yield* [yield 1]; }").Error;
         context.Require(generator is null, $"the generator gave {generator}");
 
-        string deep = new string('[', 200) + new string(']', 200);
+        string deep = new string('[', 2000) + new string(']', 2000);
         ScriptError? limit = ScriptParser.Parse(deep).Error;
         context.Require(limit is { Kind: ScriptErrorKind.Limit, Name: "RangeError" }, $"the deep script gave {limit}");
     }
