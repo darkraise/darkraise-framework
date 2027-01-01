@@ -128,6 +128,23 @@ public sealed unsafe class CpuKernelsTests
     }
 
     [Fact]
+    public void Tanh_FromMinusTwentyToTwenty_IsExactToTheLastDigits()
+    {
+        float[] numbers = [.. Enumerable.Range(0, 80_001).Select(i => (i - 40_000) / 2000f), 1e-30f, 88, -1e30f];
+        float[] results = new float[numbers.Length];
+        foreach (CpuKernels kernels in All)
+        {
+            fixed (
+                float* x = numbers,
+                    r = results
+            )
+                kernels.Apply(x, UnaryKind.Tanh, r, numbers.Length);
+            for (int i = 0; i < numbers.Length; i++)
+                AssertNear(kernels, numbers[i], Math.Tanh(numbers[i]), results[i], 3e-7);
+        }
+    }
+
+    [Fact]
     public void Attend_OneScoreFarAboveTheOthers_TakesItsValueAlone()
     {
         const int width = 24,

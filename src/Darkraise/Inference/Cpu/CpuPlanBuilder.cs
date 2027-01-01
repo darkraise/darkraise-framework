@@ -99,20 +99,36 @@ internal sealed unsafe class CpuPlanBuilder
                     return new ByteProductStep(product, At(product.X), bytes, bias, scratch, At(node.Result!));
                 }
 
+                if (weight is BlockPanels blocks)
+                {
+                    long quantized = BlockProductStep.ScratchBytes(product.X.Rows, blocks.BlocksPerPanel);
+                    nint scratch = Reserve(quantized, index, index);
+                    return new BlockProductStep(product, At(product.X), blocks, bias, scratch, At(node.Result!));
+                }
+
                 float* panels = ((FloatWeight)weight).RequirePanels();
                 Share(weight.Blocks);
                 return new FloatProductStep(product, At(product.X), panels, bias, At(node.Result!));
-            case AddNormalize normalize:
-                return new AddNormalizeStep(
-                    At(normalize.X),
-                    At(normalize.Y),
-                    At(normalize.Gamma),
-                    At(normalize.Beta),
-                    normalize.Epsilon,
+            case AddNormalize sum:
+                return new AddNormalizeStep(At(sum.X), At(sum.Y), At(sum.Gamma), At(sum.Beta), sum.Epsilon, At(node.Result!));
+            case Normalize normalize:
+                return new NormalizeStep(normalize, At(normalize.X), At(normalize.Weight), At(node.Result!));
+            case Add add:
+                return new CombineStep(add, At(add.A), At(add.B), At(node.Result!));
+            case Multiply multiply:
+                return new CombineStep(multiply, At(multiply.A), At(multiply.B), At(node.Result!));
+            case Unary unary:
+                return new UnaryStep(unary, At(unary.X), At(node.Result!));
+            case Rotate rotate:
+                nint turns = Reserve(RotateStep.ScratchBytes(rotate.HeadWidth, _threads), index, index);
+                return new RotateStep(
+                    rotate,
+                    At(rotate.X),
+                    At(rotate.Positions),
+                    At(rotate.Frequencies),
+                    turns,
                     At(node.Result!)
                 );
-            case Add add:
-                return new AddStep(At(add.A), At(add.B), At(node.Result!));
             case Slice slice:
                 return new SliceStep(At(slice.X), slice.Start, At(node.Result!));
             case SelectRows select:

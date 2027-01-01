@@ -217,6 +217,142 @@ internal sealed unsafe class ByteProductStep(
     }
 }
 
+/// <summary>
+/// A product with a block type: 256 columns of a row at a time become bytes, and the products of whole blocks are added up as F32.
+/// </summary>
+/// <param name="node">The node.</param>
+/// <param name="x">The left side.</param>
+/// <param name="weight">The weight.</param>
+/// <param name="bias">What is added; null for nothing.</param>
+/// <param name="scratch">Where in the scratch memory <see cref="ScratchBytes"/> are reserved.</param>
+/// <param name="result">Where the result goes.</param>
+internal sealed unsafe class BlockProductStep(
+    Product node,
+    ValuePlace x,
+    BlockPanels weight,
+    ValuePlace? bias,
+    nint scratch,
+    ValuePlace result
+) : CpuStep
+{
+    /// <summary>The blocks of all rows.</summary>
+    internal static long ScratchBytes(int rows, int blocks) => (long)rows * blocks * sizeof(QuantizedBlock);
+
+    internal override void Run(CpuPlan plan)
+    {
+        int rows = plan.Count(x.Value);
+        if (rows == 0)
+            return;
+        Arguments a = new()
+        {
+            X = (float*)plan.At(x),
+            XStride = x.Stride,
+            Columns = x.Value.Columns,
+            Rows = (QuantizedBlock*)plan.At(new ValuePlace(x.Value, scratch, IsScratch: true, x.Stride)),
+            Panels = weight.Panels,
+            PanelBytes = weight.PanelBytes,
+            Blocks = weight.BlocksPerPanel,
+            Bias = bias is { } vector ? (float*)plan.At(vector) : null,
+            Activation = node.Activation,
+            Result = (float*)plan.At(result),
+            ResultColumns = result.Value.Columns,
+            Tiles = new ProductTiles(rows, x.Value.Columns, result.Value.Columns, plan.Threads),
+            QuantizeKernel = plan.Kernels.QuantizeBlock,
+            Product = weight.Layout switch
+            {
+                BlockLayout.K4 => plan.Kernels.MultiplyK4,
+                BlockLayout.K6 => plan.Kernels.MultiplyK6,
+                _ => plan.Kernels.MultiplyG8,
+            },
+            Finish = plan.Kernels.FinishFloatSums,
+        };
+        RunRows(plan, rows, a.Columns, &Quantize, &a, &a.Chunks);
+        if (a.IsNotFinite)
+            throw new NotFiniteNumberException($"Product '{node.Name}' was given a value that is not finite.");
+        plan.Team.Run(a.Tiles.Count, plan.Threads, &Multiply, &a);
+    }
+
+    [SkipLocalsInit]
+    private static void Quantize(void* arguments, int chunk, int thread)
+    {
+        ref Arguments a = ref *(Arguments*)arguments;
+        float* room = stackalloc float[QuantizedBlock.Columns];
+        int end = a.Chunks.End(chunk),
+            whole = a.Columns / QuantizedBlock.Columns;
+        bool areFinite = true;
+        for (int i = a.Chunks.First(chunk); i < end; i++)
+        {
+            float* row = a.X + (long)i * a.XStride;
+            QuantizedBlock* target = a.Rows + (long)i * a.Blocks;
+            for (int b = 0; b < whole; b++, row += QuantizedBlock.Columns)
+                areFinite &= a.QuantizeKernel(row, target + b);
+            if (whole < a.Blocks)
+            {
+                Span<float> last = new(room, QuantizedBlock.Columns);
+                last.Clear();
+                new ReadOnlySpan<float>(row, a.Columns - whole * QuantizedBlock.Columns).CopyTo(last);
+                areFinite &= a.QuantizeKernel(room, target + whole);
+            }
+        }
+
+        if (!areFinite)
+            a.IsNotFinite = true;
+    }
+
+    [SkipLocalsInit]
+    private static void Multiply(void* arguments, int chunk, int thread)
+    {
+        ref readonly Arguments a = ref *(Arguments*)arguments;
+        const int sumStride = ProductTiles.MaxPanels * CpuWeight.PanelRows;
+        byte* room = stackalloc byte[4 * sumStride * sizeof(float) + 63];
+        float* sums = (float*)(((nint)room + 63) & -64);
+        ProductTile tile = a.Tiles[chunk];
+        byte* panels = a.Panels + tile.FirstPanel * a.PanelBytes;
+        int row = tile.FirstRow;
+        while (row < tile.EndRow)
+        {
+            QuantizedBlock* first = a.Rows + (long)row * a.Blocks;
+            int rows = tile.EndRow - row >= 4 ? 4 : 1;
+            if (rows == 4)
+                a.Product.FourRows(first, a.Blocks, panels, a.Blocks, tile.Panels, sums, sumStride);
+            else
+                a.Product.Row(first, panels, a.Blocks, tile.Panels, sums);
+            for (int i = 0; i < rows; i++, row++)
+            {
+                a.Finish(
+                    sums + i * sumStride,
+                    a.Bias is null ? null : a.Bias + tile.FirstOutput,
+                    a.Activation,
+                    a.Result + (long)row * a.ResultColumns + tile.FirstOutput,
+                    tile.Outputs
+                );
+            }
+        }
+    }
+
+    [StructLayout(LayoutKind.Auto)]
+    private struct Arguments
+    {
+        internal RowChunks Chunks;
+        internal ProductTiles Tiles;
+        internal float* X;
+        internal int XStride;
+        internal int Columns;
+        internal QuantizedBlock* Rows;
+        internal int Blocks;
+        internal bool IsNotFinite;
+        internal byte* Panels;
+        internal long PanelBytes;
+        internal float* Bias;
+        internal Activation Activation;
+        internal float* Result;
+        internal int ResultColumns;
+        internal delegate* managed<float*, QuantizedBlock*, bool> QuantizeKernel;
+        internal BlockProduct Product;
+        internal delegate* managed<float*, float*, Activation, float*, int, void> Finish;
+    }
+}
+
 /// <summary>A product with F32 panels.</summary>
 /// <param name="node">The node.</param>
 /// <param name="x">The left side.</param>

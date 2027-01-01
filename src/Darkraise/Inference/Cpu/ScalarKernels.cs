@@ -172,6 +172,50 @@ internal static unsafe class ScalarKernels
     }
 
     [MethodImpl(Hot)]
+    internal static void Normalize(float* x, float* weight, float epsilon, float* result, int columns)
+    {
+        double squares = 0;
+        for (int i = 0; i < columns; i++)
+            squares += (double)x[i] * x[i];
+        double factor = 1 / Math.Sqrt(squares / columns + epsilon);
+        for (int i = 0; i < columns; i++)
+            result[i] = (float)(x[i] * factor * weight[i]);
+    }
+
+    [MethodImpl(Hot)]
+    internal static void Multiply(float* a, float* b, float* result, int columns)
+    {
+        for (int i = 0; i < columns; i++)
+            result[i] = a[i] * b[i];
+    }
+
+    [MethodImpl(Hot)]
+    internal static void Apply(float* x, UnaryKind kind, float* result, int columns)
+    {
+        for (int i = 0; i < columns; i++)
+        {
+            result[i] = kind switch
+            {
+                UnaryKind.Swish => Activate(x[i], Activation.Swish),
+                UnaryKind.Gelu => Activate(x[i], Activation.Gelu),
+                _ => MathF.Tanh(x[i]),
+            };
+        }
+    }
+
+    [MethodImpl(Hot)]
+    internal static void Rotate(float* x, float* cosines, float* sines, float* result, int pairs)
+    {
+        for (int i = 0; i < pairs; i++)
+        {
+            float a = x[i],
+                b = x[i + pairs];
+            result[i] = a * cosines[i] - b * sines[i];
+            result[i + pairs] = b * cosines[i] + a * sines[i];
+        }
+    }
+
+    [MethodImpl(Hot)]
     internal static void Add(float* a, float* b, float* result, int columns)
     {
         for (int i = 0; i < columns; i++)

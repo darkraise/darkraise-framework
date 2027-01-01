@@ -52,14 +52,44 @@ internal sealed unsafe class CpuKernels
     /// <summary>As <see cref="FinishSums"/>, for sums of F32: the sums, the bias or null, the activation, the result, its columns.</summary>
     internal required delegate* managed<float*, float*, Activation, float*, int, void> FinishFloatSums { get; init; }
 
+    /// <summary>
+    /// Makes 256 numbers of a row ready for products with blocks. Gets the numbers, and the block that is written. Gives whether
+    /// all numbers were finite.
+    /// </summary>
+    internal required delegate* managed<float*, QuantizedBlock*, bool> QuantizeBlock { get; init; }
+
+    /// <summary>The products with <see cref="K4Block"/>.</summary>
+    internal required BlockProduct MultiplyK4 { get; init; }
+
+    /// <summary>The products with <see cref="K6Block"/>.</summary>
+    internal required BlockProduct MultiplyK6 { get; init; }
+
+    /// <summary>The products with <see cref="G8Group"/>.</summary>
+    internal required BlockProduct MultiplyG8 { get; init; }
+
     /// <summary>Whether every one of some numbers is finite.</summary>
     internal required delegate* managed<float*, int, bool> AreFinite { get; init; }
 
     /// <summary><see cref="Compute.AddNormalize"/> for one row: x, y, gamma, beta, epsilon, the result, its columns.</summary>
     internal required delegate* managed<float*, float*, float*, float*, float, float*, int, void> AddNormalize { get; init; }
 
+    /// <summary><see cref="Compute.Normalize"/> for one width: the numbers, their weights, epsilon, the result, its columns.</summary>
+    internal required delegate* managed<float*, float*, float, float*, int, void> Normalize { get; init; }
+
     /// <summary>The sums of two rows: both, the result, its columns.</summary>
     internal required delegate* managed<float*, float*, float*, int, void> Add { get; init; }
+
+    /// <summary>The products of the numbers of two rows: both, the result, its columns.</summary>
+    internal required delegate* managed<float*, float*, float*, int, void> Multiply { get; init; }
+
+    /// <summary><see cref="Compute.Unary"/>: the numbers, the function, the result, its columns.</summary>
+    internal required delegate* managed<float*, UnaryKind, float*, int, void> Apply { get; init; }
+
+    /// <summary>
+    /// Turns pairs of numbers: the first of each pair, whose second ones follow them, the cosines, the sines, the result, and the
+    /// number of pairs.
+    /// </summary>
+    internal required delegate* managed<float*, float*, float*, float*, int, void> Rotate { get; init; }
 
     /// <summary>
     /// Takes a row out of a panel of bytes: its first 4 bytes, the columns, the scale of the row, the factor, the result.
@@ -101,9 +131,17 @@ internal sealed unsafe class CpuKernels
             MultiplyFourFloatRows = &ScalarKernels.MultiplyFourFloatRows,
             MultiplyFloatRow = &ScalarKernels.MultiplyFloatRow,
             FinishFloatSums = &ScalarKernels.FinishFloatSums,
+            QuantizeBlock = &ScalarBlockKernels.Quantize,
+            MultiplyK4 = new(&ScalarBlockKernels.MultiplyFourK4Rows, &ScalarBlockKernels.MultiplyK4Row),
+            MultiplyK6 = new(&ScalarBlockKernels.MultiplyFourK6Rows, &ScalarBlockKernels.MultiplyK6Row),
+            MultiplyG8 = new(&ScalarBlockKernels.MultiplyFourG8Rows, &ScalarBlockKernels.MultiplyG8Row),
             AreFinite = &ScalarKernels.AreFinite,
             AddNormalize = &ScalarKernels.AddNormalize,
+            Normalize = &ScalarKernels.Normalize,
             Add = &ScalarKernels.Add,
+            Multiply = &ScalarKernels.Multiply,
+            Apply = &ScalarKernels.Apply,
+            Rotate = &ScalarKernels.Rotate,
             ReadByteRow = &ScalarKernels.ReadByteRow,
             ReadFloatRow = &ScalarKernels.ReadFloatRow,
             Attend = &ScalarKernels.Attend,
@@ -124,9 +162,17 @@ internal sealed unsafe class CpuKernels
             MultiplyFourFloatRows = &FloatKernels.MultiplyFourRowsV128,
             MultiplyFloatRow = &FloatKernels.MultiplyRowV128,
             FinishFloatSums = &FloatKernels.FinishSumsV128,
+            QuantizeBlock = &BlockMath.QuantizeV128,
+            MultiplyK4 = new(&K4Kernels.MultiplyFourRowsV128, &K4Kernels.MultiplyRowV128),
+            MultiplyK6 = new(&K6Kernels.MultiplyFourRowsV128, &K6Kernels.MultiplyRowV128),
+            MultiplyG8 = new(&G8Kernels.MultiplyFourRowsV128, &G8Kernels.MultiplyRowV128),
             AreFinite = &RowKernels.AreFiniteV128,
             AddNormalize = &RowKernels.AddNormalizeV128,
+            Normalize = &RowKernels.NormalizeV128,
             Add = &RowKernels.AddV128,
+            Multiply = &RowKernels.MultiplyV128,
+            Apply = &RowKernels.ApplyV128,
+            Rotate = &RowKernels.RotateV128,
             ReadByteRow = &RowKernels.ReadByteRowV128,
             ReadFloatRow = &ScalarKernels.ReadFloatRow,
             Attend = &AttentionKernels.AttendV128,
@@ -147,9 +193,17 @@ internal sealed unsafe class CpuKernels
             MultiplyFourFloatRows = &FloatKernels.MultiplyFourRowsV256,
             MultiplyFloatRow = &FloatKernels.MultiplyRowV256,
             FinishFloatSums = &FloatKernels.FinishSumsV256,
+            QuantizeBlock = &BlockMath.QuantizeV256,
+            MultiplyK4 = new(&K4Kernels.MultiplyFourRowsV256, &K4Kernels.MultiplyRowV256),
+            MultiplyK6 = new(&K6Kernels.MultiplyFourRowsV256, &K6Kernels.MultiplyRowV256),
+            MultiplyG8 = new(&G8Kernels.MultiplyFourRowsV256, &G8Kernels.MultiplyRowV256),
             AreFinite = &RowKernels.AreFiniteV256,
             AddNormalize = &RowKernels.AddNormalizeV256,
+            Normalize = &RowKernels.NormalizeV256,
             Add = &RowKernels.AddV256,
+            Multiply = &RowKernels.MultiplyV256,
+            Apply = &RowKernels.ApplyV256,
+            Rotate = &RowKernels.RotateV256,
             ReadByteRow = &RowKernels.ReadByteRowV128,
             ReadFloatRow = &ScalarKernels.ReadFloatRow,
             Attend = &AttentionKernels.AttendV256,
@@ -170,9 +224,17 @@ internal sealed unsafe class CpuKernels
             MultiplyFourFloatRows = &FloatKernels.MultiplyFourRowsV512,
             MultiplyFloatRow = &FloatKernels.MultiplyRowV512,
             FinishFloatSums = &FloatKernels.FinishSumsV512,
+            QuantizeBlock = &BlockMath.QuantizeV512,
+            MultiplyK4 = new(&K4Kernels.MultiplyFourRowsV512, &K4Kernels.MultiplyRowV512),
+            MultiplyK6 = new(&K6Kernels.MultiplyFourRowsV512, &K6Kernels.MultiplyRowV512),
+            MultiplyG8 = new(&G8Kernels.MultiplyFourRowsV512, &G8Kernels.MultiplyRowV512),
             AreFinite = &RowKernels.AreFiniteV512,
             AddNormalize = &RowKernels.AddNormalizeV512,
+            Normalize = &RowKernels.NormalizeV512,
             Add = &RowKernels.AddV512,
+            Multiply = &RowKernels.MultiplyV512,
+            Apply = &RowKernels.ApplyV512,
+            Rotate = &RowKernels.RotateV512,
             ReadByteRow = &RowKernels.ReadByteRowV128,
             ReadFloatRow = &ScalarKernels.ReadFloatRow,
             Attend = &AttentionKernels.AttendV512,
@@ -191,4 +253,20 @@ internal sealed unsafe class CpuKernels
             CpuTier.V512 => Wide,
             _ => Scalar,
         };
+}
+
+/// <summary>The products of quantized rows with neighbouring panels of one layout.</summary>
+internal readonly unsafe struct BlockProduct(
+    delegate* managed<QuantizedBlock*, int, byte*, int, int, float*, int, void> fourRows,
+    delegate* managed<QuantizedBlock*, byte*, int, int, float*, void> row
+)
+{
+    /// <summary>
+    /// Gets the blocks of the first row, the blocks from one row to the next, the panels, the blocks of a panel, the number of
+    /// panels, room for 16 sums a panel and row, and the distance of the sums of two rows.
+    /// </summary>
+    internal delegate* managed<QuantizedBlock*, int, byte*, int, int, float*, int, void> FourRows { get; } = fourRows;
+
+    /// <summary>The same for one row: its blocks, the panels, the blocks of a panel, the number of panels, sums.</summary>
+    internal delegate* managed<QuantizedBlock*, byte*, int, int, float*, void> Row { get; } = row;
 }

@@ -27,6 +27,7 @@ internal abstract class CpuWeight(WeightRequest request) : IComputeWeight
         {
             TensorType.I8Row => BytePanels.BytesOf(request),
             TensorType.F32 or TensorType.F16 or TensorType.BF16 => FloatWeight.BytesOf(request),
+            _ when request.Type.BlockColumns() > 1 => BlockPanels.BytesOf(request),
             _ => request.Bytes,
         };
 
@@ -37,6 +38,7 @@ internal abstract class CpuWeight(WeightRequest request) : IComputeWeight
         {
             TensorType.I8Row => BytePanels.Load(request, source, team),
             TensorType.F32 or TensorType.F16 or TensorType.BF16 => FloatWeight.Load(request, source, team),
+            _ when request.Type.BlockColumns() > 1 => BlockPanels.Load(request, source, team),
             _ => throw new NotSupportedException(
                 $"The processor's backend has no product for the weight '{request.Name}' of {request.Type}."
             ),

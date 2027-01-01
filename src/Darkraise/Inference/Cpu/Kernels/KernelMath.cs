@@ -45,6 +45,14 @@ internal static unsafe class KernelMath
     private const float Tail3 = -1.453152027f;
     private const float Tail4 = 1.061405429f;
 
+    // tanh x = x + x^3 * (H0 + H1 x^2 + H2 x^4 + H3 x^6 + H4 x^8) below the limit, and 1 - 2 / (e^2x + 1) above it.
+    private const float TanhLimit = 0.625f;
+    private const float H0 = -3.33332819422e-1f;
+    private const float H1 = 1.33314422036e-1f;
+    private const float H2 = -5.37397155531e-2f;
+    private const float H3 = 2.06390887954e-2f;
+    private const float H4 = -5.70498872745e-3f;
+
     private const float HalfScale = 5.192296858534828e33f; // 2^112, the difference of the two biases
 
     // The bits of F16 where F32 has the lowest ones of its exponent: sign and size, the size, and the largest finite size.
@@ -139,6 +147,57 @@ internal static unsafe class KernelMath
             Activation.Gelu => GeluV512(x),
             _ => x,
         };
+
+    [MethodImpl(Inline)]
+    internal static Vector128<float> TanhV128(Vector128<float> x)
+    {
+        Vector128<float> squares = x * x;
+        Vector128<float> p = Vector128.MultiplyAddEstimate(squares, Vector128.Create(H4), Vector128.Create(H3));
+        p = Vector128.MultiplyAddEstimate(p, squares, Vector128.Create(H2));
+        p = Vector128.MultiplyAddEstimate(p, squares, Vector128.Create(H1));
+        p = Vector128.MultiplyAddEstimate(p, squares, Vector128.Create(H0));
+        Vector128<float> small = Vector128.MultiplyAddEstimate(x * squares, p, x);
+        Vector128<float> size = Vector128.Abs(x);
+        Vector128<float> large = Vector128<float>.One - Vector128.Create(2f) / (ExpV128(size + size) + Vector128<float>.One);
+        large |= x & Vector128.Create(-0f);
+        return Vector128.ConditionalSelect(Vector128.LessThan(size, Vector128.Create(TanhLimit)), small, large);
+    }
+
+    [MethodImpl(Inline)]
+    internal static Vector256<float> TanhV256(Vector256<float> x)
+    {
+        Vector256<float> squares = Avx.Multiply(x, x);
+        Vector256<float> p = Fma.MultiplyAdd(squares, Vector256.Create(H4), Vector256.Create(H3));
+        p = Fma.MultiplyAdd(p, squares, Vector256.Create(H2));
+        p = Fma.MultiplyAdd(p, squares, Vector256.Create(H1));
+        p = Fma.MultiplyAdd(p, squares, Vector256.Create(H0));
+        Vector256<float> small = Fma.MultiplyAdd(Avx.Multiply(x, squares), p, x);
+        Vector256<float> signBit = Vector256.Create(-0f),
+            one = Vector256.Create(1f);
+        Vector256<float> size = Avx.AndNot(signBit, x);
+        Vector256<float> power = Avx.Add(ExpV256(Avx.Add(size, size)), one);
+        Vector256<float> large = Avx.Subtract(one, Avx.Divide(Vector256.Create(2f), power));
+        large = Avx.Or(large, Avx.And(x, signBit));
+        return Avx.BlendVariable(large, small, Avx.CompareLessThan(size, Vector256.Create(TanhLimit)));
+    }
+
+    [MethodImpl(Inline)]
+    internal static Vector512<float> TanhV512(Vector512<float> x)
+    {
+        Vector512<float> squares = Avx512F.Multiply(x, x);
+        Vector512<float> p = Avx512F.FusedMultiplyAdd(squares, Vector512.Create(H4), Vector512.Create(H3));
+        p = Avx512F.FusedMultiplyAdd(p, squares, Vector512.Create(H2));
+        p = Avx512F.FusedMultiplyAdd(p, squares, Vector512.Create(H1));
+        p = Avx512F.FusedMultiplyAdd(p, squares, Vector512.Create(H0));
+        Vector512<float> small = Avx512F.FusedMultiplyAdd(Avx512F.Multiply(x, squares), p, x);
+        Vector512<int> sign = Avx512F.And(x.AsInt32(), Vector512.Create(int.MinValue));
+        Vector512<float> one = Vector512.Create(1f),
+            size = Avx512F.Xor(x.AsInt32(), sign).AsSingle();
+        Vector512<float> power = Avx512F.Add(ExpV512(Avx512F.Add(size, size)), one);
+        Vector512<float> large = Avx512F.Subtract(one, Avx512F.Divide(Vector512.Create(2f), power));
+        large = Avx512F.Or(large.AsInt32(), sign).AsSingle();
+        return Avx512F.BlendVariable(large, small, Avx512F.CompareLessThan(size, Vector512.Create(TanhLimit)));
+    }
 
     [MethodImpl(Inline)]
     internal static float SumV128(Vector128<float> v) => Vector128.Sum(v);

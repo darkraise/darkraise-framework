@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Darkraise.Imaging;
 using Darkraise.Inference;
 using Darkraise.Inference.Compute;
@@ -53,6 +54,47 @@ public sealed class CpuBackendTests
         Assert.Contains("Row 37 of the weight 'w'", e.Message);
     }
 
+    [Theory]
+    [InlineData("Q4_0", 0)]
+    [InlineData("Q8_0", 0)]
+    [InlineData("Q4_K", 0)]
+    [InlineData("Q4_K", 2)]
+    [InlineData("Q5_K", 0)]
+    [InlineData("Q5_K", 2)]
+    [InlineData("Q6_K", 208)]
+    public void LoadWeight_ABlockWithAScaleThatIsNotFinite_IsRefusedByItsRow(string typeName, int scaleAt)
+    {
+        TensorType type = Enum.Parse<TensorType>(typeName);
+        using CpuBackend backend = new(2);
+        foreach (Half wrong in new[] { Half.NaN, Half.PositiveInfinity, Half.NegativeInfinity })
+        {
+            byte[] blocks = TestWeight.RandomBlocks(type, 40, new Random(9));
+            // Row 18 of 20, in its second block.
+            BinaryPrimitives.WriteHalfLittleEndian(blocks.AsSpan(37 * type.BlockBytes() + scaleAt), wrong);
+            if (type is TensorType.Q4_K or TensorType.Q5_K)
+                blocks.AsSpan(37 * type.BlockBytes() + 4, 12).Fill(1);
+            var weight = TestWeight.Blocks("w", type, 2 * type.BlockColumns(), blocks);
+
+            MalformedFileException e = Assert.Throws<MalformedFileException>(() => backend.LoadWeight(weight.Request, weight));
+
+            Assert.Contains("Row 18 of the weight 'w'", e.Message);
+        }
+    }
+
+    [Fact]
+    public void LoadWeight_ColumnsThatAreNoWholeBlocks_AreRefused()
+    {
+        using CpuBackend backend = new(1);
+        foreach (TensorType type in new[] { TensorType.Q4_0, TensorType.Q8_0, TensorType.Q4_K, TensorType.Q6_K })
+        {
+            WeightRequest request = new("w", type, 4, type.BlockColumns() + 1);
+            ArgumentException e = Assert.Throws<ArgumentException>(() =>
+                backend.LoadWeight(request, new FailingSource(new IOException()))
+            );
+            Assert.Contains("'w'", e.Message);
+        }
+    }
+
     [Fact]
     public void LoadWeight_ASourceThatFailsOrIsCancelled_LeavesTheBackendUsable()
     {
@@ -61,9 +103,12 @@ public sealed class CpuBackendTests
         foreach (Exception failure in new Exception[] { new IOException("gone"), new OperationCanceledException() })
             Assert.Same(failure, Assert.ThrowsAny<Exception>(() => model.Backend.LoadWeight(large, new FailingSource(failure))));
         foreach (TensorType type in new[] { TensorType.Q4_K, TensorType.Q8_0 })
-            Assert.Throws<NotSupportedException>(() =>
-                model.Backend.LoadWeight(new("k", type, 4, 256), new FailingSource(new IOException()))
+            Assert.Throws<IOException>(() =>
+                model.Backend.LoadWeight(new("k", type, 5000, 256), new FailingSource(new IOException()))
             );
+        Assert.Throws<NotSupportedException>(() =>
+            model.Backend.LoadWeight(new("i", TensorType.I32, 4, 256), new FailingSource(new IOException()))
+        );
 
         AddProduct(model, out GraphAxis axis, out GraphValue x);
         model.Compile();

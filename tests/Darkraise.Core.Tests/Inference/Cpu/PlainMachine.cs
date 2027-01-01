@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using Darkraise.Inference.Compute;
+using Darkraise.Inference.Quantization;
 
 namespace Darkraise.Tests.Inference.Cpu;
 
@@ -26,6 +28,13 @@ internal sealed class TestWeight : IWeightSource
     {
         int count = rows * columns;
         float[] numbers = new float[count];
+        if (type.BlockColumns() > 1)
+        {
+            byte[] blocks = RandomBlocks(type, count / type.BlockColumns(), random);
+            BlockCodec.Read(type, blocks, numbers);
+            return new TestWeight(new(name, type, rows, columns), blocks, [], numbers);
+        }
+
         float[] scales = [];
         using MemoryStream bytes = new();
         using BinaryWriter writer = new(bytes);
@@ -63,6 +72,42 @@ internal sealed class TestWeight : IWeightSource
         writer.Flush();
         return new TestWeight(new(name, type, rows, columns), bytes.ToArray(), scales, numbers);
     }
+
+    /// <summary>Blocks of any bytes, but with scales that give numbers of about -1 to 1.</summary>
+    internal static byte[] RandomBlocks(TensorType type, int count, Random random)
+    {
+        int blockBytes = type.BlockBytes();
+        byte[] blocks = new byte[count * blockBytes];
+        random.NextBytes(blocks);
+        for (int i = 0; i < blocks.Length; i += blockBytes)
+        {
+            Span<byte> block = blocks.AsSpan(i, blockBytes);
+            switch (type)
+            {
+                case TensorType.Q4_0:
+                    Write(block, 1f / 8);
+                    break;
+                case TensorType.Q8_0:
+                    Write(block, 1f / 128);
+                    break;
+                case TensorType.Q4_K or TensorType.Q5_K:
+                    Write(block, type == TensorType.Q4_K ? 2f / 63 / 15 : 2f / 63 / 31);
+                    Write(block[2..], 1f / 63);
+                    break;
+                default:
+                    Write(block[^2..], 1f / 128 / 32);
+                    break;
+            }
+        }
+
+        return blocks;
+
+        void Write(Span<byte> place, float most) =>
+            BinaryPrimitives.WriteHalfLittleEndian(place, (Half)(most * (random.NextSingle() * 2 - 1)));
+    }
+
+    internal static TestWeight Blocks(string name, TensorType type, int columns, byte[] blocks) =>
+        new(new(name, type, blocks.Length / (int)type.RowBytes(columns), columns), blocks, [], []);
 
     internal static TestWeight Bytes(string name, int columns, sbyte[] rows, float[] scales) =>
         new(new(name, TensorType.I8Row, scales.Length, columns), [.. rows.Select(b => (byte)b)], scales, []);
@@ -123,6 +168,10 @@ internal sealed class PlainMachine
             GetRows get => Make(get),
             Product product => Make(product),
             AddNormalize normalize => Make(normalize),
+            Normalize normalize => Make(normalize),
+            Multiply multiply => [.. Read(multiply.A).Zip(Read(multiply.B), (a, b) => a * b)],
+            Unary unary => [.. Read(unary.X).Select(x => (float)Apply(unary.Kind, x))],
+            Rotate rotate => Make(rotate),
             Add add => [.. Read(add.A).Zip(Read(add.B), (a, b) => a + b)],
             Slice slice =>
             [
@@ -177,13 +226,12 @@ internal sealed class PlainMachine
         int inputs = node.Weight.Columns,
             outputs = node.Weight.Rows,
             rows = x.Length / inputs;
+        if (node.Weight.Type.BlockColumns() > 1)
+            x = [.. x.Chunk(inputs).SelectMany(row => row.Chunk(256)).SelectMany(Quantized)];
         float[] result = new float[rows * outputs];
         for (int r = 0; r < rows; r++)
         {
-            float largest = 0;
-            for (int i = 0; i < inputs; i++)
-                largest = Math.Max(largest, Math.Abs(x[r * inputs + i]));
-            float scale = largest == 0 ? 1 : 127 / largest;
+            float scale = ScaleOf(x.AsSpan(r * inputs, inputs));
             for (int o = 0; o < outputs; o++)
             {
                 double y;
@@ -191,10 +239,7 @@ internal sealed class PlainMachine
                 {
                     int sum = 0;
                     for (int i = 0; i < inputs; i++)
-                    {
-                        float shifted = x[r * inputs + i] * scale + 128;
-                        sum += ((int)Math.Round(shifted, MidpointRounding.ToEven) - 128) * (int)w[o * inputs + i];
-                    }
+                        sum += Quantize(x[r * inputs + i], scale) * (int)w[o * inputs + i];
 
                     y = (double)sum / scale / scales[o];
                 }
@@ -210,12 +255,72 @@ internal sealed class PlainMachine
                     node.Activation switch
                     {
                         Activation.Relu => Math.Max(y, 0),
-                        Activation.Swish => y / (1 + Math.Exp(-y)),
-                        Activation.Gelu => y * (1 + Erf(y / Math.Sqrt(2))) / 2,
+                        Activation.Swish => Apply(UnaryKind.Swish, y),
+                        Activation.Gelu => Apply(UnaryKind.Gelu, y),
                         _ => y,
                     }
                 );
             }
+        }
+
+        return result;
+    }
+
+    private static float ScaleOf(ReadOnlySpan<float> numbers)
+    {
+        float largest = 0;
+        foreach (float number in numbers)
+            largest = Math.Max(largest, Math.Abs(number));
+        return largest == 0 ? 1 : 127 / largest;
+    }
+
+    private static int Quantize(float number, float scale) =>
+        (int)Math.Round(number * scale + 128, MidpointRounding.ToEven) - 128;
+
+    // What is left of the numbers of a block that has gone through 8 bits.
+    private static float[] Quantized(float[] block)
+    {
+        float scale = ScaleOf(block);
+        return [.. block.Select(number => (float)(Quantize(number, scale) / (double)scale))];
+    }
+
+    private static double Apply(UnaryKind kind, double x) =>
+        kind switch
+        {
+            UnaryKind.Swish => x / (1 + Math.Exp(-x)),
+            UnaryKind.Gelu => x * (1 + Erf(x / Math.Sqrt(2))) / 2,
+            _ => Math.Tanh(x),
+        };
+
+    private float[] Make(Normalize node)
+    {
+        float[] weight = Read(node.Weight);
+        return
+        [
+            .. Read(node.X)
+                .Chunk(node.Width)
+                .SelectMany(part =>
+                {
+                    double root = Math.Sqrt(part.Average(v => (double)v * v) + node.Epsilon);
+                    return part.Select((v, i) => (float)(v / root * weight[i]));
+                }),
+        ];
+    }
+
+    private float[] Make(Rotate node)
+    {
+        float[] x = Read(node.X),
+            frequencies = Read(node.Frequencies);
+        int[] positions = _numbers[node.Positions];
+        int half = node.HeadWidth / 2;
+        float[] result = new float[x.Length];
+        for (int i = 0; i < x.Length; i++)
+        {
+            int pair = i % half,
+                other = i % node.HeadWidth < half ? i + half : i - half;
+            double angle = positions[i / node.X.Columns] * frequencies[pair];
+            double turned = x[i] * Math.Cos(angle) + (other > i ? -1 : 1) * x[other] * Math.Sin(angle);
+            result[i] = (float)(turned * node.Magnitude);
         }
 
         return result;

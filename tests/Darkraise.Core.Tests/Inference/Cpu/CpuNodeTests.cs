@@ -7,6 +7,14 @@ namespace Darkraise.Tests.Inference.Cpu;
 public sealed class CpuNodeTests
 {
     private static readonly TensorType[] WeightTypes = [TensorType.I8Row, TensorType.F32, TensorType.F16, TensorType.BF16];
+    private static readonly TensorType[] BlockTypes =
+    [
+        TensorType.Q4_0,
+        TensorType.Q8_0,
+        TensorType.Q4_K,
+        TensorType.Q5_K,
+        TensorType.Q6_K,
+    ];
 
     [Theory]
     [InlineData(1, 1, 1)]
@@ -39,6 +47,151 @@ public sealed class CpuNodeTests
         model.RunBoth(new AxisCount(axis, rows));
         model.Set(x, model.Numbers(inputs, 40));
         model.RunBoth(new AxisCount(axis, 1));
+    }
+
+    [Theory]
+    [InlineData(1, 256, 1)]
+    [InlineData(4, 512, 48)]
+    [InlineData(7, 768, 33)]
+    [InlineData(35, 256, 1100)]
+    public void Product_EveryBlockTypeBiasAndActivation_EqualsPlainLoops(int rows, int inputs, int outputs)
+    {
+        using CpuModel model = new();
+        GraphAxis axis = model.Builder.Axis("rows", rows);
+        GraphValue x = model.Builder.Input("x", TensorType.F32, axis, inputs);
+        // The short blocks also come in widths that are no whole number of 256 columns.
+        GraphValue part = model.Builder.Slice("part", x, 0, inputs - 224);
+        GraphValue bias = model.Weight("bias", TensorType.F32, 1, outputs);
+        foreach (TensorType type in BlockTypes)
+        {
+            GraphValue weight = model.Weight($"{type}", type, outputs, inputs);
+            model.Builder.Output(model.Builder.Product($"{type}", x, weight));
+            model.Builder.Output(model.Builder.Product($"{type} and a bias", x, weight, bias, Activation.Swish));
+            if (type.BlockColumns() == 32)
+            {
+                GraphValue narrow = model.Weight($"{type} narrow", type, outputs, inputs - 224);
+                model.Builder.Output(model.Builder.Product($"{type} narrow", part, narrow, bias));
+            }
+        }
+
+        model.Compile();
+        float[] numbers = model.Numbers(rows * inputs);
+        // A block of zeros, one so small that no scale fits, and one that is far larger than those beside it.
+        if (rows > 1)
+        {
+            Array.Clear(numbers, 0, 256);
+            Array.Fill(numbers, 1e-42f, inputs, 256);
+            foreach (ref float number in numbers.AsSpan(2 * inputs, 256))
+                number *= 20;
+        }
+
+        model.Set(x, numbers);
+
+        model.RunBoth(new AxisCount(axis, rows));
+    }
+
+    [Fact]
+    public void GetRows_ATableOfBlocks_GivesExactlyItsNumbers()
+    {
+        using CpuModel model = new();
+        GraphAxis axis = model.Builder.Axis("rows", 60);
+        GraphValue ids = model.Builder.Input("ids", TensorType.I32, axis, 1);
+        List<(GraphValue Rows, TestWeight Table)> tables = [];
+        foreach (TensorType type in BlockTypes)
+        {
+            GraphValue table = model.Weight($"{type}", type, 53, type.BlockColumns() == 32 ? 288 : 512);
+            tables.Add((model.Builder.GetRows($"{type}", table, ids, 1), model.Plain.Weights[$"{type}"]));
+            model.Builder.Output(tables[^1].Rows);
+            model.Builder.Output(model.Builder.GetRows($"{type} scaled", table, ids, 6.5f));
+        }
+
+        IComputePlan plan = model.Compile();
+        int[] wanted = [52, 0, -1, 16, 15, 47, 48, 52];
+        model.Set(ids, wanted);
+
+        model.RunBoth(new AxisCount(axis, wanted.Length));
+
+        foreach ((GraphValue rows, TestWeight table) in tables)
+        {
+            float[] expected =
+            [
+                .. wanted.SelectMany(id => id < 0 ? new float[rows.Columns] : table.Numbers.Chunk(rows.Columns).ElementAt(id)),
+            ];
+            Assert.True(plan.Read(rows).SequenceEqual(expected), rows.Name);
+        }
+    }
+
+    [Theory]
+    [InlineData(2, 1)]
+    [InlineData(6, 3)]
+    [InlineData(34, 2)]
+    [InlineData(64, 2)]
+    public void NormalizeMultiplyUnaryAndRotate_OverViews_EqualPlainLoops(int headWidth, int heads)
+    {
+        using CpuModel model = new();
+        GraphBuilder builder = model.Builder;
+        int columns = headWidth * heads;
+        GraphAxis rows = builder.Axis("rows", 9);
+        GraphValue x = builder.Input("x", TensorType.F32, rows, 2 * columns + 1);
+        GraphValue positions = builder.Input("positions", TensorType.I32, rows, 1);
+        GraphValue a = builder.Slice("a", x, 0, columns),
+            b = builder.Slice("b", x, columns + 1, columns);
+        GraphValue frequencies = builder.Constant(
+            "frequencies",
+            headWidth / 2,
+            Enumerable.Range(0, headWidth / 2).Select(i => i == 3 ? 0 : MathF.Pow(1e6f, -2f * i / headWidth)).ToArray()
+        );
+        GraphValue row = model.Weight("row", TensorType.F32, 1, columns),
+            head = model.Weight("head", TensorType.F32, 1, headWidth);
+        builder.Output(builder.Normalize("the norm of rows", a, row, 1e-6f, columns));
+        builder.Output(builder.Normalize("the norm of heads", b, head, 1e-5f, headWidth));
+        builder.Output(builder.Multiply("gated", a, b));
+        foreach (UnaryKind kind in Enum.GetValues<UnaryKind>())
+            builder.Output(builder.Unary($"{kind}", b, kind));
+        builder.Output(builder.Rotate("turned", b, positions, frequencies, headWidth));
+        builder.Output(builder.Rotate("turned and longer", a, positions, frequencies, headWidth, 1.19f));
+        model.Compile();
+        model.Set(x, model.Numbers(8 * (2 * columns + 1)));
+        model.Set(positions, 0, 1, 2, 77, 4095, 3, 3, 40_000);
+
+        model.RunBoth(new AxisCount(rows, 8));
+    }
+
+    [Fact]
+    public void Run_ARowOfBlocksAloneAndAmongAHundred_HasTheSameBits()
+    {
+        using CpuModel model = new(threads: 4);
+        GraphBuilder builder = model.Builder;
+        const int width = 256;
+        GraphAxis rows = builder.Axis("rows", 100);
+        GraphValue x = builder.Input("x", TensorType.F32, rows, width),
+            positions = builder.Input("positions", TensorType.I32, rows, 1);
+        GraphValue weight = model.Weight("norm", TensorType.F32, 1, width);
+        GraphValue frequencies = builder.Constant("frequencies", 16, Enumerable.Range(1, 16).Select(i => 1f / i).ToArray());
+        GraphValue y = builder.Rotate("turned", x, positions, frequencies, 32);
+        foreach (TensorType type in BlockTypes)
+        {
+            GraphValue product = builder.Product($"{type}", y, model.Weight($"{type}", type, width, width));
+            GraphValue gate = builder.Unary($"{type} gate", product, UnaryKind.Swish);
+            y = builder.Normalize($"{type} norm", builder.Multiply($"{type} gated", gate, y), weight, 1e-6f, width);
+        }
+
+        builder.Output(y);
+        IComputePlan plan = model.Compile();
+        float[] numbers = model.Numbers(100 * width);
+        numbers.CopyTo(plan.Floats(x));
+        Enumerable.Range(0, 100).ToArray().CopyTo(plan.Integers(positions));
+
+        plan.Run([new AxisCount(rows, 100)], CancellationToken.None);
+        float[] together = plan.Read(y).ToArray();
+        Assert.True(together.Distinct().Count() > 20_000);
+        for (int i = 0; i < 100; i++)
+        {
+            numbers.AsSpan(i * width, width).CopyTo(plan.Floats(x));
+            plan.Integers(positions)[0] = i;
+            plan.Run([new AxisCount(rows, 1)], CancellationToken.None);
+            Assert.True(together.AsSpan(i * width, width).SequenceEqual(plan.Read(y)), $"row {i} differs");
+        }
     }
 
     [Fact]

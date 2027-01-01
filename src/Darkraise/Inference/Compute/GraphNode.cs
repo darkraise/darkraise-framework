@@ -48,9 +48,57 @@ internal sealed record AddNormalize(GraphValue X, GraphValue Y, GraphValue Gamma
     internal override IReadOnlyList<GraphValue> Operands => [X, Y, Gamma, Beta];
 }
 
+/// <summary>
+/// The root mean square norm: each <paramref name="Width"/> neighbouring columns are divided by the root of the mean of their
+/// squares plus epsilon and multiplied with the weight. A width below that of the row is the norm of each head.
+/// </summary>
+internal sealed record Normalize(GraphValue X, GraphValue Weight, float Epsilon, int Width) : GraphNode
+{
+    internal override IReadOnlyList<GraphValue> Operands => [X, Weight];
+}
+
 internal sealed record Add(GraphValue A, GraphValue B) : GraphNode
 {
     internal override IReadOnlyList<GraphValue> Operands => [A, B];
+}
+
+/// <summary>The products of the numbers of two values, such as those of a gate and what it lets through.</summary>
+internal sealed record Multiply(GraphValue A, GraphValue B) : GraphNode
+{
+    internal override IReadOnlyList<GraphValue> Operands => [A, B];
+}
+
+internal enum UnaryKind
+{
+    /// <inheritdoc cref="Activation.Swish"/>
+    Swish,
+
+    /// <inheritdoc cref="Activation.Gelu"/>
+    Gelu,
+
+    /// <summary>The hyperbolic tangent.</summary>
+    Tanh,
+}
+
+/// <summary>A function of each number.</summary>
+internal sealed record Unary(GraphValue X, UnaryKind Kind) : GraphNode
+{
+    internal override IReadOnlyList<GraphValue> Operands => [X];
+}
+
+/// <summary>
+/// Rotary positions: in each head the columns <c>i</c> and <c>i + headWidth / 2</c> are a point that is turned by the position of
+/// the row times <c>frequencies[i]</c>.
+/// </summary>
+/// <param name="X">The rows of queries or keys.</param>
+/// <param name="Positions">The position of each row.</param>
+/// <param name="Frequencies">One number for each pair of columns; 0 leaves a pair as it is.</param>
+/// <param name="HeadWidth">The columns of one head.</param>
+/// <param name="Magnitude">What the turned points are multiplied with; 1 for most models.</param>
+internal sealed record Rotate(GraphValue X, GraphValue Positions, GraphValue Frequencies, int HeadWidth, float Magnitude)
+    : GraphNode
+{
+    internal override IReadOnlyList<GraphValue> Operands => [X, Positions, Frequencies];
 }
 
 /// <summary>Some neighbouring columns, such as the queries of a product that also made keys and values.</summary>

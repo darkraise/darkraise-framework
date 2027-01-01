@@ -27,9 +27,22 @@ internal static unsafe partial class SimdChecks
         checks.Add(new(InferenceModule, "simd FloatKernels.MultiplyRow", c => InferenceFloatProduct(c, fourRows: false)));
         checks.Add(new(InferenceModule, "simd FloatKernels.MultiplyFourRows", c => InferenceFloatProduct(c, fourRows: true)));
         checks.Add(new(InferenceModule, "simd FloatKernels.FinishSums", InferenceFinishFloatSums));
+        checks.Add(new(InferenceModule, "simd BlockMath.Quantize", InferenceQuantizeBlock));
+        foreach (BlockLayout layout in Enum.GetValues<BlockLayout>())
+        {
+            checks.Add(new(InferenceModule, $"simd {layout}Kernels.MultiplyRow", c => InferenceBlockProduct(c, layout, false)));
+            checks.Add(
+                new(InferenceModule, $"simd {layout}Kernels.MultiplyFourRows", c => InferenceBlockProduct(c, layout, true))
+            );
+        }
+
         checks.Add(new(InferenceModule, "simd RowKernels.AreFinite", InferenceAreFinite));
+        checks.Add(new(InferenceModule, "simd RowKernels.Normalize", InferenceNormalize));
         checks.Add(new(InferenceModule, "simd RowKernels.AddNormalize", InferenceAddNormalize));
         checks.Add(new(InferenceModule, "simd RowKernels.Add", InferenceAdd));
+        checks.Add(new(InferenceModule, "simd RowKernels.Multiply", InferenceMultiply));
+        checks.Add(new(InferenceModule, "simd RowKernels.Apply", InferenceApply));
+        checks.Add(new(InferenceModule, "simd RowKernels.Rotate", InferenceRotate));
         checks.Add(new(InferenceModule, "simd RowKernels.ReadByteRow", InferenceReadByteRow));
         checks.Add(new(InferenceModule, "simd RowKernels.ToHalves", InferenceToHalves));
         checks.Add(new(InferenceModule, "simd AttentionKernels.Attend", c => InferenceAttend(c, halves: false)));
@@ -270,6 +283,180 @@ internal static unsafe partial class SimdChecks
         }
     }
 
+    private static void InferenceQuantizeBlock(CheckContext context)
+    {
+        Random random = context.Random(813);
+        float[][] rows =
+        [
+            InferenceFloats(random, QuantizedBlock.Columns, 3),
+            InferenceFloats(random, QuantizedBlock.Columns, 1e30f),
+            InferenceFloats(random, QuantizedBlock.Columns, 1e-42f),
+            new float[QuantizedBlock.Columns],
+            [.. Enumerable.Repeat(-1f, QuantizedBlock.Columns)],
+            [.. Enumerable.Range(0, QuantizedBlock.Columns).Select(i => i == 9 ? -127f : i % 254 - 126.5f)],
+        ];
+        foreach (float[] row in rows)
+        {
+            string label = $"BlockMath.Quantize, starting with {row[0]}";
+            byte[] expected = InferenceQuantizedBlock(context, label, CpuTier.Scalar, row, out _);
+            foreach (CpuTier tier in InferenceTiers)
+            {
+                byte[] block = InferenceQuantizedBlock(context, label, tier, row, out bool isFinite);
+                context.Require(isFinite, $"{label}: {tier} refused it");
+                SimdHarness.Agree<byte>(context, label, tier, expected, block, NaNRule.BitExact);
+            }
+        }
+
+        foreach (float wrong in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity })
+        {
+            int place = random.Next(QuantizedBlock.Columns);
+            rows[0][place] = wrong;
+            foreach (CpuTier tier in InferenceTiers.Prepend(CpuTier.Scalar))
+            {
+                InferenceQuantizedBlock(context, "BlockMath.Quantize", tier, rows[0], out bool isFinite);
+                context.Require(!isFinite, $"BlockMath.Quantize: {tier} took {wrong} at {place}");
+            }
+        }
+    }
+
+    private static byte[] InferenceQuantizedBlock(
+        CheckContext context,
+        string label,
+        CpuTier tier,
+        float[] row,
+        out bool isFinite
+    )
+    {
+        Guarded<float> source = Guarded<float>.Trailing(row);
+        Guarded<byte> block = Guarded<byte>.Zeroed(sizeof(QuantizedBlock));
+        fixed (float* x = source.Body)
+        fixed (byte* target = block.Body)
+            isFinite = CpuKernels.For(tier).QuantizeBlock(x, (QuantizedBlock*)target);
+        SimdHarness.Unchanged(context, label, tier, source, row);
+        SimdHarness.Intact(context, label, tier, block);
+        return block.Body.ToArray();
+    }
+
+    private static void InferenceBlockProduct(CheckContext context, BlockLayout layout, bool fourRows)
+    {
+        Random random = context.Random(814);
+        foreach (int blocks in new[] { 1, 2, 3 })
+        {
+            foreach (int count in InferencePanels)
+            {
+                // The largest sums of all, then any.
+                bool areLargest = count == 1;
+                Guarded<byte> panels = Guarded<byte>.Trailing(InferenceBlockPanels(random, layout, blocks * count, areLargest));
+                int columns = blocks * QuantizedBlock.Columns,
+                    sumStride = count * 16 + 16;
+                float[] rows = areLargest
+                    ?
+                    [
+                        .. Enumerable
+                            .Range(0, 4 * columns)
+                            .Select(i => i < 2 * columns ? 1 - 2 * (i / columns) : 1 - 2f * random.Next(2)),
+                    ]
+                    : InferenceFloats(random, 4 * columns, 2);
+                QuantizedBlock[] quantized = new QuantizedBlock[4 * blocks];
+                fixed (float* x = rows)
+                fixed (QuantizedBlock* q = quantized)
+                {
+                    for (int i = 0; i < quantized.Length; i++)
+                        CpuKernels.Scalar.QuantizeBlock(x + i * QuantizedBlock.Columns, q + i);
+                }
+
+                InferenceCompare(
+                    context,
+                    $"a product of {layout} with {count} panels of {blocks} blocks",
+                    3 * sumStride + count * 16,
+                    0,
+                    (kernels, result) =>
+                    {
+                        BlockProduct product = layout switch
+                        {
+                            BlockLayout.K4 => kernels.MultiplyK4,
+                            BlockLayout.K6 => kernels.MultiplyK6,
+                            _ => kernels.MultiplyG8,
+                        };
+                        float* sums = (float*)result;
+                        fixed (QuantizedBlock* q = quantized)
+                        fixed (byte* w = panels.Body)
+                        {
+                            if (fourRows)
+                                product.FourRows(q, blocks, w, blocks, count, sums, sumStride);
+                            for (int row = 0; row < 4 && !fourRows; row++)
+                                product.Row(q + row * blocks, w, blocks, count, sums + row * sumStride);
+                        }
+                    }
+                );
+            }
+        }
+    }
+
+    private static byte[] InferenceBlockPanels(Random random, BlockLayout layout, int count, bool areLargest)
+    {
+        int bytes = layout switch
+        {
+            BlockLayout.K4 => sizeof(K4Block),
+            BlockLayout.K6 => sizeof(K6Block),
+            _ => G8Group.PerBlock * sizeof(G8Group),
+        };
+        byte[] panels = new byte[count * bytes];
+        random.NextBytes(panels);
+        fixed (byte* first = panels)
+        {
+            for (byte* block = first; block < first + panels.Length; block += bytes)
+            {
+                switch (layout)
+                {
+                    case BlockLayout.K4:
+                        var k4 = (K4Block*)block;
+                        for (int i = 0; i < CpuWeight.PanelRows; i++)
+                        {
+                            k4->Factors[i] = InferenceHalf(random);
+                            k4->Floors[i] = InferenceHalf(random);
+                        }
+
+                        // They have 6 bits.
+                        for (int i = 0; i < K4Block.Groups * CpuWeight.PanelRows; i++)
+                        {
+                            k4->Scales[i] = (byte)(areLargest ? 63 : k4->Scales[i] & 63);
+                            k4->Mins[i] = (byte)(areLargest ? 63 : k4->Mins[i] & 63);
+                        }
+
+                        if (areLargest)
+                            new Span<byte>(k4->Lines, K4Block.Groups * K4Block.LinesPerGroup * 64).Fill(0xFF);
+                        break;
+                    case BlockLayout.K6:
+                        var k6 = (K6Block*)block;
+                        for (int i = 0; i < CpuWeight.PanelRows; i++)
+                            k6->Factors[i] = InferenceHalf(random);
+                        if (areLargest)
+                        {
+                            new Span<sbyte>(k6->Scales, K6Block.Groups * CpuWeight.PanelRows).Fill(-128);
+                            new Span<byte>(k6->Lines, K6Block.Groups * K6Block.LinesPerGroup * 64).Fill(0xFF);
+                        }
+
+                        break;
+                    default:
+                        for (int g = 0; g < G8Group.PerBlock; g++)
+                        {
+                            G8Group* group = (G8Group*)block + g;
+                            InferenceFloats(random, 2 * CpuWeight.PanelRows, 0.1f).CopyTo(new Span<float>(group, 32));
+                            if (areLargest)
+                                new Span<sbyte>(group->Numbers, G8Group.Lines * 64).Fill(-128);
+                        }
+
+                        break;
+                }
+            }
+        }
+
+        return panels;
+    }
+
+    private static ushort InferenceHalf(Random random) => BitConverter.HalfToUInt16Bits((Half)(random.NextSingle() - 0.5f));
+
     private static void InferenceAreFinite(CheckContext context)
     {
         Random random = context.Random(806);
@@ -350,6 +537,100 @@ internal static unsafe partial class SimdChecks
                 )
                     kernels.Add(x, y, (float*)result, columns);
             });
+        }
+    }
+
+    private static void InferenceMultiply(CheckContext context)
+    {
+        Random random = context.Random(815);
+        foreach (int columns in Enumerable.Range(0, 70))
+        {
+            float[] a = InferenceFloats(random, columns, 3),
+                b = InferenceFloats(random, columns, 3);
+            InferenceCompare(context, $"RowKernels.Multiply of {columns}", columns, 0, (kernels, result) =>
+            {
+                fixed (
+                    float* x = a,
+                        y = b
+                )
+                    kernels.Multiply(x, y, (float*)result, columns);
+            });
+        }
+    }
+
+    private static void InferenceNormalize(CheckContext context)
+    {
+        Random random = context.Random(816);
+        foreach (int columns in InferenceColumns)
+        {
+            float[] weight = InferenceFloats(random, columns, 2);
+            foreach (float range in new[] { 0f, 1e-3f, 1, 1000 })
+            {
+                float[] x = InferenceFloats(random, columns, range);
+                InferenceCompare(
+                    context,
+                    $"RowKernels.Normalize of {columns} up to {range}",
+                    columns,
+                    InferenceTolerance,
+                    (kernels, result) =>
+                    {
+                        fixed (
+                            float* a = x,
+                                w = weight
+                        )
+                            kernels.Normalize(a, w, 1e-6f, (float*)result, columns);
+                    }
+                );
+            }
+        }
+    }
+
+    private static void InferenceApply(CheckContext context)
+    {
+        Random random = context.Random(817);
+        foreach (int columns in Enumerable.Range(0, 50))
+        {
+            float[] x = InferenceFloats(random, columns, 12);
+            foreach (UnaryKind kind in Enum.GetValues<UnaryKind>())
+                InferenceCompare(
+                    context,
+                    $"RowKernels.Apply of {columns}, {kind}",
+                    columns,
+                    InferenceTolerance,
+                    (kernels, result) =>
+                    {
+                        fixed (float* a = x)
+                            kernels.Apply(a, kind, (float*)result, columns);
+                    }
+                );
+        }
+    }
+
+    private static void InferenceRotate(CheckContext context)
+    {
+        Random random = context.Random(818);
+        foreach (int pairs in Enumerable.Range(1, 50))
+        {
+            float[] x = InferenceFloats(random, 2 * pairs, 3);
+            (float Sin, float Cos)[] turns = [.. InferenceFloats(random, pairs, 400).Select(MathF.SinCos)];
+            float[] cosines = [.. turns.Select(turn => turn.Cos)],
+                sines = [.. turns.Select(turn => turn.Sin)];
+            InferenceCompare(
+                context,
+                $"RowKernels.Rotate of {pairs} pairs",
+                2 * pairs,
+                InferenceTolerance,
+                (kernels, result) =>
+                {
+                    fixed (
+                        float* a = x,
+                            c = cosines,
+                            s = sines
+                    )
+                        kernels.Rotate(a, c, s, (float*)result, pairs);
+                },
+                floor: 1
+            );
         }
     }
 

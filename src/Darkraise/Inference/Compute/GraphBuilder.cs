@@ -110,11 +110,63 @@ internal sealed class GraphBuilder
         return Append(new AddNormalize(x, y, gamma, beta, epsilon) { Name = name, Result = MakeResult(name, x, x.Columns) });
     }
 
+    /// <inheritdoc cref="Compute.Normalize"/>
+    internal GraphValue Normalize(string name, GraphValue x, GraphValue weight, float epsilon, int width)
+    {
+        var node = new Building(this, "Normalize", name);
+        node.RequireRows("x", x);
+        if (width <= 0 || x.Columns % width != 0)
+            throw node.Refuse($"x has {x.Columns} columns, which are no multiple of {width}");
+        node.RequireVector("weight", weight, width);
+        node.RequirePositive("epsilon", epsilon);
+        return Append(new Normalize(x, weight, epsilon, width) { Name = name, Result = MakeResult(name, x, x.Columns) });
+    }
+
     /// <inheritdoc cref="Compute.Add"/>
     internal GraphValue Add(string name, GraphValue a, GraphValue b)
     {
         new Building(this, "Add", name).RequireSame(a, b);
         return Append(new Add(a, b) { Name = name, Result = MakeResult(name, a, a.Columns) });
+    }
+
+    /// <inheritdoc cref="Compute.Multiply"/>
+    internal GraphValue Multiply(string name, GraphValue a, GraphValue b)
+    {
+        new Building(this, "Multiply", name).RequireSame(a, b);
+        return Append(new Multiply(a, b) { Name = name, Result = MakeResult(name, a, a.Columns) });
+    }
+
+    /// <inheritdoc cref="Compute.Unary"/>
+    internal GraphValue Unary(string name, GraphValue x, UnaryKind kind)
+    {
+        var node = new Building(this, "Unary", name);
+        node.RequireRows("x", x);
+        if (!Enum.IsDefined(kind))
+            throw node.Refuse($"the function {kind} is unknown");
+        return Append(new Unary(x, kind) { Name = name, Result = MakeResult(name, x, x.Columns) });
+    }
+
+    /// <inheritdoc cref="Compute.Rotate"/>
+    internal GraphValue Rotate(
+        string name,
+        GraphValue x,
+        GraphValue positions,
+        GraphValue frequencies,
+        int headWidth,
+        float magnitude = 1
+    )
+    {
+        var node = new Building(this, "Rotate", name);
+        node.RequireRows("x", x);
+        node.RequireNumbers("positions", positions, 1);
+        node.RequireSameAxis("positions", positions, "x", x);
+        if (headWidth <= 0 || headWidth % 2 != 0 || x.Columns % headWidth != 0)
+            throw node.Refuse($"x has {x.Columns} columns, which are no heads of {headWidth} with pairs of columns");
+        node.RequireVector("frequencies", frequencies, headWidth / 2);
+        node.RequirePositive("magnitude", magnitude);
+        return Append(
+            new Rotate(x, positions, frequencies, headWidth, magnitude) { Name = name, Result = MakeResult(name, x, x.Columns) }
+        );
     }
 
     /// <inheritdoc cref="Compute.Slice"/>

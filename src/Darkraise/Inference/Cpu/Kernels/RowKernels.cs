@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.X86;
+using Darkraise.Inference.Compute;
 
 namespace Darkraise.Inference.Cpu.Kernels;
 
@@ -243,6 +244,210 @@ internal static unsafe class RowKernels
         ScalarKernels.Add(a + i, b + i, result + i, columns - i);
     }
 
+    [MethodImpl(Hot)]
+    internal static void NormalizeV128(float* x, float* weight, float epsilon, float* result, int columns)
+    {
+        Vector128<float> squares = Vector128<float>.Zero;
+        int i = 0;
+        for (; i <= columns - 4; i += 4)
+        {
+            Vector128<float> v = Vector128.Load(x + i);
+            squares = Vector128.MultiplyAddEstimate(v, v, squares);
+        }
+
+        float factor = RootFactor(KernelMath.SumV128(squares), x, i, columns, epsilon);
+        Vector128<float> factors = Vector128.Create(factor);
+        for (i = 0; i <= columns - 4; i += 4)
+            (Vector128.Load(x + i) * factors * Vector128.Load(weight + i)).Store(result + i);
+        for (; i < columns; i++)
+            result[i] = x[i] * factor * weight[i];
+    }
+
+    [MethodImpl(Hot)]
+    internal static void NormalizeV256(float* x, float* weight, float epsilon, float* result, int columns)
+    {
+        Vector256<float> squares = Vector256<float>.Zero;
+        int i = 0;
+        for (; i <= columns - 8; i += 8)
+        {
+            Vector256<float> v = Avx.LoadVector256(x + i);
+            squares = Fma.MultiplyAdd(v, v, squares);
+        }
+
+        float factor = RootFactor(KernelMath.SumV256(squares), x, i, columns, epsilon);
+        Vector256<float> factors = Vector256.Create(factor);
+        for (i = 0; i <= columns - 8; i += 8)
+            Avx.Store(result + i, Avx.Multiply(Avx.Multiply(Avx.LoadVector256(x + i), factors), Avx.LoadVector256(weight + i)));
+        for (; i < columns; i++)
+            result[i] = x[i] * factor * weight[i];
+    }
+
+    [MethodImpl(Hot)]
+    internal static void NormalizeV512(float* x, float* weight, float epsilon, float* result, int columns)
+    {
+        Vector512<float> squares = Vector512<float>.Zero;
+        int i = 0;
+        for (; i <= columns - 16; i += 16)
+        {
+            Vector512<float> v = Avx512F.LoadVector512(x + i);
+            squares = Avx512F.FusedMultiplyAdd(v, v, squares);
+        }
+
+        float factor = RootFactor(KernelMath.SumV512(squares), x, i, columns, epsilon);
+        Vector512<float> factors = Vector512.Create(factor);
+        for (i = 0; i <= columns - 16; i += 16)
+            Avx512F.Store(
+                result + i,
+                Avx512F.Multiply(Avx512F.Multiply(Avx512F.LoadVector512(x + i), factors), Avx512F.LoadVector512(weight + i))
+            );
+        for (; i < columns; i++)
+            result[i] = x[i] * factor * weight[i];
+    }
+
+    [MethodImpl(Hot)]
+    internal static void MultiplyV128(float* a, float* b, float* result, int columns)
+    {
+        int i = 0;
+        for (; i <= columns - 4; i += 4)
+            (Vector128.Load(a + i) * Vector128.Load(b + i)).Store(result + i);
+        ScalarKernels.Multiply(a + i, b + i, result + i, columns - i);
+    }
+
+    [MethodImpl(Hot)]
+    internal static void MultiplyV256(float* a, float* b, float* result, int columns)
+    {
+        int i = 0;
+        for (; i <= columns - 8; i += 8)
+            Avx.Store(result + i, Avx.Multiply(Avx.LoadVector256(a + i), Avx.LoadVector256(b + i)));
+        ScalarKernels.Multiply(a + i, b + i, result + i, columns - i);
+    }
+
+    [MethodImpl(Hot)]
+    internal static void MultiplyV512(float* a, float* b, float* result, int columns)
+    {
+        int i = 0;
+        for (; i <= columns - 16; i += 16)
+            Avx512F.Store(result + i, Avx512F.Multiply(Avx512F.LoadVector512(a + i), Avx512F.LoadVector512(b + i)));
+        ScalarKernels.Multiply(a + i, b + i, result + i, columns - i);
+    }
+
+    [MethodImpl(Hot)]
+    internal static void ApplyV128(float* x, UnaryKind kind, float* result, int columns)
+    {
+        int i = 0;
+        for (; i <= columns - 4; i += 4)
+            (ApplyV128(Vector128.Load(x + i), kind)).Store(result + i);
+        if (i == columns)
+            return;
+
+        float* last = stackalloc float[4];
+        new Span<float>(last, 4).Clear();
+        new ReadOnlySpan<float>(x + i, columns - i).CopyTo(new Span<float>(last, 4));
+        (ApplyV128(Vector128.Load(last), kind)).Store(last);
+        new ReadOnlySpan<float>(last, columns - i).CopyTo(new Span<float>(result + i, columns - i));
+    }
+
+    [MethodImpl(Hot)]
+    internal static void ApplyV256(float* x, UnaryKind kind, float* result, int columns)
+    {
+        int i = 0;
+        for (; i <= columns - 8; i += 8)
+            Avx.Store(result + i, ApplyV256(Avx.LoadVector256(x + i), kind));
+        if (i == columns)
+            return;
+
+        float* last = stackalloc float[8];
+        new Span<float>(last, 8).Clear();
+        new ReadOnlySpan<float>(x + i, columns - i).CopyTo(new Span<float>(last, 8));
+        Avx.Store(last, ApplyV256(Avx.LoadVector256(last), kind));
+        new ReadOnlySpan<float>(last, columns - i).CopyTo(new Span<float>(result + i, columns - i));
+    }
+
+    [MethodImpl(Hot)]
+    internal static void ApplyV512(float* x, UnaryKind kind, float* result, int columns)
+    {
+        int i = 0;
+        for (; i <= columns - 16; i += 16)
+            Avx512F.Store(result + i, ApplyV512(Avx512F.LoadVector512(x + i), kind));
+        if (i == columns)
+            return;
+
+        float* last = stackalloc float[16];
+        new Span<float>(last, 16).Clear();
+        new ReadOnlySpan<float>(x + i, columns - i).CopyTo(new Span<float>(last, 16));
+        Avx512F.Store(last, ApplyV512(Avx512F.LoadVector512(last), kind));
+        new ReadOnlySpan<float>(last, columns - i).CopyTo(new Span<float>(result + i, columns - i));
+    }
+
+    [MethodImpl(Hot)]
+    internal static void RotateV128(float* x, float* cosines, float* sines, float* result, int pairs)
+    {
+        int i = 0;
+        for (; i <= pairs - 4; i += 4)
+        {
+            Vector128<float> a = Vector128.Load(x + i),
+                b = Vector128.Load(x + pairs + i),
+                cosine = Vector128.Load(cosines + i),
+                sine = Vector128.Load(sines + i);
+            (a * cosine - b * sine).Store(result + i);
+            (b * cosine + a * sine).Store(result + pairs + i);
+        }
+
+        for (; i < pairs; i++)
+        {
+            float a = x[i],
+                b = x[pairs + i];
+            result[i] = a * cosines[i] - b * sines[i];
+            result[pairs + i] = b * cosines[i] + a * sines[i];
+        }
+    }
+
+    [MethodImpl(Hot)]
+    internal static void RotateV256(float* x, float* cosines, float* sines, float* result, int pairs)
+    {
+        int i = 0;
+        for (; i <= pairs - 8; i += 8)
+        {
+            Vector256<float> a = Avx.LoadVector256(x + i),
+                b = Avx.LoadVector256(x + pairs + i),
+                cosine = Avx.LoadVector256(cosines + i),
+                sine = Avx.LoadVector256(sines + i);
+            Avx.Store(result + i, Fma.MultiplySubtract(a, cosine, Avx.Multiply(b, sine)));
+            Avx.Store(result + pairs + i, Fma.MultiplyAdd(b, cosine, Avx.Multiply(a, sine)));
+        }
+
+        for (; i < pairs; i++)
+        {
+            float a = x[i],
+                b = x[pairs + i];
+            result[i] = a * cosines[i] - b * sines[i];
+            result[pairs + i] = b * cosines[i] + a * sines[i];
+        }
+    }
+
+    [MethodImpl(Hot)]
+    internal static void RotateV512(float* x, float* cosines, float* sines, float* result, int pairs)
+    {
+        int i = 0;
+        for (; i <= pairs - 16; i += 16)
+        {
+            Vector512<float> a = Avx512F.LoadVector512(x + i),
+                b = Avx512F.LoadVector512(x + pairs + i),
+                cosine = Avx512F.LoadVector512(cosines + i),
+                sine = Avx512F.LoadVector512(sines + i);
+            Avx512F.Store(result + i, Avx512F.FusedMultiplySubtract(a, cosine, Avx512F.Multiply(b, sine)));
+            Avx512F.Store(result + pairs + i, Avx512F.FusedMultiplyAdd(b, cosine, Avx512F.Multiply(a, sine)));
+        }
+
+        for (; i < pairs; i++)
+        {
+            float a = x[i],
+                b = x[pairs + i];
+            result[i] = a * cosines[i] - b * sines[i];
+            result[pairs + i] = b * cosines[i] + a * sines[i];
+        }
+    }
+
     /// <summary>There is no wider form: four bytes of a row lie together, and the next ones a cache line further.</summary>
     [MethodImpl(Hot)]
     internal static void ReadByteRowV128(sbyte* first, int columns, float scale, float factor, float* result)
@@ -358,6 +563,41 @@ internal static unsafe class RowKernels
         Vector512<int> isTiny = Avx512F.CompareGreaterThan(Vector512.Create(LeastNormalHalfBits), size),
             isNumber = Avx512F.CompareGreaterThan(Vector512.Create(HalfLimitBits), size);
         return Avx512F.Or(Avx512F.BlendVariable(special, Avx512F.BlendVariable(normal, tiny, isTiny), isNumber), sign);
+    }
+
+    [MethodImpl(Inline)]
+    private static Vector128<float> ApplyV128(Vector128<float> x, UnaryKind kind) =>
+        kind switch
+        {
+            UnaryKind.Swish => KernelMath.ActivateV128(x, Activation.Swish),
+            UnaryKind.Gelu => KernelMath.ActivateV128(x, Activation.Gelu),
+            _ => KernelMath.TanhV128(x),
+        };
+
+    [MethodImpl(Inline)]
+    private static Vector256<float> ApplyV256(Vector256<float> x, UnaryKind kind) =>
+        kind switch
+        {
+            UnaryKind.Swish => KernelMath.ActivateV256(x, Activation.Swish),
+            UnaryKind.Gelu => KernelMath.ActivateV256(x, Activation.Gelu),
+            _ => KernelMath.TanhV256(x),
+        };
+
+    [MethodImpl(Inline)]
+    private static Vector512<float> ApplyV512(Vector512<float> x, UnaryKind kind) =>
+        kind switch
+        {
+            UnaryKind.Swish => KernelMath.ActivateV512(x, Activation.Swish),
+            UnaryKind.Gelu => KernelMath.ActivateV512(x, Activation.Gelu),
+            _ => KernelMath.TanhV512(x),
+        };
+
+    // One by the root of the mean of the squares, of which those behind the whole vectors are still to be added.
+    private static float RootFactor(float squares, float* x, int whole, int columns, float epsilon)
+    {
+        for (int i = whole; i < columns; i++)
+            squares += x[i] * x[i];
+        return 1 / MathF.Sqrt(squares / columns + epsilon);
     }
 
     // Adds what is behind the whole vectors, there and to their sum.
