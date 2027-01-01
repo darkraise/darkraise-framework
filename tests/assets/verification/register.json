@@ -2298,6 +2298,30 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.web-headers",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/web-headers/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.web-page",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/web-page/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "fuzz.js-parse",
       "kind": "corpus",
       "requirementIds": [

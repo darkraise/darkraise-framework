@@ -1,0 +1,6 @@
+@property --a{syntax:"<length>+ | auto";inherits:false;initial-value:1px 2px}
+@font-face{font-family:X;src:url(a.woff2)format("woff2")tech(color-COLRv1),local(Y);font-weight:100 900;unicode-range:U+4??,U+0-7F;size-adjust:90%}
+@supports (display:grid) and (not (color:x)){a{color:rgb(from red r g b/50%)}}
+@container b (width>calc(1rem + 2vw)) and style(--a:1px){a{width:clamp(1px,round(up,5.5px,2px),min(1em,2cqw))}}
+@media screen and (1px<width<=50em),not print{a{grid:subgrid [x] / repeat(auto-fill,minmax(1px,1fr) [y])}}
+a{border-image:linear-gradient(to right,red 0 10%,blue)30 fill/1px/2px round;background:-webkit-gradient(linear,0 0,0 100%,from(#fff),to(#000)),image-set("a.png"1x type("image/png"),url(b.png)2dppx);width:mod(sin(45deg)*10px,pow(2,3)*1px);transform:translate(1px,calc(sign(-1)*5%))rotate(.25turn);font:italic 700 1.2em/1.5 "A",serif;transition:all .3s cubic-bezier(.1,-.6,.2,2)}

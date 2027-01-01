@@ -59,6 +59,13 @@ public sealed class JsParseTargetTests
     [InlineData("\u0002", "[")]
     [InlineData("\u0002[", "1,")]
     [InlineData("\u0003", "1 ")]
+    [InlineData("\u0004", "export{a};")]
+    [InlineData("\u0004", "import'a';")]
+    [InlineData("\u0005", "a,")]
+    [InlineData("\u0006", "a;")]
+    [InlineData("\u0007", "9")]
+    [InlineData("\u00070x", "f")]
+    [InlineData("\u0001v\n", "[a--")]
     public void The_peak_inputs_pass_within_the_heap_ceiling(string prefix, string unit)
     {
         var source = new StringBuilder(prefix);

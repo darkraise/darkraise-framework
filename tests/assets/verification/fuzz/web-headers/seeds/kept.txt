@@ -1,0 +1,11 @@
+Cache-Control: public, max-age="86400", stale-while-revalidate=60
+Vary: Accept-Encoding, X-Own
+Date: Sat, 02 Jan 2027 03:00:00 GMT
+Age: 12
+ETag: W/"a"
+Last-Modified: Fri, 01 Jan 2027 00:00:00 GMT
+Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+
+Cache-Control: no-cache, max-age=5
+ETag: "b"
+Expires: Sun, 03 Jan 2027 00:00:00 GMT

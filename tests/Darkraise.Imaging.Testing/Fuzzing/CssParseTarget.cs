@@ -1,6 +1,8 @@
 using System.Text;
 using Darkraise.Css;
+using Darkraise.Css.Cascade;
 using Darkraise.Css.Selectors;
+using Darkraise.Css.Values;
 using Darkraise.Text.Html.Core;
 
 namespace Darkraise.Imaging.Testing.Fuzzing;
@@ -8,7 +10,8 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// <summary>
 /// The <c>css-parse</c> target: the input, read as UTF-8, is parsed as a style sheet under the default
 /// <see cref="CssLimits"/>, and every rule, declaration and component value of the result is visited; every style
-/// rule's selector is parsed, nested rules under their parent's, and matched against each element of a small page.
+/// rule's selector is parsed, nested rules under their parent's, and matched against each element of a small page. Each
+/// declaration is read by the grammar of its property and of its descriptor, and each at-rule's condition is asked.
 /// </summary>
 /// <remarks>
 /// The parser recovers from any malformed CSS, so any exception is a crash. The nesting cap bounds its recursion; a
@@ -47,7 +50,40 @@ public static class CssParseTarget
 
         StyleSheet sheet = StyleSheet.Parse(css, null, context.CancellationToken);
         _ = Visit(sheet.Rules);
+        ReadValues(sheet.Rules, context.CancellationToken);
         MatchSelectors(sheet.Rules, parent: null, context.CancellationToken);
+    }
+
+    private static void ReadValues(IReadOnlyList<CssRule> rules, CancellationToken cancellationToken)
+    {
+        foreach (CssRule rule in rules)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (rule is CssAtRule at)
+                ReadCondition(at);
+            (IReadOnlyList<CssDeclaration> declarations, IReadOnlyList<CssRule> nested) = rule switch
+            {
+                CssStyleRule style => (style.Declarations, style.Rules),
+                CssAtRule group => (group.Declarations, group.Rules),
+                CssNestedDeclarations own => (own.Declarations, []),
+                _ => ([], []),
+            };
+            foreach (CssDeclaration declaration in declarations)
+            {
+                _ = CssDeclarationParser.Parse(declaration.Name, declaration.Value).Values.Count;
+                if (rule is CssAtRule)
+                    _ = CssDescriptors.Parse(declaration.Name, declaration.Value)?.ToString();
+            }
+            ReadValues(nested, cancellationToken);
+        }
+    }
+
+    private static void ReadCondition(CssAtRule rule)
+    {
+        _ = MediaQueryList.Parse(rule.Prelude).Matches(CssMedia.Default);
+        _ = ContainerQuery.Parse(rule.Prelude, null).HasUnknown;
+        _ = SupportsCondition.Evaluate(rule.Prelude);
+        _ = RegisteredProperty.Read(rule);
     }
 
     private static void MatchSelectors(IReadOnlyList<CssRule> rules, CssSelector? parent, CancellationToken cancellationToken)

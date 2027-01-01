@@ -1,0 +1,7 @@
+attachment; filename="a\"b.txt"; filename*=UTF-8''%e2%82%ac%20rates.exe
+inline; filename=CON.txt
+attachment; filename="..\\..\\desktop.ini"
+https://www.example.com/a/report%20(1).tar.gz
+x; filename="‮gnp.exe"
+x; filename=a.lnk
+text/csv

@@ -1,0 +1,4 @@
+Cache-Control: no-store
+Vary: *
+Pragma: no-cache
+Strict-Transport-Security: max-age=0
