@@ -156,6 +156,22 @@ public sealed class TextPipelineTests
         Assert.Contains("tag or value", result.Error);
     }
 
+    [Theory]
+    [InlineData("Ещё 59 дней.", "The day.", "⦃V0⦄day.", "59 day.")]
+    [InlineData("Ещё 59 дней.", "The day.", "day.", "The day.")]
+    [InlineData("<Player>, 7 и 10 000.", "⦃V0⦄, and.", "⦃V0⦄, ⦃V1⦄and⦃V2⦄.", "<Player>, 7 and 10 000.")]
+    [InlineData("Ещё 5-й день.", "day.", null, "day.")]
+    public async Task A_number_that_the_model_lost_is_repaired(string text, string first, string? second, string expected)
+    {
+        int calls = 0;
+        ScriptedModel model = new(_ => calls++ == 0 ? first : second);
+
+        MarianTranslation result = await model.Pipeline(SpaceRangerText.Configure).TranslateAsync(text, Token);
+
+        Assert.Equal(expected, result.Text);
+        Assert.Equal(second is null ? 1 : 2, calls);
+    }
+
     [Fact]
     public async Task A_long_text_is_cut_at_sentences()
     {
@@ -352,7 +368,10 @@ public sealed class TextPipelineTests
         );
         TextPipeline pipeline = model.Pipeline(queue.Add);
 
-        Task<MarianTranslation>[] calls = [.. Enumerable.Range(1, 32).Select(i => pipeline.TranslateAsync($"Дом {i}.", Token))];
+        Task<MarianTranslation>[] calls =
+        [
+            .. Enumerable.Range(1, 32).Select(i => pipeline.TranslateAsync($"Дом{new string('!', i)}", Token)),
+        ];
         go.Set();
         MarianTranslation[] results = await Task.WhenAll(calls);
 

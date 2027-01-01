@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.RegularExpressions;
 using Darkraise.Inference.Running;
@@ -347,12 +348,60 @@ internal sealed class TextPipeline
                 problem = Judge(draft, results, out _);
             }
 
-            return problem is null ? Join(draft) : Failed(draft, problem);
+            if (problem is not null)
+                return Failed(draft, problem);
+            await RepairNumbersAsync(draft, cancellationToken).ConfigureAwait(false);
+            return Join(draft);
         }
         catch (RegexMatchTimeoutException e)
         {
             return Failed(draft, e.Message);
         }
+    }
+
+    // Models sometimes write another number than the text has. As a value it cannot change, but the sentence can become a little
+    // worse, so only the pieces that lost a number are translated again. Where that fails the first translation stays.
+    private async Task RepairNumbersAsync(Draft draft, CancellationToken cancellationToken)
+    {
+        if (!KnowsMarkers)
+            return;
+        List<(int Place, Piece Piece)> repairs = [];
+        for (int i = 0; i < draft.Pieces.Count; i++)
+        {
+            Piece piece = draft.Pieces[i];
+            if (
+                piece.Source.Length > 0
+                && TryMarkNumbers(piece, out Passage? marked)
+                && MakePiece(draft, marked, piece.BansRepetition, cancellationToken) is { } repair
+            )
+                repairs.Add((i, repair));
+        }
+
+        if (repairs.Count == 0)
+            return;
+        SearchResult[] results = await Task.WhenAll(
+                _search([.. repairs.Select(repair => RequestOf(repair.Piece, cancellationToken))])
+            )
+            .ConfigureAwait(false);
+        for (int i = 0; i < results.Length; i++)
+        {
+            if (results[i].Error is null && Judge(repairs[i].Piece, results[i].Hypotheses[0]) is null)
+                draft.Pieces[repairs[i].Place] = repairs[i].Piece;
+        }
+    }
+
+    /// <summary>Makes the numbers of a piece values if its translation lacks one of them.</summary>
+    private bool TryMarkNumbers(Piece piece, [NotNullWhen(true)] out Passage? marked)
+    {
+        Passage passage = piece.Passage;
+        string translation = piece.Translation!;
+        Passage written = new(translation, 0, translation.Length, _protection.Find(translation));
+        IEnumerable<KeptToken> numbers = PlainNumbers
+            .FindUnlessKept(new string(passage.WithoutTokens()), new string(written.WithoutTokens()))
+            .Select(number => new KeptToken(passage.Start + number.Start, number.Length, TokenKind.Value));
+        KeptToken[] tokens = [.. passage.Tokens.Concat(numbers).OrderBy(token => token.Start)];
+        marked = tokens.Length > passage.Tokens.Length ? new Passage(passage.Text, passage.Start, passage.End, tokens) : null;
+        return marked is not null;
     }
 
     /// <summary>Gives the open pieces their translations. Those whose translation cannot be used stay open.</summary>

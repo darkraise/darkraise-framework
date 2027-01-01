@@ -822,6 +822,7 @@ Any other keyword is an `ArgumentException` with its path, because an ignored ru
 4. A text over 480 tokens, or with more markers of a class than the model has, is cut at sentence ends into parts that fit. Shorter texts stay whole, also with several sentences.
 5. Constrained beam search (13.3, 13.4).
 6. **Check:** every marker once, format tags in order, the end reached before the limit. A failed text is cut at its sentences, and each is translated alone with a ban on repetition: a group of 1 to 16 tokens may not follow itself a third time.
+   **Numbers:** a piece whose translation lacks a number of its text is translated once more with its numbers as values; the first translation stays when that fails. On 1,200 unseen texts with digits this leaves 18 that lost a number instead of 60, at chrF++ 63.84 instead of 63.53 (measured).
 7. If a part still fails, the result is an **error** and the caller keeps the original. A success therefore always has exactly the tokens of its source.
 8. Markers become their tokens again. The model does not see the spaces beside a marker, so they are put back by rule: a space where the source has one on that side, corrected by what now stands there (none before a comma, one between a value and a word). The rule rebuilds 98.8 % of the sides of the reference translations (measured).
 
