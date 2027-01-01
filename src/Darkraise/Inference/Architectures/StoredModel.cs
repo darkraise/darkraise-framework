@@ -27,13 +27,12 @@ internal sealed class StoredModel : IDisposable
         [MarianFamily.Name] = new(MarianFamily.Read, (config, _) => MarianFamily.Names(config)),
     };
 
-    private readonly ModelFolder _folder;
     private readonly NameMap _names;
     private readonly WeightNeed[] _needs;
 
     private StoredModel(ModelFolder folder, ModelConfig config, TransformerSpec spec, NameMap names)
     {
-        _folder = folder;
+        Folder = folder;
         Config = config;
         Spec = spec;
         Graphs = new TransformerBuilder(spec);
@@ -61,6 +60,9 @@ internal sealed class StoredModel : IDisposable
             HasChatTemplate: false
         );
     }
+
+    /// <summary>Its files.</summary>
+    internal ModelFolder Folder { get; }
 
     internal LocalModelInfo Info { get; }
 
@@ -113,20 +115,20 @@ internal sealed class StoredModel : IDisposable
     }
 
     /// <exception cref="FileFormatException">A file is damaged or over a limit, or a setting cannot be.</exception>
-    internal GenerationSettings ReadGenerationSettings() => GenerationSettings.Read(_folder);
+    internal GenerationSettings ReadGenerationSettings() => GenerationSettings.Read(Folder);
 
     /// <summary>Reads a small file of the model; null when it is not there.</summary>
     /// <param name="name">A plain name that the engine knows, never one that a file gave.</param>
-    internal byte[]? ReadFile(string name) => _folder.ReadFile(name);
+    internal byte[]? ReadFile(string name) => Folder.ReadFile(name);
 
     /// <inheritdoc cref="ModelFolder.ReadTokenizerFile"/>
-    internal byte[]? ReadTokenizerFile(string name) => _folder.ReadTokenizerFile(name);
+    internal byte[]? ReadTokenizerFile(string name) => Folder.ReadTokenizerFile(name);
 
     /// <inheritdoc cref="WeightSet(IWeightContainer, NameMap, IReadOnlyList{WeightNeed}, WeightForm, IReadOnlyList{int}?)"/>
     internal WeightSet Weights(WeightForm form, IReadOnlyList<int>? outputTokens) =>
-        new(_folder.Weights, _names, _needs, form, outputTokens);
+        new(Folder.Weights, _names, _needs, form, outputTokens);
 
-    public void Dispose() => _folder.Dispose();
+    public void Dispose() => Folder.Dispose();
 
     /// <summary>Names as a list for a message, such as <c>'a', 'b' and 'c'</c>.</summary>
     internal static string ListOf(IEnumerable<string> names)
@@ -152,7 +154,7 @@ internal sealed class StoredModel : IDisposable
     private void RefuseOthers()
     {
         HashSet<string> known = [.. _needs.SelectMany(need => _names.Find(need.Name))];
-        foreach (string name in _folder.Weights.Weights.Keys)
+        foreach (string name in Folder.Weights.Weights.Keys)
         {
             if (!known.Contains(name))
                 throw new UnsupportedFormatException(

@@ -181,7 +181,7 @@ internal static class TinyLanguage
                     new SpecialToken("<think>", ReasoningStart, IsControl: false),
                     new SpecialToken("</think>", ReasoningEnd, IsControl: false),
                 ],
-                Model = new NoModel(),
+                Model = new CharacterModel(),
                 LeadingSpaces = spaces,
                 // The first number has no token.
                 Texts =
@@ -241,6 +241,7 @@ internal static class TinyLanguage
             backend,
             stored.Weights(WeightForm.Bytes, outputTokens: null),
             whyFewer: null,
+            progress: null,
             TestContext.Current.CancellationToken
         );
     }
@@ -287,9 +288,22 @@ internal static class TinyLanguage
 
     private static char CharacterOf(int token) => token == 3 ? '\n' : (char)(' ' + token - 4);
 
-    private sealed class NoModel : TokenModel
+    private sealed class CharacterModel : TokenModel
     {
-        internal override void Encode(ReadOnlySpan<byte> word, List<TokenPiece> pieces, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
+        internal override void Encode(ReadOnlySpan<byte> word, List<TokenPiece> pieces, CancellationToken cancellationToken)
+        {
+            foreach (byte value in word)
+                pieces.Add(new TokenPiece(TokenOf(value), 1));
+        }
+
+        private static int TokenOf(byte value) =>
+            value switch
+            {
+                (byte)'\n' => 3,
+                0xC3 => FirstByte,
+                0xA9 => FirstByte + 1,
+                >= (byte)' ' when value - ' ' + 4 < FirstByte => value - ' ' + 4,
+                _ => throw new NotSupportedException($"The tiny models have no token for the byte {value}."),
+            };
     }
 }

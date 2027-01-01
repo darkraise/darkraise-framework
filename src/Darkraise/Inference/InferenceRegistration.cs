@@ -1,5 +1,6 @@
 using Darkraise.DependencyInjection;
 using Darkraise.Inference.Translation;
+using Darkraise.Llm;
 using Darkraise.Translation;
 
 namespace Darkraise.Inference;
@@ -25,5 +26,31 @@ public static class InferenceRegistration
         return registry
             .AddSingleton(_ => MarianTranslator.Load(path, configure))
             .AddSingleton<ITranslator>(resolver => resolver.GetRequiredService<MarianTranslator>());
+    }
+
+    /// <summary>
+    /// Registers a <see cref="LanguageModel"/> and its <see cref="IChatClient"/>. The model is loaded when one of them is first
+    /// asked for and lives as long as the container.
+    /// </summary>
+    /// <param name="registry">The registry.</param>
+    /// <param name="path">The <c>.gguf</c> file or the folder of the model.</param>
+    /// <param name="configure">Sets the options; null for the defaults.</param>
+    /// <param name="key">The key of both; null for none.</param>
+    /// <returns>The registry.</returns>
+    public static IServiceRegistry AddLanguageModel(
+        this IServiceRegistry registry,
+        string path,
+        Action<LanguageModelOptions>? configure = null,
+        string? key = null
+    )
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        return key is null
+            ? registry
+                .AddSingleton(_ => LanguageModel.Load(path, configure))
+                .AddSingleton(resolver => resolver.GetRequiredService<LanguageModel>().AsChatClient())
+            : registry
+                .AddKeyedSingleton(key, _ => LanguageModel.Load(path, configure))
+                .AddKeyedSingleton(key, resolver => resolver.GetRequiredKeyedService<LanguageModel>(key).AsChatClient());
     }
 }

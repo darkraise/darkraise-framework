@@ -37,7 +37,6 @@ internal sealed record GenerationSettings
 {
     private const string GenerationFile = "generation_config.json";
     private const string ModelFile = "config.json";
-    private const string TokenizerFile = "tokenizer_config.json";
 
     /// <summary>What a caller gets who asks for nothing else.</summary>
     internal SamplingSettings Sampling { get; init; } = new();
@@ -71,7 +70,7 @@ internal sealed record GenerationSettings
     {
         SamplingSettings sampling = new();
         List<int> ends = [];
-        Read(folder, GenerationFile, root =>
+        ModelJson.Read(folder, GenerationFile, root =>
         {
             ends.AddRange(ReadEnds(root));
             sampling = MakeSampling(name => ReadNumber(root, name), "temperature", "repetition_penalty");
@@ -85,16 +84,9 @@ internal sealed record GenerationSettings
                     : sampling.Temperature,
             };
         });
-        Read(folder, ModelFile, root => ends.AddRange(ReadEnds(root)));
+        ModelJson.Read(folder, ModelFile, root => ends.AddRange(ReadEnds(root)));
         string? text = null;
-        Read(folder, TokenizerFile, root =>
-        {
-            if (!root.TryGetProperty("eos_token", out JsonElement token))
-                return;
-            if (token.ValueKind == JsonValueKind.Object && token.TryGetProperty("content", out JsonElement content))
-                token = content;
-            text = token.ValueKind == JsonValueKind.String ? token.GetString() : null;
-        });
+        ModelJson.Read(folder, ModelJson.TokenizerFile, root => text = ModelJson.SpecialToken(root, "eos_token"));
         return new GenerationSettings
         {
             Sampling = sampling,
@@ -129,22 +121,4 @@ internal sealed record GenerationSettings
         !root.TryGetProperty(name, out JsonElement value) || value.ValueKind == JsonValueKind.Null ? null
         : value.ValueKind == JsonValueKind.Number ? value.GetDouble()
         : throw new MalformedFileException($"The {GenerationFile} of the model has a {name} that is not a number.");
-
-    private static void Read(ModelFolder folder, string name, Action<JsonElement> read)
-    {
-        if (folder.ReadFile(name) is not { } json)
-            return;
-        try
-        {
-            using JsonDocument document = JsonDocument.Parse(json);
-            if (document.RootElement.ValueKind != JsonValueKind.Object)
-                throw new MalformedFileException($"The {name} of the model is no JSON object.");
-            read(document.RootElement);
-        }
-        // The last one is for a text with half of a surrogate pair.
-        catch (Exception e) when (e is JsonException or InvalidOperationException)
-        {
-            throw new MalformedFileException($"The {name} of the model is damaged: {e.Message}", e);
-        }
-    }
 }

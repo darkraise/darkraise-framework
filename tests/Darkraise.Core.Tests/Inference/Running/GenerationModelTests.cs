@@ -58,7 +58,16 @@ public sealed class GenerationModelTests
     public async Task A_file_is_loaded_and_answers()
     {
         string path = DecoderCorpus.PathOf("qwen3", isGguf: true);
-        using GenerationRunner runner = Load(path, new ModelLoadOptions { Threads = 2 });
+        using GenerationRunner runner = Load(
+            path,
+            new LanguageModelOptions
+            {
+                MaxSequences = 2,
+                ContextLength = 100,
+                GenerationThreads = 1,
+                Threads = 2,
+            }
+        );
 
         GenerationResult result = (await runner.AnswerAsync(new GenerationPrompt([5, 6, 7]), new() { MaxTokens = 4 })).Result;
 
@@ -71,24 +80,16 @@ public sealed class GenerationModelTests
     public void Another_model_or_vocabulary_is_refused()
     {
         UnsupportedFormatException other = Assert.Throws<UnsupportedFormatException>(() =>
-            Load(MarianCorpus.Folder("base", "int8"), new ModelLoadOptions())
+            Load(MarianCorpus.Folder("base", "int8"), new LanguageModelOptions())
         );
         Assert.Contains("MarianTranslator", other.Message);
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            Load(DecoderCorpus.PathOf("llama", isGguf: false), new ModelLoadOptions { Threads = -1 })
+            Load(DecoderCorpus.PathOf("llama", isGguf: false), new LanguageModelOptions { Threads = -1 })
         );
     }
 
-    private static GenerationRunner Load(string path, ModelLoadOptions options) =>
-        GenerationRunner.Load(
-            path,
-            _ => TinyLanguage.Tokenizer,
-            sequences: 2,
-            contextLength: 100,
-            generationThreads: 1,
-            options,
-            TestContext.Current.CancellationToken
-        );
+    private static GenerationRunner Load(string path, LanguageModelOptions options) =>
+        GenerationRunner.Load(path, _ => TinyLanguage.Tokenizer, options, progress: null, TestContext.Current.CancellationToken);
 
     private sealed class SmallBackend(int rows) : IComputeBackend
     {

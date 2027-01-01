@@ -65,10 +65,8 @@ internal sealed class GenerationRunner : IDisposable
     /// <summary>Loads a language model.</summary>
     /// <param name="path">A <c>.gguf</c> file or a folder, which is read again when the device was lost.</param>
     /// <param name="readTokenizer">Reads the tokenizer of the opened model, before the weights are loaded.</param>
-    /// <param name="sequences">The texts that run at the same time.</param>
-    /// <param name="contextLength">The most tokens of one; null for those of the model, and at most 4096.</param>
-    /// <param name="generationThreads">The threads of the processor for steps of a few tokens; 0 for four at most.</param>
-    /// <param name="options">What the model runs on, and the limits of its files.</param>
+    /// <param name="options">What the model runs on, how much it does at the same time, and the limits of its files.</param>
+    /// <param name="progress">Hears of each weight that is loaded; null for nobody.</param>
     /// <param name="cancellationToken">Ends the loading.</param>
     /// <exception cref="FileFormatException">A file is damaged, over a limit, or of a kind that is not supported.</exception>
     /// <exception cref="IOException">There is no such file or folder, or a file is missing.</exception>
@@ -77,19 +75,22 @@ internal sealed class GenerationRunner : IDisposable
     internal static GenerationRunner Load(
         string path,
         Func<StoredModel, TextTokenizer> readTokenizer,
-        int sequences,
-        int? contextLength,
-        int generationThreads,
-        ModelLoadOptions options,
+        LanguageModelOptions options,
+        IProgress<ModelLoadProgress>? progress,
         CancellationToken cancellationToken
     )
     {
         string fullPath = Path.GetFullPath(path);
         ModelLoadOptions kept = options.Copy();
+        (int sequences, int? contextLength, int generationThreads) = (
+            options.MaxSequences,
+            options.ContextLength,
+            options.GenerationThreads
+        );
         using StoredModel stored = Open(cancellationToken);
         TextTokenizer tokenizer = readTokenizer(stored);
         GenerationSettings settings = stored.ReadGenerationSettings();
-        GenerationModel model = LoadModel(stored, cancellationToken);
+        GenerationModel model = LoadModel(stored, progress, cancellationToken);
         try
         {
             return new GenerationRunner(
@@ -99,7 +100,7 @@ internal sealed class GenerationRunner : IDisposable
                 token =>
                 {
                     using StoredModel again = Open(token);
-                    return LoadModel(again, token);
+                    return LoadModel(again, progress: null, token);
                 },
                 TimeProvider.System
             );
@@ -125,15 +126,22 @@ internal sealed class GenerationRunner : IDisposable
             }
         }
 
-        GenerationModel LoadModel(StoredModel opened, CancellationToken token) =>
+        GenerationModel LoadModel(StoredModel opened, IProgress<ModelLoadProgress>? progress, CancellationToken token) =>
             GenerationModel.Load(
                 opened,
                 GenerationSizes.For(sequences, contextLength, opened.Spec.Positions),
                 kept,
                 generationThreads,
+                progress,
                 token
             );
     }
+
+    /// <summary>What is wrong with options, for a message; null when they can be.</summary>
+    internal string? FindMistake(GenerationOptions options) =>
+        options.MaxTokens < 1 ? $"The answer cannot have {options.MaxTokens} tokens at most."
+        : options.StopTexts is null || options.StopTexts.Any(string.IsNullOrEmpty) ? "A stop text is empty."
+        : Combine(options).FindMistake();
 
     /// <summary>
     /// Answers a prompt. Requests that run at the same time share steps, which changes no answer. Who stops reading the updates
@@ -216,21 +224,22 @@ internal sealed class GenerationRunner : IDisposable
             throw new ArgumentException("The prompt is empty.", nameof(prompt));
         if (Array.FindIndex(prompt.Tokens, token => (uint)token >= (uint)size) is >= 0 and int wrong)
             throw new ArgumentException($"{prompt.Tokens[wrong]} is none of the {size} tokens.", nameof(prompt));
-        if (options.MaxTokens < 1)
-            throw new ArgumentException($"The answer cannot have {options.MaxTokens} tokens at most.", nameof(options));
-        if (options.StopTexts is null || options.StopTexts.Any(string.IsNullOrEmpty))
-            throw new ArgumentException("A stop text is empty.", nameof(options));
-        SamplingSettings usual = _settings.Sampling,
-            sampling =
-                new()
-                {
-                    Temperature = options.Temperature ?? usual.Temperature,
-                    TopP = options.TopP ?? usual.TopP,
-                    TopK = options.TopK ?? usual.TopK,
-                    MinP = options.MinP ?? usual.MinP,
-                    RepetitionPenalty = options.RepetitionPenalty ?? usual.RepetitionPenalty,
-                };
-        return sampling.FindMistake() is { } mistake ? throw new ArgumentException(mistake, nameof(options)) : sampling;
+        if (FindMistake(options) is { } mistake)
+            throw new ArgumentException(mistake, nameof(options));
+        return Combine(options);
+    }
+
+    private SamplingSettings Combine(GenerationOptions options)
+    {
+        SamplingSettings usual = _settings.Sampling;
+        return new SamplingSettings
+        {
+            Temperature = options.Temperature ?? usual.Temperature,
+            TopP = options.TopP ?? usual.TopP,
+            TopK = options.TopK ?? usual.TopK,
+            MinP = options.MinP ?? usual.MinP,
+            RepetitionPenalty = options.RepetitionPenalty ?? usual.RepetitionPenalty,
+        };
     }
 
     private LoadedGeneration LoadAgain(Func<CancellationToken, GenerationModel> load, CancellationToken cancellationToken)

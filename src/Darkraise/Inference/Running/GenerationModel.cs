@@ -75,6 +75,7 @@ internal sealed class GenerationModel : IDisposable
     /// <param name="backend">What it runs on, which is disposed with it.</param>
     /// <param name="weights">What is loaded.</param>
     /// <param name="whyFewer">Why it does less than it was asked for; null when it does not.</param>
+    /// <param name="progress">Hears of each weight that is loaded; null for nobody.</param>
     /// <param name="cancellationToken">Ends the loading between two weights.</param>
     internal GenerationModel(
         StoredModel stored,
@@ -82,6 +83,7 @@ internal sealed class GenerationModel : IDisposable
         IComputeBackend backend,
         WeightSet weights,
         string? whyFewer,
+        IProgress<ModelLoadProgress>? progress,
         CancellationToken cancellationToken
     )
     {
@@ -93,10 +95,13 @@ internal sealed class GenerationModel : IDisposable
         Columns = stored.Spec.TokenRows;
         string[] reasons = [.. new[] { backend.Device.FallbackReason, whyFewer }.OfType<string>()];
         Device = backend.Device with { FallbackReason = reasons.Length == 0 ? null : string.Join(' ', reasons) };
+        ModelLoadProgress done = new(0, weights.Sources.Sum(weight => weight.Request.Bytes));
         foreach ((WeightRequest request, IWeightSource source) in weights.Sources)
         {
             cancellationToken.ThrowIfCancellationRequested();
             _weights.Add(request.Name, backend.LoadWeight(request, source));
+            done = done with { LoadedBytes = done.LoadedBytes + request.Bytes };
+            progress?.Report(done);
         }
 
         foreach (StateRequest state in _graphs.LanguageStates(sizes.CacheRows, CacheType))
@@ -120,6 +125,7 @@ internal sealed class GenerationModel : IDisposable
     /// <param name="sizes">What it has to do at the same time.</param>
     /// <param name="options">What it runs on.</param>
     /// <param name="generationThreads">The threads of the processor for steps of a few tokens; 0 for four at most.</param>
+    /// <param name="progress">Hears of each weight that is loaded; null for nobody.</param>
     /// <param name="cancellationToken">Ends the loading between two weights.</param>
     /// <exception cref="FileFormatException">The weights are not those of the network.</exception>
     /// <exception cref="ComputeDeviceException">The device is missing, or its memory is too small for one text.</exception>
@@ -128,6 +134,7 @@ internal sealed class GenerationModel : IDisposable
         GenerationSizes sizes,
         ModelLoadOptions options,
         int generationThreads,
+        IProgress<ModelLoadProgress>? progress,
         CancellationToken cancellationToken
     )
     {
@@ -154,6 +161,7 @@ internal sealed class GenerationModel : IDisposable
                 choice.Backend,
                 MakeWeights(choice.QuantizeWeights),
                 whyFewer,
+                progress,
                 cancellationToken
             );
         }

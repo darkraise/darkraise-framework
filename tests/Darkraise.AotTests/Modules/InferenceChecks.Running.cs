@@ -153,10 +153,14 @@ internal static partial class InferenceChecks
             GenerationRunner.Load(
                 path,
                 _ => CreateLetters(),
-                sequences,
-                contextLength: 64,
-                generationThreads: 1,
-                new ModelLoadOptions { Threads = 2 },
+                new LanguageModelOptions
+                {
+                    MaxSequences = sequences,
+                    ContextLength = 64,
+                    GenerationThreads = 1,
+                    Threads = 2,
+                },
+                progress: null,
                 CancellationToken.None
             );
     }
@@ -195,16 +199,24 @@ internal static partial class InferenceChecks
             }
         );
 
-    private static string WriteLanguageModel(CheckContext context)
+    private static string WriteLanguageModel(CheckContext context) => WriteLanguageModel(context, ReadLanguageModel());
+
+    private static string WriteLanguageModel(CheckContext context, byte[] file)
+    {
+        const string name = "tiny.gguf";
+        string directory = context.CreateTempDirectory();
+        context.WriteFile(directory, name, file);
+        return Path.Combine(directory, name);
+    }
+
+    private static byte[] ReadLanguageModel()
     {
         const string name = "llama3.gguf";
         using Stream stream = typeof(InferenceChecks).Assembly.GetManifestResourceStream("decoders." + name)
             ?? throw new CheckFailedException($"{name} is not built in");
         byte[] file = new byte[stream.Length];
         stream.ReadExactly(file);
-        string directory = context.CreateTempDirectory();
-        context.WriteFile(directory, name, file);
-        return Path.Combine(directory, name);
+        return file;
     }
 
     private static void Translate(CheckContext context)

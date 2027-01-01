@@ -61,6 +61,12 @@ internal enum GenerationFailure
     None,
     PromptTooLong,
 
+    /// <summary>The model does not say how a conversation is written.</summary>
+    NoTemplate,
+
+    /// <summary>The chat template refuses the messages, or fails.</summary>
+    Template,
+
     /// <summary>The device was lost, or the model gave what no token can be chosen from.</summary>
     Model,
 }
