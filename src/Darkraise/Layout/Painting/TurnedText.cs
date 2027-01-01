@@ -93,7 +93,7 @@ internal static class TurnedText
     // As Chrome, by the script a language tag names, or else by the one its language is written in.
     private static bool HasLineOver(string tag)
     {
-        string[] parts = tag.Split('-', 3);
+        string[] parts = tag.Split(['-', '_'], 3);
         string script = parts is [_, { Length: 4 }, ..] ? parts[1] : parts[0];
         return script.ToLowerInvariant() is "ja" or "ko" or "jpan" or "kore" or "hira" or "kana" or "hrkt" or "hang";
     }

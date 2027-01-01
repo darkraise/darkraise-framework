@@ -90,6 +90,7 @@ public sealed class VerticalPaintingTests
     [InlineData(20, "underline", "", "-3..-1")]
     [InlineData(20, "underline", "lang=ja", "21..23")]
     [InlineData(20, "underline", "lang=ko-KR", "21..23")]
+    [InlineData(20, "underline", "lang=JA_jp", "21..23")]
     [InlineData(20, "underline", "lang=und-Jpan", "21..23")]
     [InlineData(20, "underline", "lang=ja-Latn", "-3..-1")]
     [InlineData(20, "underline", "lang=zh-Hant-JP", "-3..-1")]
