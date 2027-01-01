@@ -25,6 +25,7 @@ public sealed class InlineBidiTests
     [InlineData("out-of-flow-inline")]
     [InlineData("empty-boxes")]
     [InlineData("floats-mixed")]
+    [InlineData("space-edges")]
     [InlineData("content-widths")]
     [InlineData("nested-blocks")]
     [InlineData("lists-text")]

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Boxes that end behind a space of another level than its word</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  div { display: flow-root; width: 60px; margin-bottom: 4px; white-space: pre-wrap; }
+  i { float: right; width: 26px; height: 27px; background: #ccc; }
+  b { padding-left: 5px; background: #cfc; }
+  .r { padding: 0 5px 0 0; }
+  .w { width: 68px; }
+  .x { width: 72px; }
+</style>
+</head>
+<body>
+  <div dir="rtl"><b><i></i>12 </b></div>
+  <div dir="rtl"><i></i><b>2 </b></div>
+  <div dir="rtl"><i></i><b>2 </b>א</div>
+  <div dir="rtl"><i></i><b>2 </b><br>א</div>
+  <div dir="rtl"><i></i><b>2 <br></b>א</div>
+  <div dir="rtl"><i></i><b>א </b></div>
+  <div dir="ltr"><i></i><b class="r">א </b></div>
+  <div dir="ltr"><i></i><b class="r">א </b>a</div>
+  <div dir="ltr"><i></i><b class="r">2 </b></div>
+  <div dir="rtl" class="w">א <b>2 </b></div>
+  <div dir="rtl" class="w">א <b>2 </b>ב</div>
+  <div dir="rtl" class="w">א <b>2 </b><br>ב</div>
+  <div dir="rtl" class="w">א <b>ב </b></div>
+  <div dir="rtl" class="x">א <b>2 </b></div>
+  <div dir="rtl" class="w" style="white-space: normal">א <b>2 </b><br>ב</div>
+</body>
+</html>

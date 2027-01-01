@@ -733,6 +733,8 @@ internal static partial class InlineLayout
             bool afterContent = false;
             byte[]? levels = content.Levels;
             int textLevel = 0;
+            // Whether the line cannot end behind the last character for the edges there, as EndsBehindFragment says.
+            bool isCutBehind = false;
             var between = new Opportunity();
             var within = new Opportunity();
             // The event of a break that the boxes ending behind it may still move, and the hyphen it takes.
@@ -844,6 +846,8 @@ internal static partial class InlineLayout
                 solid |= flags != CharFlags.CollapsibleSpace;
                 if (isMandatory)
                 {
+                    if (isCutBehind && LastEvent(between, within) is >= 0 and int before)
+                        return before;
                     (_used, _room) = (indent + w, limit + indent);
                     return ForcedEnd(
                         ev,
@@ -853,6 +857,7 @@ internal static partial class InlineLayout
                             : float.PositiveInfinity
                     );
                 }
+                isCutBehind = levels is not null && hangs && !overflowing && EndsBehindFragment(ev, c, limit - w - rounding);
                 isBetween = content.Breaks[c] == LineBreakKind.Allowed || content.IsLast(c) && Wraps(item.Style);
                 isWithin =
                     (
@@ -867,10 +872,7 @@ internal static partial class InlineLayout
                 // A collapsible space that does not wrap takes its room where a line ends behind it.
                 bool isUnwrappedSpace = flags == CharFlags.CollapsibleSpace && !Wraps(item.Style);
                 if (hangs && !overflowing && !isUnwrappedSpace)
-                {
-                    if (levels is null || !between.Fits || !EndsBehindFragment(ev, c, limit - w - rounding))
-                        Offer(ev, taken <= limit);
-                }
+                    Offer(ev, taken <= limit && !isCutBehind);
                 else
                 {
                     if (isUnwrappedSpace)
@@ -885,13 +887,14 @@ internal static partial class InlineLayout
                     return content.LineEnd(waiting, spills: true);
                 Offer(waiting, taken + hyphen <= limit);
             }
-            return !overflowing && solid && taken > limit && LastEvent(between, within) is >= 0 and int last
+            return !overflowing && solid && (taken > limit || isCutBehind) && LastEvent(between, within) is >= 0 and int last
                 ? last
                 : events.Length - 1;
         }
 
         // Whether boxes end behind a space that is a fragment of its own, being at another level than its word, in room that is
-        // enough for the space and not for their edges. Chrome then ends the line at the break before the word.
+        // enough for the space and not for their edges. Chrome then ends the line at the break before the word, or takes the word
+        // below the floats.
         private bool EndsBehindFragment(int ev, int c, float room)
         {
             byte[] levels = content.Levels!;
