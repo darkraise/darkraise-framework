@@ -224,7 +224,8 @@ internal sealed class GraphBuilder
         int heads,
         int keyValueHeads,
         int headWidth,
-        float scale
+        float scale,
+        GraphValue? origins = null
     )
     {
         var node = new Building(this, "Attention", name);
@@ -235,6 +236,14 @@ internal sealed class GraphBuilder
         node.RequireSameAxis("ranges", ranges, "q", q);
         if (table is not null)
             node.RequireNumbers("table", table, 1);
+        if (origins is not null)
+        {
+            node.RequireNumbers("origins", origins, 1);
+            node.RequireSameAxis("origins", origins, "q", q);
+            if (table is not null)
+                throw node.Refuse("there are origins beside a table");
+        }
+
         if (heads <= 0 || keyValueHeads <= 0 || headWidth <= 0 || heads % keyValueHeads != 0)
             throw node.Refuse($"{heads} heads of {headWidth} columns cannot share {keyValueHeads} heads of keys and values");
         if (q.Columns != (long)heads * headWidth)
@@ -245,7 +254,7 @@ internal sealed class GraphBuilder
             throw node.Refuse($"the values are {values}, but the keys are {keys}");
         node.RequirePositive("scale", scale);
         return Append(
-            new Attention(q, keys, values, ranges, table, heads, keyValueHeads, headWidth, scale)
+            new Attention(q, keys, values, ranges, table, origins, heads, keyValueHeads, headWidth, scale)
             {
                 Name = name,
                 Result = MakeResult(name, q, q.Columns),

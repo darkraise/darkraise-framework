@@ -115,7 +115,9 @@ internal sealed class ComputeGraph
             int rows = rule.Axis is null ? rule.Rows : counts[rule.Axis.Index];
             int count = rule.Input.RowsIn(counts);
             ReadOnlySpan<int> numbers = plan.Integers(rule.Input)[..(count * rule.Input.Columns)];
-            if (rule.IsRange)
+            if (rule.Ranges is not null)
+                CheckOrigins(rule.Input, numbers, plan.Integers(rule.Ranges));
+            else if (rule.IsRange)
                 CheckRanges(rule.Input, numbers, rows);
             else
                 CheckRows(rule.Input, numbers, rule.Lowest, rows);
@@ -144,6 +146,15 @@ internal sealed class ComputeGraph
         }
     }
 
+    private static void CheckOrigins(GraphValue input, ReadOnlySpan<int> numbers, ReadOnlySpan<int> ranges)
+    {
+        for (int i = 0; i < numbers.Length; i++)
+        {
+            if (numbers[i] < 0 || numbers[i] > ranges[2 * i])
+                throw new ArgumentException($"Row {i} of '{input.Name}' is {numbers[i]}, but its first key is {ranges[2 * i]}.");
+        }
+    }
+
     private static IEnumerable<IndexRule> Rules(GraphNode node)
     {
         switch (node)
@@ -162,9 +173,19 @@ internal sealed class ComputeGraph
                 yield return new(attention.Ranges, ranged.Axis, ranged.Rows, Lowest: 0, IsRange: true);
                 if (attention.Table is not null)
                     yield return new(attention.Table, attention.Keys.Axis, attention.Keys.Rows, Lowest: 0, IsRange: false);
+                if (attention.Origins is not null)
+                    yield return new(attention.Origins, null, 0, Lowest: 0, IsRange: false, attention.Ranges);
                 break;
         }
     }
 
-    private sealed record IndexRule(GraphValue Input, GraphAxis? Axis, int Rows, int Lowest, bool IsRange);
+    // With ranges the numbers are origins of their rows; else each names one of the rows, or begins a range of them.
+    private sealed record IndexRule(
+        GraphValue Input,
+        GraphAxis? Axis,
+        int Rows,
+        int Lowest,
+        bool IsRange,
+        GraphValue? Ranges = null
+    );
 }

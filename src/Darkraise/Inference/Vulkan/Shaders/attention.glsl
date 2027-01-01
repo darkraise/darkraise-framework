@@ -1,11 +1,13 @@
-// Attention with one softmax over the keys so far, whose largest score weighs 1. The keys of a row are taken in parts of 16 from
-// its first one. The sums of a part are added to those of the parts before it, which are made smaller when the part has a larger
-// score. Both shaders do this with the same steps in the same order, so a row had the same bits in both on the cards that were
-// tried. Nothing guarantees it, because a card may round an fma once or twice.
+// Attention with one softmax over the keys so far, whose largest score weighs 1. The keys of a row are taken in parts of 16
+// from its first one, or from where its text begins: then those before its first one weigh nothing. The sums of a part are
+// added to those of the parts before it, which are made smaller when the part has a larger score. Both shaders do this with
+// the same steps in the same order, so a row had the same bits in both on the cards that were tried. Nothing guarantees it,
+// because a card may round an fma once or twice.
 #include "common.glsl"
 
 layout(constant_id = 1) const uint WIDTH = 64;
 layout(constant_id = 2) const bool FROM_HALVES = false;
+layout(constant_id = 5) const bool HAS_ORIGINS = false;
 
 layout(push_constant, scalar) uniform Push {
     Words q;
@@ -13,6 +15,7 @@ layout(push_constant, scalar) uniform Push {
     Words values;
     Integers ranges;
     Integers table;
+    Integers origins;
     Words y;
     Integers count;
     uint first;

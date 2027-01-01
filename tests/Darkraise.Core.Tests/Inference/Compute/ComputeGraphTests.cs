@@ -13,6 +13,7 @@ public sealed class ComputeGraphTests : IDisposable
     private readonly GraphValue _targets;
     private readonly GraphValue _ranges;
     private readonly GraphValue _table;
+    private readonly GraphValue _origins;
     private readonly ComputeGraph _graph;
     private readonly FakePlan _plan;
 
@@ -26,10 +27,13 @@ public sealed class ComputeGraphTests : IDisposable
         _targets = builder.Input("targets", TensorType.I32, _tokens, 1);
         _ranges = builder.Input("ranges", TensorType.I32, _tokens, 2);
         _table = builder.Input("table", TensorType.I32, _cached, 1);
+        _origins = builder.Input("origins", TensorType.I32, _tokens, 1);
         GraphValue x = builder.GetRows("token_embd", builder.Weight(Embedding), _ids);
         GraphValue keys = builder.State(Keys);
         builder.StoreRows("k", keys, x, _targets);
         builder.Output(builder.Attention("attn", x, keys, keys, _ranges, _table, 1, 1, 4, 0.5f));
+        GraphValue windows = builder.Input("windows", TensorType.I32, _tokens, 2);
+        builder.Output(builder.Attention("windowed", x, keys, keys, windows, null, 1, 1, 4, 0.5f, _origins));
         _graph = builder.Build();
         _plan = new FakePlan(_graph);
     }
@@ -75,6 +79,8 @@ public sealed class ComputeGraphTests : IDisposable
         new[] { 0, 19, 99, 99 }.CopyTo(_plan.Integers(_targets));
         new[] { 0, 3, 2, 1, 99, 99 }.CopyTo(_plan.Integers(_ranges));
         new[] { 19, 0, 7, 99 }.CopyTo(_plan.Integers(_table));
+        new[] { 17, 3, 9, 1, 99, 99 }.CopyTo(_plan.Integers(Input("windows")));
+        new[] { 17, 0, 99, 99 }.CopyTo(_plan.Integers(_origins));
 
         _graph.CheckIndexes(_plan, [2, 3]);
     }
@@ -92,15 +98,21 @@ public sealed class ComputeGraphTests : IDisposable
     [InlineData("ranges", 2, 3)]
     [InlineData("ranges", 3, int.MaxValue)]
     [InlineData("ranges", 3, int.MinValue)]
+    [InlineData("windows", 2, 20)]
+    [InlineData("origins", 0, 6)]
+    [InlineData("origins", 1, -1)]
     public void CheckIndexes_NamesTheInputOfARowThatIsNotThere(string input, int place, int number)
     {
         new[] { 0, 1, 1, 1 }.CopyTo(_plan.Integers(_ranges));
-        _plan.Integers(_graph.Values.Single(v => v.Name == input && v.Kind == GraphValueKind.Input))[place] = number;
+        new[] { 5, 1, 1, 1 }.CopyTo(_plan.Integers(Input("windows")));
+        _plan.Integers(Input(input))[place] = number;
 
         ArgumentException e = Assert.Throws<ArgumentException>(() => _graph.CheckIndexes(_plan, [2, 3]));
 
         Assert.Contains($"'{input}'", e.Message, StringComparison.Ordinal);
     }
+
+    private GraphValue Input(string name) => _graph.Values.Single(v => v.Name == name && v.Kind == GraphValueKind.Input);
 
     [Fact]
     public void RequireBound_NamesWhatIsMissingOrDifferent()

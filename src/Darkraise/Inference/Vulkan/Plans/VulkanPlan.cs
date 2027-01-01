@@ -106,6 +106,15 @@ internal sealed unsafe class VulkanPlan : IComputePlan
     /// <summary>How often the commands were recorded.</summary>
     internal int Recordings { get; private set; }
 
+    /// <summary>The groups that the last run had of a shader.</summary>
+    internal long GroupsOf(string module)
+    {
+        var groups = (VkDispatchIndirectCommand*)(_parameters.Start + _sizes.Parameters);
+        return _submissions.SelectMany(calls => calls).Index().Where(call => call.Item.Shader.Module == module).Sum(Count);
+
+        long Count((int Place, Dispatch Call) call) => (long)groups[call.Place].x * groups[call.Place].y;
+    }
+
     public Span<int> Integers(GraphValue input) => (int[])Input(input, TensorType.I32);
 
     public Span<float> Floats(GraphValue input) => (float[])Input(input, TensorType.F32);
@@ -321,10 +330,12 @@ internal sealed unsafe class VulkanPlan : IComputePlan
     {
         if (call.Choice is not { } choice)
             return true;
-        if (!_areShared.TryGetValue(choice.Ranges, out bool isShared))
+        GraphValue starts = choice.Starts;
+        if (!_areShared.TryGetValue(starts, out bool isShared))
         {
-            isShared = KeyChoice.IsShared(((int[])_inputs[choice.Ranges.Index]!).AsSpan(0, 2 * choice.Ranges.RowsIn(_counts)));
-            _areShared.Add(choice.Ranges, isShared);
+            int numbers = starts.RowsIn(_counts) * starts.Columns;
+            isShared = KeyChoice.IsShared(((int[])_inputs[starts.Index]!).AsSpan(0, numbers), starts.Columns);
+            _areShared.Add(starts, isShared);
         }
 
         return choice.AreShared == isShared;

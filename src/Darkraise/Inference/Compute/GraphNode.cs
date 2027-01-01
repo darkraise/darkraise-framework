@@ -156,6 +156,11 @@ internal sealed record StoreRows(GraphValue State, GraphValue X, GraphValue Targ
 /// <c>table[first + j]</c> when there is a table.
 /// </param>
 /// <param name="Table">Numbers of key rows; null for none.</param>
+/// <param name="Origins">
+/// For each query row the key row at which its text begins, which is not behind its first one; null when the rows of a text begin
+/// at the same key. Rows of a window that moves through a text need it: a backend that adds the keys in parts counts them from
+/// there, so that rows share what they read and a text has the same bits wherever it lies. There is none beside a table.
+/// </param>
 /// <param name="Heads">The heads of the queries.</param>
 /// <param name="KeyValueHeads">
 /// The heads of the keys and values; each serves as many heads of the queries, side by side, as there are more of those.
@@ -168,6 +173,7 @@ internal sealed record Attention(
     GraphValue Values,
     GraphValue Ranges,
     GraphValue? Table,
+    GraphValue? Origins,
     int Heads,
     int KeyValueHeads,
     int HeadWidth,
@@ -175,5 +181,5 @@ internal sealed record Attention(
 ) : GraphNode
 {
     internal override IReadOnlyList<GraphValue> Operands =>
-        Table is null ? [Q, Keys, Values, Ranges] : [Q, Keys, Values, Ranges, Table];
+        (Table ?? Origins) is { } last ? [Q, Keys, Values, Ranges, last] : [Q, Keys, Values, Ranges];
 }

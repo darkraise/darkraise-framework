@@ -20,8 +20,14 @@ shared vec4 queries[ROWS][READS];
 shared uvec4 held[PART_KEYS][HELD];
 shared float scores[ROWS][PART_KEYS];
 shared uvec2 seen[ROWS];
+shared uint origin_of[ROWS];
 shared float largest[ROWS];
 shared float less[ROWS];
+
+// Rows that read their keys together have the same number.
+uint set_of(uint row) {
+    return HAS_ORIGINS ? origin_of[row] : seen[row].x;
+}
 
 vec4 held_at(uint key, uint read) {
     if (!FROM_HALVES)
@@ -43,6 +49,8 @@ void main() {
     }
     for (uint r = lane; r < ROWS; r += gl_WorkGroupSize.x) {
         seen[r] = r < rows ? uvec2(ranges.at[2 * (first_row + r)], ranges.at[2 * (first_row + r) + 1]) : uvec2(NO_START, 0);
+        if (HAS_ORIGINS)
+            origin_of[r] = r < rows ? origins.at[first_row + r] : NO_START;
         largest[r] = LEAST;
     }
     barrier();
@@ -55,18 +63,22 @@ void main() {
             sums[r][c] = vec4(0);
     }
 
-    // The rows that start at the same key go together.
-    uint start = NO_START;
+    // The rows that start at the same key, or are of the same text, go together.
+    uint set = NO_START;
     for (uint r = 0; r < ROWS; r++)
-        start = min(start, seen[r].x);
-    while (start != NO_START) {
-        uint end = start, next = NO_START;
+        set = min(set, set_of(r));
+    while (set != NO_START) {
+        uint start = NO_START, end = 0, next = NO_START;
         for (uint r = 0; r < ROWS; r++) {
-            if (seen[r].x == start)
-                end = max(end, start + seen[r].y);
-            else if (seen[r].x > start)
-                next = min(next, seen[r].x);
+            if (set_of(r) == set) {
+                start = min(start, seen[r].x);
+                end = max(end, seen[r].x + seen[r].y);
+            }
+            else if (set_of(r) > set)
+                next = min(next, set_of(r));
         }
+        if (HAS_ORIGINS)
+            start -= (start - set) % PART_KEYS;
         for (uint key = start; key < end; key += PART_KEYS) {
             uint keys_now = min(PART_KEYS, end - key);
             [[unroll]] for (uint i = lane; i < PART_KEYS * HELD; i += gl_WorkGroupSize.x) {
@@ -95,16 +107,18 @@ void main() {
                     held[k][i % HELD] = Fours(values).at[((key + k) * value_words + key_head * WIDTH / (FROM_HALVES ? 2 : 1)) / 4 + i % HELD];
             }
             [[unroll]] for (uint r = lane; r < ROWS; r += gl_WorkGroupSize.x) {
-                uint keys_seen = seen[r].x == start && seen[r].y > key - start ? min(keys_now, seen[r].y - (key - start)) : 0;
+                uint behind = seen[r].x + seen[r].y;
+                uint keys_seen = set_of(r) == set && behind > key ? min(keys_now, behind - key) : 0;
+                uint skipped = HAS_ORIGINS && seen[r].x > key ? seen[r].x - key : 0;
                 float most = largest[r];
                 [[unroll]] for (uint k = 0; k < PART_KEYS; k++) {
-                    if (k < keys_seen)
+                    if (k >= skipped && k < keys_seen)
                         most = max(most, scores[r][k]);
                 }
                 less[r] = exp(largest[r] - most);
                 largest[r] = most;
                 [[unroll]] for (uint k = 0; k < PART_KEYS; k++)
-                    scores[r][k] = k < keys_seen ? exp(scores[r][k] - most) : 0;
+                    scores[r][k] = k >= skipped && k < keys_seen ? exp(scores[r][k] - most) : 0;
             }
             barrier();
             precise float part_totals[OWN_ROWS];
@@ -136,7 +150,7 @@ void main() {
             }
             barrier();
         }
-        start = next;
+        set = next;
     }
 
     [[unroll]] for (uint r = 0; r < OWN_ROWS; r++) {

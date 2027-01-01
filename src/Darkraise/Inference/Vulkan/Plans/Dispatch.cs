@@ -33,21 +33,23 @@ internal sealed record Dispatch(
 }
 
 /// <summary>Attention has a shader for rows that share their keys and one for others, and the ranges of a run say which it is.</summary>
-/// <param name="Ranges">The first key of each row, and how many it has.</param>
+/// <param name="Starts">For each row the number that rows with shared keys have in common, in the first column.</param>
 /// <param name="AreShared">Whether the call is the one for shared keys.</param>
-internal sealed record KeyChoice(GraphValue Ranges, bool AreShared)
+internal sealed record KeyChoice(GraphValue Starts, bool AreShared)
 {
-    /// <summary>Whether the rows that begin at the same key lie together in fours or more, on average.</summary>
-    internal static bool IsShared(ReadOnlySpan<int> ranges)
+    /// <summary>Whether the rows with the same start lie together in fours or more, on average.</summary>
+    /// <param name="starts">The starts of the rows.</param>
+    /// <param name="columns">How far they lie apart.</param>
+    internal static bool IsShared(ReadOnlySpan<int> starts, int columns)
     {
         int changes = 0;
-        for (int i = 2; i < ranges.Length; i += 2)
+        for (int i = columns; i < starts.Length; i += columns)
         {
-            if (ranges[i] != ranges[i - 2])
+            if (starts[i] != starts[i - columns])
                 changes++;
         }
 
-        return (changes + 1) * 8 <= ranges.Length;
+        return (changes + 1) * 4 <= starts.Length / columns;
     }
 }
 

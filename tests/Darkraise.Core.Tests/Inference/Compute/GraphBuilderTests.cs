@@ -158,6 +158,9 @@ public sealed class GraphBuilderTests
             ("Attention 'n'", "ranges has the rows others[6]", () => Attend(ranges: otherRanges)),
             ("Attention 'n'", "ranges must be an I32 input with 2", () => Attend(ranges: ids)),
             ("Attention 'n'", "table must be", () => Attend(table: ranges)),
+            ("Attention 'n'", "origins must be an I32 input with 1", () => Attend(origins: ranges)),
+            ("Attention 'n'", "origins has the rows others[6]", () => Attend(origins: otherIds)),
+            ("Attention 'n'", "origins beside a table", () => Attend(table: otherIds, origins: ids)),
             ("Attention 'n'", "keys must be a state or a result", () => Attend(keys: square)),
             ("Attention 'n'", "keys must be a state or a result", () => Attend(keys: _x)),
             ("Attention 'n'", "the keys have 7 columns", () => Attend(keys: narrowState)),
@@ -188,7 +191,8 @@ public sealed class GraphBuilderTests
             int heads = 4,
             int keyValueHeads = 4,
             int headWidth = 2,
-            float scale = 1
+            float scale = 1,
+            GraphValue? origins = null
         ) =>
             _builder.Attention(
                 "n",
@@ -200,7 +204,8 @@ public sealed class GraphBuilderTests
                 heads,
                 keyValueHeads,
                 headWidth,
-                scale
+                scale,
+                origins
             );
 
         GraphValue Ranges() => _builder.Input("ranges", TensorType.I32, _rows, 2);

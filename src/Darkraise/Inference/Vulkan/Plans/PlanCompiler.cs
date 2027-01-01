@@ -26,7 +26,7 @@ internal sealed class PlanCompiler
 
     // The shader for rows that share their keys: 16 invocations divide the columns of a head among them.
     private const int SharedLanes = 16;
-    private const int SharedRows = 8;
+    private const int MostSharedRows = 8;
     private const int SharedOwnRows = 4;
 
     // What the groups of a shader may share on every card.
@@ -588,7 +588,9 @@ internal sealed class PlanCompiler
         bool isInHalves = node.Keys.Type == TensorType.F16;
         int most = Math.Min(node.Keys.Rows, node.Table?.Rows ?? int.MaxValue),
             step = StepFor([ReadOf(node.Q), ReadOf(node.Keys), ReadOf(node.Values), WriteTo(result)]);
-        bool mayShare = node.Table is null && result.Rows > SharedRows && FitsShared(node.HeadWidth, isInHalves);
+        int sharedRows = node.Table is null && result.Rows > MostSharedRows ? SharedRowsFor(node.HeadWidth, isInHalves) : 0;
+        bool mayShare = sharedRows > 0;
+        GraphValue starts = node.Origins ?? node.Ranges;
         int parts = KeyPartsFor(node.HeadWidth);
         AddCalls(
             new ShaderVariant(
@@ -597,7 +599,8 @@ internal sealed class PlanCompiler
                 (uint)node.HeadWidth,
                 Flag(isInHalves),
                 Flag(node.Table is not null),
-                (uint)parts
+                (uint)parts,
+                Flag(node.Origins is not null)
             ),
             result.Axis!,
             rowsPerGroup: 1,
@@ -605,25 +608,26 @@ internal sealed class PlanCompiler
             workPerRow: 2L * most * result.Columns,
             step,
             Push,
-            mayShare ? new KeyChoice(node.Ranges, AreShared: false) : null
+            mayShare ? new KeyChoice(starts, AreShared: false) : null
         );
         if (mayShare)
             AddCalls(
                 new ShaderVariant(
                     "attention_shared",
-                    SharedLanes * (SharedRows / SharedOwnRows),
+                    (uint)(SharedLanes * (sharedRows / SharedOwnRows)),
                     (uint)node.HeadWidth,
                     Flag(isInHalves),
-                    SharedRows,
-                    SharedOwnRows
+                    (uint)sharedRows,
+                    SharedOwnRows,
+                    Flag(node.Origins is not null)
                 ),
                 result.Axis!,
-                rowsPerGroup: SharedRows,
+                rowsPerGroup: sharedRows,
                 groupsPerRow: (uint)node.Heads,
                 workPerRow: 2L * most * result.Columns,
                 step,
                 Push,
-                new KeyChoice(node.Ranges, AreShared: true)
+                new KeyChoice(starts, AreShared: true)
             );
 
         PushConstants Push(uint first) =>
@@ -633,6 +637,7 @@ internal sealed class PlanCompiler
                 .Add(values)
                 .Add(At(node.Ranges))
                 .Add(node.Table is null ? null : At(node.Table))
+                .Add(node.Origins is null ? null : At(node.Origins))
                 .Add(y)
                 .Add(CountOf(result.Axis!))
                 .Add(first)
@@ -653,12 +658,22 @@ internal sealed class PlanCompiler
         return parts;
     }
 
-    private static bool FitsShared(int headWidth, bool isInHalves)
+    // The rows of a group that shares its keys, or none when the group does not fit into the card. It keeps the heads of the
+    // queries, those of a part of the keys, a score for each row and key, and five numbers for each row.
+    private int SharedRowsFor(int headWidth, bool isInHalves)
     {
         int reads = headWidth / 4,
             held = isInHalves ? reads / 2 : reads;
-        long bytes = 16L * (SharedRows * (reads + 1) + KeysPerPart * held) + sizeof(float) * SharedRows * KeysPerPart;
-        return reads % SharedLanes == 0 && headWidth % 4 == 0 && bytes <= LeastGroupMemory;
+        if (headWidth % 4 != 0 || reads % SharedLanes != 0)
+            return 0;
+        for (int rows = MostSharedRows; rows >= SharedOwnRows; rows /= 2)
+        {
+            long bytes = 16L * (rows * reads + KeysPerPart * held) + sizeof(float) * rows * (KeysPerPart + 5);
+            if (bytes <= _backend.GroupMemory)
+                return rows;
+        }
+
+        return 0;
     }
 
     private void AddCalls(

@@ -28,13 +28,15 @@ internal sealed class VulkanBackend : IComputeBackend
     /// <param name="usesIntegers">
     /// Whether products with weights of 8 bits round the rows too, as the processor does; null for what the card can do.
     /// </param>
+    /// <param name="groupMemory">The bytes that the invocations of a group may share; null for what the card gives.</param>
     /// <exception cref="ComputeDeviceException">The driver failed.</exception>
-    internal VulkanBackend(VulkanDevice card, bool? usesHalves = null, bool? usesIntegers = null)
+    internal VulkanBackend(VulkanDevice card, bool? usesHalves = null, bool? usesIntegers = null, uint? groupMemory = null)
     {
         Card = card;
         VulkanPhysicalDevice physical = card.Physical;
         UsesHalves = physical.HasFloat16 && (usesHalves ?? true);
         UsesIntegers = physical.HasIntegerDots && (usesIntegers ?? true);
+        GroupMemory = groupMemory ?? physical.Limits.maxComputeSharedMemorySize;
         Pipelines = new VulkanPipelines(card);
         Device = new ComputeDevice(
             physical.Name,
@@ -57,6 +59,9 @@ internal sealed class VulkanBackend : IComputeBackend
     internal bool UsesHalves { get; }
 
     internal bool UsesIntegers { get; }
+
+    /// <summary>The bytes that the invocations of a group may share, at least <see cref="PlanCompiler.LeastGroupMemory"/>.</summary>
+    internal uint GroupMemory { get; }
 
     /// <summary>The products and sums that one submission of a new plan may have.</summary>
     internal double MostWork { get; private set; } = MostWorkAtFirst;

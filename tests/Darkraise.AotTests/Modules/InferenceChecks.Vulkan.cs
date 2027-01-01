@@ -116,6 +116,7 @@ internal static partial class InferenceChecks
         if (usable is null)
             return;
         const int most = 64,
+            window = 20,
             width = 256,
             headWidth = 64;
         TensorType[] types =
@@ -137,6 +138,8 @@ internal static partial class InferenceChecks
             GraphAxis tokens = builder.Axis("tokens", rows);
             GraphValue ids = builder.Input("ids", TensorType.I32, tokens, 1),
                 ranges = builder.Input("ranges", TensorType.I32, tokens, 2),
+                windows = builder.Input("windows", TensorType.I32, tokens, 2),
+                origins = builder.Input("origins", TensorType.I32, tokens, 1),
                 norm = builder.Constant("norm", width, Enumerable.Range(0, width).Select(i => 1 + i / 100f).ToArray()),
                 frequencies = builder.Constant(
                     "frequencies",
@@ -156,7 +159,9 @@ internal static partial class InferenceChecks
             y = builder.Multiply("gated", y, builder.Unary("gate", sum, UnaryKind.Swish));
             y = builder.Rotate("turned", y, ids, frequencies, headWidth);
             builder.StoreRows("cache", state, y, ids);
+            GraphValue near = builder.Attention("window", y, state, state, windows, null, 4, 4, headWidth, 0.01f, origins);
             y = builder.Attention("attention", y, state, state, ranges, null, 4, 4, headWidth, 0.01f);
+            y = builder.Unary("bent", builder.Add("attended", y, near), UnaryKind.GeluTanh);
             builder.Output(y);
             ComputeGraph graph = builder.Build();
             // Without products of 8-bit numbers the card does not round what it multiplies.
@@ -177,6 +182,8 @@ internal static partial class InferenceChecks
                 {
                     plan.Integers(ids)[i] = i;
                     plan.Integers(ranges)[2 * i + 1] = i + 1;
+                    plan.Integers(windows)[2 * i] = Math.Max(0, i + 1 - window);
+                    plan.Integers(windows)[2 * i + 1] = Math.Min(i + 1, window);
                 }
 
                 plan.Run([new(tokens, rows)], CancellationToken.None);

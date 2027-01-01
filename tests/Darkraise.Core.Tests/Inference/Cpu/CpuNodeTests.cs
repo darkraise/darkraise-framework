@@ -1,5 +1,6 @@
 using Darkraise.Inference.Compute;
 using Darkraise.Inference.Cpu;
+using Darkraise.Tests.Inference.Compute;
 
 namespace Darkraise.Tests.Inference.Cpu;
 
@@ -338,6 +339,17 @@ public sealed class CpuNodeTests
         );
 
         model.RunBoth(new AxisCount(tokens, 50));
+    }
+
+    [Theory]
+    [InlineData(64, true)]
+    [InlineData(256, false)]
+    public void Attention_ThroughAMovingWindow_GivesARowTheSameBitsInEverySlot(int width, bool inHalves)
+    {
+        using CpuBackend backend = new(3);
+        using WindowedTexts texts = new(backend, inHalves ? TensorType.F16 : TensorType.F32, width);
+
+        texts.RequireSameBits();
     }
 
     [Fact]

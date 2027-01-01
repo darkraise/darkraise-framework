@@ -54,6 +54,9 @@ void main() {
         return;
     uint part = lane / PART_KEYS, place = lane % PART_KEYS, key_head = head / heads_per_key;
     uint start = ranges.at[2 * row], keys_seen = ranges.at[2 * row + 1];
+    uint skipped = HAS_ORIGINS ? (start - origins.at[row]) % PART_KEYS : 0;
+    start -= skipped;
+    keys_seen += skipped;
     uvec4 pair;
     for (uint i = lane; i < READS; i += gl_WorkGroupSize.x)
         query[i] = read_head(q, row * q_words, head, i, false, true, pair);
@@ -67,7 +70,8 @@ void main() {
     for (uint from = 0; from < keys_seen; from += KEYS) {
         uint keys_now = min(KEYS, keys_seen - from);
         float score = LEAST;
-        if (lane < keys_now) {
+        bool is_seen = lane < keys_now && from + lane >= skipped;
+        if (is_seen) {
             uint key = HAS_TABLE ? table.at[start + from + lane] : start + from + lane;
             precise vec4 products = vec4(0);
             [[unroll]] for (uint i = 0; i < READS; i++)
@@ -89,7 +93,7 @@ void main() {
         float most = max(before, largest_of[part]);
         for (uint i = 0; i < PARTS; i++)
             largest = max(largest, largest_of[i]);
-        scores[lane] = lane < keys_now ? exp(score - most) : 0;
+        scores[lane] = is_seen ? exp(score - most) : 0;
         if (place == 0)
             less[part] = exp(before - most);
         barrier();
