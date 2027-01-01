@@ -109,6 +109,7 @@ internal sealed class BoxFlows(LayoutBudget budget, Action<LayoutIssueKind, stri
             is BoxKind.Inline
                 or BoxKind.Text
                 or BoxKind.LineBreak
+        || box.IsAnnotation
             ? around
         // A bullet is of one shape whichever way it stands; any other picture is upright.
         : box.Replaced == ReplacedKind.MarkerSymbol ? around

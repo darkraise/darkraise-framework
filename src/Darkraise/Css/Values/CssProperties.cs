@@ -550,6 +550,8 @@ internal static class CssProperties
         L("container-type", false, "normal", G.ContainerType);
         Shorthand("container", ["container-name", "container-type"], S.Container);
 
+        L("ruby-align", true, "space-around", G.RubyAlign);
+        L("ruby-position", true, "over", G.RubyPosition);
         L("writing-mode", true, "horizontal-tb", G.WritingMode);
         L("text-orientation", true, "mixed", G.TextOrientation);
         foreach (string prefix in (ReadOnlySpan<string>)["-webkit-", "-epub-"])

@@ -10,6 +10,8 @@ public sealed class InlineUnitLayoutTests
     [InlineData("balance")]
     [InlineData("inline-block")]
     [InlineData("clamp")]
+    [InlineData("justify-ideographs")]
+    [InlineData("ruby")]
     public void Unit_page_matches_Chrome(string page)
     {
         List<string> differences = WebUnitLayout.Compare($"units/inline/{page}", "light-1280");

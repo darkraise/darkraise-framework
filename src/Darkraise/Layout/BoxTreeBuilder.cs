@@ -37,6 +37,7 @@ internal sealed class BoxTreeBuilder(
     // The slots the spanning cells of the document's tables cover so far.
     private long _spanArea;
     private ItemScope _around;
+    private int _annotationsAround;
 
     // The root's style and the flow of the page, once a style has one.
     private (ComputedStyle? Style, StyleFlow Flow) _page;
@@ -293,22 +294,30 @@ internal sealed class BoxTreeBuilder(
             replaced = ReplacedKind.None;
         string? label = ReplacedLayout.ButtonLabel(element);
         bool button = name == "button" || label is not null;
+        bool isAnnotation = display == "ruby-text" && into.IsRuby && _annotationsAround < LayoutLimits.MaxAnnotationDepth;
         // A legend is a block and a fieldset at least an inline block, whatever their display (HTML §15.3.13).
         BoxKind kind =
             name == "legend"
                 ? BoxKind.Block
-                : KindOf(display, atomic: button || name == "fieldset" || replaced != ReplacedKind.None);
+                : KindOf(display, atomic: button || isAnnotation || name == "fieldset" || replaced != ReplacedKind.None);
         var box = new LayoutBox(kind, style, element)
         {
             // A button's content is laid out in a box of its own, so a table display gives it no grid.
             Part = replaced == ReplacedKind.None && !button ? PartOf(display) : TablePart.None,
             Replaced = replaced,
             IsButton = button,
+            IsAnnotation = isAnnotation,
             IsOutOfFlow = IsOutOfFlow(style),
             IsFloat = IsFloat(style, into),
             IsScrollContainer = replaced == ReplacedKind.None && style.IsScrollContainer() && !GivesOverflowToViewport(element),
         };
         box.IsInItem = _around.OfItem(box, into);
+        // An annotation without a base of its own has an empty one.
+        if (
+            isAnnotation
+            && into.Children.FindLast(child => !child.IsOutOfFlow && !IsWhiteSpaceText(child)) is null or { IsAnnotation: true }
+        )
+            into.Children.Add(new LayoutBox(BoxKind.Text, into.Style, null) { Text = "\u200B" });
         into.Children.Add(box);
         into.HoldsFloats |= box.IsFloat;
         if (display == "list-item")
@@ -325,7 +334,9 @@ internal sealed class BoxTreeBuilder(
         }
         ItemScope around = _around;
         _around = around.Inside(box);
+        _annotationsAround += isAnnotation ? 1 : 0;
         AddChildren(element, style, box, Propagate(decorations, style, kind), depth);
+        _annotationsAround -= isAnnotation ? 1 : 0;
         _around = around;
         into.HoldsFloats |= box.HoldsFloats;
         if (
@@ -685,10 +696,13 @@ internal sealed class BoxTreeBuilder(
             item.Marker = marker;
     }
 
+    private static bool IsWhiteSpaceText(LayoutBox box) =>
+        box.Kind == BoxKind.Text && box.Style.CollapsesSpaces() && box.Text.AsSpan().Trim(" \t\n\r\f").IsEmpty;
+
     private static BoxKind KindOf(string display, bool atomic) =>
         display switch
         {
-            "inline" => atomic ? BoxKind.Atomic : BoxKind.Inline,
+            "inline" or "ruby" or "ruby-text" => atomic ? BoxKind.Atomic : BoxKind.Inline,
             "inline-block" or "inline-flex" or "inline-grid" or "inline-table" or "-webkit-inline-box" => BoxKind.Atomic,
             _ => BoxKind.Block,
         };
