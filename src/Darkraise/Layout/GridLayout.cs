@@ -1082,7 +1082,13 @@ internal static partial class GridLayout
                 if (style.Get(min) is CssNumeric)
                     return item.OwnMinimum[index] + item.Edges[index];
             }
-            if (!ContentBased(axis, item, index))
+            // Chrome holds no row open for an svg that is a share of it, as it does for an image.
+            if (
+                !ContentBased(axis, item, index)
+                || index == Rows
+                    && child.Replaced == ReplacedKind.Svg
+                    && (child.Style.HasPercent(BoxStyles.Height) || child.Style.HasPercent(BoxStyles.MaxHeight))
+            )
                 return item.Edges[index];
             float most = 0;
             for (int t = item.Start[index]!.Value; t < item.End(index); t++)
