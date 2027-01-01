@@ -124,6 +124,9 @@ public sealed unsafe class WorkerTeamTests
         Interlocked.Increment(ref *(int*)arguments);
         if (chunk == 3)
             throw new FormatException("chunk 3");
+        // On a busy machine the throwing thread can pause for as long as the others need for empty chunks.
+        if (chunk > 3)
+            Thread.SpinWait(100);
     }
 
     private static void Cancel(void* arguments, int chunk, int thread)
