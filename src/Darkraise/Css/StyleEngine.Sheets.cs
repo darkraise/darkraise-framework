@@ -59,6 +59,8 @@ public sealed partial class StyleEngine
         FindChanged();
         Context.HasAnswers = _hasAnswers;
         _searched.Clear();
+        _searchedNear.Clear();
+        _restated.Clear();
         _regrouped.Clear();
         _asked.Clear();
         _askedAt.Clear();

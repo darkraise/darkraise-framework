@@ -235,13 +235,15 @@ string size = style.GetPropertyValue("font-size");
   and read again as they are needed.
 - Elements under one parent style that match the same rules share one `ComputedStyle`, and so do their pseudo-elements.
   The styles of one restyle take at most 384 MiB; the elements left then share one style with `display: none`, reported. The engine follows the
-  document's changes and restyles only what a change can reach by the selectors that name what changed: the element itself, what
-  is below it or beside it, and for `:has()` the elements whose remembered answer turned. What is below an element whose new style
+  document's changes and restyles only what a change can reach by the selectors that name what changed: the element itself, its
+  children or all below it, its siblings alone or with what is in them, and for `:has()` the elements whose remembered answer turned. A
+  selector ends in a compound that tells which of those it can match; where it tells nothing, as `.a *`, all of them are styled again. What is below an element whose new style
   passes on the same is left. `StyleChangeTests` holds random changes to an engine that styles all of the document
   (`DARKRAISE_STYLE_SEEDS` asks for more of them). An old attribute that hints at a style restyles its element, and one that
   hints at those of the cells or links inside it (`LegacyHints`) all that is in it. What no selector can tell apart restyles nothing: an id, a class or another
   attribute none names, and `:hover`, `:active`, a focus state or `:target` on an element whose type, id, classes and
-  attributes no selector with that state fits.
+  attributes no selector with that state fits. An attribute that a pseudo-class reads (`disabled`, `checked`, `lang`) asks the same of the
+  element and of what is in it.
 - With shadow trees a change is asked for by the selectors of its own tree and the user agent's, and by what those of any tree ask
   of a host, of what slots show and of parts (`SelectorFeatures.Outside`), which restyle what is inside the element, or around it
   for `:host-context()` and the like. A slot that shows others styles those again, and what is assigned to a slot that is not shown

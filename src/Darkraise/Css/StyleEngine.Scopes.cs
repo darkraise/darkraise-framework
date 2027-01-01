@@ -266,8 +266,8 @@ public sealed partial class StyleEngine
             ForgetScope(root);
         else if (_scopes.ContainsKey(root))
             _staleTrees.Add(root);
-        else
-            MarkDirty(root.Host);
+        else if (!IsAllDirty)
+            Force(root.Host);
     }
 
     internal void Adopt(HtmlNode tree, IReadOnlyList<ScriptedSheet> sheets)

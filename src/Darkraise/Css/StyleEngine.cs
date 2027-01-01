@@ -661,10 +661,10 @@ public sealed partial class StyleEngine : IDisposable
     internal void SheetsRead() => _sheetsDirty = _hasNewLinks = true;
 
     // A field's checkedness changed outside its attributes (a click or a script).
-    internal void CheckedStateChanged(HtmlElement element) => MarkDirty(element);
+    internal void CheckedStateChanged(HtmlElement element) => MarkStates(element);
 
     // A class took a custom element over, or says that it is in another state.
-    internal void DefinedChanged(HtmlElement element) => MarkDirty(element);
+    internal void DefinedChanged(HtmlElement element) => MarkIfRead(element, PointerStates.Own);
 
     // A script gave the slots of a host's shadow tree other nodes.
     internal void SlotsAssigned(HtmlElement host)
@@ -675,7 +675,9 @@ public sealed partial class StyleEngine : IDisposable
 
     internal void PopoverStateChanged(HtmlElement element)
     {
-        MarkDirty(element);
+        if (!IsAllDirty)
+            _dirty.Add(element);
+        MarkIfRead(element, PointerStates.Own);
         Touch(element);
     }
 
@@ -1903,7 +1905,8 @@ public sealed partial class StyleEngine : IDisposable
             return;
         Raise(StyleImpact.Layout);
         Touch(host);
-        MarkDirty(host);
+        if (!IsAllDirty)
+            Force(host);
     }
 
     private void SheetsChanged(HtmlNode changed)
@@ -1967,6 +1970,8 @@ public sealed partial class StyleEngine : IDisposable
         _dirty.Remove(element);
         _forced.Remove(element);
         _searched.Remove(element);
+        _searchedNear.Remove(element);
+        _restated.Remove(element);
         _regrouped.Remove(element);
         _hasAnswers.Forget(element);
         _countedStyles.Remove(element);
@@ -1976,6 +1981,8 @@ public sealed partial class StyleEngine : IDisposable
         if (element.ShadowRoot is { } root)
         {
             _searched.Remove(root);
+            _searchedNear.Remove(root);
+            _restated.Remove(root);
             _regrouped.Remove(root);
             ForgetScope(root);
         }
