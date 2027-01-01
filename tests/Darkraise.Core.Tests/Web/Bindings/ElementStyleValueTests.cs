@@ -124,6 +124,10 @@ public sealed class ElementStyleValueTests
         "rgb(0, 0, 255) solid 1px|rgb(255, 0, 0) url(\"data:,\") repeat scroll 0px 0px / cover padding-box border-box|none|outside none disc"
     )]
     [InlineData("(x.style.fontVariantNumeric = 'normal', c(x).font)", "italic 700 12px / 24px Arial")]
+    [InlineData(
+        "(x.style.cssText = 'font: 16px X; font-optical-sizing: none', x.style.fontVariationSettings = '\"opsz\" 9', [x.style.font, c(x).fontOpticalSizing, c(x).fontVariationSettings].join('|'))",
+        "|none|\"opsz\" 9"
+    )]
     [InlineData("(x.style.borderTopColor = 'blue', c(x).border + '|' + c(x).borderTop)", "|1px solid rgb(0, 0, 255)")]
     [InlineData("[c(x).gridArea, c(x).gridColumn].join('|')", "auto|auto")]
     [InlineData("clip('circle()', 'circle(10px)')", "circle()|circle(10px)")]

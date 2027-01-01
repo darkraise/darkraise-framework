@@ -487,7 +487,7 @@ internal static class CssShorthands
         }
         if (G.FontFamilyList(reader) is not { } family)
             return null;
-        return [style, caps, weight, stretch, size, lineHeight, family, null, null, null, null];
+        return [style, caps, weight, stretch, size, lineHeight, family, null, null, null, null, null];
     };
 
     // font-variant: normal | none | caps || numeric || ligatures keywords.
