@@ -32,16 +32,28 @@ internal static class ImageCandidates
 
     private readonly record struct Candidate(string Address, double? Width, double Density);
 
-    public static ImageChoice Choose(HtmlElement image, CssMedia media)
+    /// <summary>
+    /// The file that an image shows; <paramref name="laidOut"/> is the width it is laid out in, once that is known, which
+    /// <c>sizes="auto"</c> asks for.
+    /// </summary>
+    public static ImageChoice Choose(HtmlElement image, CssMedia media, double? laidOut = null)
     {
-        if (SourceOf(image, media) is var (_, choice))
+        // HTML §4.8.4.2.2: only an image that waits until it is laid out can ask for the width it has there.
+        if (!"lazy".Equals(image.GetAttributeValue("loading"), StringComparison.OrdinalIgnoreCase))
+            laidOut = null;
+        if (SourceOf(image, media, laidOut) is var (_, choice))
             return choice;
         string? src = image.GetAttributeValue(ReplacedLayout.SourceAttribute(image));
-        return image.LocalName == "img" ? Pick(image, src, media) : new ImageChoice(src);
+        return image.LocalName == "img" ? Pick(image, image, src, media, laidOut) : new ImageChoice(src);
     }
 
+    private static bool IsAuto(string? sizes) =>
+        sizes.AsSpan().TrimStart(" \t\n\f\r") is var text
+        && text.StartsWith("auto", StringComparison.OrdinalIgnoreCase)
+        && text[4..].TrimStart(" \t\n\f\r") is [] or [',', ..];
+
     // The source element of a picture that its image shows, and the file of it.
-    private static (HtmlElement Source, ImageChoice Choice)? SourceOf(HtmlElement image, CssMedia media)
+    private static (HtmlElement Source, ImageChoice Choice)? SourceOf(HtmlElement image, CssMedia media, double? laidOut)
     {
         if (image.LocalName == "img" && image.ParentNode is HtmlElement { LocalName: "picture" } picture)
             foreach (HtmlElement source in picture.ChildNodes.OfType<HtmlElement>())
@@ -51,7 +63,7 @@ internal static class ImageCandidates
                 if (
                     source.LocalName == "source"
                     && Fits(source, media)
-                    && Pick(source, null, media) is { Source: not null } found
+                    && Pick(source, image, null, media, laidOut) is { Source: not null } found
                 )
                     return (source, found);
             }
@@ -60,7 +72,7 @@ internal static class ImageCandidates
 
     /// <summary>The source element whose width and height an image has: the one it shows, where it names a side.</summary>
     public static HtmlElement? SidesOf(HtmlElement image, CssMedia media) =>
-        SourceOf(image, media) is var (source, _) && (source.HasAttribute("width") || source.HasAttribute("height"))
+        SourceOf(image, media, null) is var (source, _) && (source.HasAttribute("width") || source.HasAttribute("height"))
             ? source
             : null;
 
@@ -75,13 +87,19 @@ internal static class ImageCandidates
             || MediaQueryList.Parse(CssDeclarationParser.Components(query)).Matches(media);
     }
 
-    private static ImageChoice Pick(HtmlElement element, string? src, CssMedia media)
+    private static ImageChoice Pick(HtmlElement element, HtmlElement image, string? src, CssMedia media, double? laidOut)
     {
         if (element.GetAttributeValue("srcset") is not { } set || Read(set) is not { Count: > 0 } candidates)
             return new ImageChoice(src);
         if (candidates.Exists(candidate => candidate.Width is not null))
         {
-            double size = Math.Max(SizeOf(element.GetAttributeValue("sizes"), media), 1);
+            // A source without sizes has those of its image, as far as they are auto.
+            string? sizes = element.GetAttributeValue("sizes") ?? image.GetAttributeValue("sizes");
+            bool isAuto = IsAuto(sizes);
+            double size = Math.Max(
+                isAuto ? laidOut ?? media.ViewportWidth : SizeOf(element.GetAttributeValue("sizes"), media),
+                1
+            );
             for (int i = 0; i < candidates.Count; i++)
                 if (candidates[i].Width is { } width)
                     candidates[i] = candidates[i] with { Density = width / size };

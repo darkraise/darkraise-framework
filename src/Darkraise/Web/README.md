@@ -273,7 +273,8 @@ for, as in Chrome: `setTimeout(eval, 0, text)`.
 
 With a network, an `img` with `loading=lazy` is read once its box comes within 1,250 px of the viewport, and the load does not
 wait for it. With a network, `srcset`, `sizes` and the `source` elements of a `picture` choose the file for the window's width and pixel
-ratio (`ImageCandidates`), again when the window changes: the file before is shown until the new one's size is known. Without one the `src` is
+ratio (`ImageCandidates`), again when the window changes: the file before is shown until the new one's size is known. `sizes="auto"` on a lazy image
+is the width it is laid out in when it comes near, and stays that when it is laid out in another one later, unlike in Chrome. Without one the `src` is
 shown, because a page saved to disk has only that beside it.
 
 `WebPage.Images` (a `WebImageStore`) holds the page's images. While the page loads, each `img` and `input type=image`
