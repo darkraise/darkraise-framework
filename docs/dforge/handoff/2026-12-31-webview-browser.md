@@ -45,7 +45,7 @@ Tools, outside git: scripts in `/var/tmp/claude/claude-0/s/071789503591/scratchp
 both rounds in `artifacts/handoff`. They hold absolute paths to `S`, so keep that folder or change them.
 
 - `S/run1 CHECKOUT TEXT...` builds and runs the web tests with a text in their name; `S/webshards CHECKOUT` then runs all of them
-  in three parts (3 minutes; it says INCOMPLETE when it was cut off). Read the result lines, not the exit code.
+  in 24 parts, five at once (under 3 minutes; it says INCOMPLETE when it was cut off). Read the result lines, not the exit code.
 - `S/round.sh` runs all web tests and compiles the page command ahead of time; `S/replay.sh` replays all 30 pages in Chrome and
   in ours and writes the table. The recordings are in `S/sites/data` alone and never enter the repository.
 - `S/w32v.sh "Browser.Browser*" "Browser.PageIssue*" "Browser.SignIn*"` and `S/guards.sh` are the window tests and the
@@ -61,6 +61,9 @@ Decided by the owner on 2027-01-01:
   and icon fonts that show words or boxes. A font file is untrusted input: limits, the rules between sites, and a fuzz target.
 - A page may reach into the `about:blank` frames that it made itself, and into no others. To do in round 3; VnExpress has an
   empty box at its top without it.
+
+- 2027-01-01: `master` with .NET 11 is merged in (`b65bec0cc1`); 10,868 web tests pass on it. Round 3 runs in three checkouts below
+  `S/wt` (branches `feat/webview-browser-{page,draw,speed}`).
 
 ## Open
 
