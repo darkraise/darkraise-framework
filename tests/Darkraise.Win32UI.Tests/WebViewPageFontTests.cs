@@ -153,7 +153,7 @@ public sealed class WebViewPageFontTests
         RecordingDrawingContext context = page.Paint();
 
         Box(5, 10, 110, 70, Assert.Single(context.PathClips));
-        Assert.Empty(Fills(context).Where(fill => fill.Color != Red));
+        Assert.DoesNotContain(Fills(context), fill => fill.Color != Red);
     }
 
     [Fact]
