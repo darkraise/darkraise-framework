@@ -632,14 +632,17 @@ A value that is not finite ends the run with an error, because it would hide in 
 
 | Shader | Variants | Task |
 |---|---|---|
-| `product_tile` (operands to shared memory), `product_row` (up to 2 rows) | `I8Row`, F32, F16, each with 16- and 32-bit float arithmetic | INF-12 |
-| `get_rows`, `add_normalize`, `add`, `slice`, `select_rows`, `store_rows`, `copy_rows` | specialization constants | INF-12 |
+| `product_tile` (operands to shared memory), `product_row` (up to 8 rows) | `I8Row`, F32, F16, BF16, each with 16- and 32-bit float arithmetic; the block types with 32 bits only | INF-12, INF-23 |
+| `rows` (`get_rows`, `slice`, `select_rows`, `store_rows`), `add_normalize`, `elementwise` (`add`, `multiply`, `unary`), `normalize`, `rotate` | specialization constants; `rows` for each weight type | INF-12, INF-23 |
 | `quantize`, `product_dot`, `product_row_dot`; `select_largest` | `I8Row`; kept columns and count | INF-13 |
-| `attention_scores`, `attention_values` | with and without a table; query rows in groups so that scratch stays under 64 MiB | INF-12 |
-| the products and `get_rows` for Q8_0, Q4_0, Q5_0, Q5_1, Q4_K, Q5_K, Q6_K, BF16; `normalize`, `multiply`, `unary`, `rotate` | the same | INF-23 |
+| `attention`, `attention_shared` (8 rows of a text read each key once) | F32 and F16 keys; the first one with and without a table | INF-12, INF-23 |
+| `quantize_blocks`, `product_blocks_dot`, `product_row_blocks_dot` | one specialization constant names the block type: Q8_0, Q4_0, Q5_0, Q5_1, Q4_K, Q5_K, Q6_K | INF-23 |
 
 - Products with `I8Row` round the rows to 8 bits as 7.2 says (`quantize`) and multiply integers (`product_dot`, `product_row_dot`) where the card has an accelerated instruction for four 8-bit products. Gate B was missed without it. Sums are then the same whatever shares a batch. Other cards use float activations with the int8 weights.
-- A weight format is one include. Shaders read the file's own layout, so loading is a copy.
+- A weight format is one include. Q4_K and Q5_K lie on the card as in the file. Of the other block types a row has first all numbers and then the scales, so that a shader reads four words at once; loading moves them.
+- Weights in blocks are multiplied as on the processor (7.2): each 256 columns are rounded, whole numbers are summed, and the floats are added in the order of the columns. Both shaders of a product, and both of attention, give a row the same bits.
+- The host makes the cosines and sines of `rotate`, because the precision of a card's own functions is not enough for large angles. It also decides in each run which of the two attention shaders works: the one for shared keys where on average four neighbouring rows begin at the same key.
+- The plan orders the nodes by what they need, so calls that need nothing of each other have no barrier between them.
 - Every kernel is written for any subgroup size.
 
 ## 9. Model files
@@ -1137,6 +1140,7 @@ Each acceptance includes: focused build without warnings, the task's tests green
 | The `avx` setting on a processor without AVX2 | not tested; with AVX2 the whole translator is as fast as with `x86-64-v3` | an old machine or an emulator for the processor |
 | Meaning of the marker `F` | Unknown; not used | the owner |
 | Kernels on Arm; AMD and Intel GPUs; Windows | not tested here | CI gives correctness on Arm and Windows; the README says "tested on" by name |
+| Greedy tokens of the card against the processor | measured on 2027-01-01 ([milestone-c.md](milestone-c.md)): equal or a tie with floats; with rows of 8 bits 8 of 320 tokens of Qwen3-0.6B differ, and 11 between two instruction sets of the processor | settled: the acceptance of INF-23 holds with floats only |
 | Real decoder weights | Hy-MT3 Q8_0 gives the ids of llama.cpp for 10 of 10 prompts ([milestone-c.md](milestone-c.md)) | settled |
 | Tensor names in `pytorch_model.bin` of the base model | from the research, no real file was read here | INF-04 with the file |
 | 18 GB of free disk, 18 GB of memory | models of milestone C are about 4 GB | `models.py` checks the free space first; tests with real models run one at a time |
