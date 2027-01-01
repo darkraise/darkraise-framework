@@ -1746,6 +1746,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Asking a time authority for the time of a PDF signature no longer fails by chance, once in 512 times, with an `ArgumentException` about an integer.
 - `AudioPlayer` no longer ends the process when a device is lost and the next one does not open: `State` is then `Failed`, with the reason
   in `Error`. A device that is lost again while it is opened is tried anew, and one whose stream Windows takes away is opened again.
 - Windows codecs and text (`UseWindowsImaging`): each picture that WIC reads or writes, and each text layout, gives its native memory
