@@ -28,6 +28,10 @@ internal static class CssShorthands
         };
 
     // margin-block, inset-inline and the like: start and end, the end copying the start.
+    // An old name of a longhand that takes other values than it.
+    internal static Func<CssValueReader, CssValue?[]?> One(Func<CssValueReader, CssValue?> item) =>
+        reader => item(reader) is { } value ? [value] : null;
+
     internal static Func<CssValueReader, CssValue?[]?> Pair(Func<CssValueReader, CssValue?> item) =>
         reader =>
         {

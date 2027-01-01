@@ -1027,7 +1027,8 @@ public sealed partial class StyleEngine : IDisposable
     {
         StyleFlow flow = parent?.Flow ?? default;
         CascadedValues cascaded = CascadeIn(flow);
-        if (hints is not { SetsFlow: true } && inline is not { SetsFlow: true } && !AnySetsFlow(matched))
+        // In a vertical flow the display says it too: what keeps its content horizontal leaves that flow.
+        if (!flow.IsVertical && hints is not { SetsFlow: true } && inline is not { SetsFlow: true } && !AnySetsFlow(matched))
             return cascaded;
         StyleFlow own = FlowOf(cascaded, parent);
         if (own == flow)
@@ -1060,17 +1061,22 @@ public sealed partial class StyleEngine : IDisposable
     private StyleFlow FlowOf(CascadedValues cascaded, ComputedStyle? parent)
     {
         Dictionary<CascadeDeclaration, CssParsedDeclaration?>? substituted = null;
-        CssValue? direction = cascaded.Resolve(
-            FlowProperties.Direction.Id,
-            Variables(cascaded, parent),
-            ref substituted,
-            _issues
-        );
-        return direction switch
+        VarResolver variables = Variables(cascaded, parent);
+        StyleFlow around = parent?.Flow ?? default;
+        CssValue? direction = Cascaded(FlowProperties.Direction);
+        CssValue? mode = Cascaded(FlowProperties.WritingMode);
+        bool isRightToLeft = IsInherited(direction) ? around.IsRightToLeft : direction is CssKeyword { Name: "rtl" };
+        WritingMode used = IsInherited(mode) ? around.Mode : FlowProperties.ModeOf(mode);
+        if (used != WritingMode.Horizontal)
         {
-            null or CssKeyword { Name: "inherit" or "unset" } => parent?.Flow ?? default,
-            _ => new StyleFlow(direction is CssKeyword { Name: "rtl" }),
-        };
+            UsesVertical = true;
+            if (!_allowsVertical || FlowProperties.KeepsHorizontal(Cascaded(FlowProperties.Display)))
+                used = WritingMode.Horizontal;
+        }
+        return new StyleFlow(isRightToLeft, used);
+
+        CssValue? Cascaded(CssProperty property) => cascaded.Resolve(property.Id, variables, ref substituted, _issues);
+        static bool IsInherited(CssValue? value) => value is null or CssKeyword { Name: "inherit" or "unset" };
     }
 
     // D3: a finite animation that fills forwards shows its last keyframe's declarations; any other shows the base style.
@@ -1154,6 +1160,28 @@ public sealed partial class StyleEngine : IDisposable
 
     // Whether any style made so far has another flow than from left to right: without one no box needs to know its flow.
     internal bool HasFlow { get; private set; }
+
+    // Whether a style so far asked for a vertical flow, also one that was given a horizontal one.
+    internal bool UsesVertical { get; private set; }
+
+    private bool _allowsVertical = true;
+
+    // False for a host that cannot set text vertically: every writing-mode is then computed to horizontal-tb, so that the
+    // logical properties agree with what is laid out.
+    internal bool AllowsVertical
+    {
+        get => _allowsVertical;
+        set
+        {
+            if (_allowsVertical == value)
+                return;
+            _allowsVertical = value;
+            if (!UsesVertical)
+                return;
+            _allDirty = true;
+            _pending = StyleImpact.Layout;
+        }
+    }
 
     private ComputedStyle Finish(CascadedValues cascaded, ComputedStyle? parent, bool isRoot, CssPseudoElement pseudo)
     {

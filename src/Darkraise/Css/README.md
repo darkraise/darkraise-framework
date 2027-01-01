@@ -55,12 +55,13 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
 
 - The properties are D3's and the blind pages' additions (`CssProperties`; each longhand with its id, inheritance and
   initial value). A logical longhand (`margin-inline-start`) is a property of its own without an id: `In(flow)` is the
-  physical one it sets in an element of that direction, and `Group` what tells the two forms of one side from others.
-  `will-change`, `contain` and the other D4 `Ignored` properties take any value and have no effect; a
-  value holding `var()` or `env()` waits for the cascade (`NeedsSubstitution`). The `-webkit-` names Chrome aliases
-  (`-webkit-user-select`, `-webkit-background-clip`, `-webkit-margin-start`, …) are the unprefixed properties; every
-  other prefixed name is unknown. `font-variant-caps` draws `small-caps` and `all-small-caps`; its
-  other values and `font-stretch` are reported, and text looks the same whatever they, `font-variant-numeric`,
+  physical one it sets in an element of that direction and writing mode, and `Group` what tells the two forms of one
+  side from others. `will-change`, `contain` and the other D4 `Ignored` properties take any value and have no effect;
+  a value holding `var()` or `env()` waits for the cascade (`NeedsSubstitution`). The `-webkit-` names Chrome aliases
+  (`-webkit-user-select`, `-webkit-background-clip`, `-webkit-margin-start`, …) are the unprefixed properties, and so
+  are `-webkit-writing-mode`, `-epub-writing-mode` and those of `text-orientation`, whose values are not all the same;
+  every other prefixed name is unknown. `font-variant-caps` draws `small-caps` and `all-small-caps`; its other values
+  and `font-stretch` are reported, and text looks the same whatever they, `font-variant-numeric`,
   `font-variant-ligatures` and `font-feature-settings` say.
 - `all` takes the CSS-wide keywords and sets every property of the subset; custom properties keep their values.
 - Units: px, pt, pc, in, cm, mm, Q, em, rem, ex, ch, %, vw, vh, vmin, vmax (the dynamic, small and large viewport
@@ -135,6 +136,10 @@ Chrome's `getComputedStyle()` does for a value that does not depend on layout; t
 inline block, a checkbox or radio button has no padding or border, and a drop-down select a normal `line-height`, whatever
 the page's rules say. A button input and the button of a file input have a normal `line-height` too while no rule of the
 page sets their border or background.
+
+`writing-mode` computes to `horizontal-tb` for flex boxes, grids and tables, and so for what they hold, which Chrome lays out
+vertically; cells and captions have the mode they are given. `ComputedStyle.Flow` says which side a logical name means: with
+`text-orientation: upright`, too, the sides follow `direction`, while the lines run from top to bottom (`UsedFlow`).
 
 ```csharp
 string html = "<style>p { color: var(--c); font-size: 1.5em } :root { --c: teal }</style><p>Hi</p>";

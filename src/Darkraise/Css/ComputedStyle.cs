@@ -8,7 +8,7 @@ namespace Darkraise.Css;
 /// An element's computed style: one value per property after the cascade, inheritance and <c>var()</c>, with relative
 /// lengths in pixels. Equal elements under the same parent share one instance. It is immutable.
 /// </summary>
-public sealed class ComputedStyle
+public sealed partial class ComputedStyle
 {
     private readonly CssValue[] _values;
 
@@ -35,11 +35,17 @@ public sealed class ComputedStyle
         Color = color;
         UsesDarkScheme = usesDarkScheme;
         Lengths = lengths;
-        Flow = new StyleFlow(values[FlowProperties.Direction.Id] is CssKeyword { Name: "rtl" });
+        Flow = new StyleFlow(
+            values[FlowProperties.Direction.Id] is CssKeyword { Name: "rtl" },
+            FlowProperties.ModeOf(values[FlowProperties.WritingMode.Id])
+        );
     }
 
     // Which way the element's own lines run. A box asks its LayoutBox.Flow: the root's is that of the body.
     internal StyleFlow Flow { get; }
+
+    // Whether the element would be vertical but for its display, or for a host that sets no vertical text.
+    internal bool KeptHorizontal { get; init; }
 
     internal IReadOnlyDictionary<string, CustomValue> CustomProperties { get; }
 

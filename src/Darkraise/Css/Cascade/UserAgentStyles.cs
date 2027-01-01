@@ -22,7 +22,7 @@ internal static class UserAgentStyles
 
         body { margin: 8px }
         p, dl { margin-block: 1em }
-        blockquote, figure { margin: 1em 40px }
+        blockquote, figure { margin-block: 1em; margin-inline: 40px }
         dd { margin-inline-start: 40px }
         address, cite, dfn, em, i, var { font-style: italic }
         b, strong { font-weight: bolder }
@@ -42,7 +42,7 @@ internal static class UserAgentStyles
         a:any-link:active { color: activetext }
         q::before { content: open-quote }
         q::after { content: close-quote }
-        hr { color: gray; border-style: inset; border-width: 1px; margin: 0.5em auto; overflow: hidden }
+        hr { color: gray; border-style: inset; border-width: 1px; margin-block: 0.5em; margin-inline: auto; overflow: hidden }
 
         h1 { font-size: 2em; margin-block: 0.67em; font-weight: bold }
         h2 { font-size: 1.5em; margin-block: 0.83em; font-weight: bold }
@@ -92,6 +92,7 @@ internal static class UserAgentStyles
           border: 2px inset light-dark(rgb(118, 118, 118), rgb(133, 133, 133))
         }
         input:not([type=image i], [type=checkbox i], [type=radio i], [type=range i]) { overflow: clip }
+        input, textarea, select, button, meter, progress, fieldset { writing-mode: horizontal-tb }
         input[type=search i] { box-sizing: border-box }
         input[type=checkbox i], input[type=radio i] {
           box-sizing: border-box; padding: initial; border: initial; cursor: default; background-color: initial;
