@@ -35,7 +35,8 @@ using PixelBuffer picture = document.Pages[0].Render(new PdfRenderOptions { Scal
 Lines with text from right to left come in the order they are read. A file does not say which way a line runs: as in PDFium, it is
 the way that more of its parts run, and from left to right when they are as many, so that a short line such as an Arabic word and an
 English one can come with the two exchanged. Inside a line the words of each language keep their order, and a bracket or a blank
-between two languages goes with the line; PDFium turns both round in some of these lines. A run that the file marks as
+between two languages goes with the line; PDFium turns both round in some of these lines. So does a full stop, a comma or a sign
+behind a number or a letter with marks, which PDFium puts in front of it; digits that touch a Latin word go with the word. A run that the file marks as
 `ReversedChars`, as Chrome's files do, is turned round as a whole, its marks and ligatures in the order of the text. Without that
 mark, an `ActualText` from right to left for a part of a word is taken as PDFium takes it, which puts some marks before their letter.
 
@@ -134,7 +135,7 @@ letter share one code. No part of a word is off the line or in an `ActualText`, 
   gives the marks of one letter the other way round, which Unicode takes as the same text when they are of different kinds.
 - A bracket is written as the one that is seen. This module and PDFium turn it round; pdftotext does not, and gives the other one.
 - Which way a line of both directions runs, each reader guesses, and pdftotext puts the blanks and points beside a number or a
-  word of the other direction on its other side. PDFium, and so Chrome, gives the words of an English phrase in an Arabic line
+  word of the other direction on its other side, and a colon and a quotation mark that follow each other in the wrong order. PDFium, and so Chrome, gives the words of an English phrase in an Arabic line
   from the last to the first, and reads a word with points backwards in a line that runs from left to right.
 - A font holds 16,384 composed glyphs. After that, and for a letter with more than 64 glyphs, an `ActualText` stands in.
 

@@ -964,6 +964,7 @@ internal enum BidiSide
 internal sealed class BidiSegments
 {
     private readonly List<int> _text;
+    private readonly bool _hasRight;
 
     /// <param name="text">The characters of a line.</param>
     /// <param name="glyphs">What they come from, which may say their side, or null.</param>
@@ -973,16 +974,17 @@ internal sealed class BidiSegments
         int right = 0;
         for (int i = 0; i < text.Count; i++)
         {
-            BidiSide side = GetSide(text[i]);
+            BidiSide side = IsLooseSign(i) ? BidiSide.Neutral : GetSide(text[i]);
             if (side == BidiSide.LeftWeak && glyphs?[i].IsReversed == true)
                 side = BidiSide.Right;
-            if (Items.Count > 0 && Items[^1].Side == side)
+            if (Items.Count > 0 && Items[^1].Side == side && (side != BidiSide.LeftWeak || IsMark(i) == IsMark(i - 1)))
             {
                 Items[^1] = Items[^1] with { Count = Items[^1].Count + 1 };
                 continue;
             }
 
             Items.Add((i, 1, side));
+            _hasRight |= side == BidiSide.Right;
             right +=
                 side == BidiSide.Right ? 1
                 : side == BidiSide.Left ? -1
@@ -1010,8 +1012,10 @@ internal sealed class BidiSegments
         var phrases = new List<(int First, int Last, bool IsOther)>();
         for (int i = 0; i < Items.Count; i++)
         {
-            // Marks are seen with their letter: on its left from right to left, and on its right otherwise.
-            int last = other == BidiSide.Right && IsMarks(i) && i + 1 < Items.Count ? i + 1 : i;
+            // Marks are seen with their letter: on its left from right to left, and on its right otherwise. Digits that touch a word
+            // from left to right are seen in its order.
+            bool opens = other == BidiSide.Right ? IsMarks(i) : IsNumber(i);
+            int last = opens && i + 1 < Items.Count ? i + 1 : i;
             bool isOther = Items[last].Side == other;
             if (isOther)
             {
@@ -1021,8 +1025,10 @@ internal sealed class BidiSegments
                         last = next;
                 }
 
-                if (other == BidiSide.Left && last + 1 < Items.Count && IsMarks(last + 1))
+                if (other == BidiSide.Left && last + 1 < Items.Count && (IsMarks(last + 1) || IsNumber(last + 1)))
                     last++;
+                while (other == BidiSide.Left && last + 2 < Items.Count && IsSign(last + 1) && IsNumber(last + 2))
+                    last += 2;
             }
             else
             {
@@ -1047,9 +1053,34 @@ internal sealed class BidiSegments
             }
         }
 
-        bool IsMarks(int item) =>
-            Items[item].Side == BidiSide.LeftWeak && UnicodeProperties.GetBidiClass(_text[Items[item].Start]) == BidiClass.NSM;
+        bool IsMarks(int item) => Items[item].Side == BidiSide.LeftWeak && IsMark(Items[item].Start);
+
+        // As in an address that ends with a number.
+        bool IsSign(int item) => Items[item] is { Side: BidiSide.Neutral, Count: 1 } && !IsBlank(Items[item].Start);
+
+        bool IsNumber(int item) => _hasRight && Items[item].Side == BidiSide.LeftWeak && IsDigit(Items[item].Start);
     }
+
+    // PDFium takes stops, commas and signs for a part of the digits or the mark beside them; they are one only between two digits
+    // (UAX #9, W4 and W6). A sign that stands alone in front of a number is seen there because it is the number's.
+    private bool IsLooseSign(int index) =>
+        ClassOf(index) switch
+        {
+            BidiClass.CS => !(IsDigit(index - 1) && IsDigit(index + 1)),
+            BidiClass.ES => !(IsDigit(index + 1) && (index == 0 || IsDigit(index - 1) || IsBlank(index - 1))),
+            _ => false,
+        };
+
+    private bool IsMark(int index) => ClassOf(index) == BidiClass.NSM;
+
+    private bool IsBlank(int index) => ClassOf(index) is BidiClass.WS or BidiClass.S or BidiClass.B;
+
+    private bool IsDigit(int index) => ClassOf(index) is BidiClass.EN or BidiClass.AN;
+
+    private BidiClass ClassOf(int index) =>
+        index >= 0 && index < _text.Count && _text[index] is >= 0 and <= 0x10FFFF and int value
+            ? UnicodeProperties.GetBidiClass(value)
+            : BidiClass.ON;
 
     private static BidiSide GetSide(int value) =>
         value is >= 0 and <= 0x10FFFF
