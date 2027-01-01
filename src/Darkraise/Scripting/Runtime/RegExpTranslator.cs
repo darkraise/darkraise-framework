@@ -1048,11 +1048,16 @@ internal sealed partial class RegExpTranslator
         switch (node)
         {
             case Sequence sequence:
-                return sequence.Items.TrueForAll(item => SameInDotNet(item, place));
+                foreach (Node item in sequence.Items)
+                    if (!SameInDotNet(item, place))
+                        return false;
+                return true;
             case Alternation alternation:
-                return alternation.Branches.TrueForAll(branch =>
-                    SameInDotNet(branch, place with { Optional = place.Optional || place.Repeated })
-                );
+                Place inside = place with { Optional = place.Optional || place.Repeated };
+                foreach (Node branch in alternation.Branches)
+                    if (!SameInDotNet(branch, inside))
+                        return false;
+                return true;
             case Group group:
                 if (group.Index > 0 && ((place.Repeated && place.Optional) || place.Lookaround == 2))
                     return false;
@@ -1273,6 +1278,9 @@ internal sealed partial class RegExpTranslator
         }
     }
 
+    private void JoinAlternatives(Alternation alternation, Joins joins) =>
+        joins.AddAlternatives(alternation.Branches, branch => Join(branch, joins));
+
     private void Join(Node node, Joins joins)
     {
         // .NET writes out a character repeated up to this often.
@@ -1313,7 +1321,7 @@ internal sealed partial class RegExpTranslator
         switch (node)
         {
             case Alternation alternation:
-                joins.AddAlternatives(alternation.Branches, branch => Join(branch, joins));
+                JoinAlternatives(alternation, joins);
                 break;
             case Group group:
                 Join(group.Body, joins);
@@ -1355,10 +1363,12 @@ internal sealed partial class RegExpTranslator
 
     private static bool IsLeaf(Node node) => node is not (Sequence or Alternation or Group or Quantified);
 
+    private readonly StringBuilder _leafText = new();
+
     // The places a leaf's .NET text can push an entry: each group, alternative and quantifier outside a class.
     private long Pushes(Node leaf)
     {
-        var text = new StringBuilder();
+        StringBuilder text = _leafText.Clear();
         Emit(leaf, text);
         // The leaves weighed are those translated, so their texts add up to the translation; checked all the same.
         _weighedLength += text.Length;
