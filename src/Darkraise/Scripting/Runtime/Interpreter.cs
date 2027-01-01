@@ -518,15 +518,24 @@ internal sealed partial class Interpreter(Realm realm)
     }
 
     // Keeps a few small frames of each size for the next calls: a call is otherwise mostly the making of its frame.
-    private void Recycle(Frame frame)
+    private void Recycle(Frame? frame)
     {
-        int size = frame.Slots.Length;
-        if (size > MaxEndedSlots || _ended[size].Count >= MaxEndedFrames || !frame.TryClear())
-            return;
-        ref EndedFrames ended = ref _ended[size];
-        frame.Caller = ended.First;
-        ended.First = frame;
-        ended.Count++;
+        // With the one that rests with it, whose caller is gone.
+        while (frame is not null)
+        {
+            Frame? resting = frame.Idle is { IsBusy: false } idle ? idle : null;
+            if (!frame.TryClear())
+                return;
+            int size = frame.Slots.Length;
+            if (size <= MaxEndedSlots && _ended[size].Count < MaxEndedFrames)
+            {
+                ref EndedFrames ended = ref _ended[size];
+                frame.Caller = ended.First;
+                ended.First = frame;
+                ended.Count++;
+            }
+            frame = resting;
+        }
     }
 
     // The frame to enter when `new` meets a script's function, else the object a built-in made.
