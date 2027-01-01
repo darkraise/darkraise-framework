@@ -882,7 +882,11 @@ internal static class FlexLayout
                 child.DefiniteHeight = child.LessLegend(item.Target);
             item.Cross = child.Width;
             if (_isRightToLeft && Baseline(item))
+            {
+                // A table can come out wider than it was taken for.
                 item.Ascent = (item.CrossStart ?? 0) + item.Cross;
+                item.Line!.MaxAscent = Math.Max(item.Line.MaxAscent, item.Ascent);
+            }
         }
 
         // Main-axis alignment (auto margins, then justify-content) and cross-axis alignment within the line.
