@@ -1,0 +1,10 @@
+https://www.example.co.uk:8443/a/b.html?c=d#e
+http://a.b.kawasaki.jp/
+https://x.city.kawasaki.jp./
+http://[2002:a00:1::1]:80/
+http://0x7f.1/
+http://0300.0250.1
+https://user:pw@BÜCHER.example/%zz/../%E4
+https://a.github.io
+data:text/html,x
+http://a..b/

@@ -1,0 +1,5 @@
+Content-Security-Policy: default-src 'self' https:; frame-ancestors 'self' https://*.example:* a.example:8443/x; sandbox allow-scripts allow-same-origin allow-popups
+Content-Security-Policy: script-src 'unsafe-eval' 'nonce-a'; require-trusted-types-for 'script'; trusted-types a default 'allow-duplicates', trusted-types *
+X-Frame-Options: SAMEORIGIN, sameorigin
+Allow: fullscreen *; clipboard-write 'self' https://a.example:8443; camera 'none'; autoplay 'src'
+Sandbox: allow-forms allow-top-navigation-by-user-activation allow-downloads

@@ -10,7 +10,9 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// <see cref="Darkraise.Scripting.ScriptLimits"/>, its scopes resolved, and every node of the tree visited. An input that
 /// starts with a control character goes to one of the engine's other parsers of a page's text instead: U+0001 makes a
 /// regular expression of the rest (the flags up to the first line break, then the pattern) and runs it, U+0002 is
-/// <c>JSON.parse</c> and U+0003 <c>Date.parse</c>.
+/// <c>JSON.parse</c>, U+0003 <c>Date.parse</c>, U+0004 a module, U+0005 a function made from text (its parameters up to the
+/// first line break, then its body), U+0006 the text of an <c>eval</c> in a method of a class, and U+0007 a <c>BigInt</c>,
+/// which reads the same again in four bases.
 /// </summary>
 /// <remarks>
 /// A malformed or over-deep script is a <see cref="Darkraise.Scripting.ScriptError"/>, never an exception, so any
@@ -46,7 +48,12 @@ public static class JsParseTarget
             return;
         string source = Encoding.UTF8.GetString(input.Span);
         context.MarkIdentifyDone();
-        if (source[0] is >= '\u0001' and <= '\u0003')
+        if (source[0] == '\u0004')
+        {
+            ParseModule(source[1..], context.CancellationToken);
+            return;
+        }
+        if (source[0] is >= '\u0001' and <= '\u0007')
         {
             RunInEngine(source[0], source[1..]);
             return;
@@ -57,6 +64,18 @@ public static class JsParseTarget
             _ = Visit(program);
         else
             _ = result.Error!.ToString();
+    }
+
+    private static void ParseModule(string source, CancellationToken cancellationToken)
+    {
+        try
+        {
+            _ = Visit(ScriptParser.ParseModule(source, ScriptLimits.Default, cancellationToken));
+        }
+        catch (ScriptSyntaxException e)
+        {
+            _ = e.ToError().ToString();
+        }
     }
 
     // Under limits of its own, so that a pattern that backtracks without end or a deep value ends as a script's error.
@@ -74,17 +93,23 @@ public static class JsParseTarget
             }
         );
         int line = text.IndexOf('\n');
-        _ = engine
-            .Evaluate(
-                mode switch
-                {
-                    '\u0001' =>
-                        $"new RegExp({Literal(text[(line + 1)..])}, {Literal(line < 0 ? "" : text[..line])}).exec('aA1 _\\u00e9\\ud83d\\ude00-\\n b')",
-                    '\u0002' => $"JSON.stringify(JSON.parse({Literal(text)}))",
-                    _ => $"Date.parse({Literal(text)})",
-                }
-            )
-            .Error?.ToString();
+        string first = Literal(line < 0 ? "" : text[..line]);
+        string rest = Literal(text[(line + 1)..]);
+        ScriptResult result = engine.Evaluate(
+            mode switch
+            {
+                '\u0001' => $"new RegExp({rest}, {first}).exec('aA1 _\\u00e9\\ud83d\\ude00-\\n b')",
+                '\u0002' => $"JSON.stringify(JSON.parse({Literal(text)}))",
+                '\u0003' => $"Date.parse({Literal(text)})",
+                '\u0005' => $"Function({first}, {rest})",
+                '\u0006' => $"new class {{ #p = 1; m(a) {{ let b; return eval({Literal(text)}) }} }}().m(1)",
+                _ => $"var n = BigInt({Literal(text)}), m = n < 0n ? -n : n;"
+                    + "BigInt(String(n)) === n && ['0b', '0o', '0x'].every((b, i) => BigInt(b + m.toString([2, 8, 16][i])) === m)",
+            }
+        );
+        _ = result.Error?.ToString();
+        if (mode == '\u0007' && result.Error is null && !(result.Value.IsBoolean && result.Value.AsBoolean()))
+            throw new InvalidOperationException("A BigInt reads as another one when it is written.");
     }
 
     private static string Literal(string text) => $"\"{JsonEncodedText.Encode(text)}\"";

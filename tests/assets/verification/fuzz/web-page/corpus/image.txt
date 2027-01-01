@@ -1,0 +1,5 @@
+a.png 1x, b.png 2x, c(1,2).png 1.5x
+(max-width: 600px) 100vw, calc(50vw - 10px)
+(min-width: 1px)
+image/png
+sha256-ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0= sha384-x?y

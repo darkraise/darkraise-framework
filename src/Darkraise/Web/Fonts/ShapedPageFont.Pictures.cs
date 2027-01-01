@@ -37,7 +37,18 @@ internal sealed partial class ShapedPageFont
             );
     }
 
-    public override bool IsPicture(ushort glyph) => _font.Painter.IsPicture(glyph) && !_font.Damaged.Contains(glyph);
+    public override bool IsPicture(ushort glyph)
+    {
+        try
+        {
+            return !_font.Damaged.Contains(glyph) && _font.Painter.IsPicture(glyph);
+        }
+        catch (FileFormatException)
+        {
+            _font.Damaged.Add(glyph);
+            return false;
+        }
+    }
 
     public override PageTextPicture? DrawGlyph(ushort glyph, float scale, DisplayColor color)
     {

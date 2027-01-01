@@ -1,0 +1,1 @@
+{a: [1, , -0, NaN, 2n], b: new Map([[{x: 1}, new Set([1, "\ud800"])]]), c: new Date(0), d: /a+/giu, e: new Error("x"), f: new Uint8Array([1, 2]).buffer, g: new Float32Array(3).subarray(1), h: Object(1n), i: null, j: undefined}

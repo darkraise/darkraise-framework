@@ -82,6 +82,8 @@ public sealed class FuzzHarnessAcceptanceTests
         "css-parse",
         "web-layout",
         "page-font",
+        "web-headers",
+        "web-page",
         "graphics-canvas",
         "graphics-glyphs",
         "svg-draw",
@@ -315,6 +317,17 @@ public sealed class FuzzHarnessAcceptanceTests
                         "Darkraise.Text.Shaping",
                         "Darkraise.Text.Unicode",
                     },
+                    prefixes
+                );
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // WebHeadersTargetTests and WebPageTargetTests pin the rest of them.
+            if (id is "web-headers" or "web-page")
+            {
+                Assert.Equal(
+                    new[] { "Darkraise.Web", id == "web-page" ? "Darkraise.Scripting.Runtime" : "Darkraise.Text.Html.Parsing" },
                     prefixes
                 );
                 Assert.False(item.GetProperty("selfTest").GetBoolean());

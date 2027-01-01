@@ -1,0 +1,9 @@
+{"imports":{"a":"/one.js","b/":"./b/","./c":"https://c.test/c.js","d":null},"scopes":{"/app/":{"a":"/two.js"}},"integrity":{"/one.js":"sha256-x"}}
+{"imports":{"a":"/other.js","b/x":"/x.js","e":"/e.js"},"scopes":{"https://site.test/":{"./c":"/c2.js"}}}
+a
+b/x
+b/../../y
+./c
+e
+d
+https://d.test/

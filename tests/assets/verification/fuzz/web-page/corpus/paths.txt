@@ -1,0 +1,1 @@
+//p[@class='b c' and position()=last()]/b | //*[contains(., 'x') or string-length(@id) > 0]

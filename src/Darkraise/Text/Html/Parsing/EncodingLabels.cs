@@ -240,14 +240,56 @@ internal static class EncodingLabels
         public override int GetChars(byte[] bytes, int byteIndex, int byteCount, char[] chars, int charIndex)
         {
             int count = encoding.GetChars(bytes, byteIndex, byteCount, chars, charIndex);
-            foreach (ref char c in chars.AsSpan(charIndex, count))
-                if (c >= firstUnknown && c <= '\uF8FF')
-                    c = '\uFFFD';
+            Correct(chars.AsSpan(charIndex, count));
             return count;
         }
 
         // A character may be cut between two reads, which the methods above cannot see.
-        public override Decoder GetDecoder() => encoding.GetDecoder();
+        public override Decoder GetDecoder() => new PieceDecoder(this, encoding.GetDecoder());
+
+        // Gives whether there was one of the private characters.
+        private bool Correct(Span<char> chars)
+        {
+            bool hasUnknown = false;
+            foreach (ref char c in chars)
+                if (c >= firstUnknown && c <= '\uF8FF')
+                    (c, hasUnknown) = ('\uFFFD', true);
+            return hasUnknown;
+        }
+
+        private sealed class PieceDecoder(AsianEncoding own, Decoder decoder) : Decoder
+        {
+            public override int GetCharCount(byte[] bytes, int index, int count) => GetCharCount(bytes, index, count, false);
+
+            public override int GetCharCount(byte[] bytes, int index, int count, bool flush) =>
+                GetCharCount(bytes.AsSpan(index, count), flush);
+
+            // The one of the base class loses a flush.
+            public override int GetCharCount(ReadOnlySpan<byte> bytes, bool flush) => Ready().GetCharCount(bytes, flush);
+
+            public override int GetChars(byte[] bytes, int byteIndex, int byteCount, char[] chars, int charIndex) =>
+                GetChars(bytes, byteIndex, byteCount, chars, charIndex, false);
+
+            public override int GetChars(byte[] bytes, int byteIndex, int byteCount, char[] chars, int charIndex, bool flush) =>
+                GetChars(bytes.AsSpan(byteIndex, byteCount), chars.AsSpan(charIndex), flush);
+
+            public override int GetChars(ReadOnlySpan<byte> bytes, Span<char> chars, bool flush)
+            {
+                int count = Ready().GetChars(bytes, chars, flush);
+                if (own.Correct(chars[..count]) && Fallback is DecoderExceptionFallback)
+                    throw new DecoderFallbackException();
+                return count;
+            }
+
+            public override void Reset() => decoder.Reset();
+
+            private Decoder Ready()
+            {
+                if (Fallback is { } wanted && !ReferenceEquals(decoder.Fallback, wanted))
+                    decoder.Fallback = wanted;
+                return decoder;
+            }
+        }
 
         public override Encoder GetEncoder() => encoding.GetEncoder();
 

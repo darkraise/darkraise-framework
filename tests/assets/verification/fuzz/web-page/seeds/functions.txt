@@ -1,0 +1,2 @@
+concat(translate(normalize-space(//a), 'x', 'y'), substring("12345", 1.5, 2.6), substring-after('a-b', '-'), count(//@*) * -2 div 3 mod 2)
+<?xml version="1.0"?><r><a b="1"> x  y </a><!--c--><d xmlns="urn:d" e="2"><a>3</a></d></r>

@@ -1,0 +1,11 @@
+Access-Control-Allow-Origin: https://a.example
+Access-Control-Allow-Credentials: true
+Access-Control-Expose-Headers: X-A, ETag, *
+Access-Control-Allow-Methods: GET, PUT
+Cross-Origin-Resource-Policy: same-site
+Content-Type: text/HTML; charset="utf-8"; x=y, application/json;charset=latin1
+Accept-Language: en-GB;q=0.5
+Range: bytes=10-20
+X-A: bytes = -5
+Referrer-Policy: no-referrer, strict-origin-when-cross-origin
+X-HTTP-Method: TRACE

@@ -1,0 +1,2 @@
+a, {b = 1}, ...c /* x */
+"use strict"; return a?.b ?? new.target // end

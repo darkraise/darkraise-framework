@@ -169,6 +169,21 @@ public sealed class PaintedPageFontTests
     }
 
     [Fact]
+    public void A_glyph_whose_layers_are_not_there_shows_nothing()
+    {
+        TestFont font = new TestFont { Colored = 'c', Layers = 3 }
+            .With("a", 600)
+            .With("c", 600);
+        TextRunItem run = Assert.Single(Painted("color:rgb(0,0,255)", "ac", font).Cast<TextRunItem>());
+        PageTextFont own = run.PageFont!;
+        IReadOnlyList<PageGlyph> glyphs = own.Place(run.Text, run.Advances);
+        Assert.Equal([false, false], glyphs.Select(glyph => own.IsPicture(glyph.Glyph)));
+        PageTextPicture shadow = own.DrawShadow(glyphs, 1, new DisplayColor(0, 1, 0, 1), 0)!.Value;
+        Assert.Equal("0 255 0 255", At(shadow, 15, -35));
+        Assert.Equal("0 0 0 0", At(shadow, 75, -35));
+    }
+
+    [Fact]
     public void A_picture_of_text_is_bounded_however_large_it_is_asked_for()
     {
         TextRunItem run = Assert.Single(Painted("font-size:1000px", "a").Cast<TextRunItem>());

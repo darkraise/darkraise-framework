@@ -147,9 +147,10 @@ so the replay theory has rows for the target.
 
 `css-parse` reads the input as UTF-8 and parses it as a style sheet under the default `CssLimits`, then visits every
 rule, declaration and component value, and parses every style rule's selector (a nested rule's under its parent's) and
-matches it against each element of a small page. The parser recovers from any malformed CSS and refuses nothing, and an
+matches it against each element of a small page. Each declaration is read by the grammar of its property and of its
+descriptor, and the condition of each at-rule is asked. The parser recovers from any malformed CSS and refuses nothing, and an
 invalid selector only drops its rule, so any exception is a finding. `seeds/` holds a review page's sheet, nesting,
-malformed input, escapes and URLs, blocks nested past the cap, and selectors of every kind; `CssParseTargetTests` passes them and the peak inputs through the oracle. Until the first campaign `corpus/`
+malformed input, escapes and URLs, blocks nested past the cap, selectors of every kind, and values and conditions of many kinds; `CssParseTargetTests` passes them and the peak inputs through the oracle. Until the first campaign `corpus/`
 holds a copy of `seeds/`, so the replay theory has rows for the target.
 
 ## The layout target
@@ -175,6 +176,29 @@ are a reader's fault that the page catches, a place, advance or point at no numb
 `seeds/` holds fonts that `TestFont` makes (colour layers, a ligature, a weight axis) and small ones of the font targets' stores;
 `PageFontTargetTests` passes them, damaged ones and the costliest font of `text-shaping` through the oracle and sees that each
 seed's glyphs are drawn. Until the first campaign `corpus/` holds some of `seeds/`.
+
+## The targets of web pages
+
+`web-headers` takes what the server of a page says around its files, and `web-page` the small languages that a page brings beside
+its markup, style sheets and scripts. The first byte of an input picks the reader, and the rest is lines of UTF-8, or bytes behind
+one line or one byte. Nothing here refuses by an exception but a packed body, so any other one is a finding, and so is each
+broken promise below.
+
+- `web-headers`, `selector % 8`: 0 cookies (a line that starts with `@` goes to another address, with `!` is a script's cookie, with
+  `?` one of an answer to another site's page), whose jar stays within its limits and is the same after it was saved; 1 the
+  headers of an answer and, behind an empty line, of the 304 after it, for what may be kept, for how long and for whom, and for
+  the hosts asked over https alone; 2 the rules between origins, media types, ranges and referrer policies; 3 the head of an
+  answer, whose first byte is the most bytes that one read returns, and which reads the same in pieces; 4 a packed body behind
+  its `Content-Encoding`; 5 the policies of a page and a frame, of which one more never allows more; 6 a text behind the label of
+  its encoding, which reads the same in pieces; 7 addresses, hosts with their owners, and the names of files.
+- `web-page`, `selector % 7`: 0 a form's body behind its content type, which has the same parts when it is written again; 1 an XML
+  document, which is the same when it is written and read again; 2 lines for an image (`srcset`, `sizes`, `media`, `type`) and a
+  file's hashes; 3 markup that a script writes, whole and character by character; 4 two import maps and the names that a script
+  imports, which keep their meaning; 5 an XPath expression and its document; 6 a script's value that is cloned. The last two run
+  in a page of their own, of at most 16 KiB, and a fault that the page reports for its scripts is a finding.
+
+`seeds/` holds inputs for every mode, written for this purpose with the names of documentation. `WebHeadersTargetTests` and
+`WebPageTargetTests` pass them and dense inputs through the oracle. Until the first campaign `corpus/` is a copy of `seeds/`.
 
 ## The font subset target
 
@@ -401,12 +425,15 @@ until the first campaign its `corpus/` holds the pictures and JPEGs of at most 4
 ## The script target
 
 `js-parse` reads the input as UTF-8 and parses it as a classic script under the default `ScriptLimits`, resolves its
-scopes, then visits every node of the tree. An input whose first character is U+0001, U+0002 or U+0003 goes to a
-`ScriptEngine` with small limits instead, as a regular expression that is made and run (its flags, a line break, its
-pattern), a `JSON.parse` or a `Date.parse`. A malformed or over-deep script is returned as a `ScriptError`, so any
-exception is a finding. `seeds/` holds a review page's script, templates and regular expressions, patterns and classes,
-malformed input, parentheses nested past the cap, and one input for each of the other three parsers; `JsParseTargetTests` passes them and the peak inputs through the
-oracle. `corpus/` starts with the seven seeds below the cap, which the replay theory runs on every push.
+scopes, then visits every node of the tree. An input whose first character is U+0001 to U+0007 goes to another parser of a
+page's text: U+0004 to that of a module, and the others to a `ScriptEngine` with small limits, as a regular expression that is
+made and run (its flags, a line break, its pattern), a `JSON.parse`, a `Date.parse`, a function made from text (its parameters, a
+line break, its body; U+0005), the text of an `eval` in a method of a class (U+0006) and a `BigInt` (U+0007). A malformed or
+over-deep script is returned as a `ScriptError`, so any exception is a finding, and so is a `BigInt` that does not read as itself
+when it is written in base 2, 8, 10 or 16. `seeds/` holds a review page's script, templates and regular expressions, patterns and
+classes, malformed input, parentheses nested past the cap, and one input at least for each of the other parsers;
+`JsParseTargetTests` passes them and the peak inputs through the oracle. `corpus/` starts with the seeds below the cap, which the
+replay theory runs on every push.
 
 ## The TIFF targets
 

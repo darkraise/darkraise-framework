@@ -1,0 +1,2 @@
+ancestor-or-self::node()[1] | //b/following::*[2]/preceding-sibling::text() | id('a')
+<div id=a><b>1</b><i>2</i>x<b>3</b></div>

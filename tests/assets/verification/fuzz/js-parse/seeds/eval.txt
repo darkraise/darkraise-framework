@@ -1,0 +1,1 @@
+var c = a; let d = this.#p + super.toString().length; b = () => new.target; c += d; `${c}`

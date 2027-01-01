@@ -1,0 +1,1 @@
+function () { var a = [1]; a.self = a; var b = {a, c: a, get d() { return a }}; return {b, a, s: new Set([a, b])} }()
