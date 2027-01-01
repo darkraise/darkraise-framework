@@ -1,4 +1,5 @@
 using System.Text;
+using Darkraise.Scripting.Runtime;
 
 namespace Darkraise.Inference.Templates;
 
@@ -33,7 +34,26 @@ internal sealed class MarkedText
     internal static MarkedText From(string text, bool isMessage) =>
         text.Length == 0 ? Empty : new MarkedText(text, isMessage ? [new TextRun(0, text.Length)] : []);
 
-    internal MarkedText ToUpper() => new(Text.ToUpperInvariant(), _message);
+    /// <summary>Writes the upper case of each character, which is two or three for a few of them.</summary>
+    internal MarkedText ToUpper(MarkedTextBuilder upper, TemplateBudget budget)
+    {
+        // .NET gives one character for each, and leaves the two that would become ASCII.
+        string text = Text.ToUpperInvariant().Replace('ı', 'I').Replace('ſ', 'S');
+        MarkedText single = new(text, _message);
+        int done = 0;
+        for (int i = 0; i < Text.Length; i++)
+        {
+            int special =
+                Text[i] < SpecialCasing.UpperCodePoints[0] ? -1 : SpecialCasing.UpperCodePoints.BinarySearch((int)Text[i]);
+            if (special < 0)
+                continue;
+            budget.Spend();
+            upper.Append(single, done, i - done).Append(From(SpecialCasing.UpperTexts[special], FindMessage(i, i + 1).Any()));
+            done = i + 1;
+        }
+
+        return upper.Append(single, done, text.Length - done).Build();
+    }
 
     /// <summary>The characters that the template wrote itself.</summary>
     internal IReadOnlyList<Range> FindTrusted()

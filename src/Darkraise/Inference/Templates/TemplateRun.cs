@@ -10,6 +10,8 @@ internal sealed class TemplateRun(TemplateContext context)
         Continue,
     }
 
+    private const string SomeItem = "an item";
+
     private readonly TemplateBudget _budget = context.Budget;
 
     /// <summary>The line of the statement that runs, or that failed.</summary>
@@ -124,7 +126,7 @@ internal sealed class TemplateRun(TemplateContext context)
             NameExpression name => scope.TryGet(name.Name, out object? found) ? found
             : TemplateParser.IsGlobal(name.Name) ? FunctionValue.Instance
             : new UndefinedValue(name.Name),
-            AttributeExpression member => GetMember(Evaluate(member.Target, scope), member.Name),
+            AttributeExpression member => GetAttribute(Evaluate(member.Target, scope), member.Name),
             ItemExpression item => GetItem(Evaluate(item.Target, scope), Evaluate(item.Key, scope)),
             SliceExpression slice => EvaluateSlice(slice, scope),
             NotExpression not => !IsTrue(not.Operand, scope),
@@ -216,18 +218,27 @@ internal sealed class TemplateRun(TemplateContext context)
         return true;
     }
 
-    private static object? GetMember(object? target, string name)
+    // In Python an attribute of a mapping is its method first, and its item only when there is none.
+    private static object? GetAttribute(object? target, string name) =>
+        target is MapValue && TemplateFunctions.IsMethodOfPython(target, name)
+            ? FunctionValue.Instance
+            : GetMember(target, name, name);
+
+    /// <param name="target">What it is a part of.</param>
+    /// <param name="name">Its name.</param>
+    /// <param name="shown">What an error calls it, because the name can be the text of a message.</param>
+    private static object? GetMember(object? target, string name, string shown)
     {
         object? value;
         return target switch
         {
             UndefinedValue => throw new TemplateFailure(
-                $"it reads {TemplateLexer.Quote(name)} of {TemplateValues.Describe(target)}"
+                $"it reads {TemplateLexer.Quote(shown)} of {TemplateValues.Describe(target)}"
             ),
             MapValue map when map.TryGet(name, out value) => value,
             NamespaceValue space when space.Attributes.TryGet(name, out value) => value,
-            LoopValue loop => loop.Get(name),
-            _ => new UndefinedValue(name),
+            LoopValue loop => loop.Get(name, shown),
+            _ => TemplateFunctions.IsMethodOfPython(target, name) ? FunctionValue.Instance : new UndefinedValue(shown),
         };
     }
 
@@ -236,10 +247,10 @@ internal sealed class TemplateRun(TemplateContext context)
         if (key is MarkedText name)
         {
             _budget.SpendText(name.Text.Length);
-            return GetMember(target, name.Text);
+            return GetMember(target, name.Text, name.HasMessageText ? SomeItem : name.Text);
         }
 
-        UndefinedValue missing = new("an item");
+        UndefinedValue missing = new(SomeItem);
         if (target is UndefinedValue)
             throw new TemplateFailure($"it reads an item of {TemplateValues.Describe(target)}");
         if (!TemplateValues.TryGetNumber(key, out long number))
@@ -352,6 +363,7 @@ internal sealed class TemplateRun(TemplateContext context)
         if (call.Arguments.Count > macro.Parameters.Count)
             throw new TemplateFailure($"it gives {TemplateLexer.Quote(call.Name)} too many arguments");
 
+        _budget.Spend(macro.Parameters.Count * (1L + call.NamedArguments.Count));
         TemplateScope variables = new(outer);
         HashSet<string> given = new(StringComparer.Ordinal);
         for (int i = 0; i < call.Arguments.Count; i++)
@@ -385,11 +397,12 @@ internal sealed class TemplateRun(TemplateContext context)
         MapValue map = new();
         foreach ((TemplateExpression key, TemplateExpression value) in expression.Entries)
         {
-            object? name = Evaluate(key, scope);
-            map.Set(
-                name as MarkedText ?? throw new TemplateFailure($"it makes {TemplateValues.Describe(name)} the key of a mapping"),
-                Evaluate(value, scope)
-            );
+            object? given = Evaluate(key, scope);
+            MarkedText name =
+                given as MarkedText
+                ?? throw new TemplateFailure($"it makes {TemplateValues.Describe(given)} the key of a mapping");
+            _budget.SpendText(name.Text.Length);
+            map.Set(name, Evaluate(value, scope));
         }
 
         return map;

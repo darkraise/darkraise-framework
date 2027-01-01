@@ -30,11 +30,18 @@ internal static class TemplateFunctions
 {
     /// <summary>Applied with <c>|</c>. <c>map</c> is not here, because it names another one.</summary>
     internal static readonly FrozenDictionary<string, TemplateFunction> Filters = Index(
-        new TemplateFunction("default", [Optional("value", MarkedText.Empty), Optional("boolean", false)], (_, value, given) =>
-            value is UndefinedValue || (TemplateValues.IsTrue(given[1]) && !TemplateValues.IsTrue(value)) ? given[0] : value
+        new TemplateFunction(
+            "default",
+            [Optional("default_value", MarkedText.Empty), Optional("boolean", false)],
+            (_, value, given) =>
+                value is UndefinedValue || (TemplateValues.IsTrue(given[1]) && !TemplateValues.IsTrue(value)) ? given[0] : value
         ),
         new TemplateFunction("dictsort", [], (context, value, _) =>
-            Pairs(context, SortByKey(context, GetMap(value, "dictsort").Entries, key => key.ToLowerInvariant()))
+            Pairs(context, SortByKey(context, GetMap(value, "dictsort").Entries, key =>
+                {
+                    context.Budget.SpendText(key.Length);
+                    return key.ToLowerInvariant();
+                }))
         ),
         new TemplateFunction("int", [Optional("default", 0L)], (context, value, given) => ToNumber(context, value) ?? given[0]),
         new TemplateFunction("items", [], (context, value, _) =>
@@ -52,6 +59,7 @@ internal static class TemplateFunctions
             }
         ),
         new TemplateFunction("list", [], (context, value, _) => new ListValue(TemplateValues.GetElements(value, context.Budget))),
+        // Jinja also escapes what "+" joins to it for HTML, which no prompt is meant to have; this leaves the text as it is.
         new TemplateFunction("safe", [], (_, value, _) => TemplateValues.ToText(value)),
         new TemplateFunction("string", [], (_, value, _) => TemplateValues.ToText(value)),
         new TemplateFunction(
@@ -66,7 +74,7 @@ internal static class TemplateFunctions
         {
             MarkedText text = TemplateValues.ToText(value);
             context.Budget.SpendText(text.Text.Length);
-            return text.ToUpper();
+            return text.ToUpper(context.NewText(), context.Budget);
         })
     );
 
@@ -78,9 +86,12 @@ internal static class TemplateFunctions
             context.Budget.SpendText(suffix.Length);
             return GetText(value, "endswith").Text.EndsWith(suffix, StringComparison.Ordinal);
         }),
-        new TemplateFunction("get", [Required("key"), Optional("default")], (_, value, given) =>
-            GetMap(value, "get").TryGet(GetText(given[0], "get").Text, out object? found) ? found : given[1]
-        ),
+        new TemplateFunction("get", [Required("key"), Optional("default")], (context, value, given) =>
+        {
+            string key = GetText(given[0], "get").Text;
+            context.Budget.SpendText(key.Length);
+            return GetMap(value, "get").TryGet(key, out object? found) ? found : given[1];
+        }),
         new TemplateFunction("lstrip", [Optional("chars")], (context, value, given) =>
             Strip(context, GetText(value, "lstrip"), given[0], atStart: true, atEnd: false)
         ),
@@ -133,6 +144,30 @@ internal static class TemplateFunctions
         ["undefined"] = value => value is UndefinedValue,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
+    // The methods that Python has for these values and the sandbox of Jinja shows, called or not.
+    private static readonly FrozenSet<string> MethodsOfLists = Names("copy count index");
+
+    private static readonly FrozenSet<string> MethodsOfMaps = Names("copy fromkeys get items keys values");
+
+    private static readonly FrozenSet<string> MethodsOfTexts = Names(
+        "capitalize casefold center count encode endswith expandtabs find format format_map index isalnum isalpha isascii "
+            + "isdecimal isdigit isidentifier islower isnumeric isprintable isspace istitle isupper join ljust lower lstrip "
+            + "maketrans partition removeprefix removesuffix replace rfind rindex rjust rpartition rsplit rstrip split "
+            + "splitlines startswith strip swapcase title translate upper zfill"
+    );
+
+    /// <summary>Whether a value has a method of this name in Python, also one that no template may call here.</summary>
+    internal static bool IsMethodOfPython(object? value, string name) =>
+        value switch
+        {
+            MarkedText => MethodsOfTexts.Contains(name),
+            ListValue => MethodsOfLists.Contains(name),
+            MapValue => MethodsOfMaps.Contains(name),
+            _ => false,
+        };
+
+    private static FrozenSet<string> Names(string names) => names.Split(' ').ToFrozenSet(StringComparer.Ordinal);
+
     internal static IEnumerable<KeyValuePair<MarkedText, object?>> SortByKey(
         TemplateContext context,
         IReadOnlyList<KeyValuePair<MarkedText, object?>> entries,
@@ -183,14 +218,24 @@ internal static class TemplateFunctions
         if (value is not MarkedText text)
             return null;
         context.Budget.SpendText(text.Text.Length);
-        if (long.TryParse(text.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out number))
+        string digits = text.Text;
+        if (digits.Contains('_', StringComparison.Ordinal))
+        {
+            for (int i = digits.IndexOf('_', StringComparison.Ordinal); i >= 0; i = digits.IndexOf('_', i + 1))
+            {
+                if (i == 0 || i == digits.Length - 1 || !char.IsAsciiDigit(digits[i - 1]) || !char.IsAsciiDigit(digits[i + 1]))
+                    return null;
+            }
+
+            digits = digits.Replace("_", "", StringComparison.Ordinal);
+        }
+
+        if (long.TryParse(digits, NumberStyles.Integer, CultureInfo.InvariantCulture, out number))
             return number;
-        // As Python does, which cuts off the fraction.
-        return
-            double.TryParse(text.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out double real)
-            && Math.Abs(real) < long.MaxValue
-            ? (long)real
-            : null;
+        // As Python does, which cuts off the fraction and takes an endless number for none.
+        if (!double.TryParse(digits, NumberStyles.Float, CultureInfo.InvariantCulture, out double real) || !double.IsFinite(real))
+            return null;
+        return Math.Abs(real) < long.MaxValue ? (long)real : throw new TemplateFailure("it makes a number of more than 63 bits");
     }
 
     private static MarkedText Join(TemplateContext context, object? value, object?[] given)
@@ -215,16 +260,36 @@ internal static class TemplateFunctions
         string? set = given is null ? null : GetText(given, "strip").Text;
         int start = 0;
         int end = text.Text.Length;
-        while (atStart && start < end && IsStripped(text.Text[start]))
-            start++;
-        while (atEnd && end > start && IsStripped(text.Text[end - 1]))
-            end--;
+        for (int length; atStart && start < end; start += length)
+        {
+            length = TemplateValues.GetCharacterLength(text.Text, start);
+            if (!IsStripped(start, length))
+                break;
+        }
+
+        for (int length; atEnd && end > start; end -= length)
+        {
+            length = end - start > 1 ? TemplateValues.GetCharacterLength(text.Text, end - 2) : 1;
+            if (!IsStripped(end - length, length))
+                break;
+        }
+
         return start == 0 && end == text.Text.Length ? text : context.NewText().Append(text, start, end - start).Build();
 
-        bool IsStripped(char c)
+        bool IsStripped(int at, int length)
         {
             context.Budget.SpendText(1 + (set?.Length ?? 0));
-            return set is null ? TemplateLexer.IsSpace(c) : set.Contains(c, StringComparison.Ordinal);
+            if (set is null)
+                return TemplateLexer.IsSpace(text.Text[at]);
+            int next;
+            for (int i = 0; i < set.Length; i += next)
+            {
+                next = TemplateValues.GetCharacterLength(set, i);
+                if (set.AsSpan(i, next).SequenceEqual(text.Text.AsSpan(at, length)))
+                    return true;
+            }
+
+            return false;
         }
     }
 

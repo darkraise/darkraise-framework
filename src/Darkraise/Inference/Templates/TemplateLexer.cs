@@ -10,6 +10,9 @@ namespace Darkraise.Inference.Templates;
 /// </summary>
 internal sealed class TemplateLexer
 {
+    // Looking up a name costs one step, however long it is.
+    private const int LongestName = 256;
+
     private readonly string _source;
     private readonly CancellationToken _cancellationToken;
     private readonly List<TemplateToken> _tokens = [];
@@ -189,6 +192,8 @@ internal sealed class TemplateLexer
         while (IsNameCharacter(Peek(end)))
             end++;
         string name = _source[_position..end];
+        if (name.Length > LongestName)
+            throw Unsupported(_line, $"a name of more than {LongestName} characters");
         // What follows is no template any more.
         if (name == "raw" && _tokens[^1].Kind == TemplateTokenKind.BlockStart)
             throw Unsupported(_line, "the statement 'raw'");

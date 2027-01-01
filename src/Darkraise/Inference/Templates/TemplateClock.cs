@@ -20,16 +20,26 @@ internal static class TemplateClock
             budget.Spend();
             // The minus takes away the zero before a number.
             bool isShort = i + 1 < format.Length && format[i + 1] == '-';
+            int start = i;
             i += isShort ? 2 : 1;
-            char directive = i < format.Length ? format[i] : default;
-            if (directive == '%')
+            if (i >= format.Length)
+            {
+                // What ends too early stays as it is.
+                text.Append(format, start, format.Length - start);
+                break;
+            }
+
+            if (format[i] == '%')
             {
                 text.Append('%');
                 continue;
             }
 
-            string written = Write(now, directive);
-            text.Append(isShort && written.StartsWith('0') ? written[1..] : written);
+            string written = Write(now, format[i]);
+            // A whole date or time keeps its zeros.
+            if (isShort && written.Length <= 3)
+                written = written[..^1].TrimStart('0') + written[^1];
+            text.Append(written);
         }
 
         return text.ToString();

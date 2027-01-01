@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using Darkraise.Imaging;
 
 namespace Darkraise.Inference.Templates;
@@ -78,7 +79,6 @@ internal sealed class TemplateParser
         end = null;
         while (Current.Kind != TemplateTokenKind.End && end is null)
         {
-            _cancellationToken.ThrowIfCancellationRequested();
             TemplateToken token = Take();
             switch (token.Kind)
             {
@@ -434,10 +434,10 @@ internal sealed class TemplateParser
         switch (token.Kind)
         {
             case TemplateTokenKind.Text:
-                string text = token.Text;
+                StringBuilder text = new(token.Text);
                 while (Current.Kind == TemplateTokenKind.Text)
-                    text += Take().Text;
-                return new LiteralExpression(MarkedText.FromTemplate(text));
+                    text.Append(Take().Text);
+                return new LiteralExpression(MarkedText.FromTemplate(text.ToString()));
             case TemplateTokenKind.Number:
                 return long.TryParse(token.Text, NumberStyles.None, CultureInfo.InvariantCulture, out long number)
                     ? new LiteralExpression(number)
@@ -534,6 +534,7 @@ internal sealed class TemplateParser
     {
         List<TemplateExpression> arguments = [];
         List<NamedArgument> named = [];
+        HashSet<string> names = new(StringComparer.Ordinal);
         ExpectOperator("(");
         while (!Skip(")"))
         {
@@ -541,7 +542,7 @@ internal sealed class TemplateParser
             {
                 TemplateToken name = Take();
                 _next++;
-                if (named.Exists(other => other.Name == name.Text))
+                if (!names.Add(name.Text))
                     throw TemplateLexer.Broken(name.Line, $"the argument {TemplateLexer.Quote(name.Text)} is there twice");
                 named.Add(new NamedArgument(name.Text, ReadExpression()));
             }
@@ -605,6 +606,7 @@ internal sealed class TemplateParser
 
     private TemplateToken Take()
     {
+        _cancellationToken.ThrowIfCancellationRequested();
         TemplateToken token = Current;
         // The last token stays, so nothing reads past it.
         if (token.Kind != TemplateTokenKind.End)

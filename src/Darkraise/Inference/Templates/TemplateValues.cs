@@ -49,7 +49,9 @@ internal sealed record LoopValue(IReadOnlyList<object?> Items, int Index)
 {
     internal static readonly string[] Attributes = ["index0", "first", "last", "previtem", "nextitem"];
 
-    internal object? Get(string attribute) =>
+    /// <param name="attribute">The name of the attribute.</param>
+    /// <param name="shown">What an error calls it when it is not there.</param>
+    internal object? Get(string attribute, string shown) =>
         attribute switch
         {
             "index0" => (long)Index,
@@ -57,7 +59,10 @@ internal sealed record LoopValue(IReadOnlyList<object?> Items, int Index)
             "last" => Index == Items.Count - 1,
             "previtem" when Index > 0 => Items[Index - 1],
             "nextitem" when Index < Items.Count - 1 => Items[Index + 1],
-            _ => new UndefinedValue(attribute),
+            // Those that only Jinja has. The parser refuses them where it sees that the value is a loop.
+            "index" or "length" or "revindex" or "revindex0" or "depth" or "depth0" or "cycle" or "changed" =>
+                throw new TemplateFailure($"it reads 'loop.{attribute}', which is not supported"),
+            _ => new UndefinedValue(shown),
         };
 }
 
@@ -208,7 +213,10 @@ internal static class TemplateValues
                 budget.SpendSearch(text.Text, part.Text);
                 return text.Text.Contains(part.Text, StringComparison.Ordinal);
             case MapValue map:
-                return value is MarkedText key && map.TryGet(key.Text, out _);
+                if (value is not MarkedText key)
+                    return false;
+                budget.SpendText(key.Text.Length);
+                return map.TryGet(key.Text, out _);
             case ListValue list:
                 foreach (object? item in list.Items)
                 {
@@ -284,6 +292,6 @@ internal static class TemplateValues
         return -1;
     }
 
-    private static int GetCharacterLength(string text, int i) =>
+    internal static int GetCharacterLength(string text, int i) =>
         i + 1 < text.Length && char.IsSurrogatePair(text[i], text[i + 1]) ? 2 : 1;
 }

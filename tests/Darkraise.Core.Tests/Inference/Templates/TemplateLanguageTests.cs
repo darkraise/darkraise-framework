@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Darkraise.Imaging;
 using Darkraise.Inference;
 using Darkraise.Inference.Templates;
@@ -50,12 +51,29 @@ public sealed class TemplateLanguageTests
         "ab abxx xxab a--b--"
     )]
     [InlineData("{{ 'abc'.startswith('ab') }} {{ 'abc'.endswith('ab') }}", "True False")]
+    [InlineData("{{ '😁x😀'|trim('😀') }}|{{ '😁x😀'.lstrip('a😁') }}|{{ '😁x😀'.rstrip('😀x') }}", "😁x|x😀|😁")]
+    [InlineData(
+        "{{ messages[0].get is defined }}{{ messages[0]['items'] is defined }}{{ 'a'.upper is defined }}{{ [].index is defined }}",
+        "TrueTrueTrueTrue"
+    )]
+    [InlineData(
+        "{{ [].append is defined }}{{ {}.pop is defined }}{{ 'a'.get is defined }}{{ namespace(a=1).get is defined }}",
+        "FalseFalseFalseFalse"
+    )]
+    [InlineData("{{ {'items': 1}['items'] }}{{ {'items': 1}.items is boolean }}{{ 'y' if {'items': 0}.items }}", "1Falsey")]
     public void Parts_of_texts_and_lists(string template, string expected) =>
         Assert.Equal(expected, Render(template, Messages).Text);
 
     [Theory]
     [InlineData("{{ foo|default('d') }}{{ ''|default('d') }}{{ ''|default('e', true) }}{{ none|default('d') }}", "deNone")]
+    [InlineData("{{ x|default(default_value='d') }}{{ ''|default('e', boolean=true) }}", "de")]
     [InlineData("{{ '12'|int + 1 }} {{ '3.9'|int }} {{ 'x'|int(5) }} {{ none|int }} {{ ' -4 '|int }}", "13 3 5 0 -4")]
+    [InlineData(
+        "{{ '1_000'|int }} {{ '1__0'|int(7) }} {{ '_1'|int(7) }} {{ '1_0.5'|int }} {{ '1_e3'|int(7) }} {{ '1e1_0'|int }}",
+        "1000 7 7 10 7 10000000000"
+    )]
+    [InlineData("{{ '1e1000'|int(7) }} {{ 'inf'|int(7) }} {{ '-9223372036854775808'|int }}", "7 7 -9223372036854775808")]
+    [InlineData("{{ 'straße ŉ ﬁ ı ſ ǆ ᾳ 𐐨'|upper }}", "STRASSE ʼN FI I S Ǆ ΑΙ 𐐀")]
     [InlineData(
         "{{ ['a', 'b']|map('upper')|list|join('+') }} {{ 'abc'|list|join('.') }} {{ foo|join('x') }}{{ foo|length }}",
         "A+B a.b.c 0"
@@ -78,6 +96,7 @@ public sealed class TemplateLanguageTests
         "{{ strftime_now('%Y-%m-%d %d %b %Y %B %A %a %H:%M:%S %I %p %j %y %-d %-m %% %-H') }}",
         "2026-12-31 31 Dec 2026 December Thursday Thu 09:05:07 09 AM 365 26 31 12 % 9"
     )]
+    [InlineData("{{ strftime_now('%-M %-T %-% 100%') }}{{ strftime_now('a%-') }}", "5 09:05:07 % 100%a%-")]
     [InlineData("{{ strftime_now is defined }}{{ tools is none }}{{ add_generation_prompt }}{{ bos_token }}", "TrueTrueTrue")]
     public void Functions(string template, string expected) => Assert.Equal(expected, Render(template, Messages).Text);
 
@@ -198,6 +217,15 @@ public sealed class TemplateLanguageTests
     [InlineData("{% macro m(a) %}{% endmacro %}{{ m(1, a=2) }}", "an argument 'a' that it cannot take")]
     [InlineData("{% set foo.a = 1 %}", "which is no namespace")]
     [InlineData("{{ 1 % 0 }}", "it divides by zero")]
+    [InlineData("{{ '99999999999999999999'|int }}", "a number of more than 63 bits")]
+    [InlineData("{{ '-1e19'|int }}", "a number of more than 63 bits")]
+    [InlineData("{% for i in [1] %}{% set l = loop %}{{ l.index }}{% endfor %}", "it reads 'loop.index', which is not supported")]
+    [InlineData("{% for i in [1] %}{{ loop['length'] }}{% endfor %}", "it reads 'loop.length', which is not supported")]
+    [InlineData(
+        "{% macro m(l) %}{{ l.revindex0 }}{% endmacro %}{% for i in [1] %}{{ m(loop) }}{% endfor %}",
+        "it reads 'loop.revindex0', which is not supported"
+    )]
+    [InlineData("{{ messages[0].items }}", "it writes a function as a text")]
     [InlineData("{{ 9223372036854775807 + 1 }}", "more than 63 bits")]
     [InlineData("{{ [1][::0] }}", "a step of zero")]
     [InlineData("{{ 'a'.split('') }}", "it splits a text at an empty one")]
@@ -233,6 +261,84 @@ public sealed class TemplateLanguageTests
     )]
     public void An_endless_template_ends_by_a_limit(string template, string error) =>
         Assert.Contains(error, Render(template, Messages).Error!);
+
+    [Theory]
+    [InlineData("{% set m = {t: 1} %}")]
+    [InlineData("{% if t in m %}{% endif %}")]
+    [InlineData("{% if m.get(t) %}{% endif %}")]
+    [InlineData("{% set z = m|dictsort %}")]
+    public void A_long_key_of_a_mapping_is_paid_for(string statement) =>
+        Assert.Contains(
+            "1000000 steps",
+            Render(
+                "{% set n = namespace(t='a') %}{% for i in range(17) %}{% set n.t = n.t ~ n.t %}{% endfor %}{% set t = n.t %}"
+                    + "{% set m = {t: 1} %}{% for i in range(9999) %}"
+                    + statement
+                    + "{% endfor %}"
+            ).Error!
+        );
+
+    [Fact]
+    public void The_parameters_of_a_macro_are_paid_for()
+    {
+        string parameters = string.Join(',', Enumerable.Range(0, 2_000).Select(i => $"a{i}=1"));
+        const string loop = "{% for i in range(600) %}{{ m() }}{% endfor %}";
+
+        Assert.Contains("1000000 steps", Render($"{{% macro m({parameters}) %}}{{% endmacro %}}{loop}").Error!);
+        Assert.Contains(
+            "1000000 steps",
+            Render($"{{% macro m({parameters}) %}}{{% endmacro %}}{{{{ m({parameters}) }}}}").Error!
+        );
+    }
+
+    [Fact]
+    public void A_name_has_a_limit()
+    {
+        string longest = new('a', 256);
+
+        Assert.Equal("1", Render($"{{% set {longest} = 1 %}}{{{{ {longest} }}}}").Text);
+        Assert.Contains(
+            "a name of more than 256 characters in line 2",
+            Assert.Throws<UnsupportedFormatException>(() => Parse($"\n{{{{ {longest}a }}}}")).Message
+        );
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void A_template_of_the_largest_size_is_read_in_seconds()
+    {
+        string texts = "{{ " + string.Concat(Enumerable.Repeat("\"a\"", 349_000)) + " }}";
+        string names = "{{ namespace(" + string.Join(',', Enumerable.Range(0, 110_000).Select(i => $"a{i}=1")) + ") is none }}";
+
+        long start = Stopwatch.GetTimestamp();
+        Assert.Equal(349_000, Render(texts).Text.Length);
+        Parse(names);
+
+        Assert.True(Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(10), $"It took {Stopwatch.GetElapsedTime(start)}.");
+    }
+
+    [Theory]
+    [InlineData("{{ messages[0][messages[0].content].x }}", "it reads 'x' of 'an item', which is undefined")]
+    [InlineData("{{ namespace()[messages[0].content] + 1 }}", "'an item', which is undefined")]
+    [InlineData("{{ foo[messages[0].content] }}", "it reads 'an item' of 'foo', which is undefined")]
+    public void An_error_does_not_show_the_text_of_a_message(string template, string error)
+    {
+        string? shown = Render(template, new TemplateMessage("user", "private")).Error;
+
+        Assert.Contains(error, shown!);
+        Assert.DoesNotContain("private", shown!);
+    }
+
+    [Fact]
+    public void The_number_of_a_day_loses_all_its_zeros()
+    {
+        ManualClock clock = new() { Zone = TimeZoneInfo.Utc };
+        clock.Advance(new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero) - clock.GetUtcNow());
+        TemplatePrompt prompt = Parse("{{ strftime_now('%-j %j %-H') }}")
+            .Render(new TemplateInput([]) { TimeProvider = clock }, TestContext.Current.CancellationToken);
+
+        Assert.Equal("1 001 0", prompt.Text);
+    }
 
     [Fact]
     public void A_deep_template_does_not_exhaust_a_small_stack()

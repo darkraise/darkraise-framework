@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Darkraise.Inference;
 using Darkraise.Inference.Templates;
 using static Darkraise.Tests.Inference.Templates.TemplateRendering;
 
@@ -97,6 +98,7 @@ public sealed class ChatTemplateTests
     [InlineData("{{ (t ~ '1').replace('B 1', '<0>') }}", "a,<e>,«<0>»")]
     [InlineData("{{ t.split(',')[1] }}{{ '1' }}{{ t.split()[0] }}{{ t.split(',')|join('-') }}", "<e>«1»a,<e>,Ba«-»<e>«-»B ")]
     [InlineData("{{ t|upper }}{{ t|list|join('0') }}", "A,<E>,B a«0»,«0»<«0»e«0»>«0»,«0»B«0» ")]
+    [InlineData("{{ ('ß' ~ t[:1] ~ 'aß')|upper }}{{ t.replace('a', 'ß')|upper }}", "«SS»A«ASSSS»,<E>,B ")]
     [InlineData("{{ [t, '1']|map('trim')|join }}", "a,<e>,B«1»")]
     [InlineData("{{ t|tojson }}{{ '1' }}{{ ['1', {'2': t}]|tojson }}", "\"a,<e>,B \"«1»[\"1\", {\"2\": \"a,<e>,B \"}]")]
     [InlineData("{{ {t: '1'}|tojson }}{{ ['1']|tojson(separators=(t, t)) }}{{ '2' }}", "{\"a,<e>,B \": \"1\"}[\"1\"]«2»")]
@@ -126,6 +128,7 @@ public sealed class ChatTemplateTests
         source.Cancel();
 
         Assert.Throws<OperationCanceledException>(() => template.Render(new TemplateInput(Conversation), source.Token));
+        Assert.Throws<OperationCanceledException>(() => ChatTemplate.Parse("{{ [1] }}", InferenceLimits.Default, source.Token));
     }
 
     [Theory]
