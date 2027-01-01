@@ -56,7 +56,8 @@ internal sealed class StyleRebinding(StyleEngine styles, LayoutBudget budget)
     // Null for an element that has no style any more.
     private ComputedStyle? StyleOf(LayoutBox box, ComputedStyle parent)
     {
-        if (box.Picture is not null)
+        // An anonymous table in an inline box takes what it inherits alone.
+        if (box.Picture is not null || box is { IsAnonymous: true, Kind: BoxKind.Atomic, Part: TablePart.Table })
             return styles.Inheriting(parent);
         if (box.StyledBy is { } owner)
             return box.Pseudo is { } pseudo ? styles.GetComputedStyle(owner, pseudo) : styles.StyleOf(owner);

@@ -238,6 +238,7 @@ internal static partial class GridLayout
             inner.SizeColumns();
             inner.MeasureAll();
             inner.GatherSizing(Rows);
+            item.Box.Item?.Forget();
             inner.ReleaseTracks();
             return inner.Sizers(Rows);
         }

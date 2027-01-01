@@ -66,6 +66,9 @@ internal static class ItemLayout
             return true;
         }
 
+        // What is in the box was laid out without it.
+        internal void Forget() => _content.Pass = -1;
+
         // Null where the content was laid out for other sizes since the measure.
         internal Sizes? SizesToMeasureAgain(LayoutContext context) => _content.Pass == context.Pass ? null : _measure.Sizes;
 
