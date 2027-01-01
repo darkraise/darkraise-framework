@@ -44,7 +44,8 @@ Vertical text is painted in groups that turn by 90 degrees (`TurnedText`, a `Pus
 its shadows, decorations and highlights are those of a horizontal line. A letter that stands upright is turned back by who draws
 the run, whose `TextRunItem.Context` says so; boxes, borders and bullets are painted where they are on the page. `mixed` and
 `upright` text has its underline at the left of the letters, in Japanese and Korean at their right, where the nearest `lang`
-decides, and an overline then on the other side.
+decides, and an overline then on the other side. How thick such a line is goes by the size of the letters beside it, and not by
+that of the element that draws it, as on a horizontal one.
 
 The text seam (`Darkraise.Layout.Text`) is what layout asks of a text engine, at the level a shaper exports:
 
@@ -391,6 +392,10 @@ document in eight of every kind and one in twenty-five without tables:
   takes them from the size of the containing block along the box's own lines), and of one across the lines of a parent that is sized
   by its content; vertical items in a grid whose rows share a given height, or with a ratio; a horizontal box of a given height in
   vertical text that has vertical text in it; and list items with `text-orientation: sideways` in `vertical-lr`.
+- Vertical text in two ways on purpose: upright letters of a font that stands in for missing ones have their middle on the
+  baseline of the line, as the others have, where Chrome moves them aside by what the ascents and descents of the two fonts
+  differ; and a `text-shadow` falls the same way from all letters, where Chrome turns that of turned ones with them. With
+  `text-orientation: upright`, `ch` is the width of a zero, where Chrome takes its room down the line.
 
 `tools/webview/layout_fuzz.mjs --kinds block,inline,writing-mode` makes random vertical documents; add `float`, `position`, `list`,
 `flex`, `grid` or `table`. Of 300 with blocks, text and floats one to three differ from Chrome, with the other kinds up to seventeen.
@@ -398,8 +403,9 @@ document in eight of every kind and one in twenty-five without tables:
 `tools/webview/book_compare.mjs` does the same with the sections of a book in real fonts: the boxes of its blocks, their line counts
 and its links. In two Arabic and two Hebrew books nothing differs, and in two English ones one paragraph of 2,228 blocks has a line
 more. A vertical Japanese novel of 5,879 blocks has all its lines as in Chrome but those of two web addresses, when its ruby and its
-emphasis marks are left out on both sides; each line can be 1/64 px narrower here. Both sides need a font that has the book's letters: here a line with `line-height: normal` is as high as the font of its
-element asks for, and in Chrome a higher font that stands in for missing letters makes it higher, whichever way the text runs.
+emphasis marks are left out on both sides; each line can be 1/64 px narrower here. Both sides need a font that has the book's
+letters: here a line with `line-height: normal` is as high as the font of its element asks for, and in Chrome a higher font that
+stands in for missing letters makes it higher, whichever way the text runs.
 Lines end as UAX #14 has it behind a slash and inside `C++`, where Chrome has no break.
 
 ## Painting
