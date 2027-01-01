@@ -4,7 +4,7 @@ using Darkraise.Text.Html.Core;
 namespace Darkraise.Css.Cascade;
 
 [Flags]
-internal enum PointerStates : byte
+internal enum PointerStates : ushort
 {
     None = 0,
     Hover = 1,
@@ -16,6 +16,12 @@ internal enum PointerStates : byte
 
     // What a form control's value decides: its validity, its range, whether its placeholder shows.
     Field = 64,
+
+    // Whether a custom element has its class and what states that gave it, and whether an element is in the top layer.
+    Own = 128,
+
+    // What the attributes of an element or of one around it say, whichever pseudo-class asks.
+    Attribute = 256,
 }
 
 /// <summary>
@@ -24,8 +30,8 @@ internal enum PointerStates : byte
 /// </summary>
 internal sealed class SelectorFeatures
 {
-    // Past it a state counts as read on every element: asking each compound would cost more than the restyle it saves.
-    private const int MaxCompounds = 256;
+    // Past it a state counts as read on every element.
+    private const int MaxCompounds = 1 << 14;
 
     // The same for a compound that takes this many simple selectors to try, those of the rule it is nested in included.
     private const int MaxCompoundSize = 32;
@@ -36,7 +42,8 @@ internal sealed class SelectorFeatures
     private readonly Dictionary<string, ReachSet>.AlternateLookup<ReadOnlySpan<char>> _classLookup;
     private readonly Dictionary<string, ReachSet> _attributes = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _stateAttributes = new(StringComparer.OrdinalIgnoreCase);
-    private readonly List<(PointerStates States, SimpleSelector[] Compound, Reach Reach, HasList? Has)> _states = [];
+    private readonly Dictionary<PointerStates, SubjectIndex<(Reach Reach, HasList? Has)>> _states = [];
+    private int _stateCompounds;
     private readonly Dictionary<ComplexSelector[], HasList> _has = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<(SimpleSelector[], HasList?)> _outsideKnown = [];
     private PointerStates _anywhere;
@@ -153,17 +160,29 @@ internal sealed class SelectorFeatures
     }
 
     // Whether any selector asks for one of the states.
-    internal bool Reads(PointerStates states) =>
-        (_anywhere & states) != 0 || _states.Exists(compound => (compound.States & states) != 0);
+    internal bool Reads(PointerStates states) => (_anywhere & states) != 0 || EachOf(states).Any(_states.ContainsKey);
 
     internal bool ReadsAnywhere(PointerStates states) => (_anywhere & states) != 0;
 
-    // What a change of one of the states of an element reaches, for the compounds the element may match.
-    internal IEnumerable<(Reach Reach, HasList? Has)> OfState(HtmlElement element, PointerStates states, SelectorContext context)
+    // Adds what a change of one of the states of an element reaches, for the compounds the element may match.
+    internal void CollectStates(
+        HtmlElement element,
+        PointerStates states,
+        SelectorContext context,
+        HashSet<(Reach Reach, HasList? Has)> into
+    )
     {
-        foreach ((PointerStates read, SimpleSelector[] compound, Reach reach, HasList? has) in _states)
-            if ((read & states) != 0 && SelectorSubject.MayMatch(compound, element, context))
-                yield return (reach, has);
+        if (_states.Count == 0)
+            return;
+        foreach (PointerStates state in EachOf(states))
+            if (_states.TryGetValue(state, out SubjectIndex<(Reach, HasList?)>? compounds))
+                compounds.Collect(element, context, into);
+    }
+
+    private static IEnumerable<PointerStates> EachOf(PointerStates states)
+    {
+        for (int rest = (int)states; rest != 0; rest &= rest - 1)
+            yield return (PointerStates)(rest & -rest);
     }
 
     // Outer is what a match of the whole selector reaches when it is an argument, has the :has() it is one of, and holder a
@@ -183,10 +202,7 @@ internal sealed class SelectorFeatures
             }
             bool followsSibling = i > 0 && IsSibling(selector.Combinators[i - 1]);
             SimpleSelector[] filter = i == last && holder is not null && !SelectorSubject.IsTelling(compound) ? holder : compound;
-            ReachKind kind =
-                i == last ? ReachKind.Self
-                : IsSibling(selector.Combinators[i]) ? ReachKind.Around
-                : ReachKind.Below;
+            ReachKind kind = KindOf(selector, i);
             // No name here tells what ::slotted() and ::part() reach.
             SimpleSelector[] subject =
                 i == last ? filter
@@ -198,11 +214,28 @@ internal sealed class SelectorFeatures
             {
                 if (around.Kind != ReachKind.Self)
                     subject = around.Subject;
-                if (kind == ReachKind.Self)
-                    kind = around.Kind;
+                kind = Reach.Then(kind, around.Kind);
             }
             Walk(compound, filter, new Reach(kind, subject), has, followsSibling);
         }
+    }
+
+    // Where the elements are that the selector matches, from one that matches one of its compounds.
+    private static ReachKind KindOf(ComplexSelector selector, int compound)
+    {
+        int last = selector.Compounds.Length - 1;
+        if (compound == last)
+            return ReachKind.Self;
+        bool isBeside = IsSibling(selector.Combinators[compound]);
+        if (!selector.IsAcrossTrees && (isBeside || selector.Combinators[compound] == Combinator.Child))
+        {
+            int next = compound + 1;
+            while (next < last && IsSibling(selector.Combinators[next]))
+                next++;
+            if (next == last)
+                return isBeside ? ReachKind.Siblings : ReachKind.Children;
+        }
+        return isBeside ? ReachKind.Around : ReachKind.Below;
     }
 
     private void Walk(SimpleSelector[] compound, SimpleSelector[] filter, Reach reach, HasList? has, bool followsSibling)
@@ -229,6 +262,11 @@ internal sealed class SelectorFeatures
                 case PseudoClassSelector pseudo:
                     PointerStates state = StateOf(pseudo.Kind);
                     states |= state;
+                    if (
+                        pseudo.Kind == PseudoClass.Modal
+                        || state is PointerStates.None or PointerStates.Field && !IsFixed(pseudo.Kind)
+                    )
+                        states |= PointerStates.Attribute;
                     _stateAttributes.UnionWith(FormStates.AttributesOf(pseudo.Kind));
                     isEmpty |= pseudo.Kind == PseudoClass.Empty;
                     ofSiblings |= IsPosition(pseudo.Kind);
@@ -255,7 +293,10 @@ internal sealed class SelectorFeatures
                         UsesSiblings = true;
                         WalkList(
                             of,
-                            new Reach(ReachKind.Around, reach.Kind == ReachKind.Self ? filter : reach.Subject),
+                            new Reach(
+                                Reach.Then(ReachKind.Siblings, reach.Kind),
+                                reach.Kind == ReachKind.Self ? filter : reach.Subject
+                            ),
                             has,
                             null
                         );
@@ -264,13 +305,16 @@ internal sealed class SelectorFeatures
                 // The nearest attribute may be outside of the tree.
                 case LanguageSelector:
                     AddState("lang", has);
+                    states |= PointerStates.Attribute;
                     AddOut([simple], has, isContext: false);
                     break;
                 case DirectionSelector:
                     AddState("dir", has);
+                    states |= PointerStates.Attribute;
                     AddOut([simple], has, isContext: false);
                     break;
                 case StateSelector:
+                    states |= PointerStates.Own;
                     if (has is not null)
                         HasOfStates.Add(has);
                     break;
@@ -362,18 +406,20 @@ internal sealed class SelectorFeatures
         states &= ~_anywhere;
         if (states == PointerStates.None)
             return;
-        if (
-            _states.Count == MaxCompounds
-            || compound.Sum(simple => simple.Size) > MaxCompoundSize
-            || !SelectorSubject.IsTelling(compound)
-        )
+        if (_stateCompounds >= MaxCompounds || compound.Sum(simple => simple.Size) > MaxCompoundSize)
         {
             _anywhere |= states;
             if (has is not null)
                 HasOfStates.Add(has);
+            return;
         }
-        else
-            _states.Add((states, compound, reach, has));
+        foreach (PointerStates state in EachOf(states))
+        {
+            if (!_states.TryGetValue(state, out SubjectIndex<(Reach, HasList?)>? compounds))
+                _states[state] = compounds = new SubjectIndex<(Reach, HasList?)>(_names);
+            compounds.Add(compound, (reach, has));
+            _stateCompounds++;
+        }
     }
 
     private static bool IsSibling(Combinator combinator) => combinator is Combinator.NextSibling or Combinator.SubsequentSibling;
@@ -400,6 +446,7 @@ internal sealed class SelectorFeatures
             PseudoClass.FocusVisible => PointerStates.FocusVisible,
             PseudoClass.FocusWithin => PointerStates.FocusWithin,
             PseudoClass.Target => PointerStates.Target,
+            PseudoClass.Defined or PseudoClass.PopoverOpen or PseudoClass.Modal => PointerStates.Own,
             PseudoClass.Indeterminate
             or PseudoClass.PlaceholderShown
             or PseudoClass.Valid

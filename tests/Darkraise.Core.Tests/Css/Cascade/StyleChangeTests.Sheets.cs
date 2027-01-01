@@ -226,6 +226,52 @@ public sealed partial class StyleChangeTests
         return null;
     }
 
+    [Theory]
+    [InlineData("p { left: 1px }", "beforeend", true)]
+    [InlineData("p { left: 1px }", "afterbegin", true)]
+    [InlineData("@media (min-width: 1px) { p { left: 1px } }", "afterbegin", true)]
+    [InlineData("@layer a { p { left: 1px } } @keyframes k { to { left: 2px } }", "beforeend", true)]
+    [InlineData("@layer a { p { left: 1px } }", "afterbegin", false)]
+    [InlineData("@property --v { syntax: '*'; inherits: false } p { left: 1px }", "beforeend", false)]
+    public void A_sheet_that_comes_is_read_without_the_others(string text, string place, bool isAlone)
+    {
+        HtmlDocument document = HtmlDocument.Parse("<!DOCTYPE html><head><style>p { top: 1px }</style></head><p>");
+        using var engine = new StyleEngine(document);
+        engine.Update();
+        CascadeRuleSet rules = engine.KnownRules!;
+        HtmlElement head = document.QuerySelector("head")!;
+        HtmlElement style = StyleOf(document, text);
+        head.InsertBefore(style, place == "afterbegin" ? head.FirstChild : null);
+        engine.Update();
+        Assert.Equal(isAlone, ReferenceEquals(rules, engine.KnownRules));
+        Assert.Equal("1px", engine.GetComputedStyle(document.QuerySelector("p")!).GetPropertyValue("left"));
+        head.RemoveChild(style);
+        engine.Update();
+        Assert.NotSame(rules, engine.KnownRules);
+        Assert.Equal("auto", engine.GetComputedStyle(document.QuerySelector("p")!).GetPropertyValue("left"));
+    }
+
+    [Theory]
+    [InlineData("@property --v { syntax: '<length>'; inherits: false; initial-value: 7px }", "--v", "7px")]
+    [InlineData("@layer b { p { left: 2px } }", "left", "2px")]
+    [InlineData("@layer a { p { left: 2px } } @layer b { p { left: 3px } }", "left", "3px")]
+    public void What_a_sheet_that_comes_imports_counts(string imported, string property, string value)
+    {
+        HtmlDocument document = HtmlDocument.Parse(
+            "<!DOCTYPE html><head><style>@layer a { p { left: 1px } } div { --v: 1px }</style></head><div><p id=p></div>"
+        );
+        using var engine = new StyleEngine(
+            document,
+            CssMedia.Default,
+            (href, _) => new CssLoadedSheet(imported, href),
+            observe: true
+        );
+        engine.Update();
+        document.QuerySelector("head")!.AppendChild(StyleOf(document, "@import 'x.css';"));
+        engine.Update();
+        Assert.Equal(value, engine.GetComputedStyle(document.GetElementById("p")!).GetPropertyValue(property));
+    }
+
     [Fact]
     public void A_restyle_for_changed_sheets_equals_one_of_the_document()
     {

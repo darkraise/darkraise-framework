@@ -18,8 +18,14 @@ public sealed partial class StyleEngine
     // Elements to style again with all that is inside them, whatever they inherit.
     private readonly HashSet<HtmlElement> _forced = new(ReferenceEqualityComparer.Instance);
 
+    // Elements with what is inside them whose attributes say something else.
+    private readonly HashSet<HtmlNode> _restated = new(ReferenceEqualityComparer.Instance);
+
     // Elements and shadow roots inside which those that match one of the compounds are to be styled again.
     private readonly Dictionary<HtmlNode, HashSet<SimpleSelector[]>> _searched = new(ReferenceEqualityComparer.Instance);
+
+    // Those of whose children alone.
+    private readonly Dictionary<HtmlNode, HashSet<SimpleSelector[]>> _searchedNear = new(ReferenceEqualityComparer.Instance);
 
     // Those some child of which came or went.
     private readonly HashSet<HtmlNode> _regrouped = new(ReferenceEqualityComparer.Instance);
@@ -41,13 +47,21 @@ public sealed partial class StyleEngine
     private bool IsAllDirty => _allDirty || _rules is null;
 
     private bool HasChanges =>
-        _dirty.Count > 0 || _forced.Count > 0 || _searched.Count > 0 || _regrouped.Count > 0 || _asked.Count > 0;
+        _dirty.Count > 0
+        || _restated.Count > 0
+        || _forced.Count > 0
+        || _searched.Count > 0
+        || _searchedNear.Count > 0
+        || _regrouped.Count > 0
+        || _asked.Count > 0;
 
     private void ForgetChanges()
     {
         _dirty.Clear();
         _forced.Clear();
         _searched.Clear();
+        _searchedNear.Clear();
+        _restated.Clear();
         _regrouped.Clear();
         _reslotted.Clear();
         _asked.Clear();
@@ -80,12 +94,47 @@ public sealed partial class StyleEngine
                 MarkDirty(element);
                 return;
             }
+        _stateReaches.Clear();
         foreach (SelectorFeatures features in sets)
-        foreach ((Reach reach, HasList? list) in features.OfState(element, state, Context))
+            features.CollectStates(element, state, Context, _stateReaches);
+        foreach ((Reach reach, HasList? list) in _stateReaches)
             if (list is null)
                 Mark(element, reach);
             else
                 Ask(list, element);
+    }
+
+    private readonly HashSet<(Reach Reach, HasList? Has)> _stateReaches = [];
+
+    // What the attributes of an element say of it changed, or what the user made of that. Those inside it may follow it, as the
+    // controls of a fieldset do, and a control may be one of those its parent holds.
+    private void MarkStates(HtmlElement element)
+    {
+        if (IsAllDirty)
+            return;
+        _dirty.Add(element);
+        foreach (SelectorFeatures features in FeaturesFor(element))
+        foreach (HasList list in features.HasOfStates)
+            Ask(list, element);
+        _restated.Add(element.LocalName is "input" or "option" or "optgroup" ? GroupOf(element) : element);
+    }
+
+    private void FindRestated()
+    {
+        foreach (HtmlNode root in _restated)
+        {
+            HtmlNode? outer = root.ParentNode;
+            for (; outer is not null && !_restated.Contains(outer); outer = outer.ParentNode)
+                Context.Meter?.Step(1);
+            if (outer is not null)
+                continue;
+            foreach (HtmlNode node in FlatTree.ComposedDescendants(root))
+            {
+                Context.Meter?.Step(1);
+                if (node is HtmlElement element)
+                    MarkIfRead(element, PointerStates.Attribute);
+            }
+        }
     }
 
     // The elements that were hovered, active or around the focus at the last update.
@@ -122,6 +171,15 @@ public sealed partial class StyleEngine
     // Where the siblings of an element are, itself among them.
     private static HtmlNode GroupOf(HtmlNode node) => node.ParentNode is HtmlElement or HtmlShadowRoot ? node.ParentNode : node;
 
+    // The same for a change that the element itself may match by: one without a parent is in no group that is searched.
+    private HtmlNode MarkAlone(HtmlNode node)
+    {
+        HtmlNode group = GroupOf(node);
+        if (ReferenceEquals(group, node))
+            _dirty.Add(Styled(node));
+        return group;
+    }
+
     // What is in a shadow tree is styled again from its host.
     private static HtmlElement Styled(HtmlNode node) => node as HtmlElement ?? ((HtmlShadowRoot)node).Host;
 
@@ -139,7 +197,11 @@ public sealed partial class StyleEngine
         if (reach.AllAround)
             Force(GroupOf(node));
         else if (reach.Around.Count > 0)
-            Search(GroupOf(node), reach.Around);
+            Search(MarkAlone(node), reach.Around);
+        foreach (SimpleSelector[] subject in reach.Children)
+            SearchNear(node, subject);
+        foreach (SimpleSelector[] subject in reach.Siblings)
+            SearchNear(MarkAlone(node), subject);
         if (node is HtmlElement element)
             foreach (HasList list in reach.Has)
                 Ask(list, element);
@@ -152,8 +214,10 @@ public sealed partial class StyleEngine
             _dirty.Add(element);
             return;
         }
-        HtmlNode root = reach.Kind == ReachKind.Around ? GroupOf(element) : element;
-        if (SelectorSubject.IsTelling(reach.Subject))
+        HtmlNode root = reach.Kind is ReachKind.Around or ReachKind.Siblings ? MarkAlone(element) : element;
+        if (reach.Kind is ReachKind.Children or ReachKind.Siblings)
+            SearchNear(root, reach.Subject);
+        else if (SelectorSubject.IsTelling(reach.Subject))
             Search(root, [reach.Subject]);
         else
             Force(root);
@@ -168,6 +232,12 @@ public sealed partial class StyleEngine
             return;
         _searched.Remove(root);
         Force(root);
+    }
+
+    private void SearchNear(HtmlNode root, SimpleSelector[] subject)
+    {
+        ref HashSet<SimpleSelector[]>? known = ref CollectionsMarshal.GetValueRefOrAddDefault(_searchedNear, root, out _);
+        ReachSet.AddNear(known ??= new(ReferenceEqualityComparer.Instance), subject);
     }
 
     private void Ask(HasList list, HtmlNode at)
@@ -311,8 +381,8 @@ public sealed partial class StyleEngine
         foreach (SelectorFeatures features in sets)
             isState |= features.IsState(name);
         if (isState)
-            MarkDirty(element);
-        else if (LegacyHints.InnerAttributes.Contains(name))
+            MarkStates(element);
+        if (LegacyHints.InnerAttributes.Contains(name))
             _forced.Add(element);
         else if (HintAttributes.Contains(name))
             _dirty.Add(element);
@@ -353,6 +423,7 @@ public sealed partial class StyleEngine
     // Finds the elements to style again for what was noted; asking the same twice is no harm when a meter ends it.
     private void FindChanged()
     {
+        FindRestated();
         foreach (HtmlNode parent in _regrouped)
         {
             if (_forced.Contains(Styled(parent)))
@@ -382,20 +453,25 @@ public sealed partial class StyleEngine
             else
                 AskAround(list, places);
         }
+        foreach ((HtmlNode root, HashSet<SimpleSelector[]> subjects) in _searchedNear)
+            if (!_forced.Contains(Styled(root)))
+                MarkSubjects(Context.ChildrenOf(root), subjects);
         foreach ((HtmlNode root, HashSet<SimpleSelector[]> subjects) in _searched)
+            if (!_forced.Contains(Styled(root)))
+                MarkSubjects(Context.DescendantsOf(root), subjects);
+    }
+
+    private void MarkSubjects(IEnumerable<HtmlElement> elements, HashSet<SimpleSelector[]> subjects)
+    {
+        foreach (HtmlElement element in elements)
         {
-            if (_forced.Contains(Styled(root)))
-                continue;
-            foreach (HtmlElement element in Context.DescendantsOf(root))
-            {
-                Context.Meter?.Step(subjects.Count);
-                foreach (SimpleSelector[] subject in subjects)
-                    if (SelectorSubject.MayMatch(subject, element, Context))
-                    {
-                        _dirty.Add(element);
-                        break;
-                    }
-            }
+            Context.Meter?.Step(subjects.Count);
+            foreach (SimpleSelector[] subject in subjects)
+                if (SelectorSubject.MayMatch(subject, element, Context))
+                {
+                    _dirty.Add(element);
+                    break;
+                }
         }
     }
 

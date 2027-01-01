@@ -8,6 +8,21 @@ public sealed class ScrollLayoutTests
 {
     private const string Tall = "<div style='height:2000px'></div>";
 
+    // CSS Will Change 1 §3: a property that would make a box the containing block of its absolute descendants does so by its name.
+    [Theory]
+    [InlineData("position: relative")]
+    [InlineData("will-change: position")]
+    public void An_absolute_box_scrolls_with_the_box_it_is_placed_in(string style)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<body style='margin:0'><div id=v style='height:50px;overflow:auto;{style}'>{Tall}<p id=at style='position:absolute;top:40px;margin:0'>a</p></div></body>"
+        );
+        HtmlElement box = document.GetElementById("at")!;
+        Assert.Equal(40, layout.BorderBox(box)!.Value.Y);
+        Assert.True(layout.ScrollTo(document.GetElementById("v"), 0, 30));
+        Assert.Equal(10, layout.BorderBox(box)!.Value.Y);
+    }
+
     [Fact]
     public void Scrolling_a_box_that_is_not_a_scroll_container_changes_nothing()
     {

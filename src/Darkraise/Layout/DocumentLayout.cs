@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Darkraise.Css;
 using Darkraise.Css.Cascade;
 using Darkraise.Css.Values;
@@ -18,12 +19,23 @@ namespace Darkraise.Layout;
 /// </summary>
 internal sealed class DocumentLayout
 {
-    private readonly Dictionary<HtmlElement, LayoutRect> _boxes = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<HtmlElement, LayoutBox> _scrollers = new(ReferenceEqualityComparer.Instance);
+    // What the boxes of an element came to in the last walk that met one of them: the rectangle around them, null where they show
+    // none, and its principal box, the first that is its own.
+    private struct Place
+    {
+        internal int Walk;
+        internal LayoutRect? Rect;
+        internal LayoutBox? Principal;
+    }
+
+    // A layout that takes boxes over takes the places of what is in them from the one before it, which answers nothing then.
+    private Dictionary<HtmlElement, Place> _places = new(ReferenceEqualityComparer.Instance);
+    private Dictionary<HtmlElement, LayoutBox> _scrollers = new(ReferenceEqualityComparer.Instance);
+    private int _walk;
 
     // Where the content of each positioned or transformed box collected so far is moved by scrolling and sticky offsets, and the
     // scroll container it scrolls in: what its out-of-flow descendants take.
-    private readonly Dictionary<LayoutBox, (float X, float Y, Scrollport Port)> _shifts = new(ReferenceEqualityComparer.Instance);
+    private Dictionary<LayoutBox, (float X, float Y, Scrollport Port)> _shifts = new(ReferenceEqualityComparer.Instance);
 
     private DocumentLayout(LayoutBox? root, float viewportWidth, float viewportHeight)
     {
@@ -295,7 +307,11 @@ internal sealed class DocumentLayout
                 ScrollHeight = viewportHeight,
             };
             if (root is not null)
+            {
+                if (isOver)
+                    layout.TakePlaces(last!);
                 layout.MeasureOverflow(root, resetsScrolling: isOver);
+            }
             if (context.BudgetSpent)
                 layout.Report(LayoutIssueKind.LayoutBudget, "flex, grid or floats");
             if (budget.IsContentCut)
@@ -306,10 +322,11 @@ internal sealed class DocumentLayout
         }
     }
 
-    // With resetsScrolling the scroll offsets of boxes of the last layout go, as new ones have none.
+    // With resetsScrolling the scroll offsets of boxes of the last layout go, as new ones have none, and what stands where it did
+    // is not walked again.
     private void MeasureOverflow(LayoutBox root, bool resetsScrolling = false)
     {
-        LayoutRect area = ScrollableOverflow.Measure(root, ViewportWidth, ViewportHeight);
+        LayoutRect area = ScrollableOverflow.Measure(root, ViewportWidth, ViewportHeight, asksAll: !resetsScrolling);
         double ratio = root.Style.Lengths.DevicePixelRatio;
         ScrollWidth = ScrollableOverflow.Length(ViewportWidth, area.Right, ratio);
         ScrollHeight = ScrollableOverflow.Length(ViewportHeight, area.Bottom, ratio);
@@ -317,6 +334,47 @@ internal sealed class DocumentLayout
         Collect();
         _resetsScrolling = false;
     }
+
+    private void TakePlaces(DocumentLayout last)
+    {
+        (_places, _scrollers, _shifts, _transformed, _walk) = (
+            last._places,
+            last._scrollers,
+            last._shifts,
+            last._transformed,
+            last._walk
+        );
+        _isRebound = last._isRebound;
+        (last._places, last._scrollers, last._shifts, last._transformed) = (
+            new(ReferenceEqualityComparer.Instance),
+            new(ReferenceEqualityComparer.Instance),
+            new(ReferenceEqualityComparer.Instance),
+            null
+        );
+        // The boxes that the last layout had and this one has not.
+        var gone = new Stack<LayoutBox>(last.TopLayer);
+        gone.Push(last.Root!);
+        while (gone.TryPop(out LayoutBox? box))
+        {
+            if (box.IsTakenOver)
+            {
+                box.IsTakenOver = false;
+                continue;
+            }
+            _shifts.Remove(box);
+            if (box.Element is { } element)
+            {
+                _places.Remove(element);
+                _scrollers.Remove(element);
+                _transformed?.Remove(element);
+            }
+            foreach (LayoutBox child in box.Children)
+                gone.Push(child);
+        }
+    }
+
+    // The boxes have other styles than when they were last walked, by which an inline one may count otherwise.
+    private bool _isRebound;
 
     // Takes the styles of a restyle after which every box stays where it is: with movesOverflow what the boxes reach over
     // changed. False when the page has to be laid out all the same, and this layout is no longer of use.
@@ -333,6 +391,7 @@ internal sealed class DocumentLayout
         _drawings.Clear();
         _drawingPoints = SvgDrawing.MaxPoints;
         _transformed = null;
+        _isRebound = true;
         if (movesOverflow)
         {
             _scrollSizes.Clear();
@@ -359,9 +418,9 @@ internal sealed class DocumentLayout
     private void Report(LayoutIssueKind kind, string subject) => Issues = [.. Issues, new LayoutIssue(kind, subject)];
 
     // The display list of the current frame, at the current scroll offsets, cut short past `most` bytes.
-    internal DisplayList Paint(long most = LayoutLimits.MaxDisplayBytes)
+    internal DisplayList Paint(long most = LayoutLimits.MaxDisplayBytes, bool whole = true)
     {
-        DisplayList frame = DisplayListBuilder.Build(this, most);
+        DisplayList frame = DisplayListBuilder.Build(this, most, whole);
         if (frame.Cut == DisplayListCut.Size && Issues.All(issue => issue.Kind != LayoutIssueKind.DisplaySize))
             Report(LayoutIssueKind.DisplaySize, "");
         return frame;
@@ -371,7 +430,7 @@ internal sealed class DocumentLayout
     internal LayoutRect? BorderBox(HtmlElement element)
     {
         HtmlElement holder = element;
-        if (!_boxes.TryGetValue(element, out LayoutRect rect))
+        if (UntransformedBox(element) is not { } rect)
         {
             if (SvgAround(element) is not { Element: { } svg } around || DrawingOf(around)?.BoxOf(element) is not { } shape)
                 return null;
@@ -393,7 +452,7 @@ internal sealed class DocumentLayout
     internal LayoutBox? SvgAround(HtmlElement element)
     {
         for (HtmlElement? e = FlatTree.Parent(element); e is not null; e = FlatTree.Parent(e))
-            if (_boxes.ContainsKey(e))
+            if (UntransformedBox(e) is not null)
                 return e.LocalName == "svg" && BoxOf(e) is { Replaced: ReplacedKind.Svg } box ? box : null;
         return null;
     }
@@ -433,13 +492,16 @@ internal sealed class DocumentLayout
         pending.Push(Root);
         while (pending.TryPop(out LayoutBox? box))
         {
-            if (box.Element is { } element && !box.IsAnonymous && box.Kind != BoxKind.Inline && box.Style.HasTransform())
-                found[element] = box.Style;
+            if (TransformOf(box) is { } style)
+                found[box.Element!] = style;
             foreach (LayoutBox child in box.Children)
                 pending.Push(child);
         }
         return found;
     }
+
+    private static ComputedStyle? TransformOf(LayoutBox box) =>
+        box.Element is not null && !box.IsAnonymous && box.Kind != BoxKind.Inline && box.Style.HasTransform() ? box.Style : null;
 
     // The bounding box of a rect under the transforms of an element and its ancestors, the innermost first, each about
     // its element's untransformed border box.
@@ -454,7 +516,7 @@ internal sealed class DocumentLayout
         ];
         for (HtmlElement? ancestor = element; ancestor is not null; ancestor = FlatTree.Parent(ancestor))
         {
-            if (_transformed!.TryGetValue(ancestor, out ComputedStyle? style) && _boxes.TryGetValue(ancestor, out LayoutRect box))
+            if (_transformed!.TryGetValue(ancestor, out ComputedStyle? style) && UntransformedBox(ancestor) is { } box)
             {
                 Matrix3x2 matrix = style.TransformOf(box.X, box.Y, box.Width, box.Height);
                 for (int i = 0; i < corners.Length; i++)
@@ -478,7 +540,7 @@ internal sealed class DocumentLayout
     }
 
     // The element's border box before any transform, which offsetWidth and offsetLeft read.
-    internal LayoutRect? UntransformedBox(HtmlElement element) => _boxes.TryGetValue(element, out LayoutRect rect) ? rect : null;
+    internal LayoutRect? UntransformedBox(HtmlElement element) => _places.GetValueOrDefault(element).Rect;
 
     // The element's boxes as they are placed before any transform: one for each line an inline element is on.
     internal IEnumerable<LayoutRect> PartsOf(HtmlElement element) =>
@@ -489,31 +551,12 @@ internal sealed class DocumentLayout
             null => [],
         };
 
-    private Dictionary<HtmlElement, LayoutBox>? _principal;
-
-    // The element's principal box, or null for one without (display: none or contents); found once for the layout.
     // Whether content-visibility leaves out what is in an element.
     internal bool HidesContentOf(HtmlElement element) =>
         BoxOf(element) is { IsAnonymous: false } box && Containment.HidesContent(box);
 
-    internal LayoutBox? BoxOf(HtmlElement element)
-    {
-        if (_principal is null)
-        {
-            _principal = new(ReferenceEqualityComparer.Instance);
-            var pending = new Stack<LayoutBox>(TopLayer);
-            if (Root is not null)
-                pending.Push(Root);
-            while (pending.TryPop(out LayoutBox? box))
-            {
-                if (box is { Element: { } owner, IsAnonymous: false, IsMarker: false, Kind: not BoxKind.Text })
-                    _principal.TryAdd(owner, box);
-                for (int i = box.Children.Count - 1; i >= 0; i--)
-                    pending.Push(box.Children[i]);
-            }
-        }
-        return _principal.GetValueOrDefault(element);
-    }
+    // The element's principal box, or null for one without (display: none or contents).
+    internal LayoutBox? BoxOf(HtmlElement element) => _places.GetValueOrDefault(element).Principal;
 
     private readonly Dictionary<LayoutBox, (float Width, float Height)> _scrollSizes = new(ReferenceEqualityComparer.Instance);
 
@@ -646,11 +689,22 @@ internal sealed class DocumentLayout
 
     private static double Whole(double pixels) => Math.Floor(pixels + 0.5);
 
-    private void Add(HtmlElement? element, LayoutRect rect)
+    // Notes a box of an element as the walk meets it, with its rectangle where that is known by then.
+    private void Meet(LayoutBox box, LayoutRect? rect, bool isPrincipal = true)
     {
-        if (element is null)
+        if (box.Element is not { } element)
             return;
-        _boxes[element] = _boxes.TryGetValue(element, out LayoutRect existing) ? existing.UnionShown(rect) : rect;
+        ref Place place = ref CollectionsMarshal.GetValueRefOrAddDefault(_places, element, out _);
+        if (place.Walk != _walk)
+        {
+            place = new Place { Walk = _walk };
+            _transformed?.Remove(element);
+        }
+        if (isPrincipal && box is { IsAnonymous: false, IsMarker: false })
+            place.Principal ??= box;
+        place.Rect = Join(place.Rect, rect);
+        if (_transformed is not null && TransformOf(box) is { } style)
+            _transformed[element] = style;
     }
 
     private Scrollport ViewportPort =>
@@ -662,10 +716,23 @@ internal sealed class DocumentLayout
 
     private bool _resetsScrolling;
 
+    // A box that stands where it stood, with all that is in it as it was, is passed over.
+    private bool _passesOver;
+
+    // Whether what is in the box being walked stands relative to it wherever anything is scrolled to.
+    private bool _isFixedIn;
+
     private void Collect()
     {
-        _boxes.Clear();
-        _shifts.Clear();
+        _passesOver = _resetsScrolling && !_isRebound;
+        _isRebound = false;
+        if (!_passesOver)
+        {
+            _places.Clear();
+            _shifts.Clear();
+            _scrollers.Clear();
+        }
+        _walk++;
         Scrollport port = ViewportPort;
         LayoutBox root = Root!;
         LayoutRect initial = port.Area;
@@ -688,21 +755,26 @@ internal sealed class DocumentLayout
     )
     {
         var rect = new LayoutRect(originX + box.X - shiftX, originY + box.Y - shiftY, box.Width, box.Height);
-        if (box.Position == "sticky")
+        if (_passesOver && box.IsPlaced && box.IsSettled && (box.PaintX, box.PaintY) == (rect.X, rect.Y))
+            return;
+        bool isSticky = box.Position == "sticky";
+        bool isFixedAround = _isFixedIn && !isSticky;
+        _isFixedIn = true;
+        if (isSticky)
         {
             (box.StickyX, box.StickyY) = Sticky(box.Style, rect, box.Margin, port.View, cb);
             rect = rect.Offset(box.StickyX, box.StickyY);
             shiftX -= box.StickyX;
             shiftY -= box.StickyY;
         }
-        Add(box.Element, rect);
+        Meet(box, rect);
         (box.PaintX, box.PaintY) = (rect.X, rect.Y);
         if (box.Table is { } grid)
             foreach (TableColumnBox covered in grid.ColumnBoxes)
             {
                 LayoutBox column = covered.Box;
                 (column.PaintX, column.PaintY) = (rect.X + column.X, rect.Y + column.Y);
-                Add(column.Element, new LayoutRect(column.PaintX, column.PaintY, column.Width, column.Height));
+                Meet(column, new LayoutRect(column.PaintX, column.PaintY, column.Width, column.Height), isPrincipal: false);
             }
         if (box.Marker is { } marker)
             Collect(marker, originX + box.X, originY + box.Y, shiftX, shiftY, cb, in port);
@@ -710,6 +782,8 @@ internal sealed class DocumentLayout
             (box.ScrollX, box.ScrollY) = (0, 0);
         if (box.Element is { } element && (box.IsScrollContainer || box.Replaced == ReplacedKind.TextArea))
             _scrollers[element] = box;
+        // Scrolling the text of a text area walks no boxes.
+        _isFixedIn &= (box.ScrollX, box.ScrollY) == (0, 0) && box.Replaced != ReplacedKind.TextArea;
         Scrollport inner = port;
         LayoutRect content = ChildLimit(box, rect, cb);
         if (box.IsScrollContainer)
@@ -732,7 +806,7 @@ internal sealed class DocumentLayout
             // A sticky child of the scroll container itself is held inside its whole scrollable area (Chrome).
             content = inner.Area;
         }
-        if (box.Position is not ("static" or "") || box.HoldsFixed)
+        if (Positioning.HoldsAbsolute(box))
             _shifts[box] = (shiftX, shiftY, inner);
         float x = originX + box.X;
         float y = originY + box.Y;
@@ -741,6 +815,8 @@ internal sealed class DocumentLayout
         else
             foreach (LayoutBox child in box.Children)
                 CollectChild(child, x, y, shiftX, shiftY, content, in inner);
+        box.IsPlaced = _isFixedIn && !isSticky;
+        _isFixedIn &= isFixedAround;
     }
 
     // The content box a box's sticky children are held in; a sticky cell is held inside its table's grid, which its
@@ -846,15 +922,17 @@ internal sealed class DocumentLayout
         LayoutRect? own = null;
         foreach (LayoutRect fragment in box.Fragments ?? [])
             own = Join(own, fragment);
+        Meet(box, null);
         if (box.Position == "sticky" && own is { } whole)
         {
+            _isFixedIn = false;
             (box.StickyX, box.StickyY) = Sticky(box.Style, whole.Offset(x - shiftX, y - shiftY), default, port.View, cb);
             shiftX -= box.StickyX;
             shiftY -= box.StickyY;
         }
         (box.PaintX, box.PaintY) = (x - shiftX, y - shiftY);
         own = own?.Offset(x - shiftX, y - shiftY);
-        if (box.Position is not ("static" or ""))
+        if (Positioning.HoldsAbsolute(box))
             _shifts[box] = (shiftX, shiftY, port);
         bool hasOwnBox = HasOwnBox(box);
         LayoutRect? inner = CollectInline(box.Children, x, y, shiftX, shiftY, cb, in port, isAsked: !hasOwnBox);
@@ -862,7 +940,8 @@ internal sealed class DocumentLayout
             return null;
         if (!hasOwnBox && !box.Children.Exists(child => child.Kind == BoxKind.Block && !child.IsOutOfFlow && !child.IsFloat))
             rect = inner ?? rect;
-        Add(box.Element, rect);
+        if (box.Element is not null)
+            Meet(box, rect);
         if (!hasOwnBox || !isAsked)
             return rect;
         // As in Chrome a box with margins counts with them, and then without its padding and borders above and below.

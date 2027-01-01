@@ -40,6 +40,7 @@ internal sealed class PictureWriter
 
     internal static void Write(WebPage page, CommandHost host, FontFolderTextMeasurer measurer, int height, TextWriter output)
     {
+        page.PaintsWhole = true;
         int down = 0;
         for (; down < height && page.ScrollBy(0, ScrollStep); down += ScrollStep)
             host.Wait(page, ScrollPause);

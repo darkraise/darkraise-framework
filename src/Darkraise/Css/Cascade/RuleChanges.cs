@@ -20,6 +20,22 @@ internal sealed class RuleChanges
     /// <summary>The names whose keyframes are others.</summary>
     internal IReadOnlySet<string> Keyframes { get; }
 
+    /// <summary>Those of a set that rules were added to.</summary>
+    internal static RuleChanges OfAdded(
+        List<CascadeRule> rules,
+        IReadOnlyDictionary<string, CssKeyframes> before,
+        IReadOnlyDictionary<string, CssKeyframes> after
+    )
+    {
+        var keyframes = new HashSet<string>(StringComparer.Ordinal);
+        if (!ReferenceEquals(before, after))
+        {
+            AddOthers(before, after, keyframes);
+            AddOthers(after, before, keyframes);
+        }
+        return new RuleChanges(rules, keyframes);
+    }
+
     /// <summary>The changes, or null where they may reach any element: other registered properties or another order of layers.</summary>
     internal static RuleChanges? Between(CascadeRuleSet before, CascadeRuleSet after, ISelectorMeter? meter)
     {

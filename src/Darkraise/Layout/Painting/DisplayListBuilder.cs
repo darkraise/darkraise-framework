@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using Darkraise.Css;
 using Darkraise.Css.Selectors;
@@ -45,9 +46,17 @@ internal sealed partial class DisplayListBuilder
     // Inside a transform a fixed background moves with its box, as in browsers.
     private bool _isTransformed;
 
-    private readonly Dictionary<LayoutBox, Dictionary<LayoutBox, List<(LineBox Line, LineFragment Fragment)>>> _texts = new(
-        ReferenceEqualityComparer.Instance
-    );
+    // Where what is painted can be seen; null where all of it is wanted.
+    private readonly DisplayRect? _seen;
+
+    // Inside a picture, whose filters may move what it holds.
+    private bool _isInPicture;
+
+    // By the container, and whether those far from the window are left out.
+    private readonly Dictionary<
+        (LayoutBox Container, bool IsWhole),
+        Dictionary<LayoutBox, List<(LineBox Line, LineFragment Fragment)>>
+    > _texts = [];
 
     // The atomic inlines an ellipsis hides, of the containers in _texts.
     private readonly HashSet<LayoutBox> _afterEllipsis = new(ReferenceEqualityComparer.Instance);
@@ -67,21 +76,30 @@ internal sealed partial class DisplayListBuilder
     // Chrome's, in device pixels.
     private const float MostInkMargin = 13;
 
-    private DisplayListBuilder(DocumentLayout layout, LayoutContext context, long room)
+    private DisplayListBuilder(DocumentLayout layout, LayoutContext context, long room, bool whole)
     {
         _room = room;
+        // A window more on each side holds what letters and lines reach past their boxes, and a pointer dragged out of the window.
+        if (!whole)
+            _seen = new DisplayRect(0, 0, layout.ViewportWidth, layout.ViewportHeight).Inflate(
+                layout.ViewportHeight,
+                layout.ViewportWidth,
+                layout.ViewportHeight,
+                layout.ViewportWidth
+            );
         _layout = layout;
         _context = context;
     }
 
-    internal static DisplayList Build(DocumentLayout layout, long most)
+    // Not whole, it leaves out the text and the boxes that are far from the window, but for their pictures.
+    internal static DisplayList Build(DocumentLayout layout, long most, bool whole)
     {
         DisplayItem[] items = [];
         HitRegion[] hits = [];
         var cut = DisplayListCut.None;
         if (layout.Root is { } root && layout.Context is { } context)
         {
-            var builder = new DisplayListBuilder(layout, context, most);
+            var builder = new DisplayListBuilder(layout, context, most, whole);
             cut = builder.Paint(root);
             if (builder._hasLayers)
                 LayerBounds.Measure(builder._items, builder.ReachOf);
@@ -106,6 +124,17 @@ internal sealed partial class DisplayListBuilder
         float height = Math.Max(1, metrics.Ascent + metrics.Descent);
         return new DisplayRect(run.X - height, run.Baseline - 2 * height, run.Width + 2 * height, 3 * height);
     }
+
+    private bool IsFar(DisplayRect rect) =>
+        _seen is { } seen
+        && !_isTransformed
+        && !_isInPicture
+        && (rect.Bottom < seen.Y || rect.Y > seen.Bottom || rect.Right < seen.X || rect.X > seen.Right);
+
+    // Whether a box has nothing to paint but what is inside of its border, and no picture that is to be read.
+    private static bool IsPlain(ComputedStyle style) =>
+        style.Get(PaintStyles.BoxShadow) is CssKeyword
+        && style.Get(PaintStyles.BackgroundImage) is CssKeyword or CssValueList { Items: [CssKeyword] };
 
     private DisplayListCut Paint(LayoutBox root)
     {
@@ -378,7 +407,7 @@ internal sealed partial class DisplayListBuilder
         }
         LayoutBox box = layer.Box;
         int effects = 0;
-        bool isTransformed = _isTransformed;
+        (bool isTransformed, bool isInPicture) = (_isTransformed, _isInPicture);
         int clipBase = _clipBase;
         int outlineBase = _outlines.Count;
         if (layer.IsStackingContext)
@@ -416,7 +445,7 @@ internal sealed partial class DisplayListBuilder
         }
         Pop(effects);
         Pop(clips);
-        _isTransformed = isTransformed;
+        (_isTransformed, _isInPicture) = (isTransformed, isInPicture);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -456,7 +485,7 @@ internal sealed partial class DisplayListBuilder
         bool isRoot = layer.Context is null && ReferenceEquals(box, _layout.Root);
         if (LayerOf(layer, border, opacity, isRoot) is { } picture)
         {
-            _hasLayers = true;
+            _hasLayers = _isInPicture = true;
             OpenGroup(picture);
             count++;
         }
@@ -876,6 +905,8 @@ internal sealed partial class DisplayListBuilder
     private void PaintDecorations(LayoutBox box, DisplayRect rect)
     {
         ComputedStyle style = box.Style;
+        if (IsFar(rect) && IsPlain(style))
+            return;
         // As in Chrome, what of a table is in no cell and no caption is the table's, not a row's.
         if (
             (box.Element ?? box.HitElement) is { } element
@@ -1660,6 +1691,8 @@ internal sealed partial class DisplayListBuilder
     {
         ComputedStyle style = box.Style;
         List<LayoutRect> fragments = box.Fragments ?? [];
+        if (fragments.TrueForAll(one => IsFar(DisplayRect.Of(one.Offset(box.PaintX, box.PaintY)))) && IsPlain(style))
+            return;
         bool visible = style.IsVisible() && !box.IsAnonymous;
         BoxEdges border = style.BorderWidths();
         BoxEdges padding = style.PaddingEdges(container.ContentWidth);
@@ -1700,7 +1733,8 @@ internal sealed partial class DisplayListBuilder
     [MethodImpl(MethodImplOptions.NoInlining)]
     private Dictionary<LayoutBox, List<(LineBox Line, LineFragment Fragment)>> TextsOf(LayoutBox container)
     {
-        if (_texts.TryGetValue(container, out var map))
+        var key = (container, _isTransformed || _isInPicture);
+        if (_texts.TryGetValue(key, out var map))
             return map;
         map = new(ReferenceEqualityComparer.Instance);
         foreach (LineBox line in container.Lines ?? [])
@@ -1712,11 +1746,16 @@ internal sealed partial class DisplayListBuilder
                     _afterEllipsis.Add(fragment.Box);
                 continue;
             }
-            if (!map.TryGetValue(fragment.Box, out var list))
-                map[fragment.Box] = list = [];
+            LayoutBox box = fragment.Box;
+            if (!map.TryGetValue(box, out var list))
+            {
+                if (box.Style.TextShadows().Count == 0 && IsFar(DisplayRect.Of(fragment.Rect.Offset(box.PaintX, box.PaintY))))
+                    continue;
+                map[box] = list = [];
+            }
             list.Add((line, fragment));
         }
-        _texts[container] = map;
+        _texts[key] = map;
         return map;
     }
 
@@ -1735,9 +1774,13 @@ internal sealed partial class DisplayListBuilder
         IReadOnlyList<TextShadow> shadows = style.TextShadows();
         Take((long)shadows.Count * BytesPerShadow);
         bool hasCaps = SmallCaps.Has(style, out bool allSmall);
-        foreach ((LineBox line, LineFragment fragment) in fragments)
+        foreach (ref readonly (LineBox Line, LineFragment Fragment) part in CollectionsMarshal.AsSpan(fragments))
         {
+            LineBox line = part.Line;
+            ref readonly LineFragment fragment = ref part.Fragment;
             DisplayRect rect = DisplayRect.Of(fragment.Rect.Offset(box.PaintX, box.PaintY));
+            if (shadows.Count == 0 && IsFar(rect))
+                continue;
             if (hits && !rect.IsEmpty)
                 AddHit(new HitRegion(_items.Count, rect, default, element!));
             if (!visible)

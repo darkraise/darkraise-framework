@@ -389,6 +389,15 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // laid out again there is nothing to place in it (Positioning).
     internal bool IsSettled { get; set; }
 
+    // Whether the last walk over the boxes that came by set the places of all in it, which follow from its own (DocumentLayout).
+    internal bool IsPlaced { get; set; }
+
+    // From when a layout puts the box into its tree until the boxes it did not are let go of.
+    internal bool IsTakenOver { get; set; }
+
+    // What a settled box and all in it reach over, from its top left (ScrollableOverflow).
+    internal LayoutRect? Reached { get; set; }
+
     // The pass that laid it out last; -1 for a box that none does, as the ones in it are laid out by what is around it.
     internal int LaidOutPass { get; set; } = -1;
 

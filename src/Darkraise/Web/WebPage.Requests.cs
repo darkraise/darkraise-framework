@@ -161,7 +161,7 @@ public sealed partial class WebPage
             return last.Frame;
         _sought = null;
         DisplayList? frame = null;
-        if (Bounded(page, _host.Now, () => frame = layout.Paint()) && frame is not null)
+        if (Bounded(page, _host.Now, () => frame = layout.Paint(whole: false)) && frame is not null)
             _sought = (layout, _laidOutStyles, x, y, frame);
         return frame;
     }

@@ -38,6 +38,9 @@ internal sealed class StyleRebinding(StyleEngine styles, LayoutBudget budget)
             return false;
         box.Style = style;
         IReadOnlyList<ComputedStyle> decorations = step.Decorations;
+        // The next layout takes the box over by them.
+        if (box.Built is { } built && !built.HasDecorations(decorations))
+            box.Built = built with { Decorations = decorations };
         if (box.Kind == BoxKind.Text)
         {
             if (box.Node is not null || box.Origin is not null)

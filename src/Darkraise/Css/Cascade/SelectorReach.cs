@@ -10,15 +10,33 @@ internal enum ReachKind : byte
     // The element itself.
     Self,
 
+    // Its children alone.
+    Children,
+
     // Elements inside it.
     Below,
+
+    // Its siblings alone.
+    Siblings,
 
     // Its siblings and what is inside them.
     Around,
 }
 
 /// <summary>The elements a rule's match can change for: where they are, and the compound they have to match.</summary>
-internal readonly record struct Reach(ReachKind Kind, SimpleSelector[] Subject);
+internal readonly record struct Reach(ReachKind Kind, SimpleSelector[] Subject)
+{
+    // Where the elements are that are somewhere from others which are somewhere from one.
+    internal static ReachKind Then(ReachKind first, ReachKind second) =>
+        (first, second) switch
+        {
+            (ReachKind.Self, _) => second,
+            (_, ReachKind.Self) => first,
+            (ReachKind.Children or ReachKind.Siblings, ReachKind.Siblings) => first,
+            (ReachKind.Children or ReachKind.Below, _) => ReachKind.Below,
+            _ => ReachKind.Around,
+        };
+}
 
 /// <summary>All the elements a change of one name can reach.</summary>
 internal sealed class ReachSet
@@ -28,6 +46,8 @@ internal sealed class ReachSet
 
     private readonly HashSet<SimpleSelector[]> _below = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<SimpleSelector[]> _around = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<SimpleSelector[]> _children = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<SimpleSelector[]> _siblings = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<HasList> _has = new(ReferenceEqualityComparer.Instance);
 
     internal bool Self { get; private set; }
@@ -39,6 +59,10 @@ internal sealed class ReachSet
     internal IReadOnlyCollection<SimpleSelector[]> Below => _below;
 
     internal IReadOnlyCollection<SimpleSelector[]> Around => _around;
+
+    internal IReadOnlyCollection<SimpleSelector[]> Children => _children;
+
+    internal IReadOnlyCollection<SimpleSelector[]> Siblings => _siblings;
 
     // The :has() lists that ask for the name.
     internal IReadOnlyCollection<HasList> Has => _has;
@@ -52,6 +76,12 @@ internal sealed class ReachSet
             case ReachKind.Self:
                 Self = true;
                 break;
+            case ReachKind.Children:
+                AddNear(_children, reach.Subject);
+                break;
+            case ReachKind.Siblings:
+                AddNear(_siblings, reach.Subject);
+                break;
             case ReachKind.Below when !AllBelow:
                 if (!SelectorSubject.IsTelling(reach.Subject) || _below.Add(reach.Subject) && _below.Count > MaxSubjects)
                     AllBelow = true;
@@ -61,6 +91,20 @@ internal sealed class ReachSet
                     AllAround = true;
                 break;
         }
+    }
+
+    // Adds one that an element of a few has to match; one that tells nothing stands for all, and so does one past the most.
+    internal static void AddNear(HashSet<SimpleSelector[]> subjects, SimpleSelector[] subject)
+    {
+        if (subjects.Contains(SelectorSubject.Any))
+            return;
+        if (SelectorSubject.IsTelling(subject) && subjects.Count < MaxSubjects)
+        {
+            subjects.Add(subject);
+            return;
+        }
+        subjects.Clear();
+        subjects.Add(SelectorSubject.Any);
     }
 }
 
@@ -84,6 +128,9 @@ internal sealed class HasList(ComplexSelector[] selectors)
 /// </summary>
 internal static class SelectorSubject
 {
+    // What any element matches.
+    internal static readonly SimpleSelector[] Any = [];
+
     // Whether some elements can be told not to match.
     internal static bool IsTelling(SimpleSelector[] compound) => Array.Exists(compound, IsTelling);
 

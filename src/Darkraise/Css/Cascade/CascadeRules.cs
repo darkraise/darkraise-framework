@@ -86,7 +86,7 @@ internal sealed class CascadeRule(
     internal CssSpecificity Specificity { get; } = selector.Specificity;
 
     // Position in the cascade: sheets in order, rules in tree order.
-    internal long Order { get; } = order;
+    internal long Order { get; set; } = order;
 
     internal CssOrigin Origin { get; } = origin;
 
@@ -229,8 +229,16 @@ internal sealed class RuleIndex
     private readonly Dictionary<string, List<CascadeRule>> _byType = new(StringComparer.Ordinal);
     private readonly List<CascadeRule> _universal = [];
 
+    // Rules whose rightmost compound names no more than a list, as :is(.a, .b): each under what its selectors name.
+    private RuleIndex? _ofLists;
+    private readonly StringComparer _names;
+
+    // A rule with a list that names more stays among the universal ones: so many entries for each rule of a sheet are its most.
+    private const int MaxListed = 16;
+
     internal RuleIndex(StringComparer names)
     {
+        _names = names;
         _byId = new(names);
         _byClass = new(names);
         _byClassLookup = _byClass.GetAlternateLookup<ReadOnlySpan<char>>();
@@ -239,10 +247,31 @@ internal sealed class RuleIndex
     internal void Add(CascadeRule rule)
     {
         SimpleSelector[] last = rule.Selector.Compounds[^1];
+        if (BucketOf(last) is { } bucket)
+        {
+            bucket.Add(rule);
+            return;
+        }
+        var named = new List<SimpleSelector[]>();
+        int steps = MaxListed;
+        if (!Lists(last, named, ref steps))
+        {
+            _universal.Add(rule);
+            return;
+        }
+        _ofLists ??= new RuleIndex(_names);
+        foreach (SimpleSelector[] compound in named)
+            if (_ofLists.BucketOf(compound) is { } one && (one.Count == 0 || !ReferenceEquals(one[^1], rule)))
+                one.Add(rule);
+    }
+
+    // Where the rules of a compound are by the id, class or type it names; null for one that names none.
+    private List<CascadeRule>? BucketOf(SimpleSelector[] compound)
+    {
         string? id = null;
         string? cls = null;
         string? type = null;
-        foreach (SimpleSelector simple in last)
+        foreach (SimpleSelector simple in compound)
             switch (simple)
             {
                 case IdSelector first:
@@ -255,14 +284,45 @@ internal sealed class RuleIndex
                     type ??= first.LocalName;
                     break;
             }
-        if (id is not null)
-            Bucket(_byId, id).Add(rule);
-        else if (cls is not null)
-            Bucket(_byClass, cls).Add(rule);
-        else if (type is not null)
-            Bucket(_byType, type).Add(rule);
-        else
-            _universal.Add(rule);
+        return id is not null ? Bucket(_byId, id)
+            : cls is not null ? Bucket(_byClass, cls)
+            : type is not null ? Bucket(_byType, type)
+            : null;
+    }
+
+    private static bool NamesAny(SimpleSelector[] compound) =>
+        Array.Exists(compound, simple => simple is IdSelector or ClassSelector or TypeSelector { LocalName: not null });
+
+    // Adds the compounds one of which an element has to match for a list of the compound to hold. False when none of its lists
+    // tells that.
+    private static bool Lists(SimpleSelector[] compound, List<SimpleSelector[]> into, ref int steps)
+    {
+        foreach (SimpleSelector simple in compound)
+        {
+            ComplexSelector[]? list = simple switch
+            {
+                LogicalSelector { Kind: LogicalKind.Is or LogicalKind.Where } any => any.Selectors,
+                NestingSelector { Parent: { } parent } => parent,
+                _ => null,
+            };
+            if (list is null)
+                continue;
+            int known = into.Count;
+            bool isNamed = true;
+            foreach (ComplexSelector selector in list)
+            {
+                SimpleSelector[] last = selector.Compounds[^1];
+                isNamed = --steps >= 0;
+                if (isNamed && NamesAny(last))
+                    into.Add(last);
+                else if (!isNamed || !(isNamed = Lists(last, into, ref steps)))
+                    break;
+            }
+            if (isNamed)
+                return true;
+            into.RemoveRange(known, into.Count - known);
+        }
+        return false;
     }
 
     // The rules that may match the element, in no particular order.
@@ -275,7 +335,24 @@ internal sealed class RuleIndex
         if (_byType.TryGetValue(element.LocalName, out List<CascadeRule>? byType))
             into.AddRange(byType);
         into.AddRange(_universal);
+        if (_ofLists is not { } lists)
+            return;
+        int from = into.Count;
+        lists.Collect(element, into);
+        // One that two of the element's names lead to counts once.
+        if (into.Count - from < 2)
+            return;
+        HashSet<CascadeRule> seen = t_listed ??= new(ReferenceEqualityComparer.Instance);
+        int kept = from;
+        for (int i = from; i < into.Count; i++)
+            if (seen.Add(into[i]))
+                into[kept++] = into[i];
+        into.RemoveRange(kept, into.Count - kept);
+        seen.Clear();
     }
+
+    [ThreadStatic]
+    private static HashSet<CascadeRule>? t_listed;
 
     private void AddClasses(string classes, List<CascadeRule> into)
     {
@@ -358,8 +435,6 @@ internal sealed class RuleTable(StringComparer names)
 
     internal bool HasContent(CssPseudoElement pseudo) => _pseudoContent.ContainsKey(pseudo);
 
-    internal bool Has(CssPseudoElement pseudo) => _pseudo.ContainsKey(pseudo);
-
     private RuleIndex IndexOf(Dictionary<CssPseudoElement, RuleIndex> indexes, CssPseudoElement pseudo)
     {
         if (!indexes.TryGetValue(pseudo, out RuleIndex? index))
@@ -389,7 +464,7 @@ internal sealed class CascadeRuleSet
     private RuleTable? _host;
     private RuleTable? _slotted;
     private RuleTable? _parts;
-    private readonly Dictionary<string, CssKeyframes> _keyframes = new(StringComparer.Ordinal);
+    private Dictionary<string, CssKeyframes> _keyframes = new(StringComparer.Ordinal);
     private readonly CascadeLayer _layers = new();
     private readonly List<(CascadeLayer Layer, CssKeyframes Keyframes)> _declaredKeyframes = [];
     private readonly List<(CascadeLayer Layer, CssFontFace Face)> _declaredFaces = [];
@@ -407,16 +482,26 @@ internal sealed class CascadeRuleSet
     // The orders of each sheet have room for the rules a script adds to it.
     private const long SheetOrders = 1L << 32;
 
-    // Where the rules of each sheet that a script holds end; null for one of other media.
-    private readonly Dictionary<ScriptedSheet, (CssSheetInput Input, long Order)?> _ends = [];
+    // The sheets it is made of, and those of them that a script holds.
+    private readonly CssMedia _media;
+    private List<SheetPart> _sheets = [];
+    private readonly Dictionary<ScriptedSheet, SheetPart> _held = [];
+
+    // Files that the sheets import may come or change.
+    private bool _hasImports;
+
+    // A rule was added whose layers, keyframes or faces were not put in their places.
+    private bool _isUnsettled;
 
     // The rules of the sheet being added to, while there is one.
     private List<CascadeRule>? _added;
     private int _layersMade;
+    private int _registrations;
 
     // In quirks mode ids and classes are the same whatever the case of their letters.
-    private CascadeRuleSet(bool isQuirky)
+    private CascadeRuleSet(CssMedia media, bool isQuirky)
     {
+        _media = media;
         _isQuirky = isQuirky;
         _tree = NewTable();
         Features = new SelectorFeatures(NamesOf(isQuirky));
@@ -427,6 +512,9 @@ internal sealed class CascadeRuleSet
     private RuleTable NewTable() => new(NamesOf(_isQuirky));
 
     internal int RuleCount => _all.Count;
+
+    // The bytes the rules were read into.
+    internal long Bytes { get; private set; }
 
     internal bool IsQuirky => _isQuirky;
 
@@ -474,65 +562,207 @@ internal sealed class CascadeRuleSet
         bool isQuirky = false
     )
     {
-        var set = new CascadeRuleSet(isQuirky);
+        var set = new CascadeRuleSet(media, isQuirky);
         var imports = new Imports(parsing ?? new CssBudget(long.MaxValue, meter: null));
         reading ??= new CssBudget(long.MaxValue, meter: null);
-        long first = 0;
+        long before = reading.Taken;
         foreach (CssSheetInput input in sheets)
         {
-            set._order = first;
-            first += SheetOrders;
-            if (input.Scripted is { } held)
-                set._ends[held] = null;
-            if (!input.Media.Matches(media))
-                continue;
-            HashSet<string> loading = input.Source is { } source ? [source] : [];
-            var walker = new Walker(set, input, set._layers, media, loadSheet, issues, depth: 0, loading, imports, reading);
-            walker.Sheet(input.Sheet);
-            if (input.Scripted is { } scripted)
-                set._ends[scripted] = (input, set._order);
+            var part = new SheetPart(input, media);
+            set._sheets.Add(part);
+            set.Read(part, set._sheets.Count - 1, loadSheet, issues, imports, reading);
         }
+        set.Bytes = reading.Taken - before;
         set.OrderLayers();
         if (set._registered.Count > 0)
             set.Registered = new RegisteredProperties(set._registered);
         return set;
     }
 
-    // Adds a rule behind those of a sheet, and gives the ones it is read into. False when all rules are to be read again: the sheet
-    // was not known, or the rule brings more than style rules in the layers there are.
-    internal bool TryAppend(
-        ScriptedSheet sheet,
-        CssRule rule,
-        CssMedia media,
+    private void Read(
+        SheetPart part,
+        int place,
+        Func<string, string?, CssLoadedSheet?>? loadSheet,
         CssIssueLog issues,
-        CssBudget budget,
-        List<CascadeRule> added
+        Imports imports,
+        CssBudget reading
     )
     {
-        if (!_ends.TryGetValue(sheet, out var known))
-            return false;
-        if (known is not { } end)
-            return true;
-        _order = end.Order;
-        _isUnordered = true;
-        int layers = _layersMade;
+        part.First = part.End = _order = place * SheetOrders;
+        CssSheetInput input = part.Input;
+        if (input.Scripted is { } held)
+            _held[held] = part;
+        if (!part.Matches)
+            return;
+        HashSet<string> loading = input.Source is { } source ? [source] : [];
+        new Walker(this, input, _layers, _media, loadSheet, issues, depth: 0, loading, imports, reading).Sheet(input.Sheet);
+        part.End = _order;
+    }
+
+    // Takes in the sheets that came, where those it is made of still stand as they did; gives what is others then, or null when
+    // all the rules are to be read again.
+    internal RuleChanges? Extend(
+        IReadOnlyList<CssSheetInput> sheets,
+        CssMedia media,
+        Func<string, string?, CssLoadedSheet?>? loadSheet,
+        CssIssueLog issues,
+        CssBudget parsing,
+        bool isQuirky
+    )
+    {
+        if (IsTorn || _isUnsettled || _full || _hasImports || isQuirky != _isQuirky || media.IsPrint || !Equals(media, _media))
+            return null;
+        var parts = new List<SheetPart>(sheets.Count);
+        int known = 0;
+        foreach (CssSheetInput input in sheets)
+            parts.Add(known < _sheets.Count && _sheets[known].Is(input, media) ? _sheets[known++] : new SheetPart(input, media));
+        if (known < _sheets.Count)
+            return null;
+        // What came before others may set the order of layers, or give way to keyframes and faces that are there.
+        int firstNew = parts.FindIndex(part => part.First < 0);
+        int lastKnown = parts.FindLastIndex(part => part.First >= 0);
+        for (int i = firstNew; i >= 0 && i < parts.Count; i++)
+            if (parts[i] is { First: < 0, Matches: true } part && BringsMore(part.Input.Sheet.Rules, i < lastKnown, parsing))
+                return null;
+
+        IsTorn = true;
+        if (firstNew >= 0 && firstNew < lastKnown)
+            Move(parts);
+        _sheets = parts;
+        Dictionary<string, CssKeyframes> keyframes = _keyframes;
+        (int layers, int declared, int registrations) = (
+            _layersMade,
+            _declaredKeyframes.Count + _declaredFaces.Count,
+            _registrations
+        );
+        var reading = new CssBudget(Math.Max(0, CssBudget.MaxBytes - Bytes), parsing.Meter);
+        var imports = new Imports(parsing);
+        var added = new List<CascadeRule>();
         _added = added;
         try
         {
-            new Walker(this, end.Input, _layers, media, null, issues, depth: 0, [], new Imports(budget), budget).Rule(rule, null);
+            for (int i = 0; i < parts.Count; i++)
+                if (parts[i].First < 0)
+                    Read(parts[i], i, loadSheet, issues, imports, reading);
         }
         finally
         {
             _added = null;
         }
-        _ends[sheet] = (end.Input, _order);
-        return layers == _layersMade && _declaredKeyframes.Count == 0 && _declaredFaces.Count == 0;
+        Bytes += reading.Taken;
+        // A file that one imports may register a property.
+        if (_full || registrations != _registrations)
+            return null;
+        if (layers != _layersMade || declared != _declaredKeyframes.Count + _declaredFaces.Count)
+            OrderLayers();
+        IsTorn = false;
+        return RuleChanges.OfAdded(added, keyframes, _keyframes);
+    }
+
+    // Whether sheets were taken in only in part: no difference to another set can be told.
+    internal bool IsTorn { get; private set; }
+
+    // Gives the rules there are the orders of where their sheets stand now.
+    private void Move(List<SheetPart> parts)
+    {
+        var moves = new long[_sheets.Count];
+        for (int i = 0; i < parts.Count; i++)
+        {
+            SheetPart part = parts[i];
+            if (part.First < 0)
+                continue;
+            long move = i * SheetOrders - part.First;
+            moves[part.First / SheetOrders] = move;
+            part.First += move;
+            part.End += move;
+        }
+        foreach (CascadeRule rule in _all)
+            rule.Order += moves[rule.Order / SheetOrders];
+        _isUnordered = true;
+    }
+
+    // Blocks nest no deeper than the parser lets them.
+    private static bool BringsMore(IReadOnlyList<CssRule> rules, bool isBeforeOthers, CssBudget budget)
+    {
+        budget.Step(rules.Count);
+        foreach (CssRule rule in rules)
+        {
+            if (rule is CssAtRule { Name: "property" })
+                return true;
+            if (
+                isBeforeOthers
+                && rule is CssAtRule { Name: "layer" or "import" or "font-face" or "keyframes" or "-webkit-keyframes" }
+            )
+                return true;
+            IReadOnlyList<CssRule> inside = rule switch
+            {
+                CssStyleRule style => style.Rules,
+                CssAtRule at => at.Rules,
+                _ => [],
+            };
+            if (inside.Count > 0 && BringsMore(inside, isBeforeOthers, budget))
+                return true;
+        }
+        return false;
+    }
+
+    // Adds a rule behind those of a sheet, and gives the ones it is read into. False when all rules are to be read again: the sheet
+    // was not known, or the rule brings more than style rules in the layers there are.
+    internal bool TryAppend(ScriptedSheet sheet, CssRule rule, CssIssueLog issues, CssBudget budget, List<CascadeRule> added)
+    {
+        if (!_held.TryGetValue(sheet, out SheetPart? part))
+            return false;
+        part.Version = sheet.Version;
+        if (!part.Matches)
+            return true;
+        _order = part.End;
+        _isUnordered = true;
+        (int layers, int declared, long before) = (_layersMade, _declaredKeyframes.Count + _declaredFaces.Count, budget.Taken);
+        _added = added;
+        _isUnsettled = true;
+        try
+        {
+            new Walker(this, part.Input, _layers, _media, null, issues, depth: 0, [], new Imports(budget), budget).Rule(
+                rule,
+                null
+            );
+        }
+        finally
+        {
+            _added = null;
+        }
+        part.End = _order;
+        Bytes += budget.Taken - before;
+        _isUnsettled = layers != _layersMade || declared != _declaredKeyframes.Count + _declaredFaces.Count;
+        return !_isUnsettled;
+    }
+
+    // A sheet of the set, and the orders its rules have; those of one not read yet are below zero.
+    private sealed class SheetPart(CssSheetInput input, CssMedia media)
+    {
+        internal CssSheetInput Input { get; } = input;
+
+        internal bool Matches { get; } = input.Media.Matches(media);
+
+        internal long First { get; set; } = -1;
+
+        internal long End { get; set; }
+
+        internal int Version { get; set; } = input.Scripted?.Version ?? 0;
+
+        internal bool Is(CssSheetInput other, CssMedia media) =>
+            Input.Origin == other.Origin
+            && Input.Source == other.Source
+            && ReferenceEquals(Input.Scripted, other.Scripted)
+            && (other.Scripted is { } held ? held.Version == Version : ReferenceEquals(Input.Sheet, other.Sheet))
+            && Matches == other.Media.Matches(media);
     }
 
     // Of the keyframes and the faces of one name, the last of the highest layer count.
     private void OrderLayers()
     {
         _layers.RankAll();
+        _keyframes = new(StringComparer.Ordinal);
         var ranks = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach ((CascadeLayer layer, CssKeyframes keyframes) in _declaredKeyframes)
             if (!ranks.TryGetValue(keyframes.Name, out int rank) || layer.Rank >= rank)
@@ -541,8 +771,6 @@ internal sealed class CascadeRuleSet
                 _keyframes[keyframes.Name] = keyframes;
             }
         FontFaces = [.. _declaredFaces.OrderBy(face => face.Layer.Rank).Select(face => face.Face)];
-        _declaredKeyframes.Clear();
-        _declaredFaces.Clear();
     }
 
     // The rules whose rightmost compound may match the element or its pseudo-element, in no particular order; with content,
@@ -861,7 +1089,10 @@ internal sealed class CascadeRuleSet
                     if (!Take(CssMemory.Object + RuleBytes) || !rule.HasBlock)
                         break;
                     if ((rule.Meaning ??= RegisteredProperty.Read(rule)) is RegisteredProperty registered)
+                    {
                         set._registered[registered.Name] = registered;
+                        set._registrations++;
+                    }
                     break;
                 case "charset":
                     break;
@@ -957,6 +1188,7 @@ internal sealed class CascadeRuleSet
 
         private void Import(CssAtRule rule)
         {
+            set._hasImports = true;
             var reader = new ConditionReader(rule.Prelude);
             string? href = reader.Next() switch
             {

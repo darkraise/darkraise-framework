@@ -16,13 +16,16 @@ internal sealed class ScrollableOverflow
     private readonly Dictionary<LayoutBox, LayoutRect> _pending = new(ReferenceEqualityComparer.Instance);
     private LayoutRect? _initial;
 
-    private ScrollableOverflow() { }
+    // Whether settled boxes are measured again: their styles are others.
+    private readonly bool _asksAll;
+
+    private ScrollableOverflow(bool asksAll) => _asksAll = asksAll;
 
     // Measures every scroll container under the root and returns the document's scrollable area: the viewport, the
     // root's margin box and overflow, and the absolute boxes whose containing block is the initial one.
-    internal static LayoutRect Measure(LayoutBox root, float viewportWidth, float viewportHeight)
+    internal static LayoutRect Measure(LayoutBox root, float viewportWidth, float viewportHeight, bool asksAll)
     {
-        var measure = new ScrollableOverflow();
+        var measure = new ScrollableOverflow(asksAll);
         LayoutRect area = new LayoutRect(0, 0, viewportWidth, viewportHeight).Union(measure.Box(root, 0, 0));
         area = area.Union(
             new LayoutRect(
@@ -38,7 +41,7 @@ internal sealed class ScrollableOverflow
     // The scrollable size of one box that is no scroll container, as scrollWidth and scrollHeight read it.
     internal static (float Width, float Height) SizeOf(LayoutBox box)
     {
-        var measure = new ScrollableOverflow();
+        var measure = new ScrollableOverflow(asksAll: false);
         LayoutRect? content = box.ChildrenInline ? measure.Inline(box.Children, 0, 0) : measure.Children(box.Children, 0, 0);
         if (measure._pending.Remove(box, out LayoutRect waiting))
             content = Join(content, waiting);
@@ -54,6 +57,15 @@ internal sealed class ScrollableOverflow
     {
         float x = originX + box.X;
         float y = originY + box.Y;
+        if (!_asksAll && box is { IsSettled: true, Reached: { } known })
+            return known.Offset(x, y);
+        LayoutRect reached = Measured(box, x, y);
+        box.Reached = box.IsSettled ? reached.Offset(-x, -y) : null;
+        return reached;
+    }
+
+    private LayoutRect Measured(LayoutBox box, float x, float y)
+    {
         var own = new LayoutRect(x, y, box.Width, box.Height);
         if (box.HidesContent)
             return own;

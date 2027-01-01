@@ -269,8 +269,8 @@ public sealed partial class StyleEngine
             ForgetScope(root);
         else if (_scopes.ContainsKey(root))
             _staleTrees.Add(root);
-        else
-            MarkDirty(root.Host);
+        else if (!IsAllDirty)
+            Force(root.Host);
     }
 
     internal void Adopt(HtmlNode tree, IReadOnlyList<ScriptedSheet> sheets)
@@ -382,7 +382,7 @@ public sealed partial class StyleEngine
         _appended.Clear();
         // A meter that ends this leaves some of them added: the rules are built again then, and all is styled.
         (bool wasAllDirty, _allDirty, _sheetsDirty) = (_allDirty, true, true);
-        bool isAdded = appended.TrueForAll(rule => _rules!.TryAppend(rule.Item1, rule.Item2, _media, _issues, budget, added));
+        bool isAdded = appended.TrueForAll(rule => _rules!.TryAppend(rule.Item1, rule.Item2, _issues, budget, added));
         _sheetBytes += budget.Taken;
         Kept?.Invoke(budget.Taken);
         FollowOutside(_rules!);

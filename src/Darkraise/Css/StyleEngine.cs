@@ -149,8 +149,9 @@ public sealed partial class StyleEngine : IDisposable
 
     // What the sheets of the document had to report, and what the elements and shadow trees had.
     private readonly CssIssueLog _issues = new();
+    private readonly CssIssueLog _linkIssues = new();
     private readonly CssIssueLog _styleIssues = new();
-    private (int Sheets, int Styles, IReadOnlyList<CssIssue> Items) _allIssues;
+    private ((int Links, int Sheets, int Styles) Versions, IReadOnlyList<CssIssue> Items) _allIssues;
 
     private readonly VarBudget _varBudget = new();
     private Dictionary<HtmlElement, ElementStyle> _styles = new(ReferenceEqualityComparer.Instance);
@@ -405,8 +406,9 @@ public sealed partial class StyleEngine : IDisposable
     {
         get
         {
-            if (_allIssues.Items is null || (_allIssues.Sheets, _allIssues.Styles) != (_issues.Version, _styleIssues.Version))
-                _allIssues = (_issues.Version, _styleIssues.Version, CssIssueLog.Join(_issues, _styleIssues));
+            var versions = (_linkIssues.Version, _issues.Version, _styleIssues.Version);
+            if (_allIssues.Items is null || _allIssues.Versions != versions)
+                _allIssues = (versions, CssIssueLog.Join(_linkIssues, _issues, _styleIssues));
             return _allIssues.Items;
         }
     }
@@ -687,10 +689,10 @@ public sealed partial class StyleEngine : IDisposable
     internal void SheetsRead() => _sheetsDirty = _hasNewLinks = true;
 
     // A field's checkedness changed outside its attributes (a click or a script).
-    internal void CheckedStateChanged(HtmlElement element) => MarkDirty(element);
+    internal void CheckedStateChanged(HtmlElement element) => MarkStates(element);
 
     // A class took a custom element over, or says that it is in another state.
-    internal void DefinedChanged(HtmlElement element) => MarkDirty(element);
+    internal void DefinedChanged(HtmlElement element) => MarkIfRead(element, PointerStates.Own);
 
     // A script gave the slots of a host's shadow tree other nodes.
     internal void SlotsAssigned(HtmlElement host)
@@ -701,7 +703,9 @@ public sealed partial class StyleEngine : IDisposable
 
     internal void PopoverStateChanged(HtmlElement element)
     {
-        MarkDirty(element);
+        if (!IsAllDirty)
+            _dirty.Add(element);
+        MarkIfRead(element, PointerStates.Own);
         Touch(element);
     }
 
@@ -1687,9 +1691,8 @@ public sealed partial class StyleEngine : IDisposable
     private void RebuildRules()
     {
         Builds++;
-        _issues.Clear();
+        _linkIssues.Clear();
         var parsing = new CssBudget(CssBudget.MaxBytes, Context.Meter);
-        var reading = new CssBudget(CssBudget.MaxBytes, Context.Meter);
         List<CssSheetInput> sheets = UserAgentSheets();
         var seen = new HashSet<HtmlElement>(ReferenceEqualityComparer.Instance);
         _appended.Clear();
@@ -1704,14 +1707,30 @@ public sealed partial class StyleEngine : IDisposable
             if (scope.LoadsFiles)
                 _staleTrees.Add(tree);
         CascadeRuleSet? before = _rules;
-        _rules = CascadeRuleSet.Build(sheets, _media, _loadSheet, _issues, parsing, reading, _document.IsQuirksMode);
+        // Ended on the way, they are read again and all is styled.
+        (bool wasAllDirty, _allDirty) = (_allDirty, true);
+        RuleChanges? added = before?.Extend(sheets, _media, _loadSheet, _issues, parsing, _document.IsQuirksMode);
+        if (added is null)
+        {
+            _issues.Clear();
+            var reading = new CssBudget(CssBudget.MaxBytes, Context.Meter);
+            _rules = CascadeRuleSet.Build(sheets, _media, _loadSheet, _issues, parsing, reading, _document.IsQuirksMode);
+        }
+        _allDirty = wasAllDirty || before?.IsTorn == true;
         _keyframesIn.Clear();
         FollowOutside();
         _hasNewLinks = false;
-        long bytes = parsing.Taken + reading.Taken;
+        long bytes = parsing.Taken + _rules!.Bytes;
         Kept?.Invoke(Math.Max(0, bytes - _sheetBytes));
         _sheetBytes = bytes;
-        FollowRules(before, _rules, null);
+        if (added is null)
+            FollowRules(before, _rules, null);
+        else if (!_allDirty)
+        {
+            _allDirty = true;
+            MarkChanged(added, null, null);
+            _allDirty = false;
+        }
         if (HasShadowTrees)
             BuildLinkedScopes();
     }
@@ -1843,7 +1862,7 @@ public sealed partial class StyleEngine : IDisposable
     private void AddNotLoaded(HtmlElement element, string href)
     {
         HtmlSourcePosition at = element.SourcePosition;
-        _issues.Add(CssIssueKind.SheetNotLoaded, href, new CssIssueLocation(null, at.Line, at.Column));
+        _linkIssues.Add(CssIssueKind.SheetNotLoaded, href, new CssIssueLocation(null, at.Line, at.Column));
     }
 
     private static bool IsCss(string type) => type.Equals("text/css", StringComparison.OrdinalIgnoreCase);
@@ -1939,7 +1958,8 @@ public sealed partial class StyleEngine : IDisposable
             return;
         Raise(StyleImpact.Layout);
         Touch(host);
-        MarkDirty(host);
+        if (!IsAllDirty)
+            Force(host);
     }
 
     private void SheetsChanged(HtmlNode changed)
@@ -2003,6 +2023,8 @@ public sealed partial class StyleEngine : IDisposable
         _dirty.Remove(element);
         _forced.Remove(element);
         _searched.Remove(element);
+        _searchedNear.Remove(element);
+        _restated.Remove(element);
         _regrouped.Remove(element);
         _hasAnswers.Forget(element);
         _countedStyles.Remove(element);
@@ -2012,6 +2034,8 @@ public sealed partial class StyleEngine : IDisposable
         if (element.ShadowRoot is { } root)
         {
             _searched.Remove(root);
+            _searchedNear.Remove(root);
+            _restated.Remove(root);
             _regrouped.Remove(root);
             ForgetScope(root);
         }

@@ -148,4 +148,20 @@ internal struct Token
     public double Number;
 
     public readonly bool IsKeyword => Kind >= TokenKind.Break;
+
+    // Becomes another token but for its place in a line; each text it names is written only where there is one.
+    public void Follow(in Token token)
+    {
+        Kind = token.Kind;
+        Start = token.Start;
+        End = token.End;
+        Escaped = token.Escaped;
+        Number = token.Number;
+        if (!ReferenceEquals(Value, token.Value))
+            Value = token.Value;
+        if (!ReferenceEquals(Flags, token.Flags))
+            Flags = token.Flags;
+        if (!ReferenceEquals(BigInt, token.BigInt))
+            BigInt = token.BigInt;
+    }
 }

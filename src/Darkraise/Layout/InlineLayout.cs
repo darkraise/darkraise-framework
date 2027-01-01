@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Darkraise.Css;
 using Darkraise.Css.Values;
 using Darkraise.Layout.Painting;
@@ -1232,9 +1233,7 @@ internal static partial class InlineLayout
                     {
                         float marginRight = item.Style.Margin(1, width) ?? 0;
                         x += _endEdge[itemIndex] - marginRight;
-                        Entry entry = _entries[current];
-                        entry.EndX = x;
-                        _entries[current] = entry;
+                        At(current).EndX = x;
                         x += marginRight;
                         _open.RemoveAt(_open.Count - 1);
                         _openEntries.RemoveAt(_openEntries.Count - 1);
@@ -1283,10 +1282,9 @@ internal static partial class InlineLayout
                 x += Hyphen(lastChar);
             for (int i = _openEntries.Count - 1; i >= 0; i--)
             {
-                Entry entry = _entries[_openEntries[i]];
+                ref Entry entry = ref At(_openEntries[i]);
                 x += Cloned(entry.Style).Right;
                 entry.EndX = x;
-                _entries[_openEntries[i]] = entry;
             }
 
             bool empty = !hasContent && objects.Count == 0 && blockInInline is null;
@@ -1474,50 +1472,45 @@ internal static partial class InlineLayout
                         : entry.Style.BorderWidths() is { Horizontal: 0 } && entry.Style.PaddingEdges(width) is { Horizontal: 0 }
                 );
 
-            void SetBare(int index, bool isBare)
-            {
-                Entry entry = _entries[index];
-                entry.IsBare = isBare;
-                _entries[index] = entry;
-            }
+            void SetBare(int index, bool isBare) => At(index).IsBare = isBare;
         }
+
+        // For as long as no entry is added.
+        private ref Entry At(int index) => ref CollectionsMarshal.AsSpan(_entries)[index];
 
         // Places every inline box and atomic inline of the line around the root's baseline (CSS 2.1 §10.8.1); returns
         // the baseline's distance from the line's top.
         private float AlignVertically(out float lineHeight)
         {
             (float rootAbove, float rootBelow) = Leading(_rootFont);
-            Entry root = _entries[0];
+            Span<Entry> entries = CollectionsMarshal.AsSpan(_entries);
+            ref Entry root = ref entries[0];
             root.Above = rootAbove;
             root.Below = rootBelow;
-            _entries[0] = root;
-            for (int i = 1; i < _entries.Count; i++)
+            for (int i = 1; i < entries.Length; i++)
             {
-                Entry entry = _entries[i];
+                ref Entry entry = ref entries[i];
                 if (!entry.Atomic)
                     (entry.Above, entry.Below) = Leading(entry.Font);
                 (entry.WholeAbove, entry.WholeBelow) = (entry.Above, entry.Below);
-                _entries[i] = entry;
             }
             // As in Chrome a box is moved by its edges with all that is in it, which comes behind it here.
-            for (int i = _entries.Count - 1; i > 0; i--)
+            for (int i = entries.Length - 1; i > 0; i--)
             {
-                Entry entry = _entries[i];
-                Entry parent = _entries[entry.Parent];
+                ref Entry entry = ref entries[i];
+                ref Entry parent = ref entries[entry.Parent];
                 CssValue align = entry.Style.Get(BoxStyles.VerticalAlign);
                 if (align is CssKeyword { Name: "top" or "bottom" })
                     continue;
                 entry.Off = Shift(align, parent, entry);
                 parent.WholeAbove = Math.Max(parent.WholeAbove, entry.WholeAbove - entry.Off);
                 parent.WholeBelow = Math.Max(parent.WholeBelow, entry.WholeBelow + entry.Off);
-                _entries[i] = entry;
-                _entries[entry.Parent] = parent;
             }
             bool grouped = false;
-            for (int i = 1; i < _entries.Count; i++)
+            for (int i = 1; i < entries.Length; i++)
             {
-                Entry entry = _entries[i];
-                Entry parent = _entries[entry.Parent];
+                ref Entry entry = ref entries[i];
+                ref Entry parent = ref entries[entry.Parent];
                 CssValue align = entry.Style.Get(BoxStyles.VerticalAlign);
                 if (align is CssKeyword { Name: "top" or "bottom" })
                 {
@@ -1530,11 +1523,10 @@ internal static partial class InlineLayout
                     entry.Group = parent.Group;
                     entry.Off += parent.Off;
                 }
-                _entries[i] = entry;
             }
             float maxAbove = root.IsBare ? float.NegativeInfinity : rootAbove;
             float maxBelow = root.IsBare ? float.NegativeInfinity : rootBelow;
-            foreach (Entry entry in _entries)
+            foreach (ref readonly Entry entry in entries)
             {
                 if (entry.Group != -1 || entry.Item < 0 || entry.IsBare)
                     continue;
@@ -1550,7 +1542,7 @@ internal static partial class InlineLayout
             // By the entry that heads the group; a line can hold as many groups as entries.
             var extents = new (float Above, float Below)[_entries.Count];
             extents.AsSpan().Fill((float.NegativeInfinity, float.NegativeInfinity));
-            foreach (Entry entry in _entries)
+            foreach (ref readonly Entry entry in entries)
             {
                 if (entry.Group < 1 || entry.IsBare)
                     continue;
@@ -1576,12 +1568,11 @@ internal static partial class InlineLayout
             }
             for (int i = 1; i < _entries.Count; i++)
             {
-                Entry entry = _entries[i];
+                ref Entry entry = ref entries[i];
                 if (entry.Group < 1)
                     continue;
                 (float above, float below) = extents[entry.Group];
                 entry.Off += IsTop(entry.Group) ? above - maxAbove : lineHeight - below - maxAbove;
-                _entries[i] = entry;
             }
             return maxAbove;
         }

@@ -197,8 +197,8 @@ internal sealed partial class Parser
 
     private void Next()
     {
-        _previous = _token;
-        _token = _lexer.Next();
+        _previous.Follow(in _token);
+        _lexer.Read(out _token);
     }
 
     private Token PeekToken()

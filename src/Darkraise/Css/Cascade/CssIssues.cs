@@ -80,13 +80,11 @@ internal sealed class CssIssueLog
     // Another after each change.
     internal int Version { get; private set; }
 
-    // Those of both, one that both have with what they counted together.
-    internal static IReadOnlyList<CssIssue> Join(CssIssueLog first, CssIssueLog second)
+    // Those of all, one that several have with what they counted together.
+    internal static IReadOnlyList<CssIssue> Join(params IReadOnlyList<CssIssueLog> logs)
     {
-        if (second._items.Count == 0)
-            return [.. first._items];
         var all = new CssIssueLog();
-        foreach (CssIssue issue in first._items.Concat(second._items))
+        foreach (CssIssue issue in logs.SelectMany(log => log._items))
         {
             all.Add(issue.Kind, issue.Subject, issue.FirstLocation);
             if (all._byKey.TryGetValue((issue.Kind, issue.Subject), out CssIssue? known))
