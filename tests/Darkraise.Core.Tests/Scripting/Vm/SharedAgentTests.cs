@@ -24,6 +24,9 @@ public sealed class SharedAgentTests
     [InlineData("x = 'mine'; other.f()", "theirs")]
     [InlineData("other.sloppy() === other", "true")]
     [InlineData("other.f.call(null) + other.add.apply(null, [1, 2]) + other.add.bind(null, 3)(4)", "theirs37")]
+    [InlineData("[].map.call(other.list, x => x) instanceof Array && [].slice.call(other.list) instanceof Array", "true")]
+    [InlineData("other.Array.prototype.concat.call([1], 2) instanceof other.Array", "true")]
+    [InlineData("other.list.map(x => x) instanceof other.Array", "true")]
     [InlineData("let n = 0; for (let i = 0; i < 300; i++) n = other.add(n, 1); n", "300")]
     [InlineData("[3, 1, 2].sort(other.minus).join('')", "123")]
     [InlineData("other.Array === Array || [] instanceof other.Array", "false")]
@@ -184,5 +187,19 @@ public sealed class SharedAgentTests
         second.LeaveAgent();
 
         Assert.StartsWith("The scripts hold more than 16 MiB", first.Evaluate("other.grow()").Error?.Message);
+    }
+
+    // Whichever of them runs the jobs.
+    [Fact]
+    public void A_promise_job_is_of_the_realm_that_left_it()
+    {
+        (ScriptEngine first, _) = Pair("var made; Promise.resolve({ then(resolve) { made = resolve } })");
+
+        Assert.Null(first.RunMicrotasks());
+
+        Assert.Equal(
+            "true",
+            first.Evaluate("String(Object.getPrototypeOf(other.made) === other.Function.prototype)").Value.ToString()
+        );
     }
 }

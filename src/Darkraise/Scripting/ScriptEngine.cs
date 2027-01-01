@@ -230,7 +230,11 @@ public sealed partial class ScriptEngine
     }
 
     // Takes the place of the option of the same purpose, for a host that shows the promise to its scripts.
-    internal Action<JsPromise, ScriptError>? Rejected { get; set; }
+    internal Action<JsPromise, ScriptError>? Rejected
+    {
+        get => _realm.ToldRejected;
+        set => _realm.ToldRejected = value;
+    }
 
     /// <summary>
     /// Runs the queued promise jobs until none is left, as one task, then hands each promise that was rejected and still
@@ -242,10 +246,10 @@ public sealed partial class ScriptEngine
         if (_realm.PendingMicrotasks == 0 && !_realm.HasRejections)
             return null;
         ScriptError? error = _realm.PendingMicrotasks == 0 ? null : RunTask(_realm.DrainMicrotasks).Error;
-        foreach (JsPromise promise in _realm.TakeUnhandledRejections(MaxToldRejections))
+        foreach ((Realm realm, JsPromise promise) in _realm.TakeUnhandledRejections(MaxToldRejections))
         {
             ScriptError reason = ErrorOf(promise.Result, default);
-            if (Rejected is { } told)
+            if (realm.ToldRejected is { } told)
                 told(promise, reason);
             else
                 _unhandledRejection?.Invoke(reason);

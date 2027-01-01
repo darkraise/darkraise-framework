@@ -26,10 +26,10 @@ internal sealed class Agent
 
     public Heap Heap { get; }
 
-    public Queue<Microtask> Microtasks { get; } = new();
+    public Queue<(Realm Realm, Microtask Job)> Microtasks { get; } = new();
 
-    // The promises rejected while they had no reaction.
-    public List<JsPromise> Rejected { get; } = [];
+    // The promises rejected while they had no reaction, with the realm whose window hears of each.
+    public List<(Realm Realm, JsPromise Promise)> Rejected { get; } = [];
 
     public TimeSpan Deadline { get; set; } = TimeSpan.MaxValue;
 
@@ -84,11 +84,17 @@ internal sealed class Agent
             tracer.Visit(realm.Root);
         foreach (Realm realm in _entered)
             tracer.Visit(realm.Root);
-        tracer.Add((long)(Microtasks.Count + Rejected.Capacity) * IntPtr.Size);
-        foreach (Microtask job in Microtasks)
+        tracer.Add((long)(Microtasks.Count + Rejected.Capacity) * IntPtr.Size * 2);
+        foreach ((Realm realm, Microtask job) in Microtasks)
+        {
+            tracer.Visit(realm.Root);
             tracer.Visit(job);
-        foreach (JsPromise promise in Rejected)
+        }
+        foreach ((Realm realm, JsPromise promise) in Rejected)
+        {
+            tracer.Visit(realm.Root);
             tracer.Visit(promise);
+        }
     }
 }
 

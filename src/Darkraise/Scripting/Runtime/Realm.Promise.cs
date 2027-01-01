@@ -14,18 +14,18 @@ internal sealed partial class Realm
 
     public void Enqueue(Microtask job)
     {
-        Heap.Allocate(IntPtr.Size);
-        Agent.Microtasks.Enqueue(job);
+        Heap.Allocate(IntPtr.Size * 2);
+        Agent.Microtasks.Enqueue((this, job));
     }
 
     public JsValue DrainMicrotasks()
     {
         try
         {
-            while (Agent.Microtasks.TryDequeue(out Microtask? job))
+            while (Agent.Microtasks.TryDequeue(out (Realm Realm, Microtask Job) next))
             {
-                Agent.JobOrigin = job.Origin;
-                job.Run(this);
+                Agent.JobOrigin = next.Job.Origin;
+                next.Job.Run(next.Realm);
             }
         }
         finally
@@ -36,14 +36,17 @@ internal sealed partial class Realm
     }
 
     // HostPromiseRejectionTracker's list: the promises rejected while they had no reaction and still have none.
-    public List<JsPromise> TakeUnhandledRejections(int most)
+    public List<(Realm Realm, JsPromise Promise)> TakeUnhandledRejections(int most)
     {
-        List<JsPromise> unhandled = [.. Agent.Rejected.Where(static promise => !promise.IsHandled).Take(most)];
+        List<(Realm, JsPromise)> unhandled = [.. Agent.Rejected.Where(static one => !one.Promise.IsHandled).Take(most)];
         Agent.Rejected.Clear();
         return unhandled;
     }
 
     // Told of a promise that got its first reaction after the host had told of it.
+    // Told of a promise that was rejected and has no handler; the engine's option is where there is none.
+    public Action<JsPromise, ScriptError>? ToldRejected { get; set; }
+
     public Action<JsPromise>? HandledLate { get; set; }
 
     private void TracePromises(HeapTracer tracer)
@@ -244,9 +247,9 @@ internal sealed partial class Realm
         List<PromiseReaction>? reactions = promise.Settle(PromiseState.Rejected, reason);
         if (!promise.IsHandled)
         {
-            Heap.Allocate(IntPtr.Size);
+            Heap.Allocate(IntPtr.Size * 2);
             promise.RejectedBy = by ?? Interpreter.CurrentOrigin;
-            Agent.Rejected.Add(promise);
+            Agent.Rejected.Add((this, promise));
         }
         Trigger(reactions, rejected: true, reason);
     }

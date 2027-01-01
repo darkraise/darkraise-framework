@@ -216,6 +216,8 @@ what stops one for good stops both. The well-known symbols and those of `Symbol.
   are counted.
 - The heap walk starts from each realm of the agent. `LeaveAgent` takes one out whose page is gone; from then on what it holds counts
   for as long as something else leads to one of its functions (`Realm.Root`), or one of them runs.
+- A promise job runs for the realm that left it, whichever engine runs the jobs, and a rejection that nobody took is told to
+  the realm that made it.
 - `Realm.GlobalThis` is what scripts have as the global object, which a host may replace by an object that stands for it.
 
 ## Modules

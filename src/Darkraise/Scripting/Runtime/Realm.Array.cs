@@ -144,6 +144,8 @@ internal sealed partial class Realm
         if (IProxy.IsArray(source))
         {
             JsValue constructor = source.Get("constructor");
+            if (IsArrayOfAnother(realm, constructor))
+                constructor = JsValue.Undefined;
             if (constructor.ObjectOrNull is { } named)
             {
                 constructor = named.Get(realm.SymbolSpecies);
@@ -159,6 +161,12 @@ internal sealed partial class Realm
         }
         return ArrayOfLength(realm.ArrayPrototype, length, capacity);
     }
+
+    // The Array of another realm, in whose place the one of this realm makes the array.
+    private static bool IsArrayOfAnother(Realm realm, JsValue constructor) =>
+        constructor.ObjectOrNull is NativeFunction { Realm: var other } named
+        && !ReferenceEquals(other, realm)
+        && ReferenceEquals(named, other._arrayConstructor);
 
     // What Array.from and Array.of fill: an array, or an object of the constructor they are called on.
     private static JsObject ConstructedBy(Realm realm, JsValue constructor, long? length)
