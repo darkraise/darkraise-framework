@@ -10,7 +10,10 @@ internal sealed class CssFeatureValues
 {
     private readonly List<CssFeatureRule> _rules = [];
     private Dictionary<(string Kind, string Name), int[]>? _numbers;
-    private (CssFeatureValues Other, bool IsSame)? _compared;
+
+    // Weak: values that are made again and again would each keep those before them.
+    private readonly WeakReference<CssFeatureValues?> _compared = new(null);
+    private bool _wasSame;
 
     internal void Add(CssFeatureRule rule) => _rules.Add(rule);
 
@@ -19,9 +22,12 @@ internal sealed class CssFeatureValues
     {
         if (ReferenceEquals(this, other))
             return true;
-        if (_compared is not { } known || !ReferenceEquals(known.Other, other))
-            _compared = known = (other, _rules.Select(rule => rule.Rule).SequenceEqual(other._rules.Select(rule => rule.Rule)));
-        return known.IsSame;
+        if (!_compared.TryGetTarget(out CssFeatureValues? known) || !ReferenceEquals(known, other))
+        {
+            _wasSame = _rules.Select(rule => rule.Rule).SequenceEqual(other._rules.Select(rule => rule.Rule));
+            _compared.SetTarget(other);
+        }
+        return _wasSame;
     }
 
     /// <summary>The numbers of a name, the last rule's; none for one that no rule has.</summary>

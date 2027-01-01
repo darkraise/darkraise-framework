@@ -85,4 +85,52 @@ public sealed class KeptOutlineTests
         }
         Assert.InRange(asked, 1, 8192);
     }
+
+    [Fact]
+    public void Fonts_of_one_size_are_told_apart_without_a_look_at_each()
+    {
+        var units = new FontUnits(null);
+        Assert.InRange(Enumerable.Range(1, 1000).Select(i => Font(i, "A").GetHashCode()).Distinct().Count(), 990, 1000);
+        Assert.InRange(Enumerable.Range(1, 1000).Select(i => Font(400, $"A{i}").GetHashCode()).Distinct().Count(), 990, 1000);
+        Assert.Equal(Font(400, "A"), Font(400, "A"));
+        Assert.Equal(Font(400, "A").GetHashCode(), Font(400, "A").GetHashCode());
+
+        ElementFont Font(int weight, string family) =>
+            new(
+                units,
+                CssDescriptors.Parse("font-family", family)!,
+                16,
+                CssDescriptors.Parse("font-weight", $"{weight}")!,
+                CssKeyword.Normal,
+                CssKeyword.Normal
+            );
+    }
+
+    // Each build of a page's rules makes them anew and is compared with the one before.
+    [Fact]
+    public void Glyph_names_do_not_keep_the_ones_they_were_compared_with()
+    {
+        (WeakReference first, CssFeatureValues last) = Compared();
+        for (int i = 0; i < 10 && first.IsAlive; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+        Assert.False(first.IsAlive);
+        GC.KeepAlive(last);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (WeakReference First, CssFeatureValues Last) Compared()
+    {
+        var last = new CssFeatureValues();
+        var first = new WeakReference(last);
+        for (int i = 0; i < 3; i++)
+        {
+            var next = new CssFeatureValues();
+            Assert.True(next.IsSame(last));
+            last = next;
+        }
+        return (first, last);
+    }
 }

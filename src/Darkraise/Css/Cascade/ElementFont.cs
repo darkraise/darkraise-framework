@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Darkraise.Css.Selectors;
 using Darkraise.Css.Values;
 
@@ -105,16 +106,43 @@ internal sealed class ElementFont(
         return _measured.Value;
     }
 
-    public bool Equals(ElementFont? other) =>
-        ReferenceEquals(this, other)
-        || other is not null
+    public bool Equals(ElementFont? other)
+    {
+        if (ReferenceEquals(this, other))
+            return true;
+        units.Meter?.Step(1);
+        return other is not null
             && size.Equals(other.Size)
             && StyleDifference.Same(weight, other.Weight, units.Meter)
             && StyleDifference.Same(style, other.Style, units.Meter)
             && StyleDifference.Same(stretch, other.Stretch, units.Meter)
             && StyleDifference.Same(family, other.Family, units.Meter);
+    }
 
     public override bool Equals(object? obj) => Equals(obj as ElementFont);
 
-    public override int GetHashCode() => size.GetHashCode();
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(size);
+        foreach (CssValue value in (ReadOnlySpan<CssValue>)[weight, style, stretch])
+            hash.Add(HashOf(value));
+        if (family is CssValueList { Items: var families })
+            foreach (CssValue name in families)
+                hash.Add(HashOf(name));
+        else
+            hash.Add(HashOf(family));
+        return hash.ToHashCode();
+    }
+
+    // Values that StyleDifference.Same takes for the same have the same one.
+    private static int HashOf(CssValue value) =>
+        value switch
+        {
+            CssNumericLiteral number => number.Value.GetHashCode(),
+            CssString text => text.Text.GetHashCode(StringComparison.Ordinal),
+            CssCustomIdent ident => ident.Name.GetHashCode(StringComparison.Ordinal),
+            CssKeyword => RuntimeHelpers.GetHashCode(value),
+            _ => value.GetType().GetHashCode(),
+        };
 }
