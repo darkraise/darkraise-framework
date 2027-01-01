@@ -17,6 +17,7 @@ import sys
 from typing import NamedTuple
 
 HOST = "https://huggingface.co"
+GITHUB = "https://raw.githubusercontent.com"
 FREE_MARGIN = 1 << 30
 
 
@@ -27,6 +28,11 @@ class Model(NamedTuple):
     prefix: str
     licence: str
     files: dict[str, tuple[int, str]]
+    host: str = HOST
+
+    def url(self, name):
+        folder = f"{self.repository}/resolve" if self.host == HOST else self.repository
+        return f"{self.host}/{folder}/{self.revision}/{self.prefix}{name}"
 
 
 SETS = {
@@ -121,6 +127,19 @@ SETS = {
             },
         ),
     ],
+    "ngrams": [
+        Model(
+            "kenlm",
+            "kpu/kenlm",
+            "38cf695980384b4981b6db552cbd616d79a75855",
+            "lm/",
+            "LGPL-2.1-or-later",
+            {
+                "test.arpa": (2780, "fa7d176e45ce43669a4e057c73c112ffe5be047c33a63bb1be0406252976f75c"),
+            },
+            GITHUB,
+        ),
+    ],
 }
 
 
@@ -155,7 +174,7 @@ def fetch(models, root):
             if os.path.exists(path):
                 check(path, size, sha256)
             else:
-                missing.append((f"{HOST}/{model.repository}/resolve/{model.revision}/{model.prefix}{name}", path, size, sha256))
+                missing.append((model.url(name), path, size, sha256))
 
     os.makedirs(root, exist_ok=True)
     needed = sum(size for _, _, size, _ in missing)
@@ -189,7 +208,7 @@ def main(argv):
         for name, models in SETS.items():
             for model in models:
                 size = sum(size for size, _ in model.files.values())
-                print(f"{name}: {model.folder}, {size >> 20} MiB, {model.licence}, {HOST}/{model.repository}")
+                print(f"{name}: {model.folder}, {size >> 20} MiB, {model.licence}, {model.host}/{model.repository}")
         return 0
 
     if not args.to:
