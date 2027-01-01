@@ -209,15 +209,27 @@ internal sealed class DocumentLayout
         return true;
     }
 
-    // How high all pages are together, which the canvas covers; null when there are none.
+    private PageAxis _pageAxis;
+
+    // How high all pages are together, or how wide where their lines are vertical; null when there are none.
     internal float? PagedHeight { get; private set; }
 
-    // Parts the document into pages, each as high as told: its boxes move, and its strips are the pages from then on.
+    // What all pages cover together, and the canvas with them.
+    internal DisplayRect? PagedArea =>
+        PagedHeight is { } height ? _pageAxis.RectOf(0, height, 0, _pageAxis.IsVertical ? ViewportHeight : ViewportWidth) : null;
+
+    // Parts the document into pages, each as high as told, or as wide where its lines are vertical: its boxes move, and its
+    // strips are the pages from then on.
     internal PageStack Paginate(PageStack pages)
     {
         if (Root is null || Context is null)
             return pages;
+        pages.Axis = _pageAxis = new PageAxis(Root.Flow.Mode, ViewportWidth);
+        if (_pageAxis.IsVertical)
+            VerticalFlow.ToFrame(Root, Context);
         Paginator.Run(Root, pages, Context);
+        if (_pageAxis.IsVertical)
+            VerticalFlow.FromFrame(Root, Context);
         PagedHeight = pages.TopOf(pages.Count);
         MeasureOverflow(Root);
         return pages;
