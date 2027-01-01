@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The direction of the lines from an attribute, a property and the body</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  .rtl { direction: rtl; }
+  .ltr { direction: ltr; }
+</style>
+</head>
+<body style="direction: rtl">
+  <p><span>ab</span> <span>cde</span> <span>אב</span> <span>גדה</span> <span>fghi</span></p>
+  <div class="ltr"><span>ab</span> <span>cde</span> <span>אב</span> <span>גדה</span> <span>fghi</span></div>
+  <div dir="ltr"><span>אב</span> <span>cde</span></div>
+  <div class="ltr" dir="rtl"><span>אב</span> <span>cde</span> <span>fg</span></div>
+  <div><span class="ltr"><span>אב</span> <span>cde</span> <span>fg</span></span> <span>hi</span> <span>jkl</span></div>
+  <div><span>no</span> <span>letters</span> <span>12</span> <span>345</span></div>
+  <div><span>-</span> <span>(12)</span> <span>!</span></div>
+</body>
+</html>

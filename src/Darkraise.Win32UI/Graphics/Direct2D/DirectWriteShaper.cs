@@ -4,21 +4,45 @@ using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using System.Text;
+using Darkraise.Layout.Text;
 
 internal static class DirectWriteShaper
 {
-    public static unsafe ShapedText Shape(
+    public static ShapedText Shape(
         string text,
         string fontFamily,
         float emSize,
         int fontStyle,
-        ReadOnlySpan<TextCluster> clusters
+        ReadOnlySpan<TextCluster> clusters,
+        TextRunContext? context = null
     )
     {
         Validate(text, fontFamily, emSize, clusters);
+        return Shape(
+            text,
+            fontFamily,
+            emSize,
+            fontStyle,
+            clusters,
+            context,
+            context is null ? null : DirectedText.Of(text, context)
+        );
+    }
+
+    private static unsafe ShapedText Shape(
+        string text,
+        string fontFamily,
+        float emSize,
+        int fontStyle,
+        ReadOnlySpan<TextCluster> clusters,
+        TextRunContext? context,
+        DirectedText? directed
+    )
+    {
+        string set = directed?.Text ?? text;
         IDWriteTextFormat? format = null;
         IDWriteTextLayout? layout = null;
-        using var capture = new GlyphCapture(text.Length);
+        using var capture = new GlyphCapture(set.Length);
         try
         {
             fontFamily = FontRegistry.ResolveMonoFallback(fontFamily);
@@ -41,9 +65,9 @@ internal static class DirectWriteShaper
             Marshal.ThrowExceptionForHR(format.SetWordWrapping(DWRITE_WORD_WRAPPING.NoWrap));
             SymbolFallback.Use(format, fontStyle);
             Marshal.ThrowExceptionForHR(
-                factory.CreateTextLayout(text, (uint)text.Length, format, 16_777_216, 16_777_216, out layout)
+                factory.CreateTextLayout(set, (uint)set.Length, format, 16_777_216, 16_777_216, out layout)
             );
-            EmojiSequences.UseEmojiFont(layout, text);
+            EmojiSequences.UseEmojiFont(layout, set);
             DWRITE_LINE_METRICS metrics;
             Marshal.ThrowExceptionForHR(layout.GetLineMetrics((IntPtr)(&metrics), 1, out uint lines));
             if (lines != 1)
@@ -59,7 +83,14 @@ internal static class DirectWriteShaper
             }
             if (capture.Failure is { } failure)
                 throw new InvalidOperationException("DirectWrite glyph capture failed.", failure);
-            var placements = GlyphPlacement.Build(capture.Runs, clusters, text.Length);
+            if (directed is { } around)
+            {
+                if (around.Separated(DirectedText.ClusterStarts(capture.Runs, set.Length)) is { } separated)
+                    return Shape(text, fontFamily, emSize, fontStyle, clusters, context, separated);
+                capture.Keep(around.Start, around.Length);
+            }
+            bool isRightToLeft = context is { IsRightToLeft: true };
+            var placements = GlyphPlacement.Build(capture.Runs, clusters, text.Length, isRightToLeft);
             float advance = 0;
             foreach (var cluster in clusters)
                 advance += cluster.Advance;
@@ -68,7 +99,7 @@ internal static class DirectWriteShaper
             {
                 TextCluster[] copy = clusters.ToArray();
                 regular = () =>
-                    Shape(text, fontFamily, emSize, (400 << 16) | (fontStyle & (FontStyleBits.PageText | 0xf02)), copy);
+                    Shape(text, fontFamily, emSize, (400 << 16) | (fontStyle & (FontStyleBits.PageText | 0xf02)), copy, context);
             }
             var result = new ShapedText(
                 capture.Runs.ToArray(),
@@ -157,6 +188,71 @@ internal sealed class GlyphRunData : IDisposable
     internal required DWRITE_GLYPH_OFFSET[] Offsets;
 
     internal GlyphOutlines Outlines { get; } = new();
+
+    // The glyphs for a part of the text, which then begins at 0, or null when the run has none of it. They come in the order they
+    // are seen: a glyph run has its glyphs in the order of the text and, at an odd level, its origin at its right edge (dwrite.h:
+    // DWRITE_GLYPH_RUN, IDWriteFontFace::GetGlyphRunOutline), with positive offsets to the left (DWRITE_GLYPH_OFFSET). From left to
+    // right, glyphs that lie side by side are drawn in one call, and a wider advance leaves its gap at a glyph's right.
+    internal GlyphRunData? Part(int start, int length)
+    {
+        int first = Math.Max(0, start - TextStart);
+        int last = Math.Min(ClusterMap.Length, start + length - TextStart);
+        if (first >= last)
+            return null;
+        int from = ClusterMap[first];
+        int to = Indices.Length;
+        for (int i = last; i < ClusterMap.Length && to == Indices.Length; i++)
+            if (ClusterMap[i] > ClusterMap[last - 1])
+                to = ClusterMap[i];
+        if (from > to || to > Indices.Length || Advances.Length != Indices.Length || Offsets.Length != Indices.Length)
+            throw new InvalidOperationException("Glyph cluster index is out of range.");
+        bool turns = (BidiLevel & 1) != 0;
+        float x = X;
+        for (int i = 0; i < (turns ? to : from); i++)
+            x += turns ? -Advances[i] : Advances[i];
+        ushort[] indices = Indices[from..to];
+        float[] advances = Advances[from..to];
+        DWRITE_GLYPH_OFFSET[] offsets = Offsets[from..to];
+        ushort[] clusterMap = ClusterMap[first..last];
+        for (int i = 0; i < clusterMap.Length; i++)
+            clusterMap[i] -= (ushort)from;
+        if (turns)
+        {
+            Turn(clusterMap, indices.Length);
+            Array.Reverse(indices);
+            Array.Reverse(advances);
+            Array.Reverse(offsets);
+            foreach (ref DWRITE_GLYPH_OFFSET offset in offsets.AsSpan())
+                offset.AdvanceOffset = -offset.AdvanceOffset;
+        }
+        return new GlyphRunData
+        {
+            HasColorGlyphs = HasColorGlyphs,
+            IsEmboldened = IsEmboldened,
+            EmSize = EmSize,
+            X = x,
+            Y = Y,
+            BidiLevel = BidiLevel & ~1u,
+            TextStart = TextStart + first - start,
+            Indices = indices,
+            Advances = advances,
+            Offsets = offsets,
+            ClusterMap = clusterMap,
+        };
+    }
+
+    // The first glyph of each cluster once the glyphs are in the opposite order: the one that was its last.
+    private static void Turn(ushort[] clusterMap, int glyphs)
+    {
+        int end = glyphs;
+        for (int i = clusterMap.Length - 1; i >= 0; )
+        {
+            int glyph = clusterMap[i];
+            for (; i >= 0 && clusterMap[i] == glyph; i--)
+                clusterMap[i] = (ushort)(glyphs - end);
+            end = glyph;
+        }
+    }
 
     public void Dispose()
     {
@@ -263,6 +359,24 @@ internal sealed partial class GlyphCapture(int textLength) : IDWriteTextRenderer
         {
             Failure = error;
             return error.HResult < 0 ? error.HResult : unchecked((int)0x80004005);
+        }
+    }
+
+    // Lets go of the glyphs of all text but a part.
+    internal void Keep(int start, int length)
+    {
+        for (int i = Runs.Count - 1; i >= 0; i--)
+        {
+            GlyphRunData run = Runs[i];
+            if (run.Part(start, length) is not { } part)
+            {
+                run.Dispose();
+                Runs.RemoveAt(i);
+                continue;
+            }
+            Runs[i] = part;
+            part.FontFace = Interlocked.Exchange(ref run.FontFace, IntPtr.Zero);
+            run.Dispose();
         }
     }
 

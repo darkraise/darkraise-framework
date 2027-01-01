@@ -28,7 +28,13 @@ internal readonly record struct GlyphPlacement(
         float Right
     );
 
-    internal static GlyphPlacement[] Build(IReadOnlyList<GlyphRunData> runs, ReadOnlySpan<TextCluster> clusters, int textLength)
+    // isRightToLeft: the first cluster stands at the right, and the runs have their glyphs in the order they are seen.
+    internal static GlyphPlacement[] Build(
+        IReadOnlyList<GlyphRunData> runs,
+        ReadOnlySpan<TextCluster> clusters,
+        int textLength,
+        bool isRightToLeft = false
+    )
     {
         var owners = new int[textLength];
         var parent = new int[clusters.Length];
@@ -37,8 +43,12 @@ internal readonly record struct GlyphPlacement(
         {
             parent[i] = i;
             owners.AsSpan(clusters[i].Utf16Start, clusters[i].Utf16Length).Fill(i);
-            positions[i + 1] = positions[i] + clusters[i].Advance;
+            if (!isRightToLeft)
+                positions[i + 1] = positions[i] + clusters[i].Advance;
         }
+        // The right edge of each cluster, from the left end of the last one.
+        for (int i = clusters.Length - 1; isRightToLeft && i >= 0; i--)
+            positions[i] = positions[i + 1] + clusters[i].Advance;
         int Root(int index)
         {
             while (parent[index] != index)
@@ -52,6 +62,7 @@ internal readonly record struct GlyphPlacement(
         for (int r = 0; r < runs.Count; r++)
         {
             var run = runs[r];
+            int firstFragment = fragments.Count;
             var starts = run.ClusterMap.Distinct().Order().ToArray();
             var ends = new int[run.Indices.Length];
             for (int s = 0; s < starts.Length; s++)
@@ -83,6 +94,9 @@ internal readonly record struct GlyphPlacement(
                 float left = rtl ? baseline - width : baseline;
                 fragments.Add(new(r, glyph, ends[glyph] - glyph, first, last, baseline, left, left + width));
             }
+            // Side by side in the order they are seen, so that one call can draw them.
+            if (isRightToLeft)
+                fragments.Reverse(firstFragment, fragments.Count - firstFragment);
         }
         var lefts = new float[clusters.Length];
         var rights = new float[clusters.Length];
@@ -102,7 +116,8 @@ internal readonly record struct GlyphPlacement(
         {
             var fragment = fragments[i];
             int root = Root(fragment.FirstCluster);
-            float advance = positions[lasts[root] + 1] - positions[root];
+            float destination = isRightToLeft ? positions[lasts[root] + 1] : positions[root];
+            float advance = (isRightToLeft ? positions[root] : positions[lasts[root] + 1]) - destination;
             float natural = rights[root] - lefts[root];
             result[i] = new(
                 fragment.Run,
@@ -111,7 +126,7 @@ internal readonly record struct GlyphPlacement(
                 clusters[root].Utf16Start,
                 fragment.Baseline,
                 lefts[root],
-                positions[root],
+                destination,
                 advance,
                 natural > 0 && !clusters[root].KeepsShape ? advance / natural : 1
             )

@@ -126,6 +126,9 @@ internal static class StyleComputer
                 parent is null || parent.Get(TextAlign) is CssKeyword { Name: "start" } ? "center" : "inherit"
             );
 
+        if (specified[TextAlign.Id] is CssKeyword { Name: "match-parent" or "-webkit-match-parent" })
+            specified[TextAlign.Id] = MatchParent(parent);
+
         var values = new CssValue[specified.Length];
 
         // The font family and size come first: em, ex and ch, and the monospace size, read them.
@@ -223,6 +226,18 @@ internal static class StyleComputer
         };
     }
 
+    // CSS Text 3 §6.1: the parent's alignment as the parent shows it, whichever way the element itself runs. Chrome leaves the
+    // root at start.
+    private static CssKeyword MatchParent(ComputedStyle? parent) =>
+        parent is null
+            ? CssKeyword.Of("start")
+            : parent.Get(TextAlign) switch
+            {
+                CssKeyword { Name: "start" } => CssKeyword.Of(parent.Flow.IsRightToLeft ? "right" : "left"),
+                CssKeyword { Name: "end" } => CssKeyword.Of(parent.Flow.IsRightToLeft ? "left" : "right"),
+                _ => CssKeyword.Of("inherit"),
+            };
+
     // As in Chrome, a table hides what overflows if both axes do, clips it on either one, and never scrolls it.
     private static (CssValue X, CssValue Y) TableOverflow(CssValue x, CssValue y) =>
         (x, y)
@@ -291,6 +306,7 @@ internal static class StyleComputer
     internal static CssValue? Resolve(
         CascadeSlot slot,
         int id,
+        StyleFlow flow,
         VarResolver variables,
         ref Dictionary<CascadeDeclaration, CssParsedDeclaration?>? substituted,
         CssIssueLog issues
@@ -320,7 +336,7 @@ internal static class StyleComputer
         if (id < parsed.Values.Count && parsed.Values[id].Property.Id == id)
             return parsed.Values[id].Value;
         foreach (CssPropertyValue value in parsed.Values)
-            if (value.Property.Id == id)
+            if (value.Property.In(flow).Id == id)
                 return value.Value;
         return CssKeyword.Of("unset");
     }

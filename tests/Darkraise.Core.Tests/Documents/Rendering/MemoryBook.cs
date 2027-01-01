@@ -53,6 +53,8 @@ internal sealed class MemoryBook(params (string Path, string Text)[] texts) : IB
 
     public string? CoverPath => null;
 
+    public bool IsRightToLeft { get; init; }
+
     internal MemoryBook With(string path, byte[] bytes)
     {
         _files[path] = bytes;

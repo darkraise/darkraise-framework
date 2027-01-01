@@ -212,7 +212,7 @@ internal sealed partial class DisplayListPainter
         bool framed = string.IsNullOrEmpty(image.AltText);
         if (framed)
             context.DrawRectangle(box.X, box.Y, box.Width, box.Height, BrokenFrame, 1);
-        float x = box.X + (framed ? 2 : 0);
+        float x = image.IsRightToLeft ? box.Right - (framed ? 18 : 16) : box.X + (framed ? 2 : 0);
         float y = box.Y + (framed ? 2 : 0);
         context.FillRectangle(x + 1, y + 1, 14, 14, Color.White);
         context.DrawRectangle(x + 1, y + 1, 14, 14, new Color(150, 150, 150), 1);
@@ -227,15 +227,9 @@ internal sealed partial class DisplayListPainter
             hill.CloseFigure();
             context.FillPath(hill, new Color(73, 143, 72));
         }
-        if (image.AltText is { Length: > 0 } alt)
-        {
-            float[] offsets = new float[alt.Length + 1];
-            _measurer.MeasureRun(image.AltFont, alt, offsets, out _);
-            float[] advances = new float[alt.Length];
-            for (int i = 0; i < alt.Length; i++)
-                advances[i] = offsets[i + 1] - offsets[i];
-            DrawGlyphs(context, alt, image.AltFont, x + 16, image.AltBaseline, advances, ToColor(image.AltColor), []);
-        }
+        (float left, float right) = image.IsRightToLeft ? (box.X, x) : (x + 16, box.Right);
+        foreach (TextRunItem run in image.GetAltRuns(_measurer, left, right))
+            DrawGlyphs(context, run.Text, run.Font, run.Context, run.X, run.Baseline, run.Advances, ToColor(run.Color), []);
         context.RestoreState(state);
     }
 

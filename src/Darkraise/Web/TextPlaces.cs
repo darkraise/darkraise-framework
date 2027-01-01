@@ -1,6 +1,7 @@
 using System.Numerics;
 using Darkraise.Layout;
 using Darkraise.Layout.Painting;
+using Darkraise.Layout.Text;
 using Darkraise.Text.Html.Core;
 using Darkraise.Web.Bindings;
 
@@ -129,11 +130,17 @@ internal static class TextPlaces
                 inner = BlockIn(box, found);
                 if (inner is null)
                 {
+                    // The first line's first text or the last one's last, wherever it stands on the line.
+                    LineFragment fragment = side switch
+                    {
+                        LineSide.Above => found.Fragments.Where(IsPlace).MinBy(f => f.Start),
+                        LineSide.Below => found.Fragments.Where(IsPlace).MaxBy(f => f.Start),
+                        _ => FragmentNear(found, point.X)!.Value,
+                    };
                     float x =
-                        side == LineSide.Above ? -Far
-                        : side == LineSide.Below ? Far
-                        : point.X;
-                    LineFragment fragment = FragmentNear(found, x)!.Value;
+                        side is not (LineSide.Above or LineSide.Below) ? point.X
+                        : side == LineSide.Above == RunsToLeft(fragment) ? Far
+                        : -Far;
                     if (fragment.Box.Node is HtmlTextNode node)
                         return InText(box, line, fragment, node, x) with { IsText = isText };
                     inner = fragment.Box;
@@ -247,6 +254,11 @@ internal static class TextPlaces
             _ => false,
         };
 
+    private static bool RunsToLeft(LineFragment fragment) =>
+        fragment.Kind == LineFragmentKind.Atomic ? RunsToLeft(fragment.Box) : fragment.IsRightToLeft;
+
+    private static bool RunsToLeft(LayoutBox atomic) => atomic.RunsToLeft ?? atomic.OuterFlow.IsRightToLeft;
+
     private static float LeftOf(LineFragment fragment) =>
         fragment.Kind == LineFragmentKind.Atomic ? fragment.Box.PaintX : fragment.Box.PaintX + fragment.Rect.X;
 
@@ -283,12 +295,14 @@ internal static class TextPlaces
         int length = fragment.End - fragment.Start;
         if (content.Flags[fragment.End - 1] == CharFlags.ForcedBreak)
             length--;
+        float[] advances = container.PlacedAdvances ?? content.Advance;
+        float left = LeftOf(fragment);
         int unit = TextSelection.UnitAt(
             content.Text.AsMemory(fragment.Start, length),
-            container.PlacedAdvances ?? content.Advance,
+            advances,
             fragment.Start,
-            LeftOf(fragment),
-            x
+            left,
+            RunPlaces.Of(fragment, left, advances).Across(x)
         );
         if (unit < length || length == 0)
             return new TextPlace(new TextAnchor(node, content.Source[fragment.Start + unit]));
@@ -298,16 +312,16 @@ internal static class TextPlaces
         int end = last < text.Length ? last + Characters.LengthAt(text, last) : text.Length;
         List<LineBox> lines = container.Lines!;
         bool endsLine =
-            line + 1 < lines.Count && !lines[line].Fragments.Exists(other => IsPlace(other) && LeftOf(other) > LeftOf(fragment));
+            line + 1 < lines.Count && !lines[line].Fragments.Exists(other => IsPlace(other) && other.Start > fragment.Start);
         return new TextPlace(new TextAnchor(node, end), EndsLine: endsLine);
     }
 
-    // Before or behind an image or a field, by its nearer half.
+    // Before or behind an image or a field, by its nearer half and the way the text runs where it stands.
     private static TextPlace? Beside(LayoutBox box, float x) =>
         box.Element is not { ParentNode: not null } element
             ? null
             : new TextPlace(
-                x < box.PaintX + box.Width / 2 ? TextAnchor.Before(element) : TextAnchor.Behind(element),
+                x < box.PaintX + box.Width / 2 != RunsToLeft(box) ? TextAnchor.Before(element) : TextAnchor.Behind(element),
                 IsText: false
             );
 

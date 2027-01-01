@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Columns of grids from right to left</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { width: 301px; margin-bottom: 6px; background: #eee; }
+  .r { direction: rtl; }
+  .l { direction: ltr; }
+  .g { display: grid; grid-template-columns: 50px 80px 40px; padding: 0 5px 0 11px; }
+  .g > * { height: 10px; background: #ccd; }
+  i { display: block; width: 20px; height: 5px; }
+</style>
+</head>
+<body>
+  <section class="g r"><div></div><div></div><div></div><div></div></section>
+  <section class="g r" style="grid-template-columns: 1fr 2fr 13%; gap: 7px"><div></div><div></div><div></div></section>
+  <section class="g r" style="grid-template-columns: repeat(auto-fill, 70px)"><div></div><div></div><div></div><div></div><div></div></section>
+  <section class="g r" style="grid-template-columns: repeat(auto-fit, 70px); justify-content: center"><div></div><div></div></section>
+  <section class="g r" style="grid-template-columns: 200px 200px"><div></div><div></div></section>
+  <section class="g r" style="grid-template-columns: 200px 200px; justify-content: center"><div></div><div></div></section>
+  <section class="g r" style="grid-template-columns: 200px 200px; justify-content: safe center"><div></div><div></div></section>
+  <section class="g r" style="grid-auto-flow: column; grid-auto-columns: 30px"><div></div><div></div><div></div><div></div><div></div></section>
+  <section class="g l"><div class="r"><i></i></div><div class="r"></div></section>
+  <section class="g r" style="justify-content: start"><div></div><div></div><div></div></section>
+  <section class="g r" style="justify-content: end"><div></div><div></div><div></div></section>
+  <section class="g r" style="justify-content: left"><div></div><div></div><div></div></section>
+  <section class="g r" style="justify-content: right"><div></div><div></div><div></div></section>
+  <section class="g r" style="justify-content: flex-end"><div></div><div></div><div></div></section>
+  <section class="g r" style="justify-content: center"><div></div><div></div><div></div></section>
+  <section class="g r" style="justify-content: space-between"><div></div><div></div><div></div></section>
+  <section class="g r" style="justify-content: space-around"><div></div><div></div><div></div></section>
+  <section class="g r" style="justify-content: space-evenly"><div></div><div></div><div></div></section>
+  <section class="g r" style="justify-content: stretch"><div></div><div></div><div></div></section>
+</body>
+</html>

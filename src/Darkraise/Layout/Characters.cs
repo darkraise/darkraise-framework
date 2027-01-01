@@ -1,4 +1,5 @@
 using System.Globalization;
+using Darkraise.Text.Unicode;
 
 namespace Darkraise.Layout;
 
@@ -41,4 +42,29 @@ internal static class Characters
                 or (>= '\u2060' and <= '\u2069')
                 or '\uFEFF'
             );
+
+    // The units that take no letter-spacing because the letters of their script join, which it would pull apart; null for none.
+    // Digits and signs go with the letters they are among, and a space keeps its spacing, as in Chrome. Mongolian and Phags-pa
+    // are spaced here, and not there: a page from left to right stays as it was.
+    internal static bool[]? KeptTogether(ReadOnlySpan<char> text)
+    {
+        if (!MayJoin(text))
+            return null;
+        bool[]? kept = null;
+        foreach (ScriptRun run in ScriptRuns.Enumerate(text))
+            if (
+                run.Script
+                is UnicodeScript.Arabic
+                    or UnicodeScript.Syriac
+                    or UnicodeScript.Nko
+                    or UnicodeScript.Mandaic
+                    or UnicodeScript.HanifiRohingya
+            )
+            {
+                kept ??= new bool[text.Length];
+                for (int i = run.Start; i < run.Start + run.Length; i++)
+                    kept[i] = text[i] is not (' ' or '\u00A0' or '\t');
+            }
+        return kept;
+    }
 }

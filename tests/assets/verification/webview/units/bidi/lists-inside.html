@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Markers in lists from right to left</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { width: 301px; margin-bottom: 6px; background: #eee; }
+  .r { direction: rtl; }
+  .l { direction: ltr; }
+  ul, ol { margin: 0 0 4px; padding: 0 40px 0 0; width: 260px; background: #eee; list-style-position: inside; }
+  li > div { height: 12px; width: 50px; background: #ccd; }
+  b { display: inline-block; width: 20px; height: 12px; background: #dcc; }
+</style>
+</head>
+<body>
+  <ul class="r"><li><div></div></li><li style="width: 100px"><div></div></li></ul>
+  <ul class="r"><li><b></b></li><li style="list-style: circle; font-size: 24px"><b></b></li><li style="list-style: square"><b></b><b style="width: 30px"></b></li></ul>
+  <ul class="r"><li style="list-style-type: disclosure-open"><b></b></li><li style="list-style-type: disclosure-closed"><b></b></li></ul>
+  <ul class="r"><li class="l"><b></b></li></ul>
+</body>
+</html>

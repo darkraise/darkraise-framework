@@ -14,6 +14,27 @@ internal static class CssPropertyGrammars
         return reader => CssGrammar.Keyword(reader, allowed);
     }
 
+    private static Func<CssValueReader, CssValue?> WebkitKeywords(string names)
+    {
+        string[] allowed = names.Split(' ');
+        return reader =>
+        {
+            const string Prefix = "-webkit-";
+            if (reader.PeekKeyword() is not { } name || !name.StartsWith(Prefix, StringComparison.Ordinal))
+                return null;
+            string plain = name[Prefix.Length..];
+            if (Array.IndexOf(allowed, plain) < 0)
+                return null;
+            reader.Next();
+            return CssKeyword.Of(plain);
+        };
+    }
+
+    internal static readonly Func<CssValueReader, CssValue?> UnicodeBidi = Or(
+        Keywords("normal embed isolate bidi-override isolate-override plaintext"),
+        WebkitKeywords("isolate isolate-override plaintext")
+    );
+
     internal static Func<CssValueReader, CssValue?> Or(params Func<CssValueReader, CssValue?>[] grammars) =>
         reader =>
         {
@@ -1041,7 +1062,8 @@ internal static class CssPropertyGrammars
     internal static readonly Func<CssValueReader, CssValue?> Spacing = Or(Keywords("normal"), LengthPercentage);
 
     internal static readonly Func<CssValueReader, CssValue?> TextAlign = Keywords(
-        "start end left right center justify match-parent -webkit-center -webkit-left -webkit-right -internal-center"
+        "start end left right center justify match-parent -webkit-match-parent -webkit-center -webkit-left -webkit-right "
+            + "-internal-center"
     );
 
     internal static CssValue? TextIndent(CssValueReader reader)

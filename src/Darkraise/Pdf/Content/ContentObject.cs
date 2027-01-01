@@ -8,6 +8,7 @@ using System.Numerics;
 using Darkraise.Graphics;
 using Darkraise.Pdf.Fonts;
 using Darkraise.Pdf.Objects;
+using Darkraise.Text.Unicode;
 
 namespace Darkraise.Pdf.Content;
 
@@ -160,10 +161,16 @@ internal sealed class ContentMark
         Around = around;
         OptionalContent = name == "OC" ? properties : null;
         Layer = OptionalContent is null ? around?.Layer : this;
+        Reversed = name == "ReversedChars" ? this : around?.Reversed;
         if (properties?["ActualText"] is PdfString text)
         {
             ActualText = TextString.Read(text.Bytes, work);
             ReplacesWithText = ActualText.Any(value => value is (> '\u0080' and < '\uFFFD') or (>= ' ' and <= '~'));
+            ReplacesToLeft =
+                ReplacesWithText
+                && ActualText
+                    .EnumerateRunes()
+                    .Any(letter => UnicodeProperties.GetBidiClass(letter.Value) is BidiClass.R or BidiClass.AL);
             Replacing = this;
         }
         else
@@ -185,6 +192,15 @@ internal sealed class ContentMark
 
     /// <summary>Whether <see cref="ActualText"/> has a character that is seen.</summary>
     internal bool ReplacesWithText { get; }
+
+    /// <summary>Whether <see cref="ActualText"/> has a letter that runs from right to left.</summary>
+    internal bool ReplacesToLeft { get; }
+
+    /// <summary>
+    /// The nearest mark, this one or one around it, that says that a run read from right to left is shown from left to right
+    /// (ISO 32000-1, 14.8.2.3.3).
+    /// </summary>
+    internal ContentMark? Reversed { get; }
 
     /// <summary>The nearest mark with an <see cref="ActualText"/>, this one or one around it.</summary>
     internal ContentMark? Replacing { get; }

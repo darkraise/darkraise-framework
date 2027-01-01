@@ -414,6 +414,8 @@ internal sealed class WordWriter
             );
             xml.Start("tbl").Start("tblPr");
             xml.Value("tblStyle", writer._styles.IdOf(table.Style ?? "Table Grid", WordStylesWriter.Table));
+            if (table.IsRightToLeft)
+                xml.Value("bidiVisual");
             xml.Start("tblW").Set("w:w", 0).Set("w:type", "auto").End().End();
             xml.Start("tblGrid");
             for (int i = 0; i < grid.Columns; i++)

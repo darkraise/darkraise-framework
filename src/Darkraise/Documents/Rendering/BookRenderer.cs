@@ -49,9 +49,9 @@ public sealed class BookRenderer
     /// <exception cref="Darkraise.Imaging.FileFormatException">The book has no file for the section, or it is damaged.</exception>
     /// <exception cref="InvalidOperationException">There is no font to set text in.</exception>
     public BookPages Open(int section, CancellationToken cancellationToken = default) =>
-        Open(section, startsLeft: false, cancellationToken);
+        Open(section, startsVerso: false, cancellationToken);
 
-    internal BookPages Open(int section, bool startsLeft, CancellationToken cancellationToken)
+    internal BookPages Open(int section, bool startsVerso, CancellationToken cancellationToken)
     {
         if (section < 0 || section >= _book.Sections.Count)
             throw new ArgumentOutOfRangeException(nameof(section), section, "There is no such section.");
@@ -60,7 +60,8 @@ public sealed class BookRenderer
             _book.Sections[section],
             Options,
             _book.Metadata.Languages.Count > 0 ? _book.Metadata.Languages[0] : null,
-            startsLeft,
+            startsVerso,
+            _book.IsRightToLeft,
             cancellationToken
         );
     }

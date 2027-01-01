@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Markers beside lists from right to left</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { width: 301px; margin-bottom: 6px; background: #eee; }
+  .r { direction: rtl; }
+  .l { direction: ltr; }
+  ul, ol { margin: 0 0 4px; padding: 0 40px 0 0; width: 260px; background: #eee; }
+  li { background: #ccd; }
+  li > div { height: 12px; width: 50px; }
+</style>
+</head>
+<body>
+  <ul class="r"><li><div></div></li><li style="list-style: circle; font-size: 24px"><div></div></li><li style="list-style: square"><div></div></li></ul>
+  <ol class="r"><li><div></div></li><li style="width: 100px; margin-left: auto"><div></div></li><li style="padding: 0 9px 0 5px; border-right: 3px solid"><div></div></li></ol>
+  <ul class="r"><li><b style="float: right; width: 20px; height: 10px"></b><div></div></li><li><b style="float: left; width: 20px; height: 10px"></b><div></div></li></ul>
+  <ul class="r" style="padding: 0 40px"><li class="l"><div></div></li><li><div></div></li></ul>
+  <ul class="r"><li style="list-style-type: disclosure-open"><div></div></li><li style="list-style-type: disclosure-closed"><div></div></li></ul>
+</body>
+</html>

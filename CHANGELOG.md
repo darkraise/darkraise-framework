@@ -62,6 +62,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `TextBlock` lays paragraphs out in lines; scripts, text from right to left, grapheme clusters and line breaks follow Unicode 16.0.
 - `Darkraise.Css`, `Darkraise.Layout` and `Darkraise.Scripting`: the parts of the web renderer that stand alone, namely style
   sheets with selectors and the cascade, the layout of styled documents, and a JavaScript engine with limits.
+- Pages and books from right to left. `Darkraise.Layout` follows `dir`, `direction` and `unicode-bidi` as Chrome does, for lines of
+  mixed text (UAX #9), blocks, floats, lists, tables, flex, grid, positioned boxes and form fields, and `Darkraise.Css` knows the
+  logical properties by direction. Arabic letters join across elements, and selection, search and the pointer follow what is shown.
+  - The Win32UI `WebView` and `BookRenderer` draw such text, each through its own text engine.
+  - `IBook.IsRightToLeft` turns the order of a book's pages, with `recto`, `verso` and `@page :left`. FictionBook, KFX and Word
+    files hand on their directions; `WordTable.IsRightToLeft` is new.
+  - `PdfWriter.IsRightToLeft` says so in a PDF file. Text from right to left that `PdfWriter` and `BookPdf` write can be found and
+    copied, letters with marks and ligatures included, and `PdfPage.GetText` reads the files Chrome writes in the order of the text.
+  - For hosts with a text engine of their own: `TextRunContext`, with overloads of `ITextMeasurer` that take it and by default leave
+    it out, `RunPlaces`, `ImageItem.GetAltRuns`, and `ComposedGlyph` for `FontSubsetter.Create`.
+  - Not there yet: scrolling to the left, and arrow keys that go the way they point. The READMEs of `Layout` and `Web` list the rest.
 - `Darkraise.Models`: glTF 2.0, GLB, OBJ and binary FBX files read as plain data, and a software renderer that draws them. README
   `src/Darkraise/Models/README.md`.
 - `Darkraise.Assets`: `AssetCatalog` lists a folder of game assets and finds files in it; thumbnails, the export of images, sprites and

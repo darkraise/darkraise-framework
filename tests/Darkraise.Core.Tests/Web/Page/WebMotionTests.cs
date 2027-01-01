@@ -125,6 +125,25 @@ public sealed class WebMotionTests
     }
 
     [Fact]
+    public void A_transition_of_a_logical_property_moves_the_side_it_is()
+    {
+        using Scripted.Page page = Open(
+            "p { margin: 0; transition: margin-inline-start 100ms linear } .w { margin-inline-start: 20px } "
+                + "#d.w { transition-property: margin-left }",
+            "<p id=a></p><p id=b dir=rtl></p><p id=d dir=rtl></p>"
+        );
+        Start(page);
+        page.Eval("(a.className = b.className = d.className = 'w', cs(a, 'marginLeft'))");
+        Run(page, 200);
+
+        string events = (string)page.Eval("take()")!;
+        Assert.Contains("a transitionend margin-left 0.1", events);
+        Assert.Contains("b transitionend margin-right 0.1", events);
+        Assert.DoesNotContain("d transition", events);
+        Assert.Equal("0px 20px", page.Eval("cs(b, 'marginLeft') + ' ' + cs(b, 'marginRight')"));
+    }
+
+    [Fact]
     public void A_transition_turned_back_takes_the_time_it_ran()
     {
         using Scripted.Page page = Open(
