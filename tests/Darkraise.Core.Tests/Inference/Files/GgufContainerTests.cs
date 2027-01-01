@@ -268,6 +268,18 @@ public sealed class GgufContainerTests
         // The file ends before its weights would begin.
         Damaged(Header([], Weight("w", F32, [0], 0)), "over the end");
 
+        // Weights may lie in any order and with room between them, but not on the same bytes.
+        foreach ((ulong first, ulong second) in new[] { (0UL, 0UL), (0UL, 32UL), (32UL, 0UL) })
+            Damaged(Pair(first, second), "on the bytes of another");
+        Read(Pair(0, 64)).Dispose();
+        Read(Pair(128, 0)).Dispose();
+
+        static byte[] Pair(ulong first, ulong second)
+        {
+            byte[] header = Header([], Weight("a", F32, [16], first), Weight("none", F32, [0], 0), Weight("b", 8, [64], second));
+            return [.. header, .. new byte[(32 - (header.Length % 32)) % 32], .. new byte[256]];
+        }
+
         static byte[] Placed(ulong offset, int length)
         {
             byte[] header = Header([], Weight("w", F32, [3, 2], offset));

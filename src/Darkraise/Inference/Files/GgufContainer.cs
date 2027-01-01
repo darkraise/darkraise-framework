@@ -130,6 +130,15 @@ internal sealed class GgufContainer : MappedContainer
             if (!_weights.TryAdd(name, entry with { Offset = start + data + entry.Offset }))
                 throw cursor.Damaged($"{what} is there twice");
         }
+
+        weights.Sort((a, b) => (a.Entry.Offset, a.Entry.Length).CompareTo((b.Entry.Offset, b.Entry.Length)));
+        long end = 0;
+        foreach ((string name, WeightEntry entry) in weights)
+        {
+            if (entry.Offset < end)
+                throw cursor.Damaged($"the weight {FileCursor.Quote(name)} lies on the bytes of another");
+            end = entry.Offset + entry.Length;
+        }
     }
 
     private static long ReadAlignment(FileCursor cursor, GgufMetadata metadata)
