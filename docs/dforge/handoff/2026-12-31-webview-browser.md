@@ -65,6 +65,11 @@ Decided by the owner on 2027-01-01:
 - 2027-01-01: `master` with .NET 11 is merged in (`b65bec0cc1`); 10,868 web tests pass on it. Round 3 runs in three checkouts below
   `S/wt` (branches `feat/webview-browser-{page,draw,speed}`).
 
+- Web fonts, the design for the step after round 3: the core reads the font with its own reader (`Text/Fonts`, WOFF and WOFF2
+  too), shapes with `Text/Shaping` and measures it in a measurer around the host's; a font of a page is painted as glyph
+  outlines on every renderer, Direct2D too, so no system library ever reads a font file of a page. Sixteen of the recordings hold
+  font files. In Chrome's comparison the box font stays, and a second table with the page's fonts is made.
+
 ## Open
 
 5. Accepted: pages from local files share the cache partition `null`. No page of a web server is ever in it.
