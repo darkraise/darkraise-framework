@@ -45,7 +45,8 @@ internal sealed class FlowCrossing(LayoutBox? holder, bool isLimited, FrameTop o
     /// <param name="Room">How much of it the box's insets leave.</param>
     /// <param name="Given">The content height the insets make, for a box whose lines run down the page.</param>
     /// <param name="EdgeBasis">What percentages of its margins and paddings are of.</param>
-    internal readonly record struct Placement(float Line, float Room, float? Given, float EdgeBasis);
+    /// <param name="IsOfContent">Whether its content makes the box as wide as it is, so that percentages in it are of nothing.</param>
+    internal readonly record struct Placement(float Line, float Room, float? Given, float EdgeBasis, bool IsOfContent = false);
 
     internal void Place(Placement placement) => _placement = placement;
 
@@ -259,6 +260,7 @@ internal sealed class FlowCrossing(LayoutBox? holder, bool isLimited, FrameTop o
             formattingRoot: true,
             contentWidth: contentWidth,
             contentHeight: contentHeight,
+            heightUse: _placement is { IsOfContent: true } ? HeightUse.Indefinite : HeightUse.Definite,
             room: _placement?.Room ?? line
         );
     }

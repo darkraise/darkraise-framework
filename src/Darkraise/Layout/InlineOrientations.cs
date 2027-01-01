@@ -43,8 +43,9 @@ internal static class InlineOrientations
         container.Flow.IsVertical && style.Keyword(FlowProperties.TextOrientation) == "upright";
 
     /// <summary>Whether the middle of the letters stands on the baseline of a container's lines, and not the foot of them.</summary>
-    internal static bool HasCentralBaseline(LayoutBox container) =>
-        container.Flow.IsVertical && container.Style.Keyword(FlowProperties.TextOrientation) != "sideways";
+    internal static bool HasCentralBaseline(LayoutBox container) => container.Flow.IsVertical && IsCentral(container.Style);
+
+    internal static bool IsCentral(ComputedStyle style) => style.Keyword(FlowProperties.TextOrientation) != "sideways";
 
     // As in Chrome, quotation marks are upright, which the tables of Unicode 16 turn, and so is a character that would stand in
     // a glyph for vertical text where its font has none.

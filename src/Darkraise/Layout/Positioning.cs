@@ -291,6 +291,7 @@ internal static class Positioning
             {
                 (float min, float max) = BlockLayout.ContentIntrinsic(box, context);
                 auto = Math.Min(Math.Max(min, room), max);
+                PlaceCrossing(stretched, isOfContent: true);
             }
             float limited = Math.Max(least, Math.Min(auto, most));
             usedWidth = BlockLayout.ClampWidth(box, limited, cbWidth, room, bpWidth, borderBox, context);
@@ -370,7 +371,7 @@ internal static class Positioning
             VerticalFlow.TurnContent(box, context);
 
         // Percentages of its edges are of the length of the lines around it, and its own may run down the page.
-        void PlaceCrossing(float? given)
+        void PlaceCrossing(float? given, bool isOfContent = false)
         {
             if (around.IsVertical)
                 box.Crossing ??= new FlowCrossing(null, isLimited: false, FrameTop.Top, FrameTop.Top);
@@ -378,7 +379,7 @@ internal static class Positioning
                 return;
             bool staysY = top is null && bottom is null;
             float length = staysY ? RoomAt(staticY, box.StaticEdgeY, cbHeight) : cbHeight - (top ?? 0) - (bottom ?? 0);
-            crossing.Place(new FlowCrossing.Placement(cbHeight, length, given, edgeBasis));
+            crossing.Place(new FlowCrossing.Placement(cbHeight, length, given, edgeBasis, isOfContent));
         }
     }
 

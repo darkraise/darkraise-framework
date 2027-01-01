@@ -37,8 +37,8 @@ levels, all 0 where nothing runs from right to left, so that `InlineBidi.cs` cut
 orientation. Upright runs are measured with `TextRunContext.Upright`, which gives vertical forms and the distances from letter to
 letter down the page; an upright run that would go up the page is a fragment for each letter. The baseline of a line goes through
 the middle of its letters (`FontInfo.Central`), with `text-orientation: sideways` at their foot, and pictures and boxes of another
-writing mode stand on it with their middle. Different from Chrome: with a normal `line-height`, a `sideways` text in a line of
-another orientation does not make the line wider.
+writing mode stand on it with their middle. With a normal `line-height`, a text of another orientation than the line's counts by its own
+baseline too, as in Chrome, and makes the line wider.
 
 Vertical text is painted in groups that turn by 90 degrees (`TurnedText`, a `PushTransformItem` for each text box), in which a run,
 its shadows, decorations and highlights are those of a horizontal line. A letter that stands upright is turned back by who draws

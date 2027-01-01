@@ -447,6 +447,9 @@ internal static partial class InlineLayout
         internal float Off;
         internal int Group;
         internal FontInfo Font;
+
+        // Whether it has text of another orientation than the line's.
+        internal bool HasOwnBaseline;
     }
 
     private sealed partial class Formatter(
@@ -1309,7 +1312,7 @@ internal static partial class InlineLayout
             }
 
             float lineHeight = 0;
-            float baseline = empty ? 0 : AlignVertically(out lineHeight);
+            float baseline = empty ? 0 : AlignVertically(texts, out lineHeight);
             line.Top = lineTop;
             line.Height = empty ? 0 : lineHeight;
             line.Baseline = lineTop + baseline;
@@ -1493,19 +1496,26 @@ internal static partial class InlineLayout
 
         // Places every inline box and atomic inline of the line around the root's baseline (CSS 2.1 §10.8.1); returns
         // the baseline's distance from the line's top.
-        private float AlignVertically(out float lineHeight)
+        private float AlignVertically(
+            List<(int Item, int Start, int End, float X, float Width, int Entry)> texts,
+            out float lineHeight
+        )
         {
             (float rootAbove, float rootBelow) = Leading(_rootFont);
             Entry root = _entries[0];
             root.Above = rootAbove;
             root.Below = rootBelow;
             _entries[0] = root;
+            if (container.Flow.IsVertical)
+                FindOwnBaselines(texts);
             bool grouped = false;
             for (int i = 1; i < _entries.Count; i++)
             {
                 Entry entry = _entries[i];
                 if (!entry.Atomic)
                     (entry.Above, entry.Below) = Leading(entry.Font);
+                if (entry.HasOwnBaseline)
+                    CountOwnBaseline(ref entry);
                 Entry parent = _entries[entry.Parent];
                 CssValue align = entry.Style.Get(BoxStyles.VerticalAlign);
                 if (align is CssKeyword { Name: "top" or "bottom" })
@@ -1570,6 +1580,27 @@ internal static partial class InlineLayout
             return maxAbove;
         }
 
+        // As in Chrome, a text with a normal line height counts its font by the baseline of its own orientation too.
+        private void FindOwnBaselines(List<(int Item, int Start, int End, float X, float Width, int Entry)> texts)
+        {
+            foreach ((_, _, _, _, _, int index) in texts)
+            {
+                Entry entry = _entries[index];
+                entry.HasOwnBaseline =
+                    InlineOrientations.IsCentral(entry.Style) != _isCentral
+                    && entry.Style.Get(BoxStyles.LineHeight) is CssKeyword { Name: "normal" };
+                _entries[index] = entry;
+            }
+        }
+
+        private void CountOwnBaseline(ref Entry entry)
+        {
+            FontInfo font = context.FontOf(entry.Style);
+            (float above, float below) = Leading(_isCentral ? font : font.Central);
+            entry.Above = Math.Max(entry.Above, above);
+            entry.Below = Math.Max(entry.Below, below);
+        }
+
         private bool IsTop(int g) => _entries[g].Style.Get(BoxStyles.VerticalAlign) is CssKeyword { Name: "top" };
 
         // Half the leading above the ascent, the rest below the descent.
@@ -1581,13 +1612,16 @@ internal static partial class InlineLayout
 
         // How far below its parent's baseline vertical-align puts a box's baseline. Chrome lowers and raises sub and super by a
         // device pixel more than their part of the font size.
-        private static float Shift(CssValue align, Entry parent, Entry entry)
+        private float Shift(CssValue align, Entry parent, Entry entry)
         {
             return align switch
             {
                 CssKeyword { Name: "sub" } => entry.Style.Snap(parent.Font.Size / 5 + 1 / parent.Font.DevicePixelRatio),
                 CssKeyword { Name: "super" } => -entry.Style.Snap(parent.Font.Size / 3 + 1 / parent.Font.DevicePixelRatio),
                 CssKeyword { Name: "text-top" } => -parent.Font.Ascent + entry.Above,
+                // The middle of letters with an odd number of pixels is between two.
+                CssKeyword { Name: "text-bottom" } when _isCentral => (parent.Font.Ascent + parent.Font.Descent) / 2
+                    - entry.Below,
                 CssKeyword { Name: "text-bottom" } => parent.Font.Descent - entry.Below,
                 CssKeyword { Name: "middle" } => entry.Style.Snap(
                     -parent.Font.Metrics.XHeight / 2 + (entry.Above - entry.Below) / 2

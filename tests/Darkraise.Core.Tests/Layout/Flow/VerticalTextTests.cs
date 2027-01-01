@@ -12,6 +12,7 @@ public sealed class VerticalTextTests
     private const float Tolerance = 0.12f;
 
     [Theory]
+    [InlineData("normal-lines")]
     [InlineData("text-baselines")]
     [InlineData("text-breaks")]
     [InlineData("text-order")]
