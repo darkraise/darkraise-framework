@@ -28,11 +28,13 @@ nothing runs and nothing is pushed. The owner asked to stop here and to go on in
 
 Next, in this order:
 
-1. Round 3 of phase 4: the gaps under "Phase 4" below, those that hurt most pages first. The plan is three lanes at most, each in
+1. Round 3 of phase 4: the gaps under "Phase 4" below, those that hurt most pages first, and the two
+   decisions below that are to do. The plan is three lanes at most, each in
    a checkout of its own, with one review each.
-2. The end of phase 4: every web test, the window tests, the `WebView` classes of Win32UI, the architecture checks, the core
+2. Web fonts, as decided below.
+3. The end of phase 4: every web test, the window tests, the `WebView` classes of Win32UI, the architecture checks, the core
    suite, a build of the browser; pictures of the pages by eye.
-3. Phase 5 as the plan says: the security review of the network code, a fuzz target for each new parser, the entry in the demo
+4. Phase 5 as the plan says: the security review of the network code, a fuzz target for each new parser, the entry in the demo
    app, READMEs, one CI run at the end with captures in dark and light, and the checklist for the owner's hand test on Windows.
 
 Checked at the merge (`a15334dc92`): 10,866 web tests, 73 window tests on Linux, and the architecture checks (17 failures, all
@@ -49,16 +51,16 @@ both rounds in `artifacts/handoff`. They hold absolute paths to `S`, so keep tha
 - `S/w32v.sh "Browser.Browser*" "Browser.PageIssue*" "Browser.SignIn*"` and `S/guards.sh` are the window tests and the
   architecture checks. All go through `S/heavy`, one job at a time; "nothing was run" means send it again.
 
-Questions for the owner; the work goes on without the answers:
+Decided by the owner on 2027-01-01:
 
-- A task of a page's scripts may take 3 s until somebody clicks or presses a key in the page, then 1 s as before. Applications
-  such as GitHub make their parts after the load event and stayed half empty. This changes decision D10. Recommended: keep it.
-- `navigator.userAgent` says `Mozilla/5.0 (compatible; Darkraise)`, the browser's requests name Windows and Darkraise Browser.
-  Recommended: scripts read what the requests say.
-- Web fonts are outside the plan, and are now what a reader notices most: headlines, and icon fonts that show words or boxes.
-  Recommended: add them after round 3.
-- A page cannot reach into its own empty frames. VnExpress needs it, and has an empty box at its top without. Recommended: allow
-  it for `about:blank` frames that the page made, in round 3.
+- A task of a page's scripts may take 3 s until somebody clicks or presses a key in the page, then 1 s as before. This replaces
+  that part of D10. Done in round 2.
+- `navigator.userAgent` says what the browser's requests say. To do in round 3: scripts read `PageNetworkOptions.UserAgent`, where
+  today they get a text of their own (`DomBindings.Services.cs`; `appVersion` in `DomBindings.Reflected.cs` goes with it).
+- Web fonts come into the plan, after round 3 and before the end of phase 4. They are what a reader notices most now: headlines,
+  and icon fonts that show words or boxes. A font file is untrusted input: limits, the rules between sites, and a fuzz target.
+- A page may reach into the `about:blank` frames that it made itself, and into no others. To do in round 3; VnExpress has an
+  empty box at its top without it.
 
 ## Open
 
