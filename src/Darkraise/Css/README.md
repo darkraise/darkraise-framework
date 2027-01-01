@@ -184,7 +184,8 @@ string size = style.GetPropertyValue("font-size");
   `StyleEngine.HasFlow` whether any style so far ran from right to left.
 - Logical and physical declarations of one side share a slot, so the later one wins. The direction decides the side, so an
   element that sets one cascades with its parent's first, and once more where its own differs. `inherit` takes the
-  parent's value of the same physical side, as in Chrome. A page box's logical margins (`@page`) are those from left to right.
+  parent's value of the same physical side, as in Chrome. A page box's logical margins (`@page`) go by
+  the direction of the root element, and not by that of `body`, as in Chrome.
 - `text-align: match-parent` is the side the parent shows. Chrome knows it only as `-webkit-match-parent`, which is the same here.
 - `@keyframes`: a finite animation that fills forwards shows its last keyframe (by direction and iteration count); any
   other shows the base style (D3). `!important` in a keyframe is ignored.
