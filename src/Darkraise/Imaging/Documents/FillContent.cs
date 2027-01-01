@@ -2,10 +2,10 @@
 // (Stage 5 STJ), typed compositing in Stage 9.
 //
 // FillGradientSpec and FillGradientPlacement are not what GradientRenderer draws. The renderer, its sampler and the
-// gradient tool take GradientSpec and GradientPlacement of Ops.Paint, which have an independent alpha-stop track plus
-// Shape/Units/Reverse/Scale/Dither; the pair here carries colour stops and two endpoints and nothing else, which is why
-// ProfileCommands needs a converter of its own for it. GradientKind below also names Angle, Reflected and Diamond, none
-// of which any renderer implements.
+// gradient tool take Ops.Paint.GradientSpec and Ops.Paint.GradientPlacement, which have an independent alpha-stop track
+// plus Shape/Units/Reverse/Scale/Dither; the pair here carries colour stops and two endpoints and nothing else, which is
+// why ProfileCommands needs a converter of its own for it. GradientKind below also names Angle, Reflected and Diamond,
+// none of which any renderer implements.
 using System.Collections.Immutable;
 using Darkraise.Imaging.Primitives;
 
