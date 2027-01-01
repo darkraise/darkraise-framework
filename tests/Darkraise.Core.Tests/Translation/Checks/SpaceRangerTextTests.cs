@@ -97,15 +97,30 @@ public sealed class SpaceRangerTextTests
     public void An_unclosed_formula_leaves_what_it_holds() =>
         Assert.Equal(["[p1]", "[d2]", "[p3]"], Found(SpaceRangerText.ProtectedText, "[d1:[p1]+[d2] and [p3]"));
 
-    // A pattern without a limit on the pieces of a formula takes minutes for this text.
     [Fact]
-    public async Task A_long_text_of_unclosed_formulas_does_not_hang()
+    public void A_formula_has_any_number_of_parameters()
     {
-        var text = string.Concat(Enumerable.Repeat("[d1:", 200_000));
+        var formula = $"[d1:({string.Join('+', Enumerable.Range(1, 2000).Select(i => $"[p{i}]"))})*[2..[p1]]]";
+
+        Assert.Equal([formula], Found(SpaceRangerText.ProtectedText, $"Before {formula} after"));
+        Assert.Equal([formula], Found(SpaceRangerText.Placeholders, $"Before {formula} after"));
+    }
+
+    // A pattern without a limit on the pieces of a formula takes minutes for this text.
+    [Theory]
+    [InlineData("[d1:", 0)]
+    [InlineData("[d1:[p1]+", 1)]
+    [InlineData("[d1:[1", 0)]
+    public async Task A_long_text_of_unclosed_formulas_does_not_hang(string piece, int found)
+    {
+        var text = string.Concat(Enumerable.Repeat(piece, 800_000 / piece.Length));
 
         var count = Task.Run(() => SpaceRangerText.ProtectedText.Count(text), TestContext.Current.CancellationToken);
 
-        Assert.Equal(0, await count.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken));
+        Assert.Equal(
+            found * (800_000 / piece.Length),
+            await count.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken)
+        );
     }
 
     private static string[] Found(Regex pattern, string text) => [.. pattern.Matches(text).Select(match => match.Value)];

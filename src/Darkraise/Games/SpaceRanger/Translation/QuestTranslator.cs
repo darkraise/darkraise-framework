@@ -113,7 +113,15 @@ public sealed class QuestTranslator
             return new Outcome(null, [error]);
         if (string.IsNullOrWhiteSpace(result.TargetText))
             return new Outcome(null, ["The translation is empty."]);
-        return new Outcome(result.TargetText, TranslationChecks.Find(input, result.TargetText, SpaceRangerText.ProtectedText));
+        return new Outcome(
+            result.TargetText,
+            TranslationChecks.Find(
+                input,
+                result.TargetText,
+                SpaceRangerText.ProtectedText,
+                formatTags: SpaceRangerText.FormatTags
+            )
+        );
     }
 
     /// <summary>The translation of a text, null when it failed, and what is wrong with it.</summary>

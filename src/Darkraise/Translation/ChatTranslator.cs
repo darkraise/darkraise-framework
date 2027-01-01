@@ -22,14 +22,14 @@ public sealed class ChatTranslator : ITranslator
     /// <param name="client">The client.</param>
     /// <param name="options">The settings; null for the defaults.</param>
     /// <exception cref="ArgumentException">
-    /// A term of the glossary has an empty source or stem, or the chat options hold instructions, tools or an output format.
+    /// A term of the glossary has an empty source, stem or translation, or the chat options hold instructions, tools or an output format.
     /// </exception>
     public ChatTranslator(IChatClient client, ChatTranslatorOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(client);
         options ??= new ChatTranslatorOptions();
         if (options.Glossary.Any(term => term.HasEmptyPart))
-            throw new ArgumentException("A term of the glossary has an empty source or stem.", nameof(options));
+            throw new ArgumentException("A term of the glossary has an empty source, stem or translation.", nameof(options));
         if (options.Chat.System is not null)
             throw new ArgumentException(
                 "The chat options hold a system text. What the model should know belongs into the translator's instructions.",
@@ -95,7 +95,7 @@ public sealed class ChatTranslator : ITranslator
             if (string.IsNullOrWhiteSpace(response.Text))
                 return Failed(input, "The model gave an empty answer.");
 
-            var translation = WithOuterWhiteSpaceOf(input.SourceText, response.Text);
+            var translation = WithOuterWhiteSpaceOf(input.SourceText, WithLineBreaksOf(input.SourceText, response.Text));
             var difference = ProtectedParts.FindDifference(protectedParts, ProtectedParts.Find(_protectedText, translation));
             if (difference is null)
                 return Translated(input, translation);
@@ -133,6 +133,19 @@ public sealed class ChatTranslator : ITranslator
         foreach (var term in terms)
             text.Append(term.Source).Append(" = ").Append(term.Target).Append('\n');
         return text.Append("\nText:\n").Append(sourceText).ToString();
+    }
+
+    // Models write one kind of line break whatever they read. A text with several kinds does not say which one is meant.
+    private static string WithLineBreaksOf(string sourceText, string answer)
+    {
+        var lineBreak =
+            sourceText.Contains("\r\n", StringComparison.Ordinal) ? "\r\n"
+            : sourceText.Contains('\n') ? "\n"
+            : sourceText.Contains('\r') ? "\r"
+            : null;
+        return lineBreak is not null && sourceText.ReplaceLineEndings(lineBreak) == sourceText
+            ? answer.ReplaceLineEndings(lineBreak)
+            : answer;
     }
 
     private static string WithOuterWhiteSpaceOf(string sourceText, string answer)

@@ -11,8 +11,11 @@ public sealed record GlossaryTerm(string Source, string Target)
     /// </summary>
     public string? Stem { get; init; }
 
-    /// <summary>Whether the source or the stem is empty, so that every text would hold the term.</summary>
-    internal bool HasEmptyPart => string.IsNullOrWhiteSpace(Source) || Stem?.Trim() is "";
+    /// <summary>
+    /// Whether the source or the stem is empty, so that every text would hold the term, or the translation, so that the term
+    /// would be lost.
+    /// </summary>
+    internal bool HasEmptyPart => string.IsNullOrWhiteSpace(Source) || Stem?.Trim() is "" || string.IsNullOrWhiteSpace(Target);
 
     internal bool IsIn(string text) => text.Contains(Stem ?? Source, StringComparison.OrdinalIgnoreCase);
 }

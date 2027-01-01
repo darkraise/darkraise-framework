@@ -14,8 +14,10 @@ public static partial class SpaceRangerText
     private const string AnyTag = @"</?[A-Za-z0-9_\s]*(=[^<>]*)?>";
 
     // The limit on the pieces of a formula bounds the work for a text full of brackets that never close; without one, the time grows
-    // with the square of their number.
-    private const string QuestFormula = @"\[d[0-9]+:(?>[^\[\]]+|(?<open>\[)|(?<-open>\])){0,512}(?(open)(?!))\]";
+    // with the square of their number. Brackets without others in them are no piece of their own, so a formula can have any number of
+    // parameters.
+    private const string QuestFormula =
+        @"\[d[0-9]+:(?>(?>[^\[\]]+|\[[^\[\]]*\])+|(?<open>\[)|(?<-open>\])){0,512}(?(open)(?!))\]";
 
     private const string Formula = @"\{[^{}]*\}";
 

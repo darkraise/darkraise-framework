@@ -101,6 +101,23 @@ public sealed class QuestTranslatorTests
         Assert.Contains("Cyrillic", problem.Reasons[1]);
     }
 
+    [Theory]
+    [InlineData("<clrEnd>House<clr> [d1:<br>]", 1)]
+    [InlineData("[d1:<br>] <clr>House<clrEnd>", 0)]
+    public async Task Format_tags_in_another_order_are_listed(string answer, int problems)
+    {
+        byte[] quest = Quest("<clr>Дом<clrEnd> [d1:<br>]");
+
+        QuestTranslation translation = await new QuestTranslator(new FakeTranslator(_ => answer)).TranslateAsync(
+            quest,
+            cancellationToken: Token
+        );
+
+        Assert.Equal([answer], TextsOf(translation));
+        Assert.Equal(problems, translation.Problems.Count);
+        Assert.All(translation.Problems, problem => Assert.Contains("another order", Assert.Single(problem.Reasons)));
+    }
+
     [Fact]
     public async Task The_languages_reach_the_translator_and_its_check()
     {

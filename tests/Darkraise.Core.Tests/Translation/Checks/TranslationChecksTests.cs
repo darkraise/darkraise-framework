@@ -33,6 +33,16 @@ public sealed class TranslationChecksTests
         );
 
     [Theory]
+    [InlineData("Дом\r\nи сад\r\n", "House\nand garden\n", null)]
+    [InlineData("Дом\r\nи сад", "House and garden", "0 instead of 1")]
+    [InlineData("Дом", "House\r\n\r\n", "2 instead of 0")]
+    public void Line_breaks_stay(string text, string translation, string? difference) =>
+        Assert.Equal(
+            difference is null ? [] : [$"The line breaks differ from those of the text: {difference}."],
+            Find(text, translation)
+        );
+
+    [Theory]
     [InlineData("Дом", "House", Languages.English, false)]
     [InlineData("Дом", "Dом", Languages.English, true)]
     [InlineData("Ѣ", "Ѣ", Languages.English, true)]
@@ -123,10 +133,11 @@ public sealed class TranslationChecksTests
     }
 
     [Theory]
-    [InlineData(" ", null)]
-    [InlineData("сад", "")]
-    public void An_empty_term_is_refused(string source, string? stem) =>
-        Assert.Throws<ArgumentException>(() => Find("Сад", "Garden", [new(source, "garden") { Stem = stem }]));
+    [InlineData(" ", "garden", null)]
+    [InlineData("сад", "garden", "")]
+    [InlineData("сад", " ", null)]
+    public void An_empty_term_is_refused(string source, string target, string? stem) =>
+        Assert.Throws<ArgumentException>(() => Find("Сад", "Garden", [new(source, target) { Stem = stem }]));
 
     private static IReadOnlyList<string> Find(string text, string translation, IReadOnlyList<GlossaryTerm>? glossary = null) =>
         TranslationChecks.Find(

@@ -370,6 +370,20 @@ public sealed partial class ChatTranslatorTests
         Assert.Equal("options", refusal.ParamName);
     }
 
+    [Theory]
+    [InlineData("Дом\r\nСад\r\n", "House\nGarden", "House\r\nGarden\r\n")]
+    [InlineData("Дом\nСад", "House\r\nGarden", "House\nGarden")]
+    [InlineData("Дом\r\nСад\nЛес", "House\nGarden\nWood", "House\nGarden\nWood")]
+    [InlineData("Дом", "House\nhome", "House\nhome")]
+    public async Task Line_breaks_are_those_of_the_text(string text, string answer, string expected)
+    {
+        using ScriptedChatClient client = new ScriptedChatClient().Answer(answer);
+
+        TranslationResult result = await new ChatTranslator(client).TranslateAsync(Russian(text), Token);
+
+        Assert.Equal(expected, result.TargetText);
+    }
+
     // A window that blocks on a translation from its own thread would otherwise wait for itself.
     [Fact]
     public async Task Nothing_is_posted_to_the_callers_context()

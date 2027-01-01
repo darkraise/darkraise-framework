@@ -11,7 +11,7 @@ public static class TranslationChecks
     private const int MaximumGroup = 64;
 
     /// <summary>
-    /// Finds protected parts and numbers that differ, Cyrillic letters left in English, a length far from that of the source, a group of words that
+    /// Finds protected parts, numbers and line breaks that differ, Cyrillic letters left in English, a length far from that of the source, a group of words that
     /// repeats itself without end, and terms whose translation is missing. A number that one of the two texts writes as a word is
     /// a sign too, though nothing may be wrong.
     /// </summary>
@@ -19,34 +19,39 @@ public static class TranslationChecks
     /// <param name="translation">Its translation.</param>
     /// <param name="protectedText">Finds what has to stay as it is, such as tags and placeholders; null for nothing.</param>
     /// <param name="glossary">Terms with a fixed translation. An inflected form that does not hold the whole translation counts as missing.</param>
+    /// <param name="formatTags">Finds those of the protected parts that have to keep their order, such as colours; null for none.</param>
     /// <returns>A sentence for each sign; empty when there is none.</returns>
-    /// <exception cref="ArgumentException">A term of the glossary has an empty source or stem.</exception>
+    /// <exception cref="ArgumentException">A term of the glossary has an empty source, stem or translation.</exception>
     /// <exception cref="RegexMatchTimeoutException">The pattern has a timeout, which ran out.</exception>
     public static IReadOnlyList<string> Find(
         TranslationInput input,
         string translation,
         Regex? protectedText = null,
-        IReadOnlyList<GlossaryTerm>? glossary = null
+        IReadOnlyList<GlossaryTerm>? glossary = null,
+        Regex? formatTags = null
     )
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(translation);
         glossary ??= [];
         if (glossary.Any(term => term.HasEmptyPart))
-            throw new ArgumentException("A term of the glossary has an empty source or stem.", nameof(glossary));
+            throw new ArgumentException("A term of the glossary has an empty source, stem or translation.", nameof(glossary));
 
         var problems = new List<string>();
-        var difference = ProtectedParts.FindDifference(
-            ProtectedParts.Find(protectedText, input.SourceText),
-            ProtectedParts.Find(protectedText, translation)
-        );
+        var sourceParts = ProtectedParts.Find(protectedText, input.SourceText);
+        var translationParts = ProtectedParts.Find(protectedText, translation);
+        var difference = ProtectedParts.FindDifference(sourceParts, translationParts);
         if (difference is not null)
             problems.Add($"The tags and placeholders differ from those of the text. {difference}");
+        else if (formatTags is not null && !sourceParts.Where(IsFormatTag).SequenceEqual(translationParts.Where(IsFormatTag)))
+            problems.Add("The format tags are in another order than those of the text.");
 
         var plainSource = ProtectedParts.Remove(protectedText, input.SourceText);
         var plainTranslation = ProtectedParts.Remove(protectedText, translation);
         if (ProtectedParts.FindDifference(PlainNumbers.Find(plainSource), PlainNumbers.Find(plainTranslation)) is { } numbers)
             problems.Add($"The numbers differ from those of the text. {numbers}");
+        if (CountLineBreaks(plainSource) is var wanted && CountLineBreaks(plainTranslation) is var written && written != wanted)
+            problems.Add($"The line breaks differ from those of the text: {written} instead of {wanted}.");
         if (input.TargetLanguage == Languages.English && plainTranslation.Any(IsCyrillicLetter))
             problems.Add("Cyrillic letters are left.");
 
@@ -72,6 +77,17 @@ public static class TranslationChecks
                 problems.Add($"The translation of a term is missing: {term.Source} = {term.Target}.");
         }
         return problems;
+
+        // A value can hold a tag and still change its place.
+        bool IsFormatTag(string part) => formatTags.Match(part) is { Success: true, Index: 0 } tag && tag.Length == part.Length;
+    }
+
+    private static int CountLineBreaks(string text)
+    {
+        var count = 0;
+        for (var index = 0; index < text.Length; index++)
+            count += text[index] == '\n' || (text[index] == '\r' && text.AsSpan(index + 1) is not ['\n', ..]) ? 1 : 0;
+        return count;
     }
 
     private static bool IsCyrillicLetter(char character) => character is >= '\u0400' and <= '\u052F' && char.IsLetter(character);
