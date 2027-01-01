@@ -270,10 +270,13 @@ internal sealed partial class DomBindings
                 JsObject timing = Of(realm).TimingOf(effect);
                 double? at = effect.Animation?.Current;
                 double? progress = at is { } time ? effect.ProgressAt(time) : null;
+                timing.CreateDataProperty("duration", effect.Given.Duration ?? 0);
+                if (effect.Given.Fill == "auto")
+                    timing.CreateDataProperty("fill", "none");
                 timing.Add("activeDuration", effect.Timing.ActiveDuration, PropertyFlags.Default);
                 timing.Add(
                     "currentIteration",
-                    progress is null ? JsValue.Null : effect.Timing.IterationAt(at!.Value),
+                    effect.Timing.At(at ?? 0) is { } place && at is not null ? place.Iteration : JsValue.Null,
                     PropertyFlags.Default
                 );
                 timing.Add("endTime", effect.End, PropertyFlags.Default);
@@ -404,7 +407,7 @@ internal sealed partial class DomBindings
             return;
         if (options.ObjectOrNull is not { } given)
         {
-            effect.Set(effect.Given with { Duration = Duration(options) });
+            effect.Set(effect.Given with { Duration = Duration(Operations.ToNumber(Realm, options)) });
             return;
         }
         EffectTiming timing = effect.Given;
@@ -621,12 +624,19 @@ internal sealed partial class DomBindings
         CssParsedDeclaration parsed = CssDeclarationParser.Parse(name, value);
         if (parsed.Status is not (CssDeclarationStatus.Valid or CssDeclarationStatus.NeedsSubstitution))
             return;
-        Heap.Allocate(2 * Heap.ObjectBytes + (long)parsed.Values.Count * 2 * IntPtr.Size);
         frame.Declarations.Add(new CascadeDeclaration(name, parsed, value, important: false, default));
         string written = parsed is { Status: CssDeclarationStatus.Valid, Values.Count: 1 }
             ? CssValueWriter.Write(parsed.Values[0].Property, parsed.Values[0].Value, null)
             : text.Trim();
         frame.Written.Add((key, written));
+        // What was read from the text is about as large as the text in parts.
+        long bytes =
+            3 * Heap.ObjectBytes
+            + (long)parsed.Values.Count * 2 * IntPtr.Size
+            + 2 * CssMemory.Of(value)
+            + Heap.StringBytes(written.Length);
+        Heap.Allocate(bytes);
+        frame.Bytes += bytes;
     }
 
     // §5.3.2: those without an offset stand evenly between those around them.

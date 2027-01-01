@@ -1,3 +1,6 @@
+using Darkraise.Scripting;
+using Darkraise.Web;
+
 namespace Darkraise.Tests.Web.Bindings;
 
 // element.animate and its animations. Texts and values are those that Chrome 150 gives.
@@ -69,6 +72,23 @@ public sealed class AnimationTests
         """[{"offset":null,"easing":"linear","composite":"auto","color":"red","computedOffset":0},{"offset":null,"easing":"linear","composite":"auto","computedOffset":1}]"""
     )]
     [InlineData("a.animate(null, 100).effect.getKeyframes().length", "0")]
+    [InlineData(
+        "(t => [t.duration, t.fill, t.currentIteration, t.progress])(a.animate({ opacity: 1 }, { duration: 'auto' }).effect.getComputedTiming())",
+        "0,none,,"
+    )]
+    [InlineData(
+        "(x => (x.currentTime = 99, [x.effect.getComputedTiming().currentIteration, x.effect.getComputedTiming().progress]))(a.animate({ opacity: 1 }, { duration: 0, iterations: 2, iterationStart: 1, fill: 'both' }))",
+        "2,1"
+    )]
+    [InlineData(
+        "[120, 20, -10].map(at => { const x = a.animate({ opacity: 1 }, 100); x.pause(); x.currentTime = at; const n = a.getAnimations().length; x.cancel(); return n })",
+        "0,1,1"
+    )]
+    [InlineData("(x => (x.pause(), x.currentTime = 20, o()))(a.animate({ opacity: 1 }, '100'))", "0.6")]
+    [InlineData(
+        "(x => (x.pause(), x.currentTime = -60, o()))(a.animate({ opacity: [0, 1] }, { duration: 200, delay: -150 }))",
+        "0.5"
+    )]
     public void An_animation_sets_what_its_frames_say_at_its_time(string script, string expected)
     {
         using Scripted.Page page = Open();
@@ -87,6 +107,10 @@ public sealed class AnimationTests
     [InlineData(
         "a.animate({ opacity: 1 }, { easing: 'q' })",
         "TypeError: Failed to execute 'animate' on 'Element': 'q' is not a valid value for easing"
+    )]
+    [InlineData(
+        "a.animate({ opacity: 1 }, { duration: 1, iterations: Infinity }).reverse()",
+        "InvalidStateError: Failed to execute 'reverse' on 'Animation': Cannot play reversed Animation with infinite target effect end."
     )]
     [InlineData("a.animate(1, 1)", "TypeError: Failed to execute 'animate' on 'Element': parameter 1 is not of type 'object'.")]
     [InlineData("a.animate()", "TypeError: Failed to execute 'animate' on 'Element': 1 argument required, but only 0 present.")]
@@ -143,6 +167,21 @@ public sealed class AnimationTests
         Assert.Equal("1", page.Eval("o()"));
     }
 
+    // The page sleeps until its style moves again.
+    [Theory]
+    [InlineData("{ duration: 100, endDelay: 500, fill: 'both' }", "x.reverse()", 550)]
+    [InlineData("{ duration: 200, delay: 1000, fill: 'both' }", "x.playbackRate = 2", 550)]
+    public void A_rate_moves_the_time_at_which_it_starts(string timing, string act, double after)
+    {
+        using Scripted.Page page = Open();
+        page.Do($"const x = a.animate({{ opacity: [0, 1] }}, {timing}); {act}");
+        page.Advance(0);
+        TimeSpan end = page.Host.Now + TimeSpan.FromMilliseconds(after);
+        while (page.View.NextWake is { } wake && wake < end)
+            page.Advance(Math.Max(1, (wake - page.Host.Now).TotalMilliseconds));
+        Assert.InRange(double.Parse(page.Eval("o()"), System.Globalization.CultureInfo.InvariantCulture), 0.3, 0.7);
+    }
+
     // Without motion the end shows at once, as that of an animation of a sheet does.
     [Fact]
     public void A_page_without_motion_shows_the_end_at_once()
@@ -189,5 +228,24 @@ public sealed class AnimationTests
         page.Do("for (let i = 0; i < 3000; i++) a.animate({ opacity: [0, 1] }, { duration: 1e9, iterations: Infinity })");
         page.Advance(20);
         Assert.Equal("3000", page.Eval("a.getAnimations().length"));
+    }
+
+    // What the frames were read from counts as long as the animation is there.
+    [Fact]
+    public void Long_frames_count_on_the_heap()
+    {
+        using Scripted.Page page = Scripted.Open(
+            Body,
+            "const a = document.getElementById('a'), kept = [];",
+            limits: new WebLimits
+            {
+                Scripts = new ScriptLimits { MaxTaskAllocation = long.MaxValue, MaxLiveBytes = 24 * 1024 * 1024 },
+            }
+        );
+        for (int i = 0; i < 60 && page.View.Dom!.Engine.StoppedBy is null; i++)
+            page.View.Dom.Engine.Evaluate(
+                "kept.push(new KeyframeEffect(a, { left: 'var(--x, ' + 'a '.repeat(2e4) + ')' }, 1)); 0"
+            );
+        Assert.Equal(ScriptErrorKind.Limit, page.View.Dom!.Engine.StoppedBy?.Kind);
     }
 }

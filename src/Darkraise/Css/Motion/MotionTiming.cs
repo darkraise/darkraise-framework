@@ -26,12 +26,15 @@ internal readonly record struct MotionTiming(
     internal double End => Math.Max(0, Delay + ActiveDuration);
 
     internal MotionPhase PhaseAt(double time) =>
-        time < Math.Min(Delay, End) ? MotionPhase.Before
-        : time >= Math.Min(Delay + ActiveDuration, End) ? MotionPhase.After
+        time < Math.Max(0, Math.Min(Delay, End)) ? MotionPhase.Before
+        : time >= Math.Max(0, Math.Min(Delay + ActiveDuration, End)) ? MotionPhase.After
         : MotionPhase.Active;
 
     // How far through its iteration it is, before any easing; null where it has no effect.
-    internal double? ProgressAt(double time)
+    internal double? ProgressAt(double time) => At(time)?.Progress;
+
+    // The same, and how many iterations came before it.
+    internal (double Progress, double Iteration)? At(double time)
     {
         MotionPhase phase = PhaseAt(time);
         if (phase == MotionPhase.Before && !FillsBackwards || phase == MotionPhase.After && !FillsForwards)
@@ -48,9 +51,9 @@ internal readonly record struct MotionTiming(
         bool ends = phase == MotionPhase.After && Iterations != 0 && progress == 0 && active == ActiveDuration;
         if (ends)
             progress = 1;
-        double iteration = double.IsInfinity(overall) ? 0 : Math.Floor(overall) - (ends ? 1 : 0);
+        double iteration = Math.Floor(overall) - (ends ? 1 : 0);
         bool backwards = Alternates && (iteration % 2 == 1) != Reversed || !Alternates && Reversed;
-        return backwards ? 1 - progress : progress;
+        return (backwards ? 1 - progress : progress, iteration);
     }
 
     // Whether the time is at a start that has not come yet, seen the way the values go.

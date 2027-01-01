@@ -172,12 +172,20 @@ internal sealed partial class StyleMotion
         }
     }
 
-    private double Next(RunningMotion motion) =>
-        motion.Phase == MotionPhase.New || !motion.IsPaused && double.IsNaN(motion.Start) ? Now
-        : motion.IsPaused || motion.Phase == MotionPhase.After && motion.Timing.PhaseAt(motion.TimeAt(Now)) == MotionPhase.After
-            ? double.PositiveInfinity
-        : motion.Phase == MotionPhase.Before ? motion.Start + motion.Timing.Delay
-        : Now + FrameTime;
+    private double Next(RunningMotion motion)
+    {
+        if (motion.Phase == MotionPhase.New || !motion.IsPaused && motion.Rate != 0 && double.IsNaN(motion.Start))
+            return Now;
+        if (motion.IsPaused || motion.Rate == 0)
+            return double.PositiveInfinity;
+        MotionTiming timing = motion.Timing;
+        bool isForwards = motion.Rate > 0;
+        if (motion.Phase == MotionPhase.Before)
+            return isForwards ? motion.Start + timing.Delay / motion.Rate : double.PositiveInfinity;
+        if (motion.Phase == MotionPhase.After && timing.PhaseAt(motion.TimeAt(Now)) == MotionPhase.After)
+            return isForwards ? double.PositiveInfinity : motion.Start + (timing.Delay + timing.ActiveDuration) / motion.Rate;
+        return Now + FrameTime;
+    }
 
     // Moves the clock: starts what waited for a frame, raises the events of what came to another phase or iteration, and
     // names the elements whose styles move.

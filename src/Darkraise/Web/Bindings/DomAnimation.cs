@@ -24,6 +24,9 @@ internal sealed class AnimationFrame
     public List<CascadeDeclaration> Declarations { get; } = [];
 
     public List<(PropertyKey Key, string Text)> Written { get; } = [];
+
+    // About what its declarations take.
+    public long Bytes { get; set; }
 }
 
 /// <summary>The timing of an effect as scripts give it, in milliseconds; a duration of null is auto.</summary>
@@ -110,7 +113,7 @@ internal sealed class DomKeyframeEffect : JsObject
         );
     }
 
-    private static readonly CssValue Linear = CssGrammar.Keyword(
+    internal static readonly CssValue Linear = CssGrammar.Keyword(
         new CssValueReader(CssDeclarationParser.Components("linear")),
         "linear"
     )!;
@@ -122,7 +125,7 @@ internal sealed class DomKeyframeEffect : JsObject
         if (Target is not null)
             DomBindings.TraceTree(tracer, Target);
         foreach (AnimationFrame frame in Frames)
-            tracer.Add(Heap.ObjectBytes * (1 + 3L * frame.Declarations.Count));
+            tracer.Add(Heap.ObjectBytes + frame.Bytes);
     }
 }
 
@@ -190,7 +193,15 @@ internal sealed class DomAnimation : ListenerTarget
                     ? "finished"
                     : "running";
 
-    public bool IsRelevant => ReplaceState != "removed" && PlayState is var state && (state is "running" or "paused" || Fills);
+    // It sets something now or will on its way (§4.5.5).
+    public bool IsRelevant =>
+        ReplaceState != "removed"
+        && Current is { } at
+        && Effect is { } effect
+        && (
+            effect.Timing.ProgressAt(at) is not null
+            || effect.Timing.PhaseAt(at) == (Rate < 0 ? MotionPhase.After : MotionPhase.Before)
+        );
 
     private bool Fills => Current is { } at && Effect?.Timing.ProgressAt(at) is not null;
 
@@ -229,20 +240,20 @@ internal sealed class DomAnimation : ListenerTarget
         Update(seeks: false);
     }
 
-    public void Play() => Play(rewinds: true);
+    public void Play() => Play("play");
 
-    private void Play(bool rewinds)
+    private void Play(string method)
     {
         double? at = Current;
         bool wasPausing = _waiting == Waiting.Pause;
         double? hold = _hold;
-        if (Rate >= 0 && rewinds && (at is null or < 0 || at >= End))
+        if (Rate >= 0 && (at is null or < 0 || at >= End))
             hold = 0;
-        else if (Rate < 0 && rewinds && (at is null or <= 0 || at > End))
+        else if (Rate < 0 && (at is null or <= 0 || at > End))
             hold = double.IsInfinity(End)
                 ? throw _dom.Realm.DomException(
                     "InvalidStateError",
-                    "Failed to execute 'play' on 'Animation': Cannot play reversed Animation with infinite target effect end."
+                    $"Failed to execute '{method}' on 'Animation': Cannot play reversed Animation with infinite target effect end."
                 )
                 : End;
         else if (Rate == 0 && at is null)
@@ -337,8 +348,17 @@ internal sealed class DomAnimation : ListenerTarget
 
     public void Reverse()
     {
-        SetRate(-Rate);
-        Play(rewinds: true);
+        double rate = Rate;
+        SetRate(-rate);
+        try
+        {
+            Play("reverse");
+        }
+        catch (JsException)
+        {
+            SetRate(rate);
+            throw;
+        }
     }
 
     public void Persist()
@@ -482,14 +502,14 @@ internal sealed class DomAnimation : ListenerTarget
     private void Show()
     {
         bool isShown = IsRelevant;
-        _dom.Keep(this, isShown || IsPending);
+        _dom.Keep(this, isShown || PlayState == "running");
         if (!isShown || Effect is not { Target: { } target } effect || effect.Keyframes.Frames.Count == 0)
         {
             TakeOff();
             return;
         }
         bool isNew = _shown is null;
-        _shown ??= new RunningAnimation("", effect.Keyframes);
+        _shown ??= new RunningAnimation("", effect.Keyframes) { Easing = DomKeyframeEffect.Linear };
         _shown.Keyframes = effect.Keyframes;
         _shown.Timing = effect.Timing;
         _shown.WholeEasing = effect.Given.Curve;
