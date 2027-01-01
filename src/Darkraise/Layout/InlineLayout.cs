@@ -1294,6 +1294,13 @@ internal static partial class InlineLayout
             line.Height = empty ? 0 : lineHeight;
             line.Baseline = lineTop + baseline;
 
+            // The lines of vertical-lr follow each other from the left, with the tops of their letters at the right all the same.
+            bool isMirrored = container.Flow.Mode == WritingMode.VerticalLr;
+            float mirror = lineTop + line.Height + lineTop;
+            if (isMirrored)
+                line.Baseline = mirror - line.Baseline;
+            LayoutRect OnLine(LayoutRect rect) => isMirrored ? rect with { Y = mirror - rect.Y - rect.Height } : rect;
+
             float left = container.ContentLeft + _lineLeft;
             SetStaticPositions(outOfFlow, lineTop, line.Height);
             if (placed.Boxes is { } pieces)
@@ -1318,7 +1325,7 @@ internal static partial class InlineLayout
                 float lower = empty ? 0 : border.Bottom + padding.Bottom;
                 AddFragment(
                     entry.Box,
-                    new LayoutRect(left + startX, top - upper, Math.Max(0, endX - startX), contentHeight + upper + lower)
+                    OnLine(new LayoutRect(left + startX, top - upper, Math.Max(0, endX - startX), contentHeight + upper + lower))
                 );
             }
             for (int index = 0; index < texts.Count; index++)
@@ -1328,7 +1335,7 @@ internal static partial class InlineLayout
                 FontInfo font = context.FontOf(item.Style);
                 Entry entry = _entries[entryIndex];
                 float top = empty ? lineTop : lineTop + baseline + entry.Off - font.Ascent;
-                var rect = new LayoutRect(left + tx, top, tw, empty ? 0 : font.Ascent + font.Descent);
+                LayoutRect rect = OnLine(new LayoutRect(left + tx, top, tw, empty ? 0 : font.Ascent + font.Descent));
                 AddFragment(item.Box, rect);
                 line.Fragments.Add(
                     new LineFragment(LineFragmentKind.Text, item.Box, s, e, rect) { Level = placed.Levels?[index] ?? 0 }
@@ -1343,6 +1350,8 @@ internal static partial class InlineLayout
                     LayoutBox box = item.Box;
                     box.X = left + ox + box.Margin.Left;
                     box.Y = lineTop + baseline + entry.Off - entry.Above + box.Margin.Top;
+                    if (isMirrored)
+                        box.Y = mirror - box.Y - box.Height;
                     box.RunsToLeft =
                         placed.Levels is not null && (content.Levels is { } levels ? (levels[c] & 1) != 0 : line.IsRightToLeft);
                     line.Fragments.Add(
@@ -1360,7 +1369,7 @@ internal static partial class InlineLayout
                     FontInfo font = context.FontOf(item.Style);
                     Entry parent = _entries[entryIndex];
                     float top = empty ? lineTop : lineTop + baseline + parent.Off - font.Ascent;
-                    AddFragment(item.Box, new LayoutRect(left + ox, top, 0, empty ? 0 : font.Ascent + font.Descent));
+                    AddFragment(item.Box, OnLine(new LayoutRect(left + ox, top, 0, empty ? 0 : font.Ascent + font.Descent)));
                 }
             }
             if (lastChar >= 0 && texts.Count > 0)
@@ -1374,7 +1383,7 @@ internal static partial class InlineLayout
                         content.Items[itemIndex].Box,
                         lastChar,
                         lastChar + 1,
-                        new LayoutRect(left + hyphenX, top, Hyphen(lastChar), font.Ascent + font.Descent)
+                        OnLine(new LayoutRect(left + hyphenX, top, Hyphen(lastChar), font.Ascent + font.Descent))
                     )
                     {
                         Level = placed.Levels?[^1] ?? 0,

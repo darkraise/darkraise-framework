@@ -133,6 +133,9 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // position is and which side inline-start is of. An out-of-flow box's insets go by its ContainingBlock instead.
     internal StyleFlow OuterFlow { get; set; }
 
+    // The border of flows the box is, for one whose lines lie another way than those of its container; null for any other box.
+    internal FlowCrossing? Crossing { get; set; }
+
     // Whether an atomic inline stands on its line at a level (UAX #9) from right to left; null for a box that is on no line.
     internal bool? RunsToLeft { get; set; }
 
@@ -223,6 +226,20 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
                 StaticEdge.End => size,
                 _ => 0,
             };
+    }
+
+    // The static position as the page has it, or as the frame it was noted in: that of a vertical container so wide (VerticalFlow).
+    internal void TurnStaticPosition(WritingMode mode, float across, bool isBack)
+    {
+        bool isFromRight = mode == WritingMode.VerticalRl;
+        if (isBack)
+            (StaticX, StaticY, StaticEdgeX, StaticEdgeY) = isFromRight
+                ? (StaticY, across - StaticX, StaticEdgeY, StaticEdgeX.Opposite())
+                : (StaticY, StaticX, StaticEdgeY, StaticEdgeX);
+        else
+            (StaticX, StaticY, StaticEdgeX, StaticEdgeY) = isFromRight
+                ? (across - StaticY, StaticX, StaticEdgeY.Opposite(), StaticEdgeX)
+                : (StaticY, StaticX, StaticEdgeY, StaticEdgeX);
     }
 
     // An out-of-flow box's containing block (Positioning); null for the initial containing block, or for a fixed box the
@@ -430,7 +447,8 @@ internal enum LineFragmentKind : byte
     Hyphen,
 }
 
-// The edges of an inline box that a fragment of it shows with their margin, border and padding.
+// The edges of an inline box that a fragment of it shows with their margin, border and padding. On a vertical line Left is its
+// edge at the top, and Right the one at the bottom.
 [Flags]
 internal enum BoxSides : byte
 {
@@ -441,8 +459,8 @@ internal enum BoxSides : byte
 }
 
 /// <summary>
-/// A piece of a line: a text box's characters of one bidi level, an atomic inline, or the hyphen a soft hyphen shows. The
-/// fragments of a line stand in the order of the text; only their rectangles say where each one lies.
+/// A piece of a line: a text box's characters of one bidi level and one orientation, an atomic inline, or the hyphen a soft
+/// hyphen shows. The fragments of a line stand in the order of the text; only their rectangles say where each one lies.
 /// </summary>
 internal readonly record struct LineFragment(LineFragmentKind Kind, LayoutBox Box, int Start, int End, LayoutRect Rect)
 {
@@ -450,11 +468,18 @@ internal readonly record struct LineFragment(LineFragmentKind Kind, LayoutBox Bo
     internal byte Level { get; init; }
 
     internal bool IsRightToLeft => (Level & 1) != 0;
+
+    // Whether the characters stand upright on a vertical line, each below the one before; the others lie on it, turned to the right.
+    internal bool IsUpright { get; init; }
 }
 
 /// <summary>One line of a block container, relative to the container's border box.</summary>
 internal sealed class LineBox
 {
+    // Whether the line runs down the page. Top, Height and Baseline are then x, and Left and ContentWidth, like EllipsisX, y:
+    // the line lies between Top and Top + Height from left to right, with the tops of its letters at the right.
+    internal bool IsVertical { get; set; }
+
     internal float Top { get; set; }
 
     internal float Height { get; set; }

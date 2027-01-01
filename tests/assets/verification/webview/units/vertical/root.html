@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A vertical page</title>
+<style>
+  html { writing-mode: horizontal-tb; }
+  body { writing-mode: vertical-rl; font-size: 16px; }
+  div { background: #ccd; }
+</style>
+</head>
+<body>
+  <h1>aa bb</h1>
+  <p>aa bb cc dd ee ff gg hh ii jj kk ll mm nn oo pp qq rr ss tt uu vv ww xx yy zz aa bb cc dd ee ff gg hh ii</p>
+  <div style="height: 50%; width: 5%; padding: 1%"></div>
+  <p style="text-indent: 1em">aa <i>bb</i></p>
+  <div style="writing-mode: horizontal-tb; width: 200px">aa bb cc dd ee ff gg</div>
+  <div style="position: absolute; left: 10px; top: 20px; width: 30px; height: 40px"></div>
+  <div style="position: absolute; width: 30px; height: 40px"></div>
+  <div style="position: relative; left: 10px; top: 20px; width: 30px">aa</div>
+</body>
+</html>

@@ -74,12 +74,29 @@ public sealed class FontFileTextMeasurer : ITextMeasurer
         };
     }
 
+    bool ITextMeasurer.ShapesVertically => true;
+
     /// <inheritdoc/>
-    public void MeasureRun(FontHandle font, ReadOnlySpan<char> text, Span<float> caretOffsets, out FontLineMetrics metrics)
+    public void MeasureRun(FontHandle font, ReadOnlySpan<char> text, Span<float> caretOffsets, out FontLineMetrics metrics) =>
+        MeasureRun(font, text, null, caretOffsets, out metrics);
+
+    /// <inheritdoc/>
+    public void MeasureRun(
+        FontHandle font,
+        ReadOnlySpan<char> text,
+        TextRunContext? context,
+        Span<float> caretOffsets,
+        out FontLineMetrics metrics
+    )
     {
         if (caretOffsets.Length < text.Length + 1)
             throw new ArgumentException("The span is shorter than the text plus one.", nameof(caretOffsets));
         float scale = Size(font) / _unitsPerEm;
+        metrics = GetMetrics(font);
+        // Of a font without vertical metrics, as Chrome has it.
+        float? upright = context is { IsUpright: true }
+            ? FontInfo.Rounded(metrics.Ascent, 1) + FontInfo.Rounded(metrics.Descent, 1)
+            : null;
         float x = 0;
         int i = 0;
         while (i < text.Length)
@@ -93,11 +110,10 @@ public sealed class FontFileTextMeasurer : ITextMeasurer
                 caretOffsets[i + 1] = x;
                 units = 2;
             }
-            x += AdvanceOf(codePoint) * scale;
+            x += upright ?? AdvanceOf(codePoint) * scale;
             i += units;
         }
         caretOffsets[text.Length] = x;
-        metrics = GetMetrics(font);
     }
 
     /// <inheritdoc/>

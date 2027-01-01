@@ -111,6 +111,9 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
     // it a field paints its markup's checkedness and no value.
     internal Func<HtmlElement, FieldPaint?>? Fields { get; init; }
 
+    // Whether a box of the page lays its content out vertically.
+    internal bool IsVertical { get; init; }
+
     // The box layouts this pass has made, and how many it may make before flex layout stops measuring.
     internal int BoxLayouts { get; set; }
 

@@ -79,6 +79,7 @@ internal sealed class DocumentLayout
         (double Ex, double Ch) ratios = (metrics.XHeight / 16, metrics.ZeroAdvance / 16);
         if (styles.FontRatios != ratios)
             styles.FontRatios = ratios;
+        styles.AllowsVertical = measurer.ShapesVertically;
         budget ??= new LayoutBudget(styles.Meter);
         for (int pass = 1; ; pass++)
         {
@@ -133,6 +134,8 @@ internal sealed class DocumentLayout
         bool scripting
     )
     {
+        var builder = new BoxTreeBuilder(styles, topLayer is { Count: > 0 } ? topLayer : null, scripting, budget: budget);
+        LayoutBox? root = builder.Build(document);
         var context = new LayoutContext(measurer, breaker, viewportWidth, viewportHeight)
         {
             Budget = budget,
@@ -140,9 +143,8 @@ internal sealed class DocumentLayout
             MaxBoxLayouts = maxBoxLayouts,
             Fields = fields,
             BackgroundSizes = backgroundSizes,
+            IsVertical = builder.IsVertical,
         };
-        var builder = new BoxTreeBuilder(styles, topLayer is { Count: > 0 } ? topLayer : null, scripting, budget: budget);
-        LayoutBox? root = builder.Build(document);
         var layout = new DocumentLayout(root, viewportWidth, viewportHeight)
         {
             Issues = builder.Issues,
@@ -154,12 +156,16 @@ internal sealed class DocumentLayout
         layout.ScrollHeight = viewportHeight;
         if (root is not null)
         {
-            StyledHeights.Assign(root, viewportHeight, context);
+            // The lines of a vertical page are as long as the viewport is high.
+            (float line, float height) = root.Flow.IsVertical ? (viewportHeight, viewportWidth) : (viewportWidth, viewportHeight);
+            StyledHeights.Assign(root, height, context);
             foreach (LayoutBox box in layout.TopLayer)
                 StyledHeights.Assign(box, viewportHeight, context);
-            BlockLayout.Layout(root, viewportWidth, viewportHeight, context, formattingRoot: true);
+            BlockLayout.Layout(root, line, height, context, formattingRoot: true);
             root.X = root.Margin.Left;
             root.Y = root.Margin.Top;
+            if (context.IsVertical)
+                VerticalFlow.TurnPage(root, context);
             Positioning.Run(root, context);
             foreach (LayoutBox box in layout.TopLayer)
                 Positioning.RunTop(box, context);

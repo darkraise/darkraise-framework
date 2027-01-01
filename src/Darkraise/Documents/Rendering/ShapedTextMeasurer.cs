@@ -35,6 +35,8 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
     private readonly Dictionary<(string Family, int Weight, bool IsItalic), IReadOnlyList<PageFont>> _own = [];
     private readonly Dictionary<string, List<OwnFont>> _ownFamilies = new(StringComparer.OrdinalIgnoreCase);
 
+    bool ITextMeasurer.ShapesVertically => true;
+
     /// <summary>Creates a measurer.</summary>
     /// <param name="fonts">The fonts; null for the system's.</param>
     /// <param name="language">The text's language as a BCP 47 tag, which picks letter forms and Chinese, Japanese or Korean fonts.</param>

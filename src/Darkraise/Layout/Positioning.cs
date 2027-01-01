@@ -125,7 +125,8 @@ internal static class Positioning
         ComputedStyle style = box.Style;
         (float width, float? height) = box.ItemArea is { } area
             ? (area.Width, area.Height)
-            : (container.ContentWidth, container.DefiniteHeight);
+            // The lines of a vertical container have a length, which is its height.
+            : (container.ContentWidth, container.Flow.IsVertical ? container.ContentHeight : container.DefiniteHeight);
         float? right = style.Inset(1, width);
         float? bottom = style.Inset(2, height);
         float? left = style.Inset(3, width);
@@ -357,6 +358,8 @@ internal static class Positioning
         );
         box.X = rect.X + x + marginLeft.Value - flowX;
         box.Y = rect.Y + top.Value + marginTop.Value - flowY;
+        if (context.IsVertical)
+            VerticalFlow.TurnContent(box, context);
     }
 
     // The length a box at a static position can take without leaving its containing block: from the point to the end, to both

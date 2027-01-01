@@ -19,6 +19,15 @@ begin, and which of two insets wins; a box's own flow says so for what it holds 
 With them each run of one level is measured apart, lines are still broken in the order of the text, and `InlineBidi.cs` puts the
 pieces of each line in order as it is placed: an inline box whose pieces end up apart has a fragment for each group of them.
 
+A vertical box lays its content out in a frame of its own by the same code: the lines run along x and follow each other down,
+with the sides of the styles exchanged to match (`ComputedStyle.In`, `FrameTop`). `LayoutBox.Style` and a box's own numbers are in
+the frame of the container, and what it holds is in its own; where the two differ, `FlowCrossing` lays the box out. Then
+`VerticalFlow` turns the finished tree to where it is on the page and gives every box the style of its element again, before the
+positioned boxes, whose insets are of the page, are laid out. So everything after layout sees places on the page, and a line says
+`IsVertical`. Flex boxes, grids, tables and form fields stay horizontal in vertical text and are reported, as is all of it
+where `ITextMeasurer.ShapesVertically` is false; a cell can be vertical. More than eight changes of the writing mode inside each
+other are laid out as if there were eight.
+
 The text seam (`Darkraise.Layout.Text`) is what layout asks of a text engine, at the level a shaper exports:
 
 - `ITextMeasurer` resolves a `FontQuery` (families, size, weight, slant) to a `FontHandle`, gives its
