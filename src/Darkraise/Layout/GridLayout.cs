@@ -921,6 +921,8 @@ internal static class GridLayout
             {
                 LayoutBox child = item.Box;
                 GiveHeight(item, 0, item.RowsHeight);
+                if (child.Crossing is { IsOrthogonal: true } crossing)
+                    crossing.AreaHeight = item.RowsHeight ?? FixedHeight(item);
                 (item.MinContent[Columns], item.MaxContent[Columns]) = BlockLayout.Intrinsic(child, context);
                 if (child.IsAnonymous)
                     continue;
@@ -928,6 +930,24 @@ internal static class GridLayout
                 item.Edges[Columns] = bp + (child.Style.Margin(1, null) ?? 0) + (child.Style.Margin(3, null) ?? 0);
                 item.OwnMinimum[Columns] = OwnMinimum(child, BoxStyles.MinWidth, bp);
             }
+        }
+
+        // How high the rows of an item are where all have a fixed size, before any is sized.
+        private float? FixedHeight(Item item)
+        {
+            Axis rows = _axes[Rows];
+            context.Step(item.Span[Rows]);
+            float height = GapsIn(rows, item.Start[Rows]!.Value, item.End(Rows));
+            for (int t = item.Start[Rows]!.Value; t < item.End(Rows); t++)
+            {
+                TrackSize size = rows.Tracks[t].Size;
+                (Sizing kind, float least) = Function(size.Min, definiteHeight);
+                (Sizing limit, float most) = Function(size.Max, definiteHeight);
+                if (kind != Sizing.Fixed || limit != Sizing.Fixed)
+                    return null;
+                height += Math.Max(least, most);
+            }
+            return height;
         }
 
         // The height an item has in an area `areaHeight` high, for the widths that are asked of it.
@@ -1673,7 +1693,7 @@ internal static class GridLayout
             float? stretched = StretchedHeight(item, areaWidth, areaHeight);
             bool same =
                 item.LaidOut
-                && !child.IsStale
+                && !ItemLayout.IsStale(child, context)
                 && item.LaidOutWidth == contentWidth
                 && (
                     child.LessLegend(stretched) is not { } content

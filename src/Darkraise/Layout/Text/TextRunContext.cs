@@ -22,7 +22,11 @@ public sealed record TextRunContext
     public bool IsRightToLeft { get; init; }
 
     // Whether the letters stand upright one below the other. Only a measurer whose ShapesVertically is true is asked for such a run.
+    // Such a run goes down in the order of its text, and its letters join nothing.
     internal bool IsUpright { get; init; }
+
+    // The context of every upright run, to be measured and to be painted in.
+    internal static TextRunContext Upright { get; } = new() { IsUpright = true };
 
     /// <summary>
     /// The characters before the run, in the order of the text: at most five, and none where nothing joins. For a run that begins

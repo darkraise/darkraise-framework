@@ -61,7 +61,10 @@ public sealed class FlowStyleTests
         );
 
         Assert.Equal("rtl plaintext", Of(engine, document, "a"));
-        Assert.DoesNotContain(CssProperties.Find("all")!.Longhands, FlowProperties.Contains);
+        Assert.DoesNotContain(
+            CssProperties.Find("all")!.Longhands,
+            property => property == FlowProperties.Direction || property == FlowProperties.UnicodeBidi
+        );
     }
 
     [Theory]

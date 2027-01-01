@@ -55,12 +55,13 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
 
 - The properties are D3's and the blind pages' additions (`CssProperties`; each longhand with its id, inheritance and
   initial value). A logical longhand (`margin-inline-start`) is a property of its own without an id: `In(flow)` is the
-  physical one it sets in an element of that direction, and `Group` what tells the two forms of one side from others.
-  `will-change`, `contain` and the other D4 `Ignored` properties take any value and have no effect; a
-  value holding `var()` or `env()` waits for the cascade (`NeedsSubstitution`). The `-webkit-` names Chrome aliases
-  (`-webkit-user-select`, `-webkit-background-clip`, `-webkit-margin-start`, …) are the unprefixed properties; every
-  other prefixed name is unknown. `font-variant-caps` draws `small-caps` and `all-small-caps`; its
-  other values and `font-stretch` are reported, and text looks the same whatever they, `font-variant-numeric`,
+  physical one it sets in an element of that direction and writing mode, and `Group` what tells the two forms of one
+  side from others. `will-change`, `contain` and the other D4 `Ignored` properties take any value and have no effect;
+  a value holding `var()` or `env()` waits for the cascade (`NeedsSubstitution`). The `-webkit-` names Chrome aliases
+  (`-webkit-user-select`, `-webkit-background-clip`, `-webkit-margin-start`, …) are the unprefixed properties, and so
+  are `-webkit-writing-mode`, `-epub-writing-mode` and those of `text-orientation`, whose values are not all the same;
+  every other prefixed name is unknown. `font-variant-caps` draws `small-caps` and `all-small-caps`; its other values
+  and `font-stretch` are reported, and text looks the same whatever they, `font-variant-numeric`,
   `font-variant-ligatures` and `font-feature-settings` say.
 - `all` takes the CSS-wide keywords and sets every property of the subset; custom properties keep their values.
 - Units: px, pt, pc, in, cm, mm, Q, em, rem, ex, ch, %, vw, vh, vmin, vmax (the dynamic, small and large viewport
@@ -136,6 +137,10 @@ inline block, a checkbox or radio button has no padding or border, and a drop-do
 the page's rules say. A button input and the button of a file input have a normal `line-height` too while no rule of the
 page sets their border or background.
 
+`writing-mode` computes to `horizontal-tb` for flex boxes, grids and tables, and so for what they hold, which Chrome lays out
+vertically; cells and captions have the mode they are given. `ComputedStyle.Flow` says which side a logical name means: with
+`text-orientation: upright`, too, the sides and the lines follow `direction`, as in Chrome, where CSS asks for lines from the top.
+
 ```csharp
 string html = "<style>p { color: var(--c); font-size: 1.5em } :root { --c: teal }</style><p>Hi</p>";
 HtmlDocument document = HtmlDocument.Parse(html);
@@ -169,8 +174,10 @@ string size = style.GetPropertyValue("font-size");
   size features (`width`, `height`, `inline-size`, `block-size`, `aspect-ratio`, `orientation`; plain, `min-`/`max-` and range
   forms, with math functions and lengths of the container's font), `style()` of custom properties (set, equal, and ranges of
   numbers), `and`, `or`, `not`, a list of conditions, a name alone, and any nesting. A condition is asked of the nearest ancestor
-  with its name that is contained on the axes it asks for, and a pseudo-element's of the element itself. The container units
-  are parts of the nearest such container's content box on each axis, else of the viewport. The engine keeps the sizes the last
+  with its name that is contained on the axes it asks for, and a pseudo-element's of the element itself. `inline-size` contains
+  the height of a container whose lines run down the page, and the query feature of that name asks for it. The container units
+  are parts of the nearest such container's content box on each axis, else of the viewport; which of them `cqi` and `cqb` are of
+  is said by the writing mode of the element that uses them. The engine keeps the sizes the last
   layout gave (`StyleEngine.Measured`) and makes again only the styles below a container that answers its descendants
   otherwise; a transition starts from what the last layout showed. Without a container there is no such work. As in Chrome a
   condition with a feature that is not known never holds, and it is reported: `scroll-state()`, a `style()` of another property

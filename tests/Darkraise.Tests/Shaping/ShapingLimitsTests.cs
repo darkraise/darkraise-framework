@@ -1,6 +1,9 @@
 using System.Reflection;
+using Darkraise.Documents.Rendering;
 using Darkraise.IO;
+using Darkraise.Layout.Text;
 using Darkraise.Tests.Fonts;
+using Darkraise.Text.FontCollections;
 using Darkraise.Text.Fonts;
 using Darkraise.Text.Shaping;
 using Darkraise.Text.Unicode;
@@ -277,6 +280,31 @@ public sealed class ShapingLimitsTests
         );
         Assert.Equal("GDEF", warning.Table);
         Assert.StartsWith("The variation store of the GDEF table was left out", warning.Reason, StringComparison.Ordinal);
+    }
+
+    // A letter makes 300 glyphs: each run of one letter is far below the floor of 65,536, and all 1,000 pass 256 a character.
+    [Fact]
+    public void Upright_letters_of_many_scripts_have_the_limits_of_one_text()
+    {
+        byte[] gsub = Gsub(
+            [0],
+            new Lookup(2, 0, Multiple((1, [.. Enumerable.Repeat(3, 300)]), (2, [.. Enumerable.Repeat(3, 300)])))
+        );
+        byte[] file = LineFonts.Build([('a', 'a', 500), ('\u0431', '\u0431', 500), ('z', 'z', 500)], ("GSUB", gsub));
+        FontCollection fonts = new FontCollectionBuilder().Add(file).Build(Token);
+        var measurer = new ShapedTextMeasurer(fonts);
+        FontHandle handle = measurer.ResolveFont(new FontQuery([fonts.Fonts[0].Family], 16, 400, FontSlant.Normal));
+
+        Assert.True(Measure(10) > 0);
+        Assert.Throws<LimitExceededException>(() => Measure(500));
+
+        float Measure(int pairs)
+        {
+            string text = string.Concat(Enumerable.Repeat("a\u0431", pairs));
+            var carets = new float[text.Length + 1];
+            measurer.MeasureRun(handle, text, TextRunContext.Upright, carets, out _);
+            return carets[^1];
+        }
     }
 
     internal static GlyphRun Shape(ShapingFont font, string text, ShapingOptions? options = null) =>

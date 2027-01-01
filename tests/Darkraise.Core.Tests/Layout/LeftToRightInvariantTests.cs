@@ -78,6 +78,8 @@ public sealed class LeftToRightInvariantTests
         {
             boxes++;
             Assert.Equal((default, default), (box.Flow, box.OuterFlow));
+            Assert.Null(box.Crossing);
+            Assert.False(box.Style.IsTurned);
             Assert.Equal(default, box.Style.Flow);
             Assert.Null(box.FragmentSides);
             foreach (LineBox line in box.Lines ?? [])

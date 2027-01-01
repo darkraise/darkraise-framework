@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tabs and hyphens on vertical lines</title>
+<style>
+  body { margin: 8px; font-size: 15px; }
+  section { writing-mode: vertical-rl; height: 151px; margin-bottom: 6px; background: #eee; }
+  .tall { font-size: 23.4px; }
+  .up { text-orientation: upright; }
+  .side { text-orientation: sideways; }
+</style>
+</head>
+<body>
+  <section class="tall" style="white-space: pre">漢&#9;<b>字</b>
+a&#9;<b>漢</b></section>
+  <section class="tall up" style="white-space: pre">漢&#9;<b>字</b></section>
+  <section class="tall"><span>漢字漢字ab&shy;cdef</span><b>漢</b><span class="up">abc&shy;defghi</span><span>abcd&shy;efgh</span></section>
+  <section class="tall"><span>漢字漢字漢字漢字漢字漢字</span> <span>漢字ab漢字ab漢字ab漢字ab</span> <i>字</i></section>
+</body>
+</html>

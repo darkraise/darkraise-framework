@@ -47,6 +47,9 @@ internal sealed class BoxTreeBuilder(
     // whose clips, transforms and stacking do not reach them.
     internal IReadOnlyList<LayoutBox> TopLayer => _top;
 
+    // Whether a box of the page lays its content out vertically, and the boxes have the styles of their frames.
+    internal bool IsVertical { get; private set; }
+
     internal LayoutBox? Build(HtmlDocument document)
     {
         styles.Update();
@@ -63,7 +66,13 @@ internal sealed class BoxTreeBuilder(
         if (_top.Count > 0)
             OrderTopLayer();
         if (styles.HasFlow)
-            new BoxFlows(_budget).Assign(box, _top);
+        {
+            var flows = new BoxFlows(_budget, Report);
+            flows.Assign(box, _top);
+            IsVertical = flows.IsVertical;
+        }
+        if (styles is { AllowsVertical: false, UsesVertical: true })
+            Report(LayoutIssueKind.WritingMode, "text of this page");
         return box;
     }
 

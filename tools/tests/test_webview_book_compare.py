@@ -47,6 +47,14 @@ class BookCompareTests(unittest.TestCase):
         self.assertEqual((["/p"], 2), ([d["path"] for d in found["differences"]], found["moved"]))
         self.assertIn("2 lines, Chrome 1", found["differences"][0]["what"])
 
+    def test_a_vertical_page_moves_to_the_left(self):
+        found = compare(
+            "/p\t60 0 40 100\t2\t\n/q\t40 0 20 100\t1\t\n",
+            [block("/p", [80, 0, 20, 100], 1) + ["vertical-rl"], block("/q", [60, 0, 20, 100], 1) + ["vertical-rl"]])
+        self.assertEqual((["/p"], 1), ([d["path"] for d in found["differences"]], found["moved"]))
+        found = compare("/p\t0 0 20 100\t1\t\n", [block("/p", [0, 9, 20, 100], 1) + ["vertical-lr"]])
+        self.assertEqual(["/p"], [d["path"] for d in found["differences"]])
+
     def test_parts_of_a_link_that_touch_are_one(self):
         found = compare("/a\t10 0 30 20\t1\t10 0 30 20\n", [link("/a", [[30, 0, 10, 20], [10, 0, 20, 20]])])
         self.assertEqual((1, 1, []), (found["links"], found["equalLinks"], found["differences"]))

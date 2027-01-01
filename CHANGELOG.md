@@ -73,6 +73,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - For hosts with a text engine of their own: `TextRunContext`, with overloads of `ITextMeasurer` that take it and by default leave
     it out, `RunPlaces`, `ImageItem.GetAltRuns`, and `ComposedGlyph` for `FontSubsetter.Create`.
   - Not there yet: scrolling to the left, and arrow keys that go the way they point. The READMEs of `Layout` and `Web` list the rest.
+- Vertical text, as in Japanese and Chinese books. `Darkraise.Layout` follows `writing-mode` (`vertical-rl` and `vertical-lr`, with
+  their older names) and `text-orientation` as Chrome does, for lines, blocks, floats, lists, pictures, positioned boxes, and
+  vertical cells and items in horizontal tables, flex boxes and grids. Selection, search and the pointer follow the lines.
+  - `BookRenderer` parts a vertical book into pages from right to left or from left to right, with the vertical forms and metrics
+    of the fonts. `BookPdf` writes such lines so that they can be found and copied as they are read.
+  - Flex boxes, grids, tables and form fields inside vertical text stay horizontal, and so does the whole page in the Win32UI
+    `WebView` and wherever else a host measures text with an engine of its own; the report of the page names each.
+  - Not there yet: ruby and emphasis marks, `text-combine-upright`, `sideways-rl` and `sideways-lr`, and scrolling to the left.
 - `Darkraise.Models`: glTF 2.0, GLB, OBJ and binary FBX files read as plain data, and a software renderer that draws them. README
   `src/Darkraise/Models/README.md`.
 - `Darkraise.Assets`: `AssetCatalog` lists a folder of game assets and finds files in it; thumbnails, the export of images, sprites and

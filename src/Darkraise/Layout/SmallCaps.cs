@@ -77,7 +77,8 @@ internal static class SmallCaps
     }
 
     // The caret offsets of a text's own characters, each as wide as the capitals shown for it. Around: the
-    // context of the text, null for none, which starts at a place in the joining one; each size has its own there.
+    // context of the text, null for none, which starts at a place in the joining one; each size has its own there, but upright
+    // letters, which join nothing, have one for all.
     internal static void Measure(
         string text,
         bool all,
@@ -101,7 +102,10 @@ internal static class SmallCaps
             float[] offsets = new float[shown.Length + 1];
             context.Step(shown.Length);
             FontHandle used = isSmall ? smallFont : font;
-            if (around is not null && joining!.ContextOf(first + start, end - start, around.IsRightToLeft) is { } beside)
+            TextRunContext? beside = around is null or { IsUpright: true }
+                ? around
+                : joining!.ContextOf(first + start, end - start, around.IsRightToLeft);
+            if (beside is not null)
                 context.Measurer.MeasureRun(used, shown, beside, offsets, out _);
             else
                 context.Measurer.MeasureRun(used, shown, offsets, out _);
@@ -131,7 +135,8 @@ internal static class SmallCaps
         HtmlElement? element,
         ref float[] advances,
         out int[]? origins,
-        LayoutContext context
+        LayoutContext context,
+        bool isUpright = false
     )
     {
         string shown = context.Capitals(text, element, out origins);
@@ -139,7 +144,10 @@ internal static class SmallCaps
             return shown;
         float[] offsets = new float[shown.Length + 1];
         context.Step(shown.Length);
-        context.Measurer.MeasureRun(smallFont, shown, offsets, out _);
+        if (isUpright)
+            context.Measurer.MeasureRun(smallFont, shown, TextRunContext.Upright, offsets, out _);
+        else
+            context.Measurer.MeasureRun(smallFont, shown, offsets, out _);
         float[] spread = new float[shown.Length];
         for (int start = 0; start < shown.Length; )
         {

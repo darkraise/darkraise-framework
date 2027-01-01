@@ -3,7 +3,7 @@
 // reduces each document that differs to the fewest elements and declarations that still do.
 //
 //   dotnet build tests/Darkraise.Web.Command -c Release
-//   node tools/webview/layout_fuzz.mjs [--seed N] [--count N] [--kinds block,inline,flex,grid,table,list,position,float,direction]
+//   node tools/webview/layout_fuzz.mjs [--seed N] [--count N] [--kinds block,inline,flex,grid,table,list,position,float,direction,writing-mode]
 //       [--tolerance PX] [--shrink N] [--skip REGEX]... [--html FILE]... [--chrome PATH] [--command PATH]
 //
 // The same seed gives the same documents. --kinds limits what is generated; --shrink N reduces at most the first N
@@ -11,9 +11,11 @@
 // HTML matches, for causes already known; --html compares the body in a file instead and prints both sides' boxes. Every
 // document uses the box font and only properties and display values that floor.json lists. Exit 1 when a document differs.
 //
-// The kinds list and direction are made only when they are named. direction gives every other kind directions, isolates,
-// logical sides and words of both directions; a document that differs from left to right as well, in Latin letters with its
-// sides as they are or exchanged, is counted and not reduced.
+// The kinds list, direction and writing-mode are made only when they are named. direction gives every other kind directions,
+// isolates, logical sides and words of both directions; a document that differs from left to right as well, in Latin letters
+// with its sides as they are or exchanged, is counted and not reduced. writing-mode sets them all in vertical text, with changes
+// of the mode and the orientation and ideographs; there what differs in horizontal text too is counted, with its sides as
+// they are or turned.
 
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -71,11 +73,13 @@ const DISPLAYS = {
   block: ["block", "block", "flow-root"], inline: ["inline", "inline-block"], flex: ["flex", "flex", "inline-flex"],
   grid: ["grid", "grid", "inline-grid"], table: ["table", "inline-table"], list: ["list-item"],
 };
-const FEATURES = ["position", "float", "direction"];
+const FEATURES = ["position", "float", "direction", "writing-mode"];
 // Supported, but on no page of the survey that floor.json comes from.
-const BEYOND_FLOOR = ["direction", "unicode-bidi", "list-style-position"];
+const BEYOND_FLOOR = ["direction", "unicode-bidi", "list-style-position", "writing-mode", "text-orientation"];
 const LETTERS = ["abcdefgh", "abcdefgh", "\u05d0\u05d1\u05d2\u05d3\u05d4\u05d5", "\u05d0\u05d1\u05d2\u05d3\u05d4\u05d5", "\u0633\u0644\u0627\u0645", "1234", "\u0661\u0662"];
 const ISOLATES = ["embed", "isolate", "bidi-override", "isolate-override", "plaintext"];
+const MODES = ["vertical-rl", "vertical-rl", "vertical-lr"];
+const UPRIGHT = [..."\u6f22\u3042\u30a2\u65e5"];
 
 class Generator {
   constructor(seed, kinds) {
@@ -83,6 +87,7 @@ class Generator {
     this.kinds = kinds;
     this.left = 0;
     this.directed = kinds.includes("direction");
+    this.vertical = kinds.includes("writing-mode");
   }
 
   chance(p) { return this.next() < p; }
@@ -92,6 +97,10 @@ class Generator {
   document() {
     this.left = this.whole(3, 11);
     const nodes = Array.from({ length: this.whole(1, 2) }, () => this.element(0, null)).filter(Boolean);
+    if (this.vertical) {
+      const style = { "writing-mode": this.pick(MODES), ...(this.chance(0.3) && { height: "300px" }), ...(this.chance(0.3) && { "text-orientation": this.pick(["sideways", "upright"]) }) };
+      return [{ tag: "div", style, children: nodes }];
+    }
     return this.directed ? [{ tag: "div", attributes: { dir: this.pick(["rtl", "rtl", "rtl", "ltr"]) }, style: {}, children: nodes }] : nodes;
   }
 
@@ -105,18 +114,26 @@ class Generator {
   size(most) { return this.chance(0.25) ? this.pick(["auto", "min-content", "max-content", "fit-content"]) : this.length(most); }
 
   text() {
-    if (!this.directed) return Array.from({ length: this.whole(1, 6) }, () => "x".repeat(this.whole(1, 7))).join(" ");
+    if (!this.directed && !this.vertical) return Array.from({ length: this.whole(1, 6) }, () => "x".repeat(this.whole(1, 7))).join(" ");
     const words = Array.from({ length: this.whole(1, 6) }, () => this.word()).join(this.chance(0.04) ? "\t" : " ");
     return (this.chance(0.3) ? " " : "") + words + (this.chance(0.3) ? " " : "");
   }
 
   word() {
+    if (this.vertical) return (this.chance(0.6) ? ["x"] : UPRIGHT).flatMap((letter) => Array.from({ length: this.whole(0, 3) }, () => letter)).join("") || "x";
     const letters = this.pick(LETTERS);
     let word = Array.from({ length: this.whole(1, 6) }, () => this.pick([...letters])).join("");
     if (this.chance(0.08)) word = `(${word})`;
     if (this.chance(0.1)) word += this.pick([".", ",", "!", ":"]);
     if (this.chance(0.03)) word += "\u00ad" + this.pick(["ab", "\u05d0\u05d1"]);
     return word;
+  }
+
+  // Flex boxes, grids and tables are horizontal here in vertical text too, which is known: they say so themselves.
+  writingMode(style, parent) {
+    if (isIsland(style.display)) style["writing-mode"] = "horizontal-tb";
+    else if (this.chance(["flex", "grid", "cell"].includes(parent) ? 0.35 : 0.1)) style["writing-mode"] = this.pick([...MODES, "horizontal-tb", "horizontal-tb"]);
+    if (this.chance(0.08)) style["text-orientation"] = this.pick(["mixed", "upright", "sideways"]);
   }
 
   direction(node, display) {
@@ -159,6 +176,7 @@ class Generator {
     if (parent === "grid") this.gridItem(style);
     if (kind === "flex") this.flexBox(style);
     if (kind === "grid") this.gridBox(style);
+    if (kind === "table" && this.vertical) style["writing-mode"] = "horizontal-tb";
     if (kind === "table") return { tag: "div", style: this.tableBox(style), children: this.rows(depth, "div") };
     this.words(style);
     if (kind === "list" && this.chance(0.1)) style["list-style-position"] = "inside";
@@ -177,6 +195,7 @@ class Generator {
       this.direction(node, display);
       node.children = spaced(kept);
     }
+    if (this.vertical) this.writingMode(style, parent);
     return kind === "list" ? { tag: this.pick(["ul", "ol"]), style: {}, children: [node] } : node;
   }
 
@@ -273,7 +292,7 @@ class Generator {
   }
 
   table(depth) {
-    const style = {};
+    const style = this.vertical ? { "writing-mode": "horizontal-tb" } : {};
     this.box(style, "table");
     return { tag: "table", style: this.tableBox(style), children: [{ tag: "tbody", style: {}, children: this.rows(depth, "td") }] };
   }
@@ -294,7 +313,7 @@ class Generator {
     if (this.chance(0.15)) style["vertical-align"] = this.pick(["top", "middle", "bottom"]);
     if (this.chance(0.15)) style.padding = this.px(12);
     if (this.chance(0.12)) style.border = `${this.whole(1, 4)}px solid`;
-    const child = depth < 3 && this.chance(0.4) ? this.element(depth + 1, "block") : null;
+    const child = depth < 3 && this.chance(0.4) ? this.element(depth + 1, "cell") : null;
     const attributes = tag === "td" && this.chance(0.1) ? { [this.pick(["colspan", "rowspan"])]: "2" } : undefined;
     return { tag, style, attributes, children: [child ?? this.text()] };
   }
@@ -335,6 +354,27 @@ function twins(nodes) {
   const plain = nodes.map(latin);
   return [plain, plain.map(mirrored)];
 }
+
+// The document in horizontal text, with its sides as they are and as they lie along its lines.
+function flatTwins(nodes) {
+  const flat = (node) => {
+    if (typeof node === "string") return node;
+    const { "writing-mode": mode, "text-orientation": orientation, ...style } = node.style;
+    return { ...node, style, children: node.children.map(flat) };
+  };
+  const block = nodes[0]?.style?.["writing-mode"] === "vertical-lr" ? ["left", "right"] : ["right", "left"];
+  const sides = { top: "left", bottom: "right", [block[0]]: "top", [block[1]]: "bottom", width: "height", height: "width" };
+  const turned = (node) => typeof node === "string" ? node : {
+    ...node, children: node.children.map(turned),
+    style: Object.fromEntries(Object.entries(node.style).map(([p, v]) => [p === "vertical-align" ? p : p.replace(/\b(top|bottom|left|right|width|height)$/, (w) => sides[w]), v])),
+  };
+  const plain = nodes.map(flat);
+  return [plain, plain.map(turned)];
+}
+
+const isIsland = (display) => /flex|grid|table$/.test(display ?? "");
+const saysItsMode = (nodes) => nodes.every((n) => typeof n === "string"
+  || (!(isIsland(n.style.display) || n.tag === "table") || n.style["writing-mode"] === "horizontal-tb") && saysItsMode(n.children));
 
 function html(node) {
   if (typeof node === "string") return node;
@@ -503,11 +543,12 @@ function* smaller(nodes) {
 const texts = (nodes) => nodes.every((n, i) => typeof n === "string" ? typeof nodes[i - 1] !== "string" : texts(n.children));
 const empties = (nodes) => nodes.reduce((sum, n) => sum + (typeof n === "string" ? 0 : n.children.length === 0 ? 1 : empties(n.children)), 0);
 
-async function reduce(nodes, compare) {
+async function reduce(nodes, compare, isVertical) {
   for (let round = 0; round < MAX_ROUNDS; round++) {
     // One that empties an element would often find how empty boxes differ instead.
     const most = empties(nodes);
-    const candidates = [...smaller(nodes)].filter((c) => c.length > 0 && texts(c) && apart(c) && empties(c) <= most);
+    const candidates = [...smaller(nodes)].filter((c) => c.length > 0 && texts(c) && apart(c) && empties(c) <= most
+      && (!isVertical || saysItsMode(c)));
     const found = await compare(candidates);
     const next = candidates.findIndex((_, i) => found[i].length > 0);
     if (next < 0) break;
@@ -532,7 +573,7 @@ function signature(nodes) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const floor = JSON.parse(readFileSync(join(ROOT, "tools", "webview", "floor.json"), "utf8")).css;
-  const base = BASE + (args.kinds.includes("direction") ? SPACED : "");
+  const base = BASE + (args.kinds.some((k) => k === "direction" || k === "writing-mode") ? SPACED : "");
   const command = new Command(args.command, base);
   const chrome = await Chrome.start(args.chrome, base);
   let differing = 0;
@@ -549,9 +590,10 @@ async function main() {
     const inBoth = new Set();
     const compare = async (documents) => {
       const found = await compareBodies(documents.map(bodyOf));
-      if (!args.kinds.includes("direction")) return found;
+      const twinsOf = args.kinds.includes("direction") ? twins : args.kinds.includes("writing-mode") ? flatTwins : null;
+      if (!twinsOf) return found;
       const different = documents.flatMap((d, i) => (found[i].length > 0 ? [i] : []));
-      const plain = await compareBodies(different.flatMap((i) => twins(documents[i]).map(bodyOf)));
+      const plain = await compareBodies(different.flatMap((i) => twinsOf(documents[i]).map(bodyOf)));
       different.forEach((i, k) => {
         if (plain[2 * k].length === 0 && plain[2 * k + 1].length === 0) return;
         inBoth.add(documents[i]);
@@ -572,11 +614,11 @@ async function main() {
       const found = await compare(documents);
       const different = documents.filter((_, i) => found[i].length > 0);
       differing = different.length;
-      console.log(`${documents.length} documents, ${different.length} different` + (inBoth.size > 0 ? `, ${inBoth.size} more from left to right as well` : ""));
+      console.log(`${documents.length} documents, ${different.length} different` + (inBoth.size > 0 ? `, ${inBoth.size} more ${args.kinds.includes("direction") ? "from left to right" : "in horizontal text"} as well` : ""));
       const groups = new Map();
       const skipped = args.skip.map((s) => new RegExp(s));
       for (const nodes of different.slice(0, args.shrink)) {
-        const reduced = await reduce(nodes, compare);
+        const reduced = await reduce(nodes, compare, args.kinds.includes("writing-mode"));
         const body = bodyOf(reduced);
         if (skipped.some((s) => s.test(body))) continue;
         const key = signature(reduced);

@@ -25,6 +25,10 @@ internal sealed class GlyphMetrics(ShapingFont font, MetricWork work)
     private readonly Dictionary<int, GlyphExtents?> _extents = [];
     private (int Ascender, int Descender)? _lineExtents;
 
+    // What a letter of a font without vertical metrics takes of a column, in font units: its origin is the ascender over its
+    // baseline, as in Chrome. Null for HarfBuzz's own way, which centres each glyph in the font's line.
+    public (float Ascender, float Descender)? UprightLine { get; set; }
+
     private FontInstance Instance => font.Instance;
 
     public int UnitsPerEm => Instance.Face.UnitsPerEm;
@@ -48,7 +52,7 @@ internal sealed class GlyphMetrics(ShapingFont font, MetricWork work)
     {
         if (!_verticalAdvances.TryGetValue(glyph, out float advance))
         {
-            (int ascender, int descender) = GetLineExtents();
+            (float ascender, float descender) = UprightLine ?? GetLineExtents();
             advance = Instance.GetAdvanceHeight((ushort)glyph, _work) ?? (ascender - descender);
             _verticalAdvances.Add(glyph, advance);
         }
@@ -66,7 +70,7 @@ internal sealed class GlyphMetrics(ShapingFont font, MetricWork work)
         }
 
         int x = Round(GetHorizontalAdvance(glyph)) / 2;
-        int y;
+        float y;
         if (Instance.GetDeclaredVerticalOrigin((ushort)glyph, _work) is { } declared)
         {
             y = Round(declared);
@@ -74,6 +78,10 @@ internal sealed class GlyphMetrics(ShapingFont font, MetricWork work)
         else if (Instance.GetPhantomTop((ushort)glyph, _work) is { } top)
         {
             y = Round(top);
+        }
+        else if (UprightLine is { } line)
+        {
+            y = line.Ascender;
         }
         else
         {

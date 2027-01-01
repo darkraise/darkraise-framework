@@ -245,7 +245,11 @@ internal static class BoxStyles
         {
             double width = w.Resolve(style.Lengths, 0);
             double height = h.Resolve(style.Lengths, 0);
-            return width > 0 && height > 0 ? width / height : null;
+            // One no size can be multiplied with says as little as one of 0.
+            float ratioOfSides = (float)(width / height);
+            return width > 0 && height > 0 && float.IsNormal(ratioOfSides) && float.IsNormal(1 / ratioOfSides)
+                ? width / height
+                : null;
         }
         return null;
     }

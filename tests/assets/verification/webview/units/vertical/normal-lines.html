@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Lines of a normal height with text of two orientations</title>
+<style>
+body { margin: 10px; font: 16px/normal sans-serif; }
+section { writing-mode: vertical-rl; height: 120px; margin: 0 0 12px; border: 1px solid #446; }
+.lr { writing-mode: vertical-lr; }
+.side { text-orientation: sideways; }
+.up { text-orientation: upright; }
+.odd { font-size: 80%; }
+.middle { vertical-align: middle; }
+.bottom { vertical-align: text-bottom; }
+.top { vertical-align: text-top; }
+.given { line-height: 20px; }
+.holder { position: relative; height: 60px; }
+.out { position: absolute; left: 0; top: 0; }
+.part { width: 50%; }
+</style>
+</head>
+<body>
+<section><div>aa <span class="side">bbb</span> c</div><div>漢 <span class="up">b</span> c</div></section>
+<section class="lr"><div>aa <span class="side">bbb</span> c</div><div>aa</div></section>
+<section class="side"><div>aa <span class="up">bb</span> c</div><div>aa <span class="given up">bb</span> c</div></section>
+<section><div><span class="side"><span class="middle">aaa</span> bb</span></div><div><span class="side"><span class="top">a</span></span> bb</div></section>
+<section class="odd"><div><span class="bottom">aa</span> b</div><div>a <span class="top">bb</span></div></section>
+<section class="holder"><div class="out"><div class="part">aaa</div><div>bb bb</div></div></section>
+</body>
+</html>

@@ -258,13 +258,14 @@ const COLLECT = `(() => {
     const item = { path, box };
     if (box && !NO_LINES.has(el.tagName) && el.namespaceURI === 'http://www.w3.org/1999/xhtml') {
       const tops = new Set();
+      const isVertical = getComputedStyle(el).writingMode !== 'horizontal-tb';
       let bearing = false;
       for (const child of el.childNodes) {
         if (child.nodeType !== Node.TEXT_NODE || child.data.trim() === '') continue;
         bearing = true;
         const range = document.createRange();
         range.selectNodeContents(child);
-        for (const r of range.getClientRects()) if (r.width > 0 && r.height > 0) tops.add(Math.round(r.top * 4));
+        for (const r of range.getClientRects()) if (r.width > 0 && r.height > 0) tops.add(Math.round((isVertical ? r.left : r.top) * 4));
       }
       if (bearing) item.lines = tops.size;
     }

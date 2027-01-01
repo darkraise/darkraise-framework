@@ -9,7 +9,8 @@ internal sealed record StyleEnvironment(
     double ExRatio,
     double ChRatio,
     Selectors.ISelectorMeter? Meter,
-    ContainerUnits? Containers = null
+    ContainerUnits? Containers = null,
+    bool IsVertical = false
 );
 
 /// <summary>Turns cascaded values into computed values (CSS Cascade 5 §4.4): inheritance, relative units, keywords.</summary>
@@ -157,6 +158,7 @@ internal static class StyleComputer
             DevicePixelRatio = environment.Media.DevicePixelRatio,
             Zoom = environment.Media.Zoom,
             Containers = environment.Containers,
+            IsVertical = environment.IsVertical,
         };
 
         values[ColorScheme.Id] = Inherit(specified, ColorScheme, parent) ?? specified[ColorScheme.Id]!;
@@ -175,6 +177,12 @@ internal static class StyleComputer
             values[id] = Inherit(specified, property, parent) ?? ComputeValue(property, specified[id]!, parent, lengths, dark);
         }
 
+        StyleFlow flow = cascaded.Flow;
+        bool keptHorizontal =
+            !flow.IsVertical && FlowProperties.ModeOf(values[FlowProperties.WritingMode.Id]) != WritingMode.Horizontal;
+        if (keptHorizontal)
+            values[FlowProperties.WritingMode.Id] = FlowProperties.KeywordOf(WritingMode.Horizontal);
+
         AdjustControl(values, cascaded, lengths, dark);
         FixBorderWidths(values, environment.Media.DevicePixelRatio);
         (values[OverflowX.Id], values[OverflowY.Id]) = values[Display.Id] is CssKeyword { Name: "table" or "inline-table" }
@@ -190,6 +198,10 @@ internal static class StyleComputer
             values[Float.Id] = Float.Initial;
         bool isTakenOut = isPositioned || values[Float.Id] is not CssKeyword { Name: "none" };
         values[Display.Id] = Blockify(values[Display.Id], isTakenOut, parent, isRoot);
+        // CSS Writing Modes 4 §3.2: a box in another mode than what it is in is no part of its line.
+        WritingMode around = parent?.ModeAroundChildren ?? WritingMode.Horizontal;
+        if (flow.Mode != around && values[Display.Id] is CssKeyword { Name: "inline" })
+            values[Display.Id] = CssKeyword.Of("inline-block");
         // Chrome computes an outside marker as an inline block.
         if (pseudo == Selectors.CssPseudoElement.Marker && values[ListStylePosition.Id] is CssKeyword { Name: "outside" })
             values[Display.Id] = CssKeyword.Of("inline-block");
@@ -219,6 +231,8 @@ internal static class StyleComputer
         {
             DeclaredPlacing = declared,
             KeepsControlFrame = KeepsControlFrame(values, cascaded),
+            KeptHorizontal = keptHorizontal,
+            ModeAroundChildren = values[Display.Id] is CssKeyword { Name: "contents" } ? around : flow.Mode,
             CustomBytes = variables.TableBytes,
             ValueBytes = OwnBytes(values, cascaded, parent, out List<CssValue>? large),
             LargeValues = large ?? [],
@@ -404,6 +418,7 @@ internal static class StyleComputer
                 {
                     Meter = environment.Meter,
                     Containers = environment.Containers,
+                    IsVertical = environment.IsVertical,
                 };
                 return (Math.Max(0, numeric.Resolve(context, parentSize)), -1, 1);
             default:

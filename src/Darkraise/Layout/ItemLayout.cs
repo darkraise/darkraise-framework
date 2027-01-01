@@ -28,6 +28,7 @@ internal static class ItemLayout
         private float _contentExtent;
         private float _legendSpace;
         private float _decorationShift;
+        private int _remeasured;
         private float? _definiteHeight;
         private float? _containerBaseline;
         private BoxEdges _margin;
@@ -36,9 +37,12 @@ internal static class ItemLayout
 
         internal bool Is(in Sizes sizes, LayoutContext context) => Pass == context.Pass && Sizes == sizes;
 
+        // Whether the content is still as this layout left it.
+        internal bool IsCurrent(LayoutContext context) => _remeasured == context.Remeasured;
+
         internal void Save(LayoutBox box, in Sizes sizes, LayoutContext context)
         {
-            (Pass, Sizes) = (context.Pass, sizes);
+            (Pass, Sizes, _remeasured) = (context.Pass, sizes, context.Remeasured);
             (_width, _height, _contentExtent) = (box.Width, box.Height, box.ContentExtent);
             (_legendSpace, _decorationShift) = (box.LegendSpace, box.DecorationShift);
             (_definiteHeight, _containerBaseline) = (box.DefiniteHeight, box.ContainerBaseline);
@@ -64,11 +68,13 @@ internal static class ItemLayout
         // before it is placed.
         internal bool IsStale { get; private set; }
 
+        internal bool IsCurrent(LayoutContext context) => _content.IsCurrent(context);
+
         internal float? MeasuredBaseline => _measure.Baseline;
 
         internal bool Reuse(LayoutBox box, in Sizes sizes, bool measure, LayoutContext context)
         {
-            bool held = _content.Is(sizes, context);
+            bool held = _content.Is(sizes, context) && _content.IsCurrent(context);
             if (!held && !(measure && _measure.Is(sizes, context)))
                 return false;
             (held ? _content : _measure).Restore(box);
@@ -87,11 +93,16 @@ internal static class ItemLayout
         }
     }
 
+    // Whether the item has to be laid out again before it is placed.
+    internal static bool IsStale(LayoutBox item, LayoutContext context) =>
+        item.Item is { } memory && (memory.IsStale || !memory.IsCurrent(context));
+
     // Lays an item out, unless it already is at these sizes or, for a measure, was measured at them before; false when
     // it is neither and the pass's budget is spent, which only a layout that can be skipped heeds.
     internal static bool Run(LayoutBox box, Sizes sizes, LayoutContext context, bool measure, bool canSkip)
     {
-        if (!box.IsAnonymous && !box.Style.HasPercentHeight())
+        bool followsHeight = box.Crossing is { IsOrthogonal: true };
+        if (!box.IsAnonymous && !followsHeight && !box.Style.HasPercentHeight())
             sizes = sizes with { ContainerHeight = null };
         Memory memory = box.Item ??= new Memory();
         if (memory.Reuse(box, sizes, measure, context))

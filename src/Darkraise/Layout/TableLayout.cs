@@ -932,6 +932,12 @@ internal static class TableLayout
             float height = top[lastRow] + heights[lastRow] - top[cell.Row];
             box.X = isRightToLeft ? Mirrored(left[cell.Column]) - box.Width - sectionX : left[cell.Column] - sectionX;
             box.Y = 0;
+            if (box.Crossing is { } crossing)
+            {
+                crossing.FillRow(box, height, Align(box), context);
+                box.Height = height;
+                continue;
+            }
             float content = box.ContentExtent + box.Border.Vertical + box.Padding.Vertical;
             float offset =
                 cell.Baseline is { } baseline && baselines[cell.Row] is { } rowBaseline
@@ -986,7 +992,9 @@ internal static class TableLayout
         float bp = BorderOf(box).Horizontal + PaddingOf(box, width).Horizontal;
         BlockLayout.Layout(box, width, null, context, formattingRoot: true, contentWidth: Math.Max(0, width - bp));
         cell.Baseline =
-            Align(box) == "baseline" ? BlockLayout.FirstBaseline(box, context) ?? box.ContentTop + box.ContentExtent : null;
+            box.Crossing is null && Align(box) == "baseline"
+                ? BlockLayout.FirstBaseline(box, context) ?? box.ContentTop + box.ContentExtent
+                : null;
     }
 
     // Row heights: a row's specified height, its cells' heights, and its baseline-aligned cells' ascent and descent

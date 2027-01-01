@@ -13,6 +13,7 @@ internal sealed class TextWriter(FontWriter font, GlyphRun run, string text, dou
     // In thousandths of an em: less is not seen, and not worth the bytes.
     private const double Unseen = 2;
 
+    private readonly bool _isDown = run.Direction == ShapingDirection.TopToBottom;
     private bool _isLine;
     private bool _isWord;
     private PointD _pen;
@@ -57,11 +58,20 @@ internal sealed class TextWriter(FontWriter font, GlyphRun run, string text, dou
 
             foreach (ShapedGlyph glyph in glyphs[i..next])
             {
-                Show(
-                    font.GetCode(glyph.GlyphId),
-                    font.GetWidth(glyph.GlyphId),
-                    new PointD(origin.X + (glyph.XOffset * scale), origin.Y - (glyph.YOffset * scale))
-                );
+                ushort code = font.GetCode(glyph.GlyphId);
+                var place = new PointD(origin.X + (glyph.XOffset * scale), origin.Y - (glyph.YOffset * scale));
+                if (_isDown)
+                {
+                    FontWriter.VerticalMetrics metrics = font.GetVertical(glyph);
+                    double thousandth = size / 1000;
+                    place = new PointD(place.X + (metrics.X * thousandth), place.Y - (metrics.Y * thousandth));
+                    Show(code, metrics.Advance, place);
+                }
+                else
+                {
+                    Show(code, font.GetWidth(glyph.GlyphId), place);
+                }
+
                 origin = new PointD(origin.X + (glyph.XAdvance * scale), origin.Y - (glyph.YAdvance * scale));
             }
 
@@ -163,13 +173,15 @@ internal sealed class TextWriter(FontWriter font, GlyphRun run, string text, dou
         return [.. all];
     }
 
-    private void Show(ushort code, double width, PointD at)
+    // Shows a glyph after which the pen moves on along the line. A number between two glyphs moves it back in a level line, and on
+    // in one down the page (ISO 32000-1, 9.4.3).
+    private void Show(ushort code, double advance, PointD at)
     {
         if (size == 0)
             return;
         double thousandth = size / 1000,
-            back = (_pen.X - at.X) / thousandth;
-        if (!_isLine || Math.Abs(at.Y - _pen.Y) > Unseen * thousandth)
+            back = (_isDown ? at.Y - _pen.Y : _pen.X - at.X) / thousandth;
+        if (!_isLine || Math.Abs(_isDown ? at.X - _pen.X : at.Y - _pen.Y) > Unseen * thousandth)
         {
             EndLine();
             Content.Raw("1 0 0 -1 ").Number(at.X, digits).Number(at.Y, digits).Raw("Tm [");
@@ -180,14 +192,17 @@ internal sealed class TextWriter(FontWriter font, GlyphRun run, string text, dou
             EndWord();
             back = Math.Round(back, 2);
             Content.Number(back, "0.##");
-            _pen = _pen with { X = _pen.X - (back * thousandth) };
+            Move(_isDown ? back : -back);
         }
 
         if (!_isWord)
             Content.Raw("<");
         _isWord = true;
         Content.Raw($"{code:X4}");
-        _pen = _pen with { X = _pen.X + (width * thousandth) };
+        Move(advance);
+
+        void Move(double by) =>
+            _pen = _isDown ? _pen with { Y = _pen.Y + (by * thousandth) } : _pen with { X = _pen.X + (by * thousandth) };
     }
 
     private void EndWord()
