@@ -62,6 +62,7 @@ public static class IccProfileTarget
                 "src/Darkraise/Imaging/Pixels/ChromaSubsampling.cs",
                 "src/Darkraise/Imaging/Pixels/PixelFormat.cs",
                 "src/Darkraise/Imaging/FileFormatException.cs",
+                "src/Darkraise/IO/LimitExceededException.cs",
                 "src/Darkraise/Imaging/ImagingException.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/IccProfileTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzTarget.cs",

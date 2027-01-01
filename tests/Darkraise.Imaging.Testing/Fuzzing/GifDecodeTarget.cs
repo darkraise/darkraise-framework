@@ -69,6 +69,7 @@ public static class GifDecodeTarget
                 "src/Darkraise/IO/AllocationHook.cs",
                 "src/Darkraise/IO/Compression/LzwDecoder.cs",
                 "src/Darkraise/Imaging/FileFormatException.cs",
+                "src/Darkraise/IO/LimitExceededException.cs",
                 "src/Darkraise/Imaging/ImagingException.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/GifDecodeTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/ContractSink.cs",

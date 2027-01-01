@@ -76,6 +76,7 @@ public static class HeicDecodeTarget
         "src/Darkraise/IO/Containers/IsoBmffReader.cs",
         "src/Darkraise/IO/Containers/IsoTrack.cs",
         "src/Darkraise/Imaging/FileFormatException.cs",
+        "src/Darkraise/IO/LimitExceededException.cs",
         "src/Darkraise/Imaging/ImagingException.cs",
     ];
 

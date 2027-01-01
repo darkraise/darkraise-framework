@@ -165,8 +165,9 @@ public sealed partial class IccProfileTargetTests(ITestOutputHelper output)
     private static SortedSet<string> ReachedFiles(string repo)
     {
         var declarations = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        string root = Path.Combine(repo, "src", "Darkraise", "Imaging");
-        foreach (string path in Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories))
+        string root = Path.Combine(repo, "src", "Darkraise");
+        string[] folders = [Path.Combine(root, "Imaging"), Path.Combine(root, "IO")];
+        foreach (string path in folders.SelectMany(f => Directory.EnumerateFiles(f, "*.cs", SearchOption.AllDirectories)))
         {
             string relative = Path.GetRelativePath(repo, path).Replace(Path.DirectorySeparatorChar, '/');
             string text = File.ReadAllText(path);

@@ -71,6 +71,7 @@ public static class JxlDecodeTarget
         "src/Darkraise/IO/ByteSource.cs",
         "src/Darkraise/IO/IByteSource.cs",
         "src/Darkraise/Imaging/FileFormatException.cs",
+        "src/Darkraise/IO/LimitExceededException.cs",
         "src/Darkraise/Imaging/ImagingException.cs",
     ];
 

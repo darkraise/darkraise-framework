@@ -68,6 +68,7 @@ public static class Jbig2DecodeTarget
         "src/Darkraise/IO/Compression/CcittFaxDecoder.cs",
         "src/Darkraise/IO/Compression/CcittFaxTables.cs",
         "src/Darkraise/Imaging/FileFormatException.cs",
+        "src/Darkraise/IO/LimitExceededException.cs",
         "src/Darkraise/Imaging/ImagingException.cs",
     ];
 

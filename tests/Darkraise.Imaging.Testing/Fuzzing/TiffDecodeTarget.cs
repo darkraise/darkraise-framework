@@ -90,6 +90,7 @@ public static class TiffDecodeTarget
         "src/Darkraise/IO/Containers/TiffReader.cs",
         "src/Darkraise/IO/Containers/TiffReader.Values.cs",
         "src/Darkraise/Imaging/FileFormatException.cs",
+        "src/Darkraise/IO/LimitExceededException.cs",
         "src/Darkraise/Imaging/ImagingException.cs",
     ];
 

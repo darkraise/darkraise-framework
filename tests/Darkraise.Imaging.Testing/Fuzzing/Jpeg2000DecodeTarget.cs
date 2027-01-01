@@ -67,6 +67,7 @@ public static class Jpeg2000DecodeTarget
         "src/Darkraise/IO/Containers/ContainerLimits.cs",
         "src/Darkraise/IO/Containers/IsoBmffReader.cs",
         "src/Darkraise/Imaging/FileFormatException.cs",
+        "src/Darkraise/IO/LimitExceededException.cs",
         "src/Darkraise/Imaging/ImagingException.cs",
     ];
 
