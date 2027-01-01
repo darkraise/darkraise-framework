@@ -19,6 +19,7 @@ internal static class TranslateCommand
         {
             if (target is null || !HasExtension(target, ".qmm"))
                 throw new UsageException("a quest needs --out with the .qmm file to write");
+            TextFile.RequireNew(target);
             return await TranslateQuestAsync(options, arguments[0], file, target);
         }
 
@@ -29,7 +30,7 @@ internal static class TranslateCommand
         List<string> texts =
             arguments.Count > 1 ? [.. arguments.Skip(1)]
             : file is not null ? TextFile.ReadTexts(file)
-            : ReadLines(Console.In);
+            : TextFile.ReadLines(Console.In);
         IReadOnlyList<MarianTranslation> translations = await translator.TranslateManyAsync(texts);
         if (file is not null && TextFile.IsJson(file))
         {
@@ -62,7 +63,7 @@ internal static class TranslateCommand
         options.IsSpaceRangers = true;
         using MarianTranslator translator = options.Load(model);
         QuestTranslation translation = await new QuestTranslator(translator).TranslateAsync(quest);
-        await File.WriteAllBytesAsync(target, translation.Data);
+        await TextFile.WriteNewAsync(target, translation.Data);
         foreach (QuestTextProblem problem in translation.Problems)
         {
             string state = problem.Translation is null ? "not translated" : "needs a look";
@@ -75,12 +76,4 @@ internal static class TranslateCommand
 
     private static bool HasExtension(string path, string extension) =>
         Path.GetExtension(path).Equals(extension, StringComparison.OrdinalIgnoreCase);
-
-    private static List<string> ReadLines(TextReader reader)
-    {
-        List<string> lines = [];
-        while (reader.ReadLine() is { } line)
-            lines.Add(line);
-        return lines;
-    }
 }

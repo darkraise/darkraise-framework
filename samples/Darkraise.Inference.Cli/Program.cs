@@ -75,6 +75,8 @@ internal static class Program
                         or ComputeDeviceException
                         or ArgumentException
                         or JsonException
+                        or InvalidDataException
+                        or NotFiniteNumberException
             )
         {
             Console.Error.WriteLine($"darklm: {e.Message}");

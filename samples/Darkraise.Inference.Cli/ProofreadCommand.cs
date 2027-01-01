@@ -28,8 +28,8 @@ internal static class ProofreadCommand
             throw new UsageException("--chat and --server go together");
         if (accept is not null && target is null)
             throw new UsageException("--accept needs --out with the file to write");
-        if (target is not null && File.Exists(target))
-            throw new UsageException($"there is a file {target} already");
+        if (target is not null)
+            TextFile.RequireNew(target);
 
         if (accept is not null)
             return await WriteAsync(file, target!, ReadIssues(accept));
@@ -62,7 +62,7 @@ internal static class ProofreadCommand
 
     private static async Task<EpubProofreadingReport> CheckTextAsync(Proofreader proofreader, string file)
     {
-        string[] lines = (await File.ReadAllTextAsync(file)).Split('\n');
+        string[] lines = TextFile.Read(file, out _).Split('\n');
         IReadOnlyList<CheckedPassage> results = await proofreader.CheckAsync(lines);
         return new EpubProofreadingReport(
             [.. results.SelectMany((result, i) => result.Issues.Select(issue => new EpubIssue("", i, lines[i], issue)))],
@@ -84,7 +84,7 @@ internal static class ProofreadCommand
 
     private static async Task<string?> WriteTextAsync(string file, string target, IReadOnlyList<EpubIssue> accepted)
     {
-        string[] lines = (await File.ReadAllTextAsync(file)).Split('\n');
+        string[] lines = TextFile.Read(file, out Encoding encoding).Split('\n');
         foreach (IGrouping<int, EpubIssue> issues in accepted.GroupBy(one => one.Passage))
         {
             if (issues.Key < 0 || issues.Key >= lines.Length || issues.Any(one => one.Text != lines[issues.Key]))
@@ -104,7 +104,7 @@ internal static class ProofreadCommand
             lines[issues.Key] = line.ToString();
         }
 
-        await File.WriteAllTextAsync(target, string.Join('\n', lines));
+        await TextFile.WriteNewAsync(target, [.. encoding.GetPreamble(), .. encoding.GetBytes(string.Join('\n', lines))]);
         return null;
     }
 
@@ -134,7 +134,7 @@ internal static class ProofreadCommand
 
     private static List<EpubIssue> ReadIssues(string path)
     {
-        using JsonDocument file = JsonDocument.Parse(File.ReadAllText(path));
+        using JsonDocument file = JsonDocument.Parse(TextFile.Read(path, out _));
         try
         {
             return
