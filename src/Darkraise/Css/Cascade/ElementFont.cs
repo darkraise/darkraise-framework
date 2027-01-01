@@ -81,6 +81,10 @@ internal sealed class ElementFont(
     CssValue stretch
 ) : IEquatable<ElementFont>
 {
+    // Every element may have a list of its own length to hash: what is past these only makes two of them look alike.
+    private const int HashedFamilies = 8;
+    private const int HashedCharacters = 64;
+
     private (int Generation, double Ex, double Ch)? _measured;
 
     internal CssValue Family => family;
@@ -128,8 +132,11 @@ internal sealed class ElementFont(
         foreach (CssValue value in (ReadOnlySpan<CssValue>)[weight, style, stretch])
             hash.Add(HashOf(value));
         if (family is CssValueList { Items: var families })
-            foreach (CssValue name in families)
-                hash.Add(HashOf(name));
+        {
+            hash.Add(families.Count);
+            for (int i = 0; i < Math.Min(families.Count, HashedFamilies); i++)
+                hash.Add(HashOf(families[i]));
+        }
         else
             hash.Add(HashOf(family));
         return hash.ToHashCode();
@@ -140,9 +147,12 @@ internal sealed class ElementFont(
         value switch
         {
             CssNumericLiteral number => number.Value.GetHashCode(),
-            CssString text => text.Text.GetHashCode(StringComparison.Ordinal),
-            CssCustomIdent ident => ident.Name.GetHashCode(StringComparison.Ordinal),
+            CssString text => HashOf(text.Text),
+            CssCustomIdent ident => HashOf(ident.Name),
             CssKeyword => RuntimeHelpers.GetHashCode(value),
             _ => value.GetType().GetHashCode(),
         };
+
+    private static int HashOf(string name) =>
+        HashCode.Combine(name.Length, string.GetHashCode(name.AsSpan(0, Math.Min(name.Length, HashedCharacters))));
 }

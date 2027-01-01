@@ -93,17 +93,22 @@ public sealed class KeptOutlineTests
         Assert.InRange(Enumerable.Range(1, 1000).Select(i => Font(i, "A").GetHashCode()).Distinct().Count(), 990, 1000);
         Assert.InRange(Enumerable.Range(1, 1000).Select(i => Font(400, $"A{i}").GetHashCode()).Distinct().Count(), 990, 1000);
         Assert.Equal(Font(400, "A"), Font(400, "A"));
-        Assert.Equal(Font(400, "A").GetHashCode(), Font(400, "A").GetHashCode());
+        // Long names and lists are told apart by comparing, not by hashing them whole for each element.
+        string name = new('x', 100_000);
+        Assert.Equal(Of(400, Ident(name + "a")).GetHashCode(), Of(400, Ident(name + "b")).GetHashCode());
+        Assert.NotEqual(Of(400, Ident(name + "a")), Of(400, Ident(name + "b")));
+        CssValue[] list = [.. Enumerable.Range(0, 200).Select(i => Ident($"F{i}"))];
+        Assert.Equal(Listed("a").GetHashCode(), Listed("b").GetHashCode());
+        Assert.NotEqual(Listed("a"), Listed("b"));
 
-        ElementFont Font(int weight, string family) =>
-            new(
-                units,
-                CssDescriptors.Parse("font-family", family)!,
-                16,
-                CssDescriptors.Parse("font-weight", $"{weight}")!,
-                CssKeyword.Normal,
-                CssKeyword.Normal
-            );
+        ElementFont Listed(string last) => Of(400, new CssValueList([.. list, Ident(last)], CssSeparator.Comma));
+
+        CssValue Ident(string text) => new CssCustomIdent(text);
+
+        ElementFont Font(int weight, string family) => Of(weight, Ident(family));
+
+        ElementFont Of(int weight, CssValue family) =>
+            new(units, family, 16, CssDescriptors.Parse("font-weight", $"{weight}")!, CssKeyword.Normal, CssKeyword.Normal);
     }
 
     // Each build of a page's rules makes them anew and is compared with the one before.
