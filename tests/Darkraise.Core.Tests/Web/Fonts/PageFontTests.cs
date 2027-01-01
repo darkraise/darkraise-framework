@@ -212,6 +212,30 @@ public sealed class PageFontTests
         Assert.Equal(width, Number(page.Eval("s.getBoundingClientRect().width")), tolerance: 0.02);
     }
 
+    // ex and ch are parts of the element's own font: "0" is 70 wide in A, 30 in A's bold and in B, and missing in N.
+    [Theory]
+    [InlineData("<p id=s style='font:100px A;width:2ch'></p>", 139.98)]
+    [InlineData("<p id=s style='font:700 100px A;width:2ch'></p>", 59.98)]
+    [InlineData("<p id=s style='font:100px A;width:2ex'></p>", 100)]
+    [InlineData("<p id=s style='font:100px N;width:2ch'></p>", 100)]
+    [InlineData("<div style='font:100px A'><p id=s style='font:1ch B;width:1em'></p></div>", 69.98)]
+    [InlineData("<div style='font:100px A;width:2ch'><p id=s style='font-family:B;width:inherit'></p></div>", 139.98)]
+    [InlineData("<div style='font:100px A'><p id=s style='font-family:B;width:2ch'></p></div>", 59.98)]
+    [InlineData("<div style='font:100px A;width:500px'><p id=s style='width:calc(100% - 2ch)'></p></div>", 360)]
+    public void Lengths_are_parts_of_the_elements_own_font(string body, double width)
+    {
+        string wide = Url(TestFont.Of("0a ", 700));
+        string narrow = Url(TestFont.Of("0a ", 300));
+        using Scripted.Page page = Scripted.OpenHtml(
+            $"<!doctype html><style>@font-face{{font-family:A;src:{wide}}}@font-face{{font-family:A;font-weight:700;src:{narrow}}}"
+                + $"@font-face{{font-family:B;src:{narrow}}}@font-face{{font-family:N;src:{Url(TestFont.Of("a ", 700))}}}</style>"
+                + $"{body}<script></script>"
+        );
+        page.Settle();
+
+        Assert.Equal(width, Number(page.Eval("s.getBoundingClientRect().width")), tolerance: 0.03);
+    }
+
     // A font without these has them from its space and its hyphen.
     [Theory]
     [InlineData("&nbsp;", 60)]

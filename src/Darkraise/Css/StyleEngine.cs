@@ -163,6 +163,7 @@ public sealed partial class StyleEngine : IDisposable
     private double _exRatio = 0.5;
     private double _chRatio = 0.5;
     private double _normalLineRatio = 1.2;
+    private FontUnits? _fontUnits;
     private double _rootLineHeight = StyleComputer.MediumFontSize * 1.2;
     private bool _halted;
     private bool _hasNewLinks;
@@ -439,6 +440,23 @@ public sealed partial class StyleEngine : IDisposable
             _pending = StyleImpact.Layout;
         }
     }
+
+    internal bool MeasuresFontsWith(object measurer) => ReferenceEquals(_fontUnits?.Measurer, measurer);
+
+    internal void MeasureFonts(object measurer, Func<ElementFont, (double Ex, double Ch)> measure)
+    {
+        _allDirty |= Fonts.IsRead;
+        Fonts.Use(measurer, measure);
+    }
+
+    // Lengths that are parts of a font are made anew after fonts came or went.
+    internal void FontsMoved()
+    {
+        _allDirty |= Fonts.IsRead;
+        Fonts.Moved();
+    }
+
+    private FontUnits Fonts => _fontUnits ??= new FontUnits(Context.Meter);
 
     /// <summary>Gets an element's computed style, or that of one of its pseudo-elements.</summary>
     /// <param name="element">An element of the document, connected to it.</param>
@@ -1371,7 +1389,8 @@ public sealed partial class StyleEngine : IDisposable
             _rootLineHeight,
             Context.Meter,
             _units,
-            _inheritedByRule
+            _inheritedByRule,
+            Fonts
         );
         ComputedStyle style = StyleComputer.Compute(
             cascaded,

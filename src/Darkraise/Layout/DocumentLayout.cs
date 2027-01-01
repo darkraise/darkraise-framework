@@ -105,13 +105,15 @@ internal sealed class DocumentLayout
         Func<HtmlElement, bool>? isBroken = null
     )
     {
-        // ex and ch follow the measurer's default font, as CSS Values 4 §6.1.1 allows for the element's own one.
+        // What no element's font is known for, such as the root's own font size, follows the measurer's default one.
         FontLineMetrics metrics = measurer.GetMetrics(measurer.ResolveFont(new FontQuery(["sans-serif"], 16)));
         float normalLine =
             FontInfo.Rounded(metrics.Ascent, 1) + FontInfo.Rounded(metrics.Descent, 1) + FontInfo.Rounded(metrics.LineGap, 1);
         (double Ex, double Ch, double NormalLine) ratios = (metrics.XHeight / 16, metrics.ZeroAdvance / 16, normalLine / 16);
         if (styles.FontRatios != ratios)
             styles.FontRatios = ratios;
+        if (!styles.MeasuresFontsWith(measurer))
+            styles.MeasureFonts(measurer, font => LayoutContext.UnitsOf(font, measurer));
         budget ??= new LayoutBudget(styles.Meter);
         for (int pass = 1; ; pass++)
         {
@@ -195,7 +197,19 @@ internal sealed class DocumentLayout
         styles.Update();
         if (Context.Measurer is IPageTextMeasurer fonts)
             TouchFonts(fonts, styles);
+        if (Context.Measurer is IPageTextMeasurer { HasMoved: true } moved)
+            Settle(moved, styles);
         return styles.TakeTouched() is { } touched ? new LayoutReuse(Root, touched) : null;
+    }
+
+    // Lengths may be parts of the fonts that came.
+    private static void Settle(IPageTextMeasurer fonts, StyleEngine styles)
+    {
+        if (!fonts.HasMoved)
+            return;
+        fonts.Settle();
+        styles.FontsMoved();
+        styles.Update();
     }
 
     // What is set in a font that came, or went, since is measured again.
@@ -252,7 +266,7 @@ internal sealed class DocumentLayout
         {
             // Its rules may name fonts.
             styles.Update();
-            pageFonts.Settle();
+            Settle(pageFonts, styles);
         }
         if (last is not null && boxes is { } reuse)
         {

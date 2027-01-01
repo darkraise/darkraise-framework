@@ -238,7 +238,8 @@ string size = style.GetPropertyValue("font-size");
   with `bolder` and `lighter`, relative lengths in px, colours resolved (a value with `currentColor` keeps it, so an
   inherited shadow takes the child's colour), border and outline widths rounded down to whole device pixels of
   `CssMedia.DevicePixelRatio` (`1px` is `0.8px` at 1.25), flex and grid items and positioned
-  boxes blockified. `ex` and `ch` are half an em until layout supplies the font's measures. Chrome 150 gives the same
+  boxes blockified. `ex` and `ch` are parts of the element's own font as layout
+  measures it, and half an em before the first layout. Chrome 150 gives the same
   values for the 116 elements of `tests/Darkraise.Core.Tests/Css/Cascade/CssCascadeChromeCases.cs`.
 - The parsed declarations of `style` attributes are kept by their text, up to 4,096 texts and about 16 MiB, then dropped
   and read again as they are needed.

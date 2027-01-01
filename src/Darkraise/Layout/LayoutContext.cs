@@ -1,4 +1,5 @@
 using Darkraise.Css;
+using Darkraise.Css.Cascade;
 using Darkraise.Css.Values;
 using Darkraise.Layout.Text;
 using Darkraise.Text.Html.Core;
@@ -227,10 +228,25 @@ internal sealed class LayoutContext
 
     // The font a style asks for, before a measurer resolves it.
     internal static FontQuery QueryOf(ComputedStyle style) =>
-        new(Families(style.Get(BoxStyles.FontFamily)), (float)style.FontSize, Weight(style), Slant(style))
+        new(
+            Families(style.Get(BoxStyles.FontFamily)),
+            (float)style.FontSize,
+            Weight(style.Get(BoxStyles.FontWeight)),
+            Slant(style.Get(BoxStyles.FontStyle))
+        )
         {
             Traits = FontTraits.Of(style),
         };
+
+    internal static (double Ex, double Ch) UnitsOf(ElementFont font, ITextMeasurer measurer)
+    {
+        var query = new FontQuery(Families(font.Family), (float)font.Size, Weight(font.Weight), Slant(font.Style))
+        {
+            Traits = FontTraits.Of(font.Stretch, font.Style),
+        };
+        FontLineMetrics metrics = measurer.GetMetrics(measurer.ResolveFont(query));
+        return (metrics.XHeight, metrics.ZeroAdvance);
+    }
 
     // The boxes have other styles now, of the same fonts.
     internal void ForgetStyles()
@@ -392,12 +408,10 @@ internal sealed class LayoutContext
         ];
     }
 
-    private static float Weight(ComputedStyle style) =>
-        style.Get(BoxStyles.FontWeight) is CssNumericLiteral weight ? (float)weight.Value : 400;
+    private static float Weight(CssValue value) => value is CssNumericLiteral weight ? (float)weight.Value : 400;
 
-    private static FontSlant Slant(ComputedStyle style)
+    private static FontSlant Slant(CssValue value)
     {
-        CssValue value = style.Get(BoxStyles.FontStyle);
         if (value is CssValueList { Items: [CssKeyword first, ..] })
             value = first;
         return value switch

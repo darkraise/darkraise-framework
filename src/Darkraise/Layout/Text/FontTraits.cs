@@ -58,9 +58,7 @@ internal sealed record FontTraits(
     internal static FontTraits? Of(ComputedStyle style)
     {
         float stretch = StretchOf(style.Get(FontStretch));
-        float? angle = style.Get(BoxStyles.FontStyle) is CssValueList { Items: [_, CssNumeric turned, ..] }
-            ? DegreesOf(turned)
-            : null;
+        float? angle = AngleOf(style.Get(BoxStyles.FontStyle));
         string spacing = style.Length(BoxStyles.LetterSpacing, (float)style.FontSize) != 0 ? "liga0;clig0;" : "";
         string features =
             spacing + Words(style.Get(Ligatures)) + Words(style.Get(Numeric)) + Settings(style.Get(FeatureSettings));
@@ -77,6 +75,15 @@ internal sealed record FontTraits(
             ? null
             : new FontTraits(stretch, angle, features, variations, isSizedOptically, alternates);
     }
+
+    // Of a font that is only measured.
+    internal static FontTraits? Of(CssValue stretch, CssValue style) =>
+        (StretchOf(stretch), AngleOf(style)) is var (width, angle) && (width != NormalStretch || angle is not null)
+            ? new FontTraits(width, angle, "", "")
+            : null;
+
+    private static float? AngleOf(CssValue style) =>
+        style is CssValueList { Items: [_, CssNumeric turned, ..] } ? DegreesOf(turned) : null;
 
     private static string AlternatesOf(CssValue value)
     {
