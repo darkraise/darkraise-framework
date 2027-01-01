@@ -1,6 +1,6 @@
 ﻿namespace Darkraise.Documents.Epub;
 
-public static class StringExt
+internal static class StringExt
 {
     public static string ToAbsolutePath(this string filename, string basePath)
     {

@@ -7,7 +7,7 @@ namespace Darkraise.Imaging.Formats.Hardening;
 /// Reads numbers from bytes nobody vouches for: a read past the end throws <see cref="MalformedFileException"/>.
 /// </summary>
 /// <param name="data">The bytes.</param>
-public ref struct SafeBinaryReader(ReadOnlySpan<byte> data)
+internal ref struct SafeBinaryReader(ReadOnlySpan<byte> data)
 {
     private readonly ReadOnlySpan<byte> _data = data;
 

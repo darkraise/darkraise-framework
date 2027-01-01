@@ -1683,6 +1683,9 @@ The names that changed in the core library, for a search and replace in an appli
 
 ### Removed
 
+- **Breaking:** classes that only the core library itself used are no longer public: `ZipArchiveExt` and `StringExt`
+  (`Darkraise.Documents.Epub`), `XhtmlEntities` (`.Epub.Checking`), and of `Darkraise.Imaging` the types of `.Kernels`, `FormatCaps`
+  and `SafeBinaryReader` (`.Formats.Hardening`) and `VerificationHooks` (`.Diagnostics`).
 - `AudioLimits.MaxPages`: no list of the pages of an Ogg file is kept any more, so there is nothing to limit.
 - **Breaking:** the enum `PixelLayout` of `Darkraise.Imaging.Color`, which collided with
   `Darkraise.Imaging.Pixels.PixelLayout`; `ColorTransformKey` takes a `PixelFormat` instead.
