@@ -275,7 +275,9 @@ internal sealed class TokenizerJson
                     throw Unsupported("behavior of Split", behavior);
                 JsonElement pattern = splitter.GetProperty("pattern");
                 _splitters.Add(
-                    pattern.TryGetProperty("Regex", out JsonElement regex) && WordPatterns.Find(regex.GetString()!) is { } known
+                    pattern.TryGetProperty("Regex", out JsonElement regex)
+                    && regex.GetString() is { } text
+                    && WordPatterns.Find(text) is { } known
                         ? new PatternSplitter(known)
                         : throw Unsupported("pattern of Split", pattern.GetRawText())
                 );
@@ -441,7 +443,7 @@ internal sealed class TokenizerJson
             case "ByteLevel":
                 break;
             case "BertProcessing" or "RobertaProcessing":
-                AddFrame([frame.GetProperty("cls")[1].GetInt32()], [frame.GetProperty("sep")[1].GetInt32()]);
+                AddFrame([NumberOf(frame.GetProperty("cls"))], [NumberOf(frame.GetProperty("sep"))]);
                 break;
             case "TemplateProcessing":
                 ReadTemplate(frame);
@@ -450,6 +452,11 @@ internal sealed class TokenizerJson
                 throw Unsupported("post_processor", type);
         }
     }
+
+    private static int NumberOf(JsonElement token) =>
+        token.GetArrayLength() == 2
+            ? token[1].GetInt32()
+            : throw new MalformedFileException("The post_processor has a part that is no token and its number.");
 
     private void ReadTemplate(JsonElement template)
     {

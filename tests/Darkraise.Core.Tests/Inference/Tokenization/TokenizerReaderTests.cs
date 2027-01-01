@@ -35,6 +35,15 @@ public sealed class TokenizerReaderTests
                 json => json["pre_tokenizer"] = Sequence("pretokenizers", ByteLevelPart(), Split(Qwen2Pattern))
             },
             { "replacement of Metaspace", json => json["pre_tokenizer"] = Part("Metaspace", ("replacement", "_")) },
+            {
+                "pattern of Split",
+                json =>
+                    json["pre_tokenizer"] = Part(
+                        "Split",
+                        ("behavior", "Isolated"),
+                        ("pattern", new JsonObject { ["Regex"] = null })
+                    )
+            },
             { "'often'", json => json["pre_tokenizer"] = Metaspace("often") },
             { "post_processor", json => json["post_processor"] = Part("Other") },
             { "decoder 'CTC'", json => json["decoder"] = Part("CTC") },
@@ -89,6 +98,11 @@ public sealed class TokenizerReaderTests
                         ("sep", new JsonArray("s", 999)),
                         ("cls", new JsonArray("c", 1))
                     )
+            },
+            {
+                "no token and its number",
+                json =>
+                    json["post_processor"] = Part("BertProcessing", ("sep", new JsonArray("s", 1)), ("cls", new JsonArray("c")))
             },
             {
                 "leaves out the text",
