@@ -11,6 +11,22 @@ namespace Darkraise.Inference.Architectures;
 /// </summary>
 internal sealed class StoredModel : IDisposable
 {
+    private static readonly Family Decoders = new(DecoderFamily.Read, DecoderFamily.Names);
+    private static readonly Family Encoders = new(EncoderFamily.Read, (config, _) => EncoderFamily.Names(config));
+
+    private static readonly SortedDictionary<string, Family> Families = new(StringComparer.Ordinal)
+    {
+        [DecoderFamily.HunYuan] = Decoders,
+        [DecoderFamily.Llama] = Decoders,
+        [DecoderFamily.Mistral] = Decoders,
+        [DecoderFamily.Qwen2] = Decoders,
+        [DecoderFamily.Qwen3] = Decoders,
+        [EncoderFamily.Bert] = Encoders,
+        [EncoderFamily.Roberta] = Encoders,
+        [EncoderFamily.XlmRoberta] = Encoders,
+        [MarianFamily.Name] = new(MarianFamily.Read, (config, _) => MarianFamily.Names(config.Naming)),
+    };
+
     private readonly ModelFolder _folder;
     private readonly NameMap _names;
     private readonly WeightNeed[] _needs;
@@ -30,7 +46,7 @@ internal sealed class StoredModel : IDisposable
             folder.Name,
             spec.Architecture,
             stored.Sum(entry => WeightEntry.CountOf([.. entry.Shape])),
-            spec.Encoder.Layers + (spec.Decoder?.Layers ?? 0),
+            (spec.Encoder?.Layers ?? 0) + (spec.Decoder?.Layers ?? 0),
             spec.Positions,
             string.Join(
                 ", ",
@@ -62,18 +78,12 @@ internal sealed class StoredModel : IDisposable
         try
         {
             ModelConfig config = ModelConfig.Read(folder, limits);
-            (TransformerSpec spec, NameMap names) = config.Architecture switch
-            {
-                MarianFamily.Name => (MarianFamily.Read(config, limits), MarianFamily.Names(config.Naming)),
-                EncoderFamily.Bert or EncoderFamily.Roberta or EncoderFamily.XlmRoberta => (
-                    EncoderFamily.Read(config, limits),
-                    EncoderFamily.Names(config)
-                ),
-                string other => throw new UnsupportedFormatException(
-                    $"The model is a {FileCursor.Quote(other)}. Supported are '{EncoderFamily.Bert}', '{MarianFamily.Name}', '{EncoderFamily.Roberta}' and '{EncoderFamily.XlmRoberta}'."
-                ),
-            };
-            return new StoredModel(folder, config, spec, names);
+            Family family = Families.GetValueOrDefault(config.Architecture)
+                ?? throw new UnsupportedFormatException(
+                    $"The model is a {FileCursor.Quote(config.Architecture)}. Supported are {ListOf(Families.Keys)}."
+                );
+            TransformerSpec spec = family.Read(config, limits);
+            return new StoredModel(folder, config, spec, family.Names(config, spec));
         }
         catch
         {
@@ -87,16 +97,16 @@ internal sealed class StoredModel : IDisposable
     /// <exception cref="UnsupportedFormatException">The model is made for something else.</exception>
     internal void Require(HeadKind? head)
     {
-        if (Spec.Head?.Kind == head)
-            return;
-        (string does, string loader) = Spec.Head?.Kind switch
-        {
-            HeadKind.Text => ("labels whole texts", "TextClassifier"),
-            HeadKind.Words => ("labels words", "TokenTagger"),
-            HeadKind.Edits => ("corrects texts", "GrammarTagger"),
-            _ => ("translates", "MarianTranslator"),
-        };
-        throw new UnsupportedFormatException($"The model '{Info.Name}' {does}. It is loaded with {loader}.");
+        if (Spec.Language is not null || Spec.Head?.Kind != head)
+            throw MadeForOther();
+    }
+
+    /// <summary>Refuses a model that is no language model.</summary>
+    /// <exception cref="UnsupportedFormatException">The model is made for something else.</exception>
+    internal void RequireLanguage()
+    {
+        if (Spec.Language is null)
+            throw MadeForOther();
     }
 
     /// <summary>Reads a small file of the model; null when it is not there.</summary>
@@ -112,6 +122,26 @@ internal sealed class StoredModel : IDisposable
 
     public void Dispose() => _folder.Dispose();
 
+    /// <summary>Names as a list for a message, such as <c>'a', 'b' and 'c'</c>.</summary>
+    internal static string ListOf(IEnumerable<string> names)
+    {
+        string[] quoted = [.. names.Select(name => $"'{name}'")];
+        return $"{string.Join(", ", quoted[..^1])} and {quoted[^1]}";
+    }
+
+    private UnsupportedFormatException MadeForOther()
+    {
+        (string does, string loader) = Spec switch
+        {
+            { Language: not null } => ("continues texts", "LanguageModel"),
+            { Head.Kind: HeadKind.Text } => ("labels whole texts", "TextClassifier"),
+            { Head.Kind: HeadKind.Words } => ("labels words", "TokenTagger"),
+            { Head.Kind: HeadKind.Edits } => ("corrects texts", "GrammarTagger"),
+            _ => ("translates", "MarianTranslator"),
+        };
+        return new UnsupportedFormatException($"The model '{Info.Name}' {does}. It is loaded with {loader}.");
+    }
+
     // A file of CTranslate2 does not say of which family it is. A weight that Marian does not have means that it is another.
     private void RefuseOthers()
     {
@@ -124,4 +154,12 @@ internal sealed class StoredModel : IDisposable
                 );
         }
     }
+
+    /// <summary>What knows the networks of some architectures.</summary>
+    /// <param name="Read">Makes the specification.</param>
+    /// <param name="Names">Gives the names of the weights.</param>
+    private sealed record Family(
+        Func<ModelConfig, InferenceLimits, TransformerSpec> Read,
+        Func<ModelConfig, TransformerSpec, NameMap> Names
+    );
 }

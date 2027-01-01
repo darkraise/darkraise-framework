@@ -14,19 +14,28 @@ internal enum WeightNaming
 
     /// <summary>The exporter of the GECToR models, whose <c>config.json</c> describes labels and no network.</summary>
     Gector,
+
+    /// <summary>The converter of llama.cpp.</summary>
+    Gguf,
 }
 
 /// <summary>
 /// What a model's files say about its network. The settings have the names of a <c>config.json</c> of transformers, also when
 /// they come from elsewhere.
 /// </summary>
-internal sealed class ModelConfig
+internal sealed partial class ModelConfig
 {
     /// <summary>The factor of the token table as a number, where <c>scale_embedding</c> only says whether there is one.</summary>
     internal const string EmbeddingFactor = "embedding_factor";
 
     /// <summary>The labels of the GECToR models for whether a word is wrong.</summary>
     internal const string DetectionLabels = "d_id2label";
+
+    /// <summary>
+    /// What the settings of rotary positions begin with here. A <c>config.json</c> has them in an object of their own, older ones
+    /// in <c>rope_scaling</c> and newer ones in <c>rope_parameters</c>.
+    /// </summary>
+    internal const string Rotary = "rope_scaling.";
 
     private const string FileName = "config.json";
 
@@ -56,10 +65,18 @@ internal sealed class ModelConfig
 
     internal WeightNaming Naming { get; }
 
+    /// <summary>
+    /// What the frequencies of the rotary positions are divided by, where the file has that as a weight instead of settings; else
+    /// null.
+    /// </summary>
+    internal IReadOnlyList<float>? RotaryDivisors { get; private init; }
+
     /// <exception cref="FileFormatException">The settings are damaged, or something in them is not supported.</exception>
     /// <exception cref="FileNotFoundException">A model of transformers has no <c>config.json</c>.</exception>
     internal static ModelConfig Read(ModelFolder folder, InferenceLimits limits)
     {
+        if (folder.Weights is GgufContainer gguf)
+            return FromGguf(gguf, limits);
         Dictionary<string, object>? file = folder.ReadFile(FileName) is { } json ? ReadJson(json) : null;
         if (folder.Weights is Ct2Container container)
             return FromCt2(container, file ?? [], limits);
@@ -78,7 +95,7 @@ internal sealed class ModelConfig
     internal int Count(string name, int most)
     {
         if (_settings.GetValueOrDefault(name) is not double number || number < 1 || number != Math.Floor(number))
-            throw Wrong($"has no {name} that is a whole number above zero");
+            throw WrongSetting($"has no {name} that is a whole number above zero");
         return number <= most
             ? (int)number
             : throw new InferenceLimitExceededException(
@@ -95,7 +112,7 @@ internal sealed class ModelConfig
         {
             null => otherwise,
             double number when float.IsFinite((float)number) => (float)number,
-            _ => throw Wrong($"has a {name} that is not a number"),
+            _ => throw WrongSetting($"has a {name} that is not a number"),
         };
 
     internal bool Flag(string name, bool otherwise) =>
@@ -103,10 +120,10 @@ internal sealed class ModelConfig
         {
             null => otherwise,
             bool flag => flag,
-            _ => throw Wrong($"has a {name} that is neither true nor false"),
+            _ => throw WrongSetting($"has a {name} that is neither true nor false"),
         };
 
-    internal string Text(string name) => _settings.GetValueOrDefault(name) as string ?? throw Wrong($"has no {name}");
+    internal string Text(string name) => _settings.GetValueOrDefault(name) as string ?? throw WrongSetting($"has no {name}");
 
     internal Activation Activation(string name) =>
         Text(name) switch
@@ -121,7 +138,7 @@ internal sealed class ModelConfig
 
     /// <summary>What a layer norm adds to the variance.</summary>
     internal float Epsilon(string name, float otherwise) =>
-        Number(name, otherwise) is > 0 and float epsilon ? epsilon : throw Wrong($"has a {name} that is not above zero");
+        Number(name, otherwise) is > 0 and float epsilon ? epsilon : throw WrongSetting($"has a {name} that is not above zero");
 
     /// <summary>A list of texts; empty when there is none.</summary>
     internal IReadOnlyList<string> Texts(string name) =>
@@ -129,7 +146,7 @@ internal sealed class ModelConfig
         {
             null => [],
             string[] texts => texts,
-            _ => throw Wrong($"has a {name} that is no list of texts"),
+            _ => throw WrongSetting($"has a {name} that is no list of texts"),
         };
 
     /// <summary>The labels of a map from their numbers, in the order of these; null when there is no such map.</summary>
@@ -138,17 +155,20 @@ internal sealed class ModelConfig
         if (_settings.GetValueOrDefault(name) is not { } value)
             return null;
         if (value is not Dictionary<string, string> map)
-            throw Wrong($"has a {name} that is no map of texts");
+            throw WrongSetting($"has a {name} that is no map of texts");
         string[] labels = new string[map.Count];
         for (int i = 0; i < labels.Length; i++)
         {
             labels[i] = map.TryGetValue(i.ToString(CultureInfo.InvariantCulture), out string? label)
                 ? label
-                : throw Wrong($"has {labels.Length} entries in {name}, but none for {i}");
+                : throw WrongSetting($"has {labels.Length} entries in {name}, but none for {i}");
         }
 
         return labels;
     }
+
+    private MalformedFileException WrongSetting(string what) =>
+        Naming == WeightNaming.Gguf ? new($"The GGUF model {what}.") : Wrong(what);
 
     private static MalformedFileException Wrong(string what) => new($"The {FileName} of the model {what}.");
 
@@ -162,33 +182,52 @@ internal sealed class ModelConfig
             Dictionary<string, object> settings = new(StringComparer.Ordinal);
             foreach (JsonProperty property in document.RootElement.EnumerateObject())
             {
-                object? value = property.Value.ValueKind switch
-                {
-                    JsonValueKind.Number => property.Value.TryGetDouble(out double number) ? number : double.NaN,
-                    JsonValueKind.String => property.Value.GetString(),
-                    JsonValueKind.True => true,
-                    JsonValueKind.False => false,
-                    JsonValueKind.Array when property.Value.EnumerateArray().All(IsText) => property
-                        .Value.EnumerateArray()
-                        .Select(text => text.GetString()!)
-                        .ToArray(),
-                    JsonValueKind.Object when property.Value.EnumerateObject().All(entry => IsText(entry.Value)) => ReadMap(
-                        property
-                    ),
-                    _ => null,
-                };
-                if (value is not null)
+                if (ReadValue(property) is { } value)
                     settings[property.Name] = value;
+                if (property.Name is "rope_scaling" or "rope_parameters" && property.Value.ValueKind == JsonValueKind.Object)
+                    ReadRotary(property.Value, settings);
             }
 
             return settings;
-
-            static bool IsText(JsonElement value) => value.ValueKind == JsonValueKind.String;
         }
         // The last one is for a text with half of a surrogate pair.
         catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
             throw new MalformedFileException($"The {FileName} of the model is damaged: {e.Message}", e);
+        }
+    }
+
+    // Null for what no family asks for.
+    private static object? ReadValue(JsonProperty property)
+    {
+        JsonElement value = property.Value;
+        return value.ValueKind switch
+        {
+            JsonValueKind.Number => value.TryGetDouble(out double number) ? number : double.NaN,
+            JsonValueKind.String => value.GetString(),
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            JsonValueKind.Array when value.EnumerateArray().All(IsText) => value
+                .EnumerateArray()
+                .Select(text => text.GetString()!)
+                .ToArray(),
+            JsonValueKind.Object when value.EnumerateObject().All(entry => IsText(entry.Value)) => ReadMap(property),
+            _ => null,
+        };
+
+        static bool IsText(JsonElement value) => value.ValueKind == JsonValueKind.String;
+    }
+
+    private static void ReadRotary(JsonElement rotary, Dictionary<string, object> settings)
+    {
+        foreach (JsonProperty property in rotary.EnumerateObject())
+        {
+            if (property.Value.ValueKind == JsonValueKind.Object)
+                throw new UnsupportedFormatException(
+                    "The model has rotary positions that differ from layer to layer, which is not supported."
+                );
+            if (ReadValue(property) is { } value)
+                settings[Rotary + property.Name] = value;
         }
     }
 

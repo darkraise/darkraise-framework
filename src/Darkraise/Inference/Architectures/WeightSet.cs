@@ -70,7 +70,7 @@ internal sealed class WeightSet
         Dictionary<string, WeightRequest> known = new(StringComparer.Ordinal);
         foreach (WeightNeed need in needs)
         {
-            IReadOnlyList<int>? chosen = need.Name is Output or OutputBias ? outputTokens : null;
+            IReadOnlyList<int>? chosen = need.Name is Output or OutputBias ? outputTokens : names.OrderOf(need.Name, need.Rows);
             WeightEntry[] parts = FindParts(container, names, need);
             string places = string.Join(
                 ' ',

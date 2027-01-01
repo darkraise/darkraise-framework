@@ -214,6 +214,23 @@ class GoldenTests(unittest.TestCase):
             self.assertIn(case["corrected"], neutral["russian"])
         self.assertTrue(any(case["text"] == case["corrected"] for case in corrector["corrections"]))
 
+    def test_decoders_cover_every_network_in_both_files(self):
+        self.require_fetched()
+        family = self.families["decoders"]
+        paths = {entry["path"] for entry in family["files"]}
+        models = {model["id"]: model for model in load(family["expected"])["models"]}
+        self.assertEqual({"llama", "llama3", "mistral", "qwen2", "qwen3", "hunyuan"}, set(models))
+        for name, model in models.items():
+            for file in (".gguf", "/config.json", "/model.safetensors"):
+                self.assertIn(f"cases/decoders/{name}{file}", paths)
+            terms = {control["term"] for control in model["controls"]}
+            self.assertEqual({"qwen2": 4, "qwen3": 5, "hunyuan": 5}.get(name, 3), len(terms))
+            self.assertIn("the pairs of the rotary positions", terms)
+            self.assertEqual([40, 17, 1], [len(case["tokens"]) for case in model["cases"]])
+            for case in model["cases"]:
+                shapes = [(place["rows"], place["columns"]) for place in [*case["hidden"], case["logits"]]]
+                self.assertEqual([(len(case["tokens"]), 48)] * 5 + [(len(case["tokens"]), 96)], shapes)
+
     def test_other_package_versions_are_refused(self):
         with mock.patch.dict(golden.PACKAGES, {"marian": {"ctranslate2": "0.0.0"}}):
             with self.assertRaisesRegex(SystemExit, "ctranslate2==0.0.0"):

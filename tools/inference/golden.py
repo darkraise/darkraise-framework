@@ -30,6 +30,13 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CORPUS = os.path.join(ROOT, "tests", "assets", "verification", "conformance", "inference")
 PACKAGES = {
+    "decoders": {
+        "gguf": "0.19.0",
+        "numpy": "2.6.0",
+        "safetensors": "0.8.0",
+        "torch": "2.16.0+cpu",
+        "transformers": "5.27.1",
+    },
     "marian": {"ctranslate2": "4.9.5", "numpy": "2.6.0", "sentencepiece": "0.2.3", "torch": "2.16.0+cpu", "transformers": "5.27.1"},
     "encoders": {
         "numpy": "2.6.0",
@@ -1169,9 +1176,339 @@ def write_encoders(folder, neutral):
     write_bytes(os.path.join(folder, "expected.f32"), floats.data)
 
 
+# ---- language models
+
+# The heads together are wider than a row between two layers, and keys and values have fewer of them.
+DECODER_SHAPE = {
+    "vocab_size": 96,
+    "hidden_size": 48,
+    "intermediate_size": 64,
+    "num_hidden_layers": 3,
+    "num_attention_heads": 6,
+    "num_key_value_heads": 2,
+    "head_dim": 12,
+    "max_position_embeddings": 128,
+}
+DECODER_LENGTHS = (40, 17, 1)
+LLAMA3_ROTARY = {
+    "rope_type": "llama3",
+    "rope_theta": 500.0,
+    "factor": 8.0,
+    "low_freq_factor": 1.0,
+    "high_freq_factor": 4.0,
+    "original_max_position_embeddings": 48,
+}
+HUNYUAN_ROTARY = {
+    "rope_type": "dynamic",
+    "rope_theta": 10000.0,
+    "alpha": 1000.0,
+    "factor": 1.0,
+    "beta_fast": 32,
+    "beta_slow": 1,
+    "mscale": 1.0,
+    "mscale_all_dim": 1.0,
+}
+
+
+def plain_rotary(theta):
+    return {"rope_type": "default", "rope_theta": theta}
+
+
+# For each model its class, its settings, the type of its weights in model.safetensors, and whether its config.json has the
+# rotary positions as versions of transformers before 5 wrote them. Every published model so far is of these.
+DECODER_MODELS = {
+    "llama": ("Llama", {"rope_parameters": plain_rotary(10000.0)}, "float32", True),
+    "llama3": ("Llama", {"rope_parameters": LLAMA3_ROTARY, "tie_word_embeddings": True}, "bfloat16", True),
+    "mistral": ("Mistral", {"rope_parameters": plain_rotary(1e6), "sliding_window": None, "head_dim": None}, "float16", False),
+    "qwen2": ("Qwen2", {"rope_parameters": plain_rotary(1e6), "head_dim": None}, "float32", False),
+    "qwen3": ("Qwen3", {"rope_parameters": plain_rotary(1e6), "tie_word_embeddings": True}, "bfloat16", True),
+    "hunyuan": (
+        "HunYuanDenseV1",
+        {"rope_parameters": HUNYUAN_ROTARY, "tie_word_embeddings": True, "max_position_embeddings": 262144},
+        "float32",
+        True,
+    ),
+}
+
+
+def decoder_config(kind, settings):
+    import transformers
+
+    settings = {**DECODER_SHAPE, "rms_norm_eps": 1e-5, **settings}
+    return getattr(transformers, kind + "Config")(
+        **{name: value for name, value in settings.items() if name != "head_dim" or value is not None},
+        bos_token_id=1,
+        eos_token_id=2,
+        pad_token_id=None,
+        attn_implementation="eager",
+    )
+
+
+def head_width(config):
+    return getattr(config, "head_dim", None) or config.hidden_size // config.num_attention_heads
+
+
+def scatter_decoder(model, dtype):
+    """Random weights that leave every term of the network visible, as the numbers that a file of the type holds."""
+    import torch
+
+    with torch.no_grad():
+        for name, parameter in model.named_parameters():
+            if "norm" in name:
+                parameter.uniform_(0.6, 1.4)
+            else:
+                parameter.normal_(0.0, 0.5 if name.endswith("bias") or "embed" in name else 0.25)
+            parameter.copy_(parameter.to(getattr(torch, dtype)))
+    return model.eval()
+
+
+def decoder_rows(model, ids):
+    """The rows after the embedding, after each layer and after the last norm, and the logits."""
+    import copy
+
+    import torch
+
+    def run(network):
+        rows = []
+        modules = [network.model.embed_tokens, *network.model.layers, network.model.norm]
+        hooks = [module.register_forward_hook(lambda _, __, result: rows.append(result[0])) for module in modules]
+        with torch.no_grad():
+            logits = network(torch.tensor([ids]), use_cache=False).logits[0]
+        for hook in hooks:
+            hook.remove()
+        return [matrix.reshape(len(ids), -1).float().numpy() for matrix in [*rows, logits]]
+
+    *hidden, logits = run(model)
+    for rows, exact in zip([*hidden, logits], run(copy.deepcopy(model).double())):
+        if distance(rows, exact) > STABLE:
+            raise SystemExit("the rows of a language model hang on rounding")
+    return hidden, logits
+
+
+def decoder_controls(model, kind, settings):
+    """Copies of a model with one term of the network changed, or taken in the usual wrong way."""
+    import copy
+
+    import torch
+
+    def changed(change):
+        other = copy.deepcopy(model)
+        with torch.no_grad():
+            change(other)
+        return other
+
+    def with_rotary(rotary):
+        import transformers
+
+        other = getattr(transformers, kind + "ForCausalLM")(decoder_config(kind, {**settings, "rope_parameters": rotary}))
+        other.load_state_dict(model.state_dict())
+        return other.eval()
+
+    def neighbours(other):
+        config = other.config
+        for layer in other.model.layers:
+            attention = layer.self_attn
+            for product, heads in ((attention.q_proj, config.num_attention_heads), (attention.k_proj, config.num_key_value_heads)):
+                for parameter in product.parameters():
+                    parameter.copy_(gguf_pairs(parameter, heads))
+
+    def gelu(other):
+        for layer in other.model.layers:
+            layer.mlp.act_fn = torch.nn.GELU()
+
+    def without_biases(other):
+        for layer in other.model.layers:
+            for product in (layer.self_attn.q_proj, layer.self_attn.k_proj, layer.self_attn.v_proj):
+                product.bias.zero_()
+
+    def change_head_norms(other, norm):
+        names = ("q_norm", "k_norm") if kind == "Qwen3" else ("query_layernorm", "key_layernorm")
+        for layer in other.model.layers:
+            for name in names:
+                norm(getattr(layer.self_attn, name))
+
+    def moved_norms():
+        """The norms of the heads on the other side of the rotation."""
+        import importlib
+
+        module = importlib.import_module(type(model).__module__)
+        original = module.apply_rotary_pos_emb
+        other = copy.deepcopy(model)
+        norms = []
+        for layer in other.model.layers:
+            attention = layer.self_attn
+            if kind == "Qwen3":
+                norms.append((attention.q_norm, attention.k_norm))
+                attention.q_norm = attention.k_norm = torch.nn.Identity()
+            else:
+                norms.append((attention.query_layernorm, attention.key_layernorm))
+                attention.query_layernorm = attention.key_layernorm = torch.nn.Identity()
+
+        @contextlib.contextmanager
+        def patched():
+            calls = [0]
+
+            def rotate(q, k, *args, **options):
+                of_q, of_k = norms[calls[0] % len(norms)]
+                calls[0] += 1
+                of_q, of_k = of_q.to(q.dtype), of_k.to(k.dtype)
+                if kind == "Qwen3":
+                    q, k = original(q, k, *args, **options)
+                    return of_q(q), of_k(k)
+                return original(of_q(q), of_k(k), *args, **options)
+
+            module.apply_rotary_pos_emb = rotate
+            try:
+                yield
+            finally:
+                module.apply_rotary_pos_emb = original
+
+        return other, patched()
+
+    yield "the pairs of the rotary positions", changed(neighbours), contextlib.nullcontext()
+    yield "the activation of the gate", changed(gelu), contextlib.nullcontext()
+    rotary = settings["rope_parameters"]
+    if rotary["rope_type"] == "default":
+        yield "the base of the rotary positions", with_rotary(plain_rotary(100.0)), contextlib.nullcontext()
+    else:
+        yield "the scale of the rotary positions", with_rotary(plain_rotary(rotary["rope_theta"])), contextlib.nullcontext()
+    if kind == "Qwen2":
+        yield "the biases", changed(without_biases), contextlib.nullcontext()
+    if kind in ("Qwen3", "HunYuanDenseV1"):
+        ones = changed(lambda other: change_head_norms(other, lambda norm: norm.weight.fill_(1.0)))
+        yield "the weights of the norms of the heads", ones, contextlib.nullcontext()
+        yield "the place of the norms of the heads", *moved_norms()
+
+
+def gguf_pairs(rows, heads):
+    """The rows of Q or K as the converter of llama.cpp lays them for Llama: the two of a pair beside each other."""
+    return rows.reshape(heads, 2, rows.shape[0] // heads // 2, *rows.shape[1:]).swapaxes(1, 2).reshape(rows.shape)
+
+
+def write_decoder_gguf(path, model, kind, rotary, dtype):
+    """The file that llama.cpp's convert_hf_to_gguf.py makes of a model, without a tokenizer."""
+    import gguf
+    import numpy as np
+    import torch
+
+    config = model.config
+    architecture = {"Mistral": "llama", "HunYuanDenseV1": "hunyuan-dense"}.get(kind, kind.lower())
+    dim = head_width(config)
+    writer = gguf.GGUFWriter(path, architecture)
+    writer.add_block_count(config.num_hidden_layers)
+    writer.add_context_length(config.max_position_embeddings)
+    writer.add_embedding_length(config.hidden_size)
+    writer.add_feed_forward_length(config.intermediate_size)
+    writer.add_head_count(config.num_attention_heads)
+    writer.add_head_count_kv(config.num_key_value_heads)
+    writer.add_layer_norm_rms_eps(config.rms_norm_eps)
+    if getattr(config, "head_dim", None) is not None:
+        writer.add_key_length(dim)
+        writer.add_value_length(dim)
+    theta = rotary["rope_theta"]
+    if rotary["rope_type"] == "dynamic":
+        theta *= rotary["alpha"] ** (dim / (dim - 2))
+        writer.add_rope_scaling_type(gguf.RopeScalingType.NONE)
+        writer.add_rope_scaling_factor(1)
+        writer.add_rope_scaling_orig_ctx_len(config.max_position_embeddings)
+    writer.add_rope_freq_base(theta)
+    if architecture == "llama":
+        writer.add_vocab_size(config.vocab_size)
+        writer.add_rope_dimension_count(dim)
+    if rotary["rope_type"] == "llama3":
+        plain = theta ** -(np.arange(0, dim, 2, dtype=np.float64) / dim)
+        writer.add_tensor("rope_freqs.weight", (plain / model.model.rotary_emb.inv_freq.double().numpy()).astype(np.float32))
+
+    names = gguf.get_tensor_name_map(gguf.MODEL_ARCH[architecture.upper().replace("-", "_")], config.num_hidden_layers)
+    half = {"float16": gguf.GGMLQuantizationType.F16, "bfloat16": gguf.GGMLQuantizationType.BF16}.get(dtype)
+    for name, parameter in model.named_parameters():
+        rows = parameter.detach()
+        stem, _, suffix = name.rpartition(".")
+        if architecture == "llama" and stem.endswith(("q_proj", "k_proj")):
+            rows = gguf_pairs(rows, config.num_attention_heads if stem.endswith("q_proj") else config.num_key_value_heads)
+        stored = f"{names.get_name(stem)}.{suffix}"
+        if rows.ndim == 2 and dtype == "float16":
+            writer.add_tensor(stored, rows.numpy().astype(np.float16))
+        elif rows.ndim == 2 and dtype == "bfloat16":
+            data = rows.contiguous().to(torch.bfloat16).view(torch.uint8).numpy()
+            writer.add_tensor(stored, data, raw_dtype=half)
+        else:
+            writer.add_tensor(stored, rows.contiguous().numpy())
+    writer.write_header_to_file()
+    writer.write_kv_data_to_file()
+    writer.write_tensors_to_file()
+    writer.close()
+
+
+def write_older_config(path, rotary):
+    """Moves the rotary positions to where transformers 4 had them."""
+    with open(path, encoding="utf-8") as file:
+        config = json.load(file)
+    del config["rope_parameters"]
+    config["rope_theta"] = rotary["rope_theta"]
+    rest = {name: value for name, value in rotary.items() if name != "rope_theta"}
+    if rotary["rope_type"] == "dynamic":
+        rest["type"] = rest.pop("rope_type")
+    config["rope_scaling"] = None if rotary["rope_type"] == "default" else rest
+    config["torch_dtype"] = config.pop("dtype")
+    write_json(path, config, indent=2)
+
+
+def write_decoder(folder, name, seed, floats):
+    import copy
+
+    import numpy as np
+    import torch
+    import transformers
+
+    kind, settings, dtype, is_older = DECODER_MODELS[name]
+    start_torch(seed)
+    model = getattr(transformers, kind + "ForCausalLM")(decoder_config(kind, settings))
+    model = scatter_decoder(model, dtype)
+    rotary = settings["rope_parameters"]
+    target = os.path.join(folder, name)
+    # The frequencies of the rotary positions are never rounded, so it is a copy that becomes smaller.
+    copy.deepcopy(model).to(getattr(torch, dtype)).save_pretrained(target)
+    os.remove(os.path.join(target, "generation_config.json"))
+    if is_older:
+        write_older_config(os.path.join(target, "config.json"), rotary)
+    write_decoder_gguf(os.path.join(folder, name + ".gguf"), model, kind, rotary, dtype)
+
+    random = np.random.default_rng(seed)
+    sequences = [random.integers(0, DECODER_SHAPE["vocab_size"], length).tolist() for length in DECODER_LENGTHS]
+    stored = transformers.AutoModelForCausalLM.from_pretrained(target, dtype=torch.float32, attn_implementation="eager")
+    cases = []
+    for ids in sequences:
+        hidden, logits = decoder_rows(model, ids)
+        if not np.array_equal(decoder_rows(stored, ids)[1], logits):
+            raise SystemExit("the files of a language model are not the model")
+        cases.append({"tokens": ids, "hidden": [floats.add(rows) for rows in hidden], "logits": floats.add(logits)})
+    controls = []
+    expected = decoder_rows(model, sequences[0])[1]
+    for term, other, context in decoder_controls(model, kind, settings):
+        with context:
+            logits = decoder_rows(other, sequences[0])[1]
+        moved = distance(logits, expected)
+        print(f"  {term} moves the logits by {moved:.4f}", flush=True)
+        if moved < VISIBLE:
+            raise SystemExit("the changed term is not visible")
+        controls.append({"term": term, "logits": floats.add(logits)})
+    return {"id": name, "cases": cases, "controls": controls}
+
+
+def write_decoders(folder, neutral):
+    floats = Floats()
+    models = []
+    for seed, name in enumerate(DECODER_MODELS, 60):
+        print(name, flush=True)
+        models.append(write_decoder(folder, name, seed, floats))
+    write_json(os.path.join(folder, "expected.json"), {"models": models})
+    write_bytes(os.path.join(folder, "expected.f32"), floats.data)
+
+
 # ---- the corpus
 
-FAMILIES = {"encoders": write_encoders, "marian": write_marian}
+FAMILIES = {"decoders": write_decoders, "encoders": write_encoders, "marian": write_marian}
 
 
 def write_family(name, out):

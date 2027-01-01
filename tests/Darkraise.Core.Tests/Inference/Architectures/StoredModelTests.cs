@@ -118,7 +118,11 @@ public sealed class StoredModelTests : IDisposable
     }
 
     [Theory]
-    [InlineData("model_type", "\"t5\"", "The model is a 't5'. Supported are 'bert', 'marian', 'roberta' and 'xlm-roberta'.")]
+    [InlineData(
+        "model_type",
+        "\"t5\"",
+        "The model is a 't5'. Supported are 'bert', 'hunyuan_v1_dense', 'llama', 'marian', 'mistral', 'qwen2', 'qwen3', 'roberta' and 'xlm-roberta'."
+    )]
     [InlineData("activation_function", "\"tanh\"", "The model has the activation 'tanh', which is not supported.")]
     [InlineData("normalize_before", "true", "The Marian model has norms before its layers, which is not supported.")]
     [InlineData("normalize_embedding", "true", "The Marian model has a norm after its embedding, which is not supported.")]
@@ -204,7 +208,7 @@ public sealed class StoredModelTests : IDisposable
 
         using StoredModel model = MarianCorpus.Open(_folder);
 
-        Assert.Equal((1, 2, 6), (model.Spec.Encoder.Layers, model.Spec.Decoder!.Heads, model.Spec.Decoder.FeedForward));
+        Assert.Equal((1, 2, 6), (model.Spec.Encoder!.Layers, model.Spec.Decoder!.Heads, model.Spec.Decoder.FeedForward));
         Assert.Equal((2f, 1e-5f), (model.Spec.EmbeddingScale, model.Spec.Epsilon));
         Assert.Equal(TinyCt2Model.Tokens, model.Spec.TokenRows);
         Assert.NotEmpty(model.Weights(WeightForm.AsStored, null).Sources);

@@ -1,6 +1,120 @@
 {
   "schemaVersion": 1,
   "families": {
+    "decoders": {
+      "packages": {
+        "gguf": "0.19.0",
+        "numpy": "2.6.0",
+        "safetensors": "0.8.0",
+        "torch": "2.16.0+cpu",
+        "transformers": "5.27.1"
+      },
+      "logitsTolerance": 0.0001,
+      "expected": "cases/decoders/expected.json",
+      "floats": "cases/decoders/expected.f32",
+      "files": [
+        {
+          "path": "cases/decoders/expected.f32",
+          "bytes": 820992,
+          "sha256": "eb697cf2fbff280e2f42e9d50629d1ba1af9e09e57b37323416ea595c6a9d679"
+        },
+        {
+          "path": "cases/decoders/expected.json",
+          "bytes": 9626,
+          "sha256": "86edbc01fe9a92819ec6cbcb8fe01ccec6863c22dd69e231d8329c5986a4cbf5"
+        },
+        {
+          "path": "cases/decoders/hunyuan.gguf",
+          "bytes": 244128,
+          "sha256": "e006760fd46580b0ca1c2188a5908f8e53df7d765f0c87e82b3e23a26882f4ba"
+        },
+        {
+          "path": "cases/decoders/hunyuan/config.json",
+          "bytes": 860,
+          "sha256": "2b8ab06728fe6f7da0df83f90c24928753d4b355448ed811e466e3c21d29dd31"
+        },
+        {
+          "path": "cases/decoders/hunyuan/model.safetensors",
+          "bytes": 244864,
+          "sha256": "e812bee8bd3e7461fe3ca92982a7e6e7080cf08b8832eb20854a406054af1be4"
+        },
+        {
+          "path": "cases/decoders/llama.gguf",
+          "bytes": 261696,
+          "sha256": "3216f316999d9708beeacceb1b8f6288167f898c093026a29296383d34a0fccf"
+        },
+        {
+          "path": "cases/decoders/llama/config.json",
+          "bytes": 688,
+          "sha256": "1da44e73418334a39b776fc848013b70b41cfbb446cd49f416f2048716c45afd"
+        },
+        {
+          "path": "cases/decoders/llama/model.safetensors",
+          "bytes": 262440,
+          "sha256": "e78bed78ed583839564b58309443c5e232de077b0891fc40ff8a990422a4025f"
+        },
+        {
+          "path": "cases/decoders/llama3.gguf",
+          "bytes": 123488,
+          "sha256": "886a5b718771ee402e3d2fd6f71c12aefdb956b8b94425e5f195b4347a6dc7b1"
+        },
+        {
+          "path": "cases/decoders/llama3/config.json",
+          "bytes": 833,
+          "sha256": "2531f7b33c042582d793a7508e53bc761eb24471badcc0b27f714795928d9f06"
+        },
+        {
+          "path": "cases/decoders/llama3/model.safetensors",
+          "bytes": 123448,
+          "sha256": "a214940ff3a1e12ce31790eaa93a853244142887016b7724b68ae75dab1d6422"
+        },
+        {
+          "path": "cases/decoders/mistral.gguf",
+          "bytes": 114240,
+          "sha256": "e581cef18e9e928ca046bebe37fbb8f15ef4d6fa95d8a6e144c3bea39c47b669"
+        },
+        {
+          "path": "cases/decoders/mistral/config.json",
+          "bytes": 675,
+          "sha256": "80d1a15c43f1867bdb79ef43a8c448749f2aac71e1c426342e3fff7619fba07b"
+        },
+        {
+          "path": "cases/decoders/mistral/model.safetensors",
+          "bytes": 114280,
+          "sha256": "c449c1c9283316fe108451fdccbdcde0cca5e757dba4bcabd7e8ea1b219bf940"
+        },
+        {
+          "path": "cases/decoders/qwen2.gguf",
+          "bytes": 226080,
+          "sha256": "dc8fe6e1ccb059e23f0853896437cd4dc12bd99ac35ca746fb77a1bd7f7b962f"
+        },
+        {
+          "path": "cases/decoders/qwen2/config.json",
+          "bytes": 801,
+          "sha256": "e5f3223a25fac18bad928074e9f22d8866eb18494c3de82e0724af73562d48b6"
+        },
+        {
+          "path": "cases/decoders/qwen2/model.safetensors",
+          "bytes": 227416,
+          "sha256": "d0580b0ed7825ed7e6c22fac9a8533790ba56521d11807ea9f6d5247db86a835"
+        },
+        {
+          "path": "cases/decoders/qwen3.gguf",
+          "bytes": 124064,
+          "sha256": "285426cfe9a7512c892cba0ab7ceef03d398202de95af166bd3f6151024e2ae7"
+        },
+        {
+          "path": "cases/decoders/qwen3/config.json",
+          "bytes": 819,
+          "sha256": "b3ca28c8d1a68756609082e867271c16c0e75bf9f915f827dfda298b750e1a40"
+        },
+        {
+          "path": "cases/decoders/qwen3/model.safetensors",
+          "bytes": 124200,
+          "sha256": "e1bb90afc4e795d2af6e5ddc73e22860bdbc6868f4536bb73ee1b2c818a744ec"
+        }
+      ]
+    },
     "encoders": {
       "packages": {
         "numpy": "2.6.0",

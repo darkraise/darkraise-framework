@@ -1523,6 +1523,18 @@ model for words has under `words` the start, the length, the number of the label
 word takes the label of its first token. `controls` are the logits of the first case with one term of the network
 changed. `corrections` of `gector` are texts with an error, which the model makes what they were.
 
+**decoders** holds language models of three layers and 48 columns with random weights, each as a folder with
+`config.json` and `model.safetensors` and as `<id>.gguf`, which has what llama.cpp's converter makes of the folder, but
+no tokenizer: `llama`, `llama3` (stretched rotary positions, BF16), `mistral` (F16), `qwen2`, `qwen3` (BF16) and `hunyuan`.
+In `llama3`, `qwen3` and `hunyuan` the token table is the output too. The `config.json` of `mistral` and `qwen2` has
+`rope_parameters` as transformers 5 writes them, the others `rope_theta` and `rope_scaling` as before. Keys and values
+have two heads for the six of the queries, and but for `mistral` and `qwen2` the heads together are wider than a row.
+
+Each has `cases` with the tokens, under `hidden` the rows after the embedding, after each layer and after the last norm,
+and the logits of every token, from transformers; 64-bit numbers give the same within 2e-5. `controls` are the logits of
+the first case with one term of the network changed or taken in the usual wrong way, such as rotary positions that pair
+other columns or the norms of the heads on the other side of them.
+
 To write it again, install the packages of `PACKAGES` in a virtual environment (torch from
 `https://download.pytorch.org/whl/cpu`) and run `golden.py [family...]` (`marian` on a processor with AVX-512), about two minutes;
 `--check` compares with the committed files instead. Two runs on one machine give the same bytes; on another processor

@@ -713,6 +713,12 @@ One `TransformerBuilder` makes the graphs of every family from a `TransformerSpe
 | HunYuan dense (`hunyuan_v1_dense`, GGUF `hunyuan-dense`) | Q/K norm after rotation, scaled base | INF-19 |
 | BERT, RoBERTa, XLM-R (`bert`, `roberta`, `xlm-roberta`) | norm after, learned positions, heads for words and texts | INF-24 |
 
+The three rows of language models are one family, `DecoderFamily`, and one graph: `TransformerBuilder.Language` takes the tokens, their positions, their cache rows, the range of each in the cache and the rows whose logits are wanted. `TransformerSpec.Language` holds what differs: the heads of keys and values, their width, the place of the Q/K norm, the biases and the rotary frequencies. So `Encoder` is null for them.
+
+- Mistral models are called `llama` in GGUF. GGUF has Llama 3's frequencies as the divisors `rope_freqs.weight`, and its token table is the output when it has no `output.weight`; a `config.json` says that with `tie_word_embeddings`.
+- A sliding window that is in force limits `Positions`, because a text no longer than the window is the same with and without it.
+- Refused by name: linear, dynamic (but for HunYuan's `alpha`), yarn and longrope positions, heads turned in part, biases elsewhere, experts, and layers that differ in a setting.
+
 An unknown one is an `UnsupportedFormatException` that lists the known ones. A swish or relu that the attribute of CTranslate2 names differently from `config.json` is taken from the attribute.
 
 ## 13. Running

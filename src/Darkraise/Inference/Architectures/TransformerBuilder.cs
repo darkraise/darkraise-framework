@@ -76,11 +76,18 @@ internal sealed record ReaderGraph(
 internal sealed record TextHeadGraph(ComputeGraph Graph, GraphAxis Rows, GraphValue Input, GraphValue Logits);
 
 /// <summary>Makes the graphs of a network.</summary>
-internal sealed class TransformerBuilder(TransformerSpec spec)
+internal sealed partial class TransformerBuilder(TransformerSpec spec)
 {
     /// <summary>The weights of the network.</summary>
     internal IEnumerable<WeightNeed> Needs()
     {
+        if (spec.Language is { } language)
+        {
+            foreach (WeightNeed need in LanguageNeeds(language))
+                yield return need;
+            yield break;
+        }
+
         int width = spec.Width;
         foreach ((string side, StackSpec? stack) in new[] { ("enc", spec.Encoder), ("dec", spec.Decoder) })
         {
@@ -183,7 +190,7 @@ internal sealed class TransformerBuilder(TransformerSpec spec)
             targets = builder.Input("targets", TensorType.I32, rows, 1);
 
         GraphValue x = graph.Embed("enc", ids, positions);
-        x = graph.ReadLayers(x, ranges);
+        x = graph.ReadLayers(EncoderStack, x, ranges);
         for (int i = 0; i < DecoderStack.Layers; i++)
         {
             GraphValue fused = graph.Product($"{Layer("dec", i)}.cross_attn_kv", x);
@@ -268,7 +275,7 @@ internal sealed class TransformerBuilder(TransformerSpec spec)
             ranges = builder.Input("ranges", TensorType.I32, rows, 2),
             choice = builder.Input("choice", TensorType.I32, chosenRows, 1);
 
-        GraphValue x = graph.ReadLayers(graph.EmbedTyped("enc", ids, types, positions), ranges);
+        GraphValue x = graph.ReadLayers(EncoderStack, graph.EmbedTyped("enc", ids, types, positions), ranges);
         x = builder.SelectRows("chosen", x, choice);
         string[] heads = kind switch
         {
@@ -298,6 +305,8 @@ internal sealed class TransformerBuilder(TransformerSpec spec)
         builder.Output(logits);
         return new TextHeadGraph(builder.Build(), rows, input, logits);
     }
+
+    private StackSpec EncoderStack => spec.Encoder ?? throw new InvalidOperationException("The network has no encoder.");
 
     private StackSpec DecoderStack => spec.Decoder ?? throw new InvalidOperationException("The network has no decoder.");
 
@@ -337,16 +346,16 @@ internal sealed class TransformerBuilder(TransformerSpec spec)
             );
 
         /// <summary>The layers of the encoder, in which each token sees all of its text.</summary>
-        internal GraphValue ReadLayers(GraphValue x, GraphValue ranges)
+        internal GraphValue ReadLayers(StackSpec stack, GraphValue x, GraphValue ranges)
         {
-            for (int i = 0; i < spec.Encoder.Layers; i++)
+            for (int i = 0; i < stack.Layers; i++)
             {
                 string layer = Layer("enc", i);
                 GraphValue fused = Product($"{layer}.attn_qkv", x),
                     q = Part(fused, 0),
                     keys = Part(fused, 1),
                     values = Part(fused, 2);
-                GraphValue seen = Attend($"{layer}.attn", q, keys, values, ranges, null, spec.Encoder.Heads);
+                GraphValue seen = Attend($"{layer}.attn", q, keys, values, ranges, null, stack.Heads);
                 x = AddNormalize($"{layer}.attn_norm", Product($"{layer}.attn_output", seen), x);
                 x = FeedForward(layer, x);
             }
@@ -354,11 +363,25 @@ internal sealed class TransformerBuilder(TransformerSpec spec)
             return x;
         }
 
-        internal GraphValue Product(string name, GraphValue x, Activation activation = Activation.None) =>
-            builder.Product(name, x, Weight(name + ".weight"), Weight(name + ".bias"), activation);
+        /// <summary>A product, with a bias where the network has one.</summary>
+        internal GraphValue Product(string name, GraphValue x, Activation activation = Activation.None)
+        {
+            string bias = name + ".bias";
+            return builder.Product(
+                name,
+                x,
+                Weight(name + ".weight"),
+                weights.ContainsKey(bias) ? Weight(bias) : null,
+                activation
+            );
+        }
 
         internal GraphValue AddNormalize(string name, GraphValue x, GraphValue y) =>
             builder.AddNormalize(name, x, y, Weight(name + ".weight"), Weight(name + ".bias"), spec.Epsilon);
+
+        /// <summary>The root mean square norm of each <paramref name="width"/> columns.</summary>
+        internal GraphValue Normalize(string name, GraphValue x, int width) =>
+            builder.Normalize(name, x, Weight(name + ".weight"), spec.Epsilon, width);
 
         internal GraphValue FeedForward(string layer, GraphValue x) =>
             AddNormalize($"{layer}.ffn_norm", Product($"{layer}.ffn_down", Product($"{layer}.ffn_up", x, spec.Activation)), x);
@@ -388,6 +411,6 @@ internal sealed class TransformerBuilder(TransformerSpec spec)
             return builder.Attention(name, q, keys, values, ranges, table, heads, heads, headWidth, 1 / MathF.Sqrt(headWidth));
         }
 
-        private GraphValue Weight(string name) => builder.Weight(weights[name]);
+        internal GraphValue Weight(string name) => builder.Weight(weights[name]);
     }
 }
