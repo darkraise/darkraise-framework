@@ -337,30 +337,48 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
             PageFont font = fonts[style.Fonts.Fonts[0]];
             budget.MetricsFor(font.Shaping).UprightLine = font.GetLine(entry.Size);
             int end = style.Start + style.Length;
+            var runs = new List<GlyphRun>();
             for (int start = style.Start; start < end; )
             {
                 while (scripts[next].End <= start)
                     next++;
                 int stop = Math.Min(end, scripts[next].End);
-                GlyphRun run = TextShaper.ShapeWithin(
-                    font.Shaping,
-                    text,
-                    new TextRange(0, text.Length),
-                    start,
-                    stop - start,
-                    new ShapingOptions
-                    {
-                        Direction = ShapingDirection.TopToBottom,
-                        Script = scripts[next].Script,
-                        Language = _language,
-                    },
-                    [],
-                    budget,
-                    _cancellationToken
+                runs.Add(
+                    TextShaper.ShapeWithin(
+                        font.Shaping,
+                        text,
+                        new TextRange(0, text.Length),
+                        start,
+                        stop - start,
+                        new ShapingOptions
+                        {
+                            Direction = ShapingDirection.TopToBottom,
+                            Script = scripts[next].Script,
+                            Language = _language,
+                        },
+                        [],
+                        budget,
+                        _cancellationToken
+                    )
                 );
-                yield return (run, font);
                 start = stop;
             }
+
+            // In one run again: who reads a PDF file does not see from single letters, as Japanese text with its scripts has
+            // them, that they run down the page.
+            yield return (
+                runs is [var only]
+                    ? only
+                    : new GlyphRun(
+                        font.Shaping,
+                        ShapingDirection.TopToBottom,
+                        runs[0].Script,
+                        style.Start,
+                        style.Length,
+                        [.. runs.SelectMany(run => run.Glyphs.ToArray())]
+                    ),
+                font
+            );
         }
     }
 

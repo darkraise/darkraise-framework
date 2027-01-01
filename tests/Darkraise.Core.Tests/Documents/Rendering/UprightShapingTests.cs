@@ -83,6 +83,21 @@ public sealed class UprightShapingTests
         Assert.NotEqual(across, down);
     }
 
+    // Hiragana, the characters of Han and a full stop: a letter shaped by another script's rules is in the same run for all that.
+    [Fact]
+    public void Letters_of_one_font_are_one_run()
+    {
+        const string text = "\u3042\u65E5\u30A2\u3002\u3042";
+        (ShapedTextMeasurer measurer, FontHandle font) = Load(Japanese, 40);
+
+        GlyphRun run = Assert.Single(measurer.Place(font, text, TextRunContext.Upright, [40, 40, 47, 40, 40])).Run;
+
+        Assert.Equal((0, text.Length), (run.Start, run.Length));
+        Assert.Equal([0, 1, 2, 3, 4], run.Glyphs.ToArray().Select(glyph => glyph.Cluster));
+        float unit = run.Font.Face.UnitsPerEm / 40f;
+        Assert.Equal([40, 40, 47, 40, 40], run.Glyphs.ToArray().Select(glyph => MathF.Round(-glyph.YAdvance / unit)));
+    }
+
     // As Chrome 150 sets a font without vertical metrics.
     [Fact]
     public void Without_vertical_metrics_letters_are_as_far_apart_as_a_line_is_high()
