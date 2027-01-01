@@ -38,6 +38,12 @@ internal readonly record struct StyleFlow
 
     internal bool IsVertical => _bits >> ModeShift != 0;
 
+    /// <summary>Whether, of the left and the right side of the page, the right one is where lines or blocks begin.</summary>
+    internal bool StartsAtRight => IsVertical ? Mode == WritingMode.VerticalRl : IsRightToLeft;
+
+    /// <summary>Whether, of the top and the bottom of the page, the bottom is where lines or blocks begin.</summary>
+    internal bool StartsAtBottom => IsVertical && IsRightToLeft;
+
     /// <summary>The flow with its lines lying another way.</summary>
     internal StyleFlow With(WritingMode mode) => new(IsRightToLeft, mode);
 

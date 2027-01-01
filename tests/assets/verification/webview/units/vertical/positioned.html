@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Positioned boxes and vertical text</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { margin-bottom: 6px; background: #eee; }
+  section { padding: 5px 10px 15px 20px; }
+  b { position: absolute; background: #cdc; font-weight: normal; }
+  .g { position: relative; background: #dcc; }
+  .v { writing-mode: vertical-rl; }
+  .lr { writing-mode: vertical-lr; }
+  .h { writing-mode: horizontal-tb; }
+</style>
+</head>
+<body>
+  <section class="v" style="position: relative; height: 150px; width: 300px">aa <b>s</b><b class="h" style="margin: 2px">bb</b><p>cc<b style="display: block">dd ee</b></p><b style="inset: 5px 6px 7px 8px; margin: auto; width: 30px; height: 20px"></b><b style="top: 5px; bottom: 5px; right: 1px">aa</b><b style="left: 0; right: 0; bottom: 0; height: 20px">bb</b></section>
+  <section class="lr" style="position: relative; height: 150px; width: 300px">aa <b>s</b><b class="h" style="margin: 2px">bb</b><p>cc<b style="display: block">dd ee</b></p><b style="inset: 5px 6px 7px 8px; margin: auto; width: 30px; height: 20px"></b><b style="top: 5px; bottom: 5px; right: 1px">aa</b><b style="left: 0; right: 0; bottom: 0; height: 20px">bb</b></section>
+  <section style="position: relative; height: 150px; width: 300px"><b class="v" style="left: 3px; top: 4px">aa bb cc</b><b class="v" style="left: 0; bottom: 0">aa bb cc dd ee ff gg hh ii jj kk ll mm nn oo pp</b><b class="v" style="right: 2px; top: 20px; bottom: 30px">aa bb cc dd ee ff gg hh ii jj</b><b class="v" style="left: 120px; top: 10px; width: 40px">aa</b><b class="v" style="left: 10%; width: 50%; top: 60%; padding: 3px; margin: 4px">aa</b></section>
+  <section style="position: relative; height: 150px; width: 300px"><b class="lr" style="left: 3px; top: 4px">aa bb cc</b><b class="lr" style="left: 0; bottom: 0">aa bb cc dd ee ff gg hh ii jj kk ll mm nn oo pp</b><b class="lr" style="right: 2px; top: 20px; bottom: 30px">aa bb cc dd ee ff gg hh ii jj</b><b class="lr" style="left: 120px; top: 10px; width: 40px">aa</b><b class="lr" style="left: 10%; width: 50%; top: 60%; padding: 3px; margin: 4px">aa</b></section>
+  <section style="position: relative; height: 150px; width: 300px">aa <b class="v">bb cc</b><p>dd</p><b class="v">aa bb cc dd ee ff gg hh ii jj kk ll</b></section>
+  <section style="position: relative; height: 150px; width: 300px">aa <b class="lr">bb cc</b><p>dd</p><b class="lr">aa bb cc dd ee ff gg hh ii jj kk ll</b></section>
+  <section class="v" style="height: 150px; width: 300px"><div class="g" style="left: 5px; top: 7px">aa <span class="g" style="right: 3px; bottom: 4px">bb</span></div><div class="g" style="left: 10%; top: 10%">cc</div><p class="g" style="left: 1px; right: 9px; top: 2px; bottom: 5px">dd<b>e</b><b style="right: 0; bottom: 0">f</b></p></section>
+  <section class="lr" style="height: 150px; width: 300px"><div class="g" style="left: 5px; top: 7px">aa <span class="g" style="right: 3px; bottom: 4px">bb</span></div><div class="g" style="left: 10%; top: 10%">cc</div><p class="g" style="left: 1px; right: 9px; top: 2px; bottom: 5px">dd<b>e</b><b style="right: 0; bottom: 0">f</b></p></section>
+  <section class="v" dir="rtl" style="position: relative; height: 150px; width: 300px">aa <b>s</b><p>cc<b style="display: block">dd ee</b></p><b style="inset: 5px 6px 7px 8px; width: 30px; height: 20px"></b><div class="g" style="inset: 1px 2px 3px 4px">ee</div></section>
+  <section class="lr" dir="rtl" style="position: relative; height: 150px; width: 300px">aa <b>s</b><p>cc<b style="display: block">dd ee</b></p><b style="inset: 5px 6px 7px 8px; width: 30px; height: 20px"></b><div class="g" style="inset: 1px 2px 3px 4px">ee</div></section>
+  <section style="position: relative; height: 90px; width: 300px"><b class="v" style="inset: 5px 6px 7px 8px; margin: auto; width: fit-content; height: fit-content">aa bb</b><b class="v" style="left: 0; width: max-content; max-height: 40px">aa bb cc dd</b><b class="v" style="right: 0; width: min-content; min-height: 50%">aa</b></section>
+  <section style="position: relative; height: 90px; width: 300px"><b class="lr" style="inset: 5px 6px 7px 8px; margin: auto; width: fit-content; height: fit-content">aa bb</b><b class="lr" style="left: 0; width: max-content; max-height: 40px">aa bb cc dd</b><b class="lr" style="right: 0; width: min-content; min-height: 50%">aa</b></section>
+  <section class="v" style="position: relative; height: 100px; width: 300px"><span style="position: relative; background: #dcc; padding: 2px">aa<b style="left: 0; top: 0">b</b><b style="right: 0; bottom: 0">c</b></span><b style="left: 5px; top: 5px"><b style="left: 100%; top: 100%">a</b>bb<p>cc</p></b></section>
+  <section style="position: relative; height: 90px; width: 300px"><b class="v" style="height: 40px; aspect-ratio: 2; left: 5px">aa</b><b class="lr" style="top: 10px; height: 40px; aspect-ratio: 2; right: 5px">aa bb cc</b></section>
+  <section class="v" style="height: 90px; width: auto"><span style="position: relative; right: 10%; top: 10%">aa</span></section>
+</body>
+</html>

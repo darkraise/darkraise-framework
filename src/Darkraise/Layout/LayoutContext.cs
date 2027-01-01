@@ -131,6 +131,10 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
 
     internal int MaxBoxLayouts { get; init; } = LayoutLimits.MaxBoxLayouts;
 
+    // How often a box that was laid out has been laid out at another size only to be measured. What holds it is then no more as
+    // it was left.
+    internal int Remeasured { get; set; }
+
     // The time and the memory the pass may take.
     internal LayoutBudget Budget { get; init; } = new(meter: null);
 

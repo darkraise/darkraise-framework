@@ -13,7 +13,7 @@ internal sealed class BoxFlows(LayoutBudget budget, Action<LayoutIssueKind, stri
     private readonly Stack<Step> _pending = [];
 
     // A box, and what the flow of it comes from: the box it is a child of, or itself, and its container's flow. Holder: the
-    // nearest container with a style of its own. Changes: how often the mode changed on the way to the box.
+    // nearest container. Changes: how often the mode changed on the way to the box.
     private readonly record struct Step(
         LayoutBox Box,
         LayoutBox Parent,
@@ -58,7 +58,7 @@ internal sealed class BoxFlows(LayoutBudget budget, Action<LayoutIssueKind, stri
         // What an inline box or a row holds is in the block or the table around it.
         bool isContainer = box.Kind != BoxKind.Inline && box.Part is not (TablePart.RowGroup or TablePart.Row);
         StyleFlow outer = isContainer ? box.Flow : box.OuterFlow;
-        if (isContainer && !box.IsAnonymous)
+        if (isContainer)
             holder = box;
         if (box.Marker is { } marker)
             _pending.Push(new Step(marker, box, outer, holder, changes, IsOutsideMarker: true));
@@ -85,8 +85,22 @@ internal sealed class BoxFlows(LayoutBudget budget, Action<LayoutIssueKind, stri
         FrameTop outer = box.IsOutOfFlow ? FrameTop.Top : VerticalFlow.FrameOf(around, box, step.IsOutsideMarker);
         if (outer != FrameTop.Top)
             Turn(box, outer);
-        if (box.Kind is BoxKind.Block or BoxKind.Atomic && VerticalFlow.FrameOf(own) is var inner && inner != outer)
-            box.Crossing = new FlowCrossing(box.IsOutOfFlow ? null : step.Holder, outer, inner);
+        // A box on a line stands there otherwise where its mode is another, though both have one frame.
+        bool isOfAnotherMode = box.Kind == BoxKind.Atomic && own != around;
+        if (
+            box.Kind is BoxKind.Block or BoxKind.Atomic
+            && VerticalFlow.FrameOf(own) is var inner
+            && (inner != outer || isOfAnotherMode)
+        )
+            box.Crossing = new FlowCrossing(
+                box.IsOutOfFlow ? null : step.Holder,
+                // A block inside an inline box stands in an anonymous one.
+                isLimited: !box.IsOutOfFlow
+                    && step.Holder is { IsAnonymous: false }
+                    && (box.Kind == BoxKind.Atomic || step.Parent.Kind != BoxKind.Inline),
+                outer,
+                inner
+            );
     }
 
     private static WritingMode ModeOf(LayoutBox box, WritingMode around) =>
@@ -107,6 +121,8 @@ internal sealed class BoxFlows(LayoutBudget budget, Action<LayoutIssueKind, stri
         box.Style = box.Style.In(frame, out bool made);
         if (made)
             budget.TakeContent(box.Style.Bytes);
+        if (box.CollapsedBorder is { } border)
+            box.CollapsedBorder = VerticalFlow.FromPage(frame, border);
     }
 
     private static bool IsField(LayoutBox box) =>

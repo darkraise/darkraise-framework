@@ -25,7 +25,10 @@ the frame of the container, and what it holds is in its own; where the two diffe
 `VerticalFlow` turns the finished tree to where it is on the page and gives every box the style of its element again, before the
 positioned boxes, whose insets are of the page, are laid out. So everything after layout sees places on the page, and a line says
 `IsVertical`. Flex boxes, grids, tables and form fields stay horizontal in vertical text and are reported, as is all of it
-where `ITextMeasurer.ShapesVertically` is false; a cell can be vertical. More than eight changes of the writing mode inside each
+where `ITextMeasurer.ShapesVertically` is false; a cell, a caption or an item can be vertical. Its lines are as long as the
+height it gets, which a cell has from its row: it is laid out again at that height, and `vertical-align` moves its content
+across. Of two insets that cannot both hold the one wins at whose side the lines or the blocks of the containing block begin,
+and percentages of an out-of-flow box's margins and paddings are of the length of those lines. More than eight changes of the writing mode inside each
 other are laid out as if there were eight.
 
 `InlineOrientations` says which letters of a vertical container stand upright: by `text-orientation`, and with `mixed` by UAX #50,
@@ -367,7 +370,8 @@ document in eight of every kind and one in twenty-five without tables:
 - From right to left, a table with collapsed borders that is a scroll container too has its rows beside its border; Chrome moves
   them to the right by the width of its left border.
 - A container from right to left shows its right end, and what it holds past its left edge cannot be scrolled to. In
-  Chrome `scrollLeft` goes below 0 for that.
+  Chrome `scrollLeft` goes below 0 for that. The same holds for the left of a `vertical-rl` container, and for the top of a
+  vertical one whose lines run from the bottom up: its `scrollWidth` or `scrollHeight` counts nothing there.
 
 `tools/webview/book_compare.mjs` does the same with the sections of a book in real fonts: the boxes of its blocks, their line counts
 and its links. In two Arabic and two Hebrew books nothing differs, and in two English ones one paragraph of 2,228 blocks has a line
