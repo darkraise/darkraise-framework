@@ -15,7 +15,7 @@ internal static partial class WebViewDemos
           p, ul, details { margin: 0 0 8px; } b { color: #c0392b; } u { text-decoration-thickness: 2px; }
           .shade { text-shadow: 2px 2px 3px rgb(0 0 0 / .5); } .faint { color: rgb(20 60 200 / .5); font-size: 30px; }
           .wide { letter-spacing: 4px; } td { border: 1px solid #999; padding: 2px 10px; }
-          @media (prefers-color-scheme: dark) { body { background: #1e1f22; color: #e3e3e3; } }
+          @media (prefers-color-scheme: dark) { body { background: #1e1f22; color: #e3e3e3; } .faint { color: rgb(150 185 255 / .5); } }
         </style></head>
         <body>
           <p>مرحبا بالعالم: <u>Windows 11</u> يعرض النص (من اليمين) بعدد 1234 و[قوسين].</p>
