@@ -20,6 +20,21 @@ internal static class PassageCutter
             .Split(passage.WithoutTokens())
             .Select(sentence => passage.Slice(passage.Start + sentence.Start.Value, passage.Start + sentence.End.Value));
 
+    /// <summary>What stands between the tags of a passage, without the white space around it.</summary>
+    internal static IEnumerable<Passage> BetweenTags(Passage passage)
+    {
+        int start = passage.Start;
+        foreach (KeptToken tag in passage.Tokens.Where(token => token.IsTag))
+        {
+            if (tag.Start > start)
+                yield return passage.Slice(start, tag.Start).Trim();
+            start = tag.End;
+        }
+
+        if (passage.End > start)
+            yield return passage.Slice(start, passage.End).Trim();
+    }
+
     private static bool IsBetweenClauses(char[] text, int place) =>
         char.IsWhiteSpace(text[place])
         && (text[place - 1] is ',' or ';' or ':' || place + 1 < text.Length && text[place + 1] is '-' or '–' or '—');

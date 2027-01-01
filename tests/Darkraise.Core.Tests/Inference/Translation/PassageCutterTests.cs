@@ -24,6 +24,19 @@ public sealed class PassageCutterTests
         Assert.Empty(Cut(3, ""));
     }
 
+    [Theory]
+    [InlineData("Имя: <1><br>Вес: <2>  <BR> <clr>Дом<clrEnd>.", "Имя: <1>|Вес: <2>||Дом|.")]
+    [InlineData("<br><br>Дом<br>", "Дом")]
+    [InlineData("Дом <1>", "Дом <1>")]
+    [InlineData("<br>", "")]
+    [InlineData("", "")]
+    public void Between_tags_are_parts_without_them(string text, string parts)
+    {
+        Passage whole = new(text, 0, text.Length, Protection.Find(text));
+
+        Assert.Equal(parts, string.Join('|', PassageCutter.BetweenTags(whole)));
+    }
+
     [Fact]
     public void A_part_of_a_text_has_the_tokens_in_it()
     {

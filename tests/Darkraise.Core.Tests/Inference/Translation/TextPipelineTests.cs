@@ -232,8 +232,8 @@ public sealed class TextPipelineTests
 
         Assert.Null(result.Text);
         Assert.NotNull(result.Error);
-        // The second try bans repetition.
-        Assert.Equal([false, true], model.Requests.Select(request => request.BansRepetition));
+        // The second try bans repetition, and the third one reads what stands between the tags.
+        Assert.Equal([false, true, true, true], model.Requests.Select(request => request.BansRepetition));
     }
 
     [Fact]
@@ -312,6 +312,40 @@ public sealed class TextPipelineTests
 
         Assert.Equal(("The house <Player>.  100 %. The day.", null, true), (result.Text, result.Error, result.WasSplit));
         Assert.Equal([false, true, true], model.Requests.Select(request => request.BansRepetition));
+    }
+
+    [Fact]
+    public async Task Lines_that_end_with_tags_are_translated_alone_when_their_sentence_failed()
+    {
+        ScriptedModel model = new(text =>
+            text.Contains("⦃T", StringComparison.Ordinal) ? null
+            : text.Contains('⦃') ? "The house⦃V0⦄"
+            : "The day."
+        );
+
+        MarianTranslation result = await model
+            .Pipeline(SpaceRangerText.Configure)
+            .TranslateAsync("Это день. Дом <1><br> Дом: <2> <BR>-----<br>Дом <3><br>", Token);
+
+        Assert.Equal(
+            ("The day. The house <1><br> The house <2> <BR>-----<br>The house <3><br>", null, true),
+            (result.Text, result.Error, result.WasSplit)
+        );
+        // The sentence that succeeded in the second try is not read again.
+        Assert.Equal([false, true, true, true, true, true], model.Requests.Select(request => request.BansRepetition));
+    }
+
+    [Fact]
+    public async Task A_sentence_without_tags_that_failed_twice_is_not_read_a_third_time()
+    {
+        ScriptedModel model = new(text => text.Contains("ень", StringComparison.Ordinal) ? null : "The⦃T0⦄house.");
+
+        MarianTranslation result = await model
+            .Pipeline(SpaceRangerText.Configure)
+            .TranslateAsync("Это <br>день. Это день.", Token);
+
+        Assert.NotNull(result.Error);
+        Assert.Equal(3, model.Requests.Count);
     }
 
     [Fact]

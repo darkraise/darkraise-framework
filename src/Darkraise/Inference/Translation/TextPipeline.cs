@@ -342,10 +342,21 @@ internal sealed class TextPipeline
         try
         {
             string? problem = Judge(draft, results, out bool canRepair);
-            if (problem is not null && canRepair && TryCutIntoSentences(draft, cancellationToken))
+            if (problem is not null && canRepair && TryCut(draft, PassageCutter.Sentences, cancellationToken))
             {
                 results = await Task.WhenAll(_search(RequestsOf(draft, cancellationToken))).ConfigureAwait(false);
-                problem = Judge(draft, results, out _);
+                problem = Judge(draft, results, out canRepair);
+                // A table or list has no sentences, only lines that end with a tag.
+                if (
+                    problem is not null
+                    && canRepair
+                    && draft.Pieces.TrueForAll(piece => !piece.IsOpen || piece.HasTags)
+                    && TryCut(draft, PassageCutter.BetweenTags, cancellationToken)
+                )
+                {
+                    results = await Task.WhenAll(_search(RequestsOf(draft, cancellationToken))).ConfigureAwait(false);
+                    problem = Judge(draft, results, out _);
+                }
             }
 
             if (problem is not null)
@@ -447,8 +458,8 @@ internal sealed class TextPipeline
         return null;
     }
 
-    // For another try: each sentence alone, and the model may not repeat itself.
-    private bool TryCutIntoSentences(Draft draft, CancellationToken cancellationToken)
+    // For another try: each part of the open pieces alone, and the model may not repeat itself.
+    private bool TryCut(Draft draft, Func<Passage, IEnumerable<Passage>> cut, CancellationToken cancellationToken)
     {
         List<Piece> pieces = [];
         foreach (Piece piece in draft.Pieces)
@@ -460,15 +471,15 @@ internal sealed class TextPipeline
             }
 
             int before = pieces.Count;
-            foreach (Passage sentence in PassageCutter.Sentences(piece.Passage))
+            foreach (Passage passage in cut(piece.Passage))
             {
-                if (!sentence.HasLetters)
+                if (!passage.HasLetters)
                 {
-                    AddKnown(pieces, sentence);
+                    AddKnown(pieces, passage);
                     continue;
                 }
 
-                if (MakePiece(draft, sentence, bansRepetition: true, cancellationToken) is not { } part)
+                if (MakePiece(draft, passage, bansRepetition: true, cancellationToken) is not { } part)
                     return false;
                 pieces.Add(part);
             }
@@ -541,6 +552,8 @@ internal sealed class TextPipeline
         internal string? Translation { get; set; }
 
         internal bool IsOpen => Translation is null;
+
+        internal bool HasTags => Array.Exists(Passage.Tokens, token => token.IsTag);
 
         internal double Score { get; set; }
 
