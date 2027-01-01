@@ -267,7 +267,9 @@ count against the pass's box layout budget as flex items do. An out-of-flow chil
 name for it, up to the padding edge where one is `auto` or none of the grid's (`LayoutBox.AreaInContainer`); any other stands where
 the only item would. An `auto-fill` or `auto-fit`
 repetition counted against a minimum size makes the fewest tracks that fill it. A grid that fits its content sizes its rows for it
-where the width of an item follows them through a ratio, in two grids around each other at most.
+where the width of an item follows them through a ratio, in the outer four of grids around each
+other at most, and the columns are sized again for the rows in the outer eight, since each grid multiplies what is done in it
+(`LayoutBox.GridsAround`).
 
 A grid item whose `grid-template-columns` or `-rows` is `subgrid` has the tracks it spans for its own (`SubgridTracks`), with the
 names of their lines beside its own ones and the gap, unless it sets another. What stands in it sizes the tracks of the grid

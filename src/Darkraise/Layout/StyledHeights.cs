@@ -42,7 +42,13 @@ internal static class StyledHeights
             bool isTaken = box.Built is { IsTaken: true };
             if (box.Built is { } built)
                 built.IsTaken = false;
-            if (box.HoldsFollowingWidth && Set(box, boxes[boxes[i].Holder].Box))
+            if (!box.HoldsFollowingWidth)
+                continue;
+            LayoutBox holder = boxes[boxes[i].Holder].Box;
+            int around = holder.GridsAround + (holder.IsGridContainer ? 1 : 0);
+            bool isMoved = box.GridsAround != around;
+            box.GridsAround = around;
+            if (Set(box, holder) || isMoved)
                 stand &= !isTaken;
         }
         return stand;

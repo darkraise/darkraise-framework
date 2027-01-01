@@ -13,6 +13,11 @@ namespace Darkraise.Layout;
 /// </summary>
 internal static partial class GridLayout
 {
+    // The grids around one that still lays its items out to find its own widths, and around one that sizes its columns again for
+    // the heights of its rows.
+    private const int MostAroundMeasured = 4;
+    private const int MostAroundFollowing = 8;
+
     // Lays out a grid container's items in a content box `width` wide and `definiteHeight` high when definite; returns
     // the content height an auto height takes (the box's own min and max heights are applied by its caller too).
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -356,7 +361,7 @@ internal static partial class GridLayout
         private bool FollowRows()
         {
             bool follow = false;
-            if (context.OverBudget)
+            if (context.OverBudget || box.GridsAround >= MostAroundFollowing)
                 return follow;
             foreach (Item item in _items)
             {
@@ -418,11 +423,12 @@ internal static partial class GridLayout
             return (min, max);
         }
 
-        // Where an item's width follows its rows they are sized for it, which lays the items out: in two grids around each other,
-        // since each of them multiplies what is done in it.
+        // Laying items out for their widths multiplies what is done in them with each grid, so only the outer ones do it.
+        private bool IsDeep => box.GridsAround >= MostAroundMeasured;
+
+        // Where an item's width follows its rows they are sized for it, which lays the items out.
         private float IntrinsicWidth(Mode mode)
         {
-            const int MostAround = 2;
             (Axis columns, Axis rows) = (_axes[Columns], _axes[Rows]);
             foreach (Item item in _items)
                 item.RowsHeight = null;
@@ -430,17 +436,15 @@ internal static partial class GridLayout
             SizeTracks(columns, Columns, null, mode);
             if (
                 _outerRows is not null
-                || context.GridsMeasured >= MostAround
+                || IsDeep
                 || !_items.Exists(item => item.Box is { HoldsFollowingWidth: true, Part: TablePart.None or TablePart.Table })
             )
                 return Total(columns);
-            context.GridsMeasured++;
             AlignTracks(columns, Total(columns), "start");
             MeasureAll();
             float? height = box.StyledHeight;
             rows.Gap = GapOf(Rows, height);
             SizeTracks(rows, Rows, height, height is null ? Mode.Indefinite : Mode.Definite);
-            context.GridsMeasured--;
             if (FollowRows())
             {
                 ColumnContributions();
@@ -1806,7 +1810,7 @@ internal static partial class GridLayout
                     || child.Height == content + child.Border.Vertical + child.Padding.Vertical
                 )
                 && !DependsOnHeight(child)
-                && !child.HoldsFollowingWidth
+                && (!child.HoldsFollowingWidth || IsDeep)
                 && ItemLayout.IsAsMeasured(child, context);
             var sizes = new ItemLayout.Sizes(areaWidth, areaHeight, contentWidth, stretched)
             {

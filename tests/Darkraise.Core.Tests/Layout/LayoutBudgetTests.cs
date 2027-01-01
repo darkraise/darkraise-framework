@@ -120,6 +120,17 @@ public sealed class LayoutBudgetTests
     }
 
     [Theory]
+    [InlineData("<div style='display:inline-grid'>")]
+    [InlineData("<div style='display:grid;grid-auto-flow:column'>")]
+    [InlineData("<div style='display:flex'><div style='display:grid'>")]
+    public void The_work_for_grids_around_a_ratio_does_not_double_with_each(string start)
+    {
+        string Page(int depth) => Repeat(start + "<i style='aspect-ratio:1;display:block;height:100%'>a</i>", depth);
+        long few = StepsOf(Page(9));
+        Assert.InRange(StepsOf(Page(15)), few, few * 8);
+    }
+
+    [Theory]
     [InlineData("box-shadow", "0 0 1px red")]
     [InlineData("text-shadow", "0 0 1px red")]
     [InlineData("background", "linear-gradient(red, blue)")]

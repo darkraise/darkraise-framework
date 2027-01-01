@@ -139,9 +139,6 @@ internal sealed class LayoutContext
     // How many cells whose content may be laid out twice, for a percentage of their height, are being laid out around the box.
     internal int FilledCells { get; set; }
 
-    // The grids around the box whose own widths are being found from a layout of their items.
-    internal int GridsMeasured { get; set; }
-
     internal bool OverBudget => BoxLayouts > MaxBoxLayouts;
 
     // Layout skipped a measure or a relayout because the pass was over its budget.

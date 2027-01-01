@@ -357,6 +357,9 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // nothing gives them yet (StyledHeights).
     internal bool HoldsFollowingWidth { get; set; }
 
+    // How many grids are around a box that holds such a width.
+    internal int GridsAround { get; set; }
+
     internal float? StyledHeight { get; set; }
 
     internal float? HeightBasis { get; set; }
