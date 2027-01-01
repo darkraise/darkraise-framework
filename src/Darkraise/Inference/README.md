@@ -253,4 +253,5 @@ A model is loaded when it is first asked for, and lives as long as the container
 ## The program `darklm`
 
 `samples/Darkraise.Inference.Cli` does all this from the command line: `info`, `translate`, `evaluate`, `run`, `bench` and `proofread`.
-`darklm --help` lists the options.
+`darklm --help` lists the options. A command ends with 1 when an answer was cut off, as `run --raw` always is at `--max-tokens`, or when
+lines or texts failed. Redirected input has to be UTF-8, or to begin with a byte order mark.

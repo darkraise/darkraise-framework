@@ -52,6 +52,11 @@ what it knows of each character, such as its place in the source, and it does no
 `string.Normalize` does. A run of marks is ordered in one pass, whatever its length. The tokenizers of
 `Darkraise.Inference` and the scripting runtime use it. There is no data for the compatibility forms NFKC and NFKD.
 
+## Uppercase
+
+`SpecialCasing` (internal) lists the characters whose uppercase is more than one character, as `ß` is `SS`, with that text.
+`tools/webview/text_tables.mjs` writes it. The scripting runtime and the chat templates of `Darkraise.Inference` use it.
+
 ## Bidi
 
 `BidiParagraph` implements the Unicode Bidirectional Algorithm (UAX #9, revision 50 for Unicode 16.0), written from

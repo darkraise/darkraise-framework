@@ -146,8 +146,8 @@ All folders may use the types of the root namespace and `Darkraise.IO`. Beyond t
 | Of `ChatRequest` | Here |
 |---|---|
 | `System`, text parts | the chat template's messages; a family without a system role gets the text before the first user message, as its template does, or the template's own error |
-| `MaxOutputTokens`, `Temperature`, `TopP`, `TopK`, `MinP`, `RepetitionPenalty`, `Seed`, `StopSequences` | the members of `GenerationOptions`; a seed is folded to 32 bits |
-| `Reasoning` | `None` gives `Thinking = false`, any level `true`; a template without the switch gives a warning, for `None` only when the model knows `</think>` |
+| `MaxOutputTokens`, `Temperature`, `TopP`, `TopK`, `MinP`, `RepetitionPenalty`, `Seed`, `StopSequences` | the members of `GenerationOptions`; a seed is folded to 32 bits. `TopP`, `TopK`, `MinP` and `Seed` give a warning when neither the request nor the model has a temperature, because nothing is drawn then |
+| `Reasoning` | `None` gives `Thinking = false`, any level `true`; a template without the switch gives a warning, for `None` only when the model knows `</think>`. With the switch, `Minimal`, `Low` and `Medium` give one too, because the model reasons in full or not at all |
 | `OutputFormat` | `OutputConstraint.FromJsonSchema(Schema)`; the schema is not repeated in the prompt. An unsupported keyword is `Unsupported` |
 | `PromptCache`, `ShowReasoning`, `ParallelToolCalls` | nothing to do: beginnings are always reused, reasoning is always shown |
 | `Tools`, a `ToolChoice` that demands a call, `FilePart`, tool messages, `ProviderPart`, `ExtraBody` | `LlmErrorKind.Unsupported` |
@@ -642,7 +642,7 @@ A value that is not finite ends the run with an error, because it would hide in 
 
 - Products with `I8Row` round the rows to 8 bits as 7.2 says (`quantize`) and multiply integers (`product_dot`, `product_row_dot`) where the card has an accelerated instruction for four 8-bit products. Gate B was missed without it. Sums are then the same whatever shares a batch. Other cards use float activations with the int8 weights.
 - A weight format is one include. Q4_K and Q5_K lie on the card as in the file. Of the other block types a row has first all numbers and then the scales, so that a shader reads four words at once; loading moves them.
-- Weights in blocks are multiplied as on the processor (7.2): each 256 columns are rounded, whole numbers are summed, and the floats are added in the order of the columns. Both shaders of a product, and both of attention, give a row the same bits.
+- Weights in blocks are multiplied as on the processor (7.2): each 256 columns are rounded, whole numbers are summed, and the floats are added in the order of the columns. Both shaders of a product give a row the same bits. Both of attention do so on the cards that were tried, the RTX 2060 and lavapipe; Vulkan does not guarantee it, because their `fma` may round once or twice, and a guarantee would make the one for shared keys 8 to 12 % slower (measured).
 - The host makes the cosines and sines of `rotate`, because the precision of a card's own functions is not enough for large angles. It also decides in each run which of the two attention shaders works: the one for shared keys where on average four neighbouring rows begin at the same key.
 - The plan orders the nodes by what they need, so calls that need nothing of each other have no barrier between them.
 - Every kernel is written for any subgroup size.
